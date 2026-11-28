@@ -40,6 +40,7 @@ from ..models import (
     OrganizationLetterhead,
     content_fingerprint,
 )
+from ..satz import editor_schriften, satz_konfig
 from ..services import (
     FremdeAuswahlError,
     MotionAIService,
@@ -303,6 +304,8 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                         # Änderungsvorschlag (#856): Ersatz für die Stelle, None = gewöhnlicher Kommentar
                         "vorschlag": comment.vorschlag,
                         "vorschlag_angenommen": comment.vorschlag_angenommen,
+                        # Vom KI-Assistenten formuliert (#1584): am Rand als KI-Vorschlag gekennzeichnet
+                        "ki": comment.ki_erzeugt,
                         "notiz": vorschlaege.notiz(comment),
                         "author_name": member_name(comment.author),
                         "author_initials": member_initials(comment.author),
@@ -411,7 +414,9 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True)
 
         # Letterheads for dropdown
-        letterheads = OrganizationLetterhead.objects.filter(organization=self.organization, is_active=True)
+        letterheads = list(OrganizationLetterhead.objects.filter(organization=self.organization, is_active=True))
+        # Dokumenteigenes Briefpapier eines treu übernommenen PDFs (#1600): nur in der Auswahl dieses Dokuments
+        letterheads = [*OrganizationLetterhead.alle.filter(dokument=motion), *letterheads]
         context["letterheads"] = letterheads
 
         # Current letterhead for editor background preview
@@ -420,9 +425,18 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
 
         # Serialize letterheads as JSON for dynamic JS-side rendering
         letterheads_json = []
+        neu_editor = self._neuer_editor()
         for lh in letterheads:
             if not lh.is_generated and not lh.pdf_file:
                 continue
+            lh_pdf_url = (
+                reverse(
+                    "work:document_letterhead_file",
+                    kwargs={"org_slug": self.organization.slug, "letterhead_id": lh.id},
+                )
+                if not lh.is_generated
+                else ""
+            )
             letterheads_json.append(
                 {
                     "id": str(lh.id),
@@ -450,6 +464,8 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                     "margin_left": lh.content_margin_left,
                     "font_family": lh.font_family,
                     "font_size": lh.font_size,
+                    # Seitenansicht mit echten Seiten (Satz-Kette, #1584)
+                    "satz": satz_konfig(lh, pdf_url=lh_pdf_url) if neu_editor else None,
                 }
             )
         context["letterheads_json"] = letterheads_json
@@ -552,6 +568,9 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             "collabUserColor": collab_color or "#3b82f6",
             "letterhead": letterhead_config,
             "letterheads": letterheads_json,
+            # Satz ohne Briefpapier und Schriftauswahl (neuer Editor, #1584)
+            "satzOhne": satz_konfig(None) if neu else None,
+            "schriften": editor_schriften() if neu else None,
             "inlineComments": inline_comments_data,
             # Ansicht des Editors: „neu“ (Kommentare am Rand, Ablauf in der Kopfzeile) oder „bisher“
             "ansicht": "neu" if neu else "bisher",
@@ -638,9 +657,17 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                                 self.organization, request.POST.get("document_type_id", "").strip()
                             )
                         if "letterhead_id" in request.POST:
-                            aenderungen["letterhead"] = letterhead_for(
-                                self.organization, request.POST.get("letterhead_id", "").strip()
+                            gewaehlt = request.POST.get("letterhead_id", "").strip()
+                            # Das dokumenteigene Briefpapier (#1600) steht in keiner Auswahl der Organisation
+                            eigenes = next(
+                                (
+                                    b
+                                    for b in OrganizationLetterhead.alle.filter(dokument=motion)
+                                    if str(b.id) == gewaehlt
+                                ),
+                                None,
                             )
+                            aenderungen["letterhead"] = eigenes or letterhead_for(self.organization, gewaehlt)
                     except FremdeAuswahlError:
                         return JsonResponse({"error": "Ungültiger Dokumenttyp oder Briefkopf."}, status=400)
 

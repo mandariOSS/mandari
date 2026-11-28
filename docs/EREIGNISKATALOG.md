@@ -24,7 +24,7 @@ die diese Person nennen, im Journal geleert.
 | `core.user.registered` | Ereignis | 1 | `apps.accounts` | personenbezogen | Konto angelegt oder bestätigt |
 | `invitation.acknowledge` | Befehl | 1 | `apps.session` | personenbezogen | Empfang einer Ladung bestätigen |
 | `ris.agendaitem.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Tagesordnung geändert |
-| `ris.body.changed` | Ereignis | 1 | `hub.ris` | oeffentlich | Kommune geändert |
+| `ris.body.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Kommune geändert |
 | `ris.broadcast.agenda_item_started` | Ereignis | 1 | `hub.live` | oeffentlich | Tagesordnungspunkt in der Übertragung begonnen |
 | `ris.broadcast.ended` | Ereignis | 1 | `hub.live` | oeffentlich | Live-Übertragung beendet |
 | `ris.broadcast.speaker_changed` | Ereignis | 1 | `hub.live` | intern | Wortmeldung in der Übertragung |
@@ -32,18 +32,18 @@ die diese Person nennen, im Journal geleert.
 | `ris.consultation.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Beratungsfolge geändert |
 | `ris.file.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Anlage geändert |
 | `ris.file.text_extracted` | Ereignis | 1 | `hub.ris` | intern | Text einer Anlage erkannt |
-| `ris.legislativeterm.changed` | Ereignis | 1 | `hub.ris` | oeffentlich | Wahlperiode geändert |
+| `ris.legislativeterm.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Wahlperiode geändert |
 | `ris.location.changed` | Ereignis | 1 | `hub.ris` | oeffentlich | Ort geändert |
 | `ris.meeting.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Sitzung geändert |
 | `ris.meeting.invited` | Ereignis | 1 | `hub.ris` | nichtoeffentlich | Ladung versendet |
 | `ris.meeting.scheduled` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Sitzung angesetzt |
-| `ris.membership.changed` | Ereignis | 1 | `hub.ris` | oeffentlich | Mitgliedschaft geändert |
+| `ris.membership.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Mitgliedschaft geändert |
 | `ris.object.depublished` | Ereignis | 1 | `hub.ris` | oeffentlich | Objekt zurückgenommen |
-| `ris.organization.changed` | Ereignis | 1 | `hub.ris` | oeffentlich | Gremium geändert |
+| `ris.organization.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Gremium geändert |
 | `ris.paper.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Vorlage geändert |
 | `ris.paper.created` | Ereignis | 1 | `hub.ris` | nichtoeffentlich | Vorlage angelegt |
 | `ris.paper.released` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Vorlage freigegeben |
-| `ris.person.changed` | Ereignis | 1 | `hub.ris` | oeffentlich | Person geändert |
+| `ris.person.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Person geändert |
 | `ris.person.faction_assigned` | Ereignis | 1 | `hub.ris` | oeffentlich | Fraktion einer Person zugeordnet |
 | `ris.protocol.approved` | Ereignis | 1 | `hub.ris` | nichtoeffentlich | Niederschrift genehmigt |
 | `ris.protocol.published` | Ereignis | 1 | `hub.ris` | oeffentlich | Niederschrift veröffentlicht |
@@ -54,6 +54,9 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
 | `session.minutes_draft.propose` | Befehl | 1 | `apps.session` | nichtoeffentlich | Entwurf der Niederschrift vorschlagen |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
+| `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
+| `session.textblock.delete` | Befehl | 1 | `apps.session` | intern | Textbaustein löschen |
+| `session.textblock.update` | Befehl | 1 | `apps.session` | intern | Textbaustein ändern |
 | `submission.received` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Einreichung eingegangen |
 | `submission.status_changed` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Bearbeitungsstand einer Einreichung geändert |
 | `submission.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag einreichen |
@@ -264,11 +267,11 @@ Beispiel 3:
 
 ### ris.body.changed v1
 
-**Kommune geändert.** Eine Kommune (OParl-Body) wurde in ihrer Quelle neu erkannt (added) oder geändert (changed), etwa Name, Webseite oder Wahlperioden. Aggregat: Body. Ob die Kommune im Bürgerportal veröffentlicht ist, meldet ris.source.published; die Rücknahme meldet ris.object.depublished. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
+**Kommune geändert.** Eine Kommune (OParl-Body) wurde in ihrer Quelle neu erkannt (added) oder geändert (changed), etwa Name, Webseite oder Wahlperioden. Aggregat: Body. Ob die Kommune im Bürgerportal veröffentlicht ist, meldet ris.source.published; die Rücknahme meldet ris.object.depublished. Aus mandari Session ist das Ereignis nichtoeffentlich, solange deren Schnittstelle nicht freigeschaltet ist. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
 
 - Art: Ereignis
 - Eigentümer: `hub.ris`
-- Sichtbarkeit: oeffentlich
+- Sichtbarkeit: nichtoeffentlich, oeffentlich
 - Schema: [`ris.body.changed/v1.json`](../mandari/hub/contracts/schemas/ris.body.changed/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
@@ -575,11 +578,11 @@ Beispiel 3:
 
 ### ris.legislativeterm.changed v1
 
-**Wahlperiode geändert.** Eine Wahlperiode einer Kommune wurde neu erkannt (added) oder geändert (changed), etwa Name oder Zeitraum. Aggregat: LegislativeTerm. Die Rücknahme meldet ris.object.depublished. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
+**Wahlperiode geändert.** Eine Wahlperiode einer Kommune wurde neu erkannt (added) oder geändert (changed), etwa Name oder Zeitraum. Aggregat: LegislativeTerm. Die Rücknahme meldet ris.object.depublished. Aus mandari Session ist das Ereignis nichtoeffentlich, solange deren Schnittstelle nicht freigeschaltet ist. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
 
 - Art: Ereignis
 - Eigentümer: `hub.ris`
-- Sichtbarkeit: oeffentlich
+- Sichtbarkeit: nichtoeffentlich, oeffentlich
 - Schema: [`ris.legislativeterm.changed/v1.json`](../mandari/hub/contracts/schemas/ris.legislativeterm.changed/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
@@ -759,11 +762,11 @@ Beispiel 2:
 
 ### ris.membership.changed v1
 
-**Mitgliedschaft geändert.** Eine Mitgliedschaft einer Person in einem Gremium wurde neu erkannt (added) oder geändert (changed), etwa Rolle, Stimmrecht oder Zeitraum. Aggregat: Membership. Die Rücknahme meldet ris.object.depublished. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
+**Mitgliedschaft geändert.** Eine Mitgliedschaft einer Person in einem Gremium wurde neu erkannt (added) oder geändert (changed), etwa Rolle, Stimmrecht oder Zeitraum. Aggregat: Membership. Die Rücknahme meldet ris.object.depublished. Aus mandari Session ist das Ereignis nichtoeffentlich, solange deren Schnittstelle nicht freigeschaltet ist. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
 
 - Art: Ereignis
 - Eigentümer: `hub.ris`
-- Sichtbarkeit: oeffentlich
+- Sichtbarkeit: nichtoeffentlich, oeffentlich
 - Schema: [`ris.membership.changed/v1.json`](../mandari/hub/contracts/schemas/ris.membership.changed/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
@@ -852,11 +855,11 @@ Beispiel 3:
 
 ### ris.organization.changed v1
 
-**Gremium geändert.** Ein Gremium wurde neu erkannt (added) oder geändert (changed), etwa Name, Art oder Zeitraum. Aggregat: Organization. Die Rücknahme meldet ris.object.depublished. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
+**Gremium geändert.** Ein Gremium wurde neu erkannt (added) oder geändert (changed), etwa Name, Art oder Zeitraum. Aggregat: Organization. Die Rücknahme meldet ris.object.depublished. Aus mandari Session ist das Ereignis nichtoeffentlich, solange deren Schnittstelle nicht freigeschaltet ist. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
 
 - Art: Ereignis
 - Eigentümer: `hub.ris`
-- Sichtbarkeit: oeffentlich
+- Sichtbarkeit: nichtoeffentlich, oeffentlich
 - Schema: [`ris.organization.changed/v1.json`](../mandari/hub/contracts/schemas/ris.organization.changed/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
@@ -967,11 +970,11 @@ Beispiel 1:
 
 ### ris.person.changed v1
 
-**Person geändert.** Eine Person wurde neu erkannt (added) oder geändert (changed), etwa Name, Titel oder Mitgliedschaften. Aggregat: Person. Die Rücknahme meldet ris.object.depublished. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
+**Person geändert.** Eine Person wurde neu erkannt (added) oder geändert (changed), etwa Name, Titel oder Mitgliedschaften. Aggregat: Person. Die Rücknahme meldet ris.object.depublished. Aus mandari Session ist das Ereignis nichtoeffentlich, solange deren Schnittstelle nicht freigeschaltet ist. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.
 
 - Art: Ereignis
 - Eigentümer: `hub.ris`
-- Sichtbarkeit: oeffentlich
+- Sichtbarkeit: nichtoeffentlich, oeffentlich
 - Schema: [`ris.person.changed/v1.json`](../mandari/hub/contracts/schemas/ris.person.changed/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
@@ -1599,54 +1602,32 @@ Beispiel 2:
 }
 ```
 
-### session.minutes_draft.propose v1
+### session.textblock.create v1
 
-**Entwurf der Niederschrift vorschlagen.** Ein angebundener Protokolldienst übergibt nach der Freigabe je TOP Entwurf des Protokolltexts, Beschlusstext und Abstimmungsergebnis als Vorschlag; die Protokollführung übernimmt ihn in Session oder verwirft ihn. Eine neuere Fassung ersetzt offene Vorschläge desselben TOP. Handler: apps.session.
+**Textbaustein anlegen.** Die Verwaltung legt einen Textbaustein für Beschlussvorschläge und Niederschriften an. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung des Bausteins. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
-- Sichtbarkeit: nichtoeffentlich
-- Schema: [`session.minutes_draft.propose/v1.json`](../mandari/hub/contracts/schemas/session.minutes_draft.propose/v1.json)
+- Sichtbarkeit: intern
+- Schema: [`session.textblock.create/v1.json`](../mandari/hub/contracts/schemas/session.textblock.create/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
-| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
-| `source_document` | ja | Zeichenkette (uuid) | Kennung des Dokuments beim Protokolldienst. |
-| `revision` | ja | Ganzzahl (1 bis 100000) | Fassung des Dokuments beim Protokolldienst. |
-| `released_at` | nein | Zeichenkette (date-time) | Zeitpunkt der Freigabe beim Protokolldienst. |
-| `items` | ja | Liste aus Objekt (1 bis 300 Einträge) | Vorschläge je TOP. |
-| `items[].agenda_item` | ja | Zeichenkette (uuid) | Kennung des TOP in Session. |
-| `items[].draft_text` | nein, Inhalt | Zeichenkette (höchstens 100000 Zeichen) | Entwurf des Protokolltexts (Beratungsverlauf). |
-| `items[].resolution_text` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Entwurf des Beschlusstexts. |
-| `items[].vote` | nein | Objekt | Abstimmungsergebnis: nur Summen und Ergebnis, nie Einzelstimmen. |
-| `items[].vote.yes` | nein | Ganzzahl (0 bis 9999) | Ja-Stimmen. |
-| `items[].vote.no` | nein | Ganzzahl (0 bis 9999) | Nein-Stimmen. |
-| `items[].vote.abstain` | nein | Ganzzahl (0 bis 9999) | Enthaltungen. |
-| `items[].vote.unanimous` | nein | Wahrheitswert | Einstimmig. |
-| `items[].vote.outcome` | nein | Code: `adopted`, `adopted_amended`, `rejected`, `noted`, `postponed`, `referred`, `withdrawn` | Ergebnis beim Protokolldienst. |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel, unter dem der Baustein in der Auswahl erscheint. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text des Bausteins. Platzhalter wie {gremium}, {datum}, {sitzung} und {vorlage} ersetzt der Editor beim Einfügen. |
+| `category` | nein | Code: `resolution`, `protocol`, `general` | Beschlusstext, Protokolltext oder allgemein; ohne Angabe allgemein. |
+| `order` | nein | Ganzzahl (0 bis 9999) | Position in der Auswahl, aufsteigend; ohne Angabe 0. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Bausteine erscheinen in der Auswahl; ohne Angabe aktiv. |
 
 Beispiel 1:
 
 ```json
 {
-  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
-  "source_document": "0b8f4c1e-2d3a-4e5f-9a6b-7c8d9e0f1a2b",
-  "revision": 2,
-  "released_at": "2026-11-24T10:15:00+01:00",
-  "items": [
-    {
-      "agenda_item": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
-      "draft_text": "Die Verwaltung erläutert die Vorlage. Herr A. beantragt eine Ergänzung.",
-      "resolution_text": "Der Rat beschließt die Vorlage mit der Ergänzung.",
-      "vote": {
-        "yes": 21,
-        "no": 3,
-        "abstain": 1,
-        "unanimous": false,
-        "outcome": "adopted_amended"
-      }
-    }
-  ]
+  "title": "Einstimmig beschlossen",
+  "content": "Der {gremium} beschließt einstimmig:",
+  "category": "resolution",
+  "order": 10,
+  "is_active": true
 }
 ```
 
@@ -1654,15 +1635,66 @@ Beispiel 2:
 
 ```json
 {
-  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
-  "source_document": "0b8f4c1e-2d3a-4e5f-9a6b-7c8d9e0f1a2b",
-  "revision": 1,
-  "items": [
-    {
-      "agenda_item": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
-      "draft_text": "Kenntnisnahme ohne Aussprache."
-    }
-  ]
+  "title": "Hinweis Datenschutz",
+  "content": "Die Niederschrift wird ohne personenbezogene Angaben veröffentlicht."
+}
+```
+
+### session.textblock.delete v1
+
+**Textbaustein löschen.** Die Verwaltung löscht einen Textbaustein. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.textblock.delete/v1.json`](../mandari/hub/contracts/schemas/session.textblock.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `textblock` | ja | Zeichenkette (uuid) | Kennung des Textbausteins. |
+
+Beispiel 1:
+
+```json
+{
+  "textblock": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+}
+```
+
+### session.textblock.update v1
+
+**Textbaustein ändern.** Die Verwaltung ändert einen Textbaustein. Nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.textblock.update/v1.json`](../mandari/hub/contracts/schemas/session.textblock.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `textblock` | ja | Zeichenkette (uuid) | Kennung des Textbausteins (aus der Quittung beim Anlegen). |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel, unter dem der Baustein in der Auswahl erscheint. |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text des Bausteins. Platzhalter wie {gremium}, {datum}, {sitzung} und {vorlage} ersetzt der Editor beim Einfügen. |
+| `category` | nein | Code: `resolution`, `protocol`, `general` | Beschlusstext, Protokolltext oder allgemein. |
+| `order` | nein | Ganzzahl (0 bis 9999) | Position in der Auswahl, aufsteigend. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Bausteine erscheinen in der Auswahl. |
+
+Beispiel 1:
+
+```json
+{
+  "textblock": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+  "title": "Einstimmig beschlossen",
+  "content": "Der {gremium} beschließt einstimmig:"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "textblock": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+  "is_active": false
 }
 ```
 

@@ -14,7 +14,7 @@ from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import content_disposition_header, url_has_allowed_host_and_scheme
 from django.views.generic import TemplateView, View
 
 logger = logging.getLogger("apps.work.motions")
@@ -132,6 +132,8 @@ class MotionCommentView(WorkViewMixin, View):
             comment.motion = motion
             comment.author = self.membership
             comment.vorschlag = vorschlag
+            # Vom KI-Assistenten formulierter Vorschlag (#1584): nur als Vorschlag, nie als gewöhnlicher Kommentar
+            comment.ki_erzeugt = vorschlag is not None and request.POST.get("ki") == "1"
             # Use client-provided mark_id for inline comments, or generate one
             if comment.selected_text:
                 client_mark_id = request.POST.get("mark_id")
@@ -158,6 +160,7 @@ class MotionCommentView(WorkViewMixin, View):
                             "mark_id": str(comment.mark_id) if comment.mark_id else None,
                             "selected_text": comment.selected_text or None,
                             "vorschlag": comment.vorschlag,
+                            "ki": comment.ki_erzeugt,
                         },
                     }
                 )
@@ -628,7 +631,7 @@ class MotionCommentResolveView(WorkViewMixin, View):
 
 class MotionExportView(WorkViewMixin, View):
     """
-    Export motion as PDF or DOCX.
+    Export eines Dokuments: PDF, Druckansicht, Word, OpenDocument, Markdown oder Text (#1584).
 
     Gäste ab der Stufe „Lesen“, solange ihre Freigabe das Herunterladen erlaubt; jeder Export eines Gastes
     steht in der Änderungshistorie (Issue #582).
@@ -650,10 +653,23 @@ class MotionExportView(WorkViewMixin, View):
             return JsonResponse({"error": "Herunterladen ist für diese Freigabe nicht erlaubt."}, status=403)
 
         export_format = request.GET.get("format", "pdf")
-        if export_format in ("pdf", "docx") and motion.is_sworn_in_only():
+        if export_format in ("pdf", "docx", "odt", "md", "txt", "druck") and motion.is_sworn_in_only():
             from .. import non_public
 
             non_public.log_access(motion, self.membership, request, non_public.ACCESS_EXPORTED)
+
+        if export_format == "druck":
+            # Druckansicht der Satz-Kette (#1584): dieselben Seiten wie im Editor und im PDF, zum Drucken im Browser
+            from django.template.response import TemplateResponse
+
+            from ..druck import druck_kontext
+
+            try:
+                kontext = druck_kontext(motion, paket=False)
+            except ExportTooLargeError:
+                return JsonResponse({"error": PDF_TABLES_TOO_LARGE}, status=400)
+            freigaben.log_guest_download(motion, self.membership, request, freigaben.DOWNLOAD_PDF)
+            return TemplateResponse(request, "work/motions/satz/druck.html", kontext)
 
         if export_format == "pdf":
             try:
@@ -665,8 +681,9 @@ class MotionExportView(WorkViewMixin, View):
 
                 response = HttpResponse(pdf_content, content_type="application/pdf")
                 # „Vorschau (PDF)“ im Editor öffnet die Datei im Browser statt sie herunterzuladen (#1018)
-                art = "inline" if request.GET.get("vorschau") == "1" else "attachment"
-                response["Content-Disposition"] = f'{art}; filename="{filename}"'
+                inline = request.GET.get("vorschau") == "1"
+                # Umlaute im Titel als filename* (RFC 6266), sonst verwirft Chromium den Namen
+                response["Content-Disposition"] = content_disposition_header(not inline, filename) or "attachment"
                 freigaben.log_guest_download(motion, self.membership, request, freigaben.DOWNLOAD_PDF)
                 return response
 
@@ -677,27 +694,33 @@ class MotionExportView(WorkViewMixin, View):
                 logger.exception(f"[MotionExport] PDF export failed: {e}")
                 return JsonResponse({"error": "PDF-Export fehlgeschlagen."}, status=500)
 
-        elif export_format == "docx":
-            try:
-                docx_content = motion_export_service.export_to_docx(motion)
+        from ..formate import FORMATE, TABELLEN_ZU_GROSS, exportieren
 
-                safe_title = "".join(c for c in motion.title if c.isalnum() or c in " -_").strip()
-                filename = f"{safe_title[:50]}.docx"
-
-                response = HttpResponse(
-                    docx_content,
-                    content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                )
-                response["Content-Disposition"] = f'attachment; filename="{filename}"'
-                freigaben.log_guest_download(motion, self.membership, request, freigaben.DOWNLOAD_DOCX)
-                return response
-
-            except Exception as e:
-                logger.exception(f"[MotionExport] DOCX export failed: {e}")
-                return JsonResponse({"error": "DOCX-Export fehlgeschlagen."}, status=500)
-
-        else:
+        exportformat = FORMATE.get(export_format)
+        if exportformat is None:
             return JsonResponse({"error": f"Unbekanntes Export-Format: {export_format}"}, status=400)
+        # Word, OpenDocument, Markdown und Text aus dem Dokumentmodell (#1584)
+        try:
+            inhalt = exportieren(motion, exportformat.schluessel)
+        except ExportTooLargeError:
+            # Feste Meldung, nie der Text der Ausnahme
+            return JsonResponse({"error": TABELLEN_ZU_GROSS}, status=400)
+        except Exception as e:
+            logger.exception(f"[MotionExport] {exportformat.name}-Export fehlgeschlagen: {e}")
+            return JsonResponse({"error": f"{exportformat.name}-Export fehlgeschlagen."}, status=500)
+        safe_title = "".join(c for c in motion.title if c.isalnum() or c in " -_").strip()
+        response = HttpResponse(inhalt, content_type=exportformat.content_type)
+        # Umlaute im Titel als filename* (RFC 6266), sonst verwirft Chromium den Namen („Prüfen.odt“ → „download“)
+        response["Content-Disposition"] = (
+            content_disposition_header(True, f"{safe_title[:50] or 'Dokument'}.{exportformat.endung}") or "attachment"
+        )
+        freigaben.log_guest_download(
+            motion,
+            self.membership,
+            request,
+            freigaben.DOWNLOAD_DOCX if exportformat.schluessel == "docx" else freigaben.DOWNLOAD_EXPORT,
+        )
+        return response
 
 
 class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):

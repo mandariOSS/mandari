@@ -292,6 +292,7 @@ def ohne_mail(kanal, signal):
 MAIL_TEST = "mandari/apps/common/tests/test_mail_dienst.py"
 THREAD_TEST = "mandari/apps/events/tests/test_zeitplaene_statt_faden.py"
 CASCADE_TEST = "mandari/hub/ris/tests/test_loeschsemantik.py"
+UMSCHALT_TEST = "mandari/insight_search/tests/test_suchindex_umschalten.py"
 
 
 def _baum(wurzel: Path, dateien: dict[str, str]) -> Path:
@@ -424,6 +425,8 @@ BAUM = {
     "mandari/insight_core/signals.py": (
         "def indexieren(client):\n    client.index(index='papers', id='1', document={})\n"
     ),
+    # Eine View, die selbst schreibt (K9)
+    "mandari/apps/work/views.py": "def speichern(notiz):\n    notiz.save()\n",
     # Listen der Fitnessfunktionen
     MAIL_TEST: 'SOFORT = {\n    Path("apps/work/dienst.py"): 1,\n    Path("apps/common/admin.py"): 2,\n}\n',
     THREAD_TEST: 'ERLAUBT = ("apps/events/", "apps/common/metrics_server.py")\n',
@@ -445,6 +448,7 @@ BAUM = {
         "    await client.post('/_bulk', content=b'')\n"
     ),
     "ingestor/src/tests/test_indexing.py": "async def test_x(client):\n    await client.post('/_bulk')\n",
+    UMSCHALT_TEST: 'ABGESCHALTET_BEI_AKTIV = {\n    "mandari/insight_core/signals.py": "test_signale",\n}\n',
 }
 
 ERWARTET = {
@@ -459,6 +463,7 @@ ERWARTET = {
     "K6b": 2,
     "K7": 2,
     "K8": None,
+    "K9": 1,
 }
 
 
@@ -474,7 +479,9 @@ def test_erhebung_an_einem_kleinen_baum(kennzahlen: ModuleType, tmp_path: Path) 
         },
     }
     assert ergebnis["K2a"].einzelheiten == {
-        "dateien": {"mandari/insight_core/signals.py": 1, "ingestor/src/indexing/elasticsearch.py": 2}
+        "dateien": {"mandari/insight_core/signals.py": 1, "ingestor/src/indexing/elasticsearch.py": 2},
+        # Die Signale schaltet das Umschalten ab, der Ingestor steht hier nicht in der Liste
+        "bei_aktiv": {"ingestor/src/indexing/elasticsearch.py": 2},
     }
     assert ergebnis["K3a"].einzelheiten == {"funktionen": ["apps/work/dienst.py::einreichen"]}
     assert ergebnis["K3b"].einzelheiten == {"dateien": {"apps/common/admin.py": 2, "apps/work/dienst.py": 1}}
@@ -507,19 +514,23 @@ def test_tabelle_json_und_verlaufszeile(kennzahlen: ModuleType, tmp_path: Path) 
     )
     assert len(tabelle) == 2 + len(ERWARTET)
     # Aus Produktionsmetriken, nicht aus dem Quellstand: genannt mit Herkunft, ohne Wert
-    assert tabelle[-1].startswith("| K8 | Ereignis-Rückstand p95 | – | ≤ 5 s | Produktionsmetrik ")
-    assert "mandari_events_lag_seconds" in tabelle[-1]
+    assert tabelle[-2].startswith("| K8 | Ereignis-Rückstand p95 | – | ≤ 5 s | Produktionsmetrik ")
+    assert "mandari_events_lag_seconds" in tabelle[-2]
+    assert tabelle[-1] == (
+        "| K9 | ORM-Schreibzugriffe in Views (Aufrufe in View-Modulen) | 1 | 0 | "
+        "`scripts/check_view_writes_ratchet.py` |"
+    )
 
     daten = json.loads(kennzahlen.als_json(ergebnis))["kennzahlen"]
     assert {eintrag["nr"]: eintrag["wert"] for eintrag in daten} == ERWARTET
     assert set(daten[0]) == {"nr", "kennzahl", "wert", "ziel", "quelle", "einzelheiten"}
 
     assert kennzahlen.verlauf_kopf(ergebnis).splitlines() == [
-        "| Datum | Stand | Anlass | K1 | K2a | K2b | K3a | K3b | K4 | K5 | K6a | K6b | K7 | K8 |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Datum | Stand | Anlass | K1 | K2a | K2b | K3a | K3b | K4 | K5 | K6a | K6b | K7 | K8 | K9 |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     assert kennzahlen.verlauf_zeile(ergebnis, "2026-11-10", "`0123abcd` + #1234", "Etappe 2") == (
-        "| 2026-11-10 | `0123abcd` + #1234 | Etappe 2 | 2 | 2 | 3 | 1 | 3 | 1 | 2 | 1 | 2 | 2 | – |\n"
+        "| 2026-11-10 | `0123abcd` + #1234 | Etappe 2 | 2 | 2 | 3 | 1 | 3 | 1 | 2 | 1 | 2 | 2 | – | 1 |\n"
     )
 
 
@@ -575,6 +586,8 @@ def test_vorhandene_zaehlungen_werden_uebernommen(kennzahlen: ModuleType, stand:
     ausnahmen, _ = schichten.exceptions(schichten.load_config(WURZEL / "mandari" / "pyproject.toml"))
 
     assert stand["K5"].wert == sum(ris.measure(WURZEL / "mandari").values())
+    views = sys.modules["check_view_writes_ratchet"]
+    assert stand["K9"].wert == sum(views.measure(WURZEL / "mandari").values())
     assert stand["K7"].einzelheiten["je_vertrag"] == {vertrag: len(liste) for vertrag, liste in ausnahmen.items()}
     assert stand["K7"].wert == len({eintrag for liste in ausnahmen.values() for eintrag in liste})
 
@@ -593,6 +606,16 @@ def test_listen_der_fitnessfunktionen_werden_uebernommen(kennzahlen: ModuleType,
     relationen = stand["K6a"].einzelheiten["relationen"] + stand["K6b"].einzelheiten["relationen"]
     assert sorted(relationen) == sorted(AUSNAHMEN_CASCADE)
     assert stand["K6a"].wert + stand["K6b"].wert == len(AUSNAHMEN_CASCADE)
+
+
+def test_nach_dem_umschalten_schreibt_nur_das_abonnement(kennzahlen: ModuleType, stand: dict[str, Any]) -> None:
+    """K2a mit ``SEARCH_INDEX_SUBSCRIPTION=aktiv`` ist 1 (Issue #527); jeder alte Weg ist abschaltbar und belegt."""
+    from insight_search.tests.test_suchindex_umschalten import ABGESCHALTET_BEI_AKTIV
+
+    assert kennzahlen.abgeschaltet_bei_aktiv(WURZEL) == sorted(ABGESCHALTET_BEI_AKTIV)
+    assert stand["K2a"].einzelheiten["bei_aktiv"] == {"mandari/insight_search/abonnement.py": 1}
+    # Die Liste nennt nur Wege, die es gibt: Ein entfernter Weg muss auch aus ihr verschwinden
+    assert set(ABGESCHALTET_BEI_AKTIV) <= set(stand["K2a"].einzelheiten["dateien"])
 
 
 def test_alle_statischen_kennzahlen_haben_einen_wert(stand: dict[str, Any]) -> None:

@@ -33,6 +33,7 @@ from mandari_oparl import (
     ProcessedPerson,
 )
 from mandari_oparl.extensions import AGENDA_ITEM_COLUMNS, MEETING_COLUMNS
+from mandari_oparl.utils import parse_datetime
 from sqlalchemy import Text, and_, bindparam, case, func, literal, literal_column, or_, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -261,6 +262,41 @@ def _tombstone_update(model: type, stmt: Any) -> dict[str, Any]:
     }
 
 
+def _latest(modified: datetime | None, source_modified: str | None) -> datetime | None:
+    """Der jüngere aus gespeichertem ``oparl_modified`` und dem ``modified`` der Quelle in ``raw_json``."""
+    parsed = parse_datetime(source_modified) if isinstance(source_modified, str) else None
+    if parsed is not None and parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    if modified is not None and modified.tzinfo is None:
+        modified = modified.replace(tzinfo=UTC)
+    candidates = [moment for moment in (modified, parsed) if moment is not None]
+    return max(candidates) if candidates else None
+
+
+#: Felder der Rohdaten, in denen eine Vorlage bzw. Sitzung ihre Dateien nennt (``DatabaseStorage._still_lists``)
+FILE_FIELDS: Final[dict[type, tuple[str, ...]]] = {
+    OParlPaper: ("mainFile", "auxiliaryFile"),
+    OParlMeeting: ("invitation", "resultsProtocol", "verbatimProtocol", "auxiliaryFile"),
+}
+
+
+def _stamp_update(model: type, update_set: dict[str, Any], *, keep: bool) -> dict[str, Any]:
+    """
+    ``oparl_modified`` und ``updated_at`` im ``update_set`` eines Upserts: Ändert er nichts, was ein Empfänger erfahren
+    würde (``ris_events.unchanged``), bleiben beide stehen (Issue #1229).
+
+    Die Schnittstelle gibt ``modified`` aus diesen Spalten aus. Manche Quellen stempeln ``modified`` bei jedem Abruf
+    neu, und ohne eigene Angabe der Quelle zählt ``updated_at``; jeder Vollabgleich verschöbe ``modified`` sonst ohne
+    Ereignis. Das Profil Änderungsfeed von kommParl verlangt für jede Änderung von ``modified`` einen Eintrag. Ob der
+    Abgleich ein Objekt neu schreiben muss, vergleicht er mit dem ``modified`` der Quelle in ``raw_json``
+    (``batch_check_entities_exist``), nicht mit der Spalte.
+    """
+    if keep:
+        update_set["oparl_modified"] = model.oparl_modified  # type: ignore[attr-defined]
+        update_set["updated_at"] = model.updated_at  # type: ignore[attr-defined]
+    return update_set
+
+
 #: Abgelöste Kennung eines Tagesordnungspunkts in ``raw_json`` (Umstellung der Kennungen aus Sitzungsseiten,
 #: Issue #863). Der Abruf schreibt sie bei jedem Speichern wieder an den Punkt, der Rückweg findet die Zeile daran.
 PREVIOUS_ID_FIELD: Final = "mandari:previousId"
@@ -280,6 +316,19 @@ def _agenda_item_consultation_column() -> Any:
     """Beratung, die ein Tagesordnungspunkt nennt, in SQL: ``consultation`` als Adresse oder Objekt mit ``id``."""
     return func.coalesce(
         OParlAgendaItem.raw_json["consultation"]["id"].astext, OParlAgendaItem.raw_json["consultation"].astext
+    )
+
+
+def _consultation_link_returning() -> tuple[Any, ...]:
+    """Spalten, die ein Ereignis zu einer geänderten Zuordnung Beratung → Punkt braucht (``_emit_consultation_*``)."""
+    return (
+        OParlConsultation.id,
+        OParlConsultation.body_id,
+        OParlConsultation.raw_json,
+        OParlConsultation.paper_id,
+        OParlConsultation.paper_external_id,
+        OParlConsultation.meeting_external_id,
+        OParlConsultation.deletion_reason,
     )
 
 
@@ -494,6 +543,42 @@ _UNKNOWN_CONSULTATIONS_OF_MEETINGS = text(
     " AND jsonb_typeof(ai.raw_json->'consultation') = 'string'"
     " AND NOT EXISTS (SELECT 1 FROM oparl_consultations c WHERE c.external_id = ai.raw_json->>'consultation')"
     " GROUP BY 1"
+)
+
+#: Titel in SQL vergleichbar machen (Groß- und Kleinschreibung, Leerraum egal), wie ``beratungen_per_titel``
+#: (Leerraum am Rand erst nach dem Zusammenfassen entfernen: ``btrim`` kennt nur Leerzeichen, keine Umbrüche.)
+_TITEL_SQL = "lower(btrim(regexp_replace({spalte}, '\\s+', ' ', 'g')))"
+
+#: Kandidaten für die Zuordnung über den Titel (Issue #1578): Punkte der Sitzungen dieser Kommune zwischen ``:von`` und
+#: ``:bis``, die keine Beratung nennen und noch keine derselben Quelle haben, mit den Beratungen derselben Kommune ohne
+#: Sitzung und ohne Punkt, deren Vorlage den Titel des Punkts trägt (normalisiert mindestens ``:mindestens`` Zeichen)
+#: und deren Gremium (``organization`` als Adresse oder Objekt) in der Sitzung tagt. Eindeutig macht die Zuordnung erst
+#: ``beratungen_per_titel.eindeutige_paare``.
+_CONSULTATION_TITLE_CANDIDATES = text(
+    "WITH punkte AS ("
+    " SELECT ai.id, ai.external_id, ai.meeting_id, " + _TITEL_SQL.format(spalte="ai.name") + " AS titel"
+    " FROM oparl_agenda_items ai JOIN oparl_meetings m ON m.id = ai.meeting_id"
+    " WHERE m.body_id = :body AND m.start >= :von AND m.start <= :bis"
+    " AND ai.deleted IS NOT TRUE AND m.deleted IS NOT TRUE AND m.cancelled IS NOT TRUE"
+    " AND jsonb_typeof(ai.raw_json->'consultation') IS DISTINCT FROM 'string'"
+    " AND jsonb_typeof(ai.raw_json->'consultation') IS DISTINCT FROM 'object'"
+    " AND NOT EXISTS (SELECT 1 FROM oparl_consultations b"
+    " WHERE b.agenda_item_external_id = ai.external_id AND b.deleted IS NOT TRUE"
+    " AND b.body_id IN (SELECT ob.id FROM oparl_bodies ob JOIN oparl_bodies wb ON wb.source_id = ob.source_id"
+    " WHERE wb.id = :body)))"
+    " SELECT DISTINCT pu.external_id, pu.id, pu.meeting_id, c.external_id"
+    " FROM punkte pu"
+    " JOIN oparl_papers p ON p.body_id = :body AND p.deleted IS NOT TRUE"
+    " AND " + _TITEL_SQL.format(spalte="p.name") + " = pu.titel"
+    " JOIN oparl_consultations c ON c.paper_id = p.id AND c.body_id = :body AND c.deleted IS NOT TRUE"
+    " AND coalesce(c.meeting_external_id, '') = '' AND coalesce(c.agenda_item_external_id, '') = ''"
+    " WHERE char_length(pu.titel) >= :mindestens"
+    " AND EXISTS (SELECT 1 FROM oparl_meetings_organizations mo"
+    " JOIN oparl_organizations o ON o.id = mo.oparlorganization_id"
+    " CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.raw_json->'organization') = 'array'"
+    " THEN c.raw_json->'organization' ELSE '[]'::jsonb END) g"
+    " WHERE mo.oparlmeeting_id = pu.meeting_id"
+    " AND o.external_id = CASE WHEN jsonb_typeof(g) = 'object' THEN g->>'id' ELSE g #>> '{}' END)"
 )
 
 
@@ -1555,6 +1640,18 @@ class DatabaseStorage:
                 logger.info("Quelle %s ist von den Ereignissen ausgenommen (sync_config)", origin.source_id)
         return origin
 
+    @staticmethod
+    async def _advance_stamp(session: AsyncSession, model: type, row_id: UUID, modified: datetime | None) -> None:
+        """
+        ``modified`` und ``updated_at`` doch fortschreiben, wenn sich nach dem Upsert eine Zuordnung geändert hat, die
+        das Ereignis nennt (``_stamp_update`` ließ sie stehen). Selten: nur bei geänderten Gremien bzw. Orten.
+        """
+        await session.execute(
+            update(model)
+            .where(model.id == row_id)  # type: ignore[attr-defined]
+            .values(oparl_modified=modified, updated_at=func.now())
+        )
+
     async def _prior(self, session: AsyncSession, model: type, external_id: str) -> ris_events.Prior | None:
         """
         Stand einer Zeile vor dem Upsert, für den Vergleich, ob sich etwas geändert hat.
@@ -1743,6 +1840,9 @@ class DatabaseStorage:
                 **_tombstone_update(OParlBody, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(prior, ris_events.body_events(body.id, body.raw_json or {}, prior))
+            _stamp_update(OParlBody, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
@@ -1795,6 +1895,10 @@ class DatabaseStorage:
 
         Returns:
             Dict mapping external_id -> oparl_modified (or None if not found)
+
+        Maßgeblich ist der jüngere Zeitpunkt aus ``oparl_modified`` und dem ``modified`` der Quelle in ``raw_json``: Ein
+        Upsert ohne inhaltliche Änderung lässt ``oparl_modified`` stehen (``_stamp_update``, Issue #1229), die Rohdaten
+        tragen aber den Stand der Quelle. Sonst schriebe jeder Lauf ein solches Objekt erneut.
         """
         model_map = {
             "meeting": OParlMeeting,
@@ -1814,15 +1918,17 @@ class DatabaseStorage:
             return {}
 
         async with self.get_session() as session:
-            stmt = select(model.external_id, model.oparl_modified).where(model.external_id.in_(external_ids))
+            stmt = select(model.external_id, model.oparl_modified, model.raw_json["modified"].astext).where(
+                model.external_id.in_(external_ids)
+            )
             result = await session.execute(stmt)
             rows = result.all()
 
             # Create dict with all IDs defaulting to None
             result_dict: dict[str, datetime | None] = dict.fromkeys(external_ids)
             # Update with found entries
-            for external_id, modified in rows:
-                result_dict[external_id] = modified
+            for external_id, modified, source_modified in rows:
+                result_dict[external_id] = _latest(modified, source_modified)
 
             return result_dict
 
@@ -2052,6 +2158,11 @@ class DatabaseStorage:
                 **_tombstone_update(OParlMeeting, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(
+                prior, ris_events.meeting_events(meeting.id, meeting.raw_json or {}, prior, ids=self.id_bases)
+            )
+            _stamp_update(OParlMeeting, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
@@ -2064,6 +2175,9 @@ class DatabaseStorage:
             organizations_changed = await self._link_meeting_organizations(
                 session, meeting_id, org_ids, compare=prior is not None
             )
+            if keep and organizations_changed:
+                # Die Zuordnung der Gremien ist eine Änderung der Sitzung (``meeting_events``)
+                await self._advance_stamp(session, OParlMeeting, meeting_id, meeting.oparl_modified)
             if emit:
                 drafts = ris_events.meeting_events(
                     meeting_id,
@@ -2217,6 +2331,9 @@ class DatabaseStorage:
                 **_tombstone_update(OParlPaper, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(prior, ris_events.paper_events(paper.id, paper.raw_json or {}, prior))
+            _stamp_update(OParlPaper, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
@@ -2230,6 +2347,9 @@ class DatabaseStorage:
             locations_changed = await self._link_paper_locations(
                 session, paper_id, paper.location_external_ids, body_id
             )
+            if keep and locations_changed:
+                # Die Zuordnung der Orte ist eine Änderung der Vorlage (``paper_events``)
+                await self._advance_stamp(session, OParlPaper, paper_id, paper.oparl_modified)
             # Beratungen, die die Vorlage nicht mehr nennt, mit der neuen Liste der Vorlage festschreiben
             unlisted = await self._mark_unlisted_consultations(session, paper_id, paper, body_id)
             if emit:
@@ -2499,6 +2619,11 @@ class DatabaseStorage:
                 **_tombstone_update(OParlPerson, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(
+                prior, ris_events.person_events(person.id, person.raw_json or {}, prior)
+            )
+            _stamp_update(OParlPerson, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
@@ -2558,6 +2683,11 @@ class DatabaseStorage:
                 **_tombstone_update(OParlOrganization, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(
+                prior, ris_events.organization_events(org.id, org.raw_json or {}, prior)
+            )
+            _stamp_update(OParlOrganization, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
@@ -2837,6 +2967,14 @@ class DatabaseStorage:
                 **_tombstone_update(OParlAgendaItem, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(
+                prior,
+                ris_events.agenda_item_events(
+                    item.id, item.raw_json or {}, prior, meeting_id=meeting_id, public=item.public is not False
+                ),
+            )
+            _stamp_update(OParlAgendaItem, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
@@ -2883,11 +3021,17 @@ class DatabaseStorage:
         auflösen; ohne Angabe bleibt ein vorhandener Bezug stehen. Hängt die Datei an einem nichtöffentlichen Punkt
         (``agenda_item_public``), geht ihr Ereignis nur an Empfänger der Sichtbarkeit ``nichtoeffentlich``: Es nennt
         die Kennung des Punkts.
+
+        Hängt die Datei an einer anderen Vorlage oder Sitzung, bleibt sie dort, solange diese sie nennt
+        (``_keep_parents``). Sonst wechselt sie, und das Ereignis nennt die frühere (``previous_paper`` bzw.
+        ``previous_meeting``, Issue #1229), ebenso einen früheren Tagesordnungspunkt, wenn er öffentlich ist.
         """
         async with self.get_session() as session:
             emit = await self._events_for(session, body_id)
             prior = await self._prior(session, OParlFile, file.external_id) if emit else None
             emit = emit and not _withheld(prior)
+            # Eine Datei an mehreren Vorlagen oder Sitzungen bleibt an der bisherigen (sonst Wechsel mit jedem Abgleich)
+            paper_id, meeting_id = await self._keep_parents(session, file.external_id, prior, paper_id, meeting_id)
             stmt = pg_insert(OParlFile).values(
                 id=file.id,
                 external_id=file.external_id,
@@ -2936,6 +3080,20 @@ class DatabaseStorage:
                 update_set["meeting_id"] = meeting_id
             if agenda_item_id is not None:
                 update_set["agenda_item_id"] = agenda_item_id
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(
+                prior,
+                ris_events.file_events(
+                    file.id,
+                    file.raw_json or {},
+                    prior,
+                    paper_id=paper_id,
+                    meeting_id=meeting_id,
+                    ids=self.id_bases,
+                    agenda_item_id=agenda_item_id,
+                ),
+            )
+            _stamp_update(OParlFile, update_set, keep=keep)
 
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
@@ -2960,9 +3118,88 @@ class DatabaseStorage:
                     and await self._agenda_item_public(session, body_id, agenda_item_id, file.raw_json or {})
                 ):
                     drafts = [replace(draft, visibility=ris_events.NICHTOEFFENTLICH) for draft in drafts]
+                drafts = [await self._without_hidden_previous(session, body_id, draft) for draft in drafts]
                 await self._emit(session, body_id, drafts, file.oparl_modified)
             await session.commit()
             return file_id
+
+    async def _keep_parents(
+        self,
+        session: AsyncSession,
+        external_id: str,
+        prior: ris_events.Prior | None,
+        paper_id: UUID | None,
+        meeting_id: UUID | None,
+    ) -> tuple[UUID | None, UUID | None]:
+        """
+        Vorlage und Sitzung, die der Upsert der Datei ``external_id`` schreiben soll: ``None``, wo die bisherige bleibt.
+
+        Die Zeile kennt nur eine Vorlage und eine Sitzung. Bettet jetzt eine andere die Datei ein, bleibt die bisherige,
+        solange sie nicht gelöscht ist und die Datei in ihren Rohdaten nennt (``FILE_FIELDS``, als Adresse oder
+        eingebettetes Objekt). Eine Datei an zwei Vorlagen (oder als Niederschrift der einen und Anlage der nächsten
+        Sitzung) wechselte sonst mit jedem Abgleich hin und her, und jeder Wechsel wäre eine Änderung beider. Nennt die
+        bisherige sie nicht mehr, ist es ein echter Wechsel.
+        """
+        if paper_id is None and meeting_id is None:
+            return paper_id, meeting_id
+        if prior is not None:
+            current_paper, current_meeting = prior.paper_id, prior.meeting_id
+        else:
+            row = (
+                await session.execute(
+                    select(OParlFile.paper_id, OParlFile.meeting_id).where(OParlFile.external_id == external_id)
+                )
+            ).first()
+            current_paper, current_meeting = (row[0], row[1]) if row is not None else (None, None)
+        if (
+            paper_id is not None
+            and current_paper not in (None, paper_id)
+            and await self._still_lists(session, OParlPaper, current_paper, external_id)
+        ):
+            paper_id = None
+        if (
+            meeting_id is not None
+            and current_meeting not in (None, meeting_id)
+            and await self._still_lists(session, OParlMeeting, current_meeting, external_id)
+        ):
+            meeting_id = None
+        return paper_id, meeting_id
+
+    @staticmethod
+    async def _still_lists(session: AsyncSession, model: type, row_id: UUID, external_id: str) -> bool:
+        """Nennt die Vorlage bzw. Sitzung ``row_id`` (nicht gelöscht) die Datei in ihren Rohdaten (``FILE_FIELDS``)?"""
+        raw = model.raw_json  # type: ignore[attr-defined]
+        named = [
+            condition
+            for name in FILE_FIELDS[model]
+            for condition in (
+                raw[name].astext == external_id,
+                raw[name]["id"].astext == external_id,
+                raw[name].contains([external_id]),
+                raw[name].contains([{"id": external_id}]),
+            )
+        ]
+        listed = select(model.id).where(  # type: ignore[attr-defined]
+            model.id == row_id,  # type: ignore[attr-defined]
+            model.deleted.is_(False),  # type: ignore[attr-defined]
+            or_(*named),
+        )
+        return (await session.execute(listed)).first() is not None
+
+    async def _without_hidden_previous(
+        self, session: AsyncSession, body_id: UUID, draft: ris_events.Draft
+    ) -> ris_events.Draft:
+        """
+        Ereignis einer Datei ohne ``previous_agenda_item``, wenn der frühere Tagesordnungspunkt nichtöffentlich ist: Ein
+        Ereignis nennt keine Kennung eines nichtöffentlichen Punkts, und öffentlich hat er die Datei nie ausgegeben.
+        """
+        earlier = draft.payload.get("previous_agenda_item")
+        if not earlier or draft.visibility != ris_events.OEFFENTLICH:
+            return draft
+        if await self._agenda_item_public(session, body_id, UUID(str(earlier)), {}):
+            return draft
+        payload = {key: value for key, value in draft.payload.items() if key != "previous_agenda_item"}
+        return replace(draft, payload=payload)
 
     async def _agenda_item_public(
         self, session: AsyncSession, body_id: UUID, item_id: UUID | None, raw: Mapping[str, Any]
@@ -3135,6 +3372,11 @@ class DatabaseStorage:
                 **_tombstone_update(OParlLocation, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(
+                prior, ris_events.location_events(location.id, location.raw_json or {}, prior)
+            )
+            _stamp_update(OParlLocation, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
@@ -3186,16 +3428,39 @@ class DatabaseStorage:
             # Bezüge nur ersetzen, nicht leeren: In Vorlagen eingebettete Beratungen nennen Sitzung und
             # Tagesordnungspunkt oft nicht (ALLRIS); ohne COALESCE löschte jeder Vorlagen-Abgleich die
             # Verknüpfung, die die Beratungsliste derselben Quelle liefert.
+            # Eine über den Titel abgeleitete Zuordnung (Issue #1578) weicht der Quelle: Nennt sie einen Punkt, gilt
+            # er (die abgeleitete Sitzung bleibt nur, wenn es derselbe Punkt ist); nennt sie eine andere Sitzung, fällt
+            # der abgeleitete Punkt weg. Markiert bleibt nur, was die Quelle weiterhin nicht nennt.
+            quelle_andere_sitzung = and_(
+                OParlConsultation.agenda_item_inferred.is_(True),
+                stmt.excluded.meeting_external_id.isnot(None),
+                stmt.excluded.meeting_external_id.is_distinct_from(OParlConsultation.meeting_external_id),
+            )
+            quelle_anderer_punkt = and_(
+                OParlConsultation.agenda_item_inferred.is_(True),
+                stmt.excluded.agenda_item_external_id.isnot(None),
+                stmt.excluded.agenda_item_external_id.is_distinct_from(OParlConsultation.agenda_item_external_id),
+            )
             update_set = {
                 "paper_id": func.coalesce(stmt.excluded.paper_id, OParlConsultation.paper_id),
                 "paper_external_id": func.coalesce(
                     stmt.excluded.paper_external_id, OParlConsultation.paper_external_id
                 ),
                 "meeting_external_id": func.coalesce(
-                    stmt.excluded.meeting_external_id, OParlConsultation.meeting_external_id
+                    stmt.excluded.meeting_external_id,
+                    case((quelle_anderer_punkt, None), else_=OParlConsultation.meeting_external_id),
                 ),
                 "agenda_item_external_id": func.coalesce(
-                    stmt.excluded.agenda_item_external_id, OParlConsultation.agenda_item_external_id
+                    stmt.excluded.agenda_item_external_id,
+                    case((quelle_andere_sitzung, None), else_=OParlConsultation.agenda_item_external_id),
+                ),
+                "agenda_item_inferred": and_(
+                    OParlConsultation.agenda_item_inferred.is_(True),
+                    stmt.excluded.agenda_item_external_id.is_(None),
+                    or_(
+                        stmt.excluded.meeting_external_id.is_(None),
+                        stmt.excluded.meeting_external_id.is_not_distinct_from(OParlConsultation.meeting_external_id),
+                    ),
                 ),
                 "role": stmt.excluded.role,
                 "authoritative": stmt.excluded.authoritative,
@@ -3205,6 +3470,19 @@ class DatabaseStorage:
                 **_tombstone_update(OParlConsultation, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(
+                prior,
+                ris_events.consultation_events(
+                    consultation.id,
+                    consultation.raw_json or {},
+                    prior,
+                    paper_id=paper_id,
+                    paper_external_id=consultation.paper_external_id,
+                    ids=self.id_bases,
+                ),
+            )
+            _stamp_update(OParlConsultation, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             # Für das Ereignis die Zeile des Punkts im Bestand, nicht die Kennung aus seiner Adresse (umgeschriebene
             # Punkte, Issue #863); im selben Befehl, ohne eigene Abfrage, nur ein Punkt der eigenen Quelle
@@ -3334,37 +3612,263 @@ class DatabaseStorage:
                 meeting_external_id=func.coalesce(OParlConsultation.meeting_external_id, meeting_ref),
                 updated_at=func.now(),
             )
-            .returning(
-                OParlConsultation.id,
-                OParlConsultation.body_id,
-                OParlConsultation.raw_json,
-                OParlConsultation.paper_id,
-                OParlConsultation.paper_external_id,
-                OParlConsultation.meeting_external_id,
-                OParlConsultation.deletion_reason,
-            )
+            .returning(*_consultation_link_returning())
         )
         row = found.first()
         if row is None:
             return None
-        consultation_id, consultation_body_id, raw, paper_id, paper_external_id, meeting_external_id, reason = row
-        if await self._events_for(session, consultation_body_id):
-            stored: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
-            prior = ris_events.Prior(raw_json=stored, deleted=False, deletion_reason=reason)
-            linked_raw = {**stored, "agendaItem": agenda_item_external_id}
-            if not linked_raw.get("meeting") and meeting_external_id:
-                linked_raw["meeting"] = meeting_external_id
-            drafts = ris_events.consultation_events(
-                consultation_id,
-                linked_raw,
-                prior,
-                paper_id=paper_id,
-                paper_external_id=paper_external_id,
-                ids=self.id_bases,
-                agenda_item_id=agenda_item_id,
-            )
-            await self._emit(session, consultation_body_id, drafts)
+        await self._emit_consultation_link(session, row, agenda_item_external_id, agenda_item_id)
+        consultation_id: UUID = row[0]
         return consultation_id
+
+    async def _emit_consultation_link(
+        self, session: AsyncSession, row: Sequence[Any], agenda_item_external_id: str, agenda_item_id: UUID
+    ) -> None:
+        """
+        Ereignis zu einer Beratung, die gerade ihren Tagesordnungspunkt bekommen hat (``_consultation_link_returning``):
+        aus dem Stand vorher (``raw_json`` wie von der Quelle) und dem Stand mit Punkt und Sitzung, wie beim Upsert.
+        """
+        consultation_id, consultation_body_id, raw, paper_id, paper_external_id, meeting_external_id, reason = row
+        if not await self._events_for(session, consultation_body_id):
+            return
+        stored: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+        prior = ris_events.Prior(raw_json=stored, deleted=False, deletion_reason=reason)
+        linked_raw = {**stored, "agendaItem": agenda_item_external_id}
+        if not linked_raw.get("meeting") and meeting_external_id:
+            linked_raw["meeting"] = meeting_external_id
+        drafts = ris_events.consultation_events(
+            consultation_id,
+            linked_raw,
+            prior,
+            paper_id=paper_id,
+            paper_external_id=paper_external_id,
+            ids=self.id_bases,
+            agenda_item_id=agenda_item_id,
+        )
+        await self._emit(session, consultation_body_id, drafts)
+
+    async def consultation_title_candidates(
+        self, body_id: UUID, since: datetime, until: datetime, *, min_length: int
+    ) -> list[tuple[str, UUID, UUID, str]]:
+        """
+        Kandidaten für die Zuordnung über den Titel (Issue #1578, ``_CONSULTATION_TITLE_CANDIDATES``): Kennung und
+        Zeile des Punkts, Zeile seiner Sitzung, Kennung der Beratung. Eine Abfrage, ohne Eindeutigkeit.
+        """
+        async with self.get_session() as session:
+            rows = await session.execute(
+                _CONSULTATION_TITLE_CANDIDATES,
+                {"body": body_id, "von": since, "bis": until, "mindestens": min_length},
+            )
+            return [(row[0], row[1], row[2], row[3]) for row in rows]
+
+    async def link_consultation_by_title(
+        self,
+        consultation_external_id: str,
+        *,
+        agenda_item_external_id: str,
+        agenda_item_id: UUID,
+        meeting_id: UUID,
+        body_id: UUID,
+    ) -> UUID | None:
+        """
+        Eine Beratung über den Titel ihrer Vorlage dem Tagesordnungspunkt zuordnen (Issue #1578), mit Sitzung und
+        Markierung ``agenda_item_inferred``; eigene Transaktion, Ereignis wie beim Rückverweis (#1523).
+
+        Geschrieben wird nur, was beim Schreiben noch gilt: Die Beratung derselben Quelle hat weder Sitzung noch Punkt
+        und ist nicht gelöscht; der Punkt steht noch in dieser Sitzung, nennt keine Beratung und hat keine.
+        ``raw_json`` bleibt, wie die Quelle es liefert. Rückgabe: Zeile der Beratung, ``None`` ohne Änderung.
+        """
+        andere = aliased(OParlConsultation)
+        meeting_ref = select(OParlMeeting.external_id).where(OParlMeeting.id == meeting_id).scalar_subquery()
+        freier_punkt = (
+            select(OParlAgendaItem.id)
+            .where(
+                OParlAgendaItem.id == agenda_item_id,
+                OParlAgendaItem.external_id == agenda_item_external_id,
+                OParlAgendaItem.meeting_id == meeting_id,
+                OParlAgendaItem.deleted.isnot(True),
+                _agenda_item_consultation_column().is_(None),
+            )
+            .exists()
+        )
+        # Nur Beratungen derselben Quelle belegen einen Punkt: Verweise fremder Quellen wertet die Anwendung nicht aus
+        schon_belegt = (
+            select(andere.id)
+            .where(
+                andere.agenda_item_external_id == agenda_item_external_id,
+                andere.deleted.isnot(True),
+                _bodies_of_source_of(andere.body_id, body_id),
+            )
+            .exists()
+        )
+        async with self.get_session() as session:
+            found = await session.execute(
+                update(OParlConsultation)
+                .where(
+                    OParlConsultation.external_id == consultation_external_id,
+                    func.coalesce(OParlConsultation.agenda_item_external_id, "") == "",
+                    func.coalesce(OParlConsultation.meeting_external_id, "") == "",
+                    OParlConsultation.deleted.isnot(True),
+                    _owned_by_source_of(OParlConsultation, body_id),
+                    freier_punkt,
+                    ~schon_belegt,
+                )
+                .values(
+                    agenda_item_external_id=agenda_item_external_id,
+                    meeting_external_id=meeting_ref,
+                    agenda_item_inferred=True,
+                    updated_at=func.now(),
+                )
+                .returning(*_consultation_link_returning())
+            )
+            row = found.first()
+            if row is None:
+                return None
+            await self._emit_consultation_link(session, row, agenda_item_external_id, agenda_item_id)
+            await session.commit()
+            consultation_id: UUID = row[0]
+            return consultation_id
+
+    async def release_inferred_consultation_links(self, body_id: UUID) -> dict[str, int]:
+        """
+        Abgeleitete Zuordnungen der Beratungen dieser Kommune prüfen (Issue #1578), je Beratung eine Transaktion:
+
+        - ``bestaetigt``: Der Punkt nennt jetzt selbst diese Beratung; nur die Markierung fällt weg.
+        - ``zurueckgenommen``: Der Punkt ist gelöscht oder verschwunden, nennt eine andere Beratung, oder eine Beratung
+          derselben Quelle mit Zuordnung der Quelle zeigt auf ihn. Der Punkt wird wieder leer, die Sitzung auch, außer
+          die Quelle nennt sie (``raw_json``); Ereignis wie beim Upsert. Die Bedingung gilt beim Schreiben erneut.
+
+        Nur nicht gelöschte Beratungen: Eine gelöschte zeigt keine Seite, und eine aus Datenschutzgründen
+        zurückgenommene darf in keinem Ereignis erscheinen.
+        """
+        punkt = aliased(OParlAgendaItem)
+        andere = aliased(OParlConsultation)
+        genannt = func.coalesce(punkt.raw_json["consultation"]["id"].astext, punkt.raw_json["consultation"].astext)
+        punkt_nennt_sie = (
+            select(punkt.id)
+            .where(
+                punkt.external_id == OParlConsultation.agenda_item_external_id,
+                punkt.deleted.isnot(True),
+                genannt == OParlConsultation.external_id,
+            )
+            .exists()
+        )
+        punkt_steht = (
+            select(punkt.id)
+            .where(
+                punkt.external_id == OParlConsultation.agenda_item_external_id,
+                punkt.deleted.isnot(True),
+                or_(genannt.is_(None), genannt == OParlConsultation.external_id),
+            )
+            .exists()
+        )
+        quelle_belegt = (
+            select(andere.id)
+            .where(
+                andere.agenda_item_external_id == OParlConsultation.agenda_item_external_id,
+                andere.id != OParlConsultation.id,
+                andere.agenda_item_inferred.isnot(True),
+                andere.deleted.isnot(True),
+                # Verweise fremder Quellen wertet die Anwendung nicht aus, sie belegen keinen Punkt
+                _bodies_of_source_of(andere.body_id, body_id),
+            )
+            .exists()
+        )
+        ueberholt = or_(~punkt_steht, quelle_belegt)
+        # Eine Sitzung, die die Quelle selbst nennt, bleibt; die abgeleitete fällt weg
+        sitzung_der_quelle = case(
+            (
+                func.jsonb_typeof(OParlConsultation.raw_json["meeting"]) == "string",
+                OParlConsultation.meeting_external_id,
+            ),
+            else_=None,
+        )
+        ergebnis = {"bestaetigt": 0, "zurueckgenommen": 0}
+        async with self.get_session() as session:
+            bestaetigt = await session.execute(
+                update(OParlConsultation)
+                .where(
+                    OParlConsultation.body_id == body_id,
+                    OParlConsultation.agenda_item_inferred.is_(True),
+                    OParlConsultation.deleted.isnot(True),
+                    punkt_nennt_sie,
+                )
+                .values(agenda_item_inferred=False, updated_at=func.now())
+            )
+            ergebnis["bestaetigt"] = int(getattr(bestaetigt, "rowcount", 0) or 0)
+            await session.commit()
+            kandidaten = (
+                await session.execute(
+                    select(OParlConsultation.id, OParlConsultation.agenda_item_external_id).where(
+                        OParlConsultation.body_id == body_id,
+                        OParlConsultation.agenda_item_inferred.is_(True),
+                        OParlConsultation.deleted.isnot(True),
+                        ueberholt,
+                    )
+                )
+            ).all()
+        for consultation_id, agenda_item_external_id in kandidaten:
+            if not agenda_item_external_id:
+                continue
+            async with self.get_session() as session:
+                found = await session.execute(
+                    update(OParlConsultation)
+                    .where(
+                        OParlConsultation.id == consultation_id,
+                        OParlConsultation.agenda_item_inferred.is_(True),
+                        OParlConsultation.agenda_item_external_id == agenda_item_external_id,
+                        OParlConsultation.deleted.isnot(True),
+                        ueberholt,
+                    )
+                    .values(
+                        agenda_item_external_id=None,
+                        meeting_external_id=sitzung_der_quelle,
+                        agenda_item_inferred=False,
+                        updated_at=func.now(),
+                    )
+                    .returning(*_consultation_link_returning())
+                )
+                row = found.first()
+                if row is None:
+                    continue
+                await self._emit_consultation_release(session, row, agenda_item_external_id)
+                await session.commit()
+                ergebnis["zurueckgenommen"] += 1
+        return ergebnis
+
+    async def _emit_consultation_release(
+        self, session: AsyncSession, row: Sequence[Any], agenda_item_external_id: str
+    ) -> None:
+        """
+        Ereignis zu einer zurückgenommenen abgeleiteten Zuordnung: Vorher galten Sitzung und Punkt, jetzt der Stand der
+        Quelle (``raw_json``, ohne Punkt). ``row`` ist die Zeile nach dem Zurücknehmen; nennt die Quelle keine Sitzung,
+        kommt die Sitzung vorher aus dem Punkt. Für eine aus Datenschutzgründen zurückgenommene Beratung kein Ereignis.
+        """
+        consultation_id, consultation_body_id, raw, paper_id, paper_external_id, _meeting, reason = row
+        if reason == ris_events.REASON_PRIVACY or not await self._events_for(session, consultation_body_id):
+            return
+        stored: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+        meeting_vorher = (
+            await session.execute(
+                select(OParlMeeting.external_id)
+                .join(OParlAgendaItem, OParlAgendaItem.meeting_id == OParlMeeting.id)
+                .where(OParlAgendaItem.external_id == agenda_item_external_id)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        vorher = {**stored, "agendaItem": agenda_item_external_id}
+        if meeting_vorher and not vorher.get("meeting"):
+            vorher["meeting"] = meeting_vorher
+        prior = ris_events.Prior(raw_json=vorher, deleted=False, deletion_reason=reason)
+        drafts = ris_events.consultation_events(
+            consultation_id,
+            stored,
+            prior,
+            paper_id=paper_id,
+            paper_external_id=paper_external_id,
+            ids=self.id_bases,
+        )
+        await self._emit(session, consultation_body_id, drafts)
 
     async def pending_consultation_links(self, source_id: UUID | None = None) -> list[PendingConsultationLink]:
         """
@@ -3504,6 +4008,18 @@ class DatabaseStorage:
                 **_tombstone_update(OParlMembership, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = emit and ris_events.unchanged(
+                prior,
+                ris_events.membership_events(
+                    membership.id,
+                    membership.raw_json or {},
+                    prior,
+                    person_id=person_id,
+                    organization_id=organization_id,
+                ),
+            )
+            _stamp_update(OParlMembership, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
@@ -3564,6 +4080,13 @@ class DatabaseStorage:
                 **_tombstone_update(OParlLegislativeTerm, stmt),
                 "updated_at": func.now(),
             }
+            # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
+            keep = (
+                self.events_enabled
+                and not _withheld(prior)
+                and ris_events.unchanged(prior, ris_events.legislative_term_events(term.id, term.raw_json or {}, prior))
+            )
+            _stamp_update(OParlLegislativeTerm, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],

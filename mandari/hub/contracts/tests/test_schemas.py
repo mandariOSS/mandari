@@ -3,8 +3,8 @@
 Ausgelieferte Schemas des Startumfangs (Issue #518): 27 Ereignistypen und vier Befehle mit
 Eigentümer, Sichtbarkeit und Beispielen; keine Freitextfelder bei nichtöffentlichen und
 personenbezogenen Daten. Seither ergänzt: Änderungen an Gremien und Personen (Issue #821), an
-Mitgliedschaften, Orten, Wahlperioden und Kommunen (Issue #553) sowie die Fraktionszuordnung ohne OParl-Fraktion
-(Issue #916).
+Mitgliedschaften, Orten, Wahlperioden und Kommunen (Issue #553), die Fraktionszuordnung ohne OParl-Fraktion
+(Issue #916) und die Befehle für Textbausteine als erstes Beispiel der Befehlsschicht (Issue #1588).
 """
 
 from __future__ import annotations
@@ -45,13 +45,13 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "ris.protocol.approved": (EVENT, "hub.ris", frozenset({NOE})),
     "ris.protocol.published": (EVENT, "hub.ris", frozenset({OE})),
     "ris.object.depublished": (EVENT, "hub.ris", frozenset({OE})),
-    "ris.organization.changed": (EVENT, "hub.ris", frozenset({OE})),
-    "ris.person.changed": (EVENT, "hub.ris", frozenset({OE})),
+    "ris.organization.changed": (EVENT, "hub.ris", frozenset({OE, NOE})),
+    "ris.person.changed": (EVENT, "hub.ris", frozenset({OE, NOE})),
     "ris.person.faction_assigned": (EVENT, "hub.ris", frozenset({OE})),
-    "ris.membership.changed": (EVENT, "hub.ris", frozenset({OE})),
+    "ris.membership.changed": (EVENT, "hub.ris", frozenset({OE, NOE})),
     "ris.location.changed": (EVENT, "hub.ris", frozenset({OE})),
-    "ris.legislativeterm.changed": (EVENT, "hub.ris", frozenset({OE})),
-    "ris.body.changed": (EVENT, "hub.ris", frozenset({OE})),
+    "ris.legislativeterm.changed": (EVENT, "hub.ris", frozenset({OE, NOE})),
+    "ris.body.changed": (EVENT, "hub.ris", frozenset({OE, NOE})),
     "ris.source.published": (EVENT, "hub.ris", frozenset({OE})),
     "ris.broadcast.started": (EVENT, "hub.live", frozenset({OE})),
     "ris.broadcast.agenda_item_started": (EVENT, "hub.live", frozenset({OE})),
@@ -74,6 +74,10 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "attendance.respond": (COMMAND, "apps.session", frozenset({PB})),
     "invitation.acknowledge": (COMMAND, "apps.session", frozenset({PB})),
     "session.minutes_draft.propose": (COMMAND, "apps.session", frozenset({NOE})),
+    # Befehlsschicht (Issue #1588): Textbausteine als erstes Beispiel
+    "session.textblock.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.textblock.update": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.textblock.delete": (COMMAND, "apps.session", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -94,6 +98,8 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/items/items/properties/draft_text",
         "#/properties/items/items/properties/resolution_text",
     ],
+    "session.textblock.create": ["#/properties/title", "#/properties/content"],
+    "session.textblock.update": ["#/properties/title", "#/properties/content"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -119,6 +125,8 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/items/items/properties/draft_text": 100000,
         "#/properties/items/items/properties/resolution_text": 20000,
     },
+    "session.textblock.create": {"#/properties/title": 200, "#/properties/content": 20000},
+    "session.textblock.update": {"#/properties/title": 200, "#/properties/content": 20000},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -147,7 +155,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 40
-    assert len(register.names(COMMAND)) == 5
+    assert len(register.names(COMMAND)) == 7
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

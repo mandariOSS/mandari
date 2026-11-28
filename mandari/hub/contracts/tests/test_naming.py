@@ -47,6 +47,9 @@ BEFEHLE = [
     "attendance.respond",
     "invitation.acknowledge",
     "session.minutes_draft.propose",
+    "session.textblock.create",
+    "session.textblock.update",
+    "session.textblock.delete",
 ]
 
 

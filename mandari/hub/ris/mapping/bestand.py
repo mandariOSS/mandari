@@ -43,6 +43,7 @@ from django.db.models import F, Prefetch, Q, QuerySet
 from django.urls import reverse
 from mandari_oparl.qualitaet import plausibles_ende, sitzungsangaben
 
+from apps.common import module
 from hub.ris.canonical import (
     ORGANIZATION_TYPES,
     Objekt,
@@ -255,10 +256,23 @@ def _embedded_files() -> QuerySet[OParlFile]:
     return OParlFile.objects.filter(deleted=False).defer("text_content")
 
 
+def public_agenda_items(queryset: QuerySet[OParlAgendaItem]) -> QuerySet[OParlAgendaItem]:
+    """
+    Tagesordnungspunkte, die die Schnittstelle ausgibt: ohne die, die die Quelle nichtöffentlich kennzeichnet
+    (``public: false``).
+
+    Wie im Bürgerportal und in den Ereignissen des Ingestors: Deren Ereignisse gehen nur an Empfänger der Sichtbarkeit
+    ``nichtoeffentlich``, und wird ein öffentlicher Punkt nichtöffentlich, meldet der Änderungsfeed ihn als ``delete``
+    (``nonPublic``). Unter seiner Adresse steht dann das gekürzte Objekt mit ``deleted: true`` (Profil Änderungsfeed,
+    „Operationen“, Issue #1229); die Sitzung bettet ihn nicht mehr ein, keine Beratung verweist auf ihn.
+    """
+    return queryset.exclude(public=False)
+
+
 def prepare_meetings(queryset: QuerySet[OParlMeeting]) -> QuerySet[OParlMeeting]:
     return queryset.prefetch_related(
         Prefetch("organizations", queryset=OParlOrganization.objects.filter(deleted=False).only("id")),
-        Prefetch("agenda_items", queryset=OParlAgendaItem.objects.filter(deleted=False)),
+        Prefetch("agenda_items", queryset=public_agenda_items(OParlAgendaItem.objects.filter(deleted=False))),
         Prefetch("files", queryset=_embedded_files()),
     )
 
@@ -294,9 +308,10 @@ def prepare_persons(queryset: QuerySet[OParlPerson]) -> QuerySet[OParlPerson]:
 def mcp_url() -> str | None:
     """
     Adresse des MCP-Servers des Bürgerportals (``insight_ai.mcp``), über die KI-Assistenten dieselben Ratsdaten abrufen
-    (Issue #1309); ``None``, solange der Betrieb ihn nicht eingeschaltet hat (``INSIGHT_MCP_ENABLED``).
+    (Issue #1309); ``None``, solange der Betrieb ihn nicht eingeschaltet hat (``INSIGHT_MCP_ENABLED``) und ohne
+    Bürgerportal (Issue #1594).
     """
-    if not getattr(settings, "INSIGHT_MCP_ENABLED", False):
+    if not getattr(settings, "INSIGHT_MCP_ENABLED", False) or not module.aktiv(module.PORTAL):
         return None
     return f"{str(getattr(settings, 'SITE_URL', '')).rstrip('/')}{reverse('insight_mcp')}"
 
@@ -559,9 +574,9 @@ class RefContext:
             )
         if agenda_exts:
             ctx.agenda_item_by_ext = dict(
-                OParlAgendaItem.objects.filter(external_id__in=agenda_exts, deleted=False).values_list(
-                    "external_id", "id"
-                )
+                public_agenda_items(
+                    OParlAgendaItem.objects.filter(external_id__in=agenda_exts, deleted=False)
+                ).values_list("external_id", "id")
             )
         return ctx
 
