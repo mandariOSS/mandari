@@ -466,6 +466,7 @@ class FactionActionView(WorkViewMixin, View):
     def _edit_item(self, request, meeting):
         inhalt = {
             "item": request.POST.get("item_id") or "",
+            "meeting": str(meeting.pk),
             "title": request.POST.get("title", ""),
             "description": request.POST.get("description", ""),
         }
@@ -703,6 +704,7 @@ class FactionActionView(WorkViewMixin, View):
     def _record_decision(self, request, meeting):
         inhalt = {
             "item": request.POST.get("agenda_item_id") or "",
+            "meeting": str(meeting.pk),
             "result": request.POST.get("result", "accepted"),
             "decision_text": request.POST.get("decision_text", ""),
             "notes": request.POST.get("notes", ""),
@@ -868,7 +870,11 @@ class FactionActionView(WorkViewMixin, View):
         return self._refresh_or_redirect(request, meeting)
 
     def _accept_proposal(self, request, meeting):
-        inhalt = {"item": request.POST.get("item_id") or "", "number": request.POST.get("number", "").strip()}
+        inhalt = {
+            "item": request.POST.get("item_id") or "",
+            "meeting": str(meeting.pk),
+            "number": request.POST.get("number", "").strip(),
+        }
         # Wer aufnimmt, entscheidet über den Teil der Tagesordnung (Issue #1160)
         if request.POST.get("visibility") in ("public", "internal"):
             inhalt["visibility"] = request.POST["visibility"]
@@ -882,7 +888,11 @@ class FactionActionView(WorkViewMixin, View):
         )
 
     def _reject_proposal(self, request, meeting):
-        inhalt = {"item": request.POST.get("item_id") or "", "reason": request.POST.get("reason", "")}
+        inhalt = {
+            "item": request.POST.get("item_id") or "",
+            "meeting": str(meeting.pk),
+            "reason": request.POST.get("reason", ""),
+        }
         return self._vorschlag_entscheiden(
             request,
             meeting,

@@ -285,7 +285,7 @@ class FactionItemPanelActionView(WorkViewMixin, View):
         # Im Panel nur, solange die Sitzung offen ist (wie die Bearbeitungsfelder des Panels)
         if not can_edit:
             return HttpResponse(status=403)
-        inhalt = {"item": str(item.pk)}
+        inhalt = {"item": str(item.pk), "meeting": str(meeting.pk)}
         if request.POST.get("title", "").strip():
             inhalt["title"] = request.POST["title"]
         # Kopf (Titel, Sichtbarkeit) und Beschreibung speichern getrennt (zwei Formulare im Panel): Fehlt das Feld,
@@ -351,6 +351,7 @@ class FactionItemPanelActionView(WorkViewMixin, View):
         """Record or update a decision/vote."""
         inhalt = {
             "item": str(item.pk),
+            "meeting": str(meeting.pk),
             "result": request.POST.get("result", "accepted"),
             "decision_text": request.POST.get("decision_text", ""),
             "notes": request.POST.get("notes", ""),

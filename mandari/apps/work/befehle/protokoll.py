@@ -204,5 +204,5 @@ def aufgabe_anlegen(kontext: Kontext) -> HandlerResult:
         raise CommandError.of(409, "schon-angelegt", SCHON_AUFGABE)
     if kann_protokollieren(kontext, meeting):
         eintrag.action_completed = True
-        eintrag.save()
+        eintrag.save(update_fields=["action_completed", "updated_at"])
     return kontext.quittung(task, entry=str(eintrag.pk))

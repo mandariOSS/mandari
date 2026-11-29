@@ -81,6 +81,9 @@ def top(kontext: Kontext, meeting: Any = None, *, feld: str = "item", sperren: b
     from apps.work.faction.visibility import can_view_item
 
     bezug = {"meeting": meeting} if meeting is not None else {"meeting__organization": kontext.organization}
+    # Nennt der Befehl die Sitzung (Seite der Sitzung), gehört der TOP zu genau ihr
+    if meeting is None and kontext.inhalt.get("meeting"):
+        bezug["meeting_id"] = kontext.inhalt["meeting"]
     item = kontext.hole(
         FactionAgendaItem.objects.select_related("meeting", "meeting__meeting_type", "parent").filter(**filter),
         kontext.inhalt[feld],
@@ -588,8 +591,11 @@ def anhang_loeschen(kontext: Kontext) -> HandlerResult:
     anhang = FactionAgendaItemAttachment.objects.filter(pk=kontext.inhalt["attachment"], agenda_item=item).first()
     if anhang is None:
         return kontext.quittung(item)
+    from apps.work.files import remove_files_on_commit
+
     quittung = kontext.quittung(anhang, item=str(item.pk))
-    anhang.file.delete(save=False)
+    # Die Datei erst nach dem Commit entfernen: Scheitert der Befehl, bleibt sie
+    remove_files_on_commit([anhang.file])
     anhang.delete()
     return quittung
 

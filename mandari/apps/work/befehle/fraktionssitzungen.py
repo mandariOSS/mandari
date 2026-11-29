@@ -110,6 +110,13 @@ def verwaltet(kontext: Kontext, meeting: Any) -> bool:
     return bool(meeting.created_by_id == kontext.membership.pk or kontext.darf("faction.manage"))
 
 
+def _pruefe_zurueck(meeting: Any, status: str) -> None:
+    """Zurück vor den Beginn nur, solange Anwesenheit und Protokoll nicht endgültig sind (wie „Start zurücknehmen“)."""
+    zurueck = meeting.status in ("ongoing", "completed") and status in VOR_DER_SITZUNG
+    if zurueck and (meeting.attendance_confirmed_at is not None or meeting.protocol_approved):
+        raise CommandError.of(409, "nicht-zuruecknehmbar", START_NICHT_ZURUECK)
+
+
 def _speichern(meeting: Any, *felder: str) -> None:
     """
     Nur die Felder der Aktion schreiben. Ein Speichern aller Spalten schriebe einen älteren Stand zurück und nähme eine
@@ -187,6 +194,7 @@ def status_aendern(kontext: Kontext) -> HandlerResult:
         return kontext.quittung(meeting, status=meeting.status)
     if status in ("ongoing", "completed") and not kontext.darf("faction.start"):
         raise verwehrt("Keine Berechtigung zum Starten oder Beenden.")
+    _pruefe_zurueck(meeting, status)
     if status == "ongoing" and meeting.status != "ongoing" and meeting.started_at is None:
         meeting.started_at = timezone.now()
     meeting.status = status
@@ -259,6 +267,7 @@ def aendern(kontext: Kontext) -> HandlerResult:
     # Starten und Beenden verlangen „starten/beenden“; ohne das Recht bleibt der Status, wie er ist
     status = inhalt.get("status")
     if status and (status not in ("ongoing", "completed") or kontext.darf("faction.start")):
+        _pruefe_zurueck(meeting, status)
         meeting.status = status
         felder.append("status")
     if felder:

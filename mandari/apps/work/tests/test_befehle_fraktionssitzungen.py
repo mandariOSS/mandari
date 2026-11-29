@@ -607,6 +607,38 @@ class TestAblehnungen:
         assert zu_spaet.json()["detail"] == tagesordnung.VORSCHLAEGE_ZU
         assert not FactionAgendaItem.objects.filter(title="Radweg").exists()
 
+    def test_top_gehoert_zur_genannten_sitzung(self, welt: Welt) -> None:
+        """Die Seite einer Sitzung ändert keinen TOP einer anderen Sitzung derselben Organisation."""
+        andere = FactionMeeting.objects.create(
+            organization=welt.org, title="Andere", start=welt.meeting.start, status="planned", created_by=welt.vorsitz
+        )
+        fremder_top = FactionAgendaItem.objects.create(meeting=andere, number="1", title="Fremd", order=1)
+        url = reverse("work:faction_action", kwargs={"org_slug": welt.org.slug, "meeting_id": welt.meeting.pk})
+        client = _client(welt.vorsitz.user)
+
+        response = client.post(url, {"action": "edit_item", "item_id": str(fremder_top.pk), "title": "Geändert"})
+        api = _api(client, welt.org, tagesordnung.AENDERN, {**_m(welt), "item": str(fremder_top.pk), "title": "X"})
+
+        assert response.status_code == api.status_code == 404
+        assert FactionAgendaItem.objects.get(pk=fremder_top.pk).title == "Fremd"
+
+    def test_bestaetigte_sitzung_geht_nicht_vor_den_beginn(self, welt: Welt) -> None:
+        welt.status("completed", attendance_confirmed_at=timezone.now())
+
+        response = _api(_client(welt.vorsitz.user), welt.org, fs.STATUS_AENDERN, {**_m(welt), "status": "planned"})
+
+        assert response.status_code == 409
+        assert FactionMeeting.objects.get(pk=welt.meeting.pk).status == "completed"
+
+    def test_aufgabe_aus_dem_protokoll_haengt_am_top(self, welt: Welt) -> None:
+        """Über den TOP gilt der Sichtschutz für Aufgaben aus nichtöffentlichen TOPs."""
+        inhalt = _mit_eintrag("action")(welt)
+
+        response = _api(_client(welt.vorsitz.user), welt.org, protokoll.AUFGABE_ANLEGEN, inhalt)
+
+        assert response.status_code == 201, response.content
+        assert Task.objects.get(pk=response.json()["aggregate_id"]).related_faction_agenda_item_id == welt.item.pk
+
     def test_oberflaeche_zeigt_die_bisherigen_meldungen(self, welt: Welt) -> None:
         """Abgelehnte Befehle antworten in der Oberfläche wie bisher (Meldung, Status ohne Text)."""
         from django.contrib.messages import get_messages

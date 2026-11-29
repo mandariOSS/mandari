@@ -18,6 +18,12 @@
       "type": "string",
       "format": "uuid"
     },
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404).",
+      "type": "string",
+      "format": "uuid"
+    },
     "number": {
       "title": "Nummer",
       "description": "Gewünschte Nummer des TOPs.",
