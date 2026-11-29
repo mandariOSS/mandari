@@ -148,9 +148,15 @@ def gast_einladen(kontext: Kontext) -> HandlerResult:
         )
     from apps.tenants.models import Membership
 
-    # Die eben angelegte Gast-Mitgliedschaft (der Dienst nennt sie nicht)
-    gast = Membership.objects.get(organization=kontext.organization, user__email__iexact=email, is_guest=True)
-    return kontext.quittung(gast, documents=ergebnis.shared_documents, folders=ergebnis.shared_folders)
+    # Die eben angelegte Gast-Mitgliedschaft (der Dienst nennt sie nicht); das Konto findet er wie beim Einladen
+    konto = selectors.find_user_by_email(email)
+    gast = (
+        Membership.objects.filter(organization=kontext.organization, user=konto, is_guest=True).first()
+        if konto is not None
+        else None
+    )
+    bezug = gast if gast is not None else kontext.organization
+    return kontext.quittung(bezug, documents=ergebnis.shared_documents, folders=ergebnis.shared_folders)
 
 
 @befehl(GAST_ZUGANG_SENDEN, recht="guests.invite")
