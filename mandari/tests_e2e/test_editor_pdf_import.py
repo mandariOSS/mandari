@@ -126,8 +126,16 @@ def test_grosses_dokument_wird_gesichert(
     wait_for_bundle(page)
     page.wait_for_selector(PROSEMIRROR, timeout=15000)
     page.wait_for_function(f"() => {ALPINE_EDITOR}.pageCount >= 2", timeout=20000)
+    # Erst wenn der Anfangsstand steht, ist der Text bearbeitbar; vorher bliebe die Auswahl auf dem Bild am Ende, und
+    # die Eingabe ersetzte es
+    page.wait_for_function(f"() => document.querySelector('{PROSEMIRROR}')?.isContentEditable === true", timeout=20000)
     text = page.locator(PROSEMIRROR)
     text.locator("p").first.click()
+    page.wait_for_function(
+        "() => { const n = window.getSelection()?.anchorNode;"
+        " return !!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('p') }",
+        timeout=5000,
+    )
     page.keyboard.press("End")
     page.keyboard.type(" groß")
     page.wait_for_function(f"() => {ALPINE_EDITOR}.hasUnsavedChanges() === false", timeout=30000)
