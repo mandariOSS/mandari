@@ -99,7 +99,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.legislativeterm.start": (COMMAND, "apps.session", frozenset({INTERN})),
     # Erste Befehle von Work (Issue #1590): Wasserzeichen „Entwurf“ und Vorlage aus einem Dokument (#1600)
     "work.document.set_draft_mark": (COMMAND, "apps.work", frozenset({INTERN})),
-    "work.template.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.template.create_from_document": (COMMAND, "apps.work", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -122,7 +122,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     ],
     "session.textblock.create": ["#/properties/title", "#/properties/content"],
     "session.textblock.update": ["#/properties/title", "#/properties/content"],
-    "work.template.create": [
+    "work.template.create_from_document": [
         "#/properties/name",
         "#/properties/letterhead_name",
         "#/properties/omit_letterhead_texts/items",
@@ -154,7 +154,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     },
     "session.textblock.create": {"#/properties/title": 200, "#/properties/content": 20000},
     "session.textblock.update": {"#/properties/title": 200, "#/properties/content": 20000},
-    "work.template.create": {
+    "work.template.create_from_document": {
         "#/properties/name": 200,
         "#/properties/letterhead_name": 200,
         "#/properties/omit_letterhead_texts/items": 500,

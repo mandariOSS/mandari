@@ -4,7 +4,7 @@ Befehle für Dokumente in Work (Issue #1600, erste Befehle von #1590).
 
 - ``work.document.set_draft_mark``: Dokument als Entwurf kennzeichnen (Wasserzeichen „Entwurf“ im Editor und im PDF)
   oder die Kennzeichnung aufheben. Recht „Eigene Anträge bearbeiten“ und Bearbeitungszugriff auf das Dokument.
-- ``work.template.create``: Vorlage der Organisation aus einem Dokument, mit dessen Briefpapier
+- ``work.template.create_from_document``: Vorlage der Organisation aus einem Dokument, mit dessen Briefpapier
   (``apps/work/motions/vorlagen.py``). Recht „Organisationseinstellungen bearbeiten“ und Zugriff auf das Dokument.
 """
 
@@ -19,7 +19,7 @@ from ..motions.models import Motion
 from . import Kontext, befehl
 
 ENTWURF_KENNZEICHNEN: Final = "work.document.set_draft_mark"
-VORLAGE_ANLEGEN: Final = "work.template.create"
+VORLAGE_AUS_DOKUMENT: Final = "work.template.create_from_document"
 
 DOKUMENT_UNBEKANNT: Final = "Das Dokument ist nicht bekannt."
 KEIN_BEARBEITEN: Final = "Dieses Dokument dürfen Sie nicht bearbeiten."
@@ -47,7 +47,7 @@ def entwurf_kennzeichnen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(dokument, draft_mark=wert)
 
 
-@befehl(VORLAGE_ANLEGEN, recht="organization.edit")
+@befehl(VORLAGE_AUS_DOKUMENT, recht="organization.edit")
 def vorlage_anlegen(kontext: Kontext) -> HandlerResult:
     dokument = _dokument(kontext)
     werte = kontext.texte("name", "letterhead_name")

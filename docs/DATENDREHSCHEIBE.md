@@ -909,5 +909,5 @@ Hash-Kette) mit der handelnden Mitgliedschaft und dem Weg. Zugriff auf ein Dokum
 `Motion.can_access` bzw. `can_edit`; was die Person nicht sehen darf, ist 404. Aus einer Work-View
 `from apps.work.befehle import ausfuehren` (Organisation aus `request.organization`); JavaScript des Editors sendet an
 die Operation mit Browser-Sitzung und `X-CSRFToken` (`befehlSenden` in `frontend/alpine/document-editor.ts`). Erste
-Befehle: `work.document.set_draft_mark` und `work.template.create` (`apps/work/befehle/dokumente.py`, Tests in
+Befehle: `work.document.set_draft_mark` und `work.template.create_from_document` (`apps/work/befehle/dokumente.py`, Tests in
 `apps/work/tests/test_befehle_dokumente.py`).

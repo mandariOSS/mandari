@@ -84,7 +84,7 @@ die diese Person nennen, im Journal geleert.
 | `work.task.assigned` | Ereignis | 1 | `apps.work` | intern | Aufgabe zugewiesen |
 | `work.task.commented` | Ereignis | 1 | `apps.work` | intern | Aufgabe kommentiert |
 | `work.task.completed` | Ereignis | 1 | `apps.work` | intern | Aufgabe erledigt |
-| `work.template.create` | Befehl | 1 | `apps.work` | intern | Vorlage aus einem Dokument anlegen |
+| `work.template.create_from_document` | Befehl | 1 | `apps.work` | intern | Vorlage aus einem Dokument anlegen |
 
 ## Ereignishülle v1
 
@@ -2368,14 +2368,14 @@ Beispiel 1:
 }
 ```
 
-### work.template.create v1
+### work.template.create_from_document v1
 
 **Vorlage aus einem Dokument anlegen.** Legt eine Vorlage der Organisation aus einem Dokument an: Sein gespeicherter Text wird der vorausgefüllte Inhalt. Nutzt das Dokument ein dokumenteigenes Briefpapier (übernommenes PDF), wird es als Briefpapier der Organisation kopiert und mit der Vorlage verknüpft; Textzeilen darin, die nur zum Original gehören, lassen sich weglassen. Recht in der Organisation: Organisationseinstellungen bearbeiten, dazu Zugriff auf das Dokument. Die Quittung nennt die Kennung der Vorlage und gegebenenfalls des Briefpapiers. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
 - Sichtbarkeit: intern
-- Schema: [`work.template.create/v1.json`](../mandari/hub/contracts/schemas/work.template.create/v1.json)
+- Schema: [`work.template.create_from_document/v1.json`](../mandari/hub/contracts/schemas/work.template.create_from_document/v1.json)
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|

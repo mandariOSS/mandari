@@ -63,7 +63,7 @@ BEFEHLE = [
     "session.legislativeterm.delete",
     "session.legislativeterm.start",
     "work.document.set_draft_mark",
-    "work.template.create",
+    "work.template.create_from_document",
 ]
 
 

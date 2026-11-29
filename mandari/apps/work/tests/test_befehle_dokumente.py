@@ -3,7 +3,7 @@
 Erste Befehle von Work (Issue #1590) für Dokumente (Issue #1600).
 
 - ``work.document.set_draft_mark``: Wasserzeichen „Entwurf“ im Editor und im PDF.
-- ``work.template.create``: Vorlage aus einem Dokument samt Briefpapier, Textzeilen des Briefpapiers abwählbar.
+- ``work.template.create_from_document``: Vorlage aus einem Dokument samt Briefpapier, Textzeilen des Briefpapiers abwählbar.
 
 Beide Wege laufen durch dieselbe Fachfunktion (``apps/work/befehle/dokumente.py``): aus einer View mit
 ``ausfuehren(request, …)`` und über ``POST /api/mandari/v1/work/<organisation>/befehle/<befehl>/v1`` mit der
@@ -243,7 +243,7 @@ class TestVorlageAusDokument:
             "omit_letterhead_texts": [KOPFZEILE],
         }
 
-        antwort = _api(vorstand.user, org, dokumente.VORLAGE_ANLEGEN, inhalt)
+        antwort = _api(vorstand.user, org, dokumente.VORLAGE_AUS_DOKUMENT, inhalt)
 
         assert antwort.status_code == 201, antwort.content
         quittung = antwort.json()
@@ -269,7 +269,9 @@ class TestVorlageAusDokument:
     def test_neues_dokument_aus_der_vorlage_bekommt_text_und_briefpapier(
         self, org: Any, antrag: Motion, vorstand: Any
     ) -> None:
-        antwort = _api(vorstand.user, org, dokumente.VORLAGE_ANLEGEN, {"document": str(antrag.pk), "name": "Koalition"})
+        antwort = _api(
+            vorstand.user, org, dokumente.VORLAGE_AUS_DOKUMENT, {"document": str(antrag.pk), "name": "Koalition"}
+        )
         assert antwort.status_code == 201, antwort.content
         vorlage = MotionTemplate.objects.get(pk=antwort.json()["reference"])
         # Ohne eigenen Namen heißt das Briefpapier wie die Vorlage; ohne abgewählte Zeilen bleibt die Kopfzeile
@@ -281,19 +283,23 @@ class TestVorlageAusDokument:
     ) -> None:
         gemeinsam = OrganizationLetterhead.objects.create(organization=org, name="Fraktion", kind="generated")
         Motion.objects.filter(pk=antrag.pk).update(letterhead=gemeinsam)
-        antwort = _api(vorstand.user, org, dokumente.VORLAGE_ANLEGEN, {"document": str(antrag.pk), "name": "Anfrage"})
+        antwort = _api(
+            vorstand.user, org, dokumente.VORLAGE_AUS_DOKUMENT, {"document": str(antrag.pk), "name": "Anfrage"}
+        )
         assert antwort.status_code == 201, antwort.content
         vorlage = MotionTemplate.objects.get(pk=antwort.json()["reference"])
         assert vorlage.letterhead_id == gemeinsam.pk
         assert OrganizationLetterhead.objects.filter(organization=org).count() == 1
 
     def test_ohne_recht_auf_einstellungen_403(self, org: Any, antrag: Motion, mitglied: Any) -> None:
-        antwort = _api(mitglied.user, org, dokumente.VORLAGE_ANLEGEN, {"document": str(antrag.pk), "name": "Koalition"})
+        antwort = _api(
+            mitglied.user, org, dokumente.VORLAGE_AUS_DOKUMENT, {"document": str(antrag.pk), "name": "Koalition"}
+        )
         assert antwort.status_code == 403
         assert not MotionTemplate.objects.filter(organization=org).exists()
 
     def test_leerer_name_422(self, org: Any, antrag: Motion, vorstand: Any) -> None:
-        antwort = _api(vorstand.user, org, dokumente.VORLAGE_ANLEGEN, {"document": str(antrag.pk), "name": "   "})
+        antwort = _api(vorstand.user, org, dokumente.VORLAGE_AUS_DOKUMENT, {"document": str(antrag.pk), "name": "   "})
         assert antwort.status_code == 422
         assert not MotionTemplate.objects.filter(organization=org).exists()
 

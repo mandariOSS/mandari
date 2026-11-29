@@ -3550,12 +3550,12 @@
         ]
       }
     },
-    "/api/mandari/v1/work/{mandant}/befehle/work.template.create/v1": {
+    "/api/mandari/v1/work/{mandant}/befehle/work.template.create_from_document/v1": {
       "post": {
-        "operationId": "befehl_work_template_create_v1",
+        "operationId": "befehl_work_template_create_from_document_v1",
         "summary": "Vorlage aus einem Dokument anlegen",
         "description": "Legt eine Vorlage der Organisation aus einem Dokument an: Sein gespeicherter Text wird der vorausgefüllte Inhalt. Nutzt das Dokument ein dokumenteigenes Briefpapier (übernommenes PDF), wird es als Briefpapier der Organisation kopiert und mit der Vorlage verknüpft; Textzeilen darin, die nur zum Original gehören, lassen sich weglassen. Recht in der Organisation: Organisationseinstellungen bearbeiten, dazu Zugriff auf das Dokument. Die Quittung nennt die Kennung der Vorlage und gegebenenfalls des Briefpapiers. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
-        "x-mandari-command": "work.template.create",
+        "x-mandari-command": "work.template.create_from_document",
         "security": [
           {
             "mandariBefehle": [
@@ -3600,7 +3600,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/befehl.work.template.create.v1"
+                "$ref": "#/components/schemas/befehl.work.template.create_from_document.v1"
               }
             }
           }
@@ -23178,7 +23178,7 @@
           }
         ]
       },
-      "befehl.work.template.create.v1": {
+      "befehl.work.template.create_from_document.v1": {
         "title": "Vorlage aus einem Dokument anlegen",
         "description": "Legt eine Vorlage der Organisation aus einem Dokument an: Sein gespeicherter Text wird der vorausgefüllte Inhalt. Nutzt das Dokument ein dokumenteigenes Briefpapier (übernommenes PDF), wird es als Briefpapier der Organisation kopiert und mit der Vorlage verknüpft; Textzeilen darin, die nur zum Original gehören, lassen sich weglassen. Recht in der Organisation: Organisationseinstellungen bearbeiten, dazu Zugriff auf das Dokument. Die Quittung nennt die Kennung der Vorlage und gegebenenfalls des Briefpapiers. Handler: apps.work.",
         "x-kind": "command",

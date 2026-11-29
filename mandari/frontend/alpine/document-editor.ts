@@ -161,7 +161,7 @@ export interface DocumentEditorConfig {
   draftMark?: boolean
   /** Darf die Kennzeichnung ändern (Befehl work.document.set_draft_mark) */
   entwurfKennzeichnen?: boolean
-  /** „Als Vorlage speichern“ (Befehl work.template.create); null ohne das Recht dazu */
+  /** „Als Vorlage speichern“ (Befehl work.template.create_from_document); null ohne das Recht dazu */
   vorlageSpeichern?: { eigenesBriefpapier: boolean; briefpapierTexte: string[] } | null
 }
 
@@ -3577,7 +3577,7 @@ export const documentEditor = defineComponent(() => {
       if (briefpapierName) inhalt.letterhead_name = briefpapierName
       const weglassen = this.vorlageTexte.filter((t) => !t.behalten).map((t) => t.text)
       if (weglassen.length) inhalt.omit_letterhead_texts = weglassen
-      const antwort = await befehlSenden(config.urls.befehle, 'work.template.create', inhalt)
+      const antwort = await befehlSenden(config.urls.befehle, 'work.template.create_from_document', inhalt)
       this.vorlageLaeuft = false
       if (!antwort.ok) {
         this.vorlageFehler = antwort.meldung

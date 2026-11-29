@@ -9,7 +9,7 @@ Koalition, entsteht eine Vorlage der Organisation samt Briefpapier.
   Antrags), lassen sich weglassen. Ein Briefpapier der Organisation nutzt die Vorlage unverändert; Briefpapier anderer
   Organisationen nie.
 
-Aufgerufen vom Befehl ``work.template.create`` (``apps/work/befehle/dokumente.py``), der Rechte und Zugriff prüft.
+Aufgerufen vom Befehl ``work.template.create_from_document`` (``apps/work/befehle/dokumente.py``), der Rechte und Zugriff prüft.
 """
 
 from __future__ import annotations

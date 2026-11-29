@@ -584,7 +584,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             "entwurfKennzeichnen": not is_guest
             and self.membership.has_permission("motions.edit")
             and motion.can_edit(self.membership),
-            # „Als Vorlage speichern“ (Befehl work.template.create): Textzeilen des dokumenteigenen Briefpapiers
+            # „Als Vorlage speichern“ (Befehl work.template.create_from_document): Textzeilen des dokumenteigenen Briefpapiers
             "vorlageSpeichern": self._vorlage_speichern(motion) if neu and not is_guest else None,
             "urls": {
                 "comment": reverse("work:document_comment", kwargs=motion_kwargs),
