@@ -69,13 +69,24 @@ function zeilenVon(el: HTMLElement, view: EditorView, rahmen: Rahmen): Zeile[] {
     return [{ oben, unten, pos: null }]
   }
 
-  // Zeilenkästen: Grenze zwischen zwei Zeilen in der Mitte zwischen ihren Schriftkästen (gleicher Durchschuss oben
-  // und unten); die erste beginnt am Innenrand oben, die letzte endet am Innenrand unten
+  // Zeilenkästen: Sind alle Zeilen gleich hoch (feste Zeilenhöhe, eine Schrift), liegen die Grenzen genau auf den
+  // Zeilenkästen. Sonst Grenze in der Mitte zwischen den Schriftkästen; die erste beginnt am Innenrand oben, die
+  // letzte endet am Innenrand unten. Die Mitte liegt neben dem Zeilenkasten, wenn Chromium den halben Durchschuss
+  // abrundet (oben weniger als unten): Eine geteilte Zeile stünde dann auf der neuen Seite um diesen Rest zu tief.
+  const zeilenhoehe = Number.parseFloat(stil.lineHeight) * rahmen.skala
+  const gleichHoch =
+    Number.isFinite(zeilenhoehe) &&
+    zeilenhoehe > 0 &&
+    Math.abs(innenUnten - innenOben - gruppen.length * zeilenhoehe) < 0.5 * rahmen.skala
   const zeilen: Zeile[] = []
   for (let i = 0; i < gruppen.length; i++) {
     const g = gruppen[i]
-    const top = i === 0 ? innenOben : (gruppen[i - 1].bottom + g.top) / 2
-    const bottom = i === gruppen.length - 1 ? innenUnten : (g.bottom + gruppen[i + 1].top) / 2
+    const top = gleichHoch ? innenOben + i * zeilenhoehe : i === 0 ? innenOben : (gruppen[i - 1].bottom + g.top) / 2
+    const bottom = gleichHoch
+      ? innenOben + (i + 1) * zeilenhoehe
+      : i === gruppen.length - 1
+        ? innenUnten
+        : (g.bottom + gruppen[i + 1].top) / 2
     let pos: number | null = null
     if (i > 0) {
       const treffer = view.posAtCoords({ left: g.left + 1, top: (g.top + g.bottom) / 2 })
@@ -120,9 +131,19 @@ export function messen(view: EditorView, wurzel: HTMLElement, skala: number): Me
     const box = el.getBoundingClientRect()
     const { oben, unten } = lage(box, rahmen)
     const $pos = view.state.doc.resolve(pos)
+    // Der Abstand über einer Tabelle (an ihrer ersten Zeile) und über einem Bild gehört zum Block: Beginnt er eine
+    // Seite, bleibt der Abstand oben auf der Seite stehen. Ein treu übernommenes PDF bringt so die Lage einer
+    // Tabelle mit, die im Original tiefer auf der Seite beginnt; sonst haben Tabellen und Bilder oben keinen Abstand.
+    let davor = 0
+    if (art === 'zeile' && $pos.index() === 0) {
+      const tabelle = el.closest('table')
+      if (tabelle) davor = Number.parseFloat(getComputedStyle(tabelle).marginTop) || 0
+    } else if (art === 'atom') {
+      davor = Number.parseFloat(getComputedStyle(el).marginTop) || 0
+    }
     bloecke.push({
       art,
-      oben,
+      oben: oben - Math.max(0, davor),
       unten: art === 'umbruch' ? oben : unten,
       zeilen: art === 'text' || art === 'kopf' ? zeilenVon(el, view, rahmen) : [],
       anker: ankerVon($pos, pos),

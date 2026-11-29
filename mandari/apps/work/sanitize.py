@@ -160,11 +160,15 @@ _COLOR = r"(?:#[0-9a-fA-F]{3,8}|rgba?\([\d.,%\s]{1,48}\)|hsla?\([\d.,%\sdeg]{1,4
 _LENGTH = r"(?:0|\d{1,5}(?:\.\d{1,3})?(?:px|em|rem|%|pt|mm|cm))"
 STYLE_RULES: dict[str, re.Pattern[str]] = {
     "text-align": re.compile(r"^(?:left|right|center|justify|start|end)$"),
-    "margin-left": re.compile(rf"^{_LENGTH}$"),
+    # Negativ: Tabelle eines treu übernommenen PDFs, die links über den Satzspiegel ragt
+    "margin-left": re.compile(rf"^-?{_LENGTH}$"),
     # Absatzformat treu übernommener PDFs (Issue #1600): Abstand vor/nach, Zeilenabstand, Einzüge, Tabulatorweite
     "margin-top": re.compile(rf"^-?{_LENGTH}$"),
-    "margin-bottom": re.compile(rf"^{_LENGTH}$"),
+    "margin-bottom": re.compile(rf"^-?{_LENGTH}$"),
+    # Negativ: Absatz, dessen Zeile im Original über den Satzspiegel ragt
+    "margin-right": re.compile(rf"^-?{_LENGTH}$"),
     "line-height": re.compile(rf"^(?:{_LENGTH}|\d(?:\.\d{{1,3}})?)$"),
+    "padding-top": re.compile(rf"^{_LENGTH}$"),
     "padding-left": re.compile(rf"^{_LENGTH}$"),
     "padding-right": re.compile(rf"^{_LENGTH}$"),
     "text-indent": re.compile(rf"^-?{_LENGTH}$"),
@@ -175,6 +179,11 @@ STYLE_RULES: dict[str, re.Pattern[str]] = {
     "background-color": re.compile(rf"^{_COLOR}$"),
     "width": re.compile(rf"^{_LENGTH}$"),
     "min-width": re.compile(rf"^{_LENGTH}$"),
+    # Zellrahmen einer Tabelle mit Rahmen aus einem treu übernommenen PDF (#1600): Stärke, durchgezogen, Farbe
+    "border-top": re.compile(rf"^{_LENGTH} solid {_COLOR}$"),
+    "border-right": re.compile(rf"^{_LENGTH} solid {_COLOR}$"),
+    "border-bottom": re.compile(rf"^{_LENGTH} solid {_COLOR}$"),
+    "border-left": re.compile(rf"^{_LENGTH} solid {_COLOR}$"),
 }
 _PUNKT_RE = re.compile(r"^(\d{1,2}(?:\.\d{1,2})?)pt$")
 
@@ -329,8 +338,8 @@ def _clean_attr(tag: str, name: str, value: str | None) -> str | None:
     if name == "data-type":
         return value if value in ("taskList", "taskItem", "mention") else None
     if name == "data-rahmen":
-        # Tabelle ohne Rahmen (Spalten eines treu übernommenen PDFs, #1600)
-        return value if value == "ohne" else None
+        # Tabelle ohne Rahmen oder mit den Rahmen des Originals (treu übernommenes PDF, #1600)
+        return value if value in ("ohne", "treu") else None
     if name in ("data-checked", "data-resolved", "data-page-break"):
         return value if value in ("true", "false") else None
     if name in ("data-id", "data-von"):

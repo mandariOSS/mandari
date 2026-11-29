@@ -230,7 +230,7 @@ def overlay_pdf_letterhead(pdf_content: bytes, letterhead_pdf_file, seiten: list
         bytes: zusammengeführtes PDF (bei Fehlern: Inhalts-PDF unverändert)
     """
     try:
-        from pypdf import PdfReader, PdfWriter
+        from pypdf import PdfReader, PdfWriter, Transformation
         from pypdf.generic import FloatObject, NameObject
 
         # Aus der Ablage lesen, bevor die Sperre gilt: Ein langsamer Abruf (Objektspeicher) hielte sonst die Exporte
@@ -271,7 +271,16 @@ def overlay_pdf_letterhead(pdf_content: bytes, letterhead_pdf_file, seiten: list
                 if "/UserUnit" in letterhead_page:
                     new_page[NameObject("/UserUnit")] = FloatObject(float(letterhead_page["/UserUnit"]))
                 new_page.merge_page(letterhead_page)
-                new_page.merge_page(content_page)
+                # Oberkanten aufeinander: Chromium setzt von oben und rundet die Seitengröße (297 mm → 841,92 statt
+                # 841,89 pt); unten ausgerichtet stünde der Inhalt um den Unterschied tiefer als im Briefkopf. Nur bei
+                # solchen Rundungsunterschieden: Ist der Briefkopf deutlich kleiner, fiele sonst der untere Rand des
+                # Inhalts vom Blatt.
+                dx = float(mediabox.left) - float(content_page.mediabox.left)
+                dy = float(mediabox.top) - float(content_page.mediabox.top)
+                if (abs(dx) < 0.001 and abs(dy) < 0.001) or abs(dx) > 2 or abs(dy) > 2:
+                    new_page.merge_page(content_page)
+                else:
+                    new_page.merge_transformed_page(content_page, Transformation().translate(dx, dy))
 
             result = io.BytesIO()
             output.write(result)

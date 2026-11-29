@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import io
 import re
 from typing import Any
@@ -141,11 +142,23 @@ def test_kaputte_datei_nicht_geeignet() -> None:
         pdf_treu.uebernehmen(b"%PDF-1.4 kaputt")
 
 
-def test_grundlinie_wie_chromium() -> None:
-    # Gemessen an Gotenberg (Chromium): Arimo 12 pt bei 16,84 pt Zeilenhöhe → Grundlinie 12 pt unter der Oberkante
-    assert pdf_treu._grundlinie_im_kasten(16.84, "arimo", 12) == pytest.approx(12.0)
-    assert pdf_treu._grundlinie_im_kasten(14.03, "arimo", 10) == pytest.approx(9.75)
-    assert pdf_treu._grundlinie_im_kasten(15.71, "carlito", 11.2) == pytest.approx(11.25)
+@pytest.mark.parametrize(
+    ("schrift", "groesse", "zeilenhoehe", "grundlinie"),
+    [
+        # Gemessen an Gotenberg (Chromium unter Linux) mit text-rendering: geometricPrecision wie im Satz
+        ("arimo", 12, 13.8, 9.75),
+        ("arimo", 12, 18.0, 12.0),
+        ("arimo", 10, 11.5, 9.0),
+        ("carlito", 11, 12.65, 9.75),
+        ("carlito", 13, 14.95, 11.25),
+        # Abstieg abgerundet: Der Aufstieg gibt ein Pixel ab
+        ("tinos", 8, 9.2, 6.0),
+        # Schriftgröße auf 1/64 Pixel abgeschnitten (26,667 px → Aufstieg 28,49 statt 28,50 px)
+        ("open-sans", 20, 25.0, 19.5),
+    ],
+)
+def test_grundlinie_wie_chromium(schrift: str, groesse: float, zeilenhoehe: float, grundlinie: float) -> None:
+    assert pdf_treu._grundlinie_im_kasten(zeilenhoehe, schrift, groesse) == pytest.approx(grundlinie)
 
 
 @pytest.mark.parametrize(
@@ -286,3 +299,135 @@ def test_druckansicht_behaelt_seitenumbruch_und_tabelle_ohne_rahmen() -> None:
     inhalt = druck_inhalt(motion)  # type: ignore[arg-type]
     assert 'data-page-break="true"' in inhalt
     assert 'data-rahmen="ohne"' in inhalt
+
+
+def _tabelle_mit_rahmen() -> bytes:
+    """Tabelle mit Rahmen wie aus Word: Linien als dünne gefüllte Rechtecke, Kopfzeile grau, Text davor und danach."""
+    puffer = io.BytesIO()
+    leinwand = canvas.Canvas(puffer, pagesize=A4)
+    _, hoehe = A4
+    leinwand.setFont("Helvetica", 11)
+    y = hoehe - 100
+    for zeile in _zeilenumbruch(ABSATZ + " Beratungsfolge vor der Tabelle", 420, "Helvetica", 11):
+        leinwand.drawString(LINKS, y, zeile)
+        y -= 14
+    oben = y - 10
+    xs = [LINKS, LINKS + 120, LINKS + 420]
+    ys = [oben, oben - 20, oben - 40, oben - 60]
+    # Schattierung der Kopfzeile
+    leinwand.setFillGray(0.8)
+    leinwand.rect(xs[0], ys[1], xs[-1] - xs[0], ys[0] - ys[1], stroke=0, fill=1)
+    leinwand.setFillGray(0)
+    for y in ys:
+        leinwand.rect(xs[0], y - 0.375, xs[-1] - xs[0], 0.75, stroke=0, fill=1)
+    for x in xs:
+        leinwand.rect(x - 0.375, ys[-1], 0.75, ys[0] - ys[-1], stroke=0, fill=1)
+    zellen = [("Datum", "Gremium"), ("12.11.2026", "Bezirksvertretung Ost"), ("24.11.2026", "Ausschuss für Umwelt")]
+    for (links_text, rechts_text), y in zip(zellen, ys, strict=False):
+        leinwand.drawString(xs[0] + 4, y - 14, links_text)
+        leinwand.drawString(xs[1] + 4, y - 14, rechts_text)
+    y = ys[-1] - 30
+    for zeile in _zeilenumbruch("Text nach der Tabelle. " + ABSATZ, 420, "Helvetica", 11):
+        leinwand.drawString(LINKS, y, zeile)
+        y -= 14
+    leinwand.showPage()
+    leinwand.save()
+    return puffer.getvalue()
+
+
+def test_tabelle_mit_rahmen_wird_bearbeitbare_tabelle() -> None:
+    html = sanitize_editor_html(pdf_treu.uebernehmen(_tabelle_mit_rahmen()).html)
+    assert html.count('<table data-rahmen="treu"') == 1
+    tabelle = html[html.index("<table") : html.index("</table>")]
+    assert tabelle.count("<tr>") == 3
+    assert "Bezirksvertretung Ost" in tabelle and "24.11.2026" in tabelle and "Datum" in tabelle
+    # Linien des Originals an den Zellen, Schattierung der Kopfzeile, Spaltenbreiten in Pixeln
+    assert "border-top: 0.75pt solid #000000" in tabelle
+    assert "border-left: 0.75pt solid #000000" in tabelle
+    assert "border-right: 0.75pt solid #000000" in tabelle
+    assert "background-color: #cccccc" in tabelle
+    assert re.search(r'<td colwidth="160"', tabelle)
+    # Kein Bild der Tabelle; der Text davor und danach bleibt Fließtext
+    assert "<img" not in html
+    assert html.index("vor der Tabelle") < html.index("<table") < html.index("nach der Tabelle")
+
+
+def _spaltenweise() -> bytes:
+    """Tabelle ohne Rahmen, deren Zellen Word einzeln schreibt: erst die linke Spalte, dann die rechte."""
+    puffer = io.BytesIO()
+    leinwand = canvas.Canvas(puffer, pagesize=A4)
+    _, hoehe = A4
+    leinwand.setFont("Helvetica", 11)
+    y = hoehe - 100
+    for zeile in _zeilenumbruch(ABSATZ, 420, "Helvetica", 11):
+        leinwand.drawString(LINKS, y, zeile)
+        y -= 14
+    oben = y - 20
+    leinwand.drawString(LINKS, oben, "Tagesordnung")
+    for nummer in range(4):
+        y = oben - 30 - nummer * 40
+        leinwand.drawString(LINKS, y, f"V/0{nummer}00/2025")
+        leinwand.drawString(LINKS, y - 14, "OB")
+    for nummer in range(4):
+        y = oben - 30 - nummer * 40
+        leinwand.drawString(260, y, f"{nummer + 1}. Satzung zur Änderung der Betriebssatzung")
+    leinwand.showPage()
+    leinwand.save()
+    return puffer.getvalue()
+
+
+def test_zellen_einzeln_geschrieben_werden_spalten() -> None:
+    html = sanitize_editor_html(pdf_treu.uebernehmen(_spaltenweise()).html)
+    assert html.count('<table data-rahmen="ohne">') == 1
+    tabelle = html[html.index("<table") : html.index("</table>")]
+    assert tabelle.count("<tr>") == 4
+    # Die rechte Spalte bleibt Text der Tabelle (nicht Hintergrund)
+    assert "4. Satzung zur Änderung" in tabelle and "V/0300/2025" in tabelle
+
+
+@pytest.mark.parametrize(
+    ("html", "bleibt"),
+    [
+        ('<table data-rahmen="treu" style="margin-top: 6.2pt; margin-left: -3.9pt"><tr><td>x</td></tr></table>', True),
+        ('<table><tr><td style="border-top: 0.75pt solid #000000">x</td></tr></table>', True),
+        ('<table><tr><td style="border-left: 0.75pt solid rgb(0, 0, 0)">x</td></tr></table>', True),
+        ('<table><tr><td style="background-color: #cccccc; padding-right: 9.2pt">x</td></tr></table>', True),
+        ('<p style="margin-right: -2.1pt; padding-top: 9.75pt; margin-bottom: -0.7pt">x</p>', True),
+        ('<p><span style="font-size: 11pt; line-height: 0">1.</span></p>', True),
+        ('<table><tr><td style="border-top: 1px dashed url(x)">x</td></tr></table>', False),
+    ],
+)
+def test_positivliste_rahmentabelle(html: str, bleibt: bool) -> None:
+    stil = re.search(r'style="([^"]*)"', html)
+    assert stil is not None
+    ergebnis = sanitize_editor_html(html)
+    assert (stil.group(1) in ergebnis) is bleibt
+    if html.startswith('<table data-rahmen="treu"'):
+        assert 'data-rahmen="treu"' in ergebnis
+
+
+def test_inhalt_oben_am_briefpapier_ausgerichtet() -> None:
+    """Chromium rundet die Seitenhöhe (297 mm → 841,92 pt): Der Inhalt liegt trotzdem genau so hoch wie gesetzt."""
+    inhalt = io.BytesIO()
+    leinwand = canvas.Canvas(inhalt, pagesize=(595.28, 841.92))
+    leinwand.setFont("Helvetica", 11)
+    leinwand.drawString(LINKS, 841.92 - 100, "Oben ausgerichtet")
+    leinwand.showPage()
+    leinwand.save()
+    papier = io.BytesIO()
+    leinwand = canvas.Canvas(papier, pagesize=(595.22, 842.0))
+    leinwand.line(10, 10, 20, 10)
+    leinwand.showPage()
+    leinwand.save()
+    papier.seek(0)
+    ergebnis = pdfium.PdfDocument(overlay_pdf_letterhead(inhalt.getvalue(), papier, [0]))
+    seite = ergebnis[0]
+    textseite = seite.get_textpage()
+    import pypdfium2.raw as raw
+
+    ox, oy = ctypes.c_double(), ctypes.c_double()
+    raw.FPDFText_GetCharOrigin(textseite.raw, 0, ctypes.byref(ox), ctypes.byref(oy))
+    y = oy.value
+    # Das Blatt ist das Briefpapier (842 pt), nicht das unveränderte Inhalts-PDF
+    assert seite.get_size()[1] == pytest.approx(842.0, abs=0.01)
+    assert seite.get_size()[1] - y == pytest.approx(100, abs=0.01)
