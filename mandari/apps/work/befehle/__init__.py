@@ -58,6 +58,7 @@ from hub.commands import (
 )
 from hub.commands import ausfuehren as _ausfuehren
 from hub.commands.channel import current_channel
+from hub.commands.fachfunktion import hole_im_mandanten, person_aus, quittung_fuer, texte_aus
 
 #: Mandantenbereich der Adressen: ``/api/mandari/v1/work/<kurzname>/befehle/…``
 BEREICH: Final = "work"
@@ -66,14 +67,10 @@ ART: Final = "org"
 #: Freigabe aller Befehle von Work für die gemeinsame Schnittstelle
 FREIGABE: Final = Exposure(area=BEREICH, scopes=(catalog.WORK_SCHREIBEN,))
 
-USER_PREFIX: Final = "user:"
-
 #: Feste Meldungen (nie mit Werten aus dem Inhalt)
 MANDANT_UNBEKANNT: Final = "Die Organisation ist nicht bekannt oder deaktiviert."
 KEIN_ZUGANG: Final = "Diese Anmeldung hat keinen Zugang zu dieser Organisation."
 KEIN_RECHT: Final = "Für diese Aktion fehlt das Recht in dieser Organisation."
-NUR_LEERZEICHEN: Final = "darf nicht nur aus Leerzeichen bestehen"
-LEERE_ANGABE: Final = "Bitte die Angaben prüfen."
 
 
 @dataclass(frozen=True)
@@ -102,39 +99,20 @@ class Kontext:
         sperren: bool = False,
         **bezug: Any,
     ) -> Any:
-        """
-        Objekt dieser Organisation mit der Kennung, sonst 404 mit ``meldung``.
-
-        Ohne ``bezug`` filtert es über das Feld ``organization`` des Modells; Modelle ohne dieses Feld nennen den Weg
-        zur Organisation selbst (``motion__organization=kontext.organization``). ``sperren`` sperrt die Zeile bis zum
-        Ende des Befehls.
-        """
-        queryset = modell.all() if isinstance(modell, models.QuerySet) else modell._default_manager.all()
-        if not bezug:
-            if not any(f.name == "organization" for f in queryset.model._meta.get_fields()):
-                raise ImproperlyConfigured(
-                    f"{queryset.model.__name__} hat kein Feld organization: Bezug zur Organisation angeben, "
-                    "z. B. motion__organization=kontext.organization"
-                )
-            bezug = {"organization": self.organization}
-        if sperren:
-            queryset = queryset.select_for_update(of=("self",))
-        objekt = queryset.filter(pk=kennung, **bezug).first()
-        if objekt is None:
-            raise CommandError.of(404, "nicht-gefunden", meldung)
-        return objekt
+        """Objekt der Organisation (``hole_im_mandanten``); Bezug etwa ``motion__organization=kontext.organization``."""
+        return hole_im_mandanten(
+            modell,
+            kennung,
+            feld="organization",
+            mandant=self.organization,
+            meldung=meldung,
+            sperren=sperren,
+            bezug=bezug,
+        )
 
     def texte(self, *felder: str) -> dict[str, str]:
-        """
-        Die genannten Textfelder des Inhalts ohne Leerraum am Rand, soweit vorhanden.
-
-        Ein Feld, das nur aus Leerraum besteht, ergibt 422 mit dem Feld (der Vertrag prüft nur die Länge).
-        """
-        werte = {name: str(self.inhalt[name]).strip() for name in felder if name in self.inhalt}
-        leer = {name: NUR_LEERZEICHEN for name, wert in werte.items() if not wert}
-        if leer:
-            raise CommandError.invalid(LEERE_ANGABE, leer)
-        return werte
+        """Textfelder des Inhalts ohne Leerraum am Rand (``texte_aus``)."""
+        return texte_aus(self.inhalt, felder)
 
     def protokoll(self, aktion: str, objekt: Any, *, beschreibung: str | None = None, **angaben: Any) -> None:
         """
@@ -155,13 +133,8 @@ class Kontext:
         )
 
     def quittung(self, objekt: Any, **daten: Any) -> HandlerResult:
-        """Quittung mit der Kennung des Objekts; ``daten`` nur Kennungen und Codes, nie Inhalte."""
-        kennung = objekt.pk
-        return HandlerResult(
-            reference=str(kennung),
-            aggregate_id=kennung if isinstance(kennung, uuid.UUID) else None,
-            data=daten,
-        )
+        """Quittung mit der Kennung des Objekts (``quittung_fuer``)."""
+        return quittung_fuer(objekt, **daten)
 
 
 Fachfunktion = Callable[[Kontext], HandlerResult]
@@ -210,7 +183,7 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
     if organization is None:
         raise CommandError.of(404, "mandant-unbekannt", MANDANT_UNBEKANNT)
 
-    user_id = _user_id(command.actor_ref)
+    user_id = person_aus(command.actor_ref)
     membership = (
         Membership.objects.select_related("organization", "user")
         .filter(user_id=user_id, user__is_active=True, organization=organization, is_active=True)
@@ -225,32 +198,16 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
     return Kontext(command=command, organization=organization, membership=membership)
 
 
-def _user_id(actor_ref: str | None) -> uuid.UUID | None:
-    if not actor_ref or not actor_ref.startswith(USER_PREFIX):
-        return None
-    try:
-        return uuid.UUID(actor_ref.removeprefix(USER_PREFIX))
-    except ValueError:
-        return None
-
-
-def ausfuehren(
-    request: HttpRequest,
-    name: str,
-    inhalt: Mapping[str, Any],
-    *,
-    version: int = 1,
-    anlagen: Mapping[str, Any] | None = None,
-) -> Ergebnis:
+def ausfuehren(request: HttpRequest, name: str, inhalt: Mapping[str, Any], **optionen: Any) -> Ergebnis:
     """
     Befehl aus einer Work-View für die Organisation der Anfrage (``WorkViewMixin``) und die angemeldete Person.
 
-    ``anlagen``: Dateien je SHA-256 (``hub.commands.types.Command``); sie gehen nur im selben Prozess mit.
+    ``optionen`` wie bei ``hub.commands.ausfuehren`` (``version``, ``anlagen``).
     """
     organization = getattr(request, "organization", None)
     if organization is None:
         raise ImproperlyConfigured("ausfuehren() braucht request.organization (Work-View mit WorkViewMixin)")
-    return _ausfuehren(request, name, inhalt, mandant=f"{ART}:{organization.pk}", version=version, anlagen=anlagen)
+    return _ausfuehren(request, name, inhalt, mandant=f"{ART}:{organization.pk}", **optionen)
 
 
 def _mandant(kurzname: str) -> uuid.UUID | None:
