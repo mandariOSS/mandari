@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.two_factor_policy.save:v1",
+  "title": "Zwei-Faktor-Pflicht einstellen",
+  "description": "Die Verwaltung schaltet die Zwei-Faktor-Pflicht für alle Personen des Mandanten ein oder aus. Für Administratoren und Personen mit Verwaltungsrechten gilt sie immer. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "required"
+  ],
+  "properties": {
+    "required": {
+      "title": "Pflicht für alle",
+      "description": "Zwei-Faktor-Authentifizierung für alle Personen des Mandanten verpflichtend.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "required": true
+    }
+  ]
+}

@@ -881,6 +881,12 @@ Die Bausteine:
 - Ein Weg: Oberfläche und Schnittstelle rufen denselben Befehl, keine zweite Prüfung in der View.
 - Jede Fachfunktion hat ein Recht; Objekte nur über `kontext.hole` bzw. Abfragen mit dem Mandanten.
 - Quittung, Meldungen und Protokoll ohne Inhalte.
+- Geheimnisse nie in die Quittung: Quittungen bleiben gespeichert und kommen bei Wiederholung zurück. Ein Token,
+  das die Gegenseite einmal sehen muss, erzeugt der Aufrufer und schickt es im Inhalt mit; gespeichert wird nur
+  sein Hash (`session.api_token.create`).
+- Ausnahme vom Recht: Wer erst durch den Befehl in den Mandanten kommt (Annahme einer Einladung,
+  `session.invitation.accept`), hat dort noch kein Recht. Solche Befehle registrieren sich mit `command_handler` und
+  der Freigabe von Session und prüfen Mandant, Person und Nachweis (Token aus dem Link) selbst.
 - Befehle sind synchron; Folgen in anderen Modulen laufen über Ereignisse.
 - Ein Befehl gehört dem Modul, dessen Daten er ändert. Braucht Work etwas in Session, sendet es einen Befehl an Session.
 

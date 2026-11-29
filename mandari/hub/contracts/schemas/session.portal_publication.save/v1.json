@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.portal_publication.save:v1",
+  "title": "Veröffentlichung im Bürgerportal einstellen",
+  "description": "Die Verwaltung veröffentlicht die öffentlichen Daten des Mandanten im Bürgerportal (published) oder beendet die Veröffentlichung und wählt, was mit dem Bestand geschieht: vorübergehend abschalten (paused), als Archiv behalten (archived) oder dauerhaft zurücknehmen (withdrawn). Das Bürgerportal liest die OParl-Schnittstelle: Veröffentlichen ohne deren Freischaltung ergibt 409. Die Quittung nennt den Stand (veroeffentlicht, beendet oder unveraendert) und die Zahl der betroffenen Einträge. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mode"
+  ],
+  "properties": {
+    "mode": {
+      "title": "Stand",
+      "description": "Veröffentlicht oder eine der drei Möglichkeiten, die Veröffentlichung zu beenden.",
+      "type": "string",
+      "enum": [
+        "published",
+        "paused",
+        "archived",
+        "withdrawn"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "mode": "published"
+    },
+    {
+      "mode": "archived"
+    }
+  ]
+}

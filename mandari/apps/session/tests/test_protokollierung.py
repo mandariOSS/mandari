@@ -710,7 +710,7 @@ class TestDirekteEintraege:
         )
         eintrag = _eintraege(tenant, "roles_changed", object_id=ziel.id)
         assert len(eintrag) == 1
-        assert eintrag[0].changes == {"hinzugefuegt": ["Revision"], "entzogen": [alt.name]}
+        assert eintrag[0].changes == {"hinzugefuegt": ["Revision"], "entzogen": [alt.name], "weg": "oberflaeche"}
         assert eintrag[0].user == verwaltung
 
     def test_rechteaenderung_einer_rolle(self) -> None:

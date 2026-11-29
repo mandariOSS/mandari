@@ -6264,15 +6264,18 @@ class SessionAPIToken(models.Model):
     def create_token(cls, tenant: SessionTenant, name: str, **kwargs):
         """Create a new API token. Returns (token_instance, raw_token)."""
         raw_token = cls.generate_token()
-        hashed = cls.hash_token(raw_token)
-        token = cls.objects.create(
+        return cls.create_with_token(tenant, name, raw_token, **kwargs), raw_token
+
+    @classmethod
+    def create_with_token(cls, tenant: SessionTenant, name: str, raw_token: str, **kwargs):
+        """Zugang mit einem vom Aufrufer erzeugten Token (Befehl ``session.api_token.create``); gespeichert wird nur der Hash."""
+        return cls.objects.create(
             tenant=tenant,
             name=name,
-            token=hashed,
+            token=cls.hash_token(raw_token),
             token_prefix=raw_token[:8],
             **kwargs,
         )
-        return token, raw_token
 
     def is_valid(self) -> bool:
         """Check if token is valid (active and not expired)."""

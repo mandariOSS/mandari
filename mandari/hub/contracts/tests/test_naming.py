@@ -130,6 +130,23 @@ BEFEHLE = [
     "work.topic.create",
     "work.topic.update",
     "work.topic.delete",
+    "session.reminder_settings.save",
+    "session.two_factor_policy.save",
+    "session.implementation_tracking.save",
+    "session.portal_publication.save",
+    "session.oparl_access.save",
+    "session.oparl_license.save",
+    "session.privacy_settings.save",
+    "session.privacy_purge.run",
+    "session.api_token.create",
+    "session.api_token.revoke",
+    "session.invitation.create",
+    "session.invitation.resend",
+    "session.invitation.withdraw",
+    "session.invitation.accept",
+    "session.user.assign_roles",
+    "session.user.deactivate",
+    "session.user.reactivate",
 ]
 
 

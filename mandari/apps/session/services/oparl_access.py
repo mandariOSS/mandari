@@ -19,6 +19,7 @@ festen Liste gängiger Lizenzen für offene Verwaltungsdaten; ohne Auswahl nennt
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from django.db import transaction
@@ -67,12 +68,12 @@ def state_label(tenant: Any) -> str:
     return f"öffentlich seit {timezone.localtime(tenant.oparl_public_since):%d.%m.%Y %H:%M}"
 
 
-def release(tenant: Any, *, user: Any = None, request: Any = None) -> bool:
+def release(tenant: Any, *, user: Any = None, request: Any = None, angaben: Mapping[str, Any] | None = None) -> bool:
     """
     Schnittstelle freischalten (ab sofort). ``False``, wenn sie schon freigeschaltet ist.
 
     Veröffentlicht der Mandant bereits im Bürgerportal (Bestand vor dieser Regel), registriert der
-    Signal-Hook die Quelle mit dem Speichern.
+    Signal-Hook die Quelle mit dem Speichern. ``angaben`` ergänzen den Eintrag im Prüfprotokoll (Weg eines Befehls).
     """
     from apps.session import audit
 
@@ -89,13 +90,13 @@ def release(tenant: Any, *, user: Any = None, request: Any = None) -> bool:
             tenant=tenant,
             user=user,
             request=request,
-            changes={"oparl_schnittstelle": {"alt": vorher, "neu": state_label(tenant)}},
+            changes={"oparl_schnittstelle": {"alt": vorher, "neu": state_label(tenant)}, **(angaben or {})},
             object_repr="OParl-Schnittstelle",
         )
     return True
 
 
-def lock(tenant: Any, *, user: Any = None, request: Any = None) -> bool:
+def lock(tenant: Any, *, user: Any = None, request: Any = None, angaben: Mapping[str, Any] | None = None) -> bool:
     """
     Freischaltung zurücknehmen: Die Schnittstelle antwortet wieder mit 404. ``False``, wenn sie nicht
     freigeschaltet war; ``OParlAccessError``, solange der Mandant im Bürgerportal veröffentlicht.
@@ -117,7 +118,7 @@ def lock(tenant: Any, *, user: Any = None, request: Any = None) -> bool:
             tenant=tenant,
             user=user,
             request=request,
-            changes={"oparl_schnittstelle": {"alt": vorher, "neu": state_label(tenant)}},
+            changes={"oparl_schnittstelle": {"alt": vorher, "neu": state_label(tenant)}, **(angaben or {})},
             object_repr="OParl-Schnittstelle",
         )
     return True
@@ -130,7 +131,9 @@ def license_label(url: str) -> str:
     return dict(LICENSES).get(url, url)
 
 
-def set_license(tenant: Any, url: str, *, user: Any = None, request: Any = None) -> bool:
+def set_license(
+    tenant: Any, url: str, *, user: Any = None, request: Any = None, angaben: Mapping[str, Any] | None = None
+) -> bool:
     """
     Lizenz der offenen Daten festlegen (leer: keine Angabe). ``False``, wenn sich nichts ändert;
     ``OParlAccessError`` bei einer Lizenz außerhalb der Liste.
@@ -161,7 +164,7 @@ def set_license(tenant: Any, url: str, *, user: Any = None, request: Any = None)
             tenant=tenant,
             user=user,
             request=request,
-            changes={"oparl_lizenz": {"alt": vorher, "neu": license_label(url)}},
+            changes={"oparl_lizenz": {"alt": vorher, "neu": license_label(url)}, **(angaben or {})},
             object_repr="OParl-Schnittstelle",
         )
     return True
