@@ -71,6 +71,11 @@ die diese Person nennen, im Journal geleert.
 | `session.device_grant.cancel` | Befehl | 1 | `apps.session` | intern | Zuschuss stornieren |
 | `session.device_grant.create` | Befehl | 1 | `apps.session` | personenbezogen | Endgeräte-Zuschuss erfassen |
 | `session.device_grant.pay` | Befehl | 1 | `apps.session` | intern | Zuschuss als ausgezahlt markieren |
+| `session.invitation.acknowledge` | Befehl | 1 | `apps.session` | personenbezogen | Empfang einer Ladung vermerken |
+| `session.invitation.post_letters` | Befehl | 1 | `apps.session` | personenbezogen | Briefe einer Ladung als versandt vermerken |
+| `session.invitation.record_response` | Befehl | 1 | `apps.session` | personenbezogen | Rückmeldung zur Ladung eintragen |
+| `session.invitation.remind` | Befehl | 1 | `apps.session` | personenbezogen | An die Ladung erinnern |
+| `session.invitation.send` | Befehl | 1 | `apps.session` | nichtoeffentlich | Ladung versenden |
 | `session.legislativeterm.create` | Befehl | 1 | `apps.session` | intern | Wahlperiode anlegen |
 | `session.legislativeterm.delete` | Befehl | 1 | `apps.session` | intern | Wahlperiode löschen |
 | `session.legislativeterm.start` | Befehl | 1 | `apps.session` | intern | Wahlperiode wechseln |
@@ -2247,6 +2252,145 @@ Beispiel 1:
 ```json
 {
   "device_grant": "9a0b1c2d-3e4f-4a5b-9c6d-7e8f9a0b1c2d"
+}
+```
+
+### session.invitation.acknowledge v1
+
+**Empfang einer Ladung vermerken.** Der Sitzungsdienst vermerkt den Empfang für eine geladene Person, etwa nach einem Anruf oder Brief. Bestätigt werden alle zugestellten, noch offenen Versände der Sitzung an die Person; die Quittung nennt ihre Zahl (0: nichts offen, Briefe zuerst als versandt vermerken). Die Person muss zur Sitzung geladen sein, sonst 404; hat die Sitzung begonnen oder ist sie abgesagt: 409. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Rechte im Mandanten: Sitzungen bearbeiten und Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.invitation.acknowledge/v1.json`](../mandari/hub/contracts/schemas/session.invitation.acknowledge/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `person` | ja | Zeichenkette (uuid) | Kennung der geladenen Person. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  "person": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f"
+}
+```
+
+### session.invitation.post_letters v1
+
+**Briefe einer Ladung als versandt vermerken.** Die Verwaltung vermerkt die vorbereiteten Briefe eines Versands als zur Post gegeben; der Zeitpunkt steht im Ladungsnachweis. Die Quittung nennt die Zahl der vermerkten Briefe (0: keine offenen Briefe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.invitation.post_letters/v1.json`](../mandari/hub/contracts/schemas/session.invitation.post_letters/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `dispatch` | ja | Zeichenkette (uuid) | Kennung des Versands (Ladung, Nachladung oder Vertretungsanfrage). |
+
+Beispiel 1:
+
+```json
+{
+  "dispatch": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+}
+```
+
+### session.invitation.record_response v1
+
+**Rückmeldung zur Ladung eintragen.** Der Sitzungsdienst trägt eine Zu- oder Absage für eine geladene Person ein (Herkunft Sitzungsdienst), bei einer Absage optional mit Grund und Vertretungswunsch. Mit Vertretungswunsch erhält die hinterlegte Stellvertretung eine Vertretungsanfrage; die Quittung nennt den Stand der Anwesenheit, die per Mail benachrichtigten Personen und die Zahl der Anfragen per Brief. Der Grund wird verschlüsselt gespeichert und nur dem Sitzungsdienst gezeigt. Eine Zusage mit Grund oder Vertretungswunsch ergibt 422. Die Person muss zur Sitzung geladen sein, sonst 404; hat die Sitzung begonnen oder ist sie abgesagt: 409. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Rechte im Mandanten: Sitzungen bearbeiten und Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.invitation.record_response/v1.json`](../mandari/hub/contracts/schemas/session.invitation.record_response/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `person` | ja | Zeichenkette (uuid) | Kennung der geladenen Person. |
+| `response` | ja | Code: `confirmed`, `declined` | confirmed (Zusage) oder declined (Absage). |
+| `reason` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Grund der Absage, nur für den Sitzungsdienst. |
+| `substitute_requested` | nein | Wahrheitswert | Bei einer Absage: Die Stellvertretung soll angefragt werden. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  "person": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+  "response": "confirmed"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  "person": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+  "response": "declined",
+  "reason": "Dienstreise",
+  "substitute_requested": true
+}
+```
+
+### session.invitation.remind v1
+
+**An die Ladung erinnern.** Die Verwaltung erinnert sofort alle, die nach Anlass und Empfängerkreis aus den Einstellungen des Mandanten zu erinnern sind, nach derselben Regel wie der tägliche Lauf. Die Quittung nennt die Zahl der versandten und der fehlgeschlagenen Erinnerungen. Hat die Sitzung begonnen, ist sie abgesagt oder sind Erinnerungen abgeschaltet: 409. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.invitation.remind/v1.json`](../mandari/hub/contracts/schemas/session.invitation.remind/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+}
+```
+
+### session.invitation.send v1
+
+**Ladung versenden.** Die Verwaltung versendet die Ladung oder die Nachtrags-Tagesordnung an die Besetzung des Gremiums: E-Mail mit Tagesordnung (Ö- oder NÖ-Fassung je Empfänger), Kalendereintrag und persönlichem Rückmeldelink, Zustellweg Brief über den Serienbrief. Die Quittung nennt den Versand und die Zahl der Zustellungen je Ausgang. Abgesagte Sitzungen, eine Nachladung ohne Erstladung oder ohne Nachtrags-TOPs und Sitzungen ohne zustellbaren Empfänger ergeben 409, ein nach dem Landesprofil unzulässiges Sitzungsformat 422. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.invitation.send/v1.json`](../mandari/hub/contracts/schemas/session.invitation.send/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `dispatch_type` | nein | Code: `invitation`, `supplementary` | invitation (Ladung) oder supplementary (Nachladung mit den Nachtrags-TOPs); ohne Angabe die Ladung. |
+| `subject` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff der Mails; leer oder ohne Angabe „Einladung: Sitzung am Datum“ bzw. „Nachtrag zur Einladung: …“. |
+| `message` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Zusätzlicher Text der Mails; leer oder ohne Angabe der Einladungstext der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  "dispatch_type": "supplementary",
+  "subject": "Nachtrag zur Einladung: Sitzung des Rates am 10.12.2026",
+  "message": "anbei die Nachtrags-Tagesordnung."
 }
 ```
 

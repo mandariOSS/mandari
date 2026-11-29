@@ -42,7 +42,8 @@ Seit dem Profil Einreichung (Issue #1228) führt Session drei weitere Befehle au
   Bestätigt werden wie im Portal alle zugestellten Versände der Sitzung an die Person.
 
 Beide Rückmeldebefehle sind personenbezogen: Der Dispatcher bildet ihre Hashes mit einem Schlüssel der Installation.
-Die Wege über Rückmeldelink, Portal und Sitzungsdienst nutzen die Befehle noch nicht (#541).
+Der Sitzungsdienst trägt über eigene Befehle ein (``session.invitation.acknowledge`` und ``.record_response`` in
+``apps/session/befehle/ladung.py``); Rückmeldelink und Portal nutzen die Befehle noch nicht (#541).
 """
 
 from __future__ import annotations

@@ -164,6 +164,12 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.topic.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.topic.update": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.topic.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    # Ladung (Issue #1589)
+    "session.invitation.send": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.invitation.remind": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.acknowledge": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.record_response": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.post_letters": (COMMAND, "apps.session", frozenset({PB})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -184,6 +190,8 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.attendance_disruption.update": ["#/properties/note"],
     "session.device.issue": ["#/properties/note"],
     "session.device_grant.create": ["#/properties/note"],
+    "session.invitation.send": ["#/properties/subject", "#/properties/message"],
+    "session.invitation.record_response": ["#/properties/reason"],
     "session.minutes_draft.propose": [
         "#/properties/items/items/properties/draft_text",
         "#/properties/items/items/properties/resolution_text",
@@ -239,6 +247,8 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.guest.invite": {"#/properties/email": 254, "#/properties/message": 2000},
     "work.guest.resend_access": {"#/properties/message": 500},
     "work.membership.reject_registration": {"#/properties/reason": 1000},
+    "session.invitation.send": {"#/properties/subject": 500, "#/properties/message": 20000},
+    "session.invitation.record_response": {"#/properties/reason": 2000},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -271,7 +281,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 81
+    assert len(register.names(COMMAND)) == 86
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

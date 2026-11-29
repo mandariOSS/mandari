@@ -206,6 +206,8 @@ class SubstituteOutcome:
     """Ergebnis der Vertretungsanfrage nach einer Absage mit Vertretungswunsch."""
 
     notified: list[str] = field(default_factory=list)
+    #: Kennungen der per Mail benachrichtigten Personen, in derselben Reihenfolge (Quittung eines Befehls)
+    notified_ids: list[str] = field(default_factory=list)
     by_letter: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     staff_informed: bool = False
@@ -457,6 +459,7 @@ def _deliver_substitution(
             )
             recipient.status, recipient.error, recipient.sent_at = "sent", "", timezone.now()
             outcome.notified.append(person.display_name)
+            outcome.notified_ids.append(str(person.pk))
         except Exception as exc:  # noqa: BLE001 — Zustellstatus je Empfänger dokumentieren, Rückmeldung bleibt gültig
             logger.exception("Vertretungsanfrage konnte nicht versendet werden.")
             recipient.error = str(exc)[:1000]

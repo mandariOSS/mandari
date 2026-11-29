@@ -123,6 +123,11 @@ BEFEHLE = [
     "work.topic.create",
     "work.topic.update",
     "work.topic.delete",
+    "session.invitation.send",
+    "session.invitation.remind",
+    "session.invitation.acknowledge",
+    "session.invitation.record_response",
+    "session.invitation.post_letters",
 ]
 
 
