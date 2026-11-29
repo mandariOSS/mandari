@@ -40,7 +40,19 @@ from mandari.app_processes import Child, Supervisor, Timing
 
 MANDARI = Path(__file__).resolve().parents[3]
 REPO = MANDARI.parent
-BISHER = ["--verbosity", "1", "--access-log", "-", "--proxy-headers", "mandari.asgi:application"]
+# Argumente an Daphne wie in docker-entrypoint.sh (WebSocket-Nachrichten bis 16 MB, sonst nur 1 MB)
+BISHER = [
+    "--verbosity",
+    "1",
+    "--websocket-max-message-size",
+    "16777216",
+    "--websocket-max-frame-size",
+    "16777216",
+    "--access-log",
+    "-",
+    "--proxy-headers",
+    "mandari.asgi:application",
+]
 
 nur_linux = pytest.mark.skipif(sys.platform == "win32", reason="geerbte Sockets und Signale wie im Container")
 
