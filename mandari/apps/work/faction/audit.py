@@ -19,6 +19,9 @@ Nicht-Vereidigte vollständig ("Gesperrte Information").
 """
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from apps.common import audit_core
@@ -27,6 +30,25 @@ logger = logging.getLogger(__name__)
 
 # Kaskadenlösch-Schutz-Scope für Work-Organisationen
 _ORG_SCOPE = "work_organization"
+
+#: Mitgliedschaft eines laufenden Befehls (``apps.work.befehle``, Issue #1590)
+_befehl_mitgliedschaft: ContextVar[Any] = ContextVar("work_audit_befehl_mitgliedschaft", default=None)
+
+
+@contextmanager
+def im_befehl(membership: Any) -> Iterator[None]:
+    """
+    Einträge in diesem Block nennen die Mitgliedschaft des Befehls (``apps.work.befehle``), auch die aus Diensten, die
+    keine Mitgliedschaft übergeben.
+
+    Über die Schnittstelle trägt die Anfrage keine Mitgliedschaft (die setzt nur ``WorkViewMixin`` unter ``/work/``);
+    ohne diesen Block stünde in solchen Einträgen niemand. Eine ausdrücklich übergebene Mitgliedschaft geht vor.
+    """
+    token = _befehl_mitgliedschaft.set(membership)
+    try:
+        yield
+    finally:
+        _befehl_mitgliedschaft.reset(token)
 
 
 # =============================================================================
@@ -292,6 +314,13 @@ def log_event(
         return None
 
     request = request or audit_core.get_current_request()
+    befehl_mitgliedschaft = _befehl_mitgliedschaft.get()
+    if (
+        membership is None
+        and befehl_mitgliedschaft is not None
+        and befehl_mitgliedschaft.organization_id == organization.pk
+    ):
+        membership = befehl_mitgliedschaft
     if membership is None and request is not None:
         request_membership = getattr(request, "membership", None)
         if request_membership is not None and request_membership.organization_id == organization.pk:

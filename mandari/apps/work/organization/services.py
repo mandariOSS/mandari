@@ -31,7 +31,7 @@ from apps.accounts.adoption import can_adopt_by_email
 from apps.accounts.einstellungen import einstellungen_aendern
 from apps.accounts.models import EmailVerificationToken, User
 from apps.common.uploads import IMAGES, validate_upload
-from apps.tenants import demo
+from apps.tenants import demo, schreiben
 from apps.tenants.models import (
     AdministrationContact,
     CouncilParty,
@@ -287,6 +287,28 @@ def send_invitation_email(organization: Organization, invitation: UserInvitation
     return success
 
 
+def invite_message(email: str, kind: str, mail_sent: bool) -> str:
+    """Erfolgsmeldung von „Mitglied einladen“ für das Ergebnis (:class:`InviteResult`)."""
+    if kind == "eingeladen":
+        return f"Einladung an {email} wurde versendet."
+    if mail_sent:
+        return f"{email} wurde {kind} und per E-Mail informiert."
+    return f"{email} wurde {kind}, die E-Mail konnte aber nicht versendet werden."
+
+
+@dataclass(frozen=True)
+class InviteResult:
+    """Ausgang von „Mitglied einladen“: neue Einladung oder wieder aktive Mitgliedschaft, mit der Meldung."""
+
+    #: ``eingeladen``, ``reaktiviert`` oder ``freigeschaltet``
+    kind: str
+    #: die neue Einladung bzw. die wieder aktive Mitgliedschaft
+    target: Any
+    #: ob die Mail an die Person rausging
+    mail_sent: bool
+    message: str
+
+
 @transaction.atomic
 def invite_member(organization: Organization, inviter: User, email: str, role_ids: list[str], message: str) -> str:
     """
@@ -294,8 +316,16 @@ def invite_member(organization: Organization, inviter: User, email: str, role_id
 
     Wirft ``ServiceError`` (Warnung) bei bereits aktivem Mitglied oder offener Einladung.
     Rollen und Reaktivierungen nur im Rahmen der eigenen Rechte (Administrator-Rolle nur
-    durch Administratoren). Liefert die Erfolgsmeldung.
+    durch Administratoren). Liefert die Erfolgsmeldung (Einzelheiten: :func:`invite_member_result`).
     """
+    return invite_member_result(organization, inviter, email, role_ids, message).message
+
+
+@transaction.atomic
+def invite_member_result(
+    organization: Organization, inviter: User, email: str, role_ids: list[str], message: str
+) -> InviteResult:
+    """:func:`invite_member` mit Ergebnis: was geschah, woran, ob die Mail rausging und die Meldung."""
     actor = _active_membership(organization, inviter)
     existing_user = selectors.find_user_by_email(email)
     if existing_user:
@@ -306,9 +336,8 @@ def invite_member(organization: Organization, inviter: User, email: str, role_id
             variant = _access_variant(existing_membership)
             _restore_membership(organization, existing_membership, actor)
             erledigt = "freigeschaltet" if variant == "approved" else "reaktiviert"
-            if _announce_access(existing_membership, variant, actor):
-                return f"{email} wurde {erledigt} und per E-Mail informiert."
-            return f"{email} wurde {erledigt}, die E-Mail konnte aber nicht versendet werden."
+            sent = _announce_access(existing_membership, variant, actor)
+            return InviteResult(erledigt, existing_membership, sent, invite_message(email, erledigt, sent))
 
     if selectors.find_pending_invitation(organization, email):
         raise ServiceError(f"Eine Einladung für {email} ist bereits ausstehend.", message_levels.WARNING)
@@ -327,11 +356,11 @@ def invite_member(organization: Organization, inviter: User, email: str, role_id
             message=message,
             valid_days=INVITATION_VALID_DAYS,
         )
-        send_invitation_email(organization, invitation)
+        sent = send_invitation_email(organization, invitation)
     except Exception as exc:  # noqa: BLE001 — Fehler verständlich anzeigen, Details nur ins Protokoll
         logger.exception("Einladung für Organisation %s konnte nicht erstellt werden", organization.slug)
         raise ServiceError("Die Einladung konnte nicht erstellt werden. Bitte später erneut versuchen.") from exc
-    return f"Einladung an {email} wurde versendet."
+    return InviteResult("eingeladen", invitation, sent, invite_message(email, "eingeladen", sent))
 
 
 def resend_invitation(organization: Organization, invitation: UserInvitation) -> None:
@@ -375,6 +404,10 @@ def _invitation_roles(invitation: UserInvitation) -> list[Role]:
     return grantable_roles(actor, roles)
 
 
+#: Meldung, wenn das Konto beim Annehmen schon Mitglied ist (die Seite zeigt sie als Hinweis)
+ALREADY_MEMBER_MESSAGE = "Sie sind bereits Mitglied dieser Organisation."
+
+
 @transaction.atomic
 def accept_invitation(invitation: UserInvitation, user: User) -> str:
     """
@@ -392,7 +425,7 @@ def accept_invitation(invitation: UserInvitation, user: User) -> str:
     existing = selectors.find_membership(organization, user)
     if existing:
         if existing.is_active:
-            message = "Sie sind bereits Mitglied dieser Organisation."
+            message = ALREADY_MEMBER_MESSAGE
         else:
             raise ServiceError(
                 "Ihr Zugang zu dieser Organisation ist deaktiviert. Bitte wenden Sie sich an ihre Verwaltung."
@@ -404,11 +437,8 @@ def accept_invitation(invitation: UserInvitation, user: User) -> str:
                 f"{organization.name} hat das Mitglieder-Limit erreicht. Ihre Einladung bleibt gültig; "
                 "bitte wenden Sie sich an die Verwaltung der Organisation."
             )
-        membership = Membership.objects.create(
-            user=user,
-            organization=organization,
-            invited_by=invitation.invited_by,
-            invitation_accepted_at=timezone.now(),
+        membership = schreiben.mitgliedschaft_anlegen(
+            organization, user, invited_by=invitation.invited_by, invitation_accepted_at=timezone.now()
         )
         roles = _invitation_roles(invitation)
         if roles:
@@ -424,11 +454,7 @@ def accept_invitation(invitation: UserInvitation, user: User) -> str:
         if not organization.owner_id:
             # Nur die Eigentümerspalte und nur, solange sie in der Datenbank leer ist: Die Organisation wurde mit
             # der Einladung geladen, ihr übriger Stand kann überholt sein
-            gesetzt = Organization.objects.filter(pk=organization.pk, owner__isnull=True).update(
-                owner=user, updated_at=timezone.now()
-            )
-            if gesetzt:
-                organization.owner = user
+            schreiben.eigentuemer_setzen_wenn_leer(organization, user)
         message = f"Willkommen bei {organization.name}!"
 
     # Demo-Organisation (Issue #1406): Die Laufzeit beginnt mit der ersten angenommenen Einladung, auch wenn das
@@ -578,9 +604,7 @@ def _create_guest_access(
             user.set_unusable_password()
             user.save(update_fields=["password"])
 
-    guest_membership = Membership.objects.create(
-        user=user, organization=organization, is_guest=True, invited_by=inviter_user
-    )
+    guest_membership = schreiben.mitgliedschaft_anlegen(organization, user, is_guest=True, invited_by=inviter_user)
     hub = _hub()
 
     shared_docs = []
@@ -776,9 +800,7 @@ def _discard_open_invitations(organization: Organization, user: User) -> None:
     Offene Einladungen an die Person und von ihr verfallen, sobald sie die Organisation verlässt –
     einheitlich beim Deaktivieren, Entfernen und bei der Löschung durch die Person selbst.
     """
-    UserInvitation.objects.filter(organization=organization, accepted_at__isnull=True).filter(
-        Q(email__iexact=user.email) | Q(invited_by=user)
-    ).delete()
+    schreiben.offene_einladungen_verwerfen(organization, user)
 
 
 def _lock_membership(member: Membership) -> None:
@@ -1052,9 +1074,9 @@ def join_by_self_registration(organization: Organization, user: User) -> Members
         # sofortigen Beitritt eine offene Anfrage; freischalten lässt sie sich erst, wenn wieder ein Platz
         # frei ist (approve_registration)
         auto_approve = organization.registration_auto_approve and _member_slot_free(organization, count_pending=True)[0]
-        membership, created = Membership.objects.get_or_create(
-            user=user,
-            organization=organization,
+        membership, created = schreiben.mitgliedschaft_holen_oder_anlegen(
+            organization,
+            user,
             defaults={
                 "is_active": auto_approve,
                 "registration_requested_at": None if auto_approve else timezone.now(),
@@ -1377,13 +1399,12 @@ def add_admin_contact(organization: Organization, label: str, email: str) -> Adm
     """Verwaltungskontakt anlegen."""
     if not label or not email:
         raise ServiceError("Bezeichnung und E-Mail sind erforderlich.")
-    return AdministrationContact.objects.create(organization=organization, label=label, email=email)
+    return schreiben.verwaltungskontakt_anlegen(organization, label=label, email=email)
 
 
 def delete_admin_contact(organization: Organization, contact_id: Any) -> bool:
     """Verwaltungskontakt entfernen; ``False``, wenn keiner gelöscht wurde."""
-    deleted, _ = AdministrationContact.objects.filter(id=contact_id, organization=organization).delete()
-    return bool(deleted)
+    return schreiben.verwaltungskontakt_loeschen(organization, contact_id)
 
 
 def add_party(organization: Organization, data: PartyInput) -> CouncilParty:
@@ -1392,8 +1413,8 @@ def add_party(organization: Organization, data: PartyInput) -> CouncilParty:
         raise ServiceError("Name und Kurzname sind erforderlich.")
     if selectors.party_short_name_exists(organization, data.short_name):
         raise ServiceError(f"Kurzname '{data.short_name}' existiert bereits.")
-    return CouncilParty.objects.create(
-        organization=organization,
+    return schreiben.ratsfraktion_anlegen(
+        organization,
         name=data.name,
         short_name=data.short_name,
         email=data.email,
@@ -2034,8 +2055,8 @@ def create_role(organization: Organization, data: RoleInput, actor: Membership) 
     _ensure_role_change_allowed(
         actor, role=None, is_admin=data.is_admin, added_codes=_known_codes(data.permission_codes)
     )
-    role = Role.objects.create(
-        organization=organization,
+    role = schreiben.rolle_anlegen(
+        organization,
         name=data.name,
         description=data.description,
         color=_color(data.color, "#6b7280"),

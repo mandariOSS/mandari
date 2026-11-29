@@ -169,6 +169,12 @@ def roles_by_ids(organization: Organization, role_ids: list[str]) -> QuerySet[Ro
     return Role.objects.filter(id__in=role_ids, organization=organization)
 
 
+def roles_by_id_order(organization: Organization, role_ids: list[str]) -> list[Role]:
+    """Rollen der Organisation in der Reihenfolge der IDs (etwa aus der Quittung eines Befehls)."""
+    rollen = {str(role.pk): role for role in roles_by_ids(organization, role_ids)}
+    return [rollen[kennung] for kennung in map(str, role_ids) if kennung in rollen]
+
+
 def contains_admin_role(roles: QuerySet[Role]) -> bool:
     """Enthält die Auswahl eine Administrator-Rolle?"""
     return roles.filter(is_admin=True).exists()

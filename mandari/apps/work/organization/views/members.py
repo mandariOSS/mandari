@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Mitgliederliste und Mitglieder-Detail (Rollen, Gremien, Berechtigungen, RIS-Verknüpfung).
+
+Jede Änderung am Mitglied ist ein Befehl (``apps/work/befehle/mitglieder.py``, Issue #1590): Die View liest nur das
+Formular, ruft den Befehl und zeigt die Meldung wie bisher.
 """
 
 from django.contrib import messages
@@ -8,11 +11,12 @@ from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren, mitglieder
 from apps.work.rahmen import NeueVorlageMixin
+from hub.commands import Ergebnis
 
-from .. import auslauf, selectors, services
-from ..services import ServiceError, display_name
-from ._helpers import flash_error
+from .. import auslauf, selectors
+from ..services import display_name
 
 
 class MemberListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -99,11 +103,11 @@ class MemberDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        """Handle member updates."""
+        """Änderungen am Mitglied über die Befehle von ``apps/work/befehle/mitglieder.py``."""
         member = selectors.get_member_or_404(self.organization, kwargs.get("member_id"))
         checker = selectors.permission_checker(self.membership)
         if not checker.has_permission("members.edit") and not checker.is_admin():
-            messages.error(request, "Keine Berechtigung zum Bearbeiten von Mitgliedern.")
+            messages.error(request, mitglieder.KEIN_BEARBEITEN)
             return redirect("work:members", org_slug=self.organization.slug)
 
         handler = {
@@ -123,50 +127,56 @@ class MemberDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             "update_sworn_in": self._update_sworn_in,
         }.get(request.POST.get("action"))
 
-        response = None
-        if handler is not None:
-            try:
-                response = handler(request, member)
-            except ServiceError as exc:
-                flash_error(request, exc)
+        response = handler(request, member) if handler is not None else None
         return response or redirect("work:member_detail", org_slug=self.organization.slug, member_id=member.id)
 
+    def _befehl(self, request, name: str, member, **inhalt) -> Ergebnis:
+        """Befehl für dieses Mitglied; eine Ablehnung zeigt ihren Satz als Fehler."""
+        ergebnis = ausfuehren(request, name, {"membership": str(member.pk), **inhalt})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+        return ergebnis
+
+    @staticmethod
+    def _mail(ergebnis: Ergebnis) -> bool:
+        return ergebnis.quittung is not None and bool(ergebnis.quittung.data.get("mail"))
+
     def _update_committees(self, request, member):
-        services.update_member_committees(self.organization, member, request.POST.getlist("committees"))
-        messages.success(request, f"Gremien für {display_name(member.user)} aktualisiert.")
+        if self._befehl(request, mitglieder.GREMIEN, member, committees=request.POST.getlist("committees")).ok:
+            messages.success(request, f"Gremien für {display_name(member.user)} aktualisiert.")
 
     def _update_expertise(self, request, member):
-        services.update_member_expertise(self.organization, member, request.POST.getlist("expertise_topics"))
-        messages.success(request, f"Fachgebiete für {display_name(member.user)} aktualisiert.")
-
-    def _require(self, permission: str, message: str) -> None:
-        """Aktionsrecht zusätzlich zu members.edit prüfen (Rollen vergeben, Mitglieder entfernen)."""
-        if not selectors.permission_checker(self.membership).has_permission(permission):
-            raise ServiceError(message)
+        themen = request.POST.getlist("expertise_topics")
+        if self._befehl(request, mitglieder.FACHGEBIETE, member, topics=themen).ok:
+            messages.success(request, f"Fachgebiete für {display_name(member.user)} aktualisiert.")
 
     def _update_roles(self, request, member):
-        self._require("members.manage_roles", "Keine Berechtigung zum Zuweisen von Rollen.")
-        services.update_member_roles(self.organization, member, self.membership, request.POST.getlist("roles"))
-        messages.success(request, f"Rollen für {display_name(member.user)} aktualisiert.")
+        if self._befehl(request, mitglieder.ROLLEN, member, roles=request.POST.getlist("roles")).ok:
+            messages.success(request, f"Rollen für {display_name(member.user)} aktualisiert.")
 
     def _update_permissions(self, request, member):
-        services.update_member_permissions(
+        ergebnis = self._befehl(
+            request,
+            mitglieder.EINZELRECHTE,
             member,
-            self.membership,
-            request.POST.getlist("individual_permissions"),
-            request.POST.getlist("denied_permissions"),
+            individual_permissions=request.POST.getlist("individual_permissions"),
+            denied_permissions=request.POST.getlist("denied_permissions"),
         )
-        messages.success(request, f"Individuelle Berechtigungen für {display_name(member.user)} aktualisiert.")
+        if ergebnis.ok:
+            messages.success(request, f"Individuelle Berechtigungen für {display_name(member.user)} aktualisiert.")
 
     def _deactivate(self, request, member):
-        self._require("members.remove", "Keine Berechtigung zum Deaktivieren von Mitgliedern.")
-        services.deactivate_member(self.organization, member, request.user)
+        if not self._befehl(request, mitglieder.DEAKTIVIEREN, member).ok:
+            return None
         messages.success(request, f"{display_name(member.user)} wurde deaktiviert.")
         return redirect("work:members", org_slug=self.organization.slug)
 
     def _reactivate(self, request, member):
         name = display_name(member.user)
-        if services.reactivate_member(self.organization, member, self.membership):
+        ergebnis = self._befehl(request, mitglieder.REAKTIVIEREN, member)
+        if not ergebnis.ok:
+            return
+        if self._mail(ergebnis):
             messages.success(request, f"{name} wurde reaktiviert und per E-Mail informiert.")
         else:
             messages.warning(
@@ -176,18 +186,21 @@ class MemberDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             )
 
     def _remove(self, request, member):
-        self._require("members.remove", "Keine Berechtigung zum Entfernen von Mitgliedern.")
-        name = services.remove_member(self.organization, member, request.user)
+        name = display_name(member.user)
+        if not self._befehl(request, mitglieder.ENTFERNEN, member).ok:
+            return None
         messages.success(request, f"{name} wurde aus der Organisation entfernt.")
         return redirect("work:members", org_slug=self.organization.slug)
 
     def _schedule_deletion(self, request, member):
         """Auf „Nur Lesen, Löschung nach 30 Tagen“ setzen (Issue #1237), Rechte wie Deaktivieren."""
-        self._require("members.remove", "Keine Berechtigung zum Entfernen von Mitgliedern.")
         name = display_name(member.user)
-        sent = auslauf.schedule_member_deletion(self.organization, member, request.user)
+        ergebnis = self._befehl(request, mitglieder.LOESCHUNG_PLANEN, member)
+        if not ergebnis.ok:
+            return
+        member.refresh_from_db()
         datum = auslauf.deletion_date_text(member)
-        if sent:
+        if self._mail(ergebnis):
             messages.success(request, f"{name} kann nur noch die eigenen Daten herunterladen. Löschung am {datum}.")
         else:
             messages.warning(
@@ -197,31 +210,35 @@ class MemberDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             )
 
     def _cancel_deletion(self, request, member):
-        self._require("members.remove", "Keine Berechtigung zum Entfernen von Mitgliedern.")
-        auslauf.cancel_member_deletion(self.organization, member, request.user)
-        messages.success(
-            request, f"Löschung für {display_name(member.user)} zurückgenommen. Das Mitglied ist deaktiviert."
-        )
+        if self._befehl(request, mitglieder.LOESCHUNG_ZURUECK, member).ok:
+            messages.success(
+                request, f"Löschung für {display_name(member.user)} zurückgenommen. Das Mitglied ist deaktiviert."
+            )
 
     def _transfer_ownership(self, request, member):
-        services.transfer_ownership(self.organization, member, request.user)
-        messages.success(request, f"Eigentümerschaft wurde auf {display_name(member.user)} übertragen.")
+        if self._befehl(request, mitglieder.EIGENTUEMER, member).ok:
+            messages.success(request, f"Eigentümerschaft wurde auf {display_name(member.user)} übertragen.")
 
     def _link_oparl_person(self, request, member):
-        person_name = services.link_oparl_person(self.organization, member, request.POST.get("oparl_person_id"))
-        messages.success(request, f"RIS-Person '{person_name}' verknüpft.")
+        person = request.POST.get("oparl_person_id", "").strip()
+        inhalt = {"person": person} if person else {}
+        if self._befehl(request, mitglieder.RIS_VERKNUEPFEN, member, **inhalt).ok:
+            member.refresh_from_db()
+            messages.success(request, f"RIS-Person '{member.oparl_person.display_name}' verknüpft.")
 
     def _unlink_oparl_person(self, request, member):
-        services.unlink_oparl_person(member)
-        messages.success(request, "RIS-Verknüpfung entfernt.")
+        if self._befehl(request, mitglieder.RIS_LOESEN, member).ok:
+            messages.success(request, "RIS-Verknüpfung entfernt.")
 
     def _apply_suggestions(self, request, member):
-        count = services.apply_committee_suggestions(self.organization, member)
-        messages.success(request, f"{count} Gremien übernommen.")
+        ergebnis = self._befehl(request, mitglieder.VORSCHLAEGE, member)
+        if ergebnis.ok and ergebnis.quittung is not None:
+            messages.success(request, f"{ergebnis.quittung.data.get('committees', 0)} Gremien übernommen.")
 
     def _update_sworn_in(self, request, member):
         is_sworn_in = request.POST.get("is_sworn_in") == "1"
-        services.update_sworn_in(member, self.membership, is_sworn_in)
+        if not self._befehl(request, mitglieder.VEREIDIGUNG, member, is_sworn_in=is_sworn_in).ok:
+            return
         if is_sworn_in:
             messages.success(request, f"{display_name(member.user)} wurde als vereidigt markiert.")
         else:

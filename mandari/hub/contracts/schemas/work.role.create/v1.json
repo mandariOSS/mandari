@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.role.create:v1",
+  "title": "Rolle anlegen",
+  "description": "Legt eine Rolle der Organisation mit Rechten an. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat. Name fehlt oder schon vergeben, Regel verletzt: 422 unzulaessig mit dem Satz der Seite. Recht in der Organisation: Rollen verwalten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name der Rolle, je Organisation eindeutig.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Wofür die Rolle gedacht ist.",
+      "type": "string",
+      "maxLength": 2000
+    },
+    "color": {
+      "title": "Farbe",
+      "description": "Farbe als Hexwert, etwa #6b7280; ein ungültiger Wert behält die bisherige Farbe.",
+      "type": "string",
+      "maxLength": 20
+    },
+    "priority": {
+      "title": "Priorität",
+      "description": "Reihenfolge der Rollen, 0 bis 100; bei Systemrollen unverändert.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "is_admin": {
+      "title": "Administrator",
+      "description": "Administrator-Vollmacht (alle Rechte außer dem Stimmrecht); nur Administratoren.",
+      "type": "boolean"
+    },
+    "require_2fa": {
+      "title": "Zwei-Faktor-Pflicht",
+      "description": "Mitglieder mit dieser Rolle melden sich nur mit zweitem Faktor an.",
+      "type": "boolean"
+    },
+    "permissions": {
+      "title": "Rechte",
+      "description": "Codes der Rechte, etwa motions.view, members.invite; ersetzt die bisherigen ganz. Administrator-Rollen haben keine eigenen Rechte.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$",
+        "maxLength": 65
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "Pressesprecher",
+      "description": "Pressearbeit der Fraktion",
+      "color": "#2563eb",
+      "priority": 40,
+      "is_admin": false,
+      "require_2fa": true,
+      "permissions": [
+        "motions.view",
+        "motions.create"
+      ]
+    }
+  ]
+}

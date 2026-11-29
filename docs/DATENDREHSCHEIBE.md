@@ -911,3 +911,20 @@ Hash-Kette) mit der handelnden Mitgliedschaft und dem Weg. Zugriff auf ein Dokum
 die Operation mit Browser-Sitzung und `X-CSRFToken` (`befehlSenden` in `frontend/alpine/document-editor.ts`). Erste
 Befehle: `work.document.set_draft_mark` und `work.template.create_from_document` (`apps/work/befehle/dokumente.py`, Tests in
 `apps/work/tests/test_befehle_dokumente.py`).
+
+Die Organisation (Mitglieder, Einladungen, Gäste, Selbstregistrierung, Rollen, Themen) läuft über 31 Befehle in
+`apps/work/befehle/mitglieder.py`, `einladungen.py`, `rollen.py` und `themen.py` (Tests in
+`apps/work/tests/test_befehle_organisation.py`). Die Fachregeln bleiben in den Diensten
+(`apps/work/organization/services.py`, `auslauf.py`); ihre Hindernisse (`ServiceError`) kommen mit demselben Satz als
+422 `unzulaessig`, „schon vorhanden“ als 409 `schon-vorhanden` (`apps/work/befehle/_dienste.py`). Dazu:
+
+- **Ohne Mitgliedschaft:** `@befehl(name, ohne_mitgliedschaft=True)` für Personen, die noch nicht Mitglied sind
+  (`work.invitation.accept`); `Kontext.membership` ist dann `None`, `Kontext.person` das Konto. Seiten außerhalb einer
+  Organisation rufen `ausfuehren(request, name, inhalt, organisation=…)`.
+- **Prüfprotokoll:** Während eines Befehls nennen auch Einträge, die Dienste ohne ausdrückliche Mitgliedschaft
+  schreiben, die Mitgliedschaft des Befehls (`apps.work.faction.audit.im_befehl`), auch über die Schnittstelle.
+- **Daten der Mandantenverwaltung:** Mitgliedschaften, Einladungen, Rollen, Themen, Verwaltungskontakte, Ratsfraktionen
+  und Spalten der Organisation schreibt nur `apps.tenants` (`apps/tenants/schreiben.py`, K1). Work ruft diese
+  Funktionen in der Transaktion seines Befehls auf; ein eigener Befehl der Mandantenverwaltung ginge nicht, weil Befehle
+  nicht geschachtelt laufen. K1 Work → Mandantenverwaltung sinkt damit von 16 auf 1 (Demodaten,
+  `setup_demo_work_bestand`).

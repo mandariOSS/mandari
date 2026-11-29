@@ -44,6 +44,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import formats, timezone
 
+from apps.tenants import schreiben
 from apps.tenants.models import Membership, Organization
 from apps.work.files import DATA_EXPORTS, remove_files_on_commit
 
@@ -370,7 +371,7 @@ def delete_expired_membership(membership_id: Any, now: datetime) -> DeletionResu
             reason=f"Löschung nach {AUSLAUF_TAGE} Tagen „Nur Lesen“; private Dokumente und Entwürfe: {documents}",
         )
         _remove_exports_after_commit(member)
-        member.delete()
+        schreiben.mitgliedschaft_loeschen(member)
         _discard_open_invitations(organization, user)
 
     from apps.accounts.orphaned_accounts import loesche_konto_nach_austritt
@@ -404,9 +405,7 @@ def _release_unproven() -> int:
     Löschdaten ohne Nachweis (:func:`scheduling_proven`) aufheben, bevor erinnert oder gelöscht wird. Aktive
     Mitgliedschaften verlieren ein liegengebliebenes Datum still (sie sind nicht im Auslauf).
     """
-    Membership.objects.filter(is_active=True).filter(
-        Q(deletion_scheduled_at__isnull=False) | Q(deletion_reminder_days__isnull=False)
-    ).update(deletion_scheduled_at=None, deletion_reminder_days=None)
+    schreiben.loeschdaten_aktiver_leeren()
     released = 0
     for member in Membership.objects.filter(is_active=False, deletion_scheduled_at__isnull=False):
         if scheduling_proven(member):
@@ -436,12 +435,7 @@ def _due_reminder(member: Membership, now: datetime) -> int | None:
 
 def _claim_reminder(member: Membership, days: int) -> bool:
     """Stufe vor dem Versand bedingt vermerken: Von zwei Läufen verschickt nur einer (je Mail höchstens einmal)."""
-    claimed = (
-        Membership.objects.filter(pk=member.pk, is_active=False, deletion_scheduled_at=member.deletion_scheduled_at)
-        .filter(Q(deletion_reminder_days__isnull=True) | Q(deletion_reminder_days__gt=days))
-        .update(deletion_reminder_days=days)
-    )
-    return bool(claimed)
+    return schreiben.erinnerung_vormerken(member, days)
 
 
 def _send_reminders(now: datetime) -> int:

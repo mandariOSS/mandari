@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.topic.create:v1",
+  "title": "Thema anlegen",
+  "description": "Legt ein Thema am Ende des Themenkatalogs an; Themen ordnen Dokumente und stellen die Fachgebiete der Mitglieder. Name fehlt oder schon vergeben: 422 unzulaessig mit dem Satz der Seite. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name des Themas, je Organisation eindeutig.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "color": {
+      "title": "Farbe",
+      "description": "Farbe des Themas.",
+      "type": "string",
+      "enum": [
+        "red",
+        "orange",
+        "amber",
+        "green",
+        "teal",
+        "blue",
+        "indigo",
+        "purple",
+        "pink",
+        "gray"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "name": "Verkehr",
+      "color": "green"
+    }
+  ]
+}

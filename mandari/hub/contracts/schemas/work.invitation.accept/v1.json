@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.invitation.accept:v1",
+  "title": "Einladung annehmen",
+  "description": "Die eingeladene Person nimmt die Einladung mit dem Token aus der Mail an und wird Mitglied mit den Rollen der Einladung. Nur das Konto mit der eingeladenen Adresse; eine Mitgliedschaft in der Organisation ist dafür nicht nötig. data.result nennt beigetreten oder schon-mitglied. Unbekanntes Token: 404, abgelaufene Einladung, deaktivierter Zugang oder Mitglieder-Limit: 422 unzulaessig. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "token"
+  ],
+  "properties": {
+    "token": {
+      "title": "Token",
+      "description": "Token aus dem Link der Einladungsmail.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,255}$",
+      "maxLength": 255
+    }
+  },
+  "examples": [
+    {
+      "token": "q3Zr7mN0xYb1Tk4Lw9Hs2Df5Gh8Jp6Ve0Ac3Bn7Mx1"
+    }
+  ]
+}

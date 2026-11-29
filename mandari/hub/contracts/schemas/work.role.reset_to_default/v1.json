@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.role.reset_to_default:v1",
+  "title": "Rolle auf den Standard zurücksetzen",
+  "description": "Setzt eine Standardrolle auf ihre Definition zurück (Rechte-Invariante wie beim Ändern). Rollen ohne Standard-Definition: 422 unzulaessig. Recht in der Organisation: Rollen verwalten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "role"
+  ],
+  "properties": {
+    "role": {
+      "title": "Rolle",
+      "description": "Kennung der Rolle.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "role": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+    }
+  ]
+}

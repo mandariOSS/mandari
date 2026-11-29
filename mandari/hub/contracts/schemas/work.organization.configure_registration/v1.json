@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization.configure_registration:v1",
+  "title": "Selbstregistrierung einstellen",
+  "description": "Schaltet die Selbstregistrierung ein oder aus und legt fest, ob Anfragen sofort gelten, welche Domains der Adresse erlaubt sind und welche Standardrolle neue Mitglieder erhalten. Die Standardrolle ist nie die Administrator-Rolle und geht nicht über die eigenen Rechte hinaus (422 unzulaessig). Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "registration_enabled",
+    "auto_approve"
+  ],
+  "properties": {
+    "registration_enabled": {
+      "title": "Selbstregistrierung",
+      "description": "Personen können sich selbst registrieren.",
+      "type": "boolean"
+    },
+    "auto_approve": {
+      "title": "Sofort freischalten",
+      "description": "Registrierungen gelten sofort, sonst als Anfrage zum Freischalten.",
+      "type": "boolean"
+    },
+    "email_domains": {
+      "title": "Erlaubte Domains",
+      "description": "Domains der Adresse, etwa fraktion.example.org; leer erlaubt jede Adresse.",
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "maxLength": 253
+      }
+    },
+    "default_role": {
+      "title": "Standardrolle",
+      "description": "Kennung der Rolle neuer Mitglieder; ohne Angabe keine.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "registration_enabled": true,
+      "auto_approve": false,
+      "email_domains": [
+        "fraktion.example.org"
+      ],
+      "default_role": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+    }
+  ]
+}

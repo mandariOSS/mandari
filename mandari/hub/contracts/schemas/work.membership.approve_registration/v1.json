@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.membership.approve_registration:v1",
+  "title": "Registrierungsanfrage freischalten",
+  "description": "Schaltet eine offene Registrierungsanfrage frei und informiert die Person per Mail; data.mail nennt, ob sie rausging. Mitglieder-Limit erreicht: 422 unzulaessig, die Anfrage bleibt offen. Recht in der Organisation: Mitglieder einladen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership"
+  ],
+  "properties": {
+    "membership": {
+      "title": "Anfrage",
+      "description": "Kennung der Mitgliedschaft mit offener Registrierungsanfrage.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+    }
+  ]
+}

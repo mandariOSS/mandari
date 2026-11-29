@@ -34,6 +34,7 @@ def setzen(organization: Organization, an: bool) -> bool:
     Liest den Stand unter Sperre neu und schreibt nur die eine Spalte (ohne ``save()``: keine Signale, kein neues
     ``updated_at``, keine veralteten Werte anderer Felder aus der übergebenen Instanz).
     """
+    from apps.tenants import schreiben
     from apps.tenants.models import Organization
 
     with transaction.atomic():
@@ -41,6 +42,6 @@ def setzen(organization: Organization, an: bool) -> bool:
         organization.work_new_design = an
         if bool(bisher) == an:
             return False
-        Organization.objects.filter(pk=organization.pk).update(work_new_design=an)
+        schreiben.organisation_spalten_schreiben(organization.pk, work_new_design=an)
     logger.info("Work-Design umgeschaltet (organisation=%s, neues_design=%s)", organization.pk, an)
     return True

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.membership.update_sworn_in:v1",
+  "title": "Vereidigung vermerken",
+  "description": "Vermerkt die Vereidigung eines Mitglieds oder entfernt den Vermerk. Er schaltet nichtöffentliche Inhalte frei; den eigenen setzen nur Administratoren. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership",
+    "is_sworn_in"
+  ],
+  "properties": {
+    "membership": {
+      "title": "Mitglied",
+      "description": "Kennung der Mitgliedschaft in der Organisation.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "is_sworn_in": {
+      "title": "Vereidigt",
+      "description": "Vereidigt (true) oder nicht (false).",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      "is_sworn_in": true
+    }
+  ]
+}
