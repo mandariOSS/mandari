@@ -941,14 +941,32 @@ class _Nachfolge:
     staende: Callable[[Iterable[object]], Mapping[uuid.UUID, Any]]
     kandidaten: Callable[[Any], list[Any]]
     zuordnen: Callable[[Any, object, Any, Iterable[Any]], Zuordnung]
+    #: Ruhen alle möglichen Nachfolger seit ``ruhig_seit``?
+    ruhen: Callable[[list[Any], datetime], bool]
+
+
+def _staende_ruhen(kandidaten: list[Any], ruhig_seit: datetime) -> bool:
+    return all(k.geaendert is None or k.geaendert <= ruhig_seit for k in kandidaten)
+
+
+def _sitzungen_ruhen(kandidaten: list[Any], ruhig_seit: datetime) -> bool:
+    """Wie im Abgleich der Punkte (``_mit_nachfolgender_sitzung``): Sitzung und ihre Punkte ruhen."""
+    if not kandidaten:
+        return True
+    ruhend = ris_neu.sitzungen_pruefen({k.id: None for k in kandidaten}, ruhig_seit=ruhig_seit).geaendert
+    return all(k.id in ruhend for k in kandidaten)
 
 
 _NACHFOLGE: dict[str, _Nachfolge] = {
     RisAnker.ART_SITZUNG: _Nachfolge(
-        SitzungsKennung.from_dict, ris_neu.sitzungen, ris_neu.sitzungen_am_tag, ris_neu.sitzung_zuordnen
+        SitzungsKennung.from_dict,
+        ris_neu.sitzungen,
+        ris_neu.sitzungen_am_tag,
+        ris_neu.sitzung_zuordnen,
+        _sitzungen_ruhen,
     ),
     RisAnker.ART_DATEI: _Nachfolge(
-        DateiKennung.from_dict, ris_neu.dateien, ris_neu.dateien_mit_inhalt, ris_neu.datei_zuordnen
+        DateiKennung.from_dict, ris_neu.dateien, ris_neu.dateien_mit_inhalt, ris_neu.datei_zuordnen, _staende_ruhen
     ),
 }
 
@@ -988,7 +1006,7 @@ def _nachfolger_abgleichen(art: str, bericht: Bericht, *, anwenden: bool, alle: 
             if kennung not in kandidaten:
                 kandidaten[kennung] = regeln.kandidaten(kennung)
             moegliche = kandidaten[kennung]
-            if any(k.geaendert is not None and k.geaendert > ruhig_seit for k in moegliche):
+            if not regeln.ruhen(moegliche, ruhig_seit):
                 continue  # ein möglicher Nachfolger ist noch in Bewegung
         entscheidungen.append((anker, regeln.zuordnen(kennung, anker.objekt, stand, moegliche)))
     bericht.geprueft += len(entscheidungen)

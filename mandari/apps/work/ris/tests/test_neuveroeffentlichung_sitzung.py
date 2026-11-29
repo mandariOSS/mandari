@@ -303,8 +303,14 @@ def test_ohne_eindeutigen_nachfolger_bleibt_alles(org: Any, ris: Ris, mitglied: 
     assert hinweise_fuer_tops(org, [alt_top.pk])[alt_top.pk].titel == "Nicht mehr auf der Tagesordnung"
 
 
-def test_neue_sitzung_in_bewegung_wartet(org: Any, ris: Ris, mitglied: Any, uhr: Uhr) -> None:
-    """Mitten im Abruf der neuen Sitzung wird nichts entschieden; nach der Ruhezeit zieht alles um."""
+@pytest.mark.parametrize("in_bewegung", [OParlMeeting, OParlAgendaItem])
+def test_neue_sitzung_in_bewegung_wartet(
+    org: Any, ris: Ris, mitglied: Any, uhr: Uhr, in_bewegung: type[OParlMeeting | OParlAgendaItem]
+) -> None:
+    """
+    Mitten im Abruf der neuen Sitzung (sie selbst oder einer ihrer Punkte) wird nichts entschieden, weder an der
+    Sitzung noch an den Punkten; nach der Ruhezeit zieht alles gemeinsam um.
+    """
     rat = ris.gremium("Rat")
     vorlage = ris.vorlage()
     alt = ris.sitzung("meeting/1", rat)
@@ -313,8 +319,9 @@ def test_neue_sitzung_in_bewegung_wartet(org: Any, ris: Ris, mitglied: Any, uhr:
     uhr.lauf()
     neu, neu_top = _neu_veroeffentlicht(ris, alt, rat, vorlage=vorlage)
     uhr.abruf(alt)
-    # Die neue Sitzung kam gerade erst
-    OParlMeeting.objects.filter(pk=neu.pk).update(updated_at=uhr.zeit + verknuepfungen.RUHEZEIT + timedelta(minutes=1))
+    # Die neue Sitzung bzw. ihr Punkt kam gerade erst
+    gerade = uhr.zeit + verknuepfungen.RUHEZEIT + timedelta(minutes=1)
+    in_bewegung.objects.filter(pk=neu.pk if in_bewegung is OParlMeeting else neu_top.pk).update(updated_at=gerade)
 
     bericht = uhr.lauf()
 

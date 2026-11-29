@@ -10,7 +10,7 @@ from typing import Any
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.views.generic import TemplateView, View
 
@@ -120,6 +120,10 @@ class RISUebernahmeView(WorkViewMixin, View):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self  # WorkViewMixin ohne Typangaben
+        # Die Seite gehört zu einer Sitzung der eigenen Kommunen; was zurückgenommen wird, prüft der Befehl
+        bodies = selectors.bodies_for_organization(ansicht.organization)
+        if selectors.meeting_in_bodies(bodies, kwargs["meeting_id"]) is None:
+            raise Http404
         ergebnis = ausfuehren(request, ZURUECKNEHMEN, {"reassignment": str(request.POST.get("uebernahme", ""))})
         if ergebnis.quittung is None:
             messages.error(request, ergebnis.meldung)
