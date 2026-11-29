@@ -197,15 +197,14 @@ def _abstimmung(data, item_id):
     """
     inhalt = {"agenda_item": str(item_id)}
     for name in ("voting_method", "vote_result"):
-        if _geaendert(data, name):
+        if voting_service.form_changed(data, name):
             inhalt[name] = data.get(name)
     if data.get("vertagen"):
         inhalt["vote_result"] = "deferred"
-    geladen = f"{voting_service.LOADED_PREFIX}is_election"
-    if geladen not in data or bool(data.get("is_election")) != bool(data.get(geladen)):
+    if voting_service.flag_changed(data, "is_election"):
         inhalt["is_election"] = bool(data.get("is_election"))
     for name in voting_service.COUNT_FIELDS:
-        if _geaendert(data, name):
+        if voting_service.form_changed(data, name):
             with contextlib.suppress(TypeError, ValueError):
                 inhalt[name] = max(0, min(9999, int(data.get(name))))
     stimmen = []
@@ -219,12 +218,6 @@ def _abstimmung(data, item_id):
     if any(entfernen):
         inhalt["remove_votes"] = sorted({person for person in entfernen if person})
     return inhalt
-
-
-def _geaendert(data, name):
-    """Feld im Formular und gegenüber dem Stand beim Laden geändert (wie ``voting_service.form_value``)."""
-    geladen = f"{voting_service.LOADED_PREFIX}{name}"
-    return name in data and not (geladen in data and data.get(name) == data.get(geladen))
 
 
 class CircularListView(SessionViewMixin, TemplateView):

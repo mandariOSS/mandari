@@ -65,32 +65,24 @@ CAPTURE_FIELDS = ("voting_method", "is_election", "vote_result", *COUNT_FIELDS, 
 LOADED_PREFIX = "geladen_"
 
 
-def form_value(data: Any, name: str, current: Any) -> Any:
+def form_changed(data: Any, name: str) -> bool:
     """
-    Wert eines Abstimmungsfelds aus einem Formular, das neben dem Sitzungscockpit offen sein kann (Issue #140).
+    Hat die Person ein Abstimmungsfeld in einem Formular geändert, das neben dem Sitzungscockpit offen sein kann?
 
-    Abstimmungserfassung und Niederschrift schicken Ergebnis, Art und Summen immer mit – mit dem Stand beim
-    Laden der Seite. Übernommen wird der eingegebene Wert nur, wenn die Person ihn gegenüber diesem Stand
-    (verstecktes Feld ``geladen_<name>``) geändert hat; sonst bleibt der aktuelle Wert, etwa ein Ergebnis,
-    das die Sitzungsleitung inzwischen im Cockpit festgestellt hat. Fehlt das Feld im Formular, bleibt der
-    aktuelle Wert; Formulare ohne Ladestand (vor dem Update geöffnet) übernehmen den Wert wie bisher.
+    Abstimmungserfassung und Niederschrift schicken Ergebnis, Art und Summen immer mit, mit dem Stand beim Laden der
+    Seite (verstecktes Feld ``geladen_<name>``, Issue #140). Geändert ist das Feld nur, wenn es im Formular steht und
+    vom Ladestand abweicht; sonst gilt der aktuelle Wert, etwa ein Ergebnis, das die Sitzungsleitung inzwischen im
+    Cockpit festgestellt hat. Formulare ohne Ladestand (vor dem Update geöffnet) gelten als geändert. Die Seite
+    schickt dem Befehl nur geänderte Felder.
     """
-    if name not in data:
-        return current
-    submitted = data.get(name)
     loaded = f"{LOADED_PREFIX}{name}"
-    if loaded in data and submitted == data.get(loaded):
-        return current
-    return submitted
+    return name in data and not (loaded in data and data.get(name) == data.get(loaded))
 
 
-def form_flag(data: Any, name: str, current: bool) -> bool:
-    """Wie :func:`form_value` für ein Kontrollkästchen (nicht angehakt = nicht im Formular)."""
-    submitted = bool(data.get(name))
+def flag_changed(data: Any, name: str) -> bool:
+    """Wie :func:`form_changed` für ein Kontrollkästchen (nicht angehakt = nicht im Formular)."""
     loaded = f"{LOADED_PREFIX}{name}"
-    if loaded in data and submitted == bool(data.get(loaded)):
-        return current
-    return submitted
+    return loaded not in data or bool(data.get(name)) != bool(data.get(loaded))
 
 
 class VotingRightsError(ValueError):

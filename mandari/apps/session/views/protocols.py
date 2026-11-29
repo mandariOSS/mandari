@@ -282,10 +282,10 @@ def _niederschrift(data, meeting_id):
         for name in ("resolution_text", "protocol_note_np"):
             if f"{name}_{item_id}" in data:
                 top[name] = data.get(f"{name}_{item_id}", "")
-        if _geaendert(data, f"vote_result_{item_id}"):
+        if voting_service.form_changed(data, f"vote_result_{item_id}"):
             top["vote_result"] = data.get(f"vote_result_{item_id}")
         for name in voting_service.COUNT_FIELDS:
-            if _geaendert(data, f"{name}_{item_id}"):
+            if voting_service.form_changed(data, f"{name}_{item_id}"):
                 raw = str(data.get(f"{name}_{item_id}") or "").strip()
                 if raw.isascii() and raw.isdigit():  # „²“ ist für isdigit() eine Ziffer, für int() nicht
                     top[name] = min(int(raw), 9999)
@@ -293,12 +293,6 @@ def _niederschrift(data, meeting_id):
     if items:
         inhalt["items"] = items
     return inhalt
-
-
-def _geaendert(data, name):
-    """Feld im Formular und gegenüber dem Stand beim Laden geändert (wie ``voting_service.form_value``)."""
-    geladen = f"{voting_service.LOADED_PREFIX}{name}"
-    return name in data and not (geladen in data and data.get(name) == data.get(geladen))
 
 
 class ProtocolWorkflowView(SessionViewMixin, View):
