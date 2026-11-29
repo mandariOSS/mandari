@@ -141,6 +141,38 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     # Erste Befehle von Work (Issue #1590): Wasserzeichen „Entwurf“ und Vorlage aus einem Dokument (#1600)
     "work.document.set_draft_mark": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.template.create_from_document": (COMMAND, "apps.work", frozenset({INTERN})),
+    # Organisation in Work (Issue #1590): Mitglieder, Einladungen, Registrierung, Rollen, Themen
+    "work.membership.assign_committees": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.assign_topics": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.assign_roles": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.update_permissions": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.deactivate": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.reactivate": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.remove": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.schedule_deletion": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.cancel_deletion": (COMMAND, "apps.work", frozenset({PB})),
+    "work.organization.transfer_ownership": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.link_person": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.unlink_person": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.apply_committee_suggestions": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.update_sworn_in": (COMMAND, "apps.work", frozenset({PB})),
+    "work.invitation.create": (COMMAND, "apps.work", frozenset({PB})),
+    "work.invitation.resend": (COMMAND, "apps.work", frozenset({PB})),
+    "work.invitation.cancel": (COMMAND, "apps.work", frozenset({PB})),
+    "work.invitation.accept": (COMMAND, "apps.work", frozenset({PB})),
+    "work.guest.invite": (COMMAND, "apps.work", frozenset({PB})),
+    "work.guest.resend_access": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.approve_registration": (COMMAND, "apps.work", frozenset({PB})),
+    "work.membership.reject_registration": (COMMAND, "apps.work", frozenset({PB})),
+    "work.organization.configure_registration": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.role.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.role.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.role.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.role.reset_to_default": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.role.restore_defaults": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.topic.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.topic.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.topic.delete": (COMMAND, "apps.work", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -176,6 +208,10 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/letterhead_name",
         "#/properties/omit_letterhead_texts/items",
     ],
+    "work.invitation.create": ["#/properties/email", "#/properties/message"],
+    "work.guest.invite": ["#/properties/email", "#/properties/message"],
+    "work.guest.resend_access": ["#/properties/message"],
+    "work.membership.reject_registration": ["#/properties/reason"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -216,6 +252,10 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/letterhead_name": 200,
         "#/properties/omit_letterhead_texts/items": 500,
     },
+    "work.invitation.create": {"#/properties/email": 254, "#/properties/message": 2000},
+    "work.guest.invite": {"#/properties/email": 254, "#/properties/message": 2000},
+    "work.guest.resend_access": {"#/properties/message": 500},
+    "work.membership.reject_registration": {"#/properties/reason": 1000},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -228,6 +268,8 @@ MUSTER: dict[str, int] = {
     "^[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$": 15,  # TOP-Nummer in Normalform (Live-Übertragung, Issue #915)
     "^[0-2][0-9]:[0-5][0-9]$": 5,  # Uhrzeit HH:MM (Störungsvermerke, Issue #1589)
     "^[0-9][0-9.,]{0,11}$": 12,  # Betrag wie auf der Seite, etwa 1.000,50 (Endgeräte-Zuschuss, Issue #1589)
+    "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$": 65,  # Code eines Rechts in Work (Issue #1590)
+    "^[A-Za-z0-9_-]{8,255}$": 255,  # Token aus einem Link, etwa einer Einladung (Issue #1590)
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -246,7 +288,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 57
+    assert len(register.names(COMMAND)) == 88
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

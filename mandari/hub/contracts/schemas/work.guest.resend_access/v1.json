@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.guest.resend_access:v1",
+  "title": "Zugang eines Gastes erneut senden",
+  "description": "Sendet einem aktiven Gast die Zugangs-Mail erneut: einen frischen Link zum Festlegen des Passworts bzw. den Direktlink zu den freigegebenen Dokumenten. Recht in der Organisation: Gäste einladen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership"
+  ],
+  "properties": {
+    "membership": {
+      "title": "Gast",
+      "description": "Kennung der Mitgliedschaft des Gastes.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "message": {
+      "title": "Nachricht",
+      "description": "Persönliche Nachricht in der Mail.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      "message": "Hier noch einmal Ihr Zugang."
+    }
+  ]
+}

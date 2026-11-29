@@ -116,10 +116,41 @@ die diese Person nennen, im Journal geleert.
 | `work.document.shared` | Ereignis | 1 | `apps.work` | intern | Dokument für eine Person freigegeben |
 | `work.document.status_changed` | Ereignis | 1 | `apps.work` | intern | Dokumentstatus in Work geändert |
 | `work.factionmeeting.invited` | Ereignis | 1 | `apps.work` | intern | Einladung zur Fraktionssitzung versendet |
+| `work.guest.invite` | Befehl | 1 | `apps.work` | personenbezogen | Gast einladen |
+| `work.guest.resend_access` | Befehl | 1 | `apps.work` | personenbezogen | Zugang eines Gastes erneut senden |
+| `work.invitation.accept` | Befehl | 1 | `apps.work` | personenbezogen | Einladung annehmen |
+| `work.invitation.cancel` | Befehl | 1 | `apps.work` | personenbezogen | Einladung zurückziehen |
+| `work.invitation.create` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied einladen |
+| `work.invitation.resend` | Befehl | 1 | `apps.work` | personenbezogen | Einladung erneut senden |
+| `work.membership.apply_committee_suggestions` | Befehl | 1 | `apps.work` | personenbezogen | Gremien aus dem RIS übernehmen |
+| `work.membership.approve_registration` | Befehl | 1 | `apps.work` | personenbezogen | Registrierungsanfrage freischalten |
+| `work.membership.assign_committees` | Befehl | 1 | `apps.work` | personenbezogen | Gremien eines Mitglieds zuordnen |
+| `work.membership.assign_roles` | Befehl | 1 | `apps.work` | personenbezogen | Rollen eines Mitglieds zuordnen |
+| `work.membership.assign_topics` | Befehl | 1 | `apps.work` | personenbezogen | Fachgebiete eines Mitglieds zuordnen |
+| `work.membership.cancel_deletion` | Befehl | 1 | `apps.work` | personenbezogen | Geplante Löschung zurücknehmen |
+| `work.membership.deactivate` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied deaktivieren |
+| `work.membership.link_person` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied mit RIS-Person verknüpfen |
+| `work.membership.reactivate` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied reaktivieren |
+| `work.membership.reject_registration` | Befehl | 1 | `apps.work` | personenbezogen | Registrierungsanfrage ablehnen |
+| `work.membership.remove` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied entfernen |
+| `work.membership.schedule_deletion` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied auf „Nur Lesen“ setzen |
+| `work.membership.unlink_person` | Befehl | 1 | `apps.work` | personenbezogen | Verknüpfung mit der RIS-Person entfernen |
+| `work.membership.update_permissions` | Befehl | 1 | `apps.work` | personenbezogen | Einzelrechte eines Mitglieds ändern |
+| `work.membership.update_sworn_in` | Befehl | 1 | `apps.work` | personenbezogen | Vereidigung vermerken |
+| `work.organization.configure_registration` | Befehl | 1 | `apps.work` | intern | Selbstregistrierung einstellen |
+| `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
+| `work.role.create` | Befehl | 1 | `apps.work` | intern | Rolle anlegen |
+| `work.role.delete` | Befehl | 1 | `apps.work` | intern | Rolle löschen |
+| `work.role.reset_to_default` | Befehl | 1 | `apps.work` | intern | Rolle auf den Standard zurücksetzen |
+| `work.role.restore_defaults` | Befehl | 1 | `apps.work` | intern | Fehlende Standardrollen anlegen |
+| `work.role.update` | Befehl | 1 | `apps.work` | intern | Rolle ändern |
 | `work.task.assigned` | Ereignis | 1 | `apps.work` | intern | Aufgabe zugewiesen |
 | `work.task.commented` | Ereignis | 1 | `apps.work` | intern | Aufgabe kommentiert |
 | `work.task.completed` | Ereignis | 1 | `apps.work` | intern | Aufgabe erledigt |
 | `work.template.create_from_document` | Befehl | 1 | `apps.work` | intern | Vorlage aus einem Dokument anlegen |
+| `work.topic.create` | Befehl | 1 | `apps.work` | intern | Thema anlegen |
+| `work.topic.delete` | Befehl | 1 | `apps.work` | intern | Thema löschen |
+| `work.topic.update` | Befehl | 1 | `apps.work` | intern | Thema ändern |
 
 ## Ereignishülle v1
 
@@ -3294,6 +3325,680 @@ Beispiel 1:
 }
 ```
 
+### work.guest.invite v1
+
+**Gast einladen.** Richtet einen Gastzugang ein (Konto ohne Passwort, falls nötig, Mitgliedschaft ohne Rollen) und sendet die Zugangs-Mail. Optional mit Freigaben von Dokumenten und Ordnern, die die einladende Person freigeben darf; Dokumente ohne Freigaberecht höchstens mit der eigenen Stufe. data.documents und data.folders nennen die Zahl der Freigaben. Gast-Limit erreicht: 422 unzulaessig. Recht in der Organisation: Gäste einladen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.guest.invite/v1.json`](../mandari/hub/contracts/schemas/work.guest.invite/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `email` | ja, Inhalt | Zeichenkette (höchstens 254 Zeichen) | Adresse des Gastes. |
+| `message` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Persönliche Nachricht in der Zugangs-Mail und an den Freigaben. |
+| `share_level` | nein | Code: `view`, `comment`, `edit` | Lesen, Kommentieren oder Bearbeiten; ohne Angabe Lesen. |
+| `documents` | nein | Liste aus Zeichenkette (uuid) (0 bis 200 Einträge) | Kennungen der Dokumente, die der Gast erhält. |
+| `folders` | nein | Liste aus Zeichenkette (uuid) (0 bis 200 Einträge) | Kennungen der Ordner, die der Gast samt Unterordnern erhält. |
+| `allow_download` | nein | Wahrheitswert | Die Freigaben erlauben Export und Anhänge; ohne Angabe erlaubt. |
+
+Beispiel 1:
+
+```json
+{
+  "email": "gast@example.org",
+  "share_level": "comment",
+  "documents": [
+    "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+  ],
+  "allow_download": false
+}
+```
+
+### work.guest.resend_access v1
+
+**Zugang eines Gastes erneut senden.** Sendet einem aktiven Gast die Zugangs-Mail erneut: einen frischen Link zum Festlegen des Passworts bzw. den Direktlink zu den freigegebenen Dokumenten. Recht in der Organisation: Gäste einladen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.guest.resend_access/v1.json`](../mandari/hub/contracts/schemas/work.guest.resend_access/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft des Gastes. |
+| `message` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Persönliche Nachricht in der Mail. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "message": "Hier noch einmal Ihr Zugang."
+}
+```
+
+### work.invitation.accept v1
+
+**Einladung annehmen.** Die eingeladene Person nimmt die Einladung mit dem Token aus der Mail an und wird Mitglied mit den Rollen der Einladung. Nur das Konto mit der eingeladenen Adresse; eine Mitgliedschaft in der Organisation ist dafür nicht nötig. data.result nennt beigetreten oder schon-mitglied. Unbekanntes Token: 404, abgelaufene Einladung, deaktivierter Zugang oder Mitglieder-Limit: 422 unzulaessig. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.invitation.accept/v1.json`](../mandari/hub/contracts/schemas/work.invitation.accept/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `token` | ja | Zeichenkette (Muster `^[A-Za-z0-9_-]{8,255}$`, höchstens 255 Zeichen) | Token aus dem Link der Einladungsmail. |
+
+Beispiel 1:
+
+```json
+{
+  "token": "q3Zr7mN0xYb1Tk4Lw9Hs2Df5Gh8Jp6Ve0Ac3Bn7Mx1"
+}
+```
+
+### work.invitation.cancel v1
+
+**Einladung zurückziehen.** Zieht eine offene Einladung zurück; ihr Link wird ungültig. Recht in der Organisation: Mitglieder einladen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.invitation.cancel/v1.json`](../mandari/hub/contracts/schemas/work.invitation.cancel/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `invitation` | ja | Zeichenkette (uuid) | Kennung der offenen Einladung. |
+
+Beispiel 1:
+
+```json
+{
+  "invitation": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.invitation.create v1
+
+**Mitglied einladen.** Lädt eine Person per Mail ein, mit Rollen im Rahmen der eigenen Rechte. Hat die Adresse schon eine deaktivierte Mitgliedschaft, wird sie reaktiviert bzw. eine offene Registrierungsanfrage freigeschaltet; data.result nennt eingeladen, reaktiviert oder freigeschaltet, data.mail, ob die Mail rausging. Schon Mitglied oder schon eingeladen: 409 schon-vorhanden. Mitglieder-Limit erreicht: 422 unzulaessig. Recht in der Organisation: Mitglieder einladen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.invitation.create/v1.json`](../mandari/hub/contracts/schemas/work.invitation.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `email` | ja, Inhalt | Zeichenkette (höchstens 254 Zeichen) | Adresse der eingeladenen Person. |
+| `roles` | nein | Liste aus Zeichenkette (uuid) (0 bis 100 Einträge) | Kennungen der Rollen, die die Person beim Annehmen erhält. |
+| `message` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Persönliche Nachricht in der Einladungsmail. |
+
+Beispiel 1:
+
+```json
+{
+  "email": "neu@example.org",
+  "roles": [
+    "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+  ],
+  "message": "Willkommen in der Fraktion!"
+}
+```
+
+### work.invitation.resend v1
+
+**Einladung erneut senden.** Verlängert eine offene Einladung um sieben Tage und mailt sie mit neuem Link; der Link der ersten Mail wird ungültig. Eine abgelaufene Einladung unterliegt wieder dem Mitglieder-Limit. Recht in der Organisation: Mitglieder einladen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.invitation.resend/v1.json`](../mandari/hub/contracts/schemas/work.invitation.resend/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `invitation` | ja | Zeichenkette (uuid) | Kennung der offenen Einladung. |
+
+Beispiel 1:
+
+```json
+{
+  "invitation": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.membership.apply_committee_suggestions v1
+
+**Gremien aus dem RIS übernehmen.** Ordnet einem Mitglied die Gremien zu, in denen seine verknüpfte RIS-Person heute Mitglied ist; die Liste ersetzt die bisherige. Die Quittung nennt die Zahl in data.committees. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.apply_committee_suggestions/v1.json`](../mandari/hub/contracts/schemas/work.membership.apply_committee_suggestions/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.membership.approve_registration v1
+
+**Registrierungsanfrage freischalten.** Schaltet eine offene Registrierungsanfrage frei und informiert die Person per Mail; data.mail nennt, ob sie rausging. Mitglieder-Limit erreicht: 422 unzulaessig, die Anfrage bleibt offen. Recht in der Organisation: Mitglieder einladen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.approve_registration/v1.json`](../mandari/hub/contracts/schemas/work.membership.approve_registration/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft mit offener Registrierungsanfrage. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.membership.assign_committees v1
+
+**Gremien eines Mitglieds zuordnen.** Ordnet einem Mitglied Gremien der verknüpften Kommune(n) zu; die Liste ersetzt die bisherige, fremde Gremien fallen weg. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.assign_committees/v1.json`](../mandari/hub/contracts/schemas/work.membership.assign_committees/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+| `committees` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der Gremien im RIS-Bestand. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "committees": [
+    "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+    "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "committees": []
+}
+```
+
+### work.membership.assign_roles v1
+
+**Rollen eines Mitglieds zuordnen.** Ordnet einem Mitglied Rollen zu; die Liste ersetzt die bisherige. Keine Rechteausweitung: Die eigenen Rollen und die Administrator-Rolle ändern nur Administratoren, neue Rollen gehen nicht über die eigenen Rechte hinaus, und mindestens ein Administrator bleibt. Gäste haben keine Rollen. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer), dazu Rollen zuweisen; fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.assign_roles/v1.json`](../mandari/hub/contracts/schemas/work.membership.assign_roles/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+| `roles` | ja | Liste aus Zeichenkette (uuid) (0 bis 100 Einträge) | Kennungen der Rollen der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "roles": [
+    "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
+  ]
+}
+```
+
+### work.membership.assign_topics v1
+
+**Fachgebiete eines Mitglieds zuordnen.** Ordnet einem Mitglied Fachgebiete aus dem Themenkatalog der Organisation zu; die Liste ersetzt die bisherige. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.assign_topics/v1.json`](../mandari/hub/contracts/schemas/work.membership.assign_topics/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+| `topics` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der Themen der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "topics": [
+    "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
+  ]
+}
+```
+
+### work.membership.cancel_deletion v1
+
+**Geplante Löschung zurücknehmen.** Nimmt die geplante Löschung einer Mitgliedschaft im Auslauf „Nur Lesen“ zurück; sie bleibt deaktiviert. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer), dazu Mitglieder entfernen; fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.cancel_deletion/v1.json`](../mandari/hub/contracts/schemas/work.membership.cancel_deletion/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.membership.deactivate v1
+
+**Mitglied deaktivieren.** Deaktiviert eine Mitgliedschaft; offene Einladungen an die Person und von ihr verfallen. Eigentümer und die eigene Mitgliedschaft sind ausgenommen, Administratoren deaktivieren nur Administratoren. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer), dazu Mitglieder entfernen; fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.deactivate/v1.json`](../mandari/hub/contracts/schemas/work.membership.deactivate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.membership.link_person v1
+
+**Mitglied mit RIS-Person verknüpfen.** Verknüpft ein Mitglied mit einer Person im RIS-Bestand der verknüpften Kommune(n); Zugang und Vereidigung bleiben unverändert. Eine unbekannte Person ergibt 404. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.link_person/v1.json`](../mandari/hub/contracts/schemas/work.membership.link_person/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+| `person` | nein | Zeichenkette (uuid) | Kennung der Person im RIS-Bestand. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "person": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
+}
+```
+
+### work.membership.reactivate v1
+
+**Mitglied reaktivieren.** Aktiviert eine deaktivierte Mitgliedschaft wieder (auch aus „Nur Lesen“) und informiert die Person per Mail. Mitglieder- und Gast-Limit gelten; weitergehende Rechte kehren nur durch Administratoren zurück. Die Quittung nennt in data.mail, ob die Mail rausging. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.reactivate/v1.json`](../mandari/hub/contracts/schemas/work.membership.reactivate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.membership.reject_registration v1
+
+**Registrierungsanfrage ablehnen.** Lehnt eine offene Registrierungsanfrage ab (die Mitgliedschaft entfällt) und informiert die Person per Mail, optional mit Begründung; data.mail nennt, ob die Mail rausging. Recht in der Organisation: Mitglieder einladen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.reject_registration/v1.json`](../mandari/hub/contracts/schemas/work.membership.reject_registration/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft mit offener Registrierungsanfrage. |
+| `reason` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Begründung für die Person. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "reason": "Die Fraktion nimmt derzeit keine weiteren Mitglieder auf."
+}
+```
+
+### work.membership.remove v1
+
+**Mitglied entfernen.** Entfernt eine Mitgliedschaft endgültig. Inhalte der Organisation bleiben und zeigen danach „Ehemaliges Mitglied“, persönliche Daten entfallen. Eigentümer und die eigene Mitgliedschaft sind ausgenommen. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer), dazu Mitglieder entfernen; fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.remove/v1.json`](../mandari/hub/contracts/schemas/work.membership.remove/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.membership.schedule_deletion v1
+
+**Mitglied auf „Nur Lesen“ setzen.** Setzt eine Mitgliedschaft auf „Nur Lesen, Löschung nach 30 Tagen“: Die Person lädt nur noch ihre eigenen Daten herunter, danach wird die Mitgliedschaft gelöscht. Die Quittung nennt das Löschdatum und in data.mail, ob die Mail an die Person rausging. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer), dazu Mitglieder entfernen; fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.schedule_deletion/v1.json`](../mandari/hub/contracts/schemas/work.membership.schedule_deletion/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.membership.unlink_person v1
+
+**Verknüpfung mit der RIS-Person entfernen.** Entfernt die Verknüpfung eines Mitglieds mit seiner RIS-Person. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.unlink_person/v1.json`](../mandari/hub/contracts/schemas/work.membership.unlink_person/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.membership.update_permissions v1
+
+**Einzelrechte eines Mitglieds ändern.** Setzt zusätzliche und verweigerte Einzelrechte eines Mitglieds; beide Listen ersetzen die bisherigen. Nur Administratoren, nicht für Gäste. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.update_permissions/v1.json`](../mandari/hub/contracts/schemas/work.membership.update_permissions/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+| `individual_permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$`, höchstens 65 Zeichen) (0 bis 200 Einträge) | Codes der Rechte, die das Mitglied zusätzlich hat. |
+| `denied_permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$`, höchstens 65 Zeichen) (0 bis 200 Einträge) | Codes der Rechte, die dem Mitglied verweigert sind. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "individual_permissions": [
+    "motions.share"
+  ],
+  "denied_permissions": []
+}
+```
+
+### work.membership.update_sworn_in v1
+
+**Vereidigung vermerken.** Vermerkt die Vereidigung eines Mitglieds oder entfernt den Vermerk. Er schaltet nichtöffentliche Inhalte frei; den eigenen setzen nur Administratoren. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.update_sworn_in/v1.json`](../mandari/hub/contracts/schemas/work.membership.update_sworn_in/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft in der Organisation. |
+| `is_sworn_in` | ja | Wahrheitswert | Vereidigt (true) oder nicht (false). |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "is_sworn_in": true
+}
+```
+
+### work.organization.configure_registration v1
+
+**Selbstregistrierung einstellen.** Schaltet die Selbstregistrierung ein oder aus und legt fest, ob Anfragen sofort gelten, welche Domains der Adresse erlaubt sind und welche Standardrolle neue Mitglieder erhalten. Die Standardrolle ist nie die Administrator-Rolle und geht nicht über die eigenen Rechte hinaus (422 unzulaessig). Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.configure_registration/v1.json`](../mandari/hub/contracts/schemas/work.organization.configure_registration/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `registration_enabled` | ja | Wahrheitswert | Personen können sich selbst registrieren. |
+| `auto_approve` | ja | Wahrheitswert | Registrierungen gelten sofort, sonst als Anfrage zum Freischalten. |
+| `email_domains` | nein | Liste aus Zeichenkette (höchstens 253 Zeichen) (0 bis 200 Einträge) | Domains der Adresse, etwa fraktion.example.org; leer erlaubt jede Adresse. |
+| `default_role` | nein | Zeichenkette (uuid) | Kennung der Rolle neuer Mitglieder; ohne Angabe keine. |
+
+Beispiel 1:
+
+```json
+{
+  "registration_enabled": true,
+  "auto_approve": false,
+  "email_domains": [
+    "fraktion.example.org"
+  ],
+  "default_role": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.organization.transfer_ownership v1
+
+**Eigentümerschaft übertragen.** Überträgt die Eigentümerschaft der Organisation auf ein aktives Mitglied. Nur der aktuelle Eigentümer. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.organization.transfer_ownership/v1.json`](../mandari/hub/contracts/schemas/work.organization.transfer_ownership/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Mitgliedschaft, die Eigentümer wird. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.role.create v1
+
+**Rolle anlegen.** Legt eine Rolle der Organisation mit Rechten an. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat. Name fehlt oder schon vergeben, Regel verletzt: 422 unzulaessig mit dem Satz der Seite. Recht in der Organisation: Rollen verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.role.create/v1.json`](../mandari/hub/contracts/schemas/work.role.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 100 Zeichen) | Name der Rolle, je Organisation eindeutig. |
+| `description` | nein | Zeichenkette (höchstens 2000 Zeichen) | Wofür die Rolle gedacht ist. |
+| `color` | nein | Zeichenkette (höchstens 20 Zeichen) | Farbe als Hexwert, etwa #6b7280; ein ungültiger Wert behält die bisherige Farbe. |
+| `priority` | nein | Ganzzahl (0 bis 100) | Reihenfolge der Rollen, 0 bis 100; bei Systemrollen unverändert. |
+| `is_admin` | nein | Wahrheitswert | Administrator-Vollmacht (alle Rechte außer dem Stimmrecht); nur Administratoren. |
+| `require_2fa` | nein | Wahrheitswert | Mitglieder mit dieser Rolle melden sich nur mit zweitem Faktor an. |
+| `permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$`, höchstens 65 Zeichen) (0 bis 200 Einträge) | Codes der Rechte, etwa motions.view, members.invite; ersetzt die bisherigen ganz. Administrator-Rollen haben keine eigenen Rechte. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Pressesprecher",
+  "description": "Pressearbeit der Fraktion",
+  "color": "#2563eb",
+  "priority": 40,
+  "is_admin": false,
+  "require_2fa": true,
+  "permissions": [
+    "motions.view",
+    "motions.create"
+  ]
+}
+```
+
+### work.role.delete v1
+
+**Rolle löschen.** Löscht eine Rolle. Systemrollen und Rollen, die noch Mitgliedern zugewiesen sind, bleiben (422 unzulaessig). Recht in der Organisation: Rollen verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.role.delete/v1.json`](../mandari/hub/contracts/schemas/work.role.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `role` | ja | Zeichenkette (uuid) | Kennung der Rolle. |
+
+Beispiel 1:
+
+```json
+{
+  "role": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.role.reset_to_default v1
+
+**Rolle auf den Standard zurücksetzen.** Setzt eine Standardrolle auf ihre Definition zurück (Rechte-Invariante wie beim Ändern). Rollen ohne Standard-Definition: 422 unzulaessig. Recht in der Organisation: Rollen verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.role.reset_to_default/v1.json`](../mandari/hub/contracts/schemas/work.role.reset_to_default/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `role` | ja | Zeichenkette (uuid) | Kennung der Rolle. |
+
+Beispiel 1:
+
+```json
+{
+  "role": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.role.restore_defaults v1
+
+**Fehlende Standardrollen anlegen.** Legt die Standardrollen an, die der Organisation fehlen; bestehende, auch angepasste, bleiben unverändert. data.roles nennt die Kennungen der neuen Rollen. Recht in der Organisation: Rollen verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.role.restore_defaults/v1.json`](../mandari/hub/contracts/schemas/work.role.restore_defaults/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `only_missing` | ja | Konstante `true` | Nur fehlende Standardrollen anlegen, bestehende bleiben unverändert; immer true. |
+
+Beispiel 1:
+
+```json
+{
+  "only_missing": true
+}
+```
+
+### work.role.update v1
+
+**Rolle ändern.** Ändert eine Rolle; nur die genannten Felder, permissions ersetzt die Rechte ganz. Bei Systemrollen bleiben Administrator-Vollmacht und Priorität. Die eigene Rolle und Administrator-Rollen ändern nur Administratoren; mindestens ein Administrator bleibt (422 unzulaessig). Recht in der Organisation: Rollen verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.role.update/v1.json`](../mandari/hub/contracts/schemas/work.role.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `role` | ja | Zeichenkette (uuid) | Kennung der Rolle. |
+| `name` | nein | Zeichenkette (höchstens 100 Zeichen) | Name der Rolle, je Organisation eindeutig. |
+| `description` | nein | Zeichenkette (höchstens 2000 Zeichen) | Wofür die Rolle gedacht ist. |
+| `color` | nein | Zeichenkette (höchstens 20 Zeichen) | Farbe als Hexwert, etwa #6b7280; ein ungültiger Wert behält die bisherige Farbe. |
+| `priority` | nein | Ganzzahl (0 bis 100) | Reihenfolge der Rollen, 0 bis 100; bei Systemrollen unverändert. |
+| `is_admin` | nein | Wahrheitswert | Administrator-Vollmacht (alle Rechte außer dem Stimmrecht); nur Administratoren. |
+| `require_2fa` | nein | Wahrheitswert | Mitglieder mit dieser Rolle melden sich nur mit zweitem Faktor an. |
+| `permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$`, höchstens 65 Zeichen) (0 bis 200 Einträge) | Codes der Rechte, etwa motions.view, members.invite; ersetzt die bisherigen ganz. Administrator-Rollen haben keine eigenen Rechte. |
+
+Beispiel 1:
+
+```json
+{
+  "role": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "name": "Pressestelle",
+  "permissions": [
+    "motions.view"
+  ]
+}
+```
+
 ### work.template.create_from_document v1
 
 **Vorlage aus einem Dokument anlegen.** Legt eine Vorlage der Organisation aus einem Dokument an: Sein gespeicherter Text wird der vorausgefüllte Inhalt. Nutzt das Dokument ein dokumenteigenes Briefpapier (übernommenes PDF), wird es als Briefpapier der Organisation kopiert und mit der Vorlage verknüpft; Textzeilen darin, die nur zum Original gehören, lassen sich weglassen. Recht in der Organisation: Organisationseinstellungen bearbeiten, dazu Zugriff auf das Dokument. Die Quittung nennt die Kennung der Vorlage und gegebenenfalls des Briefpapiers. Handler: apps.work.
@@ -3329,5 +4034,75 @@ Beispiel 2:
 {
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "name": "Anfrage an die Verwaltung"
+}
+```
+
+### work.topic.create v1
+
+**Thema anlegen.** Legt ein Thema am Ende des Themenkatalogs an; Themen ordnen Dokumente und stellen die Fachgebiete der Mitglieder. Name fehlt oder schon vergeben: 422 unzulaessig mit dem Satz der Seite. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.topic.create/v1.json`](../mandari/hub/contracts/schemas/work.topic.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 100 Zeichen) | Name des Themas, je Organisation eindeutig. |
+| `color` | nein | Code: `red`, `orange`, `amber`, `green`, `teal`, `blue`, `indigo`, `purple`, `pink`, `gray` | Farbe des Themas. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Verkehr",
+  "color": "green"
+}
+```
+
+### work.topic.delete v1
+
+**Thema löschen.** Löscht ein Thema; Dokumente und Fachgebiete verlieren nur die Zuordnung. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.topic.delete/v1.json`](../mandari/hub/contracts/schemas/work.topic.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `topic` | ja | Zeichenkette (uuid) | Kennung des Themas. |
+
+Beispiel 1:
+
+```json
+{
+  "topic": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.topic.update v1
+
+**Thema ändern.** Ändert Name, Farbe oder Sortierung eines Themas; nur die genannten Felder. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.topic.update/v1.json`](../mandari/hub/contracts/schemas/work.topic.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `topic` | ja | Zeichenkette (uuid) | Kennung des Themas. |
+| `name` | nein | Zeichenkette (höchstens 100 Zeichen) | Name des Themas, je Organisation eindeutig. |
+| `color` | nein | Code: `red`, `orange`, `amber`, `green`, `teal`, `blue`, `indigo`, `purple`, `pink`, `gray` | Farbe des Themas. |
+| `sort_order` | nein | Ganzzahl (0 bis 100000) | Position im Katalog, aufsteigend. |
+
+Beispiel 1:
+
+```json
+{
+  "topic": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "name": "Verkehr und Mobilität",
+  "sort_order": 2
 }
 ```

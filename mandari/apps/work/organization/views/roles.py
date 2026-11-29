@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Rollenverwaltung der Organisation.
+
+Jede Änderung ist ein Befehl (``apps/work/befehle/rollen.py``, Issue #1590): Die Views lesen nur das Formular, rufen
+den Befehl und zeigen die Meldung wie bisher.
 """
+
+import contextlib
+from typing import Any
 
 from django.contrib import messages
 from django.shortcuts import redirect
@@ -10,24 +16,28 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.common.permissions import get_permissions_by_category
+from apps.work.befehle import ausfuehren, rollen
 from apps.work.rahmen import NeueVorlageMixin
 
-from .. import selectors, services
-from ..services import ServiceError
-from ._helpers import flash_error
+from .. import selectors
 
 
-def _role_input(request, color_default: str = "#6b7280", priority_default: str = "50") -> services.RoleInput:
-    """Formularfelder einer Rolle einlesen."""
-    return services.RoleInput(
-        name=request.POST.get("name", "").strip(),
-        description=request.POST.get("description", "").strip(),
-        color=request.POST.get("color", color_default).strip(),
-        priority_raw=request.POST.get("priority", priority_default),
-        is_admin=request.POST.get("is_admin") == "on",
-        require_2fa=request.POST.get("require_2fa") == "on",
-        permission_codes=request.POST.getlist("permissions"),
-    )
+def _rollen_inhalt(request) -> dict[str, Any]:
+    """Formularfelder einer Rolle in der Form des Vertrags; fehlende Farbe und Priorität bleiben unverändert."""
+    inhalt: dict[str, Any] = {
+        "name": request.POST.get("name", "").strip(),
+        "description": request.POST.get("description", "").strip(),
+        "is_admin": request.POST.get("is_admin") == "on",
+        "require_2fa": request.POST.get("require_2fa") == "on",
+        "permissions": request.POST.getlist("permissions"),
+    }
+    farbe = request.POST.get("color")
+    if farbe is not None:
+        inhalt["color"] = farbe.strip()
+    # Eine fehlende oder ungültige Priorität lässt die bisherige bzw. die Vorgabe stehen
+    with contextlib.suppress(KeyError, ValueError):
+        inhalt["priority"] = int(request.POST["priority"])
+    return inhalt
 
 
 class RoleListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -63,12 +73,12 @@ class RoleCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        try:
-            role = services.create_role(self.organization, _role_input(request), self.membership)
-        except ServiceError as exc:
-            flash_error(request, exc)
+        inhalt = _rollen_inhalt(request)
+        ergebnis = ausfuehren(request, rollen.ANLEGEN, inhalt)
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
             return redirect("work:role_create", org_slug=self.organization.slug)
-        messages.success(request, f"Rolle '{role.name}' wurde erstellt.")
+        messages.success(request, f"Rolle '{inhalt['name']}' wurde erstellt.")
         return redirect("work:roles", org_slug=self.organization.slug)
 
 
@@ -91,14 +101,12 @@ class RoleEditView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         role = selectors.get_role_or_404(self.organization, kwargs["role_id"])
-        try:
-            services.update_role(
-                self.organization, role, _role_input(request, role.color, str(role.priority)), self.membership
-            )
-        except ServiceError as exc:
-            flash_error(request, exc)
+        inhalt = _rollen_inhalt(request)
+        ergebnis = ausfuehren(request, rollen.AENDERN, {"role": str(role.pk), **inhalt})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
             return redirect("work:role_edit", org_slug=self.organization.slug, role_id=role.id)
-        messages.success(request, f"Rolle '{role.name}' wurde aktualisiert.")
+        messages.success(request, f"Rolle '{inhalt['name']}' wurde aktualisiert.")
         return redirect("work:roles", org_slug=self.organization.slug)
 
 
@@ -109,12 +117,11 @@ class RoleDeleteView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         role = selectors.get_role_or_404(self.organization, kwargs["role_id"])
-        try:
-            name = services.delete_role(role)
-        except ServiceError as exc:
-            flash_error(request, exc)
+        ergebnis = ausfuehren(request, rollen.LOESCHEN, {"role": str(role.pk)})
+        if ergebnis.ok:
+            messages.success(request, f"Rolle '{role.name}' wurde gelöscht.")
         else:
-            messages.success(request, f"Rolle '{name}' wurde gelöscht.")
+            messages.error(request, ergebnis.meldung)
         return redirect("work:roles", org_slug=self.organization.slug)
 
 
@@ -129,15 +136,11 @@ class RoleResetView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         role = selectors.get_role_or_404(self.organization, kwargs["role_id"])
-        try:
-            reset = services.reset_role(role, self.membership)
-        except ServiceError as exc:
-            flash_error(request, exc)
+        ergebnis = ausfuehren(request, rollen.ZURUECKSETZEN, {"role": str(role.pk)})
+        if ergebnis.ok:
+            messages.success(request, f"Rolle '{role.name}' wurde auf den Standard zurückgesetzt.")
         else:
-            if reset:
-                messages.success(request, f"Rolle '{role.name}' wurde auf den Standard zurückgesetzt.")
-            else:
-                messages.error(request, f"Für '{role.name}' existiert keine Standard-Definition.")
+            messages.error(request, ergebnis.meldung)
         return redirect("work:roles", org_slug=self.organization.slug)
 
 
@@ -151,7 +154,12 @@ class RoleRestoreDefaultsView(WorkViewMixin, View):
     permission_required = "organization.manage_roles"
 
     def post(self, request, *args, **kwargs):
-        created = services.restore_default_roles(self.organization)
+        ergebnis = ausfuehren(request, rollen.STANDARD_ERGAENZEN, {"only_missing": True})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+            return redirect("work:roles", org_slug=self.organization.slug)
+        kennungen = ergebnis.quittung.data.get("roles", []) if ergebnis.quittung is not None else []
+        created = selectors.roles_by_id_order(self.organization, kennungen)
         if created:
             names = ", ".join(r.name for r in created)
             messages.success(request, f"{len(created)} Standard-Rolle(n) angelegt: {names}.")

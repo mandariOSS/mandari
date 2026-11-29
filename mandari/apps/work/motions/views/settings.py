@@ -280,21 +280,16 @@ class TopicListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return redirect("work:document_topic_list", org_slug=self.organization.slug)
 
     def _add_topic(self, request):
-        from apps.tenants.models import Topic
+        """Thema über den Befehl ``work.topic.create`` (``apps/work/befehle/themen.py``, Issue #1590)."""
+        from apps.work.befehle import ausfuehren, themen
 
         name = request.POST.get("name", "").strip()
-        color = request.POST.get("color", "blue").strip()
-        if color not in dict(Topic.COLOR_CHOICES):
-            color = "blue"
-
-        if not name:
-            messages.error(request, "Name ist erforderlich.")
-        elif Topic.objects.filter(organization=self.organization, name=name).exists():
-            messages.error(request, f"Das Thema '{name}' existiert bereits.")
-        else:
-            sort_order = Topic.objects.filter(organization=self.organization).count()
-            Topic.objects.create(organization=self.organization, name=name, color=color, sort_order=sort_order)
+        inhalt = {"name": name, "color": _themenfarbe(request.POST.get("color"), themen.FARBE)}
+        ergebnis = ausfuehren(request, themen.ANLEGEN, inhalt)
+        if ergebnis.ok:
             messages.success(request, f"Thema '{name}' erstellt.")
+        else:
+            messages.error(request, ergebnis.meldung)
 
     def _add_label(self, request):
         from apps.work.tasks import selectors as task_selectors
@@ -324,50 +319,55 @@ class TopicListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         messages.success(request, f"Label „{name}“ gelöscht. Aufgaben verlieren nur die Zuordnung.")
 
 
+def _themenfarbe(farbe: str | None, ersatz: str | None) -> str | None:
+    """Farbe aus dem Formular; eine unbekannte gilt wie bisher als ``ersatz`` (``None``: Farbe bleibt)."""
+    from apps.tenants.models import Topic
+
+    farbe = (farbe or "").strip()
+    return farbe if farbe in dict(Topic.COLOR_CHOICES) else ersatz
+
+
 class TopicUpdateView(WorkViewMixin, View):
-    """Update a topic (name, color, sort order)."""
+    """Thema ändern (Name, Farbe, Sortierung) über den Befehl ``work.topic.update``."""
 
     permission_required = "organization.edit"
 
     def post(self, request, *args, **kwargs):
         from apps.tenants.models import Topic
+        from apps.work.befehle import ausfuehren, themen
 
         topic = get_object_or_404(Topic, id=kwargs.get("topic_id"), organization=self.organization)
-
         name = request.POST.get("name", "").strip()
-        color = request.POST.get("color", topic.color).strip()
-
-        if not name:
-            messages.error(request, "Name ist erforderlich.")
-            return redirect("work:document_topic_list", org_slug=self.organization.slug)
-
-        if Topic.objects.filter(organization=self.organization, name=name).exclude(id=topic.id).exists():
-            messages.error(request, f"Das Thema '{name}' existiert bereits.")
-            return redirect("work:document_topic_list", org_slug=self.organization.slug)
-
-        topic.name = name
-        if color in dict(Topic.COLOR_CHOICES):
-            topic.color = color
+        inhalt: dict[str, object] = {"topic": str(topic.pk), "name": name}
+        if (farbe := _themenfarbe(request.POST.get("color"), None)) is not None:
+            inhalt["color"] = farbe
+        # Eine ungültige Sortierung lässt die bisherige stehen
         with contextlib.suppress(TypeError, ValueError):
-            topic.sort_order = int(request.POST.get("sort_order", topic.sort_order))
-        topic.save()
-
-        messages.success(request, f"Thema '{topic.name}' aktualisiert.")
+            inhalt["sort_order"] = int(request.POST.get("sort_order", topic.sort_order))
+        ergebnis = ausfuehren(request, themen.AENDERN, inhalt)
+        if ergebnis.ok:
+            messages.success(request, f"Thema '{name}' aktualisiert.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:document_topic_list", org_slug=self.organization.slug)
 
 
 class TopicDeleteView(WorkViewMixin, View):
-    """Delete a topic."""
+    """Thema löschen über den Befehl ``work.topic.delete``."""
 
     permission_required = "organization.edit"
 
     def post(self, request, *args, **kwargs):
         from apps.tenants.models import Topic
+        from apps.work.befehle import ausfuehren, themen
 
         topic = get_object_or_404(Topic, id=kwargs.get("topic_id"), organization=self.organization)
         name = topic.name
-        topic.delete()
-        messages.success(request, f"Thema '{name}' gelöscht.")
+        ergebnis = ausfuehren(request, themen.LOESCHEN, {"topic": str(topic.pk)})
+        if ergebnis.ok:
+            messages.success(request, f"Thema '{name}' gelöscht.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:document_topic_list", org_slug=self.organization.slug)
 
 

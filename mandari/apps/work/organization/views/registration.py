@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Selbstregistrierung: Einstellungen sowie Freischalten/Ablehnen offener Anfragen.
+
+Jede Änderung ist ein Befehl (``apps/work/befehle/einladungen.py``, Issue #1590).
 """
 
 from django.contrib import messages
@@ -9,10 +11,11 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren, einladungen
+from apps.work.befehle._dienste import angabe
 from apps.work.rahmen import NeueVorlageMixin
 
-from .. import selectors, services
-from ._helpers import flash_error
+from .. import selectors
 
 
 class RegistrationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -33,20 +36,26 @@ class RegistrationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
+        """Einstellungen über den Befehl ``work.organization.configure_registration``."""
         # Ungesetzte Checkboxen fehlen im POST ganz; die Anwesenheit des Feldes genügt
-        try:
-            services.save_registration_settings(
-                self.organization,
-                actor=self.membership,
-                enabled="registration_enabled" in request.POST,
-                auto_approve="registration_auto_approve" in request.POST,
-                domains_text=request.POST.get("registration_email_domains", ""),
-                default_role_id=request.POST.get("registration_default_role", ""),
-            )
-        except services.ServiceError as exc:
-            flash_error(request, exc)
-        else:
+        inhalt = {
+            "registration_enabled": "registration_enabled" in request.POST,
+            "auto_approve": "registration_auto_approve" in request.POST,
+            # Eine Domain je Zeile; bereinigt (Kleinschreibung, ohne „@“) wird beim Speichern
+            "email_domains": [
+                zeile.strip()
+                for zeile in request.POST.get("registration_email_domains", "").splitlines()
+                if zeile.strip()
+            ],
+        }
+        standardrolle = request.POST.get("registration_default_role", "").strip()
+        if standardrolle:
+            inhalt["default_role"] = standardrolle
+        ergebnis = ausfuehren(request, einladungen.REGISTRIERUNG, inhalt)
+        if ergebnis.ok:
             messages.success(request, "Registrierungseinstellungen gespeichert.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:organization_registration", org_slug=self.organization.slug)
 
 
@@ -58,13 +67,12 @@ class MemberApproveView(WorkViewMixin, View):
     def post(self, request, *args, **kwargs):
         membership = selectors.get_pending_registration_or_404(self.organization, kwargs["membership_id"])
         name = membership.user.get_display_name()
-        try:
-            sent = services.approve_registration(membership, actor=self.membership)
-        except services.ServiceError as exc:
+        ergebnis = ausfuehren(request, einladungen.FREISCHALTEN, {"membership": str(membership.pk)})
+        if not ergebnis.ok:
             # Mitglieder-Limit erreicht: Die Anfrage bleibt offen
-            flash_error(request, exc)
+            messages.error(request, ergebnis.meldung)
             return redirect("work:members", org_slug=self.organization.slug)
-        if sent:
+        if angabe(ergebnis, "mail"):
             messages.success(request, f"{name} wurde freigeschaltet und per E-Mail informiert.")
         else:
             messages.warning(
@@ -82,8 +90,16 @@ class MemberRejectView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         membership = selectors.get_pending_registration_or_404(self.organization, kwargs["membership_id"])
-        name, mail_sent = services.reject_registration(membership, reason=request.POST.get("reason", ""))
-        if mail_sent:
+        name = membership.user.get_display_name()
+        inhalt = {
+            "membership": str(membership.pk),
+            "reason": request.POST.get("reason", "").strip()[: einladungen.MAX_BEGRUENDUNG],
+        }
+        ergebnis = ausfuehren(request, einladungen.ABLEHNEN, inhalt)
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+            return redirect("work:members", org_slug=self.organization.slug)
+        if angabe(ergebnis, "mail"):
             messages.success(
                 request, f"Die Anfrage von {name} wurde abgelehnt; die Person wurde per E-Mail informiert."
             )

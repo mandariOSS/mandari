@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.invitation.create:v1",
+  "title": "Mitglied einladen",
+  "description": "Lädt eine Person per Mail ein, mit Rollen im Rahmen der eigenen Rechte. Hat die Adresse schon eine deaktivierte Mitgliedschaft, wird sie reaktiviert bzw. eine offene Registrierungsanfrage freigeschaltet; data.result nennt eingeladen, reaktiviert oder freigeschaltet, data.mail, ob die Mail rausging. Schon Mitglied oder schon eingeladen: 409 schon-vorhanden. Mitglieder-Limit erreicht: 422 unzulaessig. Recht in der Organisation: Mitglieder einladen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "email"
+  ],
+  "properties": {
+    "email": {
+      "title": "E-Mail-Adresse",
+      "description": "Adresse der eingeladenen Person.",
+      "type": "string",
+      "maxLength": 254,
+      "x-content": true
+    },
+    "roles": {
+      "title": "Rollen",
+      "description": "Kennungen der Rollen, die die Person beim Annehmen erhält.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 100,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "message": {
+      "title": "Nachricht",
+      "description": "Persönliche Nachricht in der Einladungsmail.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "email": "neu@example.org",
+      "roles": [
+        "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+      ],
+      "message": "Willkommen in der Fraktion!"
+    }
+  ]
+}

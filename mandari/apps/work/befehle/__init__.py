@@ -28,9 +28,14 @@ prüft es, immer in der Transaktion des Befehls:
 - **Rechte**: alle Rechte aus ``recht`` nach dem Rechtemodell von Work (``Membership.has_permission``, Rollen der
   Mitgliedschaft), sonst 403. Ein Access-Token darf nie mehr als die Person; der Scope öffnet nur den Weg.
 
+Wenige Befehle gelten Personen, die noch nicht Mitglied sind (eine Einladung annehmen): ``@befehl(name,
+ohne_mitgliedschaft=True)`` prüft dann nur Organisation und Person mit aktivem Konto; ``Kontext.membership`` ist
+``None``, ``Kontext.person`` das Konto. Alles Weitere prüft die Fachfunktion.
+
 Objektbezogene Prüfungen (Zugriff auf ein Dokument, Nichtöffentliches) gehören in die Fachfunktion; Objekte holt sie
 mit ``Kontext.hole`` immer in der Organisation (Mandantentrennung), sonst 404. Das Prüfprotokoll ist das
-Änderungsprotokoll der Organisation (``apps.work.faction.audit``) mit der handelnden Mitgliedschaft.
+Änderungsprotokoll der Organisation (``apps.work.faction.audit``) mit der handelnden Mitgliedschaft; auch Einträge, die
+Dienste ohne ausdrückliche Mitgliedschaft schreiben, nennen sie (``audit.im_befehl``).
 """
 
 from __future__ import annotations
@@ -80,6 +85,8 @@ class Kontext:
     command: Command
     organization: Any
     membership: Any
+    #: Konto der handelnden Person (bei Befehlen mit Mitgliedschaft deren Konto)
+    person: Any = None
 
     @property
     def inhalt(self) -> Mapping[str, Any]:
@@ -87,8 +94,8 @@ class Kontext:
         return self.command.body
 
     def darf(self, recht: str) -> bool:
-        """Hat die Mitgliedschaft dieses Recht (Rechtemodell von Work)?"""
-        return bool(self.membership.has_permission(recht))
+        """Hat die Mitgliedschaft dieses Recht (Rechtemodell von Work)? Ohne Mitgliedschaft nie."""
+        return self.membership is not None and bool(self.membership.has_permission(recht))
 
     def hole(
         self,
@@ -140,20 +147,32 @@ class Kontext:
 Fachfunktion = Callable[[Kontext], HandlerResult]
 
 
-def befehl(name: str, *, recht: str | Sequence[str], version: int = 1) -> Callable[[Fachfunktion], Fachfunktion]:
+def befehl(
+    name: str, *, recht: str | Sequence[str] = (), version: int = 1, ohne_mitgliedschaft: bool = False
+) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Work und gibt ihn für die Schnittstelle frei.
 
     ``recht``: ein Recht oder mehrere (alle nötig) aus ``apps.common.permissions.PERMISSIONS``. Ohne Recht gibt es keinen
-    Befehl; was darüber hinaus objektbezogen gilt (Zugriff auf ein Dokument), prüft die Fachfunktion.
+    Befehl; was darüber hinaus objektbezogen gilt (Zugriff auf ein Dokument), prüft die Fachfunktion. Nur Befehle
+    ``ohne_mitgliedschaft`` (siehe Moduldokumentation) haben kein Recht.
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
-    _pruefe_rechte(name, noetig)
+    if ohne_mitgliedschaft:
+        if noetig:
+            raise ImproperlyConfigured(f"Befehl {name}: ohne Mitgliedschaft gibt es keine Rechte in der Organisation")
+    else:
+        _pruefe_rechte(name, noetig)
 
     def decorate(fachfunktion: Fachfunktion) -> Fachfunktion:
         @functools.wraps(fachfunktion)
         def handler(command: Command) -> HandlerResult:
-            return fachfunktion(kontext_fuer(command, noetig))
+            from apps.work.faction import audit
+
+            kontext = kontext_fuer(command, noetig, ohne_mitgliedschaft=ohne_mitgliedschaft)
+            # Auch Einträge, die Dienste ohne ausdrückliche Mitgliedschaft schreiben, nennen die Person des Befehls
+            with audit.im_befehl(kontext.membership):
+                return fachfunktion(kontext)
 
         command_handler(name, version, exposure=FREIGABE)(handler)
         return fachfunktion
@@ -169,8 +188,9 @@ def _pruefe_rechte(name: str, noetig: tuple[str, ...]) -> None:
         raise ImproperlyConfigured(f"Befehl {name}: Recht fehlt oder ist unbekannt ({', '.join(unbekannt) or '–'})")
 
 
-def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
+def kontext_fuer(command: Command, noetig: Sequence[str] = (), *, ohne_mitgliedschaft: bool = False) -> Kontext:
     """Organisation, Mitgliedschaft und Rechte des Befehls prüfen (siehe Moduldokumentation)."""
+    from apps.accounts.models import User
     from apps.tenants.models import Membership, Organization
 
     art, _, kennung = command.tenant_ref.partition(":")
@@ -184,6 +204,11 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
         raise CommandError.of(404, "mandant-unbekannt", MANDANT_UNBEKANNT)
 
     user_id = person_aus(command.actor_ref)
+    if ohne_mitgliedschaft:
+        person = User.objects.filter(pk=user_id, is_active=True).first() if user_id is not None else None
+        if person is None:
+            raise CommandError.of(403, "keine-berechtigung", KEIN_ZUGANG)
+        return Kontext(command=command, organization=organization, membership=None, person=person)
     membership = (
         Membership.objects.select_related("organization", "user")
         .filter(user_id=user_id, user__is_active=True, organization=organization, is_active=True)
@@ -195,16 +220,19 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
         raise CommandError.of(403, "keine-berechtigung", KEIN_ZUGANG)
     if not all(membership.has_permission(recht) for recht in noetig):
         raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
-    return Kontext(command=command, organization=organization, membership=membership)
+    return Kontext(command=command, organization=organization, membership=membership, person=membership.user)
 
 
-def ausfuehren(request: HttpRequest, name: str, inhalt: Mapping[str, Any], **optionen: Any) -> Ergebnis:
+def ausfuehren(
+    request: HttpRequest, name: str, inhalt: Mapping[str, Any], *, organisation: Any = None, **optionen: Any
+) -> Ergebnis:
     """
     Befehl aus einer Work-View für die Organisation der Anfrage (``WorkViewMixin``) und die angemeldete Person.
 
+    ``organisation``: für Seiten außerhalb einer Organisation (Einladung annehmen), sonst die der Anfrage.
     ``optionen`` wie bei ``hub.commands.ausfuehren`` (``version``, ``anlagen``).
     """
-    organization = getattr(request, "organization", None)
+    organization = organisation if organisation is not None else getattr(request, "organization", None)
     if organization is None:
         raise ImproperlyConfigured("ausfuehren() braucht request.organization (Work-View mit WorkViewMixin)")
     return _ausfuehren(request, name, inhalt, mandant=f"{ART}:{organization.pk}", **optionen)
@@ -228,4 +256,5 @@ MANDANTEN: Final = TenantArea(
 def register() -> None:
     """Mandantenbereich anmelden und die Befehle registrieren (aus ``WorkConfig.ready``)."""
     register_tenant_area(MANDANTEN)
-    from . import dokumente  # noqa: F401 – der Import registriert die Befehle
+    # Der Import registriert die Befehle (Organisation: einladungen, mitglieder, rollen, themen, Issue #1590)
+    from . import dokumente, einladungen, mitglieder, rollen, themen  # noqa: F401
