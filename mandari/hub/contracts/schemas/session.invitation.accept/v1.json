@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.invitation.accept:v1",
+  "title": "Einladung annehmen",
+  "description": "Die eingeladene Person nimmt die Einladung an und tritt dem Mandanten mit den Rollen der Einladung bei. Ein Recht im Mandanten braucht sie dafür nicht; Nachweis ist das Token aus dem Link, die Anmeldung muss die Adresse der Einladung haben (sonst 403). Über Anwendungen nur, wenn die Rollen der Einladung den API-Zugang umfassen. Ungültig, abgelaufen, schon angenommen oder ohne Zugang der einladenden Person: 404. Die Quittung nennt die Kennung des Zugangs. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "token"
+  ],
+  "properties": {
+    "token": {
+      "title": "Token",
+      "description": "Token aus dem Link der Einladungsmail.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    }
+  },
+  "examples": [
+    {
+      "token": "q3Zx8Lk1VbN0pR7sT2uW5yA9cE4gH6jM-oQ_iK3nB8d"
+    }
+  ]
+}

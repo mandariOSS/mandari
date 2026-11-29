@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.oparl_access.save:v1",
+  "title": "OParl-Schnittstelle freischalten oder sperren",
+  "description": "Die Verwaltung schaltet die OParl-Schnittstelle des Mandanten frei (öffentliche Daten sind ab sofort abrufbar) oder nimmt die Freischaltung zurück (die Schnittstelle antwortet wieder mit 404). Zurücknehmen geht nur, solange der Mandant nicht im Bürgerportal veröffentlicht, sonst 409. Die Quittung nennt den Stand (freigeschaltet, gesperrt oder unveraendert). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "public"
+  ],
+  "properties": {
+    "public": {
+      "title": "Freigeschaltet",
+      "description": "true schaltet die Schnittstelle frei, false nimmt die Freischaltung zurück.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "public": true
+    },
+    {
+      "public": false
+    }
+  ]
+}

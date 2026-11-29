@@ -54,6 +54,8 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
+| `session.api_token.create` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang anlegen |
+| `session.api_token.revoke` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang zurückziehen |
 | `session.application.convert` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag in eine Vorlage umwandeln |
 | `session.application.process` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag bearbeiten |
 | `session.attendance.add` | Befehl | 1 | `apps.session` | personenbezogen | Person zur Anwesenheit ergänzen |
@@ -73,11 +75,16 @@ die diese Person nennen, im Journal geleert.
 | `session.device_grant.cancel` | Befehl | 1 | `apps.session` | intern | Zuschuss stornieren |
 | `session.device_grant.create` | Befehl | 1 | `apps.session` | personenbezogen | Endgeräte-Zuschuss erfassen |
 | `session.device_grant.pay` | Befehl | 1 | `apps.session` | intern | Zuschuss als ausgezahlt markieren |
+| `session.implementation_tracking.save` | Befehl | 1 | `apps.session` | intern | Umsetzungsstand veröffentlichen |
+| `session.invitation.accept` | Befehl | 1 | `apps.session` | personenbezogen | Einladung annehmen |
 | `session.invitation.acknowledge` | Befehl | 1 | `apps.session` | personenbezogen | Empfang einer Ladung vermerken |
+| `session.invitation.create` | Befehl | 1 | `apps.session` | personenbezogen | Person einladen |
 | `session.invitation.post_letters` | Befehl | 1 | `apps.session` | personenbezogen | Briefe einer Ladung als versandt vermerken |
 | `session.invitation.record_response` | Befehl | 1 | `apps.session` | personenbezogen | Rückmeldung zur Ladung eintragen |
 | `session.invitation.remind` | Befehl | 1 | `apps.session` | personenbezogen | An die Ladung erinnern |
+| `session.invitation.resend` | Befehl | 1 | `apps.session` | personenbezogen | Einladung erneut senden |
 | `session.invitation.send` | Befehl | 1 | `apps.session` | nichtoeffentlich | Ladung versenden |
+| `session.invitation.withdraw` | Befehl | 1 | `apps.session` | personenbezogen | Einladung zurückziehen |
 | `session.legislativeterm.create` | Befehl | 1 | `apps.session` | intern | Wahlperiode anlegen |
 | `session.legislativeterm.delete` | Befehl | 1 | `apps.session` | intern | Wahlperiode löschen |
 | `session.legislativeterm.start` | Befehl | 1 | `apps.session` | intern | Wahlperiode wechseln |
@@ -94,9 +101,15 @@ die diese Person nennen, im Journal geleert.
 | `session.monthly_rate.delete` | Befehl | 1 | `apps.session` | intern | Monatspauschale löschen |
 | `session.monthly_rate.unassign` | Befehl | 1 | `apps.session` | personenbezogen | Zuordnung einer Monatspauschale entfernen |
 | `session.monthly_rate.update` | Befehl | 1 | `apps.session` | intern | Monatspauschale ändern |
+| `session.oparl_access.save` | Befehl | 1 | `apps.session` | intern | OParl-Schnittstelle freischalten oder sperren |
+| `session.oparl_license.save` | Befehl | 1 | `apps.session` | intern | Lizenz der offenen Daten festlegen |
 | `session.organization.set_active` | Befehl | 1 | `apps.session` | intern | Gremium aktivieren oder deaktivieren |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
+| `session.portal_publication.save` | Befehl | 1 | `apps.session` | intern | Veröffentlichung im Bürgerportal einstellen |
+| `session.privacy_purge.run` | Befehl | 1 | `apps.session` | intern | Löschlauf starten |
+| `session.privacy_settings.save` | Befehl | 1 | `apps.session` | intern | Datenschutz-Einstellungen speichern |
 | `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
+| `session.reminder_settings.save` | Befehl | 1 | `apps.session` | intern | Erinnerungen einstellen |
 | `session.role.create` | Befehl | 1 | `apps.session` | intern | Rolle anlegen |
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
@@ -104,6 +117,10 @@ die diese Person nennen, im Journal geleert.
 | `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
 | `session.textblock.delete` | Befehl | 1 | `apps.session` | intern | Textbaustein löschen |
 | `session.textblock.update` | Befehl | 1 | `apps.session` | intern | Textbaustein ändern |
+| `session.two_factor_policy.save` | Befehl | 1 | `apps.session` | intern | Zwei-Faktor-Pflicht einstellen |
+| `session.user.assign_roles` | Befehl | 1 | `apps.session` | personenbezogen | Rollen zuweisen |
+| `session.user.deactivate` | Befehl | 1 | `apps.session` | personenbezogen | Zugang deaktivieren |
+| `session.user.reactivate` | Befehl | 1 | `apps.session` | personenbezogen | Zugang reaktivieren |
 | `submission.received` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Einreichung eingegangen |
 | `submission.status_changed` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Bearbeitungsstand einer Einreichung geändert |
 | `submission.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag einreichen |
@@ -1862,6 +1879,57 @@ Beispiel 1:
 }
 ```
 
+### session.api_token.create v1
+
+**Einreichungs-Zugang anlegen.** Die Verwaltung stellt einer Fraktion einen Zugang aus, mit dem sie Anträge einreicht und auf Wunsch öffentliche Sitzungen und Vorlagen liest. Das Token erzeugt der Aufrufer (64 hexadezimale Zeichen aus einem sicheren Zufallsgenerator) und gibt es der Fraktion; gespeichert wird nur sein SHA-256-Hash, die Quittung nennt es nie. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.api_token.create/v1.json`](../mandari/hub/contracts/schemas/session.api_token.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 100 Zeichen) | Name des Zugangs, z. B. der Name der Fraktion. |
+| `description` | nein | Zeichenkette (höchstens 2000 Zeichen) | Wofür der Zugang gedacht ist. |
+| `can_read_meetings` | nein | Wahrheitswert | Der Zugang liest öffentliche Sitzungsdaten, nie Nichtöffentliches. |
+| `can_read_papers` | nein | Wahrheitswert | Der Zugang liest öffentliche Vorlagen, nie Nichtöffentliches. |
+| `expires_on` | nein | Zeichenkette (date) | Letzter Tag, an dem der Zugang gilt (bis 23:59 Uhr); ohne Angabe ohne Ablauf. |
+| `token` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | Das Token des Zugangs, 64 hexadezimale Zeichen in Kleinbuchstaben. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Fraktion Beispiel",
+  "can_read_meetings": true,
+  "can_read_papers": false,
+  "expires_on": "2027-12-31",
+  "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+}
+```
+
+### session.api_token.revoke v1
+
+**Einreichungs-Zugang zurückziehen.** Die Verwaltung zieht einen Einreichungs-Zugang zurück; Einreichungen damit sind danach nicht mehr möglich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.api_token.revoke/v1.json`](../mandari/hub/contracts/schemas/session.api_token.revoke/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `api_token` | ja | Zeichenkette (uuid) | Kennung des Zugangs. |
+
+Beispiel 1:
+
+```json
+{
+  "api_token": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+}
+```
+
 ### session.application.convert v1
 
 **Antrag in eine Vorlage umwandeln.** Die Verwaltung wandelt einen Antrag oder eine Anfrage in eine Vorlage um. Die Vorlage entsteht öffentlich im Entwurf und durchläuft Mitzeichnung, Prüfung und Freigabe; ihre Nummer vergibt der Nummernkreis. Sie übernimmt Begründung, Beschlussvorschlag und finanzielle Auswirkungen, die Anhänge des Antrags hängen nichtöffentlich an ihr. Der Antrag wechselt auf „In Vorlage umgewandelt“. Die Quittung nennt die Kennung der Vorlage; ein schon umgewandelter Antrag liefert seine Vorlage mit angelegt false. Abgelehnte und zurückgezogene Anträge werden nicht umgewandelt, und ohne Nummer aus dem Nummernkreis entsteht keine Vorlage (409). Ein federführendes Gremium, das es im Mandanten nicht gibt, ergibt 422 mit der Art unzulaessig. Rechte im Mandanten: Anträge bearbeiten und Vorlagen anlegen. Handler: apps.session.
@@ -2337,6 +2405,48 @@ Beispiel 1:
 }
 ```
 
+### session.implementation_tracking.save v1
+
+**Umsetzungsstand veröffentlichen.** Die Verwaltung entscheidet, ob angenommene öffentliche Beschlüsse mit Umsetzungsstand im Bürgerportal erscheinen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.implementation_tracking.save/v1.json`](../mandari/hub/contracts/schemas/session.implementation_tracking.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `publish` | ja | Wahrheitswert | Umsetzungsstand im Bürgerportal zeigen. |
+
+Beispiel 1:
+
+```json
+{
+  "publish": true
+}
+```
+
+### session.invitation.accept v1
+
+**Einladung annehmen.** Die eingeladene Person nimmt die Einladung an und tritt dem Mandanten mit den Rollen der Einladung bei. Ein Recht im Mandanten braucht sie dafür nicht; Nachweis ist das Token aus dem Link, die Anmeldung muss die Adresse der Einladung haben (sonst 403). Über Anwendungen nur, wenn die Rollen der Einladung den API-Zugang umfassen. Ungültig, abgelaufen, schon angenommen oder ohne Zugang der einladenden Person: 404. Die Quittung nennt die Kennung des Zugangs. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.invitation.accept/v1.json`](../mandari/hub/contracts/schemas/session.invitation.accept/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `token` | ja | Zeichenkette (Muster `^[A-Za-z0-9_-]{1,128}$`) | Token aus dem Link der Einladungsmail. |
+
+Beispiel 1:
+
+```json
+{
+  "token": "q3Zx8Lk1VbN0pR7sT2uW5yA9cE4gH6jM-oQ_iK3nB8d"
+}
+```
+
 ### session.invitation.acknowledge v1
 
 **Empfang einer Ladung vermerken.** Der Sitzungsdienst vermerkt den Empfang für eine geladene Person, etwa nach einem Anruf oder Brief. Bestätigt werden alle zugestellten, noch offenen Versände der Sitzung an die Person; die Quittung nennt ihre Zahl (0: nichts offen, Briefe zuerst als versandt vermerken). Die Person muss zur Sitzung geladen sein, sonst 404; hat die Sitzung begonnen oder ist sie abgesagt: 409. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Rechte im Mandanten: Sitzungen bearbeiten und Anwesenheit verwalten. Handler: apps.session.
@@ -2357,6 +2467,31 @@ Beispiel 1:
 {
   "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
   "person": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f"
+}
+```
+
+### session.invitation.create v1
+
+**Person einladen.** Die Verwaltung lädt eine Person per E-Mail mit vorbelegten Rollen in den Mandanten ein; sie tritt erst mit der Annahme bei. Keine Rechteausweitung: nur Rollen mit Rechten, die die Person selbst hat (403). Schon Mitglied oder schon eingeladen: 409. Die Quittung nennt die Kennung der Einladung und ob die Mail versendet ist. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.invitation.create/v1.json`](../mandari/hub/contracts/schemas/session.invitation.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `email` | ja, Inhalt | Zeichenkette (höchstens 254 Zeichen) | Adresse, an die die Einladung geht. |
+| `roles` | nein | Liste aus Zeichenkette (uuid) (0 bis 100 Einträge) | Kennungen der Rollen, die die Person mit der Annahme erhält. |
+
+Beispiel 1:
+
+```json
+{
+  "email": "neu@example.org",
+  "roles": [
+    "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+  ]
 }
 ```
 
@@ -2441,6 +2576,27 @@ Beispiel 1:
 }
 ```
 
+### session.invitation.resend v1
+
+**Einladung erneut senden.** Die Verwaltung sendet eine offene, noch gültige Einladung mit neuem Link erneut; die Gültigkeit läuft ab jetzt neu und die sendende Person gilt danach als einladende. Abgelaufen: 422 unzulaessig. Die Quittung nennt, ob die Mail versendet ist. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.invitation.resend/v1.json`](../mandari/hub/contracts/schemas/session.invitation.resend/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `invitation` | ja | Zeichenkette (uuid) | Kennung der Einladung. |
+
+Beispiel 1:
+
+```json
+{
+  "invitation": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+}
+```
+
 ### session.invitation.send v1
 
 **Ladung versenden.** Die Verwaltung versendet die Ladung oder die Nachtrags-Tagesordnung an die Besetzung des Gremiums: E-Mail mit Tagesordnung (Ö- oder NÖ-Fassung je Empfänger), Kalendereintrag und persönlichem Rückmeldelink, Zustellweg Brief über den Serienbrief. Die Quittung nennt den Versand und die Zahl der Zustellungen je Ausgang. Abgesagte Sitzungen, eine Nachladung ohne Erstladung oder ohne Nachtrags-TOPs und Sitzungen ohne zustellbaren Empfänger ergeben 409, ein nach dem Landesprofil unzulässiges Sitzungsformat 422. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
@@ -2473,6 +2629,27 @@ Beispiel 2:
   "dispatch_type": "supplementary",
   "subject": "Nachtrag zur Einladung: Sitzung des Rates am 10.12.2026",
   "message": "anbei die Nachtrags-Tagesordnung."
+}
+```
+
+### session.invitation.withdraw v1
+
+**Einladung zurückziehen.** Die Verwaltung zieht eine offene Einladung zurück; ihr Link gilt danach nicht mehr. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.invitation.withdraw/v1.json`](../mandari/hub/contracts/schemas/session.invitation.withdraw/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `invitation` | ja | Zeichenkette (uuid) | Kennung der Einladung. |
+
+Beispiel 1:
+
+```json
+{
+  "invitation": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
 }
 ```
 
@@ -2936,6 +3113,64 @@ Beispiel 2:
 }
 ```
 
+### session.oparl_access.save v1
+
+**OParl-Schnittstelle freischalten oder sperren.** Die Verwaltung schaltet die OParl-Schnittstelle des Mandanten frei (öffentliche Daten sind ab sofort abrufbar) oder nimmt die Freischaltung zurück (die Schnittstelle antwortet wieder mit 404). Zurücknehmen geht nur, solange der Mandant nicht im Bürgerportal veröffentlicht, sonst 409. Die Quittung nennt den Stand (freigeschaltet, gesperrt oder unveraendert). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.oparl_access.save/v1.json`](../mandari/hub/contracts/schemas/session.oparl_access.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `public` | ja | Wahrheitswert | true schaltet die Schnittstelle frei, false nimmt die Freischaltung zurück. |
+
+Beispiel 1:
+
+```json
+{
+  "public": true
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "public": false
+}
+```
+
+### session.oparl_license.save v1
+
+**Lizenz der offenen Daten festlegen.** Die Verwaltung legt die Lizenz der offenen Daten fest (OParl license an System und Körperschaft). Zur Auswahl stehen Datenlizenz Deutschland Zero 2.0 und Namensnennung 2.0, CC0 1.0 und CC BY 4.0, jeweils als Adresse der Lizenz; leer heißt keine Angabe. Eine andere Lizenz ergibt 422 unzulaessig. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.oparl_license.save/v1.json`](../mandari/hub/contracts/schemas/session.oparl_license.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `license` | ja | Zeichenkette (höchstens 200 Zeichen) | Adresse der Lizenz, z. B. https://www.govdata.de/dl-de/zero-2-0; leer für keine Angabe. |
+
+Beispiel 1:
+
+```json
+{
+  "license": "https://www.govdata.de/dl-de/zero-2-0"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "license": ""
+}
+```
+
 ### session.organization.set_active v1
 
 **Gremium aktivieren oder deaktivieren.** Die Verwaltung deaktiviert ein Gremium statt es zu löschen (die Historie bleibt) oder aktiviert es wieder. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
@@ -2956,6 +3191,107 @@ Beispiel 1:
 {
   "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
   "active": false
+}
+```
+
+### session.portal_publication.save v1
+
+**Veröffentlichung im Bürgerportal einstellen.** Die Verwaltung veröffentlicht die öffentlichen Daten des Mandanten im Bürgerportal (published) oder beendet die Veröffentlichung und wählt, was mit dem Bestand geschieht: vorübergehend abschalten (paused), als Archiv behalten (archived) oder dauerhaft zurücknehmen (withdrawn). Das Bürgerportal liest die OParl-Schnittstelle: Veröffentlichen ohne deren Freischaltung ergibt 409. Die Quittung nennt den Stand (veroeffentlicht, beendet oder unveraendert) und die Zahl der betroffenen Einträge. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.portal_publication.save/v1.json`](../mandari/hub/contracts/schemas/session.portal_publication.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `mode` | ja | Code: `published`, `paused`, `archived`, `withdrawn` | Veröffentlicht oder eine der drei Möglichkeiten, die Veröffentlichung zu beenden. |
+
+Beispiel 1:
+
+```json
+{
+  "mode": "published"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "mode": "archived"
+}
+```
+
+### session.privacy_purge.run v1
+
+**Löschlauf starten.** Die Verwaltung startet den Anonymisierungs- und Löschlauf nach den eingestellten Fristen, mit dry_run nur als Probelauf ohne Änderungen. Je Aufruf begrenzt; den Rest übernimmt der nächste Lauf. Die Quittung nennt nur Zahlen und die übersprungenen Datenarten. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.privacy_purge.run/v1.json`](../mandari/hub/contracts/schemas/session.privacy_purge.run/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `dry_run` | ja | Wahrheitswert | Nur zählen, was der Lauf ändern würde (true), oder löschen (false). |
+
+Beispiel 1:
+
+```json
+{
+  "dry_run": true
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "dry_run": false
+}
+```
+
+### session.privacy_settings.save v1
+
+**Datenschutz-Einstellungen speichern.** Die Verwaltung legt die Aufbewahrungsfristen in Jahren je Datenart fest (0 schaltet die Löschung ab), den Text der öffentlichen Hinweisseite und ob Lesezugriffe auf Nichtöffentliches protokolliert werden. Ohne notice bleibt der bisherige Text. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.privacy_settings.save/v1.json`](../mandari/hub/contracts/schemas/session.privacy_settings.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `persons_years` | ja | Ganzzahl (0 bis 100) | Jahre nach dem Mandatsende, nach denen Kontakt- und Bankdaten entfernt werden. |
+| `audit_years` | ja | Ganzzahl (0 bis 100) | Jahre, nach denen Einträge des Prüfprotokolls archiviert werden. |
+| `archive_years` | ja | Ganzzahl (0 bis 100) | Jahre, nach denen Archivpakete des Prüfprotokolls gelöscht werden. |
+| `np_content_years` | ja | Ganzzahl (0 bis 100) | Jahre nach der Sitzung, nach denen nichtöffentliche Protokollteile und interne Notizen geleert werden. |
+| `notice` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text der öffentlichen Seite „Datenschutz im RIS“; leer für den Standardtext. |
+| `read_logging` | ja | Wahrheitswert | Lesezugriffe auf nichtöffentliche Inhalte im Prüfprotokoll festhalten. |
+
+Beispiel 1:
+
+```json
+{
+  "persons_years": 10,
+  "audit_years": 10,
+  "archive_years": 30,
+  "np_content_years": 0,
+  "read_logging": true,
+  "notice": "Personenbezogene Angaben werden nach dem Mandatsende gelöscht."
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "persons_years": 0,
+  "audit_years": 0,
+  "archive_years": 0,
+  "np_content_years": 0,
+  "read_logging": false
 }
 ```
 
@@ -2990,6 +3326,64 @@ Beispiel 2:
 {
   "enabled": false,
   "base_url": "https://protokoll.example.org"
+}
+```
+
+### session.reminder_settings.save v1
+
+**Erinnerungen einstellen.** Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen- und Wiedervorlagefrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.reminder_settings.save/v1.json`](../mandari/hub/contracts/schemas/session.reminder_settings.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `invitation_enabled` | ja | Wahrheitswert | Erinnerung zur Ladungsfrist eingeschaltet. |
+| `invitation_days_before` | ja | Ganzzahl (0 bis 60) | Tage vor der Frist, an denen zur Ladungsfrist erinnert wird (0 bis 60). |
+| `paper_enabled` | ja | Wahrheitswert | Erinnerung zur Vorlagenfrist eingeschaltet. |
+| `paper_days_before` | ja | Ganzzahl (0 bis 60) | Tage vor der Frist, an denen zur Vorlagenfrist erinnert wird (0 bis 60). |
+| `resolution_enabled` | ja | Wahrheitswert | Erinnerung zur Wiedervorlage eingeschaltet. |
+| `resolution_days_before` | ja | Ganzzahl (0 bis 60) | Tage vor der Frist, an denen zur Wiedervorlage erinnert wird (0 bis 60). |
+| `rsvp_enabled` | ja | Wahrheitswert | Erinnerung an fehlende Rückmeldungen zur Ladung eingeschaltet. |
+| `rsvp_reason` | ja | Code: `response`, `acknowledgement`, `both` | Wann erinnert wird: Zu- oder Absage fehlt (response), Empfangsbestätigung fehlt (acknowledgement) oder eines von beiden (both). |
+| `rsvp_audience` | ja | Code: `all`, `members`, `voting` | Wer erinnert wird: alle Geladenen (all), Mitglieder der Gremien ohne Gäste (members) oder nur stimmberechtigte Mitglieder und ihre Vertretungen (voting). |
+| `rsvp_days` | nein | Liste aus Ganzzahl (0 bis 60) (1 bis 3 Einträge) | Tage vor der Sitzung, an denen erinnert wird (0 bis 60, höchstens drei). |
+
+Beispiel 1:
+
+```json
+{
+  "invitation_enabled": true,
+  "invitation_days_before": 3,
+  "paper_enabled": true,
+  "paper_days_before": 3,
+  "resolution_enabled": true,
+  "resolution_days_before": 7,
+  "rsvp_enabled": true,
+  "rsvp_reason": "both",
+  "rsvp_audience": "voting",
+  "rsvp_days": [
+    7,
+    2
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "invitation_enabled": true,
+  "invitation_days_before": 3,
+  "paper_enabled": false,
+  "paper_days_before": 3,
+  "resolution_enabled": true,
+  "resolution_days_before": 7,
+  "rsvp_enabled": false,
+  "rsvp_reason": "response",
+  "rsvp_audience": "all"
 }
 ```
 
@@ -3189,6 +3583,94 @@ Beispiel 2:
 {
   "textblock": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
   "is_active": false
+}
+```
+
+### session.two_factor_policy.save v1
+
+**Zwei-Faktor-Pflicht einstellen.** Die Verwaltung schaltet die Zwei-Faktor-Pflicht für alle Personen des Mandanten ein oder aus. Für Administratoren und Personen mit Verwaltungsrechten gilt sie immer. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.two_factor_policy.save/v1.json`](../mandari/hub/contracts/schemas/session.two_factor_policy.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `required` | ja | Wahrheitswert | Zwei-Faktor-Authentifizierung für alle Personen des Mandanten verpflichtend. |
+
+Beispiel 1:
+
+```json
+{
+  "required": true
+}
+```
+
+### session.user.assign_roles v1
+
+**Rollen zuweisen.** Die Verwaltung weist einer Person im Mandanten Rollen zu; die Liste ersetzt die bisherigen Rollen. Keine Rechteausweitung: Jede hinzugefügte oder entzogene Rolle muss im eigenen Umfang liegen (403). Der letzte Administrator bleibt Administrator (409). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.user.assign_roles/v1.json`](../mandari/hub/contracts/schemas/session.user.assign_roles/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `user` | ja | Zeichenkette (uuid) | Kennung des Zugangs der Person im Mandanten. |
+| `roles` | ja | Liste aus Zeichenkette (uuid) (0 bis 100 Einträge) | Kennungen aller Rollen, die die Person danach hat. |
+
+Beispiel 1:
+
+```json
+{
+  "user": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+  "roles": [
+    "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e"
+  ]
+}
+```
+
+### session.user.deactivate v1
+
+**Zugang deaktivieren.** Die Verwaltung deaktiviert den Zugang einer Person; offene Einladungen an die Person und von ihr verfallen damit. Nicht für sich selbst (422 unzulaessig), nicht für den letzten aktiven Administrator (409), Konten mit Rollen außerhalb des eigenen Umfangs nur durch einen Administrator (403). Die Quittung nennt die Kennungen der zurückgezogenen Einladungen. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.user.deactivate/v1.json`](../mandari/hub/contracts/schemas/session.user.deactivate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `user` | ja | Zeichenkette (uuid) | Kennung des Zugangs der Person im Mandanten. |
+
+Beispiel 1:
+
+```json
+{
+  "user": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+}
+```
+
+### session.user.reactivate v1
+
+**Zugang reaktivieren.** Die Verwaltung reaktiviert einen deaktivierten Zugang mit seinen bisherigen Rollen. Konten mit Rollen außerhalb des eigenen Umfangs nur durch einen Administrator (403). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.user.reactivate/v1.json`](../mandari/hub/contracts/schemas/session.user.reactivate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `user` | ja | Zeichenkette (uuid) | Kennung des Zugangs der Person im Mandanten. |
+
+Beispiel 1:
+
+```json
+{
+  "user": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
 }
 ```
 

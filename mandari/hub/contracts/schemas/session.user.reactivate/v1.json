@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.user.reactivate:v1",
+  "title": "Zugang reaktivieren",
+  "description": "Die Verwaltung reaktiviert einen deaktivierten Zugang mit seinen bisherigen Rollen. Konten mit Rollen außerhalb des eigenen Umfangs nur durch einen Administrator (403). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "user"
+  ],
+  "properties": {
+    "user": {
+      "title": "Person",
+      "description": "Kennung des Zugangs der Person im Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "user": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+    }
+  ]
+}

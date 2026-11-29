@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.reminder_settings.save:v1",
+  "title": "Erinnerungen einstellen",
+  "description": "Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen- und Wiedervorlagefrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "invitation_enabled",
+    "invitation_days_before",
+    "paper_enabled",
+    "paper_days_before",
+    "resolution_enabled",
+    "resolution_days_before",
+    "rsvp_enabled",
+    "rsvp_reason",
+    "rsvp_audience"
+  ],
+  "properties": {
+    "invitation_enabled": {
+      "title": "Erinnerung zur Ladungsfrist",
+      "description": "Erinnerung zur Ladungsfrist eingeschaltet.",
+      "type": "boolean"
+    },
+    "invitation_days_before": {
+      "title": "Vorlauf zur Ladungsfrist",
+      "description": "Tage vor der Frist, an denen zur Ladungsfrist erinnert wird (0 bis 60).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 60
+    },
+    "paper_enabled": {
+      "title": "Erinnerung zur Vorlagenfrist",
+      "description": "Erinnerung zur Vorlagenfrist eingeschaltet.",
+      "type": "boolean"
+    },
+    "paper_days_before": {
+      "title": "Vorlauf zur Vorlagenfrist",
+      "description": "Tage vor der Frist, an denen zur Vorlagenfrist erinnert wird (0 bis 60).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 60
+    },
+    "resolution_enabled": {
+      "title": "Erinnerung zur Wiedervorlage",
+      "description": "Erinnerung zur Wiedervorlage eingeschaltet.",
+      "type": "boolean"
+    },
+    "resolution_days_before": {
+      "title": "Vorlauf zur Wiedervorlage",
+      "description": "Tage vor der Frist, an denen zur Wiedervorlage erinnert wird (0 bis 60).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 60
+    },
+    "rsvp_enabled": {
+      "title": "Erinnerung an Rückmeldungen",
+      "description": "Erinnerung an fehlende Rückmeldungen zur Ladung eingeschaltet.",
+      "type": "boolean"
+    },
+    "rsvp_reason": {
+      "title": "Anlass",
+      "description": "Wann erinnert wird: Zu- oder Absage fehlt (response), Empfangsbestätigung fehlt (acknowledgement) oder eines von beiden (both).",
+      "type": "string",
+      "enum": [
+        "response",
+        "acknowledgement",
+        "both"
+      ]
+    },
+    "rsvp_audience": {
+      "title": "Empfängerkreis",
+      "description": "Wer erinnert wird: alle Geladenen (all), Mitglieder der Gremien ohne Gäste (members) oder nur stimmberechtigte Mitglieder und ihre Vertretungen (voting).",
+      "type": "string",
+      "enum": [
+        "all",
+        "members",
+        "voting"
+      ]
+    },
+    "rsvp_days": {
+      "title": "Zeitpunkte",
+      "description": "Tage vor der Sitzung, an denen erinnert wird (0 bis 60, höchstens drei).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 60
+      }
+    }
+  },
+  "examples": [
+    {
+      "invitation_enabled": true,
+      "invitation_days_before": 3,
+      "paper_enabled": true,
+      "paper_days_before": 3,
+      "resolution_enabled": true,
+      "resolution_days_before": 7,
+      "rsvp_enabled": true,
+      "rsvp_reason": "both",
+      "rsvp_audience": "voting",
+      "rsvp_days": [
+        7,
+        2
+      ]
+    },
+    {
+      "invitation_enabled": true,
+      "invitation_days_before": 3,
+      "paper_enabled": false,
+      "paper_days_before": 3,
+      "resolution_enabled": true,
+      "resolution_days_before": 7,
+      "rsvp_enabled": false,
+      "rsvp_reason": "response",
+      "rsvp_audience": "all"
+    }
+  ]
+}

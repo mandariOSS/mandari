@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.oparl_license.save:v1",
+  "title": "Lizenz der offenen Daten festlegen",
+  "description": "Die Verwaltung legt die Lizenz der offenen Daten fest (OParl license an System und Körperschaft). Zur Auswahl stehen Datenlizenz Deutschland Zero 2.0 und Namensnennung 2.0, CC0 1.0 und CC BY 4.0, jeweils als Adresse der Lizenz; leer heißt keine Angabe. Eine andere Lizenz ergibt 422 unzulaessig. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "license"
+  ],
+  "properties": {
+    "license": {
+      "title": "Lizenz",
+      "description": "Adresse der Lizenz, z. B. https://www.govdata.de/dl-de/zero-2-0; leer für keine Angabe.",
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "examples": [
+    {
+      "license": "https://www.govdata.de/dl-de/zero-2-0"
+    },
+    {
+      "license": ""
+    }
+  ]
+}

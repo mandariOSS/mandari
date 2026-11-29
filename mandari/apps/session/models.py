@@ -6261,9 +6261,13 @@ class SessionAPIToken(models.Model):
         return hashlib.sha256(raw_token.encode()).hexdigest()
 
     @classmethod
-    def create_token(cls, tenant: SessionTenant, name: str, **kwargs):
-        """Create a new API token. Returns (token_instance, raw_token)."""
-        raw_token = cls.generate_token()
+    def create_token(cls, tenant: SessionTenant, name: str, raw_token: str | None = None, **kwargs):
+        """
+        Create a new API token. Returns (token_instance, raw_token).
+
+        ``raw_token``: ein vom Aufrufer erzeugtes Token (Befehl ``session.api_token.create``); sonst ein neues.
+        """
+        raw_token = raw_token or cls.generate_token()
         hashed = cls.hash_token(raw_token)
         token = cls.objects.create(
             tenant=tenant,

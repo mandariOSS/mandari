@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.user.assign_roles:v1",
+  "title": "Rollen zuweisen",
+  "description": "Die Verwaltung weist einer Person im Mandanten Rollen zu; die Liste ersetzt die bisherigen Rollen. Keine Rechteausweitung: Jede hinzugefügte oder entzogene Rolle muss im eigenen Umfang liegen (403). Der letzte Administrator bleibt Administrator (409). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "user",
+    "roles"
+  ],
+  "properties": {
+    "user": {
+      "title": "Person",
+      "description": "Kennung des Zugangs der Person im Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "roles": {
+      "title": "Rollen",
+      "description": "Kennungen aller Rollen, die die Person danach hat.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 100,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "user": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+      "roles": [
+        "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.invitation.withdraw:v1",
+  "title": "Einladung zurückziehen",
+  "description": "Die Verwaltung zieht eine offene Einladung zurück; ihr Link gilt danach nicht mehr. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "invitation"
+  ],
+  "properties": {
+    "invitation": {
+      "title": "Einladung",
+      "description": "Kennung der Einladung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "invitation": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+    }
+  ]
+}

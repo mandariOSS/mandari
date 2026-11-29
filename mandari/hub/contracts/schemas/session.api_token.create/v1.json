@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.api_token.create:v1",
+  "title": "Einreichungs-Zugang anlegen",
+  "description": "Die Verwaltung stellt einer Fraktion einen Zugang aus, mit dem sie Anträge einreicht und auf Wunsch öffentliche Sitzungen und Vorlagen liest. Das Token erzeugt der Aufrufer (64 hexadezimale Zeichen aus einem sicheren Zufallsgenerator) und gibt es der Fraktion; gespeichert wird nur sein SHA-256-Hash, die Quittung nennt es nie. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "token"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name des Zugangs, z. B. der Name der Fraktion.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Wofür der Zugang gedacht ist.",
+      "type": "string",
+      "maxLength": 2000
+    },
+    "can_read_meetings": {
+      "title": "Öffentliche Sitzungen lesen",
+      "description": "Der Zugang liest öffentliche Sitzungsdaten, nie Nichtöffentliches.",
+      "type": "boolean"
+    },
+    "can_read_papers": {
+      "title": "Öffentliche Vorlagen lesen",
+      "description": "Der Zugang liest öffentliche Vorlagen, nie Nichtöffentliches.",
+      "type": "boolean"
+    },
+    "expires_on": {
+      "title": "Ablaufdatum",
+      "description": "Letzter Tag, an dem der Zugang gilt (bis 23:59 Uhr); ohne Angabe ohne Ablauf.",
+      "type": "string",
+      "format": "date"
+    },
+    "token": {
+      "title": "Token",
+      "description": "Das Token des Zugangs, 64 hexadezimale Zeichen in Kleinbuchstaben.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "examples": [
+    {
+      "name": "Fraktion Beispiel",
+      "can_read_meetings": true,
+      "can_read_papers": false,
+      "expires_on": "2027-12-31",
+      "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+    }
+  ]
+}

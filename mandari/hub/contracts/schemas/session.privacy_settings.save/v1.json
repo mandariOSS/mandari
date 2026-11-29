@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.privacy_settings.save:v1",
+  "title": "Datenschutz-Einstellungen speichern",
+  "description": "Die Verwaltung legt die Aufbewahrungsfristen in Jahren je Datenart fest (0 schaltet die Löschung ab), den Text der öffentlichen Hinweisseite und ob Lesezugriffe auf Nichtöffentliches protokolliert werden. Ohne notice bleibt der bisherige Text. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "persons_years",
+    "audit_years",
+    "archive_years",
+    "np_content_years",
+    "read_logging"
+  ],
+  "properties": {
+    "persons_years": {
+      "title": "Personendaten",
+      "description": "Jahre nach dem Mandatsende, nach denen Kontakt- und Bankdaten entfernt werden.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "audit_years": {
+      "title": "Prüfprotokoll",
+      "description": "Jahre, nach denen Einträge des Prüfprotokolls archiviert werden.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "archive_years": {
+      "title": "Archivpakete",
+      "description": "Jahre, nach denen Archivpakete des Prüfprotokolls gelöscht werden.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "np_content_years": {
+      "title": "Nichtöffentliche Inhalte",
+      "description": "Jahre nach der Sitzung, nach denen nichtöffentliche Protokollteile und interne Notizen geleert werden.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "notice": {
+      "title": "Hinweisseite",
+      "description": "Text der öffentlichen Seite „Datenschutz im RIS“; leer für den Standardtext.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "read_logging": {
+      "title": "Lesezugriffe protokollieren",
+      "description": "Lesezugriffe auf nichtöffentliche Inhalte im Prüfprotokoll festhalten.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "persons_years": 10,
+      "audit_years": 10,
+      "archive_years": 30,
+      "np_content_years": 0,
+      "read_logging": true,
+      "notice": "Personenbezogene Angaben werden nach dem Mandatsende gelöscht."
+    },
+    {
+      "persons_years": 0,
+      "audit_years": 0,
+      "archive_years": 0,
+      "np_content_years": 0,
+      "read_logging": false
+    }
+  ]
+}

@@ -173,6 +173,24 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.topic.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.topic.update": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.topic.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    # Einstellungen, Datenschutz, Einreichungs-Zugänge, Benutzer und Einladungen (Issue #1589)
+    "session.reminder_settings.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.two_factor_policy.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.implementation_tracking.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.portal_publication.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.oparl_access.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.oparl_license.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.privacy_settings.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.privacy_purge.run": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.api_token.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.api_token.revoke": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.invitation.create": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.resend": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.withdraw": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.accept": (COMMAND, "apps.session", frozenset({PB})),
+    "session.user.assign_roles": (COMMAND, "apps.session", frozenset({PB})),
+    "session.user.deactivate": (COMMAND, "apps.session", frozenset({PB})),
+    "session.user.reactivate": (COMMAND, "apps.session", frozenset({PB})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -212,6 +230,8 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.guest.invite": ["#/properties/email", "#/properties/message"],
     "work.guest.resend_access": ["#/properties/message"],
     "work.membership.reject_registration": ["#/properties/reason"],
+    "session.privacy_settings.save": ["#/properties/notice"],
+    "session.invitation.create": ["#/properties/email"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -256,6 +276,8 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.guest.invite": {"#/properties/email": 254, "#/properties/message": 2000},
     "work.guest.resend_access": {"#/properties/message": 500},
     "work.membership.reject_registration": {"#/properties/reason": 1000},
+    "session.privacy_settings.save": {"#/properties/notice": 20000},
+    "session.invitation.create": {"#/properties/email": 254},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -270,6 +292,7 @@ MUSTER: dict[str, int] = {
     "^[0-9][0-9.,]{0,11}$": 12,  # Betrag wie auf der Seite, etwa 1.000,50 (Endgeräte-Zuschuss, Issue #1589)
     "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$": 65,  # Code eines Rechts in Work (Issue #1590)
     "^[A-Za-z0-9_-]{8,255}$": 255,  # Token aus einem Link, etwa einer Einladung (Issue #1590)
+    "^[A-Za-z0-9_-]{1,128}$": 128,  # Token eines Links (Annahme einer Einladung, Issue #1589)
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -288,7 +311,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 88
+    assert len(register.names(COMMAND)) == 105
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 
