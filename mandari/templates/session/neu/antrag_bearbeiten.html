@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Antrag bearbeiten im neuen Rahmen (Issue #944): Kopfband mit dem Antrag (Eingangsnummer, Titel, Stand als Punkt mit
 Text, Einreicher, Art, Eingang) statt Karte mit Symbolkachel, darunter das Formular in einer ruhigen Spalte: Status mit
@@ -59,5 +60,6 @@ bisherige Seite); Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
     </div>
     {# Am Ende: als erstes Kind gäbe das versteckte Feld dem ersten Abschnitt den Abstand von space-y #}
     {% csrf_token %}
+    {% idempotenzschluessel %}
 </form>
 {% endblock %}

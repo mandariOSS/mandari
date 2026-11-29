@@ -135,6 +135,9 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.invitation.acknowledge": (COMMAND, "apps.session", frozenset({PB})),
     "session.invitation.record_response": (COMMAND, "apps.session", frozenset({PB})),
     "session.invitation.post_letters": (COMMAND, "apps.session", frozenset({PB})),
+    # Anträge und Anfragen (Issue #1589)
+    "session.application.process": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.application.convert": (COMMAND, "apps.session", frozenset({NOE})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -151,6 +154,8 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/attachments",
     ],
     "attendance.respond": ["#/properties/reason"],
+    "session.application.convert": ["#/properties/name"],
+    "session.application.process": ["#/properties/processing_notes"],
     "session.attendance_disruption.create": ["#/properties/note"],
     "session.attendance_disruption.update": ["#/properties/note"],
     "session.device.issue": ["#/properties/note"],
@@ -184,6 +189,8 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/attachments/items/properties/sha256": None,
     },
     "attendance.respond": {"#/properties/reason": 2000},
+    "session.application.convert": {"#/properties/name": 500},
+    "session.application.process": {"#/properties/processing_notes": 20000},
     "session.minutes_draft.propose": {
         "#/properties/items/items/properties/draft_text": 100000,
         "#/properties/items/items/properties/resolution_text": 20000,
@@ -226,7 +233,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 53
+    assert len(register.names(COMMAND)) == 55
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

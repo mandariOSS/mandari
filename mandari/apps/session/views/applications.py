@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Session views.
+Anträge und Anfragen in der Verwaltung: Liste, Ansicht, Bearbeitung und Umwandlung in eine Vorlage.
 
-Provides views for the Session RIS administration interface.
+Bearbeiten und Umwandeln sind Befehle (``apps/session/befehle/antraege.py``, Issue #1589): Die Views lesen nur das
+Formular und rufen den Befehl auf, den auch die gemeinsame Schnittstelle anbietet. Rechte, Statusregeln, Sperre und
+Prüfprotokoll liegen beim Befehl.
 """
 
+from typing import Any
+
 from django.contrib import messages
-from django.db import transaction
 from django.db.models import Q
+from django.http import QueryDict
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
-from django.utils import timezone
 from django.views.generic import (
     DetailView,
     ListView,
@@ -18,6 +21,8 @@ from django.views.generic import (
     UpdateView,
 )
 
+from ..befehle import antraege as befehle
+from ..befehle import ausfuehren
 from ..models import (
     SessionApplication,
     SessionOrganization,
@@ -26,9 +31,7 @@ from ..models import (
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
 from ..services.application_service import (
-    ConversionError,
     conversion_blocker,
-    convert_to_paper,
     default_paper_type,
     manual_statuses,
 )
@@ -122,7 +125,7 @@ class ApplicationDetailView(SessionViewMixin, DetailView):
 
 
 class ApplicationProcessView(SessionViewMixin, UpdateView):
-    """Process an application (change status, add notes)."""
+    """Antrag bearbeiten (Status, zuständiges Gremium, Notizen): Formular lesen, Befehl aufrufen, Ergebnis zeigen."""
 
     model = SessionApplication
     template_name = "session/applications/process.html"
@@ -138,23 +141,23 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
         # Neues Erscheinungsbild je Mandant (Issue #944), auch für die Fehleransicht nach POST
         return ["session/neu/antrag_bearbeiten.html"] if neues_design(self.session_tenant) else [self.template_name]
 
-    def get_queryset(self):
-        # Beim Speichern die Zeile sperren (Transaktion aus ``post``): Die Statusregel gilt für den gespeicherten
-        # Stand, nicht für einen, den eine gleichzeitige Umwandlung gerade überholt
-        queryset = super().get_queryset()
-        return queryset.select_for_update(of=("self",)) if self.request.method == "POST" else queryset
-
     def post(self, request, *args, **kwargs):
-        with transaction.atomic():
-            return super().post(request, *args, **kwargs)
+        # Prüfen, sperren und speichern tut der Befehl; bei einer Ablehnung zeigt die Seite das Formular mit Fehlern
+        self.object = self.get_object()
+        ergebnis = ausfuehren(request, befehle.BEARBEITEN, _bearbeitung(self.object, request.POST))
+        if ergebnis.ok:
+            messages.success(request, "Antrag wurde aktualisiert.")
+            return redirect(self.get_success_url())
+        form = self.get_form()
+        ergebnis.in_formular(form)
+        return self.form_invalid(form)
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         form.fields["target_organization"].queryset = SessionOrganization.objects.filter(
             tenant=self.session_tenant, is_active=True
         )
-        # „In Vorlage umgewandelt“ setzt nur die Umwandlung; die Auswahl begrenzt zugleich, was das
-        # Formular annimmt (ChoiceField prüft gegen choices)
+        # „In Vorlage umgewandelt“ setzt nur die Umwandlung: Die Auswahl bietet nur, was der Befehl annimmt
         erlaubt = manual_statuses(form.instance)
         feld = form.fields["status"]
         feld.choices = [(wert, text) for wert, text in feld.choices if wert in erlaubt]
@@ -166,14 +169,6 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
         context["status_steps"] = SessionApplication._meta.get_field("status").choices
         return context
 
-    def form_valid(self, form):
-        # Set received info if marking as received
-        if form.instance.status == "received" and not form.instance.received_at:
-            form.instance.received_at = timezone.now()
-            form.instance.received_by = self.session_user
-        messages.success(self.request, "Antrag wurde aktualisiert.")
-        return super().form_valid(form)
-
     def get_success_url(self):
         return reverse(
             "session:application_detail",
@@ -184,8 +179,18 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
         )
 
 
+def _bearbeitung(application: SessionApplication, daten: QueryDict) -> dict[str, Any]:
+    """Formular der Bearbeitung in der Form des Vertrags ``session.application.process``."""
+    return {
+        "application": str(application.pk),
+        "status": daten.get("status", ""),
+        "target_organization": daten.get("target_organization") or None,
+        "processing_notes": daten.get("processing_notes", "").strip(),
+    }
+
+
 class ApplicationConvertView(SessionViewMixin, TemplateView):
-    """Convert an application to a paper."""
+    """Antrag in eine Vorlage umwandeln: Formular lesen, Befehl aufrufen, zur Vorlage weiterleiten."""
 
     template_name = "session/applications/convert.html"
     permission_required = ["process_applications", "create_papers"]
@@ -227,26 +232,17 @@ class ApplicationConvertView(SessionViewMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         application = self._application()
-
-        # Ein Weg für Portal und Admin (Issue #316): Nummer aus dem Nummernkreis (Issue #150),
-        # Statuswechsel per Einzel-Speichern, damit die Rückmeldung an die Fraktion läuft.
-        from ..services.numbering_service import NumberingError
-
-        try:
-            paper, created = convert_to_paper(
-                application,
-                session_user=self.session_user,
-                name=request.POST.get("name") or "",
-                paper_type=request.POST.get("paper_type", ""),
-                main_organization_id=request.POST.get("main_organization") or None,
-            )
-        except (NumberingError, ConversionError) as exc:
-            messages.error(request, f"Umwandlung nicht möglich: {exc}")
+        # Ein Weg für Portal, Admin und Schnittstelle (Issue #316): der Befehl mit Nummer aus dem Nummernkreis
+        # (Issue #150) und Statuswechsel per Einzel-Speichern, damit die Rückmeldung an die Fraktion läuft
+        ergebnis = ausfuehren(request, befehle.UMWANDELN, _umwandlung(application, request.POST))
+        if ergebnis.quittung is None:
+            messages.error(request, f"Umwandlung nicht möglich: {ergebnis.meldung}")
             return redirect(
                 "session:application_detail", tenant_slug=self.session_tenant.slug, application_id=application.id
             )
 
-        if created:
+        paper = SessionPaper.objects.get(pk=ergebnis.quittung.aggregate_id, tenant=self.session_tenant)
+        if ergebnis.quittung.data.get("angelegt"):
             messages.success(
                 request,
                 f"Antrag wurde in eine Vorlage umgewandelt – {self.session_tenant.reference_label} "
@@ -260,3 +256,15 @@ class ApplicationConvertView(SessionViewMixin, TemplateView):
             tenant_slug=self.session_tenant.slug,
             paper_id=paper.id,
         )
+
+
+def _umwandlung(application: SessionApplication, daten: QueryDict) -> dict[str, Any]:
+    """Formular der Umwandlung in der Form des Vertrags ``session.application.convert``; leere Angaben bleiben weg."""
+    inhalt: dict[str, Any] = {"application": str(application.pk)}
+    if name := daten.get("name", "").strip():
+        inhalt["name"] = name
+    if paper_type := daten.get("paper_type", ""):
+        inhalt["paper_type"] = paper_type
+    if main_organization := daten.get("main_organization", ""):
+        inhalt["main_organization"] = main_organization
+    return inhalt

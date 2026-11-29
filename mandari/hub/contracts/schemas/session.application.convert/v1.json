@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.application.convert:v1",
+  "title": "Antrag in eine Vorlage umwandeln",
+  "description": "Die Verwaltung wandelt einen Antrag oder eine Anfrage in eine Vorlage um. Die Vorlage entsteht öffentlich im Entwurf und durchläuft Mitzeichnung, Prüfung und Freigabe; ihre Nummer vergibt der Nummernkreis. Sie übernimmt Begründung, Beschlussvorschlag und finanzielle Auswirkungen, die Anhänge des Antrags hängen nichtöffentlich an ihr. Der Antrag wechselt auf „In Vorlage umgewandelt“. Die Quittung nennt die Kennung der Vorlage; ein schon umgewandelter Antrag liefert seine Vorlage mit angelegt false. Abgelehnte und zurückgezogene Anträge werden nicht umgewandelt, und ohne Nummer aus dem Nummernkreis entsteht keine Vorlage (409). Ein federführendes Gremium, das es im Mandanten nicht gibt, ergibt 422 mit der Art unzulaessig. Rechte im Mandanten: Anträge bearbeiten und Vorlagen anlegen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "application"
+  ],
+  "properties": {
+    "application": {
+      "title": "Antrag",
+      "description": "Kennung des Antrags (aus der Quittung von submission.submit).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Titel der Vorlage",
+      "description": "Titel der neuen Vorlage; ohne Angabe der Titel des Antrags.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-content": true
+    },
+    "paper_type": {
+      "title": "Vorlagentyp",
+      "description": "Vorlagenart, sie bestimmt den Nummernkreis; ohne Angabe nach der Antragsart (Anfrage, Änderungsantrag, Resolution, sonst Antrag).",
+      "type": "string",
+      "enum": [
+        "proposal",
+        "report",
+        "motion",
+        "inquiry",
+        "major_inquiry",
+        "answer",
+        "recommendation",
+        "amendment",
+        "resolution",
+        "bylaw",
+        "budget",
+        "other"
+      ]
+    },
+    "main_organization": {
+      "title": "Federführendes Gremium",
+      "description": "Kennung eines Gremiums des Mandanten, das die Vorlage federführend berät.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d"
+    },
+    {
+      "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+      "name": "Sitzbänke in der Innenstadt",
+      "paper_type": "motion",
+      "main_organization": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"
+    }
+  ]
+}
