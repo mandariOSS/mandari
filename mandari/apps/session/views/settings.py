@@ -136,6 +136,12 @@ class ReminderSettingsView(SessionViewMixin, View):
                 inhalt["rsvp_days"] = days
             else:
                 ohne_zeitpunkte = True  # die bisherigen Zeitpunkte bleiben
+        elif "rsvp_days_before" in request.POST:
+            # Formulare mit nur einem Vorlauf (vor Issue #619): ein Zeitpunkt, begrenzt wie die übrigen Fristen
+            try:
+                inhalt["rsvp_days"] = [max(0, min(60, int(request.POST.get("rsvp_days_before", "").strip())))]
+            except (TypeError, ValueError):
+                inhalt["rsvp_days"] = [SessionTenant.REMINDER_DEFAULTS["rsvp_days_before"]]
 
         ergebnis = ausfuehren(request, einstellungen.ERINNERUNGEN, inhalt)
         if not ergebnis.ok:

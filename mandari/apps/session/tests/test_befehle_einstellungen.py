@@ -129,9 +129,25 @@ def _letzter_eintrag(tenant: SessionTenant, **filter: Any) -> SessionAuditLog:
     return eintrag
 
 
+FACHFUNKTIONEN = {
+    e.ERINNERUNGEN: e.erinnerungen,
+    e.ZWEI_FAKTOR: e.zwei_faktor,
+    e.UMSETZUNGSSTAND: e.umsetzungsstand,
+    e.BUERGERPORTAL: e.buergerportal,
+    e.SCHNITTSTELLE: e.schnittstelle,
+    e.LIZENZ: e.lizenz,
+    e.DATENSCHUTZ: e.datenschutz,
+    e.LOESCHLAUF: e.loeschlauf,
+    e.ZUGANG_ANLEGEN: e.zugang_anlegen,
+    e.ZUGANG_ZURUECKZIEHEN: e.zugang_zurueckziehen,
+}
+
+
 @pytest.mark.parametrize("name", ALLE)
-def test_handler_ist_registriert_und_freigegeben(name: str) -> None:
-    assert (name, 1) in get_dispatcher().handlers
+def test_handler_ist_die_fachfunktion_und_freigegeben(name: str) -> None:
+    """Oberfläche und Schnittstelle rufen denselben registrierten Handler: die Fachfunktion hinter ``@befehl``."""
+    handler = get_dispatcher().handlers[(name, 1)]
+    assert handler.__wrapped__ is FACHFUNKTIONEN[name]  # type: ignore[attr-defined]
     assert get_dispatcher().exposure(name, 1) == befehle.FREIGABE
 
 
@@ -160,6 +176,13 @@ class TestErinnerungen:
 
         assert meldungen[0].startswith("Keine gültigen Zeitpunkte angegeben")
         assert _frisch(tenant).reminder_config()["rsvp_days"] == [7, 3]
+
+    def test_formular_mit_nur_einem_vorlauf(self, tenant: SessionTenant, verwaltung: User) -> None:
+        """Formulare vor Issue #619 nennen nur ``rsvp_days_before``: ein Zeitpunkt, auf 60 Tage begrenzt."""
+        _seite(verwaltung, tenant, "reminders/", {"rsvp_enabled": "on", "rsvp_days_before": "99"})
+
+        config = _frisch(tenant).reminder_config()
+        assert (config["rsvp_days"], config["rsvp_days_before"]) == ([60], 60)
 
     def test_schnittstelle(self, tenant: SessionTenant, verwaltung: User) -> None:
         antwort = _api(_client(verwaltung), tenant, e.ERINNERUNGEN, ERINNERUNGEN)
@@ -389,7 +412,9 @@ class TestZugaenge:
         zugang = SessionAPIToken.objects.get(tenant=tenant)
         neu = client.session["session_api_token_once"]
         assert neu["name"] == "Fraktion A"
-        assert zugang.token == SessionAPIToken.hash_token(neu["token"]) and zugang.token_prefix == neu["token"][:8]
+        # Gespeichert ist nur der Hash; dass er zum Token passt, prüft der Weg über die Schnittstelle unten
+        assert len(neu["token"]) == len(zugang.token) == 64 and zugang.token != neu["token"]
+        assert zugang.token_prefix == neu["token"][:8]
         assert (zugang.can_read_meetings, zugang.can_read_papers) == (True, False)
         assert timezone.localtime(zugang.expires_at).date().isoformat() == "2027-12-31"
         eintrag = _letzter_eintrag(tenant, action="create", model_name="SessionAPIToken")

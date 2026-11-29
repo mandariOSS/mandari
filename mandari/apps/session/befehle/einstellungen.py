@@ -267,10 +267,10 @@ def zugang_anlegen(kontext: Kontext) -> HandlerResult:
     roh = str(inhalt["token"])
     if SessionAPIToken.objects.filter(token=SessionAPIToken.hash_token(roh)).exists():
         raise CommandError.of(409, "token-vergeben", TOKEN_VERGEBEN)
-    zugang, _ = SessionAPIToken.create_token(
-        tenant=kontext.tenant,
-        name=name,
-        raw_token=roh,
+    zugang = SessionAPIToken.create_with_token(
+        kontext.tenant,
+        name,
+        roh,
         description=str(inhalt.get("description", "")).strip(),
         can_submit_applications=True,
         can_read_meetings=bool(inhalt.get("can_read_meetings", False)),

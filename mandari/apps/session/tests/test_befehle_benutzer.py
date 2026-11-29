@@ -104,9 +104,24 @@ def _einladung(tenant: SessionTenant, email: str, **weitere: Any) -> SessionInvi
     return cast(SessionInvitation, SessionInvitation.create_for_tenant(tenant=tenant, email=email, **weitere))
 
 
+FACHFUNKTIONEN = {
+    b.EINLADEN: b.einladen,
+    b.ERNEUT_SENDEN: b.erneut_senden,
+    b.ZURUECKZIEHEN: b.zurueckziehen,
+    b.ROLLEN_ZUWEISEN: b.rollen_zuweisen,
+    b.DEAKTIVIEREN: b.deaktivieren,
+    b.REAKTIVIEREN: b.reaktivieren,
+}
+
+
 @pytest.mark.parametrize("name", ALLE)
-def test_handler_ist_registriert_und_freigegeben(name: str) -> None:
-    assert (name, 1) in get_dispatcher().handlers
+def test_handler_ist_die_fachfunktion_und_freigegeben(name: str) -> None:
+    """Oberfläche und Schnittstelle rufen denselben Handler; die Annahme ist ohne ``@befehl`` registriert."""
+    handler = get_dispatcher().handlers[(name, 1)]
+    if name == b.ANNEHMEN:
+        assert handler is b.annehmen
+    else:
+        assert handler.__wrapped__ is FACHFUNKTIONEN[name]  # type: ignore[attr-defined]
     assert get_dispatcher().exposure(name, 1) == befehle.FREIGABE
 
 
