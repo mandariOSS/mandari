@@ -7,6 +7,10 @@ Ladung mit Empfangsbestätigung und Rückmeldung (Issue #225).
   Klick (POST) bestätigt oder meldet zurück
 - Übersicht im Sitzungsdienst: Status je Empfänger, Erinnerung nach den Einstellungen (Issue #619),
   manuelle Einträge des Sitzungsdienstes, Ladungsnachweis (PDF) und Serienbrief (PDF/CSV)
+
+Erinnerung, Einträge des Sitzungsdienstes und „Briefe versandt“ sind Befehle (``apps/session/befehle/ladung.py``,
+``session.invitation.*``); die Views lesen nur das Formular. Der öffentliche Rückmeldelink hat keine Anmeldung, sein
+Recht ist das signierte Token: Er schreibt weiter über ``invitation_response_service``.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from .. import audit
+from ..befehle import ausfuehren, ladung
 from ..models import SessionInvitationDispatch, SessionMeeting, SessionPerson, SessionTenant
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
@@ -195,13 +200,12 @@ class MeetingInvitationReminderView(SessionViewMixin, View):
     def post(self, request: HttpRequest, tenant_slug: str, meeting_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)
         tenant = cast(SessionTenant, self.session_tenant)
-        if not invitation_response_service.is_open_for_responses(meeting):
-            messages.error(request, "Die Sitzung hat bereits begonnen oder ist abgesagt – keine Erinnerung möglich.")
+        # Begonnene oder abgesagte Sitzung und abgeschaltete Erinnerungen prüft der Befehl
+        ergebnis = ausfuehren(request, ladung.ERINNERN, {"meeting": str(meeting.pk)})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return _status_redirect(tenant, meeting)
-        if not rsvp_reminders.enabled(tenant):
-            messages.error(request, "Erinnerungen zu Ladungen sind in den Einstellungen abgeschaltet.")
-            return _status_redirect(tenant, meeting)
-        sent, failed = rsvp_reminders.send_now(meeting)
+        sent, failed = ergebnis.quittung.data["versandt"], ergebnis.quittung.data["fehlgeschlagen"]
         if not sent and not failed:
             messages.info(request, "Niemand ist nach den eingestellten Regeln zu erinnern.")
         elif failed:
@@ -224,35 +228,43 @@ class MeetingResponseEntryView(SessionViewMixin, View):
             SessionPerson.objects.filter(tenant=tenant, invitation_receipts__dispatch__meeting=meeting).distinct(),
             pk=person_id,
         )
-        if not invitation_response_service.is_open_for_responses(meeting):
-            messages.error(request, "Die Sitzung hat begonnen oder ist abgesagt – bitte die Anwesenheitsliste nutzen.")
-            return _status_redirect(tenant, meeting)
         form = invitation_response_service.parse_response_form(request.POST)
         decision = form.decision
+        inhalt: dict[str, Any] = {"meeting": str(meeting.pk), "person": str(person.pk)}
+        # Begonnene oder abgesagte Sitzung prüft der Befehl (dann gilt die Anwesenheitsliste)
         if form.action == "acknowledge":
-            count = invitation_response_service.acknowledge_meeting(person, meeting, via="staff")
-            if count:
+            ergebnis = ausfuehren(request, ladung.EMPFANG_VERMERKEN, inhalt)
+            if ergebnis.quittung is None:
+                messages.error(request, ergebnis.meldung)
+            elif count := ergebnis.quittung.data["bestaetigt"]:
                 messages.success(request, f"Empfang für {person.display_name} vermerkt ({count} Versand/Versände).")
             else:
                 messages.info(request, "Kein zugestellter Versand offen – Briefe bitte zuerst als versandt vermerken.")
         elif decision is not None:
-            result = invitation_response_service.record_response(
-                meeting,
-                person,
-                decision=decision,
-                source="staff",
-                reason=form.reason,
-                substitute_requested=form.substitute_requested,
-            )
+            inhalt["response"] = "confirmed" if decision == "confirm" else "declined"
+            if decision == "decline":
+                # Grund und Vertretungswunsch gelten nur für eine Absage; bei einer Zusage bleiben sie wie bisher außen vor
+                inhalt.update(reason=form.reason, substitute_requested=form.substitute_requested)
+            ergebnis = ausfuehren(request, ladung.RUECKMELDUNG_EINTRAGEN, inhalt)
+            if ergebnis.quittung is None:
+                messages.error(request, ergebnis.meldung)
+                return _status_redirect(tenant, meeting)
             text = f"Rückmeldung für {person.display_name} gespeichert."
-            if result.substitutes is not None and result.substitutes.notified:
-                text += f" Stellvertretung benachrichtigt: {', '.join(result.substitutes.notified)}."
-            elif result.substitutes is not None and result.substitutes.by_letter:
+            benachrichtigt = _namen(tenant, ergebnis.quittung.data["benachrichtigt"])
+            if benachrichtigt:
+                text += f" Stellvertretung benachrichtigt: {', '.join(benachrichtigt)}."
+            elif ergebnis.quittung.data["per_brief"]:
                 text += " Die Stellvertretung erhält die Anfrage per Brief (Serienbrief)."
             messages.success(request, text)
         else:
             messages.error(request, "Unbekannte Aktion.")
         return _status_redirect(tenant, meeting)
+
+
+def _namen(tenant: SessionTenant, kennungen: list[str]) -> list[str]:
+    """Namen der Personen in der Reihenfolge der Kennungen (aus der Quittung)."""
+    personen = {str(p.pk): p.display_name for p in SessionPerson.objects.filter(tenant=tenant, pk__in=kennungen)}
+    return [personen[kennung] for kennung in kennungen if kennung in personen]
 
 
 # =============================================================================
@@ -337,8 +349,10 @@ class MeetingLettersSentView(SessionViewMixin, View):
     def post(self, request: HttpRequest, tenant_slug: str, meeting_id: Any, dispatch_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)
         dispatch = _dispatch_for(self, meeting, dispatch_id)
-        count = invitation_response_service.mark_letters_sent(dispatch)
-        if count:
+        ergebnis = ausfuehren(request, ladung.BRIEFE_VERSANDT, {"dispatch": str(dispatch.pk)})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        elif count := ergebnis.quittung.data["briefe"]:
             messages.success(request, f"{count} Brief(e) als versandt vermerkt.")
         else:
             messages.info(request, "Keine offenen Briefe in diesem Versand.")

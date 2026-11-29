@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.invitation.acknowledge:v1",
+  "title": "Empfang einer Ladung vermerken",
+  "description": "Der Sitzungsdienst vermerkt den Empfang für eine geladene Person, etwa nach einem Anruf oder Brief. Bestätigt werden alle zugestellten, noch offenen Versände der Sitzung an die Person; die Quittung nennt ihre Zahl (0: nichts offen, Briefe zuerst als versandt vermerken). Die Person muss zur Sitzung geladen sein, sonst 404; hat die Sitzung begonnen oder ist sie abgesagt: 409. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Rechte im Mandanten: Sitzungen bearbeiten und Anwesenheit verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "person"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "person": {
+      "title": "Person",
+      "description": "Kennung der geladenen Person.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "person": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f"
+    }
+  ]
+}

@@ -90,6 +90,11 @@ BEFEHLE = [
     "session.attendance_disruption.update",
     "session.attendance_disruption.end",
     "session.attendance_disruption.delete",
+    "session.invitation.send",
+    "session.invitation.remind",
+    "session.invitation.acknowledge",
+    "session.invitation.record_response",
+    "session.invitation.post_letters",
 ]
 
 

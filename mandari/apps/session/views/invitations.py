@@ -4,23 +4,36 @@ Ladungs-/Einladungsversand für das Session RIS (Issue #29).
 
 Views für:
 - Versandseite (Empfängervorschau aus der Besetzung, Fristanzeige,
-  Versandhistorie, Erstladung + Nachtrags-Tagesordnung)
+  Versandhistorie, Erstladung + Nachtrags-Tagesordnung); versendet wird über den Befehl
+  ``session.invitation.send`` (``apps/session/befehle/ladung.py``)
 - Einladungs-PDF-Download (Ö-/NÖ-Variante je Berechtigung)
 - ICS-Download
 """
 
+from __future__ import annotations
+
+from typing import Any, cast
+
 from django.contrib import messages
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView
 
-from ..models import SessionMeeting
+from ..befehle import ausfuehren, ladung
+from ..models import SessionInvitationDispatch, SessionMeeting
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import invitation_service, meeting_format_service
+from ..services import invitation_service
+
+#: Versandarten des Formulars mit ihrem Namen in den Meldungen (wie ``get_dispatch_type_display``)
+VERSANDARTEN = {
+    art: name
+    for art, name in SessionInvitationDispatch._meta.get_field("dispatch_type").choices or ()
+    if art in ("invitation", "supplementary")
+}
 
 
-def _get_meeting(view, meeting_id, require_non_public_permission=True):
+def _get_meeting(view: Any, meeting_id: Any, require_non_public_permission: bool = True) -> SessionMeeting:
     """Sitzung tenant-gefiltert laden; NÖ-Sitzungen nur mit Berechtigung."""
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
     if require_non_public_permission and not view.has_permission("view_non_public_meetings"):
@@ -39,15 +52,15 @@ class MeetingInvitationView(SessionViewMixin, TemplateView):
     template_name = "session/meetings/invitation.html"
     permission_required = "edit_meetings"
 
-    def get_template_names(self):
+    def get_template_names(self) -> list[str]:
         # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
         return ["session/neu/ladung.html"] if neues_design(self.session_tenant) else [self.template_name]
 
-    def get_meeting(self):
+    def get_meeting(self) -> SessionMeeting:
         return _get_meeting(self, self.kwargs["meeting_id"])
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         meeting = self.get_meeting()
         recipients = invitation_service.get_recipients(meeting)
 
@@ -74,88 +87,50 @@ class MeetingInvitationView(SessionViewMixin, TemplateView):
         )
         return context
 
-    def post(self, request, *args, **kwargs):
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         meeting = self.get_meeting()
         dispatch_type = request.POST.get("dispatch_type", "invitation")
-        if dispatch_type not in ("invitation", "supplementary"):
+        if dispatch_type not in VERSANDARTEN:
             messages.error(request, "Ungültige Versandart.")
-            return redirect(
-                "session:meeting_invitation",
-                tenant_slug=self.session_tenant.slug,
-                meeting_id=meeting.id,
-            )
+            return self._back(meeting)
 
-        # Abgesagte Sitzung, Nachladung ohne Erstladung oder ohne Nachtrags-TOPs
-        blocker = invitation_service.dispatch_blocker(meeting, dispatch_type)
-        if blocker:
-            messages.error(request, blocker)
-            return redirect(
-                "session:meeting_invitation",
-                tenant_slug=self.session_tenant.slug,
-                meeting_id=meeting.id,
-            )
+        # Sperren (abgesagt, Nachladung ohne Erstladung, Sitzungsformat, kein Empfänger) prüft der Befehl
+        inhalt = {
+            "meeting": str(meeting.pk),
+            "dispatch_type": dispatch_type,
+            "subject": request.POST.get("subject", ""),
+            "message": request.POST.get("message", ""),
+        }
+        ergebnis = ausfuehren(request, ladung.VERSENDEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return self._back(meeting)
 
-        # Sitzungsformat (Issue #138): keine Ladung zu einem Format, das das Landesprofil nicht (mehr) zulässt
-        format_check = meeting_format_service.check_meeting(meeting)
-        if not format_check.ok:
-            messages.error(
-                request,
-                "Das Sitzungsformat ist nach dem Landesprofil nicht zulässig – bitte die Sitzung anpassen. "
-                + " ".join(format_check.errors),
-            )
-            return redirect(
-                "session:meeting_invitation",
-                tenant_slug=self.session_tenant.slug,
-                meeting_id=meeting.id,
-            )
-
-        recipients = [r for r in invitation_service.get_recipients(meeting) if not r["missing_email"]]
-        if not recipients:
-            messages.error(
-                request,
-                "Kein zustellbarer Empfänger (E-Mail-Adresse oder Zustellweg Brief) in der Gremienbesetzung "
-                "— Versand nicht möglich.",
-            )
-            return redirect(
-                "session:meeting_invitation",
-                tenant_slug=self.session_tenant.slug,
-                meeting_id=meeting.id,
-            )
-
-        dispatch = invitation_service.send_invitations(
-            meeting,
-            sent_by=self.session_user,
-            dispatch_type=dispatch_type,
-            subject=request.POST.get("subject", ""),
-            message=request.POST.get("message", ""),
-            request=request,
-        )
-
-        sent = dispatch.recipients.filter(status="sent").count()
-        failed = dispatch.recipients.filter(status="failed").count()
-        letters = dispatch.recipients.filter(status="letter_pending").count()
+        zaehlung = ergebnis.quittung.data
+        sent, failed, letters = zaehlung["versandt"], zaehlung["fehlgeschlagen"], zaehlung["briefe"]
+        label = VERSANDARTEN[dispatch_type]
         if failed and not (sent or letters):
             # Niemand erreicht: Die Sitzung gilt nicht als geladen, die Fristwarnung bleibt bestehen
             messages.error(
                 request,
-                f"{dispatch.get_dispatch_type_display()} nicht versandt: Alle {failed} Zustellungen sind "
+                f"{label} nicht versandt: Alle {failed} Zustellungen sind "
                 "fehlgeschlagen. Bitte den Mailversand prüfen und erneut versenden.",
             )
         elif failed:
-            messages.warning(
-                request,
-                f"{dispatch.get_dispatch_type_display()} versandt: {sent} erfolgreich, {failed} fehlgeschlagen.",
-            )
+            messages.warning(request, f"{label} versandt: {sent} erfolgreich, {failed} fehlgeschlagen.")
         else:
-            messages.success(request, f"{dispatch.get_dispatch_type_display()} wurde an {sent} Empfänger versandt.")
+            messages.success(request, f"{label} wurde an {sent} Empfänger versandt.")
         if letters:
             messages.info(
                 request,
                 f"{letters} Empfänger erhalten die Ladung per Brief – Serienbrief unter „Rückmeldungen“.",
             )
+        return self._back(meeting)
+
+    def _back(self, meeting: SessionMeeting) -> HttpResponse:
         return redirect(
             "session:meeting_invitation",
-            tenant_slug=self.session_tenant.slug,
+            tenant_slug=cast(Any, self.session_tenant).slug,
             meeting_id=meeting.id,
         )
 
@@ -173,7 +148,7 @@ class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
 
     permission_required = "view_meetings"
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
         include_np = self.has_permission("view_non_public_meetings")
         include_remote_access = (
@@ -222,7 +197,7 @@ class MeetingIcsView(SessionViewMixin, TemplateView):
 
     permission_required = "view_meetings"
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
         ics_bytes = invitation_service.build_meeting_ics(meeting)
         response = HttpResponse(ics_bytes, content_type="text/calendar; charset=utf-8")

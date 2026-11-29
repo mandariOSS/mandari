@@ -14,6 +14,13 @@ Nicht mögliche Übergänge ergeben 409 mit dem Satz, den die Seite zeigt.
 **Anwesenheit** (Recht „Anwesenheit verwalten“): ``session.attendance.generate``, ``.add`` und ``.remove`` sowie
 Störungsvermerke Zugeschalteter ``session.attendance_disruption.create``, ``.update``, ``.end`` und ``.delete``.
 Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift ist die Anwesenheit gesperrt (409).
+
+**Ladung** (Recht „Sitzungen bearbeiten“): ``session.invitation.send`` (Ladung oder Nachladung versenden),
+``.remind`` (sofort erinnern, nach den Einstellungen des Mandanten) und ``.post_letters`` (Briefe eines Versands als
+zur Post gegeben vermerken). Rückmeldungen des Sitzungsdienstes brauchen dazu „Anwesenheit verwalten“:
+``session.invitation.acknowledge`` (Empfang vermerken) und ``.record_response`` (Zu- oder Absage eintragen, auf
+Wunsch mit Vertretungsanfrage). Abgesagte oder begonnene Sitzungen ergeben 409 mit dem Satz der Seite. Den
+öffentlichen Rückmeldelink (ohne Anmeldung, signiertes Token) und das Portal bedienen weiter die Dienste.
 """
 
 from __future__ import annotations
@@ -33,10 +40,20 @@ from ..models import (
     SessionDevice,
     SessionDeviceGrant,
     SessionDeviceLog,
+    SessionInvitationDispatch,
     SessionMeeting,
     SessionPerson,
 )
-from ..services import allowance_service, attendance_service, participation_service, protocol_lock
+from ..services import (
+    allowance_service,
+    attendance_service,
+    invitation_response_service,
+    invitation_service,
+    meeting_format_service,
+    participation_service,
+    protocol_lock,
+    rsvp_reminders,
+)
 from . import Kontext, befehl
 
 GERAET_ANLEGEN: Final = "session.device.create"
@@ -464,3 +481,151 @@ def _stoerung_speichern(kontext: Kontext, *, beenden: bool) -> HandlerResult:
         stoerung.note = str(inhalt.get("note") or "").strip()[:255]
     stoerung.save()
     return kontext.quittung(stoerung, ende=ende.strftime("%H:%M") if ende else None)
+
+
+# =============================================================================
+# Ladung: Versand, Erinnerung, Rückmeldungen und Briefe (Recht „Sitzungen bearbeiten“)
+# =============================================================================
+
+VERSENDEN: Final = "session.invitation.send"
+ERINNERN: Final = "session.invitation.remind"
+EMPFANG_VERMERKEN: Final = "session.invitation.acknowledge"
+RUECKMELDUNG_EINTRAGEN: Final = "session.invitation.record_response"
+BRIEFE_VERSANDT: Final = "session.invitation.post_letters"
+SITZUNGEN: Final = "edit_meetings"
+#: Rückmeldungen im Namen einer Person nur mit „Anwesenheit verwalten“ (wie der Serienbrief mit den Rückmeldelinks)
+EINTRAGEN: Final = (SITZUNGEN, ANWESENHEIT)
+#: Herkunft von Einträgen des Sitzungsdienstes (Empfang und Rückmeldung)
+SITZUNGSDIENST: Final = "staff"
+
+VERSAND_UNBEKANNT: Final = "Der Versand ist nicht bekannt."
+NICHT_GELADEN: Final = "Die Person ist zu dieser Sitzung nicht geladen."
+FORMAT_UNZULAESSIG: Final = "Das Sitzungsformat ist nach dem Landesprofil nicht zulässig – bitte die Sitzung anpassen."
+KEIN_EMPFAENGER: Final = (
+    "Kein zustellbarer Empfänger (E-Mail-Adresse oder Zustellweg Brief) in der Gremienbesetzung "
+    "— Versand nicht möglich."
+)
+ERINNERUNG_GESCHLOSSEN: Final = "Die Sitzung hat bereits begonnen oder ist abgesagt – keine Erinnerung möglich."
+ERINNERUNG_AUS: Final = "Erinnerungen zu Ladungen sind in den Einstellungen abgeschaltet."
+EINTRAG_GESCHLOSSEN: Final = "Die Sitzung hat begonnen oder ist abgesagt – bitte die Anwesenheitsliste nutzen."
+ZUSAGE_MIT_ABSAGEANGABEN: Final = "Eine Zusage kann keine Vertretung und keinen Grund enthalten."
+
+
+@befehl(VERSENDEN, recht=SITZUNGEN)
+def versenden(kontext: Kontext) -> HandlerResult:
+    """
+    Ladung oder Nachladung an die Besetzung versenden: Mails mit Tagesordnung und Rückmeldelink, Briefe für den
+    Serienbrief, Versandnachweis; die Erstladung schreibt den Stand der Sitzung fort (``invitation_service``).
+    """
+    sitzung = _sitzung(kontext)
+    art = str(kontext.inhalt.get("dispatch_type", "invitation"))
+    # Abgesagte Sitzung, Nachladung ohne Erstladung oder ohne Nachtrags-TOPs
+    sperre = invitation_service.dispatch_blocker(sitzung, art)
+    if sperre:
+        raise CommandError.of(409, "versand-nicht-moeglich", sperre)
+    # Sitzungsformat (Issue #138): keine Ladung zu einem Format, das das Landesprofil nicht (mehr) zulässt
+    pruefung = meeting_format_service.check_meeting(sitzung)
+    if not pruefung.ok:
+        raise CommandError.rule(" ".join((FORMAT_UNZULAESSIG, *pruefung.errors)))
+    if all(empfaenger["missing_email"] for empfaenger in invitation_service.get_recipients(sitzung)):
+        raise CommandError.of(409, "kein-empfaenger", KEIN_EMPFAENGER)
+    try:
+        versand = invitation_service.send_invitations(
+            sitzung,
+            sent_by=kontext.session_user,
+            dispatch_type=art,
+            subject=str(kontext.inhalt.get("subject", "")),
+            message=str(kontext.inhalt.get("message", "")),
+        )
+    except invitation_service.InvitationError as fehler:
+        raise CommandError.of(409, "versand-nicht-moeglich", fehler.user_message) from None
+    stand = list(versand.recipients.values_list("status", flat=True))
+    return kontext.quittung(
+        versand,
+        versandart=art,
+        versandt=stand.count("sent"),
+        fehlgeschlagen=stand.count("failed"),
+        briefe=stand.count("letter_pending"),
+    )
+
+
+@befehl(ERINNERN, recht=SITZUNGEN)
+def erinnern(kontext: Kontext) -> HandlerResult:
+    """Sofort an die Ladung erinnern, nach Anlass und Empfängerkreis aus den Einstellungen (Issue #619)."""
+    sitzung = _sitzung(kontext)
+    if not invitation_response_service.is_open_for_responses(sitzung):
+        raise CommandError.of(409, "rueckmeldung-geschlossen", ERINNERUNG_GESCHLOSSEN)
+    if not rsvp_reminders.enabled(kontext.tenant):
+        raise CommandError.of(409, "erinnerung-abgeschaltet", ERINNERUNG_AUS)
+    versandt, fehlgeschlagen = rsvp_reminders.send_now(sitzung)
+    return kontext.quittung(sitzung, versandt=versandt, fehlgeschlagen=fehlgeschlagen)
+
+
+@befehl(EMPFANG_VERMERKEN, recht=EINTRAGEN)
+def empfang_vermerken(kontext: Kontext) -> HandlerResult:
+    """Empfang für eine geladene Person vermerken: alle zugestellten, offenen Versände der Sitzung an sie."""
+    sitzung, person = _geladen(kontext)
+    anzahl = invitation_response_service.acknowledge_meeting(person, sitzung, via=SITZUNGSDIENST)
+    return kontext.quittung(sitzung, person=str(person.pk), bestaetigt=anzahl)
+
+
+@befehl(RUECKMELDUNG_EINTRAGEN, recht=EINTRAGEN)
+def rueckmeldung_eintragen(kontext: Kontext) -> HandlerResult:
+    """Zu- oder Absage für eine geladene Person eintragen; mit Vertretungswunsch geht die Anfrage hinaus."""
+    sitzung, person = _geladen(kontext)
+    zusage = kontext.inhalt["response"] == "confirmed"
+    grund = str(kontext.inhalt.get("reason") or "")
+    vertretung = bool(kontext.inhalt.get("substitute_requested"))
+    if zusage and (vertretung or grund.strip()):
+        raise CommandError.rule(ZUSAGE_MIT_ABSAGEANGABEN, "substitute_requested" if vertretung else "reason")
+    ergebnis = invitation_response_service.record_response(
+        sitzung,
+        person,
+        decision="confirm" if zusage else "decline",
+        source=SITZUNGSDIENST,
+        reason=grund,
+        substitute_requested=vertretung,
+    )
+    anfrage = ergebnis.substitutes
+    return kontext.quittung(
+        ergebnis.attendance,
+        status=ergebnis.attendance.status,
+        benachrichtigt=list(anfrage.notified_ids) if anfrage else [],
+        per_brief=len(anfrage.by_letter) if anfrage else 0,
+    )
+
+
+@befehl(BRIEFE_VERSANDT, recht=SITZUNGEN)
+def briefe_versandt(kontext: Kontext) -> HandlerResult:
+    """Vorbereitete Briefe eines Versands als zur Post gegeben vermerken (Zeitpunkt für den Ladungsnachweis)."""
+    versand = kontext.hole(
+        SessionInvitationDispatch.objects.filter(meeting__in=_sichtbare_sitzungen(kontext)).select_related(
+            "meeting__tenant"
+        ),
+        kontext.inhalt["dispatch"],
+        meldung=VERSAND_UNBEKANNT,
+        meeting__tenant=kontext.tenant,
+    )
+    anzahl = invitation_response_service.mark_letters_sent(versand)
+    return kontext.quittung(versand, briefe=anzahl)
+
+
+def _sitzung(kontext: Kontext) -> Any:
+    return kontext.hole(
+        _sichtbare_sitzungen(kontext).select_related("organization", "tenant"),
+        kontext.inhalt["meeting"],
+        meldung=SITZUNG_UNBEKANNT,
+    )
+
+
+def _geladen(kontext: Kontext) -> tuple[Any, Any]:
+    """Sitzung und geladene Person für einen Eintrag des Sitzungsdienstes; nur solange Rückmeldungen offen sind."""
+    sitzung = _sitzung(kontext)
+    person = kontext.hole(
+        SessionPerson.objects.filter(invitation_receipts__dispatch__meeting=sitzung).distinct(),
+        kontext.inhalt["person"],
+        meldung=NICHT_GELADEN,
+    )
+    if not invitation_response_service.is_open_for_responses(sitzung):
+        raise CommandError.of(409, "rueckmeldung-geschlossen", EINTRAG_GESCHLOSSEN)
+    return sitzung, person
