@@ -1,6 +1,6 @@
 {
   "beschreibung": "Funde von vulture (toter Python-Code) je Datei nach scripts/dead_code_ratchet.toml; die Liste darf nur kürzer werden (scripts/check_dead_code_ratchet.py, Issue #1113).",
-  "funde": 42,
+  "funde": 40,
   "dateien": {
     "ingestor/src/metrics.py": [
       "track_sync"
@@ -74,14 +74,8 @@
       "cleanup_old_tickets",
       "send_resolution_reminder"
     ],
-    "mandari/apps/work/tasks/models.py": [
-      "is_personal"
-    ],
     "mandari/insight_core/services/body_deletion.py": [
       "delete_body_task"
-    ],
-    "mandari/insight_core/services/decision_tracking.py": [
-      "is_readable"
     ],
     "mandari/insight_core/services/document_extraction.py": [
       "DocumentTooLargeError"

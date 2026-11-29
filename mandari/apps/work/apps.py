@@ -70,6 +70,11 @@ class WorkConfig(AppConfig):
 
             anwendungen.register()
 
+            # Befehle der Befehlsschicht (Issue #1590): Mandantenbereich der Schnittstelle und Befehle von Work
+            from apps.work.befehle import register as befehle_anmelden
+
+            befehle_anmelden()
+
         # Demo nach der Frist gelöscht: Datenexporte außerhalb der Dateifelder mit entfernen (Issue #1575)
         from apps.tenants import demo
         from apps.work.files import remove_organization_exports_on_commit

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.set_draft_mark:v1",
+  "title": "Dokument als Entwurf kennzeichnen",
+  "description": "Kennzeichnet ein Dokument als Entwurf oder hebt die Kennzeichnung auf. Als Entwurf gekennzeichnet trägt jede Seite quer das Wasserzeichen „Entwurf“, im Editor und im PDF; der Text bleibt lesbar. Unabhängig vom Arbeitsstand des Dokuments. Recht in der Organisation: Eigene Anträge bearbeiten, dazu Bearbeitungszugriff auf das Dokument. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document",
+    "draft_mark"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "draft_mark": {
+      "title": "Als Entwurf gekennzeichnet",
+      "description": "Wasserzeichen „Entwurf“ zeigen (true) oder nicht (false).",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "draft_mark": true
+    }
+  ]
+}

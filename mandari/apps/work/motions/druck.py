@@ -122,6 +122,8 @@ def druck_kontext(motion: Motion, *, paket: bool) -> dict[str, Any]:
     konfig = satz_konfig(motion.letterhead)
     # Beim generierten Briefkopf steht der Titel im Kopf der ersten Seite (wie im Editor und im bisherigen PDF)
     konfig["titel"] = motion.title
+    # Als Entwurf gekennzeichnet: Wasserzeichen quer über jeder Seite (#1600)
+    konfig["wasserzeichen"] = "Entwurf" if motion.draft_mark else ""
     inhalt = druck_inhalt(motion)
     if paket:
         # Chromium liest keine fremden Server: Bilder aus dem Text vorher abgesichert laden und einbetten

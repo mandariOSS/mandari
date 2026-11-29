@@ -10966,6 +10966,418 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.document.set_draft_mark/v1": {
+      "post": {
+        "operationId": "befehl_work_document_set_draft_mark_v1",
+        "summary": "Dokument als Entwurf kennzeichnen",
+        "description": "Kennzeichnet ein Dokument als Entwurf oder hebt die Kennzeichnung auf. Als Entwurf gekennzeichnet trägt jede Seite quer das Wasserzeichen „Entwurf“, im Editor und im PDF; der Text bleibt lesbar. Unabhängig vom Arbeitsstand des Dokuments. Recht in der Organisation: Eigene Anträge bearbeiten, dazu Bearbeitungszugriff auf das Dokument. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.document.set_draft_mark",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.document.set_draft_mark.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Kein application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.template.create_from_document/v1": {
+      "post": {
+        "operationId": "befehl_work_template_create_from_document_v1",
+        "summary": "Vorlage aus einem Dokument anlegen",
+        "description": "Legt eine Vorlage der Organisation aus einem Dokument an: Sein gespeicherter Text wird der vorausgefüllte Inhalt. Nutzt das Dokument ein dokumenteigenes Briefpapier (übernommenes PDF), wird es als Briefpapier der Organisation kopiert und mit der Vorlage verknüpft; Textzeilen darin, die nur zum Original gehören, lassen sich weglassen. Recht in der Organisation: Organisationseinstellungen bearbeiten, dazu Zugriff auf das Dokument. Die Quittung nennt die Kennung der Vorlage und gegebenenfalls des Briefpapiers. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.template.create_from_document",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.template.create_from_document.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Kein application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/openapi.json": {
       "get": {
         "operationId": "api_openapi",
@@ -31933,6 +32345,101 @@
             "submission": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
           }
         ]
+      },
+      "befehl.work.document.set_draft_mark.v1": {
+        "title": "Dokument als Entwurf kennzeichnen",
+        "description": "Kennzeichnet ein Dokument als Entwurf oder hebt die Kennzeichnung auf. Als Entwurf gekennzeichnet trägt jede Seite quer das Wasserzeichen „Entwurf“, im Editor und im PDF; der Text bleibt lesbar. Unabhängig vom Arbeitsstand des Dokuments. Recht in der Organisation: Eigene Anträge bearbeiten, dazu Bearbeitungszugriff auf das Dokument. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document",
+          "draft_mark"
+        ],
+        "properties": {
+          "document": {
+            "title": "Dokument",
+            "description": "Kennung des Dokuments.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "draft_mark": {
+            "title": "Als Entwurf gekennzeichnet",
+            "description": "Wasserzeichen „Entwurf“ zeigen (true) oder nicht (false).",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "draft_mark": true
+          }
+        ]
+      },
+      "befehl.work.template.create_from_document.v1": {
+        "title": "Vorlage aus einem Dokument anlegen",
+        "description": "Legt eine Vorlage der Organisation aus einem Dokument an: Sein gespeicherter Text wird der vorausgefüllte Inhalt. Nutzt das Dokument ein dokumenteigenes Briefpapier (übernommenes PDF), wird es als Briefpapier der Organisation kopiert und mit der Vorlage verknüpft; Textzeilen darin, die nur zum Original gehören, lassen sich weglassen. Recht in der Organisation: Organisationseinstellungen bearbeiten, dazu Zugriff auf das Dokument. Die Quittung nennt die Kennung der Vorlage und gegebenenfalls des Briefpapiers. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document",
+          "name"
+        ],
+        "properties": {
+          "document": {
+            "title": "Dokument",
+            "description": "Kennung des Dokuments, aus dem die Vorlage entsteht.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "title": "Name der Vorlage",
+            "description": "Name, unter dem die Vorlage beim Anlegen eines Dokuments erscheint.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "x-content": true
+          },
+          "letterhead_name": {
+            "title": "Name des Briefpapiers",
+            "description": "Name des kopierten Briefpapiers; ohne Angabe der Name der Vorlage.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "x-content": true
+          },
+          "omit_letterhead_texts": {
+            "title": "Weggelassene Textzeilen",
+            "description": "Textzeilen des dokumenteigenen Briefpapiers, die in der Kopie fehlen sollen (etwa die Nummer des Antrags), genau wie der Editor sie nennt.",
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "x-content": true
+            }
+          }
+        },
+        "examples": [
+          {
+            "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "name": "Koalitionsantrag",
+            "letterhead_name": "Koalition Grüne · SPD · Volt",
+            "omit_letterhead_texts": [
+              "Antrag an den Rat Nr. A-R/0067/2026"
+            ]
+          },
+          {
+            "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "name": "Anfrage an die Verwaltung"
+          }
+        ]
       }
     },
     "securitySchemes": {
@@ -31970,7 +32477,8 @@
             "refreshUrl": "/oauth/token/",
             "scopes": {
               "einreichung:schreiben": "Anträge in deinem Namen einreichen",
-              "sitzung:schreiben": "In Session in deinem Namen ändern, was du dort selbst ändern darfst (Befehle der Schnittstelle)"
+              "sitzung:schreiben": "In Session in deinem Namen ändern, was du dort selbst ändern darfst (Befehle der Schnittstelle)",
+              "work:schreiben": "In Work in deinem Namen handeln, soweit du es selbst darfst"
             }
           }
         }

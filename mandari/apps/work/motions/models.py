@@ -1027,6 +1027,14 @@ class Motion(EncryptionMixin, models.Model):
         related_name="motions",
         verbose_name="Briefkopf",
     )
+    #: Wasserzeichen „Entwurf“ quer über jeder Seite, im Editor und im PDF (Befehl ``work.document.set_draft_mark``).
+    #: Unabhängig vom Arbeitsstand: Die Person kennzeichnet ein Dokument ausdrücklich als Entwurf.
+    draft_mark = models.BooleanField(
+        db_default=False,
+        default=False,
+        verbose_name="Als Entwurf gekennzeichnet",
+        help_text="Zeigt quer über jeder Seite das Wasserzeichen „Entwurf“, im Editor und im PDF.",
+    )
 
     # Linkages to OParl
     related_paper = models.ForeignKey(

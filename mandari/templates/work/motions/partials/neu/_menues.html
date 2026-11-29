@@ -52,6 +52,9 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% endif %}
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('details')"><i data-lucide="sliders-horizontal" aria-hidden="true"></i>Details und Zuständigkeit</button>
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('verlauf')"><i data-lucide="history" aria-hidden="true"></i>Fassungen und Verlauf</button>
+{# Wasserzeichen „Entwurf“ und Vorlage aus dem Dokument (#1600); sichtbar nur mit dem Recht dazu (Editor-Konfiguration) #}
+<button type="button" role="menuitemcheckbox" class="ke-mp" x-show="entwurfKennzeichnen" x-cloak :aria-checked="draftMark.toString()" :disabled="entwurfLaeuft" @click="menueSchliessen(); entwurfUmschalten()"><i data-lucide="stamp" aria-hidden="true"></i>Als Entwurf kennzeichnen</button>
+<button type="button" role="menuitem" class="ke-mp" x-show="vorlageMoeglich" x-cloak @click="vorlageDialogOeffnen()"><i data-lucide="layout-template" aria-hidden="true"></i>Als Vorlage speichern …</button>
 {% if can_edit %}
 <div role="separator" class="ke-trenn"></div>
 <button type="button" role="menuitem" class="ke-mp" @click="menueSchliessen(); save()"><i data-lucide="save" aria-hidden="true"></i>Speichern<kbd>Strg+S</kbd></button>

@@ -394,6 +394,15 @@
   font-kerning: normal;
   font-variant-ligatures: common-ligatures;
 }
+/* Wasserzeichen „Entwurf“ (boegen.ts, #1600): hellgrau und durchscheinend unter dem Text, im Editor wie im PDF */
+.satz-wasserzeichen {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: visible;
+  pointer-events: none;
+  fill: #6b7280;
+  fill-opacity: 0.16;
+}
 /* Seitenzahl an der Stelle des Originals (boegen.ts) */
 .satz-seitenzahl-treu {
   position: absolute;

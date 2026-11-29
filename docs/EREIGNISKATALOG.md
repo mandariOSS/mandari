@@ -112,12 +112,14 @@ die diese Person nennen, im Journal geleert.
 | `work.document.approval_requested` | Ereignis | 1 | `apps.work` | intern | Freigabe eines Dokuments angefragt |
 | `work.document.assigned` | Ereignis | 1 | `apps.work` | intern | Federführung eines Dokuments übertragen |
 | `work.document.commented` | Ereignis | 1 | `apps.work` | intern | Dokument kommentiert |
+| `work.document.set_draft_mark` | Befehl | 1 | `apps.work` | intern | Dokument als Entwurf kennzeichnen |
 | `work.document.shared` | Ereignis | 1 | `apps.work` | intern | Dokument für eine Person freigegeben |
 | `work.document.status_changed` | Ereignis | 1 | `apps.work` | intern | Dokumentstatus in Work geändert |
 | `work.factionmeeting.invited` | Ereignis | 1 | `apps.work` | intern | Einladung zur Fraktionssitzung versendet |
 | `work.task.assigned` | Ereignis | 1 | `apps.work` | intern | Aufgabe zugewiesen |
 | `work.task.commented` | Ereignis | 1 | `apps.work` | intern | Aufgabe kommentiert |
 | `work.task.completed` | Ereignis | 1 | `apps.work` | intern | Aufgabe erledigt |
+| `work.template.create_from_document` | Befehl | 1 | `apps.work` | intern | Vorlage aus einem Dokument anlegen |
 
 ## Ereignishülle v1
 
@@ -3266,5 +3268,66 @@ Beispiel 2:
 ```json
 {
   "submission": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+}
+```
+
+### work.document.set_draft_mark v1
+
+**Dokument als Entwurf kennzeichnen.** Kennzeichnet ein Dokument als Entwurf oder hebt die Kennzeichnung auf. Als Entwurf gekennzeichnet trägt jede Seite quer das Wasserzeichen „Entwurf“, im Editor und im PDF; der Text bleibt lesbar. Unabhängig vom Arbeitsstand des Dokuments. Recht in der Organisation: Eigene Anträge bearbeiten, dazu Bearbeitungszugriff auf das Dokument. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.set_draft_mark/v1.json`](../mandari/hub/contracts/schemas/work.document.set_draft_mark/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments. |
+| `draft_mark` | ja | Wahrheitswert | Wasserzeichen „Entwurf“ zeigen (true) oder nicht (false). |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "draft_mark": true
+}
+```
+
+### work.template.create_from_document v1
+
+**Vorlage aus einem Dokument anlegen.** Legt eine Vorlage der Organisation aus einem Dokument an: Sein gespeicherter Text wird der vorausgefüllte Inhalt. Nutzt das Dokument ein dokumenteigenes Briefpapier (übernommenes PDF), wird es als Briefpapier der Organisation kopiert und mit der Vorlage verknüpft; Textzeilen darin, die nur zum Original gehören, lassen sich weglassen. Recht in der Organisation: Organisationseinstellungen bearbeiten, dazu Zugriff auf das Dokument. Die Quittung nennt die Kennung der Vorlage und gegebenenfalls des Briefpapiers. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.template.create_from_document/v1.json`](../mandari/hub/contracts/schemas/work.template.create_from_document/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments, aus dem die Vorlage entsteht. |
+| `name` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Name, unter dem die Vorlage beim Anlegen eines Dokuments erscheint. |
+| `letterhead_name` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Name des kopierten Briefpapiers; ohne Angabe der Name der Vorlage. |
+| `omit_letterhead_texts` | nein | Liste aus Zeichenkette (höchstens 500 Zeichen) (0 bis 50 Einträge) | Textzeilen des dokumenteigenen Briefpapiers, die in der Kopie fehlen sollen (etwa die Nummer des Antrags), genau wie der Editor sie nennt. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "name": "Koalitionsantrag",
+  "letterhead_name": "Koalition Grüne · SPD · Volt",
+  "omit_letterhead_texts": [
+    "Antrag an den Rat Nr. A-R/0067/2026"
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "name": "Anfrage an die Verwaltung"
 }
 ```

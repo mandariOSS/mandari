@@ -152,13 +152,51 @@ export interface DocumentEditorConfig {
     checklist: string
     /** POST: Zustimmung (Freigabe) bei einem Mitglied anfragen */
     approvalRequest?: string
+    /** Befehle von Work über die Schnittstelle (`<befehl>/v1` darunter, Browser-Sitzung mit CSRF-Token) */
+    befehle?: string
+    /** Vorlagen der Organisation (Einstellungen) */
+    vorlagen?: string
+  }
+  /** Als Entwurf gekennzeichnet: Wasserzeichen „Entwurf“ auf jeder Seite (#1600) */
+  draftMark?: boolean
+  /** Darf die Kennzeichnung ändern (Befehl work.document.set_draft_mark) */
+  entwurfKennzeichnen?: boolean
+  /** „Als Vorlage speichern“ (Befehl work.template.create_from_document); null ohne das Recht dazu */
+  vorlageSpeichern?: {
+    eigenesBriefpapier: boolean
+    /** Textzeilen des Briefpapiers; `vermerk`: von der Verwaltung ergänzt (Antragsnummer), vorab abgewählt */
+    briefpapierTexte: { text: string; vermerk: boolean }[]
+  } | null
+}
+
+/** Antwort eines Befehls der Schnittstelle: Quittung oder Problem (RFC 9457) mit einem Satz für die Oberfläche */
+type BefehlsAntwort = { ok: true; quittung: { reference?: string } } | { ok: false; meldung: string }
+
+/** Befehl von Work über die Schnittstelle senden, mit der Browser-Sitzung (#1590) */
+async function befehlSenden(basis: string, name: string, inhalt: Record<string, unknown>): Promise<BefehlsAntwort> {
+  try {
+    const antwort = await fetch(`${basis}${name}/v1`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': csrfTokenAktuell(),
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify(inhalt),
+    })
+    const daten = await antwort.json().catch(() => null)
+    if (antwort.ok) return { ok: true, quittung: daten ?? {} }
+    return { ok: false, meldung: daten?.detail || daten?.title || 'Die Aktion konnte gerade nicht ausgeführt werden.' }
+  } catch {
+    return { ok: false, meldung: 'Keine Verbindung zum Server. Bitte später erneut versuchen.' }
   }
 }
 
 /** Bereiche der rechten Spalte im neuen Editor: leer = Kommentare am Rand */
 export type EditorPanel = '' | 'kommentare' | 'details' | 'aufgaben' | 'ki' | 'verlauf'
 /** Schritte des Ablaufs, die einen Dialog öffnen */
-export type AblaufDialog = '' | 'abstimmung' | 'freigeben' | 'einreichen'
+export type AblaufDialog = '' | 'abstimmung' | 'freigeben' | 'einreichen' | 'vorlage'
 /** Modus des neuen Editors: Text ändern, Änderungen vorschlagen (am Rand annehmen/ablehnen) oder nur lesen */
 export type EditorModus = 'bearbeiten' | 'vorschlagen' | 'ansehen'
 /** Speichern gestört und wird wiederholt (#927-Muster): Verbindung, Server oder abgelaufene Anmeldung */
@@ -557,6 +595,19 @@ export const documentEditor = defineComponent(() => {
     letterheadName: config.letterheadName,
     letterheadsData: config.letterheads,
     accessLevel: config.accessLevel,
+    // Wasserzeichen „Entwurf“ (#1600)
+    draftMark: !!config.draftMark,
+    entwurfKennzeichnen: !!config.entwurfKennzeichnen,
+    entwurfLaeuft: false,
+    // „Als Vorlage speichern“ (#1600): Angaben des Dialogs
+    vorlageName: '',
+    vorlageBriefpapierName: '',
+    vorlageTexte: [] as { text: string; vermerk: boolean; behalten: boolean }[],
+    vorlageLaeuft: false,
+    vorlageFehler: '',
+    vorlageAngelegt: '',
+    vorlageMoeglich: !!config.vorlageSpeichern,
+    vorlageEigenesBriefpapier: !!config.vorlageSpeichern?.eigenesBriefpapier,
     // ---- Neuer Antragseditor (Teil von #856) ----
     ansicht: config.ansicht ?? 'bisher',
     panel: '' as EditorPanel,
@@ -3253,7 +3304,8 @@ export const documentEditor = defineComponent(() => {
     _satzAnwenden(): void {
       if (!satz) return
       const konfig = this.seitenansicht ? this._satzKonfig() : null
-      void satz.setzen(konfig ? { ...konfig, titel: this.title } : null).then(() => {
+      const wasserzeichen = this.draftMark ? 'Entwurf' : ''
+      void satz.setzen(konfig ? { ...konfig, titel: this.title, wasserzeichen } : null).then(() => {
         this._zoomAnwenden()
         void this.$nextTick(() => this.randNeuAnordnen())
       })
@@ -3470,6 +3522,73 @@ export const documentEditor = defineComponent(() => {
 
     ablaufDialogSchliessen(): void {
       if (!this.ablaufLaeuft) this.dialog = ''
+    },
+
+    // ---- Wasserzeichen „Entwurf“ und „Als Vorlage speichern“ (#1600, Befehle von Work #1590) ----
+
+    /** Dokument als Entwurf kennzeichnen oder die Kennzeichnung aufheben; wirkt sofort im Editor und im PDF */
+    async entwurfUmschalten(): Promise<void> {
+      if (this.entwurfLaeuft || !config.urls.befehle) return
+      this.entwurfLaeuft = true
+      const neu = !this.draftMark
+      const antwort = await befehlSenden(config.urls.befehle, 'work.document.set_draft_mark', {
+        document: this.motionId,
+        draft_mark: neu,
+      })
+      this.entwurfLaeuft = false
+      if (!antwort.ok) {
+        showToast(antwort.meldung, 'error')
+        return
+      }
+      this.draftMark = neu
+      this._satzAnwenden()
+      showToast(neu ? 'Als Entwurf gekennzeichnet.' : 'Kennzeichnung als Entwurf aufgehoben.', 'success')
+    },
+
+    vorlageDialogOeffnen(): void {
+      const angaben = config.vorlageSpeichern
+      if (!angaben) return
+      this.menueSchliessen()
+      this.vorlageName = this.title
+      this.vorlageBriefpapierName = ''
+      // Vermerke der Verwaltung (Antragsnummer, Eingang) gehören nicht in eine Vorlage: vorab abgewählt
+      this.vorlageTexte = angaben.briefpapierTexte.map(({ text, vermerk }) => ({ text, vermerk, behalten: !vermerk }))
+      this.vorlageFehler = ''
+      this.vorlageAngelegt = ''
+      this.dialog = 'vorlage'
+    },
+
+    vorlageDialogSchliessen(): void {
+      if (!this.vorlageLaeuft) this.dialog = ''
+    },
+
+    /** Erst sichern (die Vorlage nimmt den gespeicherten Text), dann den Befehl senden */
+    async vorlageSpeichern(): Promise<void> {
+      if (this.vorlageLaeuft || !config.urls.befehle) return
+      const name = this.vorlageName.trim()
+      if (!name) {
+        this.vorlageFehler = 'Bitte einen Namen für die Vorlage angeben.'
+        return
+      }
+      this.vorlageLaeuft = true
+      this.vorlageFehler = ''
+      if (this.hasUnsavedChanges() && !(await this.save())) {
+        this.vorlageLaeuft = false
+        this.vorlageFehler = 'Das Dokument ließ sich gerade nicht speichern. Bitte erneut versuchen.'
+        return
+      }
+      const inhalt: Record<string, unknown> = { document: this.motionId, name }
+      const briefpapierName = this.vorlageBriefpapierName.trim()
+      if (briefpapierName) inhalt.letterhead_name = briefpapierName
+      const weglassen = this.vorlageTexte.filter((t) => !t.behalten).map((t) => t.text)
+      if (weglassen.length) inhalt.omit_letterhead_texts = weglassen
+      const antwort = await befehlSenden(config.urls.befehle, 'work.template.create_from_document', inhalt)
+      this.vorlageLaeuft = false
+      if (!antwort.ok) {
+        this.vorlageFehler = antwort.meldung
+        return
+      }
+      this.vorlageAngelegt = name
     },
 
     /** „Wer stimmt ab“: die Stimmberechtigten (Vorauswahl) oder die geänderte Auswahl */
