@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Beratungsfolge einer Vorlage (Issue #34).
 Kontext: paper, consultations, consultation_can_edit, consultation_can_schedule,
@@ -185,6 +186,7 @@ consultation_meetings, tenant_slug. station.noe_hidden: Sitzung/TOP ohne NÖ-Sic
         <form method="post" action="{% url 'session:consultation_add' tenant_slug=tenant_slug paper_id=paper.id %}"
               class="flex flex-wrap items-center gap-2 text-sm">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <span class="text-sm text-gray-600 dark:text-gray-400">Station hinzufügen:</span>
             <select name="organization" required id="consultation-add-org" data-filter-options="#consultation-add-meeting" data-filter-attr="org"
                     class="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">

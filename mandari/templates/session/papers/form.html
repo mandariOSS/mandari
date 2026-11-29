@@ -1,4 +1,4 @@
-{% extends "session/base_session.html" %}
+{% extends "session/base_session.html" %}{% load befehle %}
 
 {% block page_title %}{% if object %}Vorlage bearbeiten{% else %}Neue Vorlage{% endif %}{% endblock %}
 
@@ -28,7 +28,7 @@
         </div>
 
         <form method="post" class="p-6 space-y-6">
-            {% csrf_token %}
+            {% csrf_token %}{% idempotenzschluessel %}
             {% if form.non_field_errors %}
             <div class="rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-4 py-3 text-sm text-red-700 dark:text-red-300" role="alert">
                 {% for e in form.non_field_errors %}{{ e }}{% endfor %}

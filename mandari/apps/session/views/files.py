@@ -20,11 +20,15 @@ Fassungen (Issue #226): Ersetzen legt eine neue Fassung an, die bisherige bleibt
 abrufbar – mit genau der Sichtbarkeit der Anlage. Gespeichert wird über
 ``file_version_service`` (Deduplizierung je Mandant über SHA-256). Die Datenschutz-Löschung
 eines Inhalts braucht das Einstellungsrecht.
+
+Jede Änderung ist ein Befehl (``apps/session/befehle/anlagen.py``, Issue #1589): Die Views laden die Anlage bzw. das
+Ziel für Rechte und Rücksprung, lesen das Formular und rufen den Befehl auf; Dateien gehen als Anlage des Befehls mit.
 """
+
+import hashlib
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
@@ -32,7 +36,8 @@ from django.views.generic.base import ContextMixin
 
 from apps.common.params import uuid_param
 
-from .. import audit, hub_events
+from .. import audit
+from ..befehle import anlagen, ausfuehren
 from ..models import (
     SessionAgendaItem,
     SessionFile,
@@ -43,7 +48,7 @@ from ..models import (
 )
 from ..permissions import SessionMixin, SessionPermissionChecker, SessionViewMixin
 from ..rahmen import neues_design
-from ..services import file_service, file_version_service, paper_version_service
+from ..services import file_service, file_version_service
 from .nexturl import safe_next_url
 from .paper_versions import protected_download
 
@@ -52,8 +57,8 @@ from .paper_versions import protected_download
 # =============================================================================
 
 
-#: Anlagen-Ziel → benötigtes Bearbeitungsrecht (ein TOP gehört zur Sitzung, auch mit verknüpfter Vorlage)
-TARGET_EDIT_PERMISSIONS = {"paper": "edit_papers", "meeting": "edit_meetings", "agenda_item": "edit_meetings"}
+#: Anlagen-Ziel → benötigtes Bearbeitungsrecht (ein TOP gehört zur Sitzung, auch mit verknüpfter Vorlage); wie im Befehl
+TARGET_EDIT_PERMISSIONS = anlagen.ZIEL_RECHTE
 
 
 def _resolve_target(view, target_type: str, target_id):
@@ -77,12 +82,8 @@ def _resolve_target(view, target_type: str, target_id):
 
 
 def _edit_permission(session_file: SessionFile) -> str:
-    """Benötigte Edit-Berechtigung für eine Anlage: die ihres Elternobjekts."""
-    if session_file.paper_id:
-        return "edit_papers"
-    if file_service.is_application_file(session_file):
-        return "process_applications"
-    return "edit_meetings"
+    """Benötigte Edit-Berechtigung für eine Anlage: die ihres Elternobjekts (wie im Befehl)."""
+    return anlagen.bearbeitungsrecht(session_file)
 
 
 def _editable_file(view, file_id) -> SessionFile:
@@ -159,9 +160,6 @@ class FileUploadView(SessionMixin, View):
         target_type = request.POST.get("target_type", "")
         target_id = request.POST.get("target_id", "")
         target = _resolve_target(self, target_type, target_id)
-        if isinstance(target, SessionPaper) and paper_version_service.content_locked(target):
-            messages.error(request, paper_version_service.CONTENT_LOCKED_MESSAGE)
-            return self._redirect(tenant_slug, target_type, target)
 
         uploads = request.FILES.getlist("files")
         if not uploads:
@@ -170,49 +168,18 @@ class FileUploadView(SessionMixin, View):
 
         is_public = request.POST.get("is_public") == "on"
 
+        # Ein Befehl je Datei: Abgelehnte Dateien (Typ, Größe, Virenscan) überspringen, die übrigen gelten
         created = 0
         for uploaded in uploads:
-            try:
-                file_service.validate_upload(uploaded)
-            except file_service.FileValidationError as exc:
-                messages.error(request, str(exc))
+            inhalt = {"target_type": target_type, "target": str(target.pk), "is_public": is_public}
+            ergebnis = _mit_datei(request, anlagen.HOCHLADEN, inhalt, uploaded)
+            if ergebnis.quittung is not None:
+                created += 1
                 continue
-            except Exception:
-                messages.error(request, f"Datei '{uploaded.name}' wurde vom Virenscan abgelehnt.")
-                continue
-
-            # Typ aus der (geprüften) Endung – die Angabe des Browsers ist frei wählbar
-            mime_type = file_service.mime_type_for_name(uploaded.name)
-            data = uploaded.read()
-            uploaded.seek(0)
-
-            session_file = SessionFile(
-                tenant=self.session_tenant,
-                name=uploaded.name,
-                mime_type=mime_type,
-                size=uploaded.size,
-                is_public=is_public,
-                created_by=self.session_user,
-                text_content=file_service.extract_text(data, mime_type, uploaded.name),
-            )
-            if target_type == "paper":
-                session_file.paper = target
-            elif target_type == "meeting":
-                session_file.meeting = target
-            else:
-                session_file.agenda_item = target
-            # Speichert Inhalt (dedupliziert) und Anlage, legt Fassung 1 an (Issue #226); Drehscheibe (Issue #534)
-            try:
-                with transaction.atomic(), hub_events.track(self.session_tenant) as tracked:
-                    # Festschreibung am gespeicherten Stand der Vorlage: Virenscan und Textauslese oben dauern
-                    file_version_service.ensure_content_unlocked(session_file)
-                    tracked.file(session_file)
-                    file_version_service.attach_upload(session_file, uploaded, user=self.session_user)
-            except file_version_service.ContentLockedError as exc:
+            messages.error(request, ergebnis.meldung)
+            if ergebnis.problem is not None and ergebnis.problem.kind == anlagen.FESTGESCHRIEBEN:
                 # Während der Verarbeitung vorgelegt oder freigegeben: auch die übrigen Dateien nicht mehr
-                messages.error(request, str(exc))
                 break
-            created += 1
 
         if created:
             messages.success(request, f"{created} Anlage{'n' if created != 1 else ''} hochgeladen.")
@@ -253,33 +220,14 @@ class FileUpdateView(SessionMixin, View):
 
     def post(self, request, tenant_slug, file_id):
         session_file = _editable_file(self, file_id)
-
-        renamed = False
+        inhalt = {"file": str(session_file.pk), "is_public": request.POST.get("is_public") == "on"}
         if "name" in request.POST and request.POST["name"].strip():
-            new_name = request.POST["name"].strip()[:500]
-            renamed = new_name != session_file.name
-            # Ö/NÖ bleibt umstellbar (Datenschutz); der Name gehört ab der Freigabe zum festgeschriebenen Inhalt
-            if renamed and paper_version_service.content_locked(session_file.paper):
-                messages.error(request, paper_version_service.CONTENT_LOCKED_MESSAGE)
-                return _redirect_to_parent(tenant_slug, session_file)
-            session_file.name = new_name
-        # Anhänge eines Antrags bleiben nichtöffentlich, bis sie an einer Vorlage hängen (#584)
-        session_file.is_public = request.POST.get("is_public") == "on" and not file_service.is_application_file(
-            session_file
-        )
-        # Drehscheibe (Issue #534): umbenannt, veröffentlicht oder zurückgenommen
-        try:
-            with transaction.atomic(), hub_events.track(self.session_tenant) as tracked:
-                if renamed:
-                    # Festschreibung am gespeicherten Stand der Vorlage, unmittelbar vor dem Schreiben
-                    file_version_service.ensure_content_unlocked(session_file)
-                tracked.file(session_file)
-                session_file.save()
-        except file_version_service.ContentLockedError as exc:
-            messages.error(request, str(exc))
+            inhalt["name"] = request.POST["name"].strip()[:500]
+        ergebnis = ausfuehren(request, anlagen.AENDERN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return _redirect_to_parent(tenant_slug, session_file)
-
-        messages.success(request, f"Anlage „{session_file.name}“ wurde aktualisiert.")
+        messages.success(request, f"Anlage „{inhalt.get('name', session_file.name)}“ wurde aktualisiert.")
         return _redirect_to_parent(tenant_slug, session_file)
 
 
@@ -290,62 +238,21 @@ class FileReplaceView(SessionMixin, View):
 
     def post(self, request, tenant_slug, file_id):
         session_file = _editable_file(self, file_id)
-        if paper_version_service.content_locked(session_file.paper):
-            messages.error(request, paper_version_service.CONTENT_LOCKED_MESSAGE)
-            return _redirect_to_parent(tenant_slug, session_file)
-
         uploaded = request.FILES.get("file")
         if not uploaded:
             messages.error(request, "Keine Datei ausgewählt.")
             return _redirect_to_parent(tenant_slug, session_file)
-
-        try:
-            file_service.validate_upload(uploaded)
-        except file_service.FileValidationError as exc:
-            messages.error(request, str(exc))
-            return _redirect_to_parent(tenant_slug, session_file)
-        except Exception:
-            messages.error(request, f"Datei '{uploaded.name}' wurde vom Virenscan abgelehnt.")
-            return _redirect_to_parent(tenant_slug, session_file)
-
-        old_name = session_file.name
-        old_version = session_file.version
-
-        mime_type = file_service.mime_type_for_name(uploaded.name)
-        data = uploaded.read()
-        uploaded.seek(0)
-
-        text_content = file_service.extract_text(data, mime_type, uploaded.name)
-        # Neue Fassung; die bisherige bleibt im Verlauf abrufbar (Issue #226); Drehscheibe (Issue #534)
-        try:
-            with transaction.atomic(), hub_events.track(self.session_tenant) as tracked:
-                # Festschreibung am gespeicherten Stand der Vorlage: Virenscan und Textauslese oben dauern
-                file_version_service.ensure_content_unlocked(session_file)
-                tracked.file(session_file)
-                new_version = file_version_service.replace_content(
-                    session_file, uploaded, user=self.session_user, mime_type=mime_type, text_content=text_content
-                )
-        except file_version_service.ContentLockedError as exc:
-            # Während der Verarbeitung vorgelegt oder freigegeben: Die Anlage bleibt, wie sie vorgelegt wurde
-            messages.error(request, str(exc))
-            return _redirect_to_parent(tenant_slug, session_file)
-        if new_version is None:
+        ergebnis = _mit_datei(request, anlagen.ERSETZEN, {"file": str(session_file.pk)}, uploaded)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        elif not ergebnis.quittung.data["replaced"]:
             messages.info(request, "Die Datei gleicht der aktuellen Fassung – es wurde nichts geändert.")
-            return _redirect_to_parent(tenant_slug, session_file)
-
-        audit.log_event(
-            "replace",
-            session_file,
-            changes={
-                "datei": {"alt": old_name, "neu": session_file.name},
-                "version": {"alt": old_version, "neu": session_file.version},
-            },
-        )
-
-        messages.success(
-            request,
-            f"Anlage wurde ersetzt (Version {session_file.version}). Die bisherige Fassung bleibt im Verlauf abrufbar.",
-        )
+        else:
+            messages.success(
+                request,
+                f"Anlage wurde ersetzt (Version {ergebnis.quittung.data['version']}). "
+                "Die bisherige Fassung bleibt im Verlauf abrufbar.",
+            )
         return _redirect_to_parent(tenant_slug, session_file)
 
 
@@ -356,23 +263,12 @@ class FileDeleteView(SessionMixin, View):
 
     def post(self, request, tenant_slug, file_id):
         session_file = _editable_file(self, file_id)
-
         response = _redirect_to_parent(tenant_slug, session_file)
-        if paper_version_service.content_locked(session_file.paper):
-            messages.error(request, paper_version_service.CONTENT_LOCKED_MESSAGE)
-            return response
-        name = session_file.name
-        # Drehscheibe (Issue #534): Wer die Anlage öffentlich kannte, erfährt die Rücknahme
-        try:
-            with transaction.atomic(), hub_events.track(self.session_tenant) as tracked:
-                # Festschreibung am gespeicherten Stand der Vorlage, unmittelbar vor dem Löschen
-                file_version_service.ensure_content_unlocked(session_file)
-                tracked.file(session_file)
-                session_file.delete()
-        except file_version_service.ContentLockedError as exc:
-            messages.error(request, str(exc))
-            return response
-        messages.success(self.request, f"Anlage „{name}“ wurde gelöscht.")
+        ergebnis = ausfuehren(request, anlagen.LOESCHEN, {"file": str(session_file.pk)})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        else:
+            messages.success(self.request, f"Anlage „{session_file.name}“ wurde gelöscht.")
         return response
 
 
@@ -451,13 +347,27 @@ class FileContentPurgeView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, blob_id):
         blob = get_object_or_404(SessionFileBlob, pk=blob_id, tenant=self.session_tenant)
-        try:
-            file_version_service.purge_content(blob, user=self.session_user, reason=request.POST.get("reason", ""))
-        except file_version_service.PurgeRefusedError as exc:
-            messages.error(request, str(exc))
+        inhalt = {"blob": str(blob.pk), "reason": request.POST.get("reason", "")}
+        ergebnis = ausfuehren(request, anlagen.INHALT_LOESCHEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
         else:
             messages.success(request, "Der Inhalt wurde endgültig gelöscht. Die Fassungen zeigen ihn als gelöscht an.")
         next_url = safe_next_url(request, tenant_slug)
         if next_url:
             return redirect(next_url)
         return redirect("session:dashboard", tenant_slug=tenant_slug)
+
+
+def _mit_datei(request, name, inhalt, uploaded):
+    """Befehl mit einer hochgeladenen Datei als Anlage: Name, Größe und SHA-256 im Inhalt, die Datei daneben."""
+    digest = hashlib.sha256()
+    size = 0
+    uploaded.seek(0)
+    for chunk in uploaded.chunks():
+        digest.update(chunk)
+        size += len(chunk)
+    uploaded.seek(0)
+    sha256 = digest.hexdigest()
+    angabe = {"name": uploaded.name or "anlage", "size": size, "sha256": sha256}
+    return ausfuehren(request, name, {**inhalt, "upload": angabe}, anlagen={sha256: uploaded})

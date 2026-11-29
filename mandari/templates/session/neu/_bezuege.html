@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Bezüge einer Vorlage im neuen Rahmen (Issues #150, #944): Bezugsvorlage, Unternummern (Ergänzung, Neufassung, Antwort …)
 als Liste und das Anlegen einer neuen Unternummer in einer Zeile mit einem Knopf ohne Füllfarbe. Formular und Felder wie
@@ -29,6 +30,7 @@ can_create_papers.
     {% if can_create_papers %}
     <form method="post" action="{% url 'session:paper_child_create' tenant_slug=tenant_slug paper_id=paper.id %}" class="mt-3 flex flex-wrap items-end gap-2">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <c-form.select name="relation_type" id="relation_type" label="Neue Unternummer" required dicht class="min-w-0 flex-1 basis-40">
             {% for value, label in relation_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
         </c-form.select>

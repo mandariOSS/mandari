@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.numberrange.advance:v1",
+  "title": "Nächste Nummer setzen",
+  "description": "Nächste laufende Nummer im aktuellen Zählerbereich, nur aufwärts, etwa beim Umstieg aus einem Altsystem. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "range",
+    "next_number"
+  ],
+  "properties": {
+    "range": {
+      "title": "Nummernkreis",
+      "description": "Kennung des Nummernkreises.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "next_number": {
+      "title": "Nächste Nummer",
+      "description": "Nächste laufende Nummer, mindestens 1.",
+      "type": "integer",
+      "maximum": 999999999
+    }
+  },
+  "examples": [
+    {
+      "range": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "next_number": 2615
+    }
+  ]
+}

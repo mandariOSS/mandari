@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.paper.create:v1",
+  "title": "Vorlage anlegen",
+  "description": "Die Verwaltung legt eine Vorlage im Entwurf an; die Nummer vergibt der Nummernkreis beim Speichern oder bei der Freigabe. Federführendes Gremium und Körperschaft müssen zusammenpassen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Die Quittung nennt die Kennung der Vorlage. Recht im Mandanten: Vorlagen erstellen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "body": {
+      "title": "Körperschaft",
+      "description": "Kennung der Körperschaft (Issue #756); null folgt dem federführenden Gremium. Fest, sobald die Vorlage ihre Nummer hat.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "reference": {
+      "title": "Vorlagennummer",
+      "description": "Nummer von Hand für Altbestände aus einem Vorsystem; nur vor der Vergabe und nur mit dem Recht Einstellungen verwalten. Leer: Die Nummer vergibt der Nummernkreis.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true
+    },
+    "name": {
+      "title": "Betreff",
+      "description": "Betreff der Vorlage.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-content": true
+    },
+    "paper_type": {
+      "title": "Vorlagenart",
+      "description": "Art der Vorlage; ohne Angabe Beschlussvorlage.",
+      "type": "string",
+      "enum": [
+        "proposal",
+        "report",
+        "motion",
+        "inquiry",
+        "major_inquiry",
+        "answer",
+        "recommendation",
+        "amendment",
+        "resolution",
+        "bylaw",
+        "budget",
+        "other"
+      ]
+    },
+    "main_text": {
+      "title": "Sachverhalt",
+      "description": "Sachverhalt bzw. Begründung (HTML aus dem Editor).",
+      "type": "string",
+      "maxLength": 1000000,
+      "x-content": true
+    },
+    "resolution_text": {
+      "title": "Beschlussvorschlag",
+      "description": "Beschlussvorschlag (HTML aus dem Editor).",
+      "type": "string",
+      "maxLength": 200000,
+      "x-content": true
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt.",
+      "type": "boolean"
+    },
+    "date": {
+      "title": "Datum",
+      "description": "Datum der Vorlage.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "deadline": {
+      "title": "Frist",
+      "description": "Frist der Vorlage.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "main_organization": {
+      "title": "Federführendes Gremium",
+      "description": "Kennung eines aktiven Gremiums.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "lead_department": {
+      "title": "Federführendes Amt",
+      "description": "Kennung eines aktiven Amts bzw. Fachbereichs.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "has_financial_impact": {
+      "title": "Finanzielle Auswirkungen",
+      "description": "Hat die Vorlage finanzielle Auswirkungen? Pflichtangabe vor der Vorlage zur Freigabe; null: noch nicht erfasst.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "financial_impact_note": {
+      "title": "Erläuterung der finanziellen Auswirkungen",
+      "description": "Höhe, Haushaltsstelle, Deckung.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "originator_organization": {
+      "title": "Einreichendes Gremium",
+      "description": "Kennung eines aktiven Gremiums.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "originator_person": {
+      "title": "Einreichende Person",
+      "description": "Kennung einer aktiven Person.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "name": "Radweg an der Hauptstraße",
+      "paper_type": "proposal",
+      "main_text": "<p>Die Verwaltung schlägt vor …</p>",
+      "resolution_text": "<p>Der Rat beschließt …</p>",
+      "is_public": true,
+      "date": "2026-11-30",
+      "main_organization": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "has_financial_impact": false
+    },
+    {
+      "name": "Anfrage zur Schulwegsicherung",
+      "paper_type": "inquiry"
+    }
+  ]
+}

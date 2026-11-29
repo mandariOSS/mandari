@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.file.replace:v1",
+  "title": "Anlage ersetzen",
+  "description": "Neue Fassung einer Anlage; die bisherige bleibt im Verlauf abrufbar. Gleicher Inhalt ändert nichts (replaced in der Quittung ist dann falsch). Ab der Freigabe festgeschrieben (409). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Bearbeitungsrecht des Elternobjekts (Vorlagen bzw. Sitzungen bearbeiten, Anträge bearbeiten). Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "file",
+    "upload"
+  ],
+  "properties": {
+    "file": {
+      "title": "Anlage",
+      "description": "Kennung der Anlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "upload": {
+      "title": "Datei",
+      "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht nur innerhalb einer Installation als Anlage des Befehls mit (Command.attachments); ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "x-content": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "file": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "upload": {
+        "name": "Lageplan.pdf",
+        "size": 51002,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    }
+  ]
+}

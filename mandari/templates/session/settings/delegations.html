@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Vertretungen{% endblock %}
 
@@ -23,6 +24,7 @@
         <form method="post" action="{% url 'session:settings_delegation_create' tenant_slug=tenant_slug %}"
               class="grid sm:grid-cols-2 gap-4" data-testid="vertretung-eintragen">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-form.select name="principal" label="Vertretene Person" placeholder="Bitte wählen" required>
                 {% for tenant_user in tenant_users %}<option value="{{ tenant_user.id }}">{{ tenant_user.user.email }}</option>{% endfor %}
             </c-form.select>

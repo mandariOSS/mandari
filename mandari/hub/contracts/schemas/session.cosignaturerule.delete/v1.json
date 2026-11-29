@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.cosignaturerule.delete:v1",
+  "title": "Mitzeichnungsregel löschen",
+  "description": "Die Regel gilt für künftige Vorlagen nicht mehr; laufende Mitzeichnungen bleiben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rule"
+  ],
+  "properties": {
+    "rule": {
+      "title": "Regel",
+      "description": "Kennung der Mitzeichnungsregel.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "rule": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+    }
+  ]
+}

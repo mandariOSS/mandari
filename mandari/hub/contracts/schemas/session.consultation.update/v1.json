@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.consultation.update:v1",
+  "title": "Beratungsstation ändern",
+  "description": "Rolle, Zielsitzung, Entscheidungsbefugnis oder Ergebnis einer Station ändern; nur die genannten Felder ändern sich. Ein Ergebnis von Hand nur an Stationen ohne TOP und nur an einer freigegebenen Vorlage; die Zielsitzung bleibt, solange die Station einen TOP hat. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "consultation"
+  ],
+  "properties": {
+    "consultation": {
+      "title": "Beratungsstation",
+      "description": "Kennung der Station (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "title": "Rolle",
+      "description": "Art der Beratung.",
+      "type": "string",
+      "enum": [
+        "preliminary",
+        "hearing",
+        "decision",
+        "information"
+      ]
+    },
+    "meeting": {
+      "title": "Zielsitzung",
+      "description": "Kennung der Zielsitzung; null entfernt sie.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "authoritative": {
+      "title": "Entscheidend",
+      "description": "Die Station entscheidet (OParl authoritative).",
+      "type": "boolean"
+    },
+    "result": {
+      "title": "Ergebnis",
+      "description": "Ergebnis der Beratung (nur Stationen ohne TOP); pending nimmt es zurück.",
+      "type": "string",
+      "enum": [
+        "pending",
+        "approved",
+        "rejected",
+        "deferred",
+        "withdrawn",
+        "noted"
+      ]
+    },
+    "expected_agenda_item": {
+      "title": "Gelesener TOP",
+      "description": "Optimistische Sperre: TOP der Station, wie der Aufrufer sie gelesen hat (null: ohne TOP). Weicht der gespeicherte Stand ab, 409.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "meeting": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
+      "authoritative": true
+    },
+    {
+      "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "result": "approved"
+    }
+  ]
+}

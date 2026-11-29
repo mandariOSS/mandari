@@ -822,7 +822,9 @@ Die Bausteine:
 
    - `kontext.hole(Modell, kennung, meldung=…)` holt nur Objekte des Mandanten, sonst 404. Modelle ohne Feld `tenant`
      nennen den Weg zum Mandanten (`meeting__tenant=kontext.tenant`). Bei Änderungen `sperren=True`.
-   - `recht` ist Pflicht (Rechte aus `apps/session/permissions.py`, mehrere als Tupel, alle nötig). Objektbezogenes
+   - `recht` ist Pflicht (Rechte aus `apps/session/permissions.py`, mehrere als Tupel, alle nötig). Hängt das genaue
+     Recht vom Objekt ab (eine Anlage an einer Vorlage braucht „Vorlagen bearbeiten“, an einer Sitzung „Sitzungen
+     bearbeiten“), nennt `eines_von=(…)` die möglichen; die Fachfunktion prüft dann das genaue. Objektbezogenes
      prüft die Fachfunktion: Nichtöffentliches nur über die Sichtregeln mit `kontext.rechte`
      (`apps/session/visibility.py`); was die Person nicht sehen darf, ist 404, nicht 403.
    - `kontext.texte("title", …)` liefert Texte ohne Leerraum am Rand; nur Leerraum ergibt 422 am Feld.
@@ -838,6 +840,11 @@ Die Bausteine:
      `hub_events.track(tenant)` (Abschnitt 3); im Handler aufgerufen landen die Ereignisse im selben Commit wie die
      Änderung. Ein eigenes Ereignis eines Moduls mit `publish()` im Handler, mit Vertrag in `hub/contracts`. Nie aus der
      View.
+   - **E-Mails und andere Folgen außerhalb der Datenbank** mit `transaction.on_commit(…, robust=True)` im Handler:
+     Sie laufen erst nach dem Festschreiben, auf beiden Wegen. Tests führen sie mit
+     `django_capture_on_commit_callbacks(execute=True)` aus.
+   - **Dateien** gehen als Anlage des Befehls mit (`ausfuehren(…, anlagen={sha256: datei})`); der Inhalt nennt Name,
+     Größe und SHA-256, der Handler prüft, dass die Datei dazu passt (Muster: `apps/session/befehle/anlagen.py`).
    - **Quittung:** `kontext.quittung(objekt, **daten)` mit der Kennung des Objekts; `daten` nur Kennungen und Codes.
 5. **Registrieren.** In `register()` von `apps/session/befehle/__init__.py` das Modul importieren
    (`from . import <bereich>  # noqa: F401`). Fehlt der Vertrag, passt der Eigentümer nicht oder ist ein Recht unbekannt,

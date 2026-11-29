@@ -95,6 +95,20 @@ die diese Person nennen, im Journal geleert.
 | `session.attendance_disruption.resolve` | Befehl | 1 | `apps.session` | personenbezogen | Störung beenden |
 | `session.attendance_disruption.update` | Befehl | 1 | `apps.session` | personenbezogen | Störungsvermerk korrigieren |
 | `session.body.save_local_rules` | Befehl | 1 | `apps.session` | intern | Ortsrecht einer Körperschaft speichern |
+| `session.consultation.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beratungsstation anlegen |
+| `session.consultation.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beratungsstation entfernen |
+| `session.consultation.forward` | Befehl | 1 | `apps.session` | nichtoeffentlich | An die nächste Station weiterleiten |
+| `session.consultation.move` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beratungsstation verschieben |
+| `session.consultation.schedule` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beratungsstation terminieren |
+| `session.consultation.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beratungsstation ändern |
+| `session.cosignature.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Mitzeichnung zurückweisen |
+| `session.cosignature.sign` | Befehl | 1 | `apps.session` | nichtoeffentlich | Mitzeichnen |
+| `session.cosignaturerule.create` | Befehl | 1 | `apps.session` | intern | Mitzeichnungsregel anlegen |
+| `session.cosignaturerule.delete` | Befehl | 1 | `apps.session` | intern | Mitzeichnungsregel löschen |
+| `session.delegation.create` | Befehl | 1 | `apps.session` | personenbezogen | Vertretung eintragen |
+| `session.delegation.revoke` | Befehl | 1 | `apps.session` | personenbezogen | Vertretung aufheben |
+| `session.department.assign` | Befehl | 1 | `apps.session` | intern | Benutzer einem Amt zuordnen |
+| `session.department.unassign` | Befehl | 1 | `apps.session` | intern | Zuordnung zu einem Amt entfernen |
 | `session.device.create` | Befehl | 1 | `apps.session` | intern | Endgerät aufnehmen |
 | `session.device.issue` | Befehl | 1 | `apps.session` | personenbezogen | Endgerät ausgeben |
 | `session.device.repair` | Befehl | 1 | `apps.session` | intern | Endgerät wieder einsatzbereit |
@@ -105,6 +119,12 @@ die diese Person nennen, im Journal geleert.
 | `session.device_grant.cancel` | Befehl | 1 | `apps.session` | intern | Zuschuss stornieren |
 | `session.device_grant.create` | Befehl | 1 | `apps.session` | personenbezogen | Endgeräte-Zuschuss erfassen |
 | `session.device_grant.pay` | Befehl | 1 | `apps.session` | intern | Zuschuss als ausgezahlt markieren |
+| `session.file.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage löschen |
+| `session.file.replace` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage ersetzen |
+| `session.file.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage ändern |
+| `session.file.upload` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage hochladen |
+| `session.fileblob.purge` | Befehl | 1 | `apps.session` | nichtoeffentlich | Inhalt endgültig löschen |
+| `session.four_eyes.configure` | Befehl | 1 | `apps.session` | intern | Vier-Augen-Prinzip einstellen |
 | `session.implementation_tracking.save` | Befehl | 1 | `apps.session` | intern | Umsetzungsstand veröffentlichen |
 | `session.invitation.accept` | Befehl | 1 | `apps.session` | personenbezogen | Einladung annehmen |
 | `session.invitation.acknowledge` | Befehl | 1 | `apps.session` | personenbezogen | Empfang einer Ladung vermerken |
@@ -127,6 +147,7 @@ die diese Person nennen, im Journal geleert.
 | `session.meeting.open` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung eröffnen |
 | `session.meeting.resume` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung fortsetzen |
 | `session.meeting.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung ändern, verschieben oder absagen |
+| `session.meetingpackage.request` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzungsmappe anfordern |
 | `session.membership.create` | Befehl | 1 | `apps.session` | personenbezogen | Gremium besetzen |
 | `session.membership.end` | Befehl | 1 | `apps.session` | personenbezogen | Besetzung beenden |
 | `session.membership.replace` | Befehl | 1 | `apps.session` | personenbezogen | Nachrücken |
@@ -144,14 +165,28 @@ die diese Person nennen, im Journal geleert.
 | `session.monthly_rate.delete` | Befehl | 1 | `apps.session` | intern | Monatspauschale löschen |
 | `session.monthly_rate.unassign` | Befehl | 1 | `apps.session` | personenbezogen | Zuordnung einer Monatspauschale entfernen |
 | `session.monthly_rate.update` | Befehl | 1 | `apps.session` | intern | Monatspauschale ändern |
+| `session.numbering_preset.apply` | Befehl | 1 | `apps.session` | intern | Voreinstellung für Nummernkreise übernehmen |
+| `session.numberrange.advance` | Befehl | 1 | `apps.session` | intern | Nächste Nummer setzen |
+| `session.numberrange.create` | Befehl | 1 | `apps.session` | intern | Nummernkreis anlegen |
+| `session.numberrange.update` | Befehl | 1 | `apps.session` | intern | Nummernkreis ändern |
 | `session.oparl_access.save` | Befehl | 1 | `apps.session` | intern | OParl-Schnittstelle freischalten oder sperren |
 | `session.oparl_license.save` | Befehl | 1 | `apps.session` | intern | Lizenz der offenen Daten festlegen |
 | `session.organization.set_active` | Befehl | 1 | `apps.session` | intern | Gremium aktivieren oder deaktivieren |
+| `session.paper.approve` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage freigeben |
+| `session.paper.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage anlegen |
+| `session.paper.derive` | Befehl | 1 | `apps.session` | nichtoeffentlich | Unternummer anlegen |
+| `session.paper.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage zurückweisen |
+| `session.paper.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage zur Freigabe vorlegen |
+| `session.paper.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage ändern |
+| `session.paperversion.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung sichern |
+| `session.paperversion.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung wiederherstellen |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
 | `session.portal_publication.save` | Befehl | 1 | `apps.session` | intern | Veröffentlichung im Bürgerportal einstellen |
 | `session.privacy_purge.run` | Befehl | 1 | `apps.session` | intern | Löschlauf starten |
 | `session.privacy_settings.save` | Befehl | 1 | `apps.session` | intern | Datenschutz-Einstellungen speichern |
+| `session.protocol_approval.configure` | Befehl | 1 | `apps.session` | intern | Genehmigungsweg der Niederschrift einstellen |
 | `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
+| `session.reference_label.save` | Befehl | 1 | `apps.session` | intern | Bezeichnung der Nummer speichern |
 | `session.reminder_settings.save` | Befehl | 1 | `apps.session` | intern | Erinnerungen einstellen |
 | `session.role.create` | Befehl | 1 | `apps.session` | intern | Rolle anlegen |
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
@@ -3113,6 +3148,384 @@ Beispiel 2:
 }
 ```
 
+### session.consultation.create v1
+
+**Beratungsstation anlegen.** Die Verwaltung hängt eine Station an das Ende der Beratungsfolge einer Vorlage, schon im Entwurf. Die Zielsitzung muss eine Sitzung des Gremiums sein. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.consultation.create/v1.json`](../mandari/hub/contracts/schemas/session.consultation.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `organization` | ja | Zeichenkette (uuid) | Kennung des beratenden Gremiums. |
+| `role` | nein | Code: `preliminary`, `hearing`, `decision`, `information` | Art der Beratung; ohne Angabe Vorberatung. |
+| `meeting` | nein | Zeichenkette oder null (uuid) | Kennung der Sitzung, in der die Station beraten wird. |
+| `authoritative` | nein | Wahrheitswert | Die Station entscheidet (OParl authoritative); Entscheidungs-Stationen immer. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "organization": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "role": "decision",
+  "meeting": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "organization": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+### session.consultation.delete v1
+
+**Beratungsstation entfernen.** Die Station verschwindet aus der Beratungsfolge, die übrigen rücken auf; ein schon angelegter TOP bleibt. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.consultation.delete/v1.json`](../mandari/hub/contracts/schemas/session.consultation.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `consultation` | ja | Zeichenkette (uuid) | Kennung der Station (aus der Quittung beim Anlegen). |
+
+Beispiel 1:
+
+```json
+{
+  "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+### session.consultation.forward v1
+
+**An die nächste Station weiterleiten.** Liegt das Ergebnis dieser Station vor, wird die nächste Station auf ihrer Zielsitzung terminiert. Ohne Ergebnis, ohne nächste Station, bei schon terminierter oder ohne Zielsitzung 409. Die Quittung nennt die terminierte Station, TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.consultation.forward/v1.json`](../mandari/hub/contracts/schemas/session.consultation.forward/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `consultation` | ja | Zeichenkette (uuid) | Kennung der Station (aus der Quittung beim Anlegen). |
+
+Beispiel 1:
+
+```json
+{
+  "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+### session.consultation.move v1
+
+**Beratungsstation verschieben.** Die Station tauscht den Platz mit der davor bzw. danach; am Anfang bzw. Ende bleibt alles, wie es ist (moved in der Quittung ist dann falsch). Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.consultation.move/v1.json`](../mandari/hub/contracts/schemas/session.consultation.move/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `consultation` | ja | Zeichenkette (uuid) | Kennung der Station (aus der Quittung beim Anlegen). |
+| `direction` | ja | Code: `up`, `down` | Nach oben (früher) oder unten (später). |
+
+Beispiel 1:
+
+```json
+{
+  "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "direction": "up"
+}
+```
+
+### session.consultation.schedule v1
+
+**Beratungsstation terminieren.** Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.consultation.schedule/v1.json`](../mandari/hub/contracts/schemas/session.consultation.schedule/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `consultation` | ja | Zeichenkette (uuid) | Kennung der Station (aus der Quittung beim Anlegen). |
+| `meeting` | nein | Zeichenkette oder null (uuid) | Nur für Stationen ohne Zielsitzung: Kennung der Sitzung des Gremiums. |
+
+Beispiel 1:
+
+```json
+{
+  "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "meeting": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f"
+}
+```
+
+### session.consultation.update v1
+
+**Beratungsstation ändern.** Rolle, Zielsitzung, Entscheidungsbefugnis oder Ergebnis einer Station ändern; nur die genannten Felder ändern sich. Ein Ergebnis von Hand nur an Stationen ohne TOP und nur an einer freigegebenen Vorlage; die Zielsitzung bleibt, solange die Station einen TOP hat. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.consultation.update/v1.json`](../mandari/hub/contracts/schemas/session.consultation.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `consultation` | ja | Zeichenkette (uuid) | Kennung der Station (aus der Quittung beim Anlegen). |
+| `role` | nein | Code: `preliminary`, `hearing`, `decision`, `information` | Art der Beratung. |
+| `meeting` | nein | Zeichenkette oder null (uuid) | Kennung der Zielsitzung; null entfernt sie. |
+| `authoritative` | nein | Wahrheitswert | Die Station entscheidet (OParl authoritative). |
+| `result` | nein | Code: `pending`, `approved`, `rejected`, `deferred`, `withdrawn`, `noted` | Ergebnis der Beratung (nur Stationen ohne TOP); pending nimmt es zurück. |
+| `expected_agenda_item` | nein | Zeichenkette oder null (uuid) | Optimistische Sperre: TOP der Station, wie der Aufrufer sie gelesen hat (null: ohne TOP). Weicht der gespeicherte Stand ab, 409. |
+
+Beispiel 1:
+
+```json
+{
+  "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "meeting": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
+  "authoritative": true
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "result": "approved"
+}
+```
+
+### session.cosignature.reject v1
+
+**Mitzeichnung zurückweisen.** Wie Mitzeichnen, aber mit Kommentar (Pflicht, sonst 422): Die Vorlage geht zurück in den Entwurf, die Sachbearbeitung erhält eine E-Mail. Recht im Mandanten: Vorlagen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.cosignature.reject/v1.json`](../mandari/hub/contracts/schemas/session.cosignature.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `cosignature` | ja | Zeichenkette (uuid) | Kennung der Mitzeichnungsstation. |
+| `comment` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Grund der Zurückweisung. |
+
+Beispiel 1:
+
+```json
+{
+  "cosignature": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "comment": "Die Haushaltsstelle fehlt."
+}
+```
+
+### session.cosignature.sign v1
+
+**Mitzeichnen.** Eine Station der Mitzeichnung entscheidet, wer dem Amt zugeordnet ist, ein Administrator oder eine Vertretung, der Reihe nach und nur, solange die Vorlage in Prüfung ist (sonst 403 bzw. 409). Recht im Mandanten: Vorlagen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.cosignature.sign/v1.json`](../mandari/hub/contracts/schemas/session.cosignature.sign/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `cosignature` | ja | Zeichenkette (uuid) | Kennung der Mitzeichnungsstation. |
+| `comment` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Kommentar zur Mitzeichnung. |
+
+Beispiel 1:
+
+```json
+{
+  "cosignature": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "cosignature": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "comment": "Keine Einwände."
+}
+```
+
+### session.cosignaturerule.create v1
+
+**Mitzeichnungsregel anlegen.** Ein Amt zeichnet Vorlagen einer Art (leer: aller Arten) mit, auf Wunsch nur bei finanziellen Auswirkungen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.cosignaturerule.create/v1.json`](../mandari/hub/contracts/schemas/session.cosignaturerule.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `department` | ja | Zeichenkette (uuid) | Kennung des Amts bzw. Fachbereichs. |
+| `paper_type` | nein | Code: ``, `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` | Vorlagenart; leer gilt für alle. |
+| `order` | nein | Ganzzahl (0 bis 999) | Position in der Kette, aufsteigend; ohne Angabe 0. |
+| `only_financial` | nein | Wahrheitswert | Nur Vorlagen mit finanziellen Auswirkungen. |
+
+Beispiel 1:
+
+```json
+{
+  "department": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "paper_type": "proposal",
+  "order": 10,
+  "only_financial": true
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "department": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+### session.cosignaturerule.delete v1
+
+**Mitzeichnungsregel löschen.** Die Regel gilt für künftige Vorlagen nicht mehr; laufende Mitzeichnungen bleiben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.cosignaturerule.delete/v1.json`](../mandari/hub/contracts/schemas/session.cosignaturerule.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `rule` | ja | Zeichenkette (uuid) | Kennung der Mitzeichnungsregel. |
+
+Beispiel 1:
+
+```json
+{
+  "rule": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+### session.delegation.create v1
+
+**Vertretung eintragen.** Eine Person vertritt eine andere im Zeitraum (höchstens ein Jahr) und Umfang: Freigaben, Arbeitsvorrat, Benachrichtigungen. Keine Rechteausweitung: Freigaberechte, die man selbst nicht hat, und sich selbst als Vertretung trägt nur ein Administrator ein. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.delegation.create/v1.json`](../mandari/hub/contracts/schemas/session.delegation.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `principal` | ja | Zeichenkette (uuid) | Kennung des Zugangs der vertretenen Person. |
+| `deputy` | ja | Zeichenkette (uuid) | Kennung des Zugangs der Vertretung. |
+| `start_date` | ja | Zeichenkette (date) | Erster Tag der Vertretung. |
+| `end_date` | ja | Zeichenkette (date) | Letzter Tag der Vertretung. |
+| `scopes` | nein | Liste aus Code: `approvals`, `worklist`, `notifications` (0 bis 3 Einträge) | Umfang der Vertretung, mindestens einer. |
+
+Beispiel 1:
+
+```json
+{
+  "principal": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "deputy": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "start_date": "2026-12-01",
+  "end_date": "2026-12-24",
+  "scopes": [
+    "approvals"
+  ]
+}
+```
+
+### session.delegation.revoke v1
+
+**Vertretung aufheben.** Die Vertretung endet sofort und bleibt als Nachweis in der Übersicht; schon aufgehoben 409. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.delegation.revoke/v1.json`](../mandari/hub/contracts/schemas/session.delegation.revoke/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `delegation` | ja | Zeichenkette (uuid) | Kennung der Vertretung. |
+
+Beispiel 1:
+
+```json
+{
+  "delegation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+### session.department.assign v1
+
+**Benutzer einem Amt zuordnen.** Die Person entscheidet danach die Mitzeichnungsstationen des Amts. Sich selbst oder eine gerade vertretene Person ordnet nur ein Administrator zu (sonst 403). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.department.assign/v1.json`](../mandari/hub/contracts/schemas/session.department.assign/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `session_user` | ja | Zeichenkette (uuid) | Kennung des Zugangs im Mandanten. |
+| `department` | ja | Zeichenkette (uuid) | Kennung des Amts bzw. Fachbereichs. |
+
+Beispiel 1:
+
+```json
+{
+  "session_user": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "department": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+### session.department.unassign v1
+
+**Zuordnung zu einem Amt entfernen.** Die Person entscheidet die Mitzeichnungsstationen des Amts nicht mehr. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.department.unassign/v1.json`](../mandari/hub/contracts/schemas/session.department.unassign/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `session_user` | ja | Zeichenkette (uuid) | Kennung des Zugangs im Mandanten. |
+| `department` | ja | Zeichenkette (uuid) | Kennung des Amts bzw. Fachbereichs. |
+
+Beispiel 1:
+
+```json
+{
+  "session_user": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "department": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
 ### session.device.create v1
 
 **Endgerät aufnehmen.** Die Verwaltung nimmt ein Endgerät in den Bestand auf. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
@@ -3334,6 +3747,174 @@ Beispiel 1:
 ```json
 {
   "device_grant": "9a0b1c2d-3e4f-4a5b-9c6d-7e8f9a0b1c2d"
+}
+```
+
+### session.file.delete v1
+
+**Anlage löschen.** Die Anlage verschwindet; wer sie öffentlich kannte, erfährt die Rücknahme. Ab der Freigabe festgeschrieben (409). Recht im Mandanten: Bearbeitungsrecht des Elternobjekts (Vorlagen bzw. Sitzungen bearbeiten, Anträge bearbeiten). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.file.delete/v1.json`](../mandari/hub/contracts/schemas/session.file.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `file` | ja | Zeichenkette (uuid) | Kennung der Anlage. |
+
+Beispiel 1:
+
+```json
+{
+  "file": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+}
+```
+
+### session.file.replace v1
+
+**Anlage ersetzen.** Neue Fassung einer Anlage; die bisherige bleibt im Verlauf abrufbar. Gleicher Inhalt ändert nichts (replaced in der Quittung ist dann falsch). Ab der Freigabe festgeschrieben (409). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Bearbeitungsrecht des Elternobjekts (Vorlagen bzw. Sitzungen bearbeiten, Anträge bearbeiten). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.file.replace/v1.json`](../mandari/hub/contracts/schemas/session.file.replace/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `file` | ja | Zeichenkette (uuid) | Kennung der Anlage. |
+| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht nur innerhalb einer Installation als Anlage des Befehls mit (Command.attachments); ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
+| `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
+| `upload.size` | ja | Ganzzahl (0 bis …) |  |
+| `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
+
+Beispiel 1:
+
+```json
+{
+  "file": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "upload": {
+    "name": "Lageplan.pdf",
+    "size": 51002,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
+}
+```
+
+### session.file.update v1
+
+**Anlage ändern.** Name und Ö/NÖ einer Anlage; nur die genannten Felder ändern sich. Der Name gehört ab der Freigabe zum festgeschriebenen Inhalt (409), Ö/NÖ bleibt umstellbar. Recht im Mandanten: Bearbeitungsrecht des Elternobjekts (Vorlagen bzw. Sitzungen bearbeiten, Anträge bearbeiten). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.file.update/v1.json`](../mandari/hub/contracts/schemas/session.file.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `file` | ja | Zeichenkette (uuid) | Kennung der Anlage. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Angezeigter Dateiname. |
+| `is_public` | nein | Wahrheitswert | Öffentliche Anlage; Anhänge eines Antrags bleiben nichtöffentlich. |
+
+Beispiel 1:
+
+```json
+{
+  "file": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "is_public": false
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "file": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "name": "Lageplan (Stand Oktober).pdf"
+}
+```
+
+### session.file.upload v1
+
+**Anlage hochladen.** Eine Datei wird Anlage einer Vorlage, Sitzung oder eines TOP, mit Ö/NÖ-Kennzeichnung; Fassung 1 entsteht. Ab der Vorlage zur Freigabe ist der Inhalt einer Vorlage festgeschrieben (409). Das Recht hängt vom Ziel ab (sonst 403). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten (Vorlage) bzw. Sitzungen bearbeiten (Sitzung, TOP). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.file.upload/v1.json`](../mandari/hub/contracts/schemas/session.file.upload/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `target_type` | ja | Code: `paper`, `meeting`, `agenda_item` | Art des Ziels. |
+| `target` | ja | Zeichenkette (uuid) | Kennung von Vorlage, Sitzung oder TOP. |
+| `is_public` | nein | Wahrheitswert | Öffentliche Anlage; ohne Angabe nichtöffentlich. |
+| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht nur innerhalb einer Installation als Anlage des Befehls mit (Command.attachments); ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
+| `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
+| `upload.size` | ja | Ganzzahl (0 bis …) |  |
+| `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
+
+Beispiel 1:
+
+```json
+{
+  "target_type": "paper",
+  "target": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "is_public": true,
+  "upload": {
+    "name": "Lageplan.pdf",
+    "size": 48213,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
+}
+```
+
+### session.fileblob.purge v1
+
+**Inhalt endgültig löschen.** Datenschutz-Löschung eines gespeicherten Inhalts, auch aus gesicherten Fassungen; Prüfsumme und Größe bleiben als Nachweis, der Grund steht im Prüfprotokoll. Nicht für den aktuellen Inhalt einer Anlage und nicht für die beschlossene Fassung (409); ohne Grund 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.fileblob.purge/v1.json`](../mandari/hub/contracts/schemas/session.fileblob.purge/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `blob` | ja | Zeichenkette (uuid) | Kennung des gespeicherten Inhalts. |
+| `reason` | ja, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Grund der Löschung (höchstens 300 Zeichen werden gespeichert). |
+
+Beispiel 1:
+
+```json
+{
+  "blob": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "reason": "Personenbezogene Daten versehentlich hochgeladen"
+}
+```
+
+### session.four_eyes.configure v1
+
+**Vier-Augen-Prinzip einstellen.** Die Verwaltung schaltet das Vier-Augen-Prinzip je Vorgangsart, für alle Vorgangsarten zugleich. Die Quittung nennt die geänderten Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.four_eyes.configure/v1.json`](../mandari/hub/contracts/schemas/session.four_eyes.configure/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `four_eyes_papers` | ja | Code: `off`, `financial`, `always` | Freigabe von Vorlagen: nie, immer oder nur bei finanziellen Auswirkungen. |
+| `four_eyes_protocols` | ja | Wahrheitswert | Genehmigung von Niederschriften und ihrer Berichtigungen. |
+| `four_eyes_allowances` | ja | Wahrheitswert | Genehmigung von Sitzungsgeld und Pauschalen. |
+| `four_eyes_forwardings` | ja | Wahrheitswert | Weiterleitung von Beschlüssen. |
+
+Beispiel 1:
+
+```json
+{
+  "four_eyes_papers": "always",
+  "four_eyes_protocols": true,
+  "four_eyes_allowances": true,
+  "four_eyes_forwardings": false
 }
 ```
 
@@ -3940,6 +4521,29 @@ Beispiel 2:
 }
 ```
 
+### session.meetingpackage.request v1
+
+**Sitzungsmappe anfordern.** Eine Fassung der Sitzungsmappe (Gesamt-PDF und ZIP) wird im Hintergrund erstellt; stimmt der Stand mit der jüngsten überein, bleibt es bei ihr (created ist dann falsch). Abrufbar nur mit den Rechten aller Bestandteile (sonst 403). Recht im Mandanten: Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.meetingpackage.request/v1.json`](../mandari/hub/contracts/schemas/session.meetingpackage.request/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `variant` | ja | Code: `public`, `internal` | Öffentliche oder nichtöffentliche Fassung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "variant": "public"
+}
+```
+
 ### session.membership.create v1
 
 **Gremium besetzen.** Die Verwaltung nimmt eine Person mit Funktion, Stimmrecht und Zeitraum in ein Gremium auf. Ohne Beginn gilt der heutige Tag; die Wahlperiode folgt dem Beginn. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
@@ -4411,6 +5015,135 @@ Beispiel 2:
 }
 ```
 
+### session.numbering_preset.apply v1
+
+**Voreinstellung für Nummernkreise übernehmen.** Verbreitete Praxis übernehmen: passende Kreise werden reaktiviert und behalten ihre Zählerstände, alle anderen deaktiviert, nie gelöscht. Kreise einzelner Körperschaften bleiben unberührt. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.numbering_preset.apply/v1.json`](../mandari/hub/contracts/schemas/session.numbering_preset.apply/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `preset` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Code der Voreinstellung, etwa standard, stadtstaat_bezirk oder gemeinde; unbekannt 422. |
+
+Beispiel 1:
+
+```json
+{
+  "preset": "standard"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "preset": "gemeinde"
+}
+```
+
+### session.numberrange.advance v1
+
+**Nächste Nummer setzen.** Nächste laufende Nummer im aktuellen Zählerbereich, nur aufwärts, etwa beim Umstieg aus einem Altsystem. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.numberrange.advance/v1.json`](../mandari/hub/contracts/schemas/session.numberrange.advance/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `range` | ja | Zeichenkette (uuid) | Kennung des Nummernkreises. |
+| `next_number` | ja | Ganzzahl (… bis 999999999) | Nächste laufende Nummer, mindestens 1. |
+
+Beispiel 1:
+
+```json
+{
+  "range": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "next_number": 2615
+}
+```
+
+### session.numberrange.create v1
+
+**Nummernkreis anlegen.** Die Verwaltung legt einen Nummernkreis an. Das Muster muss zum Zählerbereich passen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.numberrange.create/v1.json`](../mandari/hub/contracts/schemas/session.numberrange.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 100 Zeichen) | Name des Nummernkreises, etwa Drucksachen. |
+| `prefix` | nein | Zeichenkette (höchstens 20 Zeichen) | Wert des Platzhalters {prefix}. |
+| `pattern` | ja | Zeichenkette (höchstens 100 Zeichen) | Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {koerperschaft}. |
+| `reset` | ja | Code: `yearly`, `term`, `never` | Zähler je Jahr, je Wahlperiode oder fortlaufend. |
+| `sub_pattern` | nein | Zeichenkette (höchstens 60 Zeichen) | Muster mit genau einmal {parent} und {sub} bzw. {sub:2}. |
+| `assign_on` | nein | Code: `create`, `release` | Beim Speichern oder bei der Freigabe. |
+| `paper_types` | nein | Liste aus Code: `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` (0 bis 12 Einträge) | Vorlagenarten dieses Kreises; leer: alle ohne eigenen Kreis. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Kreise vergeben Nummern. |
+| `body` | nein | Zeichenkette oder null (uuid) | Kennung der Körperschaft; null: alle Körperschaften. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Drucksachen",
+  "pattern": "{jj}-{lfd:4}",
+  "reset": "term",
+  "assign_on": "create",
+  "paper_types": [
+    "proposal",
+    "report"
+  ],
+  "is_active": true
+}
+```
+
+### session.numberrange.update v1
+
+**Nummernkreis ändern.** Nur die genannten Felder ändern sich. Hat der Kreis schon Nummern vergeben, bleiben Muster, Zählerbereich und Körperschaft (409). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.numberrange.update/v1.json`](../mandari/hub/contracts/schemas/session.numberrange.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `range` | ja | Zeichenkette (uuid) | Kennung des Nummernkreises. |
+| `name` | nein | Zeichenkette (höchstens 100 Zeichen) | Name des Nummernkreises, etwa Drucksachen. |
+| `prefix` | nein | Zeichenkette (höchstens 20 Zeichen) | Wert des Platzhalters {prefix}. |
+| `pattern` | nein | Zeichenkette (höchstens 100 Zeichen) | Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {koerperschaft}. |
+| `reset` | nein | Code: `yearly`, `term`, `never` | Zähler je Jahr, je Wahlperiode oder fortlaufend. |
+| `sub_pattern` | nein | Zeichenkette (höchstens 60 Zeichen) | Muster mit genau einmal {parent} und {sub} bzw. {sub:2}. |
+| `assign_on` | nein | Code: `create`, `release` | Beim Speichern oder bei der Freigabe. |
+| `paper_types` | nein | Liste aus Code: `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` (0 bis 12 Einträge) | Vorlagenarten dieses Kreises; leer: alle ohne eigenen Kreis. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Kreise vergeben Nummern. |
+| `body` | nein | Zeichenkette oder null (uuid) | Kennung der Körperschaft; null: alle Körperschaften. |
+
+Beispiel 1:
+
+```json
+{
+  "range": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "assign_on": "release"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "range": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "is_active": false
+}
+```
+
 ### session.oparl_access.save v1
 
 **OParl-Schnittstelle freischalten oder sperren.** Die Verwaltung schaltet die OParl-Schnittstelle des Mandanten frei (öffentliche Daten sind ab sofort abrufbar) oder nimmt die Freischaltung zurück (die Schnittstelle antwortet wieder mit 404). Zurücknehmen geht nur, solange der Mandant nicht im Bürgerportal veröffentlicht, sonst 409. Die Quittung nennt den Stand (freigeschaltet, gesperrt oder unveraendert). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -4489,6 +5222,254 @@ Beispiel 1:
 {
   "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
   "active": false
+}
+```
+
+### session.paper.approve v1
+
+**Vorlage freigeben.** Eine Vorlage in Prüfung wird freigegeben, erst nach vollständiger Mitzeichnung (sonst 409). Es gelten das Vier-Augen-Prinzip und Vertretungen (Verstoß 403); die Freigabe vergibt ggf. die Nummer und veröffentlicht eine öffentliche Vorlage. Die Quittung nennt die vertretene Person, wenn in Vertretung freigegeben wurde. Recht im Mandanten: Vorlagen freigeben. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.paper.approve/v1.json`](../mandari/hub/contracts/schemas/session.paper.approve/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+}
+```
+
+### session.paper.create v1
+
+**Vorlage anlegen.** Die Verwaltung legt eine Vorlage im Entwurf an; die Nummer vergibt der Nummernkreis beim Speichern oder bei der Freigabe. Federführendes Gremium und Körperschaft müssen zusammenpassen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Die Quittung nennt die Kennung der Vorlage. Recht im Mandanten: Vorlagen erstellen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.paper.create/v1.json`](../mandari/hub/contracts/schemas/session.paper.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `body` | nein | Zeichenkette oder null (uuid) | Kennung der Körperschaft (Issue #756); null folgt dem federführenden Gremium. Fest, sobald die Vorlage ihre Nummer hat. |
+| `reference` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Nummer von Hand für Altbestände aus einem Vorsystem; nur vor der Vergabe und nur mit dem Recht Einstellungen verwalten. Leer: Die Nummer vergibt der Nummernkreis. |
+| `name` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff der Vorlage. |
+| `paper_type` | nein | Code: `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` | Art der Vorlage; ohne Angabe Beschlussvorlage. |
+| `main_text` | nein, Inhalt | Zeichenkette (höchstens 1000000 Zeichen) | Sachverhalt bzw. Begründung (HTML aus dem Editor). |
+| `resolution_text` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Beschlussvorschlag (HTML aus dem Editor). |
+| `is_public` | nein | Wahrheitswert | Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt. |
+| `date` | nein | Zeichenkette oder null (date) | Datum der Vorlage. |
+| `deadline` | nein | Zeichenkette oder null (date) | Frist der Vorlage. |
+| `main_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums. |
+| `lead_department` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Amts bzw. Fachbereichs. |
+| `has_financial_impact` | nein | Wahrheitswert oder null | Hat die Vorlage finanzielle Auswirkungen? Pflichtangabe vor der Vorlage zur Freigabe; null: noch nicht erfasst. |
+| `financial_impact_note` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Höhe, Haushaltsstelle, Deckung. |
+| `originator_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums. |
+| `originator_person` | nein | Zeichenkette oder null (uuid) | Kennung einer aktiven Person. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Radweg an der Hauptstraße",
+  "paper_type": "proposal",
+  "main_text": "<p>Die Verwaltung schlägt vor …</p>",
+  "resolution_text": "<p>Der Rat beschließt …</p>",
+  "is_public": true,
+  "date": "2026-11-30",
+  "main_organization": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+  "has_financial_impact": false
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "name": "Anfrage zur Schulwegsicherung",
+  "paper_type": "inquiry"
+}
+```
+
+### session.paper.derive v1
+
+**Unternummer anlegen.** Die Verwaltung legt zu einer Vorlage mit Nummer eine Ergänzung, Neufassung, einen Änderungsantrag, eine Antwort oder eine Beschlussempfehlung an; sie bekommt sofort die Unternummer (etwa 22-0593.1). Ohne Nummer der Bezugsvorlage 409. Die Quittung nennt die Kennung der neuen Vorlage. Recht im Mandanten: Vorlagen erstellen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.paper.derive/v1.json`](../mandari/hub/contracts/schemas/session.paper.derive/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Bezugsvorlage. |
+| `relation_type` | ja | Code: `supplement`, `revision`, `amendment`, `answer`, `recommendation` | Ergänzung, Neufassung, Änderungsantrag, Antwort oder Empfehlung. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "relation_type": "supplement"
+}
+```
+
+### session.paper.reject v1
+
+**Vorlage zurückweisen.** Eine Vorlage in Prüfung geht mit Anmerkungen zurück in den Entwurf; die erstellende Person erhält eine E-Mail. Vertretungen gelten wie bei der Freigabe. Recht im Mandanten: Vorlagen freigeben. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.paper.reject/v1.json`](../mandari/hub/contracts/schemas/session.paper.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `comment` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Anmerkung zur Zurückweisung; steht in der E-Mail und im Prüfprotokoll. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "comment": "Bitte die Kostenschätzung ergänzen."
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+}
+```
+
+### session.paper.submit v1
+
+**Vorlage zur Freigabe vorlegen.** Ein Entwurf geht in die Prüfung; die Mitzeichnungskette entsteht aus den Regeln des Mandanten, und alle Freigabeberechtigten erhalten eine E-Mail. Vorher muss feststehen, ob die Vorlage finanzielle Auswirkungen hat (sonst 409). Die Quittung nennt die Zahl der Mitzeichnungen. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.paper.submit/v1.json`](../mandari/hub/contracts/schemas/session.paper.submit/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+}
+```
+
+### session.paper.update v1
+
+**Vorlage ändern.** Die Verwaltung ändert eine Vorlage; nur die genannten Felder ändern sich. Ab der Vorlage zur Freigabe ist der Inhalt (Betreff, Art, Texte, finanzielle Auswirkungen) festgeschrieben. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.paper.update/v1.json`](../mandari/hub/contracts/schemas/session.paper.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `body` | nein | Zeichenkette oder null (uuid) | Kennung der Körperschaft (Issue #756); null folgt dem federführenden Gremium. Fest, sobald die Vorlage ihre Nummer hat. |
+| `reference` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Nummer von Hand für Altbestände aus einem Vorsystem; nur vor der Vergabe und nur mit dem Recht Einstellungen verwalten. Leer: Die Nummer vergibt der Nummernkreis. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff der Vorlage. |
+| `paper_type` | nein | Code: `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` | Art der Vorlage; ohne Angabe Beschlussvorlage. |
+| `main_text` | nein, Inhalt | Zeichenkette (höchstens 1000000 Zeichen) | Sachverhalt bzw. Begründung (HTML aus dem Editor). |
+| `resolution_text` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Beschlussvorschlag (HTML aus dem Editor). |
+| `is_public` | nein | Wahrheitswert | Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt. |
+| `date` | nein | Zeichenkette oder null (date) | Datum der Vorlage. |
+| `deadline` | nein | Zeichenkette oder null (date) | Frist der Vorlage. |
+| `main_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums. |
+| `lead_department` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Amts bzw. Fachbereichs. |
+| `has_financial_impact` | nein | Wahrheitswert oder null | Hat die Vorlage finanzielle Auswirkungen? Pflichtangabe vor der Vorlage zur Freigabe; null: noch nicht erfasst. |
+| `financial_impact_note` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Höhe, Haushaltsstelle, Deckung. |
+| `originator_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums. |
+| `originator_person` | nein | Zeichenkette oder null (uuid) | Kennung einer aktiven Person. |
+| `status` | nein | Code: `draft`, `review`, `approved`, `scheduled`, `completed`, `withdrawn` | Neuer Status. Der Status wechselt über den Freigabelauf; hier nur Abschluss und Rücknahme einer freigegebenen Vorlage und die Rückkehr einer zurückgezogenen in den Entwurf. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "deadline": "2026-12-15"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "status": "completed"
+}
+```
+
+### session.paperversion.create v1
+
+**Fassung sichern.** Den aktuellen Stand einer Vorlage (Texte, Angaben, Anlagen) von Hand als Fassung festhalten. Die Quittung nennt Kennung und Nummer der Fassung. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.paperversion.create/v1.json`](../mandari/hub/contracts/schemas/session.paperversion.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `note` | nein, Inhalt | Zeichenkette (höchstens 300 Zeichen) | Bemerkung zur Fassung. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "note": "Stand nach der Abstimmung mit dem Fachamt"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+}
+```
+
+### session.paperversion.restore v1
+
+**Fassung wiederherstellen.** Eine Fassung wird als neue Fassung wiederhergestellt, nur im Entwurf (sonst 409); die Historie bleibt. Gelöschte Anlagen entstehen nichtöffentlich neu, später hinzugefügte bleiben. Die Quittung nennt die neue Fassung und Hinweise nur mit Art und Kennungen (angabe_fehlt, inhalt_fehlt, wieder_angelegt, behalten). Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.paperversion.restore/v1.json`](../mandari/hub/contracts/schemas/session.paperversion.restore/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `number` | ja | Ganzzahl (1 bis 1000000) | Nummer der Fassung, die wiederhergestellt wird. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "number": 3
 }
 ```
 
@@ -4593,6 +5574,27 @@ Beispiel 2:
 }
 ```
 
+### session.protocol_approval.configure v1
+
+**Genehmigungsweg der Niederschrift einstellen.** Genehmigung der Niederschrift in der Folgesitzung oder direkte Veröffentlichung ohne Genehmigungsschritt. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.protocol_approval.configure/v1.json`](../mandari/hub/contracts/schemas/session.protocol_approval.configure/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `protocol_approval_mode` | ja | Code: `follow_up`, `direct` | Weg der Niederschrift. |
+
+Beispiel 1:
+
+```json
+{
+  "protocol_approval_mode": "follow_up"
+}
+```
+
 ### session.protocol_service.configure v1
 
 **Anbindung an einen Protokolldienst einrichten.** Die Verwaltung schaltet die Anbindung an einen Protokolldienst ein oder aus und hinterlegt Adresse und API-Schlüssel des Dienstes. Ohne api_key bleibt der gespeicherte Schlüssel stehen. Einschalten geht nur mit Adresse und Schlüssel. Die Adresse braucht https und einen öffentlichen Host; Hosts im eigenen Netz gibt nur der Betrieb frei. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -4624,6 +5626,27 @@ Beispiel 2:
 {
   "enabled": false,
   "base_url": "https://protokoll.example.org"
+}
+```
+
+### session.reference_label.save v1
+
+**Bezeichnung der Nummer speichern.** Wie die Nummer einer Vorlage heißt, etwa Drucksache oder Vorlagen-Nr. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.reference_label.save/v1.json`](../mandari/hub/contracts/schemas/session.reference_label.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `reference_label` | ja | Zeichenkette (höchstens 40 Zeichen) | Bezeichnung der Nummer. |
+
+Beispiel 1:
+
+```json
+{
+  "reference_label": "Drucksache"
 }
 ```
 

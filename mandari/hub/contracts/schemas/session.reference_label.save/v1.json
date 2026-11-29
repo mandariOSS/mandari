@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.reference_label.save:v1",
+  "title": "Bezeichnung der Nummer speichern",
+  "description": "Wie die Nummer einer Vorlage heißt, etwa Drucksache oder Vorlagen-Nr. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reference_label"
+  ],
+  "properties": {
+    "reference_label": {
+      "title": "Bezeichnung",
+      "description": "Bezeichnung der Nummer.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    }
+  },
+  "examples": [
+    {
+      "reference_label": "Drucksache"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.protocol_approval.configure:v1",
+  "title": "Genehmigungsweg der Niederschrift einstellen",
+  "description": "Genehmigung der Niederschrift in der Folgesitzung oder direkte Veröffentlichung ohne Genehmigungsschritt. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol_approval_mode"
+  ],
+  "properties": {
+    "protocol_approval_mode": {
+      "title": "Genehmigungsweg",
+      "description": "Weg der Niederschrift.",
+      "type": "string",
+      "enum": [
+        "follow_up",
+        "direct"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "protocol_approval_mode": "follow_up"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Fassungen einer Vorlage in der Seitenleiste (Issue #226): beschlossene und neueste Fassung, Link zu
 Übersicht und Vergleich, „Fassung sichern“. Kontext: paper, version_latest, version_resolved, version_can_save.
@@ -36,6 +37,7 @@ Fassungen einer Vorlage in der Seitenleiste (Issue #226): beschlossene und neues
         {% if version_can_save %}
         <form method="post" action="{% url 'session:paper_version_create' tenant_slug=tenant_slug paper_id=paper.id %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-ui.text-button type="submit" icon="save">Fassung sichern</c-ui.text-button>
         </form>
         {% endif %}
