@@ -66,6 +66,9 @@ die diese Person nennen, im Journal geleert.
 | `session.organization.set_active` | Befehl | 1 | `apps.session` | intern | Gremium aktivieren oder deaktivieren |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
 | `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
+| `session.role.create` | Befehl | 1 | `apps.session` | intern | Rolle anlegen |
+| `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
+| `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
 | `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
 | `session.textblock.delete` | Befehl | 1 | `apps.session` | intern | Textbaustein löschen |
 | `session.textblock.update` | Befehl | 1 | `apps.session` | intern | Textbaustein ändern |
@@ -2134,6 +2137,84 @@ Beispiel 2:
 {
   "enabled": false,
   "base_url": "https://protokoll.example.org"
+}
+```
+
+### session.role.create v1
+
+**Rolle anlegen.** Die Verwaltung legt eine Rolle mit Rechten an. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat (403). Die letzte Admin-Rolle wird nicht entmachtet (409). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.role.create/v1.json`](../mandari/hub/contracts/schemas/session.role.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 100 Zeichen) | Name der Rolle, je Mandant eindeutig. |
+| `description` | nein | Zeichenkette (höchstens 2000 Zeichen) | Wofür die Rolle gedacht ist. |
+| `is_admin` | nein | Wahrheitswert | Administrator-Vollmacht (alle Rechte außer den Kontrollrechten). |
+| `permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) (0 bis 100 Einträge) | Codes der Rechte, etwa view_meetings, edit_protocols, manage_users; ersetzt die bisherigen ganz. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Sitzungsdienst",
+  "permissions": [
+    "view_meetings",
+    "create_meetings",
+    "edit_meetings"
+  ]
+}
+```
+
+### session.role.delete v1
+
+**Rolle löschen.** Die Verwaltung löscht eine Rolle. Nicht möglich für Standardrollen, die letzte Admin-Rolle und Rollen mit zugewiesenen Personen (409); Rollen mit Rechten außerhalb des eigenen Umfangs löscht nur ein Administrator (403). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.role.delete/v1.json`](../mandari/hub/contracts/schemas/session.role.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `role` | ja | Zeichenkette (uuid) | Kennung der Rolle. |
+
+Beispiel 1:
+
+```json
+{
+  "role": "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b"
+}
+```
+
+### session.role.update v1
+
+**Rolle ändern.** Die Verwaltung ändert Name, Beschreibung, Administrator-Vollmacht oder Rechte einer Rolle. Nur die genannten Felder ändern sich. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat (403). Die letzte Admin-Rolle wird nicht entmachtet (409). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.role.update/v1.json`](../mandari/hub/contracts/schemas/session.role.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `role` | ja | Zeichenkette (uuid) | Kennung der Rolle. |
+| `name` | nein | Zeichenkette (höchstens 100 Zeichen) | Name der Rolle, je Mandant eindeutig. |
+| `description` | nein | Zeichenkette (höchstens 2000 Zeichen) | Wofür die Rolle gedacht ist. |
+| `is_admin` | nein | Wahrheitswert | Administrator-Vollmacht (alle Rechte außer den Kontrollrechten). |
+| `permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) (0 bis 100 Einträge) | Codes der Rechte, etwa view_meetings, edit_protocols, manage_users; ersetzt die bisherigen ganz. |
+
+Beispiel 1:
+
+```json
+{
+  "role": "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b",
+  "permissions": [
+    "view_meetings"
+  ]
 }
 ```
 

@@ -62,6 +62,9 @@ BEFEHLE = [
     "session.legislativeterm.update",
     "session.legislativeterm.delete",
     "session.legislativeterm.start",
+    "session.role.create",
+    "session.role.update",
+    "session.role.delete",
 ]
 
 

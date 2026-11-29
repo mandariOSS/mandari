@@ -97,6 +97,10 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.legislativeterm.update": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.legislativeterm.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.legislativeterm.start": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Rollen (Issue #1589)
+    "session.role.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.role.update": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.role.delete": (COMMAND, "apps.session", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -174,7 +178,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 20
+    assert len(register.names(COMMAND)) == 23
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 
