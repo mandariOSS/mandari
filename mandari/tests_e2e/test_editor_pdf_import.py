@@ -147,3 +147,98 @@ def test_grosses_dokument_wird_gesichert(
     gespeichert = importiert.content or ""
     assert bild[:200] in gespeichert, "das Bild ist mitgesichert"
     assert re.search(r"Spielplatz[^<]*(?:</[a-z]+>)* groß", gespeichert), "die Eingabe steht am ersten Absatz"
+
+
+def _editor_oeffnen(page: Any, asgi_server: Any, person: Any, org: Any, dokument: Motion) -> None:
+    page.set_viewport_size(DESKTOP)
+    login_via_form(page, asgi_server.url, person.user.email, PASSWORD)
+    page.goto(
+        asgi_server.url + reverse("work:document_editor", kwargs={"org_slug": org.slug, "motion_id": dokument.id})
+    )
+    wait_for_bundle(page)
+    page.wait_for_selector(PROSEMIRROR, timeout=15000)
+    page.wait_for_function(f"() => {ALPINE_EDITOR}.pageCount >= 2", timeout=20000)
+
+
+def test_entwurf_kennzeichnen_zeigt_wasserzeichen(
+    page: Any, asgi_server: Any, autorin: Any, org: Any, importiert: Motion
+) -> None:
+    """Als Entwurf gekennzeichnet: „Entwurf“ quer über jeder Seite, unter dem Text; wieder aufheben (#1600)."""
+    _editor_oeffnen(page, asgi_server, autorin, org, importiert)
+    expect(page.locator(".satz-wasserzeichen")).to_have_count(0)
+
+    page.locator(".ke-kopf [data-menue-knopf=datei]").click()
+    schalter = page.locator(".ke-kopf").get_by_role("menuitemcheckbox", name="Als Entwurf kennzeichnen")
+    expect(schalter).to_have_attribute("aria-checked", "false")
+    schalter.click()
+
+    seiten = page.evaluate(f"() => {ALPINE_EDITOR}.pageCount")
+    expect(page.locator(".satz-bogen .satz-wasserzeichen")).to_have_count(seiten)
+    expect(page.locator(".satz-bogen .satz-wasserzeichen text").first).to_have_text("Entwurf")
+    importiert.refresh_from_db()
+    assert importiert.draft_mark is True
+    # Der Text liegt über dem Wasserzeichen und bleibt bearbeitbar
+    stapel = page.evaluate(
+        f"""() => {{
+            const text = document.querySelector('{PROSEMIRROR}').getBoundingClientRect()
+            const p = document.querySelector('{PROSEMIRROR} p').getBoundingClientRect()
+            const oben = document.elementFromPoint(p.left + 5, p.top + p.height / 2)
+            return !!oben?.closest('{PROSEMIRROR}') && text.width > 0
+        }}"""
+    )
+    assert stapel, "der Text liegt über dem Wasserzeichen"
+    if FOTOS:
+        Path(FOTOS).mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(Path(FOTOS) / "editor-entwurf-wasserzeichen.png"))
+
+    page.locator(".ke-kopf [data-menue-knopf=datei]").click()
+    schalter = page.locator(".ke-kopf").get_by_role("menuitemcheckbox", name="Als Entwurf kennzeichnen")
+    expect(schalter).to_have_attribute("aria-checked", "true")
+    schalter.click()
+    expect(page.locator(".satz-wasserzeichen")).to_have_count(0)
+    importiert.refresh_from_db()
+    assert importiert.draft_mark is False
+
+
+def test_als_vorlage_speichern(page: Any, asgi_server: Any, org: Any, make_member: Any) -> None:
+    """Koalitionsantrag als Vorlage: Briefpapier ohne Antragsnummer, Vorlage in der Organisation (#1600)."""
+    from apps.work.motions import vorlagen
+    from apps.work.motions.models import MotionTemplate
+    from apps.work.tests.test_befehle_dokumente import KOPFZEILE, _koalitionsantrag
+
+    vorstand = make_member(org, [*PERMISSIONS, "organization.edit"], email="vorstand-vorlage@example.org")
+    vorstand.user.set_password(PASSWORD)
+    vorstand.user.save(update_fields=["password"])
+    datei = SimpleUploadedFile("koalition.pdf", _koalitionsantrag(), content_type="application/pdf")
+    ergebnis = MotionImportService.import_pdf(datei, org, vorstand)
+    assert ergebnis.success and ergebnis.motion is not None
+    dokument = Motion.objects.get(pk=ergebnis.motion.pk)
+
+    _editor_oeffnen(page, asgi_server, vorstand, org, dokument)
+    page.locator(".ke-kopf [data-menue-knopf=datei]").click()
+    page.locator(".ke-kopf").get_by_role("menuitem", name="Als Vorlage speichern …").click()
+    dialog = page.get_by_test_id("dialog-vorlage")
+    expect(dialog).to_be_visible()
+    dialog.get_by_label("Name der Vorlage").fill("Koalitionsantrag")
+    dialog.get_by_label("Name des Briefpapiers").fill("Koalition Grüne · SPD · Volt")
+    kopfzeile = dialog.get_by_label(KOPFZEILE)
+    expect(kopfzeile).to_be_checked()
+    kopfzeile.uncheck()
+    if FOTOS:
+        Path(FOTOS).mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(Path(FOTOS) / "editor-als-vorlage.png"))
+    dialog.get_by_role("button", name="Vorlage speichern").click()
+    expect(dialog).to_contain_text("Die Vorlage „Koalitionsantrag“ ist angelegt")
+
+    vorlage = MotionTemplate.objects.get(organization=org, name="Koalitionsantrag")
+    assert vorlage.letterhead is not None and vorlage.letterhead.name == "Koalition Grüne · SPD · Volt"
+    neu = vorlagen.briefpapier_lesen(vorlage.letterhead)
+    assert KOPFZEILE not in _pdf_text(neu)
+    assert "Ratsantrag" in vorlage.content_template
+
+
+def _pdf_text(daten: bytes) -> str:
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(daten)
+    return "\n".join(pdf[i].get_textpage().get_text_range() for i in range(len(pdf)))

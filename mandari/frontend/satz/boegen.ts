@@ -164,6 +164,8 @@ export class Boegen {
       img.draggable = false
       teile.push(img)
     }
+    // Über dem Briefpapier, unter dem Text: Der Text liegt in einer eigenen Ebene über den Bögen
+    if (konfig.wasserzeichen) teile.push(wasserzeichenElement(konfig.wasserzeichen, konfig.schrift.stapel, g))
     const bp = konfig.briefpapier
     if (bp.art === 'generiert' && i === 0 && bp.kopf_html) teile.push(this.kopfElement(konfig, g))
     if (bp.fuss_zeilen.length || bp.seitenzahlen) {
@@ -196,6 +198,37 @@ export class Boegen {
     this.bildLaden = null
     this.ebene.remove()
   }
+}
+
+/**
+ * Wasserzeichen quer über der Seite (#1600): von links unten nach rechts oben, auf 70 % der Diagonale gedehnt
+ * (``textLength``, unabhängig von der Schrift), hellgrau und durchscheinend, damit der Text darüber lesbar bleibt. Als
+ * SVG-Text bleibt es im PDF Vektor.
+ */
+function wasserzeichenElement(text: string, stapel: string, g: Seitengeometrie): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('class', 'satz-wasserzeichen')
+  svg.setAttribute('width', String(g.breite))
+  svg.setAttribute('height', String(g.hoehe))
+  svg.setAttribute('aria-hidden', 'true')
+  const mitteX = g.breite / 2
+  const mitteY = g.hoehe / 2
+  const winkel = (-Math.atan2(g.hoehe, g.breite) * 180) / Math.PI
+  const laenge = Math.hypot(g.breite, g.hoehe) * 0.7
+  const zeichen = document.createElementNS(SVG_NS, 'text')
+  zeichen.setAttribute('x', String(mitteX))
+  zeichen.setAttribute('y', String(mitteY))
+  zeichen.setAttribute('text-anchor', 'middle')
+  zeichen.setAttribute('dominant-baseline', 'central')
+  zeichen.setAttribute('transform', `rotate(${winkel.toFixed(2)} ${mitteX} ${mitteY})`)
+  zeichen.setAttribute('textLength', laenge.toFixed(1))
+  zeichen.setAttribute('lengthAdjust', 'spacingAndGlyphs')
+  zeichen.setAttribute('font-size', String(Math.round(laenge / Math.max(4, text.length * 0.6))))
+  zeichen.setAttribute('font-weight', '700')
+  zeichen.style.fontFamily = stapel
+  zeichen.textContent = text
+  svg.appendChild(zeichen)
+  return svg
 }
 
 /**

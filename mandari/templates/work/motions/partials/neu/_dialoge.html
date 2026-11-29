@@ -7,6 +7,57 @@ Native <dialog>: Fokusfalle und Escape vom Browser. Kontext: motion, ablauf, abs
 stimmberechtigte_ids, approval_type_choices, offen_text, offene_vorschlaege, can_submit_ris, organization.
 {% endcomment %}
 {% load member_tags %}
+{# Als Vorlage speichern (#1600): Text und Briefpapier des Dokuments als Vorlage der Organisation #}
+<dialog class="ke-dialog" aria-labelledby="ke-dlg-vorlage" data-testid="dialog-vorlage"
+        x-effect="dialog === 'vorlage' ? ($el.open || $el.showModal()) : ($el.open && $el.close())"
+        @close="dialog === 'vorlage' && vorlageDialogSchliessen()" @cancel.prevent="vorlageDialogSchliessen()">
+    <form @submit.prevent="vorlageSpeichern()">
+        <div class="ke-dialog-kopf">
+            <h2 id="ke-dlg-vorlage">Als Vorlage speichern</h2>
+            <button type="button" class="ke-wz" @click="vorlageDialogSchliessen()" aria-label="Schließen"><i data-lucide="x" aria-hidden="true"></i></button>
+        </div>
+        <div class="ke-dialog-inhalt" x-show="!vorlageAngelegt">
+            <p>Neue Dokumente beginnen dann mit diesem Text und diesem Briefpapier. Die Vorlage gilt für die ganze Organisation.</p>
+            <label for="ke-dlg-vorlage-name" class="ke-meta block mt-2">Name der Vorlage</label>
+            <input id="ke-dlg-vorlage-name" class="ke-feld" type="text" maxlength="200" required x-model="vorlageName">
+            <template x-if="vorlageEigenesBriefpapier">
+                <div>
+                    <label for="ke-dlg-vorlage-bp" class="ke-meta block mt-3">Name des Briefpapiers</label>
+                    <input id="ke-dlg-vorlage-bp" class="ke-feld" type="text" maxlength="200" x-model="vorlageBriefpapierName" :placeholder="vorlageName">
+                    <template x-if="vorlageTexte.length">
+                        <fieldset class="mt-3">
+                            <legend class="ke-meta">Texte im Briefpapier</legend>
+                            <p class="ke-meta">Was nur zu diesem Dokument gehört, etwa eine Antragsnummer, hier abwählen. Logos und Linien bleiben.</p>
+                            <div class="ke-auswahl">
+                                <template x-for="eintrag in vorlageTexte" :key="eintrag.text">
+                                    <label><input type="checkbox" x-model="eintrag.behalten"><span x-text="eintrag.text"></span></label>
+                                </template>
+                            </div>
+                        </fieldset>
+                    </template>
+                </div>
+            </template>
+            <p class="ke-fehler" role="alert" x-show="vorlageFehler" x-text="vorlageFehler"></p>
+        </div>
+        <div class="ke-dialog-inhalt" x-show="vorlageAngelegt" x-cloak role="status">
+            <p>Die Vorlage „<span x-text="vorlageAngelegt"></span>“ ist angelegt. Sie steht beim Anlegen eines Dokuments zur Auswahl.</p>
+        </div>
+        <div class="ke-dialog-fuss">
+            <template x-if="!vorlageAngelegt">
+                <div class="contents">
+                    <button type="button" class="ke-knopf" @click="vorlageDialogSchliessen()">Abbrechen</button>
+                    <button type="submit" class="ke-knopf ke-knopf-haupt" :disabled="vorlageLaeuft">Vorlage speichern</button>
+                </div>
+            </template>
+            <template x-if="vorlageAngelegt">
+                <div class="contents">
+                    <a class="ke-knopf" href="{% url 'work:document_template_list' org_slug=organization.slug %}">Zu den Vorlagen</a>
+                    <button type="button" class="ke-knopf ke-knopf-haupt" @click="vorlageDialogSchliessen()">Fertig</button>
+                </div>
+            </template>
+        </div>
+    </form>
+</dialog>
 {% if ablauf.aktion == 'abstimmung' %}
 <dialog class="ke-dialog" aria-labelledby="ke-dlg-abstimmung" data-testid="dialog-abstimmung"
         x-effect="dialog === 'abstimmung' ? ($el.open || $el.showModal()) : ($el.open && $el.close())"

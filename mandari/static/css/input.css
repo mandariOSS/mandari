@@ -991,7 +991,7 @@ input.ke-titel:focus {
   @apply rounded text-primary-600;
 }
 .ke-feld {
-  @apply w-full h-8 rounded-md py-0 text-sm dark:bg-gray-900;
+  @apply w-full h-8 rounded-md px-2 py-0 text-sm dark:bg-gray-900;
   border: 1px solid var(--ke-linie-stark);
 }
 .ke-meta {

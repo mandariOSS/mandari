@@ -518,6 +518,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         """Server-Werte für den Editor als ein JSON-Objekt (keine String-Interpolation in JS)."""
         org_slug = self.organization.slug
         user = self.request.user
+        is_guest = bool(getattr(self.membership, "is_guest", False))
 
         letterhead_config = None
         if letterhead:
@@ -578,6 +579,13 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             # Kommentare erledigen dürfen ihre Verfasser und wer alle Dokumente bearbeiten darf (MotionCommentResolveView)
             "membershipId": str(self.membership.id),
             "erledigenAlle": self.membership.has_permission("motions.edit_all"),
+            # Wasserzeichen „Entwurf“ (Befehl work.document.set_draft_mark, #1600)
+            "draftMark": motion.draft_mark,
+            "entwurfKennzeichnen": not is_guest
+            and self.membership.has_permission("motions.edit")
+            and motion.can_edit(self.membership),
+            # „Als Vorlage speichern“ (Befehl work.template.create): Textzeilen des dokumenteigenen Briefpapiers
+            "vorlageSpeichern": self._vorlage_speichern(motion) if neu and not is_guest else None,
             "urls": {
                 "comment": reverse("work:document_comment", kwargs=motion_kwargs),
                 "status": reverse("work:document_status", kwargs=motion_kwargs),
@@ -587,7 +595,21 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                 "checklist": reverse("work:document_checklist", kwargs=motion_kwargs),
                 # POST: Zustimmung (Freigabe) bei einem Mitglied anfragen (Dialog „Zur Abstimmung geben“)
                 "approvalRequest": reverse("work:document_approval_request", kwargs=motion_kwargs),
+                # Befehle von Work über die Schnittstelle, mit der Browser-Sitzung (#1590)
+                "befehle": f"/api/mandari/v1/work/{org_slug}/befehle/",
+                "vorlagen": reverse("work:document_template_list", kwargs={"org_slug": org_slug}),
             },
+        }
+
+    def _vorlage_speichern(self, motion: Motion) -> dict[str, Any] | None:
+        """Angaben für „Als Vorlage speichern“; nur mit dem Recht, Vorlagen und Briefpapier anzulegen."""
+        if not self.membership.has_permission("organization.edit"):
+            return None
+        from ..vorlagen import briefpapier_texte, eigenes_briefpapier
+
+        return {
+            "eigenesBriefpapier": eigenes_briefpapier(motion) is not None,
+            "briefpapierTexte": briefpapier_texte(motion),
         }
 
     def post(self, request, *args, **kwargs):

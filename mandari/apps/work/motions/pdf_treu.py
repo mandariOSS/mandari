@@ -2144,6 +2144,62 @@ def _entfernen(raw: Any, seite: Any, hoehe: float, weg_zeilen: list[Zeile], weg_
     seite.gen_content()
 
 
+# --- Briefpapier als Vorlage ---------------------------------------------------------------------------------------
+
+#: Höchstens so viele verschiedene Textzeilen nennt ``hintergrund_texte`` (Kopf- und Fußzeilen, Absender)
+MAX_HINTERGRUND_TEXTE = 50
+
+
+def _text_der_zeile(zeile: Zeile) -> str:
+    return " ".join(zeile.text.split())
+
+
+def hintergrund_texte(daten: bytes) -> list[str]:
+    """
+    Textzeilen eines Briefpapiers (Hintergrund eines übernommenen PDFs), jede einmal, in Lesereihenfolge.
+
+    Für „Als Vorlage speichern“: Eine Kopfzeile wie „Antrag an den Rat Nr. A-R/0067/2026“ gehört zum Original, nicht zur
+    Vorlage; die Person wählt sie ab (``ohne_texte``). Logos und Linien sind keine Textzeilen.
+    """
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as raw
+
+    texte: list[str] = []
+    pdf = pdfium.PdfDocument(daten)
+    try:
+        for nr in range(len(pdf)):
+            seite = pdf[nr]
+            for zeile in _zeilen_der_seite(raw, seite, nr, seite.get_size()[1], Counter()):
+                text = _text_der_zeile(zeile)
+                if text and text not in texte:
+                    texte.append(text)
+                if len(texte) >= MAX_HINTERGRUND_TEXTE:
+                    return texte
+    finally:
+        pdf.close()
+    return texte
+
+
+def ohne_texte(daten: bytes, texte: set[str]) -> bytes:
+    """Das Briefpapier ohne die Textzeilen ``texte`` (wie ``hintergrund_texte`` sie nennt); alles andere bleibt."""
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as raw
+
+    pdf = pdfium.PdfDocument(daten)
+    try:
+        for nr in range(len(pdf)):
+            seite = pdf[nr]
+            hoehe = seite.get_size()[1]
+            weg = [z for z in _zeilen_der_seite(raw, seite, nr, hoehe, Counter()) if _text_der_zeile(z) in texte]
+            if weg:
+                _entfernen(raw, seite, hoehe, weg, [])
+        puffer = io.BytesIO()
+        pdf.save(puffer)
+        return puffer.getvalue()
+    finally:
+        pdf.close()
+
+
 # --- Ablauf --------------------------------------------------------------------------------------------------------
 
 

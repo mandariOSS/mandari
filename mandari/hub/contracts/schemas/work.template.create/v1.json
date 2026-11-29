@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.template.create:v1",
+  "title": "Vorlage aus einem Dokument anlegen",
+  "description": "Legt eine Vorlage der Organisation aus einem Dokument an: Sein gespeicherter Text wird der vorausgefüllte Inhalt. Nutzt das Dokument ein dokumenteigenes Briefpapier (übernommenes PDF), wird es als Briefpapier der Organisation kopiert und mit der Vorlage verknüpft; Textzeilen darin, die nur zum Original gehören, lassen sich weglassen. Recht in der Organisation: Organisationseinstellungen bearbeiten, dazu Zugriff auf das Dokument. Die Quittung nennt die Kennung der Vorlage und gegebenenfalls des Briefpapiers. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document",
+    "name"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments, aus dem die Vorlage entsteht.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Name der Vorlage",
+      "description": "Name, unter dem die Vorlage beim Anlegen eines Dokuments erscheint.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "x-content": true
+    },
+    "letterhead_name": {
+      "title": "Name des Briefpapiers",
+      "description": "Name des kopierten Briefpapiers; ohne Angabe der Name der Vorlage.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "x-content": true
+    },
+    "omit_letterhead_texts": {
+      "title": "Weggelassene Textzeilen",
+      "description": "Textzeilen des dokumenteigenen Briefpapiers, die in der Kopie fehlen sollen (etwa die Nummer des Antrags), genau wie der Editor sie nennt.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "x-content": true
+      }
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "name": "Koalitionsantrag",
+      "letterhead_name": "Koalition Grüne · SPD · Volt",
+      "omit_letterhead_texts": [
+        "Antrag an den Rat Nr. A-R/0067/2026"
+      ]
+    },
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "name": "Anfrage an die Verwaltung"
+    }
+  ]
+}

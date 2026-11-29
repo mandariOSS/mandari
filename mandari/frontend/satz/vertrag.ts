@@ -102,6 +102,8 @@ export interface SatzKonfig {
   treu_unterschneidung?: boolean
   /** Titel des Dokuments: steht beim generierten Briefkopf im Kopf der ersten Seite */
   titel?: string
+  /** Wasserzeichen quer über jeder Seite, etwa „Entwurf“ (Dokument als Entwurf gekennzeichnet, #1600); leer: keines */
+  wasserzeichen?: string
   /** Schriftdateien (Schlüssel → CSS-Familie), die der Text braucht */
   schriften: { schluessel: string; name: string }[]
 }

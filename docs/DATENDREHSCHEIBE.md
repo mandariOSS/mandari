@@ -899,6 +899,15 @@ Die Bausteine:
 
 ### 6.5 Work
 
-Work bekommt denselben Helfer unter `apps/work/befehle` (Mandantenbereich `work` mit dem Kurznamen der Organisation,
-Mandant `org:<uuid>`, Rechte über die Mitgliedschaft mit `Membership.has_permission`, Prüfprotokoll mit der handelnden
-Mitgliedschaft, eigener Scope). Er entsteht als erster Schritt der Umstellung von Work, bevor dessen Views umziehen.
+Work hat denselben Helfer unter `apps/work/befehle` (Issue #1590): Mandantenbereich `work` mit dem Kurznamen der
+Organisation (`/api/mandari/v1/work/<organisation>/befehle/…`), Mandant `org:<uuid>`, Person als aktive Mitgliedschaft
+in der Organisation, Rechte aus `apps.common.permissions.PERMISSIONS` über `Membership.has_permission` (alle Rechte aus
+`recht` nötig), Scope `work:schreiben`. `Kontext` hat `organization`, `membership`, `darf(recht)`, `inhalt`, `hole()`
+(über das Feld `organization` oder einen Bezug wie `motion__organization=…`), `texte()`, `protokoll()` und
+`quittung()`. Das Prüfprotokoll ist das Änderungsprotokoll der Organisation (`apps.work.faction.audit.log_event`, mit
+Hash-Kette) mit der handelnden Mitgliedschaft und dem Weg. Zugriff auf ein Dokument prüft die Fachfunktion mit
+`Motion.can_access` bzw. `can_edit`; was die Person nicht sehen darf, ist 404. Aus einer Work-View
+`from apps.work.befehle import ausfuehren` (Organisation aus `request.organization`); JavaScript des Editors sendet an
+die Operation mit Browser-Sitzung und `X-CSRFToken` (`befehlSenden` in `frontend/alpine/document-editor.ts`). Erste
+Befehle: `work.document.set_draft_mark` und `work.template.create` (`apps/work/befehle/dokumente.py`, Tests in
+`apps/work/tests/test_befehle_dokumente.py`).

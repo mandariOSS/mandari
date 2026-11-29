@@ -34,6 +34,20 @@
 datum = 2026-11-26
 version = ""
 bereich = "dokumente"
+titel = "Dokumente kennzeichnen Sie als Entwurf, mit Wasserzeichen auf jeder Seite."
+text = """Im Editor unter „Datei“ › „Als Entwurf kennzeichnen“ steht „Entwurf“ schräg und hellgrau über jeder Seite, im Editor, beim Drucken und im PDF. Der Text bleibt darüber gut lesbar. Ein zweiter Klick hebt die Kennzeichnung wieder auf."""
+
+[[eintrag]]
+datum = 2026-11-26
+version = ""
+bereich = "dokumente"
+titel = "Aus einem Dokument machen Sie eine Vorlage, samt Briefpapier."
+text = """Unter „Datei“ › „Als Vorlage speichern“ wird der Text eines Dokuments zur Vorlage Ihrer Organisation. Stammt es aus einem PDF, etwa einem gemeinsamen Antrag mit den Logos mehrerer Fraktionen, wird dessen Briefpapier mit übernommen. Texte darin, die nur zum Original gehören, wie eine Antragsnummer, wählen Sie vorher ab."""
+
+[[eintrag]]
+datum = 2026-11-26
+version = ""
+bereich = "dokumente"
 titel = "Dokumente laden Sie jetzt auch als OpenDocument, Markdown und Text herunter."
 text = """Im Editor finden Sie unter „Datei“ alle Formate zum Herunterladen: PDF, Word, OpenDocument (.odt), Markdown und Text. Word und OpenDocument übernehmen Schriften, Fett und Kursiv, Listen, Tabellen, Bilder und Links. „Drucken“ (Strg+P) druckt genau die Seiten, die Sie im Editor sehen."""
 
