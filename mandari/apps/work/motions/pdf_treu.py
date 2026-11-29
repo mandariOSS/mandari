@@ -7,8 +7,9 @@ Das PDF wird in zwei Ebenen geteilt:
 - **Hintergrund**: alles, was an der Seite hängt (Logos, Briefkopf, Linien, Kopf- und Fußzeilen, Text neben dem
   Satzspiegel). Er bleibt als Vektor-PDF der Originalseiten erhalten und wird zum dokumenteigenen Briefpapier.
 - **Fließtext**: der Text des Satzspiegels mit Rändern, Schrift, Größe, Fett/Kursiv/Unterstrichen, Farbe,
-  Ausrichtung, Zeilenabstand, Abstand vor dem Absatz, Einzügen und Listenzeichen. Grafiken mitten im Text
-  (Tabellen, Kästen, Abbildungen) stehen als Bild im Fluss.
+  Ausrichtung, Zeilenabstand, Abstand vor dem Absatz, Einzügen und Listenzeichen. Tabellen und Kästen mit Rahmen
+  oder Schattierung werden bearbeitbare Tabellen mit denselben Linien; andere Grafiken mitten im Text (Abbildungen,
+  Diagramme) stehen als Bild im Fluss.
 
 Die Schriften des Satzes haben dieselben Zeichenbreiten wie die Office-Schriften (Arial → Arimo, Calibri → Carlito,
 Times New Roman → Tinos …). Mit denselben Rändern und Abständen bricht die Satz-Kette deshalb an denselben Stellen um
@@ -21,6 +22,7 @@ Alle Längen in Punkt (1/72 Zoll), senkrecht von der Oberkante der Seite gemesse
 from __future__ import annotations
 
 import base64
+import bisect
 import ctypes
 import html
 import io
@@ -190,12 +192,69 @@ class Tabelle:
 
 
 @dataclass
+class Linie:
+    """Rahmenlinie: waagerecht (``lage`` = y) oder senkrecht (``lage`` = x, Mitte der Linie), von ``von`` bis ``bis``."""
+
+    waagerecht: bool
+    lage: float
+    von: float
+    bis: float
+    staerke: float
+    farbe: str
+
+
+@dataclass
+class Flaeche:
+    """Gefüllte Fläche in einer Tabelle (Schattierung einer Zelle)."""
+
+    x0: float
+    oben: float
+    x1: float
+    unten: float
+    farbe: str
+
+
+@dataclass
+class Rahmenzelle:
+    spalte: int
+    reihe: int
+    spalten: int = 1
+    reihen: int = 1
+    zeilen: list[Zeile] = field(default_factory=list)
+    #: Rahmenlinie je Seite (oder keine)
+    oben: Linie | None = None
+    links: Linie | None = None
+    rechts: Linie | None = None
+    unten: Linie | None = None
+    #: Schattierung
+    farbe: str = ""
+
+
+@dataclass
+class Rahmentabelle:
+    """
+    Tabelle oder Kasten mit Rahmenlinien oder Schattierung: Raster aus Spalten- und Reihengrenzen (Mitte der Linien),
+    Zellen mit Teilzeilen.
+    """
+
+    seite: int
+    xs: list[float]
+    ys: list[float]
+    zellen: list[Rahmenzelle]
+    linien: list[Linie]
+    #: Ober- und Unterkante im Original (Außenkanten der Rahmenlinien, beim Setzen bestimmt)
+    oben: float = 0.0
+    unten: float = 0.0
+
+
+@dataclass
 class Absatz:
     zeilen: list[Zeile]
-    art: str = "text"  # text | grafik | tabelle
+    art: str = "text"  # text | grafik | tabelle | rahmen
     bereich: Bereich | None = None
     bild: bytes = b""
     tabelle: Tabelle | None = None
+    rahmen: Rahmentabelle | None = None
     #: Rechte Kante des Blocksatzes (kann vor dem Satzspiegel enden: Einzug rechts)
     rand_rechts: float | None = None
 
@@ -835,12 +894,304 @@ def _tabelle_bauen(
     return Tabelle(seite, [links, *spalten[1:]], reihen)
 
 
+# --- Tabellen mit Rahmen -------------------------------------------------------------------------------------------
+
+#: Dickstes Rechteck (pt), das als Rahmenlinie gilt; breitere gefüllte Rechtecke sind Flächen
+_LINIE_MAX = 2.5
+#: Linien und Kanten, die näher beieinander liegen (pt), sind dieselbe Grenze im Raster
+_RASTER_NAEHE = 2.0
+
+
+def _hex(r: ctypes.c_uint, g: ctypes.c_uint, b: ctypes.c_uint) -> str:
+    return f"#{r.value:02x}{g.value:02x}{b.value:02x}"
+
+
+def _rahmen_teile(
+    raw: Any, seite: Any, hoehe: float, bereich: Bereich, ausnahmen: list[Bereich]
+) -> tuple[list[Linie], list[Flaeche]] | None:
+    """
+    Rahmenlinien und Flächen einer Grafik im Fluss. ``None``, wenn sie mehr enthält (Bilder, Kurven, schräge Linien,
+    Formen): Dann bleibt sie ein Bild. Word zeichnet Rahmen als dünne gefüllte Rechtecke, andere Programme als Striche.
+    """
+    linien: list[Linie] = []
+    flaechen: list[Flaeche] = []
+    modus, strich = ctypes.c_int(), ctypes.c_int()
+    breite = ctypes.c_float()
+    matrix = raw.FS_MATRIX()
+    px, py = ctypes.c_float(), ctypes.c_float()
+    r, g, b, a = ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint()
+    for obj in seite.get_objects(max_depth=4):
+        if obj.type in (raw.FPDF_PAGEOBJ_FORM, raw.FPDF_PAGEOBJ_TEXT):
+            continue
+        lx, ux, rx, ox = obj.get_bounds()
+        oben, unten = hoehe - ox, hoehe - ux
+        mx, my = (lx + rx) / 2, (oben + unten) / 2
+        if not (bereich.x0 - 1 <= mx <= bereich.x1 + 1 and bereich.oben - 1 <= my <= bereich.unten + 1):
+            continue
+        if any(
+            abs(lx - x.x0) < 0.3 and abs(rx - x.x1) < 0.3 and abs(oben - x.oben) < 0.3 and abs(unten - x.unten) < 0.3
+            for x in ausnahmen
+        ):
+            continue  # Unterstreichung im Text der Zelle
+        if obj.type != raw.FPDF_PAGEOBJ_PATH or obj.level > 0:
+            return None
+        if _unsichtbar(raw, obj):
+            continue
+        raw.FPDFPath_GetDrawMode(obj.raw, ctypes.byref(modus), ctypes.byref(strich))
+        raw.FPDFPageObj_GetMatrix(obj.raw, ctypes.byref(matrix))
+        teilpfade: list[list[tuple[float, float]]] = []
+        for i in range(raw.FPDFPath_CountSegments(obj.raw)):
+            segment = raw.FPDFPath_GetPathSegment(obj.raw, i)
+            typ = raw.FPDFPathSegment_GetType(segment)
+            if typ not in (raw.FPDF_SEGMENT_MOVETO, raw.FPDF_SEGMENT_LINETO):
+                return None  # Kurve
+            raw.FPDFPathSegment_GetPoint(segment, ctypes.byref(px), ctypes.byref(py))
+            punkt = (
+                matrix.a * px.value + matrix.c * py.value + matrix.e,
+                hoehe - (matrix.b * px.value + matrix.d * py.value + matrix.f),
+            )
+            if typ == raw.FPDF_SEGMENT_MOVETO or not teilpfade:
+                teilpfade.append([punkt])
+            else:
+                teilpfade[-1].append(punkt)
+            if raw.FPDFPathSegment_GetClose(segment):
+                teilpfade[-1].append(teilpfade[-1][0])
+        if strich.value and raw.FPDFPageObj_GetStrokeColor(
+            obj.raw, ctypes.byref(r), ctypes.byref(g), ctypes.byref(b), ctypes.byref(a)
+        ):
+            raw.FPDFPageObj_GetStrokeWidth(obj.raw, ctypes.byref(breite))
+            massstab = math.sqrt(abs(matrix.a * matrix.d - matrix.b * matrix.c)) or 1.0
+            staerke, farbe = max(breite.value * massstab, 0.25), _hex(r, g, b)
+            for punkte in teilpfade:
+                for (x0, y0), (x1, y1) in pairwise(punkte):
+                    if abs(y1 - y0) < 0.1 and abs(x1 - x0) >= 0.1:
+                        linien.append(Linie(True, (y0 + y1) / 2, min(x0, x1), max(x0, x1), staerke, farbe))
+                    elif abs(x1 - x0) < 0.1 and abs(y1 - y0) >= 0.1:
+                        linien.append(Linie(False, (x0 + x1) / 2, min(y0, y1), max(y0, y1), staerke, farbe))
+                    elif abs(x1 - x0) >= 0.1 or abs(y1 - y0) >= 0.1:
+                        return None  # schräge Linie
+        if modus.value and raw.FPDFPageObj_GetFillColor(
+            obj.raw, ctypes.byref(r), ctypes.byref(g), ctypes.byref(b), ctypes.byref(a)
+        ):
+            if a.value == 0:
+                continue
+            farbe = _hex(r, g, b)
+            for punkte in teilpfade:
+                x0, x1 = min(p[0] for p in punkte), max(p[0] for p in punkte)
+                o, u = min(p[1] for p in punkte), max(p[1] for p in punkte)
+                if x1 - x0 < 0.1 and u - o < 0.1:
+                    continue
+                ecken = {(abs(p[0] - x0) < 0.1, abs(p[1] - o) < 0.1) for p in punkte}
+                auf_kante = all(min(abs(p[0] - x0), abs(p[0] - x1)) < 0.1 for p in punkte) and all(
+                    min(abs(p[1] - o), abs(p[1] - u)) < 0.1 for p in punkte
+                )
+                if not auf_kante or len(ecken) < 4:
+                    return None  # kein Rechteck
+                if x1 - x0 <= _LINIE_MAX and u - o <= _LINIE_MAX:
+                    continue  # Eckstück, wo sich Linien treffen
+                if u - o <= _LINIE_MAX:
+                    linien.append(Linie(True, (o + u) / 2, x0, x1, u - o, farbe))
+                elif x1 - x0 <= _LINIE_MAX:
+                    linien.append(Linie(False, (x0 + x1) / 2, o, u, x1 - x0, farbe))
+                elif farbe != "#ffffff":
+                    flaechen.append(Flaeche(x0, o, x1, u, farbe))
+    return linien, flaechen
+
+
+def _haufen(werte: list[tuple[float, int]]) -> list[float]:
+    """Nahe Werte zu einer Grenze zusammenfassen; die Werte mit dem höchsten Vorrang (Linien) bestimmen ihre Lage."""
+    ergebnis: list[float] = []
+    gruppe: list[tuple[float, int]] = []
+    for wert, vorrang in sorted(werte):
+        if gruppe and wert - gruppe[-1][0] > _RASTER_NAEHE:
+            ergebnis.append(_haufen_mitte(gruppe))
+            gruppe = []
+        gruppe.append((wert, vorrang))
+    if gruppe:
+        ergebnis.append(_haufen_mitte(gruppe))
+    return ergebnis
+
+
+def _haufen_mitte(gruppe: list[tuple[float, int]]) -> float:
+    hoechster = max(v for _, v in gruppe)
+    werte = [w for w, v in gruppe if v == hoechster]
+    return sum(werte) / len(werte)
+
+
+def _linie_an(linien: list[Linie], waagerecht: bool, lage: float, von: float, bis: float) -> Linie | None:
+    """Rahmenlinie an einer Grenze des Rasters, die die Strecke ``von``–``bis`` überwiegend bedeckt."""
+    for linie in linien:
+        if linie.waagerecht == waagerecht and abs(linie.lage - lage) <= _RASTER_NAEHE:
+            if min(linie.bis, bis) - max(linie.von, von) >= (bis - von) * 0.5:
+                return linie
+    return None
+
+
+def _rahmentabelle(
+    raw: Any, seite: Any, hoehe: float, bereich: Bereich, zeilen: list[Zeile], ausnahmen: list[Bereich]
+) -> Rahmentabelle | None:
+    """
+    Grafik im Fluss als Tabelle mit Rahmen lesen (Tabellen, Kästen, schattierte Überschriften). Die Grenzen des Rasters
+    kommen aus den Linien, ihren Enden und den Kanten der Flächen. Zellen werden verbunden, wo Text ohne Linie über eine
+    Grenze läuft. ``None``, wenn die Grafik keine solche Tabelle ist.
+    """
+    teile = _rahmen_teile(raw, seite, hoehe, bereich, ausnahmen)
+    if teile is None:
+        return None
+    linien, alle_flaechen = teile
+    # Flächen in einer gleichfarbigen Fläche (Schattierung des Absatzes in der schattierten Zelle) zählen nicht
+    flaechen = [
+        f
+        for i, f in enumerate(alle_flaechen)
+        if not any(
+            j != i
+            and g.farbe == f.farbe
+            and g.x0 - 0.2 <= f.x0
+            and f.x1 <= g.x1 + 0.2
+            and g.oben - 0.2 <= f.oben
+            and f.unten <= g.unten + 0.2
+            and (j < i or (g.x1 - g.x0) * (g.unten - g.oben) > (f.x1 - f.x0) * (f.unten - f.oben) + 0.5)
+            for j, g in enumerate(alle_flaechen)
+        )
+    ]
+    texte = [
+        z
+        for z in zeilen
+        if z.seite == bereich.seite
+        and z.rolle == "grafik"
+        and bereich.oben - 1 <= z.grund <= bereich.unten + 1
+        and bereich.x0 - 2 <= z.x0 <= bereich.x1 + 2
+    ]
+    if not texte or not (linien or flaechen):
+        return None
+    xs = _haufen(
+        [(linie.lage, 2) for linie in linien if not linie.waagerecht]
+        + [(w, 1) for linie in linien if linie.waagerecht for w in (linie.von, linie.bis)]
+        + [(w, 1) for f in flaechen for w in (f.x0, f.x1)]
+    )
+    ys = _haufen(
+        [(linie.lage, 2) for linie in linien if linie.waagerecht]
+        + [(w, 1) for linie in linien if not linie.waagerecht for w in (linie.von, linie.bis)]
+        + [(w, 1) for f in flaechen for w in (f.oben, f.unten)]
+    )
+    if len(xs) < 2 or len(ys) < 2:
+        return None
+    n, m = len(xs) - 1, len(ys) - 1
+    for zeile in texte:
+        if not ys[0] < zeile.grund < ys[-1]:
+            return None
+        if any(z.strip() and not xs[0] - 1 <= (x0 + x1) / 2 <= xs[-1] + 1 for z, x0, x1 in zeile.zeichen):
+            return None
+
+    def spalte(x: float) -> int:
+        return max(0, min(n - 1, bisect.bisect_right(xs, x) - 1))
+
+    def reihe(y: float) -> int:
+        return max(0, min(m - 1, bisect.bisect_right(ys, y) - 1))
+
+    eltern = list(range(n * m))
+
+    def finden(k: int) -> int:
+        while eltern[k] != k:
+            eltern[k] = eltern[eltern[k]]
+            k = eltern[k]
+        return k
+
+    def vereinen(k: int, l: int) -> bool:
+        a, b = finden(k), finden(l)
+        if a == b:
+            return False
+        eltern[max(a, b)] = min(a, b)
+        return True
+
+    # Text, der ohne Linie über eine Spaltengrenze läuft, verbindet die Zellen; ebenso eine Zeile über einer
+    # Reihengrenze ohne Linie (senkrecht mittig gesetzte Zelle über mehrere Reihen)
+    for zeile in texte:
+        j = reihe(zeile.grund)
+        leer = max(_leer(zeile) * 2.5, 5.0)
+        sichtbar = [(x0, x1) for z, x0, x1 in zeile.zeichen if z.strip()]
+        for (_, ende), (anfang, ende2) in pairwise(sichtbar):
+            a, b = spalte(ende), spalte((anfang + ende2) / 2)
+            if a != b and anfang - ende <= leer:
+                for i in range(min(a, b), max(a, b)):
+                    if _linie_an(linien, False, xs[i + 1], ys[j], ys[j + 1]) is None:
+                        vereinen(j * n + i, j * n + i + 1)
+        for k in range(1, m):
+            if zeile.oben + 1 < ys[k] < zeile.unten - 1:
+                for i in {spalte((x0 + x1) / 2) for x0, x1 in sichtbar}:
+                    if _linie_an(linien, True, ys[k], xs[i], xs[i + 1]) is None:
+                        vereinen((k - 1) * n + i, k * n + i)
+    # Verbundene Zellen sind Rechtecke
+    geaendert = True
+    while geaendert:
+        geaendert = False
+        gruppen: dict[int, list[int]] = {}
+        for k in range(n * m):
+            gruppen.setdefault(finden(k), []).append(k)
+        for mitglieder in gruppen.values():
+            i0, i1 = min(k % n for k in mitglieder), max(k % n for k in mitglieder)
+            j0, j1 = min(k // n for k in mitglieder), max(k // n for k in mitglieder)
+            for jj in range(j0, j1 + 1):
+                for ii in range(i0, i1 + 1):
+                    geaendert = vereinen(mitglieder[0], jj * n + ii) or geaendert
+    gruppen = {}
+    for k in range(n * m):
+        gruppen.setdefault(finden(k), []).append(k)
+    zellen: list[Rahmenzelle] = []
+    zelle_an: dict[tuple[int, int], Rahmenzelle] = {}
+    for mitglieder in gruppen.values():
+        i0, i1 = min(k % n for k in mitglieder), max(k % n for k in mitglieder)
+        j0, j1 = min(k // n for k in mitglieder), max(k // n for k in mitglieder)
+        zelle = Rahmenzelle(i0, j0, i1 - i0 + 1, j1 - j0 + 1)
+        zelle.oben = _linie_an(linien, True, ys[j0], xs[i0], xs[i1 + 1])
+        zelle.unten = _linie_an(linien, True, ys[j1 + 1], xs[i0], xs[i1 + 1])
+        zelle.links = _linie_an(linien, False, xs[i0], ys[j0], ys[j1 + 1])
+        zelle.rechts = _linie_an(linien, False, xs[i1 + 1], ys[j0], ys[j1 + 1])
+        flaeche_zelle = (xs[i1 + 1] - xs[i0]) * (ys[j1 + 1] - ys[j0])
+        for f in flaechen:
+            breite = min(f.x1, xs[i1 + 1]) - max(f.x0, xs[i0])
+            hoch = min(f.unten, ys[j1 + 1]) - max(f.oben, ys[j0])
+            if breite > 0 and hoch > 0 and breite * hoch >= flaeche_zelle * 0.6:
+                zelle.farbe = f.farbe
+        zellen.append(zelle)
+        for k in mitglieder:
+            zelle_an[(k % n, k // n)] = zelle
+    if {z.reihe for z in zellen} != set(range(m)):
+        return None  # Reihe ganz aus verbundenen Zellen: lässt sich nicht als Tabellenzeile schreiben
+    for zeile in texte:
+        j = reihe(zeile.grund)
+        stuecke: list[list[Any]] = []
+        for k, (z, x0, x1) in enumerate(zeile.zeichen):
+            if not z.strip():
+                continue
+            zelle = zelle_an[(spalte((x0 + x1) / 2), j)]
+            if stuecke and stuecke[-1][0] is zelle:
+                stuecke[-1][2] = k + 1
+            else:
+                stuecke.append([zelle, k, k + 1])
+        for zelle, von, bis in stuecke:
+            zelle.zeilen.append(_teilzeile(zeile, von, bis))
+    for zelle in zellen:
+        zelle.zeilen.sort(key=lambda z: (z.grund, z.x0))
+    zellen.sort(key=lambda z: (z.reihe, z.spalte))
+    tabelle = Rahmentabelle(bereich.seite, xs, ys, zellen, linien)
+    _, oben, _, staerken = _rahmen_geometrie(tabelle)
+    tabelle.oben, tabelle.unten = oben[0], oben[-1] + staerken[-1]
+    return tabelle
+
+
 def _absaetze(
-    fluss: list[Zeile], links: float, rechts: float, grafiken: list[Bereich], tabellen: list[Tabelle] | None = None
+    fluss: list[Zeile],
+    links: float,
+    rechts: float,
+    grafiken: list[Bereich],
+    tabellen: list[Tabelle] | None = None,
+    rahmen: list[Rahmentabelle] | None = None,
 ) -> list[Absatz]:
     elemente: list[tuple[int, float, Any]] = [(z.seite, z.grund, z) for z in fluss if z.rolle != "tabelle"]
     elemente += [(g.seite, g.oben, g) for g in grafiken]
     elemente += [(t.seite, _erste_zeile(t).grund - 0.01, t) for t in tabellen or []]
+    elemente += [(r.seite, r.ys[0], r) for r in rahmen or []]
     elemente.sort(key=lambda e: (e[0], e[1], e[2].x0 if isinstance(e[2], Zeile) else 0))
     absaetze: list[Absatz] = []
     akt: Absatz | None = None
@@ -851,6 +1202,10 @@ def _absaetze(
             continue
         if isinstance(element, Tabelle):
             absaetze.append(Absatz([], art="tabelle", tabelle=element))
+            akt = None
+            continue
+        if isinstance(element, Rahmentabelle):
+            absaetze.append(Absatz([], art="rahmen", rahmen=element))
             akt = None
             continue
         zeile = element
@@ -920,13 +1275,19 @@ def _masse(schluessel: str) -> tuple[float, float]:
 
 def _grundlinie_im_kasten(zeilenhoehe: float, schluessel: str, groesse: float) -> float:
     """
-    Abstand der Grundlinie von der Oberkante des Zeilenkastens (pt), wie Chromium ihn setzt: Aufstieg und Abstieg
-    auf ganze Pixel gerundet, der halbe Durchschuss abgerundet (gemessen an Gotenberg, für Arimo, Carlito und Tinos
-    von 8 bis 18 pt ohne Abweichung). Die Lage auf der Seite rundet Chromium danach auf ganze Pixel (± 0,375 pt).
+    Abstand der Grundlinie von der Oberkante des Zeilenkastens (pt), wie Chromium unter Linux (Gotenberg) ihn im Satz
+    setzt. Der Satz nutzt ``text-rendering: geometricPrecision``, also Subpixel-Positionierung: Die Schriftgröße zählt
+    auf 1/64 Pixel abgeschnitten, Aufstieg und Abstieg werden auf ganze Pixel gerundet, und wurde der Abstieg
+    abgerundet, gibt der Aufstieg ihm ein Pixel ab (Blink, ``FontMetrics::AscentDescentWithHacks``). Der halbe
+    Durchschuss wird abgerundet. Gemessen an Gotenberg für alle Schriften des Satzes, aufrecht und kursiv, normal und
+    fett, 7 bis 24 pt, Zeilenhöhe 1,0- bis 1,5-fach: 4220 von 4224 Fällen genau, sonst ein Pixel. Die Lage auf der
+    Seite rundet Chromium danach auf ganze Pixel (± 0,375 pt).
     """
     auf, ab = _masse(schluessel)
-    px = groesse * 4 / 3
-    auf_px, ab_px = round(auf * px), round(ab * px)
+    px = math.floor(groesse * 4 / 3 * 64) / 64
+    auf_px, ab_px = math.floor(auf * px + 0.5), math.floor(ab * px + 0.5)
+    if ab_px < ab * px and auf_px >= 1:
+        auf_px, ab_px = auf_px - 1, ab_px + 1
     hoehe_px = round(zeilenhoehe * 4 / 3 * 64) / 64
     halb = math.floor((hoehe_px - (auf_px + ab_px)) / 2)
     return (auf_px + halb) * 0.75
@@ -945,6 +1306,10 @@ def _lauf_html(lauf: Lauf, basis_schrift: str, basis_groesse: float, text: str) 
             stile.append(f'font-family: "{schrift.name}"')
     if abs(lauf.groesse - basis_groesse) >= 0.005 and schriften.groesse_zulaessig(round(lauf.groesse, 2)):
         stile.append(f"font-size: {round(lauf.groesse, 2):g}pt")
+    if stile:
+        # Eine andere Schrift oder Größe teilt die feste Zeilenhöhe anders auf und machte die Zeile in Chromium höher
+        # (bis zu einem Pixel, Word nur um Bruchteile): Die Zeile bestimmt allein die Schrift des Absatzes
+        stile.append("line-height: 0")
     if lauf.farbe:
         stile.append(f"color: {lauf.farbe}")
     if lauf.luecke > 0.05:
@@ -1151,15 +1516,14 @@ def _absatz_html(
     zeilenhoehen: dict[tuple[str, float], float],
     pixel: bool = False,
     abstand_vor: float | None = None,
+    abstand_nach: float | None = None,
+    seitenanfang: float | None = None,
 ) -> str:
     erste = absatz.zeilen[0]
     haupt = erste.haupt()
     groesse = haupt.groesse
     schluessel = haupt.schrift
-    abstaende = [b.grund - a.grund for a, b in pairwise(absatz.zeilen) if a.seite == b.seite]
-    zeilenhoehe = (
-        statistics.median(abstaende) if abstaende else zeilenhoehen.get((schluessel, round(groesse, 1)), groesse * 1.15)
-    )
+    zeilenhoehe = _zeilenhoehe(absatz, zeilenhoehen)
     stile: list[str] = []
     # Senkrechte Lage: Abstand so, dass die erste Grundlinie genau an der Stelle des Originals steht
     oben_kasten = erste.grund - _grundlinie_im_kasten(zeilenhoehe, schluessel, groesse)
@@ -1172,7 +1536,13 @@ def _absatz_html(
         abstand = 0.0  # am Seitenanfang setzt die Satz-Kette den Block an den Satzspiegel
     if abs(abstand) >= 0.05:
         stile.append(f"margin-top: {_pt(abstand)}")
-    stile.append("margin-bottom: 0pt")
+    if seitenanfang is not None and oben_kasten - seitenanfang >= 0.05:
+        # Word behält den Abstand vor dem Absatz auch oben auf der Seite; die Satz-Kette setzt den Block aber an den
+        # Satzspiegel. Ein Innenabstand oben gehört zum Block und bleibt.
+        stile.append(f"padding-top: {_pt(oben_kasten - seitenanfang)}")
+    # Letzter Absatz einer Zelle mit Rahmen: füllt die Zelle genau bis zur Reihe darunter; ragt sein Zeilenkasten im
+    # Original über die Zelle hinaus (Word misst die Zeile knapper), zieht ein negativer Abstand die Zelle zurück
+    stile.append(f"margin-bottom: {_pt(abstand_nach or 0.0)}")
     stile.append(f"line-height: {_pt(zeilenhoehe)}")
     if schluessel != basis_schrift:
         schrift = schriften.schrift(schluessel)
@@ -1185,6 +1555,8 @@ def _absatz_html(
     folge_x = _fortsetzung_x(absatz)
     ausrichtung = _ausrichtung(absatz, links, rechts)
     tabweite: float | None = None
+    # Rechte Kante, bis zu der die Zeilen reichen dürfen (Umbruchkante)
+    umbruch_rechts = rechts
     # Index des ersten Zeichens nach dem Listenzeichen (dort beginnt der Blocksatz der ersten Zeile)
     text_ab = 0
     if marker is not None:
@@ -1197,8 +1569,12 @@ def _absatz_html(
         if absatz.rand_rechts is not None and absatz.rand_rechts < rechts - 0.5:
             kante = absatz.rand_rechts + 0.25
             stile.append(f"padding-right: {_pt(rechts - kante)}")
+        elif absatz.rand_rechts is not None and absatz.rand_rechts + 0.25 > rechts:
+            umbruch_rechts = kante = absatz.rand_rechts + 0.25
         _stauchen(absatz, kante, text_ab)
     else:
+        if ausrichtung == "left":
+            umbruch_rechts = max(rechts, max(z.x1 for z in absatz.zeilen) + 0.25)
         for nr, zeile in enumerate(absatz.zeilen):
             if pixel:
                 _zeichenabstand(zeile, text_ab if nr == 0 else 0)
@@ -1230,13 +1606,17 @@ def _absatz_html(
         if ausrichtung in ("right", "center"):
             einzug_x = links
         einzug = einzug_x - links
-        if einzug > 0.3:
+        if einzug >= 0.05:
             stile.append(f"padding-left: {_pt(einzug)}")
         erstzeile = erste.x0 - einzug_x
-        if folge_x is not None and abs(erstzeile) > 0.3:
+        if folge_x is not None and abs(erstzeile) >= 0.05:
             stile.append(f"text-indent: {_pt(erstzeile)}")
     if tabweite is not None:
         stile.append(f"tab-size: {_pt(tabweite)}")
+    if umbruch_rechts - rechts >= 0.05:
+        # Eine Zeile ragt im Original über den Satzspiegel (ein langes Wort, eine Adresse): So viel Platz rechts, wie
+        # sie braucht. Mehr nicht, sonst rutschte ein Wort der nächsten Zeile hoch.
+        stile.append(f"margin-right: {_pt(rechts - umbruch_rechts)}")
     if ausrichtung != "left":
         stile.append(f"text-align: {ausrichtung}")
     inhalt = "".join(_lauf_html(lauf, schluessel, groesse, text) for lauf, text in teile if text)
@@ -1306,11 +1686,148 @@ def _tabelle_html(
     return f'<table data-rahmen="ohne"><tbody>{"".join(reihen_html)}</tbody></table>'
 
 
+def _strich(staerke: float) -> float:
+    """Strichstärke, wie Chromium einen Rahmen zeichnet (pt): ganze Pixel, mindestens eines."""
+    return max(1, math.floor(staerke * 4 / 3 + 0.01)) * 0.75
+
+
+def _rahmen_geometrie(rahmen: Rahmentabelle) -> tuple[list[float], list[float], list[float], list[float]]:
+    """
+    Linke Kanten der Spalten und Oberkanten der Reihen (pt) mit den Strichstärken an jeder Grenze. Eine Zelle zeichnet
+    ihren Rahmen oben und links in ihrem eigenen Kasten, die letzte Spalte und Reihe auch rechts und unten: Die Grenze
+    beginnt deshalb an der Außenkante der Linie.
+    """
+
+    def staerken(waagerecht: bool, grenzen: list[float]) -> list[float]:
+        return [
+            max(
+                (
+                    _strich(linie.staerke)
+                    for linie in rahmen.linien
+                    if linie.waagerecht == waagerecht and abs(linie.lage - g) <= _RASTER_NAEHE
+                ),
+                default=0.0,
+            )
+            for g in grenzen
+        ]
+
+    tx, ty = staerken(False, rahmen.xs), staerken(True, rahmen.ys)
+    return (
+        [x - t / 2 for x, t in zip(rahmen.xs, tx, strict=True)],
+        [y - t / 2 for y, t in zip(rahmen.ys, ty, strict=True)],
+        tx,
+        ty,
+    )
+
+
+def _rand_stil(seite: str, linie: Linie | None) -> str:
+    return f"border-{seite}: {_pt(_strich(linie.staerke))} solid {linie.farbe}" if linie is not None else ""
+
+
+def _rahmen_html(
+    absatz: Absatz,
+    vorher: Absatz | None,
+    links: float,
+    basis_schrift: str,
+    basis_groesse: float,
+    zeilenhoehen: dict[tuple[str, float], float],
+    pixel: bool,
+) -> str:
+    """
+    Tabelle mit Rahmen: getrennte Zellrahmen ohne Abstand dazwischen (oben und links je Zelle, außen rechts und unten),
+    Spaltenbreiten in ganzen Pixeln wie im Editor. Der Text steht über die Absatzmaße an der Stelle des Originals; der
+    letzte Absatz jeder Zelle füllt sie bis zur Reihe darunter, damit jede Reihe so hoch ist wie im Original.
+    """
+    rahmen = absatz.rahmen
+    assert rahmen is not None
+    xs, ys, tx, ty = _rahmen_geometrie(rahmen)
+    n, m = len(xs) - 1, len(ys) - 1
+    # Spaltengrenzen in ganzen Pixeln vom linken Rand der Tabelle (TipTap liest die Spaltenbreiten als Pixel)
+    pixel_x = [round((x - xs[0]) * 4 / 3) for x in xs[:-1]] + [round((xs[-1] + tx[-1] - xs[0]) * 4 / 3)]
+    kante = [xs[0] + p * 0.75 for p in pixel_x]
+    stile = []
+    if vorher is not None and _letzte_seite(vorher) == rahmen.seite:
+        abstand = ys[0] - _unterkante(vorher, zeilenhoehen)
+        if abs(abstand) >= 0.05:
+            stile.append(f"margin-top: {_pt(abstand)}")
+    if abs(xs[0] - links) >= 0.05:
+        stile.append(f"margin-left: {_pt(xs[0] - links)}")
+    # Rechte Kante des Texts je Spaltengrenze: das Ende der längsten Zeile (wie beim Satzspiegel)
+    textkante: dict[int, float] = {}
+    for zelle in rahmen.zellen:
+        ende = zelle.spalte + zelle.spalten
+        for zeile in zelle.zeilen:
+            textkante[ende] = max(textkante.get(ende, 0.0), zeile.x1 + 0.25)
+    reihen_html = []
+    for j in range(m):
+        zellen_html = []
+        for zelle in (z for z in rahmen.zellen if z.reihe == j):
+            i0, i1 = zelle.spalte, zelle.spalte + zelle.spalten
+            j1 = zelle.reihe + zelle.reihen
+            letzte_spalte, letzte_reihe = i1 == n, j1 == m
+            stil = [
+                _rand_stil("top", zelle.oben),
+                _rand_stil("left", zelle.links),
+                _rand_stil("right", zelle.rechts) if letzte_spalte else "",
+                _rand_stil("bottom", zelle.unten) if letzte_reihe else "",
+            ]
+            innen_links = kante[i0] + (_strich(zelle.links.staerke) if zelle.links else 0.0)
+            innen_rechts = kante[i1] - (_strich(zelle.rechts.staerke) if zelle.rechts and letzte_spalte else 0.0)
+            text_rechts = min(textkante.get(i1, innen_rechts), innen_rechts)
+            if innen_rechts - text_rechts >= 0.05:
+                stil.append(f"padding-right: {_pt(innen_rechts - text_rechts)}")
+            if zelle.farbe:
+                stil.append(f"background-color: {zelle.farbe}")
+            innen_oben = ys[j] + (_strich(zelle.oben.staerke) if zelle.oben else 0.0)
+            innen_unten = ys[j1]
+            inhalt = ""
+            if zelle.zeilen:
+                absaetze = _absaetze(zelle.zeilen, innen_links, text_rechts, [])
+                teile = []
+                vorher_zelle: Absatz | None = None
+                for nr, zellabsatz in enumerate(absaetze):
+                    teile.append(
+                        _absatz_html(
+                            zellabsatz,
+                            vorher_zelle,
+                            innen_links,
+                            text_rechts,
+                            basis_schrift,
+                            basis_groesse,
+                            zeilenhoehen,
+                            pixel,
+                            abstand_vor=innen_oben if vorher_zelle is None else None,
+                            abstand_nach=(
+                                innen_unten - _unterkante(zellabsatz, zeilenhoehen) if nr == len(absaetze) - 1 else None
+                            ),
+                        )
+                    )
+                    vorher_zelle = zellabsatz
+                inhalt = "".join(teile)
+            else:
+                # Leere Zelle: ein leerer Absatz so hoch wie die Zelle
+                inhalt = f'<p style="line-height: {_pt(max(0.1, innen_unten - innen_oben))}"></p>'
+            attribute = ""
+            if zelle.spalten > 1:
+                attribute += f' colspan="{zelle.spalten}"'
+            if zelle.reihen > 1:
+                attribute += f' rowspan="{zelle.reihen}"'
+            breiten = ",".join(str(max(1, pixel_x[i + 1] - pixel_x[i])) for i in range(i0, i1))
+            stil_text = "; ".join(s for s in stil if s)
+            stil_attr = f' style="{stil_text}"' if stil_text else ""
+            zellen_html.append(f'<td{attribute} colwidth="{breiten}"{stil_attr}>{inhalt}</td>')
+        reihen_html.append(f"<tr>{''.join(zellen_html)}</tr>")
+    stil_tabelle = f' style="{"; ".join(stile)}"' if stile else ""
+    return f'<table data-rahmen="treu"{stil_tabelle}><tbody>{"".join(reihen_html)}</tbody></table>'
+
+
 def _letzte_seite(absatz: Absatz) -> int:
     if absatz.art == "grafik" and absatz.bereich is not None:
         return absatz.bereich.seite
     if absatz.art == "tabelle" and absatz.tabelle is not None:
         return absatz.tabelle.seite
+    if absatz.art == "rahmen" and absatz.rahmen is not None:
+        return absatz.rahmen.seite
     return absatz.zeilen[-1].seite
 
 
@@ -1320,15 +1837,36 @@ def _unterkante(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) ->
         return absatz.bereich.unten
     if absatz.art == "tabelle" and absatz.tabelle is not None:
         return absatz.tabelle.unten
-    letzte = absatz.zeilen[-1]
+    if absatz.art == "rahmen" and absatz.rahmen is not None:
+        return absatz.rahmen.unten
+    return _kaesten(absatz, zeilenhoehen)[-1][2]
+
+
+def _zeilenhoehe(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> float:
+    """Zeilenhöhe eines Absatzes: der häufigste Abstand seiner Zeilen, bei einer Zeile der Wert seiner Schrift."""
     haupt = absatz.zeilen[0].haupt()
     abstaende = [b.grund - a.grund for a, b in pairwise(absatz.zeilen) if a.seite == b.seite]
-    zeilenhoehe = (
-        statistics.median(abstaende)
-        if abstaende
-        else zeilenhoehen.get((haupt.schrift, round(haupt.groesse, 1)), haupt.groesse * 1.15)
-    )
-    return letzte.grund - _grundlinie_im_kasten(zeilenhoehe, haupt.schrift, haupt.groesse) + zeilenhoehe
+    if abstaende:
+        return statistics.median(abstaende)
+    return zeilenhoehen.get((haupt.schrift, round(haupt.groesse, 1)), haupt.groesse * 1.15)
+
+
+def _kaesten(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> list[tuple[int, float, float]]:
+    """
+    Lage des Absatzes je Seite, wie der Satz ihn setzt: (Seite, Ober-, Unterkante). Die erste Zeile einer Seite steht
+    an ihrer Stelle im Original, jede weitere genau eine Zeilenhöhe tiefer. Weicht das Original davon ab (eine Zeile
+    mit größerer Schrift ist dort etwas höher), bleibt der Fehler in diesem Absatz: Der nächste rechnet ab dieser
+    Unterkante, nicht ab der des Originals.
+    """
+    haupt = absatz.zeilen[0].haupt()
+    zeilenhoehe = _zeilenhoehe(absatz, zeilenhoehen)
+    versatz = _grundlinie_im_kasten(zeilenhoehe, haupt.schrift, haupt.groesse)
+    kaesten: list[tuple[int, float, float]] = []
+    for seite in sorted({z.seite for z in absatz.zeilen}):
+        auf_der_seite = [z for z in absatz.zeilen if z.seite == seite]
+        oben = auf_der_seite[0].grund - versatz
+        kaesten.append((seite, oben, oben + len(auf_der_seite) * zeilenhoehe))
+    return kaesten
 
 
 def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
@@ -1498,7 +2036,28 @@ def uebernehmen(daten: bytes) -> Ergebnis:
         links, rechts = _spalte(fluss, breite)
         im_fluss = _zusammenfassen([g for g in gruppen if g.rolle == "fluss"], fluss)
         tabellen = _tabellen_erkennen(fluss, links, rechts)
-        absaetze = _absaetze(fluss, links, rechts, im_fluss, tabellen)
+        # Tabellen und Kästen mit Rahmen werden echte Tabellen; was sich nicht so lesen lässt, bleibt ein Bild
+        unterstreichungen = [b for b in bereiche if b.rolle == "unterstreichung"]
+        rahmen: list[Rahmentabelle] = []
+        bilder: list[Bereich] = []
+        for grafik in im_fluss:
+            tabelle = (
+                _rahmentabelle(
+                    raw,
+                    pdf[grafik.seite],
+                    hoehe,
+                    grafik,
+                    zeilen,
+                    [u for u in unterstreichungen if u.seite == grafik.seite],
+                )
+                if grafik.art == "pfad"
+                else None
+            )
+            if tabelle is not None:
+                rahmen.append(tabelle)
+            else:
+                bilder.append(grafik)
+        absaetze = _absaetze(fluss, links, rechts, bilder, tabellen, rahmen)
         # Zeichenbreiten auf Pixel gerundet (Word im Kompatibilitätsmodus): Breite je Zeile über den Zeichenabstand
         pixel = _pixelgerundet(fluss)
         for absatz in absaetze:
@@ -1525,18 +2084,35 @@ def uebernehmen(daten: bytes) -> Ergebnis:
         teile: list[str] = []
         vorher: Absatz | None = None
         unten_grenze = _untere_grenze(absaetze, zeilenhoehen)
+        # Oberkante des Satzspiegels (erste und Folgeseiten): Absätze, die im Original tiefer auf der Seite beginnen,
+        # behalten den Unterschied
+        oben_erste, oben_folge, _ = _satzspiegel(absaetze, zeilenhoehen, seiten, hoehe)
         for absatz in absaetze:
             if vorher is not None and _erzwungener_umbruch(vorher, absatz, unten_grenze, zeilenhoehen):
                 teile.append('<div data-page-break="true"></div>')
+            seite_neu = vorher is None or _letzte_seite(vorher) != _erste_seite(absatz)
+            seitenanfang = (oben_erste if _erste_seite(absatz) == 0 else oben_folge) if seite_neu else None
             if absatz.art == "grafik":
                 teile.append(_grafik_html(absatz, vorher, links, zeilenhoehen))
             elif absatz.art == "tabelle":
                 teile.append(
                     _tabelle_html(absatz, vorher, links, rechts, basis_schrift, basis_groesse, zeilenhoehen, pixel)
                 )
+            elif absatz.art == "rahmen":
+                teile.append(_rahmen_html(absatz, vorher, links, basis_schrift, basis_groesse, zeilenhoehen, pixel))
             else:
                 teile.append(
-                    _absatz_html(absatz, vorher, links, rechts, basis_schrift, basis_groesse, zeilenhoehen, pixel)
+                    _absatz_html(
+                        absatz,
+                        vorher,
+                        links,
+                        rechts,
+                        basis_schrift,
+                        basis_groesse,
+                        zeilenhoehen,
+                        pixel,
+                        seitenanfang=seitenanfang,
+                    )
                 )
             vorher = absatz
 
@@ -1649,6 +2225,8 @@ def _erste_seite(absatz: Absatz) -> int:
         return absatz.bereich.seite
     if absatz.art == "tabelle" and absatz.tabelle is not None:
         return absatz.tabelle.seite
+    if absatz.art == "rahmen" and absatz.rahmen is not None:
+        return absatz.rahmen.seite
     return absatz.zeilen[0].seite
 
 
@@ -1660,6 +2238,8 @@ def _untere_grenze(absaetze: list[Absatz], zeilenhoehen: dict[tuple[str, float],
             tiefste = max(tiefste, _unterkante(absatz, zeilenhoehen))
         elif absatz.art == "grafik" and absatz.bereich is not None:
             tiefste = max(tiefste, absatz.bereich.unten)
+        elif absatz.art == "rahmen" and absatz.rahmen is not None:
+            tiefste = max(tiefste, absatz.rahmen.unten)
     return tiefste
 
 
@@ -1687,6 +2267,8 @@ def _erzwungener_umbruch(
         erste = absatz.tabelle.reihen[0]
         zeilen_der_reihe = max(len(zelle) for zelle in erste) or 1
         bedarf = zeilen_der_reihe * _erste_zeile(absatz.tabelle).groesse * 1.2
+    elif absatz.art == "rahmen" and absatz.rahmen is not None:
+        bedarf = absatz.rahmen.ys[1] - absatz.rahmen.ys[0]  # die erste Reihe
     else:
         return False
     return platz > bedarf + 2
@@ -1705,23 +2287,27 @@ def _satzspiegel(
             continue
         if absatz.art == "tabelle" and absatz.tabelle is not None:
             t = absatz.tabelle
-            if t.seite not in oben_je_seite or t.oben < oben_je_seite[t.seite]:
-                oben_je_seite[t.seite] = t.oben
+            erste = _erste_zeile(t)
+            haupt = erste.haupt()
+            oben = erste.grund - _grundlinie_im_kasten(
+                zeilenhoehen.get((haupt.schrift, round(haupt.groesse, 1)), haupt.groesse * 1.15),
+                haupt.schrift,
+                haupt.groesse,
+            )
+            if t.seite not in oben_je_seite or oben < oben_je_seite[t.seite]:
+                oben_je_seite[t.seite] = oben
             unten_max = max(unten_max, t.unten)
             continue
-        haupt = absatz.zeilen[0].haupt()
-        abstaende = [b.grund - a.grund for a, b in pairwise(absatz.zeilen) if a.seite == b.seite]
-        zh = (
-            statistics.median(abstaende)
-            if abstaende
-            else zeilenhoehen.get((haupt.schrift, round(haupt.groesse, 1)), haupt.groesse * 1.15)
-        )
-        versatz = _grundlinie_im_kasten(zh, haupt.schrift, haupt.groesse)
-        for zeile in absatz.zeilen:
-            oben = zeile.grund - versatz
-            if zeile.seite not in oben_je_seite or oben < oben_je_seite[zeile.seite]:
-                oben_je_seite[zeile.seite] = oben
-            unten_max = max(unten_max, oben + zh)
+        if absatz.art == "rahmen" and absatz.rahmen is not None:
+            r = absatz.rahmen
+            if r.seite not in oben_je_seite or r.oben < oben_je_seite[r.seite]:
+                oben_je_seite[r.seite] = r.oben
+            unten_max = max(unten_max, r.unten)
+            continue
+        for seite, oben, unten in _kaesten(absatz, zeilenhoehen):
+            if seite not in oben_je_seite or oben < oben_je_seite[seite]:
+                oben_je_seite[seite] = oben
+            unten_max = max(unten_max, unten)
     oben_erste = oben_je_seite.get(0, 72.0)
     folge = [v for k, v in oben_je_seite.items() if k > 0]
     oben_folge = min(folge) if folge else oben_erste

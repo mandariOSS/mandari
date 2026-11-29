@@ -234,6 +234,22 @@
   margin: 0;
 }
 
+/* Tabellen mit den Rahmen des Originals (treu übernommenes PDF, #1600): Jede Zelle trägt ihre Linien und ihre
+   Schattierung selbst (oben und links, außen auch rechts und unten), ohne Abstand zwischen den Zellen. Lage und
+   Abstände stehen an Tabelle, Zellen und Absätzen. */
+#editor-container .tiptap.dokument-satz table[data-rahmen="treu"] {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+#editor-container .tiptap.dokument-satz table[data-rahmen="treu"] :is(td, th) {
+  padding: 0;
+  border: none;
+  background: none;
+}
+#editor-container .tiptap.dokument-satz .tableWrapper:has(> table[data-rahmen="treu"]) {
+  margin: 0;
+}
+
 /* Aufgabenlisten */
 #editor-container .tiptap.dokument-satz ul[data-type="taskList"] {
   margin: 0 0 0.7em;

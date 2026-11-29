@@ -141,11 +141,23 @@ def test_kaputte_datei_nicht_geeignet() -> None:
         pdf_treu.uebernehmen(b"%PDF-1.4 kaputt")
 
 
-def test_grundlinie_wie_chromium() -> None:
-    # Gemessen an Gotenberg (Chromium): Arimo 12 pt bei 16,84 pt Zeilenhöhe → Grundlinie 12 pt unter der Oberkante
-    assert pdf_treu._grundlinie_im_kasten(16.84, "arimo", 12) == pytest.approx(12.0)
-    assert pdf_treu._grundlinie_im_kasten(14.03, "arimo", 10) == pytest.approx(9.75)
-    assert pdf_treu._grundlinie_im_kasten(15.71, "carlito", 11.2) == pytest.approx(11.25)
+@pytest.mark.parametrize(
+    ("schrift", "groesse", "zeilenhoehe", "grundlinie"),
+    [
+        # Gemessen an Gotenberg (Chromium unter Linux) mit text-rendering: geometricPrecision wie im Satz
+        ("arimo", 12, 13.8, 9.75),
+        ("arimo", 12, 18.0, 12.0),
+        ("arimo", 10, 11.5, 9.0),
+        ("carlito", 11, 12.65, 9.75),
+        ("carlito", 13, 14.95, 11.25),
+        # Abstieg abgerundet: Der Aufstieg gibt ein Pixel ab
+        ("tinos", 8, 9.2, 6.0),
+        # Schriftgröße auf 1/64 Pixel abgeschnitten (26,667 px → Aufstieg 28,49 statt 28,50 px)
+        ("open-sans", 20, 25.0, 19.5),
+    ],
+)
+def test_grundlinie_wie_chromium(schrift: str, groesse: float, zeilenhoehe: float, grundlinie: float) -> None:
+    assert pdf_treu._grundlinie_im_kasten(zeilenhoehe, schrift, groesse) == pytest.approx(grundlinie)
 
 
 @pytest.mark.parametrize(

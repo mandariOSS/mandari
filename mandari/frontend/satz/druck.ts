@@ -26,6 +26,16 @@ async function setzen(): Promise<void> {
   const rahmen = document.getElementById('editor-container')
   if (!konfigEl?.textContent || !inhaltEl || !rahmen) throw new Error('Druckansicht unvollständig')
   const konfig = JSON.parse(konfigEl.textContent) as SatzKonfig
+  // Druckseite so hoch wie die Bögen der Kette. Ein treu übernommenes PDF behält die Größe seines Originals (etwa
+  // 297,04 statt 297 mm), und Chromium teilt die Seiten im Druck an ganzen Pixeln: Die Bögen bekommen deshalb genau
+  // diese Höhe. Sonst wanderte der Inhalt mit jeder Seite um den Unterschied, über viele Seiten um Zeilen. Die Breite
+  // bleibt, wie sie ist: Von ihr hängt der Zeilenumbruch ab.
+  const pxJeMm = 96 / 25.4
+  const hoehePx = Math.round(konfig.seite.hoehe_mm * pxJeMm)
+  konfig.seite = { ...konfig.seite, hoehe_mm: hoehePx / pxJeMm }
+  const seite = document.createElement('style')
+  seite.textContent = `@page { size: ${konfig.seite.breite_mm}mm ${hoehePx}px; margin: 0; }`
+  document.head.appendChild(seite)
 
   const editor = new Editor({
     element: rahmen,
