@@ -14,11 +14,10 @@ Monat: Die Übersicht meldet sie und zeigt den laufenden Monat, schreibende Akti
 import logging
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
-from django.db.models import ProtectedError
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -27,8 +26,10 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.formatting import parse_iso_date
+from apps.common.params import uuid_param
 
 from .. import audit
+from ..befehle import ausfuehren, sitzungsgeld
 from ..models import (
     SessionMonthlyAllowance,
     SessionMonthlyRate,
@@ -134,6 +135,14 @@ class MonthlyAllowanceView(SessionViewMixin, TemplateView):
         return context
 
 
+def _monthly_rate(view, raw_id):
+    """Pauschale des Mandanten zu einer Kennung aus dem Formular; leer, ungültig oder fremd ergibt None."""
+    rate_id = uuid_param(raw_id)
+    if rate_id is None:
+        return None
+    return SessionMonthlyRate.objects.filter(tenant=view.session_tenant, pk=rate_id).first()
+
+
 class MonthlyRateSaveView(SessionViewMixin, View):
     """
     Pauschale im Katalog anlegen oder ändern (``rate_id``).
@@ -148,62 +157,25 @@ class MonthlyRateSaveView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug):
         name = request.POST.get("name", "").strip()[:200]
-        amount = allowance_service.parse_amount(request.POST.get("amount", ""), maximum=MAX_MONTHLY_AMOUNT)
-        if not name or amount is None:
-            messages.error(
-                request,
-                "Bitte Bezeichnung und gültigen Betrag angeben (0,00 bis 99.999,00 € mit höchstens zwei "
-                "Nachkommastellen).",
-            )
+        amount = request.POST.get("amount", "").strip()
+        inhalt = {"name": name, "amount": amount, "legal_basis": request.POST.get("legal_basis", "").strip()[:200]}
+        if not name or not amount:
+            messages.error(request, sitzungsgeld.PAUSCHALE_BETRAG)
             return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
-
-        rate = None
         rate_id = request.POST.get("rate_id", "").strip()
         if rate_id:
-            try:
-                rate = SessionMonthlyRate.objects.filter(tenant=self.session_tenant, pk=rate_id).first()
-            except (ValueError, DjangoValidationError):
-                rate = None
+            rate = _monthly_rate(self, rate_id)
             if rate is None:
                 messages.error(request, "Pauschale nicht gefunden.")
                 return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
-
-        values = {
-            "name": name,
-            "amount": amount,
-            "legal_basis": request.POST.get("legal_basis", "").strip()[:200],
-            # Neu angelegt ist eine Pauschale aktiv; beim Ändern entscheidet das Ankreuzfeld
-            "is_active": True if rate is None else request.POST.get("is_active") == "1",
-        }
-        duplicates = SessionMonthlyRate.objects.filter(tenant=self.session_tenant, name__iexact=name, is_active=True)
-        if rate is not None:
-            duplicates = duplicates.exclude(pk=rate.pk)
-        if values["is_active"] and duplicates.exists():
-            messages.error(
-                request,
-                f"Eine aktive Pauschale „{name}“ gibt es bereits – bitte dort den Betrag ändern oder sie "
-                "vorher deaktivieren.",
-            )
-            return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
-
-        if rate is None:
-            rate = SessionMonthlyRate.objects.create(tenant=self.session_tenant, **values)
-            action = "create"
+            inhalt |= {"monthly_rate": str(rate.pk), "is_active": request.POST.get("is_active") == "1"}
+            ergebnis = ausfuehren(request, sitzungsgeld.PAUSCHALE_AENDERN, inhalt)
         else:
-            for key, value in values.items():
-                setattr(rate, key, value)
-            rate.save()
-            action = "update"
-
-        audit.log_event(
-            action,
-            rate,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"pauschale": name, "betrag": str(amount), "aktiv": values["is_active"]},
-        )
-        state = "" if values["is_active"] else " (deaktiviert – wird nicht mehr abgerechnet)"
+            ergebnis = ausfuehren(request, sitzungsgeld.PAUSCHALE_ANLEGEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
+        state = "" if ergebnis.quittung.data.get("aktiv") else " (deaktiviert – wird nicht mehr abgerechnet)"
         messages.success(request, f"Pauschale „{name}“ gespeichert{state}.")
         return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
 
@@ -215,34 +187,15 @@ class MonthlyRateDeleteView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
-        try:
-            rate = SessionMonthlyRate.objects.filter(tenant=self.session_tenant, pk=request.POST.get("rate_id")).first()
-        except (ValueError, DjangoValidationError):
-            rate = None
+        rate = _monthly_rate(self, request.POST.get("rate_id"))
         if rate is None:
             messages.error(request, "Pauschale nicht gefunden.")
             return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
-        in_use = (
-            "Diese Pauschale wurde bereits abgerechnet und kann nicht gelöscht werden — bitte stattdessen "
-            "deaktivieren (Bearbeiten, Haken bei „Aktiv“ entfernen)."
-        )
-        if rate.allowances.exists():
-            messages.error(request, in_use)
-            return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
-        try:
-            # Protokolleintrag und Löschen gemeinsam: Scheitert das Löschen, bleibt auch kein Eintrag „gelöscht“
-            with transaction.atomic():
-                audit.log_event(
-                    "delete",
-                    rate,
-                    tenant=self.session_tenant,
-                    user=self.session_user,
-                    request=request,
-                )
-                rate.delete()
+        ergebnis = ausfuehren(request, sitzungsgeld.PAUSCHALE_LOESCHEN, {"monthly_rate": str(rate.pk)})
+        if ergebnis.ok:
             messages.success(request, "Pauschale gelöscht.")
-        except ProtectedError:
-            messages.error(request, in_use)
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
 
 
@@ -253,33 +206,22 @@ class MonthlyAssignmentSaveView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
-        person = rate = None
-        try:
-            person = SessionPerson.objects.filter(tenant=self.session_tenant, pk=request.POST.get("person")).first()
-            rate = SessionMonthlyRate.objects.filter(tenant=self.session_tenant, pk=request.POST.get("rate")).first()
-        except (ValueError, DjangoValidationError):
-            pass
+        person, rate = uuid_param(request.POST.get("person")), uuid_param(request.POST.get("rate"))
         if person is None or rate is None:
-            messages.error(request, "Bitte Person und Pauschale auswählen.")
+            messages.error(request, sitzungsgeld.PERSON_ODER_PAUSCHALE)
             return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
-
-        assignment, created = SessionPersonMonthlyRate.objects.update_or_create(
-            person=person,
-            rate=rate,
-            defaults={
-                "start_date": parse_iso_date(request.POST.get("start_date", "")),
-                "end_date": parse_iso_date(request.POST.get("end_date", "")),
-            },
+        inhalt: dict[str, Any] = {"person": str(person), "monthly_rate": str(rate)}
+        for feld in ("start_date", "end_date"):
+            if day := parse_iso_date(request.POST.get(feld, "")):
+                inhalt[feld] = day.isoformat()
+        ergebnis = ausfuehren(request, sitzungsgeld.ZUORDNEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
+        assignment = SessionPersonMonthlyRate.objects.select_related("person", "rate").get(
+            pk=ergebnis.quittung.reference
         )
-        audit.log_event(
-            "create" if created else "update",
-            assignment,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"person": person.display_name, "pauschale": rate.name},
-        )
-        messages.success(request, f"{person.display_name} erhält „{rate.name}“.")
+        messages.success(request, f"{assignment.person.display_name} erhält „{assignment.rate.name}“.")
         return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
 
 
@@ -303,16 +245,11 @@ class MonthlyAssignmentDeleteView(SessionViewMixin, View):
         if assignment is None:
             messages.error(request, "Zuordnung nicht gefunden.")
         else:
-            audit.log_event(
-                "delete",
-                assignment,
-                tenant=self.session_tenant,
-                user=self.session_user,
-                request=request,
-                changes={"person": assignment.person.display_name, "pauschale": assignment.rate.name},
-            )
-            assignment.delete()
-            messages.success(request, "Zuordnung entfernt (bereits abgerechnete Monate bleiben bestehen).")
+            ergebnis = ausfuehren(request, sitzungsgeld.ZUORDNUNG_LOESCHEN, {"assignment": str(assignment.pk)})
+            if ergebnis.ok:
+                messages.success(request, "Zuordnung entfernt (bereits abgerechnete Monate bleiben bestehen).")
+            else:
+                messages.error(request, ergebnis.meldung)
         return redirect("session:allowances_monthly", tenant_slug=tenant_slug)
 
 

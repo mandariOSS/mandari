@@ -101,6 +101,34 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.role.create": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.role.update": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.role.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Sitzungsgeld, Stammdaten (Issue #1589)
+    "session.allowance_rate.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.allowance_rate.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.sepa_debtor.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_rate.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_rate.update": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_rate.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_rate.assign": (COMMAND, "apps.session", frozenset({PB})),
+    "session.monthly_rate.unassign": (COMMAND, "apps.session", frozenset({PB})),
+    # Endgeräte (Issue #1589)
+    "session.device.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.device.issue": (COMMAND, "apps.session", frozenset({PB})),
+    "session.device.return": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.device.report_defect": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.device.repair": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.device.retire": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.device_grant.create": (COMMAND, "apps.session", frozenset({PB})),
+    "session.device_grant.approve": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.device_grant.pay": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.device_grant.cancel": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Anwesenheit (Issue #1589)
+    "session.attendance.generate": (COMMAND, "apps.session", frozenset({PB})),
+    "session.attendance.add": (COMMAND, "apps.session", frozenset({PB})),
+    "session.attendance.remove": (COMMAND, "apps.session", frozenset({PB})),
+    "session.attendance_disruption.create": (COMMAND, "apps.session", frozenset({PB})),
+    "session.attendance_disruption.update": (COMMAND, "apps.session", frozenset({PB})),
+    "session.attendance_disruption.end": (COMMAND, "apps.session", frozenset({PB})),
+    "session.attendance_disruption.delete": (COMMAND, "apps.session", frozenset({PB})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -117,6 +145,10 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/attachments",
     ],
     "attendance.respond": ["#/properties/reason"],
+    "session.attendance_disruption.create": ["#/properties/note"],
+    "session.attendance_disruption.update": ["#/properties/note"],
+    "session.device.issue": ["#/properties/note"],
+    "session.device_grant.create": ["#/properties/note"],
     "session.minutes_draft.propose": [
         "#/properties/items/items/properties/draft_text",
         "#/properties/items/items/properties/resolution_text",
@@ -150,6 +182,10 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     },
     "session.textblock.create": {"#/properties/title": 200, "#/properties/content": 20000},
     "session.textblock.update": {"#/properties/title": 200, "#/properties/content": 20000},
+    "session.attendance_disruption.create": {"#/properties/note": 255},
+    "session.attendance_disruption.update": {"#/properties/note": 255},
+    "session.device.issue": {"#/properties/note": 500},
+    "session.device_grant.create": {"#/properties/note": 500},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -160,6 +196,8 @@ MUSTER: dict[str, int] = {
     "^[0-9a-f]{64}$": 64,  # SHA-256
     "^SG-[0-9]{4}-[0-9]{4,6}$": 14,  # Eingangsnummer
     "^[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$": 15,  # TOP-Nummer in Normalform (Live-Übertragung, Issue #915)
+    "^[0-2][0-9]:[0-5][0-9]$": 5,  # Uhrzeit HH:MM (Störungsvermerke, Issue #1589)
+    "^[0-9][0-9.,]{0,11}$": 12,  # Betrag wie auf der Seite, etwa 1.000,50 (Endgeräte-Zuschuss, Issue #1589)
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -178,7 +216,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 23
+    assert len(register.names(COMMAND)) == 48
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

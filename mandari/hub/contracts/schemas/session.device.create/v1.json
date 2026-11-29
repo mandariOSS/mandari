@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.device.create:v1",
+  "title": "Endgerät aufnehmen",
+  "description": "Die Verwaltung nimmt ein Endgerät in den Bestand auf. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "label"
+  ],
+  "properties": {
+    "label": {
+      "title": "Bezeichnung",
+      "description": "Bezeichnung des Geräts, etwa iPad 10. Generation.",
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1
+    },
+    "serial_number": {
+      "title": "Seriennummer",
+      "description": "Seriennummer des Herstellers.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "inventory_number": {
+      "title": "Inventarnummer",
+      "description": "Inventarnummer der Verwaltung.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "accessories": {
+      "title": "Zubehör",
+      "description": "Mitgegebenes Zubehör.",
+      "type": "string",
+      "maxLength": 300
+    }
+  },
+  "examples": [
+    {
+      "label": "iPad 10. Generation",
+      "inventory_number": "IT-2026-014"
+    }
+  ]
+}

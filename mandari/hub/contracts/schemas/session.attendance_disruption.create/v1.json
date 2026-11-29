@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.attendance_disruption.create:v1",
+  "title": "Störung einer zugeschalteten Person vermerken",
+  "description": "Ohne Beginn ab jetzt, sonst mit Beginn und optional Ende (HH:MM). Bis zum Ende zählt die Person nicht zur Beschlussfähigkeit. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "attendance"
+  ],
+  "properties": {
+    "attendance": {
+      "title": "Anwesenheit",
+      "description": "Kennung der Anwesenheitszeile (zugeschaltet).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "started_at": {
+      "title": "Beginn",
+      "description": "Beginn der Störung, HH:MM; ohne Angabe jetzt.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "ended_at": {
+      "title": "Ende",
+      "description": "Ende der Störung, HH:MM; ohne Angabe dauert sie an.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "cause": {
+      "title": "Ursache",
+      "description": "Ursache der Störung als Code, etwa connection (Verbindung).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "note": {
+      "title": "Vermerk",
+      "description": "Kurzer Vermerk zur Störung.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "attendance": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a"
+    },
+    {
+      "attendance": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a",
+      "started_at": "18:10",
+      "ended_at": "18:25"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.device_grant.create:v1",
+  "title": "Endgeräte-Zuschuss erfassen",
+  "description": "Die Verwaltung erfasst einen Zuschuss für eine Person (0,01 bis 99.999,00 €). Die Quittung meldet unter bereits_zuschuss, ob es schon einen gibt; üblich ist einer je Wahlperiode. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "person",
+    "amount"
+  ],
+  "properties": {
+    "person": {
+      "title": "Person",
+      "description": "Kennung der Person.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "amount": {
+      "title": "Betrag",
+      "description": "Betrag in Euro wie auf der Seite, etwa 450,00.",
+      "type": "string",
+      "pattern": "^[0-9][0-9.,]{0,11}$"
+    },
+    "note": {
+      "title": "Vermerk",
+      "description": "Vermerk zum Zuschuss.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "person": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+      "amount": "450,00"
+    }
+  ]
+}

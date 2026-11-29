@@ -360,19 +360,22 @@ def _zweite_anfrage(monkeypatch: pytest.MonkeyPatch, **felder: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    ("ausgang", "aktion", "inzwischen"),
+    ("ausgang", "aktion", "inzwischen", "meldung"),
     [
         # Stornierung trifft auf einen gerade als ausgezahlt markierten Zuschuss
-        ("approved", "cancel", "paid"),
+        ("approved", "cancel", "paid", "Ausgezahlte Zuschüsse können nicht storniert werden."),
         # Genehmigung trifft auf einen gerade stornierten Zuschuss
-        ("pending", "approve", "cancelled"),
+        ("pending", "approve", "cancelled", "Aktion nicht möglich (Status: Storniert)."),
         # Auszahlung trifft auf einen gerade stornierten Zuschuss
-        ("approved", "pay", "cancelled"),
+        ("approved", "pay", "cancelled", "Aktion nicht möglich (Status: Storniert)."),
     ],
 )
 def test_zuschuss_statuswechsel_nur_aus_dem_gespeicherten_stand(
-    kasse: Kasse, monkeypatch: pytest.MonkeyPatch, ausgang: str, aktion: str, inzwischen: str
+    kasse: Kasse, monkeypatch: pytest.MonkeyPatch, ausgang: str, aktion: str, inzwischen: str, meldung: str
 ) -> None:
+    # Der Befehl session.device_grant.* (#1589) liest den gespeicherten Stand selbst und nennt deshalb den Grund;
+    # trifft die zweite Anfrage erst zwischen seinem Lesen und Schreiben ein, greift das bedingte UPDATE
+    # („inzwischen geändert“, test_befehle_ladung.py)
     zuschuss = kasse.zuschuss(status=ausgang)
     _zweite_anfrage(monkeypatch, status=inzwischen)
     url = reverse(
@@ -384,7 +387,7 @@ def test_zuschuss_statuswechsel_nur_aus_dem_gespeicherten_stand(
 
     zuschuss.refresh_from_db()
     assert zuschuss.status == inzwischen
-    assert "inzwischen geändert" in _meldungen(antwort)
+    assert meldung in _meldungen(antwort)
 
 
 def test_zuschuss_statuswechsel_im_regelfall(kasse: Kasse) -> None:

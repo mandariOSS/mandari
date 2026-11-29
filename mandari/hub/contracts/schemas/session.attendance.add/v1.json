@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.attendance.add:v1",
+  "title": "Person zur Anwesenheit ergänzen",
+  "description": "Gast oder Verwaltung kommt anwesend und ohne Stimmrecht auf die Liste; in digitalen Sitzungen zugeschaltet. Steht die Person schon darauf, ändert sich nichts (neu: false). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "person"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "person": {
+      "title": "Person",
+      "description": "Kennung einer aktiven Person im Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "title": "Funktion",
+      "description": "Funktion in der Sitzung, etwa guest oder administration.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "person": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+      "role": "guest"
+    }
+  ]
+}

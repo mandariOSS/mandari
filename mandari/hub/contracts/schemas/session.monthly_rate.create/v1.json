@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.monthly_rate.create:v1",
+  "title": "Monatspauschale anlegen",
+  "description": "Die Verwaltung legt eine Pauschale im Katalog an (0,00 bis 99.999,00 €); eine zweite aktive mit demselben Namen entsteht nicht. Ungültige Beträge, Konten oder doppelte Namen ergeben 422 unzulaessig mit einem ganzen Satz in detail. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "amount"
+  ],
+  "properties": {
+    "name": {
+      "title": "Bezeichnung",
+      "description": "Bezeichnung der Pauschale.",
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1
+    },
+    "amount": {
+      "title": "Betrag",
+      "description": "Betrag in Euro wie auf der Seite, etwa 12,50 oder 12.50; höchstens zwei Nachkommastellen.",
+      "type": "string",
+      "maxLength": 20,
+      "minLength": 1
+    },
+    "legal_basis": {
+      "title": "Rechtsgrundlage",
+      "description": "Rechtsgrundlage, etwa die Entschädigungssatzung.",
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "examples": [
+    {
+      "name": "Fraktionsvorsitz",
+      "amount": "150,00",
+      "legal_basis": "§ 3 Entschädigungssatzung"
+    }
+  ]
+}

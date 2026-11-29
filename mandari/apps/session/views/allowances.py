@@ -23,6 +23,7 @@ from django.views.generic import TemplateView
 from apps.common.params import date_param, uuid_param
 
 from .. import audit
+from ..befehle import ausfuehren, sitzungsgeld
 from ..models import (
     SessionAllowance,
     SessionAllowanceRate,
@@ -132,20 +133,6 @@ def debtor_problem(debtor: dict) -> str:
     return ""
 
 
-def _debtor_from_post(data) -> tuple[dict, str]:
-    """Auftraggeberkonto aus dem Formular: ``(Werte, Fehlermeldung)``; IBAN mit Prüfziffer, BIC nach ISO 9362."""
-    debtor = {
-        "debtor_name": (data.get("debtor_name") or "").strip()[:70],
-        "debtor_iban": allowance_service.normalize_account_code(data.get("debtor_iban"))[:34],
-        "debtor_bic": allowance_service.normalize_account_code(data.get("debtor_bic"))[:11],
-    }
-    if debtor["debtor_iban"] and not allowance_service.valid_iban(debtor["debtor_iban"]):
-        return debtor, "Die IBAN des Auftraggeberkontos ist ungültig (Format oder Prüfziffer) – nichts gespeichert."
-    if debtor["debtor_bic"] and not allowance_service.valid_bic(debtor["debtor_bic"]):
-        return debtor, "Die BIC des Auftraggeberkontos ist ungültig (8 oder 11 Zeichen) – nichts gespeichert."
-    return debtor, ""
-
-
 def warn_nothing_to_export(request, selection, text: str) -> None:
     """
     Hinweis, wenn der SEPA-Export nichts Neues findet. Wurde die Auswahl gerade exportiert (etwa bei
@@ -227,22 +214,22 @@ class AllowanceRateSaveView(SessionViewMixin, View):
         valid_roles = {c[0] for c in SessionAllowanceRate._meta.get_field("role").choices}
         if role not in valid_roles:
             role = "member"
-        amount = allowance_service.parse_amount(request.POST.get("amount", ""))
-        if amount is None:
-            messages.error(
-                request,
-                "Ungültiger Betrag für den Entschädigungssatz: bitte einen Betrag von 0,00 bis 999.999,99 € "
-                "mit höchstens zwei Nachkommastellen angeben.",
-            )
+        amount = request.POST.get("amount", "").strip()
+        if not amount:
+            messages.error(request, sitzungsgeld.SATZ_BETRAG)
             return redirect("session:allowances", tenant_slug=tenant_slug)
-
-        rate, _created = SessionAllowanceRate.objects.update_or_create(
-            organization=organization, role=role, defaults={"amount": amount}
+        ergebnis = ausfuehren(
+            request,
+            sitzungsgeld.SATZ_SETZEN,
+            {"organization": str(organization.pk), "role": role, "amount": amount},
         )
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect("session:allowances", tenant_slug=tenant_slug)
+        rate = SessionAllowanceRate.objects.get(pk=ergebnis.quittung.reference)
         messages.success(
             request,
-            f"Satz für {organization.name} / {rate.get_role_display()}: "
-            f"{allowance_service.csv_amount(amount)} EUR gespeichert.",
+            f"Satz für {organization.name} / {rate.get_role_display()}: {ergebnis.quittung.data['betrag']} EUR gespeichert.",
         )
         return redirect("session:allowances", tenant_slug=tenant_slug)
 
@@ -255,48 +242,12 @@ class AllowanceRateDeleteView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, rate_id):
         rate = get_object_or_404(SessionAllowanceRate, pk=rate_id, organization__tenant=self.session_tenant)
-        rate.delete()
-        messages.success(request, "Entschädigungssatz entfernt.")
+        ergebnis = ausfuehren(request, sitzungsgeld.SATZ_LOESCHEN, {"allowance_rate": str(rate.pk)})
+        if ergebnis.ok:
+            messages.success(request, "Entschädigungssatz entfernt.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("session:allowances", tenant_slug=tenant_slug)
-
-
-#: Felder des Auftraggeberkontos und ihre Namen im Protokoll
-_DEBTOR_AUDIT_FIELDS = {
-    "debtor_name": "auftraggeberkonto_inhaber",
-    "debtor_iban": "auftraggeberkonto_iban",
-    "debtor_bic": "auftraggeberkonto_bic",
-}
-
-
-def _masked_iban(value: str) -> str:
-    """IBAN im Protokoll gekürzt: Länderkennung mit Prüfziffern und die letzten vier Stellen."""
-    if not value:
-        return ""
-    return f"{value[:4]} … {value[-4:]}" if len(value) > 8 else "…"
-
-
-def _log_debtor_change(view, request, before: dict, after: dict) -> None:
-    """Änderung des Auftraggeberkontos im Protokoll des Mandanten vermerken (nur geänderte Felder)."""
-    changes = {}
-    for key, label in _DEBTOR_AUDIT_FIELDS.items():
-        old, new = before.get(key) or "", after.get(key) or ""
-        if old == new:
-            continue
-        if key == "debtor_iban":
-            old, new = _masked_iban(old), _masked_iban(new)
-            if old == new:
-                # Geändert hat sich nur der gekürzte Mittelteil: im Protokoll trotzdem erkennbar machen
-                new = f"{new} (geändert)"
-        changes[label] = {"alt": old, "neu": new}
-    if changes:
-        audit.log_event(
-            "update",
-            view.session_tenant,
-            tenant=view.session_tenant,
-            user=view.session_user,
-            request=request,
-            changes=changes,
-        )
 
 
 class AllowanceDebtorSaveView(SessionViewMixin, View):
@@ -306,18 +257,11 @@ class AllowanceDebtorSaveView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
-        tenant = self.session_tenant
-        debtor, problem = _debtor_from_post(request.POST)
-        if problem:
-            messages.error(request, problem)
+        inhalt = {feld: str(request.POST.get(feld) or "") for feld in ("debtor_name", "debtor_iban", "debtor_bic")}
+        ergebnis = ausfuehren(request, sitzungsgeld.AUFTRAGGEBER_SETZEN, inhalt)
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
             return redirect("session:allowances", tenant_slug=tenant_slug)
-        settings = tenant.settings or {}
-        before = dict(settings.get("allowances", {}))
-        settings.setdefault("allowances", {})
-        settings["allowances"].update(debtor)
-        tenant.settings = settings
-        tenant.save(update_fields=["settings", "updated_at"])
-        _log_debtor_change(self, request, before, settings["allowances"])
         messages.success(request, "Auftraggeberkonto für den SEPA-Export gespeichert.")
         return redirect("session:allowances", tenant_slug=tenant_slug)
 

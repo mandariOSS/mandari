@@ -11,7 +11,6 @@ Alle Views erfordern die Berechtigung ``manage_devices``.
 
 import logging
 from decimal import Decimal
-from typing import Any
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -22,14 +21,14 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
-from apps.common.formatting import format_money, parse_money
+from apps.common.formatting import format_money
 from apps.common.pdf import html_to_pdf
 
 from .. import audit
+from ..befehle import ausfuehren, ladung
 from ..models import (
     SessionDevice,
     SessionDeviceGrant,
-    SessionDeviceLog,
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
@@ -97,27 +96,31 @@ class DeviceSaveView(SessionViewMixin, View):
     def post(self, request, tenant_slug):
         label = request.POST.get("label", "").strip()[:200]
         if not label:
-            messages.error(request, "Bitte eine Gerätebezeichnung angeben.")
+            messages.error(request, ladung.BEZEICHNUNG_FEHLT)
             return redirect("session:devices", tenant_slug=tenant_slug)
-
-        device = SessionDevice.objects.create(
-            tenant=self.session_tenant,
-            label=label,
-            serial_number=request.POST.get("serial_number", "").strip()[:100],
-            inventory_number=request.POST.get("inventory_number", "").strip()[:100],
-            accessories=request.POST.get("accessories", "").strip()[:300],
-        )
-        SessionDeviceLog.objects.create(device=device, action="created", created_by=self.session_user)
-        audit.log_event(
-            "create",
-            device,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"geraet": str(device)},
-        )
-        messages.success(request, f"Endgerät „{device}“ aufgenommen.")
+        inhalt = {
+            "label": label,
+            "serial_number": request.POST.get("serial_number", "").strip()[:100],
+            "inventory_number": request.POST.get("inventory_number", "").strip()[:100],
+            "accessories": request.POST.get("accessories", "").strip()[:300],
+        }
+        ergebnis = ausfuehren(request, ladung.GERAET_ANLEGEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        else:
+            device = SessionDevice.objects.get(pk=ergebnis.quittung.reference)
+            messages.success(request, f"Endgerät „{device}“ aufgenommen.")
         return redirect("session:devices", tenant_slug=tenant_slug)
+
+
+#: Aktion aus der Adresse → Befehl
+AKTIONEN: dict[str, str] = {
+    "issue": ladung.AUSGEBEN,
+    "return": ladung.ZURUECKNEHMEN,
+    "defect": ladung.DEFEKT,
+    "repair": ladung.INSTANDSETZEN,
+    "retire": ladung.AUSMUSTERN,
+}
 
 
 class DeviceActionView(SessionViewMixin, View):
@@ -133,81 +136,31 @@ class DeviceActionView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, device_id, action):
         device = get_object_or_404(SessionDevice.objects.filter(tenant=self.session_tenant), pk=device_id)
-        note = request.POST.get("note", "").strip()
-
-        if action == "issue":
-            person = _get_person(self, request.POST.get("person"))
-            if device.status != "in_stock" or person is None:
-                messages.error(request, "Ausgabe nur für Geräte im Bestand und mit gewählter Person.")
-                return redirect("session:devices", tenant_slug=tenant_slug)
-            device.status = "issued"
-            device.issued_to = person
-            device.issued_at = timezone.now()
-            log_action = "issued"
-            messages.success(
-                request, f"{device.label} an {person.display_name} ausgegeben — Übergabeprotokoll als PDF verfügbar."
-            )
-        elif action == "return":
-            if device.status != "issued":
-                messages.error(request, "Nur ausgegebene Geräte können zurückgenommen werden.")
-                return redirect("session:devices", tenant_slug=tenant_slug)
-            person = device.issued_to
-            device.status = "in_stock"
-            device.issued_to = None
-            device.issued_at = None
-            log_action = "returned"
-            messages.success(request, f"{device.label} zurückgenommen.")
-        elif action == "defect":
-            if device.status not in ("in_stock", "issued"):
-                messages.error(request, "Als defekt erfassen lassen sich nur Geräte im Bestand und ausgegebene Geräte.")
-                return redirect("session:devices", tenant_slug=tenant_slug)
-            person = device.issued_to
-            device.status = "defect"
-            device.issued_to = None
-            device.issued_at = None
-            log_action = "defect"
-            messages.success(request, f"{device.label} als defekt erfasst.")
-        elif action == "repair":
-            # Instand gesetzt: zurück in den Bestand, danach wieder ausgebbar
-            if device.status != "defect":
-                messages.error(request, "Nur defekte Geräte können wieder in den Bestand übernommen werden.")
-                return redirect("session:devices", tenant_slug=tenant_slug)
-            person = None
-            device.status = "in_stock"
-            log_action = "note"
-            note = f"Wieder einsatzbereit, zurück im Bestand. {note}".strip()
-            messages.success(request, f"{device.label} ist wieder im Bestand.")
-        elif action == "retire":
-            if device.status == "retired":
-                messages.error(request, f"{device.label} ist bereits ausgemustert.")
-                return redirect("session:devices", tenant_slug=tenant_slug)
-            person = device.issued_to
-            device.status = "retired"
-            device.issued_to = None
-            device.issued_at = None
-            log_action = "retired"
-            messages.success(request, f"{device.label} ausgemustert.")
-        else:
+        befehl = AKTIONEN.get(action)
+        if befehl is None:
             messages.error(request, "Unbekannte Aktion.")
             return redirect("session:devices", tenant_slug=tenant_slug)
-
-        device.save()
-        SessionDeviceLog.objects.create(
-            device=device, action=log_action, person=person, note=note, created_by=self.session_user
-        )
-        audit.log_event(
-            "update",
-            device,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "geraet": str(device),
-                "aktion": log_action,
-                "person": person.display_name if person else "",
-                "vermerk": note[:300],
-            },
-        )
+        inhalt = {"device": str(device.pk), "note": request.POST.get("note", "").strip()[:500]}
+        if action == "issue":
+            person = _get_person(self, request.POST.get("person"))
+            if person is None:
+                messages.error(request, ladung.AUSGABE_NICHT_MOEGLICH)
+                return redirect("session:devices", tenant_slug=tenant_slug)
+            inhalt["person"] = str(person.pk)
+        ergebnis = ausfuehren(request, befehl, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect("session:devices", tenant_slug=tenant_slug)
+        device.refresh_from_db()
+        meldungen = {
+            "issue": f"{device.label} an {device.issued_to.display_name if device.issued_to else ''} ausgegeben — "
+            "Übergabeprotokoll als PDF verfügbar.",
+            "return": f"{device.label} zurückgenommen.",
+            "defect": f"{device.label} als defekt erfasst.",
+            "repair": f"{device.label} ist wieder im Bestand.",
+            "retire": f"{device.label} ausgemustert.",
+        }
+        messages.success(request, meldungen[action])
         return redirect("session:devices", tenant_slug=tenant_slug)
 
 
@@ -253,45 +206,26 @@ class DeviceGrantSaveView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug):
         person = _get_person(self, request.POST.get("person"))
-        # Deutsche Schreibweise („1.000,50“), höchstens zwei Nachkommastellen, nichts wird gerundet
-        amount = parse_money(request.POST.get("amount"))
-        if amount is not None and not (GRANT_MIN <= amount <= GRANT_MAX):
-            amount = None
-        if person is None or amount is None:
-            messages.error(
-                request,
-                f"Bitte Person und einen Betrag zwischen {format_money(GRANT_MIN)} und {format_money(GRANT_MAX)} "
-                "mit höchstens zwei Nachkommastellen angeben.",
-            )
+        amount = request.POST.get("amount", "").strip()
+        if person is None or not amount:
+            messages.error(request, ladung.ZUSCHUSS_ANGABEN)
             return redirect("session:devices", tenant_slug=tenant_slug)
-
-        if (
-            SessionDeviceGrant.objects.filter(tenant=self.session_tenant, person=person)
-            .exclude(status="cancelled")
-            .exists()
-        ):
+        ergebnis = ausfuehren(
+            request,
+            ladung.ZUSCHUSS_ERFASSEN,
+            {"person": str(person.pk), "amount": amount, "note": request.POST.get("note", "").strip()[:500]},
+        )
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect("session:devices", tenant_slug=tenant_slug)
+        if ergebnis.quittung.data.get("bereits_zuschuss"):
             messages.warning(
                 request,
                 f"Hinweis: Für {person.display_name} existiert bereits ein Zuschuss — "
                 "der Zuschuss ist üblicherweise einmalig je Wahlperiode.",
             )
-
-        grant = SessionDeviceGrant.objects.create(
-            tenant=self.session_tenant,
-            person=person,
-            amount=amount,
-            note=request.POST.get("note", "").strip(),
-            created_by=self.session_user,
-        )
-        audit.log_event(
-            "create",
-            grant,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"person": person.display_name, "betrag": f"{amount:.2f}"},
-        )
-        messages.success(request, f"Zuschuss über {format_money(amount)} für {person.display_name} erfasst.")
+        grant = SessionDeviceGrant.objects.get(pk=ergebnis.quittung.reference)
+        messages.success(request, f"Zuschuss über {format_money(grant.amount)} für {person.display_name} erfasst.")
         return redirect("session:devices", tenant_slug=tenant_slug)
 
 
@@ -301,71 +235,26 @@ class DeviceGrantActionView(SessionViewMixin, View):
     permission_required = "manage_devices"
     http_method_names = ["post"]
 
-    TRANSITIONS = {
-        "approve": ("pending", "approved"),
-        "pay": ("approved", "paid"),
-        "cancel": (None, "cancelled"),
+    BEFEHLE = {
+        "approve": ladung.ZUSCHUSS_GENEHMIGEN,
+        "pay": ladung.ZUSCHUSS_AUSZAHLEN,
+        "cancel": ladung.ZUSCHUSS_STORNIEREN,
     }
-    #: Ausgangsstatus je Aktion, wie er beim Schreiben noch gespeichert sein muss
-    ALLOWED_FROM = {"approve": ("pending",), "pay": ("approved",), "cancel": ("pending", "approved")}
 
     def post(self, request, tenant_slug, grant_id, action):
         grant = get_object_or_404(
             SessionDeviceGrant.objects.filter(tenant=self.session_tenant).select_related("person"),
             pk=grant_id,
         )
-        transition = self.TRANSITIONS.get(action)
-        if transition is None:
+        befehl = self.BEFEHLE.get(action)
+        if befehl is None:
             messages.error(request, "Unbekannte Aktion.")
             return redirect("session:devices", tenant_slug=tenant_slug)
-        required_status, new_status = transition
-        if required_status and grant.status != required_status:
-            messages.error(request, f"Aktion nicht möglich (Status: {grant.get_status_display()}).")
-            return redirect("session:devices", tenant_slug=tenant_slug)
-        if grant.status == "paid" and action == "cancel":
-            messages.error(request, "Ausgezahlte Zuschüsse können nicht storniert werden.")
-            return redirect("session:devices", tenant_slug=tenant_slug)
-        # Vier-Augen-Prinzip für Auszahlungen (Einstellung „Sitzungsgeld und Pauschalen“): Wer den
-        # Zuschuss erfasst oder danach das Empfängerkonto geändert hat, genehmigt ihn nicht selbst
-        if (
-            action == "approve"
-            and self.session_tenant.four_eyes_allowances
-            and grant.created_by_id is not None
-            and grant.created_by_id == self.session_user.pk
-        ):
-            messages.error(
-                request,
-                "Genehmigen muss eine andere Person als die, die den Zuschuss erfasst oder das Empfängerkonto "
-                "geändert hat.",
-            )
-            return redirect("session:devices", tenant_slug=tenant_slug)
-
-        # Der Wechsel gelingt nur aus dem gespeicherten Ausgangsstatus (ein UPDATE mit Bedingung): Der oben
-        # geprüfte Stand stammt vom Beginn der Anfrage. Hat inzwischen jemand anderes entschieden (ausgezahlt,
-        # storniert, nach einer Kontoänderung neu festgesetzt), bleibt dessen Entscheidung stehen.
-        now = timezone.now()
-        fields: dict[str, Any] = {"status": new_status, "updated_at": now}
-        current = SessionDeviceGrant.objects.filter(
-            pk=grant.pk, tenant=self.session_tenant, status__in=self.ALLOWED_FROM[action]
-        )
-        if action == "approve":
-            fields.update(approved_by=self.session_user, approved_at=now)
-            if self.session_tenant.four_eyes_allowances:
-                current = current.exclude(created_by=self.session_user)
-        elif action == "pay":
-            fields["paid_at"] = now
-        if not current.update(**fields):
-            messages.error(request, "Der Zuschuss wurde inzwischen geändert. Bitte die Seite neu laden.")
+        ergebnis = ausfuehren(request, befehl, {"device_grant": str(grant.pk)})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return redirect("session:devices", tenant_slug=tenant_slug)
         grant.refresh_from_db()
-        audit.log_event(
-            "approve" if action == "approve" else "update",
-            grant,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"person": grant.person.display_name, "status": grant.get_status_display()},
-        )
         messages.success(request, f"Zuschuss für {grant.person.display_name}: {grant.get_status_display()}.")
         return redirect("session:devices", tenant_slug=tenant_slug)
 
