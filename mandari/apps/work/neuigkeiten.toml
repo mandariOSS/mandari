@@ -35,7 +35,7 @@ datum = 2026-11-26
 version = ""
 bereich = "dokumente"
 titel = "Dokumente kennzeichnen Sie als Entwurf, mit Wasserzeichen auf jeder Seite."
-text = """Im Editor unter „Datei“ › „Als Entwurf kennzeichnen“ steht „Entwurf“ schräg und hellgrau über jeder Seite, im Editor, beim Drucken und im PDF. Der Text bleibt darüber gut lesbar. Ein zweiter Klick hebt die Kennzeichnung wieder auf."""
+text = """Im Editor unter „Datei“ › „Als Entwurf kennzeichnen“ steht „Entwurf“ schräg und hellgrau über jeder Seite, im Editor, beim Drucken, im PDF und in Word und OpenDocument. Der Text bleibt darüber gut lesbar. Ein zweiter Klick hebt die Kennzeichnung wieder auf."""
 
 [[eintrag]]
 datum = 2026-11-26

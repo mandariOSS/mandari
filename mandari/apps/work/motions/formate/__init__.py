@@ -96,6 +96,11 @@ def exportieren(motion: Motion, format_schluessel: str) -> bytes:
             if letterhead:
                 motion_export_service._docx_apply_header(doc, section, letterhead)
                 motion_export_service._docx_apply_footer(section, letterhead)
+            if motion.draft_mark:
+                # Als Entwurf gekennzeichnet: Wasserzeichen in der Kopfzeile, wie Word es selbst anlegt (#1600)
+                from .wasserzeichen import ENTWURF, docx_wasserzeichen
+
+                docx_wasserzeichen(doc, ENTWURF, schrift=schriftname)
 
         return docx_schreiben(
             bloecke,
@@ -121,6 +126,7 @@ def exportieren(motion: Motion, format_schluessel: str) -> bytes:
             seitenzahlen=generiert,
             signatur=signatur,
             schriftname=schriftname,
+            wasserzeichen="Entwurf" if motion.draft_mark else "",
         )
     from .text import markdown_schreiben, text_schreiben
 
