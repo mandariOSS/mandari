@@ -116,5 +116,24 @@ await pruefe('Zu große Änderung: ungesendet, gemeldet, die Verbindung bleibt',
   collab.destroy()
 })
 
+await pruefe('Ergebnis je Versuch: zu groß, verkleinert ohne Bestätigung offen, mit Bestätigung gesichert', async () => {
+  const { collab, verbindung } = editor()
+  const text = collab.ydoc.getText('t')
+  text.insert(0, 'ä'.repeat(900))
+  assert.equal(await collab.flushErgebnis(5000), 'zu_gross', 'zu groß: sofort, ohne Wartezeit')
+
+  // Verkleinert: Die Sicherung geht hinaus, die Bestätigung bleibt aus. Das ist eine Störung (wiederholen), kein
+  // Größenfehler, auch wenn der frühere Stand zu groß war
+  text.delete(0, 850)
+  assert.equal(await collab.flushErgebnis(30), 'offen')
+  assert.equal(typen(verbindung).at(-1), 'yjs_save')
+
+  // Mit Bestätigung des Servers gesichert
+  const sicherung = collab.flushErgebnis(1000)
+  verbindung.onmessage?.({ data: JSON.stringify({ type: 'yjs_saved', content_hash: 'abc' }) })
+  assert.equal(await sicherung, 'gesichert')
+  collab.destroy()
+})
+
 console.log(`\n${bestanden} Tests bestanden`)
 process.exit(0)
