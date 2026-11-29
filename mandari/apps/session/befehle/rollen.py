@@ -88,7 +88,10 @@ def _speichern(kontext: Kontext, rolle: SessionRole | None) -> HandlerResult:
     if not name:
         raise CommandError.rule("Bitte einen Rollennamen angeben.", "name")
     # Rollennamen sind je Mandant eindeutig, beim Anlegen wie beim Umbenennen
-    if SessionRole.objects.filter(tenant=kontext.tenant, name=name).exclude(pk=getattr(rolle, "pk", None)).exists():
+    gleichnamig = SessionRole.objects.filter(tenant=kontext.tenant, name=name)
+    if rolle is not None:
+        gleichnamig = gleichnamig.exclude(pk=rolle.pk)
+    if gleichnamig.exists():
         raise CommandError.rule(f"Eine Rolle „{name}“ existiert bereits.", "name")
 
     labels = {feld: label for _gruppe, eintraege in role_service.permission_fields() for feld, label in eintraege}
