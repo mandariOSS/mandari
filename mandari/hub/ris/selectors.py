@@ -2069,3 +2069,111 @@ def public_person(bodies: Bodies, person_id: object) -> OParlPerson | None:
 
     pk = _uuid(person_id)
     return nur_oeffentliche(persons(bodies).filter(pk=pk)).first() if pk else None
+
+
+# =============================================================================
+# Work: Recherche, Sitzungsvorbereitung und Gremien der Mitglieder (Issue #1590)
+# =============================================================================
+#
+# Work liest den Bestand nur über diese Fassade (Kennzahl K5). Anders als das Bürgerportal zeigt Work auch in der
+# Quelle gelöschte Einträge und lässt nur aus, was mandari Session zurückgenommen hat (``withdrawn_q``, im Aufrufer).
+# Ausdrücke für ``annotate`` beziehen sich über ``OuterRef("pk")`` auf das Gremium bzw. die Person der äußeren Abfrage.
+
+
+def meetings_of_each_organization() -> QuerySet[OParlMeeting]:
+    """Sitzungen des Gremiums der äußeren Abfrage (``OuterRef("pk")``), für ``Exists`` und ``Subquery`` je Gremium."""
+    return OParlMeeting.objects.filter(organizations=OuterRef("pk"))
+
+
+def memberships_of_each_person() -> QuerySet[OParlMembership]:
+    """Mitgliedschaften der Person der äußeren Abfrage (``OuterRef("pk")``), für ``Subquery`` je Person."""
+    return OParlMembership.objects.filter(person=OuterRef("pk"))
+
+
+def organizations_for_labels() -> QuerySet[OParlOrganization]:
+    """Gremien nur mit Kennung, Name und Kurzname, zum Vorladen an Sitzungen (``Prefetch``), ohne Rohdaten."""
+    return OParlOrganization.objects.only("id", "name", "short_name")
+
+
+def agenda_items_in_bodies(bodies: Bodies) -> QuerySet[OParlAgendaItem]:
+    """Tagesordnungspunkte der Sitzungen dieser Kommunen."""
+    return OParlAgendaItem.objects.filter(meeting__body__in=bodies)
+
+
+def agenda_item_by_id(agenda_item_id: object) -> OParlAgendaItem | None:
+    """Ein Tagesordnungspunkt in jedem Zustand über alle Kommunen; ``None`` bei ungültiger oder unbekannter Kennung."""
+    pk = _uuid(agenda_item_id)
+    return OParlAgendaItem.objects.filter(pk=pk).first() if pk else None
+
+
+def consultations_of_agenda_items(external_ids: Iterable[str]) -> QuerySet[OParlConsultation]:
+    """
+    Beratungen mit Vorlage unter diesen Tagesordnungspunkten (OParl-Kennungen); der Punkt gehört zur Quelle der
+    Beratung (``consultation_agenda_item_in_source``).
+    """
+    return OParlConsultation.objects.filter(agenda_item_external_id__in=list(external_ids), paper__isnull=False).filter(
+        consultation_agenda_item_in_source()
+    )
+
+
+def consultations_at_other_agenda_items(
+    paper_ids: Iterable[object], agenda_item_external_ids: Iterable[str]
+) -> QuerySet[OParlConsultation]:
+    """
+    Beratungen dieser Vorlagen unter anderen Tagesordnungspunkten als den genannten (OParl-Kennungen), nur mit Punkt
+    aus der Quelle der Beratung: wo dieselbe Vorlage sonst noch beraten wird.
+    """
+    return (
+        OParlConsultation.objects.filter(paper_id__in=list(paper_ids))
+        .filter(consultation_agenda_item_in_source())
+        .exclude(agenda_item_external_id__isnull=True)
+        .exclude(agenda_item_external_id="")
+        .exclude(agenda_item_external_id__in=list(agenda_item_external_ids))
+    )
+
+
+def consultations_for_agenda_items(
+    external_ids: Iterable[str], named: Iterable[str] = ()
+) -> QuerySet[OParlConsultation]:
+    """
+    Beratungen unter diesen Tagesordnungspunkten (OParl-Kennungen, Punkt aus der Quelle der Beratung) und als Rückfall
+    die Beratungen ``named``, die Punkte selbst nennen (``consultations_named_by_agenda_items``, Issue #1523). Eine
+    Abfrage; die Bindung des Rückfalls an die Quelle des einzelnen Punkts prüft der Aufrufer (``agenda_item_sources``).
+    """
+    ids = list(external_ids)
+    bedingung = Q(agenda_item_external_id__in=ids) & Q(consultation_agenda_item_in_source())
+    refs = list(named)
+    if refs:
+        bedingung |= consultations_named_by_agenda_items(refs, ids)
+    return OParlConsultation.objects.filter(bedingung)
+
+
+def consultations_of_papers(paper_ids: Iterable[object]) -> QuerySet[OParlConsultation]:
+    """Nicht gelöschte Beratungen mehrerer Vorlagen in einer Abfrage."""
+    return OParlConsultation.objects.filter(paper_id__in=list(paper_ids), deleted=False)
+
+
+def consultation_counts(paper_ids: Iterable[object]) -> dict[uuid.UUID, int]:
+    """Zahl aller Beratungen je Vorlage (auch gelöschter); Vorlagen ohne Beratung mit 0. Eine Abfrage."""
+    ids = list(paper_ids)
+    if not ids:
+        return {}
+    rows = OParlPaper.objects.filter(pk__in=ids).annotate(anzahl=Count("consultations")).values_list("pk", "anzahl")
+    return {pk: int(anzahl) for pk, anzahl in rows}
+
+
+def file_in_bodies(bodies: Bodies, file_id: object) -> OParlFile | None:
+    """
+    Eine Datei dieser Kommunen (an der Kommune, an einer Vorlage oder an einer Sitzung dort) ohne Volltext und
+    Rohdaten; ``None`` bei ungültiger Kennung oder wenn es sie dort nicht gibt.
+    """
+    pk = _uuid(file_id)
+    if pk is None:
+        return None
+    return (
+        OParlFile.objects.filter(Q(body__in=bodies) | Q(paper__body__in=bodies) | Q(meeting__body__in=bodies))
+        .filter(pk=pk)
+        .defer("text_content", "raw_json")
+        .distinct()
+        .first()
+    )

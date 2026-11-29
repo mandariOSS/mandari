@@ -247,8 +247,7 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
         from django.db.models import Q
         from django.utils import timezone
 
-        from hub.ris.selectors import consultation_agenda_item_in_source
-        from insight_core.models import OParlConsultation
+        from hub.ris import selectors as ris
 
         # Beratungen verbinden Vorlagen und Tagesordnungspunkte nur innerhalb einer Quelle
         item_ids_by_ext = {item.external_id: item.id for item in agenda_items if item.external_id}
@@ -257,10 +256,7 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
 
         # Vorlagen, die von den aktuellen TOPs beraten werden
         paper_items = {}  # paper_id -> {aktuelle agenda_item ids}
-        for cons in OParlConsultation.objects.filter(
-            agenda_item_external_id__in=item_ids_by_ext.keys(),
-            paper__isnull=False,
-        ).filter(consultation_agenda_item_in_source()):
+        for cons in ris.consultations_of_agenda_items(item_ids_by_ext.keys()):
             paper_items.setdefault(cons.paper_id, set()).add(item_ids_by_ext[cons.agenda_item_external_id])
 
         if not paper_items:
@@ -268,13 +264,7 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
 
         # TOPs anderer Sitzungen, die dieselben Vorlagen beraten
         sibling_papers = {}  # sibling external_id -> {paper ids}
-        sibling_consultations = (
-            OParlConsultation.objects.filter(paper_id__in=paper_items.keys())
-            .filter(consultation_agenda_item_in_source())
-            .exclude(agenda_item_external_id__isnull=True)
-            .exclude(agenda_item_external_id="")
-            .exclude(agenda_item_external_id__in=item_ids_by_ext.keys())
-        )
+        sibling_consultations = ris.consultations_at_other_agenda_items(paper_items.keys(), item_ids_by_ext.keys())
         for cons in sibling_consultations:
             sibling_papers.setdefault(cons.agenda_item_external_id, set()).add(cons.paper_id)
 
@@ -588,8 +578,7 @@ class AgendaItemNote(EncryptionMixin, models.Model):
             dict: {agenda_item_id des aktuellen TOPs: [AgendaItemNote, ...]}
             Jede Notiz trägt ``origin_meeting`` (OParlMeeting des Herkunfts-TOPs).
         """
-        from hub.ris.selectors import consultation_agenda_item_in_source
-        from insight_core.models import OParlConsultation
+        from hub.ris import selectors as ris
 
         # Beratungen verbinden Vorlagen und Tagesordnungspunkte nur innerhalb einer Quelle
         item_ids_by_ext = {item.external_id: item.id for item in agenda_items if item.external_id}
@@ -598,10 +587,7 @@ class AgendaItemNote(EncryptionMixin, models.Model):
 
         # Vorlagen, die von den aktuellen TOPs beraten werden
         paper_items = {}  # paper_id -> {aktuelle agenda_item ids}
-        for cons in OParlConsultation.objects.filter(
-            agenda_item_external_id__in=item_ids_by_ext.keys(),
-            paper__isnull=False,
-        ).filter(consultation_agenda_item_in_source()):
+        for cons in ris.consultations_of_agenda_items(item_ids_by_ext.keys()):
             paper_items.setdefault(cons.paper_id, set()).add(item_ids_by_ext[cons.agenda_item_external_id])
 
         if not paper_items:
@@ -609,13 +595,7 @@ class AgendaItemNote(EncryptionMixin, models.Model):
 
         # TOPs anderer Sitzungen, die dieselben Vorlagen beraten
         sibling_papers = {}  # sibling external_id -> {paper ids}
-        sibling_consultations = (
-            OParlConsultation.objects.filter(paper_id__in=paper_items.keys())
-            .filter(consultation_agenda_item_in_source())
-            .exclude(agenda_item_external_id__isnull=True)
-            .exclude(agenda_item_external_id="")
-            .exclude(agenda_item_external_id__in=item_ids_by_ext.keys())
-        )
+        sibling_consultations = ris.consultations_at_other_agenda_items(paper_items.keys(), item_ids_by_ext.keys())
         for cons in sibling_consultations:
             sibling_papers.setdefault(cons.agenda_item_external_id, set()).add(cons.paper_id)
 
@@ -956,23 +936,19 @@ class PaperComment(EncryptionMixin, models.Model):
         if self.visibility == "organization":
             return membership.organization == self.organization
         if self.visibility == "consulting":
-            from insight_core.models import OParlMeeting
-
             user_committees = membership.oparl_committees.all()
             if not user_committees.exists():
                 return membership.organization == self.organization
 
-            from hub.ris.selectors import consultation_meeting_in_source
+            from hub.ris import selectors as ris
 
             committee_external_ids = {c.external_id for c in user_committees if c.external_id}
             # Nur Sitzungen aus der Quelle der jeweiligen Beratung
-            consultations = self.paper.consultations.filter(consultation_meeting_in_source())
+            consultations = self.paper.consultations.filter(ris.consultation_meeting_in_source())
             meeting_external_ids = [c.meeting_external_id for c in consultations if c.meeting_external_id]
 
             if meeting_external_ids:
-                meetings = OParlMeeting.objects.filter(external_id__in=meeting_external_ids).prefetch_related(
-                    "organizations"
-                )
+                meetings = ris.meetings_by_external_id(meeting_external_ids).prefetch_related("organizations")
                 for meeting in meetings:
                     for org in meeting.organizations.all():
                         if org.external_id in committee_external_ids:

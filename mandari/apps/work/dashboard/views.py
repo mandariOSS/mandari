@@ -101,7 +101,6 @@ class DashboardView(WorkViewMixin, TemplateView):
         from apps.work.faction.models import FactionMeeting
         from apps.work.faction.sitzungsarten import sichtbar_fuer
         from hub.ris import selectors as ris
-        from insight_core.models import OParlOrganization
 
         now = timezone.now()
         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -153,7 +152,7 @@ class DashboardView(WorkViewMixin, TemplateView):
             ris_meetings = ris.upcoming_meetings(org_bodies, since=today_start).prefetch_related(
                 Prefetch(
                     "organizations",
-                    queryset=OParlOrganization.objects.only("id", "name", "short_name"),
+                    queryset=ris.organizations_for_labels(),
                 )
             )[:ris_limit]
 
