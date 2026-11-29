@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Final
+from typing import Any, Final
 
 from django.contrib.messages import constants as message_levels
 from django.http import Http404
@@ -57,3 +57,10 @@ def verweigert(meldung: str) -> CommandError:
 def ist_hinweis(ergebnis: Ergebnis) -> bool:
     """Ist die Ablehnung nur ein Hinweis (schon vorhanden), den die Oberfläche als Warnung zeigt?"""
     return ergebnis.problem is not None and ergebnis.problem.kind == SCHON_VORHANDEN
+
+
+def angabe(ergebnis: Ergebnis, schluessel: str, vorgabe: Any = None) -> Any:
+    """Angabe aus den Daten der Quittung (etwa ``mail``), ``vorgabe`` ohne Quittung oder ohne die Angabe."""
+    if ergebnis.quittung is None:
+        return vorgabe
+    return ergebnis.quittung.data.get(schluessel, vorgabe)

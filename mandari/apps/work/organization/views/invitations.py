@@ -16,7 +16,7 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, einladungen
-from apps.work.befehle._dienste import ist_hinweis
+from apps.work.befehle._dienste import angabe, ist_hinweis
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
@@ -246,7 +246,7 @@ class AcceptInvitationView(NeueVorlageMixin, TemplateView):
         if not ergebnis.ok:
             messages.error(request, ergebnis.meldung)
             return redirect("accounts:login")
-        if ergebnis.quittung is not None and ergebnis.quittung.data.get("result") == einladungen.SCHON_MITGLIED:
+        if angabe(ergebnis, "result") == einladungen.SCHON_MITGLIED:
             messages.info(request, services.ALREADY_MEMBER_MESSAGE)
         else:
             messages.success(request, f"Willkommen bei {organisation.name}!")

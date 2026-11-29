@@ -12,6 +12,7 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, mitglieder
+from apps.work.befehle._dienste import angabe
 from apps.work.rahmen import NeueVorlageMixin
 from hub.commands import Ergebnis
 
@@ -139,7 +140,7 @@ class MemberDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
     @staticmethod
     def _mail(ergebnis: Ergebnis) -> bool:
-        return ergebnis.quittung is not None and bool(ergebnis.quittung.data.get("mail"))
+        return bool(angabe(ergebnis, "mail", False))
 
     def _update_committees(self, request, member):
         if self._befehl(request, mitglieder.GREMIEN, member, committees=request.POST.getlist("committees")).ok:
@@ -232,8 +233,8 @@ class MemberDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
     def _apply_suggestions(self, request, member):
         ergebnis = self._befehl(request, mitglieder.VORSCHLAEGE, member)
-        if ergebnis.ok and ergebnis.quittung is not None:
-            messages.success(request, f"{ergebnis.quittung.data.get('committees', 0)} Gremien übernommen.")
+        if ergebnis.ok:
+            messages.success(request, f"{angabe(ergebnis, 'committees', 0)} Gremien übernommen.")
 
     def _update_sworn_in(self, request, member):
         is_sworn_in = request.POST.get("is_sworn_in") == "1"

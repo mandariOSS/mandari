@@ -12,6 +12,7 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, einladungen
+from apps.work.befehle._dienste import angabe
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors
@@ -71,7 +72,7 @@ class MemberApproveView(WorkViewMixin, View):
             # Mitglieder-Limit erreicht: Die Anfrage bleibt offen
             messages.error(request, ergebnis.meldung)
             return redirect("work:members", org_slug=self.organization.slug)
-        if ergebnis.quittung is not None and ergebnis.quittung.data.get("mail"):
+        if angabe(ergebnis, "mail"):
             messages.success(request, f"{name} wurde freigeschaltet und per E-Mail informiert.")
         else:
             messages.warning(
@@ -98,7 +99,7 @@ class MemberRejectView(WorkViewMixin, View):
         if not ergebnis.ok:
             messages.error(request, ergebnis.meldung)
             return redirect("work:members", org_slug=self.organization.slug)
-        if ergebnis.quittung is not None and ergebnis.quittung.data.get("mail"):
+        if angabe(ergebnis, "mail"):
             messages.success(
                 request, f"Die Anfrage von {name} wurde abgelehnt; die Person wurde per E-Mail informiert."
             )
