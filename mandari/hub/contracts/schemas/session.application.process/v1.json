@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.application.process:v1",
+  "title": "Antrag bearbeiten",
+  "description": "Die Verwaltung bearbeitet einen eingereichten Antrag oder eine Anfrage: Status, zuständiges Gremium und interne Bearbeitungsnotizen. Nur die genannten Felder ändern sich; target_organization mit null hebt die Zuordnung auf. „In Vorlage umgewandelt“ setzt nur die Umwandlung (session.application.convert), und ein umgewandelter Antrag bleibt dabei, solange seine Vorlage besteht; sonst kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Mit dem Status „Eingegangen“ hält Session Eingangszeit und bearbeitende Person fest. Die einreichende Organisation erfährt Statuswechsel, nie die Bearbeitungsnotizen. Recht im Mandanten: Anträge bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "application"
+  ],
+  "properties": {
+    "application": {
+      "title": "Antrag",
+      "description": "Kennung des Antrags (aus der Quittung von submission.submit).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Status",
+      "description": "Bearbeitungsstand: submitted (eingereicht), received (eingegangen), in_review (in Prüfung), accepted (angenommen), rejected (abgelehnt), converted (in Vorlage umgewandelt, nur durch die Umwandlung) oder withdrawn (zurückgezogen).",
+      "type": "string",
+      "enum": [
+        "submitted",
+        "received",
+        "in_review",
+        "accepted",
+        "rejected",
+        "converted",
+        "withdrawn"
+      ]
+    },
+    "target_organization": {
+      "title": "Zuständiges Gremium",
+      "description": "Kennung eines aktiven Gremiums des Mandanten; null hebt die Zuordnung auf.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "processing_notes": {
+      "title": "Bearbeitungsnotizen",
+      "description": "Interne Notizen der Verwaltung zur Bearbeitung; leer löscht sie. Die einreichende Organisation sieht sie nie.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+      "status": "received"
+    },
+    {
+      "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+      "status": "in_review",
+      "target_organization": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "processing_notes": "Rücksprache mit dem Fachamt."
+    },
+    {
+      "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+      "target_organization": null
+    }
+  ]
+}
