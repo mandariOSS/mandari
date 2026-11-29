@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.membership.update:v1",
+  "title": "Besetzung ändern",
+  "description": "Die Verwaltung ändert Funktion, Stimmrecht, Vertretung oder Zeitraum einer Besetzung. Nur die genannten Felder ändern sich; end_date und substitute_for mit null heben Ende bzw. Vertretung auf. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Gremien verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership"
+  ],
+  "properties": {
+    "membership": {
+      "title": "Besetzung",
+      "description": "Kennung der Besetzung (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "title": "Funktion",
+      "description": "Code der Funktion im Gremium, etwa member, chair, deputy_chair, expert_citizen, advisor, guest.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "has_voting_rights": {
+      "title": "Stimmrecht",
+      "description": "Stimmberechtigt. Funktionen ohne Stimmrecht nach dem Gesetz (Grundmandat, hinzugewählt) haben es nie.",
+      "type": "boolean"
+    },
+    "substitute_for": {
+      "title": "Vertritt",
+      "description": "Kennung der vertretenen Person; null hebt die Vertretung auf.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "start_date": {
+      "title": "Beginn",
+      "description": "Erster Tag der Besetzung.",
+      "type": "string",
+      "format": "date"
+    },
+    "end_date": {
+      "title": "Ende",
+      "description": "Letzter Tag der Besetzung; null hebt das Ende auf.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "recalled": {
+      "title": "Abberufen",
+      "description": "Ende durch Abberufung (Sperrvermerk, § 71 Abs. 8 NKomVG). Gilt nur für den Vorsitz eines Ausschusses.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "membership": "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+      "role": "chair"
+    },
+    {
+      "membership": "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+      "end_date": null
+    }
+  ]
+}

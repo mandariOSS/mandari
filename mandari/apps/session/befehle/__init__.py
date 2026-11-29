@@ -264,4 +264,4 @@ MANDANTEN: Final = TenantArea(
 def register() -> None:
     """Mandantenbereich anmelden und die Befehle registrieren (aus ``SessionConfig.ready``)."""
     register_tenant_area(MANDANTEN)
-    from . import protokolldienst, textbausteine  # noqa: F401 – der Import registriert die Befehle
+    from . import gremien, protokolldienst, textbausteine  # noqa: F401 – der Import registriert die Befehle

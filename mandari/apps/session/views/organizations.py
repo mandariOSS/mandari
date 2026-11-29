@@ -24,6 +24,8 @@ from django.views.generic import (
 from apps.common.params import uuid_param
 
 from .. import hub_events
+from ..befehle import ausfuehren
+from ..befehle import gremien as gremien_befehle
 from ..models import (
     SessionLegislativeTerm,
     SessionMeeting,
@@ -396,13 +398,15 @@ class OrganizationDeactivateView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, organization_id):
         org = get_object_or_404(SessionOrganization, pk=organization_id, tenant=self.session_tenant)
-        org.is_active = not org.is_active
-        # Drehscheibe (Issue #860): Aktiv kennt das kanonische Modell nicht; gemeldet wird nur, was sich dort ändert
-        with hub_events.track(self.session_tenant) as tracked:
-            tracked.organization(org)
-            org.save()
-        state = "reaktiviert" if org.is_active else "deaktiviert"
-        messages.success(request, f"Gremium „{org.name}“ wurde {state}.")
+        # Befehl session.organization.set_active (Issue #1589): umschalten heißt den Gegenwert setzen
+        ergebnis = ausfuehren(
+            request, gremien_befehle.AKTIV_SETZEN, {"organization": str(org.pk), "active": not org.is_active}
+        )
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        else:
+            state = "reaktiviert" if ergebnis.quittung.data.get("aktiv") else "deaktiviert"
+            messages.success(request, f"Gremium „{org.name}“ wurde {state}.")
         return redirect(
             "session:organization_detail",
             tenant_slug=tenant_slug,

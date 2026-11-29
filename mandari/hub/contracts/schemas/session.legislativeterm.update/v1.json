@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.legislativeterm.update:v1",
+  "title": "Wahlperiode ändern",
+  "description": "Die Verwaltung ändert Name, Nummer oder Zeitraum einer Wahlperiode. Nur die genannten Felder ändern sich; null leert Nummer, Beginn oder Ende. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "legislativeterm"
+  ],
+  "properties": {
+    "legislativeterm": {
+      "title": "Wahlperiode",
+      "description": "Kennung der Wahlperiode (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Name der Wahlperiode, etwa 2026–2031.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "number": {
+      "title": "Nummer",
+      "description": "Nummer der Wahlperiode für den Platzhalter {wp} in Nummernkreisen (1 bis 99).",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 99
+    },
+    "start_date": {
+      "title": "Beginn",
+      "description": "Erster Tag der Wahlperiode.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "end_date": {
+      "title": "Ende",
+      "description": "Letzter Tag der Wahlperiode.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "legislativeterm": "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
+      "end_date": "2031-10-31"
+    }
+  ]
+}
