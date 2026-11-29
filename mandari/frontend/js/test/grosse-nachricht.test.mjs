@@ -73,6 +73,9 @@ function editor() {
 }
 
 const typen = (verbindung) => verbindung.gesendet.map((n) => JSON.parse(n).type)
+const bestaetigen = (verbindung) =>
+  verbindung.onmessage?.({ data: JSON.stringify({ type: 'yjs_saved', content_hash: 'abc' }) })
+const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
 
 let bestanden = 0
 async function pruefe(name, fn) {
@@ -113,6 +116,47 @@ await pruefe('Zu große Änderung: ungesendet, gemeldet, die Verbindung bleibt',
   assert.ok(Date.now() - beginn < 1000)
   assert.ok(!typen(verbindung).includes('yjs_save'))
   assert.equal(zuGross.length, 2)
+  collab.destroy()
+})
+
+await pruefe('Ergebnis je Versuch: zu groß, verkleinert ohne Bestätigung offen, mit Bestätigung gesichert', async () => {
+  const { collab, verbindung } = editor()
+  const text = collab.ydoc.getText('t')
+  text.insert(0, 'ä'.repeat(900))
+  assert.equal(await collab.flushErgebnis(5000), 'zu_gross', 'zu groß: sofort, ohne Wartezeit')
+
+  // Verkleinert: Die Sicherung geht hinaus, die Bestätigung bleibt aus. Das ist eine Störung (wiederholen), kein
+  // Größenfehler, auch wenn der frühere Stand zu groß war
+  text.delete(0, 850)
+  assert.equal(await collab.flushErgebnis(30), 'offen')
+  assert.equal(typen(verbindung).at(-1), 'yjs_save')
+
+  // Mit Bestätigung des Servers gesichert: Die erste Antwort gilt der Sicherung ohne Bestätigung in der Zeit, erst
+  // die zweite dieser
+  const sicherung = collab.flushErgebnis(1000)
+  bestaetigen(verbindung)
+  bestaetigen(verbindung)
+  assert.equal(await sicherung, 'gesichert')
+  collab.destroy()
+})
+
+await pruefe('Eine späte Bestätigung gilt ihrer Sicherung, nicht einem späteren flush mit neuerem Stand', async () => {
+  const { collab, verbindung } = editor()
+  const text = collab.ydoc.getText('t')
+  text.insert(0, 'eins')
+  assert.equal(await collab.flushErgebnis(20), 'offen', 'keine Bestätigung in der Zeit')
+
+  // Neue Eingabe, neuer flush; dann kommt die Bestätigung der ersten Sicherung
+  text.insert(4, ' zwei')
+  let ergebnis = null
+  const zweite = collab.flushErgebnis(1000).then((e) => (ergebnis = e))
+  bestaetigen(verbindung)
+  await warte(20)
+  assert.equal(ergebnis, null, 'der neuere Stand ist noch nicht bestätigt')
+
+  bestaetigen(verbindung)
+  await zweite
+  assert.equal(ergebnis, 'gesichert')
   collab.destroy()
 })
 
