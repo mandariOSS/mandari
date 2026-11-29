@@ -90,6 +90,11 @@ BEFEHLE = [
     "session.attendance_disruption.update",
     "session.attendance_disruption.end",
     "session.attendance_disruption.delete",
+    "session.invitation.send",
+    "session.invitation.remind",
+    "session.invitation.acknowledge",
+    "session.invitation.record_response",
+    "session.invitation.post_letters",
     "work.document.set_draft_mark",
     "work.template.create_from_document",
     "work.membership.assign_committees",
@@ -123,11 +128,6 @@ BEFEHLE = [
     "work.topic.create",
     "work.topic.update",
     "work.topic.delete",
-    "session.invitation.send",
-    "session.invitation.remind",
-    "session.invitation.acknowledge",
-    "session.invitation.record_response",
-    "session.invitation.post_letters",
 ]
 
 

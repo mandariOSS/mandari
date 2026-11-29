@@ -129,6 +129,12 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.attendance_disruption.update": (COMMAND, "apps.session", frozenset({PB})),
     "session.attendance_disruption.end": (COMMAND, "apps.session", frozenset({PB})),
     "session.attendance_disruption.delete": (COMMAND, "apps.session", frozenset({PB})),
+    # Ladung (Issue #1589)
+    "session.invitation.send": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.invitation.remind": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.acknowledge": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.record_response": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.post_letters": (COMMAND, "apps.session", frozenset({PB})),
     # Erste Befehle von Work (Issue #1590): Wasserzeichen „Entwurf“ und Vorlage aus einem Dokument (#1600)
     "work.document.set_draft_mark": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.template.create_from_document": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -164,12 +170,6 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.topic.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.topic.update": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.topic.delete": (COMMAND, "apps.work", frozenset({INTERN})),
-    # Ladung (Issue #1589)
-    "session.invitation.send": (COMMAND, "apps.session", frozenset({NOE})),
-    "session.invitation.remind": (COMMAND, "apps.session", frozenset({PB})),
-    "session.invitation.acknowledge": (COMMAND, "apps.session", frozenset({PB})),
-    "session.invitation.record_response": (COMMAND, "apps.session", frozenset({PB})),
-    "session.invitation.post_letters": (COMMAND, "apps.session", frozenset({PB})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -238,6 +238,8 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "session.attendance_disruption.update": {"#/properties/note": 255},
     "session.device.issue": {"#/properties/note": 500},
     "session.device_grant.create": {"#/properties/note": 500},
+    "session.invitation.send": {"#/properties/subject": 500, "#/properties/message": 20000},
+    "session.invitation.record_response": {"#/properties/reason": 2000},
     "work.template.create_from_document": {
         "#/properties/name": 200,
         "#/properties/letterhead_name": 200,
@@ -247,8 +249,6 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.guest.invite": {"#/properties/email": 254, "#/properties/message": 2000},
     "work.guest.resend_access": {"#/properties/message": 500},
     "work.membership.reject_registration": {"#/properties/reason": 1000},
-    "session.invitation.send": {"#/properties/subject": 500, "#/properties/message": 20000},
-    "session.invitation.record_response": {"#/properties/reason": 2000},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
