@@ -71,6 +71,16 @@ def connected_applications(user: Any) -> list[ConnectedApplication]:
     return sorted(result, key=lambda item: item.name.lower())
 
 
+def bound_services(binding: str, scope: str) -> list[str]:
+    """Namen der aktiven Dienstkonten (Client Credentials) mit dieser Bindung, die ``scope`` haben dürfen."""
+    from .models import OAuthApplication
+
+    kandidaten = OAuthApplication.objects.filter(
+        binding=binding, is_active=True, authorization_grant_type=OAuthApplication.GRANT_CLIENT_CREDENTIALS
+    ).order_by("name")
+    return [str(app.name) for app in kandidaten if scope in app.scope_list]
+
+
 def registered_by(owner: str) -> str:
     """Anzeigename des Bereichs, der eine Anwendung registriert hat; leer beim Betreiber oder unbekanntem Bereich."""
     return (bindings.describe(owner) or "") if owner else ""

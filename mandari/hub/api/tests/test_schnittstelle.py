@@ -91,6 +91,7 @@ class TestEinstieg:
             "einreichung",
             "session-v1",
             "befehle",
+            "protokolldienst",
         ]
         assert bereiche["befehle"]["entry"] == f"{SITE}/api/mandari/v1/{{bereich}}/{{mandant}}/befehle/"
         assert bereiche["oparl-mandant-nichtoeffentlich"]["entry"] == (
@@ -160,6 +161,7 @@ class TestBeschreibung:
             "Profil Einreichung",
             "Session-API v1",
             "Befehle",
+            "Protokolldienst",
         ]
         for method, path, operation in operations(beschreibung):
             assert len(operation["tags"]) == 1 and operation["tags"][0] in tags, (method, path)
@@ -291,6 +293,10 @@ class TestBefehlsparitaet:
         ]
         assert befehle["invitation.acknowledge"] == [
             "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/invitation-receipt/"
+        ]
+        # Rückweg eines angebundenen Protokolldienstes
+        assert befehle["session.minutes_draft.propose"] == [
+            "POST /api/mandari/v1/protokolldienst/{tenant_slug}/niederschrift/vorschlaege/"
         ]
 
 

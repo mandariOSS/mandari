@@ -579,7 +579,8 @@ register_area(Area(key="session-v1", title="Session-API v1", description="…",
 
 `openapi` liefert die Beschreibung des Bereichs (`paths`, `components`) und wird erst beim Abruf gebaut.
 Heute angemeldet: der OParl-Aggregator (`hub/api/openapi/aggregator.py`), OParl je Mandant, OParl je Mandant
-nichtöffentlich, das Profil Einreichung und die Session-API v1 (alle in `apps/session/api/schnittstelle.py`), dazu
+nichtöffentlich, das Profil Einreichung, die Session-API v1 und der Bereich Protokolldienst (alle in
+`apps/session/api/schnittstelle.py`), dazu
 der Einstieg selbst. Die OParl-Pfade stammen aus den Routen der Ausgaben, die Schemas der OParl-Typen aus der
 kommParl-Spezifikation (`hub/api/kommparl/`), denselben Schemas wie die Typprüfung des OParl-Validators.
 

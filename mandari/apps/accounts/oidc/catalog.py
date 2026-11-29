@@ -43,6 +43,8 @@ RATSDATEN_NICHTOEFFENTLICH = "ratsdaten:nichtoeffentlich"
 SITZUNG_LESEN = "sitzung:lesen"
 #: Befehle von Session im Namen einer Person, soweit sie selbst darf (Befehlsschicht, Issue #1588)
 SITZUNG_SCHREIBEN = "sitzung:schreiben"
+#: Entwürfe der Niederschrift als Vorschlag übergeben, nur für an einen Mandanten gebundene Protokolldienste (#1592)
+NIEDERSCHRIFT_VORSCHLAGEN = "niederschrift:vorschlagen"
 #: Session im Namen einer Person lesen, soweit die Person es selbst darf, nie Nichtöffentliches (#1591); Schreiben
 #: in Session ist ``sitzung:schreiben`` (Befehle, #1588)
 SESSION_LESEN = "session:lesen"
@@ -115,6 +117,15 @@ CATALOG: tuple[Scope, ...] = (
         True,
         False,
         protected=True,
+        writes=True,
+    ),
+    Scope(
+        NIEDERSCHRIFT_VORSCHLAGEN,
+        "Entwürfe der Niederschrift des gebundenen Mandanten als Vorschlag übergeben (nur für gebundene "
+        "Protokolldienste)",
+        False,
+        True,
+        bound=True,
         writes=True,
     ),
 )
