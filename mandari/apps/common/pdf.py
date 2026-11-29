@@ -289,3 +289,43 @@ def overlay_pdf_letterhead(pdf_content: bytes, letterhead_pdf_file, seiten: list
         # Nur die Art: Der Text stammt aus dem hochgeladenen Briefkopf-PDF (Namen aus der Datei, auch Zeilenumbrüche)
         logger.warning("Briefkopf nicht anwendbar: %s", type(e).__name__)
         return pdf_content
+
+
+def wasserzeichen_pdf(pdf_content: bytes, text: str) -> bytes:
+    """
+    Schriftzug ``text`` quer über jede Seite legen: von links unten nach rechts oben, auf 70 % der Diagonale, hellgrau
+    mit 16 % Deckkraft wie in der Satz-Kette (Issue #1600). Für PDFs ohne die Satz-Kette (Weg ohne Gotenberg); dort
+    trägt jeder Bogen das Wasserzeichen schon selbst. Bei Fehlern bleibt das PDF unverändert.
+    """
+    import math
+
+    try:
+        from pypdf import PdfReader, PdfWriter
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+        from reportlab.pdfgen import canvas
+
+        eingang = PdfReader(io.BytesIO(pdf_content))
+        ausgang = PdfWriter()
+        zeichen: dict[tuple[float, float], Any] = {}
+        for seite in eingang.pages:
+            breite, hoehe = float(seite.mediabox.width), float(seite.mediabox.height)
+            if (breite, hoehe) not in zeichen:
+                puffer = io.BytesIO()
+                leinwand = canvas.Canvas(puffer, pagesize=(breite, hoehe))
+                groesse = math.hypot(breite, hoehe) * 0.7 / max(stringWidth(text, "Helvetica-Bold", 1), 1)
+                leinwand.setFillColorRGB(107 / 255, 114 / 255, 128 / 255, alpha=0.16)
+                leinwand.setFont("Helvetica-Bold", groesse)
+                leinwand.translate(breite / 2, hoehe / 2)
+                leinwand.rotate(math.degrees(math.atan2(hoehe, breite)))
+                leinwand.drawCentredString(0, -groesse * 0.35, text)
+                leinwand.showPage()
+                leinwand.save()
+                zeichen[(breite, hoehe)] = PdfReader(io.BytesIO(puffer.getvalue())).pages[0]
+            neu = ausgang.add_page(seite)
+            neu.merge_page(zeichen[(breite, hoehe)])
+        ergebnis = io.BytesIO()
+        ausgang.write(ergebnis)
+        return ergebnis.getvalue()
+    except Exception as e:
+        logger.warning("Wasserzeichen nicht anwendbar: %s", type(e).__name__)
+        return pdf_content

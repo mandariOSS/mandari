@@ -387,3 +387,59 @@ def test_startwert_null_alternativtext_und_unterlisten_verschiedener_art() -> No
     unter = content.split(">A<", 1)[1]
     assert unter.index('text:style-name="LPunkte"') < unter.index(">a<") < unter.index('text:style-name="LZahlen"')
     assert unter.index('text:style-name="LZahlen"') < unter.index(">b<")
+
+
+# =============================================================================
+# Wasserzeichen „Entwurf“ (#1600): Word, OpenDocument und PDF ohne Satz-Kette
+# =============================================================================
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("entwurf", [True, False])
+def test_word_traegt_wasserzeichen_in_der_kopfzeile(org: Any, mitglied: Any, entwurf: bool) -> None:
+    motion = _dokument(org, mitglied)
+    Motion.objects.filter(pk=motion.pk).update(draft_mark=entwurf)
+    motion.refresh_from_db()
+    with zipfile.ZipFile(io.BytesIO(exportieren(motion, "docx"))) as paket:
+        koepfe = "".join(paket.read(n).decode("utf-8") for n in paket.namelist() if n.startswith("word/header"))
+    assert ("PowerPlusWaterMarkObject" in koepfe) is entwurf
+    if entwurf:
+        assert 'string="Entwurf"' in koepfe and "rotation:315" in koepfe
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("entwurf", [True, False])
+def test_odt_traegt_wasserzeichen_als_hintergrund_der_seite(org: Any, mitglied: Any, entwurf: bool) -> None:
+    motion = _dokument(org, mitglied)
+    Motion.objects.filter(pk=motion.pk).update(draft_mark=entwurf)
+    motion.refresh_from_db()
+    with zipfile.ZipFile(io.BytesIO(exportieren(motion, "odt"))) as paket:
+        stile = paket.read("styles.xml").decode("utf-8")
+        manifest = paket.read("META-INF/manifest.xml").decode("utf-8")
+        ElementTree.fromstring(stile)  # gültiges XML
+        bild = paket.read("Pictures/wasserzeichen.png") if entwurf else b""
+    assert ("Pictures/wasserzeichen.png" in stile) is entwurf
+    assert ("Pictures/wasserzeichen.png" in manifest) is entwurf
+    if entwurf:
+        assert bild.startswith(b"\x89PNG")
+
+
+def test_pdf_ohne_satz_kette_bekommt_wasserzeichen_auf_jeder_seite() -> None:
+    import pypdfium2 as pdfium
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    from apps.common.pdf import wasserzeichen_pdf
+
+    puffer = io.BytesIO()
+    leinwand = canvas.Canvas(puffer, pagesize=A4)
+    for nummer in (1, 2):
+        leinwand.drawString(72, 700, f"Seite {nummer}")
+        leinwand.showPage()
+    leinwand.save()
+
+    pdf = pdfium.PdfDocument(wasserzeichen_pdf(puffer.getvalue(), "Entwurf"))
+    assert len(pdf) == 2
+    for nummer in range(2):
+        text = pdf[nummer].get_textpage().get_text_range()
+        assert "Entwurf" in text and f"Seite {nummer + 1}" in text

@@ -256,6 +256,11 @@ class MotionExportService:
         letterhead = motion.letterhead
         if letterhead and not letterhead.is_generated and letterhead.pdf_file:
             pdf_content = self._apply_letterhead(pdf_content, letterhead)
+        if motion.draft_mark:
+            # Als Entwurf gekennzeichnet (#1600): Ohne Satz-Kette legt das Wasserzeichen sich über die Seiten
+            from apps.common.pdf import wasserzeichen_pdf
+
+            pdf_content = wasserzeichen_pdf(pdf_content, "Entwurf")
 
         return pdf_content
 

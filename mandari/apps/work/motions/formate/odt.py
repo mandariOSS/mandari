@@ -436,7 +436,9 @@ def odt_schreiben(
     seitenzahlen: bool = False,
     signatur: str = "",
     schriftname: str | None = None,
+    wasserzeichen: str = "",
 ) -> bytes:
+    """``wasserzeichen``: Schriftzug quer über jeder Seite als blasses Hintergrundbild (``formate/wasserzeichen.py``)."""
     inhaltsbreite = (210 - raender["left"] - raender["right"]) * 72 / 25.4
     schreiber = _Schreiber(groesse, inhaltsbreite)
     if signatur:
@@ -473,6 +475,17 @@ def odt_schreiben(
                 " von <text:page-count>1</text:page-count></text:p>"
             )
         fuss = f"<style:footer>{zeilen}</style:footer>"
+    # Wasserzeichen: Bild der ganzen Seite hinter dem Text (LibreOffice zeigt und druckt es)
+    hintergrund = ""
+    wasserzeichen_bild = b""
+    if wasserzeichen:
+        from .wasserzeichen import png_wasserzeichen
+
+        wasserzeichen_bild = png_wasserzeichen(text=wasserzeichen)
+        hintergrund = (
+            '<style:background-image xlink:href="Pictures/wasserzeichen.png" xlink:type="simple" '
+            'xlink:actuate="onLoad" style:repeat="stretch"/>'
+        )
     styles = (
         f'<?xml version="1.0" encoding="UTF-8"?><office:document-styles {NS}>'
         f"<office:font-face-decls>{font_faces}</office:font-face-decls>"
@@ -492,7 +505,8 @@ def odt_schreiben(
         "<office:automatic-styles>"
         f'<style:page-layout style:name="Seite"><style:page-layout-properties fo:page-width="210mm" fo:page-height="297mm" '
         f'style:print-orientation="portrait" fo:margin-top="{raender["top"]}mm" fo:margin-bottom="{raender["bottom"]}mm" '
-        f'fo:margin-left="{raender["left"]}mm" fo:margin-right="{raender["right"]}mm"/>'
+        f'fo:margin-left="{raender["left"]}mm" fo:margin-right="{raender["right"]}mm">{hintergrund}'
+        "</style:page-layout-properties>"
         f'<style:footer-style><style:header-footer-properties fo:min-height="0mm" fo:margin-top="4mm"/></style:footer-style></style:page-layout>'
         "</office:automatic-styles>"
         f'<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Seite">{fuss}</style:master-page></office:master-styles>'
@@ -506,7 +520,7 @@ def odt_schreiben(
     )
     eintraege = "".join(
         f'<manifest:file-entry manifest:full-path="{datei}" manifest:media-type="image/{datei.rsplit(".", 1)[1].replace("jpg", "jpeg")}"/>'
-        for datei, _ in schreiber.bilder
+        for datei, _ in [*schreiber.bilder, *([("Pictures/wasserzeichen.png", b"")] if wasserzeichen_bild else [])]
     )
     manifest = (
         '<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">'
@@ -527,4 +541,6 @@ def odt_schreiben(
         paket.writestr("META-INF/manifest.xml", manifest, compress_type=zipfile.ZIP_DEFLATED)
         for datei, daten in schreiber.bilder:
             paket.writestr(datei, daten, compress_type=zipfile.ZIP_STORED)
+        if wasserzeichen_bild:
+            paket.writestr("Pictures/wasserzeichen.png", wasserzeichen_bild, compress_type=zipfile.ZIP_STORED)
     return puffer.getvalue()
