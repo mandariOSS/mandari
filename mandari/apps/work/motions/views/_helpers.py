@@ -58,13 +58,6 @@ def _get_org_folder_or_404(organization, folder_id, membership=None):
     return get_object_or_404(DocumentFolder.visible_to(organization, membership), id=folder_uuid)
 
 
-def _broadcast_doc_reload(motion, version=None, ausser_fenster=""):
-    """Offene Editoren neu laden lassen (``apps.work.motions.neuladen``); Befehle tun es nach dem Festschreiben."""
-    from ..neuladen import editoren_neu_laden
-
-    editoren_neu_laden(motion, version=version, ausser_fenster=ausser_fenster)
-
-
 def _can_manage_folder(membership, folder) -> bool:
     """Ordner verwalten (umbenennen, verschieben, löschen, freigeben); Regel beim Befehl (``antrag_freigaben``)."""
     from apps.work.befehle.antrag_freigaben import ordner_verwalten_erlaubt
