@@ -27,6 +27,7 @@ from django.views.generic import (
 )
 
 from apps.common.params import uuid_param
+from hub.commands.problems import VALIDATION_KIND
 
 from ..befehle import ausfuehren
 from ..befehle import tagesordnung as befehle
@@ -135,7 +136,9 @@ class AgendaTemplateApplyView(SessionViewMixin, View):
         if ergebnis.problem is not None and ergebnis.problem.status == 409:
             return _abgelehnt(self, ergebnis, meeting.pk)
         if ergebnis.quittung is None:
-            messages.error(request, ergebnis.meldung)
+            # Kein Schlüssel einer Vorlage (Vertrag): dieselbe Bitte wie bei einer unbekannten Vorlage
+            ungueltig = ergebnis.problem is not None and ergebnis.problem.kind == VALIDATION_KIND
+            messages.error(request, befehle.VORLAGE_WAEHLEN if ungueltig else ergebnis.meldung)
             return _meeting_redirect(self, meeting)
         vorlage = {v.key: v for v in agenda_template_service.available(self.session_tenant)}[schluessel]
         daten = ergebnis.quittung.data

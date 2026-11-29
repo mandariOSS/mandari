@@ -12,7 +12,7 @@ dieselben wie über den Rückmeldelink, im Sitzungsdienst und über die Schnitts
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any, Final, cast
 
 from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse
@@ -27,12 +27,12 @@ from apps.work.rahmen import NeueVorlageMixin
 from hub.commands import ausfuehren
 
 #: Meldung des Portals, wenn die Sitzung keine Rückmeldung mehr annimmt
-CLOSED = "Die Sitzung hat bereits begonnen oder ist abgesagt."
+CLOSED: Final = "Die Sitzung hat bereits begonnen oder ist abgesagt."
 #: Befehle von Session, angesprochen über ihren Namen (Work kennt die Fachmodule nicht, nur ihre Verträge)
-RESPOND = "attendance.respond"
-ACKNOWLEDGE = "invitation.acknowledge"
-PORTAL = "portal"
-RESPONSES_CLOSED = "rueckmeldung-geschlossen"
+RESPOND: Final = "attendance.respond"
+ACKNOWLEDGE: Final = "invitation.acknowledge"
+PORTAL: Final = "portal"
+RESPONSES_CLOSED: Final = "rueckmeldung-geschlossen"
 
 
 def _portal_person(view: Any) -> SessionPerson | None:

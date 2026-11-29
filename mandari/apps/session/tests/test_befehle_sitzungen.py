@@ -351,6 +351,15 @@ class TestSerie:
 # =============================================================================
 
 
+OHNE_FORMATE: dict[str, Any] = {
+    "state_profile": None,
+    "hybrid_basis_kind": "",
+    "hybrid_basis_date": None,
+    "hybrid_basis_reference": "",
+    "digital_public_registration_days": None,
+}
+
+
 class TestSitzungsformate:
     def test_oberflaeche(self, tenant: SessionTenant, verwaltung: User) -> None:
         meeting_format_service.sync_profiles()
@@ -375,19 +384,22 @@ class TestSitzungsformate:
         assert eintrag.changes["weg"] == "oberflaeche"
 
     def test_schnittstelle_nachweis_nur_vollstaendig(self, tenant: SessionTenant, verwaltung: User) -> None:
-        antwort = api(verwaltung, tenant, s.SITZUNGSFORMATE, {"hybrid_basis_kind": "beschluss"})
+        antwort = api(verwaltung, tenant, s.SITZUNGSFORMATE, {**OHNE_FORMATE, "hybrid_basis_kind": "beschluss"})
         problem = antwort.json()
         assert antwort.status_code == 422 and problem["type"].endswith("/unzulaessig")
         assert [fehler["pointer"] for fehler in problem["errors"]] == ["/hybrid_basis_date", "/hybrid_basis_reference"]
 
-        tage = api(verwaltung, tenant, s.SITZUNGSFORMATE, {"digital_public_registration_days": 7})
+        tage = api(verwaltung, tenant, s.SITZUNGSFORMATE, {**OHNE_FORMATE, "digital_public_registration_days": 7})
         assert tage.status_code == 201 and tage.json()["data"] == {"geaendert": ["digital_public_registration_days"]}
         tenant.refresh_from_db()
         assert (tenant.digital_public_registration_days, tenant.hybrid_basis_kind) == (7, "")
 
     def test_ohne_recht_403(self, tenant: SessionTenant) -> None:
-        antwort = api(konto(tenant, can_edit_meetings=True), tenant, s.SITZUNGSFORMATE, {"state_profile": None})
+        antwort = api(konto(tenant, can_edit_meetings=True), tenant, s.SITZUNGSFORMATE, OHNE_FORMATE)
         assert antwort.status_code == 403
+        # Der Inhalt ersetzt die Einstellungen ganz: Jedes Feld ist Pflicht
+        teil = api(konto(tenant, can_manage_settings=True), tenant, s.SITZUNGSFORMATE, {"state_profile": None})
+        assert teil.status_code == 422 and teil.json()["type"].endswith("/validierung")
 
 
 class TestOrtsrecht:

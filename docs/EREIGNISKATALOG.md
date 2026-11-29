@@ -4328,7 +4328,7 @@ Beispiel 1:
 
 ### session.tenant.save_meeting_formats v1
 
-**Sitzungsformate einstellen.** Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Nur die genannten Felder ändern sich. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+**Sitzungsformate einstellen.** Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Der Inhalt ersetzt diese Einstellungen ganz. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -4337,11 +4337,11 @@ Beispiel 1:
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
-| `state_profile` | nein | Code: `BW`, `BY`, `BE`, `BB`, `HB`, `HH`, `HE`, `MV`, `NI`, `NW`, `RP`, `SL`, `SN`, `ST`, `SH`, `TH`, `None` | Länderkürzel; null ohne Landesprofil (nur Präsenzsitzungen). |
-| `hybrid_basis_kind` | nein | Code: ``, `hauptsatzung`, `geschaeftsordnung`, `beschluss` | hauptsatzung, geschaeftsordnung oder beschluss; leer ohne Nachweis. |
-| `hybrid_basis_date` | nein | Zeichenkette oder null (date) | Beschluss- oder Inkrafttretensdatum; null ohne Nachweis. |
-| `hybrid_basis_reference` | nein | Zeichenkette (höchstens 255 Zeichen) | Etwa „§ 7 Hauptsatzung, Amtsblatt 2024 Nr. 5“. |
-| `digital_public_registration_days` | nein | Ganzzahl oder null (0 bis 30) | Frist für die Anmeldung zum geschützten Zugang; null ohne. |
+| `state_profile` | ja | Code: `BW`, `BY`, `BE`, `BB`, `HB`, `HH`, `HE`, `MV`, `NI`, `NW`, `RP`, `SL`, `SN`, `ST`, `SH`, `TH`, `None` | Länderkürzel; null ohne Landesprofil (nur Präsenzsitzungen). |
+| `hybrid_basis_kind` | ja | Code: ``, `hauptsatzung`, `geschaeftsordnung`, `beschluss` | hauptsatzung, geschaeftsordnung oder beschluss; leer ohne Nachweis. |
+| `hybrid_basis_date` | ja | Zeichenkette oder null (date) | Beschluss- oder Inkrafttretensdatum; null ohne Nachweis. |
+| `hybrid_basis_reference` | ja | Zeichenkette (höchstens 255 Zeichen) | Etwa „§ 7 Hauptsatzung, Amtsblatt 2024 Nr. 5“. |
+| `digital_public_registration_days` | ja | Ganzzahl oder null (0 bis 30) | Frist für die Anmeldung zum geschützten Zugang; null ohne. |
 
 Beispiel 1:
 
@@ -4350,7 +4350,8 @@ Beispiel 1:
   "state_profile": "NI",
   "hybrid_basis_kind": "hauptsatzung",
   "hybrid_basis_date": "2024-03-01",
-  "hybrid_basis_reference": "§ 7 Hauptsatzung"
+  "hybrid_basis_reference": "§ 7 Hauptsatzung",
+  "digital_public_registration_days": null
 }
 ```
 
@@ -4361,7 +4362,8 @@ Beispiel 2:
   "state_profile": null,
   "hybrid_basis_kind": "",
   "hybrid_basis_date": null,
-  "hybrid_basis_reference": ""
+  "hybrid_basis_reference": "",
+  "digital_public_registration_days": null
 }
 ```
 

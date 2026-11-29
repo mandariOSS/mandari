@@ -2,13 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:session.tenant.save_meeting_formats:v1",
   "title": "Sitzungsformate einstellen",
-  "description": "Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Nur die genannten Felder ändern sich. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "description": "Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Der Inhalt ersetzt diese Einstellungen ganz. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
   "x-kind": "command",
   "x-owner": "apps.session",
   "x-visibility": "intern",
   "type": "object",
   "additionalProperties": false,
-  "required": [],
+  "required": [
+    "state_profile",
+    "hybrid_basis_kind",
+    "hybrid_basis_date",
+    "hybrid_basis_reference",
+    "digital_public_registration_days"
+  ],
   "properties": {
     "state_profile": {
       "title": "Landesprofil",
@@ -79,13 +85,15 @@
       "state_profile": "NI",
       "hybrid_basis_kind": "hauptsatzung",
       "hybrid_basis_date": "2024-03-01",
-      "hybrid_basis_reference": "§ 7 Hauptsatzung"
+      "hybrid_basis_reference": "§ 7 Hauptsatzung",
+      "digital_public_registration_days": null
     },
     {
       "state_profile": null,
       "hybrid_basis_kind": "",
       "hybrid_basis_date": null,
-      "hybrid_basis_reference": ""
+      "hybrid_basis_reference": "",
+      "digital_public_registration_days": null
     }
   ]
 }

@@ -18592,7 +18592,7 @@
       "post": {
         "operationId": "befehl_session_tenant_save_meeting_formats_v1",
         "summary": "Sitzungsformate einstellen",
-        "description": "Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Nur die genannten Felder ändern sich. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Der Inhalt ersetzt diese Einstellungen ganz. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "session.tenant.save_meeting_formats",
         "security": [
           {
@@ -50275,13 +50275,19 @@
       },
       "befehl.session.tenant.save_meeting_formats.v1": {
         "title": "Sitzungsformate einstellen",
-        "description": "Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Nur die genannten Felder ändern sich. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "description": "Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Der Inhalt ersetzt diese Einstellungen ganz. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
         "x-visibility": "intern",
         "type": "object",
         "additionalProperties": false,
-        "required": [],
+        "required": [
+          "state_profile",
+          "hybrid_basis_kind",
+          "hybrid_basis_date",
+          "hybrid_basis_reference",
+          "digital_public_registration_days"
+        ],
         "properties": {
           "state_profile": {
             "title": "Landesprofil",
@@ -50352,13 +50358,15 @@
             "state_profile": "NI",
             "hybrid_basis_kind": "hauptsatzung",
             "hybrid_basis_date": "2024-03-01",
-            "hybrid_basis_reference": "§ 7 Hauptsatzung"
+            "hybrid_basis_reference": "§ 7 Hauptsatzung",
+            "digital_public_registration_days": null
           },
           {
             "state_profile": null,
             "hybrid_basis_kind": "",
             "hybrid_basis_date": null,
-            "hybrid_basis_reference": ""
+            "hybrid_basis_reference": "",
+            "digital_public_registration_days": null
           }
         ]
       },
