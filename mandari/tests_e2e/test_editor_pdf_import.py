@@ -14,6 +14,7 @@ import base64
 import io
 import mimetypes
 import os
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -129,16 +130,21 @@ def test_grosses_dokument_wird_gesichert(
     # Erst wenn der Anfangsstand steht, ist der Text bearbeitbar; vorher bliebe die Auswahl auf dem Bild am Ende, und
     # die Eingabe ersetzte es
     page.wait_for_function(f"() => document.querySelector('{PROSEMIRROR}')?.isContentEditable === true", timeout=20000)
-    text = page.locator(PROSEMIRROR)
-    text.locator("p").first.click()
-    page.wait_for_function(
-        "() => { const n = window.getSelection()?.anchorNode;"
-        " return !!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('p') }",
-        timeout=5000,
+    # Cursor ans Ende des ersten Absatzes über den Editor selbst: Ein Klick kann in der CI vor dem Einspielen des
+    # Anfangsstands ankommen; die Auswahl läge dann auf dem Bild am Ende, und die Eingabe ersetzte es
+    auswahl = page.evaluate(
+        f"""() => {{
+            const ed = document.querySelector('{PROSEMIRROR}').editor
+            ed.chain().focus().setTextSelection(1 + ed.state.doc.firstChild.content.size).run()
+            let bild = false
+            ed.state.doc.descendants((n) => {{ if (n.type.name === 'image') bild = true }})
+            return [ed.state.selection.empty, bild]
+        }}"""
     )
-    page.keyboard.press("End")
+    assert auswahl == [True, True], auswahl
     page.keyboard.type(" groß")
     page.wait_for_function(f"() => {ALPINE_EDITOR}.hasUnsavedChanges() === false", timeout=30000)
     importiert.refresh_from_db()
     gespeichert = importiert.content or ""
-    assert " groß" in gespeichert and bild[:200] in gespeichert
+    assert bild[:200] in gespeichert, "das Bild ist mitgesichert"
+    assert re.search(r"Spielplatz[^<]*(?:</[a-z]+>)* groß", gespeichert), "die Eingabe steht am ersten Absatz"
