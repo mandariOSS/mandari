@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.create:v1",
+  "title": "TOP eintragen",
+  "description": "Trägt einen TOP am Ende seines Teils oder als letzten Unterpunkt ein. Wer die Tagesordnung verwaltet (Ersteller:in der Sitzung oder „vollständig verwalten“, nie nach genehmigtem Protokoll) oder mit „Tagesordnungspunkte direkt erstellen“, solange die Sitzung offen ist. Nichtöffentliche TOPs nur für Vereidigte (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "title"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel des TOPs.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "visibility": {
+      "title": "Teil der Tagesordnung",
+      "description": "public (öffentlich) oder internal (nichtöffentlich).",
+      "type": "string",
+      "enum": [
+        "public",
+        "internal"
+      ]
+    },
+    "parent": {
+      "title": "Übergeordneter TOP",
+      "description": "TOP, unter den der neue als Unterpunkt kommt.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung des TOPs; neu höchstens 1.000 Zeichen, eine unverändert gespeicherte längere bleibt erlaubt.",
+      "type": "string",
+      "maxLength": 100000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Haushalt 2027",
+      "visibility": "public",
+      "description": "Beratung"
+    }
+  ]
+}

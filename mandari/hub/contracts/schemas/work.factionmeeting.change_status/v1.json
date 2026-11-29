@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeeting.change_status:v1",
+  "title": "Status einer Fraktionssitzung ändern",
+  "description": "Setzt den Status; „läuft“ und „abgeschlossen“ verlangen zusätzlich „Fraktionssitzung starten/beenden“. Ersteller:in der Sitzung oder Recht „Fraktionssitzungen vollständig verwalten“, dazu Zugang zur Fraktionssitzung (Recht „Öffentlichen Teil anzeigen“). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Status",
+      "description": "Neuer Status der Sitzung; ohne Angabe ändert sich nichts.",
+      "type": "string",
+      "enum": [
+        "draft",
+        "planned",
+        "invited",
+        "ongoing",
+        "completed",
+        "cancelled"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "status": "planned"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionprotocolentry.update:v1",
+  "title": "Protokolleintrag ändern",
+  "description": "Ändert Inhalt, Art und sprechende Person; mit agenda_item nur Einträge dieses TOPs. Ersteller:in der Sitzung, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ oder der eigene Eintrag, solange das Protokoll nicht genehmigt ist. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "entry",
+    "content"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "entry": {
+      "title": "Protokolleintrag",
+      "description": "Kennung des Protokolleintrags.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "content": {
+      "title": "Inhalt",
+      "description": "Text des Eintrags.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    },
+    "entry_type": {
+      "title": "Art",
+      "description": "Art des Eintrags.",
+      "type": "string",
+      "enum": [
+        "speech",
+        "decision",
+        "action",
+        "note",
+        "vote",
+        "addendum"
+      ]
+    },
+    "speaker": {
+      "title": "Sprechende Person",
+      "description": "Mitgliedschaft der sprechenden Person.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Nur Einträge dieses TOPs.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "entry": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "content": "Korrigierter Wortbeitrag"
+    }
+  ]
+}

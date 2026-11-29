@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.update:v1",
+  "title": "TOP ändern",
+  "description": "Ändert Titel, Beschreibung und Teil der Tagesordnung; nur die genannten Felder ändern sich. Wer die Tagesordnung verwaltet (Ersteller:in der Sitzung oder „vollständig verwalten“, nie nach genehmigtem Protokoll). Nichtöffentliche TOPs nur für Vereidigte (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel des TOPs.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung des TOPs; neu höchstens 1.000 Zeichen, eine unverändert gespeicherte längere bleibt erlaubt.",
+      "type": "string",
+      "maxLength": 100000,
+      "x-content": true
+    },
+    "visibility": {
+      "title": "Teil der Tagesordnung",
+      "description": "public (öffentlich) oder internal (nichtöffentlich).",
+      "type": "string",
+      "enum": [
+        "public",
+        "internal"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Haushalt 2027 (Entwurf)"
+    },
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "visibility": "internal"
+    }
+  ]
+}

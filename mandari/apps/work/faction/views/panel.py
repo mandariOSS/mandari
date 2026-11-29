@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Seitenpanel eines Tagesordnungspunkts: Anzeige, Panel-Aktionen und Anhang-Download."""
 
+import hashlib
 import json
 import logging
 
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
@@ -12,7 +13,7 @@ from django.urls import reverse
 from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
-from apps.common.uploads import DOCUMENTS, MB, validate_upload
+from apps.work.befehle import ausfuehren, protokoll, tagesordnung
 from apps.work.files import attachment_response
 
 from .. import agenda, sitzung
@@ -21,18 +22,12 @@ from ..models import (
     FactionAgendaItem,
     FactionAgendaItemAttachment,
     FactionDecision,
-    FactionProtocolEntry,
 )
 
 logger = logging.getLogger(__name__)
 
 from ..regeln import (
-    ABSTIMMUNGEN_AUS,
     GENEHMIGUNG_NUR_IN_SITZUNG,
-    NOE_AUS,
-    PROTOKOLL_GENEHMIGT,
-    GenehmigungNurInSitzungError,
-    ProtokollGenehmigtError,
     abstimmung_erfassbar,
 )
 from ..sitzungsarten import sitzung_oder_404
@@ -48,23 +43,14 @@ def _visible_children(item, membership) -> list:
 
 def _visible_tasks(item, membership):
     """Aufgaben am TOP, soweit sichtbar (private Aufgaben anderer bleiben verborgen)."""
-    from .. import services as faction_services
 
     return faction_services.visible_item_tasks(item, membership)
 
 
 def _visible_motions(item, membership):
     """Verknüpfte Dokumente, soweit sichtbar (Motion.visible_to)."""
-    from .. import services as faction_services
 
     return faction_services.visible_linked_motions(item, membership)
-
-
-def _org_member(organization, raw_id):
-    """Mitgliedschaft der eigenen Organisation zu einer Formular-ID (sonst ``None``)."""
-    from .. import services as faction_services
-
-    return faction_services.org_member(organization, raw_id)
 
 
 def _available_members(organization, item):
@@ -81,12 +67,6 @@ def _available_members(organization, item):
         .select_related("user")
         .order_by("user__last_name", "user__first_name")
     )
-
-
-def _safe_link(url: str) -> bool:
-    from .. import services as faction_services
-
-    return faction_services.safe_link_url(url)
 
 
 class FactionItemPanelView(WorkViewMixin, TemplateView):
@@ -254,17 +234,6 @@ class FactionItemPanelActionView(WorkViewMixin, View):
 
         return handler(request, meeting, item, can_edit)
 
-    def _can_protocol(self, meeting):
-        """Wer darf Protokolleinträge/Beschlüsse erfassen (solange Protokoll nicht genehmigt)."""
-        if meeting.protocol_approved:
-            return False
-        return (
-            meeting.created_by == self.membership
-            or self.membership.has_permission("faction.manage")
-            or self.membership.has_permission("protocols.create")
-            or self.membership.has_permission("protocols.edit")
-        )
-
     def _render_panel(self, request, meeting, item):
         """Re-render the full panel."""
         view = FactionItemPanelView()
@@ -300,284 +269,181 @@ class FactionItemPanelActionView(WorkViewMixin, View):
         response["HX-Trigger"] = json.dumps(triggers)
         return response
 
+    # -- Befehle -----------------------------------------------------------
+
+    def _befehl(self, request, meeting, item, name, inhalt, meldung, *, anlagen=None):
+        """Befehl ausführen; Erfolg: das Panel neu (mit Hinweis), Ablehnung: Status und Satz wie bisher."""
+        ergebnis = ausfuehren(request, name, inhalt, anlagen=anlagen)
+        if not ergebnis.ok:
+            return _abgelehnt(ergebnis)
+        return self._panel_response(request, meeting, item, meldung)
+
     # -- Action handlers ---------------------------------------------------
 
     def _update(self, request, meeting, item, can_edit):
         """Auto-save: title, description, visibility."""
+        # Im Panel nur, solange die Sitzung offen ist (wie die Bearbeitungsfelder des Panels)
         if not can_edit:
             return HttpResponse(status=403)
-
-        title = request.POST.get("title", "").strip()
-        if title:
-            item.title = title
-
+        inhalt = {"item": str(item.pk)}
+        if request.POST.get("title", "").strip():
+            inhalt["title"] = request.POST["title"]
         # Kopf (Titel, Sichtbarkeit) und Beschreibung speichern getrennt (zwei Formulare im Panel): Fehlt das Feld,
         # bleibt die Beschreibung, sonst löschte jedes Speichern des Titels sie (#854)
         if "description" in request.POST:
-            description = request.POST["description"]
-            zu_lang = agenda.beschreibung_zu_lang(description, bisher=item.get_description_decrypted() or "")
-            if zu_lang:
-                return HttpResponse(zu_lang, status=400, content_type="text/plain; charset=utf-8")
-            if description.strip():
-                item.set_description_encrypted(description.strip())
-            else:
-                item.description_encrypted = None
-
-        visibility = request.POST.get("visibility")
-        if visibility in ("public", "internal"):
-            # NÖ strikt (Issue #64): nur Vereidigte dürfen TOPs in den
-            # nicht-öffentlichen Teil verschieben
-            from ..visibility import can_view_internal
-
-            if visibility == "internal" and not can_view_internal(self.membership):
-                return HttpResponse(status=403)
-            # Art ohne nichtöffentlichen Teil (Issue #1240): nichts in den NÖ-Teil verschieben
-            if visibility == "internal" and item.visibility != "internal" and not meeting.nichtoeffentlich_erlaubt:
-                return HttpResponse(NOE_AUS, status=400)
-        else:
-            visibility = None
-
-        if visibility:
-            # Nummern beider Teile und Unterpunkte wie beim Ziehen (Issue #1160). Vor dem Speichern: Ein neuer Titel
-            # steht im Änderungsverlauf sonst noch als öffentlich.
-            agenda.move_to_part(meeting, item, visibility)
-        item.save()
+            inhalt["description"] = request.POST["description"]
+        if request.POST.get("visibility") in ("public", "internal"):
+            inhalt["visibility"] = request.POST["visibility"]
+        ergebnis = ausfuehren(request, tagesordnung.AENDERN, inhalt)
+        if not ergebnis.ok:
+            return _abgelehnt(ergebnis)
         return self._none_response(message="Gespeichert")
 
     def _add_entry(self, request, meeting, item, can_edit):
         """Add protocol entry."""
-        if not can_edit and not self._can_protocol(meeting):
-            return HttpResponse(status=403)
-
         entry_type = request.POST.get("entry_type", "note")
-        content = request.POST.get("content", "").strip()
-
-        if not content:
-            return HttpResponse("Inhalt ist erforderlich.", status=400)
-
-        entry = FactionProtocolEntry(
-            meeting=meeting,
-            agenda_item=item,
-            entry_type=entry_type,
-            created_by=self.membership,
-            # Sitzungsweite Nummerierung — identisch zum Inline-Formular
-            # (FactionActionView._add_entry), damit die Reihenfolge konsistent bleibt
-            order=meeting.protocol_entries.count() + 1,
-        )
-
-        # Personen nur aus der eigenen Organisation
-        speaker_id = request.POST.get("speaker")
-        if speaker_id and entry_type == "speech":
-            entry.speaker = _org_member(self.organization, speaker_id)
-
-        if entry_type == "action":
-            assignee_id = request.POST.get("action_assignee")
-            due_date = request.POST.get("action_due_date")
-            if assignee_id:
-                # Nichtöffentlicher TOP: zuständig nur, wer ihn sehen darf (aus dem Eintrag wird eine Aufgabe)
-                try:
-                    entry.action_assignee = faction_services.zustaendige_person(self.organization, assignee_id, item)
-                except faction_services.ZustaendigNurVereidigteError:
-                    return HttpResponse(faction_services.ZUSTAENDIG_NUR_VEREIDIGTE, status=400)
-            if due_date:
-                entry.action_due_date = due_date
-
-        entry.save()
-        entry.set_content_encrypted(content)
-        entry.save()
-
-        return self._panel_response(request, meeting, item, "Protokolleintrag hinzugefügt")
+        inhalt = {
+            "meeting": str(meeting.pk),
+            "agenda_item": str(item.pk),
+            "entry_type": entry_type,
+            "content": request.POST.get("content", ""),
+        }
+        # Sprechende Person nur bei Wortbeiträgen, Zuständige und Frist nur bei Aufgaben
+        felder = {"speech": ("speaker",), "action": ("action_assignee", "action_due_date")}.get(entry_type, ())
+        for feld in felder:
+            if request.POST.get(feld):
+                inhalt[feld] = request.POST[feld]
+        return self._befehl(request, meeting, item, protokoll.ANLEGEN, inhalt, "Protokolleintrag hinzugefügt")
 
     def _edit_entry(self, request, meeting, item, can_edit):
         """Edit protocol entry."""
         entry_id = request.POST.get("entry_id")
-        content = request.POST.get("content", "").strip()
-
-        if not entry_id or not content:
+        if not entry_id:
             return HttpResponse(status=400)
-
         # Nur Einträge dieses TOPs – dessen NÖ-Prüfung ist bereits erfolgt
-        entry = get_object_or_404(FactionProtocolEntry, id=entry_id, meeting=meeting, agenda_item=item)
-        is_own = entry.created_by == self.membership and not meeting.protocol_approved
-        if not can_edit and not self._can_protocol(meeting) and not is_own:
-            return HttpResponse(status=403)
-
-        entry.set_content_encrypted(content)
-
-        entry_type = request.POST.get("entry_type")
-        if entry_type:
-            entry.entry_type = entry_type
-
-        speaker_id = request.POST.get("speaker")
-        if speaker_id:
-            entry.speaker = _org_member(self.organization, speaker_id)
-
-        entry.save()
+        inhalt = {
+            "meeting": str(meeting.pk),
+            "entry": entry_id,
+            "agenda_item": str(item.pk),
+            "content": request.POST.get("content", ""),
+        }
+        for feld in ("entry_type", "speaker"):
+            if request.POST.get(feld):
+                inhalt[feld] = request.POST[feld]
+        ergebnis = ausfuehren(request, protokoll.AENDERN, inhalt)
+        if not ergebnis.ok and ergebnis.meldung == protokoll.INHALT_FEHLT:
+            return HttpResponse(status=400)
+        if not ergebnis.ok:
+            return _abgelehnt(ergebnis)
         return self._panel_response(request, meeting, item, "Eintrag aktualisiert")
 
     def _delete_entry(self, request, meeting, item, can_edit):
         """Delete protocol entry."""
         entry_id = request.POST.get("entry_id")
-        entry = FactionProtocolEntry.objects.filter(id=entry_id, meeting=meeting, agenda_item=item).first()
-        if entry:
-            # Gleiche Regel wie im Inline-Formular (FactionActionView._delete_entry):
-            # Protokollberechtigte oder der Ersteller (solange Protokoll nicht genehmigt)
-            is_own = entry.created_by == self.membership and not meeting.protocol_approved
-            if not can_edit and not self._can_protocol(meeting) and not is_own:
+        if entry_id:
+            inhalt = {"meeting": str(meeting.pk), "entry": entry_id, "agenda_item": str(item.pk)}
+            ergebnis = ausfuehren(request, protokoll.LOESCHEN, inhalt)
+            if not ergebnis.ok and _status(ergebnis) == 403:
                 return HttpResponse(status=403)
-            entry.delete()
         return self._panel_response(request, meeting, item, "Eintrag gelöscht")
 
     def _record_decision(self, request, meeting, item, can_edit):
         """Record or update a decision/vote."""
-        if not can_edit and not self._can_protocol(meeting):
-            return HttpResponse(status=403)
-        # Art ohne Abstimmungen (Issue #1240): erfasste bleiben lesbar, neue gibt es nicht
-        if not meeting.abstimmungen_erlaubt:
-            return HttpResponse(ABSTIMMUNGEN_AUS, status=400)
-        # Genehmigungs-TOP: Über das Protokoll der vorigen Sitzung wird in der Sitzung abgestimmt, nicht davor
-        if not abstimmung_erfassbar(item):
-            return HttpResponse(GENEHMIGUNG_NUR_IN_SITZUNG, status=400)
-
+        inhalt = {
+            "item": str(item.pk),
+            "result": request.POST.get("result", "accepted"),
+            "decision_text": request.POST.get("decision_text", ""),
+            "notes": request.POST.get("notes", ""),
+        }
         try:
-            votes_yes = int(request.POST.get("votes_yes", 0))
-            votes_no = int(request.POST.get("votes_no", 0))
-            votes_abstain = int(request.POST.get("votes_abstain", 0))
+            for feld in ("votes_yes", "votes_no", "votes_abstain"):
+                inhalt[feld] = int(request.POST.get(feld, 0))
         except ValueError:
             return HttpResponse("Ungültige Stimmzahlen.", status=400)
-
-        from .. import services as faction_services
-
-        # Erfassen, Kopie am TOP und Genehmigungs-TOP (angenommene Abstimmung genehmigt das Vorprotokoll)
-        try:
-            faction_services.record_decision(
-                item,
-                self.membership,
-                votes_yes=votes_yes,
-                votes_no=votes_no,
-                votes_abstain=votes_abstain,
-                result=request.POST.get("result", "accepted"),
-                decision_text=request.POST.get("decision_text", "").strip(),
-                notes=request.POST.get("notes", "").strip(),
-            )
-        except GenehmigungNurInSitzungError:
-            # Die Sitzung wurde seit der Prüfung oben abgesagt
-            return HttpResponse(GENEHMIGUNG_NUR_IN_SITZUNG, status=400)
-        except ProtokollGenehmigtError:
-            # Das Protokoll wurde seit der Prüfung oben genehmigt
-            return HttpResponse(PROTOKOLL_GENEHMIGT, status=400)
-
-        return self._panel_response(request, meeting, item, "Abstimmung erfasst")
+        return self._befehl(request, meeting, item, tagesordnung.ABSTIMMUNG_ERFASSEN, inhalt, "Abstimmung erfasst")
 
     def _clear_decision(self, request, meeting, item, can_edit):
         """Remove decision from agenda item."""
-        if not can_edit and not self._can_protocol(meeting):
-            return HttpResponse(status=403)
-        # Art ohne Abstimmungen (Issue #1240): erfasste Abstimmungen bleiben unverändert lesbar
-        if not meeting.abstimmungen_erlaubt:
-            return HttpResponse(ABSTIMMUNGEN_AUS, status=400)
-
-        from .. import services as faction_services
-
-        try:
-            faction_services.clear_decision(item)
-        except ProtokollGenehmigtError:
-            return HttpResponse(PROTOKOLL_GENEHMIGT, status=400)
-
-        return self._panel_response(request, meeting, item, "Abstimmung entfernt")
+        inhalt = {"item": str(item.pk)}
+        return self._befehl(request, meeting, item, tagesordnung.ABSTIMMUNG_ENTFERNEN, inhalt, "Abstimmung entfernt")
 
     def _upload_attachment(self, request, meeting, item, can_edit):
-        """Upload file attachment."""
-        if not can_edit:
-            return HttpResponse(status=403)
-
+        """Upload file attachment: die Datei geht als Anlage des Befehls mit (Name, Größe und SHA-256 im Inhalt)."""
         uploaded_file = request.FILES.get("file")
-        try:
-            validate_upload(uploaded_file, allowed=DOCUMENTS, max_bytes=20 * MB, bezeichnung="Anlage")
-        except ValidationError as exc:
-            return HttpResponse(exc.messages[0], status=400)
-
-        attachment = FactionAgendaItemAttachment.objects.create(
-            agenda_item=item,
-            file=uploaded_file,
-            filename=uploaded_file.name,
-            mime_type=uploaded_file.content_type or "",
-            file_size=uploaded_file.size,
-            uploaded_by=self.membership,
-        )
-
-        return self._panel_response(request, meeting, item, f'"{attachment.filename}" hochgeladen')
+        inhalt = {"item": str(item.pk)}
+        anlagen = {}
+        if uploaded_file is not None:
+            pruefsumme = hashlib.sha256()
+            for teil in uploaded_file.chunks():
+                pruefsumme.update(teil)
+            uploaded_file.seek(0)
+            inhalt["file"] = {"name": uploaded_file.name, "size": uploaded_file.size, "sha256": pruefsumme.hexdigest()}
+            anlagen[pruefsumme.hexdigest()] = uploaded_file
+        ergebnis = ausfuehren(request, tagesordnung.ANHANG_HOCHLADEN, inhalt, anlagen=anlagen)
+        if not ergebnis.ok:
+            return _abgelehnt(ergebnis)
+        return self._panel_response(request, meeting, item, f'"{uploaded_file.name}" hochgeladen')
 
     def _delete_attachment(self, request, meeting, item, can_edit):
         """Delete file attachment."""
-        if not can_edit:
-            return HttpResponse(status=403)
-
         attachment_id = request.POST.get("attachment_id")
-        attachment = FactionAgendaItemAttachment.objects.filter(id=attachment_id, agenda_item=item).first()
-        if attachment:
-            attachment.file.delete(save=False)
-            attachment.delete()
-
+        if attachment_id:
+            ergebnis = ausfuehren(
+                request, tagesordnung.ANHANG_LOESCHEN, {"item": str(item.pk), "attachment": attachment_id}
+            )
+            if not ergebnis.ok:
+                return _abgelehnt(ergebnis)
+        elif not can_edit:
+            return HttpResponse(status=403)
         return self._panel_response(request, meeting, item, "Anhang entfernt")
 
     def _link_motion(self, request, meeting, item, can_edit):
         """Link a motion to this agenda item."""
-        if not can_edit:
-            return HttpResponse(status=403)
-
         motion_id = request.POST.get("motion_id")
         if not motion_id:
-            return HttpResponse(status=400)
-
+            return HttpResponse(status=403 if not can_edit else 400)
+        inhalt = {"item": str(item.pk), "motion": motion_id}
+        ergebnis = ausfuehren(request, tagesordnung.ANTRAG_VERKNUEPFEN, inhalt)
+        if not ergebnis.ok:
+            return _abgelehnt(ergebnis)
         from apps.work.motions.models import Motion
 
-        motion = get_object_or_404(Motion, id=motion_id, organization=self.organization)
-        # Nur Dokumente, die das Mitglied selbst sehen darf (sonst erschiene ihr Titel am TOP)
-        if not motion.can_access(self.membership):
-            return HttpResponse(status=404)
-        item.related_motions.add(motion)
+        titel = Motion.objects.filter(pk=motion_id).values_list("title", flat=True).first() or ""
+        return self._panel_response(request, meeting, item, f'Antrag "{titel[:50]}" verknüpft')
 
-        return self._panel_response(request, meeting, item, f'Antrag "{motion.title[:50]}" verknüpft')
+    def _verknuepfung_loesen(self, request, meeting, item, can_edit, name, feld, wert):
+        if wert:
+            ergebnis = ausfuehren(request, name, {"item": str(item.pk), feld: wert})
+            if not ergebnis.ok:
+                return _abgelehnt(ergebnis)
+        elif not can_edit:
+            return HttpResponse(status=403)
+        return self._panel_response(request, meeting, item, "Verknüpfung gelöst")
 
     def _unlink_motion(self, request, meeting, item, can_edit):
         """Unlink a motion from this agenda item."""
-        if not can_edit:
-            return HttpResponse(status=403)
-
         motion_id = request.POST.get("motion_id")
-        if motion_id:
-            item.related_motions.remove(motion_id)
-
-        return self._panel_response(request, meeting, item, "Verknüpfung gelöst")
+        return self._verknuepfung_loesen(
+            request, meeting, item, can_edit, tagesordnung.ANTRAG_LOESEN, "motion", motion_id
+        )
 
     def _link_paper(self, request, meeting, item, can_edit):
         """Link an OParl paper (RIS-Vorlage) to this agenda item."""
-        if not can_edit:
-            return HttpResponse(status=403)
-
-        from hub.ris import selectors as ris
-
         paper_id = request.POST.get("paper_id")
         if paper_id:
-            bodies = self.organization.get_all_bodies()
-            if bodies.exists():
-                paper = ris.paper(bodies, paper_id)
-                if paper:
-                    item.related_papers.add(paper)
-
+            ergebnis = ausfuehren(request, tagesordnung.VORLAGE_VERKNUEPFEN, {"item": str(item.pk), "paper": paper_id})
+            if not ergebnis.ok:
+                return _abgelehnt(ergebnis)
+        elif not can_edit:
+            return HttpResponse(status=403)
         return self._panel_response(request, meeting, item, "RIS-Vorlage verknüpft")
 
     def _unlink_paper(self, request, meeting, item, can_edit):
         """Unlink an OParl paper from this agenda item."""
-        if not can_edit:
-            return HttpResponse(status=403)
-
         paper_id = request.POST.get("paper_id")
-        if paper_id:
-            item.related_papers.remove(paper_id)
-
-        return self._panel_response(request, meeting, item, "Verknüpfung gelöst")
+        return self._verknuepfung_loesen(
+            request, meeting, item, can_edit, tagesordnung.VORLAGE_LOESEN, "paper", paper_id
+        )
 
     def _search_papers(self, request, meeting, item, can_edit):
         """Search OParl papers for linking — returns JSON results."""
@@ -608,73 +474,52 @@ class FactionItemPanelActionView(WorkViewMixin, View):
 
     def _create_task(self, request, meeting, item, can_edit):
         """Create a task linked to this agenda item."""
-        if not can_edit:
-            return HttpResponse(status=403)
-
-        title = request.POST.get("title", "").strip()
-        if not title:
-            return HttpResponse("Titel ist erforderlich.", status=400)
-
-        from apps.work.tasks.models import Task
-
-        assigned_to_id = request.POST.get("assigned_to")
-        due_date = request.POST.get("due_date") or None
-        # Nichtöffentlicher TOP: zuständig nur, wer ihn sehen darf (die Aufgabe nennt Nummer und Titel des TOPs)
-        try:
-            assigned_to = faction_services.zustaendige_person(self.organization, assigned_to_id, item)
-        except faction_services.ZustaendigNurVereidigteError:
-            return HttpResponse(faction_services.ZUSTAENDIG_NUR_VEREIDIGTE, status=400)
-
-        task = Task.objects.create(
-            organization=self.organization,
-            title=title,
-            description=f"Aus Fraktionssitzung: {meeting.title}\nTOP: {item.number} {item.title}",
-            assigned_to=assigned_to,
-            due_date=due_date,
-            created_by=self.membership,
-            related_faction_meeting=meeting,
-            related_faction_agenda_item=item,
-        )
-
-        return self._panel_response(request, meeting, item, f'Aufgabe "{task.title[:50]}" erstellt')
+        inhalt = {"item": str(item.pk), "title": request.POST.get("title", "")}
+        for feld in ("assigned_to", "due_date"):
+            if request.POST.get(feld):
+                inhalt[feld] = request.POST[feld]
+        ergebnis = ausfuehren(request, tagesordnung.AUFGABE_ANLEGEN, inhalt)
+        if not ergebnis.ok:
+            return _abgelehnt(ergebnis)
+        titel = inhalt["title"].strip()
+        return self._panel_response(request, meeting, item, f'Aufgabe "{titel[:50]}" erstellt')
 
     def _add_link(self, request, meeting, item, can_edit):
         """Add reference link."""
-        if not can_edit:
-            return HttpResponse(status=403)
-
-        label = request.POST.get("link_label", "").strip()
-        url = request.POST.get("link_url", "").strip()
-
-        if not label or not url:
-            return HttpResponse("Label und URL sind erforderlich.", status=400)
-        if not _safe_link(url):
-            return HttpResponse("Bitte eine Adresse mit http:// oder https:// angeben.", status=400)
-
-        links = item.reference_links or []
-        links.append({"label": label, "url": url})
-        item.reference_links = links
-        item.save(update_fields=["reference_links"])
-
-        return self._panel_response(request, meeting, item, "Link hinzugefügt")
+        inhalt = {
+            "item": str(item.pk),
+            "label": request.POST.get("link_label", ""),
+            "url": request.POST.get("link_url", ""),
+        }
+        return self._befehl(request, meeting, item, tagesordnung.LINK_HINZUFUEGEN, inhalt, "Link hinzugefügt")
 
     def _remove_link(self, request, meeting, item, can_edit):
         """Remove reference link by index."""
-        if not can_edit:
-            return HttpResponse(status=403)
-
         try:
             index = int(request.POST.get("link_index", -1))
         except ValueError:
-            return HttpResponse(status=400)
+            return HttpResponse(status=403 if not can_edit else 400)
+        if index < 0:
+            # Keine Stelle: nichts zu entfernen
+            if not can_edit:
+                return HttpResponse(status=403)
+            return self._panel_response(request, meeting, item, "Link entfernt")
+        inhalt = {"item": str(item.pk), "index": index}
+        return self._befehl(request, meeting, item, tagesordnung.LINK_ENTFERNEN, inhalt, "Link entfernt")
 
-        links = item.reference_links or []
-        if 0 <= index < len(links):
-            links.pop(index)
-            item.reference_links = links
-            item.save(update_fields=["reference_links"])
 
-        return self._panel_response(request, meeting, item, "Link entfernt")
+def _status(ergebnis) -> int:
+    """HTTP-Status eines abgelehnten Befehls für das Panel: 403 und 404 bleiben, fachliche Ablehnungen 400."""
+    status = ergebnis.problem.status if ergebnis.problem else 400
+    return status if status in (403, 404) else 400
+
+
+def _abgelehnt(ergebnis) -> HttpResponse:
+    """Wie bisher: fehlendes Recht und Unbekanntes ohne Text, fachliche Ablehnungen mit dem Satz (Hinweis im Panel)."""
+    status = _status(ergebnis)
+    if status in (403, 404):
+        return HttpResponse(status=status)
+    return HttpResponse(ergebnis.meldung, status=400, content_type="text/plain; charset=utf-8")
 
 
 #: Höchstlänge eines TOP-Titels (wie ``FactionAgendaItem.title``)
@@ -699,8 +544,8 @@ class FactionItemFieldsView(WorkViewMixin, View):
         item = get_object_or_404(FactionAgendaItem, id=kwargs["item_id"], meeting=meeting)
         if not can_view_item(item, self.membership):
             return JsonResponse({"error": "Gesperrte Information"}, status=403)
-        can_edit = agenda.editable_by(meeting, self.membership)
-        if not can_edit or item.is_approval_item:
+        # Wie im Panel nur, solange die Sitzung offen ist; der Genehmigungs-TOP behält seinen Titel
+        if not agenda.editable_by(meeting, self.membership) or item.is_approval_item:
             return JsonResponse({"error": "Keine Berechtigung zum Bearbeiten"}, status=403)
         try:
             daten = json.loads(request.body or b"{}")
@@ -708,29 +553,22 @@ class FactionItemFieldsView(WorkViewMixin, View):
             return JsonResponse({"error": "Ungültige Eingabe"}, status=400)
         if not isinstance(daten, dict):
             return JsonResponse({"error": "Ungültige Eingabe"}, status=400)
-        felder = ["updated_at"]
-        if "title" in daten:
-            titel = str(daten.get("title") or "").strip()
-            if not titel:
-                return JsonResponse({"error": "Der Titel darf nicht leer sein."}, status=400)
-            if len(titel) > TITEL_LAENGE:
-                return JsonResponse(
-                    {"error": f"Der Titel darf höchstens {TITEL_LAENGE} Zeichen lang sein."}, status=400
-                )
-            item.title = titel
-            felder.append("title")
-        if "description" in daten:
-            beschreibung = str(daten.get("description") or "").strip()
-            zu_lang = agenda.beschreibung_zu_lang(
-                str(daten.get("description") or ""), bisher=item.get_description_decrypted() or ""
-            )
-            if zu_lang:
-                return JsonResponse({"error": zu_lang}, status=400)
-            if beschreibung:
-                item.set_description_encrypted(beschreibung)
-            else:
-                item.description_encrypted = None
-            felder.append("description_encrypted")
-        if len(felder) > 1:
-            item.save(update_fields=felder)
+        inhalt = {"item": str(item.pk)}
+        for feld in ("title", "description"):
+            if feld in daten:
+                inhalt[feld] = str(daten.get(feld) or "")
+        if len(inhalt) > 1:
+            ergebnis = ausfuehren(request, tagesordnung.AENDERN, inhalt)
+            if not ergebnis.ok:
+                return JsonResponse({"error": _felder_meldung(ergebnis)}, status=_status(ergebnis))
+            item.refresh_from_db()
         return JsonResponse({"ok": True, "title": item.title, "number": item.number})
+
+
+def _felder_meldung(ergebnis) -> str:
+    """Meldungen des sofortigen Speicherns, wie bisher für den Titel."""
+    if ergebnis.meldung == tagesordnung.TITEL_FEHLT:
+        return "Der Titel darf nicht leer sein."
+    if "title" in ergebnis.feldfehler:
+        return f"Der Titel darf höchstens {TITEL_LAENGE} Zeichen lang sein."
+    return ergebnis.meldung

@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.move:v1",
+  "title": "TOP verschieben",
+  "description": "to: an die Stelle position (ab 0), mit parent als Unterpunkt, auch in den anderen Teil (part); up/down unter den Geschwistern; in rückt unter den TOP darüber, out macht einen Unterpunkt zum eigenen TOP. Wer die Tagesordnung verwaltet (Ersteller:in der Sitzung oder „vollständig verwalten“, nie nach genehmigtem Protokoll). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "item",
+    "direction"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "direction": {
+      "title": "Richtung",
+      "description": "to, up, down, in oder out.",
+      "type": "string",
+      "enum": [
+        "to",
+        "up",
+        "down",
+        "in",
+        "out"
+      ]
+    },
+    "position": {
+      "title": "Stelle",
+      "description": "Neue Stelle (ab 0) für to.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999
+    },
+    "parent": {
+      "title": "Übergeordneter TOP",
+      "description": "Für to: TOP, unter den der TOP rückt.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "part": {
+      "title": "Teil der Tagesordnung",
+      "description": "public (öffentlich) oder internal (nichtöffentlich).",
+      "type": "string",
+      "enum": [
+        "public",
+        "internal"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "direction": "to",
+      "position": 0,
+      "part": "public"
+    },
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "direction": "up"
+    }
+  ]
+}

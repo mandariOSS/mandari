@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeeting.update:v1",
+  "title": "Angaben einer Fraktionssitzung ändern",
+  "description": "Ändert Titel, Beschreibung, Beginn, Ende, Ort, online, Videolink, Zu- und Absagen und Status; nur die genannten Felder ändern sich. Wer die Sitzung verwaltet (Ersteller:in oder „vollständig verwalten“), solange sie offen ist; „läuft“ und „abgeschlossen“ nur mit „starten/beenden“. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel der Sitzung.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung der Sitzung.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    },
+    "start_date": {
+      "title": "Tag",
+      "description": "Tag des Beginns.",
+      "type": "string",
+      "format": "date"
+    },
+    "start_time": {
+      "title": "Beginn",
+      "description": "Uhrzeit des Beginns (HH:MM), ohne Angabe 18:00; nur mit dem Tag.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "end_time": {
+      "title": "Ende",
+      "description": "Uhrzeit des Endes am Tag des Beginns (HH:MM); null heißt ohne Ende.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "location": {
+      "title": "Ort",
+      "description": "Ort der Sitzung.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "is_virtual": {
+      "title": "Online",
+      "description": "Findet die Sitzung online statt?",
+      "type": "boolean"
+    },
+    "video_link": {
+      "title": "Videolink",
+      "description": "http(s)-Adresse der Videokonferenz; nur für Sitzungen online.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "rsvp_enabled": {
+      "title": "Zu- und Absagen",
+      "description": "Können Eingeladene zu- oder absagen (Issue #871)?",
+      "type": "boolean"
+    },
+    "status": {
+      "title": "Status",
+      "description": "Neuer Status der Sitzung.",
+      "type": "string",
+      "enum": [
+        "draft",
+        "planned",
+        "invited",
+        "ongoing",
+        "completed",
+        "cancelled"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Fraktionssitzung",
+      "start_date": "2026-12-01",
+      "start_time": "18:30",
+      "end_time": "20:00",
+      "location": "Rathaus, Raum 101",
+      "is_virtual": false,
+      "video_link": ""
+    },
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "rsvp_enabled": true
+    }
+  ]
+}

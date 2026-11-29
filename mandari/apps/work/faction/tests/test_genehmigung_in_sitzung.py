@@ -130,10 +130,8 @@ def test_absage_nach_dem_laden_verhindert_die_abstimmung_am_genehmigungs_top(
 ) -> None:
     """Die Ansicht sah die Sitzung noch laufen; gespeichert ist sie abgesagt. Es entsteht keine Abstimmung."""
     folge, top = _folge(org, vorige, personal, "cancelled")
-    # Der Stand, den die Anfrage geladen hat: Die Sitzung läuft
+    # Der Stand, den die Prüfung des Befehls geladen hat: Die Sitzung läuft (apps/work/befehle/tagesordnung.py)
     monkeypatch.setattr("apps.work.faction.regeln.abstimmung_erfassbar", lambda item: True)
-    monkeypatch.setattr(actions, "abstimmung_erfassbar", lambda item: True)
-    monkeypatch.setattr("apps.work.faction.views.panel.abstimmung_erfassbar", lambda item: True)
 
     if weg == "aktion":
         antwort = _aktion(client_for, personal, folge, action="record_decision", agenda_item_id=str(top.pk), **STIMMEN)

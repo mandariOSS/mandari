@@ -16,8 +16,6 @@
     "apps/session/views/resolutions.py": 2,
     "apps/session/views/textblocks.py": 3,
     "apps/session/views/voting.py": 5,
-    "apps/work/faction/views/actions.py": 21,
-    "apps/work/faction/views/panel.py": 12,
     "apps/work/motions/views/actions.py": 15,
     "apps/work/motions/views/editor.py": 5,
     "apps/work/motions/views/list.py": 4,

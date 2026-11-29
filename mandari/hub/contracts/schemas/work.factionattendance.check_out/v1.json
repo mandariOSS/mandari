@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionattendance.check_out:v1",
+  "title": "Gehen eintragen",
+  "description": "Hält fest, wann die Person die Sitzung verlassen hat. Ohne passende Teilnahme ändert sich nichts; nach der Bestätigung gesperrt (403). Recht in der Organisation: Fraktionssitzungen vollständig verwalten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "attendance": {
+      "title": "Teilnahme",
+      "description": "Kennung der Teilnahme (auch von Gästen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "membership": {
+      "title": "Mitgliedschaft",
+      "description": "Kennung der Mitgliedschaft, wenn die Teilnahme nicht genannt ist.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "attendance": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+    }
+  ]
+}

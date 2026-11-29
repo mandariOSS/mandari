@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.add_link:v1",
+  "title": "Verweis am TOP ergänzen",
+  "description": "Ergänzt einen Verweis mit Bezeichnung und http(s)-Adresse (sonst 422). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "label": {
+      "title": "Bezeichnung",
+      "description": "Bezeichnung des Verweises.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "url": {
+      "title": "Adresse",
+      "description": "http(s)-Adresse des Verweises.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "label": "Stadtrat",
+      "url": "https://www.example.org/rat"
+    }
+  ]
+}

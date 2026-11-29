@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionattendance.respond:v1",
+  "title": "Zur Fraktionssitzung zu- oder absagen",
+  "description": "Antwort auf die eigene Einladung, nur mit eingeschalteten Zu- und Absagen und vor der Bestätigung der Teilnahmen. Ohne Einladung 404. Zugang zur Fraktionssitzung (Recht „Öffentlichen Teil anzeigen“). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "status"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Antwort",
+      "description": "confirmed (Zusage), declined (Absage) oder tentative (vielleicht).",
+      "type": "string",
+      "enum": [
+        "confirmed",
+        "declined",
+        "tentative"
+      ]
+    },
+    "response_message": {
+      "title": "Nachricht",
+      "description": "Optionale Nachricht, etwa der Grund einer Absage.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "status": "declined",
+      "response_message": "Krank"
+    }
+  ]
+}
