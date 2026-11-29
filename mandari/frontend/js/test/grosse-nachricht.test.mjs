@@ -73,6 +73,9 @@ function editor() {
 }
 
 const typen = (verbindung) => verbindung.gesendet.map((n) => JSON.parse(n).type)
+const bestaetigen = (verbindung) =>
+  verbindung.onmessage?.({ data: JSON.stringify({ type: 'yjs_saved', content_hash: 'abc' }) })
+const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
 
 let bestanden = 0
 async function pruefe(name, fn) {
@@ -128,10 +131,32 @@ await pruefe('Ergebnis je Versuch: zu groß, verkleinert ohne Bestätigung offen
   assert.equal(await collab.flushErgebnis(30), 'offen')
   assert.equal(typen(verbindung).at(-1), 'yjs_save')
 
-  // Mit Bestätigung des Servers gesichert
+  // Mit Bestätigung des Servers gesichert: Die erste Antwort gilt der Sicherung ohne Bestätigung in der Zeit, erst
+  // die zweite dieser
   const sicherung = collab.flushErgebnis(1000)
-  verbindung.onmessage?.({ data: JSON.stringify({ type: 'yjs_saved', content_hash: 'abc' }) })
+  bestaetigen(verbindung)
+  bestaetigen(verbindung)
   assert.equal(await sicherung, 'gesichert')
+  collab.destroy()
+})
+
+await pruefe('Eine späte Bestätigung gilt ihrer Sicherung, nicht einem späteren flush mit neuerem Stand', async () => {
+  const { collab, verbindung } = editor()
+  const text = collab.ydoc.getText('t')
+  text.insert(0, 'eins')
+  assert.equal(await collab.flushErgebnis(20), 'offen', 'keine Bestätigung in der Zeit')
+
+  // Neue Eingabe, neuer flush; dann kommt die Bestätigung der ersten Sicherung
+  text.insert(4, ' zwei')
+  let ergebnis = null
+  const zweite = collab.flushErgebnis(1000).then((e) => (ergebnis = e))
+  bestaetigen(verbindung)
+  await warte(20)
+  assert.equal(ergebnis, null, 'der neuere Stand ist noch nicht bestätigt')
+
+  bestaetigen(verbindung)
+  await zweite
+  assert.equal(ergebnis, 'gesichert')
   collab.destroy()
 })
 

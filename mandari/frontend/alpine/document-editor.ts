@@ -1927,9 +1927,11 @@ export const documentEditor = defineComponent(() => {
      */
     _gelungen(textZuGross: boolean): boolean {
       this._gespeichertMelden()
-      // Auch ein neuerer Stand, der während des Wartens auf die Bestätigung zu groß war, bleibt „Nicht gespeichert“
-      if (textZuGross || this._zuGross) this.saveError = true
-      return !textZuGross
+      // Auch ein neuerer Stand, der während des Wartens auf die Bestätigung zu groß war, bleibt „Nicht gespeichert“,
+      // und das Ergebnis ist false: Verlassen und Neuladen fragen dann nach
+      if (!textZuGross && !this._zuGross) return true
+      this.saveError = true
+      return false
     },
 
     /** Speichern ist gelungen: Anzeige und Wiederholungszähler zurücksetzen */
