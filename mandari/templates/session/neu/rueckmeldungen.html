@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Ladung und Rückmeldungen einer Sitzung im neuen Rahmen (Issues #225, #619, #944): Kopfband mit dem Stand als Satz statt
 fünf Zählerkacheln („12 von 15 haben geantwortet …“), daneben der Ladungsnachweis und, wenn jemand zu erinnern ist,
@@ -26,6 +27,7 @@ MeetingInvitationStatusView.
         {% if is_open and reminders_enabled and reminder_count %}
         <form method="post" action="{% url 'session:meeting_invitation_remind' tenant_slug=tenant_slug meeting_id=meeting.id %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-ui.button type="submit" size="sm" icon="send" data-confirm="Erinnerung an {{ reminder_count }} Empfänger senden?">Jetzt erinnern</c-ui.button>
         </form>
         {% endif %}
@@ -62,6 +64,7 @@ MeetingInvitationStatusView.
                     {% if batch.pending %}
                     <form method="post" action="{% url 'session:meeting_letters_sent' tenant_slug=tenant_slug meeting_id=meeting.id dispatch_id=batch.dispatch.id %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="secondary" size="sm" icon="mailbox">Briefe versandt</c-ui.button>
                     </form>
                     {% endif %}
@@ -102,6 +105,7 @@ MeetingInvitationStatusView.
                         <summary class="cursor-pointer text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Rückmeldung eintragen</summary>
                         <form method="post" action="{% url 'session:meeting_response_entry' tenant_slug=tenant_slug meeting_id=meeting.id person_id=status.person.id %}" class="mt-2 max-w-md space-y-2">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <c-form.textarea name="reason" id="reason-{{ status.person.id }}" label="Grund (bei Absage)" rows="2" dicht />
                             <c-form.checkbox name="substitute" id="substitute-{{ status.person.id }}" value="1" label="Vertretung erbeten" dicht />
                             <div class="flex flex-wrap gap-2">

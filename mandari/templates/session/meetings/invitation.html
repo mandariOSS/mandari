@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Ladung: {{ meeting.name }}{% endblock %}
 
@@ -50,6 +51,7 @@
             {% else %}
             <form method="post" class="space-y-4">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Versandart</label>
                     <select name="dispatch_type" class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">

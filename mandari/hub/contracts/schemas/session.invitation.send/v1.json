@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.invitation.send:v1",
+  "title": "Ladung versenden",
+  "description": "Die Verwaltung versendet die Ladung oder die Nachtrags-Tagesordnung an die Besetzung des Gremiums: E-Mail mit Tagesordnung (Ö- oder NÖ-Fassung je Empfänger), Kalendereintrag und persönlichem Rückmeldelink, Zustellweg Brief über den Serienbrief. Die Quittung nennt den Versand und die Zahl der Zustellungen je Ausgang. Abgesagte Sitzungen, eine Nachladung ohne Erstladung oder ohne Nachtrags-TOPs und Sitzungen ohne zustellbaren Empfänger ergeben 409, ein nach dem Landesprofil unzulässiges Sitzungsformat 422. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "dispatch_type": {
+      "title": "Versandart",
+      "description": "invitation (Ladung) oder supplementary (Nachladung mit den Nachtrags-TOPs); ohne Angabe die Ladung.",
+      "type": "string",
+      "enum": [
+        "invitation",
+        "supplementary"
+      ]
+    },
+    "subject": {
+      "title": "Betreff",
+      "description": "Betreff der Mails; leer oder ohne Angabe „Einladung: Sitzung am Datum“ bzw. „Nachtrag zur Einladung: …“.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "message": {
+      "title": "Anschreiben",
+      "description": "Zusätzlicher Text der Mails; leer oder ohne Angabe der Einladungstext der Sitzung.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+    },
+    {
+      "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "dispatch_type": "supplementary",
+      "subject": "Nachtrag zur Einladung: Sitzung des Rates am 10.12.2026",
+      "message": "anbei die Nachtrags-Tagesordnung."
+    }
+  ]
+}

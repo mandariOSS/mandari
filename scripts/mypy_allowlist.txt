@@ -61,7 +61,6 @@ apps.session.views.cosign
 apps.session.views.dashboard
 apps.session.views.devices
 apps.session.views.files
-apps.session.views.invitations
 apps.session.views.meetings
 apps.session.views.memberships
 apps.session.views.monthly_allowances

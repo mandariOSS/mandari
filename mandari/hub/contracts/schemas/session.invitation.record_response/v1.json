@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.invitation.record_response:v1",
+  "title": "Rückmeldung zur Ladung eintragen",
+  "description": "Der Sitzungsdienst trägt eine Zu- oder Absage für eine geladene Person ein (Herkunft Sitzungsdienst), bei einer Absage optional mit Grund und Vertretungswunsch. Mit Vertretungswunsch erhält die hinterlegte Stellvertretung eine Vertretungsanfrage; die Quittung nennt den Stand der Anwesenheit, die per Mail benachrichtigten Personen und die Zahl der Anfragen per Brief. Der Grund wird verschlüsselt gespeichert und nur dem Sitzungsdienst gezeigt. Eine Zusage mit Grund oder Vertretungswunsch ergibt 422. Die Person muss zur Sitzung geladen sein, sonst 404; hat die Sitzung begonnen oder ist sie abgesagt: 409. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Rechte im Mandanten: Sitzungen bearbeiten und Anwesenheit verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "person",
+    "response"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "person": {
+      "title": "Person",
+      "description": "Kennung der geladenen Person.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "response": {
+      "title": "Rückmeldung",
+      "description": "confirmed (Zusage) oder declined (Absage).",
+      "type": "string",
+      "enum": [
+        "confirmed",
+        "declined"
+      ]
+    },
+    "reason": {
+      "title": "Grund",
+      "description": "Grund der Absage, nur für den Sitzungsdienst.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "substitute_requested": {
+      "title": "Vertretung erbeten",
+      "description": "Bei einer Absage: Die Stellvertretung soll angefragt werden.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "person": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+      "response": "confirmed"
+    },
+    {
+      "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "person": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+      "response": "declined",
+      "reason": "Dienstreise",
+      "substitute_requested": true
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Ladung und Rückmeldungen je Sitzung (Issue #225): Status je Empfänger mit Zeitstempeln,
 Erinnerung an alle ohne Bestätigung, manuelle Einträge des Sitzungsdienstes, Ladungsnachweis
@@ -41,6 +42,7 @@ und Serienbrief. Absagegründe sind nur hier (Sitzungsdienst) sichtbar.
         <p>Anlass: {{ reminder_reason }} · Empfängerkreis: {{ reminder_audience }} (wie der tägliche Lauf, einstellbar unter Einstellungen → Fristen-Erinnerungen).</p>
         <form method="post" action="{% url 'session:meeting_invitation_remind' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="mt-2">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-ui.button type="submit" size="sm" icon="send" data-confirm="Erinnerung an {{ reminder_count }} Empfänger senden?">Jetzt erinnern</c-ui.button>
         </form>
     </c-ui.alert>
@@ -65,6 +67,7 @@ und Serienbrief. Absagegründe sind nur hier (Sitzungsdienst) sichtbar.
                     {% if batch.pending %}
                     <form method="post" action="{% url 'session:meeting_letters_sent' tenant_slug=tenant_slug meeting_id=meeting.id dispatch_id=batch.dispatch.id %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.button type="submit" size="sm" icon="mailbox">Briefe versandt</c-ui.button>
                     </form>
                     {% endif %}
@@ -137,6 +140,7 @@ und Serienbrief. Absagegründe sind nur hier (Sitzungsdienst) sichtbar.
                                 <summary class="cursor-pointer text-primary-600 dark:text-primary-400">Eintragen</summary>
                                 <form method="post" action="{% url 'session:meeting_response_entry' tenant_slug=tenant_slug meeting_id=meeting.id person_id=status.person.id %}" class="mt-2 space-y-2 min-w-56">
                                     {% csrf_token %}
+                                    {% idempotenzschluessel %}
                                     <label for="reason-{{ status.person.id }}" class="block font-medium text-gray-700 dark:text-gray-300">Grund (bei Absage)</label>
                                     <textarea id="reason-{{ status.person.id }}" name="reason" rows="2" class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"></textarea>
                                     <label for="substitute-{{ status.person.id }}" class="flex items-center gap-2 min-h-[24px] text-gray-600 dark:text-gray-400">

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.invitation.post_letters:v1",
+  "title": "Briefe einer Ladung als versandt vermerken",
+  "description": "Die Verwaltung vermerkt die vorbereiteten Briefe eines Versands als zur Post gegeben; der Zeitpunkt steht im Ladungsnachweis. Die Quittung nennt die Zahl der vermerkten Briefe (0: keine offenen Briefe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dispatch"
+  ],
+  "properties": {
+    "dispatch": {
+      "title": "Versand",
+      "description": "Kennung des Versands (Ladung, Nachladung oder Vertretungsanfrage).",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "dispatch": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+    }
+  ]
+}
