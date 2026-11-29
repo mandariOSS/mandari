@@ -23,14 +23,14 @@
       "title": "Betrag",
       "description": "Betrag in Euro wie auf der Seite, etwa 450,00.",
       "type": "string",
-      "maxLength": 20,
-      "minLength": 1
+      "pattern": "^[0-9][0-9.,]{0,11}$"
     },
     "note": {
       "title": "Vermerk",
       "description": "Vermerk zum Zuschuss.",
       "type": "string",
-      "maxLength": 500
+      "maxLength": 500,
+      "x-content": true
     }
   },
   "examples": [

@@ -29,7 +29,8 @@
       "title": "Vermerk",
       "description": "Vermerk für die Gerätehistorie.",
       "type": "string",
-      "maxLength": 500
+      "maxLength": 500,
+      "x-content": true
     }
   },
   "examples": [

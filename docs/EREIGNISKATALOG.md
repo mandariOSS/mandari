@@ -54,6 +54,23 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
+| `session.attendance.add` | Befehl | 1 | `apps.session` | personenbezogen | Person zur Anwesenheit ergänzen |
+| `session.attendance.generate` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheitsliste erzeugen |
+| `session.attendance.remove` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheitszeile entfernen |
+| `session.attendance_disruption.create` | Befehl | 1 | `apps.session` | personenbezogen | Störung einer zugeschalteten Person vermerken |
+| `session.attendance_disruption.delete` | Befehl | 1 | `apps.session` | personenbezogen | Störungsvermerk entfernen |
+| `session.attendance_disruption.end` | Befehl | 1 | `apps.session` | personenbezogen | Störung beenden |
+| `session.attendance_disruption.update` | Befehl | 1 | `apps.session` | personenbezogen | Störungsvermerk korrigieren |
+| `session.device.create` | Befehl | 1 | `apps.session` | intern | Endgerät aufnehmen |
+| `session.device.issue` | Befehl | 1 | `apps.session` | personenbezogen | Endgerät ausgeben |
+| `session.device.repair` | Befehl | 1 | `apps.session` | intern | Endgerät wieder einsatzbereit |
+| `session.device.report_defect` | Befehl | 1 | `apps.session` | intern | Endgerät als defekt erfassen |
+| `session.device.retire` | Befehl | 1 | `apps.session` | intern | Endgerät ausmustern |
+| `session.device.return` | Befehl | 1 | `apps.session` | intern | Endgerät zurücknehmen |
+| `session.device_grant.approve` | Befehl | 1 | `apps.session` | intern | Zuschuss genehmigen |
+| `session.device_grant.cancel` | Befehl | 1 | `apps.session` | intern | Zuschuss stornieren |
+| `session.device_grant.create` | Befehl | 1 | `apps.session` | personenbezogen | Endgeräte-Zuschuss erfassen |
+| `session.device_grant.pay` | Befehl | 1 | `apps.session` | intern | Zuschuss als ausgezahlt markieren |
 | `session.legislativeterm.create` | Befehl | 1 | `apps.session` | intern | Wahlperiode anlegen |
 | `session.legislativeterm.delete` | Befehl | 1 | `apps.session` | intern | Wahlperiode löschen |
 | `session.legislativeterm.start` | Befehl | 1 | `apps.session` | intern | Wahlperiode wechseln |
@@ -1802,6 +1819,401 @@ Beispiel 1:
   "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
   "role": "member",
   "amount": "25,00"
+}
+```
+
+### session.attendance.add v1
+
+**Person zur Anwesenheit ergänzen.** Gast oder Verwaltung kommt anwesend und ohne Stimmrecht auf die Liste; in digitalen Sitzungen zugeschaltet. Steht die Person schon darauf, ändert sich nichts (neu: false). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance.add/v1.json`](../mandari/hub/contracts/schemas/session.attendance.add/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `person` | ja | Zeichenkette (uuid) | Kennung einer aktiven Person im Mandanten. |
+| `role` | nein | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Funktion in der Sitzung, etwa guest oder administration. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  "person": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+  "role": "guest"
+}
+```
+
+### session.attendance.generate v1
+
+**Anwesenheitsliste erzeugen.** Die Liste wird aus der Besetzung zum Sitzungsdatum vorbefüllt; vorhandene Zeilen bleiben. Die Quittung nennt die Zahl der neuen Zeilen und ob es eine Besetzung gibt. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance.generate/v1.json`](../mandari/hub/contracts/schemas/session.attendance.generate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+}
+```
+
+### session.attendance.remove v1
+
+**Anwesenheitszeile entfernen.** Eine Zeile verschwindet, etwa ein versehentlich ergänzter Gast. Hängt geprüftes oder überwiesenes Sitzungsgeld daran, 409. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance.remove/v1.json`](../mandari/hub/contracts/schemas/session.attendance.remove/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `attendance` | ja | Zeichenkette (uuid) | Kennung der Anwesenheitszeile. |
+
+Beispiel 1:
+
+```json
+{
+  "attendance": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a"
+}
+```
+
+### session.attendance_disruption.create v1
+
+**Störung einer zugeschalteten Person vermerken.** Ohne Beginn ab jetzt, sonst mit Beginn und optional Ende (HH:MM). Bis zum Ende zählt die Person nicht zur Beschlussfähigkeit. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance_disruption.create/v1.json`](../mandari/hub/contracts/schemas/session.attendance_disruption.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `attendance` | ja | Zeichenkette (uuid) | Kennung der Anwesenheitszeile (zugeschaltet). |
+| `started_at` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Beginn der Störung, HH:MM; ohne Angabe jetzt. |
+| `ended_at` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Ende der Störung, HH:MM; ohne Angabe dauert sie an. |
+| `cause` | nein | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Ursache der Störung als Code, etwa connection (Verbindung). |
+| `note` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Kurzer Vermerk zur Störung. |
+
+Beispiel 1:
+
+```json
+{
+  "attendance": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "attendance": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a",
+  "started_at": "18:10",
+  "ended_at": "18:25"
+}
+```
+
+### session.attendance_disruption.delete v1
+
+**Störungsvermerk entfernen.** Der Vermerk verschwindet. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance_disruption.delete/v1.json`](../mandari/hub/contracts/schemas/session.attendance_disruption.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `disruption` | ja | Zeichenkette (uuid) | Kennung des Störungsvermerks. |
+
+Beispiel 1:
+
+```json
+{
+  "disruption": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b"
+}
+```
+
+### session.attendance_disruption.end v1
+
+**Störung beenden.** Die Störung endet zur genannten Uhrzeit, ohne Angabe jetzt. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance_disruption.end/v1.json`](../mandari/hub/contracts/schemas/session.attendance_disruption.end/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `disruption` | ja | Zeichenkette (uuid) | Kennung des Störungsvermerks. |
+| `ended_at` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Ende der Störung, HH:MM; ohne Angabe jetzt. |
+
+Beispiel 1:
+
+```json
+{
+  "disruption": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b"
+}
+```
+
+### session.attendance_disruption.update v1
+
+**Störungsvermerk korrigieren.** Beginn, Ende, Ursache oder Vermerk ändern; ohne Ende dauert die Störung an. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance_disruption.update/v1.json`](../mandari/hub/contracts/schemas/session.attendance_disruption.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `disruption` | ja | Zeichenkette (uuid) | Kennung des Störungsvermerks. |
+| `started_at` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Beginn der Störung, HH:MM. |
+| `ended_at` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Ende der Störung, HH:MM; ohne Angabe dauert sie an. |
+| `cause` | nein | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Ursache der Störung als Code, etwa connection (Verbindung). |
+| `note` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Kurzer Vermerk zur Störung. |
+
+Beispiel 1:
+
+```json
+{
+  "disruption": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b",
+  "ended_at": "18:40"
+}
+```
+
+### session.device.create v1
+
+**Endgerät aufnehmen.** Die Verwaltung nimmt ein Endgerät in den Bestand auf. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.device.create/v1.json`](../mandari/hub/contracts/schemas/session.device.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `label` | ja | Zeichenkette (höchstens 200 Zeichen) | Bezeichnung des Geräts, etwa iPad 10. Generation. |
+| `serial_number` | nein | Zeichenkette (höchstens 100 Zeichen) | Seriennummer des Herstellers. |
+| `inventory_number` | nein | Zeichenkette (höchstens 100 Zeichen) | Inventarnummer der Verwaltung. |
+| `accessories` | nein | Zeichenkette (höchstens 300 Zeichen) | Mitgegebenes Zubehör. |
+
+Beispiel 1:
+
+```json
+{
+  "label": "iPad 10. Generation",
+  "inventory_number": "IT-2026-014"
+}
+```
+
+### session.device.issue v1
+
+**Endgerät ausgeben.** Ein Gerät aus dem Bestand geht an eine Person. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.device.issue/v1.json`](../mandari/hub/contracts/schemas/session.device.issue/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Endgeräts. |
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person, die das Gerät erhält. |
+| `note` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Vermerk für die Gerätehistorie. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "person": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"
+}
+```
+
+### session.device.repair v1
+
+**Endgerät wieder einsatzbereit.** Ein defektes Gerät kommt zurück in den Bestand. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.device.repair/v1.json`](../mandari/hub/contracts/schemas/session.device.repair/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Endgeräts. |
+| `note` | nein | Zeichenkette (höchstens 500 Zeichen) | Vermerk für die Gerätehistorie. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+}
+```
+
+### session.device.report_defect v1
+
+**Endgerät als defekt erfassen.** Ein Gerät im Bestand oder ausgegeben ist defekt. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.device.report_defect/v1.json`](../mandari/hub/contracts/schemas/session.device.report_defect/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Endgeräts. |
+| `note` | nein | Zeichenkette (höchstens 500 Zeichen) | Vermerk für die Gerätehistorie. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+}
+```
+
+### session.device.retire v1
+
+**Endgerät ausmustern.** Ein Gerät wird endgültig ausgemustert. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.device.retire/v1.json`](../mandari/hub/contracts/schemas/session.device.retire/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Endgeräts. |
+| `note` | nein | Zeichenkette (höchstens 500 Zeichen) | Vermerk für die Gerätehistorie. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+}
+```
+
+### session.device.return v1
+
+**Endgerät zurücknehmen.** Ein ausgegebenes Gerät kommt zurück in den Bestand. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.device.return/v1.json`](../mandari/hub/contracts/schemas/session.device.return/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Endgeräts. |
+| `note` | nein | Zeichenkette (höchstens 500 Zeichen) | Vermerk für die Gerätehistorie. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+}
+```
+
+### session.device_grant.approve v1
+
+**Zuschuss genehmigen.** Ein offener Zuschuss wird genehmigt; mit Vier-Augen-Prinzip nicht von der Person, die ihn erfasst hat (403). Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.device_grant.approve/v1.json`](../mandari/hub/contracts/schemas/session.device_grant.approve/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device_grant` | ja | Zeichenkette (uuid) | Kennung des Zuschusses. |
+
+Beispiel 1:
+
+```json
+{
+  "device_grant": "9a0b1c2d-3e4f-4a5b-9c6d-7e8f9a0b1c2d"
+}
+```
+
+### session.device_grant.cancel v1
+
+**Zuschuss stornieren.** Ein offener oder genehmigter Zuschuss wird storniert; ausgezahlte nicht. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.device_grant.cancel/v1.json`](../mandari/hub/contracts/schemas/session.device_grant.cancel/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device_grant` | ja | Zeichenkette (uuid) | Kennung des Zuschusses. |
+
+Beispiel 1:
+
+```json
+{
+  "device_grant": "9a0b1c2d-3e4f-4a5b-9c6d-7e8f9a0b1c2d"
+}
+```
+
+### session.device_grant.create v1
+
+**Endgeräte-Zuschuss erfassen.** Die Verwaltung erfasst einen Zuschuss für eine Person (0,01 bis 99.999,00 €). Die Quittung meldet unter bereits_zuschuss, ob es schon einen gibt; üblich ist einer je Wahlperiode. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.device_grant.create/v1.json`](../mandari/hub/contracts/schemas/session.device_grant.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person. |
+| `amount` | ja | Zeichenkette (Muster `^[0-9][0-9.,]{0,11}$`) | Betrag in Euro wie auf der Seite, etwa 450,00. |
+| `note` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Vermerk zum Zuschuss. |
+
+Beispiel 1:
+
+```json
+{
+  "person": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+  "amount": "450,00"
+}
+```
+
+### session.device_grant.pay v1
+
+**Zuschuss als ausgezahlt markieren.** Ein genehmigter Zuschuss ist ausgezahlt. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.device_grant.pay/v1.json`](../mandari/hub/contracts/schemas/session.device_grant.pay/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device_grant` | ja | Zeichenkette (uuid) | Kennung des Zuschusses. |
+
+Beispiel 1:
+
+```json
+{
+  "device_grant": "9a0b1c2d-3e4f-4a5b-9c6d-7e8f9a0b1c2d"
 }
 ```
 

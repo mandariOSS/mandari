@@ -73,6 +73,23 @@ BEFEHLE = [
     "session.monthly_rate.delete",
     "session.monthly_rate.assign",
     "session.monthly_rate.unassign",
+    "session.device.create",
+    "session.device.issue",
+    "session.device.return",
+    "session.device.report_defect",
+    "session.device.repair",
+    "session.device.retire",
+    "session.device_grant.create",
+    "session.device_grant.approve",
+    "session.device_grant.pay",
+    "session.device_grant.cancel",
+    "session.attendance.generate",
+    "session.attendance.add",
+    "session.attendance.remove",
+    "session.attendance_disruption.create",
+    "session.attendance_disruption.update",
+    "session.attendance_disruption.end",
+    "session.attendance_disruption.delete",
 ]
 
 

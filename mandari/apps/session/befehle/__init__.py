@@ -131,7 +131,7 @@ class Kontext:
             raise CommandError.invalid(LEERE_ANGABE, leer)
         return werte
 
-    def protokoll(self, aktion: str, objekt: Any, **angaben: Any) -> None:
+    def protokoll(self, aktion: str, objekt: Any, /, **angaben: Any) -> None:
         """
         Eintrag im Prüfprotokoll des Mandanten (``apps.session.audit``), in der Transaktion des Befehls.
 
