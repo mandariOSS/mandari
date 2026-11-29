@@ -76,6 +76,13 @@ export interface CollabOptions {
    * die erst nach dem ersten Stand speichern dürfen (Live-Notizen). Standard: true.
    */
   autoSave?: boolean
+  /**
+   * Eine Nachricht ist größer, als der Server annimmt (``MAX_NACHRICHT_BYTES``): Sie bleibt ungesendet, der Stand ist
+   * nicht gesichert. Gesendet schlösse der Server die Verbindung, der Provider verbände neu und sendete sie wieder.
+   */
+  onZuGross?: (bytes: number) => void
+  /** Obergrenze je Nachricht in Bytes (UTF-8); Standard ``MAX_NACHRICHT_BYTES`` */
+  maxNachrichtBytes?: number
 }
 
 /**
@@ -107,9 +114,24 @@ export interface CollabResult {
    * nach Zeitablauf. Für Schritte, die danach den gespeicherten Text lesen (z. B. Einreichen bei der Verwaltung).
    */
   flush: (timeoutMs?: number) => Promise<boolean>
+  /**
+   * Wie ``flush``, mit dem Grund: ``gesichert`` (bestätigt), ``zu_gross`` (dieser Stand ist größer, als der Server
+   * annimmt, und blieb ungesendet) oder ``offen`` (ohne Verbindung oder ohne Bestätigung in der Zeit).
+   */
+  flushErgebnis: (timeoutMs?: number) => Promise<FlushErgebnis>
   /** Stammt eine Yjs-Änderung (origin des update-Ereignisses) von anderen, also über den WebSocket? */
   isRemoteOrigin: (origin: unknown) => boolean
 }
+
+/**
+ * Größte Nachricht, die der Server annimmt: Daphne ``--websocket-max-message-size`` in docker-entrypoint.sh (ohne
+ * Angabe 1 MB). Eine Sicherung enthält den ganzen Yjs-Stand und das HTML, mit eingebetteten Bildern also gut das
+ * Doppelte ihrer Größe.
+ */
+export const MAX_NACHRICHT_BYTES = 16 * 1024 * 1024
+
+/** Ergebnis einer Sicherung, siehe ``CollabResult.flushErgebnis`` */
+export type FlushErgebnis = 'gesichert' | 'zu_gross' | 'offen'
 
 // Message types matching the Django consumer protocol
 const MSG_SYNC = 0
@@ -161,15 +183,21 @@ class DjangoYjsProvider {
   /**
    * Marken der gesendeten, noch unbestätigten Sicherungen in Sendereihenfolge (#1018). Der Server antwortet je
    * Verbindung der Reihe nach; bleibt eine Antwort aus (Fehler beim Speichern), gilt eine spätere Bestätigung für eine
-   * ältere Marke: Dann zählt weniger als gesichert, nie mehr.
+   * ältere Marke: Dann zählt weniger als gesichert, nie mehr. ``nr`` zählt die gesendeten Sicherungen.
    */
-  private offeneSicherungen: Array<number | undefined> = []
+  private offeneSicherungen: Array<{ nr: number; marke?: number }> = []
+  private sendeNr = 0
   private onJsonMessage?: (msg: any) => void
   private autoSave = true
   private _beforeUnloadHandler: (() => void) | null = null
-  /** Wartende auf die nächste Bestätigung yjs_saved (flush) */
-  private persistWaiters: Array<(ok: boolean) => void> = []
+  /**
+   * Wartende auf die Bestätigung ihrer Sicherung (flush), mit deren Nummer: Eine späte Bestätigung einer älteren
+   * Sicherung (nach Zeitablauf) beendet keinen späteren flush, dessen Stand noch nicht bestätigt ist.
+   */
+  private persistWaiters: Array<{ nr: number; fertig: (ergebnis: FlushErgebnis) => void }> = []
   private _visibilityHandler: (() => void) | null = null
+  private onZuGross?: (bytes: number) => void
+  private maxNachricht = MAX_NACHRICHT_BYTES
 
   constructor(
     wsUrl: string,
@@ -184,6 +212,8 @@ class DjangoYjsProvider {
     autoSave = true,
     sicherungsMarke?: () => number,
     sicherungBereit?: () => boolean,
+    onZuGross?: (bytes: number) => void,
+    maxNachrichtBytes?: number,
   ) {
     this.wsUrl = wsUrl
     this.ydoc = ydoc
@@ -197,6 +227,8 @@ class DjangoYjsProvider {
     this.sicherungBereit = sicherungBereit
     this.onJsonMessage = onJsonMessage
     this.autoSave = autoSave
+    this.onZuGross = onZuGross
+    if (maxNachrichtBytes) this.maxNachricht = maxNachrichtBytes
 
     // Listen to Yjs document updates
     this.ydoc.on('update', this._onDocUpdate)
@@ -338,13 +370,14 @@ class DjangoYjsProvider {
       }
     } else if (msg.type === 'yjs_saved' && typeof msg.content_hash === 'string') {
       // Server persisted our yjs_save; remember the fingerprint of the stored HTML (#184).
-      this.onPersisted?.(msg.content_hash, this.offeneSicherungen.shift())
-      const wartende = this.persistWaiters
-      this.persistWaiters = []
-      for (const fertig of wartende) fertig(true)
+      const bestaetigt = this.offeneSicherungen.shift()
+      this.onPersisted?.(msg.content_hash, bestaetigt?.marke)
+      // Gesichert ist der Stand dieser Sicherung und der davor gesendeten, nicht der späteren
+      if (bestaetigt) this._wartendeMelden(bestaetigt.nr, 'gesichert')
     } else if (msg.type === 'yjs_save_rejected') {
       // Antwort auf eine Sicherung, die der Server verworfen hat: Ihre Marke ist erledigt, gesichert ist nichts (#1018)
-      this.offeneSicherungen.shift()
+      const verworfen = this.offeneSicherungen.shift()
+      if (verworfen) this._wartendeMelden(verworfen.nr, 'offen')
     } else if (msg.type === 'reload') {
       // Server requests a full document reload (e.g. after revision restore or a POST
       // save by someone without connection). Our Yjs state is now stale: a late yjs_save
@@ -409,7 +442,7 @@ class DjangoYjsProvider {
   private _sendBinary(data: Uint8Array) {
     if (this.ws && this.connected && this.ws.readyState === WebSocket.OPEN) {
       // Send as base64 JSON (Django consumer expects JSON)
-      this.ws.send(
+      this._senden(
         JSON.stringify({
           type: 'yjs_sync',
           data: this._uint8ToB64(data),
@@ -418,33 +451,72 @@ class DjangoYjsProvider {
     }
   }
 
+  /**
+   * Nachricht senden, wenn der Server sie annimmt. Eine größere schlösse die Verbindung; nach dem Neuverbinden käme
+   * sie wieder, gesichert wäre nie etwas. Sie bleibt deshalb ungesendet, und ``onZuGross`` meldet es.
+   */
+  private _senden(text: string): boolean {
+    if (!this.ws) return false
+    // UTF-8 hat höchstens drei Bytes je UTF-16-Einheit: genau zählen nur, wenn es knapp werden kann
+    if (text.length * 3 > this.maxNachricht) {
+      const bytes = new TextEncoder().encode(text).length
+      if (bytes > this.maxNachricht) {
+        console.warn(`Nachricht zu groß für den Server (${bytes} Bytes), nicht gesendet`)
+        this.onZuGross?.(bytes)
+        return false
+      }
+    }
+    this.ws.send(text)
+    return true
+  }
+
   /** Stand sofort speichern und auf die Bestätigung warten (siehe CollabResult.flush). */
   flush(timeoutMs = 4000): Promise<boolean> {
+    return this.flushErgebnis(timeoutMs).then((ergebnis) => ergebnis === 'gesichert')
+  }
+
+  /** Wie flush, mit dem Grund (siehe CollabResult.flushErgebnis) */
+  flushErgebnis(timeoutMs = 4000): Promise<FlushErgebnis> {
     if (this.reloadRequested || !this.ws || !this.connected || this.ws.readyState !== WebSocket.OPEN) {
-      return Promise.resolve(false)
+      return Promise.resolve('offen')
     }
     // Vor dem Anfangsstand gibt es nichts aus diesem Fenster zu sichern; gespeichert ist der Stand des Servers (#1018)
-    if (this.sicherungBereit && !this.sicherungBereit()) return Promise.resolve(true)
+    if (this.sicherungBereit && !this.sicherungBereit()) return Promise.resolve('gesichert')
+    const gesendet = this._saveFullState()
+    if (gesendet === 'zu_gross') return Promise.resolve('zu_gross')
+    if (gesendet === null) return Promise.resolve('offen')
     return new Promise((resolve) => {
-      const fertig = (ok: boolean) => {
-        clearTimeout(timer)
-        resolve(ok)
+      const warten = {
+        nr: gesendet,
+        fertig: (ergebnis: FlushErgebnis) => {
+          clearTimeout(timer)
+          resolve(ergebnis)
+        },
       }
       const timer = setTimeout(() => {
-        this.persistWaiters = this.persistWaiters.filter((w) => w !== fertig)
-        resolve(false)
+        this.persistWaiters = this.persistWaiters.filter((w) => w !== warten)
+        resolve('offen')
       }, timeoutMs)
-      this.persistWaiters.push(fertig)
-      this._saveFullState()
+      this.persistWaiters.push(warten)
     })
   }
 
-  /** Send full Yjs state to server for persistence (via yjs_save message). */
-  private _saveFullState() {
-    if (this.reloadRequested) return
+  /** Wartende, deren Sicherung bis einschließlich Nummer ``bis`` beantwortet ist, erfahren das Ergebnis */
+  private _wartendeMelden(bis: number, ergebnis: FlushErgebnis) {
+    const fertige = this.persistWaiters.filter((w) => w.nr <= bis)
+    this.persistWaiters = this.persistWaiters.filter((w) => w.nr > bis)
+    for (const w of fertige) w.fertig(ergebnis)
+  }
+
+  /**
+   * Send full Yjs state to server for persistence (via yjs_save message). Ergebnis: Nummer der gesendeten Sicherung,
+   * ``zu_gross`` (größer, als der Server annimmt, ungesendet) oder null (nichts gesendet).
+   */
+  private _saveFullState(): number | 'zu_gross' | null {
+    if (this.reloadRequested) return null
     // Vor dem Anfangsstand nicht sichern: Das (noch leere) Dokument ersetzte den gespeicherten Stand (#1018)
-    if (this.sicherungBereit && !this.sicherungBereit()) return
-    if (!this.ws || !this.connected || this.ws.readyState !== WebSocket.OPEN) return
+    if (this.sicherungBereit && !this.sicherungBereit()) return null
+    if (!this.ws || !this.connected || this.ws.readyState !== WebSocket.OPEN) return null
     try {
       // Stand dieser Sicherung: Eingaben danach sind erst mit einer späteren Bestätigung gesichert (#1018)
       const marke = this.sicherungsMarke?.()
@@ -463,10 +535,14 @@ class DjangoYjsProvider {
           // HTML ist optional — Fehler hier dürfen das Yjs-Save nicht blockieren
         }
       }
-      this.ws.send(JSON.stringify(message))
-      this.offeneSicherungen.push(marke)
+      // Nichts gesendet, nichts gesichert: Wer auf diese Sicherung wartet (flush), erfährt es sofort
+      if (!this._senden(JSON.stringify(message))) return 'zu_gross'
+      this.sendeNr += 1
+      this.offeneSicherungen.push({ nr: this.sendeNr, marke })
+      return this.sendeNr
     } catch (e) {
       console.warn('Failed to save Yjs state:', e)
+      return null
     }
   }
 
@@ -577,6 +653,8 @@ export function initCollaboration(options: CollabOptions): CollabResult {
     options.autoSave ?? true,
     options.sicherungsMarke,
     options.sicherungBereit,
+    options.onZuGross,
+    options.maxNachrichtBytes,
   )
 
   // Build TipTap extensions
@@ -602,8 +680,9 @@ export function initCollaboration(options: CollabOptions): CollabResult {
   }
 
   const flush = (timeoutMs?: number) => provider.flush(timeoutMs)
+  const flushErgebnis = (timeoutMs?: number) => provider.flushErgebnis(timeoutMs)
 
   const isRemoteOrigin = (origin: unknown) => origin === provider
 
-  return { ydoc, extensions, awareness, undoManager, destroy, flush, isRemoteOrigin }
+  return { ydoc, extensions, awareness, undoManager, destroy, flush, flushErgebnis, isRemoteOrigin }
 }

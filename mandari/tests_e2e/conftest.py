@@ -225,6 +225,9 @@ class AsgiLiveServer:
             endpoints=[f"tcp:port=0:interface={self.host}"],
             signal_handlers=False,  # Signale gehören dem Hauptthread (pytest)
             ready_callable=self._ready.set,
+            # wie docker-entrypoint.sh: Nachrichten bis 16 MB (Daphne nimmt ohne Angabe 1 MB)
+            websocket_max_message_size=16 * 1024 * 1024,
+            websocket_max_frame_size=16 * 1024 * 1024,
         )
         self._thread = threading.Thread(target=self._server.run, name="e2e-asgi-server", daemon=True)
         self._thread.start()
