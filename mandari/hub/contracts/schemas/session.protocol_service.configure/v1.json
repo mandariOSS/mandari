@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.protocol_service.configure:v1",
+  "title": "Anbindung an einen Protokolldienst einrichten",
+  "description": "Die Verwaltung schaltet die Anbindung an einen Protokolldienst ein oder aus und hinterlegt Adresse und API-Schlüssel des Dienstes. Ohne api_key bleibt der gespeicherte Schlüssel stehen. Einschalten geht nur mit Adresse und Schlüssel. Die Adresse braucht https und einen öffentlichen Host; Hosts im eigenen Netz gibt nur der Betrieb frei. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "enabled",
+    "base_url"
+  ],
+  "properties": {
+    "enabled": {
+      "title": "Eingeschaltet",
+      "description": "Nur eingeschaltet meldet Session dem Dienst Sitzungen und nimmt Entwürfe an.",
+      "type": "boolean"
+    },
+    "base_url": {
+      "title": "Adresse",
+      "description": "Adresse des Protokolldienstes, z. B. https://protokoll.example.org. Leer entfernt die Adresse (dann nur ausgeschaltet).",
+      "type": "string",
+      "maxLength": 300
+    },
+    "api_key": {
+      "title": "API-Schlüssel",
+      "description": "API-Schlüssel des Protokolldienstes. Session speichert ihn verschlüsselt und gibt ihn nie zurück.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    }
+  },
+  "examples": [
+    {
+      "enabled": true,
+      "base_url": "https://protokoll.example.org",
+      "api_key": "beispiel-schluessel"
+    },
+    {
+      "enabled": false,
+      "base_url": "https://protokoll.example.org"
+    }
+  ]
+}

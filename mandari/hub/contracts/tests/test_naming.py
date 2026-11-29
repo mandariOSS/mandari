@@ -46,9 +46,13 @@ BEFEHLE = [
     "submission.withdraw",
     "attendance.respond",
     "invitation.acknowledge",
+    "session.minutes_draft.propose",
     "session.textblock.create",
     "session.textblock.update",
     "session.textblock.delete",
+    "session.protocol_service.configure",
+    "session.minutes_draft.accept",
+    "session.minutes_draft.reject",
 ]
 
 

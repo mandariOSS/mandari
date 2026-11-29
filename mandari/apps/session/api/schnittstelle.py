@@ -16,8 +16,9 @@ Die Drehscheibe kennt Session nicht (A1); Session meldet seine Bereiche deshalb 
   Befehl annimmt, nennt ihn in ``x-mandari-command``.
 - **Session-API v1** (``/api/v1/session/``): die Beschreibung, die django-ninja aus den Endpunkten erzeugt –
   dieselbe wie unter ``/api/v1/session/openapi.json``. Erst hier kommt an jedem Endpunkt, der einen Befehl
-  annimmt, ``x-mandari-command`` dazu (``SESSION_V1_COMMANDS``); die eigene Beschreibung der API v1 bleibt so
-  unverändert.
+  annimmt, ``x-mandari-command`` dazu (``SESSION_V1_COMMANDS``) und an jedem Endpunkt, der Access-Tokens annimmt,
+  seine Scopes (``auth.SCOPES``, Issue #1591, Sicherheitsschema ``mandariOidc`` aus ``hub.api.openapi.security``);
+  die eigene Beschreibung der API v1 bleibt so unverändert.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from django.urls import reverse
 from apps.accounts.oidc import catalog
 from hub.api import kommparl
 from hub.api.openapi import COMMAND_EXTENSION, Area, Description, register_area
+from hub.api.openapi import security as oidc_security
 from hub.api.openapi.oparl import KINDS, METHODS_GET, component_schemas, oparl_paths
 
 #: Endpunkte der Session-API v1, die einen Befehl annehmen: ``operationId`` -> Name des Befehls
@@ -283,20 +285,39 @@ def tenant_nonpublic_description() -> Description:
     }
 
 
+#: Anfang der ``operationId`` der Session-API v1; dahinter steht der Name der Funktion (Schlüssel von ``auth.SCOPES``)
+SESSION_V1_OPERATION_PREFIX: Final = "apps_session_api_v1_endpoints_"
+
+
 def session_v1_description() -> Description:
-    """Beschreibung der Session-API v1, wie django-ninja sie erzeugt, mit den Befehlen der Endpunkte."""
+    """Beschreibung der Session-API v1, wie django-ninja sie erzeugt, mit Befehlen und Scopes der Endpunkte."""
     from apps.session.api.v1.api import api
+    from apps.session.api.v1.auth import SCOPES
 
     document: dict[str, Any] = copy.deepcopy(dict(api.get_openapi_schema()))
     found: set[str] = set()
+    scoped: set[str] = set()
     for item in document.get("paths", {}).values():
         for operation in item.values():
-            command = SESSION_V1_COMMANDS.get(operation.get("operationId", "")) if isinstance(operation, dict) else None
+            if not isinstance(operation, dict):
+                continue
+            operation_id = str(operation.get("operationId", ""))
+            command = SESSION_V1_COMMANDS.get(operation_id)
             if command:
                 operation[COMMAND_EXTENSION] = command
-                found.add(operation["operationId"])
+                found.add(operation_id)
+            name = operation_id.removeprefix(SESSION_V1_OPERATION_PREFIX)
+            if name in SCOPES:
+                scoped.add(name)
+                if SCOPES[name]:
+                    operation["security"] = [*operation.get("security", []), *oidc_security.requirement(*SCOPES[name])]
     if missing := sorted(set(SESSION_V1_COMMANDS) - found):
         raise ImproperlyConfigured(f"Session-API v1 hat keine Endpunkte {missing} (SESSION_V1_COMMANDS anpassen)")
+    if missing := sorted(set(SCOPES) - scoped):
+        raise ImproperlyConfigured(f"Session-API v1 hat keine Endpunkte {missing} (auth.SCOPES anpassen)")
+    document.setdefault("components", {}).setdefault("securitySchemes", {}).update(
+        oidc_security.components()["securitySchemes"]
+    )
     return document
 
 
@@ -331,11 +352,77 @@ SESSION_V1: Final = Area(
     title="Session-API v1",
     description=(
         "Session-RIS je Mandant mit Anmeldung: Sitzungen, Vorlagen, Anträge und Einreichung (API-Token oder "
-        "Sitzung); Nichtöffentliches nur mit Recht."
+        "Sitzung); Nichtöffentliches nur mit Recht. Access-Tokens lesen mit ratsdaten:lesen oder session:lesen, "
+        "nie Nichtöffentliches."
     ),
     entry="/api/v1/session/{tenant_slug}/",
     openapi=session_v1_description,
     order=30,
+)
+
+
+#: Endpunkte des Bereichs Protokolldienst, die einen Befehl annehmen: ``operationId`` -> Name des Befehls
+PROTOKOLLDIENST_COMMANDS: Final[dict[str, str]] = {
+    "apps_session_protokolldienst_api_vorschlaege": "session.minutes_draft.propose",
+}
+
+
+#: Anmeldung am Bereich Protokolldienst: Client Credentials mit private_key_jwt, Dienst an genau einen Mandanten gebunden
+PROTOKOLLDIENST_SECURITY: Final = "mandariProtokolldienst"
+_PROTOKOLLDIENST_SCHEME: Final[dict[str, Any]] = {
+    "type": "oauth2",
+    "description": (
+        "Access-Token des OpenID-Connect-Anbieters im Header Authorization: Bearer, für ein Dienstkonto mit "
+        f"Client Credentials und private_key_jwt (RFC 7523), Scope {catalog.NIEDERSCHRIFT_VORSCHLAGEN}, gebunden an "
+        "genau den Mandanten der Adresse. Das Dienstkonto richtet der Betrieb ein."
+    ),
+    "flows": {
+        "clientCredentials": {
+            "tokenUrl": "/oauth/token/",
+            "scopes": {
+                catalog.NIEDERSCHRIFT_VORSCHLAGEN: catalog.DESCRIPTIONS[catalog.NIEDERSCHRIFT_VORSCHLAGEN],
+            },
+        },
+    },
+}
+
+
+def protokolldienst_description() -> Description:
+    """
+    Beschreibung des Bereichs Protokolldienst, wie django-ninja sie erzeugt, mit dem Befehl des Endpunkts und der
+    Anmeldung als OAuth-Schema mit Scope statt des Bearer-Schemas der Bibliothek.
+    """
+    from apps.session.protokolldienst.api import api
+
+    document: dict[str, Any] = copy.deepcopy(dict(api.get_openapi_schema()))
+    found: set[str] = set()
+    for item in document.get("paths", {}).values():
+        for operation in item.values():
+            command = (
+                PROTOKOLLDIENST_COMMANDS.get(operation.get("operationId", "")) if isinstance(operation, dict) else None
+            )
+            if command:
+                operation[COMMAND_EXTENSION] = command
+                found.add(operation["operationId"])
+            if isinstance(operation, dict) and operation.get("security"):
+                operation["security"] = [{PROTOKOLLDIENST_SECURITY: [catalog.NIEDERSCHRIFT_VORSCHLAGEN]}]
+    if missing := sorted(set(PROTOKOLLDIENST_COMMANDS) - found):
+        raise ImproperlyConfigured(f"Bereich Protokolldienst hat keine Endpunkte {missing}")
+    document.setdefault("components", {})["securitySchemes"] = {PROTOKOLLDIENST_SECURITY: _PROTOKOLLDIENST_SCHEME}
+    return document
+
+
+PROTOKOLLDIENST: Final = Area(
+    key="protokolldienst",
+    title="Protokolldienst",
+    description=(
+        "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je "
+        "TOP als Vorschlag für die Protokollführung. Anmeldung mit einem an den Mandanten gebundenen Dienstkonto "
+        f"(Scope {catalog.NIEDERSCHRIFT_VORSCHLAGEN})."
+    ),
+    entry="/api/mandari/v1/protokolldienst/{tenant_slug}/",
+    openapi=protokolldienst_description,
+    order=40,
 )
 
 
@@ -347,3 +434,4 @@ def register() -> None:
     register_area(TENANT_NONPUBLIC)
     register_area(EINREICHUNG)
     register_area(SESSION_V1)
+    register_area(PROTOKOLLDIENST)
