@@ -114,6 +114,11 @@ export interface CollabResult {
    * nach Zeitablauf. Für Schritte, die danach den gespeicherten Text lesen (z. B. Einreichen bei der Verwaltung).
    */
   flush: (timeoutMs?: number) => Promise<boolean>
+  /**
+   * Wie ``flush``, mit dem Grund: ``gesichert`` (bestätigt), ``zu_gross`` (dieser Stand ist größer, als der Server
+   * annimmt, und blieb ungesendet) oder ``offen`` (ohne Verbindung oder ohne Bestätigung in der Zeit).
+   */
+  flushErgebnis: (timeoutMs?: number) => Promise<FlushErgebnis>
   /** Stammt eine Yjs-Änderung (origin des update-Ereignisses) von anderen, also über den WebSocket? */
   isRemoteOrigin: (origin: unknown) => boolean
 }
@@ -124,6 +129,9 @@ export interface CollabResult {
  * Doppelte ihrer Größe.
  */
 export const MAX_NACHRICHT_BYTES = 16 * 1024 * 1024
+
+/** Ergebnis einer Sicherung, siehe ``CollabResult.flushErgebnis`` */
+export type FlushErgebnis = 'gesichert' | 'zu_gross' | 'offen'
 
 // Message types matching the Django consumer protocol
 const MSG_SYNC = 0
@@ -182,7 +190,7 @@ class DjangoYjsProvider {
   private autoSave = true
   private _beforeUnloadHandler: (() => void) | null = null
   /** Wartende auf die nächste Bestätigung yjs_saved (flush) */
-  private persistWaiters: Array<(ok: boolean) => void> = []
+  private persistWaiters: Array<(ergebnis: FlushErgebnis) => void> = []
   private _visibilityHandler: (() => void) | null = null
   private onZuGross?: (bytes: number) => void
   private maxNachricht = MAX_NACHRICHT_BYTES
@@ -361,7 +369,7 @@ class DjangoYjsProvider {
       this.onPersisted?.(msg.content_hash, this.offeneSicherungen.shift())
       const wartende = this.persistWaiters
       this.persistWaiters = []
-      for (const fertig of wartende) fertig(true)
+      for (const fertig of wartende) fertig('gesichert')
     } else if (msg.type === 'yjs_save_rejected') {
       // Antwort auf eine Sicherung, die der Server verworfen hat: Ihre Marke ist erledigt, gesichert ist nichts (#1018)
       this.offeneSicherungen.shift()
@@ -459,19 +467,24 @@ class DjangoYjsProvider {
 
   /** Stand sofort speichern und auf die Bestätigung warten (siehe CollabResult.flush). */
   flush(timeoutMs = 4000): Promise<boolean> {
+    return this.flushErgebnis(timeoutMs).then((ergebnis) => ergebnis === 'gesichert')
+  }
+
+  /** Wie flush, mit dem Grund (siehe CollabResult.flushErgebnis) */
+  flushErgebnis(timeoutMs = 4000): Promise<FlushErgebnis> {
     if (this.reloadRequested || !this.ws || !this.connected || this.ws.readyState !== WebSocket.OPEN) {
-      return Promise.resolve(false)
+      return Promise.resolve('offen')
     }
     // Vor dem Anfangsstand gibt es nichts aus diesem Fenster zu sichern; gespeichert ist der Stand des Servers (#1018)
-    if (this.sicherungBereit && !this.sicherungBereit()) return Promise.resolve(true)
+    if (this.sicherungBereit && !this.sicherungBereit()) return Promise.resolve('gesichert')
     return new Promise((resolve) => {
-      const fertig = (ok: boolean) => {
+      const fertig = (ergebnis: FlushErgebnis) => {
         clearTimeout(timer)
-        resolve(ok)
+        resolve(ergebnis)
       }
       const timer = setTimeout(() => {
         this.persistWaiters = this.persistWaiters.filter((w) => w !== fertig)
-        resolve(false)
+        resolve('offen')
       }, timeoutMs)
       this.persistWaiters.push(fertig)
       this._saveFullState()
@@ -508,7 +521,7 @@ class DjangoYjsProvider {
         // Nichts gesendet, nichts gesichert: Wer auf die Bestätigung wartet (flush), erfährt es sofort
         const wartende = this.persistWaiters
         this.persistWaiters = []
-        for (const fertig of wartende) fertig(false)
+        for (const fertig of wartende) fertig('zu_gross')
       }
     } catch (e) {
       console.warn('Failed to save Yjs state:', e)
@@ -649,8 +662,9 @@ export function initCollaboration(options: CollabOptions): CollabResult {
   }
 
   const flush = (timeoutMs?: number) => provider.flush(timeoutMs)
+  const flushErgebnis = (timeoutMs?: number) => provider.flushErgebnis(timeoutMs)
 
   const isRemoteOrigin = (origin: unknown) => origin === provider
 
-  return { ydoc, extensions, awareness, undoManager, destroy, flush, isRemoteOrigin }
+  return { ydoc, extensions, awareness, undoManager, destroy, flush, flushErgebnis, isRemoteOrigin }
 }

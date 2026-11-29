@@ -127,22 +127,21 @@ def test_grosses_dokument_wird_gesichert(
     wait_for_bundle(page)
     page.wait_for_selector(PROSEMIRROR, timeout=15000)
     page.wait_for_function(f"() => {ALPINE_EDITOR}.pageCount >= 2", timeout=20000)
-    # Erst wenn der Anfangsstand steht, ist der Text bearbeitbar; vorher bliebe die Auswahl auf dem Bild am Ende, und
-    # die Eingabe ersetzte es
+    # Erst wenn der Anfangsstand steht, ist der Text bearbeitbar
     page.wait_for_function(f"() => document.querySelector('{PROSEMIRROR}')?.isContentEditable === true", timeout=20000)
-    # Cursor ans Ende des ersten Absatzes über den Editor selbst: Ein Klick kann in der CI vor dem Einspielen des
-    # Anfangsstands ankommen; die Auswahl läge dann auf dem Bild am Ende, und die Eingabe ersetzte es
-    auswahl = page.evaluate(
+    # Eingabe am Ende des ersten Absatzes über den Editor selbst, nicht über Klick und Tastatur: Ein Klick kann vor dem
+    # Anfangsstand ankommen (die Auswahl läge auf dem Bild am Ende, die Eingabe ersetzte es), und focus() wirkt erst
+    # im nächsten Frame (Tastendrücke davor gingen verloren)
+    stand = page.evaluate(
         f"""() => {{
             const ed = document.querySelector('{PROSEMIRROR}').editor
-            ed.chain().focus().setTextSelection(1 + ed.state.doc.firstChild.content.size).run()
             let bild = false
             ed.state.doc.descendants((n) => {{ if (n.type.name === 'image') bild = true }})
-            return [ed.state.selection.empty, bild]
+            ed.chain().insertContentAt(1 + ed.state.doc.firstChild.content.size, {{ type: 'text', text: ' groß' }}).run()
+            return [bild, {ALPINE_EDITOR}.hasUnsavedChanges()]
         }}"""
     )
-    assert auswahl == [True, True], auswahl
-    page.keyboard.type(" groß")
+    assert stand == [True, True], "Bild im Editor, Eingabe zählt als ungesichert"
     page.wait_for_function(f"() => {ALPINE_EDITOR}.hasUnsavedChanges() === false", timeout=30000)
     importiert.refresh_from_db()
     gespeichert = importiert.content or ""

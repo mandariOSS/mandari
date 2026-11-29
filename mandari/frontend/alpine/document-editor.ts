@@ -11,7 +11,7 @@
 
 import type { Editor } from '@tiptap/core'
 import { type AiTarget, applyAiSuggestion, captureAiTarget, textOfRange } from '../editor/ai-range'
-import type { CollabUser } from '../editor/collaboration'
+import type { CollabUser, FlushErgebnis } from '../editor/collaboration'
 import type { FormatState } from '../editor/index'
 import { type GliederungsEintrag, gliederungAus, randAnordnen, zuUeberschriftSpringen } from '../editor/rand'
 import {
@@ -500,7 +500,7 @@ export const documentEditor = defineComponent(() => {
     collabUserColor: config.collabUserColor,
     collabDestroy: null as (() => void) | null,
     /** Kollaborationsstand sofort speichern und auf die Bestätigung des Servers warten (false: keine Bestätigung) */
-    collabFlush: null as ((timeoutMs?: number) => Promise<boolean>) | null,
+    collabFlush: null as ((timeoutMs?: number) => Promise<FlushErgebnis>) | null,
     _everConnected: false,
     // Versionsverlauf
     historyMode: false,
@@ -986,7 +986,7 @@ export const documentEditor = defineComponent(() => {
         })
         editor = result.editor
         this.collabDestroy = result.collab.destroy
-        this.collabFlush = result.collab.flush
+        this.collabFlush = result.collab.flushErgebnis
         this._modusAnwenden()
         this._autoSaveStarten()
         this._satzStarten()
@@ -1776,9 +1776,11 @@ export const documentEditor = defineComponent(() => {
           // gespeichert ist. Titel, Dokumenttyp und Briefpapier gehen trotzdem (#1018).
           mitText = false
         } else if (this._verbunden() && this.collabFlush) {
-          if (await this.collabFlush()) {
+          const ergebnis = await this.collabFlush()
+          if (ergebnis === 'gesichert') {
             mitText = false
-          } else if (this._zuGross && this._verbunden()) {
+          } else if (ergebnis === 'zu_gross' && this._verbunden()) {
+            // Gerade abgelehnt, weil zu groß; ein kleinerer Stand ohne Bestätigung ist dagegen eine Störung
             mitText = false
             textZuGross = true
           } else if (this._verbunden()) {
@@ -1868,6 +1870,11 @@ export const documentEditor = defineComponent(() => {
           if (mitText) {
             this._savedSeq = seq
             if (typeof antwort.daten.content_hash === 'string') this.contentHash = antwort.daten.content_hash
+            // Ohne Verbindung per POST gesichert: Ein früherer Größenfehler der Verbindung gilt nicht mehr
+            if (this._zuGross && !this.hasUnsavedChanges()) {
+              this._zuGross = false
+              this.saveError = false
+            }
           }
           if (this._sitzungBeendet && !this.hasUnsavedChanges()) {
             // Nach dem Ende der Anmeldung ohne Verbindung gesichert: neu laden, damit die Zusammenarbeit wieder steht.
@@ -1920,9 +1927,9 @@ export const documentEditor = defineComponent(() => {
      */
     _gelungen(textZuGross: boolean): boolean {
       this._gespeichertMelden()
-      if (!textZuGross) return true
-      this.saveError = true
-      return false
+      // Auch ein neuerer Stand, der während des Wartens auf die Bestätigung zu groß war, bleibt „Nicht gespeichert“
+      if (textZuGross || this._zuGross) this.saveError = true
+      return !textZuGross
     },
 
     /** Speichern ist gelungen: Anzeige und Wiederholungszähler zurücksetzen */
