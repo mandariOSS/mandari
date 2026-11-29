@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.risreassignment.revert:v1",
+  "title": "Übernahme aus dem Ratsinformationssystem zurücknehmen",
+  "description": "Veröffentlicht ein Ratsinformationssystem eine Sitzung, einen Tagesordnungspunkt, eine Vorlage oder eine Datei unter neuer Kennung, hängt Work die Daten der Organisation an den Nachfolger um und hält das als Übernahme fest. Dieser Befehl nimmt eine Übernahme der Organisation zurück: Die Datensätze kommen an das frühere Objekt und bleiben dort. Bei einer Sitzung gehören die Tagesordnungspunkte dazu, die mit ihr umzogen. Recht in der Organisation: Organisationseinstellungen bearbeiten. Die Quittung nennt die Kennung der Übernahme, die Zahl der zurückgenommenen Datensätze und der Einträge, die an einer Eindeutigkeit hängen bleiben. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reassignment"
+  ],
+  "properties": {
+    "reassignment": {
+      "title": "Übernahme",
+      "description": "Kennung der Übernahme, wie sie die Seite der Sitzung nennt.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "reassignment": "5b2f0c1e-8d3a-4f6b-9e7c-2a1d0f3e4b5c"
+    }
+  ]
+}

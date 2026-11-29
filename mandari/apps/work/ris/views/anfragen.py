@@ -3,7 +3,8 @@
 Anfrage beantworten (Issue #1488): Seite mit dem Formular und dem Antwortentwurf aus den öffentlichen Ratsdaten.
 
 GET zeigt das Formular, POST erstellt den Entwurf; per HTMX kommt nur der Entwurf in den Bereich unter dem Formular,
-ohne JavaScript die ganze Seite mit ausgefülltem Formular. Logik und Grenzen: ``apps.work.ris.anfragen``.
+ohne JavaScript die ganze Seite mit ausgefülltem Formular. Logik und Grenzen: ``apps.work.ris.anfragen``. Die Übernahme
+als Dokument ist der Befehl ``work.document.create_from_inquiry`` (``apps/work/befehle/ris.py``, Issue #1590).
 """
 
 from typing import Any
@@ -11,10 +12,11 @@ from typing import Any
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
-from django.utils import timezone
 from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren
+from apps.work.befehle.ris import AUS_ANFRAGE
 from apps.work.rahmen import neues_design
 
 from .. import anfrage_dokument, anfragen, fragen
@@ -85,18 +87,17 @@ class RISAnfrageDokumentView(WorkViewMixin, View):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
-        organization, membership = ansicht.organization, ansicht.membership
-        paket = anfrage_dokument.oeffnen(request.POST, organization, membership)
-        if paket is None:
-            messages.error(request, anfrage_dokument.UNGUELTIG)
+        organization = ansicht.organization
+        ergebnis = ausfuehren(request, AUS_ANFRAGE, {"seal": str(request.POST.get("siegel", ""))})
+        if ergebnis.quittung is None:
+            if ergebnis.problem is not None and ergebnis.problem.kind == "schon-angelegt":
+                # Dasselbe Formular läuft gerade ein zweites Mal: Das Dokument steht gleich in der Liste
+                messages.info(request, ergebnis.meldung)
+                return redirect("work:documents", org_slug=organization.slug)
+            messages.error(request, ergebnis.meldung)
             return redirect("work:ris_anfrage", org_slug=organization.slug)
-        dokument, neu = anfrage_dokument.anlegen(organization, membership, paket, heute=timezone.localdate())
-        if dokument is None:
-            # Dasselbe Formular läuft gerade ein zweites Mal: Das Dokument steht gleich in der Liste
-            messages.info(request, anfrage_dokument.SCHON_ANGELEGT)
-            return redirect("work:documents", org_slug=organization.slug)
-        if neu:
+        if ergebnis.quittung.data.get("created"):
             messages.success(request, anfrage_dokument.ANGELEGT)
         else:
             messages.info(request, anfrage_dokument.SCHON_ANGELEGT)
-        return redirect("work:document_editor", org_slug=organization.slug, motion_id=dokument.pk)
+        return redirect("work:document_editor", org_slug=organization.slug, motion_id=ergebnis.quittung.reference)

@@ -420,6 +420,9 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.template.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.template.update": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.trash.empty": (COMMAND, "apps.work", frozenset({INTERN})),
+    # RIS-Ansichten in Work (Issue #1590): Antwortentwurf als Dokument, Übernahme aus dem RIS zurücknehmen (#868)
+    "work.document.create_from_inquiry": (COMMAND, "apps.work", frozenset({PB})),
+    "work.risreassignment.revert": (COMMAND, "apps.work", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -623,6 +626,7 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/structure_hints",
         "#/properties/signature_block",
     ],
+    "work.document.create_from_inquiry": ["#/properties/seal"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -861,6 +865,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/structure_hints": 20000,
         "#/properties/signature_block": 20000,
     },
+    "work.document.create_from_inquiry": {"#/properties/seal": 100000},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -896,7 +901,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 50
-    assert len(register.names(COMMAND)) == 314
+    assert len(register.names(COMMAND)) == 316
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

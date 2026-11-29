@@ -578,6 +578,9 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
 - **K5b** kam mit #1593 dazu (Etappe 7, Bürgerportal herauslösen) und ist nicht Teil dieser Erhebung: 119
   Direktzugriffe vor, 39 nach dem ersten Schritt (Stand 28. November 2026). Seiten, Einstieg je Körperschaft und
   Kontext des Portals lesen seitdem nur über die Fassade.
+- **K5 in Work:** Mit #1590 lesen Recherche, Sitzungsvorbereitung, Mitgliederverwaltung und Start nur noch über die
+  Fassade; die 43 Direktzugriffe in `apps/work` entfallen (K5 insgesamt 81, nicht Teil dieser Erhebung). Die neuen
+  Abfragen stehen in `hub/ris/selectors.py` im Abschnitt „Work“.
 
 ### 5.2 Verlauf
 

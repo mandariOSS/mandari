@@ -302,6 +302,7 @@ def register() -> None:
         mitglieder,
         persoenlich,
         protokoll,
+        ris,
         rollen,
         support,
         tagesordnung,

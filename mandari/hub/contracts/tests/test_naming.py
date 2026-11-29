@@ -364,6 +364,8 @@ BEFEHLE = [
     "work.template.delete",
     "work.template.update",
     "work.trash.empty",
+    "work.document.create_from_inquiry",
+    "work.risreassignment.revert",
 ]
 
 

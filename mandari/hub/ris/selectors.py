@@ -2155,7 +2155,7 @@ def consultations_of_papers(paper_ids: Iterable[object]) -> QuerySet[OParlConsul
 
 def consultation_counts(paper_ids: Iterable[object]) -> dict[uuid.UUID, int]:
     """Zahl aller Beratungen je Vorlage (auch gelöschter); Vorlagen ohne Beratung mit 0. Eine Abfrage."""
-    ids = list(paper_ids)
+    ids = [pk for pk in (_uuid(value) for value in paper_ids) if pk is not None]
     if not ids:
         return {}
     rows = OParlPaper.objects.filter(pk__in=ids).annotate(anzahl=Count("consultations")).values_list("pk", "anzahl")

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Fachliche Anker der Work-Verknüpfungen mit dem RIS-Bestand (Issue #547).
+Fachliche Anker der Work-Verknüpfungen mit dem RIS-Bestand (Issues #547, #868).
 
 Notizen, Positionen, Redebeiträge, Dokumente und Aufgaben hängen an einem Tagesordnungspunkt, Kommentare und
-Dokumente an einer Vorlage. Veröffentlicht ein RIS einen Stand neu, kann derselbe fachliche Punkt eine andere Zeile
+Dokumente an einer Vorlage, Vorbereitung, Redebeiträge, Aufgaben und Fraktionssitzungen an einer Sitzung, Anmerkungen
+und Verweise an einer Datei. Veröffentlicht ein RIS einen Stand neu, kann derselbe fachliche Punkt eine andere Zeile
 im Bestand werden. Der Anker hält fest, welcher Punkt bzw. welche Vorlage gemeint war (``kennung``, Beschreibung
 aus ``hub.ris.neuveroeffentlichung``); der Abgleich (``apps.work.ris.verknuepfungen``) findet sie nach einer
 Neuveröffentlichung wieder und hängt die Daten um.
@@ -23,11 +24,18 @@ from django.db import models
 
 
 class RisAnker(models.Model):
-    """Was eine Verknüpfung aus Work fachlich meinte: ein Tagesordnungspunkt oder eine Vorlage."""
+    """Was eine Verknüpfung aus Work fachlich meinte: ein Tagesordnungspunkt, eine Vorlage, Sitzung oder Datei."""
 
     ART_TOP = "top"
     ART_VORLAGE = "vorlage"
-    ART_CHOICES = [(ART_TOP, "Tagesordnungspunkt"), (ART_VORLAGE, "Vorlage")]
+    ART_SITZUNG = "sitzung"
+    ART_DATEI = "datei"
+    ART_CHOICES = [
+        (ART_TOP, "Tagesordnungspunkt"),
+        (ART_VORLAGE, "Vorlage"),
+        (ART_SITZUNG, "Sitzung"),
+        (ART_DATEI, "Datei"),
+    ]
 
     AKTUELL = "aktuell"
     NICHT_ZUGEORDNET = "nicht_zugeordnet"

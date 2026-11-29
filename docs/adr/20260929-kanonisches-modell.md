@@ -121,6 +121,33 @@ steht, sodass ein weiterer Lauf nichts bewegt. Im Zweifel bleibt alles, wo es is
 Verknüpfungen von Notizen“ als Test umgesetzt (`apps/work/ris/tests/test_neuveroeffentlichung.py`).
 Neuveröffentlichte Sitzungen (neue Kennung der Sitzung) und Dateien deckt das nicht ab (#868).
 
+## Nachtrag: Neuveröffentlichung ganzer Sitzungen und Dateien (#868)
+
+**Befund.** Ein Umzug der Quelle auf eine neue Adresse ändert seit #733 keine Kennung mehr (festgeschriebene Basis
+der Kennungen). Eine Sitzung bekommt eine neue Kennung, wenn die Quelle sie löscht und neu anlegt, etwa wenn im
+eigenen Session-RIS eine Sitzung gelöscht und noch einmal angelegt wird; ihre Punkte bekommen dann ebenfalls neue
+Kennungen. Neue Adressen einer Sitzung ohne Löschmeldung lassen sich nicht von einer zweiten Sitzung am selben Tag
+unterscheiden und werden nicht zugeordnet. Dateien tragen die Adresse ihrer Quelle; eine neue Fassung ist eine
+andere Datei. Dieselbe Datei unter neuer Kennung ist nur derselbe Inhalt. Wie oft beides im Bestand vorkommt, misst
+der Betrieb mit `WORK_RIS_RELINK=probe` bzw. `manage.py ris_verknuepfungen_abgleichen --dry-run --alle`: Die Probe
+nennt jede Sitzung und Datei mit Work-Daten, die einen Nachfolger hätte.
+
+**Regeln** (`hub/ris/neuveroeffentlichung.py`, `SitzungsKennung`, `DateiKennung`): Eine Sitzung bleibt dieselbe,
+solange sie nicht gelöscht ist. Nachfolger einer gelöschten Sitzung ist nur genau eine andere Sitzung derselben
+Kommune am selben Tag mit denselben Gremien (nach Namen, nicht nach Kennung) und demselben Beginn oder einem
+ähnlichen Namen; ohne Gremien muss beides stimmen. Die Punkte einer gelöschten Sitzung stehen nicht mehr auf der
+Tagesordnung und suchen ihre Nachfolger nach den Regeln aus #547 in der neuen Sitzung, sobald diese ruht. Nachfolger
+einer gelöschten Datei ist nur genau eine andere Datei derselben Kommune mit demselben SHA-256; ohne bekannten
+Inhalt gibt es keinen.
+
+**Work** (`apps/work/ris/verknuepfungen.py`): Anker auch für Sitzungen (Vorbereitung, Redebeiträge, Aufgaben,
+Dokumente, Fraktionssitzungen) und Dateien (Anmerkungen, Verweise in der Vorbereitung), mit Protokoll je
+Organisation wie in #547. Geprüft werden nur gelöschte Sitzungen und Dateien, nach der Ruhezeit und ohne Nachfolger
+in Bewegung. Eine Organisation, die die neue Sitzung schon vorbereitet, behält beide Vorbereitungen getrennt. Das
+Umhängen bleibt ein Zeitplan im Worker ohne Person. Der Rückweg für die Organisation ist der Befehl
+`work.risreassignment.revert` (Seite der Sitzung in der Recherche); er bringt eine Sitzung mit den Punkten zurück,
+die mit ihr umzogen. Fitnessfunktion: `apps/work/ris/tests/test_neuveroeffentlichung_sitzung.py`.
+
 ## Nachtrag: Tagesordnungspunkte aus Sitzungsseiten (#863)
 
 Beim Abruf aus SessionNet-Sitzungsseiten heißt ein Tagesordnungspunkt mit Vorlage nach ihr (`…#agendaitem/kvonr-<n>`)
