@@ -168,6 +168,20 @@ class TestSitzung:
         client.cookies[settings.CSRF_COOKIE_NAME] = token
         assert _post(client, **{"X-CSRFToken": token}).status_code == 201
 
+    def test_basic_anmeldung_eines_vorgeschalteten_schutzes_zaehlt_nicht(
+        self, dispatcher: Dispatcher, person: User
+    ) -> None:
+        # Staging hinter Basic Auth: Der Browser schickt den Kopf mit jeder Anfrage mit, auch an die Schnittstelle
+        client = _angemeldet(person, csrf=True)
+        token = _get_new_csrf_string()
+        client.cookies[settings.CSRF_COOKIE_NAME] = token
+        response = _post(client, Authorization="Basic c3RhZ2luZzpnZWhlaW0=", **{"X-CSRFToken": token})
+        assert response.status_code == 201, response.content
+        assert AUFRUFE[0][1] == Channel(OBERFLAECHE)
+        # Ohne CSRF-Token bleibt es bei 403, ohne Sitzung bei 401
+        _problem(_post(_angemeldet(person, csrf=True), Authorization="Basic c3RhZ2luZzpnZWhlaW0="), 403, "csrf")
+        _problem(_post(Authorization="Basic c3RhZ2luZzpnZWhlaW0="), 401, "nicht-authentifiziert")
+
     def test_ohne_anmeldung_401_mit_scope_im_header(self, dispatcher: Dispatcher) -> None:
         response = _post()
         _problem(response, 401, "nicht-authentifiziert")

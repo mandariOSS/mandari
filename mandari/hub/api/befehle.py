@@ -19,6 +19,8 @@ Reihenfolge der Prüfungen und Probleme (RFC 9457):
      Diensten 403, fehlender Scope 403 (``insufficient_scope``), andere Tokens 401. Ein ungültiges Token fällt nie auf
      die Browser-Sitzung zurück.
    - ohne ``Authorization``: die Browser-Sitzung der eigenen Oberfläche mit CSRF-Token (``X-CSRFToken``), sonst 403.
+     Eine Basic-Anmeldung zählt wie kein Kopf: Sie gilt einem vorgeschalteten Schutz (Staging, Proxy mit Kennwort),
+     und der Browser schickt sie danach mit jeder Anfrage mit, auch mit denen des Editors.
 
    Auslöser ist immer die Person (``user:<id>``); was sie im Mandanten darf, prüft der Handler.
 3. Höchstens ``REQUESTS_PER_MINUTE`` Befehle je Person und Minute, sonst 429 mit ``Retry-After``; ebenso, wenn die
@@ -115,6 +117,9 @@ def _authenticate(request: HttpRequest, exposure: Exposure) -> tuple[str, Channe
     vor Browser-Sitzung (siehe Moduldokumentation).
     """
     header = str(request.META.get("HTTP_AUTHORIZATION", ""))
+    if header[:6].lower() == "basic ":
+        # Basic-Anmeldung eines vorgeschalteten Schutzes, keine Anmeldung bei mandari: weiter mit der Browser-Sitzung
+        header = ""
     if header:
         if not header.startswith("Bearer "):
             raise _RefusedError(401, "nicht-authentifiziert", LOGIN_REQUIRED, _challenge(exposure))
