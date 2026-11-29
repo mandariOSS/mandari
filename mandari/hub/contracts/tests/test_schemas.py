@@ -129,6 +129,12 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.attendance_disruption.update": (COMMAND, "apps.session", frozenset({PB})),
     "session.attendance_disruption.end": (COMMAND, "apps.session", frozenset({PB})),
     "session.attendance_disruption.delete": (COMMAND, "apps.session", frozenset({PB})),
+    # Ladung (Issue #1589)
+    "session.invitation.send": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.invitation.remind": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.acknowledge": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.record_response": (COMMAND, "apps.session", frozenset({PB})),
+    "session.invitation.post_letters": (COMMAND, "apps.session", frozenset({PB})),
     # Erste Befehle von Work (Issue #1590): Wasserzeichen „Entwurf“ und Vorlage aus einem Dokument (#1600)
     "work.document.set_draft_mark": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.template.create_from_document": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -152,6 +158,8 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.attendance_disruption.update": ["#/properties/note"],
     "session.device.issue": ["#/properties/note"],
     "session.device_grant.create": ["#/properties/note"],
+    "session.invitation.send": ["#/properties/subject", "#/properties/message"],
+    "session.invitation.record_response": ["#/properties/reason"],
     "session.minutes_draft.propose": [
         "#/properties/items/items/properties/draft_text",
         "#/properties/items/items/properties/resolution_text",
@@ -194,6 +202,8 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "session.attendance_disruption.update": {"#/properties/note": 255},
     "session.device.issue": {"#/properties/note": 500},
     "session.device_grant.create": {"#/properties/note": 500},
+    "session.invitation.send": {"#/properties/subject": 500, "#/properties/message": 20000},
+    "session.invitation.record_response": {"#/properties/reason": 2000},
     "work.template.create_from_document": {
         "#/properties/name": 200,
         "#/properties/letterhead_name": 200,
@@ -229,7 +239,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 50
+    assert len(register.names(COMMAND)) == 55
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 
