@@ -44,6 +44,12 @@ Seit dem Profil Einreichung (Issue #1228) führt Session drei weitere Befehle au
 Beide Rückmeldebefehle sind personenbezogen: Der Dispatcher bildet ihre Hashes mit einem Schlüssel der Installation.
 Der Sitzungsdienst trägt über eigene Befehle ein (``session.invitation.acknowledge`` und ``.record_response`` in
 ``apps/session/befehle/ladung.py``); Rückmeldelink und Portal nutzen die Befehle noch nicht (#541).
+
+**Gemeinsame Schnittstelle (Issue #542):** ``submission.submit`` und ``submission.withdraw`` sind zusätzlich
+Operationen unter ``POST /api/mandari/v1/session/<kurzname>/befehle/<befehl>/v1`` (``EINREICHUNG``): mit
+``Idempotency-Key``, einem Access-Token im Namen einer Person mit dem Scope ``einreichung:schreiben`` oder der
+Browser-Sitzung mit CSRF-Token. Auslöser ist die Person (``user:<id>``); geprüft wird wie aus Work, derselbe Handler.
+Anlagen gehen dort nicht mit (nur im selben Prozess); eine Anwendung lädt sie über das Profil Einreichung hoch.
 """
 
 from __future__ import annotations
@@ -59,9 +65,11 @@ from typing import Any, Final, cast
 from django.core.files import File
 from django.db import transaction
 
-from hub.commands import Command, CommandError, HandlerResult, Problem, command_handler
+from apps.accounts.oidc import catalog
+from hub.commands import Command, CommandError, Exposure, HandlerResult, Problem, command_handler
 from hub.commands.problems import validation_problem
 
+from .befehle import BEREICH
 from .models import (
     SessionAPIToken,
     SessionApplication,
@@ -94,6 +102,8 @@ SUBMIT_PERMISSION: Final = "motions.submit_to_ris"
 #: Pflichttexte, die nicht nur aus Leerraum bestehen dürfen (der Vertrag prüft nur die Länge)
 REQUIRED_TEXTS: Final = ("title", "resolution_proposal", "justification")
 _CHUNK: Final = 1024 * 1024
+#: Freigabe von Einreichen und Zurücknehmen für die gemeinsame Schnittstelle (Issue #542)
+EINREICHUNG: Final = Exposure(area=BEREICH, scopes=(catalog.EINREICHUNG_SCHREIBEN,))
 
 #: Feste Meldungen (nie mit Werten aus dem Inhalt)
 TENANT_UNKNOWN: Final = "Die Verwaltung ist nicht bekannt oder deaktiviert."
@@ -125,7 +135,7 @@ def token_actor_ref(token: SessionAPIToken) -> str:
     return f"{TOKEN_ACTOR_PREFIX}{token.pk}"
 
 
-@command_handler(SUBMIT)
+@command_handler(SUBMIT, exposure=EINREICHUNG)
 def submit(command: Command) -> HandlerResult:
     """Antrag einreichen (siehe Moduldokumentation)."""
     from .services.application_service import attach_application_files
@@ -186,7 +196,7 @@ def submit(command: Command) -> HandlerResult:
     )
 
 
-@command_handler(WITHDRAW)
+@command_handler(WITHDRAW, exposure=EINREICHUNG)
 def withdraw(command: Command) -> HandlerResult:
     """Einreichung zurücknehmen (siehe Moduldokumentation)."""
     body = command.body

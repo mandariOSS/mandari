@@ -39,7 +39,15 @@ NO_FINANCIAL_IMPACT = frozenset(
 
 
 class ConversionError(ValueError):
-    """Umwandlung in eine Vorlage nicht möglich (Text ist für Nutzer:innen gedacht)."""
+    """
+    Umwandlung in eine Vorlage nicht möglich (Text ist für Nutzer:innen gedacht).
+
+    ``field`` nennt die Angabe, an der es liegt (etwa ``main_organization``); ohne sie liegt es am Stand des Antrags.
+    """
+
+    def __init__(self, message: str, *, field: str | None = None) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 def default_paper_type(application: SessionApplication) -> str:
@@ -123,7 +131,7 @@ def convert_to_paper(
         except (ValueError, ValidationError):
             main_organization = None
         if main_organization is None:
-            raise ConversionError("Das gewählte federführende Gremium wurde nicht gefunden.")
+            raise ConversionError("Das gewählte federführende Gremium wurde nicht gefunden.", field="main_organization")
 
     has_financial_impact, financial_impact_note = financial_impact(application)
     from apps.session import hub_events

@@ -95,6 +95,8 @@ BEFEHLE = [
     "session.invitation.acknowledge",
     "session.invitation.record_response",
     "session.invitation.post_letters",
+    "session.application.process",
+    "session.application.convert",
     "work.document.set_draft_mark",
     "work.template.create_from_document",
 ]

@@ -280,13 +280,16 @@ class TestBefehlsparitaet:
 
     def test_einreichung_ist_abgedeckt(self, beschreibung: dict[str, Any]) -> None:
         befehle = commands_with_endpoint(beschreibung)
+        # Dazu Einreichen und Zurücknehmen als Operationen der gemeinsamen Schnittstelle (#542)
         assert sorted(befehle["submission.submit"]) == [
+            "POST /api/mandari/v1/session/{mandant}/befehle/submission.submit/v1",
             "POST /api/v1/session/{tenant_slug}/applications/submit/",
             "POST /session/{tenant_slug}/api/oparl/body/kommparl/submissions/",
         ]
         # Profil Einreichung (#1228): Rücknahme, Rückmeldung zur Ladung und Empfangsbestätigung
-        assert befehle["submission.withdraw"] == [
-            "POST /session/{tenant_slug}/api/oparl/body/kommparl/submissions/{id}/withdraw/"
+        assert sorted(befehle["submission.withdraw"]) == [
+            "POST /api/mandari/v1/session/{mandant}/befehle/submission.withdraw/v1",
+            "POST /session/{tenant_slug}/api/oparl/body/kommparl/submissions/{id}/withdraw/",
         ]
         assert befehle["attendance.respond"] == [
             "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/attendance/"

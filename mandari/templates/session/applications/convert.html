@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Antrag in Vorlage umwandeln{% endblock %}
 
@@ -82,6 +83,7 @@
     <div>
         <form method="post">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
                 <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
                     <h2 class="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
