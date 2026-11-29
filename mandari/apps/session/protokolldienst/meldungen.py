@@ -140,23 +140,24 @@ def _ablauf_melden(meeting: SessionMeeting, zeilen: list[Meldung]) -> None:
     from hub.live import ereignisse as live
     from hub.live.zuordnung import normalisiere_nummer
 
-    ablauf: list[tuple[str, dict[str, Any]]] = []
+    #: je Ereignis: Typ, aufgerufener TOP, Kennung des Aufrufs, Codes (Nummer, Herkunft, Grund)
+    ablauf: list[tuple[str, SessionAgendaItem | None, Any, dict[str, str]]] = []
     for zeile in zeilen:
         if zeile.kind == Meldung.TOP_AUFGERUFEN and zeile.agenda_item is not None:
             nummer = normalisiere_nummer(zeile.agenda_item.number)
             if nummer is None:
                 # Ohne Ziffern keine TOP-Nummer in Normalform: Der Vertrag verlangt sie
                 continue
-            angaben = {"item": zeile.agenda_item, "section": zeile.pk, "number": nummer, "origin": live.SITZUNGSLEITUNG}
-            ablauf.append((live.AGENDA_ITEM_STARTED, angaben))
+            codes = {"number": nummer, "origin": live.SITZUNGSLEITUNG}
+            ablauf.append((live.AGENDA_ITEM_STARTED, zeile.agenda_item, zeile.pk, codes))
         elif zeile.kind in (Meldung.PAUSE_BEGONNEN, Meldung.PAUSE_BEENDET):
             typ = live.PAUSED if zeile.kind == Meldung.PAUSE_BEGONNEN else live.RESUMED
-            ablauf.append((typ, {"reason": str(zeile.payload.get("reason") or UNTERBRECHUNG)}))
+            ablauf.append((typ, None, None, {"reason": str(zeile.payload.get("reason") or UNTERBRECHUNG)}))
     if not ablauf:
         return
     with hub_events.track(meeting.tenant) as tracked:
-        for typ, angaben in ablauf:
-            tracked.course(typ, meeting, **angaben)
+        for typ, item, section, codes in ablauf:
+            tracked.course(typ, meeting, item=item, section=section, **codes)
 
 
 def top_aufgerufen(meeting: SessionMeeting, item: SessionAgendaItem, *, at: datetime | None = None) -> None:
