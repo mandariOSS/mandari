@@ -378,6 +378,48 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.notification.mark_all_seen": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.hint.postpone": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.news.mark_seen": (COMMAND, "apps.work", frozenset({INTERN})),
+    # Dokumente der Fraktion in Work (Issue #1590)
+    "work.approval.decide": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.approval.request": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.checklistitem.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.checklistitem.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.checklistitem.toggle": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.comment.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.comment.resolve": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.assign": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.assign_contributors": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.assign_topics": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.change_due_date": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.change_status": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.link_meeting": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.link_parent": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.move": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.move_selection": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.purge": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.restore": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.save": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.share": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.trash": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.documenttype.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.documenttype.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.documenttype.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.folder.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.folder.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.folder.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.foldershare.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.foldershare.save": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.foldershare.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.letterhead.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.letterhead.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.letterhead.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.revision.restore": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.share.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.share.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.template.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.template.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.template.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.trash.empty": (COMMAND, "apps.work", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -561,6 +603,22 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/content",
         "#/properties/attachments",
     ],
+    "work.approval.decide": ["#/properties/comment"],
+    "work.checklistitem.create": ["#/properties/title"],
+    "work.comment.create": ["#/properties/content", "#/properties/selected_text", "#/properties/suggestion"],
+    "work.document.create": ["#/properties/title", "#/properties/summary"],
+    "work.document.save": [
+        "#/properties/summary",
+        "#/properties/content",
+        "#/properties/change_summary",
+    "work.template.create": [
+        "#/properties/content_template",
+        "#/properties/structure_hints",
+        "#/properties/signature_block",
+    "work.template.update": [
+        "#/properties/content_template",
+        "#/properties/structure_hints",
+        "#/properties/signature_block",
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -775,6 +833,26 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/attachments/items/properties/size": None,
         "#/properties/attachments/items/properties/sha256": None,
     },
+    "work.approval.decide": {"#/properties/comment": 10000},
+    "work.checklistitem.create": {"#/properties/title": 300},
+    "work.comment.create": {
+        "#/properties/content": 20000,
+        "#/properties/selected_text": 20000,
+        "#/properties/suggestion": 10000,
+    "work.document.create": {"#/properties/title": 500, "#/properties/summary": 20000},
+    "work.document.save": {
+        "#/properties/title": 500,
+        "#/properties/summary": 20000,
+        "#/properties/content": 5000000,
+        "#/properties/change_summary": 500,
+    "work.template.create": {
+        "#/properties/content_template": 200000,
+        "#/properties/structure_hints": 20000,
+        "#/properties/signature_block": 20000,
+    "work.template.update": {
+        "#/properties/content_template": 200000,
+        "#/properties/structure_hints": 20000,
+        "#/properties/signature_block": 20000,
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -791,6 +869,7 @@ MUSTER: dict[str, int] = {
     "^[A-Za-z0-9_-]{8,255}$": 255,  # Token aus einem Link, etwa einer Einladung (Issue #1590)
     "^[A-Za-z0-9_-]{1,128}$": 128,  # Token eines Links (Annahme einer Einladung, Issue #1589)
     "^[A-Za-z0-9._:-]{1,255}$": 255,  # Token des Rückmeldelinks zur Ladung (Issue #541)
+    "^[A-Za-z0-9-]{8,64}$": 64,  # Kennung eines Editorfensters (Work, Issue #1018)
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -809,7 +888,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 50
-    assert len(register.names(COMMAND)) == 273
+    assert len(register.names(COMMAND)) == 314
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

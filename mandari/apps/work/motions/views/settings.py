@@ -6,7 +6,7 @@ Motion/Antrag views for the Work module.
 import logging
 
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import TemplateView, View
@@ -19,7 +19,9 @@ import contextlib
 from apps.common import schriften
 from apps.common.mixins import WorkViewMixin
 from apps.common.params import int_param, uuid_param
-from apps.common.uploads import MB, PDF, validate_upload
+from apps.common.uploads import MB
+from apps.work.befehle import ausfuehren
+from apps.work.befehle import dokument_einstellungen as einstellungen
 from apps.work.files import attachment_response
 from apps.work.rahmen import NeueVorlageMixin, neues_design
 from apps.work.sanitize import safe_editor_html
@@ -28,7 +30,6 @@ from ..forms import (
     MotionTemplateForm,
 )
 from ..models import (
-    Motion,
     MotionTemplate,
     MotionType,
     OrganizationLetterhead,
@@ -52,6 +53,64 @@ def _letterhead_numbers(post) -> dict[str, int]:
         feld: int_param(post.get(feld), vorgabe, minimum=0, maximum=1000)
         for feld, vorgabe in _LETTERHEAD_NUMBERS.items()
     }
+
+
+def _haken(post, feld: str) -> bool:
+    """Kontrollkästchen eines Formulars wie ``forms.CheckboxInput``: ``false`` und fehlend sind aus."""
+    wert = post.get(feld)
+    if wert is None:
+        return False
+    return bool({"true": True, "false": False}.get(str(wert).lower(), wert))
+
+
+def _typ_inhalt(post) -> dict:
+    """Formular eines Dokumenttyps in die Form der Verträge ``work.documenttype.*``."""
+    return {
+        "name": post.get("name", "").strip(),
+        "slug": post.get("slug", "").strip(),
+        "description": post.get("description", "").strip(),
+        "icon": post.get("icon", "file-text").strip(),
+        "color": post.get("color", "blue").strip(),
+        "requires_approval": post.get("requires_approval") == "on",
+        "is_submittable": post.get("is_submittable") == "on",
+        "is_default": post.get("is_default") == "on",
+        "default_checklist": [line.strip() for line in post.get("default_checklist", "").splitlines() if line.strip()],
+    }
+
+
+#: Felder des Vorlagen-Formulars -> Felder der Verträge ``work.template.*``
+_VORLAGE_TEXTE = ("name", "description", "content_template", "structure_hints", "signature_block")
+_VORLAGE_HAKEN = ("is_shared_party", "is_default", "is_active")
+
+
+def _vorlage_inhalt(post) -> dict:
+    inhalt: dict = {feld: post.get(feld, "") for feld in _VORLAGE_TEXTE}
+    inhalt["document_type"] = post.get("motion_type", "").strip() or None
+    inhalt["letterhead"] = post.get("letterhead", "").strip() or None
+    inhalt |= {feld: _haken(post, feld) for feld in _VORLAGE_HAKEN}
+    return inhalt
+
+
+def _briefkopf_inhalt(post) -> dict:
+    """Formular eines Briefkopfs in die Form der Verträge ``work.letterhead.*`` (ohne Art und Datei)."""
+    return {
+        "name": post.get("name", "").strip(),
+        "description": post.get("description", "").strip(),
+        "header_logo_enabled": post.get("header_logo_enabled") == "on",
+        "sender_line": post.get("sender_line", "").strip(),
+        "address_block": post.get("address_block", "").strip(),
+        "footer_text": post.get("footer_text", "").strip(),
+        "accent_color_enabled": post.get("accent_color_enabled") == "on",
+        **_letterhead_numbers(post),
+        "font_family": post.get("font_family", "")[:100],
+        "is_default": post.get("is_default") == "on",
+    }
+
+
+def _ohne_objekt(ergebnis) -> None:
+    """Unbekanntes Objekt (anderer Mandant, schon gelöscht): 404 wie bisher."""
+    if ergebnis.problem is not None and ergebnis.problem.status == 404:
+        raise Http404(ergebnis.meldung)
 
 
 # =============================================================================
@@ -125,44 +184,11 @@ class MotionTypeCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        name = request.POST.get("name", "").strip()
-        slug = request.POST.get("slug", "").strip()
-        description = request.POST.get("description", "").strip()
-        icon = request.POST.get("icon", "file-text").strip()
-        color = request.POST.get("color", "blue").strip()
-        requires_approval = request.POST.get("requires_approval") == "on"
-        is_submittable = request.POST.get("is_submittable") == "on"
-        is_default = request.POST.get("is_default") == "on"
-        default_checklist = [
-            line.strip() for line in request.POST.get("default_checklist", "").splitlines() if line.strip()
-        ]
-
-        if not name or not slug:
-            messages.error(request, "Name und Kurzname sind erforderlich.")
+        ergebnis = ausfuehren(request, einstellungen.TYP_ANLEGEN, _typ_inhalt(request.POST))
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
             return self.render_to_response(self.get_context_data(**kwargs))
-
-        # Check uniqueness
-        if MotionType.objects.filter(organization=self.organization, slug=slug).exists():
-            messages.error(request, "Ein Typ mit diesem Kurznamen existiert bereits.")
-            return self.render_to_response(self.get_context_data(**kwargs))
-
-        # If setting as default, unset others
-        if is_default:
-            MotionType.objects.filter(organization=self.organization, is_default=True).update(is_default=False)
-
-        MotionType.objects.create(
-            organization=self.organization,
-            name=name,
-            slug=slug,
-            description=description,
-            icon=icon,
-            color=color,
-            requires_approval=requires_approval,
-            is_submittable=is_submittable,
-            is_default=is_default,
-            default_checklist=default_checklist,
-        )
-
+        name = MotionType.objects.values_list("name", flat=True).get(pk=ergebnis.quittung.reference)
         messages.success(request, f"Dokumenttyp '{name}' erstellt.")
         return redirect("work:document_type_list", org_slug=self.organization.slug)
 
@@ -186,27 +212,14 @@ class MotionTypeEditView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        motion_type = get_object_or_404(MotionType, id=kwargs.get("type_id"), organization=self.organization)
-
-        motion_type.name = request.POST.get("name", "").strip()
-        motion_type.slug = request.POST.get("slug", "").strip()
-        motion_type.description = request.POST.get("description", "").strip()
-        motion_type.icon = request.POST.get("icon", "file-text").strip()
-        motion_type.color = request.POST.get("color", "blue").strip()
-        motion_type.requires_approval = request.POST.get("requires_approval") == "on"
-        motion_type.is_submittable = request.POST.get("is_submittable") == "on"
-        motion_type.default_checklist = [
-            line.strip() for line in request.POST.get("default_checklist", "").splitlines() if line.strip()
-        ]
-        is_default = request.POST.get("is_default") == "on"
-
-        if is_default and not motion_type.is_default:
-            MotionType.objects.filter(organization=self.organization, is_default=True).update(is_default=False)
-        motion_type.is_default = is_default
-
-        motion_type.save()
-
-        messages.success(request, f"Dokumenttyp '{motion_type.name}' aktualisiert.")
+        inhalt = {"document_type": str(kwargs.get("type_id")), **_typ_inhalt(request.POST)}
+        ergebnis = ausfuehren(request, einstellungen.TYP_AENDERN, inhalt)
+        if not ergebnis.ok:
+            _ohne_objekt(ergebnis)
+            messages.error(request, ergebnis.meldung)
+            return self.render_to_response(self.get_context_data(**kwargs))
+        name = MotionType.objects.values_list("name", flat=True).get(pk=ergebnis.quittung.reference)
+        messages.success(request, f"Dokumenttyp '{name}' aktualisiert.")
         return redirect("work:document_type_list", org_slug=self.organization.slug)
 
 
@@ -217,18 +230,13 @@ class MotionTypeDeleteView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         motion_type = get_object_or_404(MotionType, id=kwargs.get("type_id"), organization=self.organization)
-
-        # Check if type is in use
-        if Motion.objects.filter(document_type=motion_type).exists():
-            messages.error(
-                request,
-                f"Dokumenttyp '{motion_type.name}' wird noch verwendet und kann nicht gelöscht werden.",
-            )
-        else:
-            name = motion_type.name
-            motion_type.delete()
+        name = motion_type.name
+        ergebnis = ausfuehren(request, einstellungen.TYP_LOESCHEN, {"document_type": str(motion_type.id)})
+        if ergebnis.ok:
             messages.success(request, f"Dokumenttyp '{name}' gelöscht.")
-
+        else:
+            _ohne_objekt(ergebnis)
+            messages.error(request, ergebnis.meldung)
         return redirect("work:document_type_list", org_slug=self.organization.slug)
 
 
@@ -412,21 +420,15 @@ class MotionTemplateCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         form = MotionTemplateForm(request.POST, organization=self.organization)
-
-        if form.is_valid():
-            template = form.save(commit=False)
-            template.organization = self.organization
-
-            # Ein Default je Typ: beim Setzen andere Vorlagen desselben Typs zurücksetzen
-            if template.is_default:
-                MotionTemplate.objects.filter(
-                    organization=self.organization, is_default=True, motion_type=template.motion_type
-                ).update(is_default=False)
-
-            template.save()
-            messages.success(request, f"Vorlage '{template.name}' erstellt.")
+        ergebnis = ausfuehren(request, einstellungen.VORLAGE_ANLEGEN, _vorlage_inhalt(request.POST))
+        if ergebnis.ok:
+            name = MotionTemplate.objects.values_list("name", flat=True).get(pk=ergebnis.quittung.reference)
+            messages.success(request, f"Vorlage '{name}' erstellt.")
             return redirect("work:document_template_list", org_slug=self.organization.slug)
 
+        # Dasselbe Formular prüft der Befehl; seine Fehler stehen so wie bisher an den Feldern
+        if form.is_valid():
+            form.add_error(None, ergebnis.meldung)
         context = self.get_context_data(**kwargs)
         context["form"] = form
         return self.render_to_response(context)
@@ -455,22 +457,17 @@ class MotionTemplateEditView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         template = get_object_or_404(MotionTemplate, id=kwargs.get("template_id"), organization=self.organization)
-
         form = MotionTemplateForm(request.POST, instance=template, organization=self.organization)
-
-        if form.is_valid():
-            template = form.save(commit=False)
-
-            # Ein Default je Typ: beim Setzen andere Vorlagen desselben Typs zurücksetzen
-            if template.is_default:
-                MotionTemplate.objects.filter(
-                    organization=self.organization, is_default=True, motion_type=template.motion_type
-                ).exclude(id=template.id).update(is_default=False)
-
-            template.save()
-            messages.success(request, f"Vorlage '{template.name}' aktualisiert.")
+        inhalt = {"template": str(template.id), **_vorlage_inhalt(request.POST)}
+        ergebnis = ausfuehren(request, einstellungen.VORLAGE_AENDERN, inhalt)
+        if ergebnis.ok:
+            name = MotionTemplate.objects.values_list("name", flat=True).get(pk=ergebnis.quittung.reference)
+            messages.success(request, f"Vorlage '{name}' aktualisiert.")
             return redirect("work:document_template_list", org_slug=self.organization.slug)
 
+        _ohne_objekt(ergebnis)
+        if form.is_valid():
+            form.add_error(None, ergebnis.meldung)
         context = self.get_context_data(**kwargs)
         context["form"] = form
         return self.render_to_response(context)
@@ -483,18 +480,13 @@ class MotionTemplateDeleteView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         template = get_object_or_404(MotionTemplate, id=kwargs.get("template_id"), organization=self.organization)
-
-        # Check if template is in use
-        if Motion.objects.filter(template=template).exists():
-            messages.error(
-                request,
-                f"Vorlage '{template.name}' wird noch verwendet und kann nicht gelöscht werden.",
-            )
-        else:
-            name = template.name
-            template.delete()
+        name = template.name
+        ergebnis = ausfuehren(request, einstellungen.VORLAGE_LOESCHEN, {"template": str(template.id)})
+        if ergebnis.ok:
             messages.success(request, f"Vorlage '{name}' gelöscht.")
-
+        else:
+            _ohne_objekt(ergebnis)
+            messages.error(request, ergebnis.meldung)
         return redirect("work:document_template_list", org_slug=self.organization.slug)
 
 
@@ -585,52 +577,20 @@ class LetterheadCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        name = request.POST.get("name", "").strip()
-        description = request.POST.get("description", "").strip()
         kind = request.POST.get("kind", "pdf")
         if kind not in dict(OrganizationLetterhead.KIND_CHOICES):
             kind = "pdf"
+        inhalt = {**_briefkopf_inhalt(request.POST), "kind": kind}
+        anlagen = None
         pdf_file = request.FILES.get("pdf_file")
-
-        if not name:
-            messages.error(request, "Name ist erforderlich.")
+        if kind == "pdf" and pdf_file:
+            inhalt["pdf_file"], anlagen = einstellungen.anlage(pdf_file)
+        ergebnis = ausfuehren(request, einstellungen.BRIEFKOPF_ANLEGEN, inhalt, anlagen=anlagen)
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
             return self.render_to_response(self.get_context_data(**kwargs))
 
-        if kind == "pdf":
-            if not pdf_file:
-                messages.error(request, "Für einen PDF-Briefkopf ist eine PDF-Datei erforderlich.")
-                return self.render_to_response(self.get_context_data(**kwargs))
-            try:
-                validate_upload(pdf_file, allowed=PDF, max_bytes=LETTERHEAD_MAX_BYTES, bezeichnung="Briefkopf-Datei")
-            except ValidationError as exc:
-                messages.error(request, " ".join(exc.messages))
-                return self.render_to_response(self.get_context_data(**kwargs))
-        else:
-            pdf_file = None
-
-        is_default = request.POST.get("is_default") == "on"
-        if is_default:
-            OrganizationLetterhead.objects.filter(organization=self.organization, is_default=True).update(
-                is_default=False
-            )
-
-        OrganizationLetterhead.objects.create(
-            organization=self.organization,
-            name=name,
-            description=description,
-            kind=kind,
-            pdf_file=pdf_file,
-            header_logo_enabled=request.POST.get("header_logo_enabled") == "on",
-            sender_line=request.POST.get("sender_line", "").strip(),
-            address_block=request.POST.get("address_block", "").strip(),
-            footer_text=request.POST.get("footer_text", "").strip(),
-            accent_color_enabled=request.POST.get("accent_color_enabled") == "on",
-            **_letterhead_numbers(request.POST),
-            font_family=schriften.aufloesen(request.POST.get("font_family", "")).name,
-            is_default=is_default,
-        )
-
-        messages.success(request, f"Briefkopf '{name}' erstellt.")
+        messages.success(request, f"Briefkopf '{inhalt['name']}' erstellt.")
         return redirect("work:document_letterhead_list", org_slug=self.organization.slug)
 
 
@@ -658,49 +618,22 @@ class LetterheadEditView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         letterhead = get_object_or_404(
             OrganizationLetterhead, id=kwargs.get("letterhead_id"), organization=self.organization
         )
-
-        letterhead.name = request.POST.get("name", "").strip()
-        letterhead.description = request.POST.get("description", "").strip()
-
+        inhalt = {"letterhead": str(letterhead.id), **_briefkopf_inhalt(request.POST)}
         kind = request.POST.get("kind", letterhead.kind)
         if kind in dict(OrganizationLetterhead.KIND_CHOICES):
-            letterhead.kind = kind
-
-        # Handle file upload (optional for edit)
+            inhalt["kind"] = kind
+        # Neue Datei (beim Ändern freiwillig)
+        anlagen = None
         new_file = request.FILES.get("pdf_file")
         if new_file:
-            try:
-                validate_upload(new_file, allowed=PDF, max_bytes=LETTERHEAD_MAX_BYTES, bezeichnung="Briefkopf-Datei")
-            except ValidationError as exc:
-                messages.error(request, " ".join(exc.messages))
-                return self.render_to_response(self.get_context_data(**kwargs))
-            letterhead.pdf_file = new_file
-
-        if letterhead.kind == "pdf" and not letterhead.pdf_file:
-            messages.error(request, "Für einen PDF-Briefkopf ist eine PDF-Datei erforderlich.")
+            inhalt["pdf_file"], anlagen = einstellungen.anlage(new_file)
+        ergebnis = ausfuehren(request, einstellungen.BRIEFKOPF_AENDERN, inhalt, anlagen=anlagen)
+        if not ergebnis.ok:
+            _ohne_objekt(ergebnis)
+            messages.error(request, ergebnis.meldung)
             return self.render_to_response(self.get_context_data(**kwargs))
 
-        # Felder für generierten Briefkopf
-        letterhead.header_logo_enabled = request.POST.get("header_logo_enabled") == "on"
-        letterhead.sender_line = request.POST.get("sender_line", "").strip()
-        letterhead.address_block = request.POST.get("address_block", "").strip()
-        letterhead.footer_text = request.POST.get("footer_text", "").strip()
-        letterhead.accent_color_enabled = request.POST.get("accent_color_enabled") == "on"
-
-        for feld, wert in _letterhead_numbers(request.POST).items():
-            setattr(letterhead, feld, wert)
-        letterhead.font_family = schriften.aufloesen(request.POST.get("font_family", "")).name
-
-        is_default = request.POST.get("is_default") == "on"
-        if is_default and not letterhead.is_default:
-            OrganizationLetterhead.objects.filter(organization=self.organization, is_default=True).update(
-                is_default=False
-            )
-        letterhead.is_default = is_default
-
-        letterhead.save()
-
-        messages.success(request, f"Briefkopf '{letterhead.name}' aktualisiert.")
+        messages.success(request, f"Briefkopf '{inhalt['name']}' aktualisiert.")
         return redirect("work:document_letterhead_list", org_slug=self.organization.slug)
 
 
@@ -713,23 +646,13 @@ class LetterheadDeleteView(WorkViewMixin, View):
         letterhead = get_object_or_404(
             OrganizationLetterhead, id=kwargs.get("letterhead_id"), organization=self.organization
         )
-
-        # Check if letterhead is in use
-        in_use = (
-            Motion.objects.filter(letterhead=letterhead).exists()
-            or MotionTemplate.objects.filter(letterhead=letterhead).exists()
-        )
-
-        if in_use:
-            messages.error(
-                request,
-                f"Briefkopf '{letterhead.name}' wird noch verwendet und kann nicht gelöscht werden.",
-            )
-        else:
-            name = letterhead.name
-            letterhead.delete()
+        name = letterhead.name
+        ergebnis = ausfuehren(request, einstellungen.BRIEFKOPF_LOESCHEN, {"letterhead": str(letterhead.id)})
+        if ergebnis.ok:
             messages.success(request, f"Briefkopf '{name}' gelöscht.")
-
+        else:
+            _ohne_objekt(ergebnis)
+            messages.error(request, ergebnis.meldung)
         return redirect("work:document_letterhead_list", org_slug=self.organization.slug)
 
 

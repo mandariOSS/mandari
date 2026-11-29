@@ -22,7 +22,6 @@ from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
 from django.db.models import F
 from django.db.models.functions import Greatest
-from django.http import HttpRequest, JsonResponse
 from django.utils import timezone
 
 from apps.common.db_connections import release_idle_thread_connections
@@ -667,31 +666,19 @@ KONFLIKT_HINWEIS = (
 )
 
 
-def speicherkonflikt(request: HttpRequest, old_content: str, new_content: str) -> JsonResponse | str | None:
+def inhalt_ueberholt(basis_hash: str, erzwingen: bool, alt: str, neu: str) -> bool:
     """
-    Prüft, ob ein POST-Speichern einen neueren Stand still überschreiben würde (#184).
+    Würde ein Speichern einen neueren Stand still überschreiben (#184)?
 
-    Der Editor schickt ohne Kollaborationsverbindung ``base_content_hash`` mit, den
-    Fingerabdruck des Stands, von dem er ausgeht. Passt er nicht mehr zum gespeicherten
-    Inhalt und unterscheidet sich der neue Inhalt, hat inzwischen jemand anderes
-    gespeichert. Nur ein ausdrückliches ``force=1`` überschreibt dann.
-
-    Liefert ``None`` (kein Konflikt), eine 409-Antwort für den Editor (AJAX) oder den
-    Hinweistext für ein normales Formular.
+    Der Editor schickt ohne Kollaborationsverbindung den Fingerabdruck des Stands mit, von dem er ausgeht
+    (``basis_hash``). Passt er nicht mehr zum gespeicherten Inhalt und unterscheidet sich der neue Inhalt, hat
+    inzwischen jemand anderes gespeichert. Nur ein ausdrückliches Überschreiben (``erzwingen``) setzt sich dann durch.
     """
     from .models import content_fingerprint
 
-    base_hash = request.POST.get("base_content_hash", "").strip()
-    if not base_hash or request.POST.get("force") == "1" or old_content == new_content:
-        return None
-    if base_hash == content_fingerprint(old_content):
-        return None
-    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-        return JsonResponse(
-            {"error": "conflict", "message": KONFLIKT_HINWEIS, "content_hash": content_fingerprint(old_content)},
-            status=409,
-        )
-    return KONFLIKT_HINWEIS
+    if not basis_hash or erzwingen or alt == neu:
+        return False
+    return basis_hash != content_fingerprint(alt)
 
 
 def lock_for_save(motion: Any) -> Any:
@@ -723,53 +710,37 @@ META_UEBERHOLT_HINWEIS = (
 )
 
 
-def hat_meta_felder(request: HttpRequest) -> bool:
-    """Schickt der Speicher-POST Titel, Dokumenttyp oder Briefpapier mit?"""
-    return any(feld in request.POST for feld in META_FELDER)
-
-
-def meta_ueberholt(request: HttpRequest, motion: Any) -> JsonResponse | str | None:
+def meta_stand_zaehlen(motion: Any, *, mit_meta: bool, basis: int | None) -> bool:
     """
-    Zählt den Stand von Titel, Dokumenttyp und Briefpapier weiter und lehnt überholte Requests ab (#1199).
+    Zählt den Stand von Titel, Dokumenttyp und Briefpapier weiter und erkennt überholte Speicher-Aufrufe (#1199).
 
-    Der Editor schickt mit diesen Feldern ``meta_version`` mit, den Stand, von dem er ausgeht. Bricht der Browser
-    einen POST nach dem Zeitlimit ab und verarbeitet der Server ihn erst nach dem Wiederholversuch, hat der
-    Wiederholversuch den Zähler schon weitergezählt: Der ältere Request passt nicht mehr und schreibt nichts. Geprüft
+    Der Editor schickt mit diesen Feldern ``meta_version`` mit, den Stand, von dem er ausgeht (``basis``). Bricht der
+    Browser einen Aufruf nach dem Zeitlimit ab und verarbeitet der Server ihn erst nach dem Wiederholversuch, hat der
+    Wiederholversuch den Zähler schon weitergezählt: Der ältere Aufruf passt nicht mehr und schreibt nichts. Geprüft
     und gezählt wird in einer Anweisung (``UPDATE … WHERE meta_version = …``). Der Aufrufer schreibt die Felder in
-    derselben Transaktion; die Zeilensperre hält bis dahin, ein gleichzeitiger Request wartet und sieht dann den neuen
+    derselben Transaktion; die Zeilensperre hält bis dahin, ein gleichzeitiger Aufruf wartet und sieht dann den neuen
     Stand.
 
-    Ohne ``meta_version`` (ältere Fassung des Editors im Browser, Formulare) wird nur gezählt, nicht geprüft. POSTs
-    ohne eines der Felder lassen den Zähler unberührt. Für sie wird er unter Zeilensperre nachgeladen: Ein POST mit
-    Text speichert danach das ganze Dokument und setzte sonst einen inzwischen weitergezählten Stand zurück.
+    Ohne ``basis`` (ältere Fassung des Editors im Browser, Formulare) wird nur gezählt, nicht geprüft. Aufrufe ohne
+    eines der Felder (``mit_meta`` falsch) lassen den Zähler unberührt. Für sie wird er unter Zeilensperre nachgeladen:
+    Ein Speichern mit Text schreibt danach das ganze Dokument und setzte sonst einen inzwischen weitergezählten Stand
+    zurück.
 
-    In einer Transaktion aufrufen. Liefert ``None`` (angenommen, ``motion.meta_version`` trägt den Stand der
-    Datenbank), eine 409-Antwort mit dem Stand des Servers für den Editor (AJAX) oder den Hinweistext für ein normales
-    Formular.
+    In einer Transaktion aufrufen. ``True``, wenn angenommen; ``motion.meta_version`` trägt danach den Stand der
+    Datenbank.
     """
     from .models import Motion
 
     zeile = Motion.objects.filter(pk=motion.pk)
-    if not hat_meta_felder(request):
+    if not mit_meta:
         motion.meta_version = zeile.select_for_update().values_list("meta_version", flat=True).get()
-        return None
-    basis = request.POST.get("meta_version", "").strip()
-    if basis:
-        # Eine unlesbare Angabe passt zu keinem Stand
-        angenommen = basis.isascii() and basis.isdigit() and len(basis) <= 9
-        if angenommen:
-            angenommen = bool(zeile.filter(meta_version=int(basis)).update(meta_version=F("meta_version") + 1))
+        return True
+    if basis is not None:
+        angenommen = bool(zeile.filter(meta_version=basis).update(meta_version=F("meta_version") + 1))
     else:
         angenommen = bool(zeile.update(meta_version=F("meta_version") + 1))
     motion.meta_version = zeile.values_list("meta_version", flat=True).get()
-    if angenommen:
-        return None
-    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-        return JsonResponse(
-            {"error": "meta_ueberholt", "message": META_UEBERHOLT_HINWEIS, "meta_version": motion.meta_version},
-            status=409,
-        )
-    return META_UEBERHOLT_HINWEIS
+    return angenommen
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.foldershare.save:v1",
+  "title": "Ordner für einen Gast freigeben",
+  "description": "Gibt einen Ordner einem Gast der Organisation (über die Adresse) mit einer Stufe frei oder ändert die Stufe. Die Freigabe gilt für alle Unterordner und dort für die organisationsweiten und geteilten Dokumente der freigebenden Person, nie für private. Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten; „Nichtöffentliche Vorgänge“ verwaltet Work selbst. Recht in der Organisation: Gäste verwalten oder Dokumente teilen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "folder",
+    "email"
+  ],
+  "properties": {
+    "folder": {
+      "title": "Ordner",
+      "description": "Kennung des Ordners.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "email": {
+      "title": "Adresse",
+      "description": "Adresse des Gastes. Jede Schreibweise zählt; gehört sie zu keinem Mitglied und keinem Gast der Organisation, ergibt das 422 (kein-mitglied).",
+      "type": "string",
+      "maxLength": 254
+    },
+    "level": {
+      "title": "Stufe",
+      "description": "Lesen, Kommentieren oder Bearbeiten; ohne Angabe Lesen.",
+      "type": "string",
+      "enum": [
+        "view",
+        "comment",
+        "edit"
+      ]
+    },
+    "allow_download": {
+      "title": "Herunterladen erlauben",
+      "description": "Exportieren und Anhänge laden; ohne Angabe bleibt der bisherige Wert (neu: erlaubt).",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "email": "gast@example.org",
+      "level": "view",
+      "allow_download": false
+    }
+  ]
+}

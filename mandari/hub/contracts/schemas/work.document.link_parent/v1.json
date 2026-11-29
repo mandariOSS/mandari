@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.link_parent:v1",
+  "title": "Bezugsantrag setzen",
+  "description": "Setzt den Bezug eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper): ein Dokument der Organisation, das die Person sehen darf, oder eine Vorlage aus dem RIS der Kommunen der Organisation (nicht beides). Ohne Angabe entfällt der Bezug. Ein Bezug auf sich selbst oder einen eigenen Änderungsantrag ergibt 422. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "parent_document": {
+      "title": "Bezugsantrag",
+      "description": "Dokument der Organisation.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "parent_paper": {
+      "title": "Bezugsvorlage",
+      "description": "Vorlage im RIS (OParl-Paper).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "parent_document": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+    },
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "parent_paper": "c4d5e6f7-8a9b-4c0d-8e1f-2a3b4c5d6e7f"
+    },
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

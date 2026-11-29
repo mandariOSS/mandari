@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.comment.resolve:v1",
+  "title": "Kommentar erledigen",
+  "description": "Markiert einen Kommentar als erledigt oder nimmt einen Änderungsvorschlag an bzw. lehnt ihn ab. Erledigen dürfen die Verfasser und wer alle Anträge bearbeiten darf; annehmen nur, wer den Text gerade bearbeiten darf. Ein schon entschiedener Vorschlag bleibt, wie er ist (already_decided in der Quittung). Recht in der Organisation: Dokumente kommentieren (Gäste: Freigabe des Dokuments). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "comment"
+  ],
+  "properties": {
+    "comment": {
+      "title": "Kommentar",
+      "description": "Kennung des Kommentars.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "decision": {
+      "title": "Entscheidung",
+      "description": "Änderungsvorschlag annehmen oder ablehnen.",
+      "type": "string",
+      "enum": [
+        "accept",
+        "reject"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "comment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    },
+    {
+      "comment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "decision": "accept"
+    }
+  ]
+}

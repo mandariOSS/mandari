@@ -151,7 +151,13 @@ Fachfunktion = Callable[[Kontext], HandlerResult]
 
 
 def befehl(
-    name: str, *, recht: str | Sequence[str] = (), version: int = 1, ohne_mitgliedschaft: bool = False
+    name: str,
+    *,
+    recht: str | Sequence[str] = (),
+    version: int = 1,
+    ohne_mitgliedschaft: bool = False,
+    alle: bool = True,
+    gaeste: bool = False,
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Work und gibt ihn für die Schnittstelle frei.
@@ -160,6 +166,12 @@ def befehl(
     Befehl; was darüber hinaus objektbezogen gilt (Zugriff auf ein Dokument), prüft die Fachfunktion. Nur Befehle
     ``ohne_mitgliedschaft`` (siehe Moduldokumentation) haben kein Recht. ``EIGENES`` statt eines Rechts nur für
     Befehle, die allein Eigenes der Person ändern (aktive Mitgliedschaft genügt).
+
+    ``alle``: mit der Vorgabe sind alle Rechte nötig, sonst genügt eines (wie ``permission_require_all = False`` an
+    den Views, etwa Ordner verwalten).
+
+    ``gaeste``: Auch Gastzugänge dürfen den Befehl senden. Gäste haben keine Rechte in der Organisation; die
+    Fachfunktion prüft ihren Zugriff über die Freigabe des Objekts (wie die Views mit ``guest_allowed``).
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
     if ohne_mitgliedschaft:
@@ -173,7 +185,7 @@ def befehl(
         def handler(command: Command) -> HandlerResult:
             from apps.work.faction import audit
 
-            kontext = kontext_fuer(command, noetig, ohne_mitgliedschaft=ohne_mitgliedschaft)
+            kontext = kontext_fuer(command, noetig, ohne_mitgliedschaft=ohne_mitgliedschaft, alle=alle, gaeste=gaeste)
             # Auch Einträge, die Dienste ohne ausdrückliche Mitgliedschaft schreiben, nennen die Person des Befehls
             with audit.im_befehl(kontext.membership):
                 return fachfunktion(kontext)
@@ -194,8 +206,15 @@ def _pruefe_rechte(name: str, noetig: tuple[str, ...]) -> None:
         raise ImproperlyConfigured(f"Befehl {name}: Recht fehlt oder ist unbekannt ({', '.join(unbekannt) or '–'})")
 
 
-def kontext_fuer(command: Command, noetig: Sequence[str] = (), *, ohne_mitgliedschaft: bool = False) -> Kontext:
-    """Organisation, Mitgliedschaft und Rechte des Befehls prüfen (siehe Moduldokumentation)."""
+def kontext_fuer(
+    command: Command,
+    noetig: Sequence[str] = (),
+    *,
+    ohne_mitgliedschaft: bool = False,
+    alle: bool = True,
+    gaeste: bool = False,
+) -> Kontext:
+    """Organisation, Mitgliedschaft und Rechte des Befehls prüfen (siehe Moduldokumentation und ``befehl``)."""
     from apps.accounts.models import User
     from apps.tenants.models import Membership, Organization
 
@@ -224,9 +243,14 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = (), *, ohne_mitglieds
     )
     if membership is None:
         raise CommandError.of(403, "keine-berechtigung", KEIN_ZUGANG)
-    if not all(recht == EIGENES or membership.has_permission(recht) for recht in noetig):
+    if not (gaeste and membership.is_guest) and not _rechte_erfuellt(membership, noetig, alle=alle):
         raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
     return Kontext(command=command, organization=organization, membership=membership, person=membership.user)
+
+
+def _rechte_erfuellt(membership: Any, noetig: Sequence[str], *, alle: bool) -> bool:
+    pruefung = all if alle else any
+    return pruefung(recht == EIGENES or membership.has_permission(recht) for recht in noetig)
 
 
 def ausfuehren(
@@ -264,9 +288,14 @@ def register() -> None:
     register_tenant_area(MANDANTEN)
     # Der Import registriert die Befehle (Organisation: einladungen, mitglieder, rollen, themen;
     # Fraktionssitzungen: fraktionssitzungen, protokoll, tagesordnung; Aufgaben, Termine, Support und Eigenes der
-    # Person: aufgaben, termine, support, persoenlich; Issue #1590)
+    # Person: aufgaben, termine, support, persoenlich; Dokumente: antraege, antrag_details, antrag_freigaben,
+    # dokument_einstellungen, dokumente; Issue #1590)
     from . import (  # noqa: F401
+        antraege,
+        antrag_details,
+        antrag_freigaben,
         aufgaben,
+        dokument_einstellungen,
         dokumente,
         einladungen,
         fraktionssitzungen,

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.approval.decide:v1",
+  "title": "Freigabe entscheiden",
+  "description": "Erteilt oder verweigert eine angefragte Freigabe, mit Kommentar. Entscheiden darf nur die angefragte Person, solange sie Zugriff auf das Dokument hat. Recht in der Organisation: Dokumente ansehen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "approval",
+    "decision"
+  ],
+  "properties": {
+    "approval": {
+      "title": "Anfrage",
+      "description": "Kennung der Freigabe-Anfrage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "decision": {
+      "title": "Entscheidung",
+      "description": "Freigeben oder ablehnen.",
+      "type": "string",
+      "enum": [
+        "approve",
+        "reject"
+      ]
+    },
+    "comment": {
+      "title": "Kommentar",
+      "description": "Begründung oder Hinweis.",
+      "type": "string",
+      "maxLength": 10000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "approval": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "decision": "approve",
+      "comment": "Einverstanden."
+    }
+  ]
+}

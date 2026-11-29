@@ -59,46 +59,17 @@ def _get_org_folder_or_404(organization, folder_id, membership=None):
 
 
 def _broadcast_doc_reload(motion, version=None, ausser_fenster=""):
-    """
-    Alle verbundenen Kollaborations-Clients zum Neuladen auffordern.
+    """Offene Editoren neu laden lassen (``apps.work.motions.neuladen``); Befehle tun es nach dem Festschreiben."""
+    from ..neuladen import editoren_neu_laden
 
-    Nutzt das bestehende doc.reload-Event der Channel-Layer-Gruppe
-    (DocumentCollaborationConsumer.doc_reload) — z. B. nach Revision-Restore
-    oder Statuswechsel in einen gesperrten Status (Clients laden neu und
-    erhalten dabei ihre ggf. herabgestufte Zugriffsstufe). Best-Effort:
-    Fehler beim Broadcast brechen die aufrufende Aktion nicht ab.
-
-    ``ausser_fenster``: Kennung des Editorfensters, das die Aktion ausgelöst hat (#1018). Es lädt selbst neu und
-    bekommt keine Aufforderung; sein letztes Sichern beim Verlassen verwirft der Server dann nicht. Nur für Aktionen,
-    die den Inhalt nicht ändern (Statuswechsel) – nach einem neuen Inhalt muss jedes Fenster als veraltet gelten.
-    """
-    try:
-        from asgiref.sync import async_to_sync
-        from channels.layers import get_channel_layer
-
-        channel_layer = get_channel_layer()
-        if channel_layer is not None:
-            event = {"type": "doc.reload", "version": version}
-            if ausser_fenster:
-                event["ausser_fenster"] = ausser_fenster
-            async_to_sync(channel_layer.group_send)(f"doc_{motion.id}", event)
-    except Exception as e:
-        logger.warning(f"[DocumentEditor] Reload-Broadcast fehlgeschlagen: {e}")
+    editoren_neu_laden(motion, version=version, ausser_fenster=ausser_fenster)
 
 
 def _can_manage_folder(membership, folder) -> bool:
-    """
-    Ordner verwalten (umbenennen/verschieben/löschen): eigene Ordner mit dem
-    bestehenden Dokumente-Erstellrecht, fremde nur mit Organisationsverwaltung.
-    Bewusst KEINE neue Berechtigung — konsistent zu motions.*/organization.edit.
-    """
-    # „Nichtöffentliche Vorgänge“ verwaltet Work selbst: kein Umbenennen, Verschieben, Löschen, Freigeben (#873).
-    # Unterordner kann er nicht haben (DocumentFolder.clean), daher genügt das Kennzeichen ohne Abfrage.
-    if folder.sworn_in_only:
-        return False
-    if membership.has_permission("organization.edit"):
-        return True
-    return folder.created_by_id == membership.id and membership.has_permission("motions.create")
+    """Ordner verwalten (umbenennen, verschieben, löschen, freigeben); Regel beim Befehl (``antrag_freigaben``)."""
+    from apps.work.befehle.antrag_freigaben import ordner_verwalten_erlaubt
+
+    return ordner_verwalten_erlaubt(membership, folder)
 
 
 def _share_download_response(request, organization, allowed: bool):
@@ -118,3 +89,28 @@ def _share_download_response(request, organization, allowed: bool):
         messages.success(request, "Herunterladen erlaubt." if allowed else "Herunterladen abgeschaltet.")
         return redirect(next_url)
     return HttpResponse(status=204, headers={"HX-Refresh": "true"})
+
+
+def befehl_fehler(ergebnis, *, ungueltig: int = 400):
+    """
+    JSON-Antwort der Endpunkte auf einen abgelehnten Befehl: ``{"error": Meldung}`` mit dem Status des Problems.
+
+    Fehler im Inhalt (422) antworten wie bisher mit 400 (``ungueltig``), Fehler des Servers mit 500.
+    """
+    from django.http import JsonResponse
+
+    status = ergebnis.problem.status if ergebnis.problem is not None else 500
+    return JsonResponse({"error": ergebnis.meldung}, status=ungueltig if status == 422 else status)
+
+
+def kennungen(werte) -> list[str]:
+    """Gültige UUIDs aus einer Formularliste, ohne Wiederholungen (ungültige Angaben bleiben unbeachtet)."""
+    gefunden: list[str] = []
+    for wert in werte:
+        try:
+            kennung = str(uuid.UUID(str(wert).strip()))
+        except (ValueError, AttributeError):
+            continue
+        if kennung not in gefunden:
+            gefunden.append(kennung)
+    return gefunden
