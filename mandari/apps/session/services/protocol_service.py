@@ -15,6 +15,7 @@ Zentrale Logik für:
 """
 
 import logging
+from dataclasses import dataclass
 from typing import Any, cast
 
 from django.db import transaction
@@ -79,6 +80,40 @@ class WorkflowError(Exception):
         super().__init__(user_message)
         #: fester, für Nutzer formulierter Text – nur diesen in Antworten ausgeben
         self.user_message = user_message
+
+
+@dataclass(frozen=True)
+class Schritt:
+    """Ausgang eines Workflow-Schritts: Aktion, neuer Status, vertretene Person und ob eine öffentliche Fassung entstand."""
+
+    action: str
+    status: str
+    vertreten: Any = None
+    oeffentliche_fassung: bool = False
+
+    @property
+    def meldung(self) -> str:
+        """Erfolgsmeldung für die Oberfläche."""
+        return step_message(self.action, vertreten=self.vertreten, oeffentliche_fassung=self.oeffentliche_fassung)
+
+
+def step_message(action: str, *, vertreten: Any = None, oeffentliche_fassung: bool = False) -> str:
+    """Erfolgsmeldung eines Workflow-Schritts; in einer Vertretung mit der vertretenen Person."""
+    vermerk = f" (in Vertretung für {vertreten.user.email})" if vertreten else ""
+    if action == "submit":
+        return "Protokoll wurde zur Prüfung gegeben."
+    if action == "reject":
+        return f"Protokoll wurde mit Anmerkungen zurück in den Entwurf gegeben{vermerk}."
+    if action == "approve":
+        return f"Niederschrift wurde genehmigt{vermerk}. Ergebnis, Stimmen und Texte sind jetzt schreibgeschützt."
+    if action == "publish":
+        if not oeffentliche_fassung:
+            return (
+                f"Niederschrift wurde veröffentlicht{vermerk}. Die Sitzung ist nichtöffentlich – "
+                "es entsteht keine öffentliche Fassung."
+            )
+        return f"Öffentliche Fassung der Niederschrift wurde veröffentlicht{vermerk} (OParl und Bürgerportal)."
+    return f"Veröffentlichung wurde zurückgenommen{vermerk}. Die öffentliche Fassung ist aus OParl und Bürgerportal entfernt."
 
 
 def lock_protocol(protocol: SessionProtocol) -> None:
@@ -195,6 +230,21 @@ def perform_action(
     request: Any = None,
     include_non_public: bool = False,
 ) -> str:
+    """Workflow-Schritt ausführen (:func:`perform_step`); liefert die Erfolgsmeldung für die Oberfläche."""
+    return perform_step(
+        protocol, action, user=user, data=data, request=request, include_non_public=include_non_public
+    ).meldung
+
+
+def perform_step(
+    protocol: SessionProtocol,
+    action: str,
+    *,
+    user: Any,
+    data: Any,
+    request: Any = None,
+    include_non_public: bool = False,
+) -> Schritt:
     """
     Workflow-Schritt ausführen (siehe ``_perform_action``) und an die Drehscheibe melden (Issue #535): Prüfung und
     Entwurf intern, Genehmigung, Veröffentlichung und Rücknahme der öffentlichen Fassung.
@@ -222,7 +272,7 @@ def _perform_action(
     data: Any,
     request: Any = None,
     include_non_public: bool = False,
-) -> str:
+) -> Schritt:
     """
     Workflow-Schritt ausführen: submit, reject, approve, publish, unpublish.
 
@@ -231,7 +281,7 @@ def _perform_action(
     unverändert. Zurücknehmen löscht sie sofort (Tombstone, Rücknahme aus dem Bürgerportal).
 
     Returns:
-        Erfolgsmeldung für die Oberfläche.
+        Ausgang des Schritts; ``Schritt.meldung`` ist die Erfolgsmeldung für die Oberfläche.
 
     Raises:
         WorkflowError: Schritt nicht zulässig.
@@ -255,7 +305,6 @@ def _perform_action(
             )
         except four_eyes_service.ApprovalError as exc:
             raise WorkflowError(exc.user_message) from exc
-    vermerk = f" (in Vertretung für {vertreten.user.email})" if vertreten else ""
     protocol.status = target
     now = timezone.now()
 
@@ -263,7 +312,7 @@ def _perform_action(
         protocol.review_requested_by = user
         protocol.review_requested_at = now
         protocol.save(update_fields=WORKFLOW_FIELDS)
-        return "Protokoll wurde zur Prüfung gegeben."
+        return Schritt(action, target)
 
     if action == "reject":
         comment = str(data.get("comment", "")).strip()
@@ -281,7 +330,7 @@ def _perform_action(
                 "zurueckweisungs_kommentar": comment[:300],
             },
         )
-        return f"Protokoll wurde mit Anmerkungen zurück in den Entwurf gegeben{vermerk}."
+        return Schritt(action, target, vertreten)
 
     if action == "approve":
         protocol.approved_by = user
@@ -315,7 +364,7 @@ def _perform_action(
             protocol.approval_note = f"Genehmigt in der Sitzung am {start_local.strftime('%d.%m.%Y')}{top}."
         with audit.in_vertretung(vertreten):
             protocol.save(update_fields=WORKFLOW_FIELDS)  # Audit: approve-Aktion über Signal
-        return f"Niederschrift wurde genehmigt{vermerk}. Ergebnis, Stimmen und Texte sind jetzt schreibgeschützt."
+        return Schritt(action, target, vertreten)
 
     if action == "publish":
         if old_status == "review":
@@ -337,19 +386,14 @@ def _perform_action(
                 "Die öffentliche Fassung konnte nicht erzeugt werden; die Niederschrift ist nicht veröffentlicht. "
                 "Bitte versuchen Sie es erneut."
             ) from exc
-        if public_file is None:
-            return (
-                f"Niederschrift wurde veröffentlicht{vermerk}. Die Sitzung ist nichtöffentlich – "
-                "es entsteht keine öffentliche Fassung."
-            )
-        return f"Öffentliche Fassung der Niederschrift wurde veröffentlicht{vermerk} (OParl und Bürgerportal)."
+        return Schritt(action, target, vertreten, oeffentliche_fassung=public_file is not None)
 
     # unpublish: erst die Datei zurücknehmen (Tombstone, solange noch veröffentlicht), dann der Status
     with transaction.atomic():
         protocol_publication.withdraw(protocol)
         with audit.in_vertretung(vertreten):
             protocol.save(update_fields=WORKFLOW_FIELDS)  # Audit: unpublish-Aktion über Signal
-    return f"Veröffentlichung wurde zurückgenommen{vermerk}. Die öffentliche Fassung ist aus OParl und Bürgerportal entfernt."
+    return Schritt(action, target, vertreten)
 
 
 #: Teilnahme an der Sitzung für das Teilnehmerverzeichnis – anders als bei der Beschlussfähigkeit

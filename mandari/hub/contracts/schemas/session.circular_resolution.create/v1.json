@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.circular_resolution.create:v1",
+  "title": "Umlaufbeschluss starten",
+  "description": "Der Sitzungsdienst startet einen Umlaufbeschluss (schriftliches Verfahren ohne Sitzung) mit Gremium, Betreff, Beschlussvorschlag und Rückmeldefrist; diese vier sind nötig. Ein Umlauf zu einer nichtöffentlichen Vorlage ist selbst nichtöffentlich. Die Quittung nennt Kennung und Umlauf-Nummer. Verstößt der Inhalt gegen eine fachliche Regel (Angaben fehlen, Vorlage), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche Vorlagen dazu nichtöffentliche Vorlagen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "resolution_text"
+  ],
+  "properties": {
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung eines aktiven Gremiums (keine Verwaltungseinheit).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Betreff",
+      "description": "Betreff des Umlaufs.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "resolution_text": {
+      "title": "Beschlussvorschlag",
+      "description": "Text, über den die Mitglieder abstimmen.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    },
+    "deadline": {
+      "title": "Rückmeldefrist",
+      "description": "Letzter Tag für Rückläufe.",
+      "type": "string",
+      "format": "date"
+    },
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung einer Vorlage, auf die sich der Umlauf bezieht.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentlicher Umlauf; ohne Angabe nichtöffentlich.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "organization": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "title": "Zuschuss Sportverein",
+      "resolution_text": "Der Ausschuss bewilligt den Zuschuss.",
+      "deadline": "2026-12-15",
+      "is_public": true
+    }
+  ]
+}

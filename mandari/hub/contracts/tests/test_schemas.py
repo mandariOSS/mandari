@@ -4,7 +4,8 @@ Ausgelieferte Schemas des Startumfangs (Issue #518): 27 Ereignistypen und vier B
 Eigentümer, Sichtbarkeit und Beispielen; keine Freitextfelder bei nichtöffentlichen und
 personenbezogenen Daten. Seither ergänzt: Änderungen an Gremien und Personen (Issue #821), an
 Mitgliedschaften, Orten, Wahlperioden und Kommunen (Issue #553), die Fraktionszuordnung ohne OParl-Fraktion
-(Issue #916) und die Befehle für Textbausteine als erstes Beispiel der Befehlsschicht (Issue #1588).
+(Issue #916), die Befehle für Textbausteine als erstes Beispiel der Befehlsschicht (Issue #1588) und die Befehle
+für Abstimmung, Beschluss und Niederschrift (Issue #1589).
 """
 
 from __future__ import annotations
@@ -322,6 +323,24 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.numberrange.update": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.numbering_preset.apply": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.numberrange.advance": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Abstimmung, Beschluss und Niederschrift (Issue #1589)
+    "session.voting.record": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.circular_resolution.create": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.circular_vote.record": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.circular_resolution.close": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.resolution_number.assign": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.resolution_forwarding.create": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.implementation.update": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol.create": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol.update": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol.submit": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol.reject": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol.approve": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol.publish": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol.unpublish": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol_correction.propose": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol_correction.confirm": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.protocol_correction.reject": (COMMAND, "apps.session", frozenset({NOE})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -434,6 +453,33 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.file.update": ["#/properties/name"],
     "session.file.replace": ["#/properties/upload"],
     "session.fileblob.purge": ["#/properties/reason"],
+    "session.circular_resolution.create": ["#/properties/title", "#/properties/resolution_text"],
+    "session.circular_resolution.close": ["#/properties/result_note"],
+    "session.resolution_forwarding.create": ["#/properties/recipient", "#/properties/note"],
+    "session.implementation.update": ["#/properties/recipient", "#/properties/note", "#/properties/public_note"],
+    "session.protocol.update": [
+        "#/properties/content",
+        "#/properties/content_np",
+        "#/properties/chair_name",
+        "#/properties/recorder_name",
+        "#/properties/items/items/properties/protocol_note",
+        "#/properties/items/items/properties/protocol_note_np",
+        "#/properties/items/items/properties/resolution_text",
+    ],
+    "session.protocol.reject": ["#/properties/comment"],
+    "session.protocol.approve": ["#/properties/approval_note"],
+    "session.protocol_correction.propose": [
+        "#/properties/reason",
+        "#/properties/values/properties/resolution_text",
+        "#/properties/values/properties/protocol_note",
+        "#/properties/values/properties/resolution_text_np",
+        "#/properties/values/properties/protocol_note_np",
+        "#/properties/values/properties/content",
+        "#/properties/values/properties/chair_name",
+        "#/properties/values/properties/recorder_name",
+        "#/properties/values/properties/content_np",
+    ],
+    "session.protocol_correction.reject": ["#/properties/note"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -559,6 +605,37 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/upload/properties/sha256": None,
     },
     "session.fileblob.purge": {"#/properties/reason": 2000},
+    "session.circular_resolution.create": {"#/properties/title": 500, "#/properties/resolution_text": 50000},
+    "session.circular_resolution.close": {"#/properties/result_note": 5000},
+    "session.resolution_forwarding.create": {"#/properties/recipient": 255, "#/properties/note": 5000},
+    "session.implementation.update": {
+        "#/properties/recipient": 255,
+        "#/properties/note": 10000,
+        "#/properties/public_note": 2000,
+    },
+    "session.protocol.update": {
+        "#/properties/content": 500000,
+        "#/properties/content_np": 500000,
+        "#/properties/chair_name": 255,
+        "#/properties/recorder_name": 255,
+        "#/properties/items/items/properties/protocol_note": 200000,
+        "#/properties/items/items/properties/protocol_note_np": 200000,
+        "#/properties/items/items/properties/resolution_text": 100000,
+    },
+    "session.protocol.reject": {"#/properties/comment": 2000},
+    "session.protocol.approve": {"#/properties/approval_note": 2000},
+    "session.protocol_correction.propose": {
+        "#/properties/reason": 2000,
+        "#/properties/values/properties/resolution_text": 100000,
+        "#/properties/values/properties/protocol_note": 200000,
+        "#/properties/values/properties/resolution_text_np": 100000,
+        "#/properties/values/properties/protocol_note_np": 200000,
+        "#/properties/values/properties/content": 500000,
+        "#/properties/values/properties/chair_name": 255,
+        "#/properties/values/properties/recorder_name": 255,
+        "#/properties/values/properties/content_np": 500000,
+    },
+    "session.protocol_correction.reject": {"#/properties/note": 2000},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -593,7 +670,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 50
-    assert len(register.names(COMMAND)) == 220
+    assert len(register.names(COMMAND)) == 237
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

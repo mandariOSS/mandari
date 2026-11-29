@@ -268,6 +268,23 @@ BEFEHLE = [
     "session.numberrange.update",
     "session.numbering_preset.apply",
     "session.numberrange.advance",
+    "session.voting.record",
+    "session.circular_resolution.create",
+    "session.circular_vote.record",
+    "session.circular_resolution.close",
+    "session.resolution_number.assign",
+    "session.resolution_forwarding.create",
+    "session.implementation.update",
+    "session.protocol.create",
+    "session.protocol.update",
+    "session.protocol.submit",
+    "session.protocol.reject",
+    "session.protocol.approve",
+    "session.protocol.publish",
+    "session.protocol.unpublish",
+    "session.protocol_correction.propose",
+    "session.protocol_correction.confirm",
+    "session.protocol_correction.reject",
 ]
 
 

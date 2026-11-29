@@ -345,8 +345,8 @@ def track_agenda_protocol_edit(sender: Any, instance: Any, created: bool, **kwar
 
     if kwargs.get("raw") or created or not _changed(instance, AGENDA_PROTOCOL_FIELDS):
         return
-    request = _audit.get_current_request()
-    session_user = getattr(request, "session_user", None) if request is not None else None
+    # Auch über die Schnittstelle: dann die Person des laufenden Befehls (Mandant der Sitzung)
+    session_user = _request_user(instance.meeting.tenant_id)
     if session_user is None:
         return
     SessionProtocol.objects.filter(

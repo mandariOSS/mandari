@@ -95,6 +95,9 @@ die diese Person nennen, im Journal geleert.
 | `session.attendance_disruption.resolve` | Befehl | 1 | `apps.session` | personenbezogen | Störung beenden |
 | `session.attendance_disruption.update` | Befehl | 1 | `apps.session` | personenbezogen | Störungsvermerk korrigieren |
 | `session.body.save_local_rules` | Befehl | 1 | `apps.session` | intern | Ortsrecht einer Körperschaft speichern |
+| `session.circular_resolution.close` | Befehl | 1 | `apps.session` | nichtoeffentlich | Umlauf abschließen |
+| `session.circular_resolution.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Umlaufbeschluss starten |
+| `session.circular_vote.record` | Befehl | 1 | `apps.session` | nichtoeffentlich | Rücklauf erfassen |
 | `session.consultation.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beratungsstation anlegen |
 | `session.consultation.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beratungsstation entfernen |
 | `session.consultation.forward` | Befehl | 1 | `apps.session` | nichtoeffentlich | An die nächste Station weiterleiten |
@@ -125,6 +128,7 @@ die diese Person nennen, im Journal geleert.
 | `session.file.upload` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage hochladen |
 | `session.fileblob.purge` | Befehl | 1 | `apps.session` | nichtoeffentlich | Inhalt endgültig löschen |
 | `session.four_eyes.configure` | Befehl | 1 | `apps.session` | intern | Vier-Augen-Prinzip einstellen |
+| `session.implementation.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beschlusskontrolle pflegen |
 | `session.implementation_tracking.save` | Befehl | 1 | `apps.session` | intern | Umsetzungsstand veröffentlichen |
 | `session.invitation.accept` | Befehl | 1 | `apps.session` | personenbezogen | Einladung annehmen |
 | `session.invitation.acknowledge` | Befehl | 1 | `apps.session` | personenbezogen | Empfang einer Ladung vermerken |
@@ -184,10 +188,22 @@ die diese Person nennen, im Journal geleert.
 | `session.portal_publication.save` | Befehl | 1 | `apps.session` | intern | Veröffentlichung im Bürgerportal einstellen |
 | `session.privacy_purge.run` | Befehl | 1 | `apps.session` | intern | Löschlauf starten |
 | `session.privacy_settings.save` | Befehl | 1 | `apps.session` | intern | Datenschutz-Einstellungen speichern |
+| `session.protocol.approve` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift genehmigen |
+| `session.protocol.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift anlegen |
+| `session.protocol.publish` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift veröffentlichen |
+| `session.protocol.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift zurückweisen |
+| `session.protocol.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift zur Prüfung geben |
+| `session.protocol.unpublish` | Befehl | 1 | `apps.session` | nichtoeffentlich | Veröffentlichung der Niederschrift zurücknehmen |
+| `session.protocol.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift bearbeiten |
 | `session.protocol_approval.configure` | Befehl | 1 | `apps.session` | intern | Genehmigungsweg der Niederschrift einstellen |
+| `session.protocol_correction.confirm` | Befehl | 1 | `apps.session` | nichtoeffentlich | Berichtigung bestätigen |
+| `session.protocol_correction.propose` | Befehl | 1 | `apps.session` | nichtoeffentlich | Berichtigung der Niederschrift beantragen |
+| `session.protocol_correction.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Berichtigung ablehnen |
 | `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
 | `session.reference_label.save` | Befehl | 1 | `apps.session` | intern | Bezeichnung der Nummer speichern |
 | `session.reminder_settings.save` | Befehl | 1 | `apps.session` | intern | Erinnerungen einstellen |
+| `session.resolution_forwarding.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Übergabe eines Beschlussauszugs dokumentieren |
+| `session.resolution_number.assign` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beschlussnummern vergeben |
 | `session.role.create` | Befehl | 1 | `apps.session` | intern | Rolle anlegen |
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
@@ -200,6 +216,7 @@ die diese Person nennen, im Journal geleert.
 | `session.user.assign_roles` | Befehl | 1 | `apps.session` | personenbezogen | Rollen zuweisen |
 | `session.user.deactivate` | Befehl | 1 | `apps.session` | personenbezogen | Zugang deaktivieren |
 | `session.user.reactivate` | Befehl | 1 | `apps.session` | personenbezogen | Zugang reaktivieren |
+| `session.voting.record` | Befehl | 1 | `apps.session` | nichtoeffentlich | Abstimmung erfassen |
 | `submission.received` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Einreichung eingegangen |
 | `submission.status_changed` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Bearbeitungsstand einer Einreichung geändert |
 | `submission.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag einreichen |
@@ -3148,6 +3165,97 @@ Beispiel 2:
 }
 ```
 
+### session.circular_resolution.close v1
+
+**Umlauf abschließen.** Der Sitzungsdienst stellt das Ergebnis eines offenen Umlaufs fest (angenommen, abgelehnt) oder bricht ihn ab. Die Quittung nennt Ergebnis und Auszählung. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche Umläufe dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.circular_resolution.close/v1.json`](../mandari/hub/contracts/schemas/session.circular_resolution.close/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `circular` | ja | Zeichenkette (uuid) | Kennung des Umlaufbeschlusses (aus der Quittung beim Anlegen). |
+| `result` | ja | Code: `adopted`, `rejected`, `cancelled` | Angenommen, abgelehnt oder abgebrochen. |
+| `result_note` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Vermerk zum Ergebnis. |
+
+Beispiel 1:
+
+```json
+{
+  "circular": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  "result": "adopted"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "circular": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  "result": "cancelled",
+  "result_note": "Vorlage zurückgezogen."
+}
+```
+
+### session.circular_resolution.create v1
+
+**Umlaufbeschluss starten.** Der Sitzungsdienst startet einen Umlaufbeschluss (schriftliches Verfahren ohne Sitzung) mit Gremium, Betreff, Beschlussvorschlag und Rückmeldefrist; diese vier sind nötig. Ein Umlauf zu einer nichtöffentlichen Vorlage ist selbst nichtöffentlich. Die Quittung nennt Kennung und Umlauf-Nummer. Verstößt der Inhalt gegen eine fachliche Regel (Angaben fehlen, Vorlage), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche Vorlagen dazu nichtöffentliche Vorlagen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.circular_resolution.create/v1.json`](../mandari/hub/contracts/schemas/session.circular_resolution.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `organization` | nein | Zeichenkette (uuid) | Kennung eines aktiven Gremiums (keine Verwaltungseinheit). |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Umlaufs. |
+| `resolution_text` | ja, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Text, über den die Mitglieder abstimmen. |
+| `deadline` | nein | Zeichenkette (date) | Letzter Tag für Rückläufe. |
+| `paper` | nein | Zeichenkette (uuid) | Kennung einer Vorlage, auf die sich der Umlauf bezieht. |
+| `is_public` | nein | Wahrheitswert | Öffentlicher Umlauf; ohne Angabe nichtöffentlich. |
+
+Beispiel 1:
+
+```json
+{
+  "organization": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "title": "Zuschuss Sportverein",
+  "resolution_text": "Der Ausschuss bewilligt den Zuschuss.",
+  "deadline": "2026-12-15",
+  "is_public": true
+}
+```
+
+### session.circular_vote.record v1
+
+**Rücklauf erfassen.** Der Sitzungsdienst erfasst oder korrigiert den Rücklauf eines stimmberechtigten Mitglieds zu einem offenen Umlauf. Person und Stimme sind nötig, ohne Eingangsdatum gilt heute. Verstößt der Inhalt gegen eine fachliche Regel (Person ohne Stimmrecht im Gremium), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche Umläufe dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.circular_vote.record/v1.json`](../mandari/hub/contracts/schemas/session.circular_vote.record/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `circular` | ja | Zeichenkette (uuid) | Kennung des Umlaufbeschlusses (aus der Quittung beim Anlegen). |
+| `person` | nein | Zeichenkette (uuid) | Kennung der Person, stimmberechtigtes Mitglied des Gremiums. |
+| `vote` | nein | Code: `yes`, `no`, `abstain` | Ja, Nein oder Enthaltung. |
+| `received_at` | nein | Zeichenkette (date) | Tag, an dem der Rücklauf eingegangen ist. |
+
+Beispiel 1:
+
+```json
+{
+  "circular": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  "person": "7c2e1a9b-3d4f-4e5a-9b6c-1d2e3f4a5b6c",
+  "vote": "yes",
+  "received_at": "2026-12-01"
+}
+```
+
 ### session.consultation.create v1
 
 **Beratungsstation anlegen.** Die Verwaltung hängt eine Station an das Ende der Beratungsfolge einer Vorlage, schon im Entwurf. Die Zielsitzung muss eine Sitzung des Gremiums sein. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
@@ -3915,6 +4023,46 @@ Beispiel 1:
   "four_eyes_protocols": true,
   "four_eyes_allowances": true,
   "four_eyes_forwardings": false
+}
+```
+
+### session.implementation.update v1
+
+**Beschlusskontrolle pflegen.** Die Verwaltung pflegt Umsetzungsstand, Zuständigkeit, Frist und Vermerke eines angenommenen Beschlusses. Nur die genannten Felder ändern sich. Verstößt der Inhalt gegen eine fachliche Regel (Beschluss nicht angenommen), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.implementation.update/v1.json`](../mandari/hub/contracts/schemas/session.implementation.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des TOP in Session. |
+| `status` | nein | Code: `open`, `in_progress`, `done`, `deferred` | Offen, in Umsetzung, erledigt oder zurückgestellt. |
+| `recipient` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Stelle, die den Beschluss umsetzt. |
+| `deadline` | nein | Zeichenkette oder null (date) | Frist der Umsetzung; null hebt sie auf. |
+| `note` | nein, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Interner Vermerk zur Umsetzung. |
+| `public_note` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Kurzer Stand für Bürgerinnen und Bürger. |
+| `public` | nein | Wahrheitswert | Umsetzungsstand öffentlich zeigen; wirksam nur, wenn der Mandant die Veröffentlichung eingeschaltet hat. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "status": "in_progress",
+  "recipient": "Bauamt",
+  "deadline": "2027-03-31",
+  "public": true
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "deadline": null
 }
 ```
 
@@ -5574,6 +5722,183 @@ Beispiel 2:
 }
 ```
 
+### session.protocol.approve v1
+
+**Niederschrift genehmigen.** Eine Niederschrift in der Prüfung wird genehmigt, mit Genehmigungsvermerk und TOP bzw. Folgesitzung, in der sie genehmigt wurde. Danach sind Ergebnisse, Stimmen und Texte schreibgeschützt. Mandanten ohne Genehmigungsschritt veröffentlichen direkt. Mit Vier-Augen-Prinzip genehmigt nicht, wer die Niederschrift erstellt oder zuletzt bearbeitet hat. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol.approve/v1.json`](../mandari/hub/contracts/schemas/session.protocol.approve/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+| `approval_item` | nein | Zeichenkette (uuid) | TOP „Genehmigung der Niederschrift“ einer Folgesitzung. |
+| `approval_meeting` | nein | Zeichenkette (uuid) | Folgesitzung des Gremiums, falls kein TOP gewählt ist. |
+| `approval_note` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Vermerk; ohne Angabe aus der Folgesitzung gebildet. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+  "approval_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"
+}
+```
+
+### session.protocol.create v1
+
+**Niederschrift anlegen.** Die Protokollführung legt die Niederschrift einer Sitzung an, vorbefüllt aus den Sitzungsdaten. Gibt es schon eine, bleibt sie unverändert; die Quittung sagt, ob sie neu ist. Recht im Mandanten: Niederschriften anlegen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol.create/v1.json`](../mandari/hub/contracts/schemas/session.protocol.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f"
+}
+```
+
+### session.protocol.publish v1
+
+**Niederschrift veröffentlichen.** Eine genehmigte Niederschrift wird veröffentlicht; die öffentliche Fassung erscheint über OParl und im Bürgerportal. Mandanten ohne Genehmigungsschritt veröffentlichen aus der Prüfung, dann gilt das Vier-Augen-Prinzip. Die Quittung sagt, ob eine öffentliche Fassung entstanden ist. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol.publish/v1.json`](../mandari/hub/contracts/schemas/session.protocol.publish/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f"
+}
+```
+
+### session.protocol.reject v1
+
+**Niederschrift zurückweisen.** Eine Niederschrift in der Prüfung geht mit Anmerkungen zurück in den Entwurf; die Anmerkung steht im Prüfprotokoll. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol.reject/v1.json`](../mandari/hub/contracts/schemas/session.protocol.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+| `comment` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Anmerkung zur Zurückweisung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+  "comment": "Bitte TOP 3 ergänzen."
+}
+```
+
+### session.protocol.submit v1
+
+**Niederschrift zur Prüfung geben.** Die Protokollführung gibt eine Niederschrift im Entwurf zur Prüfung. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol.submit/v1.json`](../mandari/hub/contracts/schemas/session.protocol.submit/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f"
+}
+```
+
+### session.protocol.unpublish v1
+
+**Veröffentlichung der Niederschrift zurücknehmen.** Die öffentliche Fassung einer veröffentlichten Niederschrift wird aus OParl und Bürgerportal entfernt; die Niederschrift bleibt genehmigt und gesperrt. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol.unpublish/v1.json`](../mandari/hub/contracts/schemas/session.protocol.unpublish/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f"
+}
+```
+
+### session.protocol.update v1
+
+**Niederschrift bearbeiten.** Die Protokollführung bearbeitet eine Niederschrift im Entwurf oder in der Prüfung: allgemeiner Teil, Unterschriften und je TOP Protokolltext, Beschlusstext, Ergebnis und Summen. Nur die genannten Felder ändern sich. Ein Ergebnis, das dem Landesprofil widerspricht, und Summen über der Zahl der stimmberechtigten Anwesenden übernimmt der Befehl nicht, die Texte schon; die Quittung nennt dann Meldungen. Nichtöffentliche Texte nur mit dem Recht, nichtöffentliche Sitzungen zu sehen. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol.update/v1.json`](../mandari/hub/contracts/schemas/session.protocol.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 500000 Zeichen) | Allgemeiner Teil der Niederschrift (öffentlich). |
+| `content_np` | nein, Inhalt | Zeichenkette (höchstens 500000 Zeichen) | Nichtöffentlicher allgemeiner Teil. |
+| `chair_name` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Name für die Unterschrift des Vorsitzes. |
+| `recorder_name` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Name für die Unterschrift der Protokollführung. |
+| `items` | nein | Liste aus Objekt (0 bis 1000 Einträge) | Protokolltexte und Beschlussergebnisse je TOP. |
+| `items[].agenda_item` | ja | Zeichenkette (uuid) | Kennung des TOP in Session. |
+| `items[].protocol_note` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Protokolltext des TOP (Beratungsverlauf). |
+| `items[].protocol_note_np` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Nichtöffentlicher Protokolltext des TOP. |
+| `items[].resolution_text` | nein, Inhalt | Zeichenkette (höchstens 100000 Zeichen) | Beschlusstext des TOP. |
+| `items[].vote_result` | nein | Code: `pending`, `approved`, `rejected`, `deferred`, `withdrawn`, `noted` | Festgestelltes Ergebnis. |
+| `items[].votes_yes` | nein | Ganzzahl (0 bis 9999) | Nur bei Nur Summen und geheimer Abstimmung. |
+| `items[].votes_no` | nein | Ganzzahl (0 bis 9999) | Nur bei Nur Summen und geheimer Abstimmung. |
+| `items[].votes_abstain` | nein | Ganzzahl (0 bis 9999) | Nur bei Nur Summen und geheimer Abstimmung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+  "content": "Die Beschlussfähigkeit wurde festgestellt.",
+  "chair_name": "Erika Muster",
+  "items": [
+    {
+      "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "protocol_note": "Der Ausschuss berät die Vorlage.",
+      "vote_result": "approved",
+      "votes_yes": 9,
+      "votes_no": 2
+    }
+  ]
+}
+```
+
 ### session.protocol_approval.configure v1
 
 **Genehmigungsweg der Niederschrift einstellen.** Genehmigung der Niederschrift in der Folgesitzung oder direkte Veröffentlichung ohne Genehmigungsschritt. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -5592,6 +5917,114 @@ Beispiel 1:
 ```json
 {
   "protocol_approval_mode": "follow_up"
+}
+```
+
+### session.protocol_correction.confirm v1
+
+**Berichtigung bestätigen.** Eine zweite Person bestätigt eine beantragte Berichtigung (Vier-Augen-Prinzip); sie wird wirksam, wenn sich der Stand seit dem Antrag nicht geändert hat. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol_correction.confirm/v1.json`](../mandari/hub/contracts/schemas/session.protocol_correction.confirm/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+| `correction` | ja | Zeichenkette (uuid) | Kennung der Berichtigung (aus der Quittung beim Antrag). |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+  "correction": "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f"
+}
+```
+
+### session.protocol_correction.propose v1
+
+**Berichtigung der Niederschrift beantragen.** Nach der Genehmigung ändert sich eine Niederschrift nur über eine Berichtigung mit Grund: am allgemeinen Teil, am nichtöffentlichen allgemeinen Teil oder an einem TOP (Ergebnis, Summen, Einzelstimmen, Texte). Ohne Vier-Augen-Prinzip ist sie sofort wirksam, sonst nach der Bestätigung durch eine zweite Person. Die Quittung nennt Kennung, Wirksamkeit und Hinweise. Verstößt der Inhalt gegen eine fachliche Regel (Grund fehlt, keine Änderung, Stimmrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol_correction.propose/v1.json`](../mandari/hub/contracts/schemas/session.protocol_correction.propose/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+| `target` | ja | Code: `item`, `general`, `general_np` | TOP (item), allgemeiner Teil (general) oder nichtöffentlicher allgemeiner Teil (general_np). |
+| `agenda_item` | nein | Zeichenkette (uuid) | Kennung des TOP, wenn der Gegenstand ein TOP ist. |
+| `reason` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Grund der Berichtigung. |
+| `values` | nein | Objekt | Neue Werte des Gegenstands; nur geänderte Felder zählen. |
+| `values.vote_result` | nein | Code: `pending`, `approved`, `rejected`, `deferred`, `withdrawn`, `noted` | Festgestelltes Ergebnis. |
+| `values.votes_yes` | nein | Ganzzahl (0 bis 9999) | Nur bei Nur Summen und geheimer Abstimmung. |
+| `values.votes_no` | nein | Ganzzahl (0 bis 9999) | Nur bei Nur Summen und geheimer Abstimmung. |
+| `values.votes_abstain` | nein | Ganzzahl (0 bis 9999) | Nur bei Nur Summen und geheimer Abstimmung. |
+| `values.resolution_text` | nein, Inhalt | Zeichenkette (höchstens 100000 Zeichen) | Beschlusstext des TOP. |
+| `values.protocol_note` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Protokolltext des TOP. |
+| `values.resolution_text_np` | nein, Inhalt | Zeichenkette (höchstens 100000 Zeichen) | Nichtöffentlicher Beschlusstext des TOP. |
+| `values.protocol_note_np` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Nichtöffentlicher Protokolltext des TOP. |
+| `values.content` | nein, Inhalt | Zeichenkette (höchstens 500000 Zeichen) | Allgemeiner Teil der Niederschrift. |
+| `values.chair_name` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Name für die Unterschrift des Vorsitzes. |
+| `values.recorder_name` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Name für die Unterschrift der Protokollführung. |
+| `values.content_np` | nein, Inhalt | Zeichenkette (höchstens 500000 Zeichen) | Nichtöffentlicher allgemeiner Teil. |
+| `votes` | nein | Liste aus Objekt (0 bis 1000 Einträge) | Stimmen je Person der Anwesenheitsliste; eine leere Stimme entfernt die gespeicherte. Personen ohne Eintrag in der Anwesenheitsliste bleiben unberücksichtigt. |
+| `votes[].person` | ja | Zeichenkette (uuid) | Kennung der Person in Session. |
+| `votes[].vote` | ja | Code: `yes`, `no`, `abstain`, `excluded`, `not_participating`, `` | Ja, Nein, Enthaltung, befangen (Mitwirkungsverbot), nicht teilgenommen oder leer (entfernen). |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+  "target": "item",
+  "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "reason": "Zählfehler bei der Abstimmung.",
+  "values": {
+    "votes_yes": 10,
+    "votes_no": 1
+  }
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+  "target": "general",
+  "reason": "Name der Protokollführung falsch geschrieben.",
+  "values": {
+    "recorder_name": "Max Mustermann"
+  }
+}
+```
+
+### session.protocol_correction.reject v1
+
+**Berichtigung ablehnen.** Eine beantragte Berichtigung wird abgelehnt, auch von der antragstellenden Person (Rückzug). Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.protocol_correction.reject/v1.json`](../mandari/hub/contracts/schemas/session.protocol_correction.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+| `correction` | ja | Zeichenkette (uuid) | Kennung der Berichtigung (aus der Quittung beim Antrag). |
+| `note` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Vermerk zur Ablehnung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+  "correction": "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f",
+  "note": "Der Stand war schon richtig."
 }
 ```
 
@@ -5705,6 +6138,53 @@ Beispiel 2:
   "rsvp_enabled": false,
   "rsvp_reason": "response",
   "rsvp_audience": "all"
+}
+```
+
+### session.resolution_forwarding.create v1
+
+**Übergabe eines Beschlussauszugs dokumentieren.** Der Sitzungsdienst vermerkt, an welche Stelle der Beschlussauszug eines TOP auf welchem Weg übergeben wurde. Die zuständige Stelle ist nötig. Mit Vier-Augen-Prinzip übergibt nicht, wer die Niederschrift erstellt oder zuletzt bearbeitet hat. Verstößt der Inhalt gegen eine fachliche Regel (zuständige Stelle fehlt), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.resolution_forwarding.create/v1.json`](../mandari/hub/contracts/schemas/session.resolution_forwarding.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des TOP in Session. |
+| `recipient` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Stelle, die den Beschlussauszug erhält, etwa Bauamt. |
+| `method` | nein | Code: `email`, `internal`, `mail`, `handover` | E-Mail, interner Geschäftsgang, Postweg oder persönliche Übergabe; ohne Angabe intern. |
+| `note` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Vermerk zur Übergabe. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "recipient": "Bauamt",
+  "method": "email"
+}
+```
+
+### session.resolution_number.assign v1
+
+**Beschlussnummern vergeben.** Sammel-Ausfertigung einer Sitzung: Alle gefassten Beschlüsse ohne Nummer erhalten ihre Beschlussnummer. Die Quittung nennt die Zahl der neu vergebenen Nummern. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.resolution_number.assign/v1.json`](../mandari/hub/contracts/schemas/session.resolution_number.assign/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f"
 }
 ```
 
@@ -6033,6 +6513,71 @@ Beispiel 1:
 ```json
 {
   "user": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+}
+```
+
+### session.voting.record v1
+
+**Abstimmung erfassen.** Die Protokollführung erfasst die Abstimmung zu einem TOP: Art, Wahl, Ergebnis, Summen und Einzelstimmen aus der Anwesenheitsliste. Nur die genannten Angaben ändern sich. Stimmen gelten nur von stimmberechtigten Anwesenden, nach der Genehmigung der Niederschrift ändert sich nichts mehr. Ist der Vorgang in dieser Sitzung nach dem Landesprofil unzulässig, bleibt nur die Vertagung (Ergebnis deferred). Die Quittung nennt Ergebnis, Summen und Hinweise. Verstößt der Inhalt gegen eine fachliche Regel (Stimmrecht, Sperre in der Sitzung, Landesrecht, Zahl der Stimmen), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.voting.record/v1.json`](../mandari/hub/contracts/schemas/session.voting.record/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des TOP in Session. |
+| `voting_method` | nein | Code: `summary`, `open`, `roll_call`, `secret` | Nur Summen, offen (einzeln erfasst), namentlich oder geheim. |
+| `is_election` | nein | Wahrheitswert | Personalentscheidung, etwa eine Wahl in ein Gremium oder Amt. |
+| `vote_result` | nein | Code: `pending`, `approved`, `rejected`, `deferred`, `withdrawn`, `noted` | Festgestelltes Ergebnis; deferred vertagt den TOP. |
+| `votes_yes` | nein | Ganzzahl (0 bis 9999) | Nur bei Nur Summen und geheimer Abstimmung; sonst zählen die Einzelstimmen. |
+| `votes_no` | nein | Ganzzahl (0 bis 9999) | Nur bei Nur Summen und geheimer Abstimmung; sonst zählen die Einzelstimmen. |
+| `votes_abstain` | nein | Ganzzahl (0 bis 9999) | Nur bei Nur Summen und geheimer Abstimmung; sonst zählen die Einzelstimmen. |
+| `votes` | nein | Liste aus Objekt (0 bis 1000 Einträge) | Stimmen je Person der Anwesenheitsliste; eine leere Stimme entfernt die gespeicherte. Personen ohne Eintrag in der Anwesenheitsliste bleiben unberücksichtigt. |
+| `votes[].person` | ja | Zeichenkette (uuid) | Kennung der Person in Session. |
+| `votes[].vote` | ja | Code: `yes`, `no`, `abstain`, `excluded`, `not_participating`, `` | Ja, Nein, Enthaltung, befangen (Mitwirkungsverbot), nicht teilgenommen oder leer (entfernen). |
+| `remove_votes` | nein | Liste aus Zeichenkette (uuid) (0 bis 1000 Einträge) | Personen, deren gültige Stimme aus der Zeit vor einer Störung ausdrücklich entfernt wird. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "voting_method": "open",
+  "vote_result": "approved",
+  "votes": [
+    {
+      "person": "7c2e1a9b-3d4f-4e5a-9b6c-1d2e3f4a5b6c",
+      "vote": "yes"
+    },
+    {
+      "person": "8d3f2b0c-4e5a-4f6b-8c7d-2e3f4a5b6c7d",
+      "vote": "abstain"
+    }
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "voting_method": "secret",
+  "votes_yes": 12,
+  "votes_no": 3,
+  "votes_abstain": 1,
+  "vote_result": "approved"
+}
+```
+
+Beispiel 3:
+
+```json
+{
+  "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "vote_result": "deferred"
 }
 ```
 

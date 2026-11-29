@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.protocol.update:v1",
+  "title": "Niederschrift bearbeiten",
+  "description": "Die Protokollführung bearbeitet eine Niederschrift im Entwurf oder in der Prüfung: allgemeiner Teil, Unterschriften und je TOP Protokolltext, Beschlusstext, Ergebnis und Summen. Nur die genannten Felder ändern sich. Ein Ergebnis, das dem Landesprofil widerspricht, und Summen über der Zahl der stimmberechtigten Anwesenden übernimmt der Befehl nicht, die Texte schon; die Quittung nennt dann Meldungen. Nichtöffentliche Texte nur mit dem Recht, nichtöffentliche Sitzungen zu sehen. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung in Session.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "content": {
+      "title": "Allgemeiner Teil",
+      "description": "Allgemeiner Teil der Niederschrift (öffentlich).",
+      "type": "string",
+      "maxLength": 500000,
+      "x-content": true
+    },
+    "content_np": {
+      "title": "Allgemeiner Teil (nichtöffentlich)",
+      "description": "Nichtöffentlicher allgemeiner Teil.",
+      "type": "string",
+      "maxLength": 500000,
+      "x-content": true
+    },
+    "chair_name": {
+      "title": "Vorsitz",
+      "description": "Name für die Unterschrift des Vorsitzes.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    },
+    "recorder_name": {
+      "title": "Protokollführung",
+      "description": "Name für die Unterschrift der Protokollführung.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    },
+    "items": {
+      "title": "Tagesordnungspunkte",
+      "description": "Protokolltexte und Beschlussergebnisse je TOP.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "Tagesordnungspunkt",
+            "description": "Kennung des TOP in Session.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "protocol_note": {
+            "title": "Protokolltext",
+            "description": "Protokolltext des TOP (Beratungsverlauf).",
+            "type": "string",
+            "maxLength": 200000,
+            "x-content": true
+          },
+          "protocol_note_np": {
+            "title": "Protokolltext (nichtöffentlich)",
+            "description": "Nichtöffentlicher Protokolltext des TOP.",
+            "type": "string",
+            "maxLength": 200000,
+            "x-content": true
+          },
+          "resolution_text": {
+            "title": "Beschlusstext",
+            "description": "Beschlusstext des TOP.",
+            "type": "string",
+            "maxLength": 100000,
+            "x-content": true
+          },
+          "vote_result": {
+            "title": "Ergebnis",
+            "description": "Festgestelltes Ergebnis.",
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "deferred",
+              "withdrawn",
+              "noted"
+            ]
+          },
+          "votes_yes": {
+            "title": "Ja-Stimmen",
+            "description": "Nur bei Nur Summen und geheimer Abstimmung.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "votes_no": {
+            "title": "Nein-Stimmen",
+            "description": "Nur bei Nur Summen und geheimer Abstimmung.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "votes_abstain": {
+            "title": "Enthaltungen",
+            "description": "Nur bei Nur Summen und geheimer Abstimmung.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+      "content": "Die Beschlussfähigkeit wurde festgestellt.",
+      "chair_name": "Erika Muster",
+      "items": [
+        {
+          "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+          "protocol_note": "Der Ausschuss berät die Vorlage.",
+          "vote_result": "approved",
+          "votes_yes": 9,
+          "votes_no": 2
+        }
+      ]
+    }
+  ]
+}
