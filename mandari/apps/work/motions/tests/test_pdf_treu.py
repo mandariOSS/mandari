@@ -476,3 +476,31 @@ def test_inhalt_oben_am_briefpapier_ausgerichtet() -> None:
     # Das Blatt ist das Briefpapier (842 pt), nicht das unveränderte Inhalts-PDF
     assert seite.get_size()[1] == pytest.approx(842.0, abs=0.01)
     assert seite.get_size()[1] - y == pytest.approx(100, abs=0.01)
+
+
+def test_ohne_texte_entfernt_kopfzeile_aus_einem_formular() -> None:
+    """Word und LibreOffice legen eine Kopfzeile oft als eigenes Formular (Form XObject) an: Es geht als Ganzes weg."""
+    import pypdfium2.raw as raw
+
+    puffer = io.BytesIO()
+    leinwand = canvas.Canvas(puffer, pagesize=A4)
+    breite, hoehe = A4
+    leinwand.beginForm("kopf")
+    leinwand.setFont("Helvetica-Bold", 9)
+    leinwand.drawRightString(breite - LINKS, hoehe - 30, "Antrag an den Rat Nr. A-R/0067/2026")
+    leinwand.endForm()
+    for _ in range(2):
+        leinwand.doForm("kopf")
+        leinwand.setFillColorRGB(0.3, 0.1, 0.5)
+        leinwand.rect(LINKS, hoehe - 110, 120, 50, fill=1, stroke=0)  # Logo
+        leinwand.showPage()
+    leinwand.save()
+    daten = puffer.getvalue()
+
+    assert pdf_treu.hintergrund_texte(daten) == ["Antrag an den Rat Nr. A-R/0067/2026"]
+    ohne = pdf_treu.ohne_texte(daten, {"Antrag an den Rat Nr. A-R/0067/2026"})
+    assert pdf_treu.hintergrund_texte(ohne) == []
+    pdf = pdfium.PdfDocument(ohne)
+    for nummer in range(len(pdf)):
+        flaechen = [obj for obj in pdf[nummer].get_objects() if obj.type == raw.FPDF_PAGEOBJ_PATH]
+        assert len(flaechen) == 1, "das Logo bleibt"
