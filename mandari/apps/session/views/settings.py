@@ -275,7 +275,7 @@ class OParlAccessView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug):
         if request.POST.get("public") == "1":
-            ergebnis = ausfuehren(request, einstellungen.SCHNITTSTELLE, {"public": True})
+            ergebnis = ausfuehren(request, einstellungen.OPARL_SCHNITTSTELLE, {"public": True})
             if not ergebnis.ok:
                 messages.error(request, ergebnis.meldung)
             elif _status(ergebnis) == "freigeschaltet":
@@ -286,7 +286,7 @@ class OParlAccessView(SessionViewMixin, View):
             else:
                 messages.info(request, "Die OParl-Schnittstelle ist bereits freigeschaltet.")
             return redirect("session:settings", tenant_slug=tenant_slug)
-        ergebnis = ausfuehren(request, einstellungen.SCHNITTSTELLE, {"public": False})
+        ergebnis = ausfuehren(request, einstellungen.OPARL_SCHNITTSTELLE, {"public": False})
         if not ergebnis.ok:
             messages.error(request, ergebnis.meldung)
         elif _status(ergebnis) == "gesperrt":

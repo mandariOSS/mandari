@@ -46,7 +46,7 @@ ALLE = (
     e.ZWEI_FAKTOR,
     e.UMSETZUNGSSTAND,
     e.BUERGERPORTAL,
-    e.SCHNITTSTELLE,
+    e.OPARL_SCHNITTSTELLE,
     e.LIZENZ,
     e.DATENSCHUTZ,
     e.LOESCHLAUF,
@@ -134,7 +134,7 @@ FACHFUNKTIONEN = {
     e.ZWEI_FAKTOR: e.zwei_faktor,
     e.UMSETZUNGSSTAND: e.umsetzungsstand,
     e.BUERGERPORTAL: e.buergerportal,
-    e.SCHNITTSTELLE: e.schnittstelle,
+    e.OPARL_SCHNITTSTELLE: e.oparl_schnittstelle,
     e.LIZENZ: e.lizenz,
     e.DATENSCHUTZ: e.datenschutz,
     e.LOESCHLAUF: e.loeschlauf,
@@ -281,13 +281,15 @@ class TestSchnittstelleUndBuergerportal:
 
     def test_schnittstelle_veroeffentlichen_beenden_sperren(self, tenant: SessionTenant, verwaltung: User) -> None:
         client = _client(verwaltung)
-        assert _api(client, tenant, e.SCHNITTSTELLE, {"public": True}).json()["data"] == {"status": "freigeschaltet"}
+        assert _api(client, tenant, e.OPARL_SCHNITTSTELLE, {"public": True}).json()["data"] == {
+            "status": "freigeschaltet"
+        }
 
         veroeffentlicht = _api(client, tenant, e.BUERGERPORTAL, {"mode": e.VEROEFFENTLICHT})
-        gesperrt_verwehrt = _api(client, tenant, e.SCHNITTSTELLE, {"public": False})
+        gesperrt_verwehrt = _api(client, tenant, e.OPARL_SCHNITTSTELLE, {"public": False})
         beendet = _api(client, tenant, e.BUERGERPORTAL, {"mode": "archived"})
         nochmal = _api(client, tenant, e.BUERGERPORTAL, {"mode": "archived"})
-        gesperrt = _api(client, tenant, e.SCHNITTSTELLE, {"public": False})
+        gesperrt = _api(client, tenant, e.OPARL_SCHNITTSTELLE, {"public": False})
 
         assert veroeffentlicht.status_code == 201, veroeffentlicht.content
         assert veroeffentlicht.json()["data"]["status"] == "veroeffentlicht"

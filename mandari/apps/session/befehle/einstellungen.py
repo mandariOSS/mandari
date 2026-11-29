@@ -36,7 +36,7 @@ ERINNERUNGEN: Final = "session.reminder_settings.save"
 ZWEI_FAKTOR: Final = "session.two_factor_policy.save"
 UMSETZUNGSSTAND: Final = "session.implementation_tracking.save"
 BUERGERPORTAL: Final = "session.portal_publication.save"
-SCHNITTSTELLE: Final = "session.oparl_access.save"
+OPARL_SCHNITTSTELLE: Final = "session.oparl_access.save"
 LIZENZ: Final = "session.oparl_license.save"
 DATENSCHUTZ: Final = "session.privacy_settings.save"
 LOESCHLAUF: Final = "session.privacy_purge.run"
@@ -158,8 +158,8 @@ def buergerportal(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(kontext.tenant, status=stand, eintraege=wirkung.entries)
 
 
-@befehl(SCHNITTSTELLE, recht=RECHT)
-def schnittstelle(kontext: Kontext) -> HandlerResult:
+@befehl(OPARL_SCHNITTSTELLE, recht=RECHT)
+def oparl_schnittstelle(kontext: Kontext) -> HandlerResult:
     """
     OParl-Schnittstelle freischalten oder die Freischaltung zurücknehmen (Issue #319).
 
