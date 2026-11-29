@@ -293,7 +293,9 @@ class DocumentFolderCreateView(WorkViewMixin, View):
         if not ergebnis.ok:
             _ordner_unbekannt(ergebnis)
             messages.error(request, ergebnis.meldung)
-            return redirect(f"{list_url}?ordner={parent_id}" if parent_id else list_url)
+            # Zurück in den Ordner, aus dem angelegt wurde; nur eine gültige Kennung kommt in die Adresse
+            oben = kennungen([parent_id])
+            return redirect(f"{list_url}?ordner={oben[0]}" if oben else list_url)
 
         folder = DocumentFolder.objects.get(pk=ergebnis.quittung.reference)
         messages.success(request, f"Ordner '{folder.name}' erstellt.")
