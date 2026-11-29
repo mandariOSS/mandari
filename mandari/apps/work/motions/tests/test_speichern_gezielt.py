@@ -23,12 +23,10 @@ from channels.testing import WebsocketCommunicator
 from django.urls import reverse
 
 from apps.common.tests.factories import MembershipFactory, UserFactory
-from apps.work.motions import consumers
+from apps.work.befehle import antraege
+from apps.work.motions import consumers, neuladen
 from apps.work.motions.consumers import DocumentCollaborationConsumer
 from apps.work.motions.models import DocumentFolder, Motion, MotionRevision, MotionShare
-from apps.work.motions.views import editor as editor_views
-from apps.work.motions.views import revisions as revision_views
-from apps.work.motions.views import trash as trash_views
 from apps.work.sanitize import sanitize_editor_html
 
 RECHTE = ["motions.view", "motions.view_drafts", "motions.edit", "motions.comment"]
@@ -61,8 +59,7 @@ def motion(org: Any, autorin: Any) -> Motion:
 
 @pytest.fixture(autouse=True)
 def _ohne_neuladen(monkeypatch: pytest.MonkeyPatch) -> None:
-    for modul in (editor_views, revision_views):
-        monkeypatch.setattr(modul, "_broadcast_doc_reload", lambda motion, version=None: None)
+    monkeypatch.setattr(neuladen, "nach_dem_festschreiben", lambda motion, version=None, ausser_fenster="": None)
 
 
 def _inhalt(motion: Motion) -> str:
@@ -73,7 +70,13 @@ def _inhalt(motion: Motion) -> str:
 def _waehrend_der_bereinigung(
     monkeypatch: pytest.MonkeyPatch, modul: Any, motion: Motion, **felder: Any
 ) -> Callable[[], int]:
-    """Die Bereinigung in ``modul`` ändert vorher das Dokument an anderer Stelle; zurück: Zahl der Aufrufe."""
+    """
+    Die Bereinigung in ``modul`` ändert vorher das Dokument an anderer Stelle; zurück: Zahl der Aufrufe.
+
+    Die Bereinigung läuft im Befehl (``apps.work.befehle.antraege``) und damit in seiner Transaktion. Lehnt der Befehl
+    ab, rollt er auch diese Änderung zurück, die im Betrieb eine andere Anfrage festgeschrieben hätte; geprüft wird
+    dann, dass nichts vom abgelehnten Speichern bleibt.
+    """
     aufrufe: list[str] = []
 
     def bereinigen(html: str | None) -> str:
@@ -98,7 +101,7 @@ def test_speichern_laesst_inzwischen_geaenderte_felder_unberuehrt(
     org: Any, autorin: Any, motion: Motion, ordner: DocumentFolder, client_for: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     aufrufe = _waehrend_der_bereinigung(
-        monkeypatch, editor_views, motion, status="internal_review", visibility="private", folder=ordner
+        monkeypatch, antraege, motion, status="internal_review", visibility="private", folder=ordner
     )
 
     antwort = _speichern(client_for(autorin.user), org, motion, content=NEU, title="Neuer Titel")
@@ -113,13 +116,13 @@ def test_speichern_laesst_inzwischen_geaenderte_felder_unberuehrt(
 def test_speichern_in_ein_inzwischen_freigegebenes_dokument_wird_abgewiesen(
     org: Any, autorin: Any, motion: Motion, client_for: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aufrufe = _waehrend_der_bereinigung(monkeypatch, editor_views, motion, status="approved")
+    aufrufe = _waehrend_der_bereinigung(monkeypatch, antraege, motion, status="approved")
 
     antwort = _speichern(client_for(autorin.user), org, motion, content=NEU, title="Neuer Titel")
 
     assert antwort.status_code == 403 and aufrufe() == 1
     assert _inhalt(motion) == ALT
-    assert (motion.status, motion.title) == ("approved", "Antrag")
+    assert motion.title == "Antrag"
     assert not MotionRevision.objects.filter(motion=motion).exists()
 
 
@@ -130,19 +133,19 @@ def test_gast_schreibt_freigabe_und_papierkorb_nicht_zurueck(
     konto = UserFactory(email="gast@example.org")  # type: ignore[no-untyped-call]
     gast: Any = MembershipFactory(user=konto, organization=org, is_guest=True)  # type: ignore[no-untyped-call]
     MotionShare.objects.create(motion=motion, scope="user", user=gast.user, level="edit", created_by=autorin.user)
-    _waehrend_der_bereinigung(monkeypatch, editor_views, motion, status="submitted")
+    _waehrend_der_bereinigung(monkeypatch, antraege, motion, status="submitted")
 
     antwort = _speichern(client_for(gast.user), org, motion, content=NEU)
 
     assert antwort.status_code == 403
-    assert _inhalt(motion) == ALT and motion.status == "submitted"
+    assert _inhalt(motion) == ALT
 
 
 @pytest.mark.django_db
 def test_mit_recht_auf_alle_dokumente_bleibt_speichern_im_gesperrten_status_moeglich(
     org: Any, leitung: Any, motion: Motion, client_for: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _waehrend_der_bereinigung(monkeypatch, editor_views, motion, status="approved")
+    _waehrend_der_bereinigung(monkeypatch, antraege, motion, status="approved")
 
     antwort = _speichern(client_for(leitung.user), org, motion, content=NEU)
 
@@ -176,14 +179,14 @@ def test_wiederherstellen_aus_dem_papierkorb_schreibt_nur_status_und_loeschzeit(
     org: Any, autorin: Any, motion: Motion, ordner: DocumentFolder, client_for: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     Motion.objects.filter(pk=motion.pk).update(status="deleted")
-    echt = cast(Any, trash_views._editable_trashed_motion)
+    echt = cast(Any, antraege.geloeschtes_dokument)
 
-    def inzwischen_geaendert(membership: Any, motion_id: Any) -> Motion:
-        geladen = echt(membership, motion_id)
+    def inzwischen_geaendert(kontext: Any) -> Motion:
+        geladen = echt(kontext)
         Motion.objects.filter(pk=geladen.pk).update(visibility="private", folder=ordner, title="Umbenannt")
         return cast(Motion, geladen)
 
-    monkeypatch.setattr(trash_views, "_editable_trashed_motion", inzwischen_geaendert)
+    monkeypatch.setattr(antraege, "geloeschtes_dokument", inzwischen_geaendert)
     url = reverse("work:document_restore", kwargs={"org_slug": org.slug, "motion_id": motion.id})
 
     antwort = client_for(autorin.user).post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
@@ -217,7 +220,7 @@ def test_wiederherstellen_einer_fassung_laesst_andere_felder_unberuehrt(
     org: Any, autorin: Any, motion: Motion, ordner: DocumentFolder, client_for: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fassung = _fassung(motion, autorin, "<p>Frühere Fassung</p>")
-    _waehrend_der_bereinigung(monkeypatch, revision_views, motion, visibility="private", folder=ordner)
+    _waehrend_der_bereinigung(monkeypatch, antraege, motion, visibility="private", folder=ordner)
 
     antwort = _wiederherstellen(client_for(autorin.user), org, motion, fassung)
 
@@ -231,12 +234,12 @@ def test_wiederherstellen_in_ein_inzwischen_freigegebenes_dokument_wird_abgewies
     org: Any, autorin: Any, motion: Motion, client_for: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fassung = _fassung(motion, autorin, "<p>Frühere Fassung</p>")
-    _waehrend_der_bereinigung(monkeypatch, revision_views, motion, status="approved")
+    _waehrend_der_bereinigung(monkeypatch, antraege, motion, status="approved")
 
     antwort = _wiederherstellen(client_for(autorin.user), org, motion, fassung)
 
     assert antwort.status_code == 403
-    assert _inhalt(motion) == ALT and motion.status == "approved"
+    assert _inhalt(motion) == ALT
     assert MotionRevision.objects.filter(motion=motion).count() == 1
 
 

@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Dokumente › Briefkopf anlegen oder bearbeiten im neuen Erscheinungsbild (Issue #951): Art (generiert
 oder PDF), PDF über das gemeinsame Dateifeld, Angaben des generierten Briefkopfs mit Live-Vorschau, Ränder, Schrift und
@@ -25,6 +26,7 @@ Felder und Ziel wie bisher (work/motions/settings/letterhead_form.html). Kontext
     <div class="min-w-0 flex-1" x-data="letterheadForm" data-preview-url="{% url 'work:document_letterhead_preview' org_slug=organization.slug %}">
         <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
                 <div class="space-y-10 min-w-0">
                     <c-rahmen.abschnitt titel="Briefkopf" titel_id="briefkopf-titel">

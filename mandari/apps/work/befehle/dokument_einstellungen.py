@@ -19,7 +19,7 @@ import hashlib
 from collections.abc import Mapping
 from pathlib import PurePosixPath
 from types import SimpleNamespace
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from django.core.exceptions import ValidationError
 from django.core.files import File
@@ -175,18 +175,18 @@ def _vorlage_speichern(kontext: Kontext, vorlage: MotionTemplate | None) -> Moti
             for feld, wert in model_to_dict(vorlage, fields=list(_VORLAGE_FELDER.values())).items()
             if wert is not None and wert is not False
         }
-    for vertrag, formular in _VORLAGE_FELDER.items():
+    for vertrag, feld in _VORLAGE_FELDER.items():
         if vertrag not in kontext.inhalt:
             continue
         wert = kontext.inhalt[vertrag]
         if isinstance(wert, bool):
             if wert:
-                daten[formular] = "on"
+                daten[feld] = "on"
             else:
-                daten.pop(formular, None)
+                daten.pop(feld, None)
         else:
-            daten[formular] = "" if wert is None else str(wert)
-    formular = MotionTemplateForm(daten, instance=vorlage, organization=kontext.organization)
+            daten[feld] = "" if wert is None else str(wert)
+    formular: Any = cast(Any, MotionTemplateForm)(daten, instance=vorlage, organization=kontext.organization)
     if not formular.is_valid():
         fehler = {
             _FORMULAR_ZU_VERTRAG.get(feld, feld): " ".join(str(m) for m in meldungen).rstrip(".")

@@ -13,10 +13,9 @@ Freigaberecht am Dokument (``Motion.can_share``), Ordner verwaltet die Person, d
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
 
 from hub.commands import CommandError, HandlerResult, Problem
 
@@ -25,7 +24,7 @@ from ..motions.models import DocumentFolder, FolderGuestShare, Motion, MotionSha
 from ..motions.services import lock_for_save
 from . import Kontext, befehl
 from .antraege import DOKUMENT, KEINE_BERECHTIGUNG, dokument
-from .antrag_details import zielordner
+from .antrag_details import benachrichtigen, zielordner
 
 TEILEN: Final = "work.document.share"
 FREIGABE_ENTZIEHEN: Final = "work.share.delete"
@@ -162,7 +161,7 @@ def teilen(kontext: Kontext) -> HandlerResult:
         if (bisher is None or bisher.level != stufe) and not ereignisse.melden(
             ereignisse.FREIGEGEBEN, motion, membership, member=ziel.id, level=stufe
         ):
-            transaction.on_commit(lambda: NotificationHub.notify_document_shared(motion, ziel, stufe, membership))
+            benachrichtigen(lambda: NotificationHub.notify_document_shared(motion, ziel, stufe, membership))
     return kontext.quittung(motion, visibility=motion.visibility)
 
 
@@ -243,7 +242,7 @@ def auswahl_verschieben(kontext: Kontext) -> HandlerResult:
 def _ordner(kontext: Kontext, kennung: Any = None, *, sperren: bool = False) -> DocumentFolder:
     """Ordner der Organisation, den die Person sieht; sonst 404 (auch „Nichtöffentliche Vorgänge“ ohne Vereidigung)."""
     ordner: DocumentFolder = kontext.hole(
-        DocumentFolder.visible_to(kontext.organization, kontext.membership),
+        cast(Any, DocumentFolder).visible_to(kontext.organization, kontext.membership),
         kennung if kennung is not None else kontext.inhalt["folder"],
         meldung=ORDNER_UNBEKANNT,
         sperren=sperren,
@@ -315,7 +314,7 @@ def ordner_loeschen(kontext: Kontext) -> HandlerResult:
     ordner = _verwaltbar(kontext, _ordner(kontext, sperren=True))
     quittung = kontext.quittung(ordner, parent=str(ordner.parent_id) if ordner.parent_id else None)
     kontext.protokoll("delete", ordner)
-    ordner.delete()
+    cast(Any, ordner).delete()
     return quittung
 
 
@@ -349,7 +348,7 @@ def ordnerfreigabe_speichern(kontext: Kontext) -> HandlerResult:
     kontext.protokoll("update" if bisher else "create", freigabe, beschreibung="Freigabe eines Ordners", stufe=stufe)
     if bisher is None or bisher.level != stufe:
         membership = kontext.membership
-        transaction.on_commit(lambda: NotificationHub.notify_folder_shared(ordner, ziel, stufe, membership))
+        benachrichtigen(lambda: NotificationHub.notify_folder_shared(ordner, ziel, stufe, membership))
     return kontext.quittung(freigabe, folder=str(ordner.pk))
 
 

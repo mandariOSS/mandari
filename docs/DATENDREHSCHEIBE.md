@@ -970,3 +970,12 @@ Weitere Bausteine für Work (Issue #1590, Aufgaben, Termine, Support, Benachrich
   Eintrag im Änderungsprotokoll der Organisation.
 - **Namen:** Das letzte Wort eines Befehls darf nicht wie eine Vergangenheit aussehen (`set`, `read`, `-ed`), sonst
   hält die Vertragsprüfung den Namen für ein Ereignis: `work.notification.mark_seen` statt `mark_read`.
+
+Für Views mit `permission_require_all = False` nimmt `@befehl` `alle=False` (eines der Rechte genügt). Befehle, die
+Gäste mit Freigabe senden dürfen (Speichern, Kommentieren), tragen `gaeste=True`: Gäste haben keine Rechte in der
+Organisation, die Fachfunktion prüft ihren Zugriff über die Freigabe des Objekts. Interne Daten von Work sind eigene
+`mandari:`-Typen, nie OParl-Typen: Ein Antrag der Fraktion heißt `work.document.*`, nicht `paper`. Anträge und Anfragen
+(`apps/work/befehle/antraege.py`, `antrag_details.py`, `antrag_freigaben.py`, `dokument_einstellungen.py`) zeigen das
+Muster für JSON-Endpunkte: Die View übersetzt das Problem in ihre bisherige Antwort (`views/_helpers.befehl_fehler`,
+422 wie bisher als 400), Konflikte mit Angaben des Servers (Stand, Fingerabdruck, Namen der Gäste) stehen als
+Erweiterung im Problem. Offene Editoren laden nach dem Festschreiben neu (`apps/work/motions/neuladen.py`).

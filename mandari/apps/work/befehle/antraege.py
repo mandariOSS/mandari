@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from django.db import transaction
 from django.utils import timezone
@@ -26,6 +26,7 @@ from django.utils import timezone
 from apps.work.sanitize import sanitize_editor_html
 from hub.commands import CommandError, HandlerResult
 
+from ..motions import neuladen
 from ..motions.models import (
     DocumentFolder,
     Motion,
@@ -36,7 +37,6 @@ from ..motions.models import (
     StatusTransitionError,
     content_fingerprint,
 )
-from ..motions.neuladen import nach_dem_festschreiben
 from ..motions.services import (
     KONFLIKT_HINWEIS,
     META_UEBERHOLT_HINWEIS,
@@ -140,7 +140,12 @@ def anlegen(kontext: Kontext) -> HandlerResult:
 
     # Ordner-Ablage: Dokument im gewählten Ordner anlegen
     if inhalt.get("folder"):
-        ordner = DocumentFolder.visible_to(kontext.organization, kontext.membership).filter(pk=inhalt["folder"]).first()
+        ordner = (
+            cast(Any, DocumentFolder)
+            .visible_to(kontext.organization, kontext.membership)
+            .filter(pk=inhalt["folder"])
+            .first()
+        )
         if ordner is None:
             raise CommandError.of(404, "nicht-gefunden", ORDNER_UNBEKANNT)
         motion.folder = ordner
@@ -164,7 +169,9 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         if vorlage.content_template:
             from ..motions.export_service import replace_placeholders
 
-            motion.set_content_encrypted(sanitize_editor_html(replace_placeholders(vorlage.content_template, motion)))
+            cast(Any, motion).set_content_encrypted(
+                sanitize_editor_html(replace_placeholders(vorlage.content_template, motion))
+            )
 
     # Briefpapier (geht dem der Vorlage vor)
     briefpapier = _aus_organisation(kontext, OrganizationLetterhead, inhalt.get("letterhead"))
@@ -173,7 +180,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
 
     motion.save()
     # Standard-Checkliste des Dokumenttyps anlegen
-    motion.apply_default_checklist()
+    cast(Any, motion).apply_default_checklist()
     kontext.protokoll("create", motion, beschreibung=DOKUMENT)
     return kontext.quittung(motion)
 
@@ -280,12 +287,12 @@ def speichern(kontext: Kontext) -> HandlerResult:
                     changed_by=kontext.membership,
                     change_summary=str(kontext.inhalt.get("change_summary") or AUTOMATISCH),
                 )
-                fassung.set_content_encrypted(alt)
+                cast(Any, fassung).set_content_encrypted(alt)
                 fassung.save()
         except Exception as e:
             logger.exception(f"[DocumentEditor] REVISION CREATION FAILED: {e}")
 
-    motion.set_content_encrypted(neu)
+    cast(Any, motion).set_content_encrypted(neu)
     felder = ["content_encrypted", "updated_at", *aenderungen]
     geaendert = neu != alt
     if geaendert:
@@ -294,7 +301,7 @@ def speichern(kontext: Kontext) -> HandlerResult:
         felder += Motion.YJS_FIELDS
     motion.save(update_fields=felder)
     if geaendert:
-        nach_dem_festschreiben(motion)
+        neuladen.nach_dem_festschreiben(motion)
     return kontext.quittung(
         motion, content_hash=content_fingerprint(neu), meta_version=motion.meta_version, content_changed=geaendert
     )
@@ -324,7 +331,7 @@ def status_aendern(kontext: Kontext) -> HandlerResult:
     if motion.is_status_locked != gesperrt:
         from ..motions.consumers import fenster_kennung
 
-        nach_dem_festschreiben(motion, ausser_fenster=fenster_kennung(kontext.inhalt.get("window")))
+        neuladen.nach_dem_festschreiben(motion, ausser_fenster=fenster_kennung(kontext.inhalt.get("window")))
     return kontext.quittung(motion, status=motion.status)
 
 
@@ -335,7 +342,7 @@ def status_aendern(kontext: Kontext) -> HandlerResult:
 
 def sichtbarer_papierkorb(membership: Any) -> Any:
     """Gelöschte Dokumente, die das Mitglied sehen darf – nie fremde private."""
-    return Motion.visible_to(membership, include_deleted=True).filter(status="deleted")
+    return cast(Any, Motion).visible_to(membership, include_deleted=True).filter(status="deleted")
 
 
 def geloeschtes_dokument(kontext: Kontext) -> Motion:
@@ -423,7 +430,7 @@ def fassung_wiederherstellen(kontext: Kontext) -> HandlerResult:
     if not _darf_wiederherstellen(motion, kontext.membership):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
     # Vor der Zeilensperre bereinigen, damit ein langer Inhalt die Zeile nicht hält
-    wiederhergestellt = sanitize_editor_html(fassung.get_content_decrypted())
+    wiederhergestellt = sanitize_editor_html(cast(Any, fassung).get_content_decrypted())
     # Frisch und gesperrt lesen (wie beim Speichern): Ist das Dokument inzwischen freigegeben oder eingereicht, ändert
     # die Wiederherstellung den Inhalt nicht mehr
     motion = lock_for_save(motion)
@@ -438,10 +445,10 @@ def fassung_wiederherstellen(kontext: Kontext) -> HandlerResult:
         changed_by=kontext.membership,
         change_summary=f"Automatische Sicherung vor Wiederherstellung von v{fassung.version}",
     )
-    sicherung.set_content_encrypted(motion.get_content_decrypted())
+    cast(Any, sicherung).set_content_encrypted(cast(Any, motion).get_content_decrypted())
     sicherung.save()
 
-    motion.set_content_encrypted(wiederhergestellt)
+    cast(Any, motion).set_content_encrypted(wiederhergestellt)
     # Kollaboration: Yjs-Zustand verwerfen, damit alle Clients nach dem Neuladen aus dem HTML beginnen
     motion.set_yjs_state(None)
     # Nur Inhalt und Kollaborationsstand: Status, Sichtbarkeit oder Ordner bleiben, wie sie gespeichert sind
@@ -454,8 +461,8 @@ def fassung_wiederherstellen(kontext: Kontext) -> HandlerResult:
         changed_by=kontext.membership,
         change_summary=f"Wiederhergestellt von Version {fassung.version}",
     )
-    markierung.set_content_encrypted(wiederhergestellt)
+    cast(Any, markierung).set_content_encrypted(wiederhergestellt)
     markierung.save()
     kontext.protokoll("update", motion, beschreibung=DOKUMENT, fassung=fassung.version)
-    nach_dem_festschreiben(motion, version=neue_version)
+    neuladen.nach_dem_festschreiben(motion, version=neue_version)
     return kontext.quittung(motion, version=neue_version)

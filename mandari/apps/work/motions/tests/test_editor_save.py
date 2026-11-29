@@ -18,8 +18,8 @@ from typing import Any, cast
 
 import pytest
 
+from apps.work.motions import neuladen
 from apps.work.motions.models import Motion, content_fingerprint
-from apps.work.motions.views import editor as editor_views
 
 PERMISSIONS = ["motions.view", "motions.edit", "motions.comment"]
 STALE_STATE = b"veralteter-kollaborationsstand"
@@ -48,7 +48,10 @@ def motion(org: Any, author: Any) -> Motion:
 @pytest.fixture
 def reloads(monkeypatch: pytest.MonkeyPatch) -> list[Motion]:
     calls: list[Motion] = []
-    monkeypatch.setattr(editor_views, "_broadcast_doc_reload", lambda motion, version=None: calls.append(motion))
+    # Der Befehl lässt offene Editoren nach dem Festschreiben neu laden (apps.work.motions.neuladen)
+    monkeypatch.setattr(
+        neuladen, "nach_dem_festschreiben", lambda motion, version=None, ausser_fenster="": calls.append(motion)
+    )
     return calls
 
 

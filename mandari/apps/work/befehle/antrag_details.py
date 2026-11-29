@@ -11,9 +11,10 @@ oder, wenn es ausgeschaltet ist, wie bisher direkt nach dem Festschreiben.
 
 from __future__ import annotations
 
+import logging
 import uuid
-from collections.abc import Sequence
-from typing import Any, Final
+from collections.abc import Callable, Sequence
+from typing import Any, Final, cast
 
 from django.db import transaction
 from django.utils import timezone
@@ -25,6 +26,8 @@ from ..motions import ereignisse, references, vorschlaege
 from ..motions.models import DocumentFolder, Motion, MotionApproval, MotionChecklistItem, MotionComment, MotionShare
 from . import Kontext, befehl
 from .antraege import DOKUMENT, KEINE_BERECHTIGUNG, TITEL_FEHLT, bearbeitbar, dokument
+
+logger = logging.getLogger("apps.work.motions")
 
 FEDERFUEHRUNG: Final = "work.document.assign"
 MITARBEIT: Final = "work.document.assign_contributors"
@@ -72,8 +75,16 @@ def _zuweisen_erlaubt(motion: Motion, actor: Any, members: Sequence[Any]) -> boo
     return all(motion.can_access(member) for member in members) or motion.can_share(actor)
 
 
-def _nach_dem_festschreiben(aufruf: Any) -> None:
-    transaction.on_commit(aufruf)
+def benachrichtigen(aufruf: Callable[[], Any]) -> None:
+    """
+    Ohne Abonnement „benachrichtigung“ wie bisher direkt benachrichtigen, in der Transaktion des Befehls und in einem
+    eigenen Sicherungspunkt: Ein Fehler beim Benachrichtigen bricht die Änderung nicht ab.
+    """
+    try:
+        with transaction.atomic():
+            aufruf()
+    except Exception:
+        logger.exception("[Dokumente] Benachrichtigung fehlgeschlagen")
 
 
 # =============================================================================
@@ -106,7 +117,7 @@ def federfuehrung(kontext: Kontext) -> HandlerResult:
         ereignisse.ZUGEWIESEN, motion, kontext.membership, responsible=motion.responsible_id
     ):
         zustaendig, membership = motion.responsible, kontext.membership
-        _nach_dem_festschreiben(lambda: NotificationHub.notify_motion_assigned(motion, zustaendig, membership))
+        benachrichtigen(lambda: NotificationHub.notify_motion_assigned(motion, zustaendig, membership))
     return kontext.quittung(motion)
 
 
@@ -139,7 +150,9 @@ def zielordner(kontext: Kontext, kennung: Any) -> DocumentFolder | None:
     """Ordner der Organisation, den die Person sieht (``None`` = Wurzel); sonst 404 wie ein fremder Ordner."""
     if not kennung:
         return None
-    ordner = DocumentFolder.visible_to(kontext.organization, kontext.membership).filter(pk=kennung).first()
+    ordner: DocumentFolder | None = (
+        cast(Any, DocumentFolder).visible_to(kontext.organization, kontext.membership).filter(pk=kennung).first()
+    )
     if ordner is None:
         raise CommandError.of(404, "nicht-gefunden", ORDNER_UNBEKANNT)
     return ordner
@@ -316,7 +329,7 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
     # Beteiligte informieren (Autor:in und bisherige Kommentierende, Issue #75)
     if not ereignisse.melden(ereignisse.KOMMENTIERT, motion, kontext.membership, comment=kommentar.id):
         membership = kontext.membership
-        _nach_dem_festschreiben(lambda: NotificationHub.notify_motion_comment(kommentar, membership))
+        benachrichtigen(lambda: NotificationHub.notify_motion_comment(kommentar, membership))
     return kontext.quittung(kommentar, mark=str(kommentar.mark_id) if kommentar.mark_id else None)
 
 
@@ -424,7 +437,7 @@ def freigabe_anfragen(kontext: Kontext) -> HandlerResult:
                 motion.save(update_fields=["visibility"])
         kontext.protokoll("create", anfrage, beschreibung="Freigabe-Anfrage zu einem Dokument")
         if not ereignisse.melden(ereignisse.FREIGABE_ANGEFRAGT, motion, membership, approval=anfrage.id):
-            _nach_dem_festschreiben(lambda: NotificationHub.notify_motion_approval_requested(anfrage, membership))
+            benachrichtigen(lambda: NotificationHub.notify_motion_approval_requested(anfrage, membership))
     return kontext.quittung(anfrage, created=neu)
 
 
@@ -454,5 +467,5 @@ def freigabe_entscheiden(kontext: Kontext) -> HandlerResult:
     if not ereignisse.melden(
         ereignisse.FREIGABE_ENTSCHIEDEN, anfrage.motion, membership, approval=anfrage.id, approved=anfrage.approved
     ):
-        _nach_dem_festschreiben(lambda: NotificationHub.notify_motion_approval_decision(anfrage, membership))
+        benachrichtigen(lambda: NotificationHub.notify_motion_approval_decision(anfrage, membership))
     return kontext.quittung(anfrage, approved=anfrage.approved)
