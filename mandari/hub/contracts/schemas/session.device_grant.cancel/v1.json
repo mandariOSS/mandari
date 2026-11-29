@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.device_grant.cancel:v1",
+  "title": "Zuschuss stornieren",
+  "description": "Ein offener oder genehmigter Zuschuss wird storniert; ausgezahlte nicht. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device_grant"
+  ],
+  "properties": {
+    "device_grant": {
+      "title": "Zuschuss",
+      "description": "Kennung des Zuschusses.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "device_grant": "9a0b1c2d-3e4f-4a5b-9c6d-7e8f9a0b1c2d"
+    }
+  ]
+}

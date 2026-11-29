@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.device.retire:v1",
+  "title": "Endgerät ausmustern",
+  "description": "Ein Gerät wird endgültig ausgemustert. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device"
+  ],
+  "properties": {
+    "device": {
+      "title": "Endgerät",
+      "description": "Kennung des Endgeräts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "note": {
+      "title": "Vermerk",
+      "description": "Vermerk für die Gerätehistorie.",
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "examples": [
+    {
+      "device": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+    }
+  ]
+}

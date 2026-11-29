@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.attendance_disruption.delete:v1",
+  "title": "Störungsvermerk entfernen",
+  "description": "Der Vermerk verschwindet. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "disruption"
+  ],
+  "properties": {
+    "disruption": {
+      "title": "Störung",
+      "description": "Kennung des Störungsvermerks.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "disruption": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b"
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.attendance_disruption.update:v1",
+  "title": "Störungsvermerk korrigieren",
+  "description": "Beginn, Ende, Ursache oder Vermerk ändern; ohne Ende dauert die Störung an. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "disruption"
+  ],
+  "properties": {
+    "disruption": {
+      "title": "Störung",
+      "description": "Kennung des Störungsvermerks.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "started_at": {
+      "title": "Beginn",
+      "description": "Beginn der Störung, HH:MM.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "ended_at": {
+      "title": "Ende",
+      "description": "Ende der Störung, HH:MM; ohne Angabe dauert sie an.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "cause": {
+      "title": "Ursache",
+      "description": "Ursache der Störung als Code, etwa connection (Verbindung).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "note": {
+      "title": "Vermerk",
+      "description": "Kurzer Vermerk zur Störung.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "disruption": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b",
+      "ended_at": "18:40"
+    }
+  ]
+}

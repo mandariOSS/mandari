@@ -266,6 +266,7 @@ def register() -> None:
     register_tenant_area(MANDANTEN)
     from . import (  # noqa: F401 – der Import registriert die Befehle
         gremien,
+        ladung,
         protokolldienst,
         rollen,
         sitzungsgeld,

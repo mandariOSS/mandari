@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.device.issue:v1",
+  "title": "Endgerät ausgeben",
+  "description": "Ein Gerät aus dem Bestand geht an eine Person. Nicht mögliche Übergänge ergeben 409. Recht im Mandanten: Endgeräte verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device",
+    "person"
+  ],
+  "properties": {
+    "device": {
+      "title": "Endgerät",
+      "description": "Kennung des Endgeräts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "person": {
+      "title": "Person",
+      "description": "Kennung der Person, die das Gerät erhält.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "note": {
+      "title": "Vermerk",
+      "description": "Vermerk für die Gerätehistorie.",
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "examples": [
+    {
+      "device": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "person": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"
+    }
+  ]
+}

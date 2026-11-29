@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.attendance.remove:v1",
+  "title": "Anwesenheitszeile entfernen",
+  "description": "Eine Zeile verschwindet, etwa ein versehentlich ergänzter Gast. Hängt geprüftes oder überwiesenes Sitzungsgeld daran, 409. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "attendance"
+  ],
+  "properties": {
+    "attendance": {
+      "title": "Anwesenheit",
+      "description": "Kennung der Anwesenheitszeile.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "attendance": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a"
+    }
+  ]
+}
