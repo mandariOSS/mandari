@@ -184,7 +184,7 @@ class AgendaItemCreateView(SessionViewMixin, CreateView):
         if ergebnis.problem is not None and ergebnis.problem.status == 409:
             return _abgelehnt(self, ergebnis, meeting.pk)
         if ergebnis.quittung is None:
-            ergebnis.in_formular(form)
+            ergebnis.in_formular(form, regeln_am_feld=True)
             return self.form_invalid(form)
         self.object = SessionAgendaItem.objects.get(pk=ergebnis.quittung.reference)
         if self.is_htmx:
@@ -252,7 +252,7 @@ class AgendaItemUpdateView(SessionViewMixin, UpdateView):
             messages.error(self.request, ergebnis.meldung)
             return redirect(self.get_success_url())
         if not ergebnis.ok:
-            ergebnis.in_formular(form)
+            ergebnis.in_formular(form, regeln_am_feld=True)
             return self.form_invalid(form)
         self.object.refresh_from_db()
         messages.success(self.request, f"TOP „{self.object.name}“ wurde aktualisiert.")
@@ -414,7 +414,7 @@ class AttendanceUpdateView(SessionViewMixin, UpdateView):
             return _abgelehnt(self, ergebnis, self.object.meeting_id)
         if not ergebnis.ok:
             self.object.refresh_from_db()
-            ergebnis.in_formular(form)
+            ergebnis.in_formular(form, regeln_am_feld=True)
             return self.form_invalid(form)
         self.object = SessionAttendance.objects.select_related("meeting", "person").get(pk=self.object.pk)
 

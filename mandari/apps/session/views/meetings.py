@@ -463,7 +463,7 @@ class MeetingCreateView(MeetingFormMixin, SessionViewMixin, CreateView):
         # Die Wahlperiode leitet SessionMeeting.save() aus dem Sitzungsdatum ab (Issue #39) – für jeden Anlageweg
         ergebnis = ausfuehren(self.request, befehle.ANLEGEN, _inhalt(form))
         if ergebnis.quittung is None:
-            ergebnis.in_formular(form)
+            ergebnis.in_formular(form, regeln_am_feld=True)
             return self.form_invalid(form)
         self.object = SessionMeeting.objects.get(pk=ergebnis.quittung.reference)
         messages.success(self.request, "Sitzung wurde erstellt.")
@@ -511,7 +511,7 @@ class MeetingUpdateView(MeetingFormMixin, SessionViewMixin, UpdateView):
         # Verschoben: Wahlperiode, Absage und Formatprüfung führt der Befehl nach (Issue #39, #757)
         ergebnis = ausfuehren(self.request, befehle.AENDERN, {"meeting": str(self.object.pk), **_inhalt(form)})
         if not ergebnis.ok:
-            ergebnis.in_formular(form)
+            ergebnis.in_formular(form, regeln_am_feld=True)
             return self.form_invalid(form)
         messages.success(self.request, "Sitzung wurde aktualisiert.")
         _format_warnings(self.request, form, ergebnis)

@@ -135,7 +135,7 @@ class MeetingFormatSettingsView(SessionViewMixin, TemplateView):
             if ergebnis.ok:
                 messages.success(request, "Einstellungen zu Sitzungsformaten gespeichert.")
                 return redirect("session:settings_meeting_formats", tenant_slug=tenant.slug)
-            ergebnis.in_formular(form)
+            ergebnis.in_formular(form, regeln_am_feld=True)
         return self.render_to_response(self.get_context_data(form=form))
 
 
@@ -243,5 +243,5 @@ class BodyLocalRulesView(SessionViewMixin, TemplateView):
             if ergebnis.ok:
                 messages.success(request, f"Ortsrecht für „{body.name}“ gespeichert.")
                 return redirect("session:settings_local_rules", tenant_slug=body.tenant.slug, body_id=body.pk)
-            ergebnis.in_formular(form)
+            ergebnis.in_formular(form, regeln_am_feld=True)
         return self.render_to_response(self.get_context_data(form=form))

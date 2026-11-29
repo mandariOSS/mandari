@@ -144,12 +144,16 @@ class Ergebnis:
         lead = CHECK_INPUT if problem.detail == CONTRACT_VIOLATED else problem.detail.rstrip(".")
         return f"{lead}: {'; '.join(parts)}."
 
-    def in_formular(self, form: Any) -> None:
-        """Fehler in ein Django-Formular übernehmen: an das Feld gleichen Namens, sonst als Fehler des Formulars."""
+    def in_formular(self, form: Any, *, regeln_am_feld: bool = False) -> None:
+        """
+        Fehler in ein Django-Formular übernehmen: an das Feld gleichen Namens, sonst als Fehler des Formulars.
+
+        Regelverstöße (``CommandError.rule``/``rules``) stehen als ganzer Satz beim Formular; mit ``regeln_am_feld``
+        jeder Satz unverändert an seinem Feld, für Seiten, die Fehler nur an den Feldern zeigen.
+        """
         if self.problem is None:
             return
-        if self.problem.kind == RULE_KIND and self.problem.errors:
-            # Fachliche Regel (``CommandError.rule``/``rules``): der Satz unverändert an seinem Feld
+        if regeln_am_feld and self.problem.kind == RULE_KIND and self.problem.errors:
             for error in self.problem.errors:
                 field = _field(str(error.get("pointer", "")))
                 form.add_error(field if field in form.fields else None, str(error.get("detail") or self.meldung))

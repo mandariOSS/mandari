@@ -200,5 +200,11 @@ class TestErgebnis:
         assert problem.detail == "Der Titel ist vergeben. Bitte neu laden."
         formular = Formular(data={})
         assert formular.is_valid()
-        Ergebnis(befehl="submission.submit", version=1, problem=problem).in_formular(formular)
+        Ergebnis(befehl="submission.submit", version=1, problem=problem).in_formular(formular, regeln_am_feld=True)
         assert formular.errors == {"title": ["Der Titel ist vergeben."], "__all__": ["Bitte neu laden."]}
+
+        # Ohne den Schalter steht der ganze Satz beim Formular
+        formular = Formular(data={})
+        assert formular.is_valid()
+        Ergebnis(befehl="submission.submit", version=1, problem=problem).in_formular(formular)
+        assert formular.errors == {"__all__": ["Der Titel ist vergeben. Bitte neu laden."]}
