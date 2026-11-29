@@ -42,8 +42,23 @@ Seit dem Profil Einreichung (Issue #1228) führt Session drei weitere Befehle au
   Bestätigt werden wie im Portal alle zugestellten Versände der Sitzung an die Person.
 
 Beide Rückmeldebefehle sind personenbezogen: Der Dispatcher bildet ihre Hashes mit einem Schlüssel der Installation.
-Der Sitzungsdienst trägt über eigene Befehle ein (``session.invitation.acknowledge`` und ``.record_response`` in
-``apps/session/befehle/ladung.py``); Rückmeldelink und Portal nutzen die Befehle noch nicht (#541).
+
+Rückmeldungen der Person selbst nutzen auf allen Wegen diese beiden Befehle (Issue #541); ``source`` nennt den Weg:
+
+- ``portal`` (Standard): die angemeldete Person, wie oben (mandari Work, Profil Einreichung, gemeinsame Schnittstelle).
+- ``link``: der persönliche Rückmeldelink ohne Anmeldung. Das Token im Inhalt (``token``) berechtigt
+  (``invitation_token.check_token``); es muss zu Empfänger, Person und Sitzung passen, und die Sitzung nimmt noch
+  Rückmeldungen an. Bestätigt wird genau dieser Empfänger.
+- ``staff``: Einträge des Sitzungsdienstes für eine geladene Person sind eigene Befehle mit Rechten im Mandanten
+  (``session.invitation.record_response`` und ``session.invitation.acknowledge`` in ``apps/session/befehle/ladung.py``);
+  hier ergibt ``staff`` 422 mit dem Hinweis darauf.
+
+Grund und Vertretung behandelt ``invitation_response_service.record_response`` auf allen Wegen gleich: Eine Zusage hebt
+einen Vertretungswunsch samt Grund auf und entlastet eine schon angefragte Stellvertretung, eine Absage mit
+Vertretungswunsch fragt sie an; die Quittung nennt dann die benachrichtigten Personen (``benachrichtigt``) und die Zahl
+der Anfragen per Brief (``per_brief``). Bricht die Anfrage unerwartet ab, bleibt die Rückmeldung gespeichert
+(``vertretungsanfrage_abgebrochen``); eine erneute Absage löst sie wieder aus. Beide Befehle sind für die gemeinsame
+Schnittstelle freigegeben (``apps.session.befehle.FREIGABE``).
 
 **Gemeinsame Schnittstelle (Issue #542):** ``submission.submit`` und ``submission.withdraw`` sind zusätzlich
 Operationen unter ``POST /api/mandari/v1/session/<kurzname>/befehle/<befehl>/v1`` (``EINREICHUNG``): mit
@@ -69,7 +84,7 @@ from apps.accounts.oidc import catalog
 from hub.commands import Command, CommandError, Exposure, HandlerResult, Problem, command_handler
 from hub.commands.problems import validation_problem
 
-from .befehle import BEREICH
+from .befehle import BEREICH, FREIGABE
 from .models import (
     SessionAPIToken,
     SessionApplication,
@@ -92,6 +107,9 @@ WITHDRAWABLE_STATUSES: Final = frozenset({"submitted", "received", "in_review", 
 WITHDRAWN: Final = "withdrawn"
 #: Herkunft einer Rückmeldung oder Empfangsbestätigung, die eine angemeldete Person selbst abgibt
 PORTAL: Final = "portal"
+#: Herkunft über den persönlichen Rückmeldelink bzw. aus dem Sitzungsdienst (Issue #541)
+LINK: Final = "link"
+STAFF: Final = "staff"
 #: Versände, deren Empfang sich bestätigen lässt (zugestellt bzw. als Brief versandt)
 DELIVERED: Final = ("sent", "letter_sent")
 #: Auslöser einer Einreichung mit API-Token: ``system:session.api-token.<Kennung des Tokens>``
@@ -122,6 +140,11 @@ NOT_THIS_PERSON: Final = "Diese Anmeldung darf nur für die eigene Person zurüc
 RESPONSES_CLOSED: Final = "Die Sitzung hat begonnen oder ist abgesagt; Rückmeldungen sind nicht mehr möglich."
 CONFIRM_WITH_SUBSTITUTE: Final = "Eine Zusage kann keine Vertretung und keinen Grund enthalten."
 INVITATION_UNKNOWN: Final = "Die Ladung ist nicht bekannt."
+STAFF_COMMAND: Final = (
+    "Rückmeldungen des Sitzungsdienstes laufen über die Befehle session.invitation.record_response und "
+    "session.invitation.acknowledge."
+)
+LINK_INVALID: Final = "Der Rückmeldelink ist ungültig oder abgelaufen."
 NOT_DELIVERED: Final = "Die Ladung ist noch nicht zugestellt; ihr Empfang lässt sich noch nicht bestätigen."
 
 
@@ -223,21 +246,32 @@ def withdraw(command: Command) -> HandlerResult:
     )
 
 
-@command_handler(RESPOND)
+@command_handler(RESPOND, exposure=FREIGABE)
 def respond(command: Command) -> HandlerResult:
     """Zu- oder Absage einer geladenen Person (siehe Moduldokumentation)."""
     from .services import invitation_response_service
 
     body = command.body
     tenant = _tenant(command.tenant_ref)
-    person = _acting_person(command, tenant)
-    if str(person.pk) != str(body["person"]):
-        raise CommandError.of(403, "keine-berechtigung", NOT_THIS_PERSON)
-    meeting = SessionMeeting.objects.filter(pk=body["meeting"], tenant=tenant).first()
-    if meeting is None or not _invited(meeting, person):
-        raise CommandError.of(404, "nicht-gefunden", MEETING_UNKNOWN)
-    if not invitation_response_service.is_open_for_responses(meeting):
-        raise CommandError.of(409, "rueckmeldung-geschlossen", RESPONSES_CLOSED)
+    source = _source(body)
+    recipient: SessionInvitationRecipient | None = None
+    if source == LINK:
+        recipient = _link_recipient(command, tenant)
+        meeting, person = recipient.dispatch.meeting, cast(SessionPerson, recipient.person)
+        if str(person.pk) != str(body["person"]):
+            raise CommandError.of(403, "keine-berechtigung", NOT_THIS_PERSON)
+        if str(meeting.pk) != str(body["meeting"]):
+            raise CommandError.of(404, "nicht-gefunden", MEETING_UNKNOWN)
+    else:
+        person = _acting_person(command, tenant)
+        if str(person.pk) != str(body["person"]):
+            raise CommandError.of(403, "keine-berechtigung", NOT_THIS_PERSON)
+        found = SessionMeeting.objects.filter(pk=body["meeting"], tenant=tenant).first()
+        if found is None or not _invited(found, person):
+            raise CommandError.of(404, "nicht-gefunden", MEETING_UNKNOWN)
+        meeting = found
+        if not invitation_response_service.is_open_for_responses(meeting):
+            raise CommandError.of(409, "rueckmeldung-geschlossen", RESPONSES_CLOSED)
     confirmed = body["response"] == "confirmed"
     if confirmed and (body.get("substitute_requested") or (body.get("reason") or "").strip()):
         errors = validation_problem(("$.substitute_requested: nur bei einer Absage",)).errors
@@ -246,39 +280,54 @@ def respond(command: Command) -> HandlerResult:
         meeting,
         person,
         decision="confirm" if confirmed else "decline",
-        source=PORTAL,
+        source=cast(Any, source),  # Vertrag: link oder portal
         reason=str(body.get("reason") or ""),
         substitute_requested=bool(body.get("substitute_requested")),
+        recipient=recipient,
+        isolate_substitution=True,
     )
-    invitation_response_service.acknowledge_meeting(person, meeting, via=PORTAL)
+    if source == PORTAL:
+        invitation_response_service.acknowledge_meeting(person, meeting, via=PORTAL)
     attendance = result.attendance
+    data: dict[str, Any] = {"status": attendance.status, **invitation_response_service.substitution_receipt(result)}
     return HandlerResult(
         reference=str(attendance.pk),
         aggregate_id=attendance.pk,
         received_at=attendance.responded_at,
-        data={"status": attendance.status},
+        data=data,
     )
 
 
-@command_handler(ACKNOWLEDGE)
+@command_handler(ACKNOWLEDGE, exposure=FREIGABE)
 def acknowledge(command: Command) -> HandlerResult:
     """Empfang einer Ladung bestätigen (siehe Moduldokumentation)."""
     from .services import invitation_response_service
 
     body = command.body
     tenant = _tenant(command.tenant_ref)
-    person = _acting_person(command, tenant)
-    recipient = (
-        SessionInvitationRecipient.objects.filter(pk=body["recipient"], person=person, dispatch__meeting__tenant=tenant)
-        .select_related("dispatch__meeting")
-        .first()
-    )
-    if recipient is None or (body.get("meeting") and str(body["meeting"]) != str(recipient.dispatch.meeting_id)):
-        raise CommandError.of(404, "nicht-gefunden", INVITATION_UNKNOWN)
-    meeting = recipient.dispatch.meeting
-    if recipient.acknowledged_at is None and recipient.status not in DELIVERED:
-        raise CommandError.of(409, "ladung-nicht-zugestellt", NOT_DELIVERED)
-    invitation_response_service.acknowledge_meeting(person, meeting, via=PORTAL)
+    source = _source(body)
+    data: dict[str, Any] = {}
+    if source == LINK:
+        recipient = _link_recipient(command, tenant)
+        if str(recipient.pk) != str(body["recipient"]):
+            raise CommandError.of(404, "nicht-gefunden", INVITATION_UNKNOWN)
+        meeting, person = recipient.dispatch.meeting, cast(SessionPerson, recipient.person)
+        data["bestaetigt"] = int(invitation_response_service.acknowledge(recipient, via=LINK))
+    else:
+        person = _acting_person(command, tenant)
+        found = (
+            SessionInvitationRecipient.objects.filter(
+                pk=body["recipient"], person=person, dispatch__meeting__tenant=tenant
+            )
+            .select_related("dispatch__meeting")
+            .first()
+        )
+        if found is None or (body.get("meeting") and str(body["meeting"]) != str(found.dispatch.meeting_id)):
+            raise CommandError.of(404, "nicht-gefunden", INVITATION_UNKNOWN)
+        recipient, meeting = found, found.dispatch.meeting
+        if recipient.acknowledged_at is None and recipient.status not in DELIVERED:
+            raise CommandError.of(409, "ladung-nicht-zugestellt", NOT_DELIVERED)
+        invitation_response_service.acknowledge_meeting(person, meeting, via=PORTAL)
     first = (
         SessionInvitationRecipient.objects.filter(
             dispatch__meeting=meeting, person=person, acknowledged_at__isnull=False
@@ -287,7 +336,7 @@ def acknowledge(command: Command) -> HandlerResult:
         .values_list("acknowledged_at", flat=True)
         .first()
     )
-    return HandlerResult(reference=str(recipient.pk), aggregate_id=recipient.pk, received_at=first)
+    return HandlerResult(reference=str(recipient.pk), aggregate_id=recipient.pk, received_at=first, data=data)
 
 
 # =============================================================================
@@ -342,6 +391,31 @@ def _acting_person(command: Command, tenant: SessionTenant) -> SessionPerson:
 
 def _invited(meeting: SessionMeeting, person: SessionPerson) -> bool:
     return SessionInvitationRecipient.objects.filter(dispatch__meeting=meeting, person=person).exists()
+
+
+def _source(body: Mapping[str, Any]) -> str:
+    """Weg der Rückmeldung (Standard ``portal``); Einträge des Sitzungsdienstes sind eigene Befehle (422)."""
+    source = str(body.get("source") or PORTAL)
+    if source == STAFF:
+        raise CommandError.rule(STAFF_COMMAND, "source")
+    return source
+
+
+def _link_recipient(command: Command, tenant: SessionTenant) -> SessionInvitationRecipient:
+    """
+    Rückmeldelink: Das Token im Inhalt berechtigt statt einer Anmeldung (``invitation_token.check_token``). Ungültig
+    oder abgelaufen: 403; Sitzung begonnen oder abgesagt: 409.
+    """
+    from .services import invitation_token
+
+    token = str(command.body.get("token") or "")
+    check = invitation_token.check_token(token) if token else None
+    recipient = check.recipient if check is not None else None
+    if check is None or recipient is None or recipient.dispatch.meeting.tenant_id != tenant.pk:
+        raise CommandError.of(403, "keine-berechtigung", LINK_INVALID)
+    if not check.ok:
+        raise CommandError.of(409, "rueckmeldung-geschlossen", RESPONSES_CLOSED)
+    return recipient
 
 
 # =============================================================================

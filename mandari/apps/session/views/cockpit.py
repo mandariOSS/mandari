@@ -9,7 +9,8 @@ Sitzungscockpit (Issue #140): Live-Ansicht der laufenden Sitzung.
   Meldung (Toast), eine abgewiesene Aktion nur mit der Meldung (Eingaben bleiben stehen), ohne JavaScript
   mit Weiterleitung
 
-Regeln, Audit und Benachrichtigung: ``services.cockpit_service``.
+Jede Aktion ist ein Befehl aus ``apps.session.befehle.cockpit`` (Issue #1589), derselbe wie über die gemeinsame
+Schnittstelle; die View liest nur das Formular. Regeln, Audit und Benachrichtigung: ``services.cockpit_service``.
 """
 
 from __future__ import annotations
@@ -24,7 +25,11 @@ from django.template.response import TemplateResponse
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.params import uuid_param
+
 from .. import audit
+from ..befehle import ausfuehren
+from ..befehle import cockpit as befehle
 from ..models import SessionMeeting, SessionTenant
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
@@ -32,6 +37,42 @@ from ..services import cockpit_service
 
 STATE_TEMPLATE = "session/cockpit/_stand.html"
 _MESSAGE_LEVELS = {"success": messages.SUCCESS, "info": messages.INFO, "warning": messages.WARNING}
+#: Anwesenheitswechsel: Code des Formulars -> Code im Vertrag
+_WECHSEL = {code: name for name, code in befehle.WECHSEL.items()}
+#: Felder des Formulars je Befehl, die er unverändert übernimmt
+_TEXTE = {
+    befehle.ABSTIMMUNG_OEFFNEN: ("voting_method",),
+    befehle.ABSTIMMUNG_SCHLIESSEN: ("vote_result",),
+    befehle.STOERUNG_BEGINN: ("cause", "responsibility", "note"),
+}
+_STIMMEN = ("votes_yes", "votes_no", "votes_abstain")
+
+
+def _kennung(raw: Any) -> str:
+    """Kennung aus dem Formular; eine ungültige bleibt stehen und scheitert am Vertrag."""
+    kennung = uuid_param(raw)
+    return str(kennung) if kennung is not None else str(raw or "")
+
+
+def _inhalt(name: str, meeting: SessionMeeting, daten: Any) -> dict[str, Any]:
+    """Formular des Cockpits in der Form des Vertrags."""
+    inhalt: dict[str, Any] = {"meeting": str(meeting.pk)}
+    for feld, vertrag in (("item", "agendaitem"), ("attendance", "attendance"), ("disruption", "disruption")):
+        if feld in daten:
+            inhalt[vertrag] = _kennung(daten.get(feld))
+    for feld in _TEXTE.get(name, ()):
+        wert = str(daten.get(feld) or "").strip()
+        if wert or feld == "note":
+            inhalt[feld] = wert
+    if name == befehle.ANWESENHEIT:
+        inhalt["change"] = _WECHSEL.get(str(daten.get("wechsel", "")), str(daten.get("wechsel", "")))
+    if name == befehle.ABSTIMMUNG_OEFFNEN:
+        inhalt["is_election"] = bool(daten.get("is_election"))
+    if name == befehle.ABSTIMMUNG_SCHLIESSEN:
+        for feld in _STIMMEN:
+            wert = str(daten.get(feld, "") or "0").strip()
+            inhalt[feld] = int(wert) if wert.isdigit() else wert
+    return inhalt
 
 
 class _CockpitMixin(SessionViewMixin):
@@ -115,17 +156,12 @@ class MeetingCockpitActionView(_CockpitMixin, View):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         meeting = self.get_meeting()
-        try:
-            outcome = cockpit_service.perform(
-                meeting,
-                str(request.POST.get("aktion", "")),
-                request.POST,
-                permissions=self.session_permissions,
-                session_user=self.session_user,
-            )
-            text, level = outcome.message, outcome.level
-        except cockpit_service.CockpitError as exc:
-            text, level = exc.user_message, "error"
+        name = befehle.AKTIONEN.get(str(request.POST.get("aktion", "")))
+        ergebnis = ausfuehren(request, name, _inhalt(name, meeting, request.POST)) if name else None
+        if ergebnis is not None and ergebnis.quittung is not None:
+            text, level = ergebnis.quittung.data["meldung"], ergebnis.quittung.data["stufe"]
+        else:
+            text, level = (ergebnis.meldung if ergebnis is not None else "Unbekannte Aktion."), "error"
             if self.is_htmx:
                 # Abgewiesen: Stand nicht austauschen, damit Eingaben (Stimmen, Vermerk) stehen bleiben;
                 # die Ansicht holt den aktuellen Stand selbst nach (meetingCockpit, „cockpit:nachladen“)

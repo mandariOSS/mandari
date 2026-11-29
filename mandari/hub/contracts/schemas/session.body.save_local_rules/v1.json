@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.body.save_local_rules:v1",
+  "title": "Ortsrecht einer Körperschaft speichern",
+  "description": "Die Verwaltung pflegt Hauptsatzung und Geschäftsordnung einer Körperschaft. Der Inhalt ersetzt das Ortsrecht ganz; nicht genannte Regeln gelten als nicht geregelt. Nachweise nur vollständig (Datum und Fundstelle), der Notlagenbeschluss mit Datum und Ablauf, höchstens so lange, wie das Landesrecht erlaubt. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "body"
+  ],
+  "properties": {
+    "body": {
+      "title": "Körperschaft",
+      "description": "Kennung der Körperschaft.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "remote_per_invitation": {
+      "title": "Zuschaltung je Ladung zulassen",
+      "description": "Hauptsatzung: Zuschaltung je Ladung.",
+      "type": "boolean"
+    },
+    "remote_public_only": {
+      "title": "Zuschaltung nur in öffentlichen Sitzungen",
+      "description": "Hauptsatzung: nur öffentlich.",
+      "type": "boolean"
+    },
+    "recording_date": {
+      "title": "Bild- und Tonaufnahmen: Hauptsatzung vom",
+      "description": "Datum des Nachweises.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "recording_reference": {
+      "title": "Fundstelle Bild- und Tonaufnahmen",
+      "description": "Fundstelle des Nachweises.",
+      "type": "string",
+      "maxLength": 255
+    },
+    "video_public_date": {
+      "title": "Öffentlichkeit per Video: Hauptsatzung vom",
+      "description": "Datum des Nachweises.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "video_public_reference": {
+      "title": "Fundstelle Öffentlichkeit per Video",
+      "description": "Fundstelle des Nachweises.",
+      "type": "string",
+      "maxLength": 255
+    },
+    "emergency_date": {
+      "title": "Notlagenbeschluss vom",
+      "description": "Datum des Notlagenbeschlusses.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "emergency_until": {
+      "title": "Notlagenbeschluss gilt bis",
+      "description": "Ablauf des Notlagenbeschlusses.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "emergency_reference": {
+      "title": "Fundstelle Notlagenbeschluss",
+      "description": "Fundstelle des Notlagenbeschlusses.",
+      "type": "string",
+      "maxLength": 255
+    },
+    "rules_date": {
+      "title": "Geschäftsordnung vom",
+      "description": "Datum der Geschäftsordnung.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "rules_reference": {
+      "title": "Fundstelle Geschäftsordnung",
+      "description": "Fundstelle der Geschäftsordnung.",
+      "type": "string",
+      "maxLength": 255
+    },
+    "invitation_days": {
+      "title": "Ladungsfrist (Tage)",
+      "description": "Ganze Tage von 0 bis 120; null ohne Regelung.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 120
+    },
+    "invitation_day_kind": {
+      "title": "Zählweise",
+      "description": "calendar (Kalendertage) oder working (Arbeitstage); leer ohne Angabe.",
+      "type": "string",
+      "enum": [
+        "",
+        "calendar",
+        "working"
+      ]
+    },
+    "deadline_start": {
+      "title": "Fristbeginn",
+      "description": "dispatch (Absendung der Ladung) oder provision (Bereitstellung im Ratsinformationssystem); leer ohne Angabe.",
+      "type": "string",
+      "enum": [
+        "",
+        "dispatch",
+        "provision"
+      ]
+    },
+    "urgent_days": {
+      "title": "Ladungsfrist im Eilfall (Tage)",
+      "description": "Ganze Tage von 0 bis 120; null ohne Regelung.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 120
+    },
+    "urgent_notice": {
+      "title": "Pflichthinweis in der Ladung im Eilfall",
+      "description": "Text des Pflichthinweises.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "motion_days": {
+      "title": "Antragsfrist (Tage vor der Sitzung)",
+      "description": "Ganze Tage von 0 bis 120; null ohne Regelung.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 120
+    },
+    "question_days": {
+      "title": "Frist für Anfragen (Tage vor der Sitzung)",
+      "description": "Ganze Tage von 0 bis 120; null ohne Regelung.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 120
+    },
+    "minutes_signers": {
+      "title": "Unterzeichnende der Niederschrift",
+      "description": "Wer die Niederschrift unterzeichnet.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "voting_methods": {
+      "title": "Abstimmungsarten",
+      "description": "Abstimmungsarten nach der Geschäftsordnung.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "committees_public": {
+      "title": "Ausschüsse tagen",
+      "description": "public (öffentlich) oder non_public (nichtöffentlich); leer ohne Angabe.",
+      "type": "string",
+      "enum": [
+        "",
+        "public",
+        "non_public"
+      ]
+    },
+    "residents_questions_minutes": {
+      "title": "Einwohnerfragestunde (Minuten)",
+      "description": "Minuten von 0 bis 120; null ohne Regelung.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 120
+    }
+  },
+  "examples": [
+    {
+      "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "remote_per_invitation": true,
+      "rules_date": "2022-03-24",
+      "rules_reference": "Amtsblatt 2022 Nr. 3",
+      "invitation_days": 7,
+      "invitation_day_kind": "calendar"
+    },
+    {
+      "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+    }
+  ]
+}

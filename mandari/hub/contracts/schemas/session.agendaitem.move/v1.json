@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.agendaitem.move:v1",
+  "title": "Tagesordnungspunkt verschieben",
+  "description": "Der Punkt tauscht den Platz mit dem vorigen bzw. nächsten Punkt desselben Teils und derselben Ebene; am Rand bleibt alles, wie es ist. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agendaitem",
+    "direction"
+  ],
+  "properties": {
+    "agendaitem": {
+      "title": "Tagesordnungspunkt",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "direction": {
+      "title": "Richtung",
+      "description": "up (nach oben) oder down (nach unten).",
+      "type": "string",
+      "enum": [
+        "up",
+        "down"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a",
+      "direction": "up"
+    }
+  ]
+}

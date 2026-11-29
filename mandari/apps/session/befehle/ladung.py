@@ -578,6 +578,7 @@ def rueckmeldung_eintragen(kontext: Kontext) -> HandlerResult:
     vertretung = bool(kontext.inhalt.get("substitute_requested"))
     if zusage and (vertretung or grund.strip()):
         raise CommandError.rule(ZUSAGE_MIT_ABSAGEANGABEN, "substitute_requested" if vertretung else "reason")
+    # Wie auf allen Wegen der Rückmeldung (Issue #541): Bricht die Vertretungsanfrage unerwartet ab, bleibt die Absage
     ergebnis = invitation_response_service.record_response(
         sitzung,
         person,
@@ -585,13 +586,12 @@ def rueckmeldung_eintragen(kontext: Kontext) -> HandlerResult:
         source=SITZUNGSDIENST,
         reason=grund,
         substitute_requested=vertretung,
+        isolate_substitution=True,
     )
-    anfrage = ergebnis.substitutes
     return kontext.quittung(
         ergebnis.attendance,
         status=ergebnis.attendance.status,
-        benachrichtigt=list(anfrage.notified_ids) if anfrage else [],
-        per_brief=len(anfrage.by_letter) if anfrage else 0,
+        **invitation_response_service.substitution_receipt(ergebnis),
     )
 
 

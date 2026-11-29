@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.agendaitem.reorder:v1",
+  "title": "Tagesordnung neu ordnen",
+  "description": "Neue Reihenfolge der Punkte einer Sitzung, etwa nach Ziehen und Ablegen. Unbekannte Kennungen zählen nicht; nicht genannte Punkte folgen in ihrer bisherigen Reihenfolge. Die Nummern vergibt die Tagesordnung neu. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "order"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "order": {
+      "title": "Reihenfolge",
+      "description": "Kennungen der Tagesordnungspunkte in der neuen Reihenfolge.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "order": [
+        "6c5e1f4a-7b8d-4e9f-8a1b-2c3d4e5f6a7b",
+        "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
+      ]
+    }
+  ]
+}

@@ -763,7 +763,7 @@ Die Bausteine:
 | `Kontext` | `apps.session.befehle` | `tenant`, `session_user`, `rechte`, `inhalt`, `hole()`, `texte()`, `protokoll()`, `quittung()` |
 | `ausfuehren(request, name, inhalt)` | `apps.session.befehle` | Aufruf aus einer Session-View, Mandant aus `request.session_tenant` |
 | `Ergebnis` | `hub.commands` | `ok`, `quittung`, `problem`, `meldung`, `feldfehler`, `in_formular(form)` |
-| `CommandError.of(…)`, `CommandError.invalid(…)` | `hub.commands` | fachliche Ablehnung (409, 404 …) bzw. Fehler an Feldern (422) |
+| `CommandError.of(…)`, `CommandError.invalid(…)`, `CommandError.rule(…)`, `CommandError.rules(…)` | `hub.commands` | fachliche Ablehnung (409, 404 …), Fehler an Feldern (422 `validierung`) bzw. Regelverstoß mit ganzem Satz am Feld (422 `unzulaessig`, `in_formular` setzt ihn an das Feld) |
 | `Exposure`, `TenantArea` | `hub.commands` | Freigabe und Mandantenbereich; der Helfer von Session setzt beide |
 
 ### 6.2 Schritt für Schritt

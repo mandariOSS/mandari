@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.meeting.update:v1",
+  "title": "Sitzung ändern, verschieben oder absagen",
+  "description": "Die Verwaltung ändert eine Sitzung. Nur die genannten Felder ändern sich. Ein neuer Beginn verschiebt die Sitzung (Wahlperiode folgt dem Datum), cancelled oder der Status cancelled sagt sie ab. Das Sitzungsformat prüft das Landesprofil nur, wenn sich Format, Begründung, Gremien, Öffentlichkeit oder der Sitzungstag ändern. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Bezeichnung der Sitzung, etwa „42. Sitzung des Rates“.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-content": true
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des federführenden Gremiums (aktiv, kein Amt).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "joint_organizations": {
+      "title": "Weitere beteiligte Gremien",
+      "description": "Gemeinsame Sitzung: Kennungen weiterer Gremien derselben Körperschaft; leer für eine gewöhnliche Sitzung.",
+      "type": "array",
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "start": {
+      "title": "Beginn",
+      "description": "Beginn der Sitzung mit Zeitzone.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "end": {
+      "title": "Ende",
+      "description": "Geplantes Ende der Sitzung mit Zeitzone; null ohne Ende.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "location": {
+      "title": "Ort",
+      "description": "Ort der Sitzung.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "room": {
+      "title": "Raum",
+      "description": "Raum der Sitzung.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentliche Sitzung. Stets nichtöffentliche Gremien nach Landesrecht tagen nie öffentlich.",
+      "type": "boolean"
+    },
+    "date_public": {
+      "title": "Termin veröffentlichen",
+      "description": "Nur bei nichtöffentlichen Sitzungen: Termin und Gremium öffentlich, ohne Inhalte. Ohne Angabe beim Anlegen die Vorgabe des Gremiums.",
+      "type": "boolean"
+    },
+    "format": {
+      "title": "Sitzungsformat",
+      "description": "Präsenz, hybrid oder digital; geprüft gegen das Landesprofil.",
+      "type": "string",
+      "enum": [
+        "presence",
+        "hybrid",
+        "digital"
+      ]
+    },
+    "format_reason": {
+      "title": "Begründung des Sitzungsformats",
+      "description": "Notlage und zugrunde liegender Beschluss, wo das Landesrecht sie verlangt.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    },
+    "public_access_url": {
+      "title": "Übertragung für die Öffentlichkeit",
+      "description": "Adresse des Livestreams bzw. der Anmeldeseite.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "public_access_note": {
+      "title": "Hinweis für die Öffentlichkeit",
+      "description": "Etwa die Anmeldefrist für den geschützten Zugang.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "invitation_text": {
+      "title": "Einladungstext",
+      "description": "Text der Einladung.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "remote_access": {
+      "title": "Zugangsweg für zugeschaltete Mitglieder",
+      "description": "Konferenzraum und Einwahl; verschlüsselt gespeichert, nur in der Ladung an die Mitglieder. Bei Präsenzsitzungen verworfen.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "meeting_state": {
+      "title": "Status",
+      "description": "Stand der Sitzung; cancelled sagt sie ab.",
+      "type": "string",
+      "enum": [
+        "draft",
+        "scheduled",
+        "invitation_sent",
+        "in_progress",
+        "completed",
+        "cancelled"
+      ]
+    },
+    "cancelled": {
+      "title": "Sitzung absagen",
+      "description": "Abgesagt. Status und Häkchen gleichen sich an: Wer nur eines ändert, ändert das andere mit.",
+      "type": "boolean"
+    },
+    "cancellation_reason": {
+      "title": "Absagegrund",
+      "description": "Grund der Absage.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "start": "2027-03-02T18:00:00+01:00"
+    },
+    {
+      "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "cancelled": true,
+      "cancellation_reason": "Beschlussunfähig"
+    }
+  ]
+}

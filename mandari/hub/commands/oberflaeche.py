@@ -45,7 +45,7 @@ from hub.contracts import UnknownContractError
 from .channel import OBERFLAECHE, Channel, channel
 from .clients import CommandClient, InProcessClient
 from .dispatcher import KEY_REUSED, get_dispatcher
-from .problems import CONTRACT_VIOLATED, VALIDATION_KIND, CommandError, Problem
+from .problems import CONTRACT_VIOLATED, RULE_KIND, VALIDATION_KIND, CommandError, Problem
 from .types import Command, Receipt
 
 #: Formularfeld mit dem Idempotenzschlüssel (``{% idempotenzschluessel %}``)
@@ -147,6 +147,12 @@ class Ergebnis:
     def in_formular(self, form: Any) -> None:
         """Fehler in ein Django-Formular übernehmen: an das Feld gleichen Namens, sonst als Fehler des Formulars."""
         if self.problem is None:
+            return
+        if self.problem.kind == RULE_KIND and self.problem.errors:
+            # Fachliche Regel (``CommandError.rule``/``rules``): der Satz unverändert an seinem Feld
+            for error in self.problem.errors:
+                field = _field(str(error.get("pointer", "")))
+                form.add_error(field if field in form.fields else None, str(error.get("detail") or self.meldung))
             return
         if self.problem.kind != VALIDATION_KIND or not self.feldfehler:
             form.add_error(None, self.meldung)

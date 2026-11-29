@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.attendance.change:v1",
+  "title": "Anwesenheit wechseln",
+  "description": "Anwesenheitswechsel mit der Uhrzeit des Cockpits: present (anwesend), arrive (kommt verspätet), leave (geht vorzeitig), return (kommt zurück, die Abwesenheit steht als Zeitraum im Teilnahmevermerk) oder absent (abwesend). Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "attendance",
+    "change"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "attendance": {
+      "title": "Anwesenheit",
+      "description": "Kennung der Zeile der Anwesenheitsliste.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "change": {
+      "title": "Wechsel",
+      "description": "present, arrive, leave, return oder absent.",
+      "type": "string",
+      "enum": [
+        "present",
+        "arrive",
+        "leave",
+        "return",
+        "absent"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "attendance": "9f8e7d6c-5b4a-4392-8a1f-2e3d4c5b6a79",
+      "change": "arrive"
+    }
+  ]
+}

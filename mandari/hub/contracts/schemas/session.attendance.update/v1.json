@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.attendance.update:v1",
+  "title": "Anwesenheit erfassen",
+  "description": "Der Sitzungsdienst erfasst eine Zeile der Anwesenheitsliste: Status, Teilnahmeart, Ankunft, Abgang und Notiz. Zugeschaltet nur in hybriden und digitalen Sitzungen (sonst 422 unzulaessig). Eine Zu- oder Absage hält Zeitpunkt und Herkunft Sitzungsdienst fest; eine Zusage hebt einen Vertretungswunsch samt Grund auf und entlastet eine schon angefragte Stellvertretung. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "attendance"
+  ],
+  "properties": {
+    "attendance": {
+      "title": "Anwesenheit",
+      "description": "Kennung der Zeile der Anwesenheitsliste.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Status",
+      "description": "Stand der Person in der Sitzung.",
+      "type": "string",
+      "enum": [
+        "invited",
+        "confirmed",
+        "declined",
+        "present",
+        "absent",
+        "excused",
+        "left_early",
+        "joined_late"
+      ]
+    },
+    "participation_mode": {
+      "title": "Teilnahmeart",
+      "description": "in_person (vor Ort) oder remote (zugeschaltet).",
+      "type": "string",
+      "enum": [
+        "in_person",
+        "remote"
+      ]
+    },
+    "arrival_time": {
+      "title": "Ankunft",
+      "description": "Ankunft, HH:MM; null ohne Angabe.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "departure_time": {
+      "title": "Abgang",
+      "description": "Abgang, HH:MM; null ohne Angabe.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "notes": {
+      "title": "Notizen",
+      "description": "Interne Notiz zur Anwesenheit.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "attendance": "9f8e7d6c-5b4a-4392-8a1f-2e3d4c5b6a79",
+      "status": "present",
+      "arrival_time": "18:05"
+    },
+    {
+      "attendance": "9f8e7d6c-5b4a-4392-8a1f-2e3d4c5b6a79",
+      "status": "confirmed",
+      "participation_mode": "remote",
+      "arrival_time": null
+    }
+  ]
+}

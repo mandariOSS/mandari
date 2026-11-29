@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.agendaitem.restore:v1",
+  "title": "Absetzung eines Tagesordnungspunkts aufheben",
+  "description": "Die Verwaltung nimmt einen abgesetzten Punkt wieder auf; der Absetzungsgrund entfällt. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agendaitem"
+  ],
+  "properties": {
+    "agendaitem": {
+      "title": "Tagesordnungspunkt",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
+    }
+  ]
+}
