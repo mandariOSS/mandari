@@ -39,6 +39,7 @@ UNGUELTIG: Final = "Bitte eine vollständige Adresse angeben, z. B. https://prot
 NUR_HTTPS: Final = "Der Protokolldienst muss über https erreichbar sein."
 EIGENES_NETZ: Final = "Die Adresse zeigt ins eigene Netz. Solche Hosts gibt nur der Betrieb frei."
 NICHT_FREIGEGEBEN: Final = "Diese Installation lässt nur freigegebene Protokolldienste zu."
+EINSCHALTEN_UNVOLLSTAENDIG: Final = "Zum Einschalten braucht es Adresse und API-Schlüssel des Protokolldienstes."
 
 
 def erlaubte_hosts() -> frozenset[str]:
@@ -125,7 +126,7 @@ def speichern(
         cast(Any, konfiguration).set_api_key_encrypted(api_key.strip())
         aenderungen["api_schluessel"] = "neu hinterlegt"
     if enabled and not (konfiguration.base_url and konfiguration.api_key_encrypted):
-        raise ValidationError("Zum Einschalten braucht es Adresse und API-Schlüssel des Protokolldienstes.")
+        raise ValidationError(EINSCHALTEN_UNVOLLSTAENDIG)
     if enabled != konfiguration.enabled:
         aenderungen["eingeschaltet"] = enabled
         konfiguration.enabled = enabled
@@ -144,13 +145,27 @@ def api_schluessel(konfiguration: SessionProtokolldienst) -> str:
 def rueckgabe_schluessel_erzeugen(konfiguration: SessionProtokolldienst) -> str:
     """Neuen Rückgabeschlüssel erzeugen; der bisherige gilt ab sofort nicht mehr. Liefert ihn im Klartext (einmal)."""
     roh = tokens.new_token()
+    _schluessel_speichern(konfiguration, roh)
+    return roh
+
+
+def rueckgabe_schluessel_setzen(tenant: SessionTenant, roh: str) -> SessionProtokolldienst:
+    """
+    Rückgabeschlüssel aus dem Befehl ``session.protocol_service.set_return_key`` setzen; legt die Anbindung bei
+    Bedarf an (ausgeschaltet). Der bisherige Schlüssel gilt ab sofort nicht mehr.
+    """
+    konfiguration, _ = SessionProtokolldienst.objects.select_for_update().get_or_create(tenant=tenant)
+    _schluessel_speichern(konfiguration, roh)
+    return konfiguration
+
+
+def _schluessel_speichern(konfiguration: SessionProtokolldienst, roh: str) -> None:
     konfiguration.rueckgabe_token_hash = tokens.hash_token(roh)
     konfiguration.rueckgabe_token_prefix = roh[:8]
     konfiguration.rueckgabe_token_created_at = timezone.now()
     konfiguration.save(
         update_fields=["rueckgabe_token_hash", "rueckgabe_token_prefix", "rueckgabe_token_created_at", "updated_at"]
     )
-    return roh
 
 
 def rueckgabe_schluessel_passt(konfiguration: SessionProtokolldienst, roh: object) -> bool:

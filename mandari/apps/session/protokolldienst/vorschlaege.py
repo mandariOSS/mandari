@@ -285,8 +285,13 @@ def uebernehmen(
     permissions: Collection[str],
     session_user: SessionUser | None,
     request: Any = None,
+    angaben: Mapping[str, Any] | None = None,
 ) -> list[str]:
-    """Vorschlag in den TOP übernehmen; liefert Hinweise (etwa: Ergebnis nicht übernommen). Wirft ``VorschlagError``."""
+    """
+    Vorschlag in den TOP übernehmen; liefert Hinweise (etwa: Ergebnis nicht übernommen). Wirft ``VorschlagError``.
+
+    ``angaben``: weitere Angaben für das Prüfprotokoll (der Befehl nennt den Weg: Oberfläche oder Schnittstelle).
+    """
     from apps.session import hub_events
 
     hinweise: list[str] = []
@@ -306,7 +311,12 @@ def uebernehmen(
             tenant=meeting.tenant,
             user=session_user,
             request=request,
-            changes={"vorschlag_protokolldienst": "übernommen", "fassung": vorschlag.revision, "felder": felder},
+            changes={
+                "vorschlag_protokolldienst": "übernommen",
+                "fassung": vorschlag.revision,
+                "felder": felder,
+                **(angaben or {}),
+            },
         )
     return hinweise
 
@@ -394,6 +404,7 @@ def verwerfen(
     permissions: Collection[str],
     session_user: SessionUser | None,
     request: Any = None,
+    angaben: Mapping[str, Any] | None = None,
 ) -> None:
     """Vorschlag verwerfen; die Niederschrift bleibt unverändert. Wirft ``VorschlagError``."""
     with transaction.atomic():
@@ -408,5 +419,5 @@ def verwerfen(
             tenant=meeting.tenant,
             user=session_user,
             request=request,
-            changes={"vorschlag_protokolldienst": "verworfen", "fassung": vorschlag.revision},
+            changes={"vorschlag_protokolldienst": "verworfen", "fassung": vorschlag.revision, **(angaben or {})},
         )

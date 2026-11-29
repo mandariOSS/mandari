@@ -29,6 +29,16 @@ Der API-Schlüssel des Dienstes liegt mit dem Mandantenschlüssel verschlüsselt
 ([KRYPTOKONZEPT.md](KRYPTOKONZEPT.md)); vom Rückgabeschlüssel speichert Session nur den SHA-256 (wie bei
 Einreichungs-Zugängen). Jede Änderung steht im Prüfprotokoll des Mandanten, nie ein Schlüssel.
 
+**Über die Schnittstelle:** Dieselben Einstellungen sind Befehle der gemeinsamen Schnittstelle
+(`POST /api/mandari/v1/session/<mandant>/befehle/<befehl>/v1`, Scope `sitzung:schreiben`, Recht „Einstellungen
+verwalten“, mit einem Access-Token dazu „API-Zugang“; [DATENDREHSCHEIBE.md](DATENDREHSCHEIBE.md), Abschnitt 6):
+
+- `session.protocol_service.configure`: `enabled`, `base_url` und optional `api_key`. Ohne `api_key` bleibt der
+  gespeicherte. Fehler stehen am Feld (422).
+- `session.protocol_service.set_return_key`: `return_key`, 43 bis 128 Zeichen aus `A–Z a–z 0–9 - _`. Den Schlüssel
+  erzeugt der Client (etwa `secrets.token_urlsafe(32)`), denn Quittungen bleiben für Wiederholungen gespeichert und
+  dürfen ihn nicht enthalten. Die Quittung nennt nur die ersten acht Zeichen. Die Einstellungsseite macht es genauso.
+
 **Adresse:** nur `https` und ein öffentlicher Host. Für einen Dienst im eigenen Netz trägt der Betrieb dessen Host in
 `PROTOKOLLDIENST_ERLAUBTE_HOSTS` ein (kommagetrennt); ist die Liste gesetzt, sind nur diese Hosts zulässig. Auch dann
 gilt `https`: `http` erlaubt erst `PROTOKOLLDIENST_HTTP_ERLAUBT=true`, und nur für diese Hosts, denn der API-Schlüssel
@@ -118,6 +128,12 @@ Prüfung ist:
   ersetzt die Übernahme. Unter der Sperre von Sitzung und Niederschrift, wie Cockpit und Bearbeiten.
 - **Verwerfen** lässt die Niederschrift unverändert.
 
-Beides steht im Prüfprotokoll des TOP, ohne Inhalte. Die Texte der Vorschläge sind mit dem Mandantenschlüssel
+Beides sind Befehle der gemeinsamen Schnittstelle: `session.minutes_draft.accept` und `session.minutes_draft.reject`
+mit `meeting` und `proposal` (Kennungen), dieselben Rechte wie auf der Seite. Eine nichtöffentliche Sitzung ohne
+NÖ-Recht ist unbekannt (404); ein entschiedener, ersetzter oder nicht sichtbarer Vorschlag und eine genehmigte
+Niederschrift ergeben 409 (`vorschlag-nicht-moeglich`). Die Quittung von `accept` nennt unter `hinweise`, was nicht
+übernommen wurde (etwa das Ergebnis).
+
+Beides steht im Prüfprotokoll des TOP, ohne Inhalte, mit dem Weg (Oberfläche oder Schnittstelle). Die Texte der Vorschläge sind mit dem Mandantenschlüssel
 verschlüsselt, auch bei öffentlichen TOPs. Nach der Entscheidung, und wenn eine neuere Fassung einen offenen Vorschlag
 ersetzt, löscht Session die Texte; es bleiben Fassung, Zeitpunkt und wer entschieden hat.

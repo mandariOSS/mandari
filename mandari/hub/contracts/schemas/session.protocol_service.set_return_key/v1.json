@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.protocol_service.set_return_key:v1",
+  "title": "Rückgabeschlüssel des Protokolldienstes setzen",
+  "description": "Die Verwaltung setzt einen neuen Rückgabeschlüssel, mit dem der Protokolldienst Entwürfe übergibt; der bisherige gilt ab sofort nicht mehr. Den Schlüssel erzeugt der Client (mindestens 32 zufällige Bytes, URL-tauglich kodiert, etwa secrets.token_urlsafe(32)), denn Quittungen bleiben für Wiederholungen gespeichert. Session speichert nur seinen SHA-256 und die ersten acht Zeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "return_key"
+  ],
+  "properties": {
+    "return_key": {
+      "title": "Rückgabeschlüssel",
+      "description": "Neuer Rückgabeschlüssel, 43 bis 128 Zeichen aus Buchstaben, Ziffern, - und _.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43,128}$"
+    }
+  },
+  "examples": [
+    {
+      "return_key": "q8Xc2Zl0b1Vn4Ht7Rk9Ws3Mf6Pd5Gy0Ja2Lu8Ne1Ti4Ov"
+    }
+  ]
+}

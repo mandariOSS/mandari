@@ -7,6 +7,8 @@ Anbindung an einen Protokolldienst (``docs/PROTOKOLLDIENST.md``).
   einmal sichtbar), Verbindung prüfen, Stand der Zustellung. Jede Änderung steht im Prüfprotokoll, nie ein Schlüssel.
 - ``NiederschriftVorschlagView``: Vorschlag des Dienstes für einen TOP übernehmen oder verwerfen (Recht
   ``edit_protocols``; Regeln in ``protokolldienst.vorschlaege``).
+
+Beide lesen nur das Formular; jede Änderung ist ein Befehl aus ``apps.session.befehle.protokolldienst``.
 """
 
 from __future__ import annotations
@@ -14,16 +16,18 @@ from __future__ import annotations
 from typing import Any, cast
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 from django.views.generic import TemplateView
 
-from .. import audit
-from ..models import SessionMeeting, SessionProtokolldienst, SessionProtokolldienstMeldung, SessionTenant
+from apps.common import tokens
+
+from ..befehle import ausfuehren
+from ..befehle import protokolldienst as befehle
+from ..models import SessionMeeting, SessionProtokolldienstMeldung, SessionTenant
 from ..permissions import SessionViewMixin
-from ..protokolldienst import client, einstellungen, vorschlaege
+from ..protokolldienst import client, einstellungen
 from ..rahmen import neues_design
 
 SESSION_KEY_NEW_KEY = "session_protokolldienst_schluessel_einmal"
@@ -91,38 +95,27 @@ class ProtokolldienstEinstellungenView(_MandantMixin, TemplateView):
             self._speichern(request)
         return redirect("session:settings_protokolldienst", tenant_slug=self.tenant.slug)
 
-    def _log(self, request: HttpRequest, konfiguration: SessionProtokolldienst, changes: dict[str, Any]) -> None:
-        audit.log_event(
-            "update",
-            konfiguration,
-            tenant=self.tenant,
-            user=self.session_user,
-            request=request,
-            object_repr="Anbindung an den Protokolldienst",
-            changes=changes,
-        )
-
     def _speichern(self, request: HttpRequest) -> None:
-        try:
-            konfiguration, aenderungen = einstellungen.speichern(
-                self.tenant,
-                enabled=request.POST.get("enabled") == "on",
-                base_url=str(request.POST.get("base_url", "")),
-                api_key=str(request.POST.get("api_key", "")).strip() or None,
-            )
-        except ValidationError as exc:
-            messages.error(request, " ".join(exc.messages))
+        inhalt: dict[str, Any] = {
+            "enabled": request.POST.get("enabled") == "on",
+            "base_url": str(request.POST.get("base_url", "")).strip(),
+        }
+        api_key = str(request.POST.get("api_key", "")).strip()
+        if api_key:
+            inhalt["api_key"] = api_key
+        ergebnis = ausfuehren(request, befehle.EINRICHTEN, inhalt)
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
             return
-        if aenderungen:
-            self._log(request, konfiguration, aenderungen)
         messages.success(request, "Die Anbindung an den Protokolldienst ist gespeichert.")
 
     def _schluessel(self, request: HttpRequest) -> None:
-        konfiguration = einstellungen.fuer_mandant(self.tenant)
-        if konfiguration is None:
-            konfiguration = SessionProtokolldienst.objects.create(tenant=self.tenant)
-        roh = einstellungen.rueckgabe_schluessel_erzeugen(konfiguration)
-        self._log(request, konfiguration, {"rueckgabeschluessel": "neu erzeugt", "anfang": roh[:8]})
+        # Den Schlüssel erzeugt die Oberfläche: Die Quittung des Befehls bleibt gespeichert und nennt ihn nie
+        roh = tokens.new_token()
+        ergebnis = ausfuehren(request, befehle.RUECKGABESCHLUESSEL, {"return_key": roh})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+            return
         request.session[_sitzungsschluessel(self.tenant)] = roh
         messages.success(
             request, "Neuer Rückgabeschlüssel erzeugt. Er wird nur jetzt angezeigt; der bisherige gilt nicht mehr."
@@ -141,6 +134,10 @@ class ProtokolldienstEinstellungenView(_MandantMixin, TemplateView):
         messages.success(request, "Der Protokolldienst ist erreichbar und hat den API-Schlüssel angenommen.")
 
 
+#: Entscheidung aus der Adresse → Befehl
+ENTSCHEIDUNGEN: dict[str, str] = {"uebernehmen": befehle.UEBERNEHMEN, "verwerfen": befehle.VERWERFEN}
+
+
 class NiederschriftVorschlagView(_MandantMixin, View):
     permission_required = "edit_protocols"
     http_method_names = ["post"]
@@ -149,21 +146,19 @@ class NiederschriftVorschlagView(_MandantMixin, View):
         self, request: HttpRequest, tenant_slug: str, meeting_id: Any, vorschlag_id: Any, entscheidung: str
     ) -> HttpResponseBase:
         queryset = SessionMeeting.objects.filter(tenant=self.tenant).visible_to(self.session_permissions)
-        meeting = get_object_or_404(queryset.select_related("tenant"), pk=meeting_id)
-        rechte, nutzer = self.session_permissions, self.session_user
-        try:
-            if entscheidung == "uebernehmen":
-                hinweise = vorschlaege.uebernehmen(
-                    meeting, vorschlag_id, permissions=rechte, session_user=nutzer, request=request
-                )
-                for hinweis in hinweise:
-                    messages.warning(request, hinweis)
-                messages.success(request, "Der Vorschlag ist in die Niederschrift übernommen.")
-            elif entscheidung == "verwerfen":
-                vorschlaege.verwerfen(meeting, vorschlag_id, permissions=rechte, session_user=nutzer, request=request)
-                messages.info(request, "Der Vorschlag ist verworfen; die Niederschrift bleibt unverändert.")
-            else:
-                messages.error(request, "Unbekannte Entscheidung.")
-        except vorschlaege.VorschlagError as exc:
-            messages.error(request, exc.user_message)
-        return redirect("session:meeting_protocol", tenant_slug=self.tenant.slug, meeting_id=meeting.pk)
+        meeting = get_object_or_404(queryset, pk=meeting_id)
+        zurueck = redirect("session:meeting_protocol", tenant_slug=self.tenant.slug, meeting_id=meeting.pk)
+        name = ENTSCHEIDUNGEN.get(entscheidung)
+        if name is None:
+            messages.error(request, "Unbekannte Entscheidung.")
+            return zurueck
+        ergebnis = ausfuehren(request, name, {"meeting": str(meeting.pk), "proposal": str(vorschlag_id)})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        elif name == befehle.UEBERNEHMEN:
+            for hinweis in ergebnis.quittung.data.get("hinweise", ()):
+                messages.warning(request, hinweis)
+            messages.success(request, "Der Vorschlag ist in die Niederschrift übernommen.")
+        else:
+            messages.info(request, "Der Vorschlag ist verworfen; die Niederschrift bleibt unverändert.")
+        return zurueck

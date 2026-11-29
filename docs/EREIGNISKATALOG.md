@@ -52,8 +52,12 @@ die diese Person nennen, im Journal geleert.
 | `ris.source.published` | Ereignis | 1 | `hub.ris` | oeffentlich | Kommune im Bürgerportal veröffentlicht |
 | `ris.voting.recorded` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Abstimmung erfasst |
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
+| `session.minutes_draft.accept` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorschlag des Protokolldienstes übernehmen |
 | `session.minutes_draft.propose` | Befehl | 1 | `apps.session` | nichtoeffentlich | Entwurf der Niederschrift vorschlagen |
+| `session.minutes_draft.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorschlag des Protokolldienstes verwerfen |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
+| `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
+| `session.protocol_service.set_return_key` | Befehl | 1 | `apps.session` | intern | Rückgabeschlüssel des Protokolldienstes setzen |
 | `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
 | `session.textblock.delete` | Befehl | 1 | `apps.session` | intern | Textbaustein löschen |
 | `session.textblock.update` | Befehl | 1 | `apps.session` | intern | Textbaustein ändern |
@@ -1599,6 +1603,174 @@ Beispiel 2:
 ```json
 {
   "recipient": "e5f6a7b8-c9d0-4e1f-a2b3-c4d5e6f7a8b9"
+}
+```
+
+### session.minutes_draft.accept v1
+
+**Vorschlag des Protokolldienstes übernehmen.** Die Protokollführung übernimmt einen offenen Vorschlag des Protokolldienstes in den TOP: Entwurf als Protokolltext, Beschlusstext und, solange keins festgestellt ist, das Abstimmungsergebnis. Nur bei einer Niederschrift im Entwurf oder in der Prüfung. Die Quittung nennt Hinweise, etwa wenn das Ergebnis nicht übernommen wurde. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.minutes_draft.accept/v1.json`](../mandari/hub/contracts/schemas/session.minutes_draft.accept/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+| `proposal` | ja | Zeichenkette (uuid) | Kennung des Vorschlags (Seite der Niederschrift; Liste der offenen Vorschläge je TOP). |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+  "proposal": "9b2d1e0c-3a5b-4d7f-8c6e-2f4a6b8d0e1c"
+}
+```
+
+### session.minutes_draft.propose v1
+
+**Entwurf der Niederschrift vorschlagen.** Ein angebundener Protokolldienst übergibt nach der Freigabe je TOP Entwurf des Protokolltexts, Beschlusstext und Abstimmungsergebnis als Vorschlag; die Protokollführung übernimmt ihn in Session oder verwirft ihn. Eine neuere Fassung ersetzt offene Vorschläge desselben TOP. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.minutes_draft.propose/v1.json`](../mandari/hub/contracts/schemas/session.minutes_draft.propose/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+| `source_document` | ja | Zeichenkette (uuid) | Kennung des Dokuments beim Protokolldienst. |
+| `revision` | ja | Ganzzahl (1 bis 100000) | Fassung des Dokuments beim Protokolldienst. |
+| `released_at` | nein | Zeichenkette (date-time) | Zeitpunkt der Freigabe beim Protokolldienst. |
+| `items` | ja | Liste aus Objekt (1 bis 300 Einträge) | Vorschläge je TOP. |
+| `items[].agenda_item` | ja | Zeichenkette (uuid) | Kennung des TOP in Session. |
+| `items[].draft_text` | nein, Inhalt | Zeichenkette (höchstens 100000 Zeichen) | Entwurf des Protokolltexts (Beratungsverlauf). |
+| `items[].resolution_text` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Entwurf des Beschlusstexts. |
+| `items[].vote` | nein | Objekt | Abstimmungsergebnis: nur Summen und Ergebnis, nie Einzelstimmen. |
+| `items[].vote.yes` | nein | Ganzzahl (0 bis 9999) | Ja-Stimmen. |
+| `items[].vote.no` | nein | Ganzzahl (0 bis 9999) | Nein-Stimmen. |
+| `items[].vote.abstain` | nein | Ganzzahl (0 bis 9999) | Enthaltungen. |
+| `items[].vote.unanimous` | nein | Wahrheitswert | Einstimmig. |
+| `items[].vote.outcome` | nein | Code: `adopted`, `adopted_amended`, `rejected`, `noted`, `postponed`, `referred`, `withdrawn` | Ergebnis beim Protokolldienst. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "source_document": "0b8f4c1e-2d3a-4e5f-9a6b-7c8d9e0f1a2b",
+  "revision": 2,
+  "released_at": "2026-11-24T10:15:00+01:00",
+  "items": [
+    {
+      "agenda_item": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+      "draft_text": "Die Verwaltung erläutert die Vorlage. Herr A. beantragt eine Ergänzung.",
+      "resolution_text": "Der Rat beschließt die Vorlage mit der Ergänzung.",
+      "vote": {
+        "yes": 21,
+        "no": 3,
+        "abstain": 1,
+        "unanimous": false,
+        "outcome": "adopted_amended"
+      }
+    }
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "source_document": "0b8f4c1e-2d3a-4e5f-9a6b-7c8d9e0f1a2b",
+  "revision": 1,
+  "items": [
+    {
+      "agenda_item": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+      "draft_text": "Kenntnisnahme ohne Aussprache."
+    }
+  ]
+}
+```
+
+### session.minutes_draft.reject v1
+
+**Vorschlag des Protokolldienstes verwerfen.** Die Protokollführung verwirft einen offenen Vorschlag des Protokolldienstes; die Niederschrift bleibt unverändert. Nur bei einer Niederschrift im Entwurf oder in der Prüfung. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.minutes_draft.reject/v1.json`](../mandari/hub/contracts/schemas/session.minutes_draft.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung in Session. |
+| `proposal` | ja | Zeichenkette (uuid) | Kennung des Vorschlags (Seite der Niederschrift; Liste der offenen Vorschläge je TOP). |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+  "proposal": "9b2d1e0c-3a5b-4d7f-8c6e-2f4a6b8d0e1c"
+}
+```
+
+### session.protocol_service.configure v1
+
+**Anbindung an einen Protokolldienst einrichten.** Die Verwaltung schaltet die Anbindung an einen Protokolldienst ein oder aus und hinterlegt Adresse und API-Schlüssel des Dienstes. Ohne api_key bleibt der gespeicherte Schlüssel stehen. Einschalten geht nur mit Adresse und Schlüssel. Die Adresse braucht https und einen öffentlichen Host; Hosts im eigenen Netz gibt nur der Betrieb frei. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.protocol_service.configure/v1.json`](../mandari/hub/contracts/schemas/session.protocol_service.configure/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `enabled` | ja | Wahrheitswert | Nur eingeschaltet meldet Session dem Dienst Sitzungen und nimmt Entwürfe an. |
+| `base_url` | ja | Zeichenkette (höchstens 300 Zeichen) | Adresse des Protokolldienstes, z. B. https://protokoll.example.org. Leer entfernt die Adresse (dann nur ausgeschaltet). |
+| `api_key` | nein | Zeichenkette (höchstens 500 Zeichen) | API-Schlüssel des Protokolldienstes. Session speichert ihn verschlüsselt und gibt ihn nie zurück. |
+
+Beispiel 1:
+
+```json
+{
+  "enabled": true,
+  "base_url": "https://protokoll.example.org",
+  "api_key": "beispiel-schluessel"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "enabled": false,
+  "base_url": "https://protokoll.example.org"
+}
+```
+
+### session.protocol_service.set_return_key v1
+
+**Rückgabeschlüssel des Protokolldienstes setzen.** Die Verwaltung setzt einen neuen Rückgabeschlüssel, mit dem der Protokolldienst Entwürfe übergibt; der bisherige gilt ab sofort nicht mehr. Den Schlüssel erzeugt der Client (mindestens 32 zufällige Bytes, URL-tauglich kodiert, etwa secrets.token_urlsafe(32)), denn Quittungen bleiben für Wiederholungen gespeichert. Session speichert nur seinen SHA-256 und die ersten acht Zeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.protocol_service.set_return_key/v1.json`](../mandari/hub/contracts/schemas/session.protocol_service.set_return_key/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `return_key` | ja | Zeichenkette (Muster `^[A-Za-z0-9_-]{43,128}$`) | Neuer Rückgabeschlüssel, 43 bis 128 Zeichen aus Buchstaben, Ziffern, - und _. |
+
+Beispiel 1:
+
+```json
+{
+  "return_key": "q8Xc2Zl0b1Vn4Ht7Rk9Ws3Mf6Pd5Gy0Ja2Lu8Ne1Ti4Ov"
 }
 ```
 
