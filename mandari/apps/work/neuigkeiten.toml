@@ -42,7 +42,7 @@ datum = 2026-11-26
 version = ""
 bereich = "dokumente"
 titel = "Aus einem Dokument machen Sie eine Vorlage, samt Briefpapier."
-text = """Unter „Datei“ › „Als Vorlage speichern“ wird der Text eines Dokuments zur Vorlage Ihrer Organisation. Stammt es aus einem PDF, etwa einem gemeinsamen Antrag mit den Logos mehrerer Fraktionen, wird dessen Briefpapier mit übernommen. Texte darin, die nur zum Original gehören, wie eine Antragsnummer, wählen Sie vorher ab."""
+text = """Unter „Datei“ › „Als Vorlage speichern“ wird der Text eines Dokuments zur Vorlage Ihrer Organisation. Stammt es aus einem PDF, etwa einem gemeinsamen Antrag mit den Logos mehrerer Fraktionen, wird dessen Briefpapier mit übernommen. Was die Verwaltung ergänzt hat, etwa die Antragsnummer, bleibt dabei weg."""
 
 [[eintrag]]
 datum = 2026-11-26

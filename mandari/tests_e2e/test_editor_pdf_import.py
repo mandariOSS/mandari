@@ -221,9 +221,9 @@ def test_als_vorlage_speichern(page: Any, asgi_server: Any, org: Any, make_membe
     expect(dialog).to_be_visible()
     dialog.get_by_label("Name der Vorlage").fill("Koalitionsantrag")
     dialog.get_by_label("Name des Briefpapiers").fill("Koalition Grüne · SPD · Volt")
-    kopfzeile = dialog.get_by_label(KOPFZEILE)
-    expect(kopfzeile).to_be_checked()
-    kopfzeile.uncheck()
+    # Die Antragsnummer ergänzt die Verwaltung: vorab abgewählt und so gekennzeichnet
+    expect(dialog.get_by_label(KOPFZEILE)).not_to_be_checked()
+    expect(dialog).to_contain_text("von der Verwaltung ergänzt")
     if FOTOS:
         Path(FOTOS).mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(Path(FOTOS) / "editor-als-vorlage.png"))

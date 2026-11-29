@@ -162,7 +162,11 @@ export interface DocumentEditorConfig {
   /** Darf die Kennzeichnung ändern (Befehl work.document.set_draft_mark) */
   entwurfKennzeichnen?: boolean
   /** „Als Vorlage speichern“ (Befehl work.template.create_from_document); null ohne das Recht dazu */
-  vorlageSpeichern?: { eigenesBriefpapier: boolean; briefpapierTexte: string[] } | null
+  vorlageSpeichern?: {
+    eigenesBriefpapier: boolean
+    /** Textzeilen des Briefpapiers; `vermerk`: von der Verwaltung ergänzt (Antragsnummer), vorab abgewählt */
+    briefpapierTexte: { text: string; vermerk: boolean }[]
+  } | null
 }
 
 /** Antwort eines Befehls der Schnittstelle: Quittung oder Problem (RFC 9457) mit einem Satz für die Oberfläche */
@@ -598,7 +602,7 @@ export const documentEditor = defineComponent(() => {
     // „Als Vorlage speichern“ (#1600): Angaben des Dialogs
     vorlageName: '',
     vorlageBriefpapierName: '',
-    vorlageTexte: [] as { text: string; behalten: boolean }[],
+    vorlageTexte: [] as { text: string; vermerk: boolean; behalten: boolean }[],
     vorlageLaeuft: false,
     vorlageFehler: '',
     vorlageAngelegt: '',
@@ -3547,7 +3551,8 @@ export const documentEditor = defineComponent(() => {
       this.menueSchliessen()
       this.vorlageName = this.title
       this.vorlageBriefpapierName = ''
-      this.vorlageTexte = angaben.briefpapierTexte.map((text) => ({ text, behalten: true }))
+      // Vermerke der Verwaltung (Antragsnummer, Eingang) gehören nicht in eine Vorlage: vorab abgewählt
+      this.vorlageTexte = angaben.briefpapierTexte.map(({ text, vermerk }) => ({ text, vermerk, behalten: !vermerk }))
       this.vorlageFehler = ''
       this.vorlageAngelegt = ''
       this.dialog = 'vorlage'

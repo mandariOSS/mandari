@@ -230,8 +230,9 @@ class TestEntwurfKennzeichnen:
 
 
 class TestVorlageAusDokument:
-    def test_briefpapier_texte_nennen_die_kopfzeile(self, antrag: Motion) -> None:
-        assert KOPFZEILE in vorlagen.briefpapier_texte(antrag)
+    def test_briefpapier_texte_nennen_die_kopfzeile_als_vermerk(self, antrag: Motion) -> None:
+        # Die Antragsnummer ergänzt die Verwaltung: Der Dialog wählt sie vorab ab
+        assert vorlagen.briefpapier_texte_fuer_dialog(antrag) == [{"text": KOPFZEILE, "vermerk": True}]
 
     def test_vorlage_mit_kopie_des_briefpapiers_ohne_kopfzeile(self, org: Any, antrag: Motion, vorstand: Any) -> None:
         original = antrag.letterhead
@@ -310,3 +311,21 @@ def test_ohne_texte_laesst_logos_und_anderen_text() -> None:
     ohne = pdf_treu.ohne_texte(hintergrund, {KOPFZEILE})
     assert pdf_treu.hintergrund_texte(ohne) == []
     assert _flaechen(ohne) == _flaechen(hintergrund) > 0
+
+
+@pytest.mark.parametrize(
+    ("text", "vermerk"),
+    [
+        (KOPFZEILE, True),
+        ("Vorlagen-Nr. V/0592/2026", True),
+        ("Drucksache 12/2026", True),
+        ("Az. 51.2-123", True),
+        ("Eingang: 26.11.2026", True),
+        ("Fraktion Volt · Rathausplatz 1 · 48143 Münster", False),
+        ("Münster, 25.11.2026", False),
+        ("Seite 2 von 2", False),
+        ("Ratsfraktion GAL Münster", False),
+    ],
+)
+def test_verwaltungsvermerk(text: str, vermerk: bool) -> None:
+    assert vorlagen.verwaltungsvermerk(text) is vermerk

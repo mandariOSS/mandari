@@ -605,11 +605,12 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         """Angaben für „Als Vorlage speichern“; nur mit dem Recht, Vorlagen und Briefpapier anzulegen."""
         if not self.membership.has_permission("organization.edit"):
             return None
-        from ..vorlagen import briefpapier_texte, eigenes_briefpapier
+        from ..vorlagen import briefpapier_texte_fuer_dialog, eigenes_briefpapier
 
         return {
             "eigenesBriefpapier": eigenes_briefpapier(motion) is not None,
-            "briefpapierTexte": briefpapier_texte(motion),
+            # Vermerke der Verwaltung (Antragsnummer, Eingang) sind vorab abgewählt
+            "briefpapierTexte": briefpapier_texte_fuer_dialog(motion),
         }
 
     def post(self, request, *args, **kwargs):

@@ -15,6 +15,7 @@ Aufgerufen vom Befehl ``work.template.create_from_document`` (``apps/work/befehl
 from __future__ import annotations
 
 import copy
+import re
 import uuid
 from collections.abc import Iterable
 from typing import Any, cast
@@ -26,6 +27,24 @@ from .models import Motion, MotionTemplate, OrganizationLetterhead
 
 #: Größe eines Briefpapiers, das gelesen wird (wie ``pdf_bilder.MAX_EMBEDDED_BYTES``)
 MAX_BRIEFPAPIER_BYTES = 30 * 1024 * 1024
+
+#: Vermerke der Verwaltung im Kopf eines Antrags: Bezeichnung mit Nummer („Antrag an den Rat Nr. A-R/0067/2026“,
+#: „Vorlagen-Nr.“, „Drucksache“), Aktenzeichen, Eingangsvermerk. Die Verwaltung ergänzt sie beim Eingang; in einer
+#: Vorlage stünden sie falsch.
+_VERMERK_WORT = re.compile(
+    r"\b(?:Antrag|Anfrage|Anregung|Vorlage|Beschlussvorlage|Drucksache|Mitteilung)\b[^\n]{0,40}?\bNr\b\.?"
+    r"|\b(?:Vorlagen|Antrags|Drucksachen|Anfrage)-?(?:Nr\b\.?|nummer\b)"
+    r"|\bDrucksache\b|\bAz\.|\bAktenzeichen\b|\bEingang\b|\bEingegangen\b",
+    re.IGNORECASE,
+)
+#: Nummer im Stil der Ratsinformationssysteme: „A-R/0067/2026“, „V/0592/2026“, „SV/123/2025“
+_VERMERK_NUMMER = re.compile(r"\b[A-Z]{1,4}(?:-[A-Z]{1,4})?/\d{2,5}/\d{2,4}\b")
+
+
+def verwaltungsvermerk(text: str) -> bool:
+    """Ist die Zeile ein Vermerk der Verwaltung (Antragsnummer, Aktenzeichen, Eingang)? Dann gehört sie nicht in eine
+    Vorlage; der Dialog wählt sie vorab ab."""
+    return bool(_VERMERK_WORT.search(text) or _VERMERK_NUMMER.search(text))
 
 
 def eigenes_briefpapier(dokument: Motion) -> OrganizationLetterhead | None:
@@ -55,6 +74,11 @@ def briefpapier_texte(dokument: Motion) -> list[str]:
     except Exception:
         # Ein unlesbares Briefpapier verhindert die Vorlage nicht; dann gibt es nur nichts abzuwählen
         return []
+
+
+def briefpapier_texte_fuer_dialog(dokument: Motion) -> list[dict[str, object]]:
+    """Textzeilen des Briefpapiers für den Dialog „Als Vorlage speichern“, Vermerke der Verwaltung gekennzeichnet."""
+    return [{"text": text, "vermerk": verwaltungsvermerk(text)} for text in briefpapier_texte(dokument)]
 
 
 def briefpapier_uebernehmen(

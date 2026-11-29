@@ -27,10 +27,10 @@ stimmberechtigte_ids, approval_type_choices, offen_text, offene_vorschlaege, can
                     <template x-if="vorlageTexte.length">
                         <fieldset class="mt-3">
                             <legend class="ke-meta">Texte im Briefpapier</legend>
-                            <p class="ke-meta">Was nur zu diesem Dokument gehört, etwa eine Antragsnummer, hier abwählen. Logos und Linien bleiben.</p>
+                            <p class="ke-meta">Angehakte Texte bleiben im Briefpapier. Was die Verwaltung ergänzt, etwa die Antragsnummer, ist schon abgewählt. Logos und Linien bleiben immer.</p>
                             <div class="ke-auswahl">
                                 <template x-for="eintrag in vorlageTexte" :key="eintrag.text">
-                                    <label><input type="checkbox" x-model="eintrag.behalten"><span x-text="eintrag.text"></span></label>
+                                    <label><input type="checkbox" x-model="eintrag.behalten"><span x-text="eintrag.text"></span><span class="ke-hinweis" x-show="eintrag.vermerk">von der Verwaltung ergänzt</span></label>
                                 </template>
                             </div>
                         </fieldset>
