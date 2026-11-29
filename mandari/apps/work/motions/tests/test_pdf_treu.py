@@ -406,6 +406,51 @@ def test_positivliste_rahmentabelle(html: str, bleibt: bool) -> None:
         assert 'data-rahmen="treu"' in ergebnis
 
 
+def _folgeseite_mit_eigenem_kopf() -> bytes:
+    """Zwei Seiten wie ein Bericht: Seite 1 mit großem Kopf, Seite 2 mit Logo, Linie und „Seite 2 von 2“."""
+    puffer = io.BytesIO()
+    leinwand = canvas.Canvas(puffer, pagesize=A4)
+    breite, hoehe = A4
+    for seite in range(2):
+        if seite == 0:
+            leinwand.setFillColorRGB(0.2, 0.3, 0.8)
+            leinwand.rect(400, hoehe - 140, 120, 80, fill=1, stroke=0)
+            y = hoehe - 220
+        else:
+            leinwand.setFillColorRGB(0.1, 0.4, 0.5)
+            leinwand.rect(LINKS, hoehe - 72, 70, 30, fill=1, stroke=0)  # „Logo“
+            leinwand.rect(LINKS + 80, hoehe - 70, breite - 2 * LINKS - 80, 0.75, fill=1, stroke=0)  # Linie
+            leinwand.setFillColorRGB(0, 0, 0)
+            leinwand.setFont("Helvetica", 9)
+            leinwand.drawRightString(breite - LINKS, hoehe - 80, "Seite 2 von 2")
+            y = hoehe - 130
+        leinwand.setFillColorRGB(0, 0, 0)
+        leinwand.setFont("Helvetica-Bold", 13)
+        leinwand.drawString(LINKS, y, "Einleitung" if seite == 0 else "Ausblick")
+        y -= 24
+        leinwand.setFont("Helvetica", 11)
+        for _ in range(3):
+            for zeile in _zeilenumbruch(ABSATZ, breite - 2 * LINKS, "Helvetica", 11):
+                leinwand.drawString(LINKS, y, zeile)
+                y -= 14
+            y -= 10
+        leinwand.showPage()
+    leinwand.save()
+    return puffer.getvalue()
+
+
+def test_kopf_der_einzigen_folgeseite_ist_hintergrund() -> None:
+    """Kopf nur auf Seite 2: Logo und Linie bleiben Hintergrund, „Seite 2 von 2“ wird zur Seitenzahl."""
+    ergebnis = pdf_treu.uebernehmen(_folgeseite_mit_eigenem_kopf())
+    html = sanitize_editor_html(ergebnis.html)
+    assert ergebnis.seitenzahl is not None
+    assert ergebnis.seitenzahl["text"] == "Seite {n} von {gesamt}"
+    assert ergebnis.seitenzahl["ab_seite"] == 2 and ergebnis.seitenzahl["ausrichtung"] == "rechts"
+    assert "Seite 2 von" not in html and "<img" not in html
+    # Folgeseiten beginnen unter dem Kopf (Überschrift „Ausblick“ bei 130 pt), nicht in ihm
+    assert ergebnis.raender["oben_folge"] * pdf_treu.PT_JE_MM > 110
+
+
 def test_inhalt_oben_am_briefpapier_ausgerichtet() -> None:
     """Chromium rundet die Seitenhöhe (297 mm → 841,92 pt): Der Inhalt liegt trotzdem genau so hoch wie gesetzt."""
     inhalt = io.BytesIO()
