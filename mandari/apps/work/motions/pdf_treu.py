@@ -725,10 +725,6 @@ def _klassifizieren(
         briefkopf = zeile.seite == 0 and (not hoehe or zeile.grund < hoehe * 0.45)
         if (briefkopf and zeile.x0 > links + satzbreite * 0.45 and not rechtsbuendig) or neben_dem_satzspiegel:
             zeile.rolle = "hintergrund"
-    # Zeilen nebeneinander auf derselben Grundlinie (Zellen einer Tabelle ohne Rahmen, die Word einzeln schreibt; ein
-    # Kopf mit Datum rechts): eine Zeile mit Lücke. Beim Setzen wird die Lücke zur Spalte einer Tabelle oder zum
-    # Tabulator.
-    _nebeneinander_zusammenfassen(zeilen)
     nach_seite: dict[int, list[Zeile]] = {}
     for zeile in zeilen:
         nach_seite.setdefault(zeile.seite, []).append(zeile)
@@ -931,7 +927,9 @@ def _tabellen_erkennen(fluss: list[Zeile], links: float, rechts: float) -> list[
         kandidaten: list[Zeile | None] = [*zeilen, None]
         for kandidat in kandidaten:
             if kandidat is not None and passt(kandidat):
-                folge.append(kandidat)
+                # Einteilige Zeilen vor der ersten mehrteiligen (eine Überschrift) gehören nicht zur Tabelle
+                if folge or len(teile[id(kandidat)]) >= 2:
+                    folge.append(kandidat)
                 continue
             if len(folge) >= 3 and sum(1 for z in folge if len(teile[id(z)]) >= 2 and not liste(z)) >= 2:
                 tabellen.append(_tabelle_bauen(seite, folge, teile, spalten, links))
@@ -1094,9 +1092,12 @@ def _haufen_mitte(gruppe: list[tuple[float, int]]) -> float:
 def _linie_an(linien: list[Linie], waagerecht: bool, lage: float, von: float, bis: float) -> Linie | None:
     """Rahmenlinie an einer Grenze des Rasters, die die Strecke ``von``–``bis`` überwiegend bedeckt."""
     for linie in linien:
-        if linie.waagerecht == waagerecht and abs(linie.lage - lage) <= _RASTER_NAEHE:
-            if min(linie.bis, bis) - max(linie.von, von) >= (bis - von) * 0.5:
-                return linie
+        if (
+            linie.waagerecht == waagerecht
+            and abs(linie.lage - lage) <= _RASTER_NAEHE
+            and min(linie.bis, bis) - max(linie.von, von) >= (bis - von) * 0.5
+        ):
+            return linie
     return None
 
 
@@ -1170,8 +1171,8 @@ def _rahmentabelle(
             k = eltern[k]
         return k
 
-    def vereinen(k: int, l: int) -> bool:
-        a, b = finden(k), finden(l)
+    def vereinen(k: int, m: int) -> bool:
+        a, b = finden(k), finden(m)
         if a == b:
             return False
         eltern[max(a, b)] = min(a, b)
@@ -2134,12 +2135,18 @@ def uebernehmen(daten: bytes) -> Ergebnis:
         _fett_aus_breiten(zeilen)
         _unterstreichungen(zeilen, bereiche)
         seitenzahl = _kopf_und_fuss(zeilen, seiten, hoehe)
+        # Zeilen nebeneinander auf derselben Grundlinie (Zellen einer Tabelle ohne Rahmen, die Word einzeln schreibt;
+        # ein Kopf mit Datum rechts): eine Zeile mit Lücke. Beim Setzen wird die Lücke zur Spalte einer Tabelle oder
+        # zum Tabulator.
+        _nebeneinander_zusammenfassen(zeilen)
         kandidaten = [z for z in zeilen if z.rolle == "fluss"]
         links, rechts = _spalte(kandidaten, breite)
         gruppen = _gruppen(bereiche)
         _klassifizieren(zeilen, gruppen, links, rechts, breite, hoehe)
         # Zweiter Durchgang mit dem bereinigten Fluss
         fluss = [z for z in zeilen if z.rolle == "fluss"]
+        if not fluss:
+            raise NichtGeeignetError("kein Fließtext")
         links, rechts = _spalte(fluss, breite)
         im_fluss = _zusammenfassen([g for g in gruppen if g.rolle == "fluss"], fluss)
         tabellen = _tabellen_erkennen(fluss, links, rechts)
@@ -2217,9 +2224,7 @@ def uebernehmen(daten: bytes) -> Ergebnis:
                 )
             elif absatz.art == "rahmen":
                 teile.append(
-                    _rahmen_html(
-                        absatz, vorher, links, basis_schrift, basis_groesse, zeilenhoehen, pixel, seitenanfang
-                    )
+                    _rahmen_html(absatz, vorher, links, basis_schrift, basis_groesse, zeilenhoehen, pixel, seitenanfang)
                 )
             else:
                 teile.append(
