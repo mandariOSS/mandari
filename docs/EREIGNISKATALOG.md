@@ -54,6 +54,8 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
+| `session.application.convert` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag in eine Vorlage umwandeln |
+| `session.application.process` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag bearbeiten |
 | `session.attendance.add` | Befehl | 1 | `apps.session` | personenbezogen | Person zur Anwesenheit ergänzen |
 | `session.attendance.generate` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheitsliste erzeugen |
 | `session.attendance.remove` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheitszeile entfernen |
@@ -1824,6 +1826,86 @@ Beispiel 1:
   "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
   "role": "member",
   "amount": "25,00"
+}
+```
+
+### session.application.convert v1
+
+**Antrag in eine Vorlage umwandeln.** Die Verwaltung wandelt einen Antrag oder eine Anfrage in eine Vorlage um. Die Vorlage entsteht öffentlich im Entwurf und durchläuft Mitzeichnung, Prüfung und Freigabe; ihre Nummer vergibt der Nummernkreis. Sie übernimmt Begründung, Beschlussvorschlag und finanzielle Auswirkungen, die Anhänge des Antrags hängen nichtöffentlich an ihr. Der Antrag wechselt auf „In Vorlage umgewandelt“. Die Quittung nennt die Kennung der Vorlage; ein schon umgewandelter Antrag liefert seine Vorlage mit angelegt false. Abgelehnte und zurückgezogene Anträge werden nicht umgewandelt, und ohne Nummer aus dem Nummernkreis entsteht keine Vorlage (409). Ein federführendes Gremium, das es im Mandanten nicht gibt, ergibt 422 mit der Art unzulaessig. Rechte im Mandanten: Anträge bearbeiten und Vorlagen anlegen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.application.convert/v1.json`](../mandari/hub/contracts/schemas/session.application.convert/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application` | ja | Zeichenkette (uuid) | Kennung des Antrags (aus der Quittung von submission.submit). |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Titel der neuen Vorlage; ohne Angabe der Titel des Antrags. |
+| `paper_type` | nein | Code: `proposal`, `report`, `motion`, `inquiry`, `major_inquiry`, `answer`, `recommendation`, `amendment`, `resolution`, `bylaw`, `budget`, `other` | Vorlagenart, sie bestimmt den Nummernkreis; ohne Angabe nach der Antragsart (Anfrage, Änderungsantrag, Resolution, sonst Antrag). |
+| `main_organization` | nein | Zeichenkette (uuid) | Kennung eines Gremiums des Mandanten, das die Vorlage federführend berät. |
+
+Beispiel 1:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "name": "Sitzbänke in der Innenstadt",
+  "paper_type": "motion",
+  "main_organization": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"
+}
+```
+
+### session.application.process v1
+
+**Antrag bearbeiten.** Die Verwaltung bearbeitet einen eingereichten Antrag oder eine Anfrage: Status, zuständiges Gremium und interne Bearbeitungsnotizen. Nur die genannten Felder ändern sich; target_organization mit null hebt die Zuordnung auf. „In Vorlage umgewandelt“ setzt nur die Umwandlung (session.application.convert), und ein umgewandelter Antrag bleibt dabei, solange seine Vorlage besteht; sonst kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Mit dem Status „Eingegangen“ hält Session Eingangszeit und bearbeitende Person fest. Die einreichende Organisation erfährt Statuswechsel, nie die Bearbeitungsnotizen. Recht im Mandanten: Anträge bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.application.process/v1.json`](../mandari/hub/contracts/schemas/session.application.process/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application` | ja | Zeichenkette (uuid) | Kennung des Antrags (aus der Quittung von submission.submit). |
+| `status` | nein | Code: `submitted`, `received`, `in_review`, `accepted`, `rejected`, `converted`, `withdrawn` | Bearbeitungsstand: submitted (eingereicht), received (eingegangen), in_review (in Prüfung), accepted (angenommen), rejected (abgelehnt), converted (in Vorlage umgewandelt, nur durch die Umwandlung) oder withdrawn (zurückgezogen). |
+| `target_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums des Mandanten; null hebt die Zuordnung auf. |
+| `processing_notes` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Interne Notizen der Verwaltung zur Bearbeitung; leer löscht sie. Die einreichende Organisation sieht sie nie. |
+
+Beispiel 1:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "status": "received"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "status": "in_review",
+  "target_organization": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "processing_notes": "Rücksprache mit dem Fachamt."
+}
+```
+
+Beispiel 3:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "target_organization": null
 }
 ```
 
