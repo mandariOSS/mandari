@@ -82,15 +82,19 @@ PERMISSION_GROUPS = [
 ]
 
 
-def permission_fields():
+#: Gruppe der Matrix: Name und (Feld, Beschriftung) je Recht
+Gruppe = tuple[str, list[tuple[str, Any]]]
+
+
+def permission_fields() -> list[Gruppe]:
     """Alle wirksamen can_*-Felder der Rolle mit Label, gruppiert für die Matrix."""
-    fields = {
-        f.name: f.verbose_name
+    fields: dict[str, Any] = {
+        f.name: getattr(f, "verbose_name", f.name)
         for f in SessionRole._meta.get_fields()
         if f.name.startswith("can_") and f.name not in HIDDEN_ROLE_FLAGS
     }
-    grouped = []
-    seen = set()
+    grouped: list[Gruppe] = []
+    seen: set[str] = set()
     for group_name, names in PERMISSION_GROUPS:
         entries = [(n, fields[n]) for n in names if n in fields]
         seen.update(n for n, _ in entries)
