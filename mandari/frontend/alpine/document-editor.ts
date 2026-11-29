@@ -405,6 +405,8 @@ export const documentEditor = defineComponent(() => {
     currentPage: 1,
     lastSaved: null as string | null,
     saveError: false,
+    // Der Stand ist zu groß für die Verbindung und bleibt ungesichert (Daphne nimmt höchstens MAX_NACHRICHT_BYTES)
+    _zuGross: false,
     // Speichern ohne Verbindung traf auf einen neueren Stand (#184)
     saveConflict: false,
     contentHash: config.contentHash,
@@ -928,6 +930,22 @@ export const documentEditor = defineComponent(() => {
             this.saveConflict = false
             // Gesichert ist der Stand beim Senden; Eingaben danach erst mit einer späteren Bestätigung (#1018)
             if (marke !== undefined) this._savedSeq = marke
+            if (this._zuGross) {
+              this._zuGross = false
+              this.saveError = false
+            }
+          },
+          onZuGross: (bytes) => {
+            // Ungesichert bleibt ungesichert: Anzeige „Nicht gespeichert“, Rückfrage beim Verlassen; Hinweis nur einmal
+            this.saveError = true
+            this.speicherStoerung = ''
+            if (this._zuGross) return
+            this._zuGross = true
+            const mb = (bytes / (1024 * 1024)).toLocaleString('de-DE', { maximumFractionDigits: 1 })
+            showToast(
+              `Das Dokument ist mit ${mb} MB zu groß zum Speichern. Bitte große Bilder verkleinern oder entfernen.`,
+              'error',
+            )
           },
           onReloadRequired: (reason) => {
             // Server hat einen neuen Stand (Versions-Wiederherstellung oder Speichern

@@ -92,6 +92,8 @@ export interface CollaborativeEditorOptions extends EditorOptions {
   onPersisted?: (contentHash: string, marke?: number) => void
   /** Kennzeichen des Stands beim Senden einer Sicherung (yjs_save), siehe ``CollabOptions.sicherungsMarke`` */
   sicherungsMarke?: () => number
+  /** Der Stand ist zu groß für die Verbindung und bleibt ungesichert, siehe ``CollabOptions.onZuGross`` */
+  onZuGross?: (bytes: number) => void
 }
 
 /** Kennzeichen der Transaktion, die den gespeicherten Text in ein frisches Kollaborationsdokument füllt (#1018) */
@@ -361,6 +363,7 @@ export function createCollaborativeEditor(options: CollaborativeEditorOptions): 
     onReloadRequired: options.onReloadRequired,
     onPersisted: options.onPersisted,
     sicherungsMarke: options.sicherungsMarke,
+    onZuGross: options.onZuGross,
     sicherungBereit: () => anfangsstandFertig,
     onInitialState: (hasState: boolean) => {
       anfangsstandGeladen = true

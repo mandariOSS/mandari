@@ -76,6 +76,13 @@ export interface CollabOptions {
    * die erst nach dem ersten Stand speichern dürfen (Live-Notizen). Standard: true.
    */
   autoSave?: boolean
+  /**
+   * Eine Nachricht ist größer, als der Server annimmt (``MAX_NACHRICHT_BYTES``): Sie bleibt ungesendet, der Stand ist
+   * nicht gesichert. Gesendet schlösse der Server die Verbindung, der Provider verbände neu und sendete sie wieder.
+   */
+  onZuGross?: (bytes: number) => void
+  /** Obergrenze je Nachricht in Bytes (UTF-8); Standard ``MAX_NACHRICHT_BYTES`` */
+  maxNachrichtBytes?: number
 }
 
 /**
@@ -110,6 +117,13 @@ export interface CollabResult {
   /** Stammt eine Yjs-Änderung (origin des update-Ereignisses) von anderen, also über den WebSocket? */
   isRemoteOrigin: (origin: unknown) => boolean
 }
+
+/**
+ * Größte Nachricht, die der Server annimmt: Daphne ``--websocket-max-message-size`` in docker-entrypoint.sh (ohne
+ * Angabe 1 MB). Eine Sicherung enthält den ganzen Yjs-Stand und das HTML, mit eingebetteten Bildern also gut das
+ * Doppelte ihrer Größe.
+ */
+export const MAX_NACHRICHT_BYTES = 16 * 1024 * 1024
 
 // Message types matching the Django consumer protocol
 const MSG_SYNC = 0
@@ -170,6 +184,8 @@ class DjangoYjsProvider {
   /** Wartende auf die nächste Bestätigung yjs_saved (flush) */
   private persistWaiters: Array<(ok: boolean) => void> = []
   private _visibilityHandler: (() => void) | null = null
+  private onZuGross?: (bytes: number) => void
+  private maxNachricht = MAX_NACHRICHT_BYTES
 
   constructor(
     wsUrl: string,
@@ -184,6 +200,8 @@ class DjangoYjsProvider {
     autoSave = true,
     sicherungsMarke?: () => number,
     sicherungBereit?: () => boolean,
+    onZuGross?: (bytes: number) => void,
+    maxNachrichtBytes?: number,
   ) {
     this.wsUrl = wsUrl
     this.ydoc = ydoc
@@ -197,6 +215,8 @@ class DjangoYjsProvider {
     this.sicherungBereit = sicherungBereit
     this.onJsonMessage = onJsonMessage
     this.autoSave = autoSave
+    this.onZuGross = onZuGross
+    if (maxNachrichtBytes) this.maxNachricht = maxNachrichtBytes
 
     // Listen to Yjs document updates
     this.ydoc.on('update', this._onDocUpdate)
@@ -409,13 +429,32 @@ class DjangoYjsProvider {
   private _sendBinary(data: Uint8Array) {
     if (this.ws && this.connected && this.ws.readyState === WebSocket.OPEN) {
       // Send as base64 JSON (Django consumer expects JSON)
-      this.ws.send(
+      this._senden(
         JSON.stringify({
           type: 'yjs_sync',
           data: this._uint8ToB64(data),
         }),
       )
     }
+  }
+
+  /**
+   * Nachricht senden, wenn der Server sie annimmt. Eine größere schlösse die Verbindung; nach dem Neuverbinden käme
+   * sie wieder, gesichert wäre nie etwas. Sie bleibt deshalb ungesendet, und ``onZuGross`` meldet es.
+   */
+  private _senden(text: string): boolean {
+    if (!this.ws) return false
+    // UTF-8 hat höchstens drei Bytes je UTF-16-Einheit: genau zählen nur, wenn es knapp werden kann
+    if (text.length * 3 > this.maxNachricht) {
+      const bytes = new TextEncoder().encode(text).length
+      if (bytes > this.maxNachricht) {
+        console.warn(`Nachricht zu groß für den Server (${bytes} Bytes), nicht gesendet`)
+        this.onZuGross?.(bytes)
+        return false
+      }
+    }
+    this.ws.send(text)
+    return true
   }
 
   /** Stand sofort speichern und auf die Bestätigung warten (siehe CollabResult.flush). */
@@ -463,8 +502,14 @@ class DjangoYjsProvider {
           // HTML ist optional — Fehler hier dürfen das Yjs-Save nicht blockieren
         }
       }
-      this.ws.send(JSON.stringify(message))
-      this.offeneSicherungen.push(marke)
+      if (this._senden(JSON.stringify(message))) {
+        this.offeneSicherungen.push(marke)
+      } else {
+        // Nichts gesendet, nichts gesichert: Wer auf die Bestätigung wartet (flush), erfährt es sofort
+        const wartende = this.persistWaiters
+        this.persistWaiters = []
+        for (const fertig of wartende) fertig(false)
+      }
     } catch (e) {
       console.warn('Failed to save Yjs state:', e)
     }
@@ -577,6 +622,8 @@ export function initCollaboration(options: CollabOptions): CollabResult {
     options.autoSave ?? true,
     options.sicherungsMarke,
     options.sicherungBereit,
+    options.onZuGross,
+    options.maxNachrichtBytes,
   )
 
   // Build TipTap extensions

@@ -648,7 +648,31 @@ def _kopf_und_fuss(zeilen: list[Zeile], seiten: int, hoehe: float) -> dict[str, 
             continue
         for zeile in treffer:
             zeile.rolle = "seitenzahl"
+    if seitenzahl is None:
+        seitenzahl = _seitenzahl_einzeln(rand, seiten)
     return seitenzahl
+
+
+def _seitenzahl_einzeln(rand: list[Zeile], seiten: int) -> dict[str, Any] | None:
+    """
+    Seitenzahl, die nicht auf genug Seiten wiederkehrt, etwa „Seite 2 von 2“ nur im Kopf der Folgeseite (die erste
+    Seite hat einen eigenen Kopf). Nur eine Zeile, die allein eine Seitenzahl ist und deren Nummer zur Seite passt
+    (und „von“ zur Seitenzahl des Dokuments); als Fließtext stünde sie auf einer neuen Seite an falscher Stelle, und der
+    Satzspiegel der Folgeseiten begänne über dem Kopf.
+    """
+    gruppen: dict[tuple[str, int], list[Zeile]] = {}
+    for zeile in rand:
+        text = zeile.text.strip()
+        if zeile.rolle != "fluss" or not _SEITENZAHL_ALLEIN_RE.match(text):
+            continue
+        zahlen = [int(z) for z in _SEITENZAHL_RE.findall(text)]
+        if zahlen[0] != zeile.seite + 1 or (len(zahlen) > 1 and zahlen[1] != seiten):
+            continue
+        gruppen.setdefault((_norm(text), round(zeile.grund / 3)), []).append(zeile)
+    if not gruppen:
+        return None
+    treffer = max(gruppen.values(), key=lambda g: len({z.seite for z in g}))
+    return _seitenzahl_vorlage(sorted(treffer, key=lambda z: z.seite), seiten)
 
 
 def _spalte(fluss: list[Zeile], breite: float) -> tuple[float, float]:
@@ -755,6 +779,14 @@ def _klassifizieren(
         mit_text = len(innen) >= 2
         # Briefkopf: auf der ersten Seite über allem Text, oder an derselben Stelle auf mehreren Seiten (Logo, Linie)
         briefkopf = (gruppe.seite == 0 and not darueber) or (_wiederkehrend(gruppe, gruppen) and not mit_text)
+        # Kopf oder Fuß einer Folgeseite, der nicht wiederkehrt, weil es nur eine Folgeseite gibt (Logo und Linie über
+        # „Seite 2 von 2“): ohne Text, im Seitenrand über bzw. unter allem Text. Im Fluss wanderte er mit dem Text, und
+        # der Satzspiegel der Folgeseiten begänne über ihm. Ein Kasten mit Text (Tabelle, Überschrift eines TOPs)
+        # bleibt Inhalt, auch oben oder unten auf der Seite.
+        if hoehe and gruppe.seite > 0 and not innen:
+            kopf = not darueber and gruppe.unten < hoehe * 0.12
+            fuss = not darunter and gruppe.oben > hoehe * 0.88
+            briefkopf = briefkopf or kopf or fuss
         im_text = bool(darueber or darunter) or mit_text
         if im_text and not neben and innerhalb_spalte and not briefkopf:
             gruppe.rolle = "fluss"

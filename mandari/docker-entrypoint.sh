@@ -77,9 +77,17 @@ wait_for_db
 # teilen sich die Prozesse Port 8000; Prüfung je Prozess, Neustart und
 # Herunterfahren übernimmt das Modul (mandari/app_processes.py, DEPLOYMENT.md,
 # „Mehrere Anwendungsprozesse“).
+#
+# WebSocket-Nachrichten bis 16 MB: Daphne nimmt ohne Angabe höchstens 1 MB an und schließt bei mehr die Verbindung.
+# Der Editor sichert über die Verbindung den ganzen Stand samt HTML; ein Dokument mit Bildern oder ein langes
+# Protokoll liegt schnell darüber und blieb ungesichert. Passt zu MAX_NACHRICHT_BYTES in
+# frontend/editor/collaboration.ts. Größere Nachrichten senden nur Angemeldete: Die Consumer lehnen Verbindungen
+# ohne Anmeldung ab, bevor sie zustande kommen.
 echo "Starting daphne (ASGI), APP_PROCESSES=${APP_PROCESSES:-1}..."
 exec python -m mandari.app_processes --bind 0.0.0.0 --port 8000 -- \
     --verbosity 1 \
+    --websocket-max-message-size 16777216 \
+    --websocket-max-frame-size 16777216 \
     --access-log - \
     --proxy-headers \
     mandari.asgi:application

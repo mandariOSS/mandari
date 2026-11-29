@@ -10,14 +10,17 @@ Treu übernommenes PDF im Editor (Issue #1600).
 
 from __future__ import annotations
 
+import base64
+import io
 import mimetypes
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from PIL import Image
 
 from apps.work.motions.import_service import MotionImportService
 from apps.work.motions.models import Motion
@@ -96,3 +99,38 @@ def test_importiertes_pdf_im_editor(page: Any, asgi_server: Any, autorin: Any, o
     gespeichert = importiert.content or ""
     assert "geändert" in gespeichert
     assert "tab-size" in gespeichert and "margin-top" in gespeichert and "line-height" in gespeichert
+
+
+def test_grosses_dokument_wird_gesichert(
+    page: Any, asgi_server: Any, autorin: Any, org: Any, importiert: Motion
+) -> None:
+    """
+    Über 1 MB (eingebettete Bilder, lange Protokolle): Daphne nahm ohne Angabe nur 1 MB je Nachricht an und schloss die
+    Verbindung. Der Editor verband neu, sendete wieder und sicherte nie, zeigte aber „Gespeichert“.
+    """
+    rauschen = Image.frombytes("RGB", (600, 600), os.urandom(600 * 600 * 3))
+    puffer = io.BytesIO()
+    rauschen.save(puffer, "PNG")
+    bild = base64.b64encode(puffer.getvalue()).decode()
+    assert len(bild) > 1024 * 1024
+    cast(Any, importiert).set_content_encrypted(
+        (importiert.content or "") + f'<img src="data:image/png;base64,{bild}" alt="Rauschen">'
+    )
+    importiert.save()
+
+    page.set_viewport_size(DESKTOP)
+    login_via_form(page, asgi_server.url, autorin.user.email, PASSWORD)
+    page.goto(
+        asgi_server.url + reverse("work:document_editor", kwargs={"org_slug": org.slug, "motion_id": importiert.id})
+    )
+    wait_for_bundle(page)
+    page.wait_for_selector(PROSEMIRROR, timeout=15000)
+    page.wait_for_function(f"() => {ALPINE_EDITOR}.pageCount >= 2", timeout=20000)
+    text = page.locator(PROSEMIRROR)
+    text.locator("p").first.click()
+    page.keyboard.press("End")
+    page.keyboard.type(" groß")
+    page.wait_for_function(f"() => {ALPINE_EDITOR}.hasUnsavedChanges() === false", timeout=30000)
+    importiert.refresh_from_db()
+    gespeichert = importiert.content or ""
+    assert " groß" in gespeichert and bild[:200] in gespeichert
