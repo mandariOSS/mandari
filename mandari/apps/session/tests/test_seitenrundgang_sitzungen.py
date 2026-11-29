@@ -30,7 +30,6 @@ from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
-from django.db import transaction
 from django.test import Client, override_settings
 from django.urls import URLPattern, reverse
 from django.utils import timezone
@@ -38,6 +37,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.common.tests.factories import UserFactory
 from apps.common.tests.festgeschriebene_testdaten import sicherheitsprotokoll_zuruecksetzen
+from apps.common.tests.zuruecksetzen import zuruecksetzen
 from apps.session import urls as session_urls
 from apps.session.models import (
     SessionAgendaItem,
@@ -329,8 +329,8 @@ def test_formulare_mit_unsinnigen_werten_ohne_serverfehler(rundgang: Rundgang) -
             continue
         for adresse in _adressen(pattern, rundgang.werte):
             for daten in ({}, unsinn):
-                with transaction.atomic():
+                # Wirkung verwerfen; Befehle darin öffnen ihre eigene Transaktion (#1589)
+                with zuruecksetzen():
                     antwort = client.post(adresse, daten)
-                    transaction.set_rollback(True)
                 _pruefe(antwort, f"POST {adresse} {'leer' if not daten else 'unsinnig'}", fehler)
     assert not fehler, "; ".join(fehler)

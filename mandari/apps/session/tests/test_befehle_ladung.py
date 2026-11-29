@@ -249,3 +249,17 @@ def test_anwesenheit_nichtoeffentlich_und_gesperrt(
     gesperrt = api(ohne_noe, tenant, la.ERGAENZEN, inhalt)
     assert gesperrt.status_code == 409 and gesperrt.json()["detail"] == protocol_lock.MESSAGE_ATTENDANCE
     assert not SessionAttendance.objects.exists()
+
+
+def test_seitenrundgang_rollt_befehle_zurueck(tenant: SessionTenant, sitzung: SessionMeeting) -> None:
+    """Seitenrundgänge verwerfen die Wirkung jedes Formulars (``zuruecksetzen``), auch wenn es einen Befehl ausführt."""
+    from apps.common.tests.zuruecksetzen import zuruecksetzen
+
+    sitzungsdienst = konto(tenant, can_manage_attendance=True, can_view_meetings=True)
+    with zuruecksetzen():
+        antwort = api(
+            sitzungsdienst, tenant, la.ERGAENZEN, {"meeting": str(sitzung.pk), "person": str(person(tenant).pk)}
+        )
+        assert antwort.status_code == 201, antwort.content
+        assert SessionAttendance.objects.exists()
+    assert not SessionAttendance.objects.exists()
