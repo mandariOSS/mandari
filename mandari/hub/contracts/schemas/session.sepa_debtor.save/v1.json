@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.sepa_debtor.save:v1",
+  "title": "Auftraggeberkonto für den SEPA-Export setzen",
+  "description": "Die Verwaltung hinterlegt Inhaber, IBAN (mit Prüfziffer) und BIC (ISO 9362) des Kontos, von dem Sitzungsgelder überwiesen werden. Leere Werte leeren das Feld. Das Prüfprotokoll nennt nur geänderte Felder, die IBAN gekürzt. Ungültige Beträge, Konten oder doppelte Namen ergeben 422 unzulaessig mit einem ganzen Satz in detail. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "debtor_name",
+    "debtor_iban",
+    "debtor_bic"
+  ],
+  "properties": {
+    "debtor_name": {
+      "title": "Inhaber",
+      "description": "Name des Kontoinhabers.",
+      "type": "string",
+      "maxLength": 70
+    },
+    "debtor_iban": {
+      "title": "IBAN",
+      "description": "IBAN des Auftraggeberkontos, Leerzeichen erlaubt.",
+      "type": "string",
+      "maxLength": 50
+    },
+    "debtor_bic": {
+      "title": "BIC",
+      "description": "BIC mit 8 oder 11 Zeichen.",
+      "type": "string",
+      "maxLength": 15
+    }
+  },
+  "examples": [
+    {
+      "debtor_name": "Stadtkasse Musterstadt",
+      "debtor_iban": "DE89 3704 0044 0532 0130 00",
+      "debtor_bic": "COBADEFFXXX"
+    }
+  ]
+}

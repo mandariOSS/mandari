@@ -52,6 +52,8 @@ die diese Person nennen, im Journal geleert.
 | `ris.source.published` | Ereignis | 1 | `hub.ris` | oeffentlich | Kommune im Bürgerportal veröffentlicht |
 | `ris.voting.recorded` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Abstimmung erfasst |
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
+| `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
+| `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
 | `session.legislativeterm.create` | Befehl | 1 | `apps.session` | intern | Wahlperiode anlegen |
 | `session.legislativeterm.delete` | Befehl | 1 | `apps.session` | intern | Wahlperiode löschen |
 | `session.legislativeterm.start` | Befehl | 1 | `apps.session` | intern | Wahlperiode wechseln |
@@ -63,12 +65,18 @@ die diese Person nennen, im Journal geleert.
 | `session.minutes_draft.accept` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorschlag des Protokolldienstes übernehmen |
 | `session.minutes_draft.propose` | Befehl | 1 | `apps.session` | nichtoeffentlich | Entwurf der Niederschrift vorschlagen |
 | `session.minutes_draft.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorschlag des Protokolldienstes verwerfen |
+| `session.monthly_rate.assign` | Befehl | 1 | `apps.session` | personenbezogen | Monatspauschale zuordnen |
+| `session.monthly_rate.create` | Befehl | 1 | `apps.session` | intern | Monatspauschale anlegen |
+| `session.monthly_rate.delete` | Befehl | 1 | `apps.session` | intern | Monatspauschale löschen |
+| `session.monthly_rate.unassign` | Befehl | 1 | `apps.session` | personenbezogen | Zuordnung einer Monatspauschale entfernen |
+| `session.monthly_rate.update` | Befehl | 1 | `apps.session` | intern | Monatspauschale ändern |
 | `session.organization.set_active` | Befehl | 1 | `apps.session` | intern | Gremium aktivieren oder deaktivieren |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
 | `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
 | `session.role.create` | Befehl | 1 | `apps.session` | intern | Rolle anlegen |
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
+| `session.sepa_debtor.save` | Befehl | 1 | `apps.session` | intern | Auftraggeberkonto für den SEPA-Export setzen |
 | `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
 | `session.textblock.delete` | Befehl | 1 | `apps.session` | intern | Textbaustein löschen |
 | `session.textblock.update` | Befehl | 1 | `apps.session` | intern | Textbaustein ändern |
@@ -1751,6 +1759,52 @@ Beispiel 2:
 }
 ```
 
+### session.allowance_rate.delete v1
+
+**Entschädigungssatz löschen.** Die Verwaltung löscht einen Satz; danach gilt der Standardsatz des Gremiums. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance_rate.delete/v1.json`](../mandari/hub/contracts/schemas/session.allowance_rate.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `allowance_rate` | ja | Zeichenkette (uuid) | Kennung des Entschädigungssatzes. |
+
+Beispiel 1:
+
+```json
+{
+  "allowance_rate": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"
+}
+```
+
+### session.allowance_rate.save v1
+
+**Entschädigungssatz setzen.** Die Verwaltung legt den Satz für ein Gremium und eine Funktion fest (0,00 bis 999.999,99 €); ein vorhandener Satz ändert sich. Ungültige Beträge, Konten oder doppelte Namen ergeben 422 unzulaessig mit einem ganzen Satz in detail. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance_rate.save/v1.json`](../mandari/hub/contracts/schemas/session.allowance_rate.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `organization` | ja | Zeichenkette (uuid) | Kennung des Gremiums. |
+| `role` | nein | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Funktion, für die der Satz gilt, etwa member oder chair. |
+| `amount` | ja | Zeichenkette (höchstens 20 Zeichen) | Betrag in Euro wie auf der Seite, etwa 12,50 oder 12.50; höchstens zwei Nachkommastellen. |
+
+Beispiel 1:
+
+```json
+{
+  "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+  "role": "member",
+  "amount": "25,00"
+}
+```
+
 ### session.legislativeterm.create v1
 
 **Wahlperiode anlegen.** Die Verwaltung legt eine Wahlperiode an. Perioden dürfen sich nicht überschneiden. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -2083,6 +2137,134 @@ Beispiel 1:
 }
 ```
 
+### session.monthly_rate.assign v1
+
+**Monatspauschale zuordnen.** Die Verwaltung ordnet einer Person eine Pauschale zu, optional mit Zeitraum; eine vorhandene Zuordnung derselben Pauschale ändert ihren Zeitraum. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.monthly_rate.assign/v1.json`](../mandari/hub/contracts/schemas/session.monthly_rate.assign/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person im Mandanten. |
+| `monthly_rate` | ja | Zeichenkette (uuid) | Kennung der Monatspauschale. |
+| `start_date` | nein | Zeichenkette oder null (date) | Erster Monat der Zuordnung; ohne Angabe offen. |
+| `end_date` | nein | Zeichenkette oder null (date) | Letzter Monat der Zuordnung; ohne Angabe offen. |
+
+Beispiel 1:
+
+```json
+{
+  "person": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f",
+  "monthly_rate": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+  "start_date": "2026-11-01"
+}
+```
+
+### session.monthly_rate.create v1
+
+**Monatspauschale anlegen.** Die Verwaltung legt eine Pauschale im Katalog an (0,00 bis 99.999,00 €); eine zweite aktive mit demselben Namen entsteht nicht. Ungültige Beträge, Konten oder doppelte Namen ergeben 422 unzulaessig mit einem ganzen Satz in detail. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.monthly_rate.create/v1.json`](../mandari/hub/contracts/schemas/session.monthly_rate.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 200 Zeichen) | Bezeichnung der Pauschale. |
+| `amount` | ja | Zeichenkette (höchstens 20 Zeichen) | Betrag in Euro wie auf der Seite, etwa 12,50 oder 12.50; höchstens zwei Nachkommastellen. |
+| `legal_basis` | nein | Zeichenkette (höchstens 200 Zeichen) | Rechtsgrundlage, etwa die Entschädigungssatzung. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Fraktionsvorsitz",
+  "amount": "150,00",
+  "legal_basis": "§ 3 Entschädigungssatzung"
+}
+```
+
+### session.monthly_rate.delete v1
+
+**Monatspauschale löschen.** Die Verwaltung löscht eine Pauschale, solange nichts abgerechnet ist; sonst 409 (deaktivieren). Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.monthly_rate.delete/v1.json`](../mandari/hub/contracts/schemas/session.monthly_rate.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `monthly_rate` | ja | Zeichenkette (uuid) | Kennung der Monatspauschale. |
+
+Beispiel 1:
+
+```json
+{
+  "monthly_rate": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"
+}
+```
+
+### session.monthly_rate.unassign v1
+
+**Zuordnung einer Monatspauschale entfernen.** Die Verwaltung entfernt eine Zuordnung; bereits abgerechnete Monate bleiben bestehen. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.monthly_rate.unassign/v1.json`](../mandari/hub/contracts/schemas/session.monthly_rate.unassign/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `assignment` | ja | Zeichenkette (uuid) | Kennung der Zuordnung. |
+
+Beispiel 1:
+
+```json
+{
+  "assignment": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+}
+```
+
+### session.monthly_rate.update v1
+
+**Monatspauschale ändern.** Die Verwaltung ändert Bezeichnung, Betrag, Rechtsgrundlage oder ob die Pauschale aktiv ist; nur die genannten Felder. Bereits erzeugte Posten behalten ihren Betrag. Ungültige Beträge, Konten oder doppelte Namen ergeben 422 unzulaessig mit einem ganzen Satz in detail. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.monthly_rate.update/v1.json`](../mandari/hub/contracts/schemas/session.monthly_rate.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `monthly_rate` | ja | Zeichenkette (uuid) | Kennung der Monatspauschale. |
+| `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Bezeichnung der Pauschale. |
+| `amount` | nein | Zeichenkette (höchstens 20 Zeichen) | Betrag in Euro wie auf der Seite, etwa 12,50 oder 12.50; höchstens zwei Nachkommastellen. |
+| `legal_basis` | nein | Zeichenkette (höchstens 200 Zeichen) | Rechtsgrundlage, etwa die Entschädigungssatzung. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Pauschalen werden abgerechnet. |
+
+Beispiel 1:
+
+```json
+{
+  "monthly_rate": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+  "amount": "155,00"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "monthly_rate": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+  "is_active": false
+}
+```
+
 ### session.organization.set_active v1
 
 **Gremium aktivieren oder deaktivieren.** Die Verwaltung deaktiviert ein Gremium statt es zu löschen (die Historie bleibt) oder aktiviert es wieder. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
@@ -2215,6 +2397,31 @@ Beispiel 1:
   "permissions": [
     "view_meetings"
   ]
+}
+```
+
+### session.sepa_debtor.save v1
+
+**Auftraggeberkonto für den SEPA-Export setzen.** Die Verwaltung hinterlegt Inhaber, IBAN (mit Prüfziffer) und BIC (ISO 9362) des Kontos, von dem Sitzungsgelder überwiesen werden. Leere Werte leeren das Feld. Das Prüfprotokoll nennt nur geänderte Felder, die IBAN gekürzt. Ungültige Beträge, Konten oder doppelte Namen ergeben 422 unzulaessig mit einem ganzen Satz in detail. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.sepa_debtor.save/v1.json`](../mandari/hub/contracts/schemas/session.sepa_debtor.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `debtor_name` | ja | Zeichenkette (höchstens 70 Zeichen) | Name des Kontoinhabers. |
+| `debtor_iban` | ja | Zeichenkette (höchstens 50 Zeichen) | IBAN des Auftraggeberkontos, Leerzeichen erlaubt. |
+| `debtor_bic` | ja | Zeichenkette (höchstens 15 Zeichen) | BIC mit 8 oder 11 Zeichen. |
+
+Beispiel 1:
+
+```json
+{
+  "debtor_name": "Stadtkasse Musterstadt",
+  "debtor_iban": "DE89 3704 0044 0532 0130 00",
+  "debtor_bic": "COBADEFFXXX"
 }
 ```
 

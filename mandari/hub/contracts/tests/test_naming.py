@@ -65,6 +65,14 @@ BEFEHLE = [
     "session.role.create",
     "session.role.update",
     "session.role.delete",
+    "session.allowance_rate.save",
+    "session.allowance_rate.delete",
+    "session.sepa_debtor.save",
+    "session.monthly_rate.create",
+    "session.monthly_rate.update",
+    "session.monthly_rate.delete",
+    "session.monthly_rate.assign",
+    "session.monthly_rate.unassign",
 ]
 
 

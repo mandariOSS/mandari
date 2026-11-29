@@ -101,6 +101,15 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.role.create": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.role.update": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.role.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Sitzungsgeld, Stammdaten (Issue #1589)
+    "session.allowance_rate.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.allowance_rate.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.sepa_debtor.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_rate.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_rate.update": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_rate.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_rate.assign": (COMMAND, "apps.session", frozenset({PB})),
+    "session.monthly_rate.unassign": (COMMAND, "apps.session", frozenset({PB})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -178,7 +187,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 23
+    assert len(register.names(COMMAND)) == 31
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

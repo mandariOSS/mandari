@@ -37,6 +37,8 @@ def test_aenderung_des_auftraggeberkontos_wird_protokolliert() -> None:
     assert letzter.changes == {
         "auftraggeberkonto_iban": {"alt": "DE89 … 3000", "neu": "DE02 … 2051"},
         "auftraggeberkonto_bic": {"alt": "", "neu": "BYLADEM1001"},
+        # Befehl session.sepa_debtor.save (#1589): der Weg steht dabei
+        "weg": "oberflaeche",
     }
     # Die vollständige IBAN steht nicht im Protokoll
     assert IBAN_ALT not in json.dumps([e.changes for e in eintraege])
@@ -69,4 +71,7 @@ def test_aenderung_nur_im_mittelteil_bleibt_erkennbar() -> None:
     )
 
     (eintrag,) = _eintraege(tenant)
-    assert eintrag.changes == {"auftraggeberkonto_iban": {"alt": "DE89 … 3000", "neu": "DE89 … 3000 (geändert)"}}
+    assert eintrag.changes == {
+        "auftraggeberkonto_iban": {"alt": "DE89 … 3000", "neu": "DE89 … 3000 (geändert)"},
+        "weg": "oberflaeche",
+    }
