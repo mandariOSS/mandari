@@ -22,12 +22,16 @@ Code: `apps/session/protokolldienst/`, Einstellungen `apps/session/views/protoko
    freigeschaltet sein.
 2. In Session unter Einstellungen › Datenschutz und Zugänge › Protokolldienst (Recht „Einstellungen verwalten“) die
    Adresse des Dienstes und den Schlüssel eintragen, einschalten, „Verbindung prüfen“.
-3. Dort „Schlüssel erzeugen“: Der Rückgabeschlüssel erscheint genau einmal. Beim Protokolldienst mit der Adresse der
-   Installation eintragen. Ein neuer Schlüssel macht den bisherigen ungültig.
+3. Für den Rückweg richtet der Betrieb im Admin unter Anwendungen ein Dienstkonto ein: Client Credentials mit
+   dem öffentlichen Schlüssel des Dienstes (private_key_jwt, RFC 7523), Bindung „Session-Mandant“ an diese
+   Verwaltung, Scope `niederschrift:vorschlagen`. Der Protokolldienst holt sich damit Access-Tokens unter
+   `/oauth/token/`. Die Einstellungsseite zeigt die Dienstkonten mit Bindung an die Verwaltung. Voraussetzung ist der
+   eingeschaltete OpenID-Connect-Anbieter (`OIDC_PROVIDER_ENABLED`); ohne ihn gilt kein Token.
 
 Der API-Schlüssel des Dienstes liegt mit dem Mandantenschlüssel verschlüsselt in `api_key_encrypted`
-([KRYPTOKONZEPT.md](KRYPTOKONZEPT.md)); vom Rückgabeschlüssel speichert Session nur den SHA-256 (wie bei
-Einreichungs-Zugängen). Jede Änderung steht im Prüfprotokoll des Mandanten, nie ein Schlüssel.
+([KRYPTOKONZEPT.md](KRYPTOKONZEPT.md)). Für den Rückweg kennt Session kein eigenes Geheimnis: Das Dienstkonto
+meldet sich wie jeder gebundene Dienst am OpenID-Connect-Anbieter an ([schnittstelle/anmeldung.md](schnittstelle/anmeldung.md)).
+Jede Änderung steht im Prüfprotokoll des Mandanten, nie ein Schlüssel.
 
 **Über die Schnittstelle:** Dieselben Einstellungen sind Befehle der gemeinsamen Schnittstelle
 (`POST /api/mandari/v1/session/<mandant>/befehle/<befehl>/v1`, Scope `sitzung:schreiben`, Recht „Einstellungen
@@ -35,9 +39,6 @@ verwalten“, mit einem Access-Token dazu „API-Zugang“; [DATENDREHSCHEIBE.md
 
 - `session.protocol_service.configure`: `enabled`, `base_url` und optional `api_key`. Ohne `api_key` bleibt der
   gespeicherte. Fehler stehen am Feld (422).
-- `session.protocol_service.set_return_key`: `return_key`, 43 bis 128 Zeichen aus `A–Z a–z 0–9 - _`. Den Schlüssel
-  erzeugt der Client (etwa `secrets.token_urlsafe(32)`), denn Quittungen bleiben für Wiederholungen gespeichert und
-  dürfen ihn nicht enthalten. Die Quittung nennt nur die ersten acht Zeichen. Die Einstellungsseite macht es genauso.
 
 **Adresse:** nur `https` und ein öffentlicher Host. Für einen Dienst im eigenen Netz trägt der Betrieb dessen Host in
 `PROTOKOLLDIENST_ERLAUBTE_HOSTS` ein (kommagetrennt); ist die Liste gesetzt, sind nur diese Hosts zulässig. Auch dann
@@ -88,9 +89,11 @@ abgestimmt ([SESSION.md](SESSION.md#3-sitzungscockpit)).
 ## Rückweg: Entwürfe als Vorschlag
 
 `POST /api/mandari/v1/protokolldienst/{tenant_slug}/niederschrift/vorschlaege/` mit
-`Authorization: Bearer <Rückgabeschlüssel>` nimmt den Befehl `session.minutes_draft.propose` an
+`Authorization: Bearer <Access-Token des Dienstkontos>` nimmt den Befehl `session.minutes_draft.propose` an
 ([EREIGNISKATALOG.md](EREIGNISKATALOG.md)); die Beschreibung steht in `docs/schnittstelle/openapi.json` (Bereich
-„Protokolldienst“). `GET /api/mandari/v1/protokolldienst/{tenant_slug}/` prüft die Verbindung.
+„Protokolldienst“, Sicherheitsschema `mandariProtokolldienst`). `GET /api/mandari/v1/protokolldienst/{tenant_slug}/`
+prüft die Verbindung. Ungültiges, abgelaufenes oder widerrufenes Token: 401. Token im Namen einer Person, ohne den
+Scope, mit Bindung an einen anderen Mandanten oder bei ausgeschalteter Anbindung: 403 (`insufficient_scope`).
 
 ```json
 {

@@ -3,7 +3,7 @@
 Anbindung an einen Protokolldienst: Aufnahme, Transkript und Entwurf der Niederschrift laufen in einem eigenen Dienst,
 Session meldet den Ablauf der Sitzung und nimmt Entwürfe als Vorschlag zurück (``docs/PROTOKOLLDIENST.md``).
 
-- ``einstellungen``: Anbindung je Mandant (Adresse, API-Schlüssel verschlüsselt, Rückgabeschlüssel als Hash), Prüfung
+- ``einstellungen``: Anbindung je Mandant (Adresse, API-Schlüssel verschlüsselt), Prüfung
   der Adresse, OParl-Kennungen, über die der Dienst Sitzung und TOPs zuordnet.
 - ``meldungen``: Das Cockpit meldet TOP-Aufruf, Unterbrechung und Abstimmungsergebnis. Die Meldung entsteht in der
   Transaktion der Aktion (Postausgang ``SessionProtokolldienstMeldung``), zugestellt wird nach dem Commit im

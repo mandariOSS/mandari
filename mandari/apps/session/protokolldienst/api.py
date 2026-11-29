@@ -3,9 +3,10 @@
 Bereich ``protokolldienst`` der Schnittstelle unter ``/api/mandari/v1/protokolldienst/{tenant_slug}/``.
 
 Ein angebundener Protokolldienst übergibt hier die freigegebenen Entwürfe der Niederschrift als Vorschlag
-(Befehl ``session.minutes_draft.propose``). Anmeldung mit dem Rückgabeschlüssel des Mandanten
-(``Authorization: Bearer <schlüssel>``), den die Verwaltung in den Einstellungen erzeugt; er gilt nur für die
-Sitzungen dieses Mandanten und nur, solange die Anbindung eingeschaltet ist.
+(Befehl ``session.minutes_draft.propose``). Anmeldung mit einem Access-Token des OpenID-Connect-Anbieters
+(``Authorization: Bearer <token>``) für ein Dienstkonto, das an genau diesen Mandanten gebunden ist: Client
+Credentials mit private_key_jwt, Scope ``niederschrift:vorschlagen``. Das Dienstkonto richtet der Betrieb ein
+(Admin › Anwendungen, Bindung „Session-Mandant“). Es gilt nur, solange die Anbindung eingeschaltet ist.
 
 - ``GET  /{tenant_slug}/``: Prüfung der Verbindung (Mandant, Adresse der Vorschläge).
 - ``POST /{tenant_slug}/niederschrift/vorschlaege/``: Vorschläge je TOP. Sitzung und TOPs werden über ihre
@@ -15,12 +16,12 @@ Sitzungen dieses Mandanten und nur, solange die Anbindung eingeschaltet ist.
   Antwort (``unassigned``), die übrigen gelten. ``Idempotency-Key`` ist empfohlen; ohne ihn gilt
   ``protokolldienst.<Dokument>.<Fassung>``, eine Fassung lässt sich also nur einmal übergeben.
 
-**Anmeldung zuerst:** Der Rückgabeschlüssel wird vor dem Inhalt der Anfrage geprüft; ohne gültigen Schlüssel kommt
-401, nie 422.
+**Anmeldung zuerst:** Das Token wird vor dem Inhalt der Anfrage geprüft: ungültig, abgelaufen oder widerrufen 401,
+Person statt Dienst, fehlender Scope, anderer Mandant oder ausgeschaltete Anbindung 403, nie 422.
 
 **Wiederholung:** Die Quittung gilt für die Übergabe, wie der Dienst sie geschickt hat. Eine Wiederholung mit
-demselben Schlüssel und Inhalt erhält sie, bevor die TOPs erneut zugeordnet werden; ein inzwischen umnummerierter TOP
-ändert daran nichts. Anderer Inhalt unter demselben Schlüssel: 422.
+demselben Idempotenzschlüssel und Inhalt erhält sie, bevor die TOPs erneut zugeordnet werden; ein inzwischen umnummerierter TOP
+ändert daran nichts. Anderer Inhalt unter demselben Idempotenzschlüssel: 422.
 
 Fehler nach RFC 9457 wie in allen Bereichen (``apps.common.api``).
 """
@@ -39,6 +40,8 @@ from ninja import Field, Header, NinjaAPI, Router, Schema
 from ninja.security.base import AuthBase
 from pydantic import model_validator
 
+from apps.accounts.oidc import access as oidc_access
+from apps.accounts.oidc import bindings, catalog
 from apps.common.api.idempotency import IDEMPOTENCY_HEADER, parse_idempotency_key
 from apps.common.api.ninja import install_problem_handlers
 from apps.common.api.problems import ProblemError
@@ -52,23 +55,29 @@ from . import einstellungen
 from .vorschlaege import ACTOR, PARTIAL_COUNTS, PROPOSE
 
 REALM: Final = "mandari Protokolldienst"
-UNAUTHENTICATED: Final = "Rückgabeschlüssel des Mandanten erforderlich (Authorization: Bearer <schlüssel>)."
+UNAUTHENTICATED: Final = "Access-Token eines Dienstkontos erforderlich (Authorization: Bearer <token>)."
+SCOPE: Final = catalog.NIEDERSCHRIFT_VORSCHLAGEN
+NUR_DIENSTE: Final = "Diesen Bereich nutzen nur Dienstkonten, keine Anmeldungen im Namen einer Person."
+ANDERER_MANDANT: Final = "Das Dienstkonto ist an einen anderen Mandanten gebunden."
+NICHT_ANGEBUNDEN: Final = "Die Anbindung an den Protokolldienst ist ausgeschaltet."
 #: Anfragen je Mandant und Minute
 RATENLIMIT: Final = 60
 
 DESCRIPTION = """
 Rückweg eines angebundenen Protokolldienstes: freigegebene Entwürfe der Niederschrift je TOP als Vorschlag, den die
-Protokollführung in Session übernimmt oder verwirft. Anmeldung mit dem Rückgabeschlüssel des Mandanten
-(Einstellungen › Datenschutz und Zugänge › Protokolldienst), nur für dessen Sitzungen.
+Protokollführung in Session übernimmt oder verwirft. Anmeldung mit einem Dienstkonto (Client Credentials mit
+private_key_jwt, Scope niederschrift:vorschlagen), das an genau diesen Mandanten gebunden ist; nur für dessen
+Sitzungen und nur bei eingeschalteter Anbindung (Einstellungen › Datenschutz und Zugänge › Protokolldienst).
 """
 
 Ergebnis = Literal["adopted", "adopted_amended", "rejected", "noted", "postponed", "referred", "withdrawn"]
 
 
-class Schluessel(AuthBase):
+class Dienst(AuthBase):
     """
-    Bearer-Schema mit dem Rückgabeschlüssel des Mandanten aus dem Pfad (``_anbindung``). Läuft vor der Prüfung des
-    Inhalts: Ohne gültigen Schlüssel kommt 401, nie 422. Ergebnis (``request.auth``): Mandant und Anbindung.
+    Bearer-Schema für das Dienstkonto des Mandanten aus dem Pfad (``_anbindung``). Läuft vor der Prüfung des
+    Inhalts: ohne gültiges Token 401, nie 422. Ergebnis (``request.auth``): Mandant und Anbindung. Die Beschreibung
+    (``apps.session.api.schnittstelle``) nennt statt des Bearer-Schemas das OAuth-Schema mit dem Scope.
     """
 
     openapi_type = "http"
@@ -135,7 +144,7 @@ api = NinjaAPI(
     urls_namespace="protokolldienst_api",
 )
 install_problem_handlers(api, realm=REALM, unauthenticated=UNAUTHENTICATED)
-router = Router(auth=Schluessel(), tags=["Protokolldienst"])
+router = Router(auth=Dienst(), tags=["Protokolldienst"])
 
 
 def _bearer(request: HttpRequest) -> str:
@@ -143,21 +152,47 @@ def _bearer(request: HttpRequest) -> str:
     return kopf[7:].strip() if kopf.startswith("Bearer ") else ""
 
 
+def _abgelehnt(meldung: str, *, scope: bool = False) -> ProblemError:
+    """403 nach RFC 6750: gültiges Token, aber nicht für diesen Mandanten oder ohne den Scope."""
+    fehler = f'error="insufficient_scope", scope="{SCOPE}"' if scope else 'error="insufficient_scope"'
+    return ProblemError(
+        403, meldung, kind="keine-berechtigung", headers={"WWW-Authenticate": f'Bearer realm="{REALM}", {fehler}'}
+    )
+
+
 def _anbindung(request: HttpRequest, tenant_slug: str) -> tuple[SessionTenant, SessionProtokolldienst]:
-    """Mandant und Anbindung zum Schlüssel; unbekannt, ausgeschaltet oder falscher Schlüssel: 401, nie mehr."""
-    tenant = SessionTenant.objects.filter(slug=tenant_slug, is_active=True).first() if tenant_slug else None
-    konfiguration = einstellungen.aktiv(tenant) if tenant is not None else None
-    if (
-        tenant is None
-        or konfiguration is None
-        or not einstellungen.rueckgabe_schluessel_passt(konfiguration, _bearer(request))
-    ):
+    """
+    Mandant und Anbindung zum Dienstkonto des Tokens.
+
+    Ungültiges, abgelaufenes oder widerrufenes Token: 401. Person statt Dienst, fehlender Scope, Bindung an einen
+    anderen (oder unbekannten) Mandanten oder ausgeschaltete Anbindung: 403.
+    """
+    try:
+        zugriff = oidc_access.authenticate(_bearer(request))
+    except oidc_access.RateLimited as grenze:
+        raise ProblemError(
+            429,
+            "Das Dienstkonto hat seine Anfragen dieser Minute verbraucht.",
+            kind="ratenlimit",
+            headers={"Retry-After": str(grenze.retry_after)},
+        ) from None
+    except oidc_access.InvalidAccessToken:
         raise ProblemError(
             401,
             UNAUTHENTICATED,
             kind="nicht-authentifiziert",
-            headers={"WWW-Authenticate": f'Bearer realm="{REALM}"'},
-        )
+            headers={"WWW-Authenticate": f'Bearer realm="{REALM}", error="invalid_token"'},
+        ) from None
+    if zugriff.acts_for_person:
+        raise _abgelehnt(NUR_DIENSTE)
+    if not zugriff.has_scope(SCOPE):
+        raise _abgelehnt(f"Dem Zugriffstoken fehlt der Scope „{SCOPE}“.", scope=True)
+    tenant = SessionTenant.objects.filter(slug=tenant_slug, is_active=True).first() if tenant_slug else None
+    if tenant is None or bindings.key_of(zugriff.binding, bindings.TENANT) != str(tenant.pk):
+        raise _abgelehnt(ANDERER_MANDANT)
+    konfiguration = einstellungen.aktiv(tenant)
+    if konfiguration is None:
+        raise _abgelehnt(NICHT_ANGEBUNDEN)
     schluessel = f"protokolldienst:rate:{tenant.pk}"
     if not cache.add(schluessel, 1, timeout=60):
         try:

@@ -4,14 +4,11 @@ Anbindung an einen Protokolldienst als Befehle (Issue #1592, Befehlsschicht #158
 
 - ``session.protocol_service.configure``: einschalten, Adresse und API-Schlüssel des Dienstes (Recht „Einstellungen
   verwalten“; Regeln in ``protokolldienst.einstellungen``).
-- ``session.protocol_service.set_return_key``: neuer Rückgabeschlüssel. Den Schlüssel erzeugt der Client (die
-  Oberfläche mit ``apps.common.tokens.new_token``): Quittungen bleiben für Wiederholungen gespeichert, ein vom Server
-  erzeugter Schlüssel stünde darin. Gespeichert ist nur sein SHA-256.
 - ``session.minutes_draft.accept`` und ``session.minutes_draft.reject``: Vorschlag des Dienstes übernehmen oder
   verwerfen (Recht „Niederschriften bearbeiten“; Regeln und Sperren in ``protokolldienst.vorschlaege``).
 
-Den Rückweg des Dienstes selbst (``session.minutes_draft.propose``) behandelt ``protokolldienst.vorschlaege``. Im
-Prüfprotokoll steht nie ein Schlüssel und nie ein Text der Niederschrift.
+Den Rückweg des Dienstes selbst (``session.minutes_draft.propose``, Dienstkonto mit Bindung an den Mandanten)
+behandelt ``protokolldienst.vorschlaege``. Im Prüfprotokoll steht nie ein Schlüssel und nie ein Text der Niederschrift.
 """
 
 from __future__ import annotations
@@ -28,7 +25,6 @@ from ..protokolldienst import einstellungen, vorschlaege
 from . import Kontext, befehl
 
 EINRICHTEN: Final = "session.protocol_service.configure"
-RUECKGABESCHLUESSEL: Final = "session.protocol_service.set_return_key"
 UEBERNEHMEN: Final = "session.minutes_draft.accept"
 VERWERFEN: Final = "session.minutes_draft.reject"
 EINSTELLUNGEN: Final = "manage_settings"
@@ -54,15 +50,6 @@ def einrichten(kontext: Kontext) -> HandlerResult:
     if aenderungen:
         kontext.protokoll("update", konfiguration, **aenderungen)
     return kontext.quittung(konfiguration, geaendert=sorted(aenderungen))
-
-
-@befehl(RUECKGABESCHLUESSEL, recht=EINSTELLUNGEN)
-def rueckgabeschluessel_setzen(kontext: Kontext) -> HandlerResult:
-    """Neuen Rückgabeschlüssel setzen; der bisherige gilt ab sofort nicht mehr."""
-    konfiguration = einstellungen.rueckgabe_schluessel_setzen(kontext.tenant, str(kontext.inhalt["return_key"]))
-    anfang = konfiguration.rueckgabe_token_prefix
-    kontext.protokoll("update", konfiguration, rueckgabeschluessel="neu gesetzt", anfang=anfang)
-    return kontext.quittung(konfiguration, anfang=anfang)
 
 
 @befehl(UEBERNEHMEN, recht=NIEDERSCHRIFT)

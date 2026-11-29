@@ -57,7 +57,6 @@ die diese Person nennen, im Journal geleert.
 | `session.minutes_draft.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorschlag des Protokolldienstes verwerfen |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
 | `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
-| `session.protocol_service.set_return_key` | Befehl | 1 | `apps.session` | intern | Rückgabeschlüssel des Protokolldienstes setzen |
 | `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
 | `session.textblock.delete` | Befehl | 1 | `apps.session` | intern | Textbaustein löschen |
 | `session.textblock.update` | Befehl | 1 | `apps.session` | intern | Textbaustein ändern |
@@ -1750,27 +1749,6 @@ Beispiel 2:
 {
   "enabled": false,
   "base_url": "https://protokoll.example.org"
-}
-```
-
-### session.protocol_service.set_return_key v1
-
-**Rückgabeschlüssel des Protokolldienstes setzen.** Die Verwaltung setzt einen neuen Rückgabeschlüssel, mit dem der Protokolldienst Entwürfe übergibt; der bisherige gilt ab sofort nicht mehr. Den Schlüssel erzeugt der Client (mindestens 32 zufällige Bytes, URL-tauglich kodiert, etwa secrets.token_urlsafe(32)), denn Quittungen bleiben für Wiederholungen gespeichert. Session speichert nur seinen SHA-256 und die ersten acht Zeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
-
-- Art: Befehl
-- Eigentümer: `apps.session`
-- Sichtbarkeit: intern
-- Schema: [`session.protocol_service.set_return_key/v1.json`](../mandari/hub/contracts/schemas/session.protocol_service.set_return_key/v1.json)
-
-| Feld | Pflicht | Typ | Beschreibung |
-|---|---|---|---|
-| `return_key` | ja | Zeichenkette (Muster `^[A-Za-z0-9_-]{43,128}$`) | Neuer Rückgabeschlüssel, 43 bis 128 Zeichen aus Buchstaben, Ziffern, - und _. |
-
-Beispiel 1:
-
-```json
-{
-  "return_key": "q8Xc2Zl0b1Vn4Ht7Rk9Ws3Mf6Pd5Gy0Ja2Lu8Ne1Ti4Ov"
 }
 ```
 

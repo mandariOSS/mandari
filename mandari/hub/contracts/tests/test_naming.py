@@ -51,7 +51,6 @@ BEFEHLE = [
     "session.textblock.update",
     "session.textblock.delete",
     "session.protocol_service.configure",
-    "session.protocol_service.set_return_key",
     "session.minutes_draft.accept",
     "session.minutes_draft.reject",
 ]

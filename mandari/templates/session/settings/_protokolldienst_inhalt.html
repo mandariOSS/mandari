@@ -1,7 +1,7 @@
 {% comment %}
 Anbindung an einen Protokolldienst (docs/PROTOKOLLDIENST.md), gemeinsam für den neuen und den bisherigen Rahmen. Links die
-Anbindung (einschalten, Adresse, API-Schlüssel des Dienstes) und der Stand der Zustellung, rechts der Rückgabeschlüssel
-für Entwürfe (genau einmal sichtbar). Formulare an settings_protokolldienst mit aktion=speichern|schluessel|pruefen;
+Anbindung (einschalten, Adresse, API-Schlüssel des Dienstes) und der Stand der Zustellung, rechts die Dienstkonten für
+den Rückweg der Entwürfe. Formulare an settings_protokolldienst mit aktion=speichern|pruefen;
 Kontext ProtokolldienstEinstellungenView.
 {% endcomment %}
 <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -42,19 +42,13 @@ Kontext ProtokolldienstEinstellungenView.
     </div>
 
     <c-rahmen.abschnitt titel="Rückgabe der Entwürfe" titel_id="rueckgabe-titel" class="min-w-0 max-w-xl" data-testid="protokolldienst-rueckgabe">
-        <c-rahmen.satz eng>Mit diesem Schlüssel übergibt der Protokolldienst freigegebene Entwürfe je TOP. Sie erscheinen in der Niederschrift als Vorschlag, den die Protokollführung übernimmt oder verwirft. Der Schlüssel gilt nur für die Sitzungen dieser Verwaltung.</c-rahmen.satz>
-        {% if neuer_schluessel %}
-        <p class="mt-3 text-sm font-medium text-gray-900 dark:text-white">Neuer Schlüssel, nur jetzt sichtbar</p>
-        <code class="mt-1 block rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 py-2 font-mono text-sm text-gray-900 dark:text-white break-all select-all" data-testid="rueckgabe-schluessel">{{ neuer_schluessel }}</code>
-        <c-form.hinweis>Beim Protokolldienst unter „Niederschrift an mandari übergeben“ eintragen, zusammen mit der Adresse dieser Installation.</c-form.hinweis>
-        {% elif konfiguration.rueckgabe_token_prefix %}
-        <c-rahmen.satz>Schlüssel <span class="font-mono">{{ konfiguration.rueckgabe_token_prefix }}…</span>, erzeugt am <span class="tabular-nums">{{ konfiguration.rueckgabe_token_created_at|date:"d.m.Y" }}</span></c-rahmen.satz>
+        <c-rahmen.satz eng>Der Protokolldienst übergibt freigegebene Entwürfe je TOP mit einem Dienstkonto, das an diese Verwaltung gebunden ist. Sie erscheinen in der Niederschrift als Vorschlag, den die Protokollführung übernimmt oder verwirft.</c-rahmen.satz>
+        {% if dienstkonten %}
+        <ul class="mt-3 space-y-1 text-sm text-gray-900 dark:text-white" data-testid="protokolldienst-dienstkonten">
+            {% for name in dienstkonten %}<li>{{ name }}</li>{% endfor %}
+        </ul>
+        {% else %}
+        <c-rahmen.satz data-testid="protokolldienst-ohne-dienstkonto">Noch kein Dienstkonto. Der Betrieb richtet es ein: Client Credentials mit öffentlichem Schlüssel, Bindung an diese Verwaltung, Scope <span class="font-mono">{{ scope_rueckweg }}</span>.</c-rahmen.satz>
         {% endif %}
-        <form method="post" action="{% url 'session:settings_protokolldienst' tenant_slug=tenant_slug %}" class="mt-3"
-              {% if konfiguration.rueckgabe_token_prefix %}data-confirm="Neuen Schlüssel erzeugen? Der bisherige gilt dann nicht mehr."{% endif %}>
-            {% csrf_token %}
-            <input type="hidden" name="aktion" value="schluessel">
-            <c-ui.button type="submit" variant="secondary" size="sm" icon="key-round">{% if konfiguration.rueckgabe_token_prefix %}Neuen Schlüssel erzeugen{% else %}Schlüssel erzeugen{% endif %}</c-ui.button>
-        </form>
     </c-rahmen.abschnitt>
 </div>

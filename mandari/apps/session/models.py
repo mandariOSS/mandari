@@ -6306,7 +6306,7 @@ class SessionProtokolldienst(EncryptionMixin, models.Model):
 
     Hinweg: Das Cockpit meldet TOP-Aufruf, Unterbrechung und Abstimmungsergebnis an die Ereignis-Schnittstelle des
     Dienstes (Adresse, API-Schlüssel des Dienstes mit dem Mandantenschlüssel verschlüsselt). Rückweg: Der Dienst
-    übergibt Entwürfe je TOP mit dem Rückgabeschlüssel; gespeichert ist nur sein SHA-256.
+    übergibt Entwürfe je TOP mit einem an den Mandanten gebundenen Dienstkonto (Scope ``niederschrift:vorschlagen``).
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -6316,10 +6316,6 @@ class SessionProtokolldienst(EncryptionMixin, models.Model):
     enabled = models.BooleanField(default=False, verbose_name="Eingeschaltet")
     base_url = models.URLField(max_length=300, blank=True, verbose_name="Adresse des Protokolldienstes")
     api_key_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="API-Schlüssel des Protokolldienstes")
-    # Rückweg: Schlüssel, mit dem der Protokolldienst Entwürfe übergibt (nur als Hash, Anzeige genau einmal)
-    rueckgabe_token_hash = models.CharField(max_length=64, blank=True, editable=False, verbose_name="Rückgabeschlüssel")
-    rueckgabe_token_prefix = models.CharField(max_length=8, blank=True, editable=False, verbose_name="Anfang")
-    rueckgabe_token_created_at = models.DateTimeField(blank=True, null=True, verbose_name="Rückgabeschlüssel erzeugt")
     # Stand der Zustellung (ohne Inhalte): letzter Erfolg, letzter Fehler als Code
     last_delivery_at = models.DateTimeField(blank=True, null=True, verbose_name="Zuletzt zugestellt")
     last_error = models.CharField(max_length=40, blank=True, verbose_name="Letzter Fehler")

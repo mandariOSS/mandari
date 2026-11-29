@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Anbindung je Mandant: Adresse und API-Schlüssel des Protokolldienstes, Rückgabeschlüssel, OParl-Kennungen.
+Anbindung je Mandant: Adresse und API-Schlüssel des Protokolldienstes, OParl-Kennungen.
 
 **Adresse:** nur ``https`` und ein öffentlicher Name (kein ``localhost``, keine Adresse aus dem eigenen Netz, kein
 Dienstname im Container-Netz). Wer den Dienst im eigenen Netz betreibt, nennt dessen Host in
@@ -9,9 +9,8 @@ ginge im Klartext über das Netz) nur für diese Hosts und nur mit der ausdrück
 ``PROTOKOLLDIENST_HTTP_ERLAUBT``. Die Prüfung beim Speichern ersetzt nicht die beim Abruf (``client``): Dort wird der
 Name aufgelöst und nur mit einer geprüften Adresse verbunden.
 
-**Schlüssel:** Den API-Schlüssel des Dienstes verschlüsselt der Mandantenschlüssel (``api_key_encrypted``). Den
-Rückgabeschlüssel, mit dem der Dienst Entwürfe übergibt, erzeugt Session; gespeichert ist nur sein SHA-256, angezeigt
-wird er genau einmal.
+**Schlüssel:** Den API-Schlüssel des Dienstes verschlüsselt der Mandantenschlüssel (``api_key_encrypted``). Für den
+Rückweg meldet sich der Dienst mit einem an den Mandanten gebundenen Dienstkonto an (``protokolldienst.api``).
 
 **Zuordnung:** Der Dienst übernimmt Sitzungen über die OParl-Schnittstelle des Mandanten und kennt sie unter deren
 Kennung (``id``). Dieselbe Kennung bildet ``sitzung_kennung``.
@@ -27,9 +26,7 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.utils import timezone
 
-from apps.common import tokens
 from apps.session.models import SessionAgendaItem, SessionMeeting, SessionProtokolldienst, SessionTenant
 
 #: Höchstlänge der Adresse (wie das Feld)
@@ -113,8 +110,8 @@ def speichern(
     Anbindung anlegen oder ändern. ``api_key=None`` (leeres Feld) lässt den gespeicherten Schlüssel stehen.
 
     Eingeschaltet werden kann nur mit Adresse und Schlüssel. Liefert die Anbindung und die Änderungen für das
-    Prüfprotokoll (ohne Schlüssel). Gespeichert werden nur diese Felder: Der Rückgabeschlüssel kommt nie aus einem
-    älteren Stand zurück (``rueckgabe_schluessel_erzeugen`` kann gleichzeitig laufen).
+    Prüfprotokoll (ohne Schlüssel). Gespeichert werden nur diese Felder, damit ein gleichzeitiger Stand der Zustellung
+    (``last_delivery_at``, ``last_error``) nicht aus einem älteren Stand zurückkommt.
     """
     konfiguration = fuer_mandant(tenant) or SessionProtokolldienst(tenant=tenant)
     adresse = adresse_pruefen(base_url) if (base_url or "").strip() else ""
@@ -140,37 +137,6 @@ def speichern(
 def api_schluessel(konfiguration: SessionProtokolldienst) -> str:
     """API-Schlüssel des Dienstes im Klartext (nur für den Aufruf, nie in Logs)."""
     return str(cast(Any, konfiguration).get_api_key_decrypted() or "")
-
-
-def rueckgabe_schluessel_erzeugen(konfiguration: SessionProtokolldienst) -> str:
-    """Neuen Rückgabeschlüssel erzeugen; der bisherige gilt ab sofort nicht mehr. Liefert ihn im Klartext (einmal)."""
-    roh = tokens.new_token()
-    _schluessel_speichern(konfiguration, roh)
-    return roh
-
-
-def rueckgabe_schluessel_setzen(tenant: SessionTenant, roh: str) -> SessionProtokolldienst:
-    """
-    Rückgabeschlüssel aus dem Befehl ``session.protocol_service.set_return_key`` setzen; legt die Anbindung bei
-    Bedarf an (ausgeschaltet). Der bisherige Schlüssel gilt ab sofort nicht mehr.
-    """
-    konfiguration, _ = SessionProtokolldienst.objects.select_for_update().get_or_create(tenant=tenant)
-    _schluessel_speichern(konfiguration, roh)
-    return konfiguration
-
-
-def _schluessel_speichern(konfiguration: SessionProtokolldienst, roh: str) -> None:
-    konfiguration.rueckgabe_token_hash = tokens.hash_token(roh)
-    konfiguration.rueckgabe_token_prefix = roh[:8]
-    konfiguration.rueckgabe_token_created_at = timezone.now()
-    konfiguration.save(
-        update_fields=["rueckgabe_token_hash", "rueckgabe_token_prefix", "rueckgabe_token_created_at", "updated_at"]
-    )
-
-
-def rueckgabe_schluessel_passt(konfiguration: SessionProtokolldienst, roh: object) -> bool:
-    """Passt der Schlüssel zur Anbindung? Vergleich in konstanter Zeit, ohne gespeicherten Schlüssel nie."""
-    return tokens.token_matches(roh, konfiguration.rueckgabe_token_hash)
 
 
 # --- Kennungen ------------------------------------------------------------------------------------------------------

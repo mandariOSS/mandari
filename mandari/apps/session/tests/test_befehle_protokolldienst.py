@@ -5,8 +5,8 @@ Anbindung an einen Protokolldienst über Befehle (Issue #1592, ``apps/session/be
 Die Oberfläche (Einstellungsseite, Übernehmen und Verwerfen auf der Seite der Niederschrift) prüft
 ``test_protokolldienst_rueckweg.py``; hier steht derselbe Weg über die gemeinsame Schnittstelle
 ``POST /api/mandari/v1/session/<mandant>/befehle/<befehl>/v1``: Rechte, Mandantentrennung, Sichtbarkeit
-nichtöffentlicher Sitzungen, Fehler am Feld und dass kein Schlüssel in Quittung, Prüfprotokoll oder Idempotenzspeicher
-landet.
+nichtöffentlicher Sitzungen, Fehler am Feld und dass der API-Schlüssel des Dienstes weder in der Quittung noch im
+Prüfprotokoll steht.
 """
 
 from __future__ import annotations
@@ -20,8 +20,7 @@ import pytest
 from django.core.cache import cache
 from django.test import Client
 
-from apps.common import tokens
-from apps.events.models import IdempotencyKey
+from apps.accounts.tests import oidc_hilfen as h
 from apps.session import befehle
 from apps.session.befehle import protokolldienst as pd
 from apps.session.models import SessionAuditLog, SessionMeeting, SessionNiederschriftVorschlag, SessionProtokolldienst
@@ -39,7 +38,9 @@ PROTOKOLLFUEHRUNG = ("view_meetings", "view_protocols", "edit_protocols", "view_
 @pytest.fixture(autouse=True)
 def _cache() -> Iterator[None]:
     cache.clear()
-    yield
+    with h.eingeschaltet():
+        # Vorschläge kommen über den Rückweg mit Access-Token des OpenID-Connect-Anbieters
+        yield
     cache.clear()
 
 
@@ -63,7 +64,6 @@ def _vorschlag(w: Welt, top: Any) -> Vorschlag:
     ("name", "fachfunktion"),
     [
         (pd.EINRICHTEN, pd.einrichten),
-        (pd.RUECKGABESCHLUESSEL, pd.rueckgabeschluessel_setzen),
         (pd.UEBERNEHMEN, pd.uebernehmen),
         (pd.VERWERFEN, pd.verwerfen),
     ],
@@ -118,52 +118,11 @@ def test_einrichten_fehler_am_feld(inhalt: dict[str, Any], feld: str, meldung: s
     assert not SessionProtokolldienst.objects.filter(tenant=w.tenant).exists()
 
 
-def test_rueckgabeschluessel_steht_nur_als_hash() -> None:
-    w = Welt("pd-schluessel", angebunden=False)
-    roh = tokens.new_token()
-    antwort = _api(
-        client(nutzer(w.tenant, "verwaltung", "manage_settings")), w, pd.RUECKGABESCHLUESSEL, {"return_key": roh}
-    )
-
-    assert antwort.status_code == 201, antwort.content
-    konfiguration = SessionProtokolldienst.objects.get(tenant=w.tenant)
-    assert einstellungen.rueckgabe_schluessel_passt(konfiguration, roh)
-    assert not konfiguration.enabled
-    assert antwort.json()["data"] == {"anfang": roh[:8]}
-    assert roh not in antwort.content.decode()
-    assert roh not in str(list(IdempotencyKey.objects.values()))
-    assert roh not in str(list(SessionAuditLog.objects.filter(tenant=w.tenant).values_list("changes", flat=True)))
-
-
-def test_bisheriger_rueckgabeschluessel_gilt_nicht_mehr(w: Welt) -> None:
-    alt = w.schluessel
-    neu = tokens.new_token()
-    antwort = _api(
-        client(nutzer(w.tenant, "verwaltung", "manage_settings")), w, pd.RUECKGABESCHLUESSEL, {"return_key": neu}
-    )
-
-    assert antwort.status_code == 201, antwort.content
-    assert w.senden(schluessel=alt).status_code == 401
-    assert w.senden(schluessel=neu).status_code == 201
-
-
-@pytest.mark.parametrize("roh", ["zu-kurz", "a" * 42, "x" * 129, "ä" * 43, "a b" * 20])
-def test_rueckgabeschluessel_nur_im_vorgesehenen_format(roh: str) -> None:
-    w = Welt("pd-format", angebunden=False)
-    antwort = _api(
-        client(nutzer(w.tenant, "verwaltung", "manage_settings")), w, pd.RUECKGABESCHLUESSEL, {"return_key": roh}
-    )
-
-    assert antwort.status_code == 422
-    assert not SessionProtokolldienst.objects.filter(tenant=w.tenant).exists()
-
-
 def test_einstellungen_nur_mit_recht() -> None:
     w = Welt("pd-recht", angebunden=False)
     c = client(nutzer(w.tenant, "protokoll", *PROTOKOLLFUEHRUNG))
 
     assert _api(c, w, pd.EINRICHTEN, {"enabled": False, "base_url": ""}).status_code == 403
-    assert _api(c, w, pd.RUECKGABESCHLUESSEL, {"return_key": tokens.new_token()}).status_code == 403
     assert not SessionProtokolldienst.objects.filter(tenant=w.tenant).exists()
 
 

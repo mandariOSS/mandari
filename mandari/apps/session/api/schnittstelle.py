@@ -367,8 +367,31 @@ PROTOKOLLDIENST_COMMANDS: Final[dict[str, str]] = {
 }
 
 
+#: Anmeldung am Bereich Protokolldienst: Client Credentials mit private_key_jwt, Dienst an genau einen Mandanten gebunden
+PROTOKOLLDIENST_SECURITY: Final = "mandariProtokolldienst"
+_PROTOKOLLDIENST_SCHEME: Final[dict[str, Any]] = {
+    "type": "oauth2",
+    "description": (
+        "Access-Token des OpenID-Connect-Anbieters im Header Authorization: Bearer, für ein Dienstkonto mit "
+        f"Client Credentials und private_key_jwt (RFC 7523), Scope {catalog.NIEDERSCHRIFT_VORSCHLAGEN}, gebunden an "
+        "genau den Mandanten der Adresse. Das Dienstkonto richtet der Betrieb ein."
+    ),
+    "flows": {
+        "clientCredentials": {
+            "tokenUrl": "/oauth/token/",
+            "scopes": {
+                catalog.NIEDERSCHRIFT_VORSCHLAGEN: catalog.DESCRIPTIONS[catalog.NIEDERSCHRIFT_VORSCHLAGEN],
+            },
+        },
+    },
+}
+
+
 def protokolldienst_description() -> Description:
-    """Beschreibung des Bereichs Protokolldienst, wie django-ninja sie erzeugt, mit dem Befehl des Endpunkts."""
+    """
+    Beschreibung des Bereichs Protokolldienst, wie django-ninja sie erzeugt, mit dem Befehl des Endpunkts und der
+    Anmeldung als OAuth-Schema mit Scope statt des Bearer-Schemas der Bibliothek.
+    """
     from apps.session.protokolldienst.api import api
 
     document: dict[str, Any] = copy.deepcopy(dict(api.get_openapi_schema()))
@@ -381,8 +404,11 @@ def protokolldienst_description() -> Description:
             if command:
                 operation[COMMAND_EXTENSION] = command
                 found.add(operation["operationId"])
+            if isinstance(operation, dict) and operation.get("security"):
+                operation["security"] = [{PROTOKOLLDIENST_SECURITY: [catalog.NIEDERSCHRIFT_VORSCHLAGEN]}]
     if missing := sorted(set(PROTOKOLLDIENST_COMMANDS) - found):
         raise ImproperlyConfigured(f"Bereich Protokolldienst hat keine Endpunkte {missing}")
+    document.setdefault("components", {})["securitySchemes"] = {PROTOKOLLDIENST_SECURITY: _PROTOKOLLDIENST_SCHEME}
     return document
 
 
@@ -391,7 +417,8 @@ PROTOKOLLDIENST: Final = Area(
     title="Protokolldienst",
     description=(
         "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je "
-        "TOP als Vorschlag für die Protokollführung. Anmeldung mit dem Rückgabeschlüssel des Mandanten."
+        "TOP als Vorschlag für die Protokollführung. Anmeldung mit einem an den Mandanten gebundenen Dienstkonto "
+        f"(Scope {catalog.NIEDERSCHRIFT_VORSCHLAGEN})."
     ),
     entry="/api/mandari/v1/protokolldienst/{tenant_slug}/",
     openapi=protokolldienst_description,

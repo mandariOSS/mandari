@@ -80,7 +80,6 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.textblock.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     # Protokolldienst über Befehle (Issue #1592)
     "session.protocol_service.configure": (COMMAND, "apps.session", frozenset({INTERN})),
-    "session.protocol_service.set_return_key": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.minutes_draft.accept": (COMMAND, "apps.session", frozenset({NOE})),
     "session.minutes_draft.reject": (COMMAND, "apps.session", frozenset({NOE})),
 }
@@ -142,7 +141,6 @@ MUSTER: dict[str, int] = {
     "^[0-9a-f]{64}$": 64,  # SHA-256
     "^SG-[0-9]{4}-[0-9]{4,6}$": 14,  # Eingangsnummer
     "^[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$": 15,  # TOP-Nummer in Normalform (Live-Übertragung, Issue #915)
-    "^[A-Za-z0-9_-]{43,128}$": 128,  # Rückgabeschlüssel des Protokolldienstes (Issue #1592)
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -161,7 +159,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 40
-    assert len(register.names(COMMAND)) == 12
+    assert len(register.names(COMMAND)) == 11
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

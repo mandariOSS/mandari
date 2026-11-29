@@ -2,8 +2,8 @@
 """
 Rückweg des Protokolldienstes (docs/PROTOKOLLDIENST.md): Entwürfe je TOP als Vorschlag für die Niederschrift.
 
-- Schnittstelle ``/api/mandari/v1/protokolldienst/{tenant_slug}/``: nur mit dem Rückgabeschlüssel des Mandanten, nur
-  für dessen Sitzungen; Zuordnung über OParl-Kennung oder TOP-Nummer; Wiederholung derselben Fassung ohne Doppel.
+- Schnittstelle ``/api/mandari/v1/protokolldienst/{tenant_slug}/``: nur mit einem an den Mandanten gebundenen
+  Dienstkonto (Scope ``niederschrift:vorschlagen``), nur für dessen Sitzungen; Zuordnung über OParl-Kennung oder TOP-Nummer; Wiederholung derselben Fassung ohne Doppel.
 - Vorschläge ändern die Niederschrift nicht; übernommen wird auf Wunsch der Protokollführung, mit denselben Regeln
   wie beim Bearbeiten (Ergebnis nur, solange keins festgestellt ist; nichtöffentliche TOPs in die NÖ-Felder).
 - Einstellungsseite und Niederschrift-Seite in beiden Rahmen.
@@ -12,6 +12,7 @@ Rückweg des Protokolldienstes (docs/PROTOKOLLDIENST.md): Entwürfe je TOP als V
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from typing import Any, cast
 from unittest import mock
 
@@ -19,6 +20,9 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 
+from apps.accounts.oidc import bindings, catalog
+from apps.accounts.oidc.models import OAuthApplication
+from apps.accounts.tests import oidc_hilfen as h
 from apps.session.models import (
     SessionAgendaItem,
     SessionAuditLog,
@@ -27,9 +31,7 @@ from apps.session.models import (
     SessionOrganization,
     SessionProtocol,
     SessionProtokolldienst,
-    SessionRole,
     SessionTenant,
-    SessionUser,
 )
 from apps.session.protokolldienst import einstellungen, vorschlaege
 from apps.session.tests._niederschrift import client, nutzer
@@ -40,6 +42,21 @@ Vorschlag = SessionNiederschriftVorschlag
 DOKUMENT = "0b8f4c1e-2d3a-4e5f-9a6b-7c8d9e0f1a2b"
 ENTWURF = "Die Verwaltung erläutert die Vorlage ENTWURFSTEXT."
 NOE_ENTWURF = "GEHEIMENTWURF zum nichtöffentlichen Punkt"
+
+
+def dienstkonto(tenant: SessionTenant, *, scopes: list[str] | None = None, gebunden: bool = True) -> OAuthApplication:
+    """Dienstkonto des Protokolldienstes (Client Credentials) mit Bindung an ``tenant``."""
+    app = OAuthApplication(
+        name=f"Protokolldienst {tenant.slug}",
+        client_type=OAuthApplication.CLIENT_CONFIDENTIAL,
+        authorization_grant_type=OAuthApplication.GRANT_CLIENT_CREDENTIALS,
+        algorithm=OAuthApplication.NO_ALGORITHM,
+        allowed_scopes=scopes or [catalog.NIEDERSCHRIFT_VORSCHLAGEN],
+        binding=bindings.compose(bindings.TENANT, str(tenant.pk)) if gebunden else "",
+        client_secret="s" * 40,
+    )
+    app.save()
+    return app
 
 
 class Welt:
@@ -55,10 +72,10 @@ class Welt:
         )
         self.schluessel = ""
         if angebunden:
-            konfiguration, _ = einstellungen.speichern(
+            einstellungen.speichern(
                 self.tenant, enabled=True, base_url="https://protokoll.example.org", api_key="mvk_x"
             )
-            self.schluessel = einstellungen.rueckgabe_schluessel_erzeugen(konfiguration)
+            self.schluessel = h.access_token(dienstkonto(self.tenant), None, scope=catalog.NIEDERSCHRIFT_VORSCHLAGEN)
 
     @property
     def url(self) -> str:
@@ -91,6 +108,13 @@ class Welt:
             content_type="application/json",
             headers={"Authorization": f"Bearer {self.schluessel if schluessel is None else schluessel}", **kopf},
         )
+
+
+@pytest.fixture(autouse=True)
+def anbieter() -> Iterator[None]:
+    """Der Rückweg prüft Access-Tokens des OpenID-Connect-Anbieters; ohne eingeschalteten Anbieter gilt keins."""
+    with h.eingeschaltet():
+        yield
 
 
 @pytest.fixture
@@ -141,7 +165,7 @@ def test_neuere_fassung_ersetzt_offene_vorschlaege(w: Welt) -> None:
 
 
 @pytest.mark.parametrize("schluessel", ["", "falsch", "x" * 300])
-def test_ohne_gueltigen_schluessel_401(w: Welt, schluessel: str) -> None:
+def test_ohne_gueltiges_token_401(w: Welt, schluessel: str) -> None:
     antwort = w.senden(schluessel=schluessel)
     assert antwort.status_code == 401
     assert antwort["Content-Type"].startswith("application/problem+json")
@@ -150,7 +174,7 @@ def test_ohne_gueltigen_schluessel_401(w: Welt, schluessel: str) -> None:
 
 
 def test_ohne_schluessel_401_vor_der_pruefung_des_inhalts(w: Welt) -> None:
-    """Ohne gültigen Schlüssel 401, auch wenn der Inhalt ungültig ist; mit Schlüssel bleibt es bei 422."""
+    """Ohne gültiges Token 401, auch wenn der Inhalt ungültig ist; mit Token bleibt es bei 422."""
     for schluessel in ("", "falsch"):
         antwort = w.senden({}, schluessel=schluessel)
         assert antwort.status_code == 401, antwort.content
@@ -161,7 +185,7 @@ def test_ohne_schluessel_401_vor_der_pruefung_des_inhalts(w: Welt) -> None:
         content_type="application/json",
         headers={"Authorization": f"Bearer {w.schluessel}"},
     )
-    assert unbekannt.status_code == 401
+    assert unbekannt.status_code == 403
     assert w.senden({}).status_code == 422
 
 
@@ -284,15 +308,41 @@ def test_vorschlag_nimmt_die_sitzungssperre_vor_der_pruefung(w: Welt) -> None:
     assert "sperre" in ablauf and ablauf.index("sperre") < ablauf.index("pruefung")
 
 
-def test_ausgeschaltete_anbindung_401(w: Welt) -> None:
+def test_ausgeschaltete_anbindung_403(w: Welt) -> None:
     SessionProtokolldienst.objects.filter(tenant=w.tenant).update(enabled=False)
-    assert w.senden().status_code == 401
+    antwort = w.senden()
+    assert antwort.status_code == 403
+    assert antwort.json()["detail"] == "Die Anbindung an den Protokolldienst ist ausgeschaltet."
 
 
-def test_schluessel_gilt_nur_fuer_den_eigenen_mandanten(w: Welt) -> None:
+def test_nur_dienstkonten_mit_scope_und_bindung(w: Welt) -> None:
+    # Ohne den Scope, ohne Bindung und im Namen einer Person: 403, nichts angenommen
+    ohne_scope = h.access_token(
+        dienstkonto(w.tenant, scopes=[catalog.SITZUNG_LESEN]), None, scope=catalog.SITZUNG_LESEN
+    )
+    ungebunden = OAuthApplication(
+        name="Ungebunden",
+        client_type=OAuthApplication.CLIENT_CONFIDENTIAL,
+        authorization_grant_type=OAuthApplication.GRANT_CLIENT_CREDENTIALS,
+        algorithm=OAuthApplication.NO_ALGORITHM,
+        allowed_scopes=[catalog.NIEDERSCHRIFT_VORSCHLAGEN],
+        client_secret="s" * 40,
+    )
+    ungebunden.save()
+    ohne_bindung = h.access_token(ungebunden, None, scope=catalog.NIEDERSCHRIFT_VORSCHLAGEN)
+    person_app, _ = h.anwendung(name="Person", scopes=[catalog.RATSDATEN_LESEN])
+    person = h.access_token(person_app, nutzer(w.tenant, "person", "view_meetings").user)
+    for token in (ohne_scope, ohne_bindung, person):
+        antwort = w.senden(schluessel=token)
+        assert antwort.status_code == 403, antwort.content
+        assert "insufficient_scope" in antwort["WWW-Authenticate"]
+    assert not Vorschlag.objects.exists()
+
+
+def test_dienstkonto_gilt_nur_fuer_den_eigenen_mandanten(w: Welt) -> None:
     fremd = Welt("fremd")
-    # Schlüssel des einen Mandanten an der Adresse des anderen
-    assert fremd.senden(schluessel=w.schluessel).status_code == 401
+    # Token des einen Mandanten an der Adresse des anderen
+    assert fremd.senden(schluessel=w.schluessel).status_code == 403
     # Sitzung eines anderen Mandanten mit dem eigenen Schlüssel: unbekannt
     body = w.body(meeting=einstellungen.sitzung_kennung(fremd.meeting))
     assert w.senden(body).status_code == 404
@@ -476,33 +526,17 @@ def test_einstellungsseite(neu: bool) -> None:
     c.post(adresse, {"aktion": "speichern", "base_url": "https://protokoll.example.org", "api_key": "geheim"})
     konfiguration = SessionProtokolldienst.objects.get(tenant=w.tenant)
     assert konfiguration.base_url == "https://protokoll.example.org" and not konfiguration.enabled
-    c.post(adresse, {"aktion": "schluessel"})
     seite = c.get(adresse).content.decode()
-    konfiguration.refresh_from_db()
-    assert konfiguration.rueckgabe_token_prefix in seite
-    roh = seite.split('data-testid="rueckgabe-schluessel">', 1)[1].split("<", 1)[0]
-    assert einstellungen.rueckgabe_schluessel_passt(konfiguration, roh)
-    # Nur einmal sichtbar, und nie der API-Schlüssel des Dienstes
-    nochmal = c.get(adresse).content.decode()
-    assert roh not in nochmal and "geheim" not in nochmal
+    assert "Noch kein Dienstkonto" in seite and catalog.NIEDERSCHRIFT_VORSCHLAGEN in seite
+    assert "geheim" not in seite
+    dienstkonto(w.tenant)
+    # Dienstkonto eines anderen Mandanten erscheint nicht
+    dienstkonto(SessionTenant.objects.create(name="Fremd", slug=f"fremd-{int(neu)}"))
+    seite = c.get(adresse).content.decode()
+    assert f"Protokolldienst {w.tenant.slug}" in seite and "Noch kein Dienstkonto" not in seite
+    assert "Protokolldienst fremd-" not in seite
     eintraege = SessionAuditLog.objects.filter(tenant=w.tenant, model_name__icontains="protokolldienst")
-    assert eintraege.exists() and roh not in str(list(eintraege.values_list("changes", flat=True)))
-
-
-def test_einmal_sichtbarer_schluessel_nur_beim_eigenen_mandanten() -> None:
-    """Wer zwei Mandanten verwaltet, sieht den Schlüssel von A nicht auf der Seite von B; er geht dort nicht verloren."""
-    a, b = Welt("schl-a", angebunden=False), Welt("schl-b", angebunden=False)
-    verwaltung = nutzer(a.tenant, "verwaltung", "manage_settings")
-    rolle = SessionRole.objects.create(tenant=b.tenant, name="r-verwaltung-b", can_manage_settings=True)
-    SessionUser.objects.create(user=verwaltung.user, tenant=b.tenant).roles.add(rolle)
-    c = client(verwaltung)
-    c.post(f"/session/{a.tenant.slug}/settings/protokolldienst/", {"aktion": "schluessel"})
-    seite_b = c.get(f"/session/{b.tenant.slug}/settings/protokolldienst/")
-    assert seite_b.status_code == 200
-    assert 'data-testid="rueckgabe-schluessel"' not in seite_b.content.decode()
-    seite_a = c.get(f"/session/{a.tenant.slug}/settings/protokolldienst/").content.decode()
-    roh = seite_a.split('data-testid="rueckgabe-schluessel">', 1)[1].split("<", 1)[0]
-    assert einstellungen.rueckgabe_schluessel_passt(SessionProtokolldienst.objects.get(tenant=a.tenant), roh)
+    assert eintraege.exists() and "geheim" not in str(list(eintraege.values_list("changes", flat=True)))
 
 
 def test_einstellungen_nur_mit_recht() -> None:

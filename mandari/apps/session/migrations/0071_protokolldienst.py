@@ -55,23 +55,6 @@ class Migration(migrations.Migration):
                     apps.common.encryption.EncryptedTextField(verbose_name="API-Schlüssel des Protokolldienstes"),
                 ),
                 (
-                    "rueckgabe_token_hash",
-                    models.CharField(
-                        blank=True,
-                        editable=False,
-                        max_length=64,
-                        verbose_name="Rückgabeschlüssel",
-                    ),
-                ),
-                (
-                    "rueckgabe_token_prefix",
-                    models.CharField(blank=True, editable=False, max_length=8, verbose_name="Anfang"),
-                ),
-                (
-                    "rueckgabe_token_created_at",
-                    models.DateTimeField(blank=True, null=True, verbose_name="Rückgabeschlüssel erzeugt"),
-                ),
-                (
                     "last_delivery_at",
                     models.DateTimeField(blank=True, null=True, verbose_name="Zuletzt zugestellt"),
                 ),

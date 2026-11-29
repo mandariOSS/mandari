@@ -36,7 +36,7 @@
     },
     {
       "name": "Protokolldienst",
-      "description": "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je TOP als Vorschlag für die Protokollführung. Anmeldung mit dem Rückgabeschlüssel des Mandanten."
+      "description": "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je TOP als Vorschlag für die Protokollführung. Anmeldung mit einem an den Mandanten gebundenen Dienstkonto (Scope niederschrift:vorschlagen)."
     }
   ],
   "paths": {
@@ -178,7 +178,9 @@
         ],
         "security": [
           {
-            "Schluessel": []
+            "mandariProtokolldienst": [
+              "niederschrift:vorschlagen"
+            ]
           }
         ]
       }
@@ -244,7 +246,9 @@
         },
         "security": [
           {
-            "Schluessel": []
+            "mandariProtokolldienst": [
+              "niederschrift:vorschlagen"
+            ]
           }
         ],
         "x-mandari-command": "session.minutes_draft.propose"
@@ -713,212 +717,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.protocol_service.configure.v1"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Quittung",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Quittung"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Anmeldung fehlt oder Token ungültig",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "Bearer nach RFC 6750",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "405": {
-            "description": "Nur POST",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "headers": {
-              "Allow": {
-                "description": "POST",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Fachlicher Konflikt beim Eigentümer",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Inhalt zu groß",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "Kein application/json",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Zu viele Anfragen",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "description": "Wartezeit in Sekunden",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Befehle"
-        ]
-      }
-    },
-    "/api/mandari/v1/session/{mandant}/befehle/session.protocol_service.set_return_key/v1": {
-      "post": {
-        "operationId": "befehl_session_protocol_service_set_return_key_v1",
-        "summary": "Rückgabeschlüssel des Protokolldienstes setzen",
-        "description": "Die Verwaltung setzt einen neuen Rückgabeschlüssel, mit dem der Protokolldienst Entwürfe übergibt; der bisherige gilt ab sofort nicht mehr. Den Schlüssel erzeugt der Client (mindestens 32 zufällige Bytes, URL-tauglich kodiert, etwa secrets.token_urlsafe(32)), denn Quittungen bleiben für Wiederholungen gespeichert. Session speichert nur seinen SHA-256 und die ersten acht Zeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
-        "x-mandari-command": "session.protocol_service.set_return_key",
-        "security": [
-          {
-            "mandariBefehle": [
-              "sitzung:schreiben"
-            ]
-          }
-        ],
-        "parameters": [
-          {
-            "name": "mandant",
-            "in": "path",
-            "required": true,
-            "description": "Kurzname des Session-Mandanten, wie in /session/<kurzname>/",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 257
-            }
-          },
-          {
-            "name": "X-Correlation-ID",
-            "in": "header",
-            "required": false,
-            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/befehl.session.protocol_service.set_return_key.v1"
               }
             }
           }
@@ -20471,31 +20269,6 @@
           }
         ]
       },
-      "befehl.session.protocol_service.set_return_key.v1": {
-        "title": "Rückgabeschlüssel des Protokolldienstes setzen",
-        "description": "Die Verwaltung setzt einen neuen Rückgabeschlüssel, mit dem der Protokolldienst Entwürfe übergibt; der bisherige gilt ab sofort nicht mehr. Den Schlüssel erzeugt der Client (mindestens 32 zufällige Bytes, URL-tauglich kodiert, etwa secrets.token_urlsafe(32)), denn Quittungen bleiben für Wiederholungen gespeichert. Session speichert nur seinen SHA-256 und die ersten acht Zeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
-        "x-kind": "command",
-        "x-owner": "apps.session",
-        "x-visibility": "intern",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "return_key"
-        ],
-        "properties": {
-          "return_key": {
-            "title": "Rückgabeschlüssel",
-            "description": "Neuer Rückgabeschlüssel, 43 bis 128 Zeichen aus Buchstaben, Ziffern, - und _.",
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{43,128}$"
-          }
-        },
-        "examples": [
-          {
-            "return_key": "q8Xc2Zl0b1Vn4Ht7Rk9Ws3Mf6Pd5Gy0Ja2Lu8Ne1Ti4Ov"
-          }
-        ]
-      },
       "befehl.session.textblock.create.v1": {
         "title": "Textbaustein anlegen",
         "description": "Die Verwaltung legt einen Textbaustein für Beschlussvorschläge und Niederschriften an. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung des Bausteins. Handler: apps.session.",
@@ -20662,10 +20435,6 @@
         "type": "http",
         "scheme": "bearer"
       },
-      "Schluessel": {
-        "type": "http",
-        "scheme": "bearer"
-      },
       "kommparlNichtoeffentlich": {
         "type": "oauth2",
         "description": "Access-Token des OpenID-Connect-Anbieters im Header Authorization: Bearer. Personen: Code-Ablauf mit PKCE, Scope ratsdaten:nichtoeffentlich, zweiter Faktor, höchstens sieben Tage nach der Anmeldung. Dienste: Client Credentials mit private_key_jwt (RFC 7523), Scope sitzung:lesen, gebunden an genau diesen Mandanten.",
@@ -20725,6 +20494,18 @@
               "ratsdaten:lesen": "Ratsdaten lesen, die du selbst lesen darfst; Nichtöffentliches gehört nicht dazu",
               "einreichung:schreiben": "Anträge in deinem Namen einreichen",
               "mandari:bereitstellung": "Organisationen und Mandanten bereitstellen (nur für Dienste)"
+            }
+          }
+        }
+      },
+      "mandariProtokolldienst": {
+        "type": "oauth2",
+        "description": "Access-Token des OpenID-Connect-Anbieters im Header Authorization: Bearer, für ein Dienstkonto mit Client Credentials und private_key_jwt (RFC 7523), Scope niederschrift:vorschlagen, gebunden an genau den Mandanten der Adresse. Das Dienstkonto richtet der Betrieb ein.",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "/oauth/token/",
+            "scopes": {
+              "niederschrift:vorschlagen": "Entwürfe der Niederschrift des gebundenen Mandanten als Vorschlag übergeben (nur für gebundene Protokolldienste)"
             }
           }
         }

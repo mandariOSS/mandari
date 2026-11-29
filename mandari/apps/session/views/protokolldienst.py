@@ -3,8 +3,8 @@
 Anbindung an einen Protokolldienst (``docs/PROTOKOLLDIENST.md``).
 
 - ``ProtokolldienstEinstellungenView``: Einstellungen › Datenschutz und Zugänge › Protokolldienst (Recht
-  ``manage_settings``): einschalten, Adresse und API-Schlüssel des Dienstes, Rückgabeschlüssel erzeugen (genau
-  einmal sichtbar), Verbindung prüfen, Stand der Zustellung. Jede Änderung steht im Prüfprotokoll, nie ein Schlüssel.
+  ``manage_settings``): einschalten, Adresse und API-Schlüssel des Dienstes, Verbindung prüfen, Stand der Zustellung
+  und die Dienstkonten für den Rückweg. Jede Änderung steht im Prüfprotokoll, nie ein Schlüssel.
 - ``NiederschriftVorschlagView``: Vorschlag des Dienstes für einen TOP übernehmen oder verwerfen (Recht
   ``edit_protocols``; Regeln in ``protokolldienst.vorschlaege``).
 
@@ -21,7 +21,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 from django.views.generic import TemplateView
 
-from apps.common import tokens
+from apps.accounts.oidc import bindings, catalog, selectors
 
 from ..befehle import ausfuehren
 from ..befehle import protokolldienst as befehle
@@ -29,14 +29,6 @@ from ..models import SessionMeeting, SessionProtokolldienstMeldung, SessionTenan
 from ..permissions import SessionViewMixin
 from ..protokolldienst import client, einstellungen
 from ..rahmen import neues_design
-
-SESSION_KEY_NEW_KEY = "session_protokolldienst_schluessel_einmal"
-
-
-def _sitzungsschluessel(tenant: SessionTenant) -> str:
-    """Ablage des einmal sichtbaren Schlüssels je Mandant: Die Seite eines anderen Mandanten sieht ihn nie."""
-    return f"{SESSION_KEY_NEW_KEY}:{tenant.pk}"
-
 
 #: Fehlercodes der Zustellung → Text für die Seite
 FEHLERTEXTE: dict[str, str] = {
@@ -77,7 +69,11 @@ class ProtokolldienstEinstellungenView(_MandantMixin, TemplateView):
         context.update(
             {
                 "konfiguration": konfiguration,
-                "neuer_schluessel": self.request.session.pop(_sitzungsschluessel(self.tenant), None),
+                # Rückweg: Dienstkonten mit Bindung an diesen Mandanten (richtet der Betrieb ein)
+                "dienstkonten": selectors.bound_services(
+                    bindings.compose(bindings.TENANT, str(self.tenant.pk)), catalog.NIEDERSCHRIFT_VORSCHLAGEN
+                ),
+                "scope_rueckweg": catalog.NIEDERSCHRIFT_VORSCHLAGEN,
                 "wartend": wartend,
                 "letzter_fehler": FEHLERTEXTE.get(konfiguration.last_error, "") if konfiguration else "",
                 "freigegebene_hosts": sorted(einstellungen.erlaubte_hosts()),
@@ -87,9 +83,7 @@ class ProtokolldienstEinstellungenView(_MandantMixin, TemplateView):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         aktion = str(request.POST.get("aktion", ""))
-        if aktion == "schluessel":
-            self._schluessel(request)
-        elif aktion == "pruefen":
+        if aktion == "pruefen":
             self._pruefen(request)
         else:
             self._speichern(request)
@@ -108,18 +102,6 @@ class ProtokolldienstEinstellungenView(_MandantMixin, TemplateView):
             messages.error(request, ergebnis.meldung)
             return
         messages.success(request, "Die Anbindung an den Protokolldienst ist gespeichert.")
-
-    def _schluessel(self, request: HttpRequest) -> None:
-        # Den Schlüssel erzeugt die Oberfläche: Die Quittung des Befehls bleibt gespeichert und nennt ihn nie
-        roh = tokens.new_token()
-        ergebnis = ausfuehren(request, befehle.RUECKGABESCHLUESSEL, {"return_key": roh})
-        if not ergebnis.ok:
-            messages.error(request, ergebnis.meldung)
-            return
-        request.session[_sitzungsschluessel(self.tenant)] = roh
-        messages.success(
-            request, "Neuer Rückgabeschlüssel erzeugt. Er wird nur jetzt angezeigt; der bisherige gilt nicht mehr."
-        )
 
     def _pruefen(self, request: HttpRequest) -> None:
         konfiguration = einstellungen.fuer_mandant(self.tenant)

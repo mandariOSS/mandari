@@ -2,8 +2,7 @@
 """
 Anbindung an einen Protokolldienst (docs/PROTOKOLLDIENST.md).
 
-- Einstellungen: Adresse nur https und öffentlich (oder freigegeben), API-Schlüssel verschlüsselt, Rückgabeschlüssel
-  nur als Hash.
+- Einstellungen: Adresse nur https und öffentlich (oder freigegeben), API-Schlüssel verschlüsselt.
 - Cockpit → Postausgang: TOP-Aufruf, Unterbrechung und Ergebnis, nur öffentliche Angaben; der nichtöffentliche Teil
   und die Einwohnerfragestunde als Pause; Pausen überlappen nie; das Cockpit wartet nie auf den Dienst.
 - Zustellung im Hintergrund gegen einen nachgebauten Dienst (httpx.MockTransport): Zuordnung über die OParl-Kennung,
@@ -170,36 +169,6 @@ def test_schluessel_verschluesselt_und_einschalten_nur_vollstaendig() -> None:
     # Leeres Schlüsselfeld behält den gespeicherten
     konfiguration, aenderungen = einstellungen.speichern(tenant, enabled=True, base_url=DIENST, api_key=None)
     assert aenderungen == {} and einstellungen.api_schluessel(konfiguration) == SCHLUESSEL
-
-
-def test_rueckgabeschluessel_nur_als_hash() -> None:
-    w = _welt()
-    konfiguration = einstellungen.aktiv(w.tenant)
-    assert konfiguration is not None
-    roh = einstellungen.rueckgabe_schluessel_erzeugen(konfiguration)
-    konfiguration.refresh_from_db()
-    assert roh not in (konfiguration.rueckgabe_token_hash, konfiguration.rueckgabe_token_prefix)
-    assert konfiguration.rueckgabe_token_prefix == roh[:8]
-    assert einstellungen.rueckgabe_schluessel_passt(konfiguration, roh)
-    assert not einstellungen.rueckgabe_schluessel_passt(konfiguration, roh + "x")
-    neu = einstellungen.rueckgabe_schluessel_erzeugen(konfiguration)
-    assert not einstellungen.rueckgabe_schluessel_passt(konfiguration, roh)
-    assert einstellungen.rueckgabe_schluessel_passt(konfiguration, neu)
-
-
-def test_speichern_schreibt_den_rueckgabeschluessel_nie_aus_altem_stand() -> None:
-    """Speichern mit einem Stand von vor dem neuen Rückgabeschlüssel macht den widerrufenen nicht wieder gültig."""
-    w = _welt("gleichzeitig")
-    alt = einstellungen.fuer_mandant(w.tenant)
-    assert alt is not None
-    widerrufen = einstellungen.rueckgabe_schluessel_erzeugen(alt)
-    neu = einstellungen.rueckgabe_schluessel_erzeugen(cast(Any, einstellungen.fuer_mandant(w.tenant)))
-    with mock.patch.object(einstellungen, "fuer_mandant", return_value=alt):
-        einstellungen.speichern(w.tenant, enabled=False, base_url=DIENST, api_key=None)
-    konfiguration = SessionProtokolldienst.objects.get(tenant=w.tenant)
-    assert not konfiguration.enabled
-    assert einstellungen.rueckgabe_schluessel_passt(konfiguration, neu)
-    assert not einstellungen.rueckgabe_schluessel_passt(konfiguration, widerrufen)
 
 
 def test_kennungen_der_oparl_schnittstelle(w: Welt) -> None:
