@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.legislativeterm.delete:v1",
+  "title": "Wahlperiode löschen",
+  "description": "Die Verwaltung löscht eine Wahlperiode, der keine Sitzungen und Besetzungen zugeordnet sind (sonst 409). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "legislativeterm"
+  ],
+  "properties": {
+    "legislativeterm": {
+      "title": "Wahlperiode",
+      "description": "Kennung der Wahlperiode (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "legislativeterm": "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a"
+    }
+  ]
+}

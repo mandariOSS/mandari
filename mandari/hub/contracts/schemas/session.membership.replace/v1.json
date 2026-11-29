@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.membership.replace:v1",
+  "title": "Nachrücken",
+  "description": "Eine Person rückt für eine ausscheidende nach: Die bisherige Besetzung endet am Vortag des Wechsels, die neue beginnt am Wechsel mit gleicher Funktion und gleichem Stimmrecht, beides zusammen oder gar nicht. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Gremien verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership",
+    "successor"
+  ],
+  "properties": {
+    "membership": {
+      "title": "Besetzung",
+      "description": "Kennung der Besetzung (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "successor": {
+      "title": "Nachrückende Person",
+      "description": "Kennung der nachrückenden Person im Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "change_date": {
+      "title": "Wechsel",
+      "description": "Erster Tag der nachrückenden Person; ohne Angabe der heutige.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "membership": "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+      "successor": "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+      "change_date": "2026-12-01"
+    }
+  ]
+}

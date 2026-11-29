@@ -53,6 +53,15 @@ BEFEHLE = [
     "session.protocol_service.configure",
     "session.minutes_draft.accept",
     "session.minutes_draft.reject",
+    "session.membership.create",
+    "session.membership.update",
+    "session.membership.end",
+    "session.membership.replace",
+    "session.organization.set_active",
+    "session.legislativeterm.create",
+    "session.legislativeterm.update",
+    "session.legislativeterm.delete",
+    "session.legislativeterm.start",
 ]
 
 

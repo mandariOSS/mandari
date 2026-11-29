@@ -46,7 +46,7 @@ def einrichten(kontext: Kontext) -> HandlerResult:
     except ValidationError as exc:
         meldung = " ".join(exc.messages)
         feld = "enabled" if meldung == einstellungen.EINSCHALTEN_UNVOLLSTAENDIG else "base_url"
-        raise CommandError.invalid(meldung, {feld: meldung}) from None
+        raise CommandError.rule(meldung, feld) from None
     if aenderungen:
         kontext.protokoll("update", konfiguration, **aenderungen)
     return kontext.quittung(konfiguration, geaendert=sorted(aenderungen))

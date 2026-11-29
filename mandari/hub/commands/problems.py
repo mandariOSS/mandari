@@ -23,6 +23,7 @@ __all__ = [
     "PROBLEM_TYPE_BASE",
     "RETRYABLE_STATUS",
     "TITLES",
+    "RULE_KIND",
     "VALIDATION_KIND",
     "CommandError",
     "Problem",
@@ -32,6 +33,8 @@ __all__ = [
 
 #: Art eines Problems mit ungültigem Inhalt (422)
 VALIDATION_KIND: Final = "validierung"
+#: Art eines Problems, wenn der Inhalt eine fachliche Regel verletzt (422, ``CommandError.rule``)
+RULE_KIND: Final = "unzulaessig"
 #: Meldung, wenn der Inhalt nicht zum Vertrag passt (die Verstöße stehen unter ``errors``)
 CONTRACT_VIOLATED: Final = "Der Befehl entspricht nicht seinem Vertrag."
 
@@ -62,6 +65,19 @@ class CommandError(Exception):
             for field, text in fields.items()
         )
         return cls(Problem(status=422, kind=VALIDATION_KIND, detail=detail, errors=errors))
+
+    @classmethod
+    def rule(cls, detail: str, field: str | None = None) -> CommandError:
+        """
+        422 (``unzulaessig``), wenn der Inhalt eine fachliche Regel verletzt (Zeitraum, Überschneidung, Landesrecht).
+
+        ``detail`` ist ein ganzer Satz, den die Oberfläche unverändert zeigt (``Ergebnis.meldung``); anders als bei
+        :meth:`invalid` setzt sie ihn nicht aus Feld und Text zusammen. ``field`` nennt Anwendungen das Feld.
+        """
+        errors = (
+            ({"pointer": field if field.startswith("/") else f"/{_escape(field)}", "detail": detail},) if field else ()
+        )
+        return cls(Problem(status=422, kind=RULE_KIND, detail=detail, errors=errors))
 
 
 def validation_problem(problems: Sequence[str]) -> Problem:

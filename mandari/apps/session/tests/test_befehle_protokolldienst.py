@@ -114,6 +114,8 @@ def test_einrichten_fehler_am_feld(inhalt: dict[str, Any], feld: str, meldung: s
     antwort = _api(client(nutzer(w.tenant, "verwaltung", "manage_settings")), w, pd.EINRICHTEN, inhalt)
 
     assert antwort.status_code == 422, antwort.content
+    assert antwort.json()["type"].endswith("/unzulaessig")
+    assert antwort.json()["detail"] == meldung
     assert antwort.json()["errors"] == [{"pointer": feld, "detail": meldung}]
     assert not SessionProtokolldienst.objects.filter(tenant=w.tenant).exists()
 

@@ -52,9 +52,18 @@ die diese Person nennen, im Journal geleert.
 | `ris.source.published` | Ereignis | 1 | `hub.ris` | oeffentlich | Kommune im Bürgerportal veröffentlicht |
 | `ris.voting.recorded` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Abstimmung erfasst |
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
+| `session.legislativeterm.create` | Befehl | 1 | `apps.session` | intern | Wahlperiode anlegen |
+| `session.legislativeterm.delete` | Befehl | 1 | `apps.session` | intern | Wahlperiode löschen |
+| `session.legislativeterm.start` | Befehl | 1 | `apps.session` | intern | Wahlperiode wechseln |
+| `session.legislativeterm.update` | Befehl | 1 | `apps.session` | intern | Wahlperiode ändern |
+| `session.membership.create` | Befehl | 1 | `apps.session` | personenbezogen | Gremium besetzen |
+| `session.membership.end` | Befehl | 1 | `apps.session` | personenbezogen | Besetzung beenden |
+| `session.membership.replace` | Befehl | 1 | `apps.session` | personenbezogen | Nachrücken |
+| `session.membership.update` | Befehl | 1 | `apps.session` | personenbezogen | Besetzung ändern |
 | `session.minutes_draft.accept` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorschlag des Protokolldienstes übernehmen |
 | `session.minutes_draft.propose` | Befehl | 1 | `apps.session` | nichtoeffentlich | Entwurf der Niederschrift vorschlagen |
 | `session.minutes_draft.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorschlag des Protokolldienstes verwerfen |
+| `session.organization.set_active` | Befehl | 1 | `apps.session` | intern | Gremium aktivieren oder deaktivieren |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
 | `session.protocol_service.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an einen Protokolldienst einrichten |
 | `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
@@ -1739,6 +1748,225 @@ Beispiel 2:
 }
 ```
 
+### session.legislativeterm.create v1
+
+**Wahlperiode anlegen.** Die Verwaltung legt eine Wahlperiode an. Perioden dürfen sich nicht überschneiden. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.legislativeterm.create/v1.json`](../mandari/hub/contracts/schemas/session.legislativeterm.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 200 Zeichen) | Name der Wahlperiode, etwa 2026–2031. |
+| `number` | nein | Ganzzahl oder null (1 bis 99) | Nummer der Wahlperiode für den Platzhalter {wp} in Nummernkreisen (1 bis 99). |
+| `start_date` | nein | Zeichenkette oder null (date) | Erster Tag der Wahlperiode. |
+| `end_date` | nein | Zeichenkette oder null (date) | Letzter Tag der Wahlperiode. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "2026–2031",
+  "number": 19,
+  "start_date": "2026-11-01",
+  "end_date": "2031-10-31"
+}
+```
+
+### session.legislativeterm.delete v1
+
+**Wahlperiode löschen.** Die Verwaltung löscht eine Wahlperiode, der keine Sitzungen und Besetzungen zugeordnet sind (sonst 409). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.legislativeterm.delete/v1.json`](../mandari/hub/contracts/schemas/session.legislativeterm.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `legislativeterm` | ja | Zeichenkette (uuid) | Kennung der Wahlperiode (aus der Quittung beim Anlegen). |
+
+Beispiel 1:
+
+```json
+{
+  "legislativeterm": "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a"
+}
+```
+
+### session.legislativeterm.start v1
+
+**Wahlperiode wechseln.** Die Verwaltung beginnt eine neue Wahlperiode: Laufende Besetzungen enden am Vortag des Beginns und werden mit gleicher Funktion übernommen (carry) oder nur beendet (fresh), ganz oder gar nicht. Die Quittung nennt die Zahl der beendeten und übernommenen Besetzungen. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.legislativeterm.start/v1.json`](../mandari/hub/contracts/schemas/session.legislativeterm.start/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 200 Zeichen) | Name der Wahlperiode, etwa 2026–2031. |
+| `number` | nein | Ganzzahl oder null (1 bis 99) | Nummer der Wahlperiode für den Platzhalter {wp} in Nummernkreisen (1 bis 99). |
+| `start_date` | ja | Zeichenkette (date) | Erster Tag der neuen Wahlperiode. |
+| `end_date` | nein | Zeichenkette oder null (date) | Letzter Tag der neuen Wahlperiode. |
+| `mode` | nein | Code: `carry`, `fresh` | carry: übernehmen; fresh: nur beenden, die Gremien werden neu besetzt. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "2031–2036",
+  "number": 20,
+  "start_date": "2031-11-01",
+  "mode": "carry"
+}
+```
+
+### session.legislativeterm.update v1
+
+**Wahlperiode ändern.** Die Verwaltung ändert Name, Nummer oder Zeitraum einer Wahlperiode. Nur die genannten Felder ändern sich; null leert Nummer, Beginn oder Ende. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.legislativeterm.update/v1.json`](../mandari/hub/contracts/schemas/session.legislativeterm.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `legislativeterm` | ja | Zeichenkette (uuid) | Kennung der Wahlperiode (aus der Quittung beim Anlegen). |
+| `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name der Wahlperiode, etwa 2026–2031. |
+| `number` | nein | Ganzzahl oder null (1 bis 99) | Nummer der Wahlperiode für den Platzhalter {wp} in Nummernkreisen (1 bis 99). |
+| `start_date` | nein | Zeichenkette oder null (date) | Erster Tag der Wahlperiode. |
+| `end_date` | nein | Zeichenkette oder null (date) | Letzter Tag der Wahlperiode. |
+
+Beispiel 1:
+
+```json
+{
+  "legislativeterm": "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
+  "end_date": "2031-10-31"
+}
+```
+
+### session.membership.create v1
+
+**Gremium besetzen.** Die Verwaltung nimmt eine Person mit Funktion, Stimmrecht und Zeitraum in ein Gremium auf. Ohne Beginn gilt der heutige Tag; die Wahlperiode folgt dem Beginn. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.membership.create/v1.json`](../mandari/hub/contracts/schemas/session.membership.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `organization` | ja | Zeichenkette (uuid) | Kennung des Gremiums. |
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person im Mandanten. |
+| `role` | nein | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Code der Funktion im Gremium, etwa member, chair, deputy_chair, expert_citizen, advisor, guest. |
+| `has_voting_rights` | nein | Wahrheitswert | Stimmberechtigt. Funktionen ohne Stimmrecht nach dem Gesetz (Grundmandat, hinzugewählt) haben es nie. |
+| `substitute_for` | nein | Zeichenkette (uuid) | Kennung der Person, die vertreten wird. |
+| `start_date` | nein | Zeichenkette (date) | Erster Tag der Besetzung. |
+| `end_date` | nein | Zeichenkette (date) | Letzter Tag der Besetzung; ohne Angabe offen. |
+
+Beispiel 1:
+
+```json
+{
+  "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "person": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+  "role": "member",
+  "has_voting_rights": true,
+  "start_date": "2026-11-01"
+}
+```
+
+### session.membership.end v1
+
+**Besetzung beenden.** Die Verwaltung beendet eine Besetzung (Ausscheiden). Das Ende ist der letzte Tag; ohne Angabe der heutige. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.membership.end/v1.json`](../mandari/hub/contracts/schemas/session.membership.end/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Besetzung (aus der Quittung beim Anlegen). |
+| `end_date` | nein | Zeichenkette (date) | Letzter Tag der Besetzung. |
+| `recalled` | nein | Wahrheitswert | Ende durch Abberufung (Sperrvermerk, § 71 Abs. 8 NKomVG). Gilt nur für den Vorsitz eines Ausschusses. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+  "end_date": "2026-11-30"
+}
+```
+
+### session.membership.replace v1
+
+**Nachrücken.** Eine Person rückt für eine ausscheidende nach: Die bisherige Besetzung endet am Vortag des Wechsels, die neue beginnt am Wechsel mit gleicher Funktion und gleichem Stimmrecht, beides zusammen oder gar nicht. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.membership.replace/v1.json`](../mandari/hub/contracts/schemas/session.membership.replace/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Besetzung (aus der Quittung beim Anlegen). |
+| `successor` | ja | Zeichenkette (uuid) | Kennung der nachrückenden Person im Mandanten. |
+| `change_date` | nein | Zeichenkette (date) | Erster Tag der nachrückenden Person; ohne Angabe der heutige. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+  "successor": "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+  "change_date": "2026-12-01"
+}
+```
+
+### session.membership.update v1
+
+**Besetzung ändern.** Die Verwaltung ändert Funktion, Stimmrecht, Vertretung oder Zeitraum einer Besetzung. Nur die genannten Felder ändern sich; end_date und substitute_for mit null heben Ende bzw. Vertretung auf. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.membership.update/v1.json`](../mandari/hub/contracts/schemas/session.membership.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der Besetzung (aus der Quittung beim Anlegen). |
+| `role` | nein | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Code der Funktion im Gremium, etwa member, chair, deputy_chair, expert_citizen, advisor, guest. |
+| `has_voting_rights` | nein | Wahrheitswert | Stimmberechtigt. Funktionen ohne Stimmrecht nach dem Gesetz (Grundmandat, hinzugewählt) haben es nie. |
+| `substitute_for` | nein | Zeichenkette oder null (uuid) | Kennung der vertretenen Person; null hebt die Vertretung auf. |
+| `start_date` | nein | Zeichenkette (date) | Erster Tag der Besetzung. |
+| `end_date` | nein | Zeichenkette oder null (date) | Letzter Tag der Besetzung; null hebt das Ende auf. |
+| `recalled` | nein | Wahrheitswert | Ende durch Abberufung (Sperrvermerk, § 71 Abs. 8 NKomVG). Gilt nur für den Vorsitz eines Ausschusses. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+  "role": "chair"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "membership": "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+  "end_date": null
+}
+```
+
 ### session.minutes_draft.accept v1
 
 **Vorschlag des Protokolldienstes übernehmen.** Die Protokollführung übernimmt einen offenen Vorschlag des Protokolldienstes in den TOP: Entwurf als Protokolltext, Beschlusstext und, solange keins festgestellt ist, das Abstimmungsergebnis. Nur bei einer Niederschrift im Entwurf oder in der Prüfung. Die Quittung nennt Hinweise, etwa wenn das Ergebnis nicht übernommen wurde. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
@@ -1849,6 +2077,29 @@ Beispiel 1:
 {
   "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
   "proposal": "9b2d1e0c-3a5b-4d7f-8c6e-2f4a6b8d0e1c"
+}
+```
+
+### session.organization.set_active v1
+
+**Gremium aktivieren oder deaktivieren.** Die Verwaltung deaktiviert ein Gremium statt es zu löschen (die Historie bleibt) oder aktiviert es wieder. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.organization.set_active/v1.json`](../mandari/hub/contracts/schemas/session.organization.set_active/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `organization` | ja | Zeichenkette (uuid) | Kennung des Gremiums. |
+| `active` | ja | Wahrheitswert | Aktiv (true) oder deaktiviert (false). |
+
+Beispiel 1:
+
+```json
+{
+  "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "active": false
 }
 ```
 
