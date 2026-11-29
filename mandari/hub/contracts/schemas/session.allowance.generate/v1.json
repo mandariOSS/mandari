@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance.generate:v1",
+  "title": "Abrechnungslauf Sitzungsgeld",
+  "description": "Die Verwaltung erzeugt für einen Zeitraum je anrechenbarer Anwesenheit eine Sitzungsgeld-Position nach den Sätzen des Gremiums; vorhandene bleiben unverändert. Offene Positionen ohne Grundlage (Sitzung abgesagt, Anwesenheit korrigiert) werden storniert und leben als ausstehend wieder auf, wenn die Grundlage zurückkehrt. Die Quittung nennt die Zahlen des Laufs und die Summe. Endet der Zeitraum vor seinem Beginn: 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "period_start",
+    "period_end"
+  ],
+  "properties": {
+    "period_start": {
+      "title": "Von",
+      "description": "Erster Tag des Zeitraums (Tag der Sitzung).",
+      "type": "string",
+      "format": "date"
+    },
+    "period_end": {
+      "title": "Bis",
+      "description": "Letzter Tag des Zeitraums, nicht vor dem ersten.",
+      "type": "string",
+      "format": "date"
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums; ohne Angabe alle Gremien.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "period_start": "2026-11-01",
+      "period_end": "2026-11-30",
+      "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+    }
+  ]
+}

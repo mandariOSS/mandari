@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Monatliche Pauschalen{% endblock %}
 
@@ -198,6 +199,7 @@
         <div class="px-6 py-4 border-b border-gray-100 dark:border-gray-700/50 flex flex-wrap items-center gap-2">
             <form method="post" action="{% url 'session:monthly_generate' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="year" value="{{ period.year }}">
                 <input type="hidden" name="month" value="{{ period.month }}">
                 <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
@@ -206,6 +208,7 @@
             </form>
             <form method="post" action="{% url 'session:monthly_approve' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="year" value="{{ period.year }}">
                 <input type="hidden" name="month" value="{{ period.month }}">
                 <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg">
@@ -266,6 +269,7 @@
                             {% if allowance.status in open_statuses and not allowance.export_reference %}
                             <form method="post" action="{% url 'session:monthly_cancel' tenant_slug=tenant_slug %}" data-confirm="Posten stornieren? Er wird nicht ausgezahlt.">
                                 {% csrf_token %}
+                                {% idempotenzschluessel %}
                                 <input type="hidden" name="allowance_id" value="{{ allowance.id }}">
                                 <input type="hidden" name="year" value="{{ period.year }}">
                                 <input type="hidden" name="month" value="{{ period.month }}">

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.monthly_allowance.cancel:v1",
+  "title": "Monatspauschale stornieren",
+  "description": "Die Verwaltung storniert einen Posten von Hand, etwa bei Verzicht oder nachträglich beendeter Funktion. Nur ausstehende oder genehmigte, noch nicht exportierte Posten, sonst 409; der Monatslauf legt ihn nicht neu an. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "monthly_allowance"
+  ],
+  "properties": {
+    "monthly_allowance": {
+      "title": "Posten",
+      "description": "Kennung des Postens einer Monatspauschale.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "monthly_allowance": "b0c9d8e7-f6a5-4b4c-8d3e-2f1a0b9c8d7e"
+    }
+  ]
+}

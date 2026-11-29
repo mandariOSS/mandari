@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Sitzungsgelder{% endblock %}
 
@@ -100,6 +101,7 @@
             <!-- 1) Erzeugen -->
             <form method="post" action="{% url 'session:allowance_generate' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                 <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                 <input type="hidden" name="organization" value="{{ selected_organization }}">
@@ -112,6 +114,7 @@
             <!-- 2) Genehmigen (Vier-Augen) -->
             <form method="post" action="{% url 'session:allowance_approve' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                 <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                 <input type="hidden" name="organization" value="{{ selected_organization }}">
@@ -199,6 +202,7 @@
                             {% if allowance.status == "pending" or allowance.status == "approved" %}{% if not allowance.export_reference %}
                             <form method="post" action="{% url 'session:allowance_cancel' tenant_slug=tenant_slug allowance_id=allowance.id %}" class="inline" data-confirm="Position stornieren? Sie wird nicht ausgezahlt.">
                                 {% csrf_token %}
+                                {% idempotenzschluessel %}
                                 <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                                 <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                                 <button type="submit" class="ml-2 text-gray-400 hover:text-red-600 inline-flex" title="Stornieren"><i data-lucide="ban" class="w-4 h-4"></i></button>

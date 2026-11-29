@@ -222,6 +222,17 @@ BEFEHLE = [
     "work.factionprotocolentry.update",
     "work.factionprotocolentry.delete",
     "work.factionprotocolentry.create_task",
+    "session.allowance.generate",
+    "session.allowance.approve",
+    "session.allowance.cancel",
+    "session.allowance.export_sepa",
+    "session.allowance.export_csv",
+    "session.allowance.export_year_csv",
+    "session.monthly_allowance.generate",
+    "session.monthly_allowance.approve",
+    "session.monthly_allowance.cancel",
+    "session.monthly_allowance.export_sepa",
+    "session.monthly_allowance.export_csv",
 ]
 
 
