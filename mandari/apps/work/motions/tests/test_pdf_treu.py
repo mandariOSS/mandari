@@ -428,4 +428,6 @@ def test_inhalt_oben_am_briefpapier_ausgerichtet() -> None:
     ox, oy = ctypes.c_double(), ctypes.c_double()
     raw.FPDFText_GetCharOrigin(textseite.raw, 0, ctypes.byref(ox), ctypes.byref(oy))
     y = oy.value
+    # Das Blatt ist das Briefpapier (842 pt), nicht das unveränderte Inhalts-PDF
+    assert seite.get_size()[1] == pytest.approx(842.0, abs=0.01)
     assert seite.get_size()[1] - y == pytest.approx(100, abs=0.01)

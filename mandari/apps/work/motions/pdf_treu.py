@@ -36,6 +36,7 @@ from itertools import pairwise
 from typing import Any
 
 from apps.common import schriften
+from apps.work.sanitize import MAX_TABLE_ROW_SPAN, MAX_TABLE_SPAN
 
 logger = logging.getLogger(__name__)
 
@@ -971,6 +972,9 @@ def _tabelle_bauen(
 _LINIE_MAX = 2.5
 #: Linien und Kanten, die näher beieinander liegen (pt), sind dieselbe Grenze im Raster
 _RASTER_NAEHE = 2.0
+#: Größtes Raster (Zellen) und meiste Linien einer Tabelle mit Rahmen; darüber bleibt die Grafik ein Bild
+_RASTER_MAX_ZELLEN = 2500
+_RASTER_MAX_LINIEN = 4000
 
 
 def _hex(r: ctypes.c_uint, g: ctypes.c_uint, b: ctypes.c_uint) -> str:
@@ -1056,8 +1060,9 @@ def _rahmen_teile(
                 auf_kante = all(min(abs(p[0] - x0), abs(p[0] - x1)) < 0.1 for p in punkte) and all(
                     min(abs(p[1] - o), abs(p[1] - u)) < 0.1 for p in punkte
                 )
-                if not auf_kante or len(ecken) < 4:
-                    return None  # kein Rechteck
+                schraeg = any(abs(bx - ax) >= 0.1 and abs(by - ay) >= 0.1 for (ax, ay), (bx, by) in pairwise(punkte))
+                if not auf_kante or len(ecken) < 4 or schraeg:
+                    return None  # kein Rechteck (auch keine Kontur, die sich diagonal kreuzt)
                 if x1 - x0 <= _LINIE_MAX and u - o <= _LINIE_MAX:
                     continue  # Eckstück, wo sich Linien treffen
                 if u - o <= _LINIE_MAX:
@@ -1151,6 +1156,8 @@ def _rahmentabelle(
     if len(xs) < 2 or len(ys) < 2:
         return None
     n, m = len(xs) - 1, len(ys) - 1
+    if n * m > _RASTER_MAX_ZELLEN or len(linien) > _RASTER_MAX_LINIEN:
+        return None
     for zeile in texte:
         if not ys[0] < zeile.grund < ys[-1]:
             return None
@@ -1232,6 +1239,8 @@ def _rahmentabelle(
             zelle_an[(k % n, k // n)] = zelle
     if {z.reihe for z in zellen} != set(range(m)):
         return None  # Reihe ganz aus verbundenen Zellen: lässt sich nicht als Tabellenzeile schreiben
+    if any(z.spalten > MAX_TABLE_SPAN or z.reihen > MAX_TABLE_ROW_SPAN for z in zellen):
+        return None  # Spannweite, die der Editor nicht annimmt
     for zeile in texte:
         j = reihe(zeile.grund)
         stuecke: list[list[Any]] = []
