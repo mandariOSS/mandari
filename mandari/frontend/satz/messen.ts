@@ -131,9 +131,19 @@ export function messen(view: EditorView, wurzel: HTMLElement, skala: number): Me
     const box = el.getBoundingClientRect()
     const { oben, unten } = lage(box, rahmen)
     const $pos = view.state.doc.resolve(pos)
+    // Der Abstand über einer Tabelle (an ihrer ersten Zeile) und über einem Bild gehört zum Block: Beginnt er eine
+    // Seite, bleibt der Abstand oben auf der Seite stehen. Ein treu übernommenes PDF bringt so die Lage einer
+    // Tabelle mit, die im Original tiefer auf der Seite beginnt; sonst haben Tabellen und Bilder oben keinen Abstand.
+    let davor = 0
+    if (art === 'zeile' && $pos.index() === 0) {
+      const tabelle = el.closest('table')
+      if (tabelle) davor = Number.parseFloat(getComputedStyle(tabelle).marginTop) || 0
+    } else if (art === 'atom') {
+      davor = Number.parseFloat(getComputedStyle(el).marginTop) || 0
+    }
     bloecke.push({
       art,
-      oben,
+      oben: oben - Math.max(0, davor),
       unten: art === 'umbruch' ? oben : unten,
       zeilen: art === 'text' || art === 'kopf' ? zeilenVon(el, view, rahmen) : [],
       anker: ankerVon($pos, pos),

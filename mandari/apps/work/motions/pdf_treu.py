@@ -678,19 +678,61 @@ def _wiederkehrend(gruppe: Bereich, gruppen: list[Bereich]) -> bool:
     )
 
 
-def _klassifizieren(zeilen: list[Zeile], gruppen: list[Bereich], links: float, rechts: float, breite: float) -> None:
+def _nebeneinander_zusammenfassen(zeilen: list[Zeile]) -> None:
+    """Zeilen des Flusses auf derselben Grundlinie, die sich nicht überlappen, zu einer Zeile verbinden (von links)."""
+    gruppen: list[list[Zeile]] = []
+    for zeile in sorted((z for z in zeilen if z.rolle == "fluss"), key=lambda z: (z.seite, z.grund)):
+        vorige = gruppen[-1][-1] if gruppen else None
+        if vorige is not None and vorige.seite == zeile.seite and zeile.grund - vorige.grund < 0.3:
+            gruppen[-1].append(zeile)
+        else:
+            gruppen.append([zeile])
+    weg: set[int] = set()
+    for gruppe in gruppen:
+        if len(gruppe) < 2:
+            continue
+        gruppe.sort(key=lambda z: z.x0)
+        ziel = gruppe[0]
+        for zeile in gruppe[1:]:
+            if zeile.x0 <= ziel.x1 + 1:
+                ziel = zeile
+                continue
+            vorher = ziel.laeufe[-1]
+            ziel.laeufe.append(
+                Lauf(" ", vorher.schrift, vorher.groesse, vorher.fett, vorher.kursiv, vorher.farbe, ziel.x1, ziel.x1)
+            )
+            ziel.zeichen.append((" ", ziel.x1, ziel.x1))
+            ziel.laeufe += zeile.laeufe
+            ziel.zeichen += zeile.zeichen
+            ziel.x1 = zeile.x1
+            ziel.oben, ziel.unten = min(ziel.oben, zeile.oben), max(ziel.unten, zeile.unten)
+            weg.add(id(zeile))
+    if weg:
+        zeilen[:] = [z for z in zeilen if id(z) not in weg]
+
+
+def _klassifizieren(
+    zeilen: list[Zeile], gruppen: list[Bereich], links: float, rechts: float, breite: float, hoehe: float = 0.0
+) -> None:
     satzbreite = rechts - links
     for zeile in zeilen:
         if zeile.rolle != "fluss":
             continue
         rechtsbuendig = abs(zeile.x1 - rechts) < 3
         neben_dem_satzspiegel = zeile.x0 < links - 12 or zeile.x1 > rechts + 12
-        if (zeile.x0 > links + satzbreite * 0.45 and not rechtsbuendig) or neben_dem_satzspiegel:
+        # Angaben rechts im Briefkopf (Amt, Datum, Ansprechpartner): oben auf der ersten Seite. Weiter unten ist Text
+        # rechts der Mitte Teil des Flusses (eingerückte Zeilen in einer Tabelle ohne Rahmen).
+        briefkopf = zeile.seite == 0 and (not hoehe or zeile.grund < hoehe * 0.45)
+        if (briefkopf and zeile.x0 > links + satzbreite * 0.45 and not rechtsbuendig) or neben_dem_satzspiegel:
             zeile.rolle = "hintergrund"
-    # Zeilen neben anderen Zeilen auf gleicher Höhe (zweispaltige Köpfe): die am linken Rand bleibt im Fluss
+    # Zeilen nebeneinander auf derselben Grundlinie (Zellen einer Tabelle ohne Rahmen, die Word einzeln schreibt; ein
+    # Kopf mit Datum rechts): eine Zeile mit Lücke. Beim Setzen wird die Lücke zur Spalte einer Tabelle oder zum
+    # Tabulator.
+    _nebeneinander_zusammenfassen(zeilen)
     nach_seite: dict[int, list[Zeile]] = {}
     for zeile in zeilen:
         nach_seite.setdefault(zeile.seite, []).append(zeile)
+    # Zeilen neben anderen Zeilen auf fast gleicher Höhe (zweispaltige Köpfe): die am linken Rand bleibt im Fluss
     for seiten_zeilen in nach_seite.values():
         for a in seiten_zeilen:
             for b in seiten_zeilen:
@@ -711,9 +753,12 @@ def _klassifizieren(zeilen: list[Zeile], gruppen: list[Bereich], links: float, r
         darueber = [z for z in fluss if z.grund < gruppe.oben and z not in innen]
         darunter = [z for z in fluss if z.grund > gruppe.unten and z not in innen]
         innerhalb_spalte = gruppe.x0 >= links - 15 and gruppe.x1 <= rechts + 15
-        # Briefkopf: auf der ersten Seite über allem Text, oder an derselben Stelle auf mehreren Seiten
-        briefkopf = (gruppe.seite == 0 and not darueber) or _wiederkehrend(gruppe, gruppen)
-        im_text = bool(darueber or darunter)
+        # Grafik mit Text darin (Tabelle, Kasten): Inhalt, auch wenn sie eine ganze Seite füllt und deshalb auf
+        # mehreren Seiten an derselben Stelle steht
+        mit_text = len(innen) >= 2
+        # Briefkopf: auf der ersten Seite über allem Text, oder an derselben Stelle auf mehreren Seiten (Logo, Linie)
+        briefkopf = (gruppe.seite == 0 and not darueber) or (_wiederkehrend(gruppe, gruppen) and not mit_text)
+        im_text = bool(darueber or darunter) or mit_text
         if im_text and not neben and innerhalb_spalte and not briefkopf:
             gruppe.rolle = "fluss"
             for zeile in innen:
@@ -793,15 +838,26 @@ def _teilzeile(zeile: Zeile, von: int, bis: int) -> Zeile:
     )
 
 
-def _segmente(zeile: Zeile) -> list[tuple[int, int, float, float]]:
-    """Teile einer Zeile zwischen großen Lücken (Spalten): (Anfang, Ende, linke, rechte Kante)."""
+def _segmente(zeile: Zeile, spalten: list[float] | None = None) -> list[tuple[int, int, float, float]]:
+    """
+    Teile einer Zeile zwischen großen Lücken (Spalten): (Anfang, Ende, linke, rechte Kante). Mit bekannten
+    ``spalten`` beginnt auch an jedem Wort, das an einer Spalte steht, ein neuer Teil: Im Blocksatz einer Zelle sind
+    die Wortabstände oft so breit wie der Abstand zur nächsten Spalte.
+    """
     woerter = _woerter(zeile)
     if not woerter:
         return []
-    grenze = max(3 * _leer(zeile), 8.0)
+    leer = _leer(zeile)
+    grenze = max(3 * leer, 8.0)
+    luecken = sorted(b[2] - a[3] for a, b in pairwise(woerter))
+    if len(luecken) >= 3:
+        # Blocksatz in einer Zelle dehnt alle Wortabstände der Zeile gleich: Sie trennen keine Spalten
+        grenze = max(grenze, statistics.median(luecken) * 1.5 + 1)
     segmente = [list(woerter[0])]
     for wort in woerter[1:]:
-        if wort[2] - segmente[-1][3] > grenze:
+        luecke = wort[2] - segmente[-1][3]
+        an_spalte = spalten is not None and luecke > leer * 1.5 and any(abs(wort[2] - s) < 3 for s in spalten)
+        if luecke > grenze or an_spalte:
             segmente.append(list(wort))
         else:
             segmente[-1][1], segmente[-1][3] = wort[1], wort[3]
@@ -838,11 +894,22 @@ def _tabellen_erkennen(fluss: list[Zeile], links: float, rechts: float) -> list[
             else:
                 haufen.append([x])
         spalten = [statistics.median(h) for h in haufen if len(h) >= 2]
+        # Die Zeilen auch an den Spalten teilen; dann beginnt eine Spalte dort, wo kein Text darüber hinwegläuft. Ein
+        # hängender Einzug in einer Zelle (Nummer ⇥ Text) wird überlaufen und ist keine Spalte.
+        teile.update({id(z): _segmente(z, spalten) for z in zeilen})
+        stuecke_alle = [t for z in mehrteilig for t in teile[id(z)]]
+        spalten = [
+            s
+            for s in spalten
+            if sum(1 for t in stuecke_alle if t[2] < s - 3 and t[3] > s + 1) <= len(stuecke_alle) * 0.05
+        ]
         if len(spalten) < 2:
             continue
+        teile.update({id(z): _segmente(z, spalten) for z in zeilen})
 
         def spalte_von(x: float, spalten: list[float] = spalten) -> int | None:
-            return next((i for i, s in enumerate(spalten) if abs(x - s) < 3), None)
+            # Die Spalte, in der der Teil beginnt (auch eingerückt, etwa ein hängender Einzug in der Zelle)
+            return max((i for i, s in enumerate(spalten) if s <= x + 3), default=None)
 
         def passt(
             zeile: Zeile, spalten: list[float] = spalten, teile: dict[int, list[tuple[int, int, float, float]]] = teile
@@ -851,7 +918,7 @@ def _tabellen_erkennen(fluss: list[Zeile], links: float, rechts: float) -> list[
             if not stuecke:
                 return False
             nummern = [spalte_von(t[2]) for t in stuecke]
-            if any(n is None for n in nummern) or nummern != sorted(set(nummern)):  # type: ignore[type-var]
+            if any(n is None for n in nummern) or nummern != sorted(nummern):  # type: ignore[type-var]
                 return False
             # Jeder Teil endet vor der nächsten Spalte
             for stueck, nummer in zip(stuecke, nummern, strict=True):
@@ -879,15 +946,21 @@ def _tabelle_bauen(
     spalten: list[float],
     links: float,
 ) -> Tabelle:
-    abstaende = [b.grund - a.grund for a, b in pairwise(zeilen)]
-    takt = statistics.median([a for a in abstaende if a > 0] or [zeilen[0].groesse * 1.2])
+    # Takt: der Zeilenabstand in einer Zelle (die kleineren Abstände); eine Reihe beginnt nach einem größeren
+    abstaende = sorted(a for a in (b.grund - a.grund for a, b in pairwise(zeilen)) if a > 0.5)
+    takt = abstaende[len(abstaende) // 5] if abstaende else zeilen[0].groesse * 1.2
     reihen: list[list[list[Zeile]]] = []
     vorige: Zeile | None = None
     for zeile in zeilen:
         if vorige is None or zeile.grund - vorige.grund > takt * 1.3:
             reihen.append([[] for _ in spalten])
+        # Teile derselben Spalte bilden eine Teilzeile (die Lücke dazwischen wird beim Setzen zum Tabulator)
+        je_spalte: dict[int, list[int]] = {}
         for von, bis, x0, _ in teile[id(zeile)]:
-            nummer = next(i for i, s in enumerate(spalten) if abs(x0 - s) < 3)
+            nummer = max(i for i, s in enumerate(spalten) if s <= x0 + 3)
+            bereich = je_spalte.setdefault(nummer, [von, bis])
+            bereich[1] = bis
+        for nummer, (von, bis) in je_spalte.items():
             reihen[-1][nummer].append(_teilzeile(zeile, von, bis))
         zeile.rolle = "tabelle"
         vorige = zeile
@@ -1632,15 +1705,22 @@ def _tabelle_html(
     basis_groesse: float,
     zeilenhoehen: dict[tuple[str, float], float],
     pixel: bool,
+    seitenanfang: float | None = None,
 ) -> str:
     """Spalten ohne Rahmen als Tabelle: feste Spaltenbreiten, Zellen ohne Innenabstand, Abstände über die Absätze."""
     tabelle = absatz.tabelle
     assert tabelle is not None
-    grenzen = [*tabelle.spalten, rechts]
-    breiten_px = [max(1, round((b - a) * 4 / 3)) for a, b in pairwise(grenzen)]
+    # Spaltengrenzen in ganzen Pixeln vom linken Rand (je Spalte gerundet verschöben sich die hinteren Spalten)
+    pixel_x = [round((g - tabelle.spalten[0]) * 4 / 3) for g in [*tabelle.spalten, rechts]]
+    breiten_px = [max(1, b - a) for a, b in pairwise(pixel_x)]
+    grenzen = [tabelle.spalten[0] + p * 0.75 for p in pixel_x]
     erste = _erste_zeile(tabelle)
     if vorher is not None and _letzte_seite(vorher) == tabelle.seite:
         unten = _unterkante(vorher, zeilenhoehen)
+    elif seitenanfang is not None:
+        # Oben auf der Seite setzt die Kette die erste Reihe an den Satzspiegel; der Abstand bis zum Text steht in
+        # den Absätzen der Zellen
+        unten = seitenanfang
     else:
         haupt = erste.haupt()
         unten = erste.grund - _grundlinie_im_kasten(
@@ -1649,18 +1729,28 @@ def _tabelle_html(
             haupt.groesse,
         )
     tabelle.oben = unten
+    # Absätze je Zelle; eine Reihe reicht bis zur ersten Zeile der nächsten. Den Abstand zwischen den Reihen trägt
+    # wie in Word die obere Reihe: Passt sie mit ihm nicht mehr auf die Seite, wandert sie (Zeilen einer Tabelle
+    # trennt Word nicht).
+    zellen_absaetze = [
+        [_absaetze(zz, grenzen[n], grenzen[n + 1], []) if zz else [] for n, zz in enumerate(reihe)]
+        for reihe in tabelle.reihen
+    ]
+    oben_reihe = [
+        min((_kaesten(a[0], zeilenhoehen)[0][1] for a in zellen if a), default=None) for zellen in zellen_absaetze
+    ]
     reihen_html = []
-    for reihe in tabelle.reihen:
+    for j, zellen in enumerate(zellen_absaetze):
+        unten_inhalt = max((_unterkante(a[-1], zeilenhoehen) for a in zellen if a), default=unten)
+        naechste = oben_reihe[j + 1] if j + 1 < len(oben_reihe) else None
+        ende = max(naechste if naechste is not None else unten_inhalt, unten)
         zellen_html = []
-        reihe_unten = unten
-        for nummer, zellzeilen in enumerate(reihe):
+        for nummer, absaetze in enumerate(zellen):
             links_zelle, rechts_zelle = grenzen[nummer], grenzen[nummer + 1]
-            inhalt = ""
-            if zellzeilen:
-                absaetze = _absaetze(zellzeilen, links_zelle, rechts_zelle, [])
+            if absaetze:
                 teile = []
                 vorher_zelle: Absatz | None = None
-                for zellabsatz in absaetze:
+                for nr, zellabsatz in enumerate(absaetze):
                     teile.append(
                         _absatz_html(
                             zellabsatz,
@@ -1672,16 +1762,19 @@ def _tabelle_html(
                             zeilenhoehen,
                             pixel,
                             abstand_vor=unten if vorher_zelle is None else None,
+                            abstand_nach=(
+                                ende - _unterkante(zellabsatz, zeilenhoehen) if nr == len(absaetze) - 1 else None
+                            ),
                         )
                     )
                     vorher_zelle = zellabsatz
                 inhalt = "".join(teile)
-                reihe_unten = max(reihe_unten, _unterkante(absaetze[-1], zeilenhoehen))
             else:
-                inhalt = "<p></p>"
+                # Leere Zelle: so hoch wie die Reihe (die Zeilenhöhe der Grundschrift machte sie sonst höher)
+                inhalt = f'<p style="line-height: {_pt(max(0.1, ende - unten))}"></p>'
             zellen_html.append(f'<td colwidth="{breiten_px[nummer]}">{inhalt}</td>')
         reihen_html.append(f"<tr>{''.join(zellen_html)}</tr>")
-        unten = reihe_unten
+        unten = ende
     tabelle.unten = unten
     return f'<table data-rahmen="ohne"><tbody>{"".join(reihen_html)}</tbody></table>'
 
@@ -1732,6 +1825,7 @@ def _rahmen_html(
     basis_groesse: float,
     zeilenhoehen: dict[tuple[str, float], float],
     pixel: bool,
+    seitenanfang: float | None = None,
 ) -> str:
     """
     Tabelle mit Rahmen: getrennte Zellrahmen ohne Abstand dazwischen (oben und links je Zelle, außen rechts und unten),
@@ -1750,14 +1844,20 @@ def _rahmen_html(
         abstand = ys[0] - _unterkante(vorher, zeilenhoehen)
         if abs(abstand) >= 0.05:
             stile.append(f"margin-top: {_pt(abstand)}")
+    elif seitenanfang is not None and ys[0] - seitenanfang >= 0.05:
+        # Oben auf der Seite: Die Satz-Kette behält den Abstand über einer Tabelle
+        stile.append(f"margin-top: {_pt(ys[0] - seitenanfang)}")
     if abs(xs[0] - links) >= 0.05:
         stile.append(f"margin-left: {_pt(xs[0] - links)}")
-    # Rechte Kante des Texts je Spaltengrenze: das Ende der längsten Zeile (wie beim Satzspiegel)
+    # Rechte Kante des Texts je Spaltengrenze: das Ende der längsten Zeile (wie beim Satzspiegel). Nur Zellen mit
+    # mehreren Zeilen brechen um; stehen in einer Spalte nur einzeilige Zellen, bekommen sie die ganze Breite (eine
+    # Nummer wie „17.“ liefe sonst bei minimal breiterer Schrift in die nächste Zeile).
     textkante: dict[int, float] = {}
     for zelle in rahmen.zellen:
         ende = zelle.spalte + zelle.spalten
-        for zeile in zelle.zeilen:
-            textkante[ende] = max(textkante.get(ende, 0.0), zeile.x1 + 0.25)
+        if len(zelle.zeilen) >= 2:
+            for zeile in zelle.zeilen:
+                textkante[ende] = max(textkante.get(ende, 0.0), zeile.x1 + 0.25)
     reihen_html = []
     for j in range(m):
         zellen_html = []
@@ -1893,7 +1993,11 @@ def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
 
 
 def _grafik_html(
-    absatz: Absatz, vorher: Absatz | None, links: float, zeilenhoehen: dict[tuple[str, float], float]
+    absatz: Absatz,
+    vorher: Absatz | None,
+    links: float,
+    zeilenhoehen: dict[tuple[str, float], float],
+    seitenanfang: float | None = None,
 ) -> str:
     bereich = absatz.bereich
     assert bereich is not None
@@ -1901,6 +2005,9 @@ def _grafik_html(
     if vorher is not None and _letzte_seite(vorher) == bereich.seite:
         abstand = bereich.oben - _unterkante(vorher, zeilenhoehen)
         stile.append(f"margin-top: {_pt(abstand)}")
+    elif seitenanfang is not None and bereich.oben - seitenanfang >= 0.05:
+        # Oben auf der Seite: Die Satz-Kette behält den Abstand über einem Bild
+        stile.append(f"margin-top: {_pt(bereich.oben - seitenanfang)}")
     if bereich.x0 - links > 0.3:
         stile.append(f"margin-left: {_pt(bereich.x0 - links)}")
     stile.append("margin-bottom: 0pt")
@@ -2030,7 +2137,7 @@ def uebernehmen(daten: bytes) -> Ergebnis:
         kandidaten = [z for z in zeilen if z.rolle == "fluss"]
         links, rechts = _spalte(kandidaten, breite)
         gruppen = _gruppen(bereiche)
-        _klassifizieren(zeilen, gruppen, links, rechts, breite)
+        _klassifizieren(zeilen, gruppen, links, rechts, breite, hoehe)
         # Zweiter Durchgang mit dem bereinigten Fluss
         fluss = [z for z in zeilen if z.rolle == "fluss"]
         links, rechts = _spalte(fluss, breite)
@@ -2093,13 +2200,27 @@ def uebernehmen(daten: bytes) -> Ergebnis:
             seite_neu = vorher is None or _letzte_seite(vorher) != _erste_seite(absatz)
             seitenanfang = (oben_erste if _erste_seite(absatz) == 0 else oben_folge) if seite_neu else None
             if absatz.art == "grafik":
-                teile.append(_grafik_html(absatz, vorher, links, zeilenhoehen))
+                teile.append(_grafik_html(absatz, vorher, links, zeilenhoehen, seitenanfang))
             elif absatz.art == "tabelle":
                 teile.append(
-                    _tabelle_html(absatz, vorher, links, rechts, basis_schrift, basis_groesse, zeilenhoehen, pixel)
+                    _tabelle_html(
+                        absatz,
+                        vorher,
+                        links,
+                        rechts,
+                        basis_schrift,
+                        basis_groesse,
+                        zeilenhoehen,
+                        pixel,
+                        seitenanfang=seitenanfang,
+                    )
                 )
             elif absatz.art == "rahmen":
-                teile.append(_rahmen_html(absatz, vorher, links, basis_schrift, basis_groesse, zeilenhoehen, pixel))
+                teile.append(
+                    _rahmen_html(
+                        absatz, vorher, links, basis_schrift, basis_groesse, zeilenhoehen, pixel, seitenanfang
+                    )
+                )
             else:
                 teile.append(
                     _absatz_html(
@@ -2240,6 +2361,12 @@ def _untere_grenze(absaetze: list[Absatz], zeilenhoehen: dict[tuple[str, float],
             tiefste = max(tiefste, absatz.bereich.unten)
         elif absatz.art == "rahmen" and absatz.rahmen is not None:
             tiefste = max(tiefste, absatz.rahmen.unten)
+        elif absatz.art == "tabelle" and absatz.tabelle is not None:
+            for zeile in (z for reihe in absatz.tabelle.reihen for zelle in reihe for z in zelle):
+                haupt = zeile.haupt()
+                hoehe = zeilenhoehen.get((haupt.schrift, round(haupt.groesse, 1)), haupt.groesse * 1.15)
+                oben = zeile.grund - _grundlinie_im_kasten(hoehe, haupt.schrift, haupt.groesse)
+                tiefste = max(tiefste, oben + hoehe)
     return tiefste
 
 
