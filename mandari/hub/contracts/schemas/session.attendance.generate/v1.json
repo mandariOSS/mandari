@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.attendance.generate:v1",
+  "title": "Anwesenheitsliste erzeugen",
+  "description": "Die Liste wird aus der Besetzung zum Sitzungsdatum vorbefüllt; vorhandene Zeilen bleiben. Die Quittung nennt die Zahl der neuen Zeilen und ob es eine Besetzung gibt. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.monthly_rate.assign:v1",
+  "title": "Monatspauschale zuordnen",
+  "description": "Die Verwaltung ordnet einer Person eine Pauschale zu, optional mit Zeitraum; eine vorhandene Zuordnung derselben Pauschale ändert ihren Zeitraum. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "person",
+    "monthly_rate"
+  ],
+  "properties": {
+    "person": {
+      "title": "Person",
+      "description": "Kennung der Person im Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "monthly_rate": {
+      "title": "Pauschale",
+      "description": "Kennung der Monatspauschale.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "start_date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date",
+      "title": "Ab",
+      "description": "Erster Monat der Zuordnung; ohne Angabe offen."
+    },
+    "end_date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date",
+      "title": "Bis",
+      "description": "Letzter Monat der Zuordnung; ohne Angabe offen."
+    }
+  },
+  "examples": [
+    {
+      "person": "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f",
+      "monthly_rate": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+      "start_date": "2026-11-01"
+    }
+  ]
+}

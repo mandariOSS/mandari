@@ -131,7 +131,7 @@ class Kontext:
             raise CommandError.invalid(LEERE_ANGABE, leer)
         return werte
 
-    def protokoll(self, aktion: str, objekt: Any, **angaben: Any) -> None:
+    def protokoll(self, aktion: str, objekt: Any, /, **angaben: Any) -> None:
         """
         Eintrag im Prüfprotokoll des Mandanten (``apps.session.audit``), in der Transaktion des Befehls.
 
@@ -264,4 +264,11 @@ MANDANTEN: Final = TenantArea(
 def register() -> None:
     """Mandantenbereich anmelden und die Befehle registrieren (aus ``SessionConfig.ready``)."""
     register_tenant_area(MANDANTEN)
-    from . import gremien, protokolldienst, textbausteine  # noqa: F401 – der Import registriert die Befehle
+    from . import (  # noqa: F401 – der Import registriert die Befehle
+        gremien,
+        ladung,
+        protokolldienst,
+        rollen,
+        sitzungsgeld,
+        textbausteine,
+    )

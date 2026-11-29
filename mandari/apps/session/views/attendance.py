@@ -9,6 +9,8 @@ Views für:
 - Störungsvermerke Zugeschalteter erfassen, beenden und entfernen (Issue #139)
 """
 
+from typing import Any
+
 from django import forms
 from django.contrib import messages
 from django.http import Http404
@@ -17,9 +19,10 @@ from django.views import View
 
 from apps.common.params import uuid_param
 
+from ..befehle import ausfuehren, ladung
 from ..models import SessionAttendance, SessionAttendanceDisruption, SessionMeeting, SessionPerson
 from ..permissions import SessionViewMixin
-from ..services import allowance_service, attendance_service, participation_service, protocol_lock
+from ..services import participation_service, protocol_lock
 from ..visibility import meeting_q
 
 #: Meldung, wenn in einer Präsenzsitzung jemand zugeschaltet werden soll (Issue #139)
@@ -88,13 +91,17 @@ class AttendanceGenerateView(SessionViewMixin, View):
         gesperrt = _locked(self, meeting)
         if gesperrt:
             return gesperrt
-        created = attendance_service.generate_attendance(meeting)
+        ergebnis = ausfuehren(request, ladung.LISTE_ERZEUGEN, {"meeting": str(meeting.pk)})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return _meeting_redirect(self, meeting)
+        created = ergebnis.quittung.data["angelegt"]
         if created:
             messages.success(
                 request,
                 f"Anwesenheitsliste erzeugt: {created} Person(en) aus der Besetzung übernommen.",
             )
-        elif not attendance_service.active_memberships(meeting).exists():
+        elif not ergebnis.quittung.data["besetzung"]:
             # Ohne Besetzung zum Sitzungsdatum gibt es nichts zu übernehmen – nicht „vollständig“ melden
             messages.warning(
                 request,
@@ -134,20 +141,12 @@ class AttendanceAddView(SessionViewMixin, View):
         role = request.POST.get("role", "guest")
         if role not in self.VALID_ROLES:
             role = "guest"
-
-        _attendance, created = SessionAttendance.objects.get_or_create(
-            meeting=meeting,
-            person=person,
-            defaults={
-                "status": "present",
-                "role": role,
-                # Manuell ergänzte Gäste/Verwaltung sind nicht stimmberechtigt
-                "has_voting_rights": False,
-                # Digitale Sitzung: zugeschaltet (Issue #139)
-                "participation_mode": participation_service.default_mode(meeting),
-            },
+        ergebnis = ausfuehren(
+            request, ladung.ERGAENZEN, {"meeting": str(meeting.pk), "person": str(person.pk), "role": role}
         )
-        if created:
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        elif ergebnis.quittung.data.get("neu"):
             messages.success(request, f"{person.display_name} wurde zur Anwesenheitsliste hinzugefügt.")
         else:
             messages.info(request, f"{person.display_name} steht bereits auf der Anwesenheitsliste.")
@@ -175,9 +174,9 @@ class AttendanceDeleteView(SessionViewMixin, View):
             return gesperrt
         # Geprüftes oder überwiesenes Sitzungsgeld hängt an der Zeile und darf nicht mit ihr verschwinden
         name = attendance.person.display_name
-        grund = allowance_service.remove_attendance(attendance)
-        if grund:
-            messages.error(request, grund)
+        ergebnis = ausfuehren(request, ladung.ENTFERNEN, {"attendance": str(attendance.pk)})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
             return _done(self, meeting)
         messages.success(request, f"{name} wurde von der Anwesenheitsliste entfernt.")
         if self.is_htmx:
@@ -252,29 +251,27 @@ class AttendanceDisruptionAddView(SessionViewMixin, View):
             return gesperrt
         attendance = _attendance_for(meeting, request.POST.get("attendance"))
         if not attendance.is_remote:
-            messages.error(request, "Störungen lassen sich nur für zugeschaltete Personen vermerken.")
+            messages.error(request, ladung.NUR_ZUGESCHALTETE)
             return _meeting_redirect(self, attendance.meeting)
         try:
-            started_at = _time_value(request.POST.get("started_at")) or participation_service.now()
+            started_at = _time_value(request.POST.get("started_at"))
             ended_at = _time_value(request.POST.get("ended_at"))
         except _InvalidTimeError:
             messages.error(request, INVALID_TIME)
             return _done(self, attendance.meeting)
-        fehler = participation_service.period_error(attendance.meeting, started_at, ended_at)
-        if fehler:
-            messages.error(request, fehler)
-            return _done(self, attendance.meeting)
-        SessionAttendanceDisruption.objects.create(
-            attendance=attendance,
-            started_at=started_at,
-            ended_at=ended_at,
-            cause=_cause(request.POST.get("cause")),
-            note=(request.POST.get("note") or "").strip()[:255],
-        )
-        if ended_at is None:
+        inhalt: dict[str, Any] = {"attendance": str(attendance.pk), "cause": _cause(request.POST.get("cause"))}
+        inhalt["note"] = (request.POST.get("note") or "").strip()[:255]
+        if started_at is not None:
+            inhalt["started_at"] = started_at.strftime("%H:%M")
+        if ended_at is not None:
+            inhalt["ended_at"] = ended_at.strftime("%H:%M")
+        ergebnis = ausfuehren(request, ladung.STOERUNG_VERMERKEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        elif ended_at is None:
             messages.warning(
                 request,
-                f"Störung bei {attendance.person.display_name} ab {started_at:%H:%M} Uhr vermerkt – "
+                f"Störung bei {attendance.person.display_name} ab {ergebnis.quittung.data['beginn']} Uhr vermerkt – "
                 "bis zum Ende zählt die Person nicht zur Beschlussfähigkeit.",
             )
         else:
@@ -304,35 +301,36 @@ class AttendanceDisruptionUpdateView(SessionViewMixin, View):
         name = disruption.attendance.person.display_name
         action = request.POST.get("action", "")
         if action == "delete":
-            disruption.delete()
-            messages.success(request, f"Störungsvermerk bei {name} entfernt.")
+            ergebnis = ausfuehren(request, ladung.STOERUNG_LOESCHEN, {"disruption": str(disruption.pk)})
+            if ergebnis.ok:
+                messages.success(request, f"Störungsvermerk bei {name} entfernt.")
+            else:
+                messages.error(request, ergebnis.meldung)
             return _meeting_redirect(self, meeting)
         # Nicht lesbare Uhrzeit: nichts ändern – sonst würde aus einer beendeten Störung stillschweigend
         # wieder eine andauernde, und die Person fiele live aus der Beschlussfähigkeit
         ending = action == "end"
         try:
-            started_at = disruption.started_at
-            if not ending:
-                started_at = _time_value(request.POST.get("started_at")) or started_at
+            started_at = None if ending else _time_value(request.POST.get("started_at"))
             ended_at = _time_value(request.POST.get("ended_at"))
         except _InvalidTimeError:
             messages.error(request, INVALID_TIME)
             return _meeting_redirect(self, meeting)
-        # „Jetzt beenden“ nach Mitternacht ist echt (laufende Uhr), auch ohne eingetragenes Sitzungsende
-        live = ending and ended_at is None
-        if live:
-            ended_at = participation_service.now()
-        fehler = participation_service.period_error(meeting, started_at, ended_at, live=live)
-        if fehler:
-            messages.error(request, fehler)
-            return _meeting_redirect(self, meeting)
-        disruption.started_at, disruption.ended_at = started_at, ended_at
+        inhalt: dict[str, Any] = {"disruption": str(disruption.pk)}
+        if ended_at is not None:
+            inhalt["ended_at"] = ended_at.strftime("%H:%M")
         if not ending:
-            disruption.cause = _cause(request.POST.get("cause"), disruption.cause)
-            disruption.note = (request.POST.get("note") or "").strip()[:255]
-        disruption.save()
-        if disruption.ended_at is None:
+            if started_at is not None:
+                inhalt["started_at"] = started_at.strftime("%H:%M")
+            inhalt["cause"] = _cause(request.POST.get("cause"), disruption.cause)
+            inhalt["note"] = (request.POST.get("note") or "").strip()[:255]
+        ergebnis = ausfuehren(request, ladung.STOERUNG_BEENDEN if ending else ladung.STOERUNG_AENDERN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return _meeting_redirect(self, meeting)
+        ende = ergebnis.quittung.data.get("ende")
+        if ende is None:
             messages.info(request, f"Störungsvermerk bei {name} gespeichert – die Störung dauert an.")
         else:
-            messages.success(request, f"Störung bei {name} beendet ({disruption.ended_at:%H:%M} Uhr).")
+            messages.success(request, f"Störung bei {name} beendet ({ende} Uhr).")
         return _meeting_redirect(self, meeting)

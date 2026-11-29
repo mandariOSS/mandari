@@ -20,7 +20,6 @@ from typing import Any, cast
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import transaction
 from django.test import Client, override_settings
 from django.urls import URLPattern, reverse
 from django.utils import timezone
@@ -28,6 +27,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.common.tests.factories import UserFactory
 from apps.common.tests.festgeschriebene_testdaten import sicherheitsprotokoll_zuruecksetzen
+from apps.common.tests.zuruecksetzen import zuruecksetzen
 from apps.session import urls as session_urls
 from apps.session.models import (
     SessionAgendaItem,
@@ -429,12 +429,12 @@ def test_seitenlauf_ohne_serverfehler(welt: Welt, rolle: str) -> None:
 
     def aufruf(methode: str, url: str, daten: dict[str, str] | None = None, kopf: dict[str, str] | None = None) -> int:
         try:
-            with transaction.atomic():
+            # Wirkung verwerfen; Befehle darin öffnen ihre eigene Transaktion (#1589)
+            with zuruecksetzen():
                 if methode == "GET":
                     antwort = client.get(url, daten or {}, headers=kopf)
                 else:
                     antwort = client.post(url, daten or {}, headers=kopf)
-                transaction.set_rollback(True)
         except Exception as exc:  # Ausnahme der Anwendung – im Bericht sammeln statt abzubrechen
             befunde.append(f"{methode} {url} {daten or ''}: {type(exc).__name__}: {exc}"[:500])
             return 500
