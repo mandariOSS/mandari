@@ -32,6 +32,7 @@ DELEGIERT: dict[str, str] = {
     "work/faction/views/panel.py": "reicht an den Befehl work.factionagendaitemattachment.create weiter (validate_upload)",
     "work/meetings/views/api_documents.py": "reicht an meetings/services.add_document_upload weiter (validate_upload)",
     "work/motions/views/attachments.py": "reicht an motions/attachments.add_attachments weiter (validate_upload)",
+    "work/motions/views/settings.py": "reicht Briefkopf-PDFs als Anlage an work.letterhead.* weiter (validate_upload)",
     "work/organization/views/profile.py": "reicht an organization/services.update_profile weiter (_pruefe_bild)",
     "work/organization/views/team.py": "reicht an organization/services.update_general_settings weiter (_pruefe_bild)",
     "work/support/views.py": "reicht an den Befehl work.support_ticket.* weiter (befehle/support.py, validate_upload)",
