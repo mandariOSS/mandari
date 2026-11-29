@@ -8,10 +8,12 @@ Vorschlag für die Niederschrift zurück. Die Kopplung läuft nur über Schnitts
 |---|---|---|
 | Session → Protokolldienst | OParl je Mandant (lesend, [SESSION_OPARL_API.md](SESSION_OPARL_API.md)) | Sitzungen und öffentliche TOPs; der Dienst übernimmt sie und kennt sie unter ihrer OParl-Kennung |
 | Session → Protokolldienst | Ereignis-Schnittstelle des Dienstes (`POST /api/v1/meetings/{id}/events`) | TOP-Aufruf, Unterbrechung, Abstimmungsergebnis aus dem Cockpit |
+| Protokolldienst ← Session | [Ereignisfeed](#ereignisfeed-sitzungen-aus-dem-feed-statt-abfrage) (`GET /api/mandari/v1/protokolldienst/{mandant}/ereignisse/`) | Sitzungen, Ablauf im Cockpit, Ergebnisse, Rückmeldung zu den Vorschlägen; nur Öffentliches |
 | Protokolldienst → Session | Bereich `protokolldienst` der Schnittstelle (`/api/mandari/v1/protokolldienst/`) | Entwurf je TOP: Protokolltext, Beschlusstext, Abstimmungsergebnis |
 | Anmeldung | OpenID Connect ([schnittstelle/anmeldung.md](schnittstelle/anmeldung.md)) | Konten des Dienstes über das mandari-Konto (E-Mail, verifiziert) |
 
-Code: `apps/session/protokolldienst/`, Einstellungen `apps/session/views/protokolldienst.py`, Modelle
+Code: `apps/session/protokolldienst/` (Ereignisfeed `ereignisse.py` auf `hub/api/ereignisfeed.py`), Einstellungen
+`apps/session/views/protokolldienst.py`, Modelle
 `SessionProtokolldienst`, `SessionProtokolldienstMeldung`, `SessionNiederschriftVorschlag` (Migration
 `session.0071`), Tests `apps/session/tests/test_protokolldienst*.py`.
 
@@ -24,9 +26,10 @@ Code: `apps/session/protokolldienst/`, Einstellungen `apps/session/views/protoko
    Adresse des Dienstes und den Schlüssel eintragen, einschalten, „Verbindung prüfen“.
 3. Für den Rückweg richtet der Betrieb im Admin unter Anwendungen ein Dienstkonto ein: Client Credentials mit
    dem öffentlichen Schlüssel des Dienstes (private_key_jwt, RFC 7523), Bindung „Session-Mandant“ an diese
-   Verwaltung, Scope `niederschrift:vorschlagen`. Der Protokolldienst holt sich damit Access-Tokens unter
-   `/oauth/token/`. Die Einstellungsseite zeigt die Dienstkonten mit Bindung an die Verwaltung. Voraussetzung ist der
-   eingeschaltete OpenID-Connect-Anbieter (`OIDC_PROVIDER_ENABLED`); ohne ihn gilt kein Token.
+   Verwaltung, Scope `niederschrift:vorschlagen`, für den [Ereignisfeed](#ereignisfeed-sitzungen-aus-dem-feed-statt-abfrage)
+   dazu `sitzungsereignisse:lesen`. Der Protokolldienst holt sich damit Access-Tokens unter `/oauth/token/`. Die
+   Einstellungsseite zeigt die Dienstkonten mit Bindung an die Verwaltung. Voraussetzung ist der eingeschaltete
+   OpenID-Connect-Anbieter (`OIDC_PROVIDER_ENABLED`); ohne ihn gilt kein Token.
 
 Der API-Schlüssel des Dienstes liegt mit dem Mandantenschlüssel verschlüsselt in `api_key_encrypted`
 ([KRYPTOKONZEPT.md](KRYPTOKONZEPT.md)). Für den Rückweg kennt Session kein eigenes Geheimnis: Das Dienstkonto
@@ -86,6 +89,15 @@ Das Cockpit hat dafür die Aktionen „Sitzung unterbrechen“ und „Unterbrech
 ein TOP-Aufruf und das Schließen der Sitzung beenden die Unterbrechung, während der Unterbrechung wird nicht
 abgestimmt ([SESSION.md](SESSION.md#3-sitzungscockpit)).
 
+**Dieselben Meldungen als Ereignisse:** In derselben Transaktion schreibt das Cockpit sie auch ins Journal der
+Datendrehscheibe, damit der Dienst den Ablauf aus seinem [Ereignisfeed](#ereignisfeed-sitzungen-aus-dem-feed-statt-abfrage)
+erfährt: TOP-Aufruf als `ris.broadcast.agenda_item_started` (Herkunft `sitzungsleitung`, TOP-Nummer in Normalform wie
+`5` oder `1.1`; ein TOP ohne Ziffern in der Nummer meldet keinen Aufruf), Pause als `ris.broadcast.paused`, ihr Ende als
+`ris.broadcast.resumed`, jeweils mit dem Grund. Die Übertragung (`broadcast`) ist der Ablauf der Sitzung im Cockpit,
+der Abschnitt (`section`) der einzelne Aufruf. Abstimmungsergebnisse meldet die Abstimmung selbst
+(`ris.voting.recorded`, `ris.resolution.adopted`). Das geschieht nur, wenn Session Ereignisse meldet (`SESSION_EVENTS`)
+und die OParl-Schnittstelle des Mandanten freigeschaltet ist; sonst wäre nichts davon öffentlich.
+
 ## Rückweg: Entwürfe als Vorschlag
 
 `POST /api/mandari/v1/protokolldienst/{tenant_slug}/niederschrift/vorschlaege/` mit
@@ -137,6 +149,133 @@ NÖ-Recht ist unbekannt (404); ein entschiedener, ersetzter oder nicht sichtbare
 Niederschrift ergeben 409 (`vorschlag-nicht-moeglich`). Die Quittung von `accept` nennt unter `hinweise`, was nicht
 übernommen wurde (etwa das Ergebnis).
 
+**Ereignisse:** Jede Übergabe meldet je angelegtem Vorschlag `ris.protocol.draft_proposed`, das Übernehmen
+`ris.protocol.draft_accepted` und das Verwerfen `ris.protocol.draft_rejected`, im selben Commit. Die Nutzlast nennt nur
+Kennungen: Vorschlag (`proposal`, wie in den Befehlen), Sitzung und TOP (kanonisch), Dokument und Fassung beim Dienst
+(`source_document`, `revision`). Bei öffentlichen TOPs öffentlicher Sitzungen sind die Ereignisse `intern` und
+erscheinen im Ereignisfeed des Dienstes, sonst `nichtoeffentlich` und nicht im Feed.
+
 Beides steht im Prüfprotokoll des TOP, ohne Inhalte, mit dem Weg (Oberfläche oder Schnittstelle). Die Texte der Vorschläge sind mit dem Mandantenschlüssel
 verschlüsselt, auch bei öffentlichen TOPs. Nach der Entscheidung, und wenn eine neuere Fassung einen offenen Vorschlag
 ersetzt, löscht Session die Texte; es bleiben Fassung, Zeitpunkt und wer entschieden hat.
+
+## Ereignisfeed: Sitzungen aus dem Feed statt Abfrage
+
+Statt die Sitzungen des Mandanten regelmäßig über OParl abzufragen, liest der Dienst seinen Ereignisfeed (Issue #1592).
+Der Feed nennt, was Session für diesen Mandanten an die Datendrehscheibe meldet ([DATENDREHSCHEIBE.md](DATENDREHSCHEIBE.md),
+Abschnitt 3), mit Typ, Version, Zeitpunkt und der Nutzlast des Vertrags ([EREIGNISKATALOG.md](EREIGNISKATALOG.md)): nur
+Kennungen und Codes. Inhalte wie Name und Beginn der Sitzung oder die Tagesordnung liest der Dienst über OParl unter der
+Kennung, die der Eintrag nennt. Er braucht so keine eigene Schnittstelle: Er erfährt Änderungen aus dem Feed, liest über
+OParl und gibt Ergebnisse als Befehl zurück (`session.minutes_draft.propose`). Die Meldungen an die Ereignis-Schnittstelle
+des Dienstes (Hinweg) bleiben; der Feed liefert dasselbe einige Sekunden später, sobald der Sequenzierer die Ereignisse
+nummeriert hat.
+
+`GET /api/mandari/v1/protokolldienst/{tenant_slug}/ereignisse/?after=<cursor>&limit=<n>` mit
+`Authorization: Bearer <Access-Token>`: Dienstkonto mit Bindung an den Mandanten, Scope `sitzungsereignisse:lesen`,
+Anbindung eingeschaltet. Das Token holt der Dienst wie beim Rückweg ([schnittstelle/anmeldung.md](schnittstelle/anmeldung.md),
+Client Credentials mit `private_key_jwt`), ein Token kann beide Scopes tragen
+(`scope=sitzungsereignisse:lesen niederschrift:vorschlagen`).
+
+| Typ | Wann | Nutzlast (Auszug) |
+|---|---|---|
+| `ris.meeting.scheduled`, `ris.meeting.changed` | Sitzung angelegt oder geändert, im Cockpit eröffnet oder geschlossen (`changed` mit `meetingState`) | `meeting`, `changed` |
+| `ris.agendaitem.changed` | TOP angelegt, geändert, verschoben, abgesetzt | `agenda_item`, `meeting`, `change` |
+| `ris.object.depublished` | Sitzung, TOP oder Abstimmung nicht mehr öffentlich oder gelöscht | `object_type`, `object`, `reason` |
+| `ris.broadcast.agenda_item_started` | öffentlicher TOP im Cockpit aufgerufen | `broadcast`, `meeting`, `section`, `agenda_item`, `number`, `origin` |
+| `ris.broadcast.paused` | Unterbrechung, nichtöffentlicher Teil oder Einwohnerfragestunde beginnt | `broadcast`, `meeting`, `reason` |
+| `ris.broadcast.resumed` | die Pause endet | `broadcast`, `meeting`, `reason` |
+| `ris.voting.recorded`, `ris.resolution.adopted` | Abstimmung erfasst, Beschluss, Vertagung | `agenda_item`, `meeting`, `result` |
+| `ris.protocol.published` | öffentliche Fassung der Niederschrift veröffentlicht | `meeting`, `file` |
+| `ris.protocol.draft_proposed`, `ris.protocol.draft_accepted`, `ris.protocol.draft_rejected` | eigener Vorschlag angenommen, übernommen, verworfen (nur öffentliche TOPs) | `proposal`, `meeting`, `agenda_item`, `source_document`, `revision` |
+
+Antwort (gekürzt):
+
+```json
+{
+  "data": [
+    {
+      "cursor": "q3Lk2…",
+      "id": "5d0c8f1e-7a2b-4c3d-9e4f-0a1b2c3d4e5f",
+      "type": "ris.broadcast.agenda_item_started",
+      "version": 1,
+      "occurred_at": "2026-11-24T17:03:12.481000Z",
+      "meeting": "https://…/session/<mandant>/api/oparl/meeting/<kennung>/",
+      "agenda_item": "https://…/session/<mandant>/api/oparl/agendaitem/<kennung>/",
+      "data": {"broadcast": "…", "meeting": "…", "section": "…", "agenda_item": "…", "number": "7",
+               "origin": "sitzungsleitung"}
+    },
+    {
+      "cursor": "Vb81x…",
+      "id": "8e1f0a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+      "type": "ris.broadcast.paused",
+      "version": 1,
+      "occurred_at": "2026-11-24T17:41:05.112000Z",
+      "meeting": "https://…/session/<mandant>/api/oparl/meeting/<kennung>/",
+      "agenda_item": null,
+      "data": {"broadcast": "…", "meeting": "…", "reason": "nichtoeffentlich"}
+    }
+  ],
+  "cursor": "Vb81x…",
+  "next": null
+}
+```
+
+- **Nur Öffentliches:** was die freigeschaltete OParl-Schnittstelle ausliefert. Den nichtöffentlichen Teil und die
+  Einwohnerfragestunde nennt der Feed nur als Pause, ohne TOP. Rückmeldungen zu Vorschlägen für nichtöffentliche TOPs
+  gibt es im Feed nicht.
+- **Kennungen:** `meeting` und `agenda_item` sind die OParl-Kennungen, unter denen der Dienst Sitzung und TOP kennt,
+  soweit die Schnittstelle sie ausliefert oder ausgeliefert hat, sonst `null`. Die Kennungen in `data` sind die
+  kanonischen der Drehscheibe; `proposal` ist die Kennung des Vorschlags in Session.
+- **Cursor:** Die Einträge stehen in der Reihenfolge des Journals. Der Dienst speichert `cursor` und liest mit
+  `after=<cursor>` weiter; solange `next` gesetzt ist, liegen weitere Einträge vor. Ohne `after` beginnt der Feed beim
+  ältesten aufbewahrten Ereignis. Ein Cursor gilt `OPARL_CHANGES_RETENTION_DAYS` Tage (mindestens 30). Ein abgelaufener
+  Cursor ergibt 410: Dann gleicht der Dienst die Sitzungen über OParl neu ab und liest ohne `after` weiter. Ein Cursor des
+  OParl-Änderungsfeeds gilt hier nicht.
+- **Wiederholungen:** Nach einem Abbruch kann ein Eintrag erneut kommen, mit derselben `id`. Unbekannte Typen und Felder
+  überspringt der Dienst.
+- **Grenzen:** höchstens 60 Anfragen je Minute und Mandant (getrennt von denen der Vorschläge), höchstens 1000 Einträge je
+  Seite. Ein Abruf alle paar Sekunden während einer Sitzung genügt. Antworten tragen `Cache-Control: private, no-store`.
+- **Voraussetzung:** Session meldet Ereignisse (`SESSION_EVENTS` oder der Schalter am Mandanten nicht `aus`, Sequenzierer
+  im Dienst `worker`); sonst 404. Ungültiges Token 401; Person, Token ohne den Scope, fremder Mandant oder ausgeschaltete
+  Anbindung 403; ein Wert für `after`, der kein Cursor ist, 400.
+
+Ein Abnehmer, gekürzt (Python mit httpx):
+
+```python
+import time
+
+import httpx
+
+FEED = "https://mandari.example/api/mandari/v1/protokolldienst/musterstadt/ereignisse/"
+
+
+def folgen(token: str, cursor: str | None) -> None:
+    with httpx.Client(headers={"Authorization": f"Bearer {token}"}, timeout=10) as http:
+        while True:
+            antwort = http.get(FEED, params={"after": cursor} if cursor else {})
+            if antwort.status_code == 410:
+                cursor = sitzungen_ueber_oparl_abgleichen()  # Cursor abgelaufen: neu beginnen
+                continue
+            antwort.raise_for_status()
+            seite = antwort.json()
+            for eintrag in seite["data"]:
+                verarbeiten(eintrag)  # idempotent über eintrag["id"]
+                cursor = eintrag["cursor"]
+                cursor_speichern(cursor)
+            if seite["next"] is None:
+                time.sleep(5)
+
+
+def verarbeiten(eintrag: dict) -> None:
+    match eintrag["type"]:
+        case "ris.meeting.scheduled" | "ris.meeting.changed":
+            sitzung_ueber_oparl_lesen(eintrag["meeting"])
+        case "ris.broadcast.agenda_item_started":
+            zeitmarke_setzen(eintrag["agenda_item"], eintrag["occurred_at"])
+        case "ris.broadcast.paused":
+            aufnahme_nicht_verarbeiten(eintrag["meeting"], grund=eintrag["data"]["reason"])
+        case "ris.broadcast.resumed":
+            aufnahme_wieder_verarbeiten(eintrag["meeting"])
+        case "ris.protocol.draft_accepted" | "ris.protocol.draft_rejected":
+            dokumentstand_nachfuehren(eintrag["data"]["source_document"], eintrag["data"]["revision"], eintrag["type"])
+```

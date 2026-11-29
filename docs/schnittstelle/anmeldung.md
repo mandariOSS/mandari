@@ -80,6 +80,8 @@ vertrauenswürdig markiert werden und kommen ohne Zustimmungsseite aus. Fremde A
 | `ratsdaten:nichtoeffentlich` | Nichtöffentliches lesen, soweit die Person es selbst sehen darf (nichtöffentliche Ausgabe); Anmeldung mit zweitem Faktor Pflicht, höchstens 7 Tage danach | ja | nein |
 | `sitzung:lesen` | Alle Sitzungsdaten des gebundenen Mandanten einschließlich Nichtöffentlichem (nichtöffentliche Ausgabe); nur für Dienste mit Bindung an einen Mandanten | nein | ja |
 | `sitzung:schreiben` | [Befehle](../SCHNITTSTELLE.md#befehle-1588) von Session im Namen einer Person, soweit sie selbst darf und im Mandanten „API-Zugang“ hat; Anmeldung mit zweitem Faktor Pflicht, höchstens 7 Tage danach | ja | nein |
+| `niederschrift:vorschlagen` | Entwürfe der Niederschrift als Vorschlag übergeben ([Protokolldienst](../PROTOKOLLDIENST.md)); nur für Dienste mit Bindung an einen Mandanten | nein | ja |
+| `sitzungsereignisse:lesen` | [Ereignisfeed](../PROTOKOLLDIENST.md#ereignisfeed-sitzungen-aus-dem-feed-statt-abfrage) des gebundenen Mandanten: Planung, Ablauf im Cockpit, Ergebnisse, Rückmeldung zu eigenen Vorschlägen; nie Nichtöffentliches; nur für Dienste mit Bindung an einen Mandanten | nein | ja |
 
 Welche Operation welchen Scope verlangt, steht in der Beschreibung der Schnittstelle an der Operation (`security` in
 `/api/openapi.json`); jeder dort genannte Scope genügt. Eine Operation, die einen Befehl annimmt, verlangt immer einen

@@ -48,6 +48,9 @@ OHNE_EINTRAG: dict[str, tuple[str, str]] = {
     "ris.broadcast.started": ("Broadcast", "broadcast"),
     "ris.broadcast.agenda_item_started": ("Broadcast", "broadcast"),
     "ris.broadcast.ended": ("Broadcast", "broadcast"),
+    # Ablauf einer Sitzung im Cockpit von Session (Issue #1592)
+    "ris.broadcast.paused": ("Broadcast", "broadcast"),
+    "ris.broadcast.resumed": ("Broadcast", "broadcast"),
 }
 
 T0 = datetime(2026, 9, 1, 8, 0, tzinfo=UTC)

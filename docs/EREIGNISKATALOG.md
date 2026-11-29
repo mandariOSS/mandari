@@ -27,6 +27,8 @@ die diese Person nennen, im Journal geleert.
 | `ris.body.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Kommune geändert |
 | `ris.broadcast.agenda_item_started` | Ereignis | 1 | `hub.live` | oeffentlich | Tagesordnungspunkt in der Übertragung begonnen |
 | `ris.broadcast.ended` | Ereignis | 1 | `hub.live` | oeffentlich | Live-Übertragung beendet |
+| `ris.broadcast.paused` | Ereignis | 1 | `hub.live` | oeffentlich | Pause im Ablauf der Sitzung begonnen |
+| `ris.broadcast.resumed` | Ereignis | 1 | `hub.live` | oeffentlich | Pause im Ablauf der Sitzung beendet |
 | `ris.broadcast.speaker_changed` | Ereignis | 1 | `hub.live` | intern | Wortmeldung in der Übertragung |
 | `ris.broadcast.started` | Ereignis | 1 | `hub.live` | oeffentlich | Live-Übertragung begonnen |
 | `ris.consultation.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Beratungsfolge geändert |
@@ -46,6 +48,9 @@ die diese Person nennen, im Journal geleert.
 | `ris.person.changed` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Person geändert |
 | `ris.person.faction_assigned` | Ereignis | 1 | `hub.ris` | oeffentlich | Fraktion einer Person zugeordnet |
 | `ris.protocol.approved` | Ereignis | 1 | `hub.ris` | nichtoeffentlich | Niederschrift genehmigt |
+| `ris.protocol.draft_accepted` | Ereignis | 1 | `hub.ris` | intern, nichtoeffentlich | Vorschlag für die Niederschrift übernommen |
+| `ris.protocol.draft_proposed` | Ereignis | 1 | `hub.ris` | intern, nichtoeffentlich | Entwurf der Niederschrift vorgeschlagen |
+| `ris.protocol.draft_rejected` | Ereignis | 1 | `hub.ris` | intern, nichtoeffentlich | Vorschlag für die Niederschrift verworfen |
 | `ris.protocol.published` | Ereignis | 1 | `hub.ris` | oeffentlich | Niederschrift veröffentlicht |
 | `ris.resolution.adopted` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Beschluss gefasst |
 | `ris.resolution.implementation_changed` | Ereignis | 1 | `hub.ris` | oeffentlich | Umsetzungsstand geändert |
@@ -475,7 +480,7 @@ Beispiel 2:
 
 ### ris.broadcast.agenda_item_started v1
 
-**Tagesordnungspunkt in der Übertragung begonnen.** Laut Einblendung der Kommune (TOP-Nummer mit Titelprüfung, zweimal gleich zugeordnet) bzw. von Hand beginnt in der Übertragung ein Tagesordnungspunkt (hub.live, Issue #915, #47). Aggregat: Broadcast. Fehlt agenda_item, ließ sich die gelesene Angabe keinem Tagesordnungspunkt der Sitzung zuordnen.
+**Tagesordnungspunkt in der Übertragung begonnen.** Laut Einblendung der Kommune (TOP-Nummer mit Titelprüfung, zweimal gleich zugeordnet) bzw. von Hand beginnt in der Übertragung ein Tagesordnungspunkt (hub.live, Issue #915, #47). Aggregat: Broadcast. Fehlt agenda_item, ließ sich die gelesene Angabe keinem Tagesordnungspunkt der Sitzung zuordnen. Aus dem Sitzungscockpit von mandari Session kommt der Aufruf eines öffentlichen Tagesordnungspunkts mit origin sitzungsleitung (Issue #1592): Übertragung ist dann der Ablauf der Sitzung im Cockpit, Abschnitt der einzelne Aufruf.
 
 - Art: Ereignis
 - Eigentümer: `hub.live`
@@ -489,7 +494,7 @@ Beispiel 2:
 | `section` | ja | Zeichenkette (uuid) | Kennung des Abschnitts der Übertragung. |
 | `agenda_item` | nein | Zeichenkette (uuid) | Kanonische Kennung des zugeordneten Tagesordnungspunkts. |
 | `number` | ja | Zeichenkette (Muster `^[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$`) | TOP-Nummer in Normalform, z. B. 5 oder 1.1: die des zugeordneten Tagesordnungspunkts, ohne Zuordnung die gelesene. |
-| `origin` | ja | Code: `einblendung`, `hand` | Herkunft: einblendung (Texterkennung) oder hand (Verwaltung). |
+| `origin` | ja | Code: `einblendung`, `hand`, `sitzungsleitung` | Herkunft: einblendung (Texterkennung), hand (Verwaltung) oder sitzungsleitung (Aufruf im Sitzungscockpit). |
 
 Beispiel 1:
 
@@ -516,6 +521,19 @@ Beispiel 2:
 }
 ```
 
+Beispiel 3:
+
+```json
+{
+  "broadcast": "4e5f6a7b-8c9d-5e0f-a1b2-c3d4e5f6a7b8",
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "section": "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+  "agenda_item": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+  "number": "7",
+  "origin": "sitzungsleitung"
+}
+```
+
 ### ris.broadcast.ended v1
 
 **Live-Übertragung beendet.** Die Übertragung einer Sitzung ist beendet (hub.live, Issue #915). Aggregat: Broadcast. reason nennt, woran das Ende erkannt wurde.
@@ -538,6 +556,56 @@ Beispiel 1:
   "broadcast": "0b6f7a2e-3c1d-4e5f-8a9b-1c2d3e4f5a6b",
   "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
   "reason": "anbieter"
+}
+```
+
+### ris.broadcast.paused v1
+
+**Pause im Ablauf der Sitzung begonnen.** Im Ablauf der Sitzung beginnt ein Teil, den externe Dienste nicht verarbeiten dürfen: Unterbrechung, nichtöffentlicher Teil oder Einwohnerfragestunde (Sitzungscockpit von mandari Session, Issue #1592). Aggregat: Broadcast. Pausen überlappen nie; eine Pause endet mit ris.broadcast.resumed. Den nichtöffentlichen Tagesordnungspunkt nennt das Ereignis nicht.
+
+- Art: Ereignis
+- Eigentümer: `hub.live`
+- Sichtbarkeit: oeffentlich
+- Schema: [`ris.broadcast.paused/v1.json`](../mandari/hub/contracts/schemas/ris.broadcast.paused/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `broadcast` | ja | Zeichenkette (uuid) | Kennung des Ablaufs (Übertragung bzw. Sitzung im Cockpit). |
+| `meeting` | ja | Zeichenkette (uuid) | Kanonische Kennung der Sitzung. |
+| `reason` | ja | Code: `unterbrechung`, `nichtoeffentlich`, `einwohnerfragestunde` | Grund der Pause: unterbrechung (Sitzung unterbrochen), nichtoeffentlich (nichtöffentlicher Teil), einwohnerfragestunde (Einwohnerfragestunde). |
+
+Beispiel 1:
+
+```json
+{
+  "broadcast": "0b6f7a2e-3c1d-4e5f-8a9b-1c2d3e4f5a6b",
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "reason": "nichtoeffentlich"
+}
+```
+
+### ris.broadcast.resumed v1
+
+**Pause im Ablauf der Sitzung beendet.** Die Pause im Ablauf der Sitzung ist beendet: Die Sitzung ist nicht unterbrochen, und ein öffentlicher Tagesordnungspunkt ist aufgerufen (Sitzungscockpit von mandari Session, Issue #1592). Aggregat: Broadcast. Das Ende eines geschützten Tagesordnungspunkts allein beendet die Pause nicht.
+
+- Art: Ereignis
+- Eigentümer: `hub.live`
+- Sichtbarkeit: oeffentlich
+- Schema: [`ris.broadcast.resumed/v1.json`](../mandari/hub/contracts/schemas/ris.broadcast.resumed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `broadcast` | ja | Zeichenkette (uuid) | Kennung des Ablaufs (Übertragung bzw. Sitzung im Cockpit). |
+| `meeting` | ja | Zeichenkette (uuid) | Kanonische Kennung der Sitzung. |
+| `reason` | ja | Code: `unterbrechung`, `nichtoeffentlich`, `einwohnerfragestunde` | Grund der beendeten Pause: unterbrechung (Sitzung unterbrochen), nichtoeffentlich (nichtöffentlicher Teil), einwohnerfragestunde (Einwohnerfragestunde). |
+
+Beispiel 1:
+
+```json
+{
+  "broadcast": "0b6f7a2e-3c1d-4e5f-8a9b-1c2d3e4f5a6b",
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "reason": "nichtoeffentlich"
 }
 ```
 
@@ -1245,6 +1313,93 @@ Beispiel 1:
   "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
   "mode": "follow_up",
   "approved_in": "8d0f7780-8536-51ef-a55c-f18fd2fa1bf8"
+}
+```
+
+### ris.protocol.draft_accepted v1
+
+**Vorschlag für die Niederschrift übernommen.** Die Protokollführung hat einen Vorschlag des Protokolldienstes in den Tagesordnungspunkt übernommen (Befehl session.minutes_draft.accept, Issue #1592). Was davon übernommen wurde, liest ein Berechtigter in der Niederschrift. Aggregat: Protocol (die Niederschrift der Sitzung, Kennung aus der Adresse der Sitzung mit dem Zusatz protocol). intern bei öffentlichen Tagesordnungspunkten öffentlicher Sitzungen, sonst nichtoeffentlich. Die Nutzlast enthält nur Kennungen; Texte des Vorschlags stehen nie darin.
+
+- Art: Ereignis
+- Eigentümer: `hub.ris`
+- Sichtbarkeit: intern, nichtoeffentlich
+- Schema: [`ris.protocol.draft_accepted/v1.json`](../mandari/hub/contracts/schemas/ris.protocol.draft_accepted/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `proposal` | ja | Zeichenkette (uuid) | Kennung des Vorschlags in Session (Feld proposal der Befehle session.minutes_draft.accept und session.minutes_draft.reject). |
+| `meeting` | ja | Zeichenkette (uuid) | Kanonische Kennung der Sitzung. |
+| `agenda_item` | ja | Zeichenkette (uuid) | Kanonische Kennung des Tagesordnungspunkts. |
+| `source_document` | ja | Zeichenkette (uuid) | Kennung des Dokuments beim Protokolldienst. |
+| `revision` | ja | Ganzzahl (1 bis 100000) | Fassung des Dokuments beim Protokolldienst. |
+
+Beispiel 1:
+
+```json
+{
+  "proposal": "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "agenda_item": "9a6f2c3e-5b1d-5c7a-8e2f-3d4c5b6a7e8f",
+  "source_document": "0b8f4c1e-2d3a-4e5f-9a6b-7c8d9e0f1a2b",
+  "revision": 2
+}
+```
+
+### ris.protocol.draft_proposed v1
+
+**Entwurf der Niederschrift vorgeschlagen.** Ein angebundener Protokolldienst hat für einen Tagesordnungspunkt einen Entwurf der Niederschrift als Vorschlag übergeben (Befehl session.minutes_draft.propose, Issue #1592). Eine neuere Fassung ersetzt offene Vorschläge desselben Tagesordnungspunkts; einen eigenen Hinweis dafür gibt es nicht. Aggregat: Protocol (die Niederschrift der Sitzung, Kennung aus der Adresse der Sitzung mit dem Zusatz protocol). intern bei öffentlichen Tagesordnungspunkten öffentlicher Sitzungen, sonst nichtoeffentlich. Die Nutzlast enthält nur Kennungen; Texte des Vorschlags stehen nie darin.
+
+- Art: Ereignis
+- Eigentümer: `hub.ris`
+- Sichtbarkeit: intern, nichtoeffentlich
+- Schema: [`ris.protocol.draft_proposed/v1.json`](../mandari/hub/contracts/schemas/ris.protocol.draft_proposed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `proposal` | ja | Zeichenkette (uuid) | Kennung des Vorschlags in Session (Feld proposal der Befehle session.minutes_draft.accept und session.minutes_draft.reject). |
+| `meeting` | ja | Zeichenkette (uuid) | Kanonische Kennung der Sitzung. |
+| `agenda_item` | ja | Zeichenkette (uuid) | Kanonische Kennung des Tagesordnungspunkts. |
+| `source_document` | ja | Zeichenkette (uuid) | Kennung des Dokuments beim Protokolldienst. |
+| `revision` | ja | Ganzzahl (1 bis 100000) | Fassung des Dokuments beim Protokolldienst. |
+
+Beispiel 1:
+
+```json
+{
+  "proposal": "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "agenda_item": "9a6f2c3e-5b1d-5c7a-8e2f-3d4c5b6a7e8f",
+  "source_document": "0b8f4c1e-2d3a-4e5f-9a6b-7c8d9e0f1a2b",
+  "revision": 2
+}
+```
+
+### ris.protocol.draft_rejected v1
+
+**Vorschlag für die Niederschrift verworfen.** Die Protokollführung hat einen Vorschlag des Protokolldienstes verworfen; die Niederschrift bleibt unverändert (Befehl session.minutes_draft.reject, Issue #1592). Aggregat: Protocol (die Niederschrift der Sitzung, Kennung aus der Adresse der Sitzung mit dem Zusatz protocol). intern bei öffentlichen Tagesordnungspunkten öffentlicher Sitzungen, sonst nichtoeffentlich. Die Nutzlast enthält nur Kennungen; Texte des Vorschlags stehen nie darin.
+
+- Art: Ereignis
+- Eigentümer: `hub.ris`
+- Sichtbarkeit: intern, nichtoeffentlich
+- Schema: [`ris.protocol.draft_rejected/v1.json`](../mandari/hub/contracts/schemas/ris.protocol.draft_rejected/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `proposal` | ja | Zeichenkette (uuid) | Kennung des Vorschlags in Session (Feld proposal der Befehle session.minutes_draft.accept und session.minutes_draft.reject). |
+| `meeting` | ja | Zeichenkette (uuid) | Kanonische Kennung der Sitzung. |
+| `agenda_item` | ja | Zeichenkette (uuid) | Kanonische Kennung des Tagesordnungspunkts. |
+| `source_document` | ja | Zeichenkette (uuid) | Kennung des Dokuments beim Protokolldienst. |
+| `revision` | ja | Ganzzahl (1 bis 100000) | Fassung des Dokuments beim Protokolldienst. |
+
+Beispiel 1:
+
+```json
+{
+  "proposal": "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "agenda_item": "9a6f2c3e-5b1d-5c7a-8e2f-3d4c5b6a7e8f",
+  "source_document": "0b8f4c1e-2d3a-4e5f-9a6b-7c8d9e0f1a2b",
+  "revision": 2
 }
 ```
 

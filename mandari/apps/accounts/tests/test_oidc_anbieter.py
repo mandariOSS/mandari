@@ -134,8 +134,9 @@ class TestDiscovery:
             "session:lesen",
             "work:lesen",
             "work:schreiben",
-            # Rückweg eines gebundenen Protokolldienstes (#1592)
+            # Rückweg und Ereignisfeed eines gebundenen Protokolldienstes (#1592)
             "niederschrift:vorschlagen",
+            "sitzungsereignisse:lesen",
         }
         assert {"sub", "name", "email", "email_verified"} <= set(data["claims_supported"])
         # private_key_jwt (RFC 7523) für Anwendungen mit öffentlichen Schlüsseln (#565)

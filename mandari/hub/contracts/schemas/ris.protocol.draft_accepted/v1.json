@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:ris.protocol.draft_accepted:v1",
+  "title": "Vorschlag für die Niederschrift übernommen",
+  "description": "Die Protokollführung hat einen Vorschlag des Protokolldienstes in den Tagesordnungspunkt übernommen (Befehl session.minutes_draft.accept, Issue #1592). Was davon übernommen wurde, liest ein Berechtigter in der Niederschrift. Aggregat: Protocol (die Niederschrift der Sitzung, Kennung aus der Adresse der Sitzung mit dem Zusatz protocol). intern bei öffentlichen Tagesordnungspunkten öffentlicher Sitzungen, sonst nichtoeffentlich. Die Nutzlast enthält nur Kennungen; Texte des Vorschlags stehen nie darin.",
+  "x-kind": "event",
+  "x-owner": "hub.ris",
+  "x-visibility": [
+    "intern",
+    "nichtoeffentlich"
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "proposal",
+    "meeting",
+    "agenda_item",
+    "source_document",
+    "revision"
+  ],
+  "properties": {
+    "proposal": {
+      "description": "Kennung des Vorschlags in Session (Feld proposal der Befehle session.minutes_draft.accept und session.minutes_draft.reject).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "meeting": {
+      "description": "Kanonische Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "agenda_item": {
+      "description": "Kanonische Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "source_document": {
+      "description": "Kennung des Dokuments beim Protokolldienst.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "description": "Fassung des Dokuments beim Protokolldienst.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+    }
+  },
+  "examples": [
+    {
+      "proposal": "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+      "agenda_item": "9a6f2c3e-5b1d-5c7a-8e2f-3d4c5b6a7e8f",
+      "source_document": "0b8f4c1e-2d3a-4e5f-9a6b-7c8d9e0f1a2b",
+      "revision": 2
+    }
+  ]
+}

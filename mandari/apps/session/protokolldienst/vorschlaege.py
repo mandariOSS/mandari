@@ -22,6 +22,11 @@ außer der Reihe). Die Niederschrift selbst ändert sich nicht.
 Leere Felder des Vorschlags lassen den TOP unverändert. Übernehmen und Verwerfen stehen im Prüfprotokoll (ohne
 Inhalte); danach, und wenn eine neuere Fassung ihn ersetzt, löscht Session die Texte des Vorschlags. Wie beim
 Bearbeiten nur bei einer Niederschrift im Entwurf oder in der Prüfung, unter der Sperre von Sitzung und Niederschrift.
+
+**Ereignisse** (Issue #1592, über ``hub_events``): je angelegtem Vorschlag ``ris.protocol.draft_proposed``, beim
+Übernehmen ``ris.protocol.draft_accepted``, beim Verwerfen ``ris.protocol.draft_rejected``, im selben Commit. Nur
+Kennungen (Vorschlag, Sitzung, TOP, Dokument und Fassung beim Dienst), ``intern`` bei öffentlichen TOPs öffentlicher
+Sitzungen, sonst ``nichtoeffentlich``. So erfährt der Dienst aus seinem Ereignisfeed, was aus seinen Vorschlägen wurde.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ from apps.session.models import (
     SessionUser,
 )
 from hub.commands import Command, CommandError, HandlerResult, Problem, command_handler
+from hub.ris.session_events import DRAFT_ACCEPTED, DRAFT_PROPOSED, DRAFT_REJECTED
 
 from . import einstellungen
 
@@ -85,6 +91,7 @@ def _tenant(ref: str) -> SessionTenant:
 @command_handler(PROPOSE)
 def vorschlagen(command: Command) -> HandlerResult:
     """Vorschläge je TOP speichern (siehe Moduldokumentation)."""
+    from apps.session import hub_events
     from apps.session.services import cockpit_service, protocol_lock
 
     body = command.body
@@ -104,28 +111,30 @@ def vorschlagen(command: Command) -> HandlerResult:
     _eintraege_pruefen(eintraege, tops)
     revision = int(body["revision"])
     angelegt = []
-    for eintrag in eintraege:
-        item = tops[str(eintrag["agenda_item"])]
-        neuere = Vorschlag.objects.filter(
-            meeting=meeting, agenda_item=item, source_document=body["source_document"], revision__gt=revision
-        )
-        if neuere.exists():
-            # Außer der Reihe zugestellt: Die neuere Fassung bleibt, diese ersetzt nichts
-            continue
-        Vorschlag.objects.filter(meeting=meeting, agenda_item=item, status=Vorschlag.OFFEN).update(
-            status=Vorschlag.ERSETZT, decided_at=timezone.now(), **TEXTE_LEER
-        )
-        vorschlag = Vorschlag(
-            meeting=meeting,
-            agenda_item=item,
-            source_document=body["source_document"],
-            revision=revision,
-            released_at=body.get("released_at"),
-        )
-        _texte_setzen(vorschlag, str(eintrag.get("draft_text") or ""), str(eintrag.get("resolution_text") or ""))
-        _abstimmung_setzen(vorschlag, eintrag.get("vote") or {})
-        vorschlag.save()
-        angelegt.append(vorschlag)
+    with hub_events.track(tenant) as tracked:
+        for eintrag in eintraege:
+            item = tops[str(eintrag["agenda_item"])]
+            neuere = Vorschlag.objects.filter(
+                meeting=meeting, agenda_item=item, source_document=body["source_document"], revision__gt=revision
+            )
+            if neuere.exists():
+                # Außer der Reihe zugestellt: Die neuere Fassung bleibt, diese ersetzt nichts
+                continue
+            Vorschlag.objects.filter(meeting=meeting, agenda_item=item, status=Vorschlag.OFFEN).update(
+                status=Vorschlag.ERSETZT, decided_at=timezone.now(), **TEXTE_LEER
+            )
+            vorschlag = Vorschlag(
+                meeting=meeting,
+                agenda_item=item,
+                source_document=body["source_document"],
+                revision=revision,
+                released_at=body.get("released_at"),
+            )
+            _texte_setzen(vorschlag, str(eintrag.get("draft_text") or ""), str(eintrag.get("resolution_text") or ""))
+            _abstimmung_setzen(vorschlag, eintrag.get("vote") or {})
+            vorschlag.save()
+            tracked.proposal(DRAFT_PROPOSED, vorschlag)
+            angelegt.append(vorschlag)
     return HandlerResult(
         reference=f"niederschrift:{meeting.pk}:{int(body['revision'])}",
         aggregate_id=meeting.pk,
@@ -305,6 +314,7 @@ def uebernehmen(
         if felder:
             item.save(update_fields=[*felder, "updated_at"])
         _entscheiden(vorschlag, Vorschlag.UEBERNOMMEN, session_user)
+        tracked.proposal(DRAFT_ACCEPTED, vorschlag)
         audit.log_event(
             "update",
             item,
@@ -407,12 +417,15 @@ def verwerfen(
     angaben: Mapping[str, Any] | None = None,
 ) -> None:
     """Vorschlag verwerfen; die Niederschrift bleibt unverändert. Wirft ``VorschlagError``."""
-    with transaction.atomic():
+    from apps.session import hub_events
+
+    with transaction.atomic(), hub_events.track(meeting.tenant) as tracked:
         # Wie beim Übernehmen: nur im Entwurf oder in der Prüfung, unter denselben Sperren; legt aber keine
         # Niederschrift an
         _protokoll_sperren(meeting, session_user, anlegen=False)
         vorschlag = _laden(meeting, vorschlag_id, permissions)
         _entscheiden(vorschlag, Vorschlag.VERWORFEN, session_user)
+        tracked.proposal(DRAFT_REJECTED, vorschlag)
         audit.log_event(
             "update",
             vorschlag.agenda_item,

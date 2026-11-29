@@ -23,6 +23,13 @@ Sitzung unterbrochen ist oder ein geschützter Teil läuft (sonst beendete das E
 **Stand:** Ob ein geschützter Teil läuft, steht an der jüngsten Zeile (``geschuetzt``). Beginnt er, während die Pause
 schon offen ist (etwa ein nichtöffentlicher TOP während einer Unterbrechung), entsteht keine Meldung; dann wird die
 jüngste Zeile nachgeführt. Sonst beendete die Fortsetzung nach einer späteren Unterbrechung die Pause.
+
+**Drehscheibe (Issue #1592):** Dieselben Meldungen gehen als Ereignisse in das Journal, damit der Dienst den Ablauf
+auch aus dem Ereignisfeed erfährt (``protokolldienst.api``): TOP aufgerufen als ``ris.broadcast.agenda_item_started``
+(Herkunft ``sitzungsleitung``, TOP-Nummer in Normalform), Pause als ``ris.broadcast.paused``, ihr Ende als
+``ris.broadcast.resumed``. Ergebnisse meldet die Abstimmung selbst (``ris.voting.recorded``, ``ris.resolution.adopted``).
+Es gelten die Schalter der Session-Ereignisse (``hub_events``); öffentlich ist nur, was die freigeschaltete
+Schnittstelle ausliefert.
 """
 
 from __future__ import annotations
@@ -122,8 +129,34 @@ class _Stand:
             return
         for zeile in self.neu:
             zeile.save(force_insert=True)
+        _ablauf_melden(self.meeting, self.neu)
         meeting_id = self.meeting.pk
         transaction.on_commit(lambda: einreihen(meeting_id), robust=True)
+
+
+def _ablauf_melden(meeting: SessionMeeting, zeilen: list[Meldung]) -> None:
+    """Neue Meldungen als Ereignisse des Ablaufs (``ris.broadcast.*``); Abstimmungen meldet die Abstimmung selbst."""
+    from apps.session import hub_events
+    from hub.live import ereignisse as live
+    from hub.live.zuordnung import normalisiere_nummer
+
+    ablauf: list[tuple[str, dict[str, Any]]] = []
+    for zeile in zeilen:
+        if zeile.kind == Meldung.TOP_AUFGERUFEN and zeile.agenda_item is not None:
+            nummer = normalisiere_nummer(zeile.agenda_item.number)
+            if nummer is None:
+                # Ohne Ziffern keine TOP-Nummer in Normalform: Der Vertrag verlangt sie
+                continue
+            angaben = {"item": zeile.agenda_item, "section": zeile.pk, "number": nummer, "origin": live.SITZUNGSLEITUNG}
+            ablauf.append((live.AGENDA_ITEM_STARTED, angaben))
+        elif zeile.kind in (Meldung.PAUSE_BEGONNEN, Meldung.PAUSE_BEENDET):
+            typ = live.PAUSED if zeile.kind == Meldung.PAUSE_BEGONNEN else live.RESUMED
+            ablauf.append((typ, {"reason": str(zeile.payload.get("reason") or UNTERBRECHUNG)}))
+    if not ablauf:
+        return
+    with hub_events.track(meeting.tenant) as tracked:
+        for typ, angaben in ablauf:
+            tracked.course(typ, meeting, **angaben)
 
 
 def top_aufgerufen(meeting: SessionMeeting, item: SessionAgendaItem, *, at: datetime | None = None) -> None:
