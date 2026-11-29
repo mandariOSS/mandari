@@ -300,8 +300,11 @@ def periode_wechseln(kontext: Kontext) -> HandlerResult:
     inhalt = kontext.inhalt
     name = kontext.texte("name")["name"]
     beginn = _datum(inhalt["start_date"])
+    if beginn is None:
+        # Der Vertrag verlangt den Beginn; leer heißt: kein Datum
+        raise CommandError.rule("Bitte Name und Beginn der neuen Wahlperiode angeben.", "start_date")
     ende = _datum(inhalt.get("end_date"))
-    if beginn is not None and ende is not None and beginn > ende:
+    if ende is not None and beginn > ende:
         raise CommandError.rule(PERIODE_VERKEHRT, "end_date")
     modus = inhalt.get("mode", membership_service.MODE_CARRY)
     fehler = membership_service.term_change_error(kontext.tenant, beginn, ende)
@@ -370,7 +373,7 @@ def _periode(kontext: Kontext) -> Any:
 
 def _funktion(code: str) -> str:
     """Funktion aus den Funktionen des Modells, sonst 422."""
-    erlaubt = {wert for wert, _ in SessionOrganizationMembership._meta.get_field("role").choices}
+    erlaubt = {wert for wert, _ in SessionOrganizationMembership._meta.get_field("role").choices or ()}
     if code not in erlaubt:
         raise CommandError.rule(FUNKTION_UNBEKANNT, "role")
     return code
