@@ -665,8 +665,9 @@ def _seitenzahl_einzeln(rand: list[Zeile], seiten: int) -> dict[str, Any] | None
         text = zeile.text.strip()
         if zeile.rolle != "fluss" or not _SEITENZAHL_ALLEIN_RE.match(text):
             continue
-        zahlen = [int(z) for z in _SEITENZAHL_RE.findall(text)]
-        if zahlen[0] != zeile.seite + 1 or (len(zahlen) > 1 and zahlen[1] != seiten):
+        # Schreibweise statt Zahlenwert: „Seite 02 von 02“ ließe sich nicht als Vorlage mit {n} schreiben
+        zahlen = _SEITENZAHL_RE.findall(text)
+        if zahlen[0] != str(zeile.seite + 1) or (len(zahlen) > 1 and zahlen[1] != str(seiten)):
             continue
         gruppen.setdefault((_norm(text), round(zeile.grund / 3)), []).append(zeile)
     if not gruppen:

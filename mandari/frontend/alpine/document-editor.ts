@@ -405,8 +405,10 @@ export const documentEditor = defineComponent(() => {
     currentPage: 1,
     lastSaved: null as string | null,
     saveError: false,
-    // Der Stand ist zu groß für die Verbindung und bleibt ungesichert (Daphne nimmt höchstens MAX_NACHRICHT_BYTES)
+    // Der Stand ist zu groß für die Verbindung und bleibt ungesichert (Daphne nimmt höchstens MAX_NACHRICHT_BYTES).
+    // _zuGrossStand: Änderungszähler dieses Stands; erst eine Bestätigung ab ihm hebt den Fehler auf
     _zuGross: false,
+    _zuGrossStand: 0,
     // Speichern ohne Verbindung traf auf einen neueren Stand (#184)
     saveConflict: false,
     contentHash: config.contentHash,
@@ -930,7 +932,8 @@ export const documentEditor = defineComponent(() => {
             this.saveConflict = false
             // Gesichert ist der Stand beim Senden; Eingaben danach erst mit einer späteren Bestätigung (#1018)
             if (marke !== undefined) this._savedSeq = marke
-            if (this._zuGross) {
+            // Eine ältere Bestätigung hebt den Größenfehler eines neueren Stands nicht auf
+            if (this._zuGross && marke !== undefined && marke >= this._zuGrossStand) {
               this._zuGross = false
               this.saveError = false
             }
@@ -939,6 +942,7 @@ export const documentEditor = defineComponent(() => {
             // Ungesichert bleibt ungesichert: Anzeige „Nicht gespeichert“, Rückfrage beim Verlassen; Hinweis nur einmal
             this.saveError = true
             this.speicherStoerung = ''
+            this._zuGrossStand = this._changeSeq
             if (this._zuGross) return
             this._zuGross = true
             const mb = (bytes / (1024 * 1024)).toLocaleString('de-DE', { maximumFractionDigits: 1 })
@@ -1764,6 +1768,9 @@ export const documentEditor = defineComponent(() => {
         // Bestätigung warten. Per POST gehen dann nur Titel, Dokumenttyp und Briefpapier (#1018). Ein POST mit dem
         // Text forderte alle Fenster – auch dieses – zum Neuladen auf, sobald er vom gespeicherten Stand abwich.
         let mitText = true
+        // Der Text ist zu groß für die Verbindung: Wiederholen hilft nicht. Titel, Dokumenttyp und Briefpapier gehen
+        // trotzdem per POST; der Text bleibt „Nicht gespeichert“, und das Ergebnis ist false
+        let textZuGross = false
         if (this._anfangsstandOffen) {
           // Vor dem Anfangsstand enthält der Editor keine Eingabe, nur Geladenes (oft nichts): Der Text bleibt, wie er
           // gespeichert ist. Titel, Dokumenttyp und Briefpapier gehen trotzdem (#1018).
@@ -1771,6 +1778,9 @@ export const documentEditor = defineComponent(() => {
         } else if (this._verbunden() && this.collabFlush) {
           if (await this.collabFlush()) {
             mitText = false
+          } else if (this._zuGross && this._verbunden()) {
+            mitText = false
+            textZuGross = true
           } else if (this._verbunden()) {
             // Verbunden, aber keine Bestätigung in der Zeit: nicht per POST überschreiben, später erneut versuchen
             this._speichernWiederholen('stoerung', force)
@@ -1782,8 +1792,7 @@ export const documentEditor = defineComponent(() => {
         const seq = this._changeSeq
         const metaSeq = this._metaSeq
         if (!mitText && metaSeq === this._metaSavedSeq) {
-          this._gespeichertMelden()
-          return true
+          return this._gelungen(textZuGross)
         }
 
         // Mit und ohne Verbindung nur die Felder schicken, die sich seit dem letzten Sichern in diesem Fenster
@@ -1802,8 +1811,7 @@ export const documentEditor = defineComponent(() => {
         if (!mitText && !metaFelder.length) {
           // Zurückgeändert: nichts zu senden
           this._metaSavedSeq = metaSeq
-          this._gespeichertMelden()
-          return true
+          return this._gelungen(textZuGross)
         }
 
         const formData = new FormData()
@@ -1848,7 +1856,12 @@ export const documentEditor = defineComponent(() => {
 
         if (antwort.art === 'ok') {
           if (typeof antwort.daten.meta_version === 'number') metaVersion = antwort.daten.meta_version
-          this._gespeichertMelden()
+          if (!this._gelungen(textZuGross)) {
+            this._metaSavedSeq = metaSeq
+            metaGesichert = { ...metaGesichert, ...metaWerte }
+            for (const feld of metaFelder) metaOffen.delete(feld)
+            return false
+          }
           this._metaSavedSeq = metaSeq
           metaGesichert = { ...metaGesichert, ...metaWerte }
           for (const feld of metaFelder) metaOffen.delete(feld)
@@ -1899,6 +1912,17 @@ export const documentEditor = defineComponent(() => {
       } finally {
         this.saving = false
       }
+    },
+
+    /**
+     * Speichern ist gelungen. War der Text zu groß für die Verbindung, gilt das nur für Titel, Dokumenttyp und
+     * Briefpapier: Der Text bleibt „Nicht gespeichert“, das Ergebnis ist false.
+     */
+    _gelungen(textZuGross: boolean): boolean {
+      this._gespeichertMelden()
+      if (!textZuGross) return true
+      this.saveError = true
+      return false
     },
 
     /** Speichern ist gelungen: Anzeige und Wiederholungszähler zurücksetzen */
