@@ -63,6 +63,7 @@ START_NICHT_ZURUECK: Final = (
 SCHON_ABGESAGT: Final = "Die Sitzung ist bereits abgesagt."
 ABGESCHLOSSEN: Final = "Eine abgeschlossene Sitzung lässt sich nicht mehr absagen."
 UHRZEIT_ENDE: Final = "Ungültige Uhrzeit für das Ende."
+UHRZEIT_BEGINN: Final = "Ungültiger Tag oder ungültige Uhrzeit für den Beginn."
 ENDE_VOR_BEGINN: Final = "Das Ende muss nach dem Beginn liegen."
 VIDEOLINK_UNGUELTIG: Final = "Bitte einen gültigen Videolink angeben (https://…)."
 NICHT_BEENDET: Final = "Das Protokoll lässt sich nicht genehmigen: Die Sitzung ist nicht beendet."
@@ -280,7 +281,10 @@ def _beginn(tag: str, uhrzeit: str, bisher: datetime) -> datetime:
     Beginn aus Tag und Uhrzeit. Tag der Zeitumstellung (Issue #974): doppelte Stunde → erste Uhrzeit, es sei denn, die
     Sitzung steht schon auf dieser Uhrzeit; fehlende Stunde → Ablehnung mit dem Satz für die Seite.
     """
-    beginn = datetime.combine(date.fromisoformat(tag), datetime.strptime(uhrzeit, "%H:%M").time())
+    try:
+        beginn = datetime.combine(date.fromisoformat(tag), datetime.strptime(uhrzeit, "%H:%M").time())
+    except ValueError:
+        raise CommandError.rule(UHRZEIT_BEGINN, "start_time") from None
     try:
         return cast(datetime, local_time.keep_stored(local_time.aware(beginn), bisher))
     except local_time.NonexistentLocalTimeError as exc:
@@ -452,7 +456,8 @@ def _teilnahme(kontext: Kontext, meeting: Any) -> Any:
 @befehl(ANTWORTEN, recht=ANSEHEN)
 def antworten(kontext: Kontext) -> HandlerResult:
     """Zu- oder Absage zur eigenen Einladung, nur mit eingeschalteten Zu- und Absagen (Issue #871) und vor der Bestätigung."""
-    meeting = sitzung(kontext)
+    # Unter der Sperre der Sitzung: Eine gleichzeitige Bestätigung der Teilnahmen ist endgültig (Issue #67)
+    meeting = sitzung(kontext, sperren=True)
     if meeting.attendance_confirmed_at is not None or not meeting.rsvp_enabled:
         raise verwehrt()
     teilnahme = meeting.attendances.select_for_update(of=("self",)).filter(membership=kontext.membership).first()

@@ -146,6 +146,8 @@ def aendern(kontext: Kontext) -> HandlerResult:
     if not text:
         raise CommandError.rule(INHALT_FEHLT, "content")
     eintrag.set_content_encrypted(text)
+    if kontext.inhalt.get("entry_type") == "addendum":
+        raise CommandError.rule(NACHTRAG_NUR_GENEHMIGT, "entry_type")
     if kontext.inhalt.get("entry_type"):
         eintrag.entry_type = kontext.inhalt["entry_type"]
     if kontext.inhalt.get("speaker"):
