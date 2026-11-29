@@ -59,10 +59,15 @@ def work_schnittstelle() -> list[URLPattern | URLResolver]:
 
 
 def session_schnittstelle() -> list[URLPattern | URLResolver]:
-    """Session-API v1 (django-ninja, OpenAPI unter /api/v1/session/openapi.json, Issue #163)."""
+    """Session-API v1 (django-ninja, OpenAPI unter /api/v1/session/openapi.json, Issue #163) und Protokolldienst."""
     from apps.session.api.v1.api import api as session_api_v1
+    from apps.session.protokolldienst.api import api as protokolldienst_api
 
-    return [path("api/v1/session/", session_api_v1.urls)]
+    return [
+        path("api/v1/session/", session_api_v1.urls),
+        # Bereich Protokolldienst (Rückweg der Entwürfe der Niederschrift, docs/PROTOKOLLDIENST.md)
+        path("api/mandari/v1/protokolldienst/", protokolldienst_api.urls),
+    ]
 
 
 def session_nichtoeffentlich() -> list[URLPattern | URLResolver]:
