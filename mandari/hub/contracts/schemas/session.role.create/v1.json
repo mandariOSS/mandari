@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.role.create:v1",
+  "title": "Rolle anlegen",
+  "description": "Die Verwaltung legt eine Rolle mit Rechten an. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat (403). Die letzte Admin-Rolle wird nicht entmachtet (409). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name der Rolle, je Mandant eindeutig.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Wofür die Rolle gedacht ist.",
+      "type": "string",
+      "maxLength": 2000
+    },
+    "is_admin": {
+      "title": "Administrator",
+      "description": "Administrator-Vollmacht (alle Rechte außer den Kontrollrechten).",
+      "type": "boolean"
+    },
+    "permissions": {
+      "title": "Rechte",
+      "description": "Codes der Rechte, etwa view_meetings, edit_protocols, manage_users; ersetzt die bisherigen ganz.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 100,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "Sitzungsdienst",
+      "permissions": [
+        "view_meetings",
+        "create_meetings",
+        "edit_meetings"
+      ]
+    }
+  ]
+}

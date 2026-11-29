@@ -24,7 +24,6 @@
     "apps/session/views/privacy.py": 1,
     "apps/session/views/protocols.py": 2,
     "apps/session/views/resolutions.py": 2,
-    "apps/session/views/roles.py": 2,
     "apps/session/views/settings.py": 10,
     "apps/session/views/textblocks.py": 3,
     "apps/session/views/voting.py": 5,
