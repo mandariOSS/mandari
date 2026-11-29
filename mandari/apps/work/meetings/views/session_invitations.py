@@ -21,7 +21,6 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
-from apps.session import commands
 from apps.session.models import SessionInvitationRecipient, SessionPerson
 from apps.session.services import invitation_response_service, invitation_service, portal_link_service
 from apps.work.rahmen import NeueVorlageMixin
@@ -29,6 +28,11 @@ from hub.commands import ausfuehren
 
 #: Meldung des Portals, wenn die Sitzung keine Rückmeldung mehr annimmt
 CLOSED = "Die Sitzung hat bereits begonnen oder ist abgesagt."
+#: Befehle von Session, angesprochen über ihren Namen (Work kennt die Fachmodule nicht, nur ihre Verträge)
+RESPOND = "attendance.respond"
+ACKNOWLEDGE = "invitation.acknowledge"
+PORTAL = "portal"
+RESPONSES_CLOSED = "rueckmeldung-geschlossen"
 
 
 def _portal_person(view: Any) -> SessionPerson | None:
@@ -78,28 +82,28 @@ class SessionInvitationRespondView(WorkViewMixin, View):
                 # Im Portal endet mit dem Sitzungsbeginn auch die Empfangsbestätigung (wie bisher)
                 messages.error(request, CLOSED)
                 return back
-            name = commands.ACKNOWLEDGE
+            name = ACKNOWLEDGE
             body: dict[str, Any] = {
                 "recipient": str(recipient.pk),
                 "meeting": str(meeting.pk),
-                "source": commands.PORTAL,
+                "source": PORTAL,
             }
         elif form.decision is not None:
-            name = commands.RESPOND
-            body = invitation_response_service.command_body(meeting, person, form, commands.PORTAL)
+            name = RESPOND
+            body = invitation_response_service.command_body(meeting, person, form, PORTAL)
         else:
             messages.error(request, "Unbekannte Aktion.")
             return back
         # Work sendet den Befehl an Session als Eigentümer, im Namen der angemeldeten Person
-        ergebnis = ausfuehren(request, name, body, mandant=commands.tenant_ref(meeting.tenant))
+        ergebnis = ausfuehren(request, name, body, mandant=f"session:{meeting.tenant_id}")
         if ergebnis.quittung is None:
-            closed = ergebnis.problem is not None and ergebnis.problem.kind == "rueckmeldung-geschlossen"
+            closed = ergebnis.problem is not None and ergebnis.problem.kind == RESPONSES_CLOSED
             messages.error(request, CLOSED if closed else ergebnis.meldung)
             return back
         notified = invitation_response_service.person_names(
             meeting.tenant, ergebnis.quittung.data.get("benachrichtigt", [])
         )
-        if name == commands.ACKNOWLEDGE:
+        if name == ACKNOWLEDGE:
             messages.success(request, "Empfang bestätigt.")
         elif notified:
             messages.success(
