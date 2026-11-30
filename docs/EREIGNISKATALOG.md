@@ -230,13 +230,38 @@ die diese Person nennen, im Journal geleert.
 | `work.appointment_poll.decide` | Befehl | 1 | `apps.work` | intern | Terminumfrage festlegen |
 | `work.appointment_poll.delete` | Befehl | 1 | `apps.work` | intern | Terminumfrage löschen |
 | `work.appointment_poll.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Terminumfrage antworten |
+| `work.approval.decide` | Befehl | 1 | `apps.work` | intern | Freigabe entscheiden |
+| `work.approval.request` | Befehl | 1 | `apps.work` | intern | Freigabe anfragen |
+| `work.checklistitem.create` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste anlegen |
+| `work.checklistitem.delete` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste löschen |
+| `work.checklistitem.toggle` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste abhaken |
+| `work.comment.create` | Befehl | 1 | `apps.work` | intern | Kommentar anlegen |
+| `work.comment.resolve` | Befehl | 1 | `apps.work` | intern | Kommentar erledigen |
 | `work.document.approval_decided` | Ereignis | 1 | `apps.work` | intern | Freigabe eines Dokuments entschieden |
 | `work.document.approval_requested` | Ereignis | 1 | `apps.work` | intern | Freigabe eines Dokuments angefragt |
+| `work.document.assign` | Befehl | 1 | `apps.work` | intern | Federführung übertragen |
+| `work.document.assign_contributors` | Befehl | 1 | `apps.work` | intern | Mitarbeit festlegen |
+| `work.document.assign_topics` | Befehl | 1 | `apps.work` | intern | Themen zuordnen |
 | `work.document.assigned` | Ereignis | 1 | `apps.work` | intern | Federführung eines Dokuments übertragen |
+| `work.document.change_due_date` | Befehl | 1 | `apps.work` | intern | Frist ändern |
+| `work.document.change_status` | Befehl | 1 | `apps.work` | intern | Status eines Dokuments ändern |
 | `work.document.commented` | Ereignis | 1 | `apps.work` | intern | Dokument kommentiert |
+| `work.document.create` | Befehl | 1 | `apps.work` | intern | Dokument anlegen |
+| `work.document.link_meeting` | Befehl | 1 | `apps.work` | intern | Bezugssitzung setzen |
+| `work.document.link_parent` | Befehl | 1 | `apps.work` | intern | Bezugsantrag setzen |
+| `work.document.move` | Befehl | 1 | `apps.work` | intern | Dokument verschieben |
+| `work.document.move_selection` | Befehl | 1 | `apps.work` | intern | Dokumente verschieben |
+| `work.document.purge` | Befehl | 1 | `apps.work` | intern | Dokument endgültig löschen |
+| `work.document.restore` | Befehl | 1 | `apps.work` | intern | Dokument aus dem Papierkorb wiederherstellen |
+| `work.document.save` | Befehl | 1 | `apps.work` | intern | Dokument speichern |
 | `work.document.set_draft_mark` | Befehl | 1 | `apps.work` | intern | Dokument als Entwurf kennzeichnen |
+| `work.document.share` | Befehl | 1 | `apps.work` | intern | Dokument teilen |
 | `work.document.shared` | Ereignis | 1 | `apps.work` | intern | Dokument für eine Person freigegeben |
 | `work.document.status_changed` | Ereignis | 1 | `apps.work` | intern | Dokumentstatus in Work geändert |
+| `work.document.trash` | Befehl | 1 | `apps.work` | intern | Dokument in den Papierkorb legen |
+| `work.documenttype.create` | Befehl | 1 | `apps.work` | intern | Dokumenttyp anlegen |
+| `work.documenttype.delete` | Befehl | 1 | `apps.work` | intern | Dokumenttyp löschen |
+| `work.documenttype.update` | Befehl | 1 | `apps.work` | intern | Dokumenttyp ändern |
 | `work.factionagendaitem.accept` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschlag aufnehmen |
 | `work.factionagendaitem.add_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis am TOP ergänzen |
 | `work.factionagendaitem.clear_decision` | Befehl | 1 | `apps.work` | nichtoeffentlich | Abstimmung entfernen |
@@ -279,6 +304,12 @@ die diese Person nennen, im Journal geleert.
 | `work.factionprotocolentry.create_task` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgabe aus einem Protokolleintrag anlegen |
 | `work.factionprotocolentry.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag löschen |
 | `work.factionprotocolentry.update` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag ändern |
+| `work.folder.create` | Befehl | 1 | `apps.work` | intern | Ordner anlegen |
+| `work.folder.delete` | Befehl | 1 | `apps.work` | intern | Ordner löschen |
+| `work.folder.update` | Befehl | 1 | `apps.work` | intern | Ordner ändern |
+| `work.foldershare.delete` | Befehl | 1 | `apps.work` | intern | Ordner-Freigabe entziehen |
+| `work.foldershare.save` | Befehl | 1 | `apps.work` | intern | Ordner für einen Gast freigeben |
+| `work.foldershare.update` | Befehl | 1 | `apps.work` | intern | Ordner-Freigabe ändern |
 | `work.guest.invite` | Befehl | 1 | `apps.work` | personenbezogen | Gast einladen |
 | `work.guest.resend_access` | Befehl | 1 | `apps.work` | personenbezogen | Zugang eines Gastes erneut senden |
 | `work.hint.postpone` | Befehl | 1 | `apps.work` | intern | Hinweis zurückstellen |
@@ -286,6 +317,9 @@ die diese Person nennen, im Journal geleert.
 | `work.invitation.cancel` | Befehl | 1 | `apps.work` | personenbezogen | Einladung zurückziehen |
 | `work.invitation.create` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied einladen |
 | `work.invitation.resend` | Befehl | 1 | `apps.work` | personenbezogen | Einladung erneut senden |
+| `work.letterhead.create` | Befehl | 1 | `apps.work` | intern | Briefkopf anlegen |
+| `work.letterhead.delete` | Befehl | 1 | `apps.work` | intern | Briefkopf löschen |
+| `work.letterhead.update` | Befehl | 1 | `apps.work` | intern | Briefkopf ändern |
 | `work.membership.apply_committee_suggestions` | Befehl | 1 | `apps.work` | personenbezogen | Gremien aus dem RIS übernehmen |
 | `work.membership.approve_registration` | Befehl | 1 | `apps.work` | personenbezogen | Registrierungsanfrage freischalten |
 | `work.membership.assign_committees` | Befehl | 1 | `apps.work` | personenbezogen | Gremien eines Mitglieds zuordnen |
@@ -306,11 +340,14 @@ die diese Person nennen, im Journal geleert.
 | `work.notification.mark_seen` | Befehl | 1 | `apps.work` | intern | Benachrichtigung als gelesen markieren |
 | `work.organization.configure_registration` | Befehl | 1 | `apps.work` | intern | Selbstregistrierung einstellen |
 | `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
+| `work.revision.restore` | Befehl | 1 | `apps.work` | intern | Frühere Fassung wiederherstellen |
 | `work.role.create` | Befehl | 1 | `apps.work` | intern | Rolle anlegen |
 | `work.role.delete` | Befehl | 1 | `apps.work` | intern | Rolle löschen |
 | `work.role.reset_to_default` | Befehl | 1 | `apps.work` | intern | Rolle auf den Standard zurücksetzen |
 | `work.role.restore_defaults` | Befehl | 1 | `apps.work` | intern | Fehlende Standardrollen anlegen |
 | `work.role.update` | Befehl | 1 | `apps.work` | intern | Rolle ändern |
+| `work.share.delete` | Befehl | 1 | `apps.work` | intern | Freigabe entziehen |
+| `work.share.update` | Befehl | 1 | `apps.work` | intern | Freigabe ändern |
 | `work.support_ticket.close` | Befehl | 1 | `apps.work` | intern | Support-Ticket schließen |
 | `work.support_ticket.create` | Befehl | 1 | `apps.work` | intern | Support-Ticket anlegen |
 | `work.support_ticket.reopen` | Befehl | 1 | `apps.work` | intern | Support-Ticket wieder öffnen |
@@ -337,10 +374,14 @@ die diese Person nennen, im Journal geleert.
 | `work.task_checklist_item.toggle` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste abhaken |
 | `work.task_label.create` | Befehl | 1 | `apps.work` | intern | Label anlegen |
 | `work.task_label.delete` | Befehl | 1 | `apps.work` | intern | Label löschen |
+| `work.template.create` | Befehl | 1 | `apps.work` | intern | Vorlage anlegen |
 | `work.template.create_from_document` | Befehl | 1 | `apps.work` | intern | Vorlage aus einem Dokument anlegen |
+| `work.template.delete` | Befehl | 1 | `apps.work` | intern | Vorlage löschen |
+| `work.template.update` | Befehl | 1 | `apps.work` | intern | Vorlage ändern |
 | `work.topic.create` | Befehl | 1 | `apps.work` | intern | Thema anlegen |
 | `work.topic.delete` | Befehl | 1 | `apps.work` | intern | Thema löschen |
 | `work.topic.update` | Befehl | 1 | `apps.work` | intern | Thema ändern |
+| `work.trash.empty` | Befehl | 1 | `apps.work` | intern | Papierkorb leeren |
 
 ## Ereignishülle v1
 
@@ -7024,6 +7065,578 @@ Beispiel 1:
 }
 ```
 
+### work.approval.decide v1
+
+**Freigabe entscheiden.** Erteilt oder verweigert eine angefragte Freigabe, mit Kommentar. Entscheiden darf nur die angefragte Person, solange sie Zugriff auf das Dokument hat. Recht in der Organisation: Dokumente ansehen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.approval.decide/v1.json`](../mandari/hub/contracts/schemas/work.approval.decide/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `approval` | ja | Zeichenkette (uuid) | Kennung der Freigabe-Anfrage. |
+| `decision` | ja | Code: `approve`, `reject` | Freigeben oder ablehnen. |
+| `comment` | nein, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Begründung oder Hinweis. |
+
+Beispiel 1:
+
+```json
+{
+  "approval": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "decision": "approve",
+  "comment": "Einverstanden."
+}
+```
+
+### work.approval.request v1
+
+**Freigabe anfragen.** Fragt bei einem Mitglied (nie einem Gast) die Freigabe eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) an. Braucht die Person dafür erst Zugriff, ist das eine Freigabe und nur mit dem Recht zum Teilen möglich; sie erhält die Stufe Kommentieren. Nötig ist Zugriff auf das Dokument. Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt die Anfrage und ob sie neu ist (created). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.approval.request/v1.json`](../mandari/hub/contracts/schemas/work.approval.request/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `approver` | ja | Zeichenkette (uuid) | Mitgliedschaft der Person, die entscheiden soll. |
+| `approval_type` | ja | Code: `chair`, `vice_chair`, `council`, `party_lead` | Rolle, in der die Person entscheidet. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "approver": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f",
+  "approval_type": "chair"
+}
+```
+
+### work.checklistitem.create v1
+
+**Punkt der Checkliste anlegen.** Legt einen Punkt am Ende der Checkliste eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) an. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt den Punkt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.checklistitem.create/v1.json`](../mandari/hub/contracts/schemas/work.checklistitem.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 300 Zeichen) | Text des Punkts. Leer ergibt 422 mit der Meldung „Titel ist erforderlich.“ |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Begründung prüfen"
+}
+```
+
+### work.checklistitem.delete v1
+
+**Punkt der Checkliste löschen.** Löscht einen Punkt der Checkliste eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper). Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.checklistitem.delete/v1.json`](../mandari/hub/contracts/schemas/work.checklistitem.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `item` | ja | Zeichenkette (uuid) | Kennung des Punkts. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "item": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
+### work.checklistitem.toggle v1
+
+**Punkt der Checkliste abhaken.** Hakt einen Punkt der Checkliste eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) ab oder öffnet ihn wieder. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt den neuen Stand (completed). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.checklistitem.toggle/v1.json`](../mandari/hub/contracts/schemas/work.checklistitem.toggle/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `item` | ja | Zeichenkette (uuid) | Kennung des Punkts. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "item": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
+### work.comment.create v1
+
+**Kommentar anlegen.** Legt einen Kommentar, eine Antwort oder einen Änderungsvorschlag an einem Dokument der Fraktion an. Ein Vorschlag gilt nur an einer markierten Stelle und nicht für Antworten; ohne eigenen Text beschreibt der Kommentar den Vorschlag. Kommentieren darf, wer am Dokument mindestens die Stufe Kommentieren hat, auch Gäste mit Freigabe. Autorin und bisherige Kommentierende werden benachrichtigt. Recht in der Organisation: Dokumente kommentieren (Gäste: Freigabe des Dokuments). Die Quittung nennt den Kommentar und die Marke im Text (mark). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.comment.create/v1.json`](../mandari/hub/contracts/schemas/work.comment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text des Kommentars. |
+| `parent` | nein | Zeichenkette (uuid) | Kommentar desselben Dokuments, auf den geantwortet wird. |
+| `selected_text` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text der markierten Stelle (Inline-Kommentar). |
+| `selection_start` | nein | Ganzzahl (0 bis 2147483647) | Position im Text. |
+| `selection_end` | nein | Ganzzahl (0 bis 2147483647) | Position im Text. |
+| `mark` | nein | Zeichenkette (uuid) | Kennung der Marke im Editor; ohne Angabe eine neue. |
+| `suggestion` | nein, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Vorgeschlagener Ersatz für die markierte Stelle; leer streicht sie. |
+| `ai_generated` | nein | Wahrheitswert | Der Vorschlag stammt vom KI-Assistenten und wird so gekennzeichnet. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "content": "Bitte die Zahlen prüfen."
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "selected_text": "zeitnah",
+  "suggestion": "bis zum 31.03.2027",
+  "mark": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
+### work.comment.resolve v1
+
+**Kommentar erledigen.** Markiert einen Kommentar als erledigt oder nimmt einen Änderungsvorschlag an bzw. lehnt ihn ab. Erledigen dürfen die Verfasser und wer alle Anträge bearbeiten darf; annehmen nur, wer den Text gerade bearbeiten darf. Ein schon entschiedener Vorschlag bleibt, wie er ist (already_decided in der Quittung). Recht in der Organisation: Dokumente kommentieren (Gäste: Freigabe des Dokuments). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.comment.resolve/v1.json`](../mandari/hub/contracts/schemas/work.comment.resolve/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `comment` | ja | Zeichenkette (uuid) | Kennung des Kommentars. |
+| `decision` | nein | Code: `accept`, `reject` | Änderungsvorschlag annehmen oder ablehnen. |
+
+Beispiel 1:
+
+```json
+{
+  "comment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "comment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "decision": "accept"
+}
+```
+
+### work.document.assign v1
+
+**Federführung übertragen.** Überträgt die Federführung eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) an ein aktives Mitglied oder entfernt sie (null). Wer der Person damit erst Zugang gibt, braucht das Recht zum Teilen. Die neu zuständige Person wird benachrichtigt. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.assign/v1.json`](../mandari/hub/contracts/schemas/work.document.assign/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `responsible` | ja | Zeichenkette oder null (uuid) | Mitgliedschaft der zuständigen Person. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "responsible": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "responsible": null
+}
+```
+
+### work.document.assign_contributors v1
+
+**Mitarbeit festlegen.** Legt fest, wer an einem Dokument der Fraktion mitarbeitet (ersetzt die bisherige Liste; leer entfernt alle). Wer Personen damit erst Zugang gibt, braucht das Recht zum Teilen. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.assign_contributors/v1.json`](../mandari/hub/contracts/schemas/work.document.assign_contributors/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `contributors` | ja | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Mitarbeitenden. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "contributors": [
+    "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f",
+    "c4d5e6f7-8a9b-4c0d-8e1f-2a3b4c5d6e7f"
+  ]
+}
+```
+
+### work.document.assign_topics v1
+
+**Themen zuordnen.** Ordnet einem Dokument der Fraktion Themen der Organisation zu (ersetzt die bisherigen; leer entfernt alle). Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.assign_topics/v1.json`](../mandari/hub/contracts/schemas/work.document.assign_topics/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `topics` | ja | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Themen der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "topics": [
+    "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+  ]
+}
+```
+
+### work.document.change_due_date v1
+
+**Frist ändern.** Setzt oder entfernt (null) die Frist eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper). Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.change_due_date/v1.json`](../mandari/hub/contracts/schemas/work.document.change_due_date/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `due_date` | ja | Zeichenkette oder null (date) | Tag der Frist. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "due_date": "2026-12-15"
+}
+```
+
+### work.document.change_status v1
+
+**Status eines Dokuments ändern.** Ändert den Status eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) nach der Übergangsmatrix (Entwurf, Absprache, Freigabe, Einreichung, Ergebnis). Ein nicht vorgesehener Übergang ergibt 422. Geht der Wechsel über die Grenze, ab der der Text gesperrt ist, laden offene Editoren neu, außer dem auslösenden Fenster. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.change_status/v1.json`](../mandari/hub/contracts/schemas/work.document.change_status/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `status` | ja | Code: `draft`, `review`, `approved`, `submitted`, `completed`, `rejected`, `archived`, `deleted`, `internal_review`, `external_review`, `at_admin`, `on_agenda`, `adopted`, `withdrawn` | Neuer Status. |
+| `window` | nein | Zeichenkette (Muster `^[A-Za-z0-9-]{8,64}$`, höchstens 64 Zeichen) | Kennung des Editorfensters, das den Wechsel auslöst; es lädt selbst neu. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "status": "internal_review"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "status": "approved",
+  "window": "0f8b6c1e-2d3a-4b5c"
+}
+```
+
+### work.document.create v1
+
+**Dokument anlegen.** Legt ein Dokument der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) als Entwurf an; die Person wird Autorin und Federführung. Ein Bezugsantrag muss für sie sichtbar sein; die Sichtbarkeit wählt nur, wer Dokumente teilen darf (sonst privat). Dokumenttyp, Vorlage und Briefpapier einer anderen Organisation bleiben unbeachtet; eine Vorlage füllt den Text vor. Die Standard-Checkliste des Dokumenttyps wird angelegt. Recht in der Organisation: Dokumente anlegen. Die Quittung nennt die Kennung des Dokuments. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.create/v1.json`](../mandari/hub/contracts/schemas/work.document.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Titel des Dokuments. Leer ergibt 422 mit der Meldung „Titel ist erforderlich.“ |
+| `summary` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Öffentliche Kurzfassung. |
+| `folder` | nein | Zeichenkette (uuid) | Ordner, in dem das Dokument liegt; ohne Angabe die oberste Ebene. |
+| `document_type` | nein | Zeichenkette (uuid) | Dokumenttyp der Organisation. |
+| `motion_type` | nein | Code: `motion`, `inquiry`, `statement`, `amendment` | Bisherige Art des Dokuments (Antrag, Anfrage, Stellungnahme, Änderungsantrag). |
+| `template` | nein | Zeichenkette (uuid) | Vorlage der Organisation; ihr Briefpapier und vorausgefüllter Text gelten. |
+| `letterhead` | nein | Zeichenkette (uuid) | Briefpapier der Organisation; geht dem der Vorlage vor. |
+| `parent_document` | nein | Zeichenkette (uuid) | Dokument, auf das sich dieses bezieht (Änderungsantrag). |
+| `visibility` | nein | Code: `private`, `shared`, `organization` | Privat, geteilt oder für die ganze Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "title": "Radweg an der Hauptstraße",
+  "summary": "Kurzfassung",
+  "document_type": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "folder": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "title": "Änderungsantrag zum Haushalt",
+  "parent_document": "c4d5e6f7-8a9b-4c0d-8e1f-2a3b4c5d6e7f",
+  "visibility": "organization",
+  "motion_type": "amendment"
+}
+```
+
+### work.document.link_meeting v1
+
+**Bezugssitzung setzen.** Setzt die Sitzung im RIS, auf die sich ein Dokument der Fraktion bezieht, oder entfernt sie (null). Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.link_meeting/v1.json`](../mandari/hub/contracts/schemas/work.document.link_meeting/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `meeting` | ja | Zeichenkette oder null (uuid) | Sitzung im RIS (OParl-Meeting). |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "meeting": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
+### work.document.link_parent v1
+
+**Bezugsantrag setzen.** Setzt den Bezug eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper): ein Dokument der Organisation, das die Person sehen darf, oder eine Vorlage aus dem RIS der Kommunen der Organisation (nicht beides). Ohne Angabe entfällt der Bezug. Ein Bezug auf sich selbst oder einen eigenen Änderungsantrag ergibt 422. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.link_parent/v1.json`](../mandari/hub/contracts/schemas/work.document.link_parent/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `parent_document` | nein | Zeichenkette oder null (uuid) | Dokument der Organisation. |
+| `parent_paper` | nein | Zeichenkette oder null (uuid) | Vorlage im RIS (OParl-Paper). |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "parent_document": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "parent_paper": "c4d5e6f7-8a9b-4c0d-8e1f-2a3b4c5d6e7f"
+}
+```
+
+Beispiel 3:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.document.move v1
+
+**Dokument verschieben.** Verschiebt ein Dokument der Fraktion in einen Ordner (null: oberste Ebene). Aus „Nichtöffentliche Vorgänge“ heraus und hinein geht nichts; in einen für Gäste freigegebenen Ordner nur mit dem Recht zum Teilen. Abgelehnt wird mit 403 und dem Grund. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.move/v1.json`](../mandari/hub/contracts/schemas/work.document.move/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `folder` | ja | Zeichenkette oder null (uuid) | Zielordner; null ist die oberste Ebene. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "folder": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
+### work.document.move_selection v1
+
+**Dokumente verschieben.** Verschiebt mehrere Dokumente in einen Ordner (null: oberste Ebene). Verschoben wird nur, was die Person bearbeiten darf und den Bereich „Nichtöffentliche Vorgänge“ nicht berührt, in einen für Gäste freigegebenen Ordner nur mit dem Recht zum Teilen; die Sichtbarkeit ändert sich nicht. Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt die Zahl (moved). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.move_selection/v1.json`](../mandari/hub/contracts/schemas/work.document.move_selection/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `documents` | ja | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der Dokumente. |
+| `folder` | ja | Zeichenkette oder null (uuid) | Zielordner; null ist die oberste Ebene. |
+
+Beispiel 1:
+
+```json
+{
+  "documents": [
+    "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+    "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+  ],
+  "folder": "c4d5e6f7-8a9b-4c0d-8e1f-2a3b4c5d6e7f"
+}
+```
+
+### work.document.purge v1
+
+**Dokument endgültig löschen.** Löscht ein Dokument der Fraktion aus dem Papierkorb endgültig. Nötig sind die Stufe Bearbeiten und das Recht zum Löschen: eigene Dokumente als Autorin, andere nur mit dem Recht Anträge löschen. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.purge/v1.json`](../mandari/hub/contracts/schemas/work.document.purge/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.document.restore v1
+
+**Dokument aus dem Papierkorb wiederherstellen.** Stellt ein Dokument der Fraktion aus dem Papierkorb als Entwurf wieder her. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.restore/v1.json`](../mandari/hub/contracts/schemas/work.document.restore/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.document.save v1
+
+**Dokument speichern.** Speichert Titel, Zusammenfassung, Dokumenttyp, Briefpapier und Text eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper); geschrieben werden nur die genannten Felder. Der Text wird auf die Positivliste des Editors bereinigt; ändert er sich, entsteht eine Fassung des bisherigen Textes und offene Editoren laden neu. Mit base_content_hash lehnt der Befehl mit 409 ab, wenn inzwischen ein anderer Text gespeichert wurde (außer mit force). Mit meta_version lehnt er Titel, Dokumenttyp und Briefpapier mit 409 ab, wenn sie inzwischen an anderer Stelle gespeichert wurden; das Problem nennt den Stand des Servers. Nötig ist die Stufe Bearbeiten im Editor (mit Status-Sperre); Gäste mit Freigabe zum Bearbeiten ändern nur Titel und Text. Recht in der Organisation: Dokumente ansehen. Die Quittung nennt Fingerabdruck des Textes und Stand der Angaben. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.save/v1.json`](../mandari/hub/contracts/schemas/work.document.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Neuer Titel; leer lässt ihn, wie er ist. |
+| `summary` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Öffentliche Kurzfassung. |
+| `document_type` | nein | Zeichenkette oder null (uuid) | Dokumenttyp der Organisation; null entfernt ihn. |
+| `letterhead` | nein | Zeichenkette oder null (uuid) | Briefpapier der Organisation oder des Dokuments; null entfernt es. |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 5000000 Zeichen) | Text des Dokuments als HTML des Editors. |
+| `base_content_hash` | nein | Zeichenkette (höchstens 64 Zeichen) | Fingerabdruck des Textes, von dem der Editor ausgeht (aus der letzten Quittung); ein anderer Wert gilt als überholter Stand. |
+| `force` | nein | Wahrheitswert | Einen inzwischen anders gespeicherten Text bewusst überschreiben. |
+| `meta_version` | nein | Ganzzahl oder Zeichenkette (höchstens 32 Zeichen, 0 bis 999999999) | Stand von Titel, Dokumenttyp und Briefpapier, von dem der Editor ausgeht; eine unlesbare Angabe passt zu keinem Stand. |
+| `change_summary` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Beschreibung der Fassung des bisherigen Textes; ohne Angabe „Automatische Speicherung“. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "content": "<p>Der Rat möge beschließen …</p>",
+  "base_content_hash": "0123456789abcdef"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Radweg an der Hauptstraße",
+  "document_type": null,
+  "meta_version": 3
+}
+```
+
 ### work.document.set_draft_mark v1
 
 **Dokument als Entwurf kennzeichnen.** Kennzeichnet ein Dokument als Entwurf oder hebt die Kennzeichnung auf. Als Entwurf gekennzeichnet trägt jede Seite quer das Wasserzeichen „Entwurf“, im Editor und im PDF; der Text bleibt lesbar. Unabhängig vom Arbeitsstand des Dokuments. Recht in der Organisation: Eigene Anträge bearbeiten, dazu Bearbeitungszugriff auf das Dokument. Handler: apps.work.
@@ -7044,6 +7657,153 @@ Beispiel 1:
 {
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "draft_mark": true
+}
+```
+
+### work.document.share v1
+
+**Dokument teilen.** Ändert die Sichtbarkeit eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) und gibt es bei „Geteilt“ einer Person (Mitglied oder Gast der Organisation, über die Adresse) mit einer Stufe frei. Der Wechsel auf „Privat“ an einem Dokument mit persönlichen Gast-Freigaben braucht guest_shares (beenden oder behalten), sonst 409 mit den Namen (guests) und ohne Änderung. Nötig ist das Recht zum Teilen am Dokument (Verwaltungsrecht); Dokumente in „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.share/v1.json`](../mandari/hub/contracts/schemas/work.document.share/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `visibility` | nein | Code: `private`, `shared`, `organization` | Privat, geteilt oder für die ganze Organisation. |
+| `guest_shares` | nein | Code: `revoke`, `keep` | Beim Wechsel auf „Privat“: persönliche Gast-Freigaben beenden oder behalten. |
+| `email` | nein | Zeichenkette (höchstens 254 Zeichen) | Adresse der Person, die das Dokument erhält. Jede Schreibweise zählt; gehört sie zu keinem Mitglied und keinem Gast der Organisation, ergibt das 422 (kein-mitglied). |
+| `level` | nein | Code: `view`, `comment`, `edit` | Lesen, Kommentieren oder Bearbeiten; ohne Angabe Lesen. |
+| `allow_download` | nein | Wahrheitswert | Gäste dürfen exportieren und Anhänge laden; ohne Angabe bleibt der bisherige Wert (neu: erlaubt). |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "visibility": "shared",
+  "email": "person@example.org",
+  "level": "comment"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "visibility": "private",
+  "guest_shares": "revoke"
+}
+```
+
+### work.document.trash v1
+
+**Dokument in den Papierkorb legen.** Legt ein Dokument der Fraktion in den Papierkorb. Nötig sind die Stufe Bearbeiten im Editor und das Recht zum Löschen: eigene Dokumente als Autorin, andere nur mit dem Recht Anträge löschen; nie Gäste. Recht in der Organisation: Dokumente ansehen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.trash/v1.json`](../mandari/hub/contracts/schemas/work.document.trash/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.documenttype.create v1
+
+**Dokumenttyp anlegen.** Legt einen Dokumenttyp der Organisation an (Name, Kurzname, Symbol, Farbe, Freigabe, Einreichung, Standard, Standard-Checkliste). Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Typ. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.documenttype.create/v1.json`](../mandari/hub/contracts/schemas/work.documenttype.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 100 Zeichen) | Name des Dokumenttyps. |
+| `slug` | ja | Zeichenkette (höchstens 100 Zeichen) | Kurzname, je Organisation eindeutig. |
+| `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung des Typs. |
+| `icon` | nein | Zeichenkette (höchstens 50 Zeichen) | Name des Symbols (Lucide); ohne Angabe file-text. |
+| `color` | nein | Zeichenkette (höchstens 20 Zeichen) | Farbe des Typs; ohne Angabe blue. |
+| `requires_approval` | nein | Wahrheitswert | Dokumente dieses Typs brauchen eine Freigabe. |
+| `is_submittable` | nein | Wahrheitswert | Dokumente dieses Typs lassen sich bei der Verwaltung einreichen. |
+| `is_default` | nein | Wahrheitswert | Standard-Typ der Organisation; nimmt ihn dem bisherigen. |
+| `default_checklist` | nein | Liste aus Zeichenkette (höchstens 300 Zeichen) (0 bis 100 Einträge) | Punkte, die neue Dokumente dieses Typs erhalten. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Haushaltsantrag",
+  "slug": "haushaltsantrag",
+  "is_submittable": true,
+  "default_checklist": [
+    "Deckung prüfen"
+  ]
+}
+```
+
+### work.documenttype.delete v1
+
+**Dokumenttyp löschen.** Löscht einen Dokumenttyp der Organisation; ein Typ, den Dokumente nutzen, bleibt (409). Recht in der Organisation: Organisation bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.documenttype.delete/v1.json`](../mandari/hub/contracts/schemas/work.documenttype.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document_type` | ja | Zeichenkette (uuid) | Kennung des Dokumenttyps. |
+
+Beispiel 1:
+
+```json
+{
+  "document_type": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.documenttype.update v1
+
+**Dokumenttyp ändern.** Ändert einen Dokumenttyp der Organisation; nur die genannten Felder ändern sich. Recht in der Organisation: Organisation bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.documenttype.update/v1.json`](../mandari/hub/contracts/schemas/work.documenttype.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document_type` | ja | Zeichenkette (uuid) | Kennung des Dokumenttyps. |
+| `name` | nein | Zeichenkette (höchstens 100 Zeichen) | Name des Dokumenttyps. |
+| `slug` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname, je Organisation eindeutig. |
+| `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung des Typs. |
+| `icon` | nein | Zeichenkette (höchstens 50 Zeichen) | Name des Symbols (Lucide); ohne Angabe file-text. |
+| `color` | nein | Zeichenkette (höchstens 20 Zeichen) | Farbe des Typs; ohne Angabe blue. |
+| `requires_approval` | nein | Wahrheitswert | Dokumente dieses Typs brauchen eine Freigabe. |
+| `is_submittable` | nein | Wahrheitswert | Dokumente dieses Typs lassen sich bei der Verwaltung einreichen. |
+| `is_default` | nein | Wahrheitswert | Standard-Typ der Organisation; nimmt ihn dem bisherigen. |
+| `default_checklist` | nein | Liste aus Zeichenkette (höchstens 300 Zeichen) (0 bis 100 Einträge) | Punkte, die neue Dokumente dieses Typs erhalten. |
+
+Beispiel 1:
+
+```json
+{
+  "document_type": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "name": "Haushaltsantrag",
+  "is_default": true
 }
 ```
 
@@ -8100,6 +8860,165 @@ Beispiel 1:
 }
 ```
 
+### work.folder.create v1
+
+**Ordner anlegen.** Legt einen Ordner für Dokumente an, auf der obersten Ebene oder in einem Ordner (höchstens vier Ebenen). Recht in der Organisation: Dokumente anlegen. Die Quittung nennt den Ordner. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.folder.create/v1.json`](../mandari/hub/contracts/schemas/work.folder.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 100 Zeichen) | Name des Ordners. |
+| `parent` | nein | Zeichenkette (uuid) | Ohne Angabe die oberste Ebene. |
+| `color` | nein | Code: ``, `red`, `orange`, `amber`, `green`, `teal`, `blue`, `indigo`, `purple`, `pink`, `gray` | Farbe in der Liste; leer ohne Farbe. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Haushalt 2027",
+  "color": "green"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "name": "Anfragen",
+  "parent": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.folder.delete v1
+
+**Ordner löschen.** Löscht einen Ordner; seine Dokumente und Unterordner wandern in den übergeordneten Ordner bzw. auf die oberste Ebene. Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten; „Nichtöffentliche Vorgänge“ verwaltet Work selbst. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.folder.delete/v1.json`](../mandari/hub/contracts/schemas/work.folder.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `folder` | ja | Zeichenkette (uuid) | Kennung des Ordners. |
+
+Beispiel 1:
+
+```json
+{
+  "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.folder.update v1
+
+**Ordner ändern.** Benennt einen Ordner um, ändert seine Farbe oder verschiebt ihn (parent; null: oberste Ebene); nur die genannten Felder ändern sich, ein leerer Name lässt den Namen. Unter einen für Gäste freigegebenen Ordner nur mit dem Recht zum Teilen der Dokumente darunter. Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten; „Nichtöffentliche Vorgänge“ verwaltet Work selbst. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.folder.update/v1.json`](../mandari/hub/contracts/schemas/work.folder.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `folder` | ja | Zeichenkette (uuid) | Kennung des Ordners. |
+| `name` | nein | Zeichenkette (höchstens 100 Zeichen) | Neuer Name. |
+| `color` | nein | Code: ``, `red`, `orange`, `amber`, `green`, `teal`, `blue`, `indigo`, `purple`, `pink`, `gray` | Farbe in der Liste; leer ohne Farbe. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Neuer übergeordneter Ordner; null ist die oberste Ebene. |
+
+Beispiel 1:
+
+```json
+{
+  "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "name": "Haushalt 2028"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "parent": null
+}
+```
+
+### work.foldershare.delete v1
+
+**Ordner-Freigabe entziehen.** Entzieht die Freigabe eines Ordners für einen Gast. Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten; „Nichtöffentliche Vorgänge“ verwaltet Work selbst. Recht in der Organisation: Gäste verwalten oder Dokumente teilen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.foldershare.delete/v1.json`](../mandari/hub/contracts/schemas/work.foldershare.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `share` | ja | Zeichenkette (uuid) | Kennung der Ordner-Freigabe. |
+
+Beispiel 1:
+
+```json
+{
+  "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.foldershare.save v1
+
+**Ordner für einen Gast freigeben.** Gibt einen Ordner einem Gast der Organisation (über die Adresse) mit einer Stufe frei oder ändert die Stufe. Die Freigabe gilt für alle Unterordner und dort für die organisationsweiten und geteilten Dokumente der freigebenden Person, nie für private. Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten; „Nichtöffentliche Vorgänge“ verwaltet Work selbst. Recht in der Organisation: Gäste verwalten oder Dokumente teilen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.foldershare.save/v1.json`](../mandari/hub/contracts/schemas/work.foldershare.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `folder` | ja | Zeichenkette (uuid) | Kennung des Ordners. |
+| `email` | ja | Zeichenkette (höchstens 254 Zeichen) | Adresse des Gastes. Jede Schreibweise zählt; gehört sie zu keinem Mitglied und keinem Gast der Organisation, ergibt das 422 (kein-mitglied). |
+| `level` | nein | Code: `view`, `comment`, `edit` | Lesen, Kommentieren oder Bearbeiten; ohne Angabe Lesen. |
+| `allow_download` | nein | Wahrheitswert | Exportieren und Anhänge laden; ohne Angabe bleibt der bisherige Wert (neu: erlaubt). |
+
+Beispiel 1:
+
+```json
+{
+  "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "email": "gast@example.org",
+  "level": "view",
+  "allow_download": false
+}
+```
+
+### work.foldershare.update v1
+
+**Ordner-Freigabe ändern.** Schaltet „Herunterladen erlauben“ einer Ordner-Freigabe an oder ab. Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten; „Nichtöffentliche Vorgänge“ verwaltet Work selbst. Recht in der Organisation: Gäste verwalten oder Dokumente teilen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.foldershare.update/v1.json`](../mandari/hub/contracts/schemas/work.foldershare.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `share` | ja | Zeichenkette (uuid) | Kennung der Ordner-Freigabe. |
+| `allow_download` | ja | Wahrheitswert | Exportieren und Anhänge laden erlauben. |
+
+Beispiel 1:
+
+```json
+{
+  "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "allow_download": true
+}
+```
+
 ### work.guest.invite v1
 
 **Gast einladen.** Richtet einen Gastzugang ein (Konto ohne Passwort, falls nötig, Mitgliedschaft ohne Rollen) und sendet die Zugangs-Mail. Optional mit Freigaben von Dokumenten und Ordnern, die die einladende Person freigeben darf; Dokumente ohne Freigaberecht höchstens mit der eigenen Stufe. data.documents und data.folders nennen die Zahl der Freigaben. Gast-Limit erreicht: 422 unzulaessig. Recht in der Organisation: Gäste einladen. Handler: apps.work.
@@ -8262,6 +9181,111 @@ Beispiel 1:
 ```json
 {
   "invitation": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.letterhead.create v1
+
+**Briefkopf anlegen.** Legt einen Briefkopf der Organisation an: als PDF (Datei als Anlage des Befehls, nur innerhalb der Installation) oder generiert aus Logo, Farben und Angaben. Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Briefkopf. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.letterhead.create/v1.json`](../mandari/hub/contracts/schemas/work.letterhead.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 200 Zeichen) | Name des Briefkopfs. |
+| `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung des Briefkopfs. |
+| `kind` | nein | Code: `pdf`, `generated` | PDF-Datei oder generiert aus Logo, Farben und Angaben. |
+| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht nur innerhalb der Installation mit (Anlage des Befehls). |
+| `pdf_file.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung .pdf. |
+| `pdf_file.size` | ja | Ganzzahl (1 bis 10485760) | Größe in Bytes. |
+| `pdf_file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei (hexadezimal). |
+| `header_logo_enabled` | nein | Wahrheitswert | Logo der Organisation im Kopf (generiert). |
+| `sender_line` | nein | Zeichenkette (höchstens 300 Zeichen) | Absenderzeile über der Anschrift (generiert). |
+| `address_block` | nein | Zeichenkette (höchstens 5000 Zeichen) | Anschrift der Organisation (generiert). |
+| `footer_text` | nein | Zeichenkette (höchstens 5000 Zeichen) | Text der Fußzeile (generiert). |
+| `accent_color_enabled` | nein | Wahrheitswert | Akzentfarbe der Organisation (generiert). |
+| `content_margin_top` | nein | Ganzzahl (0 bis 1000) | Abstand des Inhalts oben in mm. |
+| `content_margin_left` | nein | Ganzzahl (0 bis 1000) | Abstand links in mm. |
+| `content_margin_right` | nein | Ganzzahl (0 bis 1000) | Abstand rechts in mm. |
+| `content_margin_bottom` | nein | Ganzzahl (0 bis 1000) | Abstand unten in mm. |
+| `font_family` | nein | Zeichenkette (höchstens 100 Zeichen) | Schrift des Satzes; unbekannte Namen ergeben die Standardschrift. |
+| `font_size` | nein | Ganzzahl (0 bis 1000) | Grundschriftgröße in pt. |
+| `is_default` | nein | Wahrheitswert | Standard-Briefkopf der Organisation; nimmt es dem bisherigen. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Fraktion",
+  "kind": "generated",
+  "sender_line": "Fraktion · Rathausplatz 1",
+  "is_default": true
+}
+```
+
+### work.letterhead.delete v1
+
+**Briefkopf löschen.** Löscht einen Briefkopf der Organisation; einer, den Dokumente oder Vorlagen nutzen, bleibt (409). Recht in der Organisation: Organisation bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.letterhead.delete/v1.json`](../mandari/hub/contracts/schemas/work.letterhead.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `letterhead` | ja | Zeichenkette (uuid) | Kennung des Briefkopfs. |
+
+Beispiel 1:
+
+```json
+{
+  "letterhead": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.letterhead.update v1
+
+**Briefkopf ändern.** Ändert einen Briefkopf der Organisation; nur die genannten Felder ändern sich, eine neue PDF-Datei ersetzt die bisherige. Recht in der Organisation: Organisation bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.letterhead.update/v1.json`](../mandari/hub/contracts/schemas/work.letterhead.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `letterhead` | ja | Zeichenkette (uuid) | Kennung des Briefkopfs. |
+| `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name des Briefkopfs. |
+| `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung des Briefkopfs. |
+| `kind` | nein | Code: `pdf`, `generated` | PDF-Datei oder generiert aus Logo, Farben und Angaben. |
+| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht nur innerhalb der Installation mit (Anlage des Befehls). |
+| `pdf_file.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung .pdf. |
+| `pdf_file.size` | ja | Ganzzahl (1 bis 10485760) | Größe in Bytes. |
+| `pdf_file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei (hexadezimal). |
+| `header_logo_enabled` | nein | Wahrheitswert | Logo der Organisation im Kopf (generiert). |
+| `sender_line` | nein | Zeichenkette (höchstens 300 Zeichen) | Absenderzeile über der Anschrift (generiert). |
+| `address_block` | nein | Zeichenkette (höchstens 5000 Zeichen) | Anschrift der Organisation (generiert). |
+| `footer_text` | nein | Zeichenkette (höchstens 5000 Zeichen) | Text der Fußzeile (generiert). |
+| `accent_color_enabled` | nein | Wahrheitswert | Akzentfarbe der Organisation (generiert). |
+| `content_margin_top` | nein | Ganzzahl (0 bis 1000) | Abstand des Inhalts oben in mm. |
+| `content_margin_left` | nein | Ganzzahl (0 bis 1000) | Abstand links in mm. |
+| `content_margin_right` | nein | Ganzzahl (0 bis 1000) | Abstand rechts in mm. |
+| `content_margin_bottom` | nein | Ganzzahl (0 bis 1000) | Abstand unten in mm. |
+| `font_family` | nein | Zeichenkette (höchstens 100 Zeichen) | Schrift des Satzes; unbekannte Namen ergeben die Standardschrift. |
+| `font_size` | nein | Ganzzahl (0 bis 1000) | Grundschriftgröße in pt. |
+| `is_default` | nein | Wahrheitswert | Standard-Briefkopf der Organisation; nimmt es dem bisherigen. |
+
+Beispiel 1:
+
+```json
+{
+  "letterhead": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "footer_text": "www.example.org",
+  "font_size": 11
 }
 ```
 
@@ -8727,6 +9751,29 @@ Beispiel 1:
 }
 ```
 
+### work.revision.restore v1
+
+**Frühere Fassung wiederherstellen.** Stellt den Text einer früheren Fassung eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) wieder her. Der bisherige Text bleibt als Fassung erhalten, die Wiederherstellung steht als eigene Fassung; offene Editoren laden neu. Nötig sind Verwaltungsrecht am Dokument (Autorin oder Recht alle Anträge bearbeiten) und die Stufe Bearbeiten im Editor (mit Status-Sperre). Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt die neue Fassung (version). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.revision.restore/v1.json`](../mandari/hub/contracts/schemas/work.revision.restore/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `revision` | ja | Zeichenkette (uuid) | Kennung der früheren Fassung des Dokuments. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "revision": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
 ### work.role.create v1
 
 **Rolle anlegen.** Legt eine Rolle der Organisation mit Rechten an. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat. Name fehlt oder schon vergeben, Regel verletzt: 422 unzulaessig mit dem Satz der Seite. Recht in der Organisation: Rollen verwalten. Handler: apps.work.
@@ -8855,6 +9902,50 @@ Beispiel 1:
   "permissions": [
     "motions.view"
   ]
+}
+```
+
+### work.share.delete v1
+
+**Freigabe entziehen.** Entzieht eine Freigabe eines Dokuments. Nötig ist das Recht zum Teilen am Dokument oder, bei persönlichen Freigaben an Gäste, die Gast-Verwaltung. Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.share.delete/v1.json`](../mandari/hub/contracts/schemas/work.share.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `share` | ja | Zeichenkette (uuid) | Kennung der Freigabe. |
+
+Beispiel 1:
+
+```json
+{
+  "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.share.update v1
+
+**Freigabe ändern.** Schaltet „Herunterladen erlauben“ einer persönlichen Freigabe an oder ab. Rechte wie beim Entziehen. Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.share.update/v1.json`](../mandari/hub/contracts/schemas/work.share.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `share` | ja | Zeichenkette (uuid) | Kennung der persönlichen Freigabe. |
+| `allow_download` | ja | Wahrheitswert | Exportieren und Anhänge laden erlauben. |
+
+Beispiel 1:
+
+```json
+{
+  "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "allow_download": false
 }
 ```
 
@@ -9457,6 +10548,38 @@ Beispiel 1:
 }
 ```
 
+### work.template.create v1
+
+**Vorlage anlegen.** Legt eine Vorlage für neue Dokumente an (vorausgefüllter Inhalt, Dokumenttyp, Briefkopf, Hinweise). Typ und Briefkopf nur aus der Organisation. Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt die Vorlage. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.template.create/v1.json`](../mandari/hub/contracts/schemas/work.template.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 200 Zeichen) | Name der Vorlage. |
+| `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung der Vorlage. |
+| `document_type` | nein | Zeichenkette oder null (uuid) | Dokumenttyp der Organisation; null ohne Typ. |
+| `letterhead` | nein | Zeichenkette oder null (uuid) | Briefkopf der Organisation; null ohne Briefkopf. |
+| `content_template` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Vorausgefüllter Inhalt für neue Dokumente (HTML) mit Platzhaltern. |
+| `structure_hints` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Hinweise für die KI-Unterstützung. |
+| `signature_block` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text unter dem Dokument. |
+| `is_shared_party` | nein | Wahrheitswert | Die Vorlage steht der ganzen Partei zur Verfügung. |
+| `is_default` | nein | Wahrheitswert | Standard-Vorlage ihres Dokumenttyps; nimmt es der bisherigen. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Vorlagen erscheinen beim Anlegen. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Antrag an den Rat",
+  "content_template": "<p>Der Rat möge beschließen:</p>",
+  "is_active": true
+}
+```
+
 ### work.template.create_from_document v1
 
 **Vorlage aus einem Dokument anlegen.** Legt eine Vorlage der Organisation aus einem Dokument an: Sein gespeicherter Text wird der vorausgefüllte Inhalt. Nutzt das Dokument ein dokumenteigenes Briefpapier (übernommenes PDF), wird es als Briefpapier der Organisation kopiert und mit der Vorlage verknüpft; Textzeilen darin, die nur zum Original gehören, lassen sich weglassen. Recht in der Organisation: Organisationseinstellungen bearbeiten, dazu Zugriff auf das Dokument. Die Quittung nennt die Kennung der Vorlage und gegebenenfalls des Briefpapiers. Handler: apps.work.
@@ -9492,6 +10615,60 @@ Beispiel 2:
 {
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "name": "Anfrage an die Verwaltung"
+}
+```
+
+### work.template.delete v1
+
+**Vorlage löschen.** Löscht eine Vorlage der Organisation; eine Vorlage, die Dokumente nutzen, bleibt (409). Recht in der Organisation: Organisation bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.template.delete/v1.json`](../mandari/hub/contracts/schemas/work.template.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `template` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "template": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.template.update v1
+
+**Vorlage ändern.** Ändert eine Vorlage der Organisation; nur die genannten Felder ändern sich. Recht in der Organisation: Organisation bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.template.update/v1.json`](../mandari/hub/contracts/schemas/work.template.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `template` | ja | Zeichenkette (uuid) | Kennung der Vorlage. |
+| `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name der Vorlage. |
+| `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung der Vorlage. |
+| `document_type` | nein | Zeichenkette oder null (uuid) | Dokumenttyp der Organisation; null ohne Typ. |
+| `letterhead` | nein | Zeichenkette oder null (uuid) | Briefkopf der Organisation; null ohne Briefkopf. |
+| `content_template` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Vorausgefüllter Inhalt für neue Dokumente (HTML) mit Platzhaltern. |
+| `structure_hints` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Hinweise für die KI-Unterstützung. |
+| `signature_block` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text unter dem Dokument. |
+| `is_shared_party` | nein | Wahrheitswert | Die Vorlage steht der ganzen Partei zur Verfügung. |
+| `is_default` | nein | Wahrheitswert | Standard-Vorlage ihres Dokumenttyps; nimmt es der bisherigen. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Vorlagen erscheinen beim Anlegen. |
+
+Beispiel 1:
+
+```json
+{
+  "template": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "name": "Antrag an den Rat",
+  "is_default": true
 }
 ```
 
@@ -9563,4 +10740,21 @@ Beispiel 1:
   "name": "Verkehr und Mobilität",
   "sort_order": 2
 }
+```
+
+### work.trash.empty v1
+
+**Papierkorb leeren.** Löscht alle Dokumente im Papierkorb endgültig, die die Person endgültig löschen darf; fremde bleiben. Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt die Zahl (count). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.trash.empty/v1.json`](../mandari/hub/contracts/schemas/work.trash.empty/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
 ```

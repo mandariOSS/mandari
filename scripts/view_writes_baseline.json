@@ -7,8 +7,6 @@
     "apps/provisioning/views.py": 2,
     "apps/session/views/persons.py": 2,
     "apps/session/views/textblocks.py": 3,
-    "apps/work/support/views.py": 7,
-    "apps/work/termine/views.py": 1,
     "insight_core/views/bookmarks.py": 2,
     "insight_core/views/chat.py": 3,
     "insight_core/views/decisions.py": 4,
