@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.standard_agenda_item.update:v1",
+  "title": "Standard-TOP ändern",
+  "description": "Die Verwaltung ändert einen Standard-Tagesordnungspunkt; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "standard_agenda_item"
+  ],
+  "properties": {
+    "standard_agenda_item": {
+      "title": "Standard-TOP",
+      "description": "Kennung des Standard-Tagesordnungspunkts (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Betreff",
+      "description": "Betreff des Tagesordnungspunkts, wie er in neue Tagesordnungen übernommen wird.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-content": true
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums, für dessen Sitzungen der Punkt gilt; null für alle Gremien.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "placement": {
+      "title": "Position",
+      "description": "Am Anfang oder am Ende der Tagesordnung.",
+      "type": "string",
+      "enum": [
+        "start",
+        "end"
+      ]
+    },
+    "order": {
+      "title": "Reihenfolge",
+      "description": "Reihenfolge innerhalb der Position, aufsteigend.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentlicher Tagesordnungspunkt.",
+      "type": "boolean"
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Nur aktive Standard-TOPs kommen in neue Tagesordnungen.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "standard_agenda_item": "6a1d4c2e-3b5f-4e7a-8c9d-0f1e2a3b4c5d",
+      "name": "Genehmigung der Niederschrift",
+      "order": 2
+    },
+    {
+      "standard_agenda_item": "6a1d4c2e-3b5f-4e7a-8c9d-0f1e2a3b4c5d",
+      "is_active": false
+    }
+  ]
+}

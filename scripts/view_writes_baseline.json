@@ -1,7 +1,4 @@
 {
   "beschreibung": "ORM-Schreibzugriffe in Views je Datei; dürfen nur sinken. Neue Änderungen entstehen als Befehl beim Eigentümer (scripts/check_view_writes_ratchet.py, Issue #1588, Kennzahl K9).",
-  "files": {
-    "apps/session/views/persons.py": 2,
-    "apps/session/views/textblocks.py": 3
-  }
+  "files": {}
 }
