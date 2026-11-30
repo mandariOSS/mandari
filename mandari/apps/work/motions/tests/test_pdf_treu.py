@@ -624,3 +624,30 @@ def test_kursive_zeichen_mit_vorschub_statt_tinte() -> None:
         assert x1 - x0 == pytest.approx(stringWidth(zeichen, "Helvetica-Oblique", 11), abs=0.01), zeichen
     pdf_treu._zeichenabstand(zeile, 0)
     assert zeile.laeufe[0].zeichenabstand == 0.0
+
+
+def test_tabellenzeile_zufaellig_an_gleicher_stelle_bleibt_inhalt() -> None:
+    """
+    Ein Kasten mit einer Zeile Text, der auf zwei von zehn Seiten an derselben Stelle steht (gleich gebaute
+    Tabellenzeilen einer Niederschrift), bleibt Inhalt; ein Kasten des Briefpapiers kehrt auf vielen Seiten wieder.
+    """
+
+    def seite(nr: int, *, kasten: bool) -> tuple[list[pdf_treu.Zeile], list[pdf_treu.Bereich]]:
+        oben, zeile = _zeile("Einleitung " * 6), _zeile("3. Stadtbaurat Robin Denstorff")
+        oben.seite = zeile.seite = nr
+        oben.grund, zeile.grund, zeile.oben, zeile.unten = 600.0, 650.0, 641.0, 653.0
+        bereiche = [pdf_treu.Bereich(nr, 55.0, 636.0, 540.0, 656.0, "pfad")] if kasten else []
+        return [oben, zeile], bereiche
+
+    def rollen(kaesten: set[int]) -> list[str]:
+        zeilen: list[pdf_treu.Zeile] = []
+        gruppen: list[pdf_treu.Bereich] = []
+        for nr in range(10):
+            z, b = seite(nr, kasten=nr in kaesten)
+            zeilen += z
+            gruppen += b
+        pdf_treu._klassifizieren(zeilen, gruppen, 57.0, 540.0, A4[0], A4[1])
+        return [z.rolle for z in zeilen if z.text.startswith("3.") and z.seite in kaesten]
+
+    assert rollen({3, 7}) == ["grafik", "grafik"]
+    assert set(rollen(set(range(1, 10)))) == {"hintergrund"}

@@ -718,16 +718,17 @@ def _spalte(fluss: list[Zeile], breite: float) -> tuple[float, float]:
     return float(links) - 0.5, rechts + 0.25
 
 
-def _wiederkehrend(gruppe: Bereich, gruppen: list[Bereich]) -> bool:
-    """Grafik an derselben Stelle auf einer anderen Seite (Logo, Linie des Briefpapiers)."""
-    return any(
-        andere.seite != gruppe.seite
-        and abs(andere.x0 - gruppe.x0) < 1
+def _wiederkehrend(gruppe: Bereich, gruppen: list[Bereich], mindestens: int = 2) -> bool:
+    """Grafik an derselben Stelle auf ``mindestens`` Seiten, ihre eingeschlossen (Logo, Linie des Briefpapiers)."""
+    seiten = {
+        andere.seite
+        for andere in gruppen
+        if abs(andere.x0 - gruppe.x0) < 1
         and abs(andere.oben - gruppe.oben) < 1
         and abs(andere.x1 - gruppe.x1) < 1
         and abs(andere.unten - gruppe.unten) < 1
-        for andere in gruppen
-    )
+    }
+    return len(seiten | {gruppe.seite}) >= mindestens
 
 
 def _nebeneinander_zusammenfassen(zeilen: list[Zeile]) -> None:
@@ -767,6 +768,7 @@ def _klassifizieren(
     zeilen: list[Zeile], gruppen: list[Bereich], links: float, rechts: float, breite: float, hoehe: float = 0.0
 ) -> None:
     satzbreite = rechts - links
+    seiten = max((z.seite for z in zeilen), default=0) + 1
     for zeile in zeilen:
         if zeile.rolle != "fluss":
             continue
@@ -804,8 +806,13 @@ def _klassifizieren(
         # Grafik mit Text darin (Tabelle, Kasten): Inhalt, auch wenn sie eine ganze Seite füllt und deshalb auf
         # mehreren Seiten an derselben Stelle steht
         mit_text = len(innen) >= 2
-        # Briefkopf: auf der ersten Seite über allem Text, oder an derselben Stelle auf mehreren Seiten (Logo, Linie)
-        briefkopf = (gruppe.seite == 0 and not darueber) or (_wiederkehrend(gruppe, gruppen) and not mit_text)
+        # Briefkopf: auf der ersten Seite über allem Text, oder an derselben Stelle auf mehreren Seiten (Logo, Linie).
+        # Ein Kasten mit einer Zeile Text darin muss so oft wiederkehren wie eine Kopf- oder Fußzeile: Gleich gebaute
+        # Tabellenzeilen einer Niederschrift stehen sonst zufällig auf zwei Seiten an derselben Stelle.
+        mindestens = max(2, (seiten - 1) // 2) if innen else 2
+        briefkopf = (gruppe.seite == 0 and not darueber) or (
+            _wiederkehrend(gruppe, gruppen, mindestens) and not mit_text
+        )
         # Kopf oder Fuß einer Folgeseite, der nicht wiederkehrt, weil es nur eine Folgeseite gibt (Logo und Linie über
         # „Seite 2 von 2“): ohne Text, im Seitenrand über bzw. unter allem Text. Im Fluss wanderte er mit dem Text, und
         # der Satzspiegel der Folgeseiten begänne über ihm. Ein Kasten mit Text (Tabelle, Überschrift eines TOPs)
