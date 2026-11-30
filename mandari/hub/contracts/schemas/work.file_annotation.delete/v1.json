@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.file_annotation.delete:v1",
+  "title": "Anmerkung an einer Datei löschen",
+  "description": "Löscht eine Anmerkung an einer Datei; nur wer sie geschrieben hat (sonst 403), Anmerkungen anderer Organisationen sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "annotation"
+  ],
+  "properties": {
+    "annotation": {
+      "title": "Anmerkung",
+      "description": "Kennung der Anmerkung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "annotation": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

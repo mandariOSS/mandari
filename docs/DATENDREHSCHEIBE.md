@@ -989,3 +989,9 @@ Organisation, die Fachfunktion prüft ihren Zugriff über die Freigabe des Objek
 Muster für JSON-Endpunkte: Die View übersetzt das Problem in ihre bisherige Antwort (`views/_helpers.befehl_fehler`,
 422 wie bisher als 400), Konflikte mit Angaben des Servers (Stand, Fingerabdruck, Namen der Gäste) stehen als
 Erweiterung im Problem. Offene Editoren laden nach dem Festschreiben neu (`apps/work/motions/neuladen.py`).
+
+Die Sitzungsvorbereitung (`apps/work/befehle/vorbereitung.py`, 17 Befehle) zeigt zwei weitere Muster. Legte eine
+Seite beim Ansehen etwas an (die Vorbereitung einer Sitzung), holt oder legt es der erste schreibende Befehl an;
+die Seite liest ohne Anlegen. Liefert ein JSON-Endpunkt das neue Objekt zurück, liest die View es nach dem Befehl
+über die Kennung der Quittung neu (`selectors`), denn die Quittung trägt nur Kennungen und Codes. Echtzeit-Ereignisse
+der Dienste gehen mit `transaction.on_commit` erst nach dem Festschreiben hinaus.

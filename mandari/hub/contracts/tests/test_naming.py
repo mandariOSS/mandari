@@ -389,6 +389,24 @@ BEFEHLE = [
     "work.document_attachment.rename",
     "work.document_attachment.delete",
     "work.document.record_submission",
+    # Sitzungsvorbereitung in Work (Issue #1590)
+    "work.meeting_preparation.update_notes",
+    "work.meeting_preparation.complete",
+    "work.meeting_preparation.reopen",
+    "work.agenda_item_position.save",
+    "work.agenda_private_note.save",
+    "work.agenda_speech_note.save",
+    "work.agenda_speech_note.delete",
+    "work.agenda_item_note.create",
+    "work.agenda_item_note.delete",
+    "work.paper_comment.create",
+    "work.paper_comment.delete",
+    "work.supplementary_document.add_link",
+    "work.supplementary_document.upload",
+    "work.supplementary_document.delete",
+    "work.file_annotation.create",
+    "work.file_annotation.delete",
+    "work.task.create_from_agenda_item",
 ]
 
 

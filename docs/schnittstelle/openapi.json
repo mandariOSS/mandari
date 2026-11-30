@@ -35238,6 +35238,1242 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.agenda_item_note.create/v1": {
+      "post": {
+        "operationId": "befehl_work_agenda_item_note_create_v1",
+        "summary": "Beitrag zur Diskussion eines TOPs",
+        "description": "Schreibt einen Beitrag in die Diskussion eines TOPs. Bei einem TOP mit Vorlage wird er ein Kommentar zur Vorlage und ist im ganzen Beratungsverlauf sichtbar, sonst bleibt er beim TOP. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Beitrags und unter source, wo er liegt (paper_comment oder agenda_note). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.agenda_item_note.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.agenda_item_note.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.agenda_item_note.delete/v1": {
+      "post": {
+        "operationId": "befehl_work_agenda_item_note_delete_v1",
+        "summary": "Beitrag zur Diskussion löschen",
+        "description": "Löscht einen eigenen Beitrag der Diskussion (Notiz am TOP oder Kommentar zur Vorlage); fremde und unbekannte Beiträge sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung des Beitrags. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.agenda_item_note.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.agenda_item_note.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.agenda_item_position.save/v1": {
+      "post": {
+        "operationId": "befehl_work_agenda_item_position_save_v1",
+        "summary": "Position zu einem TOP speichern",
+        "description": "Speichert die Position der Organisation zu einem TOP (eine je Organisation und TOP); geändert werden nur die genannten Felder. Die erste inhaltliche Angabe legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.agenda_item_position.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.agenda_item_position.save.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.agenda_private_note.save/v1": {
+      "post": {
+        "operationId": "befehl_work_agenda_private_note_save_v1",
+        "summary": "Private Notiz zu einem TOP speichern",
+        "description": "Speichert die Notiz der Person zu einem TOP; nur sie sieht die Notiz. Eine Notiz mit Text legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Notiz. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.agenda_private_note.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.agenda_private_note.save.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.agenda_speech_note.delete/v1": {
+      "post": {
+        "operationId": "befehl_work_agenda_speech_note_delete_v1",
+        "summary": "Redebeitrag zu einem TOP löschen",
+        "description": "Löscht den eigenen Redebeitrag zu einem TOP; gibt es keinen, bleibt es dabei. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des TOPs und unter deleted, ob es einen gab. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.agenda_speech_note.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.agenda_speech_note.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.agenda_speech_note.save/v1": {
+      "post": {
+        "operationId": "befehl_work_agenda_speech_note_save_v1",
+        "summary": "Redebeitrag zu einem TOP speichern",
+        "description": "Speichert den Redebeitrag der Person zu einem TOP; geändert werden nur die genannten Felder. Der Text ist HTML des Editors und wird auf dessen Positivliste reduziert. Ein verknüpftes Dokument muss die Person öffnen dürfen (sonst 403). Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Redebeitrags. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.agenda_speech_note.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.agenda_speech_note.save.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.appointment.create/v1": {
       "post": {
         "operationId": "befehl_work_appointment_create_v1",
@@ -54314,6 +55550,418 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.file_annotation.create/v1": {
+      "post": {
+        "operationId": "befehl_work_file_annotation_create_v1",
+        "summary": "Anmerkung an einer Datei",
+        "description": "Schreibt eine Anmerkung zu einer Seite einer Datei: einer Datei des RIS aus einer Körperschaft der Organisation (oparl) oder einer Anlage der Organisation (doc), sonst 404. Anmerkungen sieht die ganze Organisation. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung und unter count die Zahl der Anmerkungen an der Datei. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.file_annotation.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.file_annotation.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.file_annotation.delete/v1": {
+      "post": {
+        "operationId": "befehl_work_file_annotation_delete_v1",
+        "summary": "Anmerkung an einer Datei löschen",
+        "description": "Löscht eine Anmerkung an einer Datei; nur wer sie geschrieben hat (sonst 403), Anmerkungen anderer Organisationen sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.file_annotation.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.file_annotation.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.folder.create/v1": {
       "post": {
         "operationId": "befehl_work_folder_create_v1",
@@ -57517,6 +59165,624 @@
                 "body": {
                   "contentType": "application/json"
                 }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.meeting_preparation.complete/v1": {
+      "post": {
+        "operationId": "befehl_work_meeting_preparation_complete_v1",
+        "summary": "Vorbereitung abschließen",
+        "description": "Markiert die Vorbereitung einer Sitzung des RIS als abgeschlossen (früher „Als vorbereitet markieren“); gibt es noch keine Vorbereitung, entsteht sie. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.meeting_preparation.complete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.meeting_preparation.complete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.meeting_preparation.reopen/v1": {
+      "post": {
+        "operationId": "befehl_work_meeting_preparation_reopen_v1",
+        "summary": "Vorbereitung wieder öffnen",
+        "description": "Nimmt die Markierung „vorbereitet“ einer Sitzung des RIS zurück; gibt es noch keine Vorbereitung, entsteht sie. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.meeting_preparation.reopen",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.meeting_preparation.reopen.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.meeting_preparation.update_notes/v1": {
+      "post": {
+        "operationId": "befehl_work_meeting_preparation_update_notes_v1",
+        "summary": "Sitzungsnotizen speichern",
+        "description": "Speichert die Notizen der Organisation zu einer Sitzung des RIS (automatisches Speichern der Vorbereitung). Die Vorbereitung entsteht mit dem ersten Speichern und gilt danach als begonnen. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.meeting_preparation.update_notes",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.meeting_preparation.update_notes.v1"
               }
             }
           }
@@ -61792,6 +64058,418 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.paper_comment.create/v1": {
+      "post": {
+        "operationId": "befehl_work_paper_comment_create_v1",
+        "summary": "Vorlage kommentieren",
+        "description": "Schreibt einen Kommentar zu einer Vorlage des RIS, gremienübergreifend sichtbar nach der gewählten Sichtbarkeit. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Vorlage muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Kommentars. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.paper_comment.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.paper_comment.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.paper_comment.delete/v1": {
+      "post": {
+        "operationId": "befehl_work_paper_comment_delete_v1",
+        "summary": "Kommentar zu einer Vorlage löschen",
+        "description": "Löscht einen eigenen Kommentar zu einer Vorlage; fremde und unbekannte sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung des Kommentars. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.paper_comment.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.paper_comment.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.revision.restore/v1": {
       "post": {
         "operationId": "befehl_work_revision_restore_v1",
@@ -63646,6 +66324,655 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.supplementary_document.add_link/v1": {
+      "post": {
+        "operationId": "befehl_work_supplementary_document_add_link_v1",
+        "summary": "Verweis zu einem TOP ergänzen",
+        "description": "Ergänzt einen Verweis (http- oder https-Adresse, sonst 422) als Anlage zu einem TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Eine Vorlage, die der TOP nicht berät, bleibt unbeachtet. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.supplementary_document.add_link",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.supplementary_document.add_link.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.supplementary_document.delete/v1": {
+      "post": {
+        "operationId": "befehl_work_supplementary_document_delete_v1",
+        "summary": "Anlage zu einem TOP entfernen",
+        "description": "Entfernt eine selbst hinzugefügte Anlage (Verweis oder Datei samt Datei); fremde und unbekannte sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anlage. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.supplementary_document.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.supplementary_document.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.supplementary_document.upload/v1": {
+      "post": {
+        "operationId": "befehl_work_supplementary_document_upload_v1",
+        "summary": "Datei zu einem TOP hochladen",
+        "description": "Hängt eine Datei (Dokumente bis 50 MB) als Anlage an einen TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422 am Feld file. Ohne Titel gilt der Dateiname. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.supplementary_document.upload",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.supplementary_document.upload.v1"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "description": "Inhalt des Befehls als JSON-Objekt",
+                    "contentMediaType": "application/json",
+                    "contentSchema": {
+                      "$ref": "#/components/schemas/befehl.work.supplementary_document.upload.v1"
+                    }
+                  },
+                  "attachment": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "description": "Die Dateien, die der Inhalt in file mit Name, Größe und SHA-256 nennt, je Datei ein Teil; zusammen höchstens 100 MB.",
+                    "items": {
+                      "type": "string",
+                      "contentMediaType": "application/octet-stream"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "body": {
+                  "contentType": "application/json"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.support_ticket.close/v1": {
       "post": {
         "operationId": "befehl_work_support_ticket_close_v1",
@@ -64995,6 +68322,212 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.work.task.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.task.create_from_agenda_item/v1": {
+      "post": {
+        "operationId": "befehl_work_task_create_from_agenda_item_v1",
+        "summary": "Aufgabe aus einem TOP anlegen",
+        "description": "Legt eine Aufgabe zu einem TOP der Sitzungsvorbereitung an, verknüpft mit TOP und Sitzung und für die Organisation sichtbar. Zuständig ist ein aktives Mitglied der Organisation ohne Gastzugang, ohne Angabe die anlegende Person. Recht in der Organisation: Sitzungen vorbereiten und Aufgaben erstellen. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Aufgabe. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.task.create_from_agenda_item",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname der Organisation, wie in /work/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.task.create_from_agenda_item.v1"
               }
             }
           }
@@ -97453,6 +100986,269 @@
           }
         ]
       },
+      "befehl.work.agenda_item_note.create.v1": {
+        "title": "Beitrag zur Diskussion eines TOPs",
+        "description": "Schreibt einen Beitrag in die Diskussion eines TOPs. Bei einem TOP mit Vorlage wird er ein Kommentar zur Vorlage und ist im ganzen Beratungsverlauf sichtbar, sonst bleibt er beim TOP. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Beitrags und unter source, wo er liegt (paper_comment oder agenda_note). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item",
+          "content"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "title": "Beitrag",
+            "description": "Text des Beitrags.",
+            "type": "string",
+            "maxLength": 50000,
+            "x-content": true
+          },
+          "visibility": {
+            "title": "Sichtbarkeit",
+            "description": "Wer den Beitrag sieht; ohne Angabe die Organisation.",
+            "type": "string",
+            "enum": [
+              "organization",
+              "consulting"
+            ]
+          },
+          "is_decision": {
+            "title": "Position der Fraktion",
+            "description": "Der Beitrag gilt als Position der Fraktion.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "content": "Wir sollten den Antrag unterstützen.",
+            "visibility": "organization"
+          }
+        ]
+      },
+      "befehl.work.agenda_item_note.delete.v1": {
+        "title": "Beitrag zur Diskussion löschen",
+        "description": "Löscht einen eigenen Beitrag der Diskussion (Notiz am TOP oder Kommentar zur Vorlage); fremde und unbekannte Beiträge sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung des Beitrags. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "note"
+        ],
+        "properties": {
+          "note": {
+            "title": "Beitrag",
+            "description": "Kennung des Beitrags.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "note": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.agenda_item_position.save.v1": {
+        "title": "Position zu einem TOP speichern",
+        "description": "Speichert die Position der Organisation zu einem TOP (eine je Organisation und TOP); geändert werden nur die genannten Felder. Die erste inhaltliche Angabe legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "title": "Position",
+            "description": "Position der Organisation.",
+            "type": "string",
+            "enum": [
+              "open",
+              "for",
+              "against",
+              "abstain",
+              "defer",
+              "refer",
+              "amended",
+              "info"
+            ]
+          },
+          "is_final": {
+            "title": "Endgültig",
+            "description": "Die Position ist endgültig.",
+            "type": "boolean"
+          },
+          "reasoning": {
+            "title": "Begründung",
+            "description": "Begründung der Position.",
+            "type": "string",
+            "maxLength": 50000,
+            "x-content": true
+          },
+          "outcome": {
+            "title": "Ergebnis",
+            "description": "Ergebnis der Beratung; leer, solange es keines gibt.",
+            "type": "string",
+            "enum": [
+              "",
+              "as_position",
+              "accepted",
+              "rejected",
+              "referred",
+              "deferred",
+              "noted"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "position": "for",
+            "reasoning": "Der Radweg fehlt bisher."
+          }
+        ]
+      },
+      "befehl.work.agenda_private_note.save.v1": {
+        "title": "Private Notiz zu einem TOP speichern",
+        "description": "Speichert die Notiz der Person zu einem TOP; nur sie sieht die Notiz. Eine Notiz mit Text legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Notiz. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item",
+          "content"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "title": "Notiz",
+            "description": "Text der Notiz.",
+            "type": "string",
+            "maxLength": 200000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "content": "Nachfragen zum Budget."
+          }
+        ]
+      },
+      "befehl.work.agenda_speech_note.delete.v1": {
+        "title": "Redebeitrag zu einem TOP löschen",
+        "description": "Löscht den eigenen Redebeitrag zu einem TOP; gibt es keinen, bleibt es dabei. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des TOPs und unter deleted, ob es einen gab. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+          }
+        ]
+      },
+      "befehl.work.agenda_speech_note.save.v1": {
+        "title": "Redebeitrag zu einem TOP speichern",
+        "description": "Speichert den Redebeitrag der Person zu einem TOP; geändert werden nur die genannten Felder. Der Text ist HTML des Editors und wird auf dessen Positivliste reduziert. Ein verknüpftes Dokument muss die Person öffnen dürfen (sonst 403). Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Redebeitrags. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "title": "Titel",
+            "description": "Titel des Redebeitrags.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "content": {
+            "title": "Redetext",
+            "description": "Text des Redebeitrags als HTML des Editors.",
+            "type": "string",
+            "maxLength": 1000000,
+            "x-content": true
+          },
+          "estimated_duration": {
+            "title": "Redezeit",
+            "description": "Geschätzte Redezeit in Sekunden.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "is_shared": {
+            "title": "Mit der Fraktion teilen",
+            "description": "Andere Mitglieder sehen den Redebeitrag.",
+            "type": "boolean"
+          },
+          "linked_document": {
+            "title": "Dokument als Redebeitrag",
+            "description": "Kennung eines Dokuments der Organisation als Redetext; null löst die Verknüpfung.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "title": "Haushaltsrede",
+            "content": "<p>Sehr geehrte Damen und Herren</p>"
+          }
+        ]
+      },
       "befehl.work.appointment.create.v1": {
         "title": "Termin anlegen",
         "description": "Legt einen eigenen Termin im Kalender an; Eingeladene werden benachrichtigt. Recht in der Organisation: Öffentliche Sitzungen anzeigen und Termine im Kalender anlegen. Die Quittung nennt die Kennung des Termins. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.",
@@ -102025,6 +105821,84 @@
           }
         ]
       },
+      "befehl.work.file_annotation.create.v1": {
+        "title": "Anmerkung an einer Datei",
+        "description": "Schreibt eine Anmerkung zu einer Seite einer Datei: einer Datei des RIS aus einer Körperschaft der Organisation (oparl) oder einer Anlage der Organisation (doc), sonst 404. Anmerkungen sieht die ganze Organisation. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung und unter count die Zahl der Anmerkungen an der Datei. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "anchor_type",
+          "file",
+          "content"
+        ],
+        "properties": {
+          "anchor_type": {
+            "title": "Art der Datei",
+            "description": "oparl für eine Datei des RIS, doc für eine Anlage der Organisation.",
+            "type": "string",
+            "enum": [
+              "oparl",
+              "doc"
+            ]
+          },
+          "file": {
+            "title": "Datei",
+            "description": "Kennung der Datei bzw. Anlage.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "page": {
+            "title": "Seite",
+            "description": "Seite der Datei; ohne Angabe die erste.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "content": {
+            "title": "Anmerkung",
+            "description": "Text der Anmerkung.",
+            "type": "string",
+            "maxLength": 50000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "anchor_type": "oparl",
+            "file": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "page": 2,
+            "content": "Die Zahlen auf Seite 2 prüfen."
+          }
+        ]
+      },
+      "befehl.work.file_annotation.delete.v1": {
+        "title": "Anmerkung an einer Datei löschen",
+        "description": "Löscht eine Anmerkung an einer Datei; nur wer sie geschrieben hat (sonst 403), Anmerkungen anderer Organisationen sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "annotation"
+        ],
+        "properties": {
+          "annotation": {
+            "title": "Anmerkung",
+            "description": "Kennung der Anmerkung.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "annotation": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
       "befehl.work.folder.create.v1": {
         "title": "Ordner anlegen",
         "description": "Legt einen Ordner für Dokumente an, auf der obersten Ebene oder in einem Ordner (höchstens vier Ebenen). Recht in der Organisation: Dokumente anlegen. Die Quittung nennt den Ordner. Handler: apps.work.",
@@ -102857,6 +106731,90 @@
           }
         ]
       },
+      "befehl.work.meeting_preparation.complete.v1": {
+        "title": "Vorbereitung abschließen",
+        "description": "Markiert die Vorbereitung einer Sitzung des RIS als abgeschlossen (früher „Als vorbereitet markieren“); gibt es noch keine Vorbereitung, entsteht sie. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "meeting"
+        ],
+        "properties": {
+          "meeting": {
+            "title": "Sitzung",
+            "description": "Kennung der Sitzung im RIS.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.meeting_preparation.reopen.v1": {
+        "title": "Vorbereitung wieder öffnen",
+        "description": "Nimmt die Markierung „vorbereitet“ einer Sitzung des RIS zurück; gibt es noch keine Vorbereitung, entsteht sie. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "meeting"
+        ],
+        "properties": {
+          "meeting": {
+            "title": "Sitzung",
+            "description": "Kennung der Sitzung im RIS.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.meeting_preparation.update_notes.v1": {
+        "title": "Sitzungsnotizen speichern",
+        "description": "Speichert die Notizen der Organisation zu einer Sitzung des RIS (automatisches Speichern der Vorbereitung). Die Vorbereitung entsteht mit dem ersten Speichern und gilt danach als begonnen. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "meeting",
+          "notes"
+        ],
+        "properties": {
+          "meeting": {
+            "title": "Sitzung",
+            "description": "Kennung der Sitzung im RIS.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "notes": {
+            "title": "Sitzungsnotizen",
+            "description": "Notizen der Organisation zur Sitzung.",
+            "type": "string",
+            "maxLength": 200000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "notes": "Haushalt vorher in der Fraktion besprechen."
+          }
+        ]
+      },
       "befehl.work.membership.apply_committee_suggestions.v1": {
         "title": "Gremien aus dem RIS übernehmen",
         "description": "Ordnet einem Mitglied die Gremien zu, in denen seine verknüpfte RIS-Person heute Mitglied ist; die Liste ersetzt die bisherige. Die Quittung nennt die Zahl in data.committees. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
@@ -103481,6 +107439,81 @@
           }
         ]
       },
+      "befehl.work.paper_comment.create.v1": {
+        "title": "Vorlage kommentieren",
+        "description": "Schreibt einen Kommentar zu einer Vorlage des RIS, gremienübergreifend sichtbar nach der gewählten Sichtbarkeit. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Vorlage muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Kommentars. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "paper",
+          "content"
+        ],
+        "properties": {
+          "paper": {
+            "title": "Vorlage",
+            "description": "Kennung der Vorlage im RIS.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "title": "Kommentar",
+            "description": "Text des Kommentars.",
+            "type": "string",
+            "maxLength": 50000,
+            "x-content": true
+          },
+          "visibility": {
+            "title": "Sichtbarkeit",
+            "description": "Wer den Kommentar sieht; ohne Angabe die Organisation.",
+            "type": "string",
+            "enum": [
+              "private",
+              "organization",
+              "consulting"
+            ]
+          },
+          "is_recommendation": {
+            "title": "Empfehlung",
+            "description": "Der Kommentar gilt als Empfehlung der Organisation.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "paper": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "content": "Bitte im Ausschuss nachfragen.",
+            "visibility": "organization"
+          }
+        ]
+      },
+      "befehl.work.paper_comment.delete.v1": {
+        "title": "Kommentar zu einer Vorlage löschen",
+        "description": "Löscht einen eigenen Kommentar zu einer Vorlage; fremde und unbekannte sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung des Kommentars. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "comment"
+        ],
+        "properties": {
+          "comment": {
+            "title": "Kommentar",
+            "description": "Kennung des Kommentars.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "comment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
       "befehl.work.revision.restore.v1": {
         "title": "Frühere Fassung wiederherstellen",
         "description": "Stellt den Text einer früheren Fassung eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) wieder her. Der bisherige Text bleibt als Fassung erhalten, die Wiederherstellung steht als eigene Fassung; offene Editoren laden neu. Nötig sind Verwaltungsrecht am Dokument (Autorin oder Recht alle Anträge bearbeiten) und die Stufe Bearbeiten im Editor (mit Status-Sperre). Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt die neue Fassung (version). Handler: apps.work.",
@@ -103819,6 +107852,179 @@
           {
             "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
             "allow_download": false
+          }
+        ]
+      },
+      "befehl.work.supplementary_document.add_link.v1": {
+        "title": "Verweis zu einem TOP ergänzen",
+        "description": "Ergänzt einen Verweis (http- oder https-Adresse, sonst 422) als Anlage zu einem TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Eine Vorlage, die der TOP nicht berät, bleibt unbeachtet. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item",
+          "title",
+          "url"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "title": "Titel",
+            "description": "Titel des Verweises.",
+            "type": "string",
+            "maxLength": 255,
+            "x-content": true
+          },
+          "url": {
+            "title": "Adresse",
+            "description": "http- oder https-Adresse des Verweises.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "description": {
+            "title": "Beschreibung",
+            "description": "Beschreibung des Verweises.",
+            "type": "string",
+            "maxLength": 10000,
+            "x-content": true
+          },
+          "paper": {
+            "title": "Vorlage",
+            "description": "Kennung einer Vorlage, die der TOP berät.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "share_across_committees": {
+            "title": "Über Gremien teilen",
+            "description": "Die Anlage erscheint bei jedem TOP der Organisation zu dieser Vorlage.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "title": "Gutachten",
+            "url": "https://www.example.org/gutachten.pdf"
+          }
+        ]
+      },
+      "befehl.work.supplementary_document.delete.v1": {
+        "title": "Anlage zu einem TOP entfernen",
+        "description": "Entfernt eine selbst hinzugefügte Anlage (Verweis oder Datei samt Datei); fremde und unbekannte sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anlage. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "title": "Anlage",
+            "description": "Kennung der Anlage.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.supplementary_document.upload.v1": {
+        "title": "Datei zu einem TOP hochladen",
+        "description": "Hängt eine Datei (Dokumente bis 50 MB) als Anlage an einen TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422 am Feld file. Ohne Titel gilt der Dateiname. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item",
+          "file"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "file": {
+            "title": "Datei",
+            "description": "Name, Größe und SHA-256 der Datei.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "size",
+              "sha256"
+            ],
+            "x-content": true,
+            "properties": {
+              "name": {
+                "description": "Dateiname mit Endung.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "size": {
+                "description": "Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1073741824
+              },
+              "sha256": {
+                "description": "SHA-256 der Datei, hexadezimal und klein geschrieben.",
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "title": {
+            "title": "Titel",
+            "description": "Titel der Anlage; ohne Angabe der Dateiname.",
+            "type": "string",
+            "maxLength": 255,
+            "x-content": true
+          },
+          "description": {
+            "title": "Beschreibung",
+            "description": "Beschreibung der Anlage.",
+            "type": "string",
+            "maxLength": 10000,
+            "x-content": true
+          },
+          "paper": {
+            "title": "Vorlage",
+            "description": "Kennung einer Vorlage, die der TOP berät.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "share_across_committees": {
+            "title": "Über Gremien teilen",
+            "description": "Die Anlage erscheint bei jedem TOP der Organisation zu dieser Vorlage.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "file": {
+              "name": "gutachten.pdf",
+              "size": 48213,
+              "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+            }
           }
         ]
       },
@@ -104219,6 +108425,53 @@
           {
             "title": "Rückfrage an die Verwaltung",
             "status": "in_progress"
+          }
+        ]
+      },
+      "befehl.work.task.create_from_agenda_item.v1": {
+        "title": "Aufgabe aus einem TOP anlegen",
+        "description": "Legt eine Aufgabe zu einem TOP der Sitzungsvorbereitung an, verknüpft mit TOP und Sitzung und für die Organisation sichtbar. Zuständig ist ein aktives Mitglied der Organisation ohne Gastzugang, ohne Angabe die anlegende Person. Recht in der Organisation: Sitzungen vorbereiten und Aufgaben erstellen. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Aufgabe. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item",
+          "title"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "title": "Titel",
+            "description": "Titel der Aufgabe.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "assigned_to": {
+            "title": "Zuständig",
+            "description": "Mitgliedschaft der zuständigen Person.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "due_date": {
+            "title": "Datum der Fälligkeit",
+            "description": "Tag, an dem die Aufgabe fällig ist.",
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "title": "Rückfrage an die Verwaltung",
+            "due_date": "2026-12-15"
           }
         ]
       },

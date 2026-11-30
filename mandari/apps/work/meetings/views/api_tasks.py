@@ -3,10 +3,11 @@
 Aufgaben aus einem TOP der Sitzungsvorbereitung (#856).
 
 GET listet die Aufgaben, die das Mitglied zu diesem TOP sehen darf (Sichtbarkeitsregeln des Aufgaben-Moduls,
-Gastzugänge sehen keine). POST legt eine Aufgabe an (``services.create_agenda_task``): Titel, optional
-Zuständige:r aus der eigenen Organisation und Fälligkeit, verknüpft mit TOP und Sitzung, für die Organisation
-sichtbar. Lesen braucht „Aufgaben anzeigen“, Anlegen „Aufgaben erstellen“. Abhaken läuft über den Endpunkt des
-Aufgabenboards (``work:tasks_api``, Aktion ``toggle_complete``); hier steht je Aufgabe nur, ob das Mitglied es darf.
+Gastzugänge sehen keine). POST legt eine Aufgabe an (Befehl ``work.task.create_from_agenda_item``, Regeln in
+``services.create_agenda_task``): Titel, optional Zuständige:r aus der eigenen Organisation und Fälligkeit, verknüpft
+mit TOP und Sitzung, für die Organisation sichtbar. Lesen braucht „Aufgaben anzeigen“, Anlegen „Aufgaben erstellen“.
+Abhaken läuft über den Endpunkt des Aufgabenboards (``work:tasks_api``, Aktion ``toggle_complete``); hier steht je
+Aufgabe nur, ob das Mitglied es darf.
 """
 
 from __future__ import annotations
@@ -17,13 +18,14 @@ from django.http import HttpRequest, JsonResponse
 from django.views import View
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren
+from apps.work.befehle import vorbereitung as befehle
 from apps.work.tasks import selectors as task_selectors
 from apps.work.tasks import services as task_services
 
-from .. import selectors, services
+from .. import selectors
 from ..serializers import serialize_agenda_task
-from ..services import PreparationError
-from ._helpers import error_response, request_payload, unauthorized
+from ._helpers import befehl_fehler, request_payload, unauthorized
 
 
 class AgendaTasksAPIView(WorkViewMixin, View):
@@ -64,13 +66,15 @@ class AgendaTasksAPIView(WorkViewMixin, View):
             return unauthorized()
         if self.membership.is_guest or not self.has_permission("tasks.create"):
             return unauthorized()
-        try:
-            task = services.create_agenda_task(
-                self.organization, agenda_item, self.membership, request_payload(request)
-            )
-        except PreparationError as exc:
-            return error_response(str(exc), exc.status)
+        inhalt = befehle.inhalt_aufgabe(agenda_item.id, request_payload(request))
+        ergebnis = ausfuehren(request, befehle.AUFGABE_AUS_TOP, inhalt)
+        if ergebnis.quittung is None:
+            return befehl_fehler(ergebnis)
+        task = task_selectors.find_task(self.organization, ergebnis.quittung.aggregate_id)
         # Die anlegende Person ist Erstellerin und darf die Aufgabe damit immer abhaken
         return JsonResponse(
-            {"success": True, "task": serialize_agenda_task(task, self.organization.slug, darf_abhaken=True)}
+            {
+                "success": True,
+                "task": serialize_agenda_task(task, self.organization.slug, darf_abhaken=True) if task else None,
+            }
         )

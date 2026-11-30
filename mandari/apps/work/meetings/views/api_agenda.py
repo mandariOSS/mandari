@@ -2,15 +2,19 @@
 """
 JSON-APIs der Sitzungsvorbereitung je TOP: Position, private Notiz, Redebeitrag,
 Diskussions-Thread. Die Views parsen die Anfrage, prüfen Mitgliedschaft und
-Org-Grenze und delegieren an ``selectors``/``services``.
+Org-Grenze, lesen über ``selectors`` und senden jede Änderung als Befehl
+(``apps/work/befehle/vorbereitung.py``, Issue #1590).
 """
 
-from django.http import Http404, JsonResponse
+from django.http import JsonResponse
 from django.views import View
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren
+from apps.work.befehle import vorbereitung as befehle
 
-from .. import selectors, services
+from .. import selectors
+from ..models import PaperComment
 from ..serializers import (
     decrypted,
     serialize_agenda_note,
@@ -19,8 +23,7 @@ from ..serializers import (
     serialize_shared_speech,
     serialize_speech_note,
 )
-from ..services import PreparationError
-from ._helpers import error_response, request_payload, unauthorized
+from ._helpers import befehl_fehler, request_payload, unauthorized
 
 
 class AgendaPositionAPIView(WorkViewMixin, View):
@@ -29,7 +32,7 @@ class AgendaPositionAPIView(WorkViewMixin, View):
 
     POST unterstützt partielle, idempotente Saves (Debounce-Auto-Save):
     nur die übergebenen Felder position / is_final / reasoning / outcome
-    werden geändert.
+    werden geändert (Befehl ``work.agenda_item_position.save``).
 
     GET liefert die eigene Position plus die Positionen derselben
     Organisation aus anderen Gremien/Sitzungen zur selben Vorlage
@@ -62,17 +65,18 @@ class AgendaPositionAPIView(WorkViewMixin, View):
         if agenda_item is None or not self.membership:
             return unauthorized()
 
-        try:
-            payload = services.save_position(
-                self.organization, meeting, agenda_item, self.membership, request_payload(request)
-            )
-        except PreparationError as exc:
-            return error_response(str(exc), exc.status)
-        return JsonResponse({"success": True, **payload})
+        inhalt = befehle.inhalt_position(agenda_item.id, request_payload(request))
+        ergebnis = ausfuehren(request, befehle.POSITION_SPEICHERN, inhalt)
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
+        position = selectors.get_position(self.organization, agenda_item)
+        return JsonResponse(
+            {"success": True, **serialize_position(position), "set_by": self.membership.user.get_display_name()}
+        )
 
 
 class PrivateNoteAPIView(WorkViewMixin, View):
-    """API: Private Notiz pro User pro TOP (idempotenter Auto-Save)."""
+    """API: Private Notiz pro User pro TOP (idempotenter Auto-Save, Befehl ``work.agenda_private_note.save``)."""
 
     permission_required = "meetings.prepare"
 
@@ -86,8 +90,10 @@ class PrivateNoteAPIView(WorkViewMixin, View):
         if not self.membership:
             return unauthorized()
         agenda_item = selectors.get_org_agenda_item_or_404(self.organization, self.kwargs["item_id"])
-        content = request_payload(request).get("content", "")
-        services.save_private_note(self.organization, agenda_item, self.membership, content)
+        inhalt = befehle.inhalt_notiz(agenda_item.id, request_payload(request))
+        ergebnis = ausfuehren(request, befehle.NOTIZ_SPEICHERN, inhalt)
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
         return JsonResponse({"success": True})
 
 
@@ -96,7 +102,8 @@ class SpeechNoteAPIView(WorkViewMixin, View):
     API: Redebeitrag (pro User, mit Share-Toggle).
 
     POST unterstützt partielle, idempotente Saves: title / content /
-    estimated_duration / is_shared / linked_document sind einzeln patchbar.
+    estimated_duration / is_shared / linked_document sind einzeln patchbar
+    (Befehl ``work.agenda_speech_note.save``, DELETE ``work.agenda_speech_note.delete``).
     content enthält HTML (WYSIWYG); beim Speichern und Ausgeben wird es auf
     die Positivliste des Editors reduziert (apps/work/sanitize.py), der
     Teleprompter nutzt die noch engere Liste aus ``..sanitize``.
@@ -125,19 +132,26 @@ class SpeechNoteAPIView(WorkViewMixin, View):
         if not self.membership:
             return unauthorized()
         agenda_item = selectors.get_org_agenda_item_or_404(self.organization, self.kwargs["item_id"])
-        try:
-            note = services.save_speech_note(self.organization, agenda_item, self.membership, request_payload(request))
-        except PreparationError as exc:
-            return error_response(str(exc), exc.status)
+        inhalt = befehle.inhalt_redebeitrag(agenda_item.id, request_payload(request))
+        ergebnis = ausfuehren(request, befehle.REDEBEITRAG_SPEICHERN, inhalt)
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
+        note = selectors.get_own_speech(self.membership, agenda_item)
         return JsonResponse(
-            {"success": True, "is_shared": note.is_shared, "speech": serialize_speech_note(note, self.membership)}
+            {
+                "success": True,
+                "is_shared": bool(note is not None and note.is_shared),
+                "speech": serialize_speech_note(note, self.membership),
+            }
         )
 
     def delete(self, request, *args, **kwargs):
         if not self.membership:
             return unauthorized()
         agenda_item = selectors.get_org_agenda_item_or_404(self.organization, self.kwargs["item_id"])
-        services.delete_speech_note(self.membership, agenda_item.id)
+        ergebnis = ausfuehren(request, befehle.REDEBEITRAG_LOESCHEN, {"agenda_item": str(agenda_item.id)})
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
         return JsonResponse({"success": True})
 
 
@@ -166,8 +180,8 @@ class AgendaNotesAPIView(WorkViewMixin, View):
       PaperComments plus (noch nicht migrierte) Alt-Notizen.
     - TOP OHNE Vorlage: AgendaItemNote (org-lokal) wie bisher.
 
-    Nach jedem Speichern wird in die Channels-Gruppen gebroadcastet
-    (Echtzeit); das 5-Sekunden-Polling der UI bleibt Fallback.
+    POST sendet ``work.agenda_item_note.create``, DELETE ``work.agenda_item_note.delete``. Nach jedem Speichern wird
+    in die Channels-Gruppen gebroadcastet (Echtzeit); das 5-Sekunden-Polling der UI bleibt Fallback.
     """
 
     permission_required = "meetings.prepare"
@@ -207,18 +221,26 @@ class AgendaNotesAPIView(WorkViewMixin, View):
         meeting = selectors.get_meeting_or_404(bodies, self.kwargs["meeting_id"])
         agenda_item = selectors.get_agenda_item_or_404(self.kwargs["item_id"], meeting)
 
-        try:
-            serialized = services.create_thread_note(
-                self.organization, meeting, agenda_item, self.membership, request_payload(request)
-            )
-        except PreparationError as exc:
-            return error_response(str(exc), exc.status)
+        inhalt = befehle.inhalt_beitrag(agenda_item.id, request_payload(request))
+        ergebnis = ausfuehren(request, befehle.BEITRAG_SCHREIBEN, inhalt)
+        if ergebnis.quittung is None:
+            return befehl_fehler(ergebnis)
+        quelle = str(ergebnis.quittung.data.get("source", ""))
+        eintrag = selectors.thread_entry(self.organization, quelle, ergebnis.quittung.aggregate_id)
+        if isinstance(eintrag, PaperComment):
+            serialized = serialize_paper_comment_as_note(eintrag, self.membership)
+        elif eintrag is not None:
+            serialized = serialize_agenda_note(eintrag, self.membership)
+        else:
+            # Inzwischen wieder gelöscht (etwa aus einem zweiten Fenster): gespeichert war er
+            serialized = None
         return JsonResponse({"success": True, "note": serialized})
 
     def delete(self, request, *args, **kwargs):
         if not self.membership:
             return unauthorized()
         # Einheitlicher Thread: ID kann Alt-Notiz ODER PaperComment sein
-        if not services.delete_thread_note(self.membership, self.kwargs["note_id"]):
-            raise Http404
+        ergebnis = ausfuehren(request, befehle.BEITRAG_LOESCHEN, {"note": str(self.kwargs["note_id"])})
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
         return JsonResponse({"success": True})

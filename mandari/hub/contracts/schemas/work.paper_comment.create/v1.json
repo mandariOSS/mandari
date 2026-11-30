@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.paper_comment.create:v1",
+  "title": "Vorlage kommentieren",
+  "description": "Schreibt einen Kommentar zu einer Vorlage des RIS, gremienübergreifend sichtbar nach der gewählten Sichtbarkeit. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Vorlage muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Kommentars. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper",
+    "content"
+  ],
+  "properties": {
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung der Vorlage im RIS.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "content": {
+      "title": "Kommentar",
+      "description": "Text des Kommentars.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    },
+    "visibility": {
+      "title": "Sichtbarkeit",
+      "description": "Wer den Kommentar sieht; ohne Angabe die Organisation.",
+      "type": "string",
+      "enum": [
+        "private",
+        "organization",
+        "consulting"
+      ]
+    },
+    "is_recommendation": {
+      "title": "Empfehlung",
+      "description": "Der Kommentar gilt als Empfehlung der Organisation.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "paper": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "content": "Bitte im Ausschuss nachfragen.",
+      "visibility": "organization"
+    }
+  ]
+}

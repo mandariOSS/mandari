@@ -2,11 +2,11 @@
 """
 Schreibende Anwendungsfälle der Sitzungsvorbereitung (Issue #160, Service-Layer).
 
-Views parsen die Anfrage (JSON oder Formular), prüfen Berechtigung und Org-Grenze
-und rufen hier hinein. Die Funktionen kapseln Validierung, Verschlüsselung, den
-abgeleiteten Vorbereitungsstatus (``record_activity``) und die Echtzeit-Broadcasts.
-Pfade mit mehreren Schreibzugriffen laufen in ``transaction.atomic``; fachliche
-Fehler werden als ``PreparationError`` (mit HTTP-Status) gemeldet.
+Aufgerufen werden sie aus den Befehlen ``work.*`` in ``apps/work/befehle/vorbereitung.py`` (Issue #1590); die Views
+lesen nur die Anfrage und senden den Befehl. Die Funktionen kapseln Validierung, Verschlüsselung, den abgeleiteten
+Vorbereitungsstatus (``record_activity``) und die Echtzeit-Broadcasts (erst nach dem Festschreiben). Pfade mit
+mehreren Schreibzugriffen laufen in ``transaction.atomic``; fachliche Fehler werden als ``PreparationError`` (mit
+HTTP-Status) gemeldet.
 """
 
 from __future__ import annotations
@@ -71,8 +71,13 @@ class PreparationError(Exception):
 
 
 def _broadcast(organization_id: Any, payload: dict[str, Any], **groups: Any) -> None:
-    """Echtzeit-Ereignis senden (Polling bleibt Fallback; Fehler brechen den Request nie)."""
-    cast(Any, consumers).broadcast_preparation_event(organization_id, payload, **groups)
+    """
+    Echtzeit-Ereignis senden, erst nach dem Festschreiben der Änderung (Polling bleibt Fallback; Fehler brechen den
+    Befehl nie). Scheitert der Befehl, geht kein Ereignis hinaus.
+    """
+    transaction.on_commit(
+        lambda: cast(Any, consumers).broadcast_preparation_event(organization_id, payload, **groups), robust=True
+    )
 
 
 def record_activity(organization: Organization, meeting: OParlMeeting, membership: Membership) -> MeetingPreparation:
@@ -90,7 +95,12 @@ def _truthy(value: object) -> bool:
 
 
 def ensure_preparation(organization: Organization, meeting: OParlMeeting, membership: Membership) -> MeetingPreparation:
-    """Org-weite Vorbereitung (eine pro Org+Sitzung) holen oder anlegen."""
+    """
+    Org-weite Vorbereitung (eine pro Org+Sitzung) holen oder anlegen.
+
+    Nur für schreibende Befehle: Die Seite der Vorbereitung liest ohne Anlegen (``selectors.get_preparation``); die
+    Vorbereitung entsteht mit der ersten Änderung.
+    """
     preparation = selectors.get_preparation(organization, meeting)
     if preparation is None:
         preparation = MeetingPreparation.objects.create(
@@ -100,43 +110,43 @@ def ensure_preparation(organization: Organization, meeting: OParlMeeting, member
 
 
 @transaction.atomic
-def save_meeting_notes(organization: Organization, meeting: OParlMeeting, membership: Membership, notes: str) -> None:
-    """Org-weite Sitzungsnotizen speichern (JSON-Auto-Save; markiert die Vorbereitung als begonnen)."""
+def save_meeting_notes(
+    organization: Organization, meeting: OParlMeeting, membership: Membership, notes: str
+) -> MeetingPreparation:
+    """Org-weite Sitzungsnotizen speichern (Auto-Save; legt die Vorbereitung an und markiert sie als begonnen)."""
     preparation = record_activity(organization, meeting, membership)
     set_encrypted(preparation, "notes", notes or "")
     preparation.save(update_fields=["notes_encrypted", "updated_at"])
+    return preparation
 
 
 @transaction.atomic
-def apply_preparation_action(
-    organization: Organization, meeting: OParlMeeting, membership: Membership, action: str | None, notes: str
-) -> None:
+def complete_preparation(
+    organization: Organization, meeting: OParlMeeting, membership: Membership
+) -> MeetingPreparation:
     """
-    Formular-Aktionen der Vorbereitungsseite.
+    Vorbereitung als abgeschlossen markieren (früher „Als vorbereitet markieren“); holt oder legt sie an.
 
-    - save_notes: org-weite Notizen speichern
-    - mark_prepared / unmark_prepared: DEPRECATED — is_prepared wird inzwischen aus der
-      inhaltlichen Arbeit abgeleitet (record_activity). Die Actions bleiben funktionsfähig,
-      bis die UI den Button entfernt.
+    Der Status wird inzwischen aus der inhaltlichen Arbeit abgeleitet (``record_activity``); die Handlung bleibt
+    als Befehl erhalten.
     """
-    preparation = selectors.get_preparation(organization, meeting)
-    if preparation is None:
-        return
-    if action == "mark_prepared":
-        preparation.is_prepared = True
-        preparation.prepared_at = timezone.now()
-        preparation.prepared_by = membership
-        preparation.save()
-    elif action == "unmark_prepared":
-        preparation.is_prepared = False
-        preparation.prepared_at = None
-        preparation.prepared_by = None
-        preparation.save()
-    elif action == "save_notes":
-        set_encrypted(preparation, "notes", notes)
-        preparation.save()
-        if notes.strip():
-            record_activity(organization, meeting, membership)
+    preparation = ensure_preparation(organization, meeting, membership)
+    preparation.is_prepared = True
+    preparation.prepared_at = timezone.now()
+    preparation.prepared_by = membership
+    preparation.save()
+    return preparation
+
+
+@transaction.atomic
+def reopen_preparation(organization: Organization, meeting: OParlMeeting, membership: Membership) -> MeetingPreparation:
+    """Markierung „vorbereitet“ zurücknehmen; holt oder legt die Vorbereitung an."""
+    preparation = ensure_preparation(organization, meeting, membership)
+    preparation.is_prepared = False
+    preparation.prepared_at = None
+    preparation.prepared_by = None
+    preparation.save()
+    return preparation
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.agenda_item_position.save:v1",
+  "title": "Position zu einem TOP speichern",
+  "description": "Speichert die Position der Organisation zu einem TOP (eine je Organisation und TOP); geändert werden nur die genannten Felder. Die erste inhaltliche Angabe legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts im RIS.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "position": {
+      "title": "Position",
+      "description": "Position der Organisation.",
+      "type": "string",
+      "enum": [
+        "open",
+        "for",
+        "against",
+        "abstain",
+        "defer",
+        "refer",
+        "amended",
+        "info"
+      ]
+    },
+    "is_final": {
+      "title": "Endgültig",
+      "description": "Die Position ist endgültig.",
+      "type": "boolean"
+    },
+    "reasoning": {
+      "title": "Begründung",
+      "description": "Begründung der Position.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    },
+    "outcome": {
+      "title": "Ergebnis",
+      "description": "Ergebnis der Beratung; leer, solange es keines gibt.",
+      "type": "string",
+      "enum": [
+        "",
+        "as_position",
+        "accepted",
+        "rejected",
+        "referred",
+        "deferred",
+        "noted"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "position": "for",
+      "reasoning": "Der Radweg fehlt bisher."
+    }
+  ]
+}

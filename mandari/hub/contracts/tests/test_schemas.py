@@ -446,6 +446,24 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.factionagendaitem.move_in_session": (COMMAND, "apps.work", frozenset({NOE})),
     "work.factionmeeting.upload_internal_document": (COMMAND, "apps.work", frozenset({NOE})),
     "work.factionmeeting.import_internal_items": (COMMAND, "apps.work", frozenset({NOE})),
+    # Sitzungsvorbereitung in Work (Issue #1590)
+    "work.meeting_preparation.update_notes": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.meeting_preparation.complete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.meeting_preparation.reopen": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_item_position.save": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_private_note.save": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_speech_note.save": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_speech_note.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_item_note.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_item_note.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.paper_comment.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.paper_comment.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.supplementary_document.add_link": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.supplementary_document.upload": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.supplementary_document.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.file_annotation.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.file_annotation.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.task.create_from_agenda_item": (COMMAND, "apps.work", frozenset({NOE})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -704,6 +722,28 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.document.import": ["#/properties/files"],
     "work.document_attachment.create": ["#/properties/files"],
     "work.document_attachment.rename": ["#/properties/filename"],
+    # Sitzungsvorbereitung in Work (Issue #1590)
+    "work.meeting_preparation.update_notes": ["#/properties/notes"],
+    "work.agenda_item_position.save": ["#/properties/reasoning"],
+    "work.agenda_private_note.save": ["#/properties/content"],
+    "work.agenda_speech_note.save": [
+        "#/properties/title",
+        "#/properties/content",
+    ],
+    "work.agenda_item_note.create": ["#/properties/content"],
+    "work.paper_comment.create": ["#/properties/content"],
+    "work.supplementary_document.add_link": [
+        "#/properties/title",
+        "#/properties/url",
+        "#/properties/description",
+    ],
+    "work.supplementary_document.upload": [
+        "#/properties/file",
+        "#/properties/title",
+        "#/properties/description",
+    ],
+    "work.file_annotation.create": ["#/properties/content"],
+    "work.task.create_from_agenda_item": ["#/properties/title"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -993,6 +1033,44 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.factionmeeting.import_internal_items": {
         "#/properties/items/items/properties/number": 20,
         "#/properties/items/items/properties/title": 500,
+    },
+    # Sitzungsvorbereitung in Work (Issue #1590)
+    "work.meeting_preparation.update_notes": {
+        "#/properties/notes": 200000,
+    },
+    "work.agenda_item_position.save": {
+        "#/properties/reasoning": 50000,
+    },
+    "work.agenda_private_note.save": {
+        "#/properties/content": 200000,
+    },
+    "work.agenda_speech_note.save": {
+        "#/properties/title": 200,
+        "#/properties/content": 1000000,
+    },
+    "work.agenda_item_note.create": {
+        "#/properties/content": 50000,
+    },
+    "work.paper_comment.create": {
+        "#/properties/content": 50000,
+    },
+    "work.supplementary_document.add_link": {
+        "#/properties/title": 255,
+        "#/properties/url": 200,
+        "#/properties/description": 10000,
+    },
+    "work.supplementary_document.upload": {
+        "#/properties/file/properties/name": 255,
+        "#/properties/file/properties/size": None,
+        "#/properties/file/properties/sha256": None,
+        "#/properties/title": 255,
+        "#/properties/description": 10000,
+    },
+    "work.file_annotation.create": {
+        "#/properties/content": 50000,
+    },
+    "work.task.create_from_agenda_item": {
+        "#/properties/title": 200,
     },
     "work.document.import": {
         "#/properties/files/items/properties/name": 255,
