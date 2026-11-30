@@ -15,6 +15,7 @@
     "apps/work/motions/views/trash.py": 3,
     "apps/work/faction/views/actions.py": 21,
     "apps/work/faction/views/panel.py": 12,
+    "apps/session/views/voting.py": 5,
     "apps/work/support/views.py": 7,
     "apps/work/termine/views.py": 1,
     "insight_core/views/bookmarks.py": 2,
