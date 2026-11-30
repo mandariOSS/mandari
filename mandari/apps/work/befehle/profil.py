@@ -51,6 +51,8 @@ RECHT: Final = "dashboard.view"
 ABWESENHEIT_UNBEKANNT: Final = "Die Abwesenheit ist nicht bekannt."
 NUR_PERSON: Final = "Den Kalender-Feed erneuert nur die Person selbst, nicht eine Anwendung in ihrem Namen."
 TOKEN_ZU_KURZ: Final = "Das Token braucht mindestens 43 Zeichen aus einem sicheren Zufallsgenerator."
+#: wie in Session (``session.api_token.create``): 409, ohne zu verraten, wem das Token gehört
+TOKEN_VERGEBEN: Final = "Dieses Token ist schon vergeben. Bitte ein neues erzeugen."
 ART_UNBEKANNT: Final = "Diese Art von Benachrichtigungen lässt sich nicht einstellen."
 #: Mindestlänge eines Tokens, das der Aufrufer erzeugt (``apps.common.tokens.new_token`` liefert 43 Zeichen)
 TOKEN_MINDESTLAENGE: Final = 43
@@ -88,10 +90,22 @@ def kalender(kontext: Kontext) -> HandlerResult:
     token = str(kontext.inhalt["token"])
     if len(token) < TOKEN_MINDESTLAENGE:
         raise CommandError.rule(TOKEN_ZU_KURZ, "token")
+    from django.db import IntegrityError, transaction
+
+    from apps.common.tokens import hash_token
     from apps.work.faction.models import CalendarFeedToken
 
+    # Das Token erzeugt der Aufrufer; trägt es schon ein anderer Feed, gibt es 409 statt eines Serverfehlers an der
+    # Eindeutigkeit (auf Staging gefunden, 30.11.2026). Das eigene bisherige Token darf erneut kommen.
+    if CalendarFeedToken.objects.filter(token=hash_token(token)).exclude(user=kontext.person).exists():
+        raise CommandError.of(409, "token-vergeben", TOKEN_VERGEBEN)
     hatte_feed = CalendarFeedToken.objects.filter(user=kontext.person).exists()
-    services.regenerate_calendar_feed(kontext.person, token=token)
+    try:
+        with transaction.atomic():
+            services.regenerate_calendar_feed(kontext.person, token=token)
+    except IntegrityError:
+        # zwei gleichzeitige Anfragen mit demselben Token
+        raise CommandError.of(409, "token-vergeben", TOKEN_VERGEBEN) from None
     return kontext.quittung(kontext.membership, renewed=hatte_feed)
 
 

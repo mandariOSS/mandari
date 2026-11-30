@@ -258,6 +258,73 @@ class TestBeschreibung:
         )
 
 
+#: Pfade, die der Reverse Proxy vor mandari als Anfragen von Scannern verwirft (404, ohne die Anwendung zu fragen):
+#: Snippet ``(scanner_abweisen)`` im Caddyfile der Installation (Betrieb, Issue #344). Globs wie bei Caddy: ``*`` steht
+#: für beliebige Zeichen, auch ``/``. Ausgenommen sind die Befehle (``SCANNERFILTER_AUSNAHME``), deren Namen der
+#: Eigentümer wählt, etwa ``work.application.renew_secret``; das Snippet muss diese Ausnahme ebenfalls haben.
+SCANNERFILTER: tuple[str, ...] = (
+    "*/.env*",
+    "*/.git/*",
+    "*/.git",
+    "*/.svn/*",
+    "*/.hg/*",
+    "*/.aws/*",
+    "*/.ssh/*",
+    "*/.DS_Store",
+    "*.php",
+    "*.asp",
+    "*.aspx",
+    "*.jsp",
+    "*.cgi",
+    "*.swp",
+    "*.bak",
+    "/wp-*",
+    "*/wp-admin*",
+    "*/wp-content/*",
+    "*/wp-includes/*",
+    "/wordpress*",
+    "/xmlrpc*",
+    "/actuator*",
+    "/cgi-bin/*",
+    "/phpmyadmin*",
+    "/vendor/phpunit/*",
+    "/server-status",
+    "/boaform/*",
+    "/HNAP1*",
+    "*.ini",
+    "*.yml",
+    "*.yaml",
+    "*.py",
+    "*.sql",
+    "*.toml",
+    "*.conf",
+    "*.log",
+    "*credentials*",
+    "*secret*",
+    "/stripe*",
+)
+SCANNERFILTER_AUSNAHME = "/api/mandari/v1/*/befehle/*"
+
+
+def test_keine_operation_faellt_unter_den_scannerfilter_des_proxys(beschreibung: dict[str, Any]) -> None:
+    """
+    Auf Staging gefunden (30.11.2026): ``…/work.application.renew_secret/v1`` beantwortete der Proxy mit 404, weil sein
+    Scannerfilter ``*secret*`` verwirft. Befehle sind seitdem ausgenommen; jeder andere Pfad der Schnittstelle muss am
+    Filter vorbeikommen.
+    """
+    import fnmatch
+
+    betroffen = sorted(
+        pfad
+        for pfad in beschreibung["paths"]
+        if not fnmatch.fnmatchcase(pfad, SCANNERFILTER_AUSNAHME)
+        and any(fnmatch.fnmatchcase(pfad, muster) for muster in SCANNERFILTER)
+    )
+    assert not betroffen, f"Diese Pfade verwirft der Proxy als Scanner-Anfrage, bitte umbenennen: {betroffen}"
+    befehle = [pfad for pfad in beschreibung["paths"] if "/befehle/" in pfad]
+    assert befehle and all(fnmatch.fnmatchcase(pfad, SCANNERFILTER_AUSNAHME) for pfad in befehle)
+
+
 class TestBefehlsparitaet:
     def test_jeder_befehl_hat_einen_endpunkt_oder_steht_in_der_ausnahmeliste(
         self, beschreibung: dict[str, Any]
