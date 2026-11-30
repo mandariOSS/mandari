@@ -23,7 +23,6 @@ Kontext: MemberInviteView.
     {% include "work/organization/neu/_unterpunkte.html" with seite="mitglieder" aktuell="true" %}
     <form method="post" class="min-w-0 flex-1">
         {% csrf_token %}
-        {% idempotenzschluessel %}
         <div class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
             <c-rahmen.abschnitt titel="Person" titel_id="person-titel">
                 <div class="mt-3 space-y-4">
@@ -52,6 +51,7 @@ Kontext: MemberInviteView.
                 {% endif %}
             </c-rahmen.abschnitt>
         </div>
+        {% idempotenzschluessel %}
         <div class="mt-8 flex flex-wrap items-center gap-4">
             <c-ui.button type="submit" size="sm" icon="send">Einladung senden</c-ui.button>
             <c-ui.textlink href="{% url 'work:members' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>

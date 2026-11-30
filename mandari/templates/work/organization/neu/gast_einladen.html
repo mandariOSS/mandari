@@ -22,10 +22,10 @@ Dokumente und Ordner zum sofortigen Freigeben, Notiz. Felder, Ziel und die Sperr
     {% include "work/organization/neu/_unterpunkte.html" with seite="mitglieder" aktuell="true" %}
     <form method="post" class="min-w-0 flex-1">
         {% csrf_token %}
-        {% idempotenzschluessel %}
         {% if guest_limit_reached %}
         <c-ui.alert variant="warning" class="mb-6 max-w-3xl" data-testid="gast-limit">Das Gast-Limit ({{ guest_limit }}) ist erreicht. Weitere Gastplätze gibt es als Erweiterung im Kundenportal.</c-ui.alert>
         {% endif %}
+        {% idempotenzschluessel %}
         <div class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
             <c-rahmen.abschnitt titel="Gast" titel_id="gast-titel">
                 <div class="mt-3 space-y-4">

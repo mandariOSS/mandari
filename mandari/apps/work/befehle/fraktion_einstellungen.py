@@ -49,6 +49,7 @@ STANDARD_VORSCHLAG: Final = "work.factionstandardagendaitem.apply_suggestion"
 STANDARD_VERSCHIEBEN: Final = "work.factionstandardagendaitem.move"
 STANDARD_LOESCHEN: Final = "work.factionstandardagendaitem.delete"
 
+
 #: Recht der ganzen Seite
 VERWALTEN: Final = "faction.manage"
 

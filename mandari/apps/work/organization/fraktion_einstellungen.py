@@ -87,6 +87,25 @@ EINSTELLUNG_TEXTE = ("first_agenda_title_with_previous", "first_agenda_title_no_
 REIHE_TEXTE = ("name", "default_location", "default_video_link")
 
 
+def felder_inhalt(form: Any, *, ohne_leere: bool = False, **namen: str) -> dict[str, str]:
+    """
+    Formularfelder unter dem Namen des Vertrags (``schedule="schedule_id"``) als Text; fehlende als leerer Text, mit
+    ``ohne_leere`` ohne leere Angaben (Leerraum am Rand entfällt dann).
+    """
+    werte = {ziel: str(form.get(quelle, "")) for ziel, quelle in namen.items()}
+    if ohne_leere:
+        return {ziel: wert.strip() for ziel, wert in werte.items() if wert.strip()}
+    return werte
+
+
+def standard_top_inhalt(form: Any) -> dict[str, str]:
+    """Neuer Punkt der Standard-Tagesordnung: Titel und, wenn bekannt, der Teil."""
+    inhalt = felder_inhalt(form, title="title")
+    if form.get("visibility") in ("public", "internal"):
+        inhalt["visibility"] = str(form.get("visibility"))
+    return inhalt
+
+
 def _auswahl_einstellungen() -> dict[str, tuple[str, ...]]:
     from apps.common.quorum import QUORUM_RULES
     from apps.work.faction.invitations import INVITATION_DISPATCH_MODES, INVITATION_MODES
