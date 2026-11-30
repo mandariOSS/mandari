@@ -33,7 +33,7 @@ from apps.common import mail
 from apps.common.email import render_email
 from hub.ris import selectors as ris
 
-from ..models import OParlAgendaItem
+from ..models import DecisionSubscription, OParlAgendaItem
 
 logger = logging.getLogger(__name__)
 
@@ -328,3 +328,37 @@ def notify_status_change(item, old_status: str | None, old_public_note: str | No
         )
         sent += 1 if ok else 0
     return sent
+
+
+# --- Abos: Benachrichtigung zum Umsetzungsstand eines Beschlusses (Double-Opt-in, ohne Anmeldung) ------------------
+# Abos gehören dem Bürgerportal, nicht einem Mandanten; sie laufen nicht über die Befehlsschicht, werden aber nur hier
+# geschrieben, nie in den Views (Kennzahl K9).
+
+
+def abo_eintragen(item: Any, email: str) -> tuple[DecisionSubscription, bool]:
+    """
+    Abo anlegen oder wieder anstoßen; ``True``, wenn es schon bestätigt und aktiv war (dann bleibt es unverändert und
+    löst keine Mail aus). Ein beendetes oder unbestätigtes Abo gilt erst wieder mit der Bestätigung aus dem Postfach.
+    """
+    subscription, created = DecisionSubscription.objects.get_or_create(agenda_item=item, email=email)
+    aktiv = not created and subscription.confirmed and subscription.unsubscribed_at is None
+    if not created and not aktiv:
+        subscription.unsubscribed_at = None
+        subscription.confirmed = False
+        subscription.save(update_fields=["unsubscribed_at", "confirmed"])
+    return subscription, aktiv
+
+
+def abo_bestaetigen(subscription: DecisionSubscription) -> None:
+    """Bestätigung aus dem Postfach."""
+    subscription.confirmed = True
+    subscription.confirmed_at = timezone.now()
+    subscription.unsubscribed_at = None
+    subscription.save(update_fields=["confirmed", "confirmed_at", "unsubscribed_at"])
+
+
+def abo_beenden(subscription: DecisionSubscription) -> None:
+    """Abmelden (bleibt immer möglich); ein schon beendetes Abo bleibt, wie es ist."""
+    if subscription.unsubscribed_at is None:
+        subscription.unsubscribed_at = timezone.now()
+        subscription.save(update_fields=["unsubscribed_at"])

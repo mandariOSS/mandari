@@ -21,7 +21,7 @@ from ..models import (
     OParlPerson,
     withdrawn_q,
 )
-from ..services import personen_sichtbarkeit
+from ..services import merkliste, personen_sichtbarkeit
 
 #: Höchstzahl der Einträge je Art, die die anonyme Merkliste in einer Anfrage auflöst
 MAX_ENTITY_IDS = 200
@@ -129,16 +129,7 @@ def bookmark_toggle(request):
     except ValueError:
         return JsonResponse({"error": "Ungültige ID"}, status=400)
 
-    bookmark, created = Bookmark.objects.get_or_create(
-        user=request.user,
-        entity_type=entity_type,
-        entity_id=entity_id,
-    )
-
-    if not created:
-        bookmark.delete()
-
-    return JsonResponse({"bookmarked": created})
+    return JsonResponse({"bookmarked": merkliste.umschalten(request.user, entity_type, entity_id)})
 
 
 @require_GET

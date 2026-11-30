@@ -20,7 +20,7 @@ from apps.common.next_url import safe_next_url
 
 from . import known_device, security_notifications, webauthn_service
 from .models import User, WebAuthnCredential
-from .services import TwoFactorService
+from .services import TwoFactorService, remove_security_key
 from .two_factor_policy import POLICY_CACHE_SESSION_KEY
 from .views import MAX_2FA_FAILURES, PENDING_2FA_SESSION_KEY, LoginTwoFactorView, LoginView, complete_login
 
@@ -78,7 +78,7 @@ class SecurityKeysView(LoginRequiredMixin, View):
             elif not user.check_password(request.POST.get("password", "")):
                 messages.error(request, "Das Passwort ist nicht korrekt.")
             else:
-                credential.delete()
+                remove_security_key(credential)
                 request.session.pop(POLICY_CACHE_SESSION_KEY, None)
                 security_notifications.notify(
                     user,
