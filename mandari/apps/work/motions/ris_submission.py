@@ -575,6 +575,13 @@ def submitted_application(organization: Any, application_id: Any, user_id: Any) 
     return application, connection
 
 
+def application_for(receipt: Any) -> Any:
+    """Antrag in Session zu einer Quittung von ``submission.submit`` (für die Meldung nach dem Einreichen)."""
+    from apps.session.models import SessionApplication
+
+    return SessionApplication.objects.select_related("tenant").get(pk=receipt.aggregate_id)
+
+
 @transaction.atomic
 def record_receipt(motion, membership, connection, application) -> bool:
     """

@@ -15,7 +15,6 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
-from apps.session.models import SessionApplication
 from apps.session.services.application_service import ApplicationService
 from apps.work.befehle import ausfuehren, einreichung
 from apps.work.rahmen import NeueVorlageMixin
@@ -178,7 +177,7 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
 
     def _submitted(self, request, receipt, skipped):
         """Meldungen nach der Einreichung: Eingangsnummer, Zahl der Anhänge, nicht übernommene Anhänge."""
-        application = SessionApplication.objects.select_related("tenant").get(pk=receipt.aggregate_id)
+        application = ris_submission.application_for(receipt)
         # Die automatisch erzeugte Antragsfassung (PDF) zählt nicht als Anhang
         anhaenge = application.files.exclude(is_application_pdf=True).count()
         hinweis = f" Mit {anhaenge} Anhang." if anhaenge == 1 else (f" Mit {anhaenge} Anhängen." if anhaenge else "")
