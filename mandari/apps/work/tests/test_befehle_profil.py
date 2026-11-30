@@ -171,6 +171,16 @@ class TestKalenderFeed:
         assert token not in antwort.content.decode()
         assert CalendarFeedToken.find_active(token) is not None
 
+    def test_fremdes_token_409_statt_serverfehler(self, org: Any, mitglied: Any, gast: Any) -> None:
+        """Auf Staging gefunden (30.11.2026): dasselbe Token eines anderen Kontos endete in der Eindeutigkeit (500)."""
+        token = new_token()
+        assert api(gast.user, org, profil.KALENDER, {"token": token}).status_code == 201
+        problem = api(mitglied.user, org, profil.KALENDER, {"token": token})
+        assert (problem.status_code, problem.json()["detail"]) == (409, profil.TOKEN_VERGEBEN)
+        assert not CalendarFeedToken.objects.filter(user=mitglied.user).exists()
+        # Das eigene Token noch einmal zu senden, bleibt erlaubt
+        assert api(gast.user, org, profil.KALENDER, {"token": token}).status_code == 201
+
     def test_zu_kurzes_token_422(self, org: Any, mitglied: Any) -> None:
         problem = api(mitglied.user, org, profil.KALENDER, {"token": "kurz-aber-8"})
         assert (problem.status_code, problem.json()["detail"]) == (422, profil.TOKEN_ZU_KURZ)
