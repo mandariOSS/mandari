@@ -338,18 +338,10 @@ def publish_answer(question) -> bool:
 
 
 def get_moderator_emails() -> list[str]:
-    """Empfänger für Moderations-Hinweise: Einstellung, sonst aktive Superuser."""
-    configured = [e for e in getattr(settings, "INSIGHT_MODERATION_EMAILS", []) if e]
-    if configured:
-        return configured
-    from django.contrib.auth import get_user_model
+    """Empfänger für Moderations-Hinweise: Einstellung, sonst aktive Superuser (``apps.common.betriebsempfaenger``)."""
+    from apps.common import betriebsempfaenger
 
-    return list(
-        get_user_model()
-        .objects.filter(is_superuser=True, is_active=True)
-        .exclude(email="")
-        .values_list("email", flat=True)
-    )
+    return betriebsempfaenger.moderation()
 
 
 # =============================================================================

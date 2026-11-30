@@ -35,6 +35,7 @@ from apps.events.dispatch import (
     SubscriptionLoop,
     deliver_batch,
     discard_parked,
+    remove_subscription,
     repair_chains,
     retry_parked,
 )
@@ -547,6 +548,24 @@ def test_kette_ohne_erstes_ereignis_wird_repariert(leeres_register: dict[str, Su
 
     assert protokoll.zugestellt == _seqs(a2)
     assert a1.seq not in protokoll.zugestellt
+
+
+@pytest.mark.django_db
+def test_abonnement_entfernen_samt_cursor_und_geparkten_ereignissen() -> None:
+    """Schattenbetrieb aufräumen (Issue #1588, K1): Die Drehscheibe löscht nicht selbst in den Tabellen."""
+    Subscription.objects.create(name=NAME, cursor_seq=42)
+    Subscription.objects.create(name="anderes.abo", cursor_seq=7)
+    for seq, abo in ((40, NAME), (41, NAME), (5, "anderes.abo")):
+        ParkedEvent.objects.create(subscription=abo, event_seq=seq, aggregate_id=uuid.uuid4(), state=ParkedState.TOT)
+
+    weg = remove_subscription(NAME)
+
+    assert (weg.cursor, weg.parked_removed, weg.removed) == (42, 2, True)
+    assert not Subscription.objects.filter(name=NAME).exists()
+    assert not ParkedEvent.objects.filter(subscription=NAME).exists()
+    assert Subscription.objects.filter(name="anderes.abo").exists(), "andere Abonnements bleiben"
+    assert ParkedEvent.objects.filter(subscription="anderes.abo").count() == 1
+    assert remove_subscription(NAME) == dispatch.Removed(cursor=None, parked_removed=0, removed=False)
 
 
 @pytest.mark.django_db

@@ -23,7 +23,8 @@ def can_adopt_by_email(user: Any) -> bool:
     """True, wenn ``user`` per Adresse in Mitgliedschaften oder Einladungen übernommen werden darf."""
     if getattr(user, "email_verified", False):
         return True
-    from apps.session.models import SessionUser
+    from apps.accounts import anbindungen
     from apps.tenants.models import Membership
 
-    return Membership.objects.filter(user=user).exists() or SessionUser.objects.filter(user=user).exists()
+    # Zugänge der Fachmodule (z. B. Session-Mandanten) melden die Module selbst an (``apps.accounts.anbindungen``)
+    return Membership.objects.filter(user=user).exists() or anbindungen.hat_zugang(user)

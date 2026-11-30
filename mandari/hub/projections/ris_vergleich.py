@@ -34,7 +34,7 @@ from django.db.models import Count, Q, QuerySet
 from django.db.models.functions import Now
 from django.utils import timezone
 
-from apps.events.dispatch import head_seq
+from apps.events.dispatch import head_seq, remove_subscription
 from apps.events.models import Event, ParkedEvent, Subscription, SubscriptionState
 from apps.events.registry import type_filter
 from hub.ris import uebernahme
@@ -392,11 +392,10 @@ def entfernen(mandanten: Iterable[uuid.UUID] | None, *, abonnement: bool) -> Ent
     with transaction.atomic():
         ergebnis = Entfernt(zeilen=zeilen.delete()[0])
         if abonnement:
-            ergebnis.cursor = (
-                Subscription.objects.filter(name=ris_session.NAME).values_list("cursor_seq", flat=True).first()
-            )
-            ergebnis.geparkt_entfernt = ParkedEvent.objects.filter(subscription=ris_session.NAME).delete()[0]
-            ergebnis.abonnement_entfernt = bool(Subscription.objects.filter(name=ris_session.NAME).delete()[0])
+            weg = remove_subscription(ris_session.NAME)
+            ergebnis.cursor = weg.cursor
+            ergebnis.geparkt_entfernt = weg.parked_removed
+            ergebnis.abonnement_entfernt = weg.removed
     return ergebnis
 
 

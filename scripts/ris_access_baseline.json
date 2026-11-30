@@ -7,8 +7,6 @@
     "apps/session/oparl_publication.py": 1,
     "apps/session/services/insight_service.py": 14,
     "apps/session/services/portal_publication.py": 8,
-    "apps/tenants/models.py": 1,
-    "insight_ai/services/summarizer.py": 3,
     "insight_sync/management/commands/sync_session_insight.py": 3,
     "insight_sync/session_mirror.py": 18
   },

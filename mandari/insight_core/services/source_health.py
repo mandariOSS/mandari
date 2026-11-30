@@ -655,12 +655,10 @@ def collect_health(*, dokument_cache_neu: bool = False) -> dict:
 
 
 def get_alert_emails() -> list[str]:
-    configured = [e for e in getattr(settings, "INSIGHT_ALERT_EMAILS", []) if e]
-    if configured:
-        return configured
-    from .question_service import get_moderator_emails
+    """Empfänger der Betriebsalarme: Einstellung, sonst die der Moderations-Hinweise (``apps.common.betriebsempfaenger``)."""
+    from apps.common import betriebsempfaenger
 
-    return get_moderator_emails()
+    return betriebsempfaenger.alarme()
 
 
 def _send_health_mail(kind: str, subject: str, context: dict) -> bool:
