@@ -2161,11 +2161,6 @@ def _bildhoehe(absatz: Absatz) -> float:
     return math.floor(breite * hoehe_png / max(1, breite_png) + 1e-6) * _LAYOUT_PT
 
 
-def _zeilenhoehe(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> float:
-    """Zeilenhöhe eines Absatzes im Satz (``_satzlage``)."""
-    return _satzlage(absatz, zeilenhoehen)[1]
-
-
 def _satzlage(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> tuple[float, float]:
     """
     Grundlinie der ersten Zeile und Zeilenhöhe im Satz, so dass jede Zeile des Absatzes (auf seiner ersten Seite) auf
