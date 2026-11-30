@@ -67,7 +67,7 @@ def mitglied(org: Any, make_member: Any) -> Any:
 def anbieter(monkeypatch: pytest.MonkeyPatch, *schritte: Any) -> SkriptAnbieter:
     """Endpunkt der Organisation fest, der Anbieter für ihn folgt dem Drehbuch."""
     fake = SkriptAnbieter(list(schritte))
-    monkeypatch.setattr(fragen, "endpunkt", lambda organization: ENDPUNKT)
+    monkeypatch.setattr(fragen, "endpunkt", lambda organization, stufe="mittel": ENDPUNKT)
 
     def fuer_endpunkt(endpunkt: KiEndpunkt) -> SkriptAnbieter:
         fake.endpunkte.append(endpunkt)

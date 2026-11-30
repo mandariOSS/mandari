@@ -791,6 +791,12 @@ urlpatterns = [
         organization_views.OrganizationRisSettingsView.as_view(),
         name="organization_ris_settings",
     ),
+    # KI-Credits: Verbrauch im Monat, Guthaben, Nachkaufen (Issue #1641)
+    path(
+        "<slug:org_slug>/organization/ki-credits/",
+        organization_views.OrganizationKiCreditsView.as_view(),
+        name="organization_ki_credits",
+    ),
     path(
         "<slug:org_slug>/organization/documents-settings/",
         organization_views.OrganizationDocumentsView.as_view(),
