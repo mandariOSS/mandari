@@ -8,6 +8,7 @@ Jede Handlung ist ein Befehl (``apps/work/befehle/aenderungsantraege.py``, Issue
 from typing import Any
 
 from django.contrib import messages
+from django.http import Http404
 from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
@@ -51,6 +52,9 @@ class ProfileChangeRequestsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         if aktion is not None:
             name, inhalt, erfolg = aktion(request)
             ergebnis = ausfuehren(request, name, inhalt)
+            if ergebnis.problem is not None and ergebnis.problem.status == 404:
+                # Unbekannte, fremde oder schon entschiedene Anträge: wie bisher die Seite „nicht gefunden“
+                raise Http404(ergebnis.meldung)
             if ergebnis.ok:
                 messages.success(request, erfolg)
             else:

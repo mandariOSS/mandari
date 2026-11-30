@@ -329,6 +329,8 @@ class TestAbwesenheit:
         )
         problem = api(mitglied.user, org, profil.ABWESENHEIT_STORNIEREN, {"absence": str(fremde.pk)})
         assert (problem.status_code, problem.json()["detail"]) == (404, profil.ABWESENHEIT_UNBEKANNT)
+        seite = _seite(mitglied.user, "work:profile_absence", org, action="cancel_absence", absence_id=str(fremde.pk))
+        assert seite.status_code == 404
         fremde.refresh_from_db()
         assert fremde.is_active is True
 

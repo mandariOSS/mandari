@@ -126,6 +126,7 @@ class TestEinreichenUndZurueckziehen:
         antrag = _antrag(org, andere, pressesprecher)
         problem = api(mitglied.user, org, antraege.ZURUECKZIEHEN, {"change_request": str(antrag.pk)})
         assert (problem.status_code, problem.json()["detail"]) == (404, antraege.UNBEKANNT)
+        assert _seite(mitglied.user, org, action="withdraw_request", request_id=str(antrag.pk)).status_code == 404
 
 
 class TestEntscheiden:

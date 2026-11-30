@@ -8,6 +8,7 @@ Speichern, Eintragen und Stornieren sind Befehle (``apps/work/befehle/profil.py`
 from typing import Any
 
 from django.contrib import messages
+from django.http import Http404
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.generic import TemplateView
@@ -90,6 +91,9 @@ class ProfileAbsenceView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             erfolg = "Abwesenheit storniert."
         else:
             return redirect("work:profile_absence", org_slug=self.organization.slug)
+        if ergebnis.problem is not None and ergebnis.problem.status == 404:
+            # Fremde oder unbekannte Abwesenheit: wie bisher die Seite „nicht gefunden“
+            raise Http404(ergebnis.meldung)
         if ergebnis.ok:
             messages.success(request, erfolg)
         else:
