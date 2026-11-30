@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}{% if is_edit %}{{ role.name }} bearbeiten{% else %}Neue Rolle{% endif %}{% endblock %}
 
@@ -13,6 +14,7 @@
 <div class="max-w-3xl mx-auto" x-data="permissionsManager" data-is-admin="{{ role.is_admin|yesno:'true,false' }}">
     <form method="post" action="" class="space-y-6">
         {% csrf_token %}
+        {% idempotenzschluessel %}
 
         <!-- Section 1: Basics -->
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
@@ -182,6 +184,7 @@
     {% if is_edit and not role.is_system_role %}
     <form id="role-delete-form" method="post" action="{% url 'work:role_delete' org_slug=organization.slug role_id=role.id %}" class="hidden">
         {% csrf_token %}
+        {% idempotenzschluessel %}
     </form>
     {% endif %}
 </div>

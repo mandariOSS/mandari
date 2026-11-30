@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.record_submission:v1",
+  "title": "Einreichung am Dokument festhalten",
+  "description": "Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document",
+    "submission"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "submission": {
+      "title": "Einreichung",
+      "description": "Kennung des Antrags in Session bzw. der Einreichung per E-Mail.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "via": {
+      "title": "Weg",
+      "description": "Weg der Einreichung; ohne Angabe session.",
+      "type": "string",
+      "enum": [
+        "session",
+        "email"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "submission": "8a7b6c5d-4e3f-4a1b-9c8d-7e6f5a4b3c2d",
+      "via": "session"
+    }
+  ]
+}

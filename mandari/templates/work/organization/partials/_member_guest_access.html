@@ -1,4 +1,5 @@
 {# Mitglied-Detail: Gast-Hinweis und „Was sieht dieser Gast?“ (Freigaben mit Entzug, Issue #77) #}
+{% load befehle %}
 {# Kontext: member, organization, can_invite_guests, guest_has_password, guest_document_shares, guest_folder_shares, can_manage_guest_shares #}
 <div class="bg-teal-50 dark:bg-teal-900/20 rounded-xl border border-teal-200 dark:border-teal-800 mb-6 p-6">
     <h3 class="font-semibold text-teal-800 dark:text-teal-200 flex items-center gap-2 mb-2">
@@ -14,6 +15,7 @@
     <form method="post" action="{% url 'work:guest_access_resend' org_slug=organization.slug member_id=member.id %}"
           class="mt-4 flex flex-wrap items-center gap-3">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <button type="submit"
                 class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg bg-white dark:bg-gray-800 border border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/40">
             <i data-lucide="mail" class="w-4 h-4"></i>
@@ -58,6 +60,7 @@
             <div class="flex items-center gap-1 shrink-0">
             <form method="post" action="{% url 'work:document_folder_share_download' org_slug=organization.slug share_id=share.id %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="allow_download" value="{{ share.allow_download|yesno:'0,1' }}">
                 <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">
                 <button type="submit" class="px-3 py-1.5 text-xs font-medium rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">
@@ -67,6 +70,7 @@
             <form method="post" action="{% url 'work:document_folder_share_remove' org_slug=organization.slug share_id=share.id %}"
                   x-data @submit.prevent="confirmAction({title: 'Ordner-Freigabe entziehen', message: 'Ordner-Freigabe „{{ share.folder.name|escapejs }}“ entziehen?', confirmText: 'Entziehen', variant: 'danger'}).then(ok => ok && $el.submit())">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">
                 <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30">
                     <i data-lucide="x" class="w-3.5 h-3.5"></i> Entziehen
@@ -92,6 +96,7 @@
             <div class="flex items-center gap-1 shrink-0">
             <form method="post" action="{% url 'work:document_share_download' org_slug=organization.slug share_id=share.id %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="allow_download" value="{{ share.allow_download|yesno:'0,1' }}">
                 <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">
                 <button type="submit" class="px-3 py-1.5 text-xs font-medium rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">
@@ -101,6 +106,7 @@
             <form method="post" action="{% url 'work:document_share_remove' org_slug=organization.slug share_id=share.id %}"
                   x-data @submit.prevent="confirmAction({title: 'Freigabe entziehen', message: 'Freigabe für „{{ share.motion.title|escapejs }}“ entziehen?', confirmText: 'Entziehen', variant: 'danger'}).then(ok => ok && $el.submit())">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">
                 <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30">
                     <i data-lucide="x" class="w-3.5 h-3.5"></i> Entziehen

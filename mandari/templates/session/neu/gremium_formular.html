@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Gremium anlegen und bearbeiten im neuen Rahmen (Issue #944): eine ruhige Formularspalte mit Abschnitten statt Kasten
 (Grunddaten, Sitzungsrecht und Öffentlichkeit, Sitzungsdienst, Zeitraum und Status), Felder dicht. Speichern ist die
@@ -95,5 +96,6 @@ OrganizationCreateView/OrganizationUpdateView.
     {% if object %}{% include "session/neu/_formular_aktionen.html" with knopf="Speichern" %}{% else %}{% include "session/neu/_formular_aktionen.html" with knopf="Gremium anlegen" %}{% endif %}
     {# Am Ende: als erstes Kind gäbe das versteckte Feld dem ersten Abschnitt den Abstand von space-y #}
     {% csrf_token %}
+    {% idempotenzschluessel %}
 </form>
 {% endblock %}

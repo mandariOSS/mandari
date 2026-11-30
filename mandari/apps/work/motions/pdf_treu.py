@@ -31,7 +31,7 @@ import math
 import re
 import statistics
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Any
 
@@ -106,7 +106,7 @@ class Lauf:
     unterstrichen: bool = False
     #: Zusätzlicher Abstand vor dem Lauf in pt (große Lücke in der Zeile, etwa Unterschriften nebeneinander)
     luecke: float = 0.0
-    #: Wortabstand in pt (negativ: im Blocksatz gestauchte Zeile des Originals)
+    #: Wortabstand in pt einer Blocksatzzeile: negativ gestaucht wie im Original, positiv gesperrt (Umbruch wie Word)
     wortabstand: float = 0.0
     #: Zeichenabstand in pt: gleicht Zeilen aus, die das Original mit gerundeten Zeichenbreiten gesetzt hat
     zeichenabstand: float = 0.0
@@ -324,6 +324,32 @@ def _farbe(r: int, g: int, b: int) -> str:
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
+def _vorschub(
+    raw: Any, textseite: Any, i: int, code: int, rect: Any, ursprung: float, matrix: Any, groesse: float
+) -> tuple[float, float]:
+    """
+    Waagerechte Lage eines Zeichens: vom Ursprung um den Vorschub der Schrift (so setzen Word und der Browser).
+    PDFiums „lockerer“ Kasten schließt auch die Tinte ein; kursive Buchstaben ragen über ihren Vorschub hinaus (Arial
+    kursiv: E 8,0 statt 7,5 pt, r 4,7 statt 3,75 pt). Mit solchen Kästen wirkt die Zeile enger gesetzt, als sie ist,
+    und der daraus berechnete Zeichenabstand staucht kursiven Text im Export um einige Prozent.
+    """
+    x0, x1 = rect.left, rect.right
+    if abs(matrix.b) > 1e-6 or matrix.a <= 0:
+        return x0, x1  # gedrehter oder gespiegelter Text: Kasten wie gemeldet
+    objekt = raw.FPDFText_GetTextObject(textseite, i)
+    schrift = raw.FPDFTextObj_GetFont(objekt) if objekt else None
+    breite = ctypes.c_float()
+    if not schrift or not raw.FPDFFont_GetGlyphWidth(schrift, code, 1000.0, ctypes.byref(breite)):
+        return x0, x1
+    vorschub = breite.value / 1000.0 * raw.FPDFText_GetFontSize(textseite, i) * matrix.a
+    # Nur Überhänge der Tinte abschneiden; was größer ist, spricht für eine unpassende Breite (Zeichen nicht gefunden)
+    if vorschub > 0 and 0 < x1 - (ursprung + vorschub) <= 0.3 * groesse:
+        x1 = ursprung + vorschub
+    if 0 < ursprung - x0 <= 0.3 * groesse and ursprung < x1:
+        x0 = ursprung
+    return x0, x1
+
+
 def _zeilen_der_seite(raw: Any, seite: Any, nr: int, hoehe: float, unbekannt: Counter[str]) -> list[Zeile]:
     tp = seite.get_textpage()
     try:
@@ -379,7 +405,7 @@ def _zeilen_der_seite(raw: Any, seite: Any, nr: int, hoehe: float, unbekannt: Co
             ):
                 farbe = _farbe(rr.value, gg.value, bb.value)
             grund = hoehe - oy.value
-            x0, x1 = rect.left, rect.right
+            x0, x1 = _vorschub(raw, tp.raw, i, 0x2D if code == 0x02 else code, rect, ox.value, matrix, groesse)
             if akt is None or abs(akt.grund - grund) > max(1.5, groesse * 0.35) or x0 < akt.x1 - groesse * 2:
                 akt = Zeile(nr, grund, x0, x1, hoehe - rect.top, hoehe - rect.bottom)
                 zeilen.append(akt)
@@ -648,6 +674,20 @@ def _kopf_und_fuss(zeilen: list[Zeile], seiten: int, hoehe: float) -> dict[str, 
             continue
         for zeile in treffer:
             zeile.rolle = "seitenzahl"
+    # Dieselbe Kopf- oder Fußzeile steht auf der ersten Seite oft höher oder tiefer (eigenes Layout der ersten Seite).
+    # Als Fließtext legte sie den unteren Rand des Satzspiegels fest, und Chromium füllte jede Seite zu tief: gleicher
+    # Text am gleichen linken Rand im selben Seitenrand gehört ebenfalls zum Hintergrund.
+    wiederkehrend = [
+        (muster, treffer[0].x0, treffer[0].grund > hoehe / 2)
+        for (muster, _), treffer in gruppen.items()
+        if treffer[0].rolle == "hintergrund"  # nicht die Seitenzahl
+    ]
+    for zeile in rand:
+        if zeile.rolle != "fluss":
+            continue
+        muster, unten = _norm(zeile.text), zeile.grund > hoehe / 2
+        if any(m == muster and abs(x0 - zeile.x0) < 1 and u == unten for m, x0, u in wiederkehrend):
+            zeile.rolle = "hintergrund"
     if seitenzahl is None:
         seitenzahl = _seitenzahl_einzeln(rand, seiten)
     return seitenzahl
@@ -692,16 +732,17 @@ def _spalte(fluss: list[Zeile], breite: float) -> tuple[float, float]:
     return float(links) - 0.5, rechts + 0.25
 
 
-def _wiederkehrend(gruppe: Bereich, gruppen: list[Bereich]) -> bool:
-    """Grafik an derselben Stelle auf einer anderen Seite (Logo, Linie des Briefpapiers)."""
-    return any(
-        andere.seite != gruppe.seite
-        and abs(andere.x0 - gruppe.x0) < 1
+def _wiederkehrend(gruppe: Bereich, gruppen: list[Bereich], mindestens: int = 2) -> bool:
+    """Grafik an derselben Stelle auf ``mindestens`` Seiten, ihre eingeschlossen (Logo, Linie des Briefpapiers)."""
+    seiten = {
+        andere.seite
+        for andere in gruppen
+        if abs(andere.x0 - gruppe.x0) < 1
         and abs(andere.oben - gruppe.oben) < 1
         and abs(andere.x1 - gruppe.x1) < 1
         and abs(andere.unten - gruppe.unten) < 1
-        for andere in gruppen
-    )
+    }
+    return len(seiten | {gruppe.seite}) >= mindestens
 
 
 def _nebeneinander_zusammenfassen(zeilen: list[Zeile]) -> None:
@@ -741,6 +782,7 @@ def _klassifizieren(
     zeilen: list[Zeile], gruppen: list[Bereich], links: float, rechts: float, breite: float, hoehe: float = 0.0
 ) -> None:
     satzbreite = rechts - links
+    seiten = max((z.seite for z in zeilen), default=0) + 1
     for zeile in zeilen:
         if zeile.rolle != "fluss":
             continue
@@ -778,8 +820,13 @@ def _klassifizieren(
         # Grafik mit Text darin (Tabelle, Kasten): Inhalt, auch wenn sie eine ganze Seite füllt und deshalb auf
         # mehreren Seiten an derselben Stelle steht
         mit_text = len(innen) >= 2
-        # Briefkopf: auf der ersten Seite über allem Text, oder an derselben Stelle auf mehreren Seiten (Logo, Linie)
-        briefkopf = (gruppe.seite == 0 and not darueber) or (_wiederkehrend(gruppe, gruppen) and not mit_text)
+        # Briefkopf: auf der ersten Seite über allem Text, oder an derselben Stelle auf mehreren Seiten (Logo, Linie).
+        # Ein Kasten mit einer Zeile Text darin muss so oft wiederkehren wie eine Kopf- oder Fußzeile: Gleich gebaute
+        # Tabellenzeilen einer Niederschrift stehen sonst zufällig auf zwei Seiten an derselben Stelle.
+        mindestens = max(2, (seiten - 1) // 2) if innen else 2
+        briefkopf = (gruppe.seite == 0 and not darueber) or (
+            _wiederkehrend(gruppe, gruppen, mindestens) and not mit_text
+        )
         # Kopf oder Fuß einer Folgeseite, der nicht wiederkehrt, weil es nur eine Folgeseite gibt (Logo und Linie über
         # „Seite 2 von 2“): ohne Text, im Seitenrand über bzw. unter allem Text. Im Fluss wanderte er mit dem Text, und
         # der Satzspiegel der Folgeseiten begänne über ihm. Ein Kasten mit Text (Tabelle, Überschrift eines TOPs)
@@ -1430,7 +1477,7 @@ def _lauf_html(lauf: Lauf, basis_schrift: str, basis_groesse: float, text: str) 
         stile.append(f"color: {lauf.farbe}")
     if lauf.luecke > 0.05:
         stile.append(f"margin-left: {_pt(lauf.luecke)}")
-    if lauf.wortabstand < -0.004:
+    if abs(lauf.wortabstand) >= 0.005:
         stile.append(f"word-spacing: {round(lauf.wortabstand, 3):g}pt")
     if abs(lauf.zeichenabstand) >= 0.005:
         stile.append(f"letter-spacing: {round(lauf.zeichenabstand, 3):g}pt")
@@ -1445,6 +1492,51 @@ def _lauf_html(lauf: Lauf, basis_schrift: str, basis_groesse: float, text: str) 
     return inhalt
 
 
+def _uebergang(text: str, naechste: str) -> str:
+    """
+    Wie eine Zeile in die nächste übergeht: „trennung“ (Silbentrennung, das Wort läuft ohne Strich weiter),
+    „verbindung“ (Bindestrich einer Wortverbindung wie „KSD-Mitarbeitende“ bleibt, kein Leerzeichen) oder „leer“.
+    """
+    naechstes = naechste.split(" ", 1)[0]
+    if text.endswith("-") and len(text) > 1 and text[-2].isalnum() and naechstes not in _ERGAENZUNG:
+        if naechstes[:1].islower():
+            return "trennung"
+        if naechstes[:1].isalnum():
+            return "verbindung"
+    return "leer"
+
+
+def _im_browser(zeile: Zeile, von: int, bis: int) -> float:
+    """Breite der Zeichen ``von`` bis ``bis`` (ohne) im Browser: Vorschübe der Schrift und je Zeichen der Zeichenabstand."""
+    abstand = zeile.laeufe[0].zeichenabstand if zeile.laeufe else 0.0
+    return sum(z[2] - z[1] for z in zeile.zeichen[von:bis]) + abstand * (bis - von)
+
+
+def _anschluss(zeile: Zeile, naechste: Zeile, leer: float, browser: bool = False) -> tuple[float, int]:
+    """
+    Breite, um die eine Zeile wüchse, stünde das erste Wort der nächsten noch darin, und die Zahl der Wortabstände,
+    die dabei hinzukämen. Nach einer Silbentrennung entfallen Leerzeichen und Trennstrich. ``browser``: in den Maßen
+    des Browsers (Vorschübe und Zeichenabstand), sonst wie im Original gesetzt.
+    """
+    woerter = _woerter(naechste)
+    if not woerter or not zeile.zeichen:
+        return math.inf, 0
+    ende = len(zeile.zeichen)
+    if browser:
+        wort = _im_browser(naechste, woerter[0][0], woerter[0][1])
+        strich = _im_browser(zeile, ende - 1, ende)
+        leer += zeile.laeufe[-1].zeichenabstand if zeile.laeufe else 0.0
+    else:
+        wort = woerter[0][3] - woerter[0][2]
+        strich = zeile.zeichen[-1][2] - zeile.zeichen[-1][1]
+    uebergang = _uebergang(zeile.text, naechste.text)
+    if uebergang == "trennung":
+        return wort - strich, 0
+    if uebergang == "verbindung":
+        return wort, 0
+    return leer + wort, 1
+
+
 def _zeilen_text(absatz: Absatz) -> list[tuple[Lauf, str]]:
     """Läufe des Absatzes mit Zeilenübergängen (Leerzeichen oder weiches Trennzeichen)."""
     teile: list[tuple[Lauf, str]] = []
@@ -1453,14 +1545,13 @@ def _zeilen_text(absatz: Absatz) -> list[tuple[Lauf, str]]:
             text = lauf.text
             if i > 0 and j == 0 and teile:
                 letzter_lauf, letzter_text = teile[-1]
-                naechstes = zeile.text.split(" ", 1)[0]
-                bindestrich = letzter_text.endswith("-") and len(letzter_text) > 1 and letzter_text[-2].isalnum()
+                uebergang = _uebergang(letzter_text, zeile.text)
                 if absatz.zeilen[i - 1].harter_umbruch:
                     teile[-1] = (letzter_lauf, letzter_text + "\n")
-                elif bindestrich and naechstes not in _ERGAENZUNG and naechstes[:1].islower():
+                elif uebergang == "trennung":
                     # Silbentrennung am Zeilenende: Wort zusammenführen, Trennstelle als weiches Trennzeichen
                     teile[-1] = (letzter_lauf, letzter_text[:-1] + "\u00ad")
-                elif bindestrich and naechstes not in _ERGAENZUNG and naechstes[:1].isalnum():
+                elif uebergang == "verbindung":
                     # Wortverbindung („KSD-Mitarbeitende“): Bindestrich bleibt, kein Leerzeichen
                     pass
                 else:
@@ -1491,16 +1582,28 @@ def _leer(zeile: Zeile) -> float:
     return LEERZEICHEN.get(haupt.schrift, 0.25) * haupt.groesse
 
 
-def _natuerlich(woerter: list[tuple[int, int, float, float]], leer: float) -> float:
-    """Breite der Wörter mit normalen Leerzeichen dazwischen."""
-    return sum(w[3] - w[2] for w in woerter) + leer * max(0, len(woerter) - 1)
-
-
-def _stauchen(absatz: Absatz, rechts: float, text_ab: int) -> None:
+def _umbruch_zugabe(absatz: Absatz, laengste: float) -> float:
     """
-    Word staucht im Blocksatz die Wortabstände einer Zeile, wenn ein Wort sonst nicht mehr passt. Die Satz-Kette bildet
-    das je Zeile über einen negativen Wortabstand ihrer Läufe nach: gerade so viel, dass die Zeile des Originals passt,
-    und nicht so viel, dass das erste Wort der nächsten Zeile noch hochrutscht.
+    Platz rechts über die längste Zeile eines linksbündigen Absatzes hinaus. Chromium setzt eine Zeile bis zu etwa
+    1,5 pt breiter als das Original (Rundung der Zeichenbreiten); die Zeile soll trotzdem passen. Höchstens so viel,
+    dass das erste Wort der nächsten Zeile (nach einer Trennung: der Rest des Worts) nicht hochrutscht.
+    """
+    zugabe = 1.5
+    for zeile, naechste in pairwise(absatz.zeilen):
+        bedarf = zeile.x1 + _anschluss(zeile, naechste, _leer(zeile))[0]
+        if laengste < bedarf < math.inf:  # sonst endet die Zeile im Original vorzeitig (manueller Umbruch)
+            zugabe = min(zugabe, bedarf - laengste - 1.0)
+    return max(0.25, zugabe)
+
+
+def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
+    """
+    Wortabstände im Blocksatz, damit jede Zeile genau die Wörter des Originals trägt (je Zeile an ihren Läufen):
+    - Word staucht die Abstände einer Zeile, wenn ein Wort sonst nicht mehr passt: negativer Wortabstand, gerade so
+      viel, dass die Zeile passt, und nicht so viel, dass das erste Wort der nächsten Zeile noch hochrutscht.
+    - Word bricht nach den Breiten der Schrift um, zeichnet aber mit gerundeten, meist schmaleren Breiten (der
+      übernommene Zeichenabstand). Im Browser bliebe dann Platz für das erste Wort der nächsten Zeile: positiver
+      Wortabstand, gerade so viel, dass es nicht mehr hineinpasst. Bis zum Rand dehnt der Blocksatz die Zeile ohnehin.
     """
     zeilen = absatz.zeilen
     for nr, zeile in enumerate(zeilen[:-1]):
@@ -1508,24 +1611,28 @@ def _stauchen(absatz: Absatz, rechts: float, text_ab: int) -> None:
         if len(woerter) < 2:
             continue
         leer = _leer(zeile)
-        breite = rechts - woerter[0][2]
-        natuerlich = _natuerlich(woerter, leer)
-        # Mit Zeichenabstand (auf Pixel gerundete Breiten) wird jede Zeile um ihn je Zeichen schmaler oder breiter
         abstand = zeile.laeufe[0].zeichenabstand if zeile.laeufe else 0.0
-        natuerlich += abstand * (sum(w[1] - w[0] for w in woerter) + len(woerter) - 1)
+        breite = rechts - woerter[0][2]
         abstaende = len(woerter) - 1
+        natuerlich = sum(_im_browser(zeile, w[0], w[1]) for w in woerter) + abstaende * (leer + abstand)
+        zusatz, mehr_abstaende = _anschluss(zeile, zeilen[nr + 1], leer, browser=True)
         # Auch knapp passende Zeilen etwas stauchen: Rundungen im Browser kosten sonst das letzte Wort
         noetig = (natuerlich - breite + 0.3) / abstaende
-        if noetig <= 0:
+        if noetig > 0:
+            wert = noetig + 0.02
+            if zusatz < math.inf:
+                grenze = (natuerlich + zusatz - breite) / (abstaende + mehr_abstaende)
+                wert = min(wert, max(noetig + 0.005, grenze - 0.02))
+            wert = -wert
+        elif not zeile.harter_umbruch and natuerlich + zusatz < breite - 0.3:
+            # Ab ``unten`` passt das nächste Wort nicht mehr, bis ``oben`` passt die Zeile selbst: die Mitte
+            unten = (breite - natuerlich - zusatz) / (abstaende + mehr_abstaende)
+            oben = (breite - natuerlich - 0.3) / abstaende
+            wert = (unten + oben) / 2
+        else:
             continue
-        wert = noetig + 0.02
-        naechste = _woerter(zeilen[nr + 1])
-        if naechste:
-            mit_naechstem = natuerlich + leer + (naechste[0][3] - naechste[0][2])
-            grenze = (mit_naechstem - breite) / (abstaende + 1)
-            wert = min(wert, max(noetig + 0.005, grenze - 0.02))
         for lauf in zeile.laeufe:
-            lauf.wortabstand = -round(wert, 3)
+            lauf.wortabstand = round(wert, 3)
 
 
 def _zeichenabstand(zeile: Zeile, ab: int, nur_im_wort: bool = False) -> None:
@@ -1544,7 +1651,12 @@ def _zeichenabstand(zeile: Zeile, ab: int, nur_im_wort: bool = False) -> None:
             continue  # Tabulator oder große Lücke
         if nur_im_wort and (not a[0].strip() or not b[0].strip()):
             continue  # Blocksatz: Wortabstände sind gedehnt
-        abweichungen.append(b[1] - a[2])
+        luecke = b[1] - a[2]
+        if a[0] == " " and a[2] - a[1] < 0.01:
+            # Von PDFium ergänztes Leerzeichen zwischen zwei Textstücken (ohne eigene Breite): Die Lücke dahinter ist
+            # das Leerzeichen selbst, nur was davon abweicht, ist Zeichenabstand
+            luecke -= leer
+        abweichungen.append(luecke)
     if len(abweichungen) < 8:
         return
     wert = sum(abweichungen) / len(abweichungen)
@@ -1580,20 +1692,9 @@ def _luecken_setzen(zeile: Zeile, ab: int, rechts: float, tab_frei: bool) -> flo
         for a, b in pairwise(grenzen):
             if a == b:
                 continue
-            neu.append(
-                Lauf(
-                    text[a:b],
-                    lauf.schrift,
-                    lauf.groesse,
-                    lauf.fett,
-                    lauf.kursiv,
-                    lauf.farbe,
-                    lauf.x0,
-                    lauf.x1,
-                    lauf.unterstrichen,
-                    luecke=schnitte.get(pos + a, 0.0),
-                )
-            )
+            # Teile behalten alle Angaben des Laufs, auch den Zeichenabstand der Zeile (ohne ihn wurde eine Zeile mit
+            # großen Lücken im Export um einige pt breiter, und ihr letztes Wort brach um)
+            neu.append(replace(lauf, text=text[a:b], luecke=schnitte.get(pos + a, 0.0)))
         pos += len(text)
     zeile.laeufe = neu
     return None
@@ -1687,10 +1788,11 @@ def _absatz_html(
             stile.append(f"padding-right: {_pt(rechts - kante)}")
         elif absatz.rand_rechts is not None and absatz.rand_rechts + 0.25 > rechts:
             umbruch_rechts = kante = absatz.rand_rechts + 0.25
-        _stauchen(absatz, kante, text_ab)
+        _wortabstaende(absatz, kante, text_ab)
     else:
         if ausrichtung == "left":
-            umbruch_rechts = max(rechts, max(z.x1 for z in absatz.zeilen) + 0.25)
+            laengste = max(z.x1 for z in absatz.zeilen)
+            umbruch_rechts = max(rechts, laengste + _umbruch_zugabe(absatz, laengste))
         for nr, zeile in enumerate(absatz.zeilen):
             if pixel:
                 _zeichenabstand(zeile, text_ab if nr == 0 else 0)
@@ -2024,15 +2126,31 @@ def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
         # Blocksatz: die meisten Zeilen enden an derselben Kante, am Satzspiegel oder kurz davor (Einzug rechts)
         kante = statistics.median(z.x1 for z in innen)
         am_rand = [z for z in innen if abs(z.x1 - kante) < 0.8]
-        if kante > rechts - 20 and len(am_rand) >= max(2, round(len(innen) * 0.6)):
+        # Im Blocksatz reicht keine Zeile über die Kante hinaus. Tut es eine, ist der Absatz linksbündig und einige
+        # Zeilen enden nur zufällig an derselben Stelle (sonst würde die Kante zum Einzug rechts, und die längere
+        # Zeile bräche im Export um).
+        ueber_kante = any(z.x1 > kante + 1.5 for z in innen)
+        if kante > rechts - 20 and not ueber_kante and len(am_rand) >= max(2, round(len(innen) * 0.6)):
             absatz.rand_rechts = max(z.x1 for z in am_rand)
             # Zeilen, die nicht bis zur Kante reichen, enden mit einem manuellen Zeilenumbruch: Word dehnt sie nicht
             for zeile in innen:
                 zeile.harter_umbruch = abs(zeile.x1 - kante) >= 1.5
             return "justify"
-    if len(zeilen) == 2 and abs(zeilen[0].x1 - rechts) < 1.0:
-        return "justify"
+    if len(zeilen) == 2 and len(_woerter(zeilen[0])) >= 2:
+        # Nur eine Zeile vor der letzten: Blocksatz, wenn sie am Rand endet. Ihre Kante misst der Vorschub, nicht die
+        # Tinte; knapp davor zählt sie mit, wenn die Wortabstände sichtbar gedehnt sind. Ein einzelnes Wort lässt
+        # sich nicht ausgleichen („Betrag“ über „€“ im Tabellenkopf): linksbündig, mit Platz bis vor das nächste Wort.
+        abstand = abs(zeilen[0].x1 - rechts)
+        if abstand < 1.0 or (abstand < 2.0 and _gedehnt(zeilen[0])):
+            return "justify"
     return "left"
+
+
+def _gedehnt(zeile: Zeile) -> bool:
+    """Die Wortabstände der Zeile sind deutlich breiter als ein Leerzeichen (Median, ein Tabulator zählt nicht)."""
+    woerter = _woerter(zeile)
+    luecken = [b[2] - a[3] for a, b in pairwise(woerter)]
+    return bool(luecken) and statistics.median(luecken) > 1.5 * _leer(zeile)
 
 
 def _grafik_html(
@@ -2530,7 +2648,9 @@ def _erzwungener_umbruch(
         bedarf = absatz.rahmen.ys[1] - absatz.rahmen.ys[0]  # die erste Reihe
     else:
         return False
-    return platz > bedarf + 2
+    # Schon wenn er bis auf 1 pt passen könnte: Die Satz-Kette setzt ihn sonst auf die vorige Seite (Word schob ihn
+    # etwa mit „Absätze nicht trennen“ weiter); bricht sie dort ohnehin um, zählt der Umbruch als erledigt
+    return platz > bedarf - 1
 
 
 def _satzspiegel(

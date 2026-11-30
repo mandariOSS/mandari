@@ -1,0 +1,499 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Sitzungsvorbereitung als Befehle (Issue #1590): Sitzungsnotizen, Position, private Notiz, Redebeitrag, Diskussion,
+Vorgangs-Kommentare, ergänzende Dokumente, Anmerkungen an Dateien und Aufgaben aus einem TOP.
+
+Die Regeln stehen in ``apps.work.meetings.services`` und bleiben dort; hier liegen nur die Befehle, die sie aufrufen,
+und die Übersetzung der Angaben der Seite in den Inhalt der Befehle (``inhalt_…``). Recht in der Organisation ist
+überall „Sitzungen vorbereiten“, für Aufgaben dazu „Aufgaben erstellen“. Sitzungen, TOPs, Vorlagen und Dateien des RIS
+gelten nur aus den Körperschaften der Organisation, Anlagen und Anmerkungen nur aus der Organisation (sonst 404).
+
+- **Vorbereitung der Sitzung:** ``work.meeting_preparation.update_notes``, ``.complete`` und ``.reopen``. Die
+  Vorbereitung entsteht mit dem ersten Befehl, der etwas zur Sitzung speichert, nie beim Ansehen der Seite.
+- **Je TOP:** ``work.agenda_item_position.save`` (Position der Organisation), ``work.agenda_private_note.save`` (nur
+  für die Person), ``work.agenda_speech_note.save`` und ``.delete`` (Redebeitrag), ``work.agenda_item_note.create``
+  und ``.delete`` (Diskussion; ein TOP mit Vorlage schreibt einen Kommentar zur Vorlage),
+  ``work.supplementary_document.add_link``, ``.upload`` und ``.delete`` (Anlagen) und
+  ``work.task.create_from_agenda_item``.
+- **Vorlagen und Dateien:** ``work.paper_comment.create`` und ``.delete``, ``work.file_annotation.create`` und
+  ``.delete``.
+
+Hindernisse der Dienste (``PreparationError``) kommen mit demselben Satz als 422 ``unzulaessig``; ein verknüpftes
+Dokument ohne Zugriff und die Anmerkung einer anderen Person als 403. Gelöscht wird nur Eigenes, Fremdes ist 404 wie
+bisher. Automatisches Speichern (Notizen, Position, Notiz, Redebeitrag) schreibt wie das Speichern im Editor keinen
+Eintrag ins Änderungsprotokoll; Beiträge, Kommentare, Anlagen, Anmerkungen, Aufgaben und der Abschluss der
+Vorbereitung schon, nie mit Inhalten. Echtzeit-Ereignisse gehen erst nach dem Festschreiben hinaus.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from typing import Any, Final
+
+from django.http import Http404
+
+from apps.common.params import uuid_param
+from hub.commands import CommandError, HandlerResult
+
+from ..meetings import selectors, services
+from ..meetings.serializers import TRUE_VALUES
+from ..meetings.services import PreparationError
+from . import Kontext, befehl, formulare
+from ._dienste import nicht_gefunden, verweigert
+
+NOTIZEN_SPEICHERN: Final = "work.meeting_preparation.update_notes"
+ABSCHLIESSEN: Final = "work.meeting_preparation.complete"
+WIEDER_OEFFNEN: Final = "work.meeting_preparation.reopen"
+POSITION_SPEICHERN: Final = "work.agenda_item_position.save"
+NOTIZ_SPEICHERN: Final = "work.agenda_private_note.save"
+REDEBEITRAG_SPEICHERN: Final = "work.agenda_speech_note.save"
+REDEBEITRAG_LOESCHEN: Final = "work.agenda_speech_note.delete"
+BEITRAG_SCHREIBEN: Final = "work.agenda_item_note.create"
+BEITRAG_LOESCHEN: Final = "work.agenda_item_note.delete"
+KOMMENTAR_SCHREIBEN: Final = "work.paper_comment.create"
+KOMMENTAR_LOESCHEN: Final = "work.paper_comment.delete"
+VERWEIS_ANLEGEN: Final = "work.supplementary_document.add_link"
+DATEI_HOCHLADEN: Final = "work.supplementary_document.upload"
+ANLAGE_ENTFERNEN: Final = "work.supplementary_document.delete"
+ANMERKUNG_SCHREIBEN: Final = "work.file_annotation.create"
+ANMERKUNG_LOESCHEN: Final = "work.file_annotation.delete"
+AUFGABE_AUS_TOP: Final = "work.task.create_from_agenda_item"
+
+VORBEREITEN: Final = "meetings.prepare"
+AUFGABEN_ERSTELLEN: Final = "tasks.create"
+
+SITZUNG_UNBEKANNT: Final = "Die Sitzung ist nicht bekannt."
+TOP_UNBEKANNT: Final = "Der Tagesordnungspunkt ist nicht bekannt."
+VORLAGE_UNBEKANNT: Final = "Die Vorlage ist nicht bekannt."
+DATEI_UNBEKANNT: Final = "Die Datei ist nicht bekannt."
+BEITRAG_UNBEKANNT: Final = "Der Beitrag ist nicht bekannt."
+KOMMENTAR_UNBEKANNT: Final = "Der Kommentar ist nicht bekannt."
+ANLAGE_UNBEKANNT: Final = "Die Anlage ist nicht bekannt."
+ANMERKUNG_UNBEKANNT: Final = "Die Anmerkung ist nicht bekannt."
+
+#: Beschreibungen im Prüfprotokoll: nie Titel oder Texte
+VORBEREITUNG: Final = "Sitzungsvorbereitung"
+BEITRAG: Final = "Beitrag zur Diskussion eines TOPs"
+KOMMENTAR: Final = "Kommentar zu einer Vorlage"
+ANLAGE: Final = "Anlage zu einem TOP"
+ANMERKUNG: Final = "Anmerkung an einer Datei"
+AUFGABE: Final = "Aufgabe"
+
+#: Felder, die die Befehle zum Speichern nur ändern, wenn der Inhalt sie nennt
+POSITIONSFELDER: Final = ("position", "is_final", "reasoning", "outcome")
+REDEFELDER: Final = ("title", "content", "estimated_duration", "is_shared", "linked_document")
+
+
+# =============================================================================
+# Inhalt aus den Angaben der Seite (Views)
+# =============================================================================
+
+
+def _text(wert: Any) -> str:
+    return "" if wert is None else str(wert)
+
+
+def _haken(wert: Any) -> bool:
+    return wert in TRUE_VALUES
+
+
+def _zahl(wert: Any, *, mindestens: int) -> int | None:
+    """Ganze Zahl wie bisher in den Diensten (``int``, nie unter ``mindestens``); ``None``, wenn sie unlesbar ist."""
+    try:
+        return max(mindestens, int(wert or 0))
+    except (TypeError, ValueError):
+        return None
+
+
+def _vorlage(inhalt: dict[str, Any], angaben: Mapping[str, Any]) -> None:
+    """Vorlage als Anker einer Anlage: nur eine gültige Kennung, sonst bleibt die Anlage am TOP wie bisher."""
+    vorlage = uuid_param(angaben.get("paper_id"))
+    if vorlage:
+        inhalt["paper"] = vorlage
+    if "share_across_committees" in angaben:
+        inhalt["share_across_committees"] = _haken(angaben.get("share_across_committees"))
+
+
+def inhalt_notizen(sitzung: Any, notizen: Any) -> dict[str, Any]:
+    """Inhalt von ``work.meeting_preparation.update_notes`` aus dem automatischen Speichern."""
+    return {"meeting": str(sitzung), "notes": _text(notizen)}
+
+
+def inhalt_position(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.agenda_item_position.save``: nur die genannten Felder."""
+    inhalt: dict[str, Any] = {"agenda_item": str(top)}
+    if "position" in angaben:
+        inhalt["position"] = angaben["position"]
+    if "is_final" in angaben:
+        inhalt["is_final"] = _haken(angaben["is_final"])
+    if "reasoning" in angaben:
+        inhalt["reasoning"] = _text(angaben.get("reasoning"))
+    if "outcome" in angaben:
+        inhalt["outcome"] = angaben["outcome"]
+    return inhalt
+
+
+def inhalt_notiz(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.agenda_private_note.save``."""
+    return {"agenda_item": str(top), "content": _text(angaben.get("content", ""))}
+
+
+def inhalt_redebeitrag(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
+    """
+    Inhalt von ``work.agenda_speech_note.save``: nur die genannten Felder. Eine unlesbare Redezeit bleibt wie bisher
+    unbeachtet, eine negative zählt als 0; ein leeres Dokument löst die Verknüpfung.
+    """
+    inhalt: dict[str, Any] = {"agenda_item": str(top)}
+    for feld in ("title", "content"):
+        if feld in angaben:
+            inhalt[feld] = _text(angaben.get(feld))
+    if "estimated_duration" in angaben:
+        dauer = _zahl(angaben.get("estimated_duration"), mindestens=0)
+        if dauer is not None:
+            inhalt["estimated_duration"] = dauer
+    if "is_shared" in angaben:
+        inhalt["is_shared"] = _haken(angaben.get("is_shared"))
+    if "linked_document" in angaben:
+        dokument = angaben.get("linked_document")
+        inhalt["linked_document"] = str(dokument) if dokument else None
+    return inhalt
+
+
+def inhalt_beitrag(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.agenda_item_note.create``; ohne Sichtbarkeit gilt die Organisation."""
+    inhalt: dict[str, Any] = {
+        "agenda_item": str(top),
+        "content": _text(angaben.get("content", "")),
+        "is_decision": _haken(angaben.get("is_decision", False)),
+    }
+    if angaben.get("visibility"):
+        inhalt["visibility"] = _text(angaben["visibility"])
+    return inhalt
+
+
+def inhalt_kommentar(vorlage: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.paper_comment.create``; ohne Sichtbarkeit gilt die Organisation."""
+    inhalt: dict[str, Any] = {
+        "paper": str(vorlage),
+        "content": _text(angaben.get("content", "")),
+        "is_recommendation": _haken(angaben.get("is_recommendation", False)),
+    }
+    if angaben.get("visibility"):
+        inhalt["visibility"] = _text(angaben["visibility"])
+    return inhalt
+
+
+def inhalt_verweis(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.supplementary_document.add_link``."""
+    inhalt: dict[str, Any] = {
+        "agenda_item": str(top),
+        "title": _text(angaben.get("title", "")).strip(),
+        "url": _text(angaben.get("url", "")).strip(),
+    }
+    if angaben.get("description"):
+        inhalt["description"] = _text(angaben["description"])
+    _vorlage(inhalt, angaben)
+    return inhalt
+
+
+def inhalt_datei(top: Any, angaben: Mapping[str, Any], datei: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Inhalt von ``work.supplementary_document.upload``; ``datei`` sind Name, Größe und SHA-256 der Datei."""
+    inhalt: dict[str, Any] = {"agenda_item": str(top)}
+    if datei is not None:
+        inhalt["file"] = dict(datei)
+    titel = _text(angaben.get("title", "")).strip()
+    if titel:
+        inhalt["title"] = titel
+    if angaben.get("description"):
+        inhalt["description"] = _text(angaben["description"])
+    _vorlage(inhalt, angaben)
+    return inhalt
+
+
+def inhalt_anmerkung(art: Any, datei: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.file_annotation.create``; eine unlesbare Seite ist wie bisher die erste."""
+    return {
+        "anchor_type": _text(art),
+        "file": str(datei),
+        "page": _zahl(angaben.get("page") or 1, mindestens=1) or 1,
+        "content": _text(angaben.get("content")),
+    }
+
+
+def inhalt_aufgabe(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.task.create_from_agenda_item``; leere Angaben zu Zuständig und Fälligkeit entfallen."""
+    inhalt: dict[str, Any] = {"agenda_item": str(top), "title": _text(angaben.get("title")).strip()}
+    for feld in ("assigned_to", "due_date"):
+        if angaben.get(feld):
+            inhalt[feld] = _text(angaben[feld]).strip()
+    return inhalt
+
+
+# =============================================================================
+# Hilfen der Fachfunktionen
+# =============================================================================
+
+
+@contextmanager
+def _dienstfehler(feld: str | None = None) -> Iterator[None]:
+    """``PreparationError`` als Ablehnung mit demselben Satz: 403 bleibt 403, sonst 422 ``unzulaessig``."""
+    try:
+        yield
+    except PreparationError as fehler:
+        if fehler.status == 403:
+            raise verweigert(str(fehler)) from None
+        raise CommandError.rule(str(fehler), feld) from None
+
+
+def _sitzung(kontext: Kontext) -> Any:
+    """Sitzung aus den Körperschaften der Organisation, sonst 404."""
+    with nicht_gefunden(SITZUNG_UNBEKANNT):
+        koerperschaften = selectors.organization_bodies(kontext.organization)
+        if koerperschaften is None:
+            raise Http404
+        return selectors.get_meeting_or_404(koerperschaften, kontext.inhalt["meeting"])
+
+
+def _top(kontext: Kontext) -> Any:
+    """TOP einer Sitzung aus den Körperschaften der Organisation, sonst 404."""
+    with nicht_gefunden(TOP_UNBEKANNT):
+        return selectors.get_org_agenda_item_or_404(kontext.organization, kontext.inhalt["agenda_item"])
+
+
+def _unbekannt(meldung: str) -> CommandError:
+    return CommandError.of(404, "nicht-gefunden", meldung)
+
+
+# =============================================================================
+# Vorbereitung der Sitzung
+# =============================================================================
+
+
+@befehl(NOTIZEN_SPEICHERN, recht=VORBEREITEN)
+def notizen_speichern(kontext: Kontext) -> HandlerResult:
+    """Sitzungsnotizen der Organisation speichern; legt die Vorbereitung an und markiert sie als begonnen."""
+    sitzung = _sitzung(kontext)
+    vorbereitung = services.save_meeting_notes(
+        kontext.organization, sitzung, kontext.membership, kontext.inhalt["notes"]
+    )
+    return kontext.quittung(vorbereitung)
+
+
+@befehl(ABSCHLIESSEN, recht=VORBEREITEN)
+def abschliessen(kontext: Kontext) -> HandlerResult:
+    """Vorbereitung als abgeschlossen markieren (früher „Als vorbereitet markieren“)."""
+    vorbereitung = services.complete_preparation(kontext.organization, _sitzung(kontext), kontext.membership)
+    kontext.protokoll("status", vorbereitung, beschreibung=VORBEREITUNG, vorbereitet=True)
+    return kontext.quittung(vorbereitung, is_prepared=True)
+
+
+@befehl(WIEDER_OEFFNEN, recht=VORBEREITEN)
+def wieder_oeffnen(kontext: Kontext) -> HandlerResult:
+    """Markierung „vorbereitet“ zurücknehmen."""
+    vorbereitung = services.reopen_preparation(kontext.organization, _sitzung(kontext), kontext.membership)
+    kontext.protokoll("status", vorbereitung, beschreibung=VORBEREITUNG, vorbereitet=False)
+    return kontext.quittung(vorbereitung, is_prepared=False)
+
+
+# =============================================================================
+# Je TOP: Position, Notiz, Redebeitrag
+# =============================================================================
+
+
+@befehl(POSITION_SPEICHERN, recht=VORBEREITEN)
+def position_speichern(kontext: Kontext) -> HandlerResult:
+    """Position der Organisation zu einem TOP speichern; nur die genannten Felder ändern sich."""
+    top = _top(kontext)
+    angaben = {feld: kontext.inhalt[feld] for feld in POSITIONSFELDER if feld in kontext.inhalt}
+    with _dienstfehler():
+        services.save_position(kontext.organization, top.meeting, top, kontext.membership, angaben)
+    return kontext.quittung(selectors.get_position(kontext.organization, top))
+
+
+@befehl(NOTIZ_SPEICHERN, recht=VORBEREITEN)
+def notiz_speichern(kontext: Kontext) -> HandlerResult:
+    """Private Notiz der Person zu einem TOP speichern."""
+    notiz = services.save_private_note(
+        kontext.organization, _top(kontext), kontext.membership, kontext.inhalt["content"]
+    )
+    return kontext.quittung(notiz)
+
+
+@befehl(REDEBEITRAG_SPEICHERN, recht=VORBEREITEN)
+def redebeitrag_speichern(kontext: Kontext) -> HandlerResult:
+    """Eigenen Redebeitrag zu einem TOP speichern; nur die genannten Felder ändern sich."""
+    top = _top(kontext)
+    angaben = {feld: kontext.inhalt[feld] for feld in REDEFELDER if feld in kontext.inhalt}
+    with _dienstfehler("linked_document"):
+        redebeitrag = services.save_speech_note(kontext.organization, top, kontext.membership, angaben)
+    return kontext.quittung(redebeitrag, is_shared=redebeitrag.is_shared)
+
+
+@befehl(REDEBEITRAG_LOESCHEN, recht=VORBEREITEN)
+def redebeitrag_loeschen(kontext: Kontext) -> HandlerResult:
+    """Eigenen Redebeitrag zu einem TOP löschen; ohne Redebeitrag bleibt es dabei (wie bisher kein Fehler)."""
+    top = _top(kontext)
+    vorhanden = selectors.get_own_speech(kontext.membership, top) is not None
+    services.delete_speech_note(kontext.membership, top.id)
+    return kontext.quittung(top, deleted=vorhanden)
+
+
+# =============================================================================
+# Diskussion und Kommentare zu Vorlagen
+# =============================================================================
+
+
+@befehl(BEITRAG_SCHREIBEN, recht=VORBEREITEN)
+def beitrag_schreiben(kontext: Kontext) -> HandlerResult:
+    """Beitrag zur Diskussion eines TOPs; bei einem TOP mit Vorlage ein Kommentar zur Vorlage."""
+    top = _top(kontext)
+    angaben = {
+        "content": kontext.inhalt["content"],
+        "visibility": kontext.inhalt.get("visibility", "organization"),
+        "is_decision": kontext.inhalt.get("is_decision", False),
+    }
+    with _dienstfehler("content"):
+        beitrag = services.create_thread_note(kontext.organization, top.meeting, top, kontext.membership, angaben)
+    eintrag = selectors.thread_entry(kontext.organization, beitrag["source"], beitrag["id"])
+    kontext.protokoll("create", eintrag, beschreibung=BEITRAG, sichtbarkeit=beitrag["visibility"])
+    return kontext.quittung(eintrag, source=beitrag["source"])
+
+
+@befehl(BEITRAG_LOESCHEN, recht=VORBEREITEN)
+def beitrag_loeschen(kontext: Kontext) -> HandlerResult:
+    """Eigenen Beitrag der Diskussion löschen (Notiz am TOP oder Kommentar zur Vorlage)."""
+    eintrag = selectors.own_thread_entry(kontext.membership, kontext.inhalt["note"])
+    if eintrag is None:
+        raise _unbekannt(BEITRAG_UNBEKANNT)
+    quittung = kontext.quittung(eintrag)
+    kontext.protokoll("delete", eintrag, beschreibung=BEITRAG)
+    services.delete_thread_note(kontext.membership, eintrag.pk)
+    return quittung
+
+
+@befehl(KOMMENTAR_SCHREIBEN, recht=VORBEREITEN)
+def kommentar_schreiben(kontext: Kontext) -> HandlerResult:
+    """Kommentar zu einer Vorlage der Körperschaften der Organisation (gremienübergreifend)."""
+    with nicht_gefunden(VORLAGE_UNBEKANNT):
+        vorlage = selectors.get_org_paper_or_404(kontext.organization, kontext.inhalt["paper"])
+    angaben = {
+        "content": kontext.inhalt["content"],
+        "visibility": kontext.inhalt.get("visibility", "organization"),
+        "is_recommendation": kontext.inhalt.get("is_recommendation", False),
+    }
+    with _dienstfehler("content"):
+        kommentar = services.create_paper_comment(kontext.organization, vorlage, kontext.membership, angaben)
+    kontext.protokoll("create", kommentar, beschreibung=KOMMENTAR, sichtbarkeit=kommentar.visibility)
+    return kontext.quittung(kommentar)
+
+
+@befehl(KOMMENTAR_LOESCHEN, recht=VORBEREITEN)
+def kommentar_loeschen(kontext: Kontext) -> HandlerResult:
+    """Eigenen Kommentar zu einer Vorlage löschen."""
+    kommentar = selectors.own_paper_comment(kontext.membership, kontext.inhalt["comment"])
+    if kommentar is None:
+        raise _unbekannt(KOMMENTAR_UNBEKANNT)
+    quittung = kontext.quittung(kommentar)
+    kontext.protokoll("delete", kommentar, beschreibung=KOMMENTAR)
+    services.delete_paper_comment(kontext.membership, kommentar.pk)
+    return quittung
+
+
+# =============================================================================
+# Anlagen und Anmerkungen
+# =============================================================================
+
+
+@befehl(VERWEIS_ANLEGEN, recht=VORBEREITEN)
+def verweis_anlegen(kontext: Kontext) -> HandlerResult:
+    """Verweis als Anlage zu einem TOP; mit Vorlage des TOPs auf Wunsch über Gremien geteilt."""
+    top = _top(kontext)
+    inhalt = kontext.inhalt
+    angaben = {
+        "title": inhalt["title"],
+        "url": inhalt["url"],
+        "description": inhalt.get("description", ""),
+        "paper_id": inhalt.get("paper"),
+        "share_across_committees": inhalt.get("share_across_committees", False),
+    }
+    with _dienstfehler():
+        anlage = services.add_document_link(kontext.organization, top.meeting, top, kontext.membership, angaben)
+    kontext.protokoll("create", anlage, beschreibung=ANLAGE, art=anlage.document_type)
+    return kontext.quittung(anlage)
+
+
+@befehl(DATEI_HOCHLADEN, recht=VORBEREITEN)
+def datei_hochladen(kontext: Kontext) -> HandlerResult:
+    """Datei als Anlage zu einem TOP (Dokumente bis 50 MB); die Datei geht als Anlage des Befehls mit."""
+    top = _top(kontext)
+    (datei,) = formulare.dateien(kontext, "file")
+    inhalt = kontext.inhalt
+    with _dienstfehler("file"):
+        anlage = services.add_document_upload(
+            kontext.organization,
+            top,
+            kontext.membership,
+            datei,
+            title=str(inhalt.get("title", "")).strip(),
+            paper_id=inhalt.get("paper"),
+            share_flag=inhalt.get("share_across_committees", False),
+            description=str(inhalt.get("description", "")),
+        )
+    kontext.protokoll("create", anlage, beschreibung=ANLAGE, art=anlage.document_type)
+    return kontext.quittung(anlage)
+
+
+@befehl(ANLAGE_ENTFERNEN, recht=VORBEREITEN)
+def anlage_entfernen(kontext: Kontext) -> HandlerResult:
+    """Selbst hinzugefügte Anlage entfernen, eine Datei samt Datei."""
+    anlage = selectors.own_supplementary_document(kontext.membership, kontext.inhalt["document"])
+    if anlage is None:
+        raise _unbekannt(ANLAGE_UNBEKANNT)
+    quittung = kontext.quittung(anlage)
+    kontext.protokoll("delete", anlage, beschreibung=ANLAGE, art=anlage.document_type)
+    services.delete_document(kontext.membership, anlage.pk)
+    return quittung
+
+
+@befehl(ANMERKUNG_SCHREIBEN, recht=VORBEREITEN)
+def anmerkung_schreiben(kontext: Kontext) -> HandlerResult:
+    """Anmerkung zu einer Seite einer Datei des RIS oder einer Anlage; die Quittung nennt die Zahl am Anker."""
+    inhalt = kontext.inhalt
+    with nicht_gefunden(DATEI_UNBEKANNT):
+        anker = selectors.resolve_file_anchor(kontext.organization, inhalt["anchor_type"], inhalt["file"])
+    angaben = {"content": inhalt["content"], "page": inhalt.get("page", 1)}
+    with _dienstfehler("content"):
+        geschrieben, anzahl = services.add_file_annotation(kontext.organization, kontext.membership, anker, angaben)
+    anmerkung = selectors.get_file_annotation(kontext.organization, geschrieben["id"])
+    kontext.protokoll("create", anmerkung, beschreibung=ANMERKUNG, seite=geschrieben["page"])
+    return kontext.quittung(anmerkung, count=anzahl)
+
+
+@befehl(ANMERKUNG_LOESCHEN, recht=VORBEREITEN)
+def anmerkung_loeschen(kontext: Kontext) -> HandlerResult:
+    """Anmerkung löschen: nur wer sie geschrieben hat (403); andere Organisationen sehen sie nicht (404)."""
+    anmerkung = selectors.get_file_annotation(kontext.organization, kontext.inhalt["annotation"])
+    if anmerkung is None:
+        raise _unbekannt(ANMERKUNG_UNBEKANNT)
+    quittung = kontext.quittung(anmerkung)
+    with _dienstfehler():
+        services.delete_file_annotation(kontext.organization, kontext.membership, anmerkung.pk)
+    kontext.protokoll("delete", anmerkung, beschreibung=ANMERKUNG)
+    return quittung
+
+
+# =============================================================================
+# Aufgabe aus einem TOP
+# =============================================================================
+
+
+@befehl(AUFGABE_AUS_TOP, recht=(VORBEREITEN, AUFGABEN_ERSTELLEN))
+def aufgabe_aus_top(kontext: Kontext) -> HandlerResult:
+    """Aufgabe zu einem TOP, für die Organisation sichtbar und mit TOP und Sitzung verknüpft (#856)."""
+    top = _top(kontext)
+    angaben = {feld: kontext.inhalt[feld] for feld in ("title", "assigned_to", "due_date") if feld in kontext.inhalt}
+    with _dienstfehler():
+        aufgabe = services.create_agenda_task(kontext.organization, top, kontext.membership, angaben)
+    kontext.protokoll("create", aufgabe, beschreibung=AUFGABE, status=aufgabe.status, sichtbarkeit=aufgabe.visibility)
+    return kontext.quittung(aufgabe)

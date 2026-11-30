@@ -90,6 +90,13 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.textblock.create": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.textblock.update": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.textblock.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.standard_agenda_item.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.standard_agenda_item.update": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.standard_agenda_item.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.person.create": (COMMAND, "apps.session", frozenset({PB})),
+    "session.person.update": (COMMAND, "apps.session", frozenset({PB})),
+    "session.person.deactivate": (COMMAND, "apps.session", frozenset({PB})),
+    "session.person.reactivate": (COMMAND, "apps.session", frozenset({PB})),
     # Protokolldienst über Befehle (Issue #1592)
     "session.protocol_service.configure": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.minutes_draft.accept": (COMMAND, "apps.session", frozenset({NOE})),
@@ -100,6 +107,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.membership.end": (COMMAND, "apps.session", frozenset({PB})),
     "session.membership.replace": (COMMAND, "apps.session", frozenset({PB})),
     "session.organization.set_active": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.organization.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.organization.update": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.legislativeterm.create": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.legislativeterm.update": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.legislativeterm.delete": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -177,6 +186,22 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.role.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.role.reset_to_default": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.role.restore_defaults": (COMMAND, "apps.work", frozenset({INTERN})),
+    # Einstellungen der Fraktionssitzungen (Issue #1590)
+    "work.organization.configure_faction_meetings": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeetingschedule.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeetingschedule.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeetingschedule.configure_automation": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeetingschedule.toggle": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeetingschedule.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeetingschedule.restore_date": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeetingexception.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeetingexception.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionsuspensionrule.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionsuspensionrule.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionstandardagendaitem.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionstandardagendaitem.apply_suggestion": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionstandardagendaitem.move": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionstandardagendaitem.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.topic.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.topic.update": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.topic.delete": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -213,6 +238,9 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.attendance.update": (COMMAND, "apps.session", frozenset({PB})),
     "session.tenant.save_meeting_formats": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.body.save_local_rules": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.body.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.body.update": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.body.make_default": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.meeting.open": (COMMAND, "apps.session", frozenset({NOE})),
     "session.meeting.close": (COMMAND, "apps.session", frozenset({NOE})),
     "session.meeting.interrupt": (COMMAND, "apps.session", frozenset({NOE})),
@@ -422,7 +450,41 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.trash.empty": (COMMAND, "apps.work", frozenset({INTERN})),
     # RIS-Ansichten in Work (Issue #1590): Antwortentwurf als Dokument, Übernahme aus dem RIS zurücknehmen (#868)
     "work.document.create_from_inquiry": (COMMAND, "apps.work", frozenset({PB})),
+    "work.document.import": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document_attachment.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document_attachment.rename": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document_attachment.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.record_submission": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.risreassignment.revert": (COMMAND, "apps.work", frozenset({INTERN})),
+    # Laufende Fraktionssitzung, Anlegen und nichtöffentliche Unterlagen (Issue #1590)
+    "work.factionmeeting.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionagendaitem.update_notes": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.assign_tasks": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.toggle_task": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionattendance.record": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionmeeting.assign_roles": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionagendaitem.add_in_session": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.move_in_session": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionmeeting.upload_internal_document": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionmeeting.import_internal_items": (COMMAND, "apps.work", frozenset({NOE})),
+    # Sitzungsvorbereitung in Work (Issue #1590)
+    "work.meeting_preparation.update_notes": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.meeting_preparation.complete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.meeting_preparation.reopen": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_item_position.save": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_private_note.save": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_speech_note.save": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_speech_note.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_item_note.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_item_note.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.paper_comment.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.paper_comment.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.supplementary_document.add_link": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.supplementary_document.upload": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.supplementary_document.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.file_annotation.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.file_annotation.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.task.create_from_agenda_item": (COMMAND, "apps.work", frozenset({NOE})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -453,6 +515,34 @@ INHALTSFELDER: dict[str, list[str]] = {
     ],
     "session.textblock.create": ["#/properties/title", "#/properties/content"],
     "session.textblock.update": ["#/properties/title", "#/properties/content"],
+    "session.standard_agenda_item.create": ["#/properties/name"],
+    "session.standard_agenda_item.update": ["#/properties/name"],
+    "session.person.create": [
+        "#/properties/title",
+        "#/properties/form_of_address",
+        "#/properties/given_name",
+        "#/properties/family_name",
+        "#/properties/email",
+        "#/properties/contact_consent_evidence",
+        "#/properties/phone",
+        "#/properties/address",
+        "#/properties/bank_account_holder",
+        "#/properties/bank_iban",
+        "#/properties/bank_bic",
+    ],
+    "session.person.update": [
+        "#/properties/title",
+        "#/properties/form_of_address",
+        "#/properties/given_name",
+        "#/properties/family_name",
+        "#/properties/email",
+        "#/properties/contact_consent_evidence",
+        "#/properties/phone",
+        "#/properties/address",
+        "#/properties/bank_account_holder",
+        "#/properties/bank_iban",
+        "#/properties/bank_bic",
+    ],
     "work.template.create_from_document": [
         "#/properties/name",
         "#/properties/letterhead_name",
@@ -509,6 +599,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.factionagendaitem.reject": ["#/properties/reason"],
     "work.factionagendaitem.add_link": ["#/properties/label", "#/properties/url"],
     "work.factionagendaitem.create_task": ["#/properties/title"],
+    "work.factionstandardagendaitem.create": ["#/properties/title"],
     "work.factionagendaitemattachment.create": ["#/properties/file/properties/name"],
     "work.factionagendaitem.record_decision": ["#/properties/decision_text", "#/properties/notes"],
     "work.factionprotocolentry.create": ["#/properties/content"],
@@ -627,6 +718,54 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/signature_block",
     ],
     "work.document.create_from_inquiry": ["#/properties/seal"],
+    "work.factionmeeting.create": [
+        "#/properties/title",
+        "#/properties/location",
+        "#/properties/video_link",
+        "#/properties/description",
+    ],
+    "work.factionagendaitem.update_notes": [
+        "#/properties/html",
+    ],
+    "work.factionagendaitem.assign_tasks": [
+        "#/properties/title",
+    ],
+    "work.factionagendaitem.add_in_session": [
+        "#/properties/title",
+        "#/properties/description",
+    ],
+    "work.factionmeeting.upload_internal_document": [
+        "#/properties/file/properties/name",
+    ],
+    "work.factionmeeting.import_internal_items": [
+        "#/properties/items/items/properties/number",
+        "#/properties/items/items/properties/title",
+    ],
+    "work.document.import": ["#/properties/files"],
+    "work.document_attachment.create": ["#/properties/files"],
+    "work.document_attachment.rename": ["#/properties/filename"],
+    # Sitzungsvorbereitung in Work (Issue #1590)
+    "work.meeting_preparation.update_notes": ["#/properties/notes"],
+    "work.agenda_item_position.save": ["#/properties/reasoning"],
+    "work.agenda_private_note.save": ["#/properties/content"],
+    "work.agenda_speech_note.save": [
+        "#/properties/title",
+        "#/properties/content",
+    ],
+    "work.agenda_item_note.create": ["#/properties/content"],
+    "work.paper_comment.create": ["#/properties/content"],
+    "work.supplementary_document.add_link": [
+        "#/properties/title",
+        "#/properties/url",
+        "#/properties/description",
+    ],
+    "work.supplementary_document.upload": [
+        "#/properties/file",
+        "#/properties/title",
+        "#/properties/description",
+    ],
+    "work.file_annotation.create": ["#/properties/content"],
+    "work.task.create_from_agenda_item": ["#/properties/title"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -656,6 +795,34 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     },
     "session.textblock.create": {"#/properties/title": 200, "#/properties/content": 20000},
     "session.textblock.update": {"#/properties/title": 200, "#/properties/content": 20000},
+    "session.standard_agenda_item.create": {"#/properties/name": 500},
+    "session.standard_agenda_item.update": {"#/properties/name": 500},
+    "session.person.create": {
+        "#/properties/title": 50,
+        "#/properties/form_of_address": 50,
+        "#/properties/given_name": 100,
+        "#/properties/family_name": 100,
+        "#/properties/email": 254,
+        "#/properties/contact_consent_evidence": 255,
+        "#/properties/phone": 100,
+        "#/properties/address": 1000,
+        "#/properties/bank_account_holder": 200,
+        "#/properties/bank_iban": 42,
+        "#/properties/bank_bic": 15,
+    },
+    "session.person.update": {
+        "#/properties/title": 50,
+        "#/properties/form_of_address": 50,
+        "#/properties/given_name": 100,
+        "#/properties/family_name": 100,
+        "#/properties/email": 254,
+        "#/properties/contact_consent_evidence": 255,
+        "#/properties/phone": 100,
+        "#/properties/address": 1000,
+        "#/properties/bank_account_holder": 200,
+        "#/properties/bank_iban": 42,
+        "#/properties/bank_bic": 15,
+    },
     "session.attendance_disruption.create": {"#/properties/note": 255},
     "session.attendance_disruption.update": {"#/properties/note": 255},
     "session.device.issue": {"#/properties/note": 500},
@@ -718,6 +885,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.factionagendaitem.reject": {"#/properties/reason": 2000},
     "work.factionagendaitem.add_link": {"#/properties/label": 200, "#/properties/url": 2000},
     "work.factionagendaitem.create_task": {"#/properties/title": 200},
+    "work.factionstandardagendaitem.create": {"#/properties/title": 500},
     "work.factionagendaitemattachment.create": {"#/properties/file/properties/name": 255},
     "work.factionagendaitem.record_decision": {"#/properties/decision_text": 20000, "#/properties/notes": 20000},
     "work.factionprotocolentry.create": {"#/properties/content": 50000},
@@ -866,6 +1034,78 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/signature_block": 20000,
     },
     "work.document.create_from_inquiry": {"#/properties/seal": 100000},
+    "work.factionmeeting.create": {
+        "#/properties/title": 200,
+        "#/properties/location": 500,
+        "#/properties/video_link": 2000,
+        "#/properties/description": 50000,
+    },
+    "work.factionagendaitem.update_notes": {
+        "#/properties/html": 200000,
+    },
+    "work.factionagendaitem.assign_tasks": {
+        "#/properties/title": 200,
+    },
+    "work.factionagendaitem.add_in_session": {
+        "#/properties/title": 500,
+        "#/properties/description": 100000,
+    },
+    "work.factionmeeting.upload_internal_document": {
+        "#/properties/file/properties/name": 255,
+    },
+    "work.factionmeeting.import_internal_items": {
+        "#/properties/items/items/properties/number": 20,
+        "#/properties/items/items/properties/title": 500,
+    },
+    # Sitzungsvorbereitung in Work (Issue #1590)
+    "work.meeting_preparation.update_notes": {
+        "#/properties/notes": 200000,
+    },
+    "work.agenda_item_position.save": {
+        "#/properties/reasoning": 50000,
+    },
+    "work.agenda_private_note.save": {
+        "#/properties/content": 200000,
+    },
+    "work.agenda_speech_note.save": {
+        "#/properties/title": 200,
+        "#/properties/content": 1000000,
+    },
+    "work.agenda_item_note.create": {
+        "#/properties/content": 50000,
+    },
+    "work.paper_comment.create": {
+        "#/properties/content": 50000,
+    },
+    "work.supplementary_document.add_link": {
+        "#/properties/title": 255,
+        "#/properties/url": 200,
+        "#/properties/description": 10000,
+    },
+    "work.supplementary_document.upload": {
+        "#/properties/file/properties/name": 255,
+        "#/properties/file/properties/size": None,
+        "#/properties/file/properties/sha256": None,
+        "#/properties/title": 255,
+        "#/properties/description": 10000,
+    },
+    "work.file_annotation.create": {
+        "#/properties/content": 50000,
+    },
+    "work.task.create_from_agenda_item": {
+        "#/properties/title": 200,
+    },
+    "work.document.import": {
+        "#/properties/files/items/properties/name": 255,
+        "#/properties/files/items/properties/size": None,
+        "#/properties/files/items/properties/sha256": None,
+    },
+    "work.document_attachment.create": {
+        "#/properties/files/items/properties/name": 255,
+        "#/properties/files/items/properties/size": None,
+        "#/properties/files/items/properties/sha256": None,
+    },
+    "work.document_attachment.rename": {"#/properties/filename": 255},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -883,6 +1123,9 @@ MUSTER: dict[str, int] = {
     "^[A-Za-z0-9_-]{1,128}$": 128,  # Token eines Links (Annahme einer Einladung, Issue #1589)
     "^[A-Za-z0-9._:-]{1,255}$": 255,  # Token des Rückmeldelinks zur Ladung (Issue #541)
     "^[A-Za-z0-9-]{8,64}$": 64,  # Kennung eines Editorfensters (Work, Issue #1018)
+    "^[0-9a-f]{16}$": 16,  # Stand der Notizen eines TOPs (Fingerabdruck, Sitzungsansicht, Issue #1590)
+    # Gruppe für Aufgaben aus dem TOP: alle, rolle:<Kennung> oder thema:<Kennung> (Issue #1590)
+    "^(?:alle|(?:rolle|thema):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$": 42,
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -900,8 +1143,10 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
-    assert len(register.names(EVENT)) == 50
-    assert len(register.names(COMMAND)) == 316
+    # Die Art je Typ steht in STARTUMFANG; feste Zähler hier ließen jede PR mit neuen Verträgen mit jeder anderen
+    # kollidieren.
+    for art in (EVENT, COMMAND):
+        assert set(register.names(art)) == {name for name, (typ, _, _) in STARTUMFANG.items() if typ == art}
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

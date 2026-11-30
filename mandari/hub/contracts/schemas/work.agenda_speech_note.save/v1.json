@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.agenda_speech_note.save:v1",
+  "title": "Redebeitrag zu einem TOP speichern",
+  "description": "Speichert den Redebeitrag der Person zu einem TOP; geändert werden nur die genannten Felder. Der Text ist HTML des Editors und wird auf dessen Positivliste reduziert. Ein verknüpftes Dokument muss die Person öffnen dürfen (sonst 403). Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Redebeitrags. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts im RIS.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel des Redebeitrags.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "content": {
+      "title": "Redetext",
+      "description": "Text des Redebeitrags als HTML des Editors.",
+      "type": "string",
+      "maxLength": 1000000,
+      "x-content": true
+    },
+    "estimated_duration": {
+      "title": "Redezeit",
+      "description": "Geschätzte Redezeit in Sekunden.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "is_shared": {
+      "title": "Mit der Fraktion teilen",
+      "description": "Andere Mitglieder sehen den Redebeitrag.",
+      "type": "boolean"
+    },
+    "linked_document": {
+      "title": "Dokument als Redebeitrag",
+      "description": "Kennung eines Dokuments der Organisation als Redetext; null löst die Verknüpfung.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "title": "Haushaltsrede",
+      "content": "<p>Sehr geehrte Damen und Herren</p>"
+    }
+  ]
+}

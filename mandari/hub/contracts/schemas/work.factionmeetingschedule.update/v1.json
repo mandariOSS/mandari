@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeetingschedule.update:v1",
+  "title": "Sitzungsreihe bearbeiten",
+  "description": "Ersetzt Name, Wiederholung, Wochentag, Beginn, Dauer, Ort und Videolink der Reihe; fehlende Angaben gelten als leer (Name, Wiederholung, Wochentag und Beginn sind Pflicht, sonst 422 unzulaessig). Wirkt auf künftige, noch nicht eingeladene Termine, mit include_invited auch auf eingeladene, deren Eingeladene Work informiert. Die Quittung nennt in data die Zahlen der Änderung. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schedule"
+  ],
+  "properties": {
+    "schedule": {
+      "title": "Sitzungsreihe",
+      "description": "Kennung der Sitzungsreihe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Name der Reihe, etwa „Wöchentliche Fraktionssitzung“.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "recurrence": {
+      "title": "Wiederholung",
+      "description": "weekly, biweekly (alle 2 Wochen), monthly, monthly_first (jeden 1. im Monat) oder monthly_last (jeden letzten im Monat).",
+      "type": "string",
+      "enum": [
+        "weekly",
+        "biweekly",
+        "monthly",
+        "monthly_first",
+        "monthly_last"
+      ]
+    },
+    "weekday": {
+      "title": "Wochentag",
+      "description": "0 (Montag) bis 6 (Sonntag).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6
+    },
+    "time": {
+      "title": "Beginn",
+      "description": "Uhrzeit des Beginns als HH:MM.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+      "maxLength": 5
+    },
+    "duration_minutes": {
+      "title": "Dauer",
+      "description": "Dauer in Minuten (15 bis 1440).",
+      "type": "integer",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "default_location": {
+      "title": "Ort",
+      "description": "Ort der Sitzungen.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "default_video_link": {
+      "title": "Videolink",
+      "description": "Adresse der Videokonferenz mit https://.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "include_invited": {
+      "title": "Auch eingeladene Sitzungen",
+      "description": "Auch Sitzungen ändern, zu denen schon eingeladen wurde.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "name": "Wöchentliche Fraktionssitzung",
+      "recurrence": "weekly",
+      "weekday": 2,
+      "time": "19:00",
+      "duration_minutes": 90
+    }
+  ]
+}

@@ -276,6 +276,16 @@ def meetings_by_external_id(external_ids: Iterable[str]) -> QuerySet[OParlMeetin
     return OParlMeeting.objects.filter(external_id__in=list(external_ids))
 
 
+def not_withdrawn_meetings_by_external_id(external_ids: Iterable[str]) -> QuerySet[OParlMeeting]:
+    """
+    Sitzungen zu OParl-Kennungen, die mandari Session nicht zurückgenommen hat (in der Quelle gelöschte zählen mit);
+    leere Kennungen entfallen. Etwa die Sitzungen der Beratungen einer Vorlage für ihre Zusammenfassung.
+    """
+    return OParlMeeting.objects.filter(external_id__in=[kennung for kennung in external_ids if kennung]).exclude(
+        withdrawn_q()
+    )
+
+
 def meetings_by_external_id_suffix(suffix: str) -> QuerySet[OParlMeeting]:
     """
     Sitzungen, deren OParl-Kennung auf ``suffix`` endet: der Spiegel eines Session-Mandanten, dessen Kennungen mit
@@ -710,6 +720,12 @@ def paper_exists(paper_id: object) -> bool:
     return pk is not None and OParlPaper.objects.filter(pk=pk).exists()
 
 
+def paper_deleted(paper_id: object) -> bool:
+    """Ist die Vorlage gelöscht (in der Quelle oder von mandari Session zurückgenommen)? Unbekannte: ``False``."""
+    pk = _uuid(paper_id)
+    return pk is not None and OParlPaper.objects.filter(pk=pk, deleted=True).exists()
+
+
 def search_papers(bodies: Bodies, text: str) -> QuerySet[OParlPaper]:
     """
     Vorlagen mit ``text`` im Namen oder in der Drucksachennummer, neueste zuerst.
@@ -810,6 +826,18 @@ def visible_files_of_papers(paper_ids: Iterable[object]) -> QuerySet[OParlFile]:
     return OParlFile.objects.filter(
         paper_id__in=list(paper_ids), deleted=False, source_missing_since__isnull=True
     ).defer("text_content", "raw_json")
+
+
+def any_file_blocked(file_ids: Iterable[object]) -> bool:
+    """
+    Ist eine der Dateien nicht mehr abrufbar: gelöscht, von mandari Session zurückgenommen oder vom Löschabgleich
+    gesperrt (in der Quelle nicht mehr abrufbar, #787)? Dieselben Regeln wie ``visible_files_of_papers``.
+    """
+    return (
+        OParlFile.objects.filter(pk__in=list(file_ids))
+        .filter(Q(deleted=True) | Q(source_missing_since__isnull=False))
+        .exists()
+    )
 
 
 def protocol_file(meeting: OParlMeeting) -> OParlFile | None:

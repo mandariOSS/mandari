@@ -34,6 +34,7 @@ department_assignment); Kontext CosignSettingsView.
                     </div>
                     <form method="post" action="{% url 'session:cosign_rule_manage' tenant_slug=tenant_slug %}" data-confirm="Mitzeichnungsregel wirklich löschen?" class="shrink-0 text-gray-600 dark:text-gray-400">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="rule_id" value="{{ rule.id }}">
                         <input type="hidden" name="action" value="delete">
                         <c-ui.symbolknopf type="submit" icon="trash-2" titel="Löschen" label="Regel {{ rule.department.name }} löschen" ton="gefahr" />
@@ -77,6 +78,7 @@ department_assignment); Kontext CosignSettingsView.
                             {% if can_assign_departments %}
                             <form method="post" action="{% url 'session:department_assignment' tenant_slug=tenant_slug %}" class="inline-flex items-center">
                                 {% csrf_token %}
+                                {% idempotenzschluessel %}
                                 <input type="hidden" name="session_user" value="{{ su.id }}">
                                 <input type="hidden" name="department" value="{{ dep.id }}">
                                 <input type="hidden" name="action" value="remove">
@@ -94,6 +96,7 @@ department_assignment); Kontext CosignSettingsView.
                     {% if departments and can_assign_departments %}
                     <form method="post" action="{% url 'session:department_assignment' tenant_slug=tenant_slug %}" class="flex items-center gap-2">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="session_user" value="{{ su.id }}">
                         <label for="zuordnung-{{ su.id }}" class="sr-only">Amt für {{ su.user.email }}</label>
                         <select id="zuordnung-{{ su.id }}" name="department"

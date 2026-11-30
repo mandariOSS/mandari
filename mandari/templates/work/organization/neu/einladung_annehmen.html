@@ -1,4 +1,5 @@
 {% extends "accounts/base_auth.html" %}
+{% load befehle %}
 {% comment %}
 Einladung annehmen im neuen Erscheinungsbild (Issue #951): öffentliche Seite außerhalb des Rahmens im Layout der
 Anmeldung (accounts/base_auth.html). Wer einlädt, die Nachricht, die Rollen und das angemeldete Konto, dann
@@ -27,6 +28,7 @@ Anmeldung (accounts/base_auth.html). Wer einlädt, die Nachricht, die Rollen und
 
     <form method="post">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <c-ui.button type="submit" size="lg" full>Einladung annehmen</c-ui.button>
     </form>
     <p class="text-center text-gray-600 dark:text-gray-400">Danach geht es direkt zu {{ organization.name }}. <c-ui.textlink href="{% url 'accounts:login' %}">Abbrechen</c-ui.textlink></p>

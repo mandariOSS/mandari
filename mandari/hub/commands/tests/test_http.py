@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import uuid
 from pathlib import Path
@@ -10,10 +12,12 @@ from typing import Any
 
 import httpx
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
 from hub.commands import Command, CommandError, Dispatcher, HandlerResult, HttpClient
 from hub.commands import dispatcher as dispatcher_modul
+from hub.commands import http as http_modul
 from hub.commands.clients import BAD_RESPONSE, UNREACHABLE
 from hub.commands.tests.hilfen import (
     ACTOR,
@@ -21,6 +25,7 @@ from hub.commands.tests.hilfen import (
     TENANT,
     TOKEN,
     TOKEN_NUR_ABSAGEN,
+    DjangoTransport,
     json_body,
     register_mit_testvertraegen,
 )
@@ -30,16 +35,20 @@ pytestmark = [pytest.mark.django_db, pytest.mark.urls("hub.commands.tests.urls")
 
 URL = "/befehle/submission.submit/v1"
 BEFEHLE: list[Command] = []
+#: Name und Inhalt der Anlagen je Befehl, gelesen im Handler (danach schließt Django die Dateien)
+ANLAGEN: list[dict[str, tuple[str, bytes]]] = []
 
 
 def einreichen(command: Command) -> HandlerResult:
     BEFEHLE.append(command)
+    ANLAGEN.append({sha: (str(datei.name), datei.read()) for sha, datei in command.attachments.items()})
     return HandlerResult(reference=f"A/2026/{len(BEFEHLE)}")
 
 
 @pytest.fixture
 def dispatcher(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Dispatcher:
     BEFEHLE.clear()
+    ANLAGEN.clear()
     dispatcher = Dispatcher(register_mit_testvertraegen(tmp_path))
     dispatcher.register("submission.submit", 1, einreichen)
     monkeypatch.setattr(dispatcher_modul, "_DEFAULT", dispatcher)
@@ -258,32 +267,78 @@ def test_client_sendet_keinen_inhalt_ohne_kanonische_darstellung() -> None:
     assert gesehen == []
 
 
-def test_client_sendet_keine_befehle_mit_anlagen() -> None:
-    """Anlagen gehen nur im selben Prozess mit (#540); ohne sie käme ein unvollständiger Befehl an."""
-    import io
+# --- Anlagen über HTTP (#540): multipart/form-data mit Teil body und je Datei einem Teil attachment ------
 
-    gesehen: list[httpx.Request] = []
 
-    def antworten(request: httpx.Request) -> httpx.Response:
-        gesehen.append(request)
-        return httpx.Response(500)
+def _sha(daten: bytes) -> str:
+    return hashlib.sha256(daten).hexdigest()
 
+
+def _post_mit_dateien(teile: dict[str, Any], *, token: str = TOKEN) -> Any:
+    kopf = {"Idempotency-Key": '"schluessel-1"', "Authorization": f"Bearer {token}"}
+    return Client().post(URL, data=teile, headers=kopf)
+
+
+def test_anlagen_als_multipart(dispatcher: Dispatcher) -> None:
+    plan = SimpleUploadedFile("Plan.pdf", b"%PDF Plan")
+    karte = SimpleUploadedFile("Karte.png", b"Karte")
+    response = _post_mit_dateien({"body": json.dumps(json_body()), "attachment": [plan, karte]})
+    assert response.status_code == 201, response.content
+    befehl = BEFEHLE[0]
+    assert befehl.body == json_body()
+    assert ANLAGEN[0] == {_sha(b"%PDF Plan"): ("Plan.pdf", b"%PDF Plan"), _sha(b"Karte"): ("Karte.png", b"Karte")}
+
+
+@pytest.mark.parametrize(
+    "teile",
+    [
+        {"attachment": [SimpleUploadedFile("a.txt", b"a")]},
+        {"body": [json.dumps(json_body()), json.dumps(json_body())]},
+        {"body": json.dumps(json_body()), "titel": "x"},
+        {"body": json.dumps(json_body()), "datei": SimpleUploadedFile("a.txt", b"a")},
+    ],
+    ids=["ohne-body", "body-doppelt", "fremdes-feld", "fremde-datei"],
+)
+def test_multipart_nur_body_und_attachment(dispatcher: Dispatcher, teile: dict[str, Any]) -> None:
+    _problem(_post_mit_dateien(teile), 400, "ungueltiges-format")
+    assert BEFEHLE == []
+
+
+def test_multipart_body_kein_json_objekt_400(dispatcher: Dispatcher) -> None:
+    _problem(_post_mit_dateien({"body": "[1]"}), 400, "ungueltiges-json")
+
+
+def test_zu_viele_anlagen_413(dispatcher: Dispatcher, monkeypatch: pytest.MonkeyPatch) -> None:
+    def zwei_dateien() -> dict[str, Any]:
+        dateien = [SimpleUploadedFile("a.txt", b"a"), SimpleUploadedFile("b.txt", b"b")]
+        return {"body": json.dumps(json_body()), "attachment": dateien}
+
+    monkeypatch.setattr(http_modul, "MAX_ATTACHMENTS", 1)
+    _problem(_post_mit_dateien(zwei_dateien()), 413, "anfrage-zu-gross")
+    monkeypatch.setattr(http_modul, "MAX_ATTACHMENTS", 20)
+    monkeypatch.setattr(http_modul, "MAX_ATTACHMENT_BYTES", 1)
+    _problem(_post_mit_dateien(zwei_dateien()), 413, "anfrage-zu-gross")
+    assert BEFEHLE == []
+
+
+def test_client_sendet_anlagen_als_multipart(dispatcher: Dispatcher) -> None:
+    """Derselbe Befehl mit Anlagen über den ``HttpClient``: beim Eigentümer kommen Inhalt und Dateien an."""
+    datei = io.BytesIO(b"Beschlussvorlage")
+    datei.name = r"C:\Ablage\Vorlage.pdf"
     befehl = Command(
         name="submission.submit",
         body=json_body(),
-        idempotency_key="k-1",
+        idempotency_key="k-anlage",
         tenant_ref=TENANT,
-        attachments={"0" * 64: io.BytesIO(b"x")},
+        attachments={_sha(b"Beschlussvorlage"): datei},
     )
-    with pytest.raises(CommandError) as info:
-        HttpClient(BASE_URL, TOKEN, transport=httpx.MockTransport(antworten)).send(befehl)
-    assert (info.value.problem.status, info.value.problem.kind) == (501, "anlagen-nicht-unterstuetzt")
-    assert gesehen == []
+    quittung = HttpClient(BASE_URL, TOKEN, transport=DjangoTransport()).send(befehl)
+    assert quittung.reference == "A/2026/1"
+    assert BEFEHLE[0].body == json_body()
+    assert ANLAGEN[0] == {_sha(b"Beschlussvorlage"): ("Vorlage.pdf", b"Beschlussvorlage")}
 
 
 def test_anlagen_tragen_ihren_sha256_als_schluessel() -> None:
-    import io
-
     with pytest.raises(ValueError, match="SHA-256"):
         Command(
             name="submission.submit",

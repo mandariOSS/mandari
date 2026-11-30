@@ -6,6 +6,9 @@ Rechte: wie das Bearbeiten des Dokuments (``Motion.can_edit`` – ohne Status-Sp
 Inhalt betrifft). Prüfung der Datei über den gemeinsamen Baustein ``apps.common.uploads``
 (Dateityp, Größe), Ablage unter einem Zufallsnamen (``apps.work.files``), Auslieferung nur über
 die zugriffsgeprüfte Download-View. Den Inhaltstyp bestimmt der Server aus der Endung.
+
+Die Seite und die Schnittstelle ändern Anhänge über die Befehle ``work.document_attachment.create``, ``.rename`` und
+``.delete`` (``apps/work/befehle/antrag_dateien.py``, Issue #1590); sie rufen die Funktionen hier.
 """
 
 from __future__ import annotations
@@ -48,23 +51,41 @@ def _clean_name(name: str) -> str:
     return "".join(ch for ch in base if ch.isprintable()).strip()[:MAX_NAME_LENGTH]
 
 
-def add_attachments(motion: Motion, membership: Membership, files: list[Any]) -> tuple[list[MotionDocument], list[str]]:
-    """Dateien prüfen und anhängen. Liefert (angelegte Anhänge, Fehlermeldungen je abgelehnter Datei)."""
+def pruefen(upload: Any) -> str | None:
+    """Grund, aus dem die Datei kein Anhang werden kann (Dateityp, Größe), sonst ``None``. Prüft nur Name und Größe."""
+    try:
+        validate_upload(upload, allowed=DOCUMENTS, max_bytes=ATTACHMENT_MAX_BYTES, bezeichnung="Datei")
+    except ValidationError as exc:
+        return " ".join(exc.messages)
+    return None
+
+
+def anzeigename(upload: Any) -> str:
+    """Anzeigename einer hochgeladenen Datei, wie er am Anhang steht (ohne Pfad und Steuerzeichen)."""
+    return _clean_name(getattr(upload, "name", "") or "")
+
+
+def zu_viele() -> str:
+    """Meldung, wenn das Dokument keine weiteren Anhänge aufnimmt."""
+    return f"Ein Dokument kann höchstens {MAX_ATTACHMENTS} Anhänge haben."
+
+
+def add_attachments(motion: Motion, membership: Membership, files: list[Any]) -> tuple[list[MotionDocument], list[int]]:
+    """
+    Geprüfte Dateien (``pruefen``) anhängen, bis das Dokument ``MAX_ATTACHMENTS`` Anhänge hat.
+
+    Liefert (angelegte Anhänge, Stellen der Dateien, die darüber hinausgingen). Befehl ``work.document_attachment.create``.
+    """
     from .models import MotionDocument
 
     created: list[MotionDocument] = []
-    errors: list[str] = []
+    full: list[int] = []
     existing = motion.documents.count()
-    for upload in files:
-        name = _clean_name(getattr(upload, "name", "") or "")
+    for index, upload in enumerate(files):
         if existing + len(created) >= MAX_ATTACHMENTS:
-            errors.append(f"„{name}“: Ein Dokument kann höchstens {MAX_ATTACHMENTS} Anhänge haben.")
+            full.append(index)
             continue
-        try:
-            validate_upload(upload, allowed=DOCUMENTS, max_bytes=ATTACHMENT_MAX_BYTES, bezeichnung="Datei")
-        except ValidationError as exc:
-            errors.append(f"„{name}“: {' '.join(exc.messages)}")
-            continue
+        name = anzeigename(upload)
         with transaction.atomic():
             document = MotionDocument(
                 motion=motion,
@@ -77,7 +98,7 @@ def add_attachments(motion: Motion, membership: Membership, files: list[Any]) ->
             document.save()
         created.append(document)
         logger.info("Anhang %s an Dokument %s angelegt (%s Bytes)", document.id, motion.id, upload.size)
-    return created, errors
+    return created, full
 
 
 def rename_attachment(document: MotionDocument, new_name: str) -> str | None:

@@ -1,3 +1,4 @@
+{% load befehle %}
 {# Anwesenheit vor Ort und online, Sitzungsleitung und Schriftführung (Issue #874); Komponente anwesenheitsListe #}
 {# Gruppen Stimmberechtigt, Weitere Mitglieder, Gäste; je Person ein Klick: vor Ort, online, entschuldigt (Issue #1166) #}
 {# Je Gruppe nach dem angezeigten Namen; „Nicht eingeladen“: aktive Mitglieder ohne Teilnahme, ein Klick trägt sie ein (Issue #1436) #}
@@ -74,6 +75,7 @@
     {% if rechte.anwesenheit %}
     <form class="fs-anw-fuss" hx-post="{{ sitzung_urls.aktion }}" hx-target="#fs-anwesenheit" hx-swap="outerHTML" autocomplete="off">
         <input type="hidden" name="action" value="gast">
+        {% idempotenzschluessel %}
         <label class="sr-only" for="fs-gast">Name des Gasts</label>
         <input class="wf-eingabe" id="fs-gast" type="text" name="guest_name" maxlength="200" required placeholder="Gast hinzufügen">
         <button type="submit" class="wf-knopf wf-klein">Hinzufügen</button>

@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Vier-Augen-Prinzip{% endblock %}
 
@@ -23,6 +24,7 @@
 
     <form method="post" action="{% url 'session:settings_four_eyes' tenant_slug=tenant_slug %}" data-testid="vier-augen-einstellungen">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <c-ui.card title="Je Vorgangsart" subtitle="Standard: an für Sitzungsgeld und Pauschalen, aus für die übrigen Vorgänge.">
             <ul class="divide-y divide-gray-100 dark:divide-gray-700/50 -my-3">
                 {% for process in processes %}
@@ -57,6 +59,7 @@
 
     <form method="post" action="{% url 'session:settings_protocol_approval' tenant_slug=tenant_slug %}" data-testid="genehmigungsweg-einstellung">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <c-ui.card title="Genehmigungsweg der Niederschrift"
             subtitle="Mit der Genehmigung bzw. Veröffentlichung sind Ergebnis, Stimmen und Texte schreibgeschützt; danach ändert nur eine Berichtigung.">
             <c-form.select name="protocol_approval_mode" label="Niederschriften werden …">

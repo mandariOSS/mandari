@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Beschlussregister{% endblock %}
 
@@ -168,6 +169,7 @@
                           x-show="editTracking" x-cloak x-transition
                           class="mt-2 p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50 flex flex-wrap items-end gap-2">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="next" value="{{ request.get_full_path }}">
                         <div>
                             <label class="block text-[11px] text-gray-500 dark:text-gray-400 mb-0.5">Stand</label>
@@ -222,6 +224,7 @@
                 <form method="post" action="{% url 'session:resolution_forwarding_add' tenant_slug=tenant_slug item_id=item.id %}"
                       class="flex items-center gap-1.5">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
                     <input type="text" name="recipient" placeholder="Stelle/Amt" required
                            class="px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white w-32">

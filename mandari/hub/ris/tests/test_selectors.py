@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from hub.ris import selectors as ris
 from insight_core.models import (
+    REASON_NOT_PUBLIC,
     OParlAgendaItem,
     OParlBody,
     OParlConsultation,
@@ -210,6 +211,17 @@ def test_sitzungen_zu_oparl_kennungen(bestand: Bestand) -> None:
     assert list(ris.meetings_by_external_id(kennungen)) == [bestand.kommend]
 
 
+def test_nicht_zurueckgenommene_sitzungen_zu_oparl_kennungen(bestand: Bestand) -> None:
+    """Sitzungen der Beratungen für die Zusammenfassung (Issue #1588, K5): zurückgenommene entfallen."""
+    OParlMeeting.objects.filter(pk=bestand.vergangen.pk).update(deleted=True, deletion_reason=REASON_NOT_PUBLIC)
+    OParlMeeting.objects.filter(pk=bestand.abgesagt.pk).update(deleted=True)  # in der Quelle gelöscht: zählt mit
+    kennungen = [bestand.kommend.external_id, bestand.vergangen.external_id, bestand.abgesagt.external_id, ""]
+
+    gefunden = ris.not_withdrawn_meetings_by_external_id(kennungen)
+
+    assert set(gefunden) == {bestand.kommend, bestand.abgesagt}
+
+
 # --- Tagesordnung ------------------------------------------------------------------------------
 
 
@@ -248,6 +260,29 @@ def test_vorlage_vorhanden(bestand: Bestand) -> None:
     assert ris.paper_exists(bestand.fremde_vorlage.pk)
     assert not ris.paper_exists(uuid.uuid4())
     assert not ris.paper_exists("")
+
+
+def test_vorlage_geloescht(bestand: Bestand) -> None:
+    assert not ris.paper_deleted(bestand.vorlage.pk)
+    OParlPaper.objects.filter(pk=bestand.vorlage.pk).update(deleted=True)
+    assert ris.paper_deleted(bestand.vorlage.pk)
+    assert ris.paper_deleted(str(bestand.vorlage.pk))
+    assert not ris.paper_deleted(uuid.uuid4())
+    assert not ris.paper_deleted("keine-kennung")
+
+
+def test_gesperrte_oder_geloeschte_dateien(bestand: Bestand) -> None:
+    """Anlagen einer laufenden Zusammenfassung (Issue #1588, K5): gelöscht, zurückgenommen oder gesperrt."""
+    zweite = OParlFile.objects.create(external_id=_kennung("files"), body=bestand.body, name="Anlage 2")
+    assert not ris.any_file_blocked([bestand.datei.pk, zweite.pk])
+    assert not ris.any_file_blocked([])
+
+    OParlFile.objects.filter(pk=zweite.pk).update(source_missing_since=timezone.now())
+    assert ris.any_file_blocked([bestand.datei.pk, zweite.pk])
+    assert not ris.any_file_blocked([bestand.datei.pk])
+
+    OParlFile.objects.filter(pk=bestand.datei.pk).update(deleted=True)
+    assert ris.any_file_blocked([bestand.datei.pk])
 
 
 def test_vorlagen_suchen_nach_name_und_nummer(bestand: Bestand) -> None:

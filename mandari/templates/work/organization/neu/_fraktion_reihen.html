@@ -5,6 +5,7 @@ Abschnitt (_fraktion_reihe.html), darunter „Neue Sitzungsreihe …“ (section
 add_rule, delete_rule, add_schedule, delete_schedule (Dialog nur mit faction.delete). Kontext: schedules,
 schedule_horizon_days, ris_organizations, recurrence_choices, weekday_choices, can_delete_schedules, nur_lesen.
 {% endcomment %}
+{% load befehle %}
 {% for schedule in schedules %}
 {% include "work/organization/neu/_fraktion_reihe.html" %}
 {% empty %}
@@ -20,6 +21,7 @@ schedule_horizon_days, ris_organizations, recurrence_choices, weekday_choices, c
         <summary class="wf-textlink" id="reihe-neu-h">Neue Sitzungsreihe …</summary>
         <form method="post">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="section" value="add_schedule">
             <div class="fs-einst-zeile zwei">
                 <label>Name<input class="wf-eingabe" type="text" name="name" id="reihe-neu-name" placeholder="z. B. Wöchentliche Fraktionssitzung" required></label>

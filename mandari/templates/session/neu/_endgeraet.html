@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Ein Gerät im Bestand im neuen Rahmen (Issue #944): Bezeichnung, Stand als Punkt mit Text, bei wem es ist und seit wann,
 Inventar- und Seriennummer und Zubehör. „Verwalten“ (bei ausgemusterten Geräten „Verlauf“) klappt unter der Zeile auf:
@@ -31,6 +32,7 @@ Kontext: device, persons, tenant_slug.
             {% if device.status == "in_stock" %}
             <form method="post" action="{% url 'session:device_action' tenant_slug=tenant_slug device_id=device.id action='issue' %}" class="feldzeile">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.select name="person" id="geraet-person-{{ device.id }}" label="Ausgeben an" placeholder="Person wählen…" required dicht class="min-w-0 w-60 max-w-full">
                     {% for person in persons %}<option value="{{ person.id }}">{{ person.display_name }}</option>{% endfor %}
                 </c-form.select>
@@ -40,23 +42,27 @@ Kontext: device, persons, tenant_slug.
             <c-ui.button href="{% url 'session:device_handover_pdf' tenant_slug=tenant_slug device_id=device.id %}" variant="secondary" size="sm" icon="file-down">Übergabeprotokoll</c-ui.button>
             <form method="post" action="{% url 'session:device_action' tenant_slug=tenant_slug device_id=device.id action='return' %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="undo-2">Zurücknehmen</c-ui.button>
             </form>
             {% elif device.status == "defect" %}
             <form method="post" action="{% url 'session:device_action' tenant_slug=tenant_slug device_id=device.id action='repair' %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="wrench">Wieder einsatzbereit</c-ui.button>
             </form>
             {% endif %}
             {% if device.status == "in_stock" or device.status == "issued" %}
             <form method="post" action="{% url 'session:device_action' tenant_slug=tenant_slug device_id=device.id action='defect' %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="triangle-alert">Defekt melden</c-ui.button>
             </form>
             {% endif %}
             <form method="post" action="{% url 'session:device_action' tenant_slug=tenant_slug device_id=device.id action='retire' %}"
                   data-confirm="Gerät wirklich ausmustern?">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="archive">Ausmustern</c-ui.button>
             </form>
         </div>

@@ -2626,11 +2626,6 @@ def add_schedule(organization: Organization, data: ScheduleInput) -> FactionMeet
     return schedule
 
 
-def save_schedule_automation(organization: Organization, form: Mapping[str, str]) -> tuple[FactionMeetingSchedule, int]:
-    """Automatik einer Sitzungsreihe aus dem Formular speichern (``schedule_id`` und Automatik-Felder)."""
-    return update_schedule_automation(organization, form.get("schedule_id"), schedule_automation_from_form(form))
-
-
 @transaction.atomic
 def update_schedule_automation(
     organization: Organization, schedule_id: Any, data: ScheduleAutomationInput

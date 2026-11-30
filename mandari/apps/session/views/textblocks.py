@@ -2,20 +2,18 @@
 """
 Verwaltung von Textbausteinen und Standard-Tagesordnungspunkten (Issue #85).
 
-Textbausteine ändern sich nur über Befehle (``apps/session/befehle/textbausteine.py``, Issue #1588): Die View liest
-das Formular und ruft den Befehl auf, den auch die Schnittstelle anbietet. Rechte, Prüfung und Prüfprotokoll liegen
-beim Befehl.
+Textbausteine und Standard-TOPs ändern sich nur über Befehle (``apps/session/befehle/textbausteine.py``, Issue
+#1588): Die View liest das Formular und ruft den Befehl auf, den auch die Schnittstelle anbietet. Rechte, Prüfung und
+Prüfprotokoll liegen beim Befehl.
 """
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import redirect
 from django.views import View
 from django.views.generic import TemplateView
 
-from .. import audit
 from ..befehle import ausfuehren
-from ..befehle.textbausteine import AENDERN, ANLEGEN, LOESCHEN
+from ..befehle.textbausteine import AENDERN, ANLEGEN, LOESCHEN, TOP_AENDERN, TOP_ANLEGEN, TOP_LOESCHEN
 from ..models import SessionOrganization, SessionStandardAgendaItem, SessionTextBlock
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
@@ -60,14 +58,6 @@ class _ManageBase(SessionViewMixin, View):
     def _redirect(self):
         return redirect("session:settings_textblocks", tenant_slug=self.session_tenant.slug)
 
-    def _get_instance(self, model, pk):
-        if not pk:
-            return None
-        try:
-            return model.objects.filter(tenant=self.session_tenant, pk=pk).first()
-        except (ValueError, DjangoValidationError):
-            return None
-
     @staticmethod
     def _parse_order(raw):
         try:
@@ -77,24 +67,17 @@ class _ManageBase(SessionViewMixin, View):
 
 
 class StandardItemManageView(_ManageBase):
-    """Standard-TOP anlegen, ändern oder löschen."""
+    """Standard-TOP anlegen, ändern oder löschen: Formular lesen, Befehl aufrufen, Ergebnis melden."""
 
     def post(self, request, tenant_slug):
-        instance = self._get_instance(SessionStandardAgendaItem, request.POST.get("item_id"))
+        item_id = request.POST.get("item_id") or None
 
         if request.POST.get("action") == "delete":
-            if instance is None:
-                messages.error(request, "Standard-TOP nicht gefunden.")
-            else:
-                audit.log_event(
-                    "delete",
-                    instance,
-                    tenant=self.session_tenant,
-                    user=self.session_user,
-                    request=request,
-                )
-                instance.delete()
+            ergebnis = ausfuehren(request, TOP_LOESCHEN, {"standard_agenda_item": item_id})
+            if ergebnis.ok:
                 messages.success(request, "Standard-TOP gelöscht.")
+            else:
+                messages.error(request, ergebnis.meldung)
             return self._redirect()
 
         name = request.POST.get("name", "").strip()[:500]
@@ -102,42 +85,24 @@ class StandardItemManageView(_ManageBase):
             messages.error(request, "Bitte einen Betreff angeben.")
             return self._redirect()
 
-        organization = None
-        org_id = request.POST.get("organization", "").strip()
-        if org_id:
-            organization = self._get_instance(SessionOrganization, org_id)
-
-        placement = request.POST.get("placement", "start")
-        if placement not in {value for value, _ in SessionStandardAgendaItem.PLACEMENT_CHOICES}:
-            placement = "start"
-
-        values = {
+        inhalt = {
             "name": name,
-            "organization": organization,
-            "placement": placement,
+            "organization": request.POST.get("organization", "").strip() or None,
+            "placement": request.POST.get("placement", "start"),
             "order": self._parse_order(request.POST.get("order")),
             "is_public": request.POST.get("is_public") == "1",
             "is_active": request.POST.get("is_active", "1") == "1",
         }
-        if instance is None:
-            instance = SessionStandardAgendaItem.objects.create(tenant=self.session_tenant, **values)
-            action = "create"
-            messages.success(request, f"Standard-TOP „{name}“ angelegt.")
+        if item_id:
+            ergebnis = ausfuehren(request, TOP_AENDERN, {"standard_agenda_item": item_id, **inhalt})
+            erfolg = f"Standard-TOP „{name}“ gespeichert."
         else:
-            for key, value in values.items():
-                setattr(instance, key, value)
-            instance.save()
-            action = "update"
-            messages.success(request, f"Standard-TOP „{name}“ gespeichert.")
-
-        audit.log_event(
-            action,
-            instance,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"betreff": name, "position": placement},
-        )
+            ergebnis = ausfuehren(request, TOP_ANLEGEN, inhalt)
+            erfolg = f"Standard-TOP „{name}“ angelegt."
+        if ergebnis.ok:
+            messages.success(request, erfolg)
+        else:
+            messages.error(request, ergebnis.meldung)
         return self._redirect()
 
 

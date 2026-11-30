@@ -805,7 +805,7 @@ jobs:
           --health-retries 10
 
       redis:
-        image: redis:7-alpine
+        image: valkey/valkey:8.1-alpine
         ports:
           - 6379:6379
 
@@ -944,7 +944,7 @@ jobs:
           --health-retries 10
 
       redis:
-        image: redis:7-alpine
+        image: valkey/valkey:8.1-alpine
         ports:
           - 6379:6379
 

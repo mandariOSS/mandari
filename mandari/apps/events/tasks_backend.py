@@ -217,6 +217,17 @@ class JournalBackend(BaseTaskBackend):
     def enqueue(self, task: Task[P, R], args: Any, kwargs: dict[str, Any]) -> TaskResult[P, R]:
         return self._insert(task, list(args), kwargs, idempotency_key=None)
 
+    def enqueue_at(
+        self, task: Task[P, R], run_after: datetime | None, args: Any, kwargs: dict[str, Any]
+    ) -> TaskResult[P, R]:
+        """Wie ``enqueue``, aber frühestens ab ``run_after`` fällig (``None``: wie ``enqueue``).
+
+        Der Zeitpunkt gilt nur für diese Zeile. ``Task.using(run_after=…)`` prüft gegen das in ``TASKS`` eingestellte
+        Backend, das ihn nicht kennen muss; Zeitpläne und Aufträge, die über ``journal_backend`` immer ins Journal
+        einreihen, setzen ihn deshalb hier.
+        """
+        return self._insert(task, list(args), kwargs, idempotency_key=None, run_after=run_after)
+
     def enqueue_once(
         self, task: Task[P, R], idempotency_key: str, args: Any, kwargs: dict[str, Any]
     ) -> TaskResult[P, R]:
@@ -226,7 +237,13 @@ class JournalBackend(BaseTaskBackend):
         return self._insert(task, list(args), kwargs, idempotency_key=f"{task.module_path}:{idempotency_key}")
 
     def _insert(
-        self, task: Task[P, R], args: list[Any], kwargs: dict[str, Any], *, idempotency_key: str | None
+        self,
+        task: Task[P, R],
+        args: list[Any],
+        kwargs: dict[str, Any],
+        *,
+        idempotency_key: str | None,
+        run_after: datetime | None = None,
     ) -> TaskResult[P, R]:
         self.validate_task(task)
         zeile = TaskRow(
@@ -237,7 +254,9 @@ class JournalBackend(BaseTaskBackend):
             max_attempts=self.config.max_attempts_for(task.module_path),
             idempotency_key=idempotency_key,
         )
-        if task.run_after is not None:
+        if run_after is not None:
+            zeile.run_after = run_after
+        elif task.run_after is not None:
             zeile.run_after = task.run_after
         if idempotency_key is None:
             zeile.save(force_insert=True)
@@ -373,6 +392,21 @@ def purge_finished(now: datetime | None = None, batch: int = PURGE_BATCH) -> int
                 break
             geloescht += TaskRow.objects.filter(pk__in=schritt).delete()[0]
     return geloescht
+
+
+def close_waiting(
+    queue: str, task_path: str, *, due_before: datetime, result_code: str, now: datetime | None = None
+) -> int:
+    """Wartende Aufträge eines Typs, die schon vor ``due_before`` fällig waren, ohne Ausführung als erledigt schließen.
+
+    Für Aufträge, die kein Worker mehr abholt und deren Arbeit ein anderer Weg übernimmt; ``result_code`` nennt den
+    Grund (fester Code, keine Inhalte). Laufende Aufträge gehören einem Runner und bleiben unberührt; holt ein Runner
+    einen Auftrag gerade, sieht das UPDATE ihn nicht mehr als wartend. Rückgabe: Zahl der geschlossenen.
+    """
+    now = now or timezone.now()
+    return TaskRow.objects.filter(
+        queue=queue, task_path=task_path, status=TaskStatus.WARTEND, run_after__lt=due_before
+    ).update(status=TaskStatus.ERLEDIGT, result_code=result_code, finished_at=now, locked_until=None)
 
 
 def journal_options(alias: str = "default") -> tuple[JournalOptions, tuple[str, ...]]:

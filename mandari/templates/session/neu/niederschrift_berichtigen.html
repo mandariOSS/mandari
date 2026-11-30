@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Niederschrift berichtigen im neuen Rahmen (Issues #222, #318, #944): Kopfband mit dem Gegenstand (TOP oder allgemeiner
 Teil), darunter ein Formular in einer Spalte: geänderte Werte, Einzelstimmen (nur bei Einzelabstimmung) und der Grund.
@@ -97,6 +98,7 @@ session/protocols/correction_form.html.
         {# Versteckte Felder am Ende: als erste Kinder gäben sie dem ersten Abschnitt den Abstand von space-y #}
         {% if item %}<input type="hidden" name="top" value="{{ item.pk }}">{% else %}<input type="hidden" name="teil" value="{{ teil }}">{% endif %}
         {% csrf_token %}
+        {% idempotenzschluessel %}
     </form>
 </div>
 {% endblock %}

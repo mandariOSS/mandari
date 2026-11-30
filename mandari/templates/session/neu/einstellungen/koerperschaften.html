@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Sitzungen › Körperschaften im neuen Rahmen (Issues #756, #944): Kopfband mit der Regel in einem Satz
 und „Körperschaft anlegen“ als einziger Hauptaktion. Die Körperschaften als Liste mit Linien statt Tabelle: Name und
@@ -40,6 +41,7 @@ session/settings/bodies.html; Kontext BodyListView.
                         {% if not body.is_default %}
                         <form method="post" action="{% url 'session:settings_body_default' tenant_slug=tenant_slug body_id=body.id %}">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <c-ui.text-button dicht type="submit" variant="muted">Als Standard festlegen<span class="sr-only">: {{ body.name }}</span></c-ui.text-button>
                         </form>
                         {% endif %}

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load befehle %}
 {% comment %}
 Rückmeldung zur Ladung per persönlichem Link (Issue #225), ohne Anmeldung.
 Der Aufruf allein bestätigt nichts – erst ein Klick auf einen der Knöpfe (POST).
@@ -95,6 +96,7 @@ Der Aufruf allein bestätigt nichts – erst ein Klick auf einen der Knöpfe (PO
         <div class="space-y-6">
             <form method="post" class="flex flex-wrap gap-3">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-ui.button type="submit" name="action" value="confirm" variant="success" icon="user-check">Ich nehme teil</c-ui.button>
                 {% if not recipient.acknowledged_at %}
                 <c-ui.button type="submit" name="action" value="acknowledge" variant="secondary" icon="mail-check">Nur Erhalt bestätigen</c-ui.button>
@@ -103,6 +105,7 @@ Der Aufruf allein bestätigt nichts – erst ein Klick auf einen der Knöpfe (PO
 
             <form method="post" class="space-y-4 pt-6 border-t border-gray-200 dark:border-gray-700">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <h3 class="font-semibold text-gray-900 dark:text-white">Ich kann nicht teilnehmen</h3>
                 <c-form.textarea name="reason" label="Grund (optional)" rows="3" help="Nur für den Sitzungsdienst sichtbar und verschlüsselt gespeichert – nicht öffentlich." />
                 {% if has_substitutes and not is_substitution %}

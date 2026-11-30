@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Sitzungen › Wahlperioden im neuen Rahmen (Issues #39, #150, #944): Kopfband mit einem Satz und dem
 Archiv als Nebenweg. Links die Perioden als Liste mit Linien statt einer Karte je Periode: Name und Nummer, darunter
@@ -43,6 +44,7 @@ session/settings/terms.html (term_save, term_delete, term_change); Kontext TermL
                             {% if not term.meeting_count and not term.membership_count %}
                             <form method="post" action="{% url 'session:term_delete' tenant_slug=tenant_slug term_id=term.id %}" data-confirm="Wahlperiode wirklich löschen?">
                                 {% csrf_token %}
+                                {% idempotenzschluessel %}
                                 <c-ui.symbolknopf type="submit" icon="trash-2" titel="Löschen" label="{{ term.name }} löschen" ton="gefahr" />
                             </form>
                             {% endif %}
@@ -50,6 +52,7 @@ session/settings/terms.html (term_save, term_delete, term_change); Kontext TermL
                     </div>
                     <form id="periode-{{ tid }}" method="post" action="{% url 'session:term_save' tenant_slug=tenant_slug %}" x-show="offen" x-cloak class="mt-2 mb-1 flex flex-wrap items-end gap-2">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="term_id" value="{{ term.id }}">
                         <c-form.field name="name" id="periode-name-{{ tid }}" label="Name" value="{{ term.name }}" required dicht class="min-w-0 flex-1 basis-52" />
                         {% include "session/neu/einstellungen/_zahlfeld.html" with name="number" id="periode-nr-"|add:tid label="Nr." titel="Für Drucksachennummern wie 22-0593 (Platzhalter {wp})" value=term.number min=1 max=99 class="w-20" only %}
@@ -68,6 +71,7 @@ session/settings/terms.html (term_save, term_delete, term_change); Kontext TermL
             <h3 class="mt-6 text-sm font-semibold text-gray-900 dark:text-white">Periode anlegen</h3>
             <form method="post" action="{% url 'session:term_save' tenant_slug=tenant_slug %}" class="mt-2 flex flex-wrap items-end gap-2" data-testid="periode-anlegen">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.field name="name" id="periode-neu-name" label="Name" placeholder="z. B. Wahlperiode 2020–2025" required dicht class="min-w-0 flex-1 basis-52" />
                 {% include "session/neu/einstellungen/_zahlfeld.html" with name="number" id="periode-neu-nr" label="Nr." titel="Für Drucksachennummern wie 22-0593 (Platzhalter {wp})" platzhalter="22" min=1 max=99 class="w-20" only %}
                 <c-form.field name="start_date" id="periode-neu-beginn" type="date" label="Beginn" dicht class="w-40" />
@@ -83,6 +87,7 @@ session/settings/terms.html (term_save, term_delete, term_change); Kontext TermL
                   data-confirm="Periodenwechsel wirklich durchführen? Laufende Besetzungen werden zum Stichtag beendet."
                   class="mt-3 space-y-3">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.field name="name" id="wechsel-name" label="Name der neuen Periode" placeholder="z. B. Wahlperiode 2025–2030" required dicht />
                 <div class="grid grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)] gap-2">
                     {% include "session/neu/einstellungen/_zahlfeld.html" with name="number" id="wechsel-nr" label="Nr." titel="Für Drucksachennummern wie 22-0593 (Platzhalter {wp})" platzhalter="22" min=1 max=99 only %}

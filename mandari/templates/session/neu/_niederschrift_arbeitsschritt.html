@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Arbeitsschritt der Niederschrift im Kopfband (Issues #31, #222, #318, #944): Stand als Punkt mit Text, schreibgeschützt
 und Genehmigungsvermerk in einer Zeile. In Prüfung mit dem Genehmigungsrecht darunter der Schritt selbst: Genehmigen mit
@@ -20,6 +21,7 @@ freigabe, approval_items, approval_meetings.
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='publish' %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-ui.button type="submit" size="sm" icon="globe">Freigeben und veröffentlichen</c-ui.button>
             </form>
             <p class="text-sm text-gray-600 dark:text-gray-400">Dieser Mandant veröffentlicht Niederschriften ohne Genehmigungsschritt.</p>
@@ -28,6 +30,7 @@ freigabe, approval_items, approval_meetings.
         <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='approve' %}"
               class="flex flex-wrap items-end gap-2 min-w-0" data-testid="genehmigen-formular">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-form.select name="approval_item" id="genehmigung-top" label="Genehmigt unter TOP der Folgesitzung" dicht class="min-w-0 flex-1 basis-64 sm:flex-none sm:w-80">
                 <option value="">Ohne Verknüpfung</option>
                 {% for top in approval_items %}
@@ -46,6 +49,7 @@ freigabe, approval_items, approval_meetings.
         <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='reject' %}"
               class="flex items-center gap-2 min-w-0 basis-full sm:basis-auto">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <label for="zurueckweisen-anmerkung" class="sr-only">Anmerkung zur Zurückweisung</label>
             <input id="zurueckweisen-anmerkung" type="text" name="comment" placeholder="Anmerkung zur Zurückweisung"
                    class="h-9 flex-1 sm:flex-none sm:w-72 min-w-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">

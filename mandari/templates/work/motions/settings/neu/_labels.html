@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Aufgaben-Labels in den Einstellungen (Issue #1230): anlegen (action=add_label, Felder name und color wie TaskLabelForm)
 und mit Rückfrage löschen (action=delete_label). Recht tasks.manage; das Aufgaben-Panel pflegt Labels weiter selbst.
@@ -6,6 +7,7 @@ Kontext: labels, label_farben.
 <c-rahmen.abschnitt titel="Aufgaben-Labels" titel_id="labels-titel">
     <form method="post" class="mt-3 flex flex-wrap items-end gap-3">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="add_label">
         <c-form.field name="name" id="label-neu" label="Neues Label" placeholder="z. B. Presse, Haushalt" maxlength="50" dicht required class="flex-1 min-w-56" />
         <c-form.select name="color" id="label-neu-farbe" label="Farbe" dicht class="w-40">
@@ -24,6 +26,7 @@ Kontext: labels, label_farben.
             </span>
             <form method="post" data-confirm="Label „{{ task_label.name }}“ wirklich löschen? Die Aufgaben bleiben, sie verlieren nur das Label.">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="delete_label">
                 <input type="hidden" name="label_id" value="{{ task_label.id }}">
                 <c-ui.button type="submit" size="sm" variant="ghost" icon="trash-2" class="text-red-700 dark:text-red-400">Löschen<span class="sr-only">: {{ task_label.name }}</span></c-ui.button>

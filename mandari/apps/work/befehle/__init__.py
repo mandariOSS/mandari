@@ -287,19 +287,25 @@ def register() -> None:
     """Mandantenbereich anmelden und die Befehle registrieren (aus ``WorkConfig.ready``)."""
     register_tenant_area(MANDANTEN)
     # Der Import registriert die Befehle (Organisation: einladungen, mitglieder, rollen, themen;
-    # Fraktionssitzungen: fraktionssitzungen, protokoll, tagesordnung; Aufgaben, Termine, Support und Eigenes der
-    # Person: aufgaben, termine, support, persoenlich; Dokumente: antraege, antrag_details, antrag_freigaben,
-    # dokument_einstellungen, dokumente; Issue #1590)
+    # Fraktionssitzungen: fraktionssitzungen, laufende_sitzung, nichtoeffentliche_unterlagen, protokoll, tagesordnung;
+    # Aufgaben, Termine, Support und Eigenes der Person: aufgaben, termine, support, persoenlich; Dokumente: antraege,
+    # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung;
+    # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; Issue #1590)
     from . import (  # noqa: F401
         antraege,
+        antrag_dateien,
         antrag_details,
         antrag_freigaben,
         aufgaben,
         dokument_einstellungen,
         dokumente,
         einladungen,
+        einreichung,
+        fraktion_einstellungen,
         fraktionssitzungen,
+        laufende_sitzung,
         mitglieder,
+        nichtoeffentliche_unterlagen,
         persoenlich,
         protokoll,
         ris,
@@ -308,4 +314,5 @@ def register() -> None:
         tagesordnung,
         termine,
         themen,
+        vorbereitung,
     )

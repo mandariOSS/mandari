@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Ein Tagesordnungspunkt im neuen Rahmen (Issues #26, #944). Kontext wie session/partials/agenda_item_row.html: item,
 tenant_slug, agenda_can_edit, agenda_can_retract, is_sub (optional). Nummer, Titel, Kennzeichen als Text (keine
@@ -33,27 +34,28 @@ aufheben, löschen) sind Knöpfe mit 32 px und stehen ab sm rechts, am Handy unt
     <div class="col-start-2 sm:col-start-3 sm:row-start-1 flex flex-wrap items-center gap-0.5 -ml-2 sm:ml-0 text-gray-600 dark:text-gray-400">
         {% if not is_sub %}<span class="hidden lg:inline-flex items-center justify-center w-8 h-8 cursor-grab text-gray-400" title="Ziehen zum Umsortieren" aria-hidden="true"><i data-lucide="grip-vertical" class="w-4 h-4"></i></span>{% endif %}
         <form method="post" action="{% url 'session:agenda_item_move' tenant_slug=tenant_slug item_id=item.id %}">
-            {% csrf_token %}<input type="hidden" name="direction" value="up">
+            {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="direction" value="up">
             <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-gray-900 dark:hover:text-white" title="Nach oben" aria-label="TOP {{ item.number }} nach oben"><i data-lucide="chevron-up" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
         <form method="post" action="{% url 'session:agenda_item_move' tenant_slug=tenant_slug item_id=item.id %}">
-            {% csrf_token %}<input type="hidden" name="direction" value="down">
+            {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="direction" value="down">
             <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-gray-900 dark:hover:text-white" title="Nach unten" aria-label="TOP {{ item.number }} nach unten"><i data-lucide="chevron-down" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
         <a href="{% url 'session:agenda_item_edit' tenant_slug=tenant_slug item_id=item.id %}" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-gray-900 dark:hover:text-white" title="Bearbeiten" aria-label="TOP {{ item.number }} bearbeiten"><i data-lucide="pencil" class="w-4 h-4" aria-hidden="true"></i></a>
         {% if item.is_withdrawn %}
         <form method="post" action="{% url 'session:agenda_item_withdraw' tenant_slug=tenant_slug item_id=item.id %}">
-            {% csrf_token %}<input type="hidden" name="restore" value="1">
+            {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="restore" value="1">
             <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-green-700" title="Absetzung aufheben" aria-label="Absetzung von TOP {{ item.number }} aufheben"><i data-lucide="rotate-ccw" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
         {% else %}
         <form method="post" action="{% url 'session:agenda_item_withdraw' tenant_slug=tenant_slug item_id=item.id %}" data-prompt="Grund der Absetzung (optional):" data-prompt-field="reason">
-            {% csrf_token %}<input type="hidden" name="reason" value="">
+            {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="reason" value="">
             <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-amber-700" title="Absetzen (dokumentiert)" aria-label="TOP {{ item.number }} absetzen"><i data-lucide="circle-off" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
         {% endif %}
         <form method="post" action="{% url 'session:agenda_item_delete' tenant_slug=tenant_slug item_id=item.id %}" data-confirm="TOP wirklich löschen? Für reguläre Änderungen bitte absetzen statt löschen.">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-red-700" title="Löschen" aria-label="TOP {{ item.number }} löschen"><i data-lucide="trash-2" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
     </div>

@@ -1,3 +1,4 @@
+{% load befehle %}
 {# Unterlage in der Sitzung anhängen (Tischvorlage): Datei hochladen, RIS-Vorlage suchen, eigenes Dokument (Issue #874) #}
 {# Kontext: item, meeting, sitzung_urls, ziel ("fokus": TOP ohne Unterlagen, sonst "unterlagen"); Komponente unterlageAnhaengen #}
 <div class="wf-menue-anker" x-data="unterlageAnhaengen" data-item="{{ item.pk }}" data-ziel="{{ ziel }}" @click.outside="menue = false">
@@ -18,6 +19,7 @@
                   hx-target="{% if ziel == 'fokus' %}#fs-fokus{% else %}#fs-unterlagen{% endif %}" hx-swap="outerHTML"
                   data-sichern-vorher @submit="dialog = ''">
                 <input type="hidden" name="action" value="datei">
+                {% idempotenzschluessel %}
                 <input type="hidden" name="item_id" value="{{ item.pk }}">
                 <input type="hidden" name="ziel" value="{{ ziel }}">
                 <label class="fs-meta" for="fs-anh-datei">PDF, Office-Dokument oder Bild, höchstens 20 MB</label>

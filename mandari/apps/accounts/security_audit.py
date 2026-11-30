@@ -45,6 +45,7 @@ from django.core.cache import cache
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
+from apps.accounts import anbindungen
 from apps.common import audit_core
 
 logger = logging.getLogger(__name__)
@@ -79,14 +80,6 @@ def identifier_hash(identifier: str) -> str:
     return salted_hmac(IDENTIFIER_SALT, normalize_identifier(identifier), algorithm="sha256").hexdigest()
 
 
-def _session_users(user: Any) -> list[Any]:
-    from apps.session.models import SessionUser
-
-    return list(
-        SessionUser.objects.filter(user=user, is_active=True, tenant__is_active=True).select_related("tenant", "user")
-    )
-
-
 def _write_global(event: str, request: Any, *, user: Any = None, identifier: str = "", reason: str = "") -> None:
     from apps.accounts.models import SecurityAuditLog
 
@@ -104,22 +97,10 @@ def _write_global(event: str, request: Any, *, user: Any = None, identifier: str
 def record(event: str, request: Any, *, user: Any = None, identifier: str = "", reason: str = "") -> None:
     """Ein Anmeldeereignis schreiben (Mandantenprotokoll oder Sicherheitsprotokoll), fehlertolerant."""
     try:
-        session_users = _session_users(user) if user is not None else []
-        if not session_users:
-            _write_global(event, request, user=user, identifier=identifier, reason=reason)
+        # Protokolle der Fachmodule (Session-Mandanten) schreiben die Module selbst (``apps.accounts.anbindungen``)
+        if user is not None and anbindungen.anmeldeereignis(event, request, user, reason):
             return
-        from apps.session import audit as session_audit
-
-        for session_user in session_users:
-            session_audit.log_event(
-                event,
-                session_user,
-                tenant=session_user.tenant,
-                # Beim Fehlversuch ist nicht belegt, wer es war – nur das betroffene Konto
-                user=None if event == "login_failed" else session_user,
-                request=request,
-                changes={"grund": reason} if reason else None,
-            )
+        _write_global(event, request, user=user, identifier=identifier, reason=reason)
     except Exception:
         # Anmeldung und Abmeldung dürfen am Protokoll nicht scheitern
         logger.exception("Anmeldeereignis %s konnte nicht protokolliert werden", event)

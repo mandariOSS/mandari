@@ -175,8 +175,8 @@ Die Entscheidung bleibt unverändert; die Umsetzung in `hub/commands/` legt Folg
   lehnt der Handler ab (403). Damit ist auch der Bereich des Idempotenzschlüssels je Token bzw. Person getrennt.
 - **Anlagen gehen nicht in den JSON-Inhalt.** Der Inhalt nennt je Anlage Name, Größe und SHA-256; so deckt
   der Inhalts-Hash der Quittung auch die Anlagen ab. Die Dateien stehen in `Command.attachments` (SHA-256 →
-  Datei) und gehen nur im selben Prozess mit; der `HttpClient` lehnt Befehle mit Anlagen mit 501 ab, bis der
-  HTTP-Weg sie überträgt. Der Handler prüft Größe und Hash, Dateityp, Größe und Virenprüfung; nicht
+  Datei). Über HTTP kommt ein Befehl mit Anlagen als `multipart/form-data`: der Inhalt im Teil `body`, jede Datei
+  in einem Teil `attachment` (seit 0.14, `hub.commands.http`); der `HttpClient` sendet sie ebenso. Der Handler prüft Größe und Hash, Dateityp, Größe und Virenprüfung; nicht
   Angenommenes steht in der Quittung als Stelle und Code, nie mit Namen. Scheitert die Ablage, rollt der Befehl
   zurück (503).
 - **Schlüssel in Work ohne eigenes Feld.** Work leitet den Schlüssel aus Dokument und Zeitpunkt seiner letzten

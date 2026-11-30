@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Konten der Demo- und Lasttestdaten (Kennzahl K1, Issue #1588).
+
+Konten gehören der Kontenverwaltung (``apps.accounts``). Die Befehle, die Demo- und Lasttestdaten anlegen
+(``setup_demo_environment``, ``setup_demo_praesentation``, ``setup_demo_work_bestand``, ``generate_load_data``),
+legen ihre Konten über diese Funktionen an und entfernen sie darüber wieder, statt selbst in die Tabelle der Konten
+zu schreiben (Regel 2 des Schichtenmodells, ``docs/DATENDREHSCHEIBE.md``, K1).
+
+Die Funktionen prüfen nichts und laufen in der Transaktion des Aufrufers. Welches Passwort ein Demo-Konto bekommt,
+entscheidet der Aufrufer; gespeichert wird nur sein Hash.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+
+from .models import User
+
+
+def demokonto(email: str, *, first_name: str, last_name: str, passwort: str) -> User:
+    """Anmeldbares Konto anlegen oder aktualisieren (aktiv, Adresse bestätigt) und sein Passwort setzen."""
+    user: User
+    user, _ = User.objects.update_or_create(
+        email=email,
+        defaults={"first_name": first_name, "last_name": last_name, "is_active": True, "email_verified": True},
+    )
+    passwort_setzen(user, passwort)
+    return user
+
+
+def konto_holen_oder_anlegen(email: str, *, first_name: str, last_name: str) -> tuple[User, bool]:
+    """Bestehendes Konto unverändert, sonst ein neues (aktiv, Adresse bestätigt); dazu, ob es neu ist."""
+    return User.objects.get_or_create(
+        email=email,
+        defaults={"first_name": first_name, "last_name": last_name, "is_active": True, "email_verified": True},
+    )
+
+
+def passwort_setzen(user: User, passwort: str) -> None:
+    """Neues Passwort setzen (nur die Spalte ``password``)."""
+    user.set_password(passwort)
+    user.save(update_fields=["password"])
+
+
+def konto_ohne_anmeldung(email: str, *, first_name: str, last_name: str) -> User:
+    """
+    Konto, mit dem sich niemand anmeldet (Mitglieder des Musterstadt-Bestands): ohne nutzbares Passwort, aktiv.
+
+    Ein bestehendes Konto mit nutzbarem Passwort verliert es; Name und Status kommen dann aus den Angaben.
+    """
+    user: User
+    user, angelegt = User.objects.get_or_create(
+        email=email, defaults={"first_name": first_name, "last_name": last_name, "email_verified": True}
+    )
+    if angelegt or user.has_usable_password():
+        user.set_unusable_password()
+        user.first_name, user.last_name, user.is_active = first_name, last_name, True
+        user.save(update_fields=["password", "first_name", "last_name", "is_active"])
+    return user
+
+
+def lastkonto_anlegen(email: str, *, passwort_hash: str, first_name: str, last_name: str) -> User:
+    """
+    Konto für Lasttests mit schon gehashtem Passwort anlegen (aktiv, Adresse bestätigt).
+
+    Alle Lasttest-Konten teilen ein Passwort; der Aufrufer hasht es einmal statt je Konto.
+    """
+    user = User(
+        email=email,
+        password=passwort_hash,
+        first_name=first_name,
+        last_name=last_name,
+        is_active=True,
+        email_verified=True,
+    )
+    user.save()
+    return user
+
+
+def konten_loeschen(emails: Iterable[str]) -> int:
+    """Konten mit diesen Adressen löschen; liefert die Zahl der gelöschten Objekte (mit abhängigen)."""
+    anzahl, _ = User.objects.filter(email__in=list(emails)).delete()
+    return int(anzahl)
+
+
+def konten_der_domaene_loeschen(praefix: str, domaene: str) -> int:
+    """Konten löschen, deren Adresse mit ``praefix`` beginnt und auf ``@domaene`` endet; liefert ihre Zahl."""
+    anzahl, _ = User.objects.filter(email__endswith=f"@{domaene}", email__startswith=praefix).delete()
+    return int(anzahl)

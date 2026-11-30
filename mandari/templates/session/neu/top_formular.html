@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Tagesordnungspunkt bearbeiten im neuen Rahmen (Issue #944): eine ruhige Formularspalte (Betreff, Vorlage, Unterpunkt,
 Art; darunter Öffentlichkeit und Geheimhaltung), Felder dicht. Nachtrag und genehmigte Niederschrift stehen als Satz im
@@ -77,5 +78,6 @@ session/meetings/agenda_form.html, die bisherige Seite bleibt. Kontext wie Agend
     {% include "session/neu/_formular_aktionen.html" with knopf="Speichern" %}
     {# Am Ende: als erstes Kind gäbe das versteckte Feld dem ersten Abschnitt den Abstand von space-y #}
     {% csrf_token %}
+    {% idempotenzschluessel %}
 </form>
 {% endblock %}

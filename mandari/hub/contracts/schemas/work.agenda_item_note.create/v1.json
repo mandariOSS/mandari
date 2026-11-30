@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.agenda_item_note.create:v1",
+  "title": "Beitrag zur Diskussion eines TOPs",
+  "description": "Schreibt einen Beitrag in die Diskussion eines TOPs. Bei einem TOP mit Vorlage wird er ein Kommentar zur Vorlage und ist im ganzen Beratungsverlauf sichtbar, sonst bleibt er beim TOP. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Beitrags und unter source, wo er liegt (paper_comment oder agenda_note). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item",
+    "content"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts im RIS.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "content": {
+      "title": "Beitrag",
+      "description": "Text des Beitrags.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    },
+    "visibility": {
+      "title": "Sichtbarkeit",
+      "description": "Wer den Beitrag sieht; ohne Angabe die Organisation.",
+      "type": "string",
+      "enum": [
+        "organization",
+        "consulting"
+      ]
+    },
+    "is_decision": {
+      "title": "Position der Fraktion",
+      "description": "Der Beitrag gilt als Position der Fraktion.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "content": "Wir sollten den Antrag unterstützen.",
+      "visibility": "organization"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Dokumente importieren{% endblock %}
 
@@ -23,6 +24,7 @@
           x-data="documentImport"
           @submit="onSubmit($event)">
         {% csrf_token %}
+        {% idempotenzschluessel %}
 
         <!-- Drop Zone -->
         <div class="mb-6">

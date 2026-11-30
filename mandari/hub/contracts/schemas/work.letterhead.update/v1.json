@@ -41,7 +41,7 @@
     },
     "pdf_file": {
       "title": "PDF-Datei",
-      "description": "Einseitiges PDF, höchstens 10 MB; die Datei geht nur innerhalb der Installation mit (Anlage des Befehls).",
+      "description": "Einseitiges PDF, höchstens 10 MB; die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data.",
       "type": "object",
       "additionalProperties": false,
       "required": [

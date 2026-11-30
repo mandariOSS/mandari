@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Niederschrift einer Sitzung im neuen Rahmen (Issues #31, #318, #944). Kopfband mit der Sitzung, dem Stand als Punkt mit
 Text und dem jeweils nächsten Arbeitsschritt als einziger Hauptaktion (session/neu/_niederschrift_arbeitsschritt.html).
@@ -27,22 +28,13 @@ ProtocolDetailView; die bisherige Seite bleibt session/protocols/detail.html.
         <c-ui.button variant="secondary" size="sm" icon="pencil" href="{% url 'session:meeting_protocol_edit' tenant_slug=tenant_slug meeting_id=meeting.id %}">Bearbeiten</c-ui.button>
         {% endif %}
         {% if can_edit and protocol.status == 'draft' %}
-        <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='submit' %}">
-            {% csrf_token %}
-            <c-ui.button type="submit" size="sm" icon="send">Zur Prüfung geben</c-ui.button>
-        </form>
+        {% include "session/protocols/_schritt.html" with schritt="submit" icon="send" text="Zur Prüfung geben" %}
         {% endif %}
         {% if can_approve and protocol.status == 'approved' %}
-        <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='publish' %}">
-            {% csrf_token %}
-            <c-ui.button type="submit" size="sm" icon="globe">Ö-Fassung veröffentlichen</c-ui.button>
-        </form>
+        {% include "session/protocols/_schritt.html" with schritt="publish" icon="globe" text="Ö-Fassung veröffentlichen" %}
         {% endif %}
         {% if can_approve and protocol.status == 'published' %}
-        <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='unpublish' %}">
-            {% csrf_token %}
-            <c-ui.button type="submit" variant="secondary" size="sm" icon="eye-off">Veröffentlichung zurücknehmen</c-ui.button>
-        </form>
+        {% include "session/protocols/_schritt.html" with schritt="unpublish" icon="eye-off" text="Veröffentlichung zurücknehmen" variant="secondary" %}
         {% endif %}
     </c-slot>
     {% endif %}
@@ -52,6 +44,7 @@ ProtocolDetailView; die bisherige Seite bleibt session/protocols/detail.html.
     <c-slot name="aktionen">
         <form method="post" action="{% url 'session:meeting_protocol_create' tenant_slug=tenant_slug meeting_id=meeting.id %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-ui.button type="submit" size="sm" icon="plus">Protokoll anlegen</c-ui.button>
         </form>
     </c-slot>

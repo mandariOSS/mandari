@@ -14,7 +14,8 @@ Nichtöffentliche TOPs sind für Nicht-Vereidigte gesperrt (403, wie bisher in d
   ``.reject`` (Recht „Tagesordnungspunkte genehmigen“).
 - **Am TOP** (wer Sitzung und Tagesordnung jetzt bearbeiten darf): ``.link_motion``, ``.unlink_motion``,
   ``.link_paper``, ``.unlink_paper``, ``.add_link``, ``.remove_link``, ``.create_task``,
-  ``work.factionagendaitemattachment.create`` und ``.delete``.
+  ``work.factionagendaitemattachment.create`` und ``.delete``. Anhängen (Datei, RIS-Vorlage, Dokument) darf in der
+  laufenden Sitzung auch die Schriftführung (Tischvorlage, Sitzungsansicht Issue #874).
 - **Abstimmung** (wer protokollieren darf): ``.record_decision`` und ``.clear_decision``.
 """
 
@@ -111,6 +112,22 @@ def _bearbeitbar(kontext: Kontext, meeting: Any) -> None:
     from apps.work.faction import agenda
 
     if not agenda.editable_by(meeting, kontext.membership):
+        raise verwehrt()
+
+
+def _anhaengen(kontext: Kontext, meeting: Any) -> None:
+    """
+    Unterlagen am TOP anhängen (Datei, RIS-Vorlage, Dokument): wer Sitzung und Tagesordnung jetzt bearbeiten darf, in
+    der laufenden Sitzung auch die Schriftführung (Tischvorlage, ``sitzung.darf_unterlagen_anhaengen``). Nie nach
+    genehmigtem Protokoll (Issue #63).
+    """
+    from apps.work.faction import agenda
+    from apps.work.faction import sitzung as live
+
+    if agenda.editable_by(meeting, kontext.membership):
+        return
+    schriftfuehrung = meeting.status == "ongoing" and live.ist_schriftfuehrung(kontext.membership, meeting)
+    if not schriftfuehrung or meeting.protocol_approved:
         raise verwehrt()
 
 
@@ -441,7 +458,7 @@ def antrag_verknuepfen(kontext: Kontext) -> HandlerResult:
     from apps.work.motions.models import Motion
 
     item = top(kontext)
-    _bearbeitbar(kontext, item.meeting)
+    _anhaengen(kontext, item.meeting)
     motion = kontext.hole(Motion, kontext.inhalt["motion"], meldung=ANTRAG_UNBEKANNT)
     if not motion.can_access(kontext.membership):
         raise CommandError.of(404, "nicht-gefunden", ANTRAG_UNBEKANNT)
@@ -460,15 +477,19 @@ def antrag_loesen(kontext: Kontext) -> HandlerResult:
 
 @befehl(VORLAGE_VERKNUEPFEN, recht=ANSEHEN)
 def vorlage_verknuepfen(kontext: Kontext) -> HandlerResult:
-    """RIS-Vorlage der Körperschaften der Organisation am TOP verknüpfen; unbekannte Vorlagen ändern nichts."""
+    """
+    RIS-Vorlage der Körperschaften der Organisation am TOP verknüpfen; unbekannte Vorlagen ändern nichts. Die Quittung
+    nennt die verknüpfte Vorlage (``paper``), sonst keine.
+    """
     from hub.ris import selectors as ris
 
     item = top(kontext)
-    _bearbeitbar(kontext, item.meeting)
+    _anhaengen(kontext, item.meeting)
     bodies = kontext.organization.get_all_bodies()
     paper = ris.paper(bodies, kontext.inhalt["paper"]) if bodies.exists() else None
     if paper:
         item.related_papers.add(paper)
+        return kontext.quittung(item, paper=str(paper.pk))
     return kontext.quittung(item)
 
 
@@ -551,7 +572,7 @@ def aufgabe_anlegen(kontext: Kontext) -> HandlerResult:
 def anhang_hochladen(kontext: Kontext) -> HandlerResult:
     """
     Datei als Anlage an den TOP hängen (Dokumente bis 20 MB). Die Datei geht als Anlage des Befehls mit (``file``
-    nennt Name, Größe und SHA-256); über HTTP lehnt der Client Anlagen bis auf Weiteres ab.
+    nennt Name, Größe und SHA-256), über die Schnittstelle als Teil ``attachment`` (``multipart/form-data``).
     """
     from django.core.exceptions import ValidationError
 
@@ -559,7 +580,7 @@ def anhang_hochladen(kontext: Kontext) -> HandlerResult:
     from apps.work.faction.models import FactionAgendaItemAttachment
 
     item = top(kontext)
-    _bearbeitbar(kontext, item.meeting)
+    _anhaengen(kontext, item.meeting)
     angabe = kontext.inhalt.get("file")
     datei = kontext.command.attachments.get(angabe["sha256"]) if angabe else None
     if angabe and (datei is None or getattr(datei, "size", None) != angabe["size"]):

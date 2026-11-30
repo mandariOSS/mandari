@@ -19,8 +19,10 @@ Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrif
 ``.remind`` (sofort erinnern, nach den Einstellungen des Mandanten) und ``.post_letters`` (Briefe eines Versands als
 zur Post gegeben vermerken). Rückmeldungen des Sitzungsdienstes brauchen dazu „Anwesenheit verwalten“:
 ``session.invitation.acknowledge`` (Empfang vermerken) und ``.record_response`` (Zu- oder Absage eintragen, auf
-Wunsch mit Vertretungsanfrage). Abgesagte oder begonnene Sitzungen ergeben 409 mit dem Satz der Seite. Den
-öffentlichen Rückmeldelink (ohne Anmeldung, signiertes Token) und das Portal bedienen weiter die Dienste.
+Wunsch mit Vertretungsanfrage). Abgesagte oder begonnene Sitzungen ergeben 409 mit dem Satz der Seite. Was die
+geladene Person selbst zurückmeldet, läuft auf jedem Weg über ``attendance.respond`` und ``invitation.acknowledge``
+(``apps/session/commands.py``, Issue #541): im Portal, über die Schnittstelle und über den öffentlichen Rückmeldelink
+ohne Anmeldung, dort mit dem signierten Token im Inhalt (``source: link``).
 """
 
 from __future__ import annotations

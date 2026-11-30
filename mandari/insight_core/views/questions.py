@@ -311,12 +311,7 @@ class AskQuestionView(QuestionsEnabledRequiredMixin, FormView):
             form.add_error(None, "Es wurden gerade zu viele Fragen gestellt. Bitte versuchen Sie es später erneut.")
             return self.form_invalid(form)
 
-        question = form.save(commit=False)
-        question.recipient = self.person
-        question.body = self.person.body
-        question.status = "unverified"
-        question.issue_token()
-        question.save()
+        question = question_service.frage_einreichen(form, self.person)
 
         question_service.send_verification_email(question)
         return redirect("insight_core:insight:question_submitted")
@@ -343,8 +338,7 @@ class VerifyQuestionView(QuestionsEnabledRequiredMixin, View):
 
     def post(self, request, token):
         question = self._question_or_404(token)
-        question.status = "pending"
-        question.save(update_fields=["status", "updated_at"])
+        question_service.frage_bestaetigen(question)
         question_service.send_moderation_notification(question, kind="question")
         return render(request, "pages/questions/verified.html", {"question": question})
 
@@ -374,10 +368,7 @@ class AnswerQuestionView(QuestionsEnabledRequiredMixin, FormView):
         return context
 
     def form_valid(self, form):
-        self.question.answer_text = form.cleaned_data["answer_text"]
-        self.question.answered_at = timezone.now()
-        self.question.answer_status = "pending"
-        self.question.save(update_fields=["answer_text", "answered_at", "answer_status", "updated_at"])
+        question_service.antwort_einreichen(self.question, form.cleaned_data["answer_text"])
         question_service.send_moderation_notification(self.question, kind="answer")
         return render(self.request, "pages/questions/answer_submitted.html", {"question": self.question})
 

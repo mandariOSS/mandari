@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.supplementary_document.upload:v1",
+  "title": "Datei zu einem TOP hochladen",
+  "description": "Hängt eine Datei (Dokumente bis 50 MB) als Anlage an einen TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422 am Feld file. Ohne Titel gilt der Dateiname. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item",
+    "file"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts im RIS.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "file": {
+      "title": "Datei",
+      "description": "Name, Größe und SHA-256 der Datei.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "x-content": true,
+      "properties": {
+        "name": {
+          "description": "Dateiname mit Endung.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "description": "Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1073741824
+        },
+        "sha256": {
+          "description": "SHA-256 der Datei, hexadezimal und klein geschrieben.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel der Anlage; ohne Angabe der Dateiname.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung der Anlage.",
+      "type": "string",
+      "maxLength": 10000,
+      "x-content": true
+    },
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung einer Vorlage, die der TOP berät.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "share_across_committees": {
+      "title": "Über Gremien teilen",
+      "description": "Die Anlage erscheint bei jedem TOP der Organisation zu dieser Vorlage.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "file": {
+        "name": "gutachten.pdf",
+        "size": 48213,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    }
+  ]
+}

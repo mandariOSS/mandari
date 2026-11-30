@@ -10,6 +10,7 @@ Handler. Am Ende dieselben Zusagen für jeden Befehl, den die Installation tats�
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from collections.abc import Iterator
@@ -19,6 +20,7 @@ from typing import Any, cast
 import pytest
 from django.conf import settings
 from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.middleware.csrf import _get_new_csrf_string
 from django.test import Client, RequestFactory
 
@@ -167,6 +169,25 @@ class TestSitzung:
         token = _get_new_csrf_string()
         client.cookies[settings.CSRF_COOKIE_NAME] = token
         assert _post(client, **{"X-CSRFToken": token}).status_code == 201
+
+    def test_mit_dateien_als_multipart(self, dispatcher: Dispatcher, person: User) -> None:
+        """Anlagen (#540): Inhalt im Teil body, Dateien als attachment; CSRF-Token als Header oder Formularfeld."""
+        client = _angemeldet(person, csrf=True)
+        token = _get_new_csrf_string()
+        client.cookies[settings.CSRF_COOKIE_NAME] = token
+        inhalt = json.dumps({"document": DOKUMENT, "title": "Bänke im Park"})
+
+        def senden(key: str, **teile: Any) -> Any:
+            datei = SimpleUploadedFile("Plan.pdf", b"%PDF Plan")
+            return client.post(
+                URL, data={"body": inhalt, "attachment": datei, **teile}, headers={"Idempotency-Key": key}
+            )
+
+        _problem(senden("k-ohne-token"), 403, "csrf")
+        assert senden("k-formular", csrfmiddlewaretoken=token).status_code == 201
+        command, weg = AUFRUFE[0]
+        assert set(command.attachments) == {hashlib.sha256(b"%PDF Plan").hexdigest()}
+        assert weg == Channel(OBERFLAECHE)
 
     def test_basic_anmeldung_eines_vorgeschalteten_schutzes_zaehlt_nicht(
         self, dispatcher: Dispatcher, person: User

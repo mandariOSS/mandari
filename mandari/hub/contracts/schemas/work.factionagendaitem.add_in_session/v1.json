@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.add_in_session:v1",
+  "title": "TOP in der laufenden Sitzung ergänzen",
+  "description": "Trägt in der laufenden Sitzung einen TOP am Ende seines Teils oder als letzten Unterpunkt eines TOPs der obersten Ebene ein (Issue #1166), etwa nach einer geänderten Tagesordnung. Unter einem nichtöffentlichen TOP ist jeder Unterpunkt nichtöffentlich; Nichtöffentliches nur für Vereidigte (403) und nur, wenn die Art der Sitzung einen nichtöffentlichen Teil hat. Gibt es einen TOP mit gleichem Titel, lehnt der Befehl mit 409 (top-doppelt) ab, außer mit allow_duplicate (Issue #1436). Nur solange die Sitzung läuft (sonst 409) und ihr Protokoll nicht genehmigt ist: wer die Sitzung verwaltet, mit „Tagesordnungspunkte direkt erstellen“ oder als Schriftführung der Sitzung. Die Quittung nennt die Nummer. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "title"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel des TOPs.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "visibility": {
+      "title": "Teil der Tagesordnung",
+      "description": "public (öffentlich, ohne Angabe) oder internal (nichtöffentlich).",
+      "type": "string",
+      "enum": [
+        "public",
+        "internal"
+      ]
+    },
+    "parent": {
+      "title": "Übergeordneter TOP",
+      "description": "TOP der obersten Ebene, unter den der neue als Unterpunkt kommt.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung des TOPs; höchstens 1.000 Zeichen.",
+      "type": "string",
+      "maxLength": 100000,
+      "x-content": true
+    },
+    "allow_duplicate": {
+      "title": "Trotzdem hinzufügen",
+      "description": "Auch anlegen, wenn es einen TOP mit gleichem Titel gibt.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Geänderte Tagesordnung",
+      "visibility": "public"
+    },
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Nachtrag",
+      "parent": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "allow_duplicate": true
+    }
+  ]
+}

@@ -14,6 +14,7 @@ zeigt das an und wiederholt später mit demselben Idempotenzschlüssel.
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any, Final, Protocol
 
@@ -22,7 +23,7 @@ import httpx
 from apps.common.api.idempotency import IDEMPOTENCY_HEADER, KEY_MISSING, KEY_MISSING_KIND, valid_idempotency_key
 
 from .dispatcher import Dispatcher, checked_content_hash, get_dispatcher
-from .http import CORRELATION_HEADER, TENANT_HEADER
+from .http import ATTACHMENT_PART, BODY_PART, CORRELATION_HEADER, TENANT_HEADER
 from .problems import CommandError, Problem
 from .types import Command, Receipt
 
@@ -32,7 +33,6 @@ UNREACHABLE: Final = "Der Eigentümer ist nicht erreichbar. Bitte später mit de
 BAD_RESPONSE: Final = (
     "Der Eigentümer hat unerwartet geantwortet. Bitte später mit demselben Idempotenzschlüssel wiederholen."
 )
-ATTACHMENTS_UNSUPPORTED: Final = "Anlagen lassen sich über HTTP noch nicht übertragen."
 
 
 class CommandClient(Protocol):
@@ -80,10 +80,6 @@ class HttpClient:
             raise CommandError.of(400, KEY_MISSING_KIND, KEY_MISSING)
         # Ebenso ein Inhalt, der sich nicht als JSON darstellen lässt: dasselbe 422 wie beim Dispatcher.
         checked_content_hash(command.body)
-        # Anlagen gehen bisher nur im selben Prozess mit; ohne sie käme beim Eigentümer ein unvollständiger
-        # Befehl an. Nichts wird gesendet.
-        if command.attachments:
-            raise CommandError.of(501, "anlagen-nicht-unterstuetzt", ATTACHMENTS_UNSUPPORTED)
         headers = {
             "Authorization": f"Bearer {self._token}",
             "Accept": "application/json, application/problem+json",
@@ -94,7 +90,7 @@ class HttpClient:
         url = f"{self._base_url}/{command.name}/v{command.version}"
         try:
             with httpx.Client(timeout=self._timeout, transport=self._transport, follow_redirects=False) as client:
-                response = client.post(url, json=dict(command.body), headers=headers)
+                response = client.post(url, headers=headers, **_content(command))
         except httpx.HTTPError:
             logger.warning("Befehl %s v%s: Eigentümer nicht erreichbar", command.name, command.version)
             raise CommandError.of(503, "eigentuemer-nicht-erreichbar", UNREACHABLE) from None
@@ -111,6 +107,25 @@ class HttpClient:
         elif response.status_code >= 400 and data is not None and "type" in data:
             raise CommandError(Problem.from_dict(data, status=response.status_code))
         raise CommandError.of(502, "unerwartete-antwort", BAD_RESPONSE)
+
+
+def _content(command: Command) -> dict[str, Any]:
+    """
+    Inhalt als JSON, mit Anlagen als ``multipart/form-data``: der Inhalt im Teil ``body``, jede Datei in einem Teil
+    ``attachment`` (``hub.commands.http``).
+    """
+    if not command.attachments:
+        return {"json": dict(command.body)}
+    files = []
+    for sha256, handle in command.attachments.items():
+        handle.seek(0)
+        files.append((ATTACHMENT_PART, (_file_name(handle, sha256), handle, "application/octet-stream")))
+    return {"data": {BODY_PART: json.dumps(dict(command.body), ensure_ascii=False)}, "files": files}
+
+
+def _file_name(handle: Any, fallback: str) -> str:
+    name = str(getattr(handle, "name", "") or "").replace("\\", "/").rsplit("/", 1)[-1]
+    return name or fallback
 
 
 def _json(response: httpx.Response) -> dict[str, Any] | None:

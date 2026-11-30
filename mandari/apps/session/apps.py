@@ -44,6 +44,12 @@ class SessionConfig(AppConfig):
 
         demo.weiteren_zugang_melden(_hat_session_zugang)
 
+        # Kontoregeln der Plattform (Übernahme per Adresse, verwaiste Konten, zweiter Faktor, Anmeldeprotokoll):
+        # Session meldet an, was die Plattform über Session-Mandanten wissen muss (``apps.accounts.anbindungen``)
+        from .konten import anmelden as konten_anbinden
+
+        konten_anbinden()
+
         # Abgeschaltet (MODUL_SESSION=aus, Issue #1594): keine Befehle, keine Bereiche der Schnittstelle
         from apps.common import module
 

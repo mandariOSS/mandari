@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Berichtigungen der Niederschrift im neuen Rahmen (Issues #222, #318, #944): Abschnitt mit den Wegen zum Berichtigen des
 allgemeinen Teils (und des NÖ-Teils) als Textlinks, darunter die Berichtigungen als Liste mit Stand als Punkt mit Text,
@@ -40,12 +41,14 @@ Kontext: corrections, can_correct, can_view_np, meeting.
                     {% if row.decision.allowed %}
                     <form method="post" action="{% url 'session:meeting_protocol_correction_decision' tenant_slug=tenant_slug meeting_id=meeting.id correction_id=c.id decision='confirm' %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Bestätigen</c-ui.button>
                     </form>
                     {% endif %}
                     <form method="post" action="{% url 'session:meeting_protocol_correction_decision' tenant_slug=tenant_slug meeting_id=meeting.id correction_id=c.id decision='reject' %}"
                           class="flex items-center gap-2 min-w-0 basis-full sm:basis-auto">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <label for="ablehnen-vermerk-{{ c.id }}" class="sr-only">Vermerk zur Ablehnung</label>
                         <input id="ablehnen-vermerk-{{ c.id }}" type="text" name="note" placeholder="Vermerk (optional)"
                                class="h-9 flex-1 sm:flex-none sm:w-64 min-w-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">

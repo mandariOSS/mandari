@@ -400,8 +400,8 @@ class SummaryService:
         # Get organizations from consultations via meetings
         organizations = set()
         try:
-            from hub.ris.selectors import consultation_meeting_in_source
-            from insight_core.models import OParlMeeting, withdrawn_q
+            from hub.ris.selectors import consultation_meeting_in_source, not_withdrawn_meetings_by_external_id
+            from insight_core.models import withdrawn_q
 
             # Get meeting external IDs from consultations (ohne von Session zurückgenommene, nur Sitzungen aus der
             # Quelle der Beratung)
@@ -413,11 +413,7 @@ class SummaryService:
             )
 
             # Find meetings and their organizations
-            meetings = (
-                OParlMeeting.objects.filter(external_id__in=[m for m in meeting_ext_ids if m])
-                .exclude(withdrawn_q())
-                .prefetch_related("organizations")
-            )
+            meetings = not_withdrawn_meetings_by_external_id(meeting_ext_ids).prefetch_related("organizations")
 
             for meeting in meetings:
                 for org in meeting.organizations.all():
@@ -567,16 +563,10 @@ class SummaryService:
     @staticmethod
     def _withdrawn_since(paper: "OParlPaper", started: tuple[bool, list]) -> bool:
         """Vorgang oder eine der verwendeten Anlagen seit Beginn gelöscht, zurückgenommen oder gesperrt?"""
-        from django.db.models import Q
-
-        from insight_core.models import OParlFile, OParlPaper
+        from hub.ris.selectors import any_file_blocked, paper_deleted
 
         was_deleted, file_ids = started
-        return (
-            not was_deleted and OParlPaper.objects.filter(pk=paper.pk, deleted=True).exists()
-        ) or OParlFile.objects.filter(pk__in=file_ids).filter(
-            Q(deleted=True) | Q(source_missing_since__isnull=False)
-        ).exists()
+        return (not was_deleted and paper_deleted(paper.pk)) or any_file_blocked(file_ids)
 
     @staticmethod
     def _current_files(paper: "OParlPaper"):

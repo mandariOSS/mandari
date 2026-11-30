@@ -5,10 +5,11 @@ Motion/Antrag views for the Work module.
 
 import json
 import logging
+import uuid
 from typing import Any
 
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.utils.http import content_disposition_header, url_has_allowed_host_and_scheme
@@ -16,18 +17,24 @@ from django.views.generic import TemplateView, View
 
 logger = logging.getLogger("apps.work.motions")
 
-import contextlib
 
 from apps.common.mixins import WorkViewMixin
-from apps.common.uploads import IMPORTABLE_DOCUMENTS, MB, validate_upload
-from apps.work.befehle import antraege, antrag_details, ausfuehren
+from apps.common.uploads import IMPORTABLE_DOCUMENTS, MB
+from apps.work.befehle import antraege, antrag_dateien, antrag_details, ausfuehren, formulare
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import freigaben, references, vorschlaege
 from ..forms import (
     AIAssistantForm,
 )
-from ..import_service import import_ocr_max_pages, motion_import_service
+from ..import_service import (
+    FEHLER_TEXTE,
+    IMPORT_FAILED_MESSAGE,
+    IMPORT_MAX_BYTES,
+    ablehnungsgrund,
+    hinweis_text,
+    import_ocr_max_pages,
+)
 from ..models import (
     Motion,
     MotionComment,
@@ -510,18 +517,17 @@ class MotionExportView(WorkViewMixin, View):
 
 
 class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
-    """Import PDF/DOCX files as documents."""
+    """
+    PDF- und DOCX-Dateien als Dokumente übernehmen (Befehl ``work.document.import``, Issue #1590).
+
+    Die Seite lässt Dateien mit falschem Typ oder zu groß mit Hinweis weg und sendet die übrigen in einem Befehl; die
+    Quittung nennt je Datei das neue Dokument oder den Fehler, dazu Hinweise (etwa Texterkennung nur für die ersten
+    Seiten).
+    """
 
     template_name = "work/motions/import.html"
     neue_vorlage = "work/motions/neu/import.html"
     permission_required = "motions.create"
-
-    ALLOWED_TYPES = {
-        "application/pdf",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    }
-    #: Textübernahme nur aus PDF und DOCX; 25 MB reichen für gescannte Vorlagen (#260).
-    IMPORT_MAX_BYTES = 25 * MB
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -529,10 +535,10 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
             "sort_order", "name"
         )
-        context["import_max_mb"] = self.IMPORT_MAX_BYTES // MB
+        context["import_max_mb"] = IMPORT_MAX_BYTES // MB
         context["import_ocr_max_pages"] = import_ocr_max_pages()
         context["import_config"] = {
-            "maxBytes": self.IMPORT_MAX_BYTES,
+            "maxBytes": IMPORT_MAX_BYTES,
             "extensions": sorted(IMPORTABLE_DOCUMENTS),
         }
         return context
@@ -544,16 +550,12 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             messages.error(request, "Bitte wählen Sie mindestens eine Datei aus.")
             return redirect("work:document_import", org_slug=self.organization.slug)
 
-        # Filter to allowed file types
+        # Nur PDF und DOCX in der erlaubten Größe; der Befehl prüft dieselbe Regel
         valid_files = []
         for f in uploaded_files:
-            try:
-                validate_upload(f, allowed=IMPORTABLE_DOCUMENTS, max_bytes=self.IMPORT_MAX_BYTES, bezeichnung="Datei")
-            except ValidationError as exc:
-                hinweis = ""
-                if (f.name or "").lower().rsplit(".", 1)[-1] in ("doc", "odt", "rtf"):
-                    hinweis = " Bitte in Word oder LibreOffice als DOCX oder PDF speichern."
-                messages.warning(request, f"'{f.name}' übersprungen: {' '.join(exc.messages)}{hinweis}")
+            grund = ablehnungsgrund(f)
+            if grund:
+                messages.warning(request, f"'{f.name}' übersprungen: {grund}")
                 continue
             valid_files.append(f)
 
@@ -561,44 +563,44 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             messages.error(request, "Keine gültigen Dateien (PDF/DOCX) ausgewählt.")
             return redirect("work:document_import", org_slug=self.organization.slug)
 
-        # Get optional document type
-        motion_type = None
-        motion_type_id = request.POST.get("document_type")
-        if motion_type_id:
-            with contextlib.suppress(MotionType.DoesNotExist):
-                motion_type = MotionType.objects.get(id=motion_type_id, organization=self.organization)
-
-        # Get visibility
+        angaben, anlagen = formulare.anlagen(valid_files)
+        inhalt: dict[str, Any] = {"files": angaben}
         visibility = request.POST.get("visibility", "private")
-        if visibility not in ["private", "shared", "organization"]:
-            visibility = "private"
+        inhalt["visibility"] = visibility if visibility in ("private", "shared", "organization") else "private"
+        # Ein ungültiger oder fremder Dokumenttyp bleibt wie bisher unbeachtet
+        document_type = kennungen([request.POST.get("document_type", "")])
+        if document_type:
+            inhalt["document_type"] = document_type[0]
 
-        # Import files (PDF + DOCX)
-        results = motion_import_service.import_multiple_files(
-            files=valid_files,
-            organization=self.organization,
-            author=self.membership,
-            motion_type=motion_type,
-            visibility=visibility,
+        ergebnis = ausfuehren(request, antrag_dateien.IMPORTIEREN, inhalt, anlagen=anlagen)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect("work:document_import", org_slug=self.organization.slug)
+
+        dateien = ergebnis.quittung.data.get("files", [])
+        titel = dict(
+            Motion.objects.filter(
+                organization=self.organization, id__in=ergebnis.quittung.data.get("documents", [])
+            ).values_list("id", "title")
         )
-
-        # Count successes and failures
-        successes = [r for r in results if r.success]
-        failures = [r for r in results if not r.success]
-
         # Fehlschläge immer melden – auch wenn danach direkt in den Editor des einen Erfolgs gewechselt wird
-        for failure in failures:
-            messages.error(request, f"Import fehlgeschlagen: {failure.error}")
-        for result in successes:
-            if result.notice and result.motion:
-                messages.info(request, f"{result.motion.title}: {result.notice}")
+        for datei in dateien:
+            if "error" in datei:
+                messages.error(
+                    request, f"Import fehlgeschlagen: {FEHLER_TEXTE.get(datei['error'], IMPORT_FAILED_MESSAGE)}"
+                )
+        erfolge = [uuid.UUID(datei["document"]) for datei in dateien if "document" in datei]
+        for datei in dateien:
+            if "document" in datei and datei.get("notice"):
+                messages.info(
+                    request, f"{titel.get(uuid.UUID(datei['document']), '')}: {hinweis_text(datei['notice'])}"
+                )
 
-        if successes:
-            if len(successes) == 1:
-                motion = successes[0].motion
-                messages.success(request, f"Dokument '{motion.title}' erfolgreich importiert.")
-                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
-            messages.success(request, f"{len(successes)} Dokumente erfolgreich importiert.")
+        if erfolge:
+            if len(erfolge) == 1:
+                messages.success(request, f"Dokument '{titel.get(erfolge[0], '')}' erfolgreich importiert.")
+                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=erfolge[0])
+            messages.success(request, f"{len(erfolge)} Dokumente erfolgreich importiert.")
 
         return redirect("work:documents", org_slug=self.organization.slug)
 

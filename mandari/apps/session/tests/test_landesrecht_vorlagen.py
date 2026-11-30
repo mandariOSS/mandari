@@ -51,6 +51,7 @@ from apps.session.services import (
 )
 from apps.session.services.state_law_service import LocalRules
 from apps.session.tests._niederschrift import client, nutzer, pdf_text
+from hub.commands.oberflaeche import TRY_LATER
 from hub.ris.mapping.session import ORGANIZATION_TYPES
 
 pytestmark = pytest.mark.django_db
@@ -233,18 +234,20 @@ def test_bricht_die_vorlage_ab_bleibt_keine_koerperschaft_zurueck(monkeypatch: p
         raise RuntimeError("Abbruch")
 
     monkeypatch.setattr(tenant_provisioning, "apply_template", abbruch)
-    with pytest.raises(RuntimeError):
-        einstellungen.post(
-            f"/session/{tenant.slug}/settings/koerperschaften/neu/",
-            {
-                "name": "Gemeinde Abbruch",
-                "short_name": "AB",
-                "body_type": "mitgliedsgemeinde",
-                "parent": str(body_service.default_body(tenant).pk),
-                "is_active": "on",
-                "template": "ni_mitgliedsgemeinde",
-            },
-        )
+    # Körperschaft und Vorlage sind ein Befehl (session.body.create): Er rollt ganz zurück, die Seite meldet es
+    antwort = einstellungen.post(
+        f"/session/{tenant.slug}/settings/koerperschaften/neu/",
+        {
+            "name": "Gemeinde Abbruch",
+            "short_name": "AB",
+            "body_type": "mitgliedsgemeinde",
+            "parent": str(body_service.default_body(tenant).pk),
+            "is_active": "on",
+            "template": "ni_mitgliedsgemeinde",
+        },
+    )
+    assert antwort.status_code == 200
+    assert TRY_LATER in antwort.content.decode()
     assert not SessionBody.objects.filter(tenant=tenant, name="Gemeinde Abbruch").exists()
     assert SessionOrganization.objects.filter(tenant=tenant).count() == gremien_vorher
 

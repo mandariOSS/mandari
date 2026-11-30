@@ -72,12 +72,14 @@ consultation_organizations, consultation_meetings, tenant_slug).
                     {% if consultation_can_schedule and not consultation_schedule_blocker and not station.agenda_item and station.meeting and not station.noe_hidden %}
                     <form method="post" action="{% url 'session:consultation_schedule' tenant_slug=tenant_slug consultation_id=station.id %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="secondary" size="sm" title="TOP auf der Zielsitzung anlegen">TOP anlegen</c-ui.button>
                     </form>
                     {% endif %}
                     {% if consultation_can_schedule and not consultation_schedule_blocker and station.is_done and not station.noe_hidden and not forloop.last %}
                     <form method="post" action="{% url 'session:consultation_forward' tenant_slug=tenant_slug consultation_id=station.id %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="secondary" size="sm" title="An die nächste Station weiterleiten (TOP anlegen)">Weiterleiten</c-ui.button>
                     </form>
                     {% endif %}
@@ -90,16 +92,17 @@ consultation_organizations, consultation_meetings, tenant_slug).
                 <c-ui.symbolknopf icon="pencil" type="button" @click="bearbeiten = !bearbeiten" ::aria-expanded="bearbeiten.toString()" aria-expanded="false" aria-controls="station-{{ station.id }}" titel="Bearbeiten" label="Station {{ station.order }} bearbeiten" />
                 {% endif %}
                 <form method="post" action="{% url 'session:consultation_move' tenant_slug=tenant_slug consultation_id=station.id %}">
-                    {% csrf_token %}<input type="hidden" name="direction" value="up">
+                    {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="direction" value="up">
                     <c-ui.symbolknopf icon="chevron-up" type="submit" titel="Nach oben" label="Station {{ station.order }} nach oben" />
                 </form>
                 <form method="post" action="{% url 'session:consultation_move' tenant_slug=tenant_slug consultation_id=station.id %}">
-                    {% csrf_token %}<input type="hidden" name="direction" value="down">
+                    {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="direction" value="down">
                     <c-ui.symbolknopf icon="chevron-down" type="submit" titel="Nach unten" label="Station {{ station.order }} nach unten" />
                 </form>
                 <form method="post" action="{% url 'session:consultation_delete' tenant_slug=tenant_slug consultation_id=station.id %}"
                       data-confirm="Station wirklich aus der Beratungsfolge entfernen? Ein bereits angelegter TOP bleibt bestehen.">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <c-ui.symbolknopf icon="trash-2" type="submit" titel="Station entfernen" label="Station {{ station.order }} entfernen" ton="gefahr" />
                 </form>
                 {% endif %}

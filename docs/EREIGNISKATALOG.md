@@ -94,7 +94,10 @@ die diese Person nennen, im Journal geleert.
 | `session.attendance_disruption.report` | Befehl | 1 | `apps.session` | personenbezogen | Störung einer zugeschalteten Person vermerken |
 | `session.attendance_disruption.resolve` | Befehl | 1 | `apps.session` | personenbezogen | Störung beenden |
 | `session.attendance_disruption.update` | Befehl | 1 | `apps.session` | personenbezogen | Störungsvermerk korrigieren |
+| `session.body.create` | Befehl | 1 | `apps.session` | intern | Körperschaft anlegen |
+| `session.body.make_default` | Befehl | 1 | `apps.session` | intern | Standardkörperschaft festlegen |
 | `session.body.save_local_rules` | Befehl | 1 | `apps.session` | intern | Ortsrecht einer Körperschaft speichern |
+| `session.body.update` | Befehl | 1 | `apps.session` | intern | Körperschaft ändern |
 | `session.circular_resolution.close` | Befehl | 1 | `apps.session` | nichtoeffentlich | Umlauf abschließen |
 | `session.circular_resolution.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Umlaufbeschluss starten |
 | `session.circular_vote.record` | Befehl | 1 | `apps.session` | nichtoeffentlich | Rücklauf erfassen |
@@ -175,7 +178,9 @@ die diese Person nennen, im Journal geleert.
 | `session.numberrange.update` | Befehl | 1 | `apps.session` | intern | Nummernkreis ändern |
 | `session.oparl_access.save` | Befehl | 1 | `apps.session` | intern | OParl-Schnittstelle freischalten oder sperren |
 | `session.oparl_license.save` | Befehl | 1 | `apps.session` | intern | Lizenz der offenen Daten festlegen |
+| `session.organization.create` | Befehl | 1 | `apps.session` | intern | Gremium anlegen |
 | `session.organization.set_active` | Befehl | 1 | `apps.session` | intern | Gremium aktivieren oder deaktivieren |
+| `session.organization.update` | Befehl | 1 | `apps.session` | intern | Gremium ändern |
 | `session.paper.approve` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage freigeben |
 | `session.paper.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage anlegen |
 | `session.paper.derive` | Befehl | 1 | `apps.session` | nichtoeffentlich | Unternummer anlegen |
@@ -185,6 +190,10 @@ die diese Person nennen, im Journal geleert.
 | `session.paperversion.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung sichern |
 | `session.paperversion.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung wiederherstellen |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
+| `session.person.create` | Befehl | 1 | `apps.session` | personenbezogen | Person anlegen |
+| `session.person.deactivate` | Befehl | 1 | `apps.session` | personenbezogen | Person deaktivieren |
+| `session.person.reactivate` | Befehl | 1 | `apps.session` | personenbezogen | Person reaktivieren |
+| `session.person.update` | Befehl | 1 | `apps.session` | personenbezogen | Person ändern |
 | `session.portal_publication.save` | Befehl | 1 | `apps.session` | intern | Veröffentlichung im Bürgerportal einstellen |
 | `session.privacy_purge.run` | Befehl | 1 | `apps.session` | intern | Löschlauf starten |
 | `session.privacy_settings.save` | Befehl | 1 | `apps.session` | intern | Datenschutz-Einstellungen speichern |
@@ -208,6 +217,9 @@ die diese Person nennen, im Journal geleert.
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
 | `session.sepa_debtor.save` | Befehl | 1 | `apps.session` | intern | Auftraggeberkonto für den SEPA-Export setzen |
+| `session.standard_agenda_item.create` | Befehl | 1 | `apps.session` | intern | Standard-TOP anlegen |
+| `session.standard_agenda_item.delete` | Befehl | 1 | `apps.session` | intern | Standard-TOP löschen |
+| `session.standard_agenda_item.update` | Befehl | 1 | `apps.session` | intern | Standard-TOP ändern |
 | `session.tenant.save_meeting_formats` | Befehl | 1 | `apps.session` | intern | Sitzungsformate einstellen |
 | `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
 | `session.textblock.delete` | Befehl | 1 | `apps.session` | intern | Textbaustein löschen |
@@ -221,6 +233,12 @@ die diese Person nennen, im Journal geleert.
 | `submission.status_changed` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Bearbeitungsstand einer Einreichung geändert |
 | `submission.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag einreichen |
 | `submission.withdraw` | Befehl | 1 | `apps.session` | nichtoeffentlich | Einreichung zurückziehen |
+| `work.agenda_item_note.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Beitrag zur Diskussion eines TOPs |
+| `work.agenda_item_note.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Beitrag zur Diskussion löschen |
+| `work.agenda_item_position.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Position zu einem TOP speichern |
+| `work.agenda_private_note.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Private Notiz zu einem TOP speichern |
+| `work.agenda_speech_note.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag zu einem TOP löschen |
+| `work.agenda_speech_note.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag zu einem TOP speichern |
 | `work.appointment.create` | Befehl | 1 | `apps.work` | intern | Termin anlegen |
 | `work.appointment.delete` | Befehl | 1 | `apps.work` | intern | Termin löschen |
 | `work.appointment.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Einladung antworten |
@@ -248,11 +266,13 @@ die diese Person nennen, im Journal geleert.
 | `work.document.commented` | Ereignis | 1 | `apps.work` | intern | Dokument kommentiert |
 | `work.document.create` | Befehl | 1 | `apps.work` | intern | Dokument anlegen |
 | `work.document.create_from_inquiry` | Befehl | 1 | `apps.work` | personenbezogen | Antwortentwurf als Dokument übernehmen |
+| `work.document.import` | Befehl | 1 | `apps.work` | intern | Dokumente aus PDF oder DOCX übernehmen |
 | `work.document.link_meeting` | Befehl | 1 | `apps.work` | intern | Bezugssitzung setzen |
 | `work.document.link_parent` | Befehl | 1 | `apps.work` | intern | Bezugsantrag setzen |
 | `work.document.move` | Befehl | 1 | `apps.work` | intern | Dokument verschieben |
 | `work.document.move_selection` | Befehl | 1 | `apps.work` | intern | Dokumente verschieben |
 | `work.document.purge` | Befehl | 1 | `apps.work` | intern | Dokument endgültig löschen |
+| `work.document.record_submission` | Befehl | 1 | `apps.work` | intern | Einreichung am Dokument festhalten |
 | `work.document.restore` | Befehl | 1 | `apps.work` | intern | Dokument aus dem Papierkorb wiederherstellen |
 | `work.document.save` | Befehl | 1 | `apps.work` | intern | Dokument speichern |
 | `work.document.set_draft_mark` | Befehl | 1 | `apps.work` | intern | Dokument als Entwurf kennzeichnen |
@@ -260,11 +280,16 @@ die diese Person nennen, im Journal geleert.
 | `work.document.shared` | Ereignis | 1 | `apps.work` | intern | Dokument für eine Person freigegeben |
 | `work.document.status_changed` | Ereignis | 1 | `apps.work` | intern | Dokumentstatus in Work geändert |
 | `work.document.trash` | Befehl | 1 | `apps.work` | intern | Dokument in den Papierkorb legen |
+| `work.document_attachment.create` | Befehl | 1 | `apps.work` | intern | Anhänge an ein Dokument hängen |
+| `work.document_attachment.delete` | Befehl | 1 | `apps.work` | intern | Anhang entfernen |
+| `work.document_attachment.rename` | Befehl | 1 | `apps.work` | intern | Anhang umbenennen |
 | `work.documenttype.create` | Befehl | 1 | `apps.work` | intern | Dokumenttyp anlegen |
 | `work.documenttype.delete` | Befehl | 1 | `apps.work` | intern | Dokumenttyp löschen |
 | `work.documenttype.update` | Befehl | 1 | `apps.work` | intern | Dokumenttyp ändern |
 | `work.factionagendaitem.accept` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschlag aufnehmen |
+| `work.factionagendaitem.add_in_session` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP in der laufenden Sitzung ergänzen |
 | `work.factionagendaitem.add_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis am TOP ergänzen |
+| `work.factionagendaitem.assign_tasks` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgaben aus dem TOP vergeben |
 | `work.factionagendaitem.clear_decision` | Befehl | 1 | `apps.work` | nichtoeffentlich | Abstimmung entfernen |
 | `work.factionagendaitem.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP eintragen |
 | `work.factionagendaitem.create_task` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgabe zum TOP anlegen |
@@ -272,27 +297,34 @@ die diese Person nennen, im Journal geleert.
 | `work.factionagendaitem.link_motion` | Befehl | 1 | `apps.work` | nichtoeffentlich | Dokument am TOP verknüpfen |
 | `work.factionagendaitem.link_paper` | Befehl | 1 | `apps.work` | nichtoeffentlich | RIS-Vorlage am TOP verknüpfen |
 | `work.factionagendaitem.move` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP verschieben |
+| `work.factionagendaitem.move_in_session` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP in der laufenden Sitzung verschieben |
 | `work.factionagendaitem.propose` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP vorschlagen |
 | `work.factionagendaitem.record_decision` | Befehl | 1 | `apps.work` | nichtoeffentlich | Abstimmung erfassen |
 | `work.factionagendaitem.reject` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschlag ablehnen |
 | `work.factionagendaitem.remove_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis am TOP entfernen |
+| `work.factionagendaitem.toggle_task` | Befehl | 1 | `apps.work` | intern | Aufgabe aus dem TOP abhaken oder wieder öffnen |
 | `work.factionagendaitem.unlink_motion` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verknüpfung mit einem Dokument lösen |
 | `work.factionagendaitem.unlink_paper` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verknüpfung mit einer RIS-Vorlage lösen |
 | `work.factionagendaitem.update` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP ändern |
+| `work.factionagendaitem.update_notes` | Befehl | 1 | `apps.work` | nichtoeffentlich | Notizen eines TOPs speichern |
 | `work.factionagendaitemattachment.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anlage an den TOP hängen |
 | `work.factionagendaitemattachment.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anlage vom TOP entfernen |
 | `work.factionattendance.add` | Befehl | 1 | `apps.work` | personenbezogen | Teilnahme hinzufügen |
 | `work.factionattendance.change_participation` | Befehl | 1 | `apps.work` | personenbezogen | Teilnahmeart ändern |
 | `work.factionattendance.check_in` | Befehl | 1 | `apps.work` | personenbezogen | Anwesenheit eintragen |
 | `work.factionattendance.check_out` | Befehl | 1 | `apps.work` | personenbezogen | Gehen eintragen |
+| `work.factionattendance.record` | Befehl | 1 | `apps.work` | personenbezogen | Anwesenheit in der laufenden Sitzung erfassen |
 | `work.factionattendance.respond` | Befehl | 1 | `apps.work` | personenbezogen | Zur Fraktionssitzung zu- oder absagen |
 | `work.factionmeeting.acknowledge_agenda_change` | Befehl | 1 | `apps.work` | intern | Änderung der Tagesordnung ohne E-Mail übernehmen |
 | `work.factionmeeting.approve_protocol` | Befehl | 1 | `apps.work` | intern | Protokoll einer Fraktionssitzung genehmigen |
+| `work.factionmeeting.assign_roles` | Befehl | 1 | `apps.work` | personenbezogen | Sitzungsleitung und Schriftführung festlegen |
 | `work.factionmeeting.cancel` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung absagen |
 | `work.factionmeeting.change_status` | Befehl | 1 | `apps.work` | intern | Status einer Fraktionssitzung ändern |
 | `work.factionmeeting.confirm_attendance` | Befehl | 1 | `apps.work` | personenbezogen | Teilnahmen final bestätigen |
+| `work.factionmeeting.create` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung anlegen |
 | `work.factionmeeting.delete` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung löschen |
 | `work.factionmeeting.end` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung beenden |
+| `work.factionmeeting.import_internal_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschläge einer nichtöffentlichen Unterlage als TOPs übernehmen |
 | `work.factionmeeting.import_ris_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Punkte einer Ratssitzung übernehmen |
 | `work.factionmeeting.invite` | Befehl | 1 | `apps.work` | intern | Zur Fraktionssitzung einladen |
 | `work.factionmeeting.invited` | Ereignis | 1 | `apps.work` | intern | Einladung zur Fraktionssitzung versendet |
@@ -301,10 +333,27 @@ die diese Person nennen, im Journal geleert.
 | `work.factionmeeting.start` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung beginnen |
 | `work.factionmeeting.undo_start` | Befehl | 1 | `apps.work` | intern | Start einer Fraktionssitzung zurücknehmen |
 | `work.factionmeeting.update` | Befehl | 1 | `apps.work` | intern | Angaben einer Fraktionssitzung ändern |
+| `work.factionmeeting.upload_internal_document` | Befehl | 1 | `apps.work` | nichtoeffentlich | Nichtöffentliche Unterlage einlesen |
+| `work.factionmeetingexception.create` | Befehl | 1 | `apps.work` | intern | Ausnahmezeitraum eintragen |
+| `work.factionmeetingexception.delete` | Befehl | 1 | `apps.work` | intern | Ausnahme entfernen |
+| `work.factionmeetingschedule.configure_automation` | Befehl | 1 | `apps.work` | intern | Automatik der Sitzungsreihe einstellen |
+| `work.factionmeetingschedule.create` | Befehl | 1 | `apps.work` | intern | Sitzungsreihe anlegen |
+| `work.factionmeetingschedule.delete` | Befehl | 1 | `apps.work` | intern | Sitzungsreihe löschen |
+| `work.factionmeetingschedule.restore_date` | Befehl | 1 | `apps.work` | intern | Gelöschten Termin wiederherstellen |
+| `work.factionmeetingschedule.toggle` | Befehl | 1 | `apps.work` | intern | Sitzungsreihe pausieren oder fortsetzen |
+| `work.factionmeetingschedule.update` | Befehl | 1 | `apps.work` | intern | Sitzungsreihe bearbeiten |
 | `work.factionprotocolentry.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag erfassen |
 | `work.factionprotocolentry.create_task` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgabe aus einem Protokolleintrag anlegen |
 | `work.factionprotocolentry.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag löschen |
 | `work.factionprotocolentry.update` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag ändern |
+| `work.factionstandardagendaitem.apply_suggestion` | Befehl | 1 | `apps.work` | intern | Übliche Standard-Tagesordnung übernehmen |
+| `work.factionstandardagendaitem.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Standard-TOP anlegen |
+| `work.factionstandardagendaitem.delete` | Befehl | 1 | `apps.work` | intern | Standard-TOP entfernen |
+| `work.factionstandardagendaitem.move` | Befehl | 1 | `apps.work` | intern | Standard-TOP verschieben |
+| `work.factionsuspensionrule.create` | Befehl | 1 | `apps.work` | intern | Ausfallregel anlegen |
+| `work.factionsuspensionrule.delete` | Befehl | 1 | `apps.work` | intern | Ausfallregel entfernen |
+| `work.file_annotation.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anmerkung an einer Datei |
+| `work.file_annotation.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anmerkung an einer Datei löschen |
 | `work.folder.create` | Befehl | 1 | `apps.work` | intern | Ordner anlegen |
 | `work.folder.delete` | Befehl | 1 | `apps.work` | intern | Ordner löschen |
 | `work.folder.update` | Befehl | 1 | `apps.work` | intern | Ordner ändern |
@@ -321,6 +370,9 @@ die diese Person nennen, im Journal geleert.
 | `work.letterhead.create` | Befehl | 1 | `apps.work` | intern | Briefkopf anlegen |
 | `work.letterhead.delete` | Befehl | 1 | `apps.work` | intern | Briefkopf löschen |
 | `work.letterhead.update` | Befehl | 1 | `apps.work` | intern | Briefkopf ändern |
+| `work.meeting_preparation.complete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorbereitung abschließen |
+| `work.meeting_preparation.reopen` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorbereitung wieder öffnen |
+| `work.meeting_preparation.update_notes` | Befehl | 1 | `apps.work` | nichtoeffentlich | Sitzungsnotizen speichern |
 | `work.membership.apply_committee_suggestions` | Befehl | 1 | `apps.work` | personenbezogen | Gremien aus dem RIS übernehmen |
 | `work.membership.approve_registration` | Befehl | 1 | `apps.work` | personenbezogen | Registrierungsanfrage freischalten |
 | `work.membership.assign_committees` | Befehl | 1 | `apps.work` | personenbezogen | Gremien eines Mitglieds zuordnen |
@@ -339,8 +391,11 @@ die diese Person nennen, im Journal geleert.
 | `work.news.mark_seen` | Befehl | 1 | `apps.work` | intern | Neuigkeiten als gesehen merken |
 | `work.notification.mark_all_seen` | Befehl | 1 | `apps.work` | intern | Alle Benachrichtigungen als gelesen markieren |
 | `work.notification.mark_seen` | Befehl | 1 | `apps.work` | intern | Benachrichtigung als gelesen markieren |
+| `work.organization.configure_faction_meetings` | Befehl | 1 | `apps.work` | intern | Fraktionssitzungen einstellen |
 | `work.organization.configure_registration` | Befehl | 1 | `apps.work` | intern | Selbstregistrierung einstellen |
 | `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
+| `work.paper_comment.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorlage kommentieren |
+| `work.paper_comment.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Kommentar zu einer Vorlage löschen |
 | `work.revision.restore` | Befehl | 1 | `apps.work` | intern | Frühere Fassung wiederherstellen |
 | `work.risreassignment.revert` | Befehl | 1 | `apps.work` | intern | Übernahme aus dem Ratsinformationssystem zurücknehmen |
 | `work.role.create` | Befehl | 1 | `apps.work` | intern | Rolle anlegen |
@@ -350,6 +405,9 @@ die diese Person nennen, im Journal geleert.
 | `work.role.update` | Befehl | 1 | `apps.work` | intern | Rolle ändern |
 | `work.share.delete` | Befehl | 1 | `apps.work` | intern | Freigabe entziehen |
 | `work.share.update` | Befehl | 1 | `apps.work` | intern | Freigabe ändern |
+| `work.supplementary_document.add_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis zu einem TOP ergänzen |
+| `work.supplementary_document.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anlage zu einem TOP entfernen |
+| `work.supplementary_document.upload` | Befehl | 1 | `apps.work` | nichtoeffentlich | Datei zu einem TOP hochladen |
 | `work.support_ticket.close` | Befehl | 1 | `apps.work` | intern | Support-Ticket schließen |
 | `work.support_ticket.create` | Befehl | 1 | `apps.work` | intern | Support-Ticket anlegen |
 | `work.support_ticket.reopen` | Befehl | 1 | `apps.work` | intern | Support-Ticket wieder öffnen |
@@ -360,6 +418,7 @@ die diese Person nennen, im Journal geleert.
 | `work.task.commented` | Ereignis | 1 | `apps.work` | intern | Aufgabe kommentiert |
 | `work.task.completed` | Ereignis | 1 | `apps.work` | intern | Aufgabe erledigt |
 | `work.task.create` | Befehl | 1 | `apps.work` | intern | Aufgabe anlegen |
+| `work.task.create_from_agenda_item` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgabe aus einem TOP anlegen |
 | `work.task.delete` | Befehl | 1 | `apps.work` | intern | Aufgabe löschen |
 | `work.task.import` | Befehl | 1 | `apps.work` | intern | Aufgaben aus einer Datei übernehmen |
 | `work.task.import_from_protocol` | Befehl | 1 | `apps.work` | intern | Aufgaben aus Protokolleinträgen übernehmen |
@@ -3188,6 +3247,60 @@ Beispiel 1:
 }
 ```
 
+### session.body.create v1
+
+**Körperschaft anlegen.** Die Verwaltung legt eine weitere Körperschaft im Mandanten an, etwa eine Mitgliedsgemeinde, auf Wunsch mit einer Vorlage je Körperschaftstyp (Gremien, Geschäftsordnung und Standard-TOPs). Körperschaft und Vorlage gelten zusammen oder gar nicht; die Quittung nennt die Schritte der Vorlage in data.hinweise. Ohne Kurzkennung bildet sie sich aus Kurzname bzw. Name. Geprüft wird wie im Formular der Seite (Kurzkennung je Mandant, übergeordnete Körperschaft im Mandanten, Schlüssel); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.body.create/v1.json`](../mandari/hub/contracts/schemas/session.body.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 255 Zeichen) | Name der Körperschaft, etwa Gemeinde Musterdorf. |
+| `short_name` | nein | Zeichenkette (höchstens 50 Zeichen) | Kurzname, etwa MD; Wert des Platzhalters {koerperschaft} in Nummernkreisen. |
+| `slug` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzkennung, eindeutig im Mandanten (Buchstaben, Ziffern, Bindestrich, Unterstrich); erscheint in Filteradressen. Leer: aus Kurzname bzw. Name gebildet. |
+| `body_type` | nein | Code: ``, `stadt`, `kreisfreie_stadt`, `grosse_selbstaendige_stadt`, `gemeinde`, `einheitsgemeinde`, `selbstaendige_gemeinde`, `samtgemeinde`, `mitgliedsgemeinde`, `kreis`, `region`, `bezirk`, `gemeindeverband`, `regionalverband`, `zweckverband`, `kommunale_gesellschaft`, `sonstige` | Art der Körperschaft; leer, wenn nicht angegeben. |
+| `ags` | nein | Zeichenkette (höchstens 8 Zeichen) | 2, 3, 5 oder 8 Ziffern (8 für Gemeinden, 5 für Kreise); leer, wenn nicht angegeben. |
+| `rgs` | nein | Zeichenkette (höchstens 12 Zeichen) | 9 oder 12 Ziffern; leer, wenn nicht angegeben. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung der übergeordneten Körperschaft im Mandanten, etwa der Samtgemeinde einer Mitgliedsgemeinde; null, wenn keine. |
+| `is_active` | nein | Wahrheitswert | Aktiv (Vorgabe) oder deaktiviert. |
+| `template` | nein | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Code einer Vorlage je Körperschaftstyp aus den Vorgaben der Installation, etwa ni_mitgliedsgemeinde; fehlt er, ohne Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Gemeinde Musterdorf",
+  "short_name": "MD",
+  "body_type": "mitgliedsgemeinde",
+  "parent": "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+  "template": "ni_mitgliedsgemeinde"
+}
+```
+
+### session.body.make_default v1
+
+**Standardkörperschaft festlegen.** Die Verwaltung macht eine Körperschaft zur Standardkörperschaft des Mandanten (Vorgabe beim Anlegen und für ältere Daten). Sie wird dabei aktiv; die bisherige Standardkörperschaft verliert das Kennzeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.body.make_default/v1.json`](../mandari/hub/contracts/schemas/session.body.make_default/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `body` | ja | Zeichenkette (uuid) | Kennung der Körperschaft. |
+
+Beispiel 1:
+
+```json
+{
+  "body": "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b"
+}
+```
+
 ### session.body.save_local_rules v1
 
 **Ortsrecht einer Körperschaft speichern.** Die Verwaltung pflegt Hauptsatzung und Geschäftsordnung einer Körperschaft. Der Inhalt ersetzt das Ortsrecht ganz; nicht genannte Regeln gelten als nicht geregelt. Nachweise nur vollständig (Datum und Fundstelle), der Notlagenbeschluss mit Datum und Ablauf, höchstens so lange, wie das Landesrecht erlaubt. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -3241,6 +3354,37 @@ Beispiel 2:
 ```json
 {
   "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+}
+```
+
+### session.body.update v1
+
+**Körperschaft ändern.** Die Verwaltung ändert Angaben einer Körperschaft im Mandanten. Nur die genannten Felder ändern sich; eine leere Kurzkennung lässt die bisherige stehen (Filteradressen gelten weiter). Geprüft wird wie im Formular der Seite (Kurzkennung je Mandant, keine Kreise über die übergeordnete Körperschaft, die Standardkörperschaft bleibt aktiv); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.body.update/v1.json`](../mandari/hub/contracts/schemas/session.body.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `body` | ja | Zeichenkette (uuid) | Kennung der Körperschaft (aus der Quittung beim Anlegen). |
+| `name` | nein | Zeichenkette (höchstens 255 Zeichen) | Name der Körperschaft, etwa Gemeinde Musterdorf. |
+| `short_name` | nein | Zeichenkette (höchstens 50 Zeichen) | Kurzname, etwa MD; Wert des Platzhalters {koerperschaft} in Nummernkreisen. |
+| `slug` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzkennung, eindeutig im Mandanten (Buchstaben, Ziffern, Bindestrich, Unterstrich); erscheint in Filteradressen. Leer: bleibt unverändert. |
+| `body_type` | nein | Code: ``, `stadt`, `kreisfreie_stadt`, `grosse_selbstaendige_stadt`, `gemeinde`, `einheitsgemeinde`, `selbstaendige_gemeinde`, `samtgemeinde`, `mitgliedsgemeinde`, `kreis`, `region`, `bezirk`, `gemeindeverband`, `regionalverband`, `zweckverband`, `kommunale_gesellschaft`, `sonstige` | Art der Körperschaft; leer, wenn nicht angegeben. |
+| `ags` | nein | Zeichenkette (höchstens 8 Zeichen) | 2, 3, 5 oder 8 Ziffern (8 für Gemeinden, 5 für Kreise); leer, wenn nicht angegeben. |
+| `rgs` | nein | Zeichenkette (höchstens 12 Zeichen) | 9 oder 12 Ziffern; leer, wenn nicht angegeben. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung der übergeordneten Körperschaft im Mandanten; null, wenn keine. |
+| `is_active` | nein | Wahrheitswert | Aktiv oder deaktiviert; die Standardkörperschaft bleibt aktiv. |
+
+Beispiel 1:
+
+```json
+{
+  "body": "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b",
+  "short_name": "MDF",
+  "is_active": true
 }
 ```
 
@@ -3970,7 +4114,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `file` | ja | Zeichenkette (uuid) | Kennung der Anlage. |
-| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht nur innerhalb einer Installation als Anlage des Befehls mit (Command.attachments); ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
+| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
 | `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
 | `upload.size` | ja | Ganzzahl (0 bis …) |  |
 | `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
@@ -4035,7 +4179,7 @@ Beispiel 2:
 | `target_type` | ja | Code: `paper`, `meeting`, `agenda_item` | Art des Ziels. |
 | `target` | ja | Zeichenkette (uuid) | Kennung von Vorlage, Sitzung oder TOP. |
 | `is_public` | nein | Wahrheitswert | Öffentliche Anlage; ohne Angabe nichtöffentlich. |
-| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht nur innerhalb einer Installation als Anlage des Befehls mit (Command.attachments); ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
+| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
 | `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
 | `upload.size` | ja | Ganzzahl (0 bis …) |  |
 | `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
@@ -5429,6 +5573,50 @@ Beispiel 2:
 }
 ```
 
+### session.organization.create v1
+
+**Gremium anlegen.** Die Verwaltung legt ein Gremium an: Rat, Ausschuss, Ortsrat, Beirat, Fraktion oder Amt. Ohne Angabe gelten die Vorgaben des Modells. Geprüft wird wie im Formular der Seite (Sitzungsgeld nicht negativ, Ende nicht vor dem Beginn, kein Kreis über das übergeordnete Gremium, übergeordnetes Gremium in derselben Körperschaft); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Erzeugt ris.organization.changed. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.organization.create/v1.json`](../mandari/hub/contracts/schemas/session.organization.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `body` | nein | Zeichenkette oder null (uuid) | Kennung der Körperschaft im Mandanten. Wirkt erst, wenn der Mandant mehr als eine aktive Körperschaft führt; ohne Angabe beim Anlegen gilt die Standardkörperschaft. Ämter gehören immer zur Standardkörperschaft, und hängen Sitzungen oder Vorlagen am Gremium, bleibt seine Körperschaft fest. |
+| `name` | ja | Zeichenkette (höchstens 500 Zeichen) | Name des Gremiums, etwa Ausschuss für Stadtentwicklung. |
+| `short_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname, etwa StEA; leer, wenn keiner. |
+| `organization_type` | nein | Code: `committee`, `council`, `local_council`, `faction`, `group`, `advisory`, `youth_council`, `commission`, `department`, `other` | Art des Gremiums (Vorgabe: committee, Ausschuss). |
+| `committee_kind` | nein | Code: ``, `main`, `finance`, `audit`, `special`, `ordinary` | Für Sitzungsformate: main (Hauptausschuss), finance, audit, special (nach besonderen Rechtsvorschriften), ordinary (keine besondere Art); leer: nicht eingeordnet. |
+| `remote_local_rule` | nein | Code: ``, `excluded` | Abweichung der Hauptsatzung: excluded (keine Zuschaltung); leer: wie im Landesprofil. |
+| `publicity` | nein | Code: ``, `public`, `non_public` | Vorgabe für neue Sitzungen: public, non_public; leer: nach Landesrecht und Geschäftsordnung. |
+| `publish_dates` | nein | Wahrheitswert | Datum, Uhrzeit und Gremium erscheinen in der OParl-Schnittstelle und im Bürgerportal, ohne Tagesordnung, Ort und Unterlagen. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums im Mandanten, nicht das Gremium selbst oder eines seiner Untergremien; null, wenn keines. |
+| `meeting_frequency` | nein | Zeichenkette (höchstens 100 Zeichen) | Etwa monatlich, 6-wöchentlich, nach Bedarf. |
+| `invitation_period_days` | nein | Ganzzahl (0 bis 2147483647) | Frist zwischen Ladung und Sitzung nach der Geschäftsordnung (Vorgabe: 7). |
+| `target_member_count` | nein | Ganzzahl oder null (0 bis 2147483647) | Sollzahl der Mitglieder; null, wenn nicht festgelegt. |
+| `default_meeting_location` | nein | Zeichenkette (höchstens 255 Zeichen) | Ort, den neue Sitzungen vorbelegt bekommen. |
+| `default_meeting_start_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit HH:MM, die neue Sitzungen vorbelegt bekommen; null, wenn keine. |
+| `allowance_amount` | nein | Zeichenkette (höchstens 12 Zeichen) | Sitzungsgeld in Euro je Sitzung mit Punkt als Dezimaltrennzeichen, etwa 25.00; nie negativ (Vorgabe: 0.00). |
+| `start_date` | nein | Zeichenkette oder null (date) | Erster Tag des Gremiums; null, wenn nicht angegeben. |
+| `end_date` | nein | Zeichenkette oder null (date) | Letzter Tag des Gremiums, nicht vor dem Startdatum; null, wenn nicht angegeben. |
+| `is_active` | nein | Wahrheitswert | Aktiv (Vorgabe) oder deaktiviert. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Ausschuss für Stadtentwicklung",
+  "short_name": "StEA",
+  "organization_type": "committee",
+  "committee_kind": "ordinary",
+  "invitation_period_days": 7,
+  "default_meeting_start_time": "17:00",
+  "allowance_amount": "25.00"
+}
+```
+
 ### session.organization.set_active v1
 
 **Gremium aktivieren oder deaktivieren.** Die Verwaltung deaktiviert ein Gremium statt es zu löschen (die Historie bleibt) oder aktiviert es wieder. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
@@ -5449,6 +5637,47 @@ Beispiel 1:
 {
   "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
   "active": false
+}
+```
+
+### session.organization.update v1
+
+**Gremium ändern.** Die Verwaltung ändert Angaben eines Gremiums, auch Sitzungsturnus, Ladungsfrist und Mitgliederzahl. Nur die genannten Felder ändern sich. Geprüft wird wie im Formular der Seite (Sitzungsgeld nicht negativ, Ende nicht vor dem Beginn, kein Kreis über das übergeordnete Gremium, übergeordnetes Gremium in derselben Körperschaft); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Erzeugt ris.organization.changed. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.organization.update/v1.json`](../mandari/hub/contracts/schemas/session.organization.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `organization` | ja | Zeichenkette (uuid) | Kennung des Gremiums (aus der Quittung beim Anlegen). |
+| `body` | nein | Zeichenkette oder null (uuid) | Kennung der Körperschaft im Mandanten. Wirkt erst, wenn der Mandant mehr als eine aktive Körperschaft führt; ohne Angabe beim Anlegen gilt die Standardkörperschaft. Ämter gehören immer zur Standardkörperschaft, und hängen Sitzungen oder Vorlagen am Gremium, bleibt seine Körperschaft fest. |
+| `name` | nein | Zeichenkette (höchstens 500 Zeichen) | Name des Gremiums, etwa Ausschuss für Stadtentwicklung. |
+| `short_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname, etwa StEA; leer, wenn keiner. |
+| `organization_type` | nein | Code: `committee`, `council`, `local_council`, `faction`, `group`, `advisory`, `youth_council`, `commission`, `department`, `other` | Art des Gremiums (Vorgabe: committee, Ausschuss). |
+| `committee_kind` | nein | Code: ``, `main`, `finance`, `audit`, `special`, `ordinary` | Für Sitzungsformate: main (Hauptausschuss), finance, audit, special (nach besonderen Rechtsvorschriften), ordinary (keine besondere Art); leer: nicht eingeordnet. |
+| `remote_local_rule` | nein | Code: ``, `excluded` | Abweichung der Hauptsatzung: excluded (keine Zuschaltung); leer: wie im Landesprofil. |
+| `publicity` | nein | Code: ``, `public`, `non_public` | Vorgabe für neue Sitzungen: public, non_public; leer: nach Landesrecht und Geschäftsordnung. |
+| `publish_dates` | nein | Wahrheitswert | Datum, Uhrzeit und Gremium erscheinen in der OParl-Schnittstelle und im Bürgerportal, ohne Tagesordnung, Ort und Unterlagen. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums im Mandanten, nicht das Gremium selbst oder eines seiner Untergremien; null, wenn keines. |
+| `meeting_frequency` | nein | Zeichenkette (höchstens 100 Zeichen) | Etwa monatlich, 6-wöchentlich, nach Bedarf. |
+| `invitation_period_days` | nein | Ganzzahl (0 bis 2147483647) | Frist zwischen Ladung und Sitzung nach der Geschäftsordnung (Vorgabe: 7). |
+| `target_member_count` | nein | Ganzzahl oder null (0 bis 2147483647) | Sollzahl der Mitglieder; null, wenn nicht festgelegt. |
+| `default_meeting_location` | nein | Zeichenkette (höchstens 255 Zeichen) | Ort, den neue Sitzungen vorbelegt bekommen. |
+| `default_meeting_start_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit HH:MM, die neue Sitzungen vorbelegt bekommen; null, wenn keine. |
+| `allowance_amount` | nein | Zeichenkette (höchstens 12 Zeichen) | Sitzungsgeld in Euro je Sitzung mit Punkt als Dezimaltrennzeichen, etwa 25.00; nie negativ (Vorgabe: 0.00). |
+| `start_date` | nein | Zeichenkette oder null (date) | Erster Tag des Gremiums; null, wenn nicht angegeben. |
+| `end_date` | nein | Zeichenkette oder null (date) | Letzter Tag des Gremiums, nicht vor dem Startdatum; null, wenn nicht angegeben. |
+| `is_active` | nein | Wahrheitswert | Aktiv (Vorgabe) oder deaktiviert. |
+
+Beispiel 1:
+
+```json
+{
+  "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "invitation_period_days": 14,
+  "target_member_count": 15
 }
 ```
 
@@ -5697,6 +5926,154 @@ Beispiel 1:
 {
   "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
   "number": 3
+}
+```
+
+### session.person.create v1
+
+**Person anlegen.** Die Verwaltung legt eine Person an (Mandatsträger:in, sachkundige Bürger:in, Gast). Geprüft wird wie im Formular der Seite; Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Telefon, Adresse und Bankdaten liegen verschlüsselt. Erzeugt ris.person.changed. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.person.create/v1.json`](../mandari/hub/contracts/schemas/session.person.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Akademischer Titel, etwa Dr. |
+| `form_of_address` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Anrede, etwa Frau oder Herr. |
+| `given_name` | ja, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Vorname. |
+| `family_name` | ja, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Nachname. |
+| `email` | nein, Inhalt | Zeichenkette (höchstens 254 Zeichen) | E-Mail-Adresse für Ladungen; leer, wenn keine. |
+| `contact_publish` | nein | Wahrheitswert | Die E-Mail erscheint in der OParl-Schnittstelle; dann sind Datum und Nachweis der Einwilligung Pflicht. |
+| `contact_consent_date` | nein | Zeichenkette oder null (date) | Datum der Einwilligung, nicht in der Zukunft. |
+| `contact_consent_evidence` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Wo die Einwilligung zur Veröffentlichung der E-Mail nachgewiesen ist. |
+| `delivery_channel` | nein | Code: `email`, `portal`, `letter` | Weg für Ladungen: E-Mail, Portal in mandari Work oder Brief. |
+| `recording_objection` | nein | Wahrheitswert | Widerspruch gegen Bild- und Tonaufnahmen. |
+| `recording_objection_date` | nein | Zeichenkette oder null (date) | Datum des Widerspruchs, nicht in der Zukunft. |
+| `adult_from` | nein | Zeichenkette oder null (date) | Tag der Volljährigkeit, wenn sie noch bevorsteht (Ämter erst ab 18). |
+| `is_active` | nein | Wahrheitswert | Aktive Personen erscheinen in Auswahllisten. |
+| `start_date` | nein | Zeichenkette oder null (date) | Beginn des Mandats. |
+| `end_date` | nein | Zeichenkette oder null (date) | Ende des Mandats, nicht vor dem Beginn. |
+| `phone` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Telefonnummer; gespeichert verschlüsselt. |
+| `address` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Postanschrift; gespeichert verschlüsselt. |
+| `bank_account_holder` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Kontoinhaber/in für das Sitzungsgeld; verschlüsselt. |
+| `bank_iban` | nein, Inhalt | Zeichenkette (höchstens 42 Zeichen) | IBAN für das Sitzungsgeld, Leerzeichen erlaubt; geprüft mit Prüfziffer. |
+| `bank_bic` | nein, Inhalt | Zeichenkette (höchstens 15 Zeichen) | BIC mit 8 oder 11 Zeichen; leer, wenn keine. |
+
+Beispiel 1:
+
+```json
+{
+  "given_name": "Erika",
+  "family_name": "Mustermann",
+  "email": "erika@example.org"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "given_name": "Max",
+  "family_name": "Muster",
+  "delivery_channel": "letter",
+  "start_date": "2025-11-01",
+  "phone": "0251 123456"
+}
+```
+
+### session.person.deactivate v1
+
+**Person deaktivieren.** Die Verwaltung deaktiviert eine Person statt sie zu löschen; Historie und Mitgliedschaften bleiben. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.person.deactivate/v1.json`](../mandari/hub/contracts/schemas/session.person.deactivate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person (aus der Quittung beim Anlegen). |
+
+Beispiel 1:
+
+```json
+{
+  "person": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7b9d2f"
+}
+```
+
+### session.person.reactivate v1
+
+**Person reaktivieren.** Die Verwaltung reaktiviert eine deaktivierte Person. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.person.reactivate/v1.json`](../mandari/hub/contracts/schemas/session.person.reactivate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person (aus der Quittung beim Anlegen). |
+
+Beispiel 1:
+
+```json
+{
+  "person": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7b9d2f"
+}
+```
+
+### session.person.update v1
+
+**Person ändern.** Die Verwaltung ändert Angaben einer Person; nur die genannten Felder ändern sich. Geprüft wird wie im Formular der Seite; Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Ändert sich das Empfängerkonto, stehen genehmigte Auszahlungen wieder auf „Ausstehend“ (die Quittung nennt ihre Zahl in data.reset_approvals). Erzeugt ris.person.changed nur mit Feldern der Schnittstelle, nie mit Kontakt- oder Bankdaten. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.person.update/v1.json`](../mandari/hub/contracts/schemas/session.person.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person (aus der Quittung beim Anlegen). |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Akademischer Titel, etwa Dr. |
+| `form_of_address` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Anrede, etwa Frau oder Herr. |
+| `given_name` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Vorname. |
+| `family_name` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Nachname. |
+| `email` | nein, Inhalt | Zeichenkette (höchstens 254 Zeichen) | E-Mail-Adresse für Ladungen; leer, wenn keine. |
+| `contact_publish` | nein | Wahrheitswert | Die E-Mail erscheint in der OParl-Schnittstelle; dann sind Datum und Nachweis der Einwilligung Pflicht. |
+| `contact_consent_date` | nein | Zeichenkette oder null (date) | Datum der Einwilligung, nicht in der Zukunft. |
+| `contact_consent_evidence` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Wo die Einwilligung zur Veröffentlichung der E-Mail nachgewiesen ist. |
+| `delivery_channel` | nein | Code: `email`, `portal`, `letter` | Weg für Ladungen: E-Mail, Portal in mandari Work oder Brief. |
+| `recording_objection` | nein | Wahrheitswert | Widerspruch gegen Bild- und Tonaufnahmen. |
+| `recording_objection_date` | nein | Zeichenkette oder null (date) | Datum des Widerspruchs, nicht in der Zukunft. |
+| `adult_from` | nein | Zeichenkette oder null (date) | Tag der Volljährigkeit, wenn sie noch bevorsteht (Ämter erst ab 18). |
+| `is_active` | nein | Wahrheitswert | Aktive Personen erscheinen in Auswahllisten. |
+| `start_date` | nein | Zeichenkette oder null (date) | Beginn des Mandats. |
+| `end_date` | nein | Zeichenkette oder null (date) | Ende des Mandats, nicht vor dem Beginn. |
+| `phone` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Telefonnummer; gespeichert verschlüsselt. |
+| `address` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Postanschrift; gespeichert verschlüsselt. |
+| `bank_account_holder` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Kontoinhaber/in für das Sitzungsgeld; verschlüsselt. |
+| `bank_iban` | nein, Inhalt | Zeichenkette (höchstens 42 Zeichen) | IBAN für das Sitzungsgeld, Leerzeichen erlaubt; geprüft mit Prüfziffer. |
+| `bank_bic` | nein, Inhalt | Zeichenkette (höchstens 15 Zeichen) | BIC mit 8 oder 11 Zeichen; leer, wenn keine. |
+
+Beispiel 1:
+
+```json
+{
+  "person": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7b9d2f",
+  "email": "erika.neu@example.org"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "person": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7b9d2f",
+  "end_date": "2026-10-31",
+  "is_active": false
 }
 ```
 
@@ -6370,6 +6747,104 @@ Beispiel 1:
 }
 ```
 
+### session.standard_agenda_item.create v1
+
+**Standard-TOP anlegen.** Die Verwaltung legt einen Standard-Tagesordnungspunkt an, der in neue Tagesordnungen kommt. Ohne Angabe gilt er für alle Gremien, am Anfang, öffentlich und aktiv. Ein Betreff aus Leerzeichen oder ein unbekanntes Gremium ergibt 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.standard_agenda_item.create/v1.json`](../mandari/hub/contracts/schemas/session.standard_agenda_item.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Tagesordnungspunkts, wie er in neue Tagesordnungen übernommen wird. |
+| `organization` | nein | Zeichenkette oder null (uuid) | Kennung des Gremiums, für dessen Sitzungen der Punkt gilt; null für alle Gremien. |
+| `placement` | nein | Code: `start`, `end` | Am Anfang oder am Ende der Tagesordnung. |
+| `order` | nein | Ganzzahl (0 bis 9999) | Reihenfolge innerhalb der Position, aufsteigend. |
+| `is_public` | nein | Wahrheitswert | Öffentlicher Tagesordnungspunkt. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Standard-TOPs kommen in neue Tagesordnungen. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Eröffnung und Feststellung der Beschlussfähigkeit",
+  "placement": "start",
+  "order": 1
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "name": "Mitteilungen der Verwaltung",
+  "organization": "2f4e6a8c-1b3d-4f5a-9c7e-8d0b2a4c6e1f",
+  "placement": "end",
+  "is_public": true
+}
+```
+
+### session.standard_agenda_item.delete v1
+
+**Standard-TOP löschen.** Die Verwaltung löscht einen Standard-Tagesordnungspunkt; bestehende Tagesordnungen bleiben unverändert. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.standard_agenda_item.delete/v1.json`](../mandari/hub/contracts/schemas/session.standard_agenda_item.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `standard_agenda_item` | ja | Zeichenkette (uuid) | Kennung des Standard-Tagesordnungspunkts (aus der Quittung beim Anlegen). |
+
+Beispiel 1:
+
+```json
+{
+  "standard_agenda_item": "6a1d4c2e-3b5f-4e7a-8c9d-0f1e2a3b4c5d"
+}
+```
+
+### session.standard_agenda_item.update v1
+
+**Standard-TOP ändern.** Die Verwaltung ändert einen Standard-Tagesordnungspunkt; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.standard_agenda_item.update/v1.json`](../mandari/hub/contracts/schemas/session.standard_agenda_item.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `standard_agenda_item` | ja | Zeichenkette (uuid) | Kennung des Standard-Tagesordnungspunkts (aus der Quittung beim Anlegen). |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Tagesordnungspunkts, wie er in neue Tagesordnungen übernommen wird. |
+| `organization` | nein | Zeichenkette oder null (uuid) | Kennung des Gremiums, für dessen Sitzungen der Punkt gilt; null für alle Gremien. |
+| `placement` | nein | Code: `start`, `end` | Am Anfang oder am Ende der Tagesordnung. |
+| `order` | nein | Ganzzahl (0 bis 9999) | Reihenfolge innerhalb der Position, aufsteigend. |
+| `is_public` | nein | Wahrheitswert | Öffentlicher Tagesordnungspunkt. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Standard-TOPs kommen in neue Tagesordnungen. |
+
+Beispiel 1:
+
+```json
+{
+  "standard_agenda_item": "6a1d4c2e-3b5f-4e7a-8c9d-0f1e2a3b4c5d",
+  "name": "Genehmigung der Niederschrift",
+  "order": 2
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "standard_agenda_item": "6a1d4c2e-3b5f-4e7a-8c9d-0f1e2a3b4c5d",
+  "is_active": false
+}
+```
+
 ### session.tenant.save_meeting_formats v1
 
 **Sitzungsformate einstellen.** Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Der Inhalt ersetzt diese Einstellungen ganz. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -6687,7 +7162,7 @@ Beispiel 3:
 | `submitter.phone` | nein | Zeichenkette (höchstens 50 Zeichen) |  |
 | `co_signers` | nein, Inhalt | Liste aus Zeichenkette (höchstens 200 Zeichen) (0 bis 100 Einträge) | Mitunterzeichnende, je Eintrag ein Name. |
 | `co_signers_text` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Mitunterzeichnende als Text, eine Person je Zeile, wie ihn Formulare und die Session-API annehmen; statt co_signers, nicht zusammen damit. Der Eigentümer speichert den Text unverändert (ohne Leerraum am Anfang und Ende). |
-| `attachments` | nein, Inhalt | Liste aus Objekt (0 bis 100 Einträge) | Anlagen, je Eintrag Dateiname, Größe in Bytes und SHA-256 (hexadezimal) der Datei. So deckt der Inhalts-Hash der Quittung auch die Anlagen ab. Die Dateien selbst gehen nur innerhalb einer Installation mit (Command.attachments); der Eigentümer prüft Größe und Hash, Dateityp und Virenprüfung und meldet nicht angenommene Anlagen in der Quittung. |
+| `attachments` | nein, Inhalt | Liste aus Objekt (0 bis 100 Einträge) | Anlagen, je Eintrag Dateiname, Größe in Bytes und SHA-256 (hexadezimal) der Datei. So deckt der Inhalts-Hash der Quittung auch die Anlagen ab. Die Dateien selbst gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; der Eigentümer prüft Größe und Hash, Dateityp und Virenprüfung und meldet nicht angenommene Anlagen in der Quittung. |
 | `attachments[].name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
 | `attachments[].size` | ja | Ganzzahl (0 bis …) |  |
 | `attachments[].sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
@@ -6767,6 +7242,152 @@ Beispiel 2:
 ```json
 {
   "submission": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+}
+```
+
+### work.agenda_item_note.create v1
+
+**Beitrag zur Diskussion eines TOPs.** Schreibt einen Beitrag in die Diskussion eines TOPs. Bei einem TOP mit Vorlage wird er ein Kommentar zur Vorlage und ist im ganzen Beratungsverlauf sichtbar, sonst bleibt er beim TOP. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Beitrags und unter source, wo er liegt (paper_comment oder agenda_note). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_item_note.create/v1.json`](../mandari/hub/contracts/schemas/work.agenda_item_note.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Text des Beitrags. |
+| `visibility` | nein | Code: `organization`, `consulting` | Wer den Beitrag sieht; ohne Angabe die Organisation. |
+| `is_decision` | nein | Wahrheitswert | Der Beitrag gilt als Position der Fraktion. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "content": "Wir sollten den Antrag unterstützen.",
+  "visibility": "organization"
+}
+```
+
+### work.agenda_item_note.delete v1
+
+**Beitrag zur Diskussion löschen.** Löscht einen eigenen Beitrag der Diskussion (Notiz am TOP oder Kommentar zur Vorlage); fremde und unbekannte Beiträge sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung des Beitrags. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_item_note.delete/v1.json`](../mandari/hub/contracts/schemas/work.agenda_item_note.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `note` | ja | Zeichenkette (uuid) | Kennung des Beitrags. |
+
+Beispiel 1:
+
+```json
+{
+  "note": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.agenda_item_position.save v1
+
+**Position zu einem TOP speichern.** Speichert die Position der Organisation zu einem TOP (eine je Organisation und TOP); geändert werden nur die genannten Felder. Die erste inhaltliche Angabe legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_item_position.save/v1.json`](../mandari/hub/contracts/schemas/work.agenda_item_position.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `position` | nein | Code: `open`, `for`, `against`, `abstain`, `defer`, `refer`, `amended`, `info` | Position der Organisation. |
+| `is_final` | nein | Wahrheitswert | Die Position ist endgültig. |
+| `reasoning` | nein, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Begründung der Position. |
+| `outcome` | nein | Code: ``, `as_position`, `accepted`, `rejected`, `referred`, `deferred`, `noted` | Ergebnis der Beratung; leer, solange es keines gibt. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "position": "for",
+  "reasoning": "Der Radweg fehlt bisher."
+}
+```
+
+### work.agenda_private_note.save v1
+
+**Private Notiz zu einem TOP speichern.** Speichert die Notiz der Person zu einem TOP; nur sie sieht die Notiz. Eine Notiz mit Text legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Notiz. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_private_note.save/v1.json`](../mandari/hub/contracts/schemas/work.agenda_private_note.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Text der Notiz. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "content": "Nachfragen zum Budget."
+}
+```
+
+### work.agenda_speech_note.delete v1
+
+**Redebeitrag zu einem TOP löschen.** Löscht den eigenen Redebeitrag zu einem TOP; gibt es keinen, bleibt es dabei. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des TOPs und unter deleted, ob es einen gab. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_speech_note.delete/v1.json`](../mandari/hub/contracts/schemas/work.agenda_speech_note.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+}
+```
+
+### work.agenda_speech_note.save v1
+
+**Redebeitrag zu einem TOP speichern.** Speichert den Redebeitrag der Person zu einem TOP; geändert werden nur die genannten Felder. Der Text ist HTML des Editors und wird auf dessen Positivliste reduziert. Ein verknüpftes Dokument muss die Person öffnen dürfen (sonst 403). Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Redebeitrags. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_speech_note.save/v1.json`](../mandari/hub/contracts/schemas/work.agenda_speech_note.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel des Redebeitrags. |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 1000000 Zeichen) | Text des Redebeitrags als HTML des Editors. |
+| `estimated_duration` | nein | Ganzzahl (0 bis 2147483647) | Geschätzte Redezeit in Sekunden. |
+| `is_shared` | nein | Wahrheitswert | Andere Mitglieder sehen den Redebeitrag. |
+| `linked_document` | nein | Zeichenkette oder null (uuid) | Kennung eines Dokuments der Organisation als Redetext; null löst die Verknüpfung. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "title": "Haushaltsrede",
+  "content": "<p>Sehr geehrte Damen und Herren</p>"
 }
 ```
 
@@ -7462,6 +8083,39 @@ Beispiel 1:
 }
 ```
 
+### work.document.import v1
+
+**Dokumente aus PDF oder DOCX übernehmen.** Legt je Datei (PDF oder DOCX, bis 25 MB) ein neues Dokument der Fraktion an: Text mit Gliederung im Editor, die Datei als Anhang; gescannte PDFs gehen durch die Texterkennung. Die Dateien gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; eine ungeeignete Datei ergibt 422 an ihrer Stelle. Eine Datei, die sich nicht lesen lässt, verhindert die anderen nicht: Die Quittung nennt unter files je Datei (index) das Dokument (document) oder den Fehler als Code (error: unlesbar, docx_nicht_verfuegbar), dazu einen Hinweis als Code mit Seitenzahlen (notice: teiltext, teilerkennung, schriften_ersetzt), unter documents alle neuen Dokumente. Recht in der Organisation: Anträge erstellen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.import/v1.json`](../mandari/hub/contracts/schemas/work.document.import/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `files` | ja, Inhalt | Liste aus Objekt (1 bis 100 Einträge) | Name, Größe und SHA-256 je Datei (Endung .pdf oder .docx). |
+| `files[].name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `files[].size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `files[].sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+| `document_type` | nein | Zeichenkette (uuid) | Kennung eines Dokumenttyps der Organisation; ein fremder bleibt unbeachtet. |
+| `visibility` | nein | Code: `private`, `shared`, `organization` | Sichtbarkeit der neuen Dokumente; anders als privat nur mit dem Recht zu teilen. |
+
+Beispiel 1:
+
+```json
+{
+  "files": [
+    {
+      "name": "antrag.pdf",
+      "size": 48213,
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    }
+  ],
+  "visibility": "organization"
+}
+```
+
 ### work.document.link_meeting v1
 
 **Bezugssitzung setzen.** Setzt die Sitzung im RIS, auf die sich ein Dokument der Fraktion bezieht, oder entfernt sie (null). Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
@@ -7593,6 +8247,31 @@ Beispiel 1:
 ```json
 {
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.document.record_submission v1
+
+**Einreichung am Dokument festhalten.** Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.record_submission/v1.json`](../mandari/hub/contracts/schemas/work.document.record_submission/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `submission` | ja | Zeichenkette (uuid) | Kennung des Antrags in Session bzw. der Einreichung per E-Mail. |
+| `via` | nein | Code: `session`, `email` | Weg der Einreichung; ohne Angabe session. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "submission": "8a7b6c5d-4e3f-4a1b-9c8d-7e6f5a4b3c2d",
+  "via": "session"
 }
 ```
 
@@ -7743,6 +8422,82 @@ Beispiel 1:
 }
 ```
 
+### work.document_attachment.create v1
+
+**Anhänge an ein Dokument hängen.** Hängt Dateien an ein Dokument der Fraktion (Dokumente, Bilder und Tabellen bis 50 MB je Datei, höchstens 30 Anhänge je Dokument). Die Dateien gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; eine ungeeignete Datei ergibt 422 an ihrer Stelle. Recht in der Organisation: Anträge bearbeiten, dazu das Bearbeitungsrecht am Dokument (auch in gesperrtem Status). Die Quittung nennt die neuen Anhänge (attachments) und die Stellen der Dateien, die über die Höchstzahl hinausgingen (over_limit). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document_attachment.create/v1.json`](../mandari/hub/contracts/schemas/work.document_attachment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `files` | ja, Inhalt | Liste aus Objekt (1 bis 100 Einträge) | Name, Größe und SHA-256 je Datei. |
+| `files[].name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `files[].size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `files[].sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "files": [
+    {
+      "name": "antrag.pdf",
+      "size": 48213,
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    }
+  ]
+}
+```
+
+### work.document_attachment.delete v1
+
+**Anhang entfernen.** Entfernt einen Anhang samt Datei. Recht in der Organisation: Anträge bearbeiten, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document_attachment.delete/v1.json`](../mandari/hub/contracts/schemas/work.document_attachment.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document_attachment` | ja | Zeichenkette (uuid) | Kennung des Anhangs. |
+
+Beispiel 1:
+
+```json
+{
+  "document_attachment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.document_attachment.rename v1
+
+**Anhang umbenennen.** Ändert den Anzeigenamen eines Anhangs; die Endung bleibt, sie bestimmt Typ und Auslieferung. Ein leerer Name ergibt 422. Recht in der Organisation: Anträge bearbeiten, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document_attachment.rename/v1.json`](../mandari/hub/contracts/schemas/work.document_attachment.rename/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document_attachment` | ja | Zeichenkette (uuid) | Kennung des Anhangs. |
+| `filename` | ja, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Neuer Anzeigename; ohne Endung ergänzt der Befehl die bisherige. |
+
+Beispiel 1:
+
+```json
+{
+  "document_attachment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "filename": "Lageplan Nord"
+}
+```
+
 ### work.documenttype.create v1
 
 **Dokumenttyp anlegen.** Legt einen Dokumenttyp der Organisation an (Name, Kurzname, Symbol, Farbe, Freigabe, Einreichung, Standard, Standard-Checkliste). Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Typ. Handler: apps.work.
@@ -7856,6 +8611,45 @@ Beispiel 1:
 }
 ```
 
+### work.factionagendaitem.add_in_session v1
+
+**TOP in der laufenden Sitzung ergänzen.** Trägt in der laufenden Sitzung einen TOP am Ende seines Teils oder als letzten Unterpunkt eines TOPs der obersten Ebene ein (Issue #1166), etwa nach einer geänderten Tagesordnung. Unter einem nichtöffentlichen TOP ist jeder Unterpunkt nichtöffentlich; Nichtöffentliches nur für Vereidigte (403) und nur, wenn die Art der Sitzung einen nichtöffentlichen Teil hat. Gibt es einen TOP mit gleichem Titel, lehnt der Befehl mit 409 (top-doppelt) ab, außer mit allow_duplicate (Issue #1436). Nur solange die Sitzung läuft (sonst 409) und ihr Protokoll nicht genehmigt ist: wer die Sitzung verwaltet, mit „Tagesordnungspunkte direkt erstellen“ oder als Schriftführung der Sitzung. Die Quittung nennt die Nummer. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionagendaitem.add_in_session/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.add_in_session/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Titel des TOPs. |
+| `visibility` | nein | Code: `public`, `internal` | public (öffentlich, ohne Angabe) oder internal (nichtöffentlich). |
+| `parent` | nein | Zeichenkette (uuid) | TOP der obersten Ebene, unter den der neue als Unterpunkt kommt. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 100000 Zeichen) | Beschreibung des TOPs; höchstens 1.000 Zeichen. |
+| `allow_duplicate` | nein | Wahrheitswert | Auch anlegen, wenn es einen TOP mit gleichem Titel gibt. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Geänderte Tagesordnung",
+  "visibility": "public"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Nachtrag",
+  "parent": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "allow_duplicate": true
+}
+```
+
 ### work.factionagendaitem.add_link v1
 
 **Verweis am TOP ergänzen.** Ergänzt einen Verweis mit Bezeichnung und http(s)-Adresse (sonst 422). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
@@ -7878,6 +8672,41 @@ Beispiel 1:
   "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "label": "Stadtrat",
   "url": "https://www.example.org/rat"
+}
+```
+
+### work.factionagendaitem.assign_tasks v1
+
+**Aufgaben aus dem TOP vergeben.** Legt zum TOP eine Aufgabe je Person an, verknüpft mit Sitzung und TOP. Gruppen (Rolle, Fachgebiet, alle Mitglieder) werden in ihre Mitglieder aufgelöst, doppelt Gewählte bekommen eine Aufgabe; ohne Auswahl übernimmt die anlegende Person die Aufgabe. Bei nichtöffentlichen TOPs nur Vereidigte; enthält die Auswahl niemanden, der die Aufgabe bekommen kann, 422. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Die Quittung nennt die Kennungen der Aufgaben. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionagendaitem.assign_tasks/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.assign_tasks/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404). |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Was zu tun ist. |
+| `due_date` | nein | Zeichenkette (date) | Fällig bis. |
+| `persons` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der Mitgliedschaften, die eine Aufgabe bekommen. |
+| `groups` | nein | Liste aus Zeichenkette (Muster `^(?:alle\|(?:rolle\|thema):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`) (0 bis 200 Einträge) | Gruppen, deren Mitglieder je eine Aufgabe bekommen: alle, rolle:&lt;Kennung&gt; oder thema:&lt;Kennung&gt;. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Pressemitteilung vorbereiten",
+  "due_date": "2026-12-08",
+  "persons": [
+    "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+  ],
+  "groups": [
+    "alle",
+    "rolle:5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
+  ]
 }
 ```
 
@@ -7984,7 +8813,7 @@ Beispiel 1:
 
 ### work.factionagendaitem.link_motion v1
 
-**Dokument am TOP verknüpfen.** Verknüpft ein Dokument (Antrag) der Organisation, das das Mitglied sehen darf (sonst 404). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
+**Dokument am TOP verknüpfen.** Verknüpft ein Dokument (Antrag) der Organisation, das das Mitglied sehen darf (sonst 404). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen), in der laufenden Sitzung auch die Schriftführung (Tischvorlage). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8007,7 +8836,7 @@ Beispiel 1:
 
 ### work.factionagendaitem.link_paper v1
 
-**RIS-Vorlage am TOP verknüpfen.** Verknüpft eine Vorlage aus dem RIS der Kommunen der Organisation; unbekannte Vorlagen ändern nichts. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
+**RIS-Vorlage am TOP verknüpfen.** Verknüpft eine Vorlage aus dem RIS der Kommunen der Organisation; unbekannte Vorlagen ändern nichts, die Quittung nennt dann keine Vorlage (paper). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen), in der laufenden Sitzung auch die Schriftführung (Tischvorlage). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8065,6 +8894,31 @@ Beispiel 2:
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "direction": "up"
+}
+```
+
+### work.factionagendaitem.move_in_session v1
+
+**TOP in der laufenden Sitzung verschieben.** Verschiebt einen TOP in der laufenden Sitzung (Issue #1436): up und down unter seinen Geschwistern, internal ans Ende des nichtöffentlichen Teils (Unterpunkte gehen mit, ein Unterpunkt wird dort ein eigener TOP), public zurück in den öffentlichen Teil. Nummern beider Teile werden neu vergeben; Notizen, Beschluss, Aufgaben und Unterlagen bleiben am TOP, der Genehmigungs-TOP bleibt an seiner Stelle. Nur solange die Sitzung läuft (sonst 409) und ihr Protokoll nicht genehmigt ist: wer die Tagesordnung verwaltet (Ersteller:in oder „vollständig verwalten“) oder als Schriftführung der Sitzung; Nichtöffentliches nur für Vereidigte (403). Die Quittung nennt die neue Nummer. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionagendaitem.move_in_session/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.move_in_session/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `direction` | ja | Code: `up`, `down`, `internal`, `public` | up (nach oben), down (nach unten), internal (in den nichtöffentlichen Teil) oder public (in den öffentlichen Teil). |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "direction": "internal"
 }
 ```
 
@@ -8174,6 +9028,30 @@ Beispiel 1:
 }
 ```
 
+### work.factionagendaitem.toggle_task v1
+
+**Aufgabe aus dem TOP abhaken oder wieder öffnen.** Hakt eine Aufgabe des TOPs ab oder öffnet sie wieder (Spalte „Offen“), je nach jetzigem Stand, wie auf dem Aufgabenboard und ohne Eintrag im Verlauf. Nur Aufgaben dieses TOPs, die die Person sieht und ändern darf (erstellt, zuständig oder „Aufgaben verwalten“), sonst 403. Recht in der Organisation: Fraktionssitzungen ansehen; nichtöffentliche TOPs nur für Vereidigte. Die Quittung nennt die Erledigung danach. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionagendaitem.toggle_task/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.toggle_task/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404). |
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "task": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+}
+```
+
 ### work.factionagendaitem.unlink_motion v1
 
 **Verknüpfung mit einem Dokument lösen.** Löst die Verknüpfung des TOPs mit einem Dokument. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
@@ -8255,9 +9133,35 @@ Beispiel 2:
 }
 ```
 
+### work.factionagendaitem.update_notes v1
+
+**Notizen eines TOPs speichern.** Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Die Quittung nennt den neuen Stand. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionagendaitem.update_notes/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.update_notes/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404). |
+| `html` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Notizen als HTML des Editors; leer löscht sie. |
+| `base` | nein | Zeichenkette (Muster `^[0-9a-f]{16}$`) | Fingerabdruck der Notizen, von denen der Editor ausgeht (aus der letzten Quittung); ohne Angabe wird ohne Prüfung gespeichert. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "html": "<p>Rückfrage an die Verwaltung</p>",
+  "base": "0123456789abcdef"
+}
+```
+
 ### work.factionagendaitemattachment.create v1
 
-**Anlage an den TOP hängen.** Hängt eine Datei (Dokumente bis 20 MB) an den TOP. Die Datei geht als Anlage des Befehls mit; file nennt Name, Größe und SHA-256; ohne Datei 422. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
+**Anlage an den TOP hängen.** Hängt eine Datei (Dokumente bis 20 MB) an den TOP. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; file nennt Name, Größe und SHA-256; ohne Datei 422. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen), in der laufenden Sitzung auch die Schriftführung (Tischvorlage). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8310,7 +9214,7 @@ Beispiel 1:
 
 ### work.factionattendance.add v1
 
-**Teilnahme hinzufügen.** Nimmt einen Gast oder ein Mitglied in die Teilnehmerliste auf; vor der Sitzung eingeladen, sonst anwesend. Recht in der Organisation: Fraktionssitzungen vollständig verwalten. Handler: apps.work.
+**Teilnahme hinzufügen.** Nimmt einen Gast oder ein Mitglied in die Teilnehmerliste auf; vor der Sitzung eingeladen, sonst anwesend. Recht in der Organisation: Fraktionssitzungen vollständig verwalten; Gäste in der laufenden Sitzung trägt auch die Schriftführung der Sitzung ein. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8420,6 +9324,44 @@ Beispiel 1:
 }
 ```
 
+### work.factionattendance.record v1
+
+**Anwesenheit in der laufenden Sitzung erfassen.** Setzt Status (anwesend, abwesend, entschuldigt) und Teilnahmeart (vor Ort, online) einer Teilnahme; wer anwesend wird, bekommt die Zeit des Eintritts. Mit membership statt attendance trägt der Befehl ein aktives Mitglied der Organisation ohne Einladung ein (Issue #1436); hat es inzwischen eine Teilnahme, wird sie gesetzt. Nur während der Sitzung und vor der Bestätigung der Teilnahmen: mit „vollständig verwalten“ oder als Schriftführung der Sitzung, Mitglieder ohne Einladung nur mit „vollständig verwalten“. Unbekannte Teilnahmen oder Mitglieder und Angaben ohne Wirkung sind 422. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.factionattendance.record/v1.json`](../mandari/hub/contracts/schemas/work.factionattendance.record/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `attendance` | nein | Zeichenkette (uuid) | Kennung der Teilnahme (auch eines Gastes). |
+| `membership` | nein | Zeichenkette (uuid) | Kennung der Mitgliedschaft eines Mitglieds ohne Einladung. |
+| `status` | nein | Code: `present`, `absent`, `excused` | present (anwesend), absent (abwesend) oder excused (entschuldigt). |
+| `participation_type` | nein | Code: `onsite`, `online` | onsite (vor Ort) oder online. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "attendance": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "status": "present",
+  "participation_type": "online"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "membership": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+  "status": "excused"
+}
+```
+
 ### work.factionattendance.respond v1
 
 **Zur Fraktionssitzung zu- oder absagen.** Antwort auf die eigene Einladung, nur mit eingeschalteten Zu- und Absagen und vor der Bestätigung der Teilnahmen. Ohne Einladung 404. Zugang zur Fraktionssitzung (Recht „Öffentlichen Teil anzeigen“). Handler: apps.work.
@@ -8484,6 +9426,40 @@ Beispiel 1:
 ```json
 {
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.factionmeeting.assign_roles v1
+
+**Sitzungsleitung und Schriftführung festlegen.** Legt Sitzungsleitung (chair) und Schriftführung (minute_taker) einer Fraktionssitzung fest; null entfernt die Rolle, ohne Angabe bleibt sie. Nur aktive Mitglieder der Organisation ohne Gastzugang (sonst 422). Wer die Sitzung verwaltet (Ersteller:in oder „vollständig verwalten“), solange sie geplant, eingeladen oder laufend ist. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.factionmeeting.assign_roles/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.assign_roles/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `chair` | nein | Zeichenkette oder null (uuid) | Kennung der Mitgliedschaft; null entfernt die Sitzungsleitung. |
+| `minute_taker` | nein | Zeichenkette oder null (uuid) | Kennung der Mitgliedschaft; null entfernt die Schriftführung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "chair": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "minute_taker": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "minute_taker": null
 }
 ```
 
@@ -8552,6 +9528,51 @@ Beispiel 1:
 }
 ```
 
+### work.factionmeeting.create v1
+
+**Fraktionssitzung anlegen.** Legt eine Fraktionssitzung in der Standardart an, wie beim Planen von Hand: Teilnehmende der Art eingeladen, Genehmigungs-TOP und die Standard-Tagesordnung (Issue #872, mit standard_agenda false ohne). Ein Videolink (nur http(s)) macht die Sitzung online. Am Tag der Zeitumstellung gilt in der doppelten Stunde die erste Uhrzeit; eine Uhrzeit, die es nicht gibt, lehnt der Befehl ab (422). Recht in der Organisation: Fraktionssitzungen erstellen. Die Quittung nennt die Kennung der Sitzung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeeting.create/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel der Sitzung. |
+| `start_date` | nein | Zeichenkette (date) | Tag des Beginns; ohne Angabe 422. |
+| `start_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit des Beginns (HH:MM), ohne Angabe 18:00. |
+| `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort der Sitzung. |
+| `is_virtual` | nein | Wahrheitswert | Findet die Sitzung online statt? |
+| `video_link` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | http(s)-Adresse der Videokonferenz. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Beschreibung der Sitzung. |
+| `status` | nein | Code: `draft`, `planned` | planned (geplant, ohne Angabe) oder draft (Entwurf). |
+| `rsvp_enabled` | nein | Wahrheitswert | Können Eingeladene zu- oder absagen (Issue #871)? |
+| `standard_agenda` | nein | Wahrheitswert | Standard-TOPs der Organisation übernehmen; ohne Angabe ja. |
+
+Beispiel 1:
+
+```json
+{
+  "title": "Fraktionssitzung",
+  "start_date": "2026-12-08",
+  "start_time": "18:30",
+  "location": "Rathaus, Raum 101"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "title": "Klausur",
+  "start_date": "2027-01-16",
+  "video_link": "https://meet.example.org/klausur",
+  "status": "draft",
+  "standard_agenda": false
+}
+```
+
 ### work.factionmeeting.delete v1
 
 **Fraktionssitzung löschen.** Löscht die Sitzung endgültig. Verschwinden Inhalte mit, nur mit Datum oder Titel als Bestätigung (422). Recht in der Organisation: Fraktionssitzungen löschen, dazu Zugang zur Fraktionssitzung (Recht „Öffentlichen Teil anzeigen“). Handler: apps.work.
@@ -8595,6 +9616,41 @@ Beispiel 1:
 ```json
 {
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.factionmeeting.import_internal_items v1
+
+**Vorschläge einer nichtöffentlichen Unterlage als TOPs übernehmen.** Legt die gewählten Vorschläge einer eingelesenen nichtöffentlichen Unterlage als nichtöffentliche TOPs an (Issue #873), fortlaufend nach den vorhandenen nummeriert und mit der Unterlage verknüpft; die Nummer in der Unterlage steht in der Beschreibung. Schon übernommene Vorschläge entstehen kein zweites Mal. Rechte wie beim Einlesen; nur Unterlagen aus dem Ordner „Nichtöffentliche Vorgänge“, die die Person sieht (sonst 404). Ohne Auswahl 422. Die Quittung nennt die Zahl der neuen TOPs. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionmeeting.import_internal_items/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.import_internal_items/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `document` | ja | Zeichenkette (uuid) | Kennung der eingelesenen Unterlage (Dokument). |
+| `items` | ja | Liste aus Objekt (0 bis 60 Einträge) | Gewählte Vorschläge mit Nummer in der Unterlage und Titel. |
+| `items[].number` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) |  |
+| `items[].title` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) |  |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "document": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "items": [
+    {
+      "number": "N 1",
+      "title": "Grundstücksangelegenheit"
+    },
+    {
+      "title": "Personalsache"
+    }
+  ]
 }
 ```
 
@@ -8778,6 +9834,249 @@ Beispiel 2:
 }
 ```
 
+### work.factionmeeting.upload_internal_document v1
+
+**Nichtöffentliche Unterlage einlesen.** Liest eine nichtöffentliche Unterlage (PDF bis 25 MB) für die Sitzung ein (Issue #873): Der Text wird erkannt, die Datei im Ordner „Nichtöffentliche Vorgänge“ abgelegt und TOPs werden vorgeschlagen; work.factionmeeting.import_internal_items übernimmt sie. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; file nennt Name, Größe und SHA-256. Ohne Datei oder mit einer unlesbaren Datei 422. Nur vereidigte Mitglieder mit „Dokumente anzeigen“ und „Tagesordnungspunkte genehmigen“ oder „vollständig verwalten“, in Sitzungsarten mit nichtöffentlichem Teil (sonst 403), solange die Tagesordnung offen ist (sonst 409). Die Quittung nennt die Kennung der abgelegten Unterlage und die Zahl der Vorschläge. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionmeeting.upload_internal_document/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.upload_internal_document/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `file` | nein | Objekt | Angaben zur Datei der Unterlage. |
+| `file.name` | ja, Inhalt | Zeichenkette (höchstens 255 Zeichen) |  |
+| `file.size` | ja | Ganzzahl (1 bis 26214400) |  |
+| `file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "file": {
+    "name": "rat-noe.pdf",
+    "size": 48213,
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
+```
+
+### work.factionmeetingexception.create v1
+
+**Ausnahmezeitraum eintragen.** Trägt einen Zeitraum ein, in dem die Termine der Reihe ersatzlos entfallen, auch schon angelegte, noch nicht eingeladene (Zahl in data.cancelled). Für denselben ersten Tag ersetzt er den bisherigen Eintrag. Ohne Datum: 422 unzulaessig. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingexception.create/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingexception.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `original_date` | nein | Zeichenkette (date) | Erster Tag. |
+| `end_date` | nein | Zeichenkette (date) | Letzter Tag; ohne Angabe nur der erste Tag. |
+| `reason` | nein | Zeichenkette (höchstens 500 Zeichen) | Grund, etwa Ferien. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "original_date": "2026-12-21",
+  "end_date": "2027-01-03",
+  "reason": "Ferien"
+}
+```
+
+### work.factionmeetingexception.delete v1
+
+**Ausnahme entfernen.** Entfernt eine Ausnahme der Reihen der Organisation; schon entfallene Termine bleiben abgesagt. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingexception.delete/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingexception.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `exception` | ja | Zeichenkette (uuid) | Kennung der Ausnahme. |
+
+Beispiel 1:
+
+```json
+{
+  "exception": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f"
+}
+```
+
+### work.factionmeetingschedule.configure_automation v1
+
+**Automatik der Sitzungsreihe einstellen.** Speichert Zu- und Absagen und die automatische Einladung der Reihe. Zu- und Absagen gelten auch für die schon angelegten, noch nicht eingeladenen Termine (Zahl in data.updated). Automatische Einladung braucht Wochentag und Uhrzeit (422 unzulaessig). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.configure_automation/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.configure_automation/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `rsvp_enabled` | nein | Wahrheitswert | Zu- und Absagen abfragen, auch bei den kommenden Terminen der Reihe. |
+| `auto_invite` | nein | Wahrheitswert | Work lädt zu jedem Termin selbst ein. |
+| `auto_invite_weekday` | nein | Ganzzahl (0 bis 6) | 0 (Montag) bis 6 (Sonntag); für die automatische Einladung Pflicht. |
+| `auto_invite_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit als HH:MM; für die automatische Einladung Pflicht. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "rsvp_enabled": true,
+  "auto_invite": true,
+  "auto_invite_weekday": 4,
+  "auto_invite_time": "10:00"
+}
+```
+
+### work.factionmeetingschedule.create v1
+
+**Sitzungsreihe anlegen.** Legt eine Sitzungsreihe an; Work erzeugt ihre Termine sofort. Name und Beginn sind Pflicht, der Videolink nur mit https:// (422 unzulaessig mit dem Satz der Seite). Unbekannte Wiederholung gilt als wöchentlich, Dauer mindestens 15 Minuten. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.create/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name der Reihe, etwa „Wöchentliche Fraktionssitzung“. |
+| `recurrence` | nein | Code: `weekly`, `biweekly`, `monthly`, `monthly_first`, `monthly_last` | weekly, biweekly (alle 2 Wochen), monthly, monthly_first (jeden 1. im Monat) oder monthly_last (jeden letzten im Monat). |
+| `weekday` | nein | Ganzzahl (0 bis 6) | 0 (Montag) bis 6 (Sonntag). |
+| `time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Beginns als HH:MM. |
+| `duration_minutes` | nein | Ganzzahl (-100000 bis 100000) | Dauer in Minuten (15 bis 1440). |
+| `default_location` | nein | Zeichenkette (höchstens 500 Zeichen) | Ort der Sitzungen. |
+| `default_video_link` | nein | Zeichenkette (höchstens 200 Zeichen) | Adresse der Videokonferenz mit https://. |
+| `rsvp_enabled` | nein | Wahrheitswert | Zu- und Absagen abfragen, auch bei den kommenden Terminen der Reihe. |
+| `auto_invite` | nein | Wahrheitswert | Work lädt zu jedem Termin selbst ein. |
+| `auto_invite_weekday` | nein | Ganzzahl (0 bis 6) | 0 (Montag) bis 6 (Sonntag); für die automatische Einladung Pflicht. |
+| `auto_invite_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit als HH:MM; für die automatische Einladung Pflicht. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Wöchentliche Fraktionssitzung",
+  "recurrence": "weekly",
+  "weekday": 1,
+  "time": "18:00",
+  "duration_minutes": 120,
+  "default_location": "Fraktionsbüro",
+  "rsvp_enabled": true
+}
+```
+
+### work.factionmeetingschedule.delete v1
+
+**Sitzungsreihe löschen.** Löscht die Reihe endgültig; bereits erzeugte Sitzungen bleiben. Nur mit dem Namen der Reihe als Bestätigung (422 unzulaessig). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Dazu: Fraktionssitzungen löschen (sonst 403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.delete/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `confirmation` | ja | Zeichenkette (höchstens 200 Zeichen) | Name der Reihe als ausdrückliche Bestätigung. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "confirmation": "Wöchentliche Fraktionssitzung"
+}
+```
+
+### work.factionmeetingschedule.restore_date v1
+
+**Gelöschten Termin wiederherstellen.** Entfernt die Ausnahme „Gelöscht“ einer Reihe und legt den Termin wieder an, wenn er noch bevorsteht und die Reihe aktiv ist. data nennt das Datum und ob der Termin wieder angelegt ist. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.restore_date/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.restore_date/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `exception` | ja | Zeichenkette (uuid) | Kennung der Ausnahme „Gelöscht“. |
+
+Beispiel 1:
+
+```json
+{
+  "exception": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f"
+}
+```
+
+### work.factionmeetingschedule.toggle v1
+
+**Sitzungsreihe pausieren oder fortsetzen.** Pausiert eine aktive Reihe oder setzt eine pausierte fort; beim Fortsetzen legt Work die Termine ab heute sofort an. data.active nennt den neuen Stand. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.toggle/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.toggle/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+}
+```
+
+### work.factionmeetingschedule.update v1
+
+**Sitzungsreihe bearbeiten.** Ersetzt Name, Wiederholung, Wochentag, Beginn, Dauer, Ort und Videolink der Reihe; fehlende Angaben gelten als leer (Name, Wiederholung, Wochentag und Beginn sind Pflicht, sonst 422 unzulaessig). Wirkt auf künftige, noch nicht eingeladene Termine, mit include_invited auch auf eingeladene, deren Eingeladene Work informiert. Die Quittung nennt in data die Zahlen der Änderung. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.update/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name der Reihe, etwa „Wöchentliche Fraktionssitzung“. |
+| `recurrence` | nein | Code: `weekly`, `biweekly`, `monthly`, `monthly_first`, `monthly_last` | weekly, biweekly (alle 2 Wochen), monthly, monthly_first (jeden 1. im Monat) oder monthly_last (jeden letzten im Monat). |
+| `weekday` | nein | Ganzzahl (0 bis 6) | 0 (Montag) bis 6 (Sonntag). |
+| `time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Beginns als HH:MM. |
+| `duration_minutes` | nein | Ganzzahl (-100000 bis 100000) | Dauer in Minuten (15 bis 1440). |
+| `default_location` | nein | Zeichenkette (höchstens 500 Zeichen) | Ort der Sitzungen. |
+| `default_video_link` | nein | Zeichenkette (höchstens 200 Zeichen) | Adresse der Videokonferenz mit https://. |
+| `include_invited` | nein | Wahrheitswert | Auch Sitzungen ändern, zu denen schon eingeladen wurde. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "name": "Wöchentliche Fraktionssitzung",
+  "recurrence": "weekly",
+  "weekday": 2,
+  "time": "19:00",
+  "duration_minutes": 90
+}
+```
+
 ### work.factionprotocolentry.create v1
 
 **Protokolleintrag erfassen.** Erfasst einen Eintrag, optional zu einem TOP der Sitzung; nach der Genehmigung nur Nachträge (addendum). Ersteller:in der Sitzung, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“. Nichtöffentliche TOPs nur für Vereidigte (403). Handler: apps.work.
@@ -8880,6 +10179,182 @@ Beispiel 1:
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "entry": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "content": "Korrigierter Wortbeitrag"
+}
+```
+
+### work.factionstandardagendaitem.apply_suggestion v1
+
+**Übliche Standard-Tagesordnung übernehmen.** Übernimmt die übliche Grundstruktur (Beschlüsse, Politische Arbeit, Termine, Presse und Social Media, Sonstiges), nur solange die Standard-Tagesordnung leer ist (422 unzulaessig). Zahl in data.count. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionstandardagendaitem.apply_suggestion/v1.json`](../mandari/hub/contracts/schemas/work.factionstandardagendaitem.apply_suggestion/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
+```
+
+### work.factionstandardagendaitem.create v1
+
+**Standard-TOP anlegen.** Setzt einen Punkt an das Ende seines Teils der Standard-Tagesordnung; er steht auf jeder neu angelegten Sitzung. Nichtöffentliche Punkte nur für Vereidigte und nur, wenn die Sitzungsart einen nichtöffentlichen Teil hat (422 unzulaessig). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionstandardagendaitem.create/v1.json`](../mandari/hub/contracts/schemas/work.factionstandardagendaitem.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Titel des Punkts. |
+| `visibility` | nein | Code: `public`, `internal` | public (öffentlich) oder internal (nichtöffentlich). |
+
+Beispiel 1:
+
+```json
+{
+  "title": "Presse und Social Media",
+  "visibility": "public"
+}
+```
+
+### work.factionstandardagendaitem.delete v1
+
+**Standard-TOP entfernen.** Entfernt einen Punkt der Standard-Tagesordnung; TOPs bestehender Sitzungen bleiben. Nichtöffentliche Punkte nur für Vereidigte (sonst 404). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionstandardagendaitem.delete/v1.json`](../mandari/hub/contracts/schemas/work.factionstandardagendaitem.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Punkts der Standard-Tagesordnung. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c"
+}
+```
+
+### work.factionstandardagendaitem.move v1
+
+**Standard-TOP verschieben.** Verschiebt einen Punkt in seinem Teil um eine Position nach oben oder unten. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionstandardagendaitem.move/v1.json`](../mandari/hub/contracts/schemas/work.factionstandardagendaitem.move/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Punkts der Standard-Tagesordnung. |
+| `direction` | ja | Code: `up`, `down` | up oder down. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c",
+  "direction": "up"
+}
+```
+
+### work.factionsuspensionrule.create v1
+
+**Ausfallregel anlegen.** Nach einer Sitzung des Gremiums entfällt die nächste Fraktionssitzung der Reihe; schon angelegte, noch nicht eingeladene Termine, die danach entfallen, entfallen sofort (Zahl in data.cancelled). Gremium nur aus den Kommunen der Organisation. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionsuspensionrule.create/v1.json`](../mandari/hub/contracts/schemas/work.factionsuspensionrule.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `ris_organization` | ja | Zeichenkette (uuid) | Kennung des Gremiums im Ratsinformationssystem. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "ris_organization": "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a"
+}
+```
+
+### work.factionsuspensionrule.delete v1
+
+**Ausfallregel entfernen.** Entfernt eine Ausfallregel der Reihen der Organisation. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionsuspensionrule.delete/v1.json`](../mandari/hub/contracts/schemas/work.factionsuspensionrule.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `rule` | ja | Zeichenkette (uuid) | Kennung der Ausfallregel. |
+
+Beispiel 1:
+
+```json
+{
+  "rule": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b"
+}
+```
+
+### work.file_annotation.create v1
+
+**Anmerkung an einer Datei.** Schreibt eine Anmerkung zu einer Seite einer Datei: einer Datei des RIS aus einer Körperschaft der Organisation (oparl) oder einer Anlage der Organisation (doc), sonst 404. Anmerkungen sieht die ganze Organisation. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung und unter count die Zahl der Anmerkungen an der Datei. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.file_annotation.create/v1.json`](../mandari/hub/contracts/schemas/work.file_annotation.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `anchor_type` | ja | Code: `oparl`, `doc` | oparl für eine Datei des RIS, doc für eine Anlage der Organisation. |
+| `file` | ja | Zeichenkette (uuid) | Kennung der Datei bzw. Anlage. |
+| `page` | nein | Ganzzahl (1 bis 2147483647) | Seite der Datei; ohne Angabe die erste. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Text der Anmerkung. |
+
+Beispiel 1:
+
+```json
+{
+  "anchor_type": "oparl",
+  "file": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "page": 2,
+  "content": "Die Zahlen auf Seite 2 prüfen."
+}
+```
+
+### work.file_annotation.delete v1
+
+**Anmerkung an einer Datei löschen.** Löscht eine Anmerkung an einer Datei; nur wer sie geschrieben hat (sonst 403), Anmerkungen anderer Organisationen sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.file_annotation.delete/v1.json`](../mandari/hub/contracts/schemas/work.file_annotation.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `annotation` | ja | Zeichenkette (uuid) | Kennung der Anmerkung. |
+
+Beispiel 1:
+
+```json
+{
+  "annotation": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 
@@ -9209,7 +10684,7 @@ Beispiel 1:
 
 ### work.letterhead.create v1
 
-**Briefkopf anlegen.** Legt einen Briefkopf der Organisation an: als PDF (Datei als Anlage des Befehls, nur innerhalb der Installation) oder generiert aus Logo, Farben und Angaben. Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Briefkopf. Handler: apps.work.
+**Briefkopf anlegen.** Legt einen Briefkopf der Organisation an: als PDF (Datei als Anlage des Befehls, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data) oder generiert aus Logo, Farben und Angaben. Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Briefkopf. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -9221,7 +10696,7 @@ Beispiel 1:
 | `name` | ja | Zeichenkette (höchstens 200 Zeichen) | Name des Briefkopfs. |
 | `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung des Briefkopfs. |
 | `kind` | nein | Code: `pdf`, `generated` | PDF-Datei oder generiert aus Logo, Farben und Angaben. |
-| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht nur innerhalb der Installation mit (Anlage des Befehls). |
+| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. |
 | `pdf_file.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung .pdf. |
 | `pdf_file.size` | ja | Ganzzahl (1 bis 10485760) | Größe in Bytes. |
 | `pdf_file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei (hexadezimal). |
@@ -9285,7 +10760,7 @@ Beispiel 1:
 | `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name des Briefkopfs. |
 | `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung des Briefkopfs. |
 | `kind` | nein | Code: `pdf`, `generated` | PDF-Datei oder generiert aus Logo, Farben und Angaben. |
-| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht nur innerhalb der Installation mit (Anlage des Befehls). |
+| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. |
 | `pdf_file.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung .pdf. |
 | `pdf_file.size` | ja | Ganzzahl (1 bis 10485760) | Größe in Bytes. |
 | `pdf_file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei (hexadezimal). |
@@ -9309,6 +10784,71 @@ Beispiel 1:
   "letterhead": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "footer_text": "www.example.org",
   "font_size": 11
+}
+```
+
+### work.meeting_preparation.complete v1
+
+**Vorbereitung abschließen.** Markiert die Vorbereitung einer Sitzung des RIS als abgeschlossen (früher „Als vorbereitet markieren“); gibt es noch keine Vorbereitung, entsteht sie. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.meeting_preparation.complete/v1.json`](../mandari/hub/contracts/schemas/work.meeting_preparation.complete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.meeting_preparation.reopen v1
+
+**Vorbereitung wieder öffnen.** Nimmt die Markierung „vorbereitet“ einer Sitzung des RIS zurück; gibt es noch keine Vorbereitung, entsteht sie. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.meeting_preparation.reopen/v1.json`](../mandari/hub/contracts/schemas/work.meeting_preparation.reopen/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.meeting_preparation.update_notes v1
+
+**Sitzungsnotizen speichern.** Speichert die Notizen der Organisation zu einer Sitzung des RIS (automatisches Speichern der Vorbereitung). Die Vorbereitung entsteht mit dem ersten Speichern und gilt danach als begonnen. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.meeting_preparation.update_notes/v1.json`](../mandari/hub/contracts/schemas/work.meeting_preparation.update_notes/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung im RIS. |
+| `notes` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Notizen der Organisation zur Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "notes": "Haushalt vorher in der Fraktion besprechen."
 }
 ```
 
@@ -9724,6 +11264,61 @@ Beispiel 1:
 }
 ```
 
+### work.organization.configure_faction_meetings v1
+
+**Fraktionssitzungen einstellen.** Speichert die Einstellungen der Fraktionssitzungen: Einladung, Erinnerungen, Protokoll, öffentliche Protokolle, Beschlussfähigkeit und erster TOP. Mit fields nur die genannten Einstellungen; alle anderen bleiben, ungültige Werte: 422 unzulaessig mit dem Satz der Seite. Ohne fields das ganze Formular wie bisher: fehlende Schalter sind aus, ungültige Werte bleiben unbeachtet, Stunden außerhalb der Grenzen werden begrenzt. Öffentliche Protokolle nur mit dem Recht „Protokolle veröffentlichen“. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.configure_faction_meetings/v1.json`](../mandari/hub/contracts/schemas/work.organization.configure_faction_meetings/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `fields` | nein | Liste aus Code: `agenda_reminder_enabled`, `agenda_reminder_hours`, `auto_create_approval_item`, `auto_lock_protocol_on_complete`, `first_agenda_description`, `first_agenda_title_no_previous`, `first_agenda_title_with_previous`, `invitation_dispatch`, `invitation_lead_hours`, `invitation_mode`, `link_previous_meeting`, `meeting_reminder_enabled`, `meeting_reminder_hours`, `protocol_dispatch`, `protocol_dispatch_delay_hours`, `protocol_revision_safe`, `publish_protocols`, `quorum_rule`, `require_protocol_approval` (0 bis 19 Einträge) | Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle. |
+| `invitation_mode` | nein | Code: `opt_in`, `opt_out` | opt_in (Zusage nötig) oder opt_out (Absage nötig). |
+| `invitation_dispatch` | nein | Code: `automatic`, `approval` | automatic oder approval (nach Freigabe). |
+| `invitation_lead_hours` | nein | Ganzzahl (-100000 bis 100000) | Stunden vor Beginn (1 bis 1440). |
+| `agenda_reminder_enabled` | nein | Wahrheitswert | Erinnerung einschalten. |
+| `agenda_reminder_hours` | nein | Ganzzahl (-100000 bis 100000) | Stunden vor Beginn. |
+| `meeting_reminder_enabled` | nein | Wahrheitswert | Erinnerung einschalten. |
+| `meeting_reminder_hours` | nein | Ganzzahl (-100000 bis 100000) | Stunden vor Beginn. |
+| `protocol_dispatch` | nein | Code: `off`, `after_completion`, `after_approval` | off, after_completion (nach der Sitzung) oder after_approval (nach der Genehmigung). |
+| `protocol_dispatch_delay_hours` | nein | Ganzzahl (-100000 bis 100000) | Verzögerung in Stunden. |
+| `require_protocol_approval` | nein | Wahrheitswert | Protokolle müssen genehmigt werden. |
+| `protocol_revision_safe` | nein | Wahrheitswert | Protokolle revisionssicher führen. |
+| `auto_lock_protocol_on_complete` | nein | Wahrheitswert | Protokoll beim Abschluss der Sitzung sperren. |
+| `link_previous_meeting` | nein | Wahrheitswert | Sitzungen automatisch verketten. |
+| `quorum_rule` | nein | Code: `majority` | Regel der Beschlussfähigkeit. |
+| `publish_protocols` | nein | Wahrheitswert | Protokolle öffentlich zeigen (Recht „Protokolle veröffentlichen“). |
+| `auto_create_approval_item` | nein | Wahrheitswert | Ersten TOP mit der Genehmigung anlegen. |
+| `first_agenda_title_with_previous` | nein | Zeichenkette (höchstens 500 Zeichen) | Mit Platzhaltern wie {datum_letzte_sitzung}. |
+| `first_agenda_title_no_previous` | nein | Zeichenkette (höchstens 500 Zeichen) | Titel. |
+| `first_agenda_description` | nein | Zeichenkette (höchstens 10000 Zeichen) | Beschreibung. |
+
+Beispiel 1:
+
+```json
+{
+  "fields": [
+    "agenda_reminder_enabled",
+    "agenda_reminder_hours"
+  ],
+  "agenda_reminder_enabled": true,
+  "agenda_reminder_hours": 6
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "invitation_mode": "opt_in",
+  "invitation_lead_hours": 72,
+  "require_protocol_approval": true
+}
+```
+
 ### work.organization.configure_registration v1
 
 **Selbstregistrierung einstellen.** Schaltet die Selbstregistrierung ein oder aus und legt fest, ob Anfragen sofort gelten, welche Domains der Adresse erlaubt sind und welche Standardrolle neue Mitglieder erhalten. Die Standardrolle ist nie die Administrator-Rolle und geht nicht über die eigenen Rechte hinaus (422 unzulaessig). Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
@@ -9771,6 +11366,53 @@ Beispiel 1:
 ```json
 {
   "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.paper_comment.create v1
+
+**Vorlage kommentieren.** Schreibt einen Kommentar zu einer Vorlage des RIS, gremienübergreifend sichtbar nach der gewählten Sichtbarkeit. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Vorlage muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Kommentars. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.paper_comment.create/v1.json`](../mandari/hub/contracts/schemas/work.paper_comment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage im RIS. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Text des Kommentars. |
+| `visibility` | nein | Code: `private`, `organization`, `consulting` | Wer den Kommentar sieht; ohne Angabe die Organisation. |
+| `is_recommendation` | nein | Wahrheitswert | Der Kommentar gilt als Empfehlung der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "content": "Bitte im Ausschuss nachfragen.",
+  "visibility": "organization"
+}
+```
+
+### work.paper_comment.delete v1
+
+**Kommentar zu einer Vorlage löschen.** Löscht einen eigenen Kommentar zu einer Vorlage; fremde und unbekannte sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung des Kommentars. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.paper_comment.delete/v1.json`](../mandari/hub/contracts/schemas/work.paper_comment.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `comment` | ja | Zeichenkette (uuid) | Kennung des Kommentars. |
+
+Beispiel 1:
+
+```json
+{
+  "comment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 
@@ -9993,6 +11635,89 @@ Beispiel 1:
 }
 ```
 
+### work.supplementary_document.add_link v1
+
+**Verweis zu einem TOP ergänzen.** Ergänzt einen Verweis (http- oder https-Adresse, sonst 422) als Anlage zu einem TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Eine Vorlage, die der TOP nicht berät, bleibt unbeachtet. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.supplementary_document.add_link/v1.json`](../mandari/hub/contracts/schemas/work.supplementary_document.add_link/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Titel des Verweises. |
+| `url` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | http- oder https-Adresse des Verweises. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Beschreibung des Verweises. |
+| `paper` | nein | Zeichenkette (uuid) | Kennung einer Vorlage, die der TOP berät. |
+| `share_across_committees` | nein | Wahrheitswert | Die Anlage erscheint bei jedem TOP der Organisation zu dieser Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "title": "Gutachten",
+  "url": "https://www.example.org/gutachten.pdf"
+}
+```
+
+### work.supplementary_document.delete v1
+
+**Anlage zu einem TOP entfernen.** Entfernt eine selbst hinzugefügte Anlage (Verweis oder Datei samt Datei); fremde und unbekannte sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anlage. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.supplementary_document.delete/v1.json`](../mandari/hub/contracts/schemas/work.supplementary_document.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung der Anlage. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.supplementary_document.upload v1
+
+**Datei zu einem TOP hochladen.** Hängt eine Datei (Dokumente bis 50 MB) als Anlage an einen TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422 am Feld file. Ohne Titel gilt der Dateiname. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.supplementary_document.upload/v1.json`](../mandari/hub/contracts/schemas/work.supplementary_document.upload/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `file` | ja, Inhalt | Objekt | Name, Größe und SHA-256 der Datei. |
+| `file.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `file.size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Titel der Anlage; ohne Angabe der Dateiname. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Beschreibung der Anlage. |
+| `paper` | nein | Zeichenkette (uuid) | Kennung einer Vorlage, die der TOP berät. |
+| `share_across_committees` | nein | Wahrheitswert | Die Anlage erscheint bei jedem TOP der Organisation zu dieser Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "file": {
+    "name": "gutachten.pdf",
+    "size": 48213,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
+}
+```
+
 ### work.support_ticket.close v1
 
 **Support-Ticket schließen.** Schließt ein Support-Ticket. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Handler: apps.work.
@@ -10016,7 +11741,7 @@ Beispiel 1:
 
 ### work.support_ticket.create v1
 
-**Support-Ticket anlegen.** Legt ein Support-Ticket an; Betreff und Beschreibung sind Pflicht (sonst 422 unzulaessig), die Beschreibung liegt verschlüsselt. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle noch nicht; ungeeignete fallen weg. Recht in der Organisation: Support-Tickets erstellen. Die Quittung nennt die Kennung des Tickets. Handler: apps.work.
+**Support-Ticket anlegen.** Legt ein Support-Ticket an; Betreff und Beschreibung sind Pflicht (sonst 422 unzulaessig), die Beschreibung liegt verschlüsselt. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ungeeignete fallen weg. Recht in der Organisation: Support-Tickets erstellen. Die Quittung nennt die Kennung des Tickets. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -10067,7 +11792,7 @@ Beispiel 1:
 
 ### work.support_ticket.reply v1
 
-**Auf ein Support-Ticket antworten.** Schreibt eine Nachricht zum Ticket (Pflicht, sonst 422 unzulaessig, verschlüsselt); ein wartendes, zurückgestelltes oder gelöstes Ticket ist danach wieder offen. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle noch nicht; ungeeignete fallen weg. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Die Quittung nennt unter message die Kennung der Nachricht. Handler: apps.work.
+**Auf ein Support-Ticket antworten.** Schreibt eine Nachricht zum Ticket (Pflicht, sonst 422 unzulaessig, verschlüsselt); ein wartendes, zurückgestelltes oder gelöstes Ticket ist danach wieder offen. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ungeeignete fallen weg. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Die Quittung nennt unter message die Kennung der Nachricht. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -10177,6 +11902,32 @@ Beispiel 2:
 {
   "title": "Rückfrage an die Verwaltung",
   "status": "in_progress"
+}
+```
+
+### work.task.create_from_agenda_item v1
+
+**Aufgabe aus einem TOP anlegen.** Legt eine Aufgabe zu einem TOP der Sitzungsvorbereitung an, verknüpft mit TOP und Sitzung und für die Organisation sichtbar. Zuständig ist ein aktives Mitglied der Organisation ohne Gastzugang, ohne Angabe die anlegende Person. Recht in der Organisation: Sitzungen vorbereiten und Aufgaben erstellen. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Aufgabe. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.task.create_from_agenda_item/v1.json`](../mandari/hub/contracts/schemas/work.task.create_from_agenda_item/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel der Aufgabe. |
+| `assigned_to` | nein | Zeichenkette (uuid) | Mitgliedschaft der zuständigen Person. |
+| `due_date` | nein | Zeichenkette (date) | Tag, an dem die Aufgabe fällig ist. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "title": "Rückfrage an die Verwaltung",
+  "due_date": "2026-12-15"
 }
 ```
 
@@ -10408,7 +12159,7 @@ Beispiel 2:
 
 ### work.task_attachment.create v1
 
-**Anhang an eine Aufgabe hängen.** Hängt eine Datei an eine Aufgabe (Dokumente und Bilder bis 20 MB); die Datei geht als Anlage des Befehls mit, über die Schnittstelle noch nicht (dort 422 am Feld file). Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt die Kennung des Anhangs. Handler: apps.work.
+**Anhang an eine Aufgabe hängen.** Hängt eine Datei an eine Aufgabe (Dokumente und Bilder bis 20 MB); die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422 am Feld file. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt die Kennung des Anhangs. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
