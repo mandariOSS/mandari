@@ -214,6 +214,15 @@ def _vier_seiten(wert: str) -> list[str] | None:
     return [oben, rechts, unten, links]
 
 
+def _rahmen_teil_gueltig(k: int, teil: str) -> bool:
+    """Teil ``k`` eines Rahmens (0 Breite, 1 Art, 2 Farbe) ist gültig."""
+    if k == 0:
+        return _RAHMEN_BREITE_RE.match(teil) is not None
+    if k == 1:
+        return teil.lower() in _RAHMEN_ARTEN
+    return _COLOR_RE.match(teil) is not None
+
+
 def _seite_zerlegen(wert: str) -> list[str | None] | None:
     """``border-top`` usw.: [Breite, Art, Farbe] in beliebiger Folge, fehlende Teile ``None``; ungültig: ``None``."""
     teile = _KURZFORM_TEIL_RE.findall(wert)
@@ -227,7 +236,7 @@ def _seite_zerlegen(wert: str) -> list[str | None] | None:
             k = 0
         else:
             k = 2
-        if ergebnis[k] is not None:
+        if ergebnis[k] is not None or not _rahmen_teil_gueltig(k, teil):
             return None
         ergebnis[k] = teil
     return ergebnis
@@ -250,9 +259,10 @@ def _rahmen_zerlegen(angaben: list[tuple[str, str]]) -> list[tuple[str, str]]:
     for name, wert in angaben:
         seite = name.removeprefix("border-")
         if name in _RAHMEN_KURZFORMEN:
+            k = _RAHMEN_KURZFORMEN.index(name)
             werte = _vier_seiten(wert) if len(wert) <= MAX_RAHMEN_KURZFORM else None
-            if werte is not None:
-                k = _RAHMEN_KURZFORMEN.index(name)
+            # Wie der Browser: Eine ungültige Angabe (``border-width: bogus``) zählt nicht
+            if werte is not None and all(_rahmen_teil_gueltig(k, w) for w in werte):
                 for s, w in zip(_SEITEN, werte, strict=True):
                     seiten[s][k] = w
         elif name.startswith("border-") and seite in seiten:

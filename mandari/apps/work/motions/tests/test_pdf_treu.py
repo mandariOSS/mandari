@@ -728,6 +728,9 @@ def test_rahmen_kurzform_reihenfolge_und_vier_farben() -> None:
     # Die Oberkante kommt nach der Breite und vor Art und Farbe: Sie bleibt 2 pt breit
     assert oben(f"{breite}; {seite}; {art}; {farbe}")["border-top"] == "2pt solid #000"
     assert oben(f"{breite}; {art}; {farbe}; border-top: #f00 3pt solid")["border-top"] == "3pt solid #f00"
+    # Ungültige Angaben zählen nicht, wie im Browser
+    assert oben(f"{breite}; {art}; {farbe}; {seite}; border-width: bogus")["border-top"] == "2pt solid #000"
+    assert oben(f"{breite}; {art}; {farbe}; border-top: 2pt wavy #000")["border-top"] == "1pt solid #000"
     farben = "rgb(255, 255, 255) rgb(254, 254, 254) rgb(253, 253, 253) rgb(252, 252, 252)"
     assert len(farben) > 64
     angaben = oben(f"border-width: 1pt; border-style: solid; border-color: {farben}")
