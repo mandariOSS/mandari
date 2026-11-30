@@ -707,24 +707,32 @@ def test_rahmen_kurzform_des_editors_bleibt() -> None:
 
 
 def test_rahmen_kurzform_reihenfolge_und_vier_farben() -> None:
-    """Eine spätere Seitenangabe gewinnt wie im CSS; vier verschiedene Farben sind länger als eine Einzelangabe."""
+    """
+    Wie die Kaskade im Browser: Breite, Art und Farbe jeder Seite in der Reihenfolge der Angaben, eine spätere gewinnt,
+    auch zwischen den Kurzformen. Vier verschiedene Farben sind länger als eine Einzelangabe.
+    """
 
-    def zelle(stil: str) -> str:
+    def oben(stil: str) -> dict[str, str]:
         treffer = re.search(
             r'<td style="([^"]*)"', sanitize_editor_html(f'<table><tr><td style="{stil}">x</td></tr></table>')
         )
         assert treffer is not None
-        return treffer.group(1)
+        angaben = dict(a.split(": ", 1) for a in treffer.group(1).split("; "))
+        assert {"border-right", "border-bottom", "border-left"} <= set(angaben)
+        return angaben
 
-    kurz = "border-width: 1pt; border-style: solid; border-color: #000"
-    assert zelle(f"{kurz}; border-top: 2pt solid #000").endswith(
-        "border-left: 1pt solid #000; border-top: 2pt solid #000"
-    )
-    assert zelle(f"border-top: 2pt solid #000; {kurz}").endswith("border-left: 1pt solid #000")
+    breite, art, farbe = "border-width: 1pt", "border-style: solid", "border-color: #000"
+    seite = "border-top: 2pt solid #000"
+    assert oben(f"{breite}; {art}; {farbe}; {seite}")["border-top"] == "2pt solid #000"
+    assert oben(f"{seite}; {breite}; {art}; {farbe}")["border-top"] == "1pt solid #000"
+    # Die Oberkante kommt nach der Breite und vor Art und Farbe: Sie bleibt 2 pt breit
+    assert oben(f"{breite}; {seite}; {art}; {farbe}")["border-top"] == "2pt solid #000"
+    assert oben(f"{breite}; {art}; {farbe}; border-top: #f00 3pt solid")["border-top"] == "3pt solid #f00"
     farben = "rgb(255, 255, 255) rgb(254, 254, 254) rgb(253, 253, 253) rgb(252, 252, 252)"
     assert len(farben) > 64
-    stil = zelle(f"border-width: 1pt; border-style: solid; border-color: {farben}")
-    assert "border-top: 1pt solid rgb(255, 255, 255)" in stil and "border-left: 1pt solid rgb(252, 252, 252)" in stil
+    angaben = oben(f"border-width: 1pt; border-style: solid; border-color: {farben}")
+    assert angaben["border-top"] == "1pt solid rgb(255, 255, 255)"
+    assert angaben["border-left"] == "1pt solid rgb(252, 252, 252)"
 
 
 def test_ein_wort_vor_der_letzten_zeile_ist_kein_blocksatz() -> None:

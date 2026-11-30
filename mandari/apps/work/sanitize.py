@@ -191,6 +191,10 @@ _PUNKT_RE = re.compile(r"^(\d{1,2}(?:\.\d{1,2})?)pt$")
 #: Seiten in der Reihenfolge der CSS-Kurzformen
 _SEITEN = ("top", "right", "bottom", "left")
 _RAHMEN_KURZFORMEN = ("border-width", "border-style", "border-color")
+_RAHMEN_ARTEN = frozenset(
+    {"none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"}
+)
+_RAHMEN_BREITE_RE = re.compile(rf"^(?:{_LENGTH}|thin|medium|thick)$")
 #: Längste Rahmen-Kurzform: vier Werte, etwa vier verschiedene ``rgb(…)``-Farben (die erzeugten Seitenangaben prüft
 #: danach wieder ``MAX_STYLE_VALUE``)
 MAX_RAHMEN_KURZFORM = 4 * MAX_STYLE_VALUE
@@ -210,31 +214,59 @@ def _vier_seiten(wert: str) -> list[str] | None:
     return [oben, rechts, unten, links]
 
 
+def _seite_zerlegen(wert: str) -> list[str | None] | None:
+    """``border-top`` usw.: [Breite, Art, Farbe] in beliebiger Folge, fehlende Teile ``None``; ungültig: ``None``."""
+    teile = _KURZFORM_TEIL_RE.findall(wert)
+    if not 1 <= len(teile) <= 3 or "".join(teile).replace(" ", "") != wert.replace(" ", ""):
+        return None
+    ergebnis: list[str | None] = [None, None, None]
+    for teil in teile:
+        if teil.lower() in _RAHMEN_ARTEN:
+            k = 1
+        elif _RAHMEN_BREITE_RE.match(teil):
+            k = 0
+        else:
+            k = 2
+        if ergebnis[k] is not None:
+            return None
+        ergebnis[k] = teil
+    return ergebnis
+
+
 def _rahmen_zerlegen(angaben: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """
     Rahmen einer Zelle mit allen vier Seiten je Seite angeben. Der Editor schreibt Stile über das CSSOM (ProseMirror
     setzt ``style.cssText``), und Chromium fasst vier vorhandene Seiten dabei zu ``border-width``, ``border-style`` und
     ``border-color`` zusammen. Ohne Zerlegen verwarf die Positivliste beim Sichern den ganzen Rahmen (#1600).
+
+    Wie die Kaskade im Browser: Breite, Art und Farbe jeder Seite in der Reihenfolge der Angaben, eine spätere gewinnt.
+    Ungültige Angaben zählen nicht. Die Seiten stehen an der Stelle der ersten Rahmenangabe.
     """
-    werte = dict(angaben)
-    teile = [werte.get(name, "") for name in _RAHMEN_KURZFORMEN]
-    if not any(teile):
+    if not any(name in _RAHMEN_KURZFORMEN for name, _ in angaben):
         return angaben
-    seiten: list[tuple[str, str]] = []
-    if all(0 < len(wert) <= MAX_RAHMEN_KURZFORM for wert in teile):
-        zerlegt = [_vier_seiten(wert) for wert in teile]
-        if all(z is not None for z in zerlegt):
-            breite, art, farbe = (z for z in zerlegt if z is not None)
-            seiten = [(f"border-{seite}", f"{breite[i]} {art[i]} {farbe[i]}") for i, seite in enumerate(_SEITEN)]
-    # Die Seiten stehen an der Stelle der letzten Kurzform: Wie im CSS gewinnt eine spätere Angabe einer Seite
-    letzte = max(i for i, (name, _) in enumerate(angaben) if name in _RAHMEN_KURZFORMEN)
+    seiten: dict[str, list[str | None]] = {seite: [None, None, None] for seite in _SEITEN}
     ergebnis: list[tuple[str, str]] = []
-    for i, angabe in enumerate(angaben):
-        if angabe[0] not in _RAHMEN_KURZFORMEN:
-            ergebnis.append(angabe)
-        elif i == letzte:
-            ergebnis.extend(seiten)
-    return ergebnis
+    stelle: int | None = None
+    for name, wert in angaben:
+        seite = name.removeprefix("border-")
+        if name in _RAHMEN_KURZFORMEN:
+            werte = _vier_seiten(wert) if len(wert) <= MAX_RAHMEN_KURZFORM else None
+            if werte is not None:
+                k = _RAHMEN_KURZFORMEN.index(name)
+                for s, w in zip(_SEITEN, werte, strict=True):
+                    seiten[s][k] = w
+        elif name.startswith("border-") and seite in seiten:
+            teile = _seite_zerlegen(wert) if len(wert) <= MAX_STYLE_VALUE else None
+            if teile is not None:
+                seiten[seite] = teile
+        else:
+            ergebnis.append((name, wert))
+            continue
+        if stelle is None:
+            stelle = len(ergebnis)
+    rahmen = [(f"border-{seite}", " ".join(t for t in teile if t)) for seite, teile in seiten.items() if all(teile)]
+    stelle = len(ergebnis) if stelle is None else stelle
+    return [*ergebnis[:stelle], *rahmen, *ergebnis[stelle:]]
 
 
 def _schriftgroesse_ok(wert: str) -> bool:
