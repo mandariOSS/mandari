@@ -405,16 +405,20 @@ services:
       start_period: 20s
 
   # ===========================================================================
-  # Redis Cache (password-protected)
+  # Valkey: Cache, Kanäle, Sperren und Drossel (Redis-kompatibel, BSD-3-Clause, mit Passwort)
+  # Der Dienst heißt weiter „redis“, damit REDIS_URL und Skripte gültig bleiben. Eigene Dateinamen: Valkey kann
+  # die Dateien von Redis 7.4 im Volume nicht lesen und startet so leer (nur Cache und Kurzlebiges).
   # ===========================================================================
   redis:
-    image: redis:7-alpine
+    image: valkey/valkey:8.1-alpine
     container_name: ${COMPOSE_PROJECT_NAME:-mandari}-redis
     restart: unless-stopped
     command: >
-      redis-server
+      valkey-server
       --requirepass ${REDIS_PASSWORD:?Redis password required}
       --appendonly yes
+      --appenddirname valkey-aof
+      --dbfilename valkey-dump.rdb
       --maxmemory ${REDIS_MAXMEMORY:-256mb}
       --maxmemory-policy allkeys-lru
     volumes:
@@ -426,7 +430,7 @@ services:
       - no-new-privileges:true
     logging: *default-logging
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      test: ["CMD", "valkey-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5

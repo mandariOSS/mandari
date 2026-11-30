@@ -290,7 +290,8 @@ externalDatabase:
 
 redis:
   enabled: true
-  image: redis:7-alpine
+  # Valkey (Redis-kompatibel, BSD-3-Clause); der Schlüssel heißt weiter „redis“
+  image: valkey/valkey:8.1-alpine
   password: ""          # leer = wird erzeugt
   maxmemory: 256mb
   storage:

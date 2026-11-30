@@ -166,7 +166,7 @@ jobs:
             -e POSTGRES_USER=lasttest -e POSTGRES_PASSWORD=lasttest -e POSTGRES_DB=lasttest \
             postgres:16-alpine postgres $POSTGRES_PARAMETER
           docker run -d --name lasttest-redis --network host \
-            redis:7-alpine redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+            valkey/valkey:8.1-alpine valkey-server --maxmemory 512mb --maxmemory-policy allkeys-lru
           docker run -d --name lasttest-elasticsearch --network host \
             -e discovery.type=single-node -e xpack.security.enabled=false -e xpack.ml.enabled=false \
             -e ES_JAVA_OPTS="-Xms1g -Xmx1g" \

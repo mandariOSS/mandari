@@ -168,7 +168,7 @@ mandari/
 └── scripts/          Qualitätsprüfungen und Werkzeuge
 ```
 
-Der Compose-Stack umfasst Caddy (TLS), PostgreSQL 16, Redis 7, Elasticsearch 8 und Dienste aus drei
+Der Compose-Stack umfasst Caddy (TLS), PostgreSQL 16, Valkey 8 (Redis-kompatibel), Elasticsearch 8 und Dienste aus drei
 Anwendungs-Images:
 
 | Dienst | Image | Aufgabe |
@@ -223,7 +223,7 @@ selbst betriebenen Installationen entsteht also keine zusätzliche Angriffsfläc
 | Datenbank | PostgreSQL 16 |
 | Suche | Elasticsearch 8 (im Helm-Chart abschaltbar, mit Docker Compose fest dabei) |
 | Hintergrundarbeit | Worker aus dem Anwendungs-Image: Aufträge, Zeitpläne, Datendrehscheibe |
-| Cache und Kanäle | Redis 7 |
+| Cache und Kanäle | Valkey 8 (Redis-kompatibel) |
 | Proxy | Caddy 2 (Docker) oder Ingress (Kubernetes) |
 
 ### Qualitätssicherung
