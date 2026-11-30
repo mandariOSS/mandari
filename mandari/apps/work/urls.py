@@ -734,6 +734,11 @@ urlpatterns = [
         name="ris_meeting_detail",
     ),
     path(
+        "<slug:org_slug>/ris/meetings/<uuid:meeting_id>/uebernahme/",
+        ris_views.RISUebernahmeView.as_view(),
+        name="ris_uebernahme_zuruecknehmen",
+    ),
+    path(
         "<slug:org_slug>/ris/organizations/",
         ris_views.RISOrganizationsView.as_view(),
         name="ris_organizations",

@@ -26,10 +26,8 @@ from hub.ris import selectors as ris
 from insight_core.models import (
     OParlAgendaItem,
     OParlBody,
-    OParlConsultation,
     OParlFile,
     OParlMeeting,
-    OParlOrganization,
     OParlPaper,
 )
 
@@ -86,17 +84,20 @@ def attach(obj: object, **attrs: Any) -> None:
 
 def get_meeting_or_404(bodies: QuerySet[OParlBody], meeting_id: Any, *, with_agenda: bool = False) -> OParlMeeting:
     """Sitzung innerhalb der Körperschaften der Organisation, sonst 404."""
-    queryset = OParlMeeting.objects.all()
+    queryset = ris.meetings(bodies)
     if with_agenda:
         queryset = queryset.prefetch_related("organizations", "agenda_items")
-    return get_object_or_404(queryset, id=meeting_id, body__in=bodies)
+    return get_object_or_404(queryset, id=meeting_id)
 
 
 def get_agenda_item_or_404(item_id: Any, meeting: OParlMeeting | None = None) -> OParlAgendaItem:
     """Tagesordnungspunkt per ID (optional an eine Sitzung gebunden), sonst 404."""
     if meeting is not None:
-        return get_object_or_404(OParlAgendaItem, id=item_id, meeting=meeting)
-    return get_object_or_404(OParlAgendaItem, id=item_id)
+        return get_object_or_404(ris.agenda_items(meeting), id=item_id)
+    agenda_item = ris.agenda_item_by_id(item_id)
+    if agenda_item is None:
+        raise Http404
+    return agenda_item
 
 
 def get_org_agenda_item_or_404(organization: Organization, item_id: Any) -> OParlAgendaItem:
@@ -104,7 +105,7 @@ def get_org_agenda_item_or_404(organization: Organization, item_id: Any) -> OPar
     bodies = organization_bodies(organization)
     if bodies is None:
         raise Http404
-    return get_object_or_404(OParlAgendaItem, id=item_id, meeting__body__in=bodies)
+    return get_object_or_404(ris.agenda_items_in_bodies(bodies), id=item_id)
 
 
 def get_org_paper_or_404(organization: Organization, paper_id: Any) -> OParlPaper:
@@ -112,12 +113,12 @@ def get_org_paper_or_404(organization: Organization, paper_id: Any) -> OParlPape
     bodies = organization_bodies(organization)
     if bodies is None:
         raise Http404
-    return get_object_or_404(OParlPaper, id=paper_id, body__in=bodies)
+    return get_object_or_404(ris.papers(bodies), id=paper_id)
 
 
 def find_agenda_item(item_id: Any) -> OParlAgendaItem | None:
     """Tagesordnungspunkt per ID oder ``None``."""
-    return OParlAgendaItem.objects.filter(id=item_id).first()
+    return ris.agenda_item_by_id(item_id)
 
 
 def natural_sort_key(item: OParlAgendaItem) -> list[tuple[int, int | str]]:
@@ -148,7 +149,7 @@ def committee_name_for_meeting(meeting: OParlMeeting, org_cache: dict[str, str |
             org_url = str(orgs_raw[0])
             if org_url in org_cache:
                 return org_cache[org_url]
-            org_obj = OParlOrganization.objects.filter(external_id=org_url).first()
+            org_obj = ris.organizations_by_external_id([org_url]).first()
             if org_obj:
                 org_cache[org_url] = org_obj.name
                 return org_obj.name
@@ -162,12 +163,7 @@ def get_primary_paper_for_item(agenda_item: OParlAgendaItem | None) -> OParlPape
     """Erste Vorlage eines TOPs (über OParlConsultation) oder None."""
     if agenda_item is None or not agenda_item.external_id:
         return None
-    consultation = (
-        OParlConsultation.objects.filter(agenda_item_external_id=agenda_item.external_id, paper__isnull=False)
-        .filter(ris.consultation_agenda_item_in_source())
-        .select_related("paper")
-        .first()
-    )
+    consultation = ris.consultations_of_agenda_items([agenda_item.external_id]).select_related("paper").first()
     if consultation is None:
         # Rückfall: die Beratung, die der TOP selbst nennt (Issue #1523)
         consultation = ris.consultation_named_by_agenda_item(agenda_item)
@@ -189,7 +185,6 @@ def prefetch_papers_for_agenda_items(agenda_items: list[OParlAgendaItem]) -> dic
         return {}
 
     # Über den Rückverweis der Beratung auf den TOP, als Rückfall über die Beratung, die der TOP nennt (eine Abfrage)
-    condition = Q(agenda_item_external_id__in=external_ids) & Q(ris.consultation_agenda_item_in_source())
     tops_of_named: dict[str, list[str]] = {}
     for item in agenda_items:
         if item.external_id and (ref := ris.agenda_item_consultation_reference(item)) is not None:
@@ -197,10 +192,9 @@ def prefetch_papers_for_agenda_items(agenda_items: list[OParlAgendaItem]) -> dic
     # Quelle je TOP: Der Rückfall gilt nur für Beratungen aus der Quelle des TOP, der sie nennt (eine Abfrage)
     source_of_top: dict[str, Any] = {}
     if tops_of_named:
-        condition |= ris.consultations_named_by_agenda_items(tops_of_named, external_ids)
         source_of_top = ris.agenda_item_sources(external_ids)
     consultations = (
-        OParlConsultation.objects.filter(condition)
+        ris.consultations_for_agenda_items(external_ids, tops_of_named)
         .annotate(source_of_body=F("body__source_id"))
         .select_related("paper")
         # Dateien ohne Volltext und Rohdaten: Die Vorbereitung zeigt nur Namen, Art und Größe
@@ -212,12 +206,7 @@ def prefetch_papers_for_agenda_items(agenda_items: list[OParlAgendaItem]) -> dic
 
     paper_ids = {consultation.paper.id for consultation in consultations if consultation.paper}
 
-    paper_consultation_counts: dict[Any, int] = {}
-    if paper_ids:
-        papers_with_counts = OParlPaper.objects.filter(id__in=paper_ids).annotate(
-            consultation_count=Count("consultations")
-        )
-        paper_consultation_counts = {p.id: int(getattr(p, "consultation_count", 0)) for p in papers_with_counts}
+    paper_consultation_counts: dict[Any, int] = ris.consultation_counts(paper_ids)
 
     papers_by_ext_id: dict[str, list[OParlPaper]] = {}
     for consultation in consultations:
@@ -260,7 +249,7 @@ def my_committees(membership: Membership | None, bodies: QuerySet[OParlBody]) ->
 
 def meetings_for_list(bodies: QuerySet[OParlBody], time_filter: str, now: datetime) -> list[OParlMeeting]:
     """Sitzungen der Körperschaften nach Zeitfilter (``upcoming``/``past``/alle), max. 100, 180-Tage-Fenster."""
-    meetings_qs = OParlMeeting.objects.filter(body__in=bodies).prefetch_related("organizations")
+    meetings_qs = ris.meetings(bodies).prefetch_related("organizations")
 
     if time_filter == "upcoming":
         meetings_qs = meetings_qs.filter(start__gte=now - timedelta(hours=2)).order_by("start")
@@ -324,7 +313,7 @@ def committee_choices(bodies: QuerySet[OParlBody]) -> list[dict[str, Any]]:
     Spiegelungen eines Session-Mandanten tragen noch dessen Schlüssel ``committee``.
     """
     rows = (
-        OParlOrganization.objects.filter(body__in=bodies)
+        ris.organizations(bodies)
         .filter(Q(organization_type__icontains="committee") | Q(classification__iexact="Ausschuss"))
         .order_by("name")
         .values("id", "name")
@@ -334,9 +323,7 @@ def committee_choices(bodies: QuerySet[OParlBody]) -> list[dict[str, Any]]:
 
 def meetings_between(bodies: QuerySet[OParlBody], start: datetime, end: datetime) -> QuerySet[OParlMeeting]:
     """Sitzungen der Körperschaften in einem Zeitfenster (Kalender)."""
-    return OParlMeeting.objects.filter(body__in=bodies, start__gte=start, start__lte=end).prefetch_related(
-        "organizations"
-    )
+    return ris.meetings(bodies).filter(start__gte=start, start__lte=end).prefetch_related("organizations")
 
 
 def get_preparation(organization: Organization, meeting: OParlMeeting) -> MeetingPreparation | None:
@@ -521,13 +508,10 @@ def resolve_file_anchor(organization: Organization | None, anchor_type: str | No
         bodies = organization_bodies(organization)
         if bodies is None:
             raise Http404
-        file_obj = get_object_or_404(
-            # Die Anmerkung braucht nur die Datei, nicht ihren Text
-            OParlFile.objects.filter(Q(body__in=bodies) | Q(paper__body__in=bodies) | Q(meeting__body__in=bodies))
-            .defer("text_content", "raw_json")
-            .distinct(),
-            id=file_id,
-        )
+        # Die Anmerkung braucht nur die Datei, nicht ihren Text
+        file_obj = ris.file_in_bodies(bodies, file_id)
+        if file_obj is None:
+            raise Http404
         return {"oparl_file": file_obj}
     if anchor_type == "doc":
         doc = get_object_or_404(AgendaSupplementaryDocument, id=file_id, organization=organization)
@@ -714,11 +698,10 @@ def resolve_consultations(paper_ids: set[Any], current_meeting: OParlMeeting) ->
     if not paper_ids:
         return {}
 
-    consults = list(ris.with_reference_checks(OParlConsultation.objects.filter(paper_id__in=paper_ids, deleted=False)))
+    consults = list(ris.with_reference_checks(ris.consultations_of_papers(paper_ids)))
     meeting_ext_ids = {c.meeting_external_id for c in consults if c.meeting_external_id}
     meetings_by_ext = {
-        m.external_id: m
-        for m in OParlMeeting.objects.filter(external_id__in=meeting_ext_ids).prefetch_related("organizations")
+        m.external_id: m for m in ris.meetings_by_external_id(meeting_ext_ids).prefetch_related("organizations")
     }
 
     consultations_by_paper: dict[Any, list[dict[str, Any]]] = {}

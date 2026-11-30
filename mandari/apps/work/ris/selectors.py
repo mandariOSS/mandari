@@ -20,7 +20,7 @@ from datetime import date, datetime
 from typing import Any, cast
 from uuid import UUID
 
-from django.db.models import Count, Exists, OuterRef, Q, QuerySet, Subquery
+from django.db.models import Count, Exists, Q, QuerySet, Subquery
 from django.utils import timezone
 
 from apps.session.models import SessionAgendaItem, SessionOrganization, SessionTenant
@@ -81,7 +81,7 @@ def overview_stats(bodies: Bodies) -> dict[str, int]:
     """Kennzahlen der Übersichtsseite (Vorgänge, Sitzungen, Gremien, Personen)."""
     now = timezone.now()
     today = now.date()
-    organizations = OParlOrganization.objects.filter(body__in=bodies).exclude(withdrawn_q())
+    organizations = organizations_in_bodies(bodies)
     papers = papers_in_bodies(bodies)
     meetings = meetings_in_bodies(bodies)
     return {
@@ -156,7 +156,7 @@ def meeting_years(bodies: Bodies) -> QuerySet[OParlMeeting, date]:
 
 def organizations_for_filter(bodies: Bodies) -> QuerySet[OParlOrganization]:
     """Gremien der Kommunen alphabetisch (Filter-Dropdown)."""
-    return OParlOrganization.objects.filter(body__in=bodies).exclude(withdrawn_q()).order_by("name")
+    return organizations_in_bodies(bodies).order_by("name")
 
 
 def agenda_items_with_papers(meeting: OParlMeeting) -> list[dict[str, Any]]:
@@ -174,7 +174,7 @@ def agenda_items_with_papers(meeting: OParlMeeting) -> list[dict[str, Any]]:
 
 def organizations_in_bodies(bodies: Bodies) -> QuerySet[OParlOrganization]:
     """Gremien der Kommunen (Basis für Listen und Detail-Lookups), ohne die von Session zurückgenommenen."""
-    return OParlOrganization.objects.filter(body__in=bodies).exclude(withdrawn_q())
+    return ris.organizations(bodies).exclude(withdrawn_q())
 
 
 def organization_in_bodies(bodies: Bodies, organization_id: Any) -> OParlOrganization | None:
@@ -188,20 +188,22 @@ def withdrawn_organization(bodies: Bodies, organization_id: Any) -> OParlOrganiz
 
 
 def _has_any_meeting() -> Exists:
-    return Exists(OParlMeeting.objects.filter(organizations=OuterRef("pk")).exclude(withdrawn_q()))
+    return Exists(ris.meetings_of_each_organization().exclude(withdrawn_q()))
 
 
 def organizations_with_meeting_info(bodies: Bodies) -> QuerySet[OParlOrganization]:
     """Gremien mit Annotationen ``next_meeting``, ``last_meeting`` und ``has_meetings`` (ohne zurückgenommene Sitzungen)."""
     today_start = _start_of_today(timezone.now())
     next_meeting = Subquery(
-        OParlMeeting.objects.filter(organizations=OuterRef("pk"), start__gte=today_start, cancelled=False)
+        ris.meetings_of_each_organization()
+        .filter(start__gte=today_start, cancelled=False)
         .exclude(withdrawn_q())
         .order_by("start")
         .values("start")[:1]
     )
     last_meeting = Subquery(
-        OParlMeeting.objects.filter(organizations=OuterRef("pk"), start__lt=today_start)
+        ris.meetings_of_each_organization()
+        .filter(start__lt=today_start)
         .exclude(withdrawn_q())
         .order_by("-start")
         .values("start")[:1]
@@ -278,7 +280,7 @@ def persons_in_bodies(bodies: Bodies) -> QuerySet[OParlPerson]:
     Personen der Kommunen (Basis für Listen und Detail-Lookups): nur mit laufendem Amt (Issue #1560), ohne die von
     Session zurückgenommenen.
     """
-    return nur_oeffentliche(OParlPerson.objects.filter(body__in=bodies)).exclude(withdrawn_q())
+    return nur_oeffentliche(ris.persons(bodies)).exclude(withdrawn_q())
 
 
 def person_in_bodies(bodies: Bodies, person_id: Any) -> OParlPerson | None:
@@ -294,10 +296,11 @@ def withdrawn_person(bodies: Bodies, person_id: Any) -> OParlPerson | None:
 def persons_queryset(bodies: Bodies, *, search: str = "") -> QuerySet[OParlPerson]:
     """Personenliste mit Ratsrolle (falls ein Gremium "Rat" existiert), Suche und Mitgliedschaftszahl."""
     persons = persons_in_bodies(bodies)
-    rat_orgs = OParlOrganization.objects.filter(body__in=bodies, name="Rat").exclude(withdrawn_q())
+    rat_orgs = organizations_in_bodies(bodies).filter(name="Rat")
     if rat_orgs.exists():
         council_role = Subquery(
-            OParlMembership.objects.filter(person=OuterRef("pk"), organization__in=rat_orgs)
+            ris.memberships_of_each_person()
+            .filter(organization__in=rat_orgs)
             .exclude(withdrawn_q())
             .filter(_active_filter(timezone.now().date()))
             .values("role")[:1]
@@ -421,11 +424,7 @@ def enriched_consultations(paper: OParlPaper) -> list[dict[str, Any]]:
 
     meetings_by_id: dict[str, OParlMeeting] = {}
     if meeting_ids:
-        meetings = (
-            OParlMeeting.objects.filter(external_id__in=meeting_ids)
-            .exclude(withdrawn_q())
-            .prefetch_related("organizations")
-        )
+        meetings = ris.meetings_by_external_id(meeting_ids).exclude(withdrawn_q()).prefetch_related("organizations")
         meetings_by_id = {m.external_id: m for m in meetings}
     agenda_items_by_id: dict[str, OParlAgendaItem] = {}
     if agenda_item_ids:
@@ -433,7 +432,8 @@ def enriched_consultations(paper: OParlPaper) -> list[dict[str, Any]]:
         # keine Punkte einer zurückgenommenen Sitzung
         agenda_items_by_id = {
             a.external_id: a
-            for a in OParlAgendaItem.objects.filter(external_id__in=agenda_item_ids, deleted=False)
+            for a in ris.agenda_items_by_external_id(agenda_item_ids)
+            .filter(deleted=False)
             .exclude(withdrawn_q())
             .exclude(withdrawn_q("meeting"))
         }
@@ -478,7 +478,7 @@ def enriched_consultations(paper: OParlPaper) -> list[dict[str, Any]]:
 def files_queryset(bodies: Bodies, *, search: str = "") -> QuerySet[OParlFile]:
     """Dokumente der Kommunen, neueste zuerst; Suche über Name, Dateiname und Vorgang. Ohne Volltext und Rohdaten."""
     files = (
-        OParlFile.objects.filter(body__in=bodies)
+        ris.files(bodies)
         .exclude(withdrawn_q())
         .exclude(withdrawn_q("paper"))
         .select_related("paper")
@@ -539,7 +539,7 @@ def orm_search(
     """
     ids = [UUID(str(body_id)) for body_id in body_ids]
     papers = ris.papers(ids).exclude(withdrawn_q())
-    meetings = OParlMeeting.objects.filter(body_id__in=ids).exclude(withdrawn_q())
+    meetings = ris.meetings(ids).exclude(withdrawn_q())
     if query:
         meetings = meetings.filter(Q(name__icontains=query) | Q(location_name__icontains=query))
     if date_from:
@@ -557,20 +557,20 @@ def orm_search(
     papers = ris.search_papers_in(papers, query)[:limit]
     meetings = meetings.prefetch_related("organizations").order_by("-start")[:limit]
     organizations = (
-        OParlOrganization.objects.filter(body_id__in=ids)
+        ris.organizations(ids)
         .exclude(withdrawn_q())
         .filter(Q(name__icontains=query) | Q(short_name__icontains=query))
         .order_by("name")[:limit]
         if query
-        else OParlOrganization.objects.none()
+        else ris.organizations(ids).none()
     )
     persons = (
-        nur_oeffentliche(OParlPerson.objects.filter(body_id__in=ids))
+        nur_oeffentliche(ris.persons(ids))
         .exclude(withdrawn_q())
         .filter(Q(name__icontains=query) | Q(family_name__icontains=query) | Q(given_name__icontains=query))
         .order_by("family_name")[:limit]
         if query
-        else OParlPerson.objects.none()
+        else ris.persons(ids).none()
     )
     return {
         "papers": papers,

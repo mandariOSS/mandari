@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.create_from_inquiry:v1",
+  "title": "Antwortentwurf als Dokument übernehmen",
+  "description": "Legt aus einem Antwortentwurf von „Anfrage beantworten“ ein Dokument der Person an: Brief mit Quellenverzeichnis, die Anfrage im Wortlaut auf eigener Seite und eine Checkliste mit Prüfhinweisen und offenen Punkten. Der Entwurf kommt als signiertes Paket, das „Anfrage beantworten“ für diese Person und Organisation ausstellt; es gilt einen Tag. Dasselbe Paket ein zweites Mal legt kein zweites Dokument an. Recht in der Organisation: RIS-Daten anzeigen, Anträge erstellen und Anträge anzeigen. Die Quittung nennt die Kennung des Dokuments und ob es neu angelegt ist. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "seal"
+  ],
+  "properties": {
+    "seal": {
+      "title": "Entwurf",
+      "description": "Signiertes Paket des Entwurfs, wie es das Formular „Als Dokument übernehmen“ mitschickt. Es enthält die Anfrage im Wortlaut.",
+      "type": "string",
+      "maxLength": 100000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "seal": "eJyrVipLzSlVslIqS8wpTVWqBQAo8wXr:1v8Qx2:Xk3cG9f0V1bLwqzT7d1sR2c4eJ8"
+    }
+  ]
+}

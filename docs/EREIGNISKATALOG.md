@@ -247,6 +247,7 @@ die diese Person nennen, im Journal geleert.
 | `work.document.change_status` | Befehl | 1 | `apps.work` | intern | Status eines Dokuments ändern |
 | `work.document.commented` | Ereignis | 1 | `apps.work` | intern | Dokument kommentiert |
 | `work.document.create` | Befehl | 1 | `apps.work` | intern | Dokument anlegen |
+| `work.document.create_from_inquiry` | Befehl | 1 | `apps.work` | personenbezogen | Antwortentwurf als Dokument übernehmen |
 | `work.document.link_meeting` | Befehl | 1 | `apps.work` | intern | Bezugssitzung setzen |
 | `work.document.link_parent` | Befehl | 1 | `apps.work` | intern | Bezugsantrag setzen |
 | `work.document.move` | Befehl | 1 | `apps.work` | intern | Dokument verschieben |
@@ -341,6 +342,7 @@ die diese Person nennen, im Journal geleert.
 | `work.organization.configure_registration` | Befehl | 1 | `apps.work` | intern | Selbstregistrierung einstellen |
 | `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
 | `work.revision.restore` | Befehl | 1 | `apps.work` | intern | Frühere Fassung wiederherstellen |
+| `work.risreassignment.revert` | Befehl | 1 | `apps.work` | intern | Übernahme aus dem Ratsinformationssystem zurücknehmen |
 | `work.role.create` | Befehl | 1 | `apps.work` | intern | Rolle anlegen |
 | `work.role.delete` | Befehl | 1 | `apps.work` | intern | Rolle löschen |
 | `work.role.reset_to_default` | Befehl | 1 | `apps.work` | intern | Rolle auf den Standard zurücksetzen |
@@ -7439,6 +7441,27 @@ Beispiel 2:
 }
 ```
 
+### work.document.create_from_inquiry v1
+
+**Antwortentwurf als Dokument übernehmen.** Legt aus einem Antwortentwurf von „Anfrage beantworten“ ein Dokument der Person an: Brief mit Quellenverzeichnis, die Anfrage im Wortlaut auf eigener Seite und eine Checkliste mit Prüfhinweisen und offenen Punkten. Der Entwurf kommt als signiertes Paket, das „Anfrage beantworten“ für diese Person und Organisation ausstellt; es gilt einen Tag. Dasselbe Paket ein zweites Mal legt kein zweites Dokument an. Recht in der Organisation: RIS-Daten anzeigen, Anträge erstellen und Anträge anzeigen. Die Quittung nennt die Kennung des Dokuments und ob es neu angelegt ist. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.document.create_from_inquiry/v1.json`](../mandari/hub/contracts/schemas/work.document.create_from_inquiry/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `seal` | ja, Inhalt | Zeichenkette (höchstens 100000 Zeichen) | Signiertes Paket des Entwurfs, wie es das Formular „Als Dokument übernehmen“ mitschickt. Es enthält die Anfrage im Wortlaut. |
+
+Beispiel 1:
+
+```json
+{
+  "seal": "eJyrVipLzSlVslIqS8wpTVWqBQAo8wXr:1v8Qx2:Xk3cG9f0V1bLwqzT7d1sR2c4eJ8"
+}
+```
+
 ### work.document.link_meeting v1
 
 **Bezugssitzung setzen.** Setzt die Sitzung im RIS, auf die sich ein Dokument der Fraktion bezieht, oder entfernt sie (null). Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
@@ -9771,6 +9794,27 @@ Beispiel 1:
 {
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "revision": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+}
+```
+
+### work.risreassignment.revert v1
+
+**Übernahme aus dem Ratsinformationssystem zurücknehmen.** Veröffentlicht ein Ratsinformationssystem eine Sitzung, einen Tagesordnungspunkt, eine Vorlage oder eine Datei unter neuer Kennung, hängt Work die Daten der Organisation an den Nachfolger um und hält das als Übernahme fest. Dieser Befehl nimmt eine Übernahme der Organisation zurück: Die Datensätze kommen an das frühere Objekt und bleiben dort. Bei einer Sitzung gehören die Tagesordnungspunkte dazu, die mit ihr umzogen. Recht in der Organisation: Organisationseinstellungen bearbeiten. Die Quittung nennt die Kennung der Übernahme, die Zahl der zurückgenommenen Datensätze und der Einträge, die an einer Eindeutigkeit hängen bleiben. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.risreassignment.revert/v1.json`](../mandari/hub/contracts/schemas/work.risreassignment.revert/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `reassignment` | ja | Zeichenkette (uuid) | Kennung der Übernahme, wie sie die Seite der Sitzung nennt. |
+
+Beispiel 1:
+
+```json
+{
+  "reassignment": "5b2f0c1e-8d3a-4f6b-9e7c-2a1d0f3e4b5c"
 }
 ```
 

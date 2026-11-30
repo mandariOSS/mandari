@@ -30,7 +30,7 @@ from apps.tenants.models import (
     UserInvitation,
 )
 from hub.ris import selectors as ris
-from insight_core.models import OParlBody, OParlMembership, OParlOrganization, OParlPerson, withdrawn_q
+from insight_core.models import OParlBody, OParlOrganization, OParlPerson, withdrawn_q
 
 from .models import DATA_EXPORT_STALE_AFTER, DataExport, MemberAbsence, MemberChangeRequest
 
@@ -426,27 +426,22 @@ def team_members(organization: Organization, search_query: str) -> QuerySet[Memb
 
 def active_committees(bodies: QuerySet[OParlBody], today: date) -> QuerySet[OParlOrganization]:
     """Gremien ohne Enddatum oder mit Enddatum in der Zukunft; von mandari Session zurückgenommene gibt es nicht."""
-    return (
-        OParlOrganization.objects.filter(body__in=bodies)
-        .filter(Q(end_date__isnull=True) | Q(end_date__gte=today))
-        .exclude(withdrawn_q())
-        .order_by("name")
-    )
+    return ris.active_organizations(bodies, on=today).exclude(withdrawn_q()).order_by("name")
 
 
 def inactive_committees(bodies: QuerySet[OParlBody], today: date) -> QuerySet[OParlOrganization]:
     """Gremien, deren Enddatum überschritten ist; von mandari Session zurückgenommene gibt es nicht."""
-    return OParlOrganization.objects.filter(body__in=bodies, end_date__lt=today).exclude(withdrawn_q()).order_by("name")
+    return ris.organizations(bodies).filter(end_date__lt=today).exclude(withdrawn_q()).order_by("name")
 
 
 def committees_by_ids(bodies: QuerySet[OParlBody], committee_ids: list[str]) -> QuerySet[OParlOrganization]:
     """Gremien der Körperschaften zu einer ID-Liste (fremde IDs fallen weg)."""
-    return OParlOrganization.objects.filter(id__in=committee_ids, body__in=bodies)
+    return ris.organizations(bodies).filter(id__in=committee_ids)
 
 
 def all_ris_organizations(organization: Organization) -> QuerySet[OParlOrganization]:
     """Alle OParl-Gremien der verknüpften Kommune(n)."""
-    return OParlOrganization.objects.filter(body__in=organization_bodies(organization)).order_by("name")
+    return ris.organizations(organization_bodies(organization)).order_by("name")
 
 
 def find_matching_persons(user: User, bodies: QuerySet[OParlBody]) -> list[OParlPerson]:
@@ -456,7 +451,7 @@ def find_matching_persons(user: User, bodies: QuerySet[OParlBody]) -> list[OParl
     if not first and not last:
         return []
 
-    query = Q(body__in=bodies)
+    query = Q()
     if first and last:
         query &= (
             Q(given_name__iexact=first, family_name__iexact=last)
@@ -466,7 +461,7 @@ def find_matching_persons(user: User, bodies: QuerySet[OParlBody]) -> list[OParl
     elif last:
         query &= Q(family_name__iexact=last) | Q(name__icontains=last)
     # Ohne Personen, die mandari Session aus der Veröffentlichung zurückgenommen hat (wie die RIS-Ansicht)
-    return list(OParlPerson.objects.filter(query).exclude(withdrawn_q())[:5])
+    return list(ris.persons(bodies).filter(query).exclude(withdrawn_q())[:5])
 
 
 def suggested_committees(
@@ -474,7 +469,7 @@ def suggested_committees(
 ) -> list[OParlOrganization]:
     """Aktive Gremienmitgliedschaften einer OParl-Person innerhalb der Körperschaften."""
     memberships = (
-        OParlMembership.objects.filter(person=oparl_person, organization__body__in=bodies)
+        ris.memberships_of_person(oparl_person, bodies=bodies)
         .filter(Q(end_date__isnull=True) | Q(end_date__gte=today))
         # Zurückgenommene Mitgliedschaften und Gremien schlägt die Mitgliederverwaltung nicht vor
         .exclude(withdrawn_q())
@@ -539,7 +534,7 @@ def profile_committee_context(organization: Organization, membership: Membership
     if bodies.exists():
         available = active_committees(bodies, timezone.now().date()).select_related("body")
     else:
-        available = OParlOrganization.objects.none()
+        available = ris.organizations(bodies).none()
     return {
         "available_committees": available,
         "followed_ids": set(membership.followed_organizations.values_list("id", flat=True)),
@@ -1108,7 +1103,7 @@ def find_schedule(organization: Organization, schedule_id: Any) -> FactionMeetin
 
 def find_ris_organization(organization: Organization, ris_organization_id: Any) -> OParlOrganization | None:
     """OParl-Gremium der verknüpften Kommune(n) oder ``None``."""
-    return OParlOrganization.objects.filter(id=ris_organization_id, body__in=organization_bodies(organization)).first()
+    return ris.organization(organization_bodies(organization), ris_organization_id)
 
 
 def document_settings_context(organization: Organization) -> dict[str, Any]:
