@@ -661,3 +661,11 @@ def test_luecken_teilen_den_lauf_mit_zeichenabstand() -> None:
     assert len(zeile.laeufe) == 5
     assert {lauf.zeichenabstand for lauf in zeile.laeufe} == {-0.13}
     assert [round(lauf.luecke, 2) for lauf in zeile.laeufe] == [0.0, 11.0, 11.0, 11.0, 11.0]
+
+
+def test_ein_wort_vor_der_letzten_zeile_ist_kein_blocksatz() -> None:
+    """„Betrag“ über „€“ im Tabellenkopf endet am Rand, lässt sich aber nicht ausgleichen: linksbündig mit Zugabe."""
+    wort, euro = _zeile("Betrag"), _zeile("€")
+    absatz = pdf_treu.Absatz([wort, euro])
+    assert pdf_treu._ausrichtung(absatz, 57.0, wort.x1 + 0.25) == "left"
+    assert pdf_treu._umbruch_zugabe(absatz, wort.x1) == 1.5

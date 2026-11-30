@@ -2122,9 +2122,10 @@ def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
             for zeile in innen:
                 zeile.harter_umbruch = abs(zeile.x1 - kante) >= 1.5
             return "justify"
-    if len(zeilen) == 2:
+    if len(zeilen) == 2 and len(_woerter(zeilen[0])) >= 2:
         # Nur eine Zeile vor der letzten: Blocksatz, wenn sie am Rand endet. Ihre Kante misst der Vorschub, nicht die
-        # Tinte; knapp davor zählt sie mit, wenn die Wortabstände sichtbar gedehnt sind.
+        # Tinte; knapp davor zählt sie mit, wenn die Wortabstände sichtbar gedehnt sind. Ein einzelnes Wort lässt
+        # sich nicht ausgleichen („Betrag“ über „€“ im Tabellenkopf): linksbündig, mit Platz bis vor das nächste Wort.
         abstand = abs(zeilen[0].x1 - rechts)
         if abstand < 1.0 or (abstand < 2.0 and _gedehnt(zeilen[0])):
             return "justify"
