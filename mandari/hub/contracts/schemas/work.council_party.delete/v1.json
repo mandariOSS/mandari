@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.council_party.delete:v1",
+  "title": "Ratsfraktion löschen",
+  "description": "Löscht eine Ratsfraktion. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "council_party"
+  ],
+  "properties": {
+    "council_party": {
+      "title": "Ratsfraktion",
+      "description": "Kennung der Ratsfraktion.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "council_party": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+    }
+  ]
+}

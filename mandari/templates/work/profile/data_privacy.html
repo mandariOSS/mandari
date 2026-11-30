@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Daten & Privatsphäre{% endblock %}
 
@@ -39,6 +40,7 @@
             <div class="flex flex-wrap gap-3 mb-6">
                 <form method="post" class="flex items-center gap-3">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="export_data">
                     <input type="hidden" name="format" :value="format">
                     <div class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
@@ -246,6 +248,7 @@
                 </p>
                 <form method="post" class="flex items-end gap-3">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="request_deletion">
                     <div class="flex-1">
                         <label class="block text-xs font-medium text-red-700 dark:text-red-300 mb-1">Passwort</label>

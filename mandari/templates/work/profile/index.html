@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Profil{% endblock %}
 
@@ -42,6 +43,7 @@
                 <div class="mt-4 w-full space-y-2">
                     <form method="post" enctype="multipart/form-data" id="avatar-form">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="action" value="update_profile">
                         <input type="hidden" name="first_name" value="{{ request.user.first_name }}">
                         <input type="hidden" name="last_name" value="{{ request.user.last_name }}">
@@ -66,6 +68,7 @@
                     {% if request.user.avatar %}
                     <form method="post">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="action" value="remove_avatar">
                         <button type="submit"
                                 class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">
@@ -158,6 +161,7 @@
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700">
             <form method="post">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="update_profile">
 
                 <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">

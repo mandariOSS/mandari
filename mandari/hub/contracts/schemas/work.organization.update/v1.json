@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization.update:v1",
+  "title": "Stammdaten der Organisation ändern",
+  "description": "Ändert Name, Beschreibung, Farben und Logo der Organisation; nur die genannten Felder. Ein leerer Name ist nicht möglich. Das Logo (JPG, PNG oder WebP bis 5 MB) geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name der Organisation.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Kurze Beschreibung der Organisation; leer entfernt sie.",
+      "type": "string",
+      "maxLength": 10000
+    },
+    "primary_color": {
+      "title": "Primärfarbe",
+      "description": "Farbe als Hexwert, etwa #6366f1; ein leerer oder ungültiger Wert behält die bisherige.",
+      "type": "string",
+      "maxLength": 20
+    },
+    "secondary_color": {
+      "title": "Zweitfarbe",
+      "description": "Farbe als Hexwert, etwa #8b5cf6; ein leerer oder ungültiger Wert behält die bisherige.",
+      "type": "string",
+      "maxLength": 20
+    },
+    "logo": {
+      "title": "Logo",
+      "description": "Name, Größe und SHA-256 des neuen Logos.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "properties": {
+        "name": {
+          "description": "Dateiname mit Endung.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "description": "Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1073741824
+        },
+        "sha256": {
+          "description": "SHA-256 der Datei, hexadezimal und klein geschrieben.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "remove_logo": {
+      "title": "Logo entfernen",
+      "description": "Entfernt das bisherige Logo.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "name": "Fraktion Beispiel",
+      "description": "Ratsfraktion in Beispielstadt",
+      "primary_color": "#6366f1"
+    }
+  ]
+}

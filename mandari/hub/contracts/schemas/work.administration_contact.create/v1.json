@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.administration_contact.create:v1",
+  "title": "Verwaltungskontakt anlegen",
+  "description": "Legt einen Kontakt in der Verwaltung an, an den Anträge ohne mandari Session per E-Mail gehen; Bezeichnung und E-Mail sind nötig. Die Quittung nennt die Kennung des Kontakts. Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "label",
+    "email"
+  ],
+  "properties": {
+    "label": {
+      "title": "Bezeichnung",
+      "description": "Bezeichnung des Kontakts, etwa Ratsbüro.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "email": {
+      "title": "E-Mail",
+      "description": "Adresse des Kontakts.",
+      "type": "string",
+      "maxLength": 254,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "label": "Ratsbüro",
+      "email": "ratsbuero@example.org"
+    }
+  ]
+}

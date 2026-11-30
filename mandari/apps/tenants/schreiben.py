@@ -71,6 +71,26 @@ def loeschdaten_aktiver_leeren() -> int:
     )
 
 
+def mitgliedschaft_speichern(member: Membership, *, felder: list[str]) -> None:
+    """Genau die genannten Spalten der Mitgliedschaft aus der Instanz schreiben (``save(update_fields=…)``)."""
+    member.save(update_fields=felder)
+
+
+def einzelrechte_ergaenzen(member: Membership, permissions: Any) -> None:
+    """Einzelrechte der Mitgliedschaft um ``permissions`` ergänzen; bestehende bleiben."""
+    member.individual_permissions.add(*permissions)
+
+
+def gefolgte_gremien_zuordnen(member: Membership, committees: Any) -> None:
+    """„Meine Gremien“ der Mitgliedschaft (Auswahl der Person) durch ``committees`` ersetzen."""
+    member.followed_organizations.set(committees)
+
+
+def fachgebiete_zuordnen(member: Membership, topics: Any) -> None:
+    """Fachgebiete der Mitgliedschaft durch ``topics`` ersetzen."""
+    member.expertise_topics.set(topics)
+
+
 def erinnerung_vormerken(member: Membership, days: int) -> bool:
     """
     Erinnerungsstufe vor dem Versand bedingt vermerken (Auslauf, Issue #1237): nur, solange die Mitgliedschaft
@@ -118,6 +138,20 @@ def eigentuemer_setzen_wenn_leer(organization: Organization, user: Any) -> bool:
     if gesetzt:
         organization.owner = user
     return bool(gesetzt)
+
+
+def organisation_speichern(organization: Organization, *, felder: list[str]) -> None:
+    """
+    Genau die genannten Spalten der Organisation aus der Instanz schreiben (``save(update_fields=…)``, mit Signalen).
+    Die Instanz stammt meist vom Beginn der Anfrage; ein vollständiges Speichern schriebe auch Spalten zurück, die
+    inzwischen ein anderer Weg geändert hat.
+    """
+    cast(Any, organization).save(update_fields=felder)
+
+
+def parteien_zuordnen(organization: Organization, parties: Any) -> None:
+    """Parteizugehörigkeit der Organisation durch ``parties`` ersetzen."""
+    organization.parties.set(parties)
 
 
 def organisation_spalten_schreiben(organization_id: Any, **spalten: Any) -> int:
@@ -306,3 +340,15 @@ def ris_person_setzen(member: Membership, person: Any) -> None:
 def ris_gremien_der_mitgliedschaft_setzen(member: Membership, gremien: Iterable[Any]) -> None:
     """Gremien im RIS der Mitgliedschaft (``oparl_committees``) auf genau diese setzen."""
     member.oparl_committees.set(list(gremien))
+
+
+def ratsfraktion_speichern(party: CouncilParty, **felder: Any) -> None:
+    """Felder einer Ratsfraktion schreiben (``felder`` wie am Modell)."""
+    for feld, wert in felder.items():
+        setattr(party, feld, wert)
+    party.save()
+
+
+def ratsfraktion_loeschen(party: CouncilParty) -> None:
+    """Ratsfraktion löschen."""
+    party.delete()

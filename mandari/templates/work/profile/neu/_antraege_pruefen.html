@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Anträge › Zu prüfen (Issue #951): Anträge anderer Mitglieder für Personen mit can_review. Genehmigen
 (action=approve_request) und Ablehnen mit optionaler Begründung (action=reject_request, decision_comment) wie bisher.
@@ -12,6 +13,7 @@ Kontext: pending_requests.
             <div class="mt-2 flex flex-wrap items-center gap-2">
                 <form method="post">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="approve_request">
                     <input type="hidden" name="request_id" value="{{ req.id }}">
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Genehmigen</c-ui.button>
@@ -20,6 +22,7 @@ Kontext: pending_requests.
             </div>
             <form method="post" x-show="showReject" x-cloak class="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="reject_request">
                 <input type="hidden" name="request_id" value="{{ req.id }}">
                 <c-form.field name="decision_comment" id="ablehnen-{{ req.id }}" label="Begründung (optional)" class="flex-1 min-w-56" dicht />

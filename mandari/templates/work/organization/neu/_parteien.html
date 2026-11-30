@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Einstellungen › Organisation: Partei-Vernetzung (Formular update_parties, Issue #951). Die Partei der Organisation ist
 gesperrt und wird über ein verstecktes Feld mitgeschickt (bisher hielt ein Inline-onclick das Häkchen fest).
@@ -8,6 +9,7 @@ Kontext: organization, can_edit, available_parties, org_parties, org_party_ids.
     {% if can_edit %}
     <form method="post" class="mt-4 space-y-4">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="update_parties">
         {% if available_parties %}
         <fieldset>

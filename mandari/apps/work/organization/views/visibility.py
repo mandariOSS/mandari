@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Profil: Sichtbarkeit/Kontakt und „Meine Gremien“ (inkl. Fachgebiete).
+
+Jede Änderung ist ein Befehl (``apps/work/befehle/profil.py``, Issue #1590).
 """
 
 from django.contrib import messages
@@ -8,9 +10,10 @@ from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren, profil
 from apps.work.rahmen import NeueVorlageMixin
 
-from .. import selectors, services
+from .. import selectors
 
 
 class ProfileVisibilityView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -29,15 +32,14 @@ class ProfileVisibilityView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        services.save_profile_visibility(
-            request.user,
-            bio=request.POST.get("bio", "").strip(),
-            show_email=request.POST.get("show_email") == "on",
-            show_phone=request.POST.get("show_phone") == "on",
-            preferred_contact=request.POST.get("preferred_contact", "email"),
-            contact_signal=request.POST.get("contact_signal", "").strip(),
-        )
-        messages.success(request, "Sichtbarkeitseinstellungen gespeichert.")
+        inhalt = {
+            "bio": request.POST.get("bio", "").strip(),
+            "show_email": request.POST.get("show_email") == "on",
+            "show_phone": request.POST.get("show_phone") == "on",
+            "preferred_contact": request.POST.get("preferred_contact", "email"),
+            "contact_signal": request.POST.get("contact_signal", "").strip(),
+        }
+        _melden(request, ausfuehren(request, profil.SICHTBARKEIT, inhalt), "Sichtbarkeitseinstellungen gespeichert.")
         return redirect("work:profile_visibility", org_slug=self.organization.slug)
 
 
@@ -65,12 +67,17 @@ class ProfileCommitteesView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     def post(self, request, *args, **kwargs):
         # Fachgebiete speichern (eigenes Formular auf derselben Seite)
         if request.POST.get("action") == "save_expertise":
-            services.update_member_expertise(
-                self.organization, self.membership, request.POST.getlist("expertise_topics")
-            )
-            messages.success(request, "Fachgebiete gespeichert.")
+            inhalt = {"topics": request.POST.getlist("expertise_topics")}
+            _melden(request, ausfuehren(request, profil.FACHGEBIETE, inhalt), "Fachgebiete gespeichert.")
             return redirect("work:profile_committees", org_slug=self.organization.slug)
 
-        services.save_followed_committees(self.organization, self.membership, request.POST.getlist("committees"))
-        messages.success(request, "Meine Gremien gespeichert.")
+        inhalt = {"committees": request.POST.getlist("committees")}
+        _melden(request, ausfuehren(request, profil.GREMIEN, inhalt), "Meine Gremien gespeichert.")
         return redirect("work:profile_committees", org_slug=self.organization.slug)
+
+
+def _melden(request, ergebnis, erfolg: str) -> None:
+    if ergebnis.ok:
+        messages.success(request, erfolg)
+    else:
+        messages.error(request, ergebnis.meldung)

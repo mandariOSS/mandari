@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Ratsfraktionen: Liste mit Hinzufügen und Bearbeiten je Fraktion (Issue #951), Alpine partyManager (showAdd, editing).
 Kennfarbe als Punkt (SVG) statt Inline-Stil, Koalition und Inaktiv als Text statt Pillen. Kontext: parties.
@@ -11,6 +12,7 @@ Kennfarbe als Punkt (SVG) statt Inline-Stil, Koalition und Inaktiv als Text stat
         <template x-if="showAdd">
             <form method="post" action="" class="mt-3 pb-4 border-b border-gray-200 dark:border-gray-800 space-y-3">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="add_party">
                 <div class="grid gap-3 sm:grid-cols-2">
                     <c-form.field name="name" id="fraktion-neu-name" label="Name" placeholder="Name der Fraktion" dicht required />
@@ -43,6 +45,7 @@ Kennfarbe als Punkt (SVG) statt Inline-Stil, Koalition und Inaktiv als Text stat
                 <div x-show="editing === '{{ party.id }}'" x-cloak>
                     <form method="post" action="" class="space-y-3">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="action" value="update_party">
                         <input type="hidden" name="party_id" value="{{ party.id }}">
                         <div class="grid gap-3 sm:grid-cols-2">
@@ -64,6 +67,7 @@ Kennfarbe als Punkt (SVG) statt Inline-Stil, Koalition und Inaktiv als Text stat
                     </form>
                     <form method="post" action="" x-ref="deleteForm{{ forloop.counter }}" class="hidden">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="action" value="delete_party">
                         <input type="hidden" name="party_id" value="{{ party.id }}">
                     </form>

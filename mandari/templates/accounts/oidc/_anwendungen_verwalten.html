@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Eigene Anwendungen eines Bereichs verwalten (Issue #1591): Kommune in Session, Fraktion in Work. Eingebunden von
 session/settings/anwendungen.html und work/organization/anwendungen.html; Kontext aus
@@ -55,12 +56,14 @@ c-rahmen.satz, c-form.* statt eigener Klassen.
                     {% endif %}
                     <form method="post"{% if app.is_active %} data-confirm="„{{ app.name }}“ sperren? Alle Zugänge der Anwendung werden widerrufen."{% endif %}>
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="aktion" value="{% if app.is_active %}sperren{% else %}entsperren{% endif %}">
                         <input type="hidden" name="anwendung" value="{{ app.pk }}">
                         <c-ui.button type="submit" variant="secondary" size="sm">{% if app.is_active %}Sperren{% else %}Entsperren{% endif %}<span class="sr-only">: {{ app.name }}</span></c-ui.button>
                     </form>
                     <form method="post" data-confirm="„{{ app.name }}“ endgültig löschen? Alle Zugänge der Anwendung werden widerrufen.">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="aktion" value="loeschen">
                         <input type="hidden" name="anwendung" value="{{ app.pk }}">
                         <c-ui.button type="submit" variant="danger" size="sm">Löschen<span class="sr-only">: {{ app.name }}</span></c-ui.button>

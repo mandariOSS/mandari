@@ -5,8 +5,12 @@ Ratsfraktionen, Koalition und Verwaltungskontakte verwalten.
 Im neuen Erscheinungsbild haben die Verwaltungskontakte seit Issue #1230 eine eigene Unterseite
 (Einstellungen › Rat und Verwaltung › Verwaltungskontakte). Die Seite der Ratsfraktionen nimmt ihre Aktionen weiter an,
 weil das bisherige Erscheinungsbild (``work/organization/parties.html``) sie dort zeigt.
+
+Jede Änderung ist ein Befehl (``apps/work/befehle/rat_verwaltung.py``, Issue #1590): Die Views lesen nur das Formular,
+rufen den Befehl und zeigen die Meldung wie bisher.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from django.contrib import messages
@@ -18,11 +22,13 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.common.params import int_param
+from apps.work.befehle import ausfuehren, rat_verwaltung
 from apps.work.rahmen import NeueVorlageMixin
 
-from .. import selectors, services
-from ..services import ServiceError
-from ._helpers import flash_error
+from .. import selectors
+
+#: Aktion des Formulars -> (Befehl, Inhalt, Meldung bei Erfolg); ``None``: nichts zu tun
+Aktion = Callable[[HttpRequest], "tuple[str, dict[str, Any], str] | None"]
 
 
 class _KontakteMixin:
@@ -30,25 +36,28 @@ class _KontakteMixin:
 
     organization: Any
 
-    def _aktion_ausfuehren(self, request, handlers) -> None:
-        handler = handlers.get(request.POST.get("action"))
-        if handler is not None:
-            try:
-                handler(request)
-            except ServiceError as exc:
-                flash_error(request, exc)
+    def _aktion_ausfuehren(self, request, aktionen: dict[str, Aktion]) -> None:
+        aktion = aktionen.get(request.POST.get("action", ""))
+        auftrag = aktion(request) if aktion is not None else None
+        if auftrag is None:
+            return
+        name, inhalt, erfolg = auftrag
+        ergebnis = ausfuehren(request, name, inhalt)
+        if ergebnis.ok:
+            messages.success(request, erfolg)
+        else:
+            messages.error(request, ergebnis.meldung)
 
-    def _add_admin_contact(self, request):
-        contact = services.add_admin_contact(
-            self.organization,
-            request.POST.get("contact_label", "").strip(),
-            request.POST.get("contact_email", "").strip(),
-        )
-        messages.success(request, f"Kontakt '{contact.label}' hinzugefügt.")
+    @staticmethod
+    def _add_admin_contact(request) -> tuple[str, dict[str, Any], str]:
+        label = request.POST.get("contact_label", "").strip()
+        inhalt = {"label": label, "email": request.POST.get("contact_email", "").strip()}
+        return rat_verwaltung.KONTAKT_ANLEGEN, inhalt, f"Kontakt '{label}' hinzugefügt."
 
-    def _delete_admin_contact(self, request):
-        if services.delete_admin_contact(self.organization, request.POST.get("contact_id")):
-            messages.success(request, "Kontakt entfernt.")
+    @staticmethod
+    def _delete_admin_contact(request) -> tuple[str, dict[str, Any], str]:
+        inhalt = {"administration_contact": request.POST.get("contact_id", "")}
+        return rat_verwaltung.KONTAKT_LOESCHEN, inhalt, "Kontakt entfernt."
 
 
 class CouncilPartyListView(_KontakteMixin, NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -87,40 +96,44 @@ class CouncilPartyListView(_KontakteMixin, NeueVorlageMixin, WorkViewMixin, Temp
         return redirect("work:council_parties", org_slug=self.organization.slug)
 
     @staticmethod
-    def _party_input(request) -> services.PartyInput:
-        """Formularfelder einer Ratsfraktion einlesen."""
-        return services.PartyInput(
-            name=request.POST.get("name", "").strip(),
-            short_name=request.POST.get("short_name", "").strip(),
-            email=request.POST.get("email", "").strip(),
-            contact_name=request.POST.get("contact_name", "").strip(),
-            contact_phone=request.POST.get("contact_phone", "").strip(),
-            color=request.POST.get("color", "#6b7280").strip(),
-            is_coalition_member=request.POST.get("is_coalition_member") == "on",
-            coalition_order=int_param(request.POST.get("coalition_order"), 0, minimum=-(10**6), maximum=10**6),
-            is_active=request.POST.get("is_active") == "on",
-        )
+    def _party_input(request) -> dict[str, Any]:
+        """Formularfelder einer Ratsfraktion in der Form des Vertrags."""
+        return {
+            "name": request.POST.get("name", "").strip(),
+            "short_name": request.POST.get("short_name", "").strip(),
+            "email": request.POST.get("email", "").strip(),
+            "contact_name": request.POST.get("contact_name", "").strip(),
+            "contact_phone": request.POST.get("contact_phone", "").strip(),
+            "color": request.POST.get("color", "#6b7280").strip(),
+            "is_coalition_member": request.POST.get("is_coalition_member") == "on",
+            "coalition_order": int_param(request.POST.get("coalition_order"), 0, minimum=-(10**6), maximum=10**6),
+        }
 
-    def _update_coalition(self, request):
-        services.update_coalition_name(self.organization, request.POST.get("coalition_name", "").strip())
-        messages.success(request, "Koalitionsname gespeichert.")
+    @staticmethod
+    def _update_coalition(request) -> tuple[str, dict[str, Any], str]:
+        inhalt = {"coalition_name": request.POST.get("coalition_name", "").strip()}
+        return rat_verwaltung.KOALITION, inhalt, "Koalitionsname gespeichert."
 
-    def _add_party(self, request):
-        party = services.add_party(self.organization, self._party_input(request))
-        messages.success(request, f"Fraktion '{party.name}' hinzugefügt.")
+    def _add_party(self, request) -> tuple[str, dict[str, Any], str]:
+        inhalt = self._party_input(request)
+        return rat_verwaltung.FRAKTION_ANLEGEN, inhalt, f"Fraktion '{inhalt['name']}' hinzugefügt."
 
-    def _update_party(self, request):
+    def _update_party(self, request) -> tuple[str, dict[str, Any], str] | None:
         party = selectors.find_party(self.organization, request.POST.get("party_id"))
         if party is None:
-            return
-        services.update_party(self.organization, party, self._party_input(request))
-        messages.success(request, f"Fraktion '{party.name}' aktualisiert.")
+            return None
+        inhalt = {
+            "council_party": str(party.pk),
+            **self._party_input(request),
+            "is_active": request.POST.get("is_active") == "on",
+        }
+        return rat_verwaltung.FRAKTION_AENDERN, inhalt, f"Fraktion '{inhalt['name']}' aktualisiert."
 
-    def _delete_party(self, request):
+    def _delete_party(self, request) -> tuple[str, dict[str, Any], str] | None:
         party = selectors.find_party(self.organization, request.POST.get("party_id"))
-        if party is not None:
-            name = services.delete_party(party)
-            messages.success(request, f"Fraktion '{name}' gelöscht.")
+        if party is None:
+            return None
+        return rat_verwaltung.FRAKTION_LOESCHEN, {"council_party": str(party.pk)}, f"Fraktion '{party.name}' gelöscht."
 
 
 class AdministrationContactListView(_KontakteMixin, NeueVorlageMixin, WorkViewMixin, TemplateView):

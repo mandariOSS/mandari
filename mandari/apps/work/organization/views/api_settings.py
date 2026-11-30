@@ -7,7 +7,11 @@ Fraktionssitzungs-Einstellungen) und erweitert sie:
 Zeitfenster (Vergangenheit/Zukunft), Inhaltsumfang (Ort/Tagesordnung),
 CORS-Origins, Cache-Dauer, Nutzungsstatistik und ein fertiges
 Einbindungs-Snippet für die Fraktions-Webseite.
+
+Speichern und Token erneuern sind Befehle (``apps/work/befehle/schnittstelle.py``, Issue #1590).
 """
+
+import contextlib
 
 from django.conf import settings as django_settings
 from django.contrib import messages
@@ -16,10 +20,11 @@ from django.views.generic import TemplateView
 
 from apps.common.hilfe import docs_url
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import _dienste, ausfuehren, schnittstelle
 from apps.work.faction.models import FactionPublicApiAccess
 from apps.work.rahmen import NeueVorlageMixin
 
-from .. import selectors, services
+from .. import selectors
 
 
 class OrganizationApiSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -51,33 +56,38 @@ class OrganizationApiSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView)
 
     def post(self, request, *args, **kwargs):
         section = request.POST.get("section", "")
-        handler = {
-            "api_save": self._api_save,
-            "api_regenerate": self._api_regenerate,
-        }.get(section)
-        if handler is None:
-            messages.error(request, "Ungültige Aktion.")
+        if section == "api_save":
+            self._api_save(request)
+        elif section == "api_regenerate":
+            self._api_regenerate(request)
         else:
-            handler(request)
+            messages.error(request, "Ungültige Aktion.")
         return redirect("work:organization_api_settings", org_slug=self.organization.slug)
 
     def _api_save(self, request):
-        """Alle API-Optionen speichern (auditiert)."""
-        data = services.ApiSettingsInput(
-            is_enabled=request.POST.get("api_enabled") == "on",
-            show_location=request.POST.get("api_show_location") == "on",
-            show_agenda=request.POST.get("api_show_agenda") == "on",
-            past_days=request.POST.get("api_past_days"),
-            future_days=request.POST.get("api_future_days"),
-            cache_seconds=request.POST.get("api_cache_seconds"),
-            allowed_origins_raw=request.POST.get("api_allowed_origins", ""),
-        )
-        enabled = services.save_api_settings(self.organization, self.membership, data)
-        messages.success(request, "API-Einstellungen gespeichert." if enabled else "Öffentliche API deaktiviert.")
+        """Alle API-Optionen speichern; ungültige Zahlen lassen den bisherigen Wert stehen."""
+        inhalt: dict[str, object] = {
+            "is_enabled": request.POST.get("api_enabled") == "on",
+            "show_location": request.POST.get("api_show_location") == "on",
+            "show_agenda": request.POST.get("api_show_agenda") == "on",
+            "allowed_origins": request.POST.get("api_allowed_origins", ""),
+        }
+        for feld in ("past_days", "future_days", "cache_seconds"):
+            with contextlib.suppress(TypeError, ValueError):
+                inhalt[feld] = int(request.POST.get(f"api_{feld}", ""))
+        ergebnis = ausfuehren(request, schnittstelle.API_AENDERN, inhalt)
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+            return
+        aktiv = _dienste.angabe(ergebnis, "is_enabled", False)
+        messages.success(request, "API-Einstellungen gespeichert." if aktiv else "Öffentliche API deaktiviert.")
 
     def _api_regenerate(self, request):
-        """API-Token erneuern — bisherige URLs werden sofort ungültig (auditiert)."""
-        services.regenerate_api_token(self.organization, self.membership)
+        """API-Token erneuern — bisherige URLs werden sofort ungültig."""
+        ergebnis = ausfuehren(request, schnittstelle.API_TOKEN, {})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+            return
         messages.success(
             request,
             "API-Token erneuert. Bisherige API-URLs sind ab sofort ungültig — "

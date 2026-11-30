@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization.assign_parties:v1",
+  "title": "Parteizugehörigkeit festlegen",
+  "description": "Ersetzt die Parteien der Organisation; die primäre Parteigruppe bleibt immer verknüpft. new_party wählt eine bestehende Partei über ihren Namen; neue Parteien legt der Support an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "parties"
+  ],
+  "properties": {
+    "parties": {
+      "title": "Parteien",
+      "description": "Kennungen der Parteien; ersetzt die bisherigen.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 100,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "new_party": {
+      "title": "Weitere Partei",
+      "description": "Name einer bestehenden Partei, die dazukommt.",
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "examples": [
+    {
+      "parties": [
+        "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+      ],
+      "new_party": "Beispielpartei"
+    }
+  ]
+}
