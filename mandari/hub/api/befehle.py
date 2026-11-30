@@ -28,7 +28,8 @@ Reihenfolge der Prüfungen und Probleme (RFC 9457):
 4. Mandant aus dem Kurznamen der Adresse (``TenantArea``), aktiv, sonst 404 (``mandant-unbekannt``). Eine Anwendung,
    die eine Kommune oder Fraktion selbst registriert hat, gilt nur für diesen Mandanten, sonst 403 (Issue #1591).
 5. ``Idempotency-Key`` und Inhalt (``hub.commands.http.command_from_request``), dann der Dispatcher mit seinen
-   Prüfungen (Vertrag 422, Rechte 403, Objekt 404, fachliche Konflikte 409).
+   Prüfungen (Vertrag 422, Rechte 403, Objekt 404, fachliche Konflikte 409). Ein Befehl mit Dateien kommt als
+   ``multipart/form-data`` mit dem Inhalt im Teil ``body`` und je Datei einem Teil ``attachment``.
 
 Erfolg: ``201`` mit der Quittung, eine Wiederholung mit demselben Schlüssel erhält dieselbe.
 """
@@ -48,7 +49,7 @@ from apps.accounts.oidc import bindings
 from hub.commands import CommandError, Exposure, Problem, get_dispatcher, tenant_area
 from hub.commands.channel import OBERFLAECHE, SCHNITTSTELLE, Channel, channel
 from hub.commands.dispatcher import UNKNOWN_COMMAND
-from hub.commands.http import POST_ONLY, command_from_request, problem_for, receipt_response
+from hub.commands.http import POST_ONLY, command_from_request, problem_for, read_form, receipt_response
 
 app_name = "befehle"
 
@@ -144,6 +145,8 @@ def _authenticate(request: HttpRequest, exposure: Exposure) -> tuple[str, Channe
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
         raise _RefusedError(401, "nicht-authentifiziert", LOGIN_REQUIRED, _challenge(exposure))
+    # Die CSRF-Prüfung liest die Teile einer Anfrage mit Dateien; zu große oder unlesbare ergeben hier 413 bzw. 400.
+    read_form(request)
     if not _csrf_ok(request):
         raise _RefusedError(403, "csrf", CSRF_FAILED)
     return f"user:{user.pk}", Channel(OBERFLAECHE), ""

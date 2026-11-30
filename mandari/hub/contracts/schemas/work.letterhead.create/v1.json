@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.letterhead.create:v1",
   "title": "Briefkopf anlegen",
-  "description": "Legt einen Briefkopf der Organisation an: als PDF (Datei als Anlage des Befehls, nur innerhalb der Installation) oder generiert aus Logo, Farben und Angaben. Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Briefkopf. Handler: apps.work.",
+  "description": "Legt einen Briefkopf der Organisation an: als PDF (Datei als Anlage des Befehls, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data) oder generiert aus Logo, Farben und Angaben. Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Briefkopf. Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "intern",
@@ -35,7 +35,7 @@
     },
     "pdf_file": {
       "title": "PDF-Datei",
-      "description": "Einseitiges PDF, höchstens 10 MB; die Datei geht nur innerhalb der Installation mit (Anlage des Befehls).",
+      "description": "Einseitiges PDF, höchstens 10 MB; die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data.",
       "type": "object",
       "additionalProperties": false,
       "required": [

@@ -3970,7 +3970,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `file` | ja | Zeichenkette (uuid) | Kennung der Anlage. |
-| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht nur innerhalb einer Installation als Anlage des Befehls mit (Command.attachments); ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
+| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
 | `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
 | `upload.size` | ja | Ganzzahl (0 bis …) |  |
 | `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
@@ -4035,7 +4035,7 @@ Beispiel 2:
 | `target_type` | ja | Code: `paper`, `meeting`, `agenda_item` | Art des Ziels. |
 | `target` | ja | Zeichenkette (uuid) | Kennung von Vorlage, Sitzung oder TOP. |
 | `is_public` | nein | Wahrheitswert | Öffentliche Anlage; ohne Angabe nichtöffentlich. |
-| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht nur innerhalb einer Installation als Anlage des Befehls mit (Command.attachments); ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
+| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
 | `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
 | `upload.size` | ja | Ganzzahl (0 bis …) |  |
 | `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
@@ -6687,7 +6687,7 @@ Beispiel 3:
 | `submitter.phone` | nein | Zeichenkette (höchstens 50 Zeichen) |  |
 | `co_signers` | nein, Inhalt | Liste aus Zeichenkette (höchstens 200 Zeichen) (0 bis 100 Einträge) | Mitunterzeichnende, je Eintrag ein Name. |
 | `co_signers_text` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Mitunterzeichnende als Text, eine Person je Zeile, wie ihn Formulare und die Session-API annehmen; statt co_signers, nicht zusammen damit. Der Eigentümer speichert den Text unverändert (ohne Leerraum am Anfang und Ende). |
-| `attachments` | nein, Inhalt | Liste aus Objekt (0 bis 100 Einträge) | Anlagen, je Eintrag Dateiname, Größe in Bytes und SHA-256 (hexadezimal) der Datei. So deckt der Inhalts-Hash der Quittung auch die Anlagen ab. Die Dateien selbst gehen nur innerhalb einer Installation mit (Command.attachments); der Eigentümer prüft Größe und Hash, Dateityp und Virenprüfung und meldet nicht angenommene Anlagen in der Quittung. |
+| `attachments` | nein, Inhalt | Liste aus Objekt (0 bis 100 Einträge) | Anlagen, je Eintrag Dateiname, Größe in Bytes und SHA-256 (hexadezimal) der Datei. So deckt der Inhalts-Hash der Quittung auch die Anlagen ab. Die Dateien selbst gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; der Eigentümer prüft Größe und Hash, Dateityp und Virenprüfung und meldet nicht angenommene Anlagen in der Quittung. |
 | `attachments[].name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
 | `attachments[].size` | ja | Ganzzahl (0 bis …) |  |
 | `attachments[].sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
@@ -8257,7 +8257,7 @@ Beispiel 2:
 
 ### work.factionagendaitemattachment.create v1
 
-**Anlage an den TOP hängen.** Hängt eine Datei (Dokumente bis 20 MB) an den TOP. Die Datei geht als Anlage des Befehls mit; file nennt Name, Größe und SHA-256; ohne Datei 422. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
+**Anlage an den TOP hängen.** Hängt eine Datei (Dokumente bis 20 MB) an den TOP. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; file nennt Name, Größe und SHA-256; ohne Datei 422. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -9209,7 +9209,7 @@ Beispiel 1:
 
 ### work.letterhead.create v1
 
-**Briefkopf anlegen.** Legt einen Briefkopf der Organisation an: als PDF (Datei als Anlage des Befehls, nur innerhalb der Installation) oder generiert aus Logo, Farben und Angaben. Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Briefkopf. Handler: apps.work.
+**Briefkopf anlegen.** Legt einen Briefkopf der Organisation an: als PDF (Datei als Anlage des Befehls, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data) oder generiert aus Logo, Farben und Angaben. Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Briefkopf. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -9221,7 +9221,7 @@ Beispiel 1:
 | `name` | ja | Zeichenkette (höchstens 200 Zeichen) | Name des Briefkopfs. |
 | `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung des Briefkopfs. |
 | `kind` | nein | Code: `pdf`, `generated` | PDF-Datei oder generiert aus Logo, Farben und Angaben. |
-| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht nur innerhalb der Installation mit (Anlage des Befehls). |
+| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. |
 | `pdf_file.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung .pdf. |
 | `pdf_file.size` | ja | Ganzzahl (1 bis 10485760) | Größe in Bytes. |
 | `pdf_file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei (hexadezimal). |
@@ -9285,7 +9285,7 @@ Beispiel 1:
 | `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name des Briefkopfs. |
 | `description` | nein | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung des Briefkopfs. |
 | `kind` | nein | Code: `pdf`, `generated` | PDF-Datei oder generiert aus Logo, Farben und Angaben. |
-| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht nur innerhalb der Installation mit (Anlage des Befehls). |
+| `pdf_file` | nein | Objekt | Einseitiges PDF, höchstens 10 MB; die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. |
 | `pdf_file.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung .pdf. |
 | `pdf_file.size` | ja | Ganzzahl (1 bis 10485760) | Größe in Bytes. |
 | `pdf_file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei (hexadezimal). |
@@ -10016,7 +10016,7 @@ Beispiel 1:
 
 ### work.support_ticket.create v1
 
-**Support-Ticket anlegen.** Legt ein Support-Ticket an; Betreff und Beschreibung sind Pflicht (sonst 422 unzulaessig), die Beschreibung liegt verschlüsselt. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle noch nicht; ungeeignete fallen weg. Recht in der Organisation: Support-Tickets erstellen. Die Quittung nennt die Kennung des Tickets. Handler: apps.work.
+**Support-Ticket anlegen.** Legt ein Support-Ticket an; Betreff und Beschreibung sind Pflicht (sonst 422 unzulaessig), die Beschreibung liegt verschlüsselt. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ungeeignete fallen weg. Recht in der Organisation: Support-Tickets erstellen. Die Quittung nennt die Kennung des Tickets. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -10067,7 +10067,7 @@ Beispiel 1:
 
 ### work.support_ticket.reply v1
 
-**Auf ein Support-Ticket antworten.** Schreibt eine Nachricht zum Ticket (Pflicht, sonst 422 unzulaessig, verschlüsselt); ein wartendes, zurückgestelltes oder gelöstes Ticket ist danach wieder offen. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle noch nicht; ungeeignete fallen weg. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Die Quittung nennt unter message die Kennung der Nachricht. Handler: apps.work.
+**Auf ein Support-Ticket antworten.** Schreibt eine Nachricht zum Ticket (Pflicht, sonst 422 unzulaessig, verschlüsselt); ein wartendes, zurückgestelltes oder gelöstes Ticket ist danach wieder offen. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ungeeignete fallen weg. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Die Quittung nennt unter message die Kennung der Nachricht. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -10408,7 +10408,7 @@ Beispiel 2:
 
 ### work.task_attachment.create v1
 
-**Anhang an eine Aufgabe hängen.** Hängt eine Datei an eine Aufgabe (Dokumente und Bilder bis 20 MB); die Datei geht als Anlage des Befehls mit, über die Schnittstelle noch nicht (dort 422 am Feld file). Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt die Kennung des Anhangs. Handler: apps.work.
+**Anhang an eine Aufgabe hängen.** Hängt eine Datei an eine Aufgabe (Dokumente und Bilder bis 20 MB); die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422 am Feld file. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt die Kennung des Anhangs. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
