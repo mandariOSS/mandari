@@ -1101,6 +1101,15 @@ def find_schedule(organization: Organization, schedule_id: Any) -> FactionMeetin
     return FactionMeetingSchedule.objects.filter(id=schedule_id, organization=organization).first()
 
 
+def standard_agenda_item(organization: Organization, item_id: Any) -> Any:
+    """Punkt der Standard-Tagesordnung der Organisation oder ``None`` (Titel für die Meldung nach dem Entfernen)."""
+    from apps.work.faction.models import FactionStandardAgendaItem
+
+    if not item_id:
+        return None
+    return FactionStandardAgendaItem.objects.filter(id=item_id, organization=organization).first()
+
+
 def find_ris_organization(organization: Organization, ris_organization_id: Any) -> OParlOrganization | None:
     """OParl-Gremium der verknüpften Kommune(n) oder ``None``."""
     return ris.organization(organization_bodies(organization), ris_organization_id)

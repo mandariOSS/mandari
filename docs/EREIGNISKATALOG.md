@@ -334,10 +334,24 @@ die diese Person nennen, im Journal geleert.
 | `work.factionmeeting.undo_start` | Befehl | 1 | `apps.work` | intern | Start einer Fraktionssitzung zurücknehmen |
 | `work.factionmeeting.update` | Befehl | 1 | `apps.work` | intern | Angaben einer Fraktionssitzung ändern |
 | `work.factionmeeting.upload_internal_document` | Befehl | 1 | `apps.work` | nichtoeffentlich | Nichtöffentliche Unterlage einlesen |
+| `work.factionmeetingexception.create` | Befehl | 1 | `apps.work` | intern | Ausnahmezeitraum eintragen |
+| `work.factionmeetingexception.delete` | Befehl | 1 | `apps.work` | intern | Ausnahme entfernen |
+| `work.factionmeetingschedule.configure_automation` | Befehl | 1 | `apps.work` | intern | Automatik der Sitzungsreihe einstellen |
+| `work.factionmeetingschedule.create` | Befehl | 1 | `apps.work` | intern | Sitzungsreihe anlegen |
+| `work.factionmeetingschedule.delete` | Befehl | 1 | `apps.work` | intern | Sitzungsreihe löschen |
+| `work.factionmeetingschedule.restore_date` | Befehl | 1 | `apps.work` | intern | Gelöschten Termin wiederherstellen |
+| `work.factionmeetingschedule.toggle` | Befehl | 1 | `apps.work` | intern | Sitzungsreihe pausieren oder fortsetzen |
+| `work.factionmeetingschedule.update` | Befehl | 1 | `apps.work` | intern | Sitzungsreihe bearbeiten |
 | `work.factionprotocolentry.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag erfassen |
 | `work.factionprotocolentry.create_task` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgabe aus einem Protokolleintrag anlegen |
 | `work.factionprotocolentry.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag löschen |
 | `work.factionprotocolentry.update` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag ändern |
+| `work.factionstandardagendaitem.apply_suggestion` | Befehl | 1 | `apps.work` | intern | Übliche Standard-Tagesordnung übernehmen |
+| `work.factionstandardagendaitem.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Standard-TOP anlegen |
+| `work.factionstandardagendaitem.delete` | Befehl | 1 | `apps.work` | intern | Standard-TOP entfernen |
+| `work.factionstandardagendaitem.move` | Befehl | 1 | `apps.work` | intern | Standard-TOP verschieben |
+| `work.factionsuspensionrule.create` | Befehl | 1 | `apps.work` | intern | Ausfallregel anlegen |
+| `work.factionsuspensionrule.delete` | Befehl | 1 | `apps.work` | intern | Ausfallregel entfernen |
 | `work.file_annotation.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anmerkung an einer Datei |
 | `work.file_annotation.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anmerkung an einer Datei löschen |
 | `work.folder.create` | Befehl | 1 | `apps.work` | intern | Ordner anlegen |
@@ -377,6 +391,7 @@ die diese Person nennen, im Journal geleert.
 | `work.news.mark_seen` | Befehl | 1 | `apps.work` | intern | Neuigkeiten als gesehen merken |
 | `work.notification.mark_all_seen` | Befehl | 1 | `apps.work` | intern | Alle Benachrichtigungen als gelesen markieren |
 | `work.notification.mark_seen` | Befehl | 1 | `apps.work` | intern | Benachrichtigung als gelesen markieren |
+| `work.organization.configure_faction_meetings` | Befehl | 1 | `apps.work` | intern | Fraktionssitzungen einstellen |
 | `work.organization.configure_registration` | Befehl | 1 | `apps.work` | intern | Selbstregistrierung einstellen |
 | `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
 | `work.paper_comment.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorlage kommentieren |
@@ -9849,6 +9864,219 @@ Beispiel 1:
 }
 ```
 
+### work.factionmeetingexception.create v1
+
+**Ausnahmezeitraum eintragen.** Trägt einen Zeitraum ein, in dem die Termine der Reihe ersatzlos entfallen, auch schon angelegte, noch nicht eingeladene (Zahl in data.cancelled). Für denselben ersten Tag ersetzt er den bisherigen Eintrag. Ohne Datum: 422 unzulaessig. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingexception.create/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingexception.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `original_date` | nein | Zeichenkette (date) | Erster Tag. |
+| `end_date` | nein | Zeichenkette (date) | Letzter Tag; ohne Angabe nur der erste Tag. |
+| `reason` | nein | Zeichenkette (höchstens 500 Zeichen) | Grund, etwa Ferien. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "original_date": "2026-12-21",
+  "end_date": "2027-01-03",
+  "reason": "Ferien"
+}
+```
+
+### work.factionmeetingexception.delete v1
+
+**Ausnahme entfernen.** Entfernt eine Ausnahme der Reihen der Organisation; schon entfallene Termine bleiben abgesagt. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingexception.delete/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingexception.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `exception` | ja | Zeichenkette (uuid) | Kennung der Ausnahme. |
+
+Beispiel 1:
+
+```json
+{
+  "exception": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f"
+}
+```
+
+### work.factionmeetingschedule.configure_automation v1
+
+**Automatik der Sitzungsreihe einstellen.** Speichert Zu- und Absagen und die automatische Einladung der Reihe. Zu- und Absagen gelten auch für die schon angelegten, noch nicht eingeladenen Termine (Zahl in data.updated). Automatische Einladung braucht Wochentag und Uhrzeit (422 unzulaessig). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.configure_automation/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.configure_automation/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `rsvp_enabled` | nein | Wahrheitswert | Zu- und Absagen abfragen, auch bei den kommenden Terminen der Reihe. |
+| `auto_invite` | nein | Wahrheitswert | Work lädt zu jedem Termin selbst ein. |
+| `auto_invite_weekday` | nein | Ganzzahl (0 bis 6) | 0 (Montag) bis 6 (Sonntag); für die automatische Einladung Pflicht. |
+| `auto_invite_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit als HH:MM; für die automatische Einladung Pflicht. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "rsvp_enabled": true,
+  "auto_invite": true,
+  "auto_invite_weekday": 4,
+  "auto_invite_time": "10:00"
+}
+```
+
+### work.factionmeetingschedule.create v1
+
+**Sitzungsreihe anlegen.** Legt eine Sitzungsreihe an; Work erzeugt ihre Termine sofort. Name und Beginn sind Pflicht, der Videolink nur mit https:// (422 unzulaessig mit dem Satz der Seite). Unbekannte Wiederholung gilt als wöchentlich, Dauer mindestens 15 Minuten. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.create/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name der Reihe, etwa „Wöchentliche Fraktionssitzung“. |
+| `recurrence` | nein | Code: `weekly`, `biweekly`, `monthly`, `monthly_first`, `monthly_last` | weekly, biweekly (alle 2 Wochen), monthly, monthly_first (jeden 1. im Monat) oder monthly_last (jeden letzten im Monat). |
+| `weekday` | nein | Ganzzahl (0 bis 6) | 0 (Montag) bis 6 (Sonntag). |
+| `time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Beginns als HH:MM. |
+| `duration_minutes` | nein | Ganzzahl (-100000 bis 100000) | Dauer in Minuten (15 bis 1440). |
+| `default_location` | nein | Zeichenkette (höchstens 500 Zeichen) | Ort der Sitzungen. |
+| `default_video_link` | nein | Zeichenkette (höchstens 200 Zeichen) | Adresse der Videokonferenz mit https://. |
+| `rsvp_enabled` | nein | Wahrheitswert | Zu- und Absagen abfragen, auch bei den kommenden Terminen der Reihe. |
+| `auto_invite` | nein | Wahrheitswert | Work lädt zu jedem Termin selbst ein. |
+| `auto_invite_weekday` | nein | Ganzzahl (0 bis 6) | 0 (Montag) bis 6 (Sonntag); für die automatische Einladung Pflicht. |
+| `auto_invite_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit als HH:MM; für die automatische Einladung Pflicht. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Wöchentliche Fraktionssitzung",
+  "recurrence": "weekly",
+  "weekday": 1,
+  "time": "18:00",
+  "duration_minutes": 120,
+  "default_location": "Fraktionsbüro",
+  "rsvp_enabled": true
+}
+```
+
+### work.factionmeetingschedule.delete v1
+
+**Sitzungsreihe löschen.** Löscht die Reihe endgültig; bereits erzeugte Sitzungen bleiben. Nur mit dem Namen der Reihe als Bestätigung (422 unzulaessig). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Dazu: Fraktionssitzungen löschen (sonst 403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.delete/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `confirmation` | ja | Zeichenkette (höchstens 200 Zeichen) | Name der Reihe als ausdrückliche Bestätigung. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "confirmation": "Wöchentliche Fraktionssitzung"
+}
+```
+
+### work.factionmeetingschedule.restore_date v1
+
+**Gelöschten Termin wiederherstellen.** Entfernt die Ausnahme „Gelöscht“ einer Reihe und legt den Termin wieder an, wenn er noch bevorsteht und die Reihe aktiv ist. data nennt das Datum und ob der Termin wieder angelegt ist. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.restore_date/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.restore_date/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `exception` | ja | Zeichenkette (uuid) | Kennung der Ausnahme „Gelöscht“. |
+
+Beispiel 1:
+
+```json
+{
+  "exception": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f"
+}
+```
+
+### work.factionmeetingschedule.toggle v1
+
+**Sitzungsreihe pausieren oder fortsetzen.** Pausiert eine aktive Reihe oder setzt eine pausierte fort; beim Fortsetzen legt Work die Termine ab heute sofort an. data.active nennt den neuen Stand. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.toggle/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.toggle/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+}
+```
+
+### work.factionmeetingschedule.update v1
+
+**Sitzungsreihe bearbeiten.** Ersetzt Name, Wiederholung, Wochentag, Beginn, Dauer, Ort und Videolink der Reihe; fehlende Angaben gelten als leer (Name, Wiederholung, Wochentag und Beginn sind Pflicht, sonst 422 unzulaessig). Wirkt auf künftige, noch nicht eingeladene Termine, mit include_invited auch auf eingeladene, deren Eingeladene Work informiert. Die Quittung nennt in data die Zahlen der Änderung. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeetingschedule.update/v1.json`](../mandari/hub/contracts/schemas/work.factionmeetingschedule.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name der Reihe, etwa „Wöchentliche Fraktionssitzung“. |
+| `recurrence` | nein | Code: `weekly`, `biweekly`, `monthly`, `monthly_first`, `monthly_last` | weekly, biweekly (alle 2 Wochen), monthly, monthly_first (jeden 1. im Monat) oder monthly_last (jeden letzten im Monat). |
+| `weekday` | nein | Ganzzahl (0 bis 6) | 0 (Montag) bis 6 (Sonntag). |
+| `time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Beginns als HH:MM. |
+| `duration_minutes` | nein | Ganzzahl (-100000 bis 100000) | Dauer in Minuten (15 bis 1440). |
+| `default_location` | nein | Zeichenkette (höchstens 500 Zeichen) | Ort der Sitzungen. |
+| `default_video_link` | nein | Zeichenkette (höchstens 200 Zeichen) | Adresse der Videokonferenz mit https://. |
+| `include_invited` | nein | Wahrheitswert | Auch Sitzungen ändern, zu denen schon eingeladen wurde. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "name": "Wöchentliche Fraktionssitzung",
+  "recurrence": "weekly",
+  "weekday": 2,
+  "time": "19:00",
+  "duration_minutes": 90
+}
+```
+
 ### work.factionprotocolentry.create v1
 
 **Protokolleintrag erfassen.** Erfasst einen Eintrag, optional zu einem TOP der Sitzung; nach der Genehmigung nur Nachträge (addendum). Ersteller:in der Sitzung, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“. Nichtöffentliche TOPs nur für Vereidigte (403). Handler: apps.work.
@@ -9951,6 +10179,134 @@ Beispiel 1:
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "entry": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "content": "Korrigierter Wortbeitrag"
+}
+```
+
+### work.factionstandardagendaitem.apply_suggestion v1
+
+**Übliche Standard-Tagesordnung übernehmen.** Übernimmt die übliche Grundstruktur (Beschlüsse, Politische Arbeit, Termine, Presse und Social Media, Sonstiges), nur solange die Standard-Tagesordnung leer ist (422 unzulaessig). Zahl in data.count. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionstandardagendaitem.apply_suggestion/v1.json`](../mandari/hub/contracts/schemas/work.factionstandardagendaitem.apply_suggestion/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
+```
+
+### work.factionstandardagendaitem.create v1
+
+**Standard-TOP anlegen.** Setzt einen Punkt an das Ende seines Teils der Standard-Tagesordnung; er steht auf jeder neu angelegten Sitzung. Nichtöffentliche Punkte nur für Vereidigte und nur, wenn die Sitzungsart einen nichtöffentlichen Teil hat (422 unzulaessig). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionstandardagendaitem.create/v1.json`](../mandari/hub/contracts/schemas/work.factionstandardagendaitem.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Titel des Punkts. |
+| `visibility` | nein | Code: `public`, `internal` | public (öffentlich) oder internal (nichtöffentlich). |
+
+Beispiel 1:
+
+```json
+{
+  "title": "Presse und Social Media",
+  "visibility": "public"
+}
+```
+
+### work.factionstandardagendaitem.delete v1
+
+**Standard-TOP entfernen.** Entfernt einen Punkt der Standard-Tagesordnung; TOPs bestehender Sitzungen bleiben. Nichtöffentliche Punkte nur für Vereidigte (sonst 404). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionstandardagendaitem.delete/v1.json`](../mandari/hub/contracts/schemas/work.factionstandardagendaitem.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Punkts der Standard-Tagesordnung. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c"
+}
+```
+
+### work.factionstandardagendaitem.move v1
+
+**Standard-TOP verschieben.** Verschiebt einen Punkt in seinem Teil um eine Position nach oben oder unten. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionstandardagendaitem.move/v1.json`](../mandari/hub/contracts/schemas/work.factionstandardagendaitem.move/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Punkts der Standard-Tagesordnung. |
+| `direction` | ja | Code: `up`, `down` | up oder down. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c",
+  "direction": "up"
+}
+```
+
+### work.factionsuspensionrule.create v1
+
+**Ausfallregel anlegen.** Nach einer Sitzung des Gremiums entfällt die nächste Fraktionssitzung der Reihe; schon angelegte, noch nicht eingeladene Termine, die danach entfallen, entfallen sofort (Zahl in data.cancelled). Gremium nur aus den Kommunen der Organisation. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionsuspensionrule.create/v1.json`](../mandari/hub/contracts/schemas/work.factionsuspensionrule.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `schedule` | ja | Zeichenkette (uuid) | Kennung der Sitzungsreihe. |
+| `ris_organization` | ja | Zeichenkette (uuid) | Kennung des Gremiums im Ratsinformationssystem. |
+
+Beispiel 1:
+
+```json
+{
+  "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "ris_organization": "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a"
+}
+```
+
+### work.factionsuspensionrule.delete v1
+
+**Ausfallregel entfernen.** Entfernt eine Ausfallregel der Reihen der Organisation. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionsuspensionrule.delete/v1.json`](../mandari/hub/contracts/schemas/work.factionsuspensionrule.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `rule` | ja | Zeichenkette (uuid) | Kennung der Ausfallregel. |
+
+Beispiel 1:
+
+```json
+{
+  "rule": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b"
 }
 ```
 
@@ -10905,6 +11261,61 @@ Beispiel 1:
 ```json
 {
   "notification": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.organization.configure_faction_meetings v1
+
+**Fraktionssitzungen einstellen.** Speichert die Einstellungen der Fraktionssitzungen: Einladung, Erinnerungen, Protokoll, öffentliche Protokolle, Beschlussfähigkeit und erster TOP. Mit fields nur die genannten Einstellungen; alle anderen bleiben, ungültige Werte: 422 unzulaessig mit dem Satz der Seite. Ohne fields das ganze Formular wie bisher: fehlende Schalter sind aus, ungültige Werte bleiben unbeachtet, Stunden außerhalb der Grenzen werden begrenzt. Öffentliche Protokolle nur mit dem Recht „Protokolle veröffentlichen“. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.configure_faction_meetings/v1.json`](../mandari/hub/contracts/schemas/work.organization.configure_faction_meetings/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `fields` | nein | Liste aus Code: `agenda_reminder_enabled`, `agenda_reminder_hours`, `auto_create_approval_item`, `auto_lock_protocol_on_complete`, `first_agenda_description`, `first_agenda_title_no_previous`, `first_agenda_title_with_previous`, `invitation_dispatch`, `invitation_lead_hours`, `invitation_mode`, `link_previous_meeting`, `meeting_reminder_enabled`, `meeting_reminder_hours`, `protocol_dispatch`, `protocol_dispatch_delay_hours`, `protocol_revision_safe`, `publish_protocols`, `quorum_rule`, `require_protocol_approval` (0 bis 19 Einträge) | Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle. |
+| `invitation_mode` | nein | Code: `opt_in`, `opt_out` | opt_in (Zusage nötig) oder opt_out (Absage nötig). |
+| `invitation_dispatch` | nein | Code: `automatic`, `approval` | automatic oder approval (nach Freigabe). |
+| `invitation_lead_hours` | nein | Ganzzahl (-100000 bis 100000) | Stunden vor Beginn (1 bis 1440). |
+| `agenda_reminder_enabled` | nein | Wahrheitswert | Erinnerung einschalten. |
+| `agenda_reminder_hours` | nein | Ganzzahl (-100000 bis 100000) | Stunden vor Beginn. |
+| `meeting_reminder_enabled` | nein | Wahrheitswert | Erinnerung einschalten. |
+| `meeting_reminder_hours` | nein | Ganzzahl (-100000 bis 100000) | Stunden vor Beginn. |
+| `protocol_dispatch` | nein | Code: `off`, `after_completion`, `after_approval` | off, after_completion (nach der Sitzung) oder after_approval (nach der Genehmigung). |
+| `protocol_dispatch_delay_hours` | nein | Ganzzahl (-100000 bis 100000) | Verzögerung in Stunden. |
+| `require_protocol_approval` | nein | Wahrheitswert | Protokolle müssen genehmigt werden. |
+| `protocol_revision_safe` | nein | Wahrheitswert | Protokolle revisionssicher führen. |
+| `auto_lock_protocol_on_complete` | nein | Wahrheitswert | Protokoll beim Abschluss der Sitzung sperren. |
+| `link_previous_meeting` | nein | Wahrheitswert | Sitzungen automatisch verketten. |
+| `quorum_rule` | nein | Code: `majority` | Regel der Beschlussfähigkeit. |
+| `publish_protocols` | nein | Wahrheitswert | Protokolle öffentlich zeigen (Recht „Protokolle veröffentlichen“). |
+| `auto_create_approval_item` | nein | Wahrheitswert | Ersten TOP mit der Genehmigung anlegen. |
+| `first_agenda_title_with_previous` | nein | Zeichenkette (höchstens 500 Zeichen) | Mit Platzhaltern wie {datum_letzte_sitzung}. |
+| `first_agenda_title_no_previous` | nein | Zeichenkette (höchstens 500 Zeichen) | Titel. |
+| `first_agenda_description` | nein | Zeichenkette (höchstens 10000 Zeichen) | Beschreibung. |
+
+Beispiel 1:
+
+```json
+{
+  "fields": [
+    "agenda_reminder_enabled",
+    "agenda_reminder_hours"
+  ],
+  "agenda_reminder_enabled": true,
+  "agenda_reminder_hours": 6
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "invitation_mode": "opt_in",
+  "invitation_lead_hours": 72,
+  "require_protocol_approval": true
 }
 ```
 

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionstandardagendaitem.create:v1",
+  "title": "Standard-TOP anlegen",
+  "description": "Setzt einen Punkt an das Ende seines Teils der Standard-Tagesordnung; er steht auf jeder neu angelegten Sitzung. Nichtöffentliche Punkte nur für Vereidigte und nur, wenn die Sitzungsart einen nichtöffentlichen Teil hat (422 unzulaessig). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "title": {
+      "title": "Titel",
+      "description": "Titel des Punkts.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "visibility": {
+      "title": "Teil der Tagesordnung",
+      "description": "public (öffentlich) oder internal (nichtöffentlich).",
+      "type": "string",
+      "enum": [
+        "public",
+        "internal"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "title": "Presse und Social Media",
+      "visibility": "public"
+    }
+  ]
+}

@@ -57,16 +57,14 @@
             </div>
             <div class="flex items-center gap-2">
                 <form method="post" action="{% url 'work:invitation_resend' org_slug=organization.slug invitation_id=invitation.id %}">
-                    {% csrf_token %}
-                    {% idempotenzschluessel %}
+                    {% csrf_token %}{% idempotenzschluessel %}
                     <button type="submit" class="p-2 text-gray-500 hover:text-primary-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg" title="Erneut senden">
                         <i data-lucide="send" class="w-4 h-4"></i>
                     </button>
                 </form>
                 <form method="post" action="{% url 'work:invitation_cancel' org_slug=organization.slug invitation_id=invitation.id %}"
                       x-data @submit.prevent="confirmAction({title: 'Einladung zurückziehen', message: 'Möchten Sie die Einladung wirklich zurückziehen?', confirmText: 'Zurückziehen', variant: 'warning'}).then(ok => ok && $el.submit())">
-                    {% csrf_token %}
-                    {% idempotenzschluessel %}
+                    {% csrf_token %}{% idempotenzschluessel %}
                     <button type="submit" class="p-2 text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg" title="Zurückziehen">
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
@@ -101,8 +99,7 @@
             </div>
             <div class="flex flex-wrap items-end gap-2 shrink-0">
                 <form method="post" action="{% url 'work:member_approve' org_slug=organization.slug membership_id=membership.id %}">
-                    {% csrf_token %}
-                    {% idempotenzschluessel %}
+                    {% csrf_token %}{% idempotenzschluessel %}
                     <button type="submit"
                             class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 shadow-xs">
                         <i data-lucide="check" class="w-4 h-4"></i>
@@ -112,8 +109,7 @@
                 <form method="post" action="{% url 'work:member_reject' org_slug=organization.slug membership_id=membership.id %}"
                       class="flex flex-wrap items-end gap-2"
                       x-data @submit.prevent="confirmAction({title: 'Registrierung ablehnen', message: 'Die Anfrage wird gelöscht und die Person per E-Mail informiert.', confirmText: 'Ablehnen', variant: 'danger'}).then(ok => ok && $el.submit())">
-                    {% csrf_token %}
-                    {% idempotenzschluessel %}
+                    {% csrf_token %}{% idempotenzschluessel %}
                     <label for="reason-{{ membership.id }}" class="sr-only">Begründung für {{ membership.user.email }} (optional)</label>
                     <input id="reason-{{ membership.id }}" type="text" name="reason" maxlength="1000" autocomplete="off"
                            placeholder="Begründung (optional, steht in der E-Mail)"

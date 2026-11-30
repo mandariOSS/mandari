@@ -9,6 +9,7 @@ Pausieren bzw. Aktivieren und Löschen (Dialog, nur mit faction.delete) wie bish
 ris_organizations, weekday_choices, recurrence_choices, can_delete_schedules, schedule_horizon_days, faction_settings,
 nur_lesen.
 {% endcomment %}
+{% load befehle %}
 <section aria-labelledby="reihe-{{ schedule.id }}-titel" data-testid="fs-reihe"{% if forloop.first %} id="reihen-titel"{% endif %}>
     <h2 id="reihe-{{ schedule.id }}-titel">Sitzungsreihe <span class="fs-meta">{{ schedule.name }}{% if not schedule.is_active %} · Pausiert{% endif %}</span></h2>
     <p>{{ schedule.angaben.satz }}{% if schedule.default_video_link %} Videolink: <a class="wf-textlink" href="{{ schedule.default_video_link }}" rel="noopener" target="_blank">{{ schedule.default_video_link }}</a>{% endif %}</p>
@@ -19,6 +20,7 @@ nur_lesen.
         <form method="post" hx-post="{{ request.path }}" hx-vals='{"vorschau": "1"}' hx-trigger="input delay:500ms, change"
               hx-target="#reihe-vorschau-{{ schedule.id }}" hx-swap="innerHTML" hx-sync="this:replace">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="section" value="update_schedule">
             <input type="hidden" name="schedule_id" value="{{ schedule.id }}">
             <div class="fs-einst-zeile zwei">
@@ -73,6 +75,7 @@ nur_lesen.
                 <span><b>{{ exception.original_date|date:"d.m.Y" }}{% if exception.end_date %} bis {{ exception.end_date|date:"d.m.Y" }}{% endif %}</b>{% if exception.reason %} {{ exception.reason }}{% endif %}</span>
                 <form method="post">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="section" value="delete_exception">
                     <input type="hidden" name="exception_id" value="{{ exception.id }}">
                     <button type="submit" class="wf-textlink gefahr klein">Entfernen<span class="sr-only">: {{ exception.original_date|date:"d.m.Y" }}</span></button>
@@ -86,6 +89,7 @@ nur_lesen.
         {% if not nur_lesen %}
         <form method="post" class="fs-einst-zeile">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="section" value="add_exception">
             <input type="hidden" name="schedule_id" value="{{ schedule.id }}">
             <label>Von<input class="wf-eingabe" type="date" name="original_date" id="ausnahme-von-{{ schedule.id }}" required></label>
@@ -107,6 +111,7 @@ nur_lesen.
                 <span>Nach einer Sitzung von <b>{{ rule.ris_organization.name }}</b> entfällt die nächste Fraktionssitzung.</span>
                 <form method="post">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="section" value="delete_rule">
                     <input type="hidden" name="rule_id" value="{{ rule.id }}">
                     <button type="submit" class="wf-textlink gefahr klein">Entfernen<span class="sr-only">: {{ rule.ris_organization.name }}</span></button>
@@ -121,6 +126,7 @@ nur_lesen.
         {% if ris_organizations %}
         <form method="post" class="fs-einst-zeile zwei">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="section" value="add_rule">
             <input type="hidden" name="schedule_id" value="{{ schedule.id }}">
             <label>Gremium der verknüpften Kommune

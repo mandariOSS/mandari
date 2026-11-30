@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeetingexception.create:v1",
+  "title": "Ausnahmezeitraum eintragen",
+  "description": "Trägt einen Zeitraum ein, in dem die Termine der Reihe ersatzlos entfallen, auch schon angelegte, noch nicht eingeladene (Zahl in data.cancelled). Für denselben ersten Tag ersetzt er den bisherigen Eintrag. Ohne Datum: 422 unzulaessig. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schedule"
+  ],
+  "properties": {
+    "schedule": {
+      "title": "Sitzungsreihe",
+      "description": "Kennung der Sitzungsreihe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "original_date": {
+      "title": "Von",
+      "description": "Erster Tag.",
+      "type": "string",
+      "format": "date"
+    },
+    "end_date": {
+      "title": "Bis",
+      "description": "Letzter Tag; ohne Angabe nur der erste Tag.",
+      "type": "string",
+      "format": "date"
+    },
+    "reason": {
+      "title": "Grund",
+      "description": "Grund, etwa Ferien.",
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "examples": [
+    {
+      "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "original_date": "2026-12-21",
+      "end_date": "2027-01-03",
+      "reason": "Ferien"
+    }
+  ]
+}
