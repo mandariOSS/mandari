@@ -283,6 +283,7 @@ def register() -> None:
         einstellungen,
         freigaben,
         gremien,
+        koerperschaften,
         ladung,
         mitzeichnung,
         niederschriften,

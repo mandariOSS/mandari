@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Offene Einladungen in Einstellungen › Benutzer und Rechte › Benutzer (Issue #944, Teil 2b): Liste mit Linien statt
 Kasten, je Einladung Adresse und Gültigkeit, „Erneut senden“ und „Zurückziehen“ als Textknöpfe. Formulare wie
@@ -14,10 +15,12 @@ session/settings/users.html (invitation_resend, invitation_cancel). Kontext: pen
             <div class="flex items-center gap-4 text-sm">
                 <form method="post" action="{% url 'session:invitation_resend' tenant_slug=tenant_slug invitation_id=invitation.id %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <c-ui.text-button dicht type="submit">Erneut senden<span class="sr-only">: {{ invitation.email }}</span></c-ui.text-button>
                 </form>
                 <form method="post" action="{% url 'session:invitation_cancel' tenant_slug=tenant_slug invitation_id=invitation.id %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <c-ui.text-button dicht type="submit" variant="danger">Zurückziehen<span class="sr-only">: {{ invitation.email }}</span></c-ui.text-button>
                 </form>
             </div>

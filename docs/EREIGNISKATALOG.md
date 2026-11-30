@@ -94,7 +94,10 @@ die diese Person nennen, im Journal geleert.
 | `session.attendance_disruption.report` | Befehl | 1 | `apps.session` | personenbezogen | Störung einer zugeschalteten Person vermerken |
 | `session.attendance_disruption.resolve` | Befehl | 1 | `apps.session` | personenbezogen | Störung beenden |
 | `session.attendance_disruption.update` | Befehl | 1 | `apps.session` | personenbezogen | Störungsvermerk korrigieren |
+| `session.body.create` | Befehl | 1 | `apps.session` | intern | Körperschaft anlegen |
+| `session.body.make_default` | Befehl | 1 | `apps.session` | intern | Standardkörperschaft festlegen |
 | `session.body.save_local_rules` | Befehl | 1 | `apps.session` | intern | Ortsrecht einer Körperschaft speichern |
+| `session.body.update` | Befehl | 1 | `apps.session` | intern | Körperschaft ändern |
 | `session.circular_resolution.close` | Befehl | 1 | `apps.session` | nichtoeffentlich | Umlauf abschließen |
 | `session.circular_resolution.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Umlaufbeschluss starten |
 | `session.circular_vote.record` | Befehl | 1 | `apps.session` | nichtoeffentlich | Rücklauf erfassen |
@@ -175,7 +178,9 @@ die diese Person nennen, im Journal geleert.
 | `session.numberrange.update` | Befehl | 1 | `apps.session` | intern | Nummernkreis ändern |
 | `session.oparl_access.save` | Befehl | 1 | `apps.session` | intern | OParl-Schnittstelle freischalten oder sperren |
 | `session.oparl_license.save` | Befehl | 1 | `apps.session` | intern | Lizenz der offenen Daten festlegen |
+| `session.organization.create` | Befehl | 1 | `apps.session` | intern | Gremium anlegen |
 | `session.organization.set_active` | Befehl | 1 | `apps.session` | intern | Gremium aktivieren oder deaktivieren |
+| `session.organization.update` | Befehl | 1 | `apps.session` | intern | Gremium ändern |
 | `session.paper.approve` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage freigeben |
 | `session.paper.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorlage anlegen |
 | `session.paper.derive` | Befehl | 1 | `apps.session` | nichtoeffentlich | Unternummer anlegen |
@@ -3205,6 +3210,60 @@ Beispiel 1:
 }
 ```
 
+### session.body.create v1
+
+**Körperschaft anlegen.** Die Verwaltung legt eine weitere Körperschaft im Mandanten an, etwa eine Mitgliedsgemeinde, auf Wunsch mit einer Vorlage je Körperschaftstyp (Gremien, Geschäftsordnung und Standard-TOPs). Körperschaft und Vorlage gelten zusammen oder gar nicht; die Quittung nennt die Schritte der Vorlage in data.hinweise. Ohne Kurzkennung bildet sie sich aus Kurzname bzw. Name. Geprüft wird wie im Formular der Seite (Kurzkennung je Mandant, übergeordnete Körperschaft im Mandanten, Schlüssel); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.body.create/v1.json`](../mandari/hub/contracts/schemas/session.body.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 255 Zeichen) | Name der Körperschaft, etwa Gemeinde Musterdorf. |
+| `short_name` | nein | Zeichenkette (höchstens 50 Zeichen) | Kurzname, etwa MD; Wert des Platzhalters {koerperschaft} in Nummernkreisen. |
+| `slug` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzkennung, eindeutig im Mandanten (Buchstaben, Ziffern, Bindestrich, Unterstrich); erscheint in Filteradressen. Leer: aus Kurzname bzw. Name gebildet. |
+| `body_type` | nein | Code: ``, `stadt`, `kreisfreie_stadt`, `grosse_selbstaendige_stadt`, `gemeinde`, `einheitsgemeinde`, `selbstaendige_gemeinde`, `samtgemeinde`, `mitgliedsgemeinde`, `kreis`, `region`, `bezirk`, `gemeindeverband`, `regionalverband`, `zweckverband`, `kommunale_gesellschaft`, `sonstige` | Art der Körperschaft; leer, wenn nicht angegeben. |
+| `ags` | nein | Zeichenkette (höchstens 8 Zeichen) | 2, 3, 5 oder 8 Ziffern (8 für Gemeinden, 5 für Kreise); leer, wenn nicht angegeben. |
+| `rgs` | nein | Zeichenkette (höchstens 12 Zeichen) | 9 oder 12 Ziffern; leer, wenn nicht angegeben. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung der übergeordneten Körperschaft im Mandanten, etwa der Samtgemeinde einer Mitgliedsgemeinde; null, wenn keine. |
+| `is_active` | nein | Wahrheitswert | Aktiv (Vorgabe) oder deaktiviert. |
+| `template` | nein | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Code einer Vorlage je Körperschaftstyp aus den Vorgaben der Installation, etwa ni_mitgliedsgemeinde; fehlt er, ohne Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Gemeinde Musterdorf",
+  "short_name": "MD",
+  "body_type": "mitgliedsgemeinde",
+  "parent": "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+  "template": "ni_mitgliedsgemeinde"
+}
+```
+
+### session.body.make_default v1
+
+**Standardkörperschaft festlegen.** Die Verwaltung macht eine Körperschaft zur Standardkörperschaft des Mandanten (Vorgabe beim Anlegen und für ältere Daten). Sie wird dabei aktiv; die bisherige Standardkörperschaft verliert das Kennzeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.body.make_default/v1.json`](../mandari/hub/contracts/schemas/session.body.make_default/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `body` | ja | Zeichenkette (uuid) | Kennung der Körperschaft. |
+
+Beispiel 1:
+
+```json
+{
+  "body": "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b"
+}
+```
+
 ### session.body.save_local_rules v1
 
 **Ortsrecht einer Körperschaft speichern.** Die Verwaltung pflegt Hauptsatzung und Geschäftsordnung einer Körperschaft. Der Inhalt ersetzt das Ortsrecht ganz; nicht genannte Regeln gelten als nicht geregelt. Nachweise nur vollständig (Datum und Fundstelle), der Notlagenbeschluss mit Datum und Ablauf, höchstens so lange, wie das Landesrecht erlaubt. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -3258,6 +3317,37 @@ Beispiel 2:
 ```json
 {
   "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+}
+```
+
+### session.body.update v1
+
+**Körperschaft ändern.** Die Verwaltung ändert Angaben einer Körperschaft im Mandanten. Nur die genannten Felder ändern sich; eine leere Kurzkennung lässt die bisherige stehen (Filteradressen gelten weiter). Geprüft wird wie im Formular der Seite (Kurzkennung je Mandant, keine Kreise über die übergeordnete Körperschaft, die Standardkörperschaft bleibt aktiv); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.body.update/v1.json`](../mandari/hub/contracts/schemas/session.body.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `body` | ja | Zeichenkette (uuid) | Kennung der Körperschaft (aus der Quittung beim Anlegen). |
+| `name` | nein | Zeichenkette (höchstens 255 Zeichen) | Name der Körperschaft, etwa Gemeinde Musterdorf. |
+| `short_name` | nein | Zeichenkette (höchstens 50 Zeichen) | Kurzname, etwa MD; Wert des Platzhalters {koerperschaft} in Nummernkreisen. |
+| `slug` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzkennung, eindeutig im Mandanten (Buchstaben, Ziffern, Bindestrich, Unterstrich); erscheint in Filteradressen. Leer: bleibt unverändert. |
+| `body_type` | nein | Code: ``, `stadt`, `kreisfreie_stadt`, `grosse_selbstaendige_stadt`, `gemeinde`, `einheitsgemeinde`, `selbstaendige_gemeinde`, `samtgemeinde`, `mitgliedsgemeinde`, `kreis`, `region`, `bezirk`, `gemeindeverband`, `regionalverband`, `zweckverband`, `kommunale_gesellschaft`, `sonstige` | Art der Körperschaft; leer, wenn nicht angegeben. |
+| `ags` | nein | Zeichenkette (höchstens 8 Zeichen) | 2, 3, 5 oder 8 Ziffern (8 für Gemeinden, 5 für Kreise); leer, wenn nicht angegeben. |
+| `rgs` | nein | Zeichenkette (höchstens 12 Zeichen) | 9 oder 12 Ziffern; leer, wenn nicht angegeben. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung der übergeordneten Körperschaft im Mandanten; null, wenn keine. |
+| `is_active` | nein | Wahrheitswert | Aktiv oder deaktiviert; die Standardkörperschaft bleibt aktiv. |
+
+Beispiel 1:
+
+```json
+{
+  "body": "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b",
+  "short_name": "MDF",
+  "is_active": true
 }
 ```
 
@@ -5446,6 +5536,50 @@ Beispiel 2:
 }
 ```
 
+### session.organization.create v1
+
+**Gremium anlegen.** Die Verwaltung legt ein Gremium an: Rat, Ausschuss, Ortsrat, Beirat, Fraktion oder Amt. Ohne Angabe gelten die Vorgaben des Modells. Geprüft wird wie im Formular der Seite (Sitzungsgeld nicht negativ, Ende nicht vor dem Beginn, kein Kreis über das übergeordnete Gremium, übergeordnetes Gremium in derselben Körperschaft); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Erzeugt ris.organization.changed. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.organization.create/v1.json`](../mandari/hub/contracts/schemas/session.organization.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `body` | nein | Zeichenkette oder null (uuid) | Kennung der Körperschaft im Mandanten. Wirkt erst, wenn der Mandant mehr als eine aktive Körperschaft führt; ohne Angabe beim Anlegen gilt die Standardkörperschaft. Ämter gehören immer zur Standardkörperschaft, und hängen Sitzungen oder Vorlagen am Gremium, bleibt seine Körperschaft fest. |
+| `name` | ja | Zeichenkette (höchstens 500 Zeichen) | Name des Gremiums, etwa Ausschuss für Stadtentwicklung. |
+| `short_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname, etwa StEA; leer, wenn keiner. |
+| `organization_type` | nein | Code: `committee`, `council`, `local_council`, `faction`, `group`, `advisory`, `youth_council`, `commission`, `department`, `other` | Art des Gremiums (Vorgabe: committee, Ausschuss). |
+| `committee_kind` | nein | Code: ``, `main`, `finance`, `audit`, `special`, `ordinary` | Für Sitzungsformate: main (Hauptausschuss), finance, audit, special (nach besonderen Rechtsvorschriften), ordinary (keine besondere Art); leer: nicht eingeordnet. |
+| `remote_local_rule` | nein | Code: ``, `excluded` | Abweichung der Hauptsatzung: excluded (keine Zuschaltung); leer: wie im Landesprofil. |
+| `publicity` | nein | Code: ``, `public`, `non_public` | Vorgabe für neue Sitzungen: public, non_public; leer: nach Landesrecht und Geschäftsordnung. |
+| `publish_dates` | nein | Wahrheitswert | Datum, Uhrzeit und Gremium erscheinen in der OParl-Schnittstelle und im Bürgerportal, ohne Tagesordnung, Ort und Unterlagen. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums im Mandanten, nicht das Gremium selbst oder eines seiner Untergremien; null, wenn keines. |
+| `meeting_frequency` | nein | Zeichenkette (höchstens 100 Zeichen) | Etwa monatlich, 6-wöchentlich, nach Bedarf. |
+| `invitation_period_days` | nein | Ganzzahl (0 bis 2147483647) | Frist zwischen Ladung und Sitzung nach der Geschäftsordnung (Vorgabe: 7). |
+| `target_member_count` | nein | Ganzzahl oder null (0 bis 2147483647) | Sollzahl der Mitglieder; null, wenn nicht festgelegt. |
+| `default_meeting_location` | nein | Zeichenkette (höchstens 255 Zeichen) | Ort, den neue Sitzungen vorbelegt bekommen. |
+| `default_meeting_start_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit HH:MM, die neue Sitzungen vorbelegt bekommen; null, wenn keine. |
+| `allowance_amount` | nein | Zeichenkette (höchstens 12 Zeichen) | Sitzungsgeld in Euro je Sitzung mit Punkt als Dezimaltrennzeichen, etwa 25.00; nie negativ (Vorgabe: 0.00). |
+| `start_date` | nein | Zeichenkette oder null (date) | Erster Tag des Gremiums; null, wenn nicht angegeben. |
+| `end_date` | nein | Zeichenkette oder null (date) | Letzter Tag des Gremiums, nicht vor dem Startdatum; null, wenn nicht angegeben. |
+| `is_active` | nein | Wahrheitswert | Aktiv (Vorgabe) oder deaktiviert. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Ausschuss für Stadtentwicklung",
+  "short_name": "StEA",
+  "organization_type": "committee",
+  "committee_kind": "ordinary",
+  "invitation_period_days": 7,
+  "default_meeting_start_time": "17:00",
+  "allowance_amount": "25.00"
+}
+```
+
 ### session.organization.set_active v1
 
 **Gremium aktivieren oder deaktivieren.** Die Verwaltung deaktiviert ein Gremium statt es zu löschen (die Historie bleibt) oder aktiviert es wieder. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
@@ -5466,6 +5600,47 @@ Beispiel 1:
 {
   "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
   "active": false
+}
+```
+
+### session.organization.update v1
+
+**Gremium ändern.** Die Verwaltung ändert Angaben eines Gremiums, auch Sitzungsturnus, Ladungsfrist und Mitgliederzahl. Nur die genannten Felder ändern sich. Geprüft wird wie im Formular der Seite (Sitzungsgeld nicht negativ, Ende nicht vor dem Beginn, kein Kreis über das übergeordnete Gremium, übergeordnetes Gremium in derselben Körperschaft); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Erzeugt ris.organization.changed. Recht im Mandanten: Gremien verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.organization.update/v1.json`](../mandari/hub/contracts/schemas/session.organization.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `organization` | ja | Zeichenkette (uuid) | Kennung des Gremiums (aus der Quittung beim Anlegen). |
+| `body` | nein | Zeichenkette oder null (uuid) | Kennung der Körperschaft im Mandanten. Wirkt erst, wenn der Mandant mehr als eine aktive Körperschaft führt; ohne Angabe beim Anlegen gilt die Standardkörperschaft. Ämter gehören immer zur Standardkörperschaft, und hängen Sitzungen oder Vorlagen am Gremium, bleibt seine Körperschaft fest. |
+| `name` | nein | Zeichenkette (höchstens 500 Zeichen) | Name des Gremiums, etwa Ausschuss für Stadtentwicklung. |
+| `short_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname, etwa StEA; leer, wenn keiner. |
+| `organization_type` | nein | Code: `committee`, `council`, `local_council`, `faction`, `group`, `advisory`, `youth_council`, `commission`, `department`, `other` | Art des Gremiums (Vorgabe: committee, Ausschuss). |
+| `committee_kind` | nein | Code: ``, `main`, `finance`, `audit`, `special`, `ordinary` | Für Sitzungsformate: main (Hauptausschuss), finance, audit, special (nach besonderen Rechtsvorschriften), ordinary (keine besondere Art); leer: nicht eingeordnet. |
+| `remote_local_rule` | nein | Code: ``, `excluded` | Abweichung der Hauptsatzung: excluded (keine Zuschaltung); leer: wie im Landesprofil. |
+| `publicity` | nein | Code: ``, `public`, `non_public` | Vorgabe für neue Sitzungen: public, non_public; leer: nach Landesrecht und Geschäftsordnung. |
+| `publish_dates` | nein | Wahrheitswert | Datum, Uhrzeit und Gremium erscheinen in der OParl-Schnittstelle und im Bürgerportal, ohne Tagesordnung, Ort und Unterlagen. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums im Mandanten, nicht das Gremium selbst oder eines seiner Untergremien; null, wenn keines. |
+| `meeting_frequency` | nein | Zeichenkette (höchstens 100 Zeichen) | Etwa monatlich, 6-wöchentlich, nach Bedarf. |
+| `invitation_period_days` | nein | Ganzzahl (0 bis 2147483647) | Frist zwischen Ladung und Sitzung nach der Geschäftsordnung (Vorgabe: 7). |
+| `target_member_count` | nein | Ganzzahl oder null (0 bis 2147483647) | Sollzahl der Mitglieder; null, wenn nicht festgelegt. |
+| `default_meeting_location` | nein | Zeichenkette (höchstens 255 Zeichen) | Ort, den neue Sitzungen vorbelegt bekommen. |
+| `default_meeting_start_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit HH:MM, die neue Sitzungen vorbelegt bekommen; null, wenn keine. |
+| `allowance_amount` | nein | Zeichenkette (höchstens 12 Zeichen) | Sitzungsgeld in Euro je Sitzung mit Punkt als Dezimaltrennzeichen, etwa 25.00; nie negativ (Vorgabe: 0.00). |
+| `start_date` | nein | Zeichenkette oder null (date) | Erster Tag des Gremiums; null, wenn nicht angegeben. |
+| `end_date` | nein | Zeichenkette oder null (date) | Letzter Tag des Gremiums, nicht vor dem Startdatum; null, wenn nicht angegeben. |
+| `is_active` | nein | Wahrheitswert | Aktiv (Vorgabe) oder deaktiviert. |
+
+Beispiel 1:
+
+```json
+{
+  "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "invitation_period_days": 14,
+  "target_member_count": 15
 }
 ```
 

@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Offene Vorschläge eines angebundenen Protokolldienstes in der Niederschrift (docs/PROTOKOLLDIENST.md), im neuen und im
 bisherigen Rahmen. Je TOP Entwurf, Beschlusstext und Ergebnis mit „Übernehmen“ und „Verwerfen“ (nur mit dem Recht,
@@ -27,10 +28,12 @@ vorschlaege (protokolldienst.vorschlaege.Anzeige), vorschlaege_editierbar, meeti
                 <div class="mt-2 flex flex-wrap gap-2">
                     <form method="post" action="{% url 'session:meeting_protocol_vorschlag' tenant_slug=tenant_slug meeting_id=meeting.id vorschlag_id=v.vorschlag.id entscheidung='uebernehmen' %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Übernehmen<span class="sr-only"> für TOP {{ v.item.number }}</span></c-ui.button>
                     </form>
                     <form method="post" action="{% url 'session:meeting_protocol_vorschlag' tenant_slug=tenant_slug meeting_id=meeting.id vorschlag_id=v.vorschlag.id entscheidung='verwerfen' %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="secondary" size="sm" icon="x">Verwerfen<span class="sr-only"> für TOP {{ v.item.number }}</span></c-ui.button>
                     </form>
                 </div>

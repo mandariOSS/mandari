@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Abstimmung zu einem TOP erfassen im neuen Rahmen (Issues #139, #318, #754, #944): Kopfband mit dem TOP und dem Weg
 zurück zur Sitzung, darunter ein ruhiges Formular ohne Kästen: Abstimmungsart, Ergebnis und Wahl, bei geheimer
@@ -212,6 +213,7 @@ session/voting/capture.html; Kontext wie VotingCaptureView. Die bisherige Seite 
         <input type="hidden" name="vote_{{ attendance.person_id }}" value="">
         {% endfor %}
         {% csrf_token %}
+        {% idempotenzschluessel %}
     </form>
 </div>
 {% endblock %}

@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Sitzung anlegen und bearbeiten im neuen Rahmen (Issue #944): eine ruhige Formularspalte mit Abschnitten statt Kasten
 (Sitzung, Termin und Ort, Öffentlichkeit, Sitzungsformat, beim Bearbeiten Stand und Absage, Einladung), Felder dicht.
@@ -101,5 +102,6 @@ session/meetings/form.html, die bisherige Seite bleibt. Kontext wie MeetingCreat
     {% if object %}{% include "session/neu/_formular_aktionen.html" with knopf="Speichern" %}{% else %}{% include "session/neu/_formular_aktionen.html" with knopf="Sitzung erstellen" %}{% endif %}
     {# Am Ende: als erstes Kind gäbe das versteckte Feld dem ersten Abschnitt den Abstand von space-y #}
     {% csrf_token %}
+    {% idempotenzschluessel %}
 </form>
 {% endblock %}

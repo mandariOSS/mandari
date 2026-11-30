@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Benutzer und Rechte › Rollen und Rechte im neuen Rahmen (Issues #172, #944 Teil 2b), ersetzt
 session/settings/roles.html. Oben die Rollen als Liste mit Linien (Administrator und Standardrolle als Text statt
@@ -37,6 +38,7 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
                         <form method="post" action="{% url 'session:role_delete' tenant_slug=tenant_slug %}"
                               data-confirm="Rolle „{{ role.name }}“ wirklich löschen?">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="role_id" value="{{ role.id }}">
                             <c-ui.symbolknopf type="submit" icon="trash-2" titel="Löschen" label="Rolle {{ role.name }} löschen" ton="gefahr" />
                         </form>
@@ -71,6 +73,7 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
                 {# Versteckte Felder am Ende: als erste Kinder gäben sie dem ersten Abschnitt den Abstand von space-y #}
                 {% if edit_role %}<input type="hidden" name="role_id" value="{{ edit_role.id }}">{% endif %}
                 {% csrf_token %}
+                {% idempotenzschluessel %}
             </form>
         </c-rahmen.abschnitt>
     </div>

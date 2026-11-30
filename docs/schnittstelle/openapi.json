@@ -8365,6 +8365,418 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.body.create/v1": {
+      "post": {
+        "operationId": "befehl_session_body_create_v1",
+        "summary": "Körperschaft anlegen",
+        "description": "Die Verwaltung legt eine weitere Körperschaft im Mandanten an, etwa eine Mitgliedsgemeinde, auf Wunsch mit einer Vorlage je Körperschaftstyp (Gremien, Geschäftsordnung und Standard-TOPs). Körperschaft und Vorlage gelten zusammen oder gar nicht; die Quittung nennt die Schritte der Vorlage in data.hinweise. Ohne Kurzkennung bildet sie sich aus Kurzname bzw. Name. Geprüft wird wie im Formular der Seite (Kurzkennung je Mandant, übergeordnete Körperschaft im Mandanten, Schlüssel); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.body.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname des Session-Mandanten, wie in /session/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.body.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.body.make_default/v1": {
+      "post": {
+        "operationId": "befehl_session_body_make_default_v1",
+        "summary": "Standardkörperschaft festlegen",
+        "description": "Die Verwaltung macht eine Körperschaft zur Standardkörperschaft des Mandanten (Vorgabe beim Anlegen und für ältere Daten). Sie wird dabei aktiv; die bisherige Standardkörperschaft verliert das Kennzeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.body.make_default",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname des Session-Mandanten, wie in /session/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.body.make_default.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.body.save_local_rules/v1": {
       "post": {
         "operationId": "befehl_session_body_save_local_rules_v1",
@@ -8416,6 +8828,212 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.body.save_local_rules.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.body.update/v1": {
+      "post": {
+        "operationId": "befehl_session_body_update_v1",
+        "summary": "Körperschaft ändern",
+        "description": "Die Verwaltung ändert Angaben einer Körperschaft im Mandanten. Nur die genannten Felder ändern sich; eine leere Kurzkennung lässt die bisherige stehen (Filteradressen gelten weiter). Geprüft wird wie im Formular der Seite (Kurzkennung je Mandant, keine Kreise über die übergeordnete Körperschaft, die Standardkörperschaft bleibt aktiv); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.body.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname des Session-Mandanten, wie in /session/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.body.update.v1"
               }
             }
           }
@@ -24907,6 +25525,212 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.organization.create/v1": {
+      "post": {
+        "operationId": "befehl_session_organization_create_v1",
+        "summary": "Gremium anlegen",
+        "description": "Die Verwaltung legt ein Gremium an: Rat, Ausschuss, Ortsrat, Beirat, Fraktion oder Amt. Ohne Angabe gelten die Vorgaben des Modells. Geprüft wird wie im Formular der Seite (Sitzungsgeld nicht negativ, Ende nicht vor dem Beginn, kein Kreis über das übergeordnete Gremium, übergeordnetes Gremium in derselben Körperschaft); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Erzeugt ris.organization.changed. Recht im Mandanten: Gremien verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.organization.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname des Session-Mandanten, wie in /session/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.organization.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.organization.set_active/v1": {
       "post": {
         "operationId": "befehl_session_organization_set_active_v1",
@@ -24958,6 +25782,212 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.organization.set_active.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quittung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quittung"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Idempotency-Key fehlt oder Inhalt kein JSON-Objekt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Anmeldung fehlt oder Token ungültig",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer nach RFC 6750",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token ohne Person oder ohne passenden Scope, Anwendung eines anderen Mandanten, CSRF-Token fehlt, Recht im Mandanten fehlt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Nur POST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "POST",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fachlicher Konflikt beim Eigentümer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Anfragen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wartezeit in Sekunden",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler; mit demselben Idempotency-Key wiederholen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.organization.update/v1": {
+      "post": {
+        "operationId": "befehl_session_organization_update_v1",
+        "summary": "Gremium ändern",
+        "description": "Die Verwaltung ändert Angaben eines Gremiums, auch Sitzungsturnus, Ladungsfrist und Mitgliederzahl. Nur die genannten Felder ändern sich. Geprüft wird wie im Formular der Seite (Sitzungsgeld nicht negativ, Ende nicht vor dem Beginn, kein Kreis über das übergeordnete Gremium, übergeordnetes Gremium in derselben Körperschaft); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Erzeugt ris.organization.changed. Recht im Mandanten: Gremien verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.organization.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mandant",
+            "in": "path",
+            "required": true,
+            "description": "Kurzname des Session-Mandanten, wie in /session/<kurzname>/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Pflicht. Dieselbe Anfrage mit demselben Schlüssel wirkt nur einmal und erhält dieselbe Quittung; derselbe Schlüssel mit anderem Inhalt ergibt 422. 1 bis 255 sichtbare ASCII-Zeichen, auch in Anführungszeichen.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 257
+            }
+          },
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "Kennung des Vorgangs (UUID); sie steht im Protokoll und in den Ereignissen des Befehls.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.organization.update.v1"
               }
             }
           }
@@ -89521,6 +90551,129 @@
           }
         ]
       },
+      "befehl.session.body.create.v1": {
+        "title": "Körperschaft anlegen",
+        "description": "Die Verwaltung legt eine weitere Körperschaft im Mandanten an, etwa eine Mitgliedsgemeinde, auf Wunsch mit einer Vorlage je Körperschaftstyp (Gremien, Geschäftsordnung und Standard-TOPs). Körperschaft und Vorlage gelten zusammen oder gar nicht; die Quittung nennt die Schritte der Vorlage in data.hinweise. Ohne Kurzkennung bildet sie sich aus Kurzname bzw. Name. Geprüft wird wie im Formular der Seite (Kurzkennung je Mandant, übergeordnete Körperschaft im Mandanten, Schlüssel); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "title": "Name",
+            "description": "Name der Körperschaft, etwa Gemeinde Musterdorf.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "short_name": {
+            "title": "Kurzname",
+            "description": "Kurzname, etwa MD; Wert des Platzhalters {koerperschaft} in Nummernkreisen.",
+            "type": "string",
+            "maxLength": 50
+          },
+          "slug": {
+            "title": "Kurzkennung",
+            "description": "Kurzkennung, eindeutig im Mandanten (Buchstaben, Ziffern, Bindestrich, Unterstrich); erscheint in Filteradressen. Leer: aus Kurzname bzw. Name gebildet.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "body_type": {
+            "title": "Art der Körperschaft",
+            "description": "Art der Körperschaft; leer, wenn nicht angegeben.",
+            "type": "string",
+            "enum": [
+              "",
+              "stadt",
+              "kreisfreie_stadt",
+              "grosse_selbstaendige_stadt",
+              "gemeinde",
+              "einheitsgemeinde",
+              "selbstaendige_gemeinde",
+              "samtgemeinde",
+              "mitgliedsgemeinde",
+              "kreis",
+              "region",
+              "bezirk",
+              "gemeindeverband",
+              "regionalverband",
+              "zweckverband",
+              "kommunale_gesellschaft",
+              "sonstige"
+            ]
+          },
+          "ags": {
+            "title": "Amtlicher Gemeindeschlüssel",
+            "description": "2, 3, 5 oder 8 Ziffern (8 für Gemeinden, 5 für Kreise); leer, wenn nicht angegeben.",
+            "type": "string",
+            "maxLength": 8
+          },
+          "rgs": {
+            "title": "Regionalschlüssel",
+            "description": "9 oder 12 Ziffern; leer, wenn nicht angegeben.",
+            "type": "string",
+            "maxLength": 12
+          },
+          "parent": {
+            "title": "Übergeordnete Körperschaft",
+            "description": "Kennung der übergeordneten Körperschaft im Mandanten, etwa der Samtgemeinde einer Mitgliedsgemeinde; null, wenn keine.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "is_active": {
+            "title": "Aktiv",
+            "description": "Aktiv (Vorgabe) oder deaktiviert.",
+            "type": "boolean"
+          },
+          "template": {
+            "title": "Vorlage",
+            "description": "Code einer Vorlage je Körperschaftstyp aus den Vorgaben der Installation, etwa ni_mitgliedsgemeinde; fehlt er, ohne Vorlage.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          }
+        },
+        "examples": [
+          {
+            "name": "Gemeinde Musterdorf",
+            "short_name": "MD",
+            "body_type": "mitgliedsgemeinde",
+            "parent": "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+            "template": "ni_mitgliedsgemeinde"
+          }
+        ]
+      },
+      "befehl.session.body.make_default.v1": {
+        "title": "Standardkörperschaft festlegen",
+        "description": "Die Verwaltung macht eine Körperschaft zur Standardkörperschaft des Mandanten (Vorgabe beim Anlegen und für ältere Daten). Sie wird dabei aktiv; die bisherige Standardkörperschaft verliert das Kennzeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "title": "Körperschaft",
+            "description": "Kennung der Körperschaft.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "body": "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b"
+          }
+        ]
+      },
       "befehl.session.body.save_local_rules.v1": {
         "title": "Ortsrecht einer Körperschaft speichern",
         "description": "Die Verwaltung pflegt Hauptsatzung und Geschäftsordnung einer Körperschaft. Der Inhalt ersetzt das Ortsrecht ganz; nicht genannte Regeln gelten als nicht geregelt. Nachweise nur vollständig (Datum und Fundstelle), der Notlagenbeschluss mit Datum und Ablauf, höchstens so lange, wie das Landesrecht erlaubt. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
@@ -89728,6 +90881,102 @@
           },
           {
             "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+          }
+        ]
+      },
+      "befehl.session.body.update.v1": {
+        "title": "Körperschaft ändern",
+        "description": "Die Verwaltung ändert Angaben einer Körperschaft im Mandanten. Nur die genannten Felder ändern sich; eine leere Kurzkennung lässt die bisherige stehen (Filteradressen gelten weiter). Geprüft wird wie im Formular der Seite (Kurzkennung je Mandant, keine Kreise über die übergeordnete Körperschaft, die Standardkörperschaft bleibt aktiv); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "title": "Körperschaft",
+            "description": "Kennung der Körperschaft (aus der Quittung beim Anlegen).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "title": "Name",
+            "description": "Name der Körperschaft, etwa Gemeinde Musterdorf.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "short_name": {
+            "title": "Kurzname",
+            "description": "Kurzname, etwa MD; Wert des Platzhalters {koerperschaft} in Nummernkreisen.",
+            "type": "string",
+            "maxLength": 50
+          },
+          "slug": {
+            "title": "Kurzkennung",
+            "description": "Kurzkennung, eindeutig im Mandanten (Buchstaben, Ziffern, Bindestrich, Unterstrich); erscheint in Filteradressen. Leer: bleibt unverändert.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "body_type": {
+            "title": "Art der Körperschaft",
+            "description": "Art der Körperschaft; leer, wenn nicht angegeben.",
+            "type": "string",
+            "enum": [
+              "",
+              "stadt",
+              "kreisfreie_stadt",
+              "grosse_selbstaendige_stadt",
+              "gemeinde",
+              "einheitsgemeinde",
+              "selbstaendige_gemeinde",
+              "samtgemeinde",
+              "mitgliedsgemeinde",
+              "kreis",
+              "region",
+              "bezirk",
+              "gemeindeverband",
+              "regionalverband",
+              "zweckverband",
+              "kommunale_gesellschaft",
+              "sonstige"
+            ]
+          },
+          "ags": {
+            "title": "Amtlicher Gemeindeschlüssel",
+            "description": "2, 3, 5 oder 8 Ziffern (8 für Gemeinden, 5 für Kreise); leer, wenn nicht angegeben.",
+            "type": "string",
+            "maxLength": 8
+          },
+          "rgs": {
+            "title": "Regionalschlüssel",
+            "description": "9 oder 12 Ziffern; leer, wenn nicht angegeben.",
+            "type": "string",
+            "maxLength": 12
+          },
+          "parent": {
+            "title": "Übergeordnete Körperschaft",
+            "description": "Kennung der übergeordneten Körperschaft im Mandanten; null, wenn keine.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "is_active": {
+            "title": "Aktiv",
+            "description": "Aktiv oder deaktiviert; die Standardkörperschaft bleibt aktiv.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "body": "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b",
+            "short_name": "MDF",
+            "is_active": true
           }
         ]
       },
@@ -93276,6 +94525,184 @@
           }
         ]
       },
+      "befehl.session.organization.create.v1": {
+        "title": "Gremium anlegen",
+        "description": "Die Verwaltung legt ein Gremium an: Rat, Ausschuss, Ortsrat, Beirat, Fraktion oder Amt. Ohne Angabe gelten die Vorgaben des Modells. Geprüft wird wie im Formular der Seite (Sitzungsgeld nicht negativ, Ende nicht vor dem Beginn, kein Kreis über das übergeordnete Gremium, übergeordnetes Gremium in derselben Körperschaft); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Erzeugt ris.organization.changed. Recht im Mandanten: Gremien verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "body": {
+            "title": "Körperschaft",
+            "description": "Kennung der Körperschaft im Mandanten. Wirkt erst, wenn der Mandant mehr als eine aktive Körperschaft führt; ohne Angabe beim Anlegen gilt die Standardkörperschaft. Ämter gehören immer zur Standardkörperschaft, und hängen Sitzungen oder Vorlagen am Gremium, bleibt seine Körperschaft fest.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "title": "Name",
+            "description": "Name des Gremiums, etwa Ausschuss für Stadtentwicklung.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "short_name": {
+            "title": "Kurzname",
+            "description": "Kurzname, etwa StEA; leer, wenn keiner.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "organization_type": {
+            "title": "Typ",
+            "description": "Art des Gremiums (Vorgabe: committee, Ausschuss).",
+            "type": "string",
+            "enum": [
+              "committee",
+              "council",
+              "local_council",
+              "faction",
+              "group",
+              "advisory",
+              "youth_council",
+              "commission",
+              "department",
+              "other"
+            ]
+          },
+          "committee_kind": {
+            "title": "Gesetzliche Ausschussart",
+            "description": "Für Sitzungsformate: main (Hauptausschuss), finance, audit, special (nach besonderen Rechtsvorschriften), ordinary (keine besondere Art); leer: nicht eingeordnet.",
+            "type": "string",
+            "enum": [
+              "",
+              "main",
+              "finance",
+              "audit",
+              "special",
+              "ordinary"
+            ]
+          },
+          "remote_local_rule": {
+            "title": "Zuschaltung (örtliche Regel)",
+            "description": "Abweichung der Hauptsatzung: excluded (keine Zuschaltung); leer: wie im Landesprofil.",
+            "type": "string",
+            "enum": [
+              "",
+              "excluded"
+            ]
+          },
+          "publicity": {
+            "title": "Öffentlichkeit der Sitzungen",
+            "description": "Vorgabe für neue Sitzungen: public, non_public; leer: nach Landesrecht und Geschäftsordnung.",
+            "type": "string",
+            "enum": [
+              "",
+              "public",
+              "non_public"
+            ]
+          },
+          "publish_dates": {
+            "title": "Termine nichtöffentlicher Sitzungen veröffentlichen",
+            "description": "Datum, Uhrzeit und Gremium erscheinen in der OParl-Schnittstelle und im Bürgerportal, ohne Tagesordnung, Ort und Unterlagen.",
+            "type": "boolean"
+          },
+          "parent": {
+            "title": "Übergeordnetes Gremium",
+            "description": "Kennung eines aktiven Gremiums im Mandanten, nicht das Gremium selbst oder eines seiner Untergremien; null, wenn keines.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "meeting_frequency": {
+            "title": "Sitzungsturnus",
+            "description": "Etwa monatlich, 6-wöchentlich, nach Bedarf.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "invitation_period_days": {
+            "title": "Ladungsfrist (Tage)",
+            "description": "Frist zwischen Ladung und Sitzung nach der Geschäftsordnung (Vorgabe: 7).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "target_member_count": {
+            "title": "Mitgliederzahl (Soll)",
+            "description": "Sollzahl der Mitglieder; null, wenn nicht festgelegt.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "default_meeting_location": {
+            "title": "Standardort für Sitzungen",
+            "description": "Ort, den neue Sitzungen vorbelegt bekommen.",
+            "type": "string",
+            "maxLength": 255
+          },
+          "default_meeting_start_time": {
+            "title": "Standardzeit für Sitzungen",
+            "description": "Uhrzeit HH:MM, die neue Sitzungen vorbelegt bekommen; null, wenn keine.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "allowance_amount": {
+            "title": "Sitzungsgeld",
+            "description": "Sitzungsgeld in Euro je Sitzung mit Punkt als Dezimaltrennzeichen, etwa 25.00; nie negativ (Vorgabe: 0.00).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12
+          },
+          "start_date": {
+            "title": "Startdatum",
+            "description": "Erster Tag des Gremiums; null, wenn nicht angegeben.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "end_date": {
+            "title": "Enddatum",
+            "description": "Letzter Tag des Gremiums, nicht vor dem Startdatum; null, wenn nicht angegeben.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "is_active": {
+            "title": "Aktiv",
+            "description": "Aktiv (Vorgabe) oder deaktiviert.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "name": "Ausschuss für Stadtentwicklung",
+            "short_name": "StEA",
+            "organization_type": "committee",
+            "committee_kind": "ordinary",
+            "invitation_period_days": 7,
+            "default_meeting_start_time": "17:00",
+            "allowance_amount": "25.00"
+          }
+        ]
+      },
       "befehl.session.organization.set_active.v1": {
         "title": "Gremium aktivieren oder deaktivieren",
         "description": "Die Verwaltung deaktiviert ein Gremium statt es zu löschen (die Historie bleibt) oder aktiviert es wieder. Recht im Mandanten: Gremien verwalten. Handler: apps.session.",
@@ -93305,6 +94732,186 @@
           {
             "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
             "active": false
+          }
+        ]
+      },
+      "befehl.session.organization.update.v1": {
+        "title": "Gremium ändern",
+        "description": "Die Verwaltung ändert Angaben eines Gremiums, auch Sitzungsturnus, Ladungsfrist und Mitgliederzahl. Nur die genannten Felder ändern sich. Geprüft wird wie im Formular der Seite (Sitzungsgeld nicht negativ, Ende nicht vor dem Beginn, kein Kreis über das übergeordnete Gremium, übergeordnetes Gremium in derselben Körperschaft); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Erzeugt ris.organization.changed. Recht im Mandanten: Gremien verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organization"
+        ],
+        "properties": {
+          "organization": {
+            "title": "Gremium",
+            "description": "Kennung des Gremiums (aus der Quittung beim Anlegen).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "title": "Körperschaft",
+            "description": "Kennung der Körperschaft im Mandanten. Wirkt erst, wenn der Mandant mehr als eine aktive Körperschaft führt; ohne Angabe beim Anlegen gilt die Standardkörperschaft. Ämter gehören immer zur Standardkörperschaft, und hängen Sitzungen oder Vorlagen am Gremium, bleibt seine Körperschaft fest.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "title": "Name",
+            "description": "Name des Gremiums, etwa Ausschuss für Stadtentwicklung.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "short_name": {
+            "title": "Kurzname",
+            "description": "Kurzname, etwa StEA; leer, wenn keiner.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "organization_type": {
+            "title": "Typ",
+            "description": "Art des Gremiums (Vorgabe: committee, Ausschuss).",
+            "type": "string",
+            "enum": [
+              "committee",
+              "council",
+              "local_council",
+              "faction",
+              "group",
+              "advisory",
+              "youth_council",
+              "commission",
+              "department",
+              "other"
+            ]
+          },
+          "committee_kind": {
+            "title": "Gesetzliche Ausschussart",
+            "description": "Für Sitzungsformate: main (Hauptausschuss), finance, audit, special (nach besonderen Rechtsvorschriften), ordinary (keine besondere Art); leer: nicht eingeordnet.",
+            "type": "string",
+            "enum": [
+              "",
+              "main",
+              "finance",
+              "audit",
+              "special",
+              "ordinary"
+            ]
+          },
+          "remote_local_rule": {
+            "title": "Zuschaltung (örtliche Regel)",
+            "description": "Abweichung der Hauptsatzung: excluded (keine Zuschaltung); leer: wie im Landesprofil.",
+            "type": "string",
+            "enum": [
+              "",
+              "excluded"
+            ]
+          },
+          "publicity": {
+            "title": "Öffentlichkeit der Sitzungen",
+            "description": "Vorgabe für neue Sitzungen: public, non_public; leer: nach Landesrecht und Geschäftsordnung.",
+            "type": "string",
+            "enum": [
+              "",
+              "public",
+              "non_public"
+            ]
+          },
+          "publish_dates": {
+            "title": "Termine nichtöffentlicher Sitzungen veröffentlichen",
+            "description": "Datum, Uhrzeit und Gremium erscheinen in der OParl-Schnittstelle und im Bürgerportal, ohne Tagesordnung, Ort und Unterlagen.",
+            "type": "boolean"
+          },
+          "parent": {
+            "title": "Übergeordnetes Gremium",
+            "description": "Kennung eines aktiven Gremiums im Mandanten, nicht das Gremium selbst oder eines seiner Untergremien; null, wenn keines.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "meeting_frequency": {
+            "title": "Sitzungsturnus",
+            "description": "Etwa monatlich, 6-wöchentlich, nach Bedarf.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "invitation_period_days": {
+            "title": "Ladungsfrist (Tage)",
+            "description": "Frist zwischen Ladung und Sitzung nach der Geschäftsordnung (Vorgabe: 7).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "target_member_count": {
+            "title": "Mitgliederzahl (Soll)",
+            "description": "Sollzahl der Mitglieder; null, wenn nicht festgelegt.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "default_meeting_location": {
+            "title": "Standardort für Sitzungen",
+            "description": "Ort, den neue Sitzungen vorbelegt bekommen.",
+            "type": "string",
+            "maxLength": 255
+          },
+          "default_meeting_start_time": {
+            "title": "Standardzeit für Sitzungen",
+            "description": "Uhrzeit HH:MM, die neue Sitzungen vorbelegt bekommen; null, wenn keine.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "allowance_amount": {
+            "title": "Sitzungsgeld",
+            "description": "Sitzungsgeld in Euro je Sitzung mit Punkt als Dezimaltrennzeichen, etwa 25.00; nie negativ (Vorgabe: 0.00).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12
+          },
+          "start_date": {
+            "title": "Startdatum",
+            "description": "Erster Tag des Gremiums; null, wenn nicht angegeben.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "end_date": {
+            "title": "Enddatum",
+            "description": "Letzter Tag des Gremiums, nicht vor dem Startdatum; null, wenn nicht angegeben.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "is_active": {
+            "title": "Aktiv",
+            "description": "Aktiv (Vorgabe) oder deaktiviert.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+            "invitation_period_days": 14,
+            "target_member_count": 15
           }
         ]
       },

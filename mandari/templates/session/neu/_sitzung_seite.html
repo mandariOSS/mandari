@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Rechte Spalte der Sitzung im neuen Rahmen (Issue #944): Angaben, Unterlagen (Tagesordnung als PDF, Termin als ICS,
 Beschlussauszüge, Beschlussnummern vergeben), Niederschrift, Sitzungsmappe (lädt per HTMX nach) und Anlagen. Eine
@@ -41,6 +42,7 @@ Ebene: Abschnitte mit Überschrift (c-rahmen.abschnitt), keine Kästen. Kontext 
             <li>
                 <form method="post" action="{% url 'session:resolutions_generate' tenant_slug=tenant_slug meeting_id=meeting.id %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <button type="submit" class="inline-flex items-center gap-2 min-h-6 font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4"><i data-lucide="stamp" class="w-4 h-4" aria-hidden="true"></i>Beschlussnummern vergeben</button>
                 </form>
             </li>

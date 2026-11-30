@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Formular einer Station der Beratungsfolge im neuen Rahmen (Issues #34, #944): klappt unter der Station auf („Bearbeiten“
 in session/neu/_beratungsfolge.html). Rolle, Zielsitzung (fest, solange ein TOP existiert), Ergebnis von Hand (nur ohne
@@ -8,6 +9,7 @@ Kontext: station und der Kontext der Beratungsfolge.
 <form id="station-{{ station.id }}" method="post" action="{% url 'session:consultation_update' tenant_slug=tenant_slug consultation_id=station.id %}"
       x-show="bearbeiten" x-cloak class="col-start-2 col-span-full flex flex-wrap items-end gap-2">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <c-form.select name="role" id="station-rolle-{{ station.id }}" label="Rolle" dicht class="min-w-0 w-40">
         {% for value, label in consultation_roles %}<option value="{{ value }}" {% if station.role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </c-form.select>

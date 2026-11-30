@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Eine Fassung einer Vorlage im neuen Rahmen (Issues #226, #944): Kopfband mit Nummer, Betreff und Anlass der Fassung,
 beschlossene und nichtöffentliche Fassung als Text; daneben „Mit Fassung n vergleichen“ und „Wiederherstellen“ (mit
@@ -31,6 +32,7 @@ bisherige Seite bleibt session/papers/versions/detail.html.
               action="{% url 'session:paper_version_restore' tenant_slug=tenant_slug paper_id=paper.id number=version.number %}"
               data-confirm="Fassung {{ version.number }} wiederherstellen? Der aktuelle Stand wird vorher als eigene Fassung gesichert.">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-ui.button type="submit" size="sm" icon="rotate-ccw">Wiederherstellen</c-ui.button>
         </form>
         {% endif %}

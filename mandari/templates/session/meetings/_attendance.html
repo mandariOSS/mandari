@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Anwesenheit der Sitzung (Issues #30, #139): Beschlussfähigkeit, Schnellerfassung mit Teilnahmeart (vor Ort oder
 zugeschaltet), Störungsvermerke Zugeschalteter und Ergänzung von Gästen. Kontext aus
@@ -22,6 +23,7 @@ attendance_service.attendance_panel.
         {% if attendance_can_manage %}
         <form method="post" action="{% url 'session:attendance_generate' tenant_slug=tenant_slug meeting_id=meeting.id %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <button type="submit" class="text-sm text-primary-600 dark:text-primary-400 hover:underline flex items-center gap-1">
                 <i data-lucide="user-plus" class="w-4 h-4"></i>
                 {% if attendances %}Besetzung nachziehen{% else %}Liste aus Besetzung erzeugen{% endif %}
@@ -116,6 +118,7 @@ attendance_service.attendance_panel.
         <form method="post" action="{% url 'session:attendance_add' tenant_slug=tenant_slug meeting_id=meeting.id %}"
               class="flex flex-wrap items-center gap-3">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <span class="text-sm text-gray-600 dark:text-gray-400">Gast/Verwaltung ergänzen:</span>
             <select name="person" class="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                 {% for person in addable_persons %}

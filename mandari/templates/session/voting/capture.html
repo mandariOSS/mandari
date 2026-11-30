@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Abstimmung TOP {{ item.number }}{% endblock %}
 
@@ -28,6 +29,7 @@
 
     <form method="post" class="space-y-6">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="next" value="{{ request.GET.next|default:'' }}">
         {# Stand beim Laden: Unverändertes überschreibt nicht, was das Sitzungscockpit inzwischen festgestellt hat #}
         <input type="hidden" name="geladen_voting_method" value="{{ item.voting_method }}">

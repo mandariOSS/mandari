@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Mitzeichnung und finanzielle Auswirkungen einer Vorlage im neuen Rahmen (Issues #81, #944): Angaben als Begriff und
 Wert, darunter die Stationen des Mitzeichnungslaufs mit Mitzeichnen und Zurückweisen (Grund Pflicht, klappt auf).
@@ -33,6 +34,7 @@ Formulare und Felder wie session/papers/detail.html. Kontext: paper, cosignature
                 <div class="flex flex-wrap items-center gap-2">
                     <form method="post" action="{% url 'session:cosignature_action' tenant_slug=tenant_slug cosign_id=cosign.id action='sign' %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="next" value="{{ request.get_full_path }}">
                         <c-ui.button type="submit" size="sm">Mitzeichnen</c-ui.button>
                     </form>
@@ -41,6 +43,7 @@ Formulare und Felder wie session/papers/detail.html. Kontext: paper, cosignature
                 <form id="mitzeichnung-ablehnen-{{ cosign.id }}" method="post" action="{% url 'session:cosignature_action' tenant_slug=tenant_slug cosign_id=cosign.id action='reject' %}"
                       x-show="rejectOpen" x-cloak class="flex flex-wrap items-center gap-2">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
                     <label for="mitzeichnung-grund-{{ cosign.id }}" class="sr-only">Grund der Zurückweisung</label>
                     <input id="mitzeichnung-grund-{{ cosign.id }}" type="text" name="comment" required placeholder="Grund der Zurückweisung"

@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Datenschutz-Löschung eines gespeicherten Inhalts (Issue #226) – nur für Einstellungsberechtigte eingebunden.
 Der Server prüft, ob die Löschung zulässig ist (nicht aktueller Inhalt einer Anlage, nicht beschlossene Fassung).
@@ -9,6 +10,7 @@ Kontext: blob, purge_key (eindeutig je Seite), tenant_slug, request.
           class="mt-2 flex flex-wrap items-center gap-2"
           data-confirm="Inhalt endgültig löschen? Er verschwindet aus allen gesicherten Fassungen und lässt sich nicht wiederherstellen.">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
         <label for="purge_reason_{{ purge_key }}" class="sr-only">Grund der Löschung</label>
         <input type="text" name="reason" id="purge_reason_{{ purge_key }}" required maxlength="300"

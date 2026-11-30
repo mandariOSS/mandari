@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Nummernkreise{% endblock %}
 
@@ -25,6 +26,7 @@
     <form method="post" action="{% url 'session:settings_numbering_save' tenant_slug=tenant_slug %}"
           class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 flex flex-wrap items-end gap-3">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="label">
         <div class="flex-1 min-w-[220px]">
             <label for="reference_label" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Bezeichnung der Nummer</label>
@@ -56,6 +58,7 @@
                 <summary class="cursor-pointer text-sm font-medium text-primary-600 dark:text-primary-400">Bearbeiten</summary>
                 <form method="post" action="{% url 'session:settings_numbering_save' tenant_slug=tenant_slug %}" class="mt-4 grid sm:grid-cols-2 gap-4">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="range">
                     <input type="hidden" name="range_id" value="{{ rng.id }}">
                     {% include "session/settings/_numbering_fields.html" %}
@@ -66,6 +69,7 @@
                 {% if rng.is_active %}
                 <form method="post" action="{% url 'session:settings_numbering_save' tenant_slug=tenant_slug %}" class="mt-4 flex flex-wrap items-end gap-3 border-t border-gray-100 dark:border-gray-700 pt-4">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="next">
                     <input type="hidden" name="range_id" value="{{ rng.id }}">
                     <div>
@@ -89,6 +93,7 @@
         <summary class="cursor-pointer font-semibold text-gray-900 dark:text-white">Weiteren Nummernkreis anlegen</summary>
         <form method="post" action="{% url 'session:settings_numbering_save' tenant_slug=tenant_slug %}" class="mt-4 grid sm:grid-cols-2 gap-4">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="range">
             {% include "session/settings/_numbering_fields.html" with rng=None %}
             <div class="sm:col-span-2 flex justify-end">
@@ -113,6 +118,7 @@
                 <form method="post" action="{% url 'session:settings_numbering_save' tenant_slug=tenant_slug %}"
                       data-confirm="Preset „{{ preset.label }}“ übernehmen?">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="preset">
                     <input type="hidden" name="preset" value="{{ key }}">
                     <button type="submit" class="px-3 py-1.5 text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg">Übernehmen</button>

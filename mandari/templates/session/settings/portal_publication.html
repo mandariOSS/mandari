@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Veröffentlichung im Bürgerportal beenden (Issue #618): Auswahl mit Hilfetext, dann Bestätigung mit
 Zusammenfassung der Folgen. Texte der Möglichkeiten: apps/session/services/portal_publication.py.
@@ -34,6 +35,7 @@ Zusammenfassung der Folgen. Texte der Möglichkeiten: apps/session/services/port
             <c-ui.alert variant="info" icon="undo-2" title="Rückgängig machen">{{ chosen.undo }}</c-ui.alert>
             <form method="post" class="flex flex-wrap items-center gap-3 pt-2">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="mode" value="{{ chosen.key }}">
                 <input type="hidden" name="confirm" value="1">
                 <c-ui.button type="submit" variant="{% if chosen.key == 'withdrawn' %}danger{% else %}primary{% endif %}" icon="{{ chosen.icon }}">{{ chosen.title }}</c-ui.button>

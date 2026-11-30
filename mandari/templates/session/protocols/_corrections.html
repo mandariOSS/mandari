@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}Berichtigungen der Niederschrift (Issue #318). Erwartet: corrections, can_correct, can_view_np, meeting.{% endcomment %}
 {% if corrections or can_correct %}
 <c-ui.card title="Berichtigungen" subtitle="Nach der Genehmigung ändert sich die Niederschrift nur über eine dokumentierte Berichtigung." data-testid="berichtigungen">
@@ -32,12 +33,14 @@
                 {% if row.decision.allowed %}
                 <form method="post" action="{% url 'session:meeting_protocol_correction_decision' tenant_slug=tenant_slug meeting_id=meeting.id correction_id=c.id decision='confirm' %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <c-ui.button type="submit" size="sm" icon="check">Bestätigen</c-ui.button>
                 </form>
                 {% endif %}
                 <form method="post" action="{% url 'session:meeting_protocol_correction_decision' tenant_slug=tenant_slug meeting_id=meeting.id correction_id=c.id decision='reject' %}"
                       class="flex items-center gap-2">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="text" name="note" placeholder="Vermerk (optional)" aria-label="Vermerk zur Ablehnung"
                            class="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                     <c-ui.button type="submit" variant="ghost" size="sm" icon="x">Ablehnen</c-ui.button>
