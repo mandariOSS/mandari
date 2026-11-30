@@ -608,6 +608,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.comment.create": ["#/properties/content", "#/properties/selected_text", "#/properties/suggestion"],
     "work.document.create": ["#/properties/title", "#/properties/summary"],
     "work.document.save": [
+        "#/properties/title",
         "#/properties/summary",
         "#/properties/content",
         "#/properties/change_summary",
