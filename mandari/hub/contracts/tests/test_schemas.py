@@ -611,14 +611,17 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/summary",
         "#/properties/content",
         "#/properties/change_summary",
+    ],
     "work.template.create": [
         "#/properties/content_template",
         "#/properties/structure_hints",
         "#/properties/signature_block",
+    ],
     "work.template.update": [
         "#/properties/content_template",
         "#/properties/structure_hints",
         "#/properties/signature_block",
+    ],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -839,20 +842,24 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/content": 20000,
         "#/properties/selected_text": 20000,
         "#/properties/suggestion": 10000,
+    },
     "work.document.create": {"#/properties/title": 500, "#/properties/summary": 20000},
     "work.document.save": {
         "#/properties/title": 500,
         "#/properties/summary": 20000,
         "#/properties/content": 5000000,
         "#/properties/change_summary": 500,
+    },
     "work.template.create": {
         "#/properties/content_template": 200000,
         "#/properties/structure_hints": 20000,
         "#/properties/signature_block": 20000,
+    },
     "work.template.update": {
         "#/properties/content_template": 200000,
         "#/properties/structure_hints": 20000,
         "#/properties/signature_block": 20000,
+    },
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
