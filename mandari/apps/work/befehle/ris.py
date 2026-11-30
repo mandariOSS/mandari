@@ -14,7 +14,8 @@ Das Umhängen selbst ist kein Befehl: Es läuft als Zeitplan im Worker, ohne Per
 
 from __future__ import annotations
 
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, Final
 
 from django.utils import timezone
 
@@ -34,6 +35,16 @@ SCHON_ZURUECK: Final = "Diese Übernahme ist schon zurückgenommen."
 ABGLEICH_LAEUFT: Final = (
     "Gerade gleicht Work die Daten mit dem Ratsinformationssystem ab. Bitte versuchen Sie es in einigen Minuten erneut."
 )
+
+
+def inhalt_aus_anfrage(post: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.document.create_from_inquiry`` aus dem Formular „Als Dokument übernehmen“."""
+    return {"seal": str(post.get("siegel", ""))}
+
+
+def inhalt_zuruecknehmen(post: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.risreassignment.revert`` aus dem Formular „Übernahme zurücknehmen“."""
+    return {"reassignment": str(post.get("uebernahme", ""))}
 
 
 @befehl(AUS_ANFRAGE, recht=anfrage_dokument.RECHTE)

@@ -16,7 +16,7 @@ from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren
-from apps.work.befehle.ris import ZURUECKNEHMEN
+from apps.work.befehle.ris import ZURUECKNEHMEN, inhalt_zuruecknehmen
 
 from .. import neu, selectors, verknuepfungen
 from ._mixins import RISBodiesMixin
@@ -124,10 +124,10 @@ class RISUebernahmeView(WorkViewMixin, View):
         bodies = selectors.bodies_for_organization(ansicht.organization)
         if selectors.meeting_in_bodies(bodies, kwargs["meeting_id"]) is None:
             raise Http404
-        ergebnis = ausfuehren(request, ZURUECKNEHMEN, {"reassignment": str(request.POST.get("uebernahme", ""))})
+        ergebnis = ausfuehren(request, ZURUECKNEHMEN, inhalt_zuruecknehmen(request.POST))
         if ergebnis.quittung is None:
             messages.error(request, ergebnis.meldung)
-        elif ergebnis.quittung.data.get("offen"):
+        elif ergebnis.quittung.data["offen"]:
             messages.warning(request, TEILWEISE)
         else:
             messages.success(request, ZURUECKGENOMMEN)

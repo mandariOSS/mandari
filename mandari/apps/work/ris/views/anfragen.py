@@ -16,7 +16,7 @@ from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren
-from apps.work.befehle.ris import AUS_ANFRAGE
+from apps.work.befehle.ris import AUS_ANFRAGE, inhalt_aus_anfrage
 from apps.work.rahmen import neues_design
 
 from .. import anfrage_dokument, anfragen, fragen
@@ -88,7 +88,7 @@ class RISAnfrageDokumentView(WorkViewMixin, View):
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
         organization = ansicht.organization
-        ergebnis = ausfuehren(request, AUS_ANFRAGE, {"seal": str(request.POST.get("siegel", ""))})
+        ergebnis = ausfuehren(request, AUS_ANFRAGE, inhalt_aus_anfrage(request.POST))
         if ergebnis.quittung is None:
             if ergebnis.problem is not None and ergebnis.problem.kind == "schon-angelegt":
                 # Dasselbe Formular läuft gerade ein zweites Mal: Das Dokument steht gleich in der Liste
@@ -96,7 +96,7 @@ class RISAnfrageDokumentView(WorkViewMixin, View):
                 return redirect("work:documents", org_slug=organization.slug)
             messages.error(request, ergebnis.meldung)
             return redirect("work:ris_anfrage", org_slug=organization.slug)
-        if ergebnis.quittung.data.get("created"):
+        if ergebnis.quittung.data["created"]:
             messages.success(request, anfrage_dokument.ANGELEGT)
         else:
             messages.info(request, anfrage_dokument.SCHON_ANGELEGT)
