@@ -173,7 +173,8 @@ STYLE_RULES: dict[str, re.Pattern[str]] = {
     "padding-right": re.compile(rf"^{_LENGTH}$"),
     "text-indent": re.compile(rf"^-?{_LENGTH}$"),
     "tab-size": re.compile(rf"^{_LENGTH}$"),
-    "word-spacing": re.compile(r"^-?\d{1,2}(?:\.\d{1,3})?pt$"),
+    # Auch große Lücken einer Zeile (Unterschriften nebeneinander) stehen als Wortabstand der Leerzeichen davor
+    "word-spacing": re.compile(r"^-?\d{1,3}(?:\.\d{1,3})?pt$"),
     "letter-spacing": re.compile(r"^-?0(?:\.\d{1,3})?pt$"),
     "color": re.compile(rf"^{_COLOR}$"),
     "background-color": re.compile(rf"^{_COLOR}$"),
@@ -186,6 +187,43 @@ STYLE_RULES: dict[str, re.Pattern[str]] = {
     "border-left": re.compile(rf"^{_LENGTH} solid {_COLOR}$"),
 }
 _PUNKT_RE = re.compile(r"^(\d{1,2}(?:\.\d{1,2})?)pt$")
+
+#: Seiten in der Reihenfolge der CSS-Kurzformen
+_SEITEN = ("top", "right", "bottom", "left")
+#: Ein Wert einer Kurzform: Farbe mit Klammer (Leerzeichen darin gehören dazu) oder ein Wort
+_KURZFORM_TEIL_RE = re.compile(r"(?:rgba?|hsla?)\([^()]{0,48}\)|[^\s()]+")
+
+
+def _vier_seiten(wert: str) -> list[str] | None:
+    """Werte einer Kurzform (1–4 Angaben: oben, rechts, unten, links) je Seite."""
+    teile = _KURZFORM_TEIL_RE.findall(wert)
+    if not 1 <= len(teile) <= 4 or "".join(teile).replace(" ", "") != wert.replace(" ", ""):
+        return None
+    oben = teile[0]
+    rechts = teile[1] if len(teile) > 1 else oben
+    unten = teile[2] if len(teile) > 2 else oben
+    links = teile[3] if len(teile) > 3 else rechts
+    return [oben, rechts, unten, links]
+
+
+def _rahmen_zerlegen(angaben: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """
+    Rahmen einer Zelle mit allen vier Seiten je Seite angeben. Der Editor schreibt Stile über das CSSOM (ProseMirror
+    setzt ``style.cssText``), und Chromium fasst vier vorhandene Seiten dabei zu ``border-width``, ``border-style`` und
+    ``border-color`` zusammen. Ohne Zerlegen verwarf die Positivliste beim Sichern den ganzen Rahmen (#1600).
+    """
+    werte = dict(angaben)
+    teile = [werte.get(f"border-{art}") for art in ("width", "style", "color")]
+    if not any(teile):
+        return angaben
+    rest = [(name, wert) for name, wert in angaben if name not in ("border-width", "border-style", "border-color")]
+    if not all(teile) or any(len(wert) > MAX_STYLE_VALUE for wert in teile if wert):
+        return rest
+    seiten = [_vier_seiten(wert) for wert in teile if wert]
+    if any(s is None for s in seiten):
+        return rest
+    breite, art, farbe = (s for s in seiten if s is not None)
+    return [*rest, *((f"border-{seite}", f"{breite[i]} {art[i]} {farbe[i]}") for i, seite in enumerate(_SEITEN))]
 
 
 def _schriftgroesse_ok(wert: str) -> bool:
@@ -279,13 +317,14 @@ def _is_raster_data_url(payload: str) -> bool:
 
 
 def _clean_style(value: str) -> str | None:
-    kept = []
+    angaben = []
     for declaration in value.split(";"):
         if ":" not in declaration:
             continue
         prop, _, raw = declaration.partition(":")
-        prop = prop.strip().lower()
-        raw = raw.strip()
+        angaben.append((prop.strip().lower(), raw.strip()))
+    kept = []
+    for prop, raw in _rahmen_zerlegen(angaben):
         if len(raw) > MAX_STYLE_VALUE:
             continue
         rule = STYLE_RULES.get(prop)

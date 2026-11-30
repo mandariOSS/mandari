@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ctypes
+import html
 import io
 import re
 from typing import Any
@@ -171,6 +172,8 @@ def test_grundlinie_wie_chromium(schrift: str, groesse: float, zeilenhoehe: floa
         ("text-indent: -18pt", True),
         ("tab-size: 18pt", True),
         ("word-spacing: -0.42pt", True),
+        ("word-spacing: 142.5pt", True),
+        ("word-spacing: 1420pt", False),
         ("letter-spacing: -0.12pt", True),
         ("letter-spacing: 3pt", False),
         ("line-height: expression(1)", False),
@@ -653,14 +656,54 @@ def test_tabellenzeile_zufaellig_an_gleicher_stelle_bleibt_inhalt() -> None:
     assert set(rollen(set(range(1, 10)))) == {"hintergrund"}
 
 
-def test_luecken_teilen_den_lauf_mit_zeichenabstand() -> None:
-    """Große Lücken teilen den Lauf; jeder Teil behält den Zeichenabstand der Zeile (sonst wird sie breiter)."""
-    zeile = _zeile("6. Änderung der Parkgebührenordnung für", dehnung=11.0)
+def test_luecken_als_wortabstand_der_leerzeichen() -> None:
+    """
+    Große Lücken einer Zeile werden zum Wortabstand der Leerzeichen davor; jeder Teil behält den Zeichenabstand der
+    Zeile (sonst wird sie breiter). Ein Abstand vor dem folgenden Lauf ging im Editor verloren: ProseMirror fasst zwei
+    Läufe mit gleicher Lücke zu einem zusammen. Der Wortabstand gilt dagegen für jedes Leerzeichen eines Laufs.
+    """
+    text = "6. Änderung der Parkgebührenordnung für"
+    zeile = _zeile(text, dehnung=11.0)
     zeile.laeufe[0].zeichenabstand = -0.13
     pdf_treu._luecken_setzen(zeile, 0, 545.0, tab_frei=False)
-    assert len(zeile.laeufe) == 5
+    assert "".join(lauf.text for lauf in zeile.laeufe) == text
     assert {lauf.zeichenabstand for lauf in zeile.laeufe} == {-0.13}
-    assert [round(lauf.luecke, 2) for lauf in zeile.laeufe] == [0.0, 11.0, 11.0, 11.0, 11.0]
+    assert {lauf.luecke for lauf in zeile.laeufe} == {0.0}
+    assert [(lauf.text, lauf.wortabstand) for lauf in zeile.laeufe if lauf.wortabstand] == [(" ", 11.0)] * 4
+    html = pdf_treu._lauf_html(zeile.laeufe[1], "arimo", 11.25, " ")
+    assert html == '<span style="word-spacing: 11pt; letter-spacing: -0.13pt"> </span>'
+
+
+def test_lauf_in_anderer_schrift_behaelt_seine_angaben() -> None:
+    """
+    Der Schriftname steht in Anführungszeichen. Unmaskiert beendete er das ``style``-Attribut, und die Bereinigung
+    verwarf alle Angaben des Laufs: Spiegelstriche „o“ in Courier standen in der Grundschrift, ihre Lücke fehlte.
+    """
+    lauf = pdf_treu.Lauf("o ", "cousine", 11.25, False, False, "", 57.0, 63.0, wortabstand=18.65, zeichenabstand=-0.18)
+    ergebnis = sanitize_editor_html(f"<p>{pdf_treu._lauf_html(lauf, 'arimo', 11.25, 'o ')}x</p>")
+    stil = re.search(r'<span style="([^"]*)">o </span>', ergebnis)
+    assert stil is not None, ergebnis
+    angaben = html.unescape(stil.group(1)).split("; ")
+    assert angaben == ['font-family: "Cousine"', "line-height: 0", "word-spacing: 18.65pt", "letter-spacing: -0.18pt"]
+
+
+def test_rahmen_kurzform_des_editors_bleibt() -> None:
+    """
+    Vier Rahmen einer Zelle schreibt der Editor als ``border-width``, ``border-style`` und ``border-color`` (ProseMirror
+    setzt Stile über das CSSOM, Chromium fasst dabei zusammen). Die Bereinigung zerlegt sie wieder in vier Seiten;
+    bisher verwarf sie den ganzen Rahmen, und jede Zelle mit vier Rahmen verlor sie beim ersten Sichern.
+    """
+    stil = "border-width: 0.75pt 1.5pt; border-style: solid; border-color: rgb(0, 0, 0); padding-right: 2pt;"
+    ergebnis = sanitize_editor_html(f'<table><tr><td style="{stil}">x</td></tr></table>')
+    schwarz = "solid rgb(0, 0, 0)"
+    assert (
+        f'style="padding-right: 2pt; border-top: 0.75pt {schwarz}; border-right: 1.5pt {schwarz}; '
+        f'border-bottom: 0.75pt {schwarz}; border-left: 1.5pt {schwarz}"'
+    ) in ergebnis
+    fremd = "border-width: 1pt; border-style: solid; border-color: url(x)"
+    assert "border" not in sanitize_editor_html(f'<table><tr><td style="{fremd}">x</td></tr></table>')
+    gepunktet = "border-width: 1pt; border-style: dotted; border-color: #000"
+    assert "border" not in sanitize_editor_html(f'<table><tr><td style="{gepunktet}">x</td></tr></table>')
 
 
 def test_ein_wort_vor_der_letzten_zeile_ist_kein_blocksatz() -> None:

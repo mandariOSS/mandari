@@ -1460,6 +1460,14 @@ def _pt(wert: float) -> str:
     return f"{round(wert, 2):g}pt"
 
 
+def _stil(stile: list[str]) -> str:
+    """
+    Wert eines ``style``-Attributs. Maskiert: Der Schriftname steht in Anführungszeichen (``font-family: "Cousine"``)
+    und beendete sonst das Attribut; die Bereinigung verwarf dann alle Angaben des Laufs oder Absatzes (#1600).
+    """
+    return html.escape("; ".join(stile), quote=True)
+
+
 def _lauf_html(lauf: Lauf, basis_schrift: str, basis_groesse: float, text: str) -> str:
     inhalt = html.escape(text, quote=False).replace("\u00ad", "&shy;").replace("\n", "<br>")
     stile = []
@@ -1482,7 +1490,7 @@ def _lauf_html(lauf: Lauf, basis_schrift: str, basis_groesse: float, text: str) 
     if abs(lauf.zeichenabstand) >= 0.005:
         stile.append(f"letter-spacing: {round(lauf.zeichenabstand, 3):g}pt")
     if stile:
-        inhalt = f'<span style="{"; ".join(stile)}">{inhalt}</span>'
+        inhalt = f'<span style="{_stil(stile)}">{inhalt}</span>'
     if lauf.unterstrichen:
         inhalt = f"<u>{inhalt}</u>"
     if lauf.kursiv:
@@ -1670,7 +1678,10 @@ def _luecken_setzen(zeile: Zeile, ab: int, rechts: float, tab_frei: bool) -> flo
     """
     Große Lücken innerhalb einer Zeile (kein Blocksatz) übernehmen. Eine einzelne Lücke wird zum Tabulator (Rückgabe:
     Tabulatorweite in pt, gemessen vom Zeilenanfang), wie Word sie setzt, etwa „Ratsantrag ⇥ Münster, 28.09.2026“.
-    Mehrere Lücken (Unterschriften nebeneinander) werden zum Abstand vor dem folgenden Lauf.
+    Mehrere Lücken (Unterschriften nebeneinander, gesperrte Zeilen in Tabellenzellen) werden zum Wortabstand der
+    Leerzeichen davor. Ein Abstand vor dem folgenden Lauf (``margin-left``) ginge im Editor verloren, wenn zwei Läufe
+    mit gleicher Lücke aufeinander folgen: ProseMirror fasst Läufe mit gleichen Angaben zu einem zusammen. Der
+    Wortabstand gilt für jedes Leerzeichen eines Laufs und übersteht das Zusammenfassen.
     """
     leer = _leer(zeile)
     woerter = _woerter(zeile, ab)
@@ -1683,7 +1694,23 @@ def _luecken_setzen(zeile: Zeile, ab: int, rechts: float, tab_frei: bool) -> flo
         vorher, nachher = luecken[0]
         _text_ersetzen(zeile, vorher[1], nachher[0], "\t")
         return nachher[2] - zeile.x0
-    schnitte = {nachher[0]: max(0.0, nachher[2] - vorher[3] - leer) for vorher, nachher in luecken}
+    #: Leerraum vor einer Lücke (Anfang, Ende) → Wortabstand je Leerzeichen
+    leerraum: dict[tuple[int, int], float] = {}
+    #: Rückfall, wenn zwischen den Wörtern nicht nur Leerzeichen stehen: Abstand vor dem folgenden Wort
+    abstand: dict[int, float] = {}
+    # Schrift je Zeichen: Ein Leerzeichen hinter einem Spiegelstrich in Courier ist doppelt so breit wie in Arial
+    schrift_je_zeichen = [lauf for lauf in zeile.laeufe for _ in lauf.text]
+    for vorher, nachher in luecken:
+        anzahl = nachher[0] - vorher[1]
+        if all(z[0] == " " for z in zeile.zeichen[vorher[1] : nachher[0]]):
+            breite = sum(
+                LEERZEICHEN.get(lauf.schrift, 0.25) * lauf.groesse
+                for lauf in schrift_je_zeichen[vorher[1] : nachher[0]]
+            )
+            leerraum[(vorher[1], nachher[0])] = (nachher[2] - vorher[3] - breite) / anzahl
+        else:
+            abstand[nachher[0]] = max(0.0, nachher[2] - vorher[3] - leer)
+    schnitte = {i for bereich in leerraum for i in bereich} | set(abstand)
     neu: list[Lauf] = []
     pos = 0
     for lauf in zeile.laeufe:
@@ -1692,9 +1719,12 @@ def _luecken_setzen(zeile: Zeile, ab: int, rechts: float, tab_frei: bool) -> flo
         for a, b in pairwise(grenzen):
             if a == b:
                 continue
+            wortabstand = next((w for (von, bis), w in leerraum.items() if von <= pos + a < bis), lauf.wortabstand)
             # Teile behalten alle Angaben des Laufs, auch den Zeichenabstand der Zeile (ohne ihn wurde eine Zeile mit
             # großen Lücken im Export um einige pt breiter, und ihr letztes Wort brach um)
-            neu.append(replace(lauf, text=text[a:b], luecke=schnitte.get(pos + a, 0.0)))
+            neu.append(
+                replace(lauf, text=text[a:b], luecke=abstand.get(pos + a, 0.0), wortabstand=round(wortabstand, 3))
+            )
         pos += len(text)
     zeile.laeufe = neu
     return None
@@ -1838,7 +1868,7 @@ def _absatz_html(
     if ausrichtung != "left":
         stile.append(f"text-align: {ausrichtung}")
     inhalt = "".join(_lauf_html(lauf, schluessel, groesse, text) for lauf, text in teile if text)
-    return f'<p style="{"; ".join(stile)}">{inhalt}</p>'
+    return f'<p style="{_stil(stile)}">{inhalt}</p>'
 
 
 def _tabelle_html(
@@ -2058,11 +2088,11 @@ def _rahmen_html(
             if zelle.reihen > 1:
                 attribute += f' rowspan="{zelle.reihen}"'
             breiten = ",".join(str(max(1, pixel_x[i + 1] - pixel_x[i])) for i in range(i0, i1))
-            stil_text = "; ".join(s for s in stil if s)
+            stil_text = _stil([s for s in stil if s])
             stil_attr = f' style="{stil_text}"' if stil_text else ""
             zellen_html.append(f'<td{attribute} colwidth="{breiten}"{stil_attr}>{inhalt}</td>')
         reihen_html.append(f"<tr>{''.join(zellen_html)}</tr>")
-    stil_tabelle = f' style="{"; ".join(stile)}"' if stile else ""
+    stil_tabelle = f' style="{_stil(stile)}"' if stile else ""
     return f'<table data-rahmen="treu"{stil_tabelle}><tbody>{"".join(reihen_html)}</tbody></table>'
 
 
@@ -2174,7 +2204,7 @@ def _grafik_html(
     stile.append("margin-bottom: 0pt")
     stile.append(f"width: {_pt(bereich.x1 - bereich.x0)}")
     daten = base64.b64encode(absatz.bild).decode("ascii")
-    return f'<img src="data:image/png;base64,{daten}" alt="" style="{"; ".join(stile)}">'
+    return f'<img src="data:image/png;base64,{daten}" alt="" style="{_stil(stile)}">'
 
 
 # --- Hintergrund und Grafiken --------------------------------------------------------------------------------------
