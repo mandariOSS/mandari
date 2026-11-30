@@ -535,56 +535,6 @@ def _adopt_or_create(ref: str, spec: WorkSpec) -> tuple[PutResult, UserInvitatio
     return PutResult(existing, changed=changed, adopted=True), None
 
 
-def ai_credits_gutschreiben(organization: Organization, data: object) -> tuple[Any, bool]:
-    """
-    Gekaufte KI-Credits gutschreiben (Issue #1641): ``credits`` ganze Zahl ≥ 1, ``reference`` Text 1–100 Zeichen,
-    optional ``note`` (höchstens 200). Je Organisation und Referenz genau einmal (``ki_credits.aufladen``).
-    Unbekannte Felder und falsche Typen sind Fehler (400). Eine Wiederholung mit anderer Menge: 409.
-    """
-    from apps.work.motions import ki_credits
-
-    if not isinstance(data, dict):
-        raise validation_error({"__all__": "JSON-Objekt erwartet"})
-    errors: dict[str, str] = {}
-    unbekannt = sorted(set(data) - {"credits", "reference", "note"})
-    for key in unbekannt:
-        errors[str(key)] = "unbekanntes Feld"
-    credits: int | None = None
-    referenz = ""
-    notiz = ""
-    try:
-        credits = _limit(data.get("credits"), 1, nullable=False)
-    except _FieldError as exc:
-        errors["credits"] = exc.message
-    try:
-        referenz = _text(data.get("reference"), 100, required=True)
-    except _FieldError as exc:
-        errors["reference"] = exc.message
-    if "note" in data:
-        try:
-            notiz = _text(data.get("note"), 200)
-        except _FieldError as exc:
-            errors["note"] = exc.message
-    if errors:
-        raise validation_error(errors)
-    try:
-        buchung, neu = ki_credits.aufladen(organization, credits=credits, referenz=referenz, notiz=notiz)
-    except ki_credits.AufladungError as exc:
-        raise validation_error({"credits": str(exc)}) from exc
-    if not neu and buchung.credits != credits:
-        raise ProvisioningError(
-            409, "reference_conflict", message="Diese Referenz ist schon mit einer anderen Menge gebucht."
-        )
-    if neu:
-        logger.info(
-            "Provisioning v2: KI-Guthaben %s um %s Credits aufgeladen (Referenz %s)",
-            organization.provisioning_ref,
-            credits,
-            referenz,
-        )
-    return buchung, neu
-
-
 def put_work_organization(ref: str, spec: WorkSpec) -> PutResult:
     """
     Soll-Zustand unter ``ref`` herstellen: ändern, übernehmen (``adopt``) oder anlegen.

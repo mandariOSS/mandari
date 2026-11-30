@@ -369,7 +369,8 @@ Betreiberschlüssel später durch Dienst-Tokens des OpenID-Connect-Anbieters abg
 | `PUT` | `/api/provisioning/v2/work/<ref>` | Soll-Zustand setzen: anlegen, übernehmen oder ändern. Antwort 201 (angelegt) oder 200 |
 | `GET` | `/api/provisioning/v2/work/<ref>` | Ist-Zustand lesen; unbekannte Referenz: 404 `{"error": "not_found"}` |
 | `GET` | `/api/provisioning/v2/work/` | Alle Organisationen, auch solche ohne Referenz (`"ref": null`), für den vollständigen Abgleich |
-| `POST` | `/api/provisioning/v2/work/<ref>/ai-credits` | Gekaufte KI-Credits gutschreiben, je Referenz der Buchung genau einmal (siehe [KI-Credits](#provisioning-v2-ki-credits)) |
+| `GET` | `/api/provisioning/v2/work/<ref>/ai-credits` | Stand der KI-Credits lesen (siehe [KI-Credits](#provisioning-v2-ki-credits)); nur mit eingeschaltetem Work |
+| `POST` | `/api/provisioning/v2/work/<ref>/ai-credits` | Gekaufte KI-Credits gutschreiben, je Referenz der Buchung genau einmal; nur mit eingeschaltetem Work |
 
 `<ref>` ist die Kennung der Bereitstellung im aufrufenden System: 1 bis 64 Zeichen aus `A-Z`, `a-z`, `0-9`,
 Punkt, Unterstrich und Bindestrich (nicht nur `.` oder `..`). mandari speichert sie an der Organisation
@@ -469,7 +470,6 @@ Soll-Zustand wieder her.
   "billing_reference": "V-2026-001",
   "plan": "hosted",
   "ai_monthly_credits": null,
-  "ai_credits": {"month": 10000, "month_used": 1240, "month_remaining": 8760, "balance": 5000},
   "body": {"id": "…", "ags": "12345678", "name": "Beispielstadt"},
   "party_group": {"id": "…", "name": "Beispielpartei"},
   "created_at": "2026-10-27T10:00:00+00:00",
@@ -485,14 +485,26 @@ Soll-Zustand wieder her.
 - `changed` und `invitation_sent` (nur beim Anlegen) bzw. `adopted` (nur bei der Übernahme) gibt es nur in
   der Antwort auf `PUT`.
 - Die Liste (`GET …/work/`) antwortet mit `{"organizations": [...], "count": n}`, sortiert nach Name.
-- `ai_credits` nennt die KI-Credits des laufenden Monats in ganzen Credits: `month` frei im Monat (auch aus dem
-  Standard), `month_used`, `month_remaining` und `balance` (gekauftes Guthaben).
+- `ai_monthly_credits` sind die freien KI-Credits je Monat der Organisation, `null` heißt Standard der
+  KI-Einstellungen. Den Verbrauch nennt `GET …/ai-credits`.
 
 ### Provisioning v2: KI-Credits
 
 Die KI-Funktionen in Work rechnen in KI-Credits (Issue #1641). Jede Organisation hat je Kalendermonat freie
 Credits (`ai_monthly_credits`, sonst der Standard der KI-Einstellungen); darüber hinaus verbraucht sie gekauftes
-Guthaben. Guthaben verfällt nicht. Organisationen mit eigenem KI-Schlüssel verbrauchen keine Credits.
+Guthaben. Guthaben verfällt nicht. Organisationen mit eigenem KI-Schlüssel verbrauchen keine Credits. Die
+Adressen gehören zu Work und antworten nur, wenn Work in der Installation eingeschaltet ist.
+
+`GET /api/provisioning/v2/work/<ref>/ai-credits` nennt den Stand in ganzen Credits: `month` frei im Monat (auch aus
+dem Standard), `month_used`, `month_remaining` und `balance` (gekauftes Guthaben):
+
+```json
+{
+  "ref": "BS-00001",
+  "ai_monthly_credits": null,
+  "ai_credits": {"month": 10000, "month_used": 1240, "month_remaining": 8760, "balance": 5000}
+}
+```
 
 `POST /api/provisioning/v2/work/<ref>/ai-credits` schreibt gekaufte Credits gut:
 
@@ -502,7 +514,7 @@ Guthaben. Guthaben verfällt nicht. Organisationen mit eigenem KI-Schlüssel ver
 
 | Feld | Typ | Bedeutung |
 |------|-----|-----------|
-| `credits` | ganze Zahl ≥ 1 | gutzuschreibende Credits |
+| `credits` | ganze Zahl von 1 bis 10.000.000 | gutzuschreibende Credits |
 | `reference` | Text, 1–100 Zeichen | Kennung der Buchung im aufrufenden System, etwa die Rechnungsnummer |
 | `note` | Text, höchstens 200 Zeichen | optional, erscheint nur im Admin |
 

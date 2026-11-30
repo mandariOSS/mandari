@@ -242,13 +242,19 @@ def test_api_schreibt_guthaben_gut_und_wiederholt_ohne_doppelte_buchung(api: Cli
     assert anders.status_code == 409 and anders.json()["error"] == "reference_conflict"
     assert KiGuthabenkonto.objects.get(organization=org).stand == 10000
 
-    zustand = api.get("/api/provisioning/v2/work/BS-00001").json()
+    zustand = api.get("/api/provisioning/v2/work/BS-00001/ai-credits").json()
     assert zustand["ai_credits"] == {"month": 1000, "month_used": 0, "month_remaining": 1000, "balance": 10000}
-    assert zustand["ai_monthly_credits"] is None
+    assert zustand["ai_monthly_credits"] is None and zustand["ref"] == "BS-00001"
+    # Der Ist-Zustand der Plattform nennt nur die freien Credits je Monat, den Stand führt Work
+    ist = api.get("/api/provisioning/v2/work/BS-00001").json()
+    assert ist["ai_monthly_credits"] is None and "ai_credits" not in ist
 
 
 def test_api_prueft_eingaben(api: Client) -> None:
     assert _gutschreiben(api, "BS-unbekannt", {"credits": 1, "reference": "R"}).status_code == 404
+    assert api.get("/api/provisioning/v2/work/BS-unbekannt/ai-credits").status_code == 404
+    kaputt = api.post("/api/provisioning/v2/work/BS-00001/ai-credits", data="{", content_type="application/json")
+    assert kaputt.status_code == 400 and kaputt.json()["error"] == "invalid_json"
     falsch = _gutschreiben(api, "BS-00001", {"credits": "10", "reference": "", "rabatt": 3})
     assert falsch.status_code == 400
     assert set(falsch.json()["fields"]) == {"credits", "reference", "rabatt"}
@@ -274,7 +280,8 @@ def test_api_setzt_freie_credits_je_monat(api: Client, org: Organization) -> Non
     )
     assert antwort.status_code == 200 and antwort.json()["ai_monthly_credits"] == 25000
     org.refresh_from_db()
-    assert org.ki_credits_monat == 25000 and antwort.json()["ai_credits"]["month"] == 25000
+    assert org.ki_credits_monat == 25000
+    assert api.get("/api/provisioning/v2/work/BS-00001/ai-credits").json()["ai_credits"]["month"] == 25000
 
 
 # ---------------------------------------------------------------------------

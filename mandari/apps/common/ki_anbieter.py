@@ -115,7 +115,8 @@ class AnbieterVorlage:
 
     Der Verarbeitungsort erscheint in Einwilligung und Hinweisen; er nennt nur, was eine Quelle des Anbieters
     belegt (Fundstelle als Kommentar an der Vorlage). ``auch_max_completion_tokens``: Der Anbieter beachtet
-    ``max_tokens`` nicht, die Antwortlänge geht zusätzlich als ``max_completion_tokens`` mit.
+    ``max_tokens`` nicht, die Antwortlänge geht zusätzlich als ``max_completion_tokens`` mit. ``denkaufwand``: Wert
+    für ``reasoning_effort`` in jeder Anfrage; leer schickt das Feld nicht.
     """
 
     anzeigename: str
@@ -123,6 +124,7 @@ class AnbieterVorlage:
     verarbeitungsort: str
     basis_url: str
     auch_max_completion_tokens: bool = False
+    denkaufwand: str = ""
 
 
 #: Vorlagen für die Auswahl im Admin. Nutzbar ist eine Vorlage nur, wenn ihr Host ausdrücklich in der
@@ -149,6 +151,10 @@ ANBIETER_VORLAGEN: dict[str, AnbieterVorlage] = {
         # https://www.scaleway.com/en/docs/generative-apis/reference-content/data-privacy/
         verarbeitungsort="Speicherung in Paris, Frankreich, Verarbeitung in Europa (EU) – laut Anbieter",
         basis_url="https://api.scaleway.ai/v1",
+        # Denkende Modelle (glm-5.3, deepseek-v4.1-flash) verbrauchen ohne Vorgabe die ganze Antwortlänge fürs
+        # Denken und antworten leer (geprüft 30.11.2026, Issue #1641). „low“ nehmen alle Modelle an, „none“ lehnt
+        # gpt-oss-120b mit HTTP 400 ab.
+        denkaufwand="low",
     ),
     # Vorbereitet, nicht freigegeben: Die schriftliche Zusage zum Verarbeitungsort steht aus. Der Ort ist bisher
     # nur eine Angabe des Anbieters (Dokumentation), keine Zusage im Vertrag.
@@ -272,6 +278,14 @@ def auch_max_completion_tokens(host: str) -> bool:
     )
 
 
+def denkaufwand(host: str) -> str:
+    """``reasoning_effort`` für Anfragen an den Host (wie ``auch_max_completion_tokens``: der Host entscheidet)."""
+    for vorlage in ANBIETER_VORLAGEN.values():
+        if vorlage.denkaufwand and vorlage.basis_url and gepruefter_host(vorlage.basis_url) == host:
+            return vorlage.denkaufwand
+    return ""
+
+
 def wirksamer_host(anbieter: str, url: str) -> str | None:
     """Host, an den die Aufrufe gingen: eingetragene Basis-URL, sonst die der Vorlage; ohne Vorlage ``None``."""
     if (anbieter or "") not in ANBIETER_VORLAGEN:
@@ -380,6 +394,8 @@ class KiEndpunkt:
     max_output_tokens: int = 0
     #: Antwortlänge zusätzlich als ``max_completion_tokens`` schicken (Anbieter beachtet ``max_tokens`` nicht)
     auch_max_completion_tokens: bool = False
+    #: ``reasoning_effort`` je Anfrage (leer: Feld nicht schicken), siehe ``AnbieterVorlage.denkaufwand``
+    denkaufwand: str = ""
     #: Modellstufe der Aufgabe in Work (leer außerhalb von Work)
     stufe: str = ""
     #: Preis der Stufe für die KI-Credits; ``None``: nicht über Credits abgerechnet (eigener Schlüssel der
@@ -409,11 +425,16 @@ class KiEndpunkt:
             anbieter=self.anbieter, anzeigename=self.anzeigename, verarbeitungsort=self.verarbeitungsort, host=self.host
         )
 
-    def laengengrenze(self, max_tokens: int) -> dict[str, int]:
-        """Felder der Antwortlänge für die Anfrage: ``max_tokens``, bei Bedarf auch ``max_completion_tokens``."""
-        felder = {"max_tokens": max_tokens}
+    def laengengrenze(self, max_tokens: int) -> dict[str, int | str]:
+        """
+        Felder der Antwortlänge für die Anfrage: ``max_tokens``, bei Bedarf auch ``max_completion_tokens`` und
+        ``reasoning_effort`` (begrenzt, wie viel der Länge ein denkendes Modell fürs Denken verbraucht).
+        """
+        felder: dict[str, int | str] = {"max_tokens": max_tokens}
         if self.auch_max_completion_tokens:
             felder["max_completion_tokens"] = max_tokens
+        if self.denkaufwand:
+            felder["reasoning_effort"] = self.denkaufwand
         return felder
 
 
@@ -455,6 +476,7 @@ def _endpunkt_oder_grund(
         ausweichmodell=(ausweichmodell or "").strip(),
         max_output_tokens=max(0, int(max_output_tokens or 0)),
         auch_max_completion_tokens=auch_max_completion_tokens(gepruefter_host(geprueft) or ""),
+        denkaufwand=denkaufwand(gepruefter_host(geprueft) or ""),
     )
 
 

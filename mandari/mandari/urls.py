@@ -58,6 +58,22 @@ def work_schnittstelle() -> list[URLPattern | URLResolver]:
     return [path("api/public/v1/", include("apps.work.faction.public_api", namespace="faction_public_api"))]
 
 
+def work_bereitstellung() -> list[URLPattern | URLResolver]:
+    """
+    KI-Credits über die Provisioning-API v2 (Issue #1641): Stand und Gutschrift. Die Ansicht gehört zu Work, die
+    Plattform importiert keine Fachmodule; deshalb hier vor den Adressen der Provisioning-API eingehängt.
+    """
+    from apps.work.motions.views.bereitstellung import KiCreditsBereitstellungView
+
+    return [
+        re_path(
+            r"^api/provisioning/v2/work/(?P<ref>[^/]+)/ai-credits/?$",
+            KiCreditsBereitstellungView.as_view(),
+            name="provisioning_v2_work_ai_credits",
+        )
+    ]
+
+
 def session_schnittstelle() -> list[URLPattern | URLResolver]:
     """Session-API v1 (django-ninja, OpenAPI unter /api/v1/session/openapi.json, Issue #163) und Protokolldienst."""
     from apps.session.api.v1.api import api as session_api_v1
@@ -159,7 +175,9 @@ urlpatterns = [
     path("api/", include("insight_core.api_urls")),
     # Provisioning-API fürs Billing-Portal (nur aktiv wenn PROVISIONING_API_KEY gesetzt)
     path("api/provisioning/", include("apps.provisioning.urls", namespace="provisioning")),
-    # Provisioning-API v2, deklarativ (nur aktiv wenn PROVISIONING_V2_API_KEY gesetzt, Issue #1132)
+    # Provisioning-API v2, deklarativ (nur aktiv wenn PROVISIONING_V2_API_KEY gesetzt, Issue #1132); KI-Credits
+    # gehören zu Work (Issue #1641)
+    *nur_mit(module.WORK, work_bereitstellung),
     path("api/provisioning/v2/", include("apps.provisioning.v2.urls", namespace="provisioning_v2")),
     # Einstieg der Schnittstelle (Issue #1205): /api/, /api/openapi.json (eine Beschreibung aller Bereiche) und
     # /api/docs/. Nach den Bereichen unter /api/, die genau drei Adressen fangen keine von deren Pfaden ab.
