@@ -27,6 +27,10 @@ aktualisiert. Basisdemo und Präsentation (``setup_demo_praesentation``) bleiben
 anlegt: Positionen, Notizen und Vorbereitungen schützen ihre RIS-Objekte vor dem Löschen (``PROTECT``).
 
 Fehlen RIS-Objekte (Insight-Bestand nicht angelegt), entstehen die Work-Inhalte ohne Verknüpfung.
+
+Konten und Mitgliedschaften schreibt der Befehl nicht selbst (Kennzahl K1, Issue #1588): Konten legt die
+Kontenverwaltung an (``apps.accounts.demokonten``), Mitgliedschaften, Rollen und RIS-Zuordnungen die
+Mandantenverwaltung (``apps.tenants.schreiben``).
 """
 
 from __future__ import annotations
@@ -40,7 +44,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts import demokonten
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_USERS, demo_ext
 from apps.common.demo_stadt import (
     BESTAND,
@@ -56,6 +60,7 @@ from apps.common.demo_stadt import (
     stadtplan,
     top_kennung,
 )
+from apps.tenants import schreiben
 from apps.tenants.models import Membership, Organization, Role
 from apps.work.meetings.models import (
     AgendaItemNote,
@@ -1057,8 +1062,7 @@ class Command(BaseCommand):
         sofia = ris.persons_by_external_id([demo_ext("person", "sofia-sachkundig")]).first()
         ms_sofia = welt.m.get("sofia-sachkundig")
         if sofia is not None and ms_sofia is not None and ms_sofia.oparl_person_id != sofia.pk:
-            ms_sofia.oparl_person = sofia
-            ms_sofia.save(update_fields=["oparl_person"])
+            schreiben.ris_person_setzen(ms_sofia, sofia)
 
         rollen = {r.name: r for r in Role.objects.filter(organization=org)}
         personen = [p for p in PERSONEN if p.fraktion == FRAKTION and p.key not in BASIS_KONTEN]
@@ -1072,19 +1076,10 @@ class Command(BaseCommand):
         }
         neue_einstellungen = []
         for person in personen:
-            user, angelegt = User.objects.get_or_create(
-                email=person.email,
-                defaults={"first_name": person.vorname, "last_name": person.nachname, "email_verified": True},
-            )
-            if angelegt or user.has_usable_password():
-                # Konten des Bestands melden sich nie an (das Passwort der Demo gilt nur für die Demo-Konten)
-                user.set_unusable_password()
-                user.first_name, user.last_name, user.is_active = person.vorname, person.nachname, True
-                user.save(update_fields=["password", "first_name", "last_name", "is_active"])
-            ms, _ = Membership.objects.update_or_create(
-                user=user,
-                organization=org,
-                defaults={"is_active": True, "is_guest": False, "is_sworn_in": True},
+            # Konten des Bestands melden sich nie an (das Passwort der Demo gilt nur für die Demo-Konten)
+            user = demokonten.konto_ohne_anmeldung(person.email, first_name=person.vorname, last_name=person.nachname)
+            ms, _ = schreiben.mitgliedschaft_aktualisieren_oder_anlegen(
+                org, user, defaults={"is_active": True, "is_guest": False, "is_sworn_in": True}
             )
             if person.key == STELLV_VORSITZ:
                 rolle = "Stellv. Vorsitz"
@@ -1092,14 +1087,13 @@ class Command(BaseCommand):
                 rolle = "Fraktionsmitglied"
             else:
                 rolle = "Sachkundige/r Bürger/in"
-            ms.roles.set([rollen[rolle]] if rolle in rollen else [])
-            ms.oparl_person = ris_personen.get(demo_ext("person", person.key))
-            ms.save(update_fields=["oparl_person"])
+            schreiben.rollen_setzen(ms, [rollen[rolle]] if rolle in rollen else [])
+            schreiben.ris_person_setzen(ms, ris_personen.get(demo_ext("person", person.key)))
             ausschuesse = [b.gremium for b in welt.plan.besetzung if b.person == person.key]
             if person.rat:
                 ausschuesse.insert(0, "rat")
-            ms.oparl_committees.set(
-                [gremien[e] for e in (demo_ext("organization", g) for g in ausschuesse) if e in gremien]
+            schreiben.ris_gremien_der_mitgliedschaft_setzen(
+                ms, [gremien[e] for e in (demo_ext("organization", g) for g in ausschuesse) if e in gremien]
             )
             if not NotificationPreference.objects.filter(membership=ms).exists():
                 neue_einstellungen.append(
