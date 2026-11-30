@@ -4,7 +4,8 @@ Beschreibung der Befehle in der gemeinsamen Schnittstelle (Issue #1588, ``hub.ap
 
 Jeder Befehl mit Freigabe (``Dispatcher.exposures``) bekommt eine Operation ``POST /api/mandari/v1/<bereich>/
 {mandant}/befehle/<befehl>/v<version>`` mit ``x-mandari-command``. Der Inhalt ist das Schema des Vertrags aus
-``hub/contracts`` (ohne ``$schema`` und ``$id``), die Antwort die Quittung. So entsteht die Beschreibung aus denselben
+``hub/contracts`` (ohne ``$schema`` und ``$id``), bei Befehlen mit Dateien auch als ``multipart/form-data``, die
+Antwort die Quittung. So entsteht die Beschreibung aus denselben
 Quellen wie die Prüfung: Ein neuer Befehl erscheint ohne weiteren Code, sobald sein Handler registriert ist.
 """
 
@@ -14,6 +15,8 @@ from typing import Any, Final
 
 from django.core.exceptions import ImproperlyConfigured
 from django.urls import reverse
+
+from hub.commands.http import ATTACHMENT_PART, BODY_PART, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MULTIPART
 
 from .build import COMMAND_EXTENSION
 from .registry import Area, Description
@@ -90,8 +93,8 @@ _RESPONSES: Final[dict[str, Any]] = {
     "404": _problem("Befehl, Mandant oder Objekt unbekannt bzw. für den Aufrufer nicht sichtbar"),
     "405": _problem("Nur POST", Allow="POST"),
     "409": _problem("Fachlicher Konflikt beim Eigentümer"),
-    "413": _problem("Inhalt zu groß"),
-    "415": _problem("Kein application/json"),
+    "413": _problem("Inhalt zu groß, zu viele Dateien oder Dateien zusammen zu groß"),
+    "415": _problem("Weder application/json noch, bei Befehlen mit Dateien, multipart/form-data"),
     "422": _problem("Inhalt passt nicht zum Vertrag (errors mit JSON-Pointer) oder Schlüssel schon verwendet"),
     "429": _problem("Zu viele Anfragen", **{"Retry-After": "Wartezeit in Sekunden"}),
     "500": _problem("Interner Fehler; mit demselben Idempotency-Key wiederholen"),
@@ -116,6 +119,50 @@ def command_path(area: str, name: str, version: int) -> str:
 def request_schema(schema: dict[str, Any]) -> dict[str, Any]:
     """Schema des Vertrags als Inhalt der Anfrage: ohne ``$schema`` und ``$id`` (die Beschreibung ist 3.1)."""
     return {key: value for key, value in schema.items() if key not in {"$schema", "$id"}}
+
+
+def attachment_fields(schema: dict[str, Any]) -> list[str]:
+    """
+    Felder des Inhalts, die Dateien nennen (Name, Größe und SHA-256, einzeln oder als Liste): Diese Befehle nehmen
+    auch ``multipart/form-data`` an (``hub.commands.http``).
+    """
+    fields = []
+    for field, spec in (schema.get("properties") or {}).items():
+        item = spec.get("items", spec) if spec.get("type") == "array" else spec
+        if {"name", "size", "sha256"} <= set(item.get("properties") or {}):
+            fields.append(field)
+    return fields
+
+
+def request_body(schema: dict[str, Any], component: str) -> dict[str, Any]:
+    """Inhalt der Anfrage: JSON, bei Befehlen mit Dateien auch ``multipart/form-data`` mit ``body`` und ``attachment``."""
+    content: dict[str, Any] = {"application/json": {"schema": {"$ref": f"#/components/schemas/{component}"}}}
+    fields = attachment_fields(schema)
+    if fields:
+        content[MULTIPART] = {
+            "schema": {
+                "type": "object",
+                "required": [BODY_PART],
+                "properties": {
+                    BODY_PART: {
+                        "description": "Inhalt des Befehls als JSON-Objekt",
+                        "contentMediaType": "application/json",
+                        "contentSchema": {"$ref": f"#/components/schemas/{component}"},
+                    },
+                    ATTACHMENT_PART: {
+                        "type": "array",
+                        "maxItems": MAX_ATTACHMENTS,
+                        "description": (
+                            f"Die Dateien, die der Inhalt in {', '.join(fields)} mit Name, Größe und SHA-256 nennt, je "
+                            f"Datei ein Teil; zusammen höchstens {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB."
+                        ),
+                        "items": {"type": "string", "contentMediaType": "application/octet-stream"},
+                    },
+                },
+            },
+            "encoding": {BODY_PART: {"contentType": "application/json"}},
+        }
+    return {"required": True, "content": content}
 
 
 def description() -> Description:
@@ -158,14 +205,7 @@ def description() -> Description:
                     dict(_IDEMPOTENCY),
                     dict(_CORRELATION),
                 ],
-                "requestBody": {
-                    "required": True,
-                    "content": {
-                        "application/json": {
-                            "schema": {"$ref": f"#/components/schemas/{component_name(name, version)}"}
-                        }
-                    },
-                },
+                "requestBody": request_body(contract.schema, component_name(name, version)),
                 "responses": {
                     "201": {
                         "description": "Quittung",

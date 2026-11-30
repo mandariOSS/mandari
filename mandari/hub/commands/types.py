@@ -14,9 +14,9 @@ einer Wiederholung mit demselben Schlüssel unverändert zurückgegeben.
 
 **Anlagen** (#540): Dateien gehören nicht in den JSON-Inhalt. Der Inhalt nennt jede Anlage mit Name, Größe und
 SHA-256, damit deckt der Inhalts-Hash der Quittung auch die Anlagen ab; die Dateien selbst stehen in
-``Command.attachments`` (SHA-256 → lesbare Datei) und gehen nur über den ``InProcessClient``. Der Eigentümer
-prüft, dass Datei und Angabe im Inhalt zusammenpassen. Der ``HttpClient`` lehnt Befehle mit Anlagen ab, bis
-der HTTP-Weg sie überträgt. Anlagen zählen nicht zum Hash der Anfrage; maßgeblich ist der Inhalt.
+``Command.attachments`` (SHA-256 → lesbare Datei). Über HTTP kommen sie als ``multipart/form-data``
+(``hub.commands.http``), der ``HttpClient`` sendet sie ebenso. Der Eigentümer prüft, dass Datei und Angabe im Inhalt
+zusammenpassen. Anlagen zählen nicht zum Hash der Anfrage; maßgeblich ist der Inhalt.
 
 Der Inhalt eines Befehls ist höchstens ``MAX_DEPTH`` Ebenen tief verschachtelt. Kopieren, Prüfen und
 kanonisches JSON arbeiten rekursiv; ein tiefer verschachtelter Inhalt endete sonst je nach Plattform

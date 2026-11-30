@@ -9,8 +9,8 @@ Anlagen als Befehle (Issues #25, #226, Befehlsschicht #1589): hochladen, ändern
   der Vorlage unter ihrer Zeilensperre, unmittelbar vor dem Schreiben. Ö/NÖ bleibt umstellbar (Datenschutz).
 - **Dateien** gehen wie bei der Einreichung als Anlage des Befehls mit (``Command.attachments``): Der Inhalt nennt Name,
   Größe und SHA-256, der Eigentümer prüft, dass die Datei dazu passt, dazu Dateityp, Größe und Virenscan
-  (``file_service.validate_upload``). Über die Schnittstelle gehen Dateien erst mit, wenn der HTTP-Weg Anlagen
-  überträgt; bis dahin lehnt der Befehl ohne Datei mit 422 ab.
+  (``file_service.validate_upload``). Über die Schnittstelle kommt die Datei als Teil ``attachment`` einer Anfrage
+  mit ``multipart/form-data`` (``hub.commands.http``); ohne Datei lehnt der Befehl mit 422 ab.
 - ``session.fileblob.purge``: Datenschutz-Löschung eines gespeicherten Inhalts (Recht „Einstellungen verwalten“), mit
   Grund im Prüfprotokoll.
 

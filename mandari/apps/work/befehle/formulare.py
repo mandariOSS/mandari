@@ -12,8 +12,8 @@ nur die Anfrage in die Form des Vertrags und zeigt die Fehler des Befehls wieder
 - :func:`anlagen` (View) und :func:`dateien` (Fachfunktion): Dateien gehen als Anlagen des Befehls mit; der Inhalt
   nennt jede mit Name, Größe und SHA-256 (``hub.commands.types``), die Fachfunktion gleicht beides ab.
 
-Über die Schnittstelle kommen Anlagen noch nicht mit (``hub.api.befehle`` nimmt nur JSON an): Ein Befehl, der eine
-Datei nennt, scheitert dort mit 422 am Feld. Befehle ohne Datei laufen auf beiden Wegen gleich.
+Über die Schnittstelle kommen Anlagen als Teile ``attachment`` einer Anfrage mit ``multipart/form-data``
+(``hub.commands.http``); fehlt eine Datei, die der Inhalt nennt, scheitert der Befehl mit 422 am Feld.
 """
 
 from __future__ import annotations

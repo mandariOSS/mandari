@@ -900,8 +900,10 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
-    assert len(register.names(EVENT)) == 50
-    assert len(register.names(COMMAND)) == 316
+    # Die Art je Typ steht in STARTUMFANG; feste Zähler hier ließen jede PR mit neuen Verträgen mit jeder anderen
+    # kollidieren.
+    for art in (EVENT, COMMAND):
+        assert set(register.names(art)) == {name for name, (typ, _, _) in STARTUMFANG.items() if typ == art}
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

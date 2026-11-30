@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.support_ticket.create:v1",
   "title": "Support-Ticket anlegen",
-  "description": "Legt ein Support-Ticket an; Betreff und Beschreibung sind Pflicht (sonst 422 unzulaessig), die Beschreibung liegt verschlüsselt. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle noch nicht; ungeeignete fallen weg. Recht in der Organisation: Support-Tickets erstellen. Die Quittung nennt die Kennung des Tickets. Handler: apps.work.",
+  "description": "Legt ein Support-Ticket an; Betreff und Beschreibung sind Pflicht (sonst 422 unzulaessig), die Beschreibung liegt verschlüsselt. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ungeeignete fallen weg. Recht in der Organisation: Support-Tickets erstellen. Die Quittung nennt die Kennung des Tickets. Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "intern",
