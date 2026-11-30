@@ -3,14 +3,21 @@
 Session views.
 
 Provides views for the Session RIS administration interface.
+
+Anlegen und Ändern einer Sitzung (auch Verschieben und Absagen) sind Befehle aus ``apps.session.befehle.sitzungen``
+(Issue #1589), dieselben wie über die gemeinsame Schnittstelle. Das Formular liest nur die Eingaben (Uhrzeiten am Tag der
+Zeitumstellung, Auswahl der Gremien); Öffentlichkeit nach Landesrecht, Sitzungsformat und gemeinsame Sitzung prüft der
+Befehl, seine Sätze stehen am Feld.
 """
 
 import contextlib
+from typing import Any
 
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.generic import (
     CreateView,
@@ -22,7 +29,8 @@ from django.views.generic import (
 from apps.common import local_time
 from apps.common.params import date_param, uuid_param
 
-from .. import hub_events
+from ..befehle import ausfuehren
+from ..befehle import sitzungen as befehle
 from ..models import (
     SessionAttendance,
     SessionAttendanceDisruption,
@@ -53,26 +61,6 @@ def _joint_selected(form) -> set[str]:
     return {str(value) for value in (form["joint_organizations"].value() or [])}
 
 
-def _joint_valid(form) -> bool:
-    """
-    Das federführende Gremium ist nicht zugleich weiteres Gremium der gemeinsamen Sitzung, und alle Gremien
-    gehören zu einer Körperschaft (Issue #756) – sonst wiese erst die Zuordnung selbst sie zurück.
-    """
-    lead = form.cleaned_data.get("organization")
-    joint = list(form.cleaned_data.get("joint_organizations") or [])
-    if lead is not None and lead in joint:
-        form.add_error("joint_organizations", "Das federführende Gremium ist bereits beteiligt – bitte abwählen.")
-        return False
-    if lead is not None and joint:
-        others = SessionOrganization.objects.filter(pk__in=[org.pk for org in joint])
-        if not body_service.same_body(lead, others):
-            form.add_error(
-                "joint_organizations", "Gemeinsame Sitzungen sind nur mit Gremien derselben Körperschaft möglich."
-            )
-            return False
-    return True
-
-
 MEETING_FORM_FIELDS = [
     "name",
     "organization",
@@ -92,30 +80,47 @@ MEETING_FORM_FIELDS = [
     "invitation_text",
 ]
 
-#: Felder, von denen die Zulässigkeit des Sitzungsformats abhängt
-#: Seit Issue #757 auch die Öffentlichkeit (Zuschaltung nur in öffentlichen Sitzungen); ein anderer Sitzungstag
-#: (Fassung des Landesprofils, Notlagenbeschluss) prüft ``MeetingForm.clean`` gesondert
-FORMAT_RELEVANT_FIELDS = frozenset({"format", "format_reason", "organization", "joint_organizations", "is_public"})
 
-
-def _format_warnings(request, form) -> None:
+def _format_warnings(request, form, ergebnis) -> None:
     """
-    Hinweise nach dem Speichern anzeigen: Formatprüfung (z. B. nicht eingeordneter Ausschuss) und Uhrzeiten, die es am
-    Tag der Zeitumstellung zweimal gibt (Issue #974).
+    Hinweise nach dem Speichern anzeigen: Formatprüfung des Befehls (z. B. nicht eingeordneter Ausschuss) und
+    Uhrzeiten, die es am Tag der Zeitumstellung zweimal gibt (Issue #974).
     """
-    for warning in [*(getattr(form.format_check, "warnings", None) or []), *local_time.ambiguous_notices(form)]:
+    for warning in [*ergebnis.quittung.data.get("hinweise", []), *local_time.ambiguous_notices(form)]:
         messages.warning(request, warning)
+
+
+def _inhalt(form) -> dict[str, Any]:
+    """Formular in der Form des Vertrags (``session.meeting.create`` bzw. ``.update``)."""
+    daten = form.cleaned_data
+    inhalt: dict[str, Any] = {
+        "organization": str(daten["organization"].pk),
+        "joint_organizations": [str(org.pk) for org in daten.get("joint_organizations") or []],
+        "start": daten["start"].isoformat(),
+        "end": daten["end"].isoformat() if daten.get("end") else None,
+        "is_public": bool(daten.get("is_public")),
+        "date_public": bool(daten.get("date_public")),
+        "format": daten.get("format") or SessionMeeting.FORMAT_PRESENCE,
+        "remote_access": str(daten.get("remote_access") or "").strip(),
+    }
+    for name in befehle.TEXTE:
+        if name in daten:
+            inhalt[name] = str(daten.get(name) or "").strip()
+    if "meeting_state" in daten:
+        inhalt["meeting_state"] = daten["meeting_state"]
+    if "cancelled" in daten:
+        inhalt["cancelled"] = bool(daten["cancelled"])
+    return inhalt
 
 
 class MeetingForm(forms.ModelForm):
     """
     Sitzungsformular mit Sitzungsformat (Issue #138).
 
-    Das Format wird gegen das Landesprofil des Mandanten geprüft (meeting_format_service.check), bei
-    gemeinsamen Sitzungen für alle beteiligten Gremien. Beim Bearbeiten nur, wenn sich Format, Begründung
-    oder Gremien ändern: Eine gespeicherte Sitzung bleibt so absag- und bearbeitbar, auch wenn sich das
-    Landesprofil inzwischen geändert hat. Der Zugangsweg für Zugeschaltete
-    wird nur verschlüsselt gespeichert und bei Präsenzsitzungen verworfen.
+    Liest die Eingaben; gespeichert wird über die Befehle ``session.meeting.create`` und ``.update``. Dort wird das
+    Format gegen das Landesprofil des Mandanten geprüft (meeting_format_service.check), bei gemeinsamen Sitzungen für
+    alle beteiligten Gremien, beim Bearbeiten nur, wenn sich Format, Begründung, Gremien oder der Sitzungstag ändern.
+    Der Zugangsweg für Zugeschaltete wird nur verschlüsselt gespeichert und bei Präsenzsitzungen verworfen.
     """
 
     remote_access = forms.CharField(
@@ -135,7 +140,6 @@ class MeetingForm(forms.ModelForm):
     def __init__(self, *args, tenant, **kwargs):
         super().__init__(*args, **kwargs)
         self.tenant = tenant
-        self.format_check: meeting_format_service.FormatCheck | None = None
         self.fields["organization"].queryset = SessionOrganization.objects.filter(
             tenant=tenant, is_active=True
         ).exclude(organization_type="department")
@@ -151,67 +155,17 @@ class MeetingForm(forms.ModelForm):
     def clean_format(self) -> str:
         return str(self.cleaned_data.get("format") or SessionMeeting.FORMAT_PRESENCE)
 
-    def clean(self):
-        cleaned = super().clean()
-        # Ende nach Beginn prüft das Modell (SessionMeeting.clean) – für dieses Formular wie für den Admin
-        lead = cleaned.get("organization")
-        if lead is not None and cleaned.get("is_public"):
-            # Stets nichtöffentliche Gremien (Issue #757, z. B. Hauptausschuss nach § 78 Abs. 2 NKomVG)
-            day = state_law_service.local_day(cleaned.get("start"))
-            for org in [lead, *(cleaned.get("joint_organizations") or [])]:
-                publicity = state_law_service.publicity(org, day)
-                if publicity.locked:
-                    self.add_error("is_public", publicity.reason)
-                    break
-        if cleaned.get("is_public"):
-            cleaned["date_public"] = False
-        relevant = self.instance._state.adding or bool(FORMAT_RELEVANT_FIELDS.intersection(self.changed_data))
-        if not relevant and "start" in self.changed_data and cleaned.get("start") is not None:
-            # Verschoben auf einen anderen Tag: Fassung des Landesprofils und Notlagenbeschluss neu prüfen
-            relevant = state_law_service.local_day(cleaned["start"]) != state_law_service.local_day(self.instance.start)
-        if lead is not None and relevant:
-            organizations = [lead, *(org for org in cleaned.get("joint_organizations") or [] if org != lead)]
-            self.format_check = meeting_format_service.check(
-                self.tenant,
-                organizations,
-                cleaned.get("format") or SessionMeeting.FORMAT_PRESENCE,
-                cleaned.get("format_reason") or "",
-                day=state_law_service.local_day(cleaned.get("start")),
-                is_public=bool(cleaned.get("is_public")),
-            )
-            for message in self.format_check.errors:
-                self.add_error("format", message)
-        return cleaned
-
-    def save(self, commit=True):
-        meeting = super().save(commit=False)
-        remote_access = self.cleaned_data.get("remote_access", "").strip()
-        if meeting.format == SessionMeeting.FORMAT_PRESENCE:
-            remote_access = ""
-        meeting.set_remote_access_encrypted(remote_access)
-        # Öffentlichkeit und Termin stehen im Formular – die Vorgabe des Gremiums gilt hier nicht erneut (Issue #757)
-        meeting._publicity_from_form = True
-        if commit:
-            meeting.save()
-            self.save_m2m()
-        return meeting
-
 
 class MeetingUpdateForm(MeetingForm):
     """
     Bearbeiten: zusätzlich Status und Absage.
 
     Status „Abgesagt“ und das Häkchen „Sitzung absagen“ beschreiben dasselbe: Wer nur eines von beiden ändert,
-    ändert das andere mit (``SessionMeeting.align_cancellation_input``, wie im Admin).
+    ändert das andere mit (``SessionMeeting.align_cancellation_input`` im Befehl, wie im Admin).
     """
 
     class Meta(MeetingForm.Meta):
         fields = [*MEETING_FORM_FIELDS, "meeting_state", "cancelled", "cancellation_reason"]
-
-    def clean(self):
-        cleaned = super().clean()
-        self.instance.align_cancellation_input(cleaned, self.changed_data)
-        return cleaned
 
 
 class MeetingFormMixin:
@@ -506,29 +460,22 @@ class MeetingCreateView(MeetingFormMixin, SessionViewMixin, CreateView):
         return initial
 
     def form_valid(self, form):
-        if not _joint_valid(form):
-            return self.form_invalid(form)
-        form.instance.tenant = self.session_tenant
-        form.instance.created_by = self.session_user
         # Die Wahlperiode leitet SessionMeeting.save() aus dem Sitzungsdatum ab (Issue #39) – für jeden Anlageweg
-
+        ergebnis = ausfuehren(self.request, befehle.ANLEGEN, _inhalt(form))
+        if ergebnis.quittung is None:
+            ergebnis.in_formular(form, regeln_am_feld=True)
+            return self.form_invalid(form)
+        self.object = SessionMeeting.objects.get(pk=ergebnis.quittung.reference)
         messages.success(self.request, "Sitzung wurde erstellt.")
-        _format_warnings(self.request, form)
-        from ..services import textblock_service
-
-        # Drehscheibe (Issue #533): erst die Sitzung, dann ihre Standard-TOPs
-        with hub_events.track(self.session_tenant) as tracked:
-            tracked.meeting(form.instance)
-            tracked.agenda(form.instance)
-            response = super().form_valid(form)
-            # Standard-TOPs des Gremiums automatisch übernehmen (Issue #85)
-            applied = textblock_service.apply_standard_items(self.object)
+        _format_warnings(self.request, form, ergebnis)
+        # Standard-TOPs des Gremiums, übernommen vom Befehl (Issue #85)
+        applied = ergebnis.quittung.data.get("standard_tops", 0)
         if applied:
             messages.info(
                 self.request,
                 f"{applied} Standard-Tagesordnungspunkt(e) wurden übernommen.",
             )
-        return response
+        return redirect(self.get_success_url())
 
     def get_success_url(self):
         return reverse(
@@ -561,18 +508,14 @@ class MeetingUpdateView(MeetingFormMixin, SessionViewMixin, UpdateView):
         return qs
 
     def form_valid(self, form):
-        if not _joint_valid(form):
+        # Verschoben: Wahlperiode, Absage und Formatprüfung führt der Befehl nach (Issue #39, #757)
+        ergebnis = ausfuehren(self.request, befehle.AENDERN, {"meeting": str(self.object.pk), **_inhalt(form)})
+        if not ergebnis.ok:
+            ergebnis.in_formular(form, regeln_am_feld=True)
             return self.form_invalid(form)
-        # Verschoben: Wahlperiode nachführen, wenn das neue Datum außerhalb der bisherigen liegt (Issue #39)
-        if "start" in form.changed_data:
-            form.instance.assign_legislative_term()
         messages.success(self.request, "Sitzung wurde aktualisiert.")
-        _format_warnings(self.request, form)
-        # Drehscheibe (Issue #533): Änderung, Absage, Öffentlichkeit – mit der Folge für die Tagesordnung
-        with hub_events.track(self.session_tenant) as tracked:
-            tracked.meeting(form.instance)
-            tracked.agenda(form.instance)
-            return super().form_valid(form)
+        _format_warnings(self.request, form, ergebnis)
+        return redirect(self.get_success_url())
 
     def get_success_url(self):
         return reverse(

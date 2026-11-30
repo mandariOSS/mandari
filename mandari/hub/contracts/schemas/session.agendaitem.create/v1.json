@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.agendaitem.create:v1",
+  "title": "Tagesordnungspunkt anlegen",
+  "description": "Die Verwaltung ergänzt die Tagesordnung um einen Punkt. Er kommt hinter die regulären Punkte seines Teils, vor die Ende-TOPs wie „Verschiedenes“; nach Versand der Ladung gilt er als Nachtrag. Die Nummern vergibt die Tagesordnung neu. Unterpunkte teilen die Öffentlichkeit ihres TOP, eine nichtöffentliche Vorlage oder eine geheimhaltungspflichtige Angelegenheit steht nie auf einem öffentlichen TOP, und nur freigegebene Vorlagen kommen auf die Tagesordnung. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "name"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Betreff",
+      "description": "Betreff des Tagesordnungspunkts.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-content": true
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentlicher Teil der Tagesordnung.",
+      "type": "boolean"
+    },
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung einer freigegebenen Vorlage; null ohne Vorlage.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "parent": {
+      "title": "Unterpunkt von",
+      "description": "Kennung des TOP, unter dem der Punkt steht; null für einen eigenen TOP.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "requires_secrecy": {
+      "title": "Geheimhaltungspflichtig",
+      "description": "Geheimhaltungspflichtige Angelegenheit; nie öffentlich.",
+      "type": "boolean"
+    },
+    "kind": {
+      "title": "Art",
+      "description": "Leer für einen gewöhnlichen TOP, residents_questions für die Einwohnerfragestunde.",
+      "type": "string",
+      "enum": [
+        "",
+        "residents_questions"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "name": "Bebauungsplan Nr. 12",
+      "is_public": true,
+      "paper": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968"
+    },
+    {
+      "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "name": "Grundstücksangelegenheit",
+      "is_public": false,
+      "requires_secrecy": true
+    }
+  ]
+}

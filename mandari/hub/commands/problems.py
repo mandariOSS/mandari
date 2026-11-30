@@ -79,6 +79,20 @@ class CommandError(Exception):
         )
         return cls(Problem(status=422, kind=RULE_KIND, detail=detail, errors=errors))
 
+    @classmethod
+    def rules(cls, violations: Sequence[tuple[str, str]]) -> CommandError:
+        """
+        422 (``unzulaessig``) mit mehreren Regelverstößen auf einmal, je ``(feld, satz)``, etwa Öffentlichkeit und
+        Sitzungsformat einer Sitzung. ``detail`` reiht die Sätze ohne Doppelungen aneinander; die Oberfläche zeigt
+        jeden Satz an seinem Feld (``Ergebnis.in_formular``). Ein leeres Feld steht für den ganzen Inhalt.
+        """
+        detail = " ".join(dict.fromkeys(text for _field, text in violations))
+        errors = tuple(
+            {"pointer": "" if not field else field if field.startswith("/") else f"/{_escape(field)}", "detail": text}
+            for field, text in violations
+        )
+        return cls(Problem(status=422, kind=RULE_KIND, detail=detail, errors=errors))
+
 
 def validation_problem(problems: Sequence[str]) -> Problem:
     """422 aus den Verstößen der Vertragsprüfung (``$.pfad: regel``); ``errors`` mit JSON-Pointer."""

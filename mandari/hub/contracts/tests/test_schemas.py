@@ -191,6 +191,35 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.user.assign_roles": (COMMAND, "apps.session", frozenset({PB})),
     "session.user.deactivate": (COMMAND, "apps.session", frozenset({PB})),
     "session.user.reactivate": (COMMAND, "apps.session", frozenset({PB})),
+    # Sitzungen, Tagesordnung und Sitzungscockpit (Issue #1589)
+    "session.meeting.create": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.meeting.update": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.meeting.create_series": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.meeting.apply_agenda_template": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.create": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.update": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.withdraw": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.restore": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.delete": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.move": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.reorder": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.attendance.update": (COMMAND, "apps.session", frozenset({PB})),
+    "session.tenant.save_meeting_formats": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.body.save_local_rules": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.meeting.open": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.meeting.close": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.meeting.interrupt": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.meeting.resume": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.call": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.call_next": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.end": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.defer": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.open_vote": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.cancel_vote": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.agendaitem.close_vote": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.attendance.change": (COMMAND, "apps.session", frozenset({PB})),
+    "session.attendance_disruption.report": (COMMAND, "apps.session", frozenset({PB})),
+    "session.attendance_disruption.resolve": (COMMAND, "apps.session", frozenset({PB})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -232,6 +261,33 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.membership.reject_registration": ["#/properties/reason"],
     "session.privacy_settings.save": ["#/properties/notice"],
     "session.invitation.create": ["#/properties/email"],
+    "session.meeting.create": [
+        "#/properties/name",
+        "#/properties/location",
+        "#/properties/room",
+        "#/properties/format_reason",
+        "#/properties/public_access_url",
+        "#/properties/public_access_note",
+        "#/properties/invitation_text",
+        "#/properties/remote_access",
+    ],
+    "session.meeting.update": [
+        "#/properties/name",
+        "#/properties/location",
+        "#/properties/room",
+        "#/properties/format_reason",
+        "#/properties/public_access_url",
+        "#/properties/public_access_note",
+        "#/properties/invitation_text",
+        "#/properties/remote_access",
+        "#/properties/cancellation_reason",
+    ],
+    "session.meeting.create_series": ["#/properties/name", "#/properties/location", "#/properties/room"],
+    "session.agendaitem.create": ["#/properties/name"],
+    "session.agendaitem.update": ["#/properties/name"],
+    "session.agendaitem.withdraw": ["#/properties/reason"],
+    "session.attendance.update": ["#/properties/notes"],
+    "session.attendance_disruption.report": ["#/properties/note"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -278,6 +334,33 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.membership.reject_registration": {"#/properties/reason": 1000},
     "session.privacy_settings.save": {"#/properties/notice": 20000},
     "session.invitation.create": {"#/properties/email": 254},
+    "session.meeting.create": {
+        "#/properties/name": 500,
+        "#/properties/location": 500,
+        "#/properties/room": 100,
+        "#/properties/format_reason": 5000,
+        "#/properties/public_access_url": 500,
+        "#/properties/public_access_note": 500,
+        "#/properties/invitation_text": 20000,
+        "#/properties/remote_access": 2000,
+    },
+    "session.meeting.update": {
+        "#/properties/name": 500,
+        "#/properties/location": 500,
+        "#/properties/room": 100,
+        "#/properties/format_reason": 5000,
+        "#/properties/public_access_url": 500,
+        "#/properties/public_access_note": 500,
+        "#/properties/invitation_text": 20000,
+        "#/properties/remote_access": 2000,
+        "#/properties/cancellation_reason": 5000,
+    },
+    "session.meeting.create_series": {"#/properties/name": 500, "#/properties/location": 500, "#/properties/room": 100},
+    "session.agendaitem.create": {"#/properties/name": 500},
+    "session.agendaitem.update": {"#/properties/name": 500},
+    "session.agendaitem.withdraw": {"#/properties/reason": 5000},
+    "session.attendance.update": {"#/properties/notes": 5000},
+    "session.attendance_disruption.report": {"#/properties/note": 255},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -288,11 +371,12 @@ MUSTER: dict[str, int] = {
     "^[0-9a-f]{64}$": 64,  # SHA-256
     "^SG-[0-9]{4}-[0-9]{4,6}$": 14,  # Eingangsnummer
     "^[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$": 15,  # TOP-Nummer in Normalform (Live-Übertragung, Issue #915)
-    "^[0-2][0-9]:[0-5][0-9]$": 5,  # Uhrzeit HH:MM (Störungsvermerke, Issue #1589)
+    "^[0-2][0-9]:[0-5][0-9]$": 5,  # Uhrzeit HH:MM (Störungsvermerke, Anwesenheit, Jahresplanung, Issue #1589)
     "^[0-9][0-9.,]{0,11}$": 12,  # Betrag wie auf der Seite, etwa 1.000,50 (Endgeräte-Zuschuss, Issue #1589)
     "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$": 65,  # Code eines Rechts in Work (Issue #1590)
     "^[A-Za-z0-9_-]{8,255}$": 255,  # Token aus einem Link, etwa einer Einladung (Issue #1590)
     "^[A-Za-z0-9_-]{1,128}$": 128,  # Token eines Links (Annahme einer Einladung, Issue #1589)
+    "^[A-Za-z0-9._:-]{1,255}$": 255,  # Token des Rückmeldelinks zur Ladung (Issue #541)
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -311,7 +395,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 105
+    assert len(register.names(COMMAND)) == 133
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

@@ -831,8 +831,9 @@ def test_abbruch_des_versands_nimmt_die_reservierung_der_vertretungsanfrage_zuru
         raise RuntimeError("PDF nicht erzeugt")
 
     monkeypatch.setattr(invitation_service, "build_agenda_pdf", kein_pdf)
-    with pytest.raises(RuntimeError):
-        Client().post(_link(recipient), {"action": "decline", "reason": GRUND, "substitute": "1"})
+    # Befehl attendance.respond (Issue #541): Nur die Vertretungsanfrage geht zurück, die Seite meldet die Absage
+    antwort = Client().post(_link(recipient), {"action": "decline", "reason": GRUND, "substitute": "1"})
+    assert antwort.status_code == 302
 
     # Die Absage steht, der Merker nicht: Eine erneute Absage löst die Anfrage wieder aus
     zeile = SessionAttendance.objects.get(meeting=welt.meeting, person=welt.member)

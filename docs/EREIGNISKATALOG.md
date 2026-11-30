@@ -51,6 +51,20 @@ die diese Person nennen, im Journal geleert.
 | `ris.resolution.implementation_changed` | Ereignis | 1 | `hub.ris` | oeffentlich | Umsetzungsstand geändert |
 | `ris.source.published` | Ereignis | 1 | `hub.ris` | oeffentlich | Kommune im Bürgerportal veröffentlicht |
 | `ris.voting.recorded` | Ereignis | 1 | `hub.ris` | nichtoeffentlich, oeffentlich | Abstimmung erfasst |
+| `session.agendaitem.call` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt aufrufen |
+| `session.agendaitem.call_next` | Befehl | 1 | `apps.session` | nichtoeffentlich | Nächsten Tagesordnungspunkt aufrufen |
+| `session.agendaitem.cancel_vote` | Befehl | 1 | `apps.session` | nichtoeffentlich | Abstimmung abbrechen |
+| `session.agendaitem.close_vote` | Befehl | 1 | `apps.session` | nichtoeffentlich | Abstimmung schließen |
+| `session.agendaitem.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt anlegen |
+| `session.agendaitem.defer` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt vertagen |
+| `session.agendaitem.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt löschen |
+| `session.agendaitem.end` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt beenden |
+| `session.agendaitem.move` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt verschieben |
+| `session.agendaitem.open_vote` | Befehl | 1 | `apps.session` | nichtoeffentlich | Abstimmung öffnen |
+| `session.agendaitem.reorder` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnung neu ordnen |
+| `session.agendaitem.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Absetzung eines Tagesordnungspunkts aufheben |
+| `session.agendaitem.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt ändern |
+| `session.agendaitem.withdraw` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt absetzen |
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
@@ -59,12 +73,17 @@ die diese Person nennen, im Journal geleert.
 | `session.application.convert` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag in eine Vorlage umwandeln |
 | `session.application.process` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag bearbeiten |
 | `session.attendance.add` | Befehl | 1 | `apps.session` | personenbezogen | Person zur Anwesenheit ergänzen |
+| `session.attendance.change` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheit wechseln |
 | `session.attendance.generate` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheitsliste erzeugen |
 | `session.attendance.remove` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheitszeile entfernen |
+| `session.attendance.update` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheit erfassen |
 | `session.attendance_disruption.create` | Befehl | 1 | `apps.session` | personenbezogen | Störung einer zugeschalteten Person vermerken |
 | `session.attendance_disruption.delete` | Befehl | 1 | `apps.session` | personenbezogen | Störungsvermerk entfernen |
 | `session.attendance_disruption.end` | Befehl | 1 | `apps.session` | personenbezogen | Störung beenden |
+| `session.attendance_disruption.report` | Befehl | 1 | `apps.session` | personenbezogen | Störung einer zugeschalteten Person vermerken |
+| `session.attendance_disruption.resolve` | Befehl | 1 | `apps.session` | personenbezogen | Störung beenden |
 | `session.attendance_disruption.update` | Befehl | 1 | `apps.session` | personenbezogen | Störungsvermerk korrigieren |
+| `session.body.save_local_rules` | Befehl | 1 | `apps.session` | intern | Ortsrecht einer Körperschaft speichern |
 | `session.device.create` | Befehl | 1 | `apps.session` | intern | Endgerät aufnehmen |
 | `session.device.issue` | Befehl | 1 | `apps.session` | personenbezogen | Endgerät ausgeben |
 | `session.device.repair` | Befehl | 1 | `apps.session` | intern | Endgerät wieder einsatzbereit |
@@ -89,6 +108,14 @@ die diese Person nennen, im Journal geleert.
 | `session.legislativeterm.delete` | Befehl | 1 | `apps.session` | intern | Wahlperiode löschen |
 | `session.legislativeterm.start` | Befehl | 1 | `apps.session` | intern | Wahlperiode wechseln |
 | `session.legislativeterm.update` | Befehl | 1 | `apps.session` | intern | Wahlperiode ändern |
+| `session.meeting.apply_agenda_template` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungsvorlage übernehmen |
+| `session.meeting.close` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung schließen |
+| `session.meeting.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung anlegen |
+| `session.meeting.create_series` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzungstermine einer Serie anlegen |
+| `session.meeting.interrupt` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung unterbrechen |
+| `session.meeting.open` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung eröffnen |
+| `session.meeting.resume` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung fortsetzen |
+| `session.meeting.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung ändern, verschieben oder absagen |
 | `session.membership.create` | Befehl | 1 | `apps.session` | personenbezogen | Gremium besetzen |
 | `session.membership.end` | Befehl | 1 | `apps.session` | personenbezogen | Besetzung beenden |
 | `session.membership.replace` | Befehl | 1 | `apps.session` | personenbezogen | Nachrücken |
@@ -114,6 +141,7 @@ die diese Person nennen, im Journal geleert.
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
 | `session.sepa_debtor.save` | Befehl | 1 | `apps.session` | intern | Auftraggeberkonto für den SEPA-Export setzen |
+| `session.tenant.save_meeting_formats` | Befehl | 1 | `apps.session` | intern | Sitzungsformate einstellen |
 | `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
 | `session.textblock.delete` | Befehl | 1 | `apps.session` | intern | Textbaustein löschen |
 | `session.textblock.update` | Befehl | 1 | `apps.session` | intern | Textbaustein ändern |
@@ -1760,7 +1788,7 @@ Beispiel 1:
 
 ### attendance.respond v1
 
-**Zu- oder Absage zur Sitzung.** Eine geladene Person sagt zu oder ab, optional mit Vertretungswunsch. Handler: apps.session. Der Grund einer Absage ist Inhalt (x-content): Der Eigentümer speichert ihn verschlüsselt und zeigt ihn nur dem Sitzungsdienst.
+**Zu- oder Absage zur Sitzung.** Eine geladene Person sagt zu oder ab, optional mit Vertretungswunsch. Derselbe Befehl auf allen Wegen der Person: source portal (Standard) die angemeldete Person für sich selbst (mandari Work, Profil Einreichung, Schnittstelle), source link mit dem Token des persönlichen Rückmeldelinks. Einträge des Sitzungsdienstes laufen über session.invitation.record_response; source staff ergibt 422. Rückmeldungen sind bis Sitzungsbeginn möglich, nie bei abgesagten Sitzungen (409). Eine Zusage enthält weder Grund noch Vertretung; sie entlastet eine schon angefragte Stellvertretung, eine Absage mit Vertretungswunsch fragt die hinterlegte Stellvertretung an. Die Quittung nennt die benachrichtigten Personen (benachrichtigt) und die Zahl der Anfragen per Brief (per_brief). Handler: apps.session. Der Grund einer Absage ist Inhalt (x-content): Der Eigentümer speichert ihn verschlüsselt und zeigt ihn nur dem Sitzungsdienst.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -1775,6 +1803,7 @@ Beispiel 1:
 | `substitute_requested` | nein | Wahrheitswert | Bei einer Absage: Vertretung erbeten. |
 | `source` | nein | Code: `link`, `portal`, `staff` | Weg der Rückmeldung. |
 | `reason` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Grund der Absage. |
+| `token` | nein | Zeichenkette (Muster `^[A-Za-z0-9._:-]{1,255}$`) | Nur mit source link: das Token des persönlichen Rückmeldelinks aus der Ladung; es berechtigt statt einer Anmeldung. |
 
 Beispiel 1:
 
@@ -1800,9 +1829,21 @@ Beispiel 2:
 }
 ```
 
+Beispiel 3:
+
+```json
+{
+  "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+  "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
+  "response": "confirmed",
+  "source": "link",
+  "token": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.7c9e6679742550de944be07fc1f90ae7.Abc123:1t2u3v:Sig_nat-ure"
+}
+```
+
 ### invitation.acknowledge v1
 
-**Empfang einer Ladung bestätigen.** Eine geladene Person bestätigt den Empfang einer Ladung; bloßes Öffnen zählt nicht. Handler: apps.session.
+**Empfang einer Ladung bestätigen.** Eine geladene Person bestätigt den Empfang einer Ladung; bloßes Öffnen zählt nicht. Derselbe Befehl auf allen Wegen der Person: source portal (Standard) die angemeldete Person für alle zugestellten Versände der Sitzung, source link mit dem Token des persönlichen Rückmeldelinks für genau diesen Empfänger (die Quittung nennt in bestaetigt, ob er neu bestätigt wurde). Einträge des Sitzungsdienstes laufen über session.invitation.acknowledge; source staff ergibt 422. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -1814,6 +1855,7 @@ Beispiel 2:
 | `recipient` | ja | Zeichenkette (uuid) | Kennung des Ladungsempfängers (aus dem Versand). |
 | `meeting` | nein | Zeichenkette (uuid) | Sitzung der Ladung. |
 | `source` | nein | Code: `link`, `portal`, `staff` | Weg der Bestätigung. |
+| `token` | nein | Zeichenkette (Muster `^[A-Za-z0-9._:-]{1,255}$`) | Nur mit source link: das Token des persönlichen Rückmeldelinks aus der Ladung; es berechtigt statt einer Anmeldung. |
 
 Beispiel 1:
 
@@ -1830,6 +1872,376 @@ Beispiel 2:
 ```json
 {
   "recipient": "e5f6a7b8-c9d0-4e1f-a2b3-c4d5e6f7a8b9"
+}
+```
+
+### session.agendaitem.call v1
+
+**Tagesordnungspunkt aufrufen.** Füllt den Beginn des Punkts und beendet den laufenden; der erste Aufruf eröffnet die Sitzung, ein erneuter behält den Beginn. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.call/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.call/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
+}
+```
+
+### session.agendaitem.call_next v1
+
+**Nächsten Tagesordnungspunkt aufrufen.** Ruft den nächsten offenen, nicht abgesetzten Punkt auf, den die Person sehen darf. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.call_next/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.call_next/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+}
+```
+
+### session.agendaitem.cancel_vote v1
+
+**Abstimmung abbrechen.** Bricht die offene Abstimmung ohne Ergebnis ab. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.cancel_vote/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.cancel_vote/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
+}
+```
+
+### session.agendaitem.close_vote v1
+
+**Abstimmung schließen.** Stellt das Ergebnis fest. Bei Einzelstimmen zählen deren Summen nach der gemeinsamen Regel; sonst die genannten Summen, geprüft gegen die stimmberechtigten Anwesenden und die Ergebnisregel des Landesprofils. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.close_vote/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.close_vote/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `vote_result` | nein | Code: `approved`, `rejected` | approved (angenommen) oder rejected (abgelehnt). |
+| `votes_yes` | nein | Ganzzahl (0 bis 9999) | Zahl der Ja-Stimmen (ohne Einzelstimmen). |
+| `votes_no` | nein | Ganzzahl (0 bis 9999) | Zahl der Nein-Stimmen (ohne Einzelstimmen). |
+| `votes_abstain` | nein | Ganzzahl (0 bis 9999) | Zahl der Enthaltungen (ohne Einzelstimmen). |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a",
+  "vote_result": "approved",
+  "votes_yes": 12,
+  "votes_no": 3,
+  "votes_abstain": 1
+}
+```
+
+### session.agendaitem.create v1
+
+**Tagesordnungspunkt anlegen.** Die Verwaltung ergänzt die Tagesordnung um einen Punkt. Er kommt hinter die regulären Punkte seines Teils, vor die Ende-TOPs wie „Verschiedenes“; nach Versand der Ladung gilt er als Nachtrag. Die Nummern vergibt die Tagesordnung neu. Unterpunkte teilen die Öffentlichkeit ihres TOP, eine nichtöffentliche Vorlage oder eine geheimhaltungspflichtige Angelegenheit steht nie auf einem öffentlichen TOP, und nur freigegebene Vorlagen kommen auf die Tagesordnung. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.create/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `name` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Tagesordnungspunkts. |
+| `is_public` | nein | Wahrheitswert | Öffentlicher Teil der Tagesordnung. |
+| `paper` | nein | Zeichenkette oder null (uuid) | Kennung einer freigegebenen Vorlage; null ohne Vorlage. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung des TOP, unter dem der Punkt steht; null für einen eigenen TOP. |
+| `requires_secrecy` | nein | Wahrheitswert | Geheimhaltungspflichtige Angelegenheit; nie öffentlich. |
+| `kind` | nein | Code: ``, `residents_questions` | Leer für einen gewöhnlichen TOP, residents_questions für die Einwohnerfragestunde. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Bebauungsplan Nr. 12",
+  "is_public": true,
+  "paper": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Grundstücksangelegenheit",
+  "is_public": false,
+  "requires_secrecy": true
+}
+```
+
+### session.agendaitem.defer v1
+
+**Tagesordnungspunkt vertagen.** Stellt das Ergebnis „Vertagt“ fest; ein aufgerufener Punkt endet. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.defer/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.defer/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
+}
+```
+
+### session.agendaitem.delete v1
+
+**Tagesordnungspunkt löschen.** Die Verwaltung löscht einen versehentlich angelegten Punkt samt Unterpunkten; die übrigen Punkte werden neu nummeriert. Sonst besser absetzen. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.delete/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+
+Beispiel 1:
+
+```json
+{
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
+}
+```
+
+### session.agendaitem.end v1
+
+**Tagesordnungspunkt beenden.** Füllt das Ende des aufgerufenen Punkts. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.end/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.end/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
+}
+```
+
+### session.agendaitem.move v1
+
+**Tagesordnungspunkt verschieben.** Der Punkt tauscht den Platz mit dem vorigen bzw. nächsten Punkt desselben Teils und derselben Ebene; am Rand bleibt alles, wie es ist. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.move/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.move/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `direction` | ja | Code: `up`, `down` | up (nach oben) oder down (nach unten). |
+
+Beispiel 1:
+
+```json
+{
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a",
+  "direction": "up"
+}
+```
+
+### session.agendaitem.open_vote v1
+
+**Abstimmung öffnen.** Öffnet die Abstimmung zum aufgerufenen Punkt mit Abstimmungsart; geheime Abstimmungen mit Zugeschalteten sperrt das Landesprofil. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.open_vote/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.open_vote/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `voting_method` | nein | Code: `summary`, `open`, `roll_call`, `secret` | summary (nur Summen), open (offen, einzeln), roll_call (namentlich) oder secret (geheim). |
+| `is_election` | nein | Wahrheitswert | Wahl statt Abstimmung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a",
+  "voting_method": "summary"
+}
+```
+
+### session.agendaitem.reorder v1
+
+**Tagesordnung neu ordnen.** Neue Reihenfolge der Punkte einer Sitzung, etwa nach Ziehen und Ablegen. Unbekannte Kennungen zählen nicht; nicht genannte Punkte folgen in ihrer bisherigen Reihenfolge. Die Nummern vergibt die Tagesordnung neu. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.reorder/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.reorder/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `order` | ja | Liste aus Zeichenkette (uuid) (0 bis 1000 Einträge) | Kennungen der Tagesordnungspunkte in der neuen Reihenfolge. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "order": [
+    "6c5e1f4a-7b8d-4e9f-8a1b-2c3d4e5f6a7b",
+    "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
+  ]
+}
+```
+
+### session.agendaitem.restore v1
+
+**Absetzung eines Tagesordnungspunkts aufheben.** Die Verwaltung nimmt einen abgesetzten Punkt wieder auf; der Absetzungsgrund entfällt. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.restore/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.restore/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+
+Beispiel 1:
+
+```json
+{
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
+}
+```
+
+### session.agendaitem.update v1
+
+**Tagesordnungspunkt ändern.** Die Verwaltung ändert Betreff, Öffentlichkeit, Vorlage, Unterpunkt-Zuordnung, Geheimhaltung oder Art eines Punkts; nur die genannten Felder ändern sich. Ein Wechsel der Öffentlichkeit reiht den Punkt im anderen Teil ein und nimmt die Unterpunkte mit. Unterpunkte teilen die Öffentlichkeit ihres TOP, eine nichtöffentliche Vorlage oder eine geheimhaltungspflichtige Angelegenheit steht nie auf einem öffentlichen TOP, und nur freigegebene Vorlagen kommen auf die Tagesordnung. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Nach genehmigter Niederschrift ist nur noch die Rücknahme auf nichtöffentlich möglich, sonst 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.update/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Tagesordnungspunkts. |
+| `is_public` | nein | Wahrheitswert | Öffentlicher Teil der Tagesordnung. |
+| `paper` | nein | Zeichenkette oder null (uuid) | Kennung einer freigegebenen Vorlage; null ohne Vorlage. |
+| `parent` | nein | Zeichenkette oder null (uuid) | Kennung des TOP, unter dem der Punkt steht; null für einen eigenen TOP. |
+| `requires_secrecy` | nein | Wahrheitswert | Geheimhaltungspflichtige Angelegenheit; nie öffentlich. |
+| `kind` | nein | Code: ``, `residents_questions` | Leer für einen gewöhnlichen TOP, residents_questions für die Einwohnerfragestunde. |
+
+Beispiel 1:
+
+```json
+{
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a",
+  "name": "Bebauungsplan Nr. 12 (geändert)"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a",
+  "is_public": false
+}
+```
+
+### session.agendaitem.withdraw v1
+
+**Tagesordnungspunkt absetzen.** Die Verwaltung setzt einen Punkt ab; er bleibt dokumentiert. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.agendaitem.withdraw/v1.json`](../mandari/hub/contracts/schemas/session.agendaitem.withdraw/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `reason` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Grund der Absetzung. |
+
+Beispiel 1:
+
+```json
+{
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a",
+  "reason": "Beratungsbedarf in der Fraktion"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a"
 }
 ```
 
@@ -2035,6 +2447,31 @@ Beispiel 1:
 }
 ```
 
+### session.attendance.change v1
+
+**Anwesenheit wechseln.** Anwesenheitswechsel mit der Uhrzeit des Cockpits: present (anwesend), arrive (kommt verspätet), leave (geht vorzeitig), return (kommt zurück, die Abwesenheit steht als Zeitraum im Teilnahmevermerk) oder absent (abwesend). Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance.change/v1.json`](../mandari/hub/contracts/schemas/session.attendance.change/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `attendance` | ja | Zeichenkette (uuid) | Kennung der Zeile der Anwesenheitsliste. |
+| `change` | ja | Code: `present`, `arrive`, `leave`, `return`, `absent` | present, arrive, leave, return oder absent. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "attendance": "9f8e7d6c-5b4a-4392-8a1f-2e3d4c5b6a79",
+  "change": "arrive"
+}
+```
+
 ### session.attendance.generate v1
 
 **Anwesenheitsliste erzeugen.** Die Liste wird aus der Besetzung zum Sitzungsdatum vorbefüllt; vorhandene Zeilen bleiben. Die Quittung nennt die Zahl der neuen Zeilen und ob es eine Besetzung gibt. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
@@ -2074,6 +2511,45 @@ Beispiel 1:
 ```json
 {
   "attendance": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a"
+}
+```
+
+### session.attendance.update v1
+
+**Anwesenheit erfassen.** Der Sitzungsdienst erfasst eine Zeile der Anwesenheitsliste: Status, Teilnahmeart, Ankunft, Abgang und Notiz. Zugeschaltet nur in hybriden und digitalen Sitzungen (sonst 422 unzulaessig). Eine Zu- oder Absage hält Zeitpunkt und Herkunft Sitzungsdienst fest; eine Zusage hebt einen Vertretungswunsch samt Grund auf und entlastet eine schon angefragte Stellvertretung. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance.update/v1.json`](../mandari/hub/contracts/schemas/session.attendance.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `attendance` | ja | Zeichenkette (uuid) | Kennung der Zeile der Anwesenheitsliste. |
+| `status` | nein | Code: `invited`, `confirmed`, `declined`, `present`, `absent`, `excused`, `left_early`, `joined_late` | Stand der Person in der Sitzung. |
+| `participation_mode` | nein | Code: `in_person`, `remote` | in_person (vor Ort) oder remote (zugeschaltet). |
+| `arrival_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Ankunft, HH:MM; null ohne Angabe. |
+| `departure_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Abgang, HH:MM; null ohne Angabe. |
+| `notes` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Interne Notiz zur Anwesenheit. |
+
+Beispiel 1:
+
+```json
+{
+  "attendance": "9f8e7d6c-5b4a-4392-8a1f-2e3d4c5b6a79",
+  "status": "present",
+  "arrival_time": "18:05"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "attendance": "9f8e7d6c-5b4a-4392-8a1f-2e3d4c5b6a79",
+  "status": "confirmed",
+  "participation_mode": "remote",
+  "arrival_time": null
 }
 ```
 
@@ -2155,6 +2631,57 @@ Beispiel 1:
 }
 ```
 
+### session.attendance_disruption.report v1
+
+**Störung einer zugeschalteten Person vermerken.** Störung ab jetzt mit Ursache, Verantwortungsbereich und internem Vermerk; bis zum Ende zählt die Person nicht zur Beschlussfähigkeit. Nur für Zugeschaltete in hybriden und digitalen Sitzungen. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance_disruption.report/v1.json`](../mandari/hub/contracts/schemas/session.attendance_disruption.report/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `attendance` | ja | Zeichenkette (uuid) | Kennung der Zeile der Anwesenheitsliste. |
+| `cause` | nein | Code: `connection`, `audio`, `video`, `other` | connection, audio, video oder other; ohne Angabe connection. |
+| `responsibility` | nein | Code: ``, `municipality`, `other` | municipality (Kommune) oder other (außerhalb); leer ohne Feststellung. |
+| `note` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Interner Vermerk, etwa „telefonisch gemeldet“. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "attendance": "9f8e7d6c-5b4a-4392-8a1f-2e3d4c5b6a79",
+  "cause": "audio",
+  "note": "telefonisch gemeldet"
+}
+```
+
+### session.attendance_disruption.resolve v1
+
+**Störung beenden.** Die Störung endet jetzt. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.attendance_disruption.resolve/v1.json`](../mandari/hub/contracts/schemas/session.attendance_disruption.resolve/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `disruption` | ja | Zeichenkette (uuid) | Kennung des Störungsvermerks. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "disruption": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b"
+}
+```
+
 ### session.attendance_disruption.update v1
 
 **Störungsvermerk korrigieren.** Beginn, Ende, Ursache oder Vermerk ändern; ohne Ende dauert die Störung an. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht; nach genehmigter Niederschrift 409. Recht im Mandanten: Anwesenheit verwalten. Handler: apps.session.
@@ -2178,6 +2705,62 @@ Beispiel 1:
 {
   "disruption": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b",
   "ended_at": "18:40"
+}
+```
+
+### session.body.save_local_rules v1
+
+**Ortsrecht einer Körperschaft speichern.** Die Verwaltung pflegt Hauptsatzung und Geschäftsordnung einer Körperschaft. Der Inhalt ersetzt das Ortsrecht ganz; nicht genannte Regeln gelten als nicht geregelt. Nachweise nur vollständig (Datum und Fundstelle), der Notlagenbeschluss mit Datum und Ablauf, höchstens so lange, wie das Landesrecht erlaubt. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.body.save_local_rules/v1.json`](../mandari/hub/contracts/schemas/session.body.save_local_rules/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `body` | ja | Zeichenkette (uuid) | Kennung der Körperschaft. |
+| `remote_per_invitation` | nein | Wahrheitswert | Hauptsatzung: Zuschaltung je Ladung. |
+| `remote_public_only` | nein | Wahrheitswert | Hauptsatzung: nur öffentlich. |
+| `recording_date` | nein | Zeichenkette oder null (date) | Datum des Nachweises. |
+| `recording_reference` | nein | Zeichenkette (höchstens 255 Zeichen) | Fundstelle des Nachweises. |
+| `video_public_date` | nein | Zeichenkette oder null (date) | Datum des Nachweises. |
+| `video_public_reference` | nein | Zeichenkette (höchstens 255 Zeichen) | Fundstelle des Nachweises. |
+| `emergency_date` | nein | Zeichenkette oder null (date) | Datum des Notlagenbeschlusses. |
+| `emergency_until` | nein | Zeichenkette oder null (date) | Ablauf des Notlagenbeschlusses. |
+| `emergency_reference` | nein | Zeichenkette (höchstens 255 Zeichen) | Fundstelle des Notlagenbeschlusses. |
+| `rules_date` | nein | Zeichenkette oder null (date) | Datum der Geschäftsordnung. |
+| `rules_reference` | nein | Zeichenkette (höchstens 255 Zeichen) | Fundstelle der Geschäftsordnung. |
+| `invitation_days` | nein | Ganzzahl oder null (0 bis 120) | Ganze Tage von 0 bis 120; null ohne Regelung. |
+| `invitation_day_kind` | nein | Code: ``, `calendar`, `working` | calendar (Kalendertage) oder working (Arbeitstage); leer ohne Angabe. |
+| `deadline_start` | nein | Code: ``, `dispatch`, `provision` | dispatch (Absendung der Ladung) oder provision (Bereitstellung im Ratsinformationssystem); leer ohne Angabe. |
+| `urgent_days` | nein | Ganzzahl oder null (0 bis 120) | Ganze Tage von 0 bis 120; null ohne Regelung. |
+| `urgent_notice` | nein | Zeichenkette (höchstens 500 Zeichen) | Text des Pflichthinweises. |
+| `motion_days` | nein | Ganzzahl oder null (0 bis 120) | Ganze Tage von 0 bis 120; null ohne Regelung. |
+| `question_days` | nein | Ganzzahl oder null (0 bis 120) | Ganze Tage von 0 bis 120; null ohne Regelung. |
+| `minutes_signers` | nein | Zeichenkette (höchstens 500 Zeichen) | Wer die Niederschrift unterzeichnet. |
+| `voting_methods` | nein | Zeichenkette (höchstens 500 Zeichen) | Abstimmungsarten nach der Geschäftsordnung. |
+| `committees_public` | nein | Code: ``, `public`, `non_public` | public (öffentlich) oder non_public (nichtöffentlich); leer ohne Angabe. |
+| `residents_questions_minutes` | nein | Ganzzahl oder null (0 bis 120) | Minuten von 0 bis 120; null ohne Regelung. |
+
+Beispiel 1:
+
+```json
+{
+  "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "remote_per_invitation": true,
+  "rules_date": "2022-03-24",
+  "rules_reference": "Amtsblatt 2022 Nr. 3",
+  "invitation_days": 7,
+  "invitation_day_kind": "calendar"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 }
 ```
 
@@ -2752,6 +3335,259 @@ Beispiel 1:
 {
   "legislativeterm": "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
   "end_date": "2031-10-31"
+}
+```
+
+### session.meeting.apply_agenda_template v1
+
+**Tagesordnungsvorlage übernehmen.** Die Verwaltung hängt die Punkte einer Tagesordnungsvorlage des Landesprofils an die Tagesordnung, etwa die konstituierende Sitzung. Verlangt die Vorlage eine Präsenzsitzung, wird eine noch nicht geladene Sitzung umgestellt, sonst nennt die Quittung einen Hinweis. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.meeting.apply_agenda_template/v1.json`](../mandari/hub/contracts/schemas/session.meeting.apply_agenda_template/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `template` | ja | Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) | Schlüssel der Vorlage, etwa konstituierend_ni. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "template": "konstituierend_ni"
+}
+```
+
+### session.meeting.close v1
+
+**Sitzung schließen.** Tatsächliches Ende und Status „Abgeschlossen“; der laufende Punkt, andauernde Störungen und eine Unterbrechung enden mit. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.meeting.close/v1.json`](../mandari/hub/contracts/schemas/session.meeting.close/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+}
+```
+
+### session.meeting.create v1
+
+**Sitzung anlegen.** Die Verwaltung legt eine Sitzung an, auf Wunsch als gemeinsame Sitzung mehrerer Gremien, mit Sitzungsformat und Zugangsweg für Zugeschaltete. Die Standard-Tagesordnungspunkte des Gremiums kommen dazu. Öffentlichkeit und Sitzungsformat prüft das Landesprofil. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Die Quittung nennt die Sitzung, die Zahl der übernommenen Standardpunkte und Hinweise der Formatprüfung. Recht im Mandanten: Sitzungen anlegen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.meeting.create/v1.json`](../mandari/hub/contracts/schemas/session.meeting.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Bezeichnung der Sitzung, etwa „42. Sitzung des Rates“. |
+| `organization` | ja | Zeichenkette (uuid) | Kennung des federführenden Gremiums (aktiv, kein Amt). |
+| `joint_organizations` | nein | Liste aus Zeichenkette (uuid) (0 bis 50 Einträge) | Gemeinsame Sitzung: Kennungen weiterer Gremien derselben Körperschaft; leer für eine gewöhnliche Sitzung. |
+| `start` | ja | Zeichenkette (date-time) | Beginn der Sitzung mit Zeitzone. |
+| `end` | nein | Zeichenkette oder null (date-time) | Geplantes Ende der Sitzung mit Zeitzone; null ohne Ende. |
+| `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort der Sitzung. |
+| `room` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Raum der Sitzung. |
+| `is_public` | nein | Wahrheitswert | Öffentliche Sitzung. Stets nichtöffentliche Gremien nach Landesrecht tagen nie öffentlich. |
+| `date_public` | nein | Wahrheitswert | Nur bei nichtöffentlichen Sitzungen: Termin und Gremium öffentlich, ohne Inhalte. Ohne Angabe beim Anlegen die Vorgabe des Gremiums. |
+| `format` | nein | Code: `presence`, `hybrid`, `digital` | Präsenz, hybrid oder digital; geprüft gegen das Landesprofil. |
+| `format_reason` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Notlage und zugrunde liegender Beschluss, wo das Landesrecht sie verlangt. |
+| `public_access_url` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Adresse des Livestreams bzw. der Anmeldeseite. |
+| `public_access_note` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Etwa die Anmeldefrist für den geschützten Zugang. |
+| `invitation_text` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text der Einladung. |
+| `remote_access` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Konferenzraum und Einwahl; verschlüsselt gespeichert, nur in der Ladung an die Mitglieder. Bei Präsenzsitzungen verworfen. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "42. Sitzung des Rates",
+  "organization": "3f2b8c1d-4e5a-4b6c-9d7e-8f9a0b1c2d3e",
+  "start": "2027-03-01T18:00:00+01:00",
+  "end": "2027-03-01T21:00:00+01:00",
+  "location": "Rathaus",
+  "room": "Ratssaal",
+  "is_public": true,
+  "format": "presence"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "name": "Gemeinsame Sitzung",
+  "organization": "3f2b8c1d-4e5a-4b6c-9d7e-8f9a0b1c2d3e",
+  "joint_organizations": [
+    "4a3c9d2e-5f6b-4c7d-8e9f-0a1b2c3d4e5f"
+  ],
+  "start": "2027-03-08T17:00:00+01:00",
+  "is_public": false,
+  "date_public": true,
+  "format": "hybrid",
+  "remote_access": "Konferenzraum 4711"
+}
+```
+
+### session.meeting.create_series v1
+
+**Sitzungstermine einer Serie anlegen.** Jahresplanung: Die Verwaltung legt die Termine einer Serie als Entwürfe an, je Termin mit den Standard-Tagesordnungspunkten des Gremiums. Höchstens ein Jahr; ein Termin in der fehlenden Stunde der Zeitumstellung oder ein Zeitraum ohne Termin ergibt 422 unzulaessig. Die Quittung nennt das Gremium und die Zahl der Termine. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.meeting.create_series/v1.json`](../mandari/hub/contracts/schemas/session.meeting.create_series/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `organization` | ja | Zeichenkette (uuid) | Kennung des Gremiums (aktiv). |
+| `rhythm` | ja | Code: `weekly`, `biweekly`, `monthly_1`, `monthly_2`, `monthly_3`, `monthly_4` | weekly, biweekly oder monthly_1 bis monthly_4 (Monatlich in der 1. bis 4. Woche). |
+| `weekday` | ja | Ganzzahl (0 bis 6) | 0 Montag bis 6 Sonntag. |
+| `time` | ja | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Beginn der Sitzungen, HH:MM in Ortszeit. |
+| `date_from` | ja | Zeichenkette (date) | Erster Tag des Planungszeitraums. |
+| `date_to` | ja | Zeichenkette (date) | Letzter Tag des Planungszeitraums, höchstens rund ein Jahr nach dem ersten. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Bezeichnung der Sitzungen; ohne Angabe „Sitzung: &lt;Gremium&gt;“. |
+| `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort der Sitzungen; ohne Angabe der Sitzungsort des Gremiums. |
+| `room` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Raum der Sitzungen. |
+| `is_public` | nein | Wahrheitswert | Öffentliche Sitzungen; ohne Angabe nichtöffentlich. |
+
+Beispiel 1:
+
+```json
+{
+  "organization": "3f2b8c1d-4e5a-4b6c-9d7e-8f9a0b1c2d3e",
+  "rhythm": "monthly_1",
+  "weekday": 1,
+  "time": "18:00",
+  "date_from": "2027-01-01",
+  "date_to": "2027-12-31",
+  "name": "Sitzung des Rates",
+  "is_public": true
+}
+```
+
+### session.meeting.interrupt v1
+
+**Sitzung unterbrechen.** Der laufende Punkt bleibt aufgerufen; abgestimmt wird erst danach. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.meeting.interrupt/v1.json`](../mandari/hub/contracts/schemas/session.meeting.interrupt/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+}
+```
+
+### session.meeting.open v1
+
+**Sitzung eröffnen.** Tatsächlicher Beginn und Status „Laufend“; eine geschlossene Sitzung wird fortgesetzt. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.meeting.open/v1.json`](../mandari/hub/contracts/schemas/session.meeting.open/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+}
+```
+
+### session.meeting.resume v1
+
+**Sitzung fortsetzen.** Die Unterbrechung endet. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.meeting.resume/v1.json`](../mandari/hub/contracts/schemas/session.meeting.resume/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+}
+```
+
+### session.meeting.update v1
+
+**Sitzung ändern, verschieben oder absagen.** Die Verwaltung ändert eine Sitzung. Nur die genannten Felder ändern sich. Ein neuer Beginn verschiebt die Sitzung (Wahlperiode folgt dem Datum), cancelled oder der Status cancelled sagt sie ab. Das Sitzungsformat prüft das Landesprofil nur, wenn sich Format, Begründung, Gremien, Öffentlichkeit oder der Sitzungstag ändern. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.meeting.update/v1.json`](../mandari/hub/contracts/schemas/session.meeting.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Bezeichnung der Sitzung, etwa „42. Sitzung des Rates“. |
+| `organization` | nein | Zeichenkette (uuid) | Kennung des federführenden Gremiums (aktiv, kein Amt). |
+| `joint_organizations` | nein | Liste aus Zeichenkette (uuid) (0 bis 50 Einträge) | Gemeinsame Sitzung: Kennungen weiterer Gremien derselben Körperschaft; leer für eine gewöhnliche Sitzung. |
+| `start` | nein | Zeichenkette (date-time) | Beginn der Sitzung mit Zeitzone. |
+| `end` | nein | Zeichenkette oder null (date-time) | Geplantes Ende der Sitzung mit Zeitzone; null ohne Ende. |
+| `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort der Sitzung. |
+| `room` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Raum der Sitzung. |
+| `is_public` | nein | Wahrheitswert | Öffentliche Sitzung. Stets nichtöffentliche Gremien nach Landesrecht tagen nie öffentlich. |
+| `date_public` | nein | Wahrheitswert | Nur bei nichtöffentlichen Sitzungen: Termin und Gremium öffentlich, ohne Inhalte. Ohne Angabe beim Anlegen die Vorgabe des Gremiums. |
+| `format` | nein | Code: `presence`, `hybrid`, `digital` | Präsenz, hybrid oder digital; geprüft gegen das Landesprofil. |
+| `format_reason` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Notlage und zugrunde liegender Beschluss, wo das Landesrecht sie verlangt. |
+| `public_access_url` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Adresse des Livestreams bzw. der Anmeldeseite. |
+| `public_access_note` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Etwa die Anmeldefrist für den geschützten Zugang. |
+| `invitation_text` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text der Einladung. |
+| `remote_access` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Konferenzraum und Einwahl; verschlüsselt gespeichert, nur in der Ladung an die Mitglieder. Bei Präsenzsitzungen verworfen. |
+| `meeting_state` | nein | Code: `draft`, `scheduled`, `invitation_sent`, `in_progress`, `completed`, `cancelled` | Stand der Sitzung; cancelled sagt sie ab. |
+| `cancelled` | nein | Wahrheitswert | Abgesagt. Status und Häkchen gleichen sich an: Wer nur eines ändert, ändert das andere mit. |
+| `cancellation_reason` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Grund der Absage. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "start": "2027-03-02T18:00:00+01:00"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "cancelled": true,
+  "cancellation_reason": "Beschlussunfähig"
 }
 ```
 
@@ -3487,6 +4323,47 @@ Beispiel 1:
   "debtor_name": "Stadtkasse Musterstadt",
   "debtor_iban": "DE89 3704 0044 0532 0130 00",
   "debtor_bic": "COBADEFFXXX"
+}
+```
+
+### session.tenant.save_meeting_formats v1
+
+**Sitzungsformate einstellen.** Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Der Inhalt ersetzt diese Einstellungen ganz. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.tenant.save_meeting_formats/v1.json`](../mandari/hub/contracts/schemas/session.tenant.save_meeting_formats/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `state_profile` | ja | Code: `BW`, `BY`, `BE`, `BB`, `HB`, `HH`, `HE`, `MV`, `NI`, `NW`, `RP`, `SL`, `SN`, `ST`, `SH`, `TH`, `None` | Länderkürzel; null ohne Landesprofil (nur Präsenzsitzungen). |
+| `hybrid_basis_kind` | ja | Code: ``, `hauptsatzung`, `geschaeftsordnung`, `beschluss` | hauptsatzung, geschaeftsordnung oder beschluss; leer ohne Nachweis. |
+| `hybrid_basis_date` | ja | Zeichenkette oder null (date) | Beschluss- oder Inkrafttretensdatum; null ohne Nachweis. |
+| `hybrid_basis_reference` | ja | Zeichenkette (höchstens 255 Zeichen) | Etwa „§ 7 Hauptsatzung, Amtsblatt 2024 Nr. 5“. |
+| `digital_public_registration_days` | ja | Ganzzahl oder null (0 bis 30) | Frist für die Anmeldung zum geschützten Zugang; null ohne. |
+
+Beispiel 1:
+
+```json
+{
+  "state_profile": "NI",
+  "hybrid_basis_kind": "hauptsatzung",
+  "hybrid_basis_date": "2024-03-01",
+  "hybrid_basis_reference": "§ 7 Hauptsatzung",
+  "digital_public_registration_days": null
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "state_profile": null,
+  "hybrid_basis_kind": "",
+  "hybrid_basis_date": null,
+  "hybrid_basis_reference": "",
+  "digital_public_registration_days": null
 }
 ```
 

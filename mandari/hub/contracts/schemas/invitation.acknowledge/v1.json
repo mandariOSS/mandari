@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:invitation.acknowledge:v1",
   "title": "Empfang einer Ladung bestätigen",
-  "description": "Eine geladene Person bestätigt den Empfang einer Ladung; bloßes Öffnen zählt nicht. Handler: apps.session.",
+  "description": "Eine geladene Person bestätigt den Empfang einer Ladung; bloßes Öffnen zählt nicht. Derselbe Befehl auf allen Wegen der Person: source portal (Standard) die angemeldete Person für alle zugestellten Versände der Sitzung, source link mit dem Token des persönlichen Rückmeldelinks für genau diesen Empfänger (die Quittung nennt in bestaetigt, ob er neu bestätigt wurde). Einträge des Sitzungsdienstes laufen über session.invitation.acknowledge; source staff ergibt 422. Handler: apps.session.",
   "x-kind": "command",
   "x-owner": "apps.session",
   "x-visibility": "personenbezogen",
@@ -13,16 +13,19 @@
   ],
   "properties": {
     "recipient": {
+      "title": "Ladungsempfänger",
       "description": "Kennung des Ladungsempfängers (aus dem Versand).",
       "type": "string",
       "format": "uuid"
     },
     "meeting": {
+      "title": "Sitzung",
       "description": "Sitzung der Ladung.",
       "type": "string",
       "format": "uuid"
     },
     "source": {
+      "title": "Weg",
       "description": "Weg der Bestätigung.",
       "type": "string",
       "enum": [
@@ -30,6 +33,12 @@
         "portal",
         "staff"
       ]
+    },
+    "token": {
+      "title": "Rückmeldelink",
+      "description": "Nur mit source link: das Token des persönlichen Rückmeldelinks aus der Ladung; es berechtigt statt einer Anmeldung.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,255}$"
     }
   },
   "examples": [

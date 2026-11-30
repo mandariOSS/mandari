@@ -189,3 +189,22 @@ class TestErgebnis:
             befehl="submission.submit", version=1, problem=Problem(403, "keine-berechtigung", "Fehlt.")
         ).in_formular(formular)
         assert formular.errors == {"__all__": ["Fehlt."]}
+
+    def test_regelverstoesse_am_feld(self) -> None:
+        """``CommandError.rules``: jeder Satz unverändert an seinem Feld, ohne Feld als Fehler des Formulars."""
+
+        class Formular(forms.Form):
+            title = forms.CharField(required=False)
+
+        problem = CommandError.rules([("title", "Der Titel ist vergeben."), ("", "Bitte neu laden.")]).problem
+        assert problem.detail == "Der Titel ist vergeben. Bitte neu laden."
+        formular = Formular(data={})
+        assert formular.is_valid()
+        Ergebnis(befehl="submission.submit", version=1, problem=problem).in_formular(formular, regeln_am_feld=True)
+        assert formular.errors == {"title": ["Der Titel ist vergeben."], "__all__": ["Bitte neu laden."]}
+
+        # Ohne den Schalter steht der ganze Satz beim Formular
+        formular = Formular(data={})
+        assert formular.is_valid()
+        Ergebnis(befehl="submission.submit", version=1, problem=problem).in_formular(formular)
+        assert formular.errors == {"__all__": ["Der Titel ist vergeben. Bitte neu laden."]}

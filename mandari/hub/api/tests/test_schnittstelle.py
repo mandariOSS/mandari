@@ -286,16 +286,19 @@ class TestBefehlsparitaet:
             "POST /api/v1/session/{tenant_slug}/applications/submit/",
             "POST /session/{tenant_slug}/api/oparl/body/kommparl/submissions/",
         ]
-        # Profil Einreichung (#1228): Rücknahme, Rückmeldung zur Ladung und Empfangsbestätigung
+        # Profil Einreichung (#1228): Rücknahme, Rückmeldung zur Ladung und Empfangsbestätigung; Rücknahme (#542),
+        # Rückmeldung und Empfangsbestätigung (#541) zudem als Befehle von Session
         assert sorted(befehle["submission.withdraw"]) == [
             "POST /api/mandari/v1/session/{mandant}/befehle/submission.withdraw/v1",
             "POST /session/{tenant_slug}/api/oparl/body/kommparl/submissions/{id}/withdraw/",
         ]
-        assert befehle["attendance.respond"] == [
-            "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/attendance/"
+        assert sorted(befehle["attendance.respond"]) == [
+            "POST /api/mandari/v1/session/{mandant}/befehle/attendance.respond/v1",
+            "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/attendance/",
         ]
-        assert befehle["invitation.acknowledge"] == [
-            "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/invitation-receipt/"
+        assert sorted(befehle["invitation.acknowledge"]) == [
+            "POST /api/mandari/v1/session/{mandant}/befehle/invitation.acknowledge/v1",
+            "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/invitation-receipt/",
         ]
         # Rückweg eines angebundenen Protokolldienstes
         assert befehle["session.minutes_draft.propose"] == [

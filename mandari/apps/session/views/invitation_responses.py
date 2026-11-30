@@ -10,7 +10,8 @@ Ladung mit Empfangsbestätigung und Rückmeldung (Issue #225).
 
 Erinnerung, Einträge des Sitzungsdienstes und „Briefe versandt“ sind Befehle (``apps/session/befehle/ladung.py``,
 ``session.invitation.*``); die Views lesen nur das Formular. Der öffentliche Rückmeldelink hat keine Anmeldung, sein
-Recht ist das signierte Token: Er schreibt weiter über ``invitation_response_service``.
+Recht ist das signierte Token: Er sendet die Befehle ``attendance.respond`` und ``invitation.acknowledge`` mit dem
+Token im Inhalt (``source: link``, Issue #541), dieselben wie das Portal in Work und die Schnittstelle.
 """
 
 from __future__ import annotations
@@ -25,7 +26,9 @@ from django.urls import reverse
 from django.views import View
 from django.views.generic import TemplateView
 
-from .. import audit
+from hub.commands import ausfuehren as befehl_ausfuehren
+
+from .. import audit, commands
 from ..befehle import ausfuehren, ladung
 from ..models import SessionInvitationDispatch, SessionMeeting, SessionPerson, SessionTenant
 from ..permissions import SessionViewMixin
@@ -109,23 +112,23 @@ class InvitationResponseView(View):
         if not check.ok or check.recipient is None:
             return self._page(request, check)
         recipient = check.recipient
+        meeting = recipient.dispatch.meeting
         person = cast(SessionPerson, recipient.person)
         form = invitation_response_service.parse_response_form(request.POST)
-        decision = form.decision
         if form.action == "acknowledge":
-            invitation_response_service.acknowledge(recipient, via="link")
-        elif decision is not None:
-            invitation_response_service.record_response(
-                recipient.dispatch.meeting,
-                person,
-                decision=decision,
-                source="link",
-                reason=form.reason,
-                substitute_requested=form.substitute_requested,
-                recipient=recipient,
-            )
+            name = commands.ACKNOWLEDGE
+            body: dict[str, Any] = {"recipient": str(recipient.pk), "meeting": str(meeting.pk), "source": commands.LINK}
+        elif form.decision is not None:
+            name = commands.RESPOND
+            body = invitation_response_service.command_body(meeting, person, form, commands.LINK)
         else:
             return self._page(request, check, error="Unbekannte Aktion.")
+        # Ohne Anmeldung: Das Token im Inhalt berechtigt, der Befehl prüft es erneut (Issue #541)
+        ergebnis = befehl_ausfuehren(
+            request, name, {**body, "token": token}, mandant=commands.tenant_ref(meeting.tenant)
+        )
+        if not ergebnis.ok:
+            return self._page(request, check, error=ergebnis.meldung)
         return redirect(f"{reverse('session_invitation_response', kwargs={'token': token})}?gespeichert=1")
 
 
@@ -250,21 +253,17 @@ class MeetingResponseEntryView(SessionViewMixin, View):
                 messages.error(request, ergebnis.meldung)
                 return _status_redirect(tenant, meeting)
             text = f"Rückmeldung für {person.display_name} gespeichert."
-            benachrichtigt = _namen(tenant, ergebnis.quittung.data["benachrichtigt"])
+            benachrichtigt = invitation_response_service.person_names(tenant, ergebnis.quittung.data["benachrichtigt"])
             if benachrichtigt:
                 text += f" Stellvertretung benachrichtigt: {', '.join(benachrichtigt)}."
             elif ergebnis.quittung.data["per_brief"]:
                 text += " Die Stellvertretung erhält die Anfrage per Brief (Serienbrief)."
             messages.success(request, text)
+            if ergebnis.quittung.data.get("vertretungsanfrage_abgebrochen"):
+                messages.warning(request, invitation_response_service.SUBSTITUTION_FAILED)
         else:
             messages.error(request, "Unbekannte Aktion.")
         return _status_redirect(tenant, meeting)
-
-
-def _namen(tenant: SessionTenant, kennungen: list[str]) -> list[str]:
-    """Namen der Personen in der Reihenfolge der Kennungen (aus der Quittung)."""
-    personen = {str(p.pk): p.display_name for p in SessionPerson.objects.filter(tenant=tenant, pk__in=kennungen)}
-    return [personen[kennung] for kennung in kennungen if kennung in personen]
 
 
 # =============================================================================

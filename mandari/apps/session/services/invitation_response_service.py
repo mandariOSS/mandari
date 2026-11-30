@@ -14,6 +14,8 @@ Ladung mit Empfangsbestätigung und Rückmeldung (Issue #225).
 - Übersicht je Sitzung; Erinnerungen nach der Regel des Mandanten (``rsvp_reminders``, Issue #619)
 - Rückmeldung im Portal (mandari Work) für eindeutig zugeordnete Personen
   (siehe :mod:`apps.session.services.portal_link_service`)
+- alle Wege (Link, Portal, Sitzungsdienst, Schnittstelle) senden die Befehle ``attendance.respond`` und
+  ``invitation.acknowledge`` (``apps.session.commands``, Issue #541); hier liegen die Regeln, die sie aufrufen
 """
 
 from __future__ import annotations
@@ -98,6 +100,49 @@ def parse_response_form(data: Mapping[str, Any]) -> ResponseForm:
         reason=str(data.get("reason", "") or "")[:MAX_REASON_LENGTH],
         substitute_requested=bool(data.get("substitute")),
     )
+
+
+def command_body(meeting: SessionMeeting, person: SessionPerson, form: ResponseForm, source: Source) -> dict[str, Any]:
+    """
+    Rückmeldeformular in der Form des Befehls ``attendance.respond`` (Issue #541). Grund und Vertretungswunsch gehören
+    nur zu einer Absage; bei einer Zusage bleiben sie weg, wie die Rückmeldung sie ohnehin verwirft.
+    """
+    body: dict[str, Any] = {
+        "meeting": str(meeting.pk),
+        "person": str(person.pk),
+        "response": "confirmed" if form.decision == "confirm" else "declined",
+        "source": source,
+    }
+    if form.decision == "decline":
+        body["substitute_requested"] = form.substitute_requested
+        if form.reason.strip():
+            body["reason"] = form.reason.strip()
+    return body
+
+
+#: Hinweis, wenn die Vertretungsanfrage abbrach (Quittung ``vertretungsanfrage_abgebrochen``)
+SUBSTITUTION_FAILED = "Die Stellvertretung konnte nicht angefragt werden. Bitte die Absage erneut speichern."
+
+
+def substitution_receipt(result: ResponseResult) -> dict[str, Any]:
+    """
+    Vertretungsanfrage einer Rückmeldung für die Quittung eines Befehls: benachrichtigte Personen (Kennungen in der
+    Reihenfolge der Zustellung), Zahl der Anfragen per Brief und ein Abbruch; nie Namen.
+    """
+    outcome = result.substitutes
+    data: dict[str, Any] = {
+        "benachrichtigt": list(outcome.notified_ids) if outcome else [],
+        "per_brief": len(outcome.by_letter) if outcome else 0,
+    }
+    if result.substitution_failed:
+        data["vertretungsanfrage_abgebrochen"] = True
+    return data
+
+
+def person_names(tenant: Any, ids: list[str]) -> list[str]:
+    """Namen der Personen des Mandanten in der Reihenfolge der Kennungen (aus der Quittung)."""
+    persons = {str(p.pk): p.display_name for p in SessionPerson.objects.filter(tenant=tenant, pk__in=ids)}
+    return [persons[pk] for pk in ids if pk in persons]
 
 
 def effective_channel(person: SessionPerson, portal_ids: set[Any]) -> str:
@@ -219,6 +264,8 @@ class SubstituteOutcome:
 class ResponseResult:
     attendance: SessionAttendance
     substitutes: SubstituteOutcome | None = None
+    #: Die Vertretungsanfrage brach unerwartet ab (``isolate_substitution``); die Rückmeldung steht trotzdem
+    substitution_failed: bool = False
 
 
 def acknowledge(recipient: SessionInvitationRecipient, *, via: Source) -> bool:
@@ -240,9 +287,14 @@ def record_response(
     reason: str = "",
     substitute_requested: bool = False,
     recipient: SessionInvitationRecipient | None = None,
+    isolate_substitution: bool = False,
 ) -> ResponseResult:
     """
     Zu- oder Absage einer Person speichern und Folgeschritte auslösen.
+
+    ``isolate_substitution`` (Befehl ``attendance.respond``, der in einer Transaktion läuft): Bricht die
+    Vertretungsanfrage unerwartet ab, etwa beim Erzeugen der Tagesordnung, geht nur sie zurück (Sicherungspunkt), die
+    Rückmeldung bleibt gespeichert. Eine erneute Absage löst die Anfrage dann wieder aus.
 
     - schreibt Status, Zeitstempel, Herkunft, Vertretungswunsch und (verschlüsselt) den Grund
       in die Anwesenheitszeile; fehlt sie, wird sie aus der Besetzung angelegt
@@ -275,7 +327,14 @@ def record_response(
     result = ResponseResult(attendance)
     if withdraw:
         withdraw_substitution(attendance)
-    if wants_substitute:
+    if wants_substitute and isolate_substitution:
+        try:
+            with transaction.atomic():
+                result.substitutes = notify_substitutes(attendance)
+        except Exception as exc:  # noqa: BLE001 — die Rückmeldung bleibt gültig, der Abbruch steht im Log
+            logger.warning("Vertretungsanfrage abgebrochen (%s); die Rückmeldung bleibt.", type(exc).__qualname__)
+            result.substitution_failed = True
+    elif wants_substitute:
         result.substitutes = notify_substitutes(attendance)
     return result
 
@@ -785,45 +844,6 @@ def portal_invitations(person: SessionPerson) -> list[PortalInvitation]:
     for attendance in attendances:
         grouped[attendance.meeting_id].attendance = attendance
     return list(grouped.values())
-
-
-class PortalResponseError(Exception):
-    """Rückmeldung im Portal nicht möglich; ``message`` ist ein fester Text für die Oberfläche."""
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self.message = message
-
-
-def respond_via_portal(
-    person: SessionPerson, recipient: SessionInvitationRecipient, form: ResponseForm
-) -> ResponseResult | None:
-    """
-    Rückmeldung aus mandari Work: bestätigt den Empfang aller Versände der Sitzung an die Person.
-
-    Raises:
-        PortalResponseError: unbekannte Aktion oder Sitzung nicht mehr offen (Meldung für die Oberfläche)
-    """
-    meeting = recipient.dispatch.meeting
-    if not is_open_for_responses(meeting):
-        raise PortalResponseError("Die Sitzung hat bereits begonnen oder ist abgesagt.")
-    if form.action == "acknowledge":
-        acknowledge_meeting(person, meeting, via="portal")
-        return None
-    decision = form.decision
-    if decision is None:
-        raise PortalResponseError("Unbekannte Aktion.")
-    result = record_response(
-        meeting,
-        person,
-        decision=decision,
-        source="portal",
-        reason=form.reason,
-        substitute_requested=form.substitute_requested,
-        recipient=recipient,
-    )
-    acknowledge_meeting(person, meeting, via="portal")
-    return result
 
 
 def portal_recipient(person: SessionPerson, recipient_id: Any) -> SessionInvitationRecipient | None:

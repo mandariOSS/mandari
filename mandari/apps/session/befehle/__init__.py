@@ -267,11 +267,14 @@ def register() -> None:
     from . import (  # noqa: F401 – der Import registriert die Befehle
         antraege,
         benutzer,
+        cockpit,
         einstellungen,
         gremien,
         ladung,
         protokolldienst,
         rollen,
+        sitzungen,
         sitzungsgeld,
+        tagesordnung,
         textbausteine,
     )

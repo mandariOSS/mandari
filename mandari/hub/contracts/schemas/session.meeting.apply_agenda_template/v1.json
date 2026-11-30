@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.meeting.apply_agenda_template:v1",
+  "title": "Tagesordnungsvorlage übernehmen",
+  "description": "Die Verwaltung hängt die Punkte einer Tagesordnungsvorlage des Landesprofils an die Tagesordnung, etwa die konstituierende Sitzung. Verlangt die Vorlage eine Präsenzsitzung, wird eine noch nicht geladene Sitzung umgestellt, sonst nennt die Quittung einen Hinweis. Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nach genehmigter Niederschrift 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "template"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "template": {
+      "title": "Tagesordnungsvorlage",
+      "description": "Schlüssel der Vorlage, etwa konstituierend_ni.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "template": "konstituierend_ni"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.tenant.save_meeting_formats:v1",
+  "title": "Sitzungsformate einstellen",
+  "description": "Die Verwaltung wählt das Landesprofil (Kommunalverfassungsrecht für hybride und digitale Sitzungen) und weist die örtliche Rechtsgrundlage nach. Der Inhalt ersetzt diese Einstellungen ganz. Art, Datum und Fundstelle des Nachweises gelten nur zusammen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "state_profile",
+    "hybrid_basis_kind",
+    "hybrid_basis_date",
+    "hybrid_basis_reference",
+    "digital_public_registration_days"
+  ],
+  "properties": {
+    "state_profile": {
+      "title": "Landesprofil",
+      "description": "Länderkürzel; null ohne Landesprofil (nur Präsenzsitzungen).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "BW",
+        "BY",
+        "BE",
+        "BB",
+        "HB",
+        "HH",
+        "HE",
+        "MV",
+        "NI",
+        "NW",
+        "RP",
+        "SL",
+        "SN",
+        "ST",
+        "SH",
+        "TH",
+        null
+      ]
+    },
+    "hybrid_basis_kind": {
+      "title": "Örtliche Rechtsgrundlage",
+      "description": "hauptsatzung, geschaeftsordnung oder beschluss; leer ohne Nachweis.",
+      "type": "string",
+      "enum": [
+        "",
+        "hauptsatzung",
+        "geschaeftsordnung",
+        "beschluss"
+      ]
+    },
+    "hybrid_basis_date": {
+      "title": "Datum der Rechtsgrundlage",
+      "description": "Beschluss- oder Inkrafttretensdatum; null ohne Nachweis.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "hybrid_basis_reference": {
+      "title": "Fundstelle",
+      "description": "Etwa „§ 7 Hauptsatzung, Amtsblatt 2024 Nr. 5“.",
+      "type": "string",
+      "maxLength": 255
+    },
+    "digital_public_registration_days": {
+      "title": "Anmeldefrist digitale Öffentlichkeit (Tage)",
+      "description": "Frist für die Anmeldung zum geschützten Zugang; null ohne.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 30
+    }
+  },
+  "examples": [
+    {
+      "state_profile": "NI",
+      "hybrid_basis_kind": "hauptsatzung",
+      "hybrid_basis_date": "2024-03-01",
+      "hybrid_basis_reference": "§ 7 Hauptsatzung",
+      "digital_public_registration_days": null
+    },
+    {
+      "state_profile": null,
+      "hybrid_basis_kind": "",
+      "hybrid_basis_date": null,
+      "hybrid_basis_reference": "",
+      "digital_public_registration_days": null
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.meeting.create_series:v1",
+  "title": "Sitzungstermine einer Serie anlegen",
+  "description": "Jahresplanung: Die Verwaltung legt die Termine einer Serie als Entwürfe an, je Termin mit den Standard-Tagesordnungspunkten des Gremiums. Höchstens ein Jahr; ein Termin in der fehlenden Stunde der Zeitumstellung oder ein Zeitraum ohne Termin ergibt 422 unzulaessig. Die Quittung nennt das Gremium und die Zahl der Termine. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization",
+    "rhythm",
+    "weekday",
+    "time",
+    "date_from",
+    "date_to"
+  ],
+  "properties": {
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums (aktiv).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "rhythm": {
+      "title": "Rhythmus",
+      "description": "weekly, biweekly oder monthly_1 bis monthly_4 (Monatlich in der 1. bis 4. Woche).",
+      "type": "string",
+      "enum": [
+        "weekly",
+        "biweekly",
+        "monthly_1",
+        "monthly_2",
+        "monthly_3",
+        "monthly_4"
+      ]
+    },
+    "weekday": {
+      "title": "Wochentag",
+      "description": "0 Montag bis 6 Sonntag.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6
+    },
+    "time": {
+      "title": "Uhrzeit",
+      "description": "Beginn der Sitzungen, HH:MM in Ortszeit.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "date_from": {
+      "title": "Von",
+      "description": "Erster Tag des Planungszeitraums.",
+      "type": "string",
+      "format": "date"
+    },
+    "date_to": {
+      "title": "Bis",
+      "description": "Letzter Tag des Planungszeitraums, höchstens rund ein Jahr nach dem ersten.",
+      "type": "string",
+      "format": "date"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Bezeichnung der Sitzungen; ohne Angabe „Sitzung: <Gremium>“.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "location": {
+      "title": "Ort",
+      "description": "Ort der Sitzungen; ohne Angabe der Sitzungsort des Gremiums.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "room": {
+      "title": "Raum",
+      "description": "Raum der Sitzungen.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentliche Sitzungen; ohne Angabe nichtöffentlich.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "organization": "3f2b8c1d-4e5a-4b6c-9d7e-8f9a0b1c2d3e",
+      "rhythm": "monthly_1",
+      "weekday": 1,
+      "time": "18:00",
+      "date_from": "2027-01-01",
+      "date_to": "2027-12-31",
+      "name": "Sitzung des Rates",
+      "is_public": true
+    }
+  ]
+}
