@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.paper.submit:v1",
+  "title": "Vorlage zur Freigabe vorlegen",
+  "description": "Ein Entwurf geht in die Prüfung; die Mitzeichnungskette entsteht aus den Regeln des Mandanten, und alle Freigabeberechtigten erhalten eine E-Mail. Vorher muss feststehen, ob die Vorlage finanzielle Auswirkungen hat (sonst 409). Die Quittung nennt die Zahl der Mitzeichnungen. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper"
+  ],
+  "properties": {
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung der Vorlage.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+    }
+  ]
+}

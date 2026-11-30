@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.numberrange.create:v1",
+  "title": "Nummernkreis anlegen",
+  "description": "Die Verwaltung legt einen Nummernkreis an. Das Muster muss zum Zählerbereich passen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "pattern",
+    "reset"
+  ],
+  "properties": {
+    "name": {
+      "title": "Bezeichnung",
+      "description": "Name des Nummernkreises, etwa Drucksachen.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "prefix": {
+      "title": "Präfix",
+      "description": "Wert des Platzhalters {prefix}.",
+      "type": "string",
+      "maxLength": 20
+    },
+    "pattern": {
+      "title": "Muster",
+      "description": "Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {koerperschaft}.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "reset": {
+      "title": "Zählerbereich",
+      "description": "Zähler je Jahr, je Wahlperiode oder fortlaufend.",
+      "type": "string",
+      "enum": [
+        "yearly",
+        "term",
+        "never"
+      ]
+    },
+    "sub_pattern": {
+      "title": "Muster für Unternummern",
+      "description": "Muster mit genau einmal {parent} und {sub} bzw. {sub:2}.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "assign_on": {
+      "title": "Nummer vergeben",
+      "description": "Beim Speichern oder bei der Freigabe.",
+      "type": "string",
+      "enum": [
+        "create",
+        "release"
+      ]
+    },
+    "paper_types": {
+      "title": "Vorlagenarten",
+      "description": "Vorlagenarten dieses Kreises; leer: alle ohne eigenen Kreis.",
+      "type": "array",
+      "maxItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "proposal",
+          "report",
+          "motion",
+          "inquiry",
+          "major_inquiry",
+          "answer",
+          "recommendation",
+          "amendment",
+          "resolution",
+          "bylaw",
+          "budget",
+          "other"
+        ]
+      }
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Nur aktive Kreise vergeben Nummern.",
+      "type": "boolean"
+    },
+    "body": {
+      "title": "Körperschaft",
+      "description": "Kennung der Körperschaft; null: alle Körperschaften.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "name": "Drucksachen",
+      "pattern": "{jj}-{lfd:4}",
+      "reset": "term",
+      "assign_on": "create",
+      "paper_types": [
+        "proposal",
+        "report"
+      ],
+      "is_active": true
+    }
+  ]
+}

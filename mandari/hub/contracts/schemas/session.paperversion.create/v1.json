@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.paperversion.create:v1",
+  "title": "Fassung sichern",
+  "description": "Den aktuellen Stand einer Vorlage (Texte, Angaben, Anlagen) von Hand als Fassung festhalten. Die Quittung nennt Kennung und Nummer der Fassung. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper"
+  ],
+  "properties": {
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung der Vorlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "note": {
+      "title": "Bemerkung",
+      "description": "Bemerkung zur Fassung.",
+      "type": "string",
+      "maxLength": 300,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "note": "Stand nach der Abstimmung mit dem Fachamt"
+    },
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.four_eyes.configure:v1",
+  "title": "Vier-Augen-Prinzip einstellen",
+  "description": "Die Verwaltung schaltet das Vier-Augen-Prinzip je Vorgangsart, für alle Vorgangsarten zugleich. Die Quittung nennt die geänderten Felder. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "four_eyes_papers",
+    "four_eyes_protocols",
+    "four_eyes_allowances",
+    "four_eyes_forwardings"
+  ],
+  "properties": {
+    "four_eyes_papers": {
+      "title": "Vorlagen",
+      "description": "Freigabe von Vorlagen: nie, immer oder nur bei finanziellen Auswirkungen.",
+      "type": "string",
+      "enum": [
+        "off",
+        "financial",
+        "always"
+      ]
+    },
+    "four_eyes_protocols": {
+      "title": "Niederschriften",
+      "description": "Genehmigung von Niederschriften und ihrer Berichtigungen.",
+      "type": "boolean"
+    },
+    "four_eyes_allowances": {
+      "title": "Sitzungsgeld",
+      "description": "Genehmigung von Sitzungsgeld und Pauschalen.",
+      "type": "boolean"
+    },
+    "four_eyes_forwardings": {
+      "title": "Weiterleitungen",
+      "description": "Weiterleitung von Beschlüssen.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "four_eyes_papers": "always",
+      "four_eyes_protocols": true,
+      "four_eyes_allowances": true,
+      "four_eyes_forwardings": false
+    }
+  ]
+}

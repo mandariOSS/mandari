@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.file.update:v1",
+  "title": "Anlage ändern",
+  "description": "Name und Ö/NÖ einer Anlage; nur die genannten Felder ändern sich. Der Name gehört ab der Freigabe zum festgeschriebenen Inhalt (409), Ö/NÖ bleibt umstellbar. Recht im Mandanten: Bearbeitungsrecht des Elternobjekts (Vorlagen bzw. Sitzungen bearbeiten, Anträge bearbeiten). Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "file"
+  ],
+  "properties": {
+    "file": {
+      "title": "Anlage",
+      "description": "Kennung der Anlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Angezeigter Dateiname.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-content": true
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentliche Anlage; Anhänge eines Antrags bleiben nichtöffentlich.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "file": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "is_public": false
+    },
+    {
+      "file": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "name": "Lageplan (Stand Oktober).pdf"
+    }
+  ]
+}

@@ -280,6 +280,48 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.monthly_allowance.cancel": (COMMAND, "apps.session", frozenset({PB})),
     "session.monthly_allowance.export_sepa": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.monthly_allowance.export_csv": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Vorlagen, Fassungen und Freigabelauf (Issue #1589)
+    "session.paper.create": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.paper.update": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.paper.derive": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.paper.submit": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.paper.approve": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.paper.reject": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.paperversion.create": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.paperversion.restore": (COMMAND, "apps.session", frozenset({NOE})),
+    # Beratungsfolge (Issue #1589)
+    "session.consultation.create": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.consultation.update": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.consultation.delete": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.consultation.move": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.consultation.schedule": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.consultation.forward": (COMMAND, "apps.session", frozenset({NOE})),
+    # Mitzeichnung (Issue #1589)
+    "session.cosignature.sign": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.cosignature.reject": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.cosignaturerule.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.cosignaturerule.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.department.assign": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.department.unassign": (COMMAND, "apps.session", frozenset({INTERN})),
+    # Vier-Augen-Prinzip, Genehmigungsweg und Vertretungen (Issue #1589)
+    "session.four_eyes.configure": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.protocol_approval.configure": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.delegation.create": (COMMAND, "apps.session", frozenset({PB})),
+    "session.delegation.revoke": (COMMAND, "apps.session", frozenset({PB})),
+    # Anlagen (Issue #1589)
+    "session.file.upload": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.file.update": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.file.replace": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.file.delete": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.fileblob.purge": (COMMAND, "apps.session", frozenset({NOE})),
+    # Sitzungsmappe (Issue #1589)
+    "session.meetingpackage.request": (COMMAND, "apps.session", frozenset({NOE})),
+    # Nummernkreise (Issue #1589)
+    "session.reference_label.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.numberrange.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.numberrange.update": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.numbering_preset.apply": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.numberrange.advance": (COMMAND, "apps.session", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -370,6 +412,28 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.factionagendaitem.record_decision": ["#/properties/decision_text", "#/properties/notes"],
     "work.factionprotocolentry.create": ["#/properties/content"],
     "work.factionprotocolentry.update": ["#/properties/content"],
+    "session.paper.create": [
+        "#/properties/reference",
+        "#/properties/name",
+        "#/properties/main_text",
+        "#/properties/resolution_text",
+        "#/properties/financial_impact_note",
+    ],
+    "session.paper.update": [
+        "#/properties/reference",
+        "#/properties/name",
+        "#/properties/main_text",
+        "#/properties/resolution_text",
+        "#/properties/financial_impact_note",
+    ],
+    "session.paper.reject": ["#/properties/comment"],
+    "session.paperversion.create": ["#/properties/note"],
+    "session.cosignature.sign": ["#/properties/comment"],
+    "session.cosignature.reject": ["#/properties/comment"],
+    "session.file.upload": ["#/properties/upload"],
+    "session.file.update": ["#/properties/name"],
+    "session.file.replace": ["#/properties/upload"],
+    "session.fileblob.purge": ["#/properties/reason"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -465,6 +529,36 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.factionagendaitem.record_decision": {"#/properties/decision_text": 20000, "#/properties/notes": 20000},
     "work.factionprotocolentry.create": {"#/properties/content": 50000},
     "work.factionprotocolentry.update": {"#/properties/content": 50000},
+    "session.paper.create": {
+        "#/properties/reference": 100,
+        "#/properties/name": 500,
+        "#/properties/main_text": 1000000,
+        "#/properties/resolution_text": 200000,
+        "#/properties/financial_impact_note": 20000,
+    },
+    "session.paper.update": {
+        "#/properties/reference": 100,
+        "#/properties/name": 500,
+        "#/properties/main_text": 1000000,
+        "#/properties/resolution_text": 200000,
+        "#/properties/financial_impact_note": 20000,
+    },
+    "session.paper.reject": {"#/properties/comment": 5000},
+    "session.paperversion.create": {"#/properties/note": 300},
+    "session.cosignature.sign": {"#/properties/comment": 5000},
+    "session.cosignature.reject": {"#/properties/comment": 5000},
+    "session.file.upload": {
+        "#/properties/upload/properties/name": 255,
+        "#/properties/upload/properties/size": None,
+        "#/properties/upload/properties/sha256": None,
+    },
+    "session.file.update": {"#/properties/name": 500},
+    "session.file.replace": {
+        "#/properties/upload/properties/name": 255,
+        "#/properties/upload/properties/size": None,
+        "#/properties/upload/properties/sha256": None,
+    },
+    "session.fileblob.purge": {"#/properties/reason": 2000},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -499,7 +593,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 50
-    assert len(register.names(COMMAND)) == 185
+    assert len(register.names(COMMAND)) == 220
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

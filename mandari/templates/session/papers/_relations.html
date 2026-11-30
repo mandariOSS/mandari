@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Bezüge einer Vorlage (Issue #150): Bezugsvorlage, Unternummern (Ergänzung, Neufassung, Antwort …)
 und das Anlegen einer neuen Unternummer. Kontext: paper, parent_paper (nur wenn sichtbar), child_papers,
@@ -33,6 +34,7 @@ relation_choices, can_create_papers.
     <form method="post" action="{% url 'session:paper_child_create' tenant_slug=tenant_slug paper_id=paper.id %}"
           class="flex flex-wrap items-end gap-2">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <div>
             <label for="relation_type" class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Neue Unternummer</label>
             <select name="relation_type" id="relation_type" required

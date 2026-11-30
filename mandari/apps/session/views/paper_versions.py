@@ -7,7 +7,8 @@ Sicherheit:
   Fassungen und ihre Anlagen zeigt sie nur, soweit ``paper_version_service.version_visible`` /
   ``entry_visible`` es erlauben (nie weiter als heute und nie weiter als damals).
 - Sichern und Wiederherstellen brauchen das Bearbeitungsrecht; Wiederherstellen zusätzlich den
-  Workflow-Zustand „Entwurf“ (``paper_version_service.RESTORE_STATUSES``).
+  Workflow-Zustand „Entwurf“ (``paper_version_service.RESTORE_STATUSES``). Beides sind Befehle
+  (``session.paperversion.create`` und ``restore`` in ``apps/session/befehle/vorlagen.py``, Issue #1589).
 - Downloads laufen über die zugriffsgeprüfte View, immer als Download mit Typ aus der Endung,
   ``Cache-Control: private, no-store``, ``X-Content-Type-Options: nosniff`` und Sandbox-CSP, und
   stehen im Audit-Log.
@@ -25,6 +26,7 @@ from django.views import View
 from django.views.generic.base import ContextMixin
 
 from .. import audit
+from ..befehle import ausfuehren, vorlagen
 from ..models import SessionPaper, SessionPaperVersion, SessionPaperVersionFile, SessionTenant, SessionUser
 from ..permissions import SessionPermissionChecker, SessionViewMixin
 from ..rahmen import neues_design
@@ -196,8 +198,12 @@ class PaperVersionCreateView(_PaperVersionView):
 
     def post(self, request: HttpRequest, tenant_slug: str, paper_id: Any) -> HttpResponse:
         paper = self.get_paper()
-        version = paper_version_service.save_manually(paper, user=self.user, note=request.POST.get("note", ""))
-        messages.success(request, f"Fassung {version.number} wurde gesichert.")
+        inhalt = {"paper": str(paper.pk), "note": request.POST.get("note", "").strip()[:300]}
+        ergebnis = ausfuehren(request, vorlagen.FASSUNG_SICHERN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        else:
+            messages.success(request, f"Fassung {ergebnis.quittung.data['number']} wurde gesichert.")
         return redirect("session:paper_versions", tenant_slug=self.tenant.slug, paper_id=paper.pk)
 
 
@@ -210,18 +216,21 @@ class PaperVersionRestoreView(_PaperVersionView):
     def post(self, request: HttpRequest, tenant_slug: str, paper_id: Any, number: int) -> HttpResponse:
         paper = self.get_paper()
         version = self.get_version(paper, number)
-        try:
-            result = paper_version_service.restore(paper, version, user=self.user, permissions=self.permissions())
-        except paper_version_service.RestoreRefusedError as exc:
-            messages.error(request, str(exc))
+        ergebnis = ausfuehren(
+            request, vorlagen.FASSUNG_WIEDERHERSTELLEN, {"paper": str(paper.pk), "number": version.number}
+        )
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return redirect(
                 "session:paper_version_detail", tenant_slug=self.tenant.slug, paper_id=paper.pk, number=number
             )
+        daten = ergebnis.quittung.data
         messages.success(
             request,
-            f"Fassung {version.number} wurde als neue Fassung {result.version.number} wiederhergestellt.",
+            f"Fassung {version.number} wurde als neue Fassung {daten['number']} wiederhergestellt.",
         )
-        for note in result.notes:
+        # Hinweise kommen nur mit Kennungen; die Namen liest die Seite aus Fassung und Anlagen
+        for note in paper_version_service.restore_notes(version, daten.get("hints", [])):
             messages.info(request, note)
         return redirect("session:paper_detail", tenant_slug=self.tenant.slug, paper_id=paper.pk)
 

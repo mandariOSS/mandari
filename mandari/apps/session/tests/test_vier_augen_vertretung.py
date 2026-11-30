@@ -586,7 +586,7 @@ class TestArbeitsvorrat:
 
 
 class TestBenachrichtigungen:
-    def test_freigabe_aufforderung_in_kopie_an_die_vertretung(self) -> None:
+    def test_freigabe_aufforderung_in_kopie_an_die_vertretung(self, django_capture_on_commit_callbacks: Any) -> None:
         tenant = _tenant()
         _nutzer(tenant, "leitung", "approve_papers")
         leitung = SessionUser.objects.get(user__email="leitung@example.org")
@@ -598,12 +598,16 @@ class TestBenachrichtigungen:
         paper = _vorlage(tenant, autorin, status="draft", has_financial_impact=False)
 
         mail.outbox = []
-        _aktion(_client(autorin), paper, "submit")
+        # Die E-Mails gehen erst nach dem Festschreiben des Befehls
+        with django_capture_on_commit_callbacks(execute=True):
+            _aktion(_client(autorin), paper, "submit")
         empfaenger = {address for message in mail.outbox for address in message.to}
         assert {"leitung@example.org", "vertretung@example.org"} <= empfaenger
         assert "ohne-umfang@example.org" not in empfaenger
 
-    def test_nichtoeffentliche_vorlage_nur_an_vertretung_mit_sichtrecht(self) -> None:
+    def test_nichtoeffentliche_vorlage_nur_an_vertretung_mit_sichtrecht(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
         tenant = _tenant()
         leitung = _nutzer(tenant, "leitung", "approve_papers", "view_non_public_papers")
         vertretung = _nutzer(tenant, "vertretung")
@@ -612,12 +616,13 @@ class TestBenachrichtigungen:
         paper = _vorlage(tenant, autorin, status="draft", has_financial_impact=False, is_public=False)
 
         mail.outbox = []
-        _aktion(_client(autorin), paper, "submit")
+        with django_capture_on_commit_callbacks(execute=True):
+            _aktion(_client(autorin), paper, "submit")
         empfaenger = {address for message in mail.outbox for address in message.to}
         assert "leitung@example.org" in empfaenger
         assert "vertretung@example.org" not in empfaenger
 
-    def test_zurueckweisung_geht_an_die_vertretung_der_autorin(self) -> None:
+    def test_zurueckweisung_geht_an_die_vertretung_der_autorin(self, django_capture_on_commit_callbacks: Any) -> None:
         tenant = _tenant()
         autorin = _nutzer(tenant, "autorin", "edit_papers")
         vertretung = _nutzer(tenant, "vertretung")
@@ -625,7 +630,8 @@ class TestBenachrichtigungen:
         paper = _vorlage(tenant, autorin)
 
         mail.outbox = []
-        _aktion(_client(_nutzer(tenant, "pruefer", "approve_papers")), paper, "reject", comment="bitte ergänzen")
+        with django_capture_on_commit_callbacks(execute=True):
+            _aktion(_client(_nutzer(tenant, "pruefer", "approve_papers")), paper, "reject", comment="bitte ergänzen")
         assert mail.outbox and set(mail.outbox[-1].to) == {"autorin@example.org", "vertretung@example.org"}
 
 

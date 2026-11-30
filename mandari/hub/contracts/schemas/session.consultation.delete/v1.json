@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.consultation.delete:v1",
+  "title": "Beratungsstation entfernen",
+  "description": "Die Station verschwindet aus der Beratungsfolge, die übrigen rücken auf; ein schon angelegter TOP bleibt. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "consultation"
+  ],
+  "properties": {
+    "consultation": {
+      "title": "Beratungsstation",
+      "description": "Kennung der Station (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+    }
+  ]
+}

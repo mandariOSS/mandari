@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Vorlagen › Mitzeichnung und Ämter im neuen Rahmen (Issues #43, #944): links die Mitzeichnungsregeln als
 geordnete Liste (Reihenfolge, Amt, Vorlagenart), Löschen als Symbolknopf mit Rückfrage, „Hinzufügen“ am Ende; ohne Ämter
@@ -47,6 +48,7 @@ department_assignment); Kontext CosignSettingsView.
             <h3 class="mt-6 text-sm font-semibold text-gray-900 dark:text-white">Regel hinzufügen</h3>
             <form method="post" action="{% url 'session:cosign_rule_manage' tenant_slug=tenant_slug %}" class="mt-2 flex flex-wrap items-end gap-2" data-testid="regel-anlegen">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.select name="department" id="regel-amt" label="Amt/Fachbereich" placeholder="Bitte wählen…" required dicht class="min-w-0 flex-1 basis-48">
                     {% for dep in departments %}<option value="{{ dep.id }}">{{ dep.name }}</option>{% endfor %}
                 </c-form.select>

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.consultation.create:v1",
+  "title": "Beratungsstation anlegen",
+  "description": "Die Verwaltung hängt eine Station an das Ende der Beratungsfolge einer Vorlage, schon im Entwurf. Die Zielsitzung muss eine Sitzung des Gremiums sein. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper",
+    "organization"
+  ],
+  "properties": {
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung der Vorlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des beratenden Gremiums.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "title": "Rolle",
+      "description": "Art der Beratung; ohne Angabe Vorberatung.",
+      "type": "string",
+      "enum": [
+        "preliminary",
+        "hearing",
+        "decision",
+        "information"
+      ]
+    },
+    "meeting": {
+      "title": "Zielsitzung",
+      "description": "Kennung der Sitzung, in der die Station beraten wird.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "authoritative": {
+      "title": "Entscheidend",
+      "description": "Die Station entscheidet (OParl authoritative); Entscheidungs-Stationen immer.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "organization": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "role": "decision",
+      "meeting": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f"
+    },
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "organization": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+    }
+  ]
+}

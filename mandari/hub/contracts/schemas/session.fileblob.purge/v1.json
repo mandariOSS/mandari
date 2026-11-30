@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.fileblob.purge:v1",
+  "title": "Inhalt endgültig löschen",
+  "description": "Datenschutz-Löschung eines gespeicherten Inhalts, auch aus gesicherten Fassungen; Prüfsumme und Größe bleiben als Nachweis, der Grund steht im Prüfprotokoll. Nicht für den aktuellen Inhalt einer Anlage und nicht für die beschlossene Fassung (409); ohne Grund 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "blob",
+    "reason"
+  ],
+  "properties": {
+    "blob": {
+      "title": "Inhalt",
+      "description": "Kennung des gespeicherten Inhalts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "title": "Grund",
+      "description": "Grund der Löschung (höchstens 300 Zeichen werden gespeichert).",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "blob": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "reason": "Personenbezogene Daten versehentlich hochgeladen"
+    }
+  ]
+}

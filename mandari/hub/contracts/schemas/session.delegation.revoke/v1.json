@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.delegation.revoke:v1",
+  "title": "Vertretung aufheben",
+  "description": "Die Vertretung endet sofort und bleibt als Nachweis in der Übersicht; schon aufgehoben 409. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "delegation"
+  ],
+  "properties": {
+    "delegation": {
+      "title": "Vertretung",
+      "description": "Kennung der Vertretung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "delegation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+    }
+  ]
+}

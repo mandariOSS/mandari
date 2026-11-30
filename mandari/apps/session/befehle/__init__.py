@@ -156,15 +156,20 @@ class Kontext:
 Fachfunktion = Callable[[Kontext], HandlerResult]
 
 
-def befehl(name: str, *, recht: str | Sequence[str], version: int = 1) -> Callable[[Fachfunktion], Fachfunktion]:
+def befehl(
+    name: str, *, recht: str | Sequence[str] = (), eines_von: Sequence[str] = (), version: int = 1
+) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Session und gibt ihn für die Schnittstelle frei.
 
-    ``recht``: ein Recht oder mehrere (alle nötig) aus dem Rechtemodell von Session. Ohne Recht gibt es keinen
-    Befehl; was darüber hinaus objektbezogen gilt, prüft die Fachfunktion.
+    ``recht``: ein Recht oder mehrere (alle nötig) aus dem Rechtemodell von Session. ``eines_von``: Rechte, von denen
+    mindestens eines nötig ist, wenn das genaue Recht vom Objekt abhängt (eine Anlage an einer Vorlage braucht
+    „Vorlagen bearbeiten“, an einer Sitzung „Sitzungen bearbeiten“); die Fachfunktion prüft dann das genaue. Ohne
+    Recht gibt es keinen Befehl; was darüber hinaus objektbezogen gilt, prüft die Fachfunktion.
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
-    _pruefe_rechte(name, noetig)
+    eines = tuple(eines_von)
+    _pruefe_rechte(name, noetig + eines)
 
     def decorate(fachfunktion: Fachfunktion) -> Fachfunktion:
         @functools.wraps(fachfunktion)
@@ -172,6 +177,8 @@ def befehl(name: str, *, recht: str | Sequence[str], version: int = 1) -> Callab
             from apps.session import audit
 
             kontext = kontext_fuer(command, noetig)
+            if eines and not set(eines) & kontext.rechte:
+                raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
             # Auch Einträge aus Model-Signalen nennen die Person, die den Befehl gesendet hat
             with audit.im_befehl(kontext.session_user):
                 return fachfunktion(kontext)
@@ -266,16 +273,23 @@ def register() -> None:
     register_tenant_area(MANDANTEN)
     from . import (  # noqa: F401 – der Import registriert die Befehle
         abrechnung,
+        anlagen,
         antraege,
         benutzer,
+        beratungsfolge,
         cockpit,
         einstellungen,
+        freigaben,
         gremien,
         ladung,
+        mitzeichnung,
+        nummernkreise,
         protokolldienst,
         rollen,
         sitzungen,
         sitzungsgeld,
+        sitzungsmappe,
         tagesordnung,
         textbausteine,
+        vorlagen,
     )

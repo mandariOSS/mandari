@@ -5,8 +5,9 @@ Sitzungsmappe (Issue #218): Status, Anforderung und Download.
 - Status: HTMX-Fragment in der Seitenleiste der Sitzung. Je abrufbarer Fassung der Stand,
   fertige Fassungen zum Herunterladen, „wird erstellt“ mit Selbstaktualisierung und ein
   Hinweis, wenn sich die Unterlagen seit der letzten Fassung geändert haben.
-- Anforderung (POST): legt nur die Anforderung an; erzeugt wird im Hintergrund
-  (``build_meeting_packages``) – der Seitenaufruf blockiert nie.
+- Anforderung (POST): legt nur die Anforderung an, als Befehl ``session.meetingpackage.request``
+  (``apps/session/befehle/sitzungsmappe.py``); erzeugt wird im Hintergrund (``build_meeting_packages``) – der
+  Seitenaufruf blockiert nie.
 - Download: nur für Berechtigte der jeweiligen Fassung (dieselben Rechte, die jeder
   enthaltene Bestandteil einzeln verlangt), gesperrte Fassungen nie; jeder Download steht
   im Audit-Log.
@@ -22,6 +23,8 @@ from django.http import FileResponse, Http404, HttpRequest, HttpResponse, HttpRe
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
+from ..befehle import ausfuehren
+from ..befehle import sitzungsmappe as mappe
 from ..models import SessionMeeting, SessionMeetingPackage, SessionTenant, SessionUser
 from ..permissions import SessionPermissionChecker, SessionViewMixin
 from ..rahmen import neues_design
@@ -93,15 +96,20 @@ class MeetingPackageRequestView(_MeetingPackageView):
     def post(self, request: HttpRequest, tenant_slug: str, meeting_id: Any) -> HttpResponse:
         meeting, variants = self.meeting_and_variants()
         variant = request.POST.get("variant", "")
-        if variant not in variants:
-            raise PermissionDenied("Diese Fassung ist für Sie nicht abrufbar")
-        package, created = meeting_package_service.request_package(meeting, variant, self.user)
+        ergebnis = ausfuehren(request, mappe.ANFORDERN, {"meeting": str(meeting.pk), "variant": variant})
+        if ergebnis.quittung is None:
+            if "variant" in ergebnis.feldfehler or (ergebnis.problem and ergebnis.problem.status == 403):
+                # Nicht abrufbare oder unbekannte Fassung: wie bisher keine Seite, sondern „verboten“
+                raise PermissionDenied(mappe.NICHT_ABRUFBAR)
+            messages.error(request, ergebnis.meldung)
+            return redirect("session:meeting_detail", tenant_slug=self.tenant.slug, meeting_id=meeting.id)
         if self.is_htmx:
             return self.render_status(meeting, variants)
-        if created:
+        daten = ergebnis.quittung.data
+        if daten["created"]:
             messages.success(
                 request,
-                f"Die Sitzungsmappe ({VARIANT_LABELS[variant]}, Fassung {package.version}) wird im Hintergrund erstellt.",
+                f"Die Sitzungsmappe ({VARIANT_LABELS[variant]}, Fassung {daten['version']}) wird im Hintergrund erstellt.",
             )
         else:
             messages.info(request, "Die Sitzungsmappe ist bereits auf dem aktuellen Stand.")

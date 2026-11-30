@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.department.assign:v1",
+  "title": "Benutzer einem Amt zuordnen",
+  "description": "Die Person entscheidet danach die Mitzeichnungsstationen des Amts. Sich selbst oder eine gerade vertretene Person ordnet nur ein Administrator zu (sonst 403). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "session_user",
+    "department"
+  ],
+  "properties": {
+    "session_user": {
+      "title": "Benutzer",
+      "description": "Kennung des Zugangs im Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "department": {
+      "title": "Amt",
+      "description": "Kennung des Amts bzw. Fachbereichs.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "session_user": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "department": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+    }
+  ]
+}

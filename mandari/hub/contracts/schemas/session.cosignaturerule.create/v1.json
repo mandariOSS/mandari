@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.cosignaturerule.create:v1",
+  "title": "Mitzeichnungsregel anlegen",
+  "description": "Ein Amt zeichnet Vorlagen einer Art (leer: aller Arten) mit, auf Wunsch nur bei finanziellen Auswirkungen. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "department"
+  ],
+  "properties": {
+    "department": {
+      "title": "Amt",
+      "description": "Kennung des Amts bzw. Fachbereichs.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "paper_type": {
+      "title": "Vorlagenart",
+      "description": "Vorlagenart; leer gilt für alle.",
+      "type": "string",
+      "enum": [
+        "",
+        "proposal",
+        "report",
+        "motion",
+        "inquiry",
+        "major_inquiry",
+        "answer",
+        "recommendation",
+        "amendment",
+        "resolution",
+        "bylaw",
+        "budget",
+        "other"
+      ]
+    },
+    "order": {
+      "title": "Reihenfolge",
+      "description": "Position in der Kette, aufsteigend; ohne Angabe 0.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999
+    },
+    "only_financial": {
+      "title": "Nur bei finanziellen Auswirkungen",
+      "description": "Nur Vorlagen mit finanziellen Auswirkungen.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "department": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "paper_type": "proposal",
+      "order": 10,
+      "only_financial": true
+    },
+    {
+      "department": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+    }
+  ]
+}

@@ -543,12 +543,16 @@ def test_mitzeichnung_nennt_vorlage_ohne_nummer(welt: Any, mitzeichnung: Any) ->
     assert "für Nummer folgt erteilt" in _meldungen(antwort)
 
 
-def test_zurueckweisung_der_mitzeichnung_benachrichtigt_die_erstellende_person(welt: Any, mitzeichnung: Any) -> None:
+def test_zurueckweisung_der_mitzeichnung_benachrichtigt_die_erstellende_person(
+    welt: Any, mitzeichnung: Any, django_capture_on_commit_callbacks: Any
+) -> None:
     paper, station = mitzeichnung
     mail.outbox.clear()
-    _client(welt.admin).post(
-        f"/session/{welt.tenant.slug}/cosignatures/{station.id}/reject/", {"comment": "Bitte Kosten klären"}
-    )
+    # Die E-Mail geht erst nach dem Festschreiben des Befehls
+    with django_capture_on_commit_callbacks(execute=True):
+        _client(welt.admin).post(
+            f"/session/{welt.tenant.slug}/cosignatures/{station.id}/reject/", {"comment": "Bitte Kosten klären"}
+        )
     paper.refresh_from_db()
     assert paper.status == "draft"
     assert len(mail.outbox) == 1

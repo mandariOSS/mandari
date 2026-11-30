@@ -96,6 +96,21 @@ def im_befehl(session_user: Any) -> Iterator[None]:
         _befehl_person.reset(token)
 
 
+def handelnde_person(tenant_id: Any) -> Any:
+    """
+    Wer gerade im Mandanten handelt: die Person der Anfrage unter ``/session/``, sonst die Person des laufenden Befehls.
+
+    Über die Schnittstelle trägt die Anfrage keine Session-Person. Was die handelnde Person festhält (letzte inhaltliche
+    Bearbeitung für das Vier-Augen-Prinzip, Ersteller einer Fassung), gilt so auf beiden Wegen. Nie eine Person eines
+    anderen Mandanten; ``None`` bei Hintergrundläufen.
+    """
+    request = get_current_request()
+    for person in (getattr(request, "session_user", None) if request is not None else None, _befehl_person.get()):
+        if person is not None and person.tenant_id == tenant_id:
+            return person
+    return None
+
+
 @contextmanager
 def in_vertretung(principal):
     """

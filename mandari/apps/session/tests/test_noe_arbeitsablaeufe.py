@@ -358,16 +358,18 @@ def test_wiederherstellen_nennt_eigene_spaetere_anlagen_weiter(welt: Welt) -> No
 # =============================================================================
 
 
-def test_freigabeanfrage_zu_noe_vorlage_nur_an_berechtigte(welt: Welt) -> None:
+def test_freigabeanfrage_zu_noe_vorlage_nur_an_berechtigte(welt: Welt, django_capture_on_commit_callbacks: Any) -> None:
     _nutzer(welt, "approve_papers", email="pruefung-ohne-noe@example.org")
     _nutzer(welt, "approve_papers", "view_non_public_papers", email="pruefung-mit-noe@example.org")
     entwurf = SessionPaper.objects.create(
         tenant=welt.tenant, name="GEHEIMER-ENTWURF", is_public=False, has_financial_impact=False
     )
     mail.outbox = []
-    antwort = _client(welt, "view_papers", "edit_papers", "view_non_public_papers").post(
-        welt.url(f"/papers/{entwurf.id}/workflow/submit/")
-    )
+    # Die E-Mail geht erst nach dem Festschreiben des Befehls
+    with django_capture_on_commit_callbacks(execute=True):
+        antwort = _client(welt, "view_papers", "edit_papers", "view_non_public_papers").post(
+            welt.url(f"/papers/{entwurf.id}/workflow/submit/")
+        )
     assert antwort.status_code == 302
     empfaenger = {adresse for nachricht in mail.outbox for adresse in nachricht.to}
     assert "pruefung-mit-noe@example.org" in empfaenger

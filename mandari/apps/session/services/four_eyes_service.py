@@ -282,12 +282,8 @@ def authorize(process: str, obj: Any, actor: SessionUser, *, four_eyes: bool = T
 
 
 def _request_user(tenant_id: Any) -> SessionUser | None:
-    """Handelnde Person aus dem laufenden Request – nur im selben Mandanten."""
-    request = _audit.get_current_request()
-    session_user = getattr(request, "session_user", None) if request is not None else None
-    if session_user is None or session_user.tenant_id != tenant_id:
-        return None
-    return cast("SessionUser", session_user)
+    """Handelnde Person aus dem laufenden Request oder Befehl (auch über die Schnittstelle), nur im selben Mandanten."""
+    return cast("SessionUser | None", _audit.handelnde_person(tenant_id))
 
 
 def _plain(obj: Any, name: str) -> Any:

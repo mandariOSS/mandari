@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.meetingpackage.request:v1",
+  "title": "Sitzungsmappe anfordern",
+  "description": "Eine Fassung der Sitzungsmappe (Gesamt-PDF und ZIP) wird im Hintergrund erstellt; stimmt der Stand mit der jüngsten überein, bleibt es bei ihr (created ist dann falsch). Abrufbar nur mit den Rechten aller Bestandteile (sonst 403). Recht im Mandanten: Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "variant"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "variant": {
+      "title": "Fassung",
+      "description": "Öffentliche oder nichtöffentliche Fassung.",
+      "type": "string",
+      "enum": [
+        "public",
+        "internal"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "variant": "public"
+    }
+  ]
+}

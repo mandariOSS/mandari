@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Beratungsfolge einer Vorlage im neuen Rahmen (Issues #34, #721, #944): eine nummerierte Liste der Stationen (der Weg ist
 eine echte Reihenfolge) mit Gremium, Rolle, „entscheidend“ und Ergebnis als Text mit Punkt statt Pillen, darunter
@@ -26,6 +27,7 @@ consultation_organizations, consultation_meetings, tenant_slug).
     <form id="station-neu" method="post" action="{% url 'session:consultation_add' tenant_slug=tenant_slug paper_id=paper.id %}"
           x-show="neu" x-cloak class="mt-3 flex flex-wrap items-end gap-2" data-testid="station-hinzufuegen">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <span class="min-w-0 flex-1 basis-56 sm:flex-none sm:w-60">
             <label for="consultation-add-org" class="block mb-1 text-sm font-medium text-gray-800 dark:text-gray-200">Gremium</label>
             <select name="organization" required id="consultation-add-org" data-filter-options="#consultation-add-meeting" data-filter-attr="org"

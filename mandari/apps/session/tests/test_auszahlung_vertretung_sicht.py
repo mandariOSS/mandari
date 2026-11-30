@@ -55,6 +55,7 @@ from apps.session.models import (
 from apps.session.permissions import SessionPermissionChecker
 from apps.session.services import allowance_service, cosign_service, delegation_service
 from apps.session.tests._niederschrift import client, nutzer, welt
+from hub.commands.oberflaeche import TRY_LATER
 
 pytestmark = pytest.mark.django_db
 
@@ -523,8 +524,10 @@ def test_vorlegen_schreibt_status_und_mitzeichnungskette_zusammen_fest(monkeypat
         raise RuntimeError("Kette nicht aufgebaut")
 
     monkeypatch.setattr(cosign_service, "build_chain", scheitert)
-    with pytest.raises(RuntimeError):
-        client(autorin).post(f"/session/{tenant.slug}/papers/{vorlage.pk}/workflow/submit/")
+    # Der Befehl (Issue #1589) rollt alles zurück und meldet einen festen Satz statt einer Fehlerseite
+    antwort = client(autorin).post(f"/session/{tenant.slug}/papers/{vorlage.pk}/workflow/submit/")
+    assert antwort.status_code == 302
+    assert [str(m) for m in get_messages(antwort.wsgi_request)] == [TRY_LATER]
 
     # Ohne Kette kein „In Prüfung“: Eine Freigabe fände sonst keine offene Mitzeichnung
     vorlage.refresh_from_db()
