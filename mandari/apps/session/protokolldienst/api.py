@@ -3,12 +3,16 @@
 Bereich ``protokolldienst`` der Schnittstelle unter ``/api/mandari/v1/protokolldienst/{tenant_slug}/``.
 
 Ein angebundener Protokolldienst übergibt hier die freigegebenen Entwürfe der Niederschrift als Vorschlag
-(Befehl ``session.minutes_draft.propose``). Anmeldung mit einem Access-Token des OpenID-Connect-Anbieters
-(``Authorization: Bearer <token>``) für ein Dienstkonto, das an genau diesen Mandanten gebunden ist: Client
-Credentials mit private_key_jwt, Scope ``niederschrift:vorschlagen``. Das Dienstkonto richtet der Betrieb ein
-(Admin › Anwendungen, Bindung „Session-Mandant“). Es gilt nur, solange die Anbindung eingeschaltet ist.
+(Befehl ``session.minutes_draft.propose``) und liest seinen Ereignisfeed (Issue #1592). Anmeldung mit einem Access-Token
+des OpenID-Connect-Anbieters (``Authorization: Bearer <token>``) für ein Dienstkonto, das an genau diesen Mandanten
+gebunden ist: Client Credentials mit private_key_jwt, Scope ``niederschrift:vorschlagen`` für die Vorschläge und
+``sitzungsereignisse:lesen`` für den Feed. Das Dienstkonto richtet der Betrieb ein (Admin › Anwendungen, Bindung
+„Session-Mandant“). Es gilt nur, solange die Anbindung eingeschaltet ist.
 
-- ``GET  /{tenant_slug}/``: Prüfung der Verbindung (Mandant, Adresse der Vorschläge).
+- ``GET  /{tenant_slug}/``: Prüfung der Verbindung (Mandant, Adressen von Vorschlägen und Feed), mit einem der Scopes.
+- ``GET  /{tenant_slug}/ereignisse/?after=<cursor>&limit=<n>``: Ereignisse der Sitzungen des Mandanten, nur
+  Öffentliches und die Rückmeldung zu den eigenen Vorschlägen (``protokolldienst.ereignisse``). Der Dienst erfährt so
+  Sitzungen, TOP-Aufrufe, Pausen und Ergebnisse aus dem Feed, statt Sitzungen abzufragen, und liest Inhalte über OParl.
 - ``POST /{tenant_slug}/niederschrift/vorschlaege/``: Vorschläge je TOP. Sitzung und TOPs werden über ihre
   OParl-Kennung genannt (``…/meeting/<uuid>/``, ``…/agendaitem/<uuid>/``), unter der der Dienst sie übernommen hat;
   TOPs ohne Kennung über die TOP-Nummer. Eine genannte Kennung gilt allein: Passt sie zu keinem TOP, ordnet die
@@ -34,9 +38,9 @@ from typing import Annotated, Any, Final, Literal, cast
 from uuid import UUID
 
 from django.core.cache import cache
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
-from ninja import Field, Header, NinjaAPI, Router, Schema
+from ninja import Field, Header, NinjaAPI, Query, Router, Schema
 from ninja.security.base import AuthBase
 from pydantic import model_validator
 
@@ -48,26 +52,41 @@ from apps.common.api.problems import ProblemError
 from apps.events.idempotency import IdempotencyConflictError, run_once
 from apps.events.models import IdempotencyKey
 from apps.session.models import SessionMeeting, SessionProtokolldienst, SessionTenant
+from hub.api import ereignisfeed
+from hub.api.changes import CursorExpiredError
+from hub.api.http import BadRequestError
 from hub.commands import Command, CommandError, content_hash, dispatch
 from hub.commands.dispatcher import KEY_REUSED
 
-from . import einstellungen
+from . import einstellungen, ereignisse
 from .vorschlaege import ACTOR, PARTIAL_COUNTS, PROPOSE
 
 REALM: Final = "mandari Protokolldienst"
 UNAUTHENTICATED: Final = "Access-Token eines Dienstkontos erforderlich (Authorization: Bearer <token>)."
 SCOPE: Final = catalog.NIEDERSCHRIFT_VORSCHLAGEN
+#: Scope des Ereignisfeeds
+FEED_SCOPE: Final = catalog.SITZUNGSEREIGNISSE_LESEN
 NUR_DIENSTE: Final = "Diesen Bereich nutzen nur Dienstkonten, keine Anmeldungen im Namen einer Person."
 ANDERER_MANDANT: Final = "Das Dienstkonto ist an einen anderen Mandanten gebunden."
 NICHT_ANGEBUNDEN: Final = "Die Anbindung an den Protokolldienst ist ausgeschaltet."
-#: Anfragen je Mandant und Minute
+#: Anfragen je Mandant, Scope und Minute
 RATENLIMIT: Final = 60
+FEED_AUS: Final = (
+    "Diese Verwaltung meldet keine Ereignisse an die Datendrehscheibe; den Ereignisfeed gibt es erst mit den "
+    "Session-Ereignissen (SESSION_EVENTS)."
+)
+CURSOR_ABGELAUFEN: Final = (
+    "Der Cursor gilt nicht mehr: Er ist älter als die Aufbewahrung, stammt nicht aus diesem Feed, oder Einträge hinter "
+    "ihm fehlen. Bitte die Sitzungen über OParl neu abgleichen und den Feed ohne Cursor lesen."
+)
 
 DESCRIPTION = """
 Rückweg eines angebundenen Protokolldienstes: freigegebene Entwürfe der Niederschrift je TOP als Vorschlag, den die
-Protokollführung in Session übernimmt oder verwirft. Anmeldung mit einem Dienstkonto (Client Credentials mit
-private_key_jwt, Scope niederschrift:vorschlagen), das an genau diesen Mandanten gebunden ist; nur für dessen
-Sitzungen und nur bei eingeschalteter Anbindung (Einstellungen › Datenschutz und Zugänge › Protokolldienst).
+Protokollführung in Session übernimmt oder verwirft (Scope niederschrift:vorschlagen), und der Ereignisfeed der
+Sitzungen: Planung, Ablauf im Cockpit, Ergebnisse und Rückmeldungen zu den Vorschlägen, nur Öffentliches (Scope
+sitzungsereignisse:lesen). Anmeldung mit einem Dienstkonto (Client Credentials mit private_key_jwt), das an genau
+diesen Mandanten gebunden ist; nur für dessen Sitzungen und nur bei eingeschalteter Anbindung (Einstellungen ›
+Datenschutz und Zugänge › Protokolldienst).
 """
 
 Ergebnis = Literal["adopted", "adopted_amended", "rejected", "noted", "postponed", "referred", "withdrawn"]
@@ -75,18 +94,23 @@ Ergebnis = Literal["adopted", "adopted_amended", "rejected", "noted", "postponed
 
 class Dienst(AuthBase):
     """
-    Bearer-Schema für das Dienstkonto des Mandanten aus dem Pfad (``_anbindung``). Läuft vor der Prüfung des
-    Inhalts: ohne gültiges Token 401, nie 422. Ergebnis (``request.auth``): Mandant und Anbindung. Die Beschreibung
-    (``apps.session.api.schnittstelle``) nennt statt des Bearer-Schemas das OAuth-Schema mit dem Scope.
+    Bearer-Schema für das Dienstkonto des Mandanten aus dem Pfad (``_anbindung``) mit einem der Scopes ``scopes``. Läuft
+    vor der Prüfung des Inhalts: ohne gültiges Token 401, nie 422. Ergebnis (``request.auth``): Mandant und Anbindung.
+    Die Beschreibung (``apps.session.api.schnittstelle``) nennt statt des Bearer-Schemas das OAuth-Schema mit den
+    Scopes.
     """
 
     openapi_type = "http"
     openapi_scheme = "bearer"
 
+    def __init__(self, *scopes: str) -> None:
+        super().__init__()
+        self.scopes = scopes or (SCOPE,)
+
     def __call__(self, request: HttpRequest) -> Any:
         treffer = getattr(request, "resolver_match", None)
         tenant_slug = str(treffer.kwargs.get("tenant_slug", "")) if treffer is not None else ""
-        return _anbindung(request, tenant_slug)
+        return _anbindung(request, tenant_slug, self.scopes)
 
 
 class AbstimmungIn(Schema):
@@ -135,6 +159,28 @@ class EinstiegOut(Schema):
     tenant: str
     name: str
     vorschlaege: str = Field(description="Adresse für die Vorschläge")
+    ereignisse: str = Field(description="Adresse des Ereignisfeeds")
+
+
+class EreignisOut(Schema):
+    cursor: str = Field(description="Stand hinter diesem Eintrag; als after weiterlesen")
+    id: UUID = Field(description="Kennung des Ereignisses; ein Eintrag kann wiederkommen, die Kennung bleibt dieselbe")
+    type: str = Field(description="Ereignistyp, etwa ris.broadcast.agenda_item_started (docs/EREIGNISKATALOG.md)")
+    version: int = Field(description="Version des Vertrags")
+    occurred_at: datetime = Field(description="Zeitpunkt des Ereignisses")
+    meeting: str | None = Field(
+        None, description="OParl-Kennung der Sitzung, wenn die Schnittstelle sie ausliefert oder ausgeliefert hat"
+    )
+    agenda_item: str | None = Field(
+        None, description="OParl-Kennung des TOP, wenn die Schnittstelle ihn ausliefert oder ausgeliefert hat"
+    )
+    data: dict[str, Any] = Field(description="Nutzlast nach dem Vertrag des Ereignisses: nur Kennungen und Codes")
+
+
+class EreignisseOut(Schema):
+    data: list[EreignisOut]
+    cursor: str = Field(description="Stand hinter dem letzten Eintrag (ohne Einträge: der angefragte Stand)")
+    next: str | None = Field(None, description="Adresse der nächsten Seite, solange weitere Einträge vorliegen")
 
 
 api = NinjaAPI(
@@ -144,7 +190,7 @@ api = NinjaAPI(
     urls_namespace="protokolldienst_api",
 )
 install_problem_handlers(api, realm=REALM, unauthenticated=UNAUTHENTICATED)
-router = Router(auth=Dienst(), tags=["Protokolldienst"])
+router = Router(auth=Dienst(SCOPE), tags=["Protokolldienst"])
 
 
 def _bearer(request: HttpRequest) -> str:
@@ -152,17 +198,19 @@ def _bearer(request: HttpRequest) -> str:
     return kopf[7:].strip() if kopf.startswith("Bearer ") else ""
 
 
-def _abgelehnt(meldung: str, *, scope: bool = False) -> ProblemError:
+def _abgelehnt(meldung: str, *, scopes: tuple[str, ...] = ()) -> ProblemError:
     """403 nach RFC 6750: gültiges Token, aber nicht für diesen Mandanten oder ohne den Scope."""
-    fehler = f'error="insufficient_scope", scope="{SCOPE}"' if scope else 'error="insufficient_scope"'
+    fehler = f'error="insufficient_scope", scope="{" ".join(scopes)}"' if scopes else 'error="insufficient_scope"'
     return ProblemError(
         403, meldung, kind="keine-berechtigung", headers={"WWW-Authenticate": f'Bearer realm="{REALM}", {fehler}'}
     )
 
 
-def _anbindung(request: HttpRequest, tenant_slug: str) -> tuple[SessionTenant, SessionProtokolldienst]:
+def _anbindung(
+    request: HttpRequest, tenant_slug: str, scopes: tuple[str, ...] = (SCOPE,)
+) -> tuple[SessionTenant, SessionProtokolldienst]:
     """
-    Mandant und Anbindung zum Dienstkonto des Tokens.
+    Mandant und Anbindung zum Dienstkonto des Tokens; das Token braucht einen der ``scopes``.
 
     Ungültiges, abgelaufenes oder widerrufenes Token: 401. Person statt Dienst, fehlender Scope, Bindung an einen
     anderen (oder unbekannten) Mandanten oder ausgeschaltete Anbindung: 403.
@@ -185,15 +233,17 @@ def _anbindung(request: HttpRequest, tenant_slug: str) -> tuple[SessionTenant, S
         ) from None
     if zugriff.acts_for_person:
         raise _abgelehnt(NUR_DIENSTE)
-    if not zugriff.has_scope(SCOPE):
-        raise _abgelehnt(f"Dem Zugriffstoken fehlt der Scope „{SCOPE}“.", scope=True)
+    if not any(zugriff.has_scope(scope) for scope in scopes):
+        genannt = " oder ".join(f"„{scope}“" for scope in scopes)
+        raise _abgelehnt(f"Dem Zugriffstoken fehlt der Scope {genannt}.", scopes=scopes)
     tenant = SessionTenant.objects.filter(slug=tenant_slug, is_active=True).first() if tenant_slug else None
     if tenant is None or bindings.key_of(zugriff.binding, bindings.TENANT) != str(tenant.pk):
         raise _abgelehnt(ANDERER_MANDANT)
     konfiguration = einstellungen.aktiv(tenant)
     if konfiguration is None:
         raise _abgelehnt(NICHT_ANGEBUNDEN)
-    schluessel = f"protokolldienst:rate:{tenant.pk}"
+    # Je Scope eine eigene Grenze: Wer den Feed liest, verbraucht nicht die Grenze der Vorschläge
+    schluessel = f"protokolldienst:rate:{tenant.pk}:{'+'.join(scopes)}"
     if not cache.add(schluessel, 1, timeout=60):
         try:
             anzahl = int(cache.incr(schluessel))
@@ -214,11 +264,62 @@ def _angemeldet(request: HttpRequest) -> tuple[SessionTenant, SessionProtokolldi
     return cast(tuple[SessionTenant, SessionProtokolldienst], cast(Any, request).auth)
 
 
-@router.get("/{tenant_slug}/", response=EinstiegOut, url_name="einstieg", summary="Verbindung prüfen")
+@router.get(
+    "/{tenant_slug}/",
+    response=EinstiegOut,
+    url_name="einstieg",
+    summary="Verbindung prüfen",
+    auth=Dienst(SCOPE, FEED_SCOPE),
+)
 def einstieg(request: HttpRequest, tenant_slug: str) -> dict[str, Any]:
     tenant, _ = _angemeldet(request)
-    adresse = reverse("protokolldienst_api:vorschlaege", kwargs={"tenant_slug": tenant.slug})
-    return {"tenant": tenant.slug, "name": tenant.name, "vorschlaege": request.build_absolute_uri(adresse)}
+    adressen = {
+        name: request.build_absolute_uri(reverse(f"protokolldienst_api:{name}", kwargs={"tenant_slug": tenant.slug}))
+        for name in ("vorschlaege", "ereignisse")
+    }
+    return {"tenant": tenant.slug, "name": tenant.name, **adressen}
+
+
+@router.get(
+    "/{tenant_slug}/ereignisse/",
+    response=EreignisseOut,
+    url_name="ereignisse",
+    summary="Ereignisse der Sitzungen lesen",
+    auth=Dienst(FEED_SCOPE),
+)
+def ereignisse_lesen(
+    request: HttpRequest,
+    response: HttpResponse,
+    tenant_slug: str,
+    after: Annotated[
+        str | None,
+        Query(description="Cursor aus einer früheren Antwort (cursor); ohne: ab dem ältesten aufbewahrten Ereignis"),
+    ] = None,
+    limit: Annotated[
+        int, Query(ge=1, le=ereignisfeed.MAX_LIMIT, description="Einträge je Seite")
+    ] = ereignisfeed.DEFAULT_LIMIT,
+) -> dict[str, Any]:
+    """
+    Ereignisse, die Session für diesen Mandanten meldet, in ihrer Reihenfolge: Planung der Sitzungen, Ablauf im Cockpit
+    (TOP aufgerufen, Pause, Ende der Pause), Abstimmungen und Beschlüsse, veröffentlichte Niederschrift und was aus den
+    eigenen Vorschlägen wurde. Nur Öffentliches. Jeder Eintrag nennt die Nutzlast seines Vertrags und, soweit die
+    OParl-Schnittstelle sie ausliefert, die OParl-Kennungen von Sitzung und TOP. Ein abgelaufener Cursor ergibt 410.
+    """
+    tenant, _ = _angemeldet(request)
+    if not ereignisse.verfuegbar(tenant):
+        raise ProblemError(404, FEED_AUS, kind="nicht-gefunden")
+    try:
+        gelesen = ereignisse.seite(tenant, after=(after or "").strip() or None, limit=limit)
+    except BadRequestError as exc:
+        raise ProblemError(400, exc.message, kind="ungueltige-anfrage") from None
+    except CursorExpiredError:
+        raise ProblemError(410, CURSOR_ABGELAUFEN, kind="cursor-abgelaufen") from None
+    response["Cache-Control"] = "private, no-store"
+    weiter = None
+    if gelesen["weitere"]:
+        adresse = reverse("protokolldienst_api:ereignisse", kwargs={"tenant_slug": tenant.slug})
+        weiter = request.build_absolute_uri(f"{adresse}?after={gelesen['cursor']}&limit={limit}")
+    return {"data": gelesen["data"], "cursor": gelesen["cursor"], "next": weiter}
 
 
 def _sitzung(tenant: SessionTenant, kennung: str) -> SessionMeeting:

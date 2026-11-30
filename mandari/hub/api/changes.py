@@ -503,6 +503,15 @@ def _lost_in_restore(cursor: Cursor) -> bool:
     return not Event.objects.filter(seq=cursor.seq).exists()
 
 
+def cursor_expired(cursor: Cursor) -> bool:
+    """
+    Gilt der Cursor nicht mehr? Älter als die Aufbewahrung (``retention_days``), Einträge hinter ihm aufgeräumt
+    (``_missing_since``) oder nach einer Wiederherstellung verloren (``_lost_in_restore``). Auch für den Ereignisfeed
+    der Dienste (``hub.api.ereignisfeed``), der dieselben Zusagen gibt.
+    """
+    return (today() - cursor.day).days > retention_days() or _missing_since(cursor) or _lost_in_restore(cursor)
+
+
 def _operation(event: Event) -> tuple[str, str | None]:
     """Operation und Grund eines Eintrags nach dem Vertrag des Ereignisses."""
     if event.aggregate_type in CARRIERS:
@@ -989,7 +998,7 @@ def _position(
     Cursor, dessen Folgeeinträge fehlen. Die ältere Form antwortet ohne Cursor mit ``410``, sobald der Anfang des
     Journals aufgeräumt ist, und bleibt so.
     """
-    days = retention_days()
+    retention_days()  # falsch eingestellt: Fehler vor jeder Antwort
     token = request.GET.get("after")
     if not token:
         if profile:
@@ -1000,7 +1009,7 @@ def _position(
         cursor = decode_cursor(feed.body_id, token, feed.epoch)
     except CursorExpiredError:
         return expired()
-    if (today() - cursor.day).days > days or _missing_since(cursor) or _lost_in_restore(cursor):
+    if cursor_expired(cursor):
         return expired()
     return cursor.seq, cursor.part
 

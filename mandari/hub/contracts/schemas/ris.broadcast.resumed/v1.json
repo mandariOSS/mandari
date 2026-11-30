@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:ris.broadcast.resumed:v1",
+  "title": "Pause im Ablauf der Sitzung beendet",
+  "description": "Die Pause im Ablauf der Sitzung ist beendet: Die Sitzung ist nicht unterbrochen, und ein öffentlicher Tagesordnungspunkt ist aufgerufen (Sitzungscockpit von mandari Session, Issue #1592). Aggregat: Broadcast. Das Ende eines geschützten Tagesordnungspunkts allein beendet die Pause nicht.",
+  "x-kind": "event",
+  "x-owner": "hub.live",
+  "x-visibility": "oeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "broadcast",
+    "meeting",
+    "reason"
+  ],
+  "properties": {
+    "broadcast": {
+      "description": "Kennung des Ablaufs (Übertragung bzw. Sitzung im Cockpit).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "meeting": {
+      "description": "Kanonische Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "description": "Grund der beendeten Pause: unterbrechung (Sitzung unterbrochen), nichtoeffentlich (nichtöffentlicher Teil), einwohnerfragestunde (Einwohnerfragestunde).",
+      "type": "string",
+      "enum": [
+        "unterbrechung",
+        "nichtoeffentlich",
+        "einwohnerfragestunde"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "broadcast": "0b6f7a2e-3c1d-4e5f-8a9b-1c2d3e4f5a6b",
+      "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+      "reason": "nichtoeffentlich"
+    }
+  ]
+}

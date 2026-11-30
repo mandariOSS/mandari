@@ -35,6 +35,10 @@ Installation):
 
 Ereignisse brauchen den Sequenzierer (Worker); ``EVENTS_WORKER_REQUIRED`` verlangt ihn, sobald die Installation
 nicht ``aus`` ist. Wer nur einzelne Mandanten einschaltet, setzt ``EVENTS_WORKER_REQUIRED=true``.
+
+**Ausdrücklich gemeldete Vorgänge** (nach den Zustandsänderungen): Ladung (``invited``), Vorschläge eines angebundenen
+Protokolldienstes (``proposal``, ``ris.protocol.draft_*``) und der Ablauf einer öffentlichen Sitzung im Cockpit für
+externe Sitzungsdienste (``course``, ``ris.broadcast.*`` aus ``hub.live``, nur bei freigeschalteter Schnittstelle).
 """
 
 from __future__ import annotations
@@ -65,6 +69,7 @@ from apps.session.models import (
     SessionProtocol,
     SessionTenant,
 )
+from hub.live import ereignisse as live
 from hub.ris.mapping.session import SessionUris
 from hub.ris.retraction import Draft
 from hub.ris.session_events import (
@@ -289,6 +294,8 @@ class Tracker:
         self._body_watched = False
         self._body: RecordState | None = None
         self._explicit: list[Draft] = []
+        #: Ablauf von Sitzungen aus dem Cockpit (``ris.broadcast.*``, Eigentümer ``hub.live``): Typ, Übertragung, Nutzlast
+        self._course: list[tuple[str, uuid.UUID, dict[str, Any]]] = []
         self._broken = False
 
     @property
@@ -453,6 +460,54 @@ class Tracker:
 
         self._guard("Ladung", build)
 
+    def proposal(self, event_type: str, proposal: Any) -> None:
+        """
+        Vorschlag des Protokolldienstes übergeben, übernommen oder verworfen (``ris.protocol.draft_*``, Issue #1592).
+
+        ``intern`` für öffentliche TOPs öffentlicher Sitzungen, sonst ``nichtoeffentlich``; nur Kennungen.
+        """
+
+        def build() -> None:
+            item, meeting = proposal.agenda_item, proposal.meeting
+            self._explicit.append(
+                self.events.proposal_draft(
+                    event_type,
+                    proposal_id=proposal.pk,
+                    meeting_id=meeting.pk,
+                    item_id=item.pk,
+                    source_document=proposal.source_document,
+                    revision=proposal.revision,
+                    public=bool(item.is_public and meeting.is_public),
+                )
+            )
+
+        self._guard("Vorschlag", build)
+
+    def course(self, event_type: str, meeting: Any, *, item: Any = None, section: Any = None, **codes: str) -> None:
+        """
+        Ablauf einer öffentlichen Sitzung im Cockpit (``ris.broadcast.*``, Issue #1592): TOP aufgerufen, Pause,
+        Ende der Pause. Nur öffentlich, also nur bei öffentlicher Sitzung und freigeschalteter Schnittstelle; sonst
+        nichts. ``item`` nur für einen öffentlichen TOP, ``section`` ist die Kennung des Aufrufs, ``codes`` Nummer,
+        Herkunft oder Grund.
+        """
+
+        def build() -> None:
+            if not (interface_open(self.tenant) and meeting.is_public):
+                return
+            broadcast = self.events.broadcast_id(meeting.pk)
+            payload: dict[str, Any] = {
+                "broadcast": str(broadcast),
+                "meeting": str(self.events.ref("meeting", meeting.pk)),
+            }
+            if section is not None:
+                payload["section"] = str(section)
+            if item is not None:
+                payload["agenda_item"] = str(self.events.ref("agendaitem", item.pk))
+            payload.update(codes)
+            self._course.append((event_type, broadcast, payload))
+
+        self._guard("Ablauf", build)
+
     def _after(self, kind: str) -> dict[uuid.UUID, Any]:
         """Zustand danach: alles im beobachteten Bereich und alles, was vorher darin lag (gelöscht, verschoben)."""
         if kind not in self._scopes:
@@ -485,6 +540,15 @@ class Tracker:
                 drafts.extend(events.protocol_drafts(before_protocol, after_protocol, meeting_full=full))
             drafts.extend(self._explicit)
             written = events.publish(drafts)
+            for event_type, broadcast, payload in self._course:
+                live.sitzung_melden(
+                    event_type,
+                    tenant_id=self.tenant_id,
+                    body_id=events.body_id,
+                    broadcast_id=broadcast,
+                    payload=payload,
+                )
+                written += 1
 
         self._guard("Schreiben", write)
         return written
@@ -515,6 +579,12 @@ class _Off:
         return None
 
     def invited(self, meeting: Any, dispatch: Any) -> None:
+        return None
+
+    def proposal(self, event_type: str, proposal: Any) -> None:
+        return None
+
+    def course(self, event_type: str, meeting: Any, *, item: Any = None, section: Any = None, **codes: str) -> None:
         return None
 
     def body(self) -> None:

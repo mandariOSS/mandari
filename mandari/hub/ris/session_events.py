@@ -92,6 +92,11 @@ RESOLUTION_ADOPTED: Final = "ris.resolution.adopted"
 IMPLEMENTATION_CHANGED: Final = "ris.resolution.implementation_changed"
 PROTOCOL_APPROVED: Final = "ris.protocol.approved"
 PROTOCOL_PUBLISHED: Final = "ris.protocol.published"
+#: Vorschläge eines angebundenen Protokolldienstes (Issue #1592): übergeben, übernommen, verworfen
+DRAFT_PROPOSED: Final = "ris.protocol.draft_proposed"
+DRAFT_ACCEPTED: Final = "ris.protocol.draft_accepted"
+DRAFT_REJECTED: Final = "ris.protocol.draft_rejected"
+DRAFT_EVENTS: Final = frozenset({DRAFT_PROPOSED, DRAFT_ACCEPTED, DRAFT_REJECTED})
 
 #: Felder der Beschlussfassung am TOP: Ergebnis, Art der Abstimmung, Summen, Beschlussnummer, Umsetzungsstand
 DECISION_FIELDS: Final = ("result", "votingMethod", "votes", "resolutionNumber", "implementationStatus")
@@ -797,6 +802,13 @@ class SessionEvents:
         """
         return self.uris.canonical_id(f"{self.uris.obj('meeting', meeting_pk)}protocol")
 
+    def broadcast_id(self, meeting_pk: Any) -> uuid.UUID:
+        """
+        Kennung des Ablaufs einer Sitzung im Sitzungscockpit (Objekttyp ``Broadcast`` in ``hub.live``, Issue #1592):
+        aus der Adresse der Sitzung mit dem Zusatz ``broadcast``, wie Niederschrift und Abstimmung.
+        """
+        return self.uris.canonical_id(f"{self.uris.obj('meeting', meeting_pk)}broadcast")
+
     def voting_id(self, item_pk: Any) -> uuid.UUID:
         """
         Kennung der Abstimmung zu einem TOP (Erweiterung des Modells): Session führt je TOP eine Abstimmung; ihre
@@ -1343,6 +1355,38 @@ class SessionEvents:
         meeting = self.ref("meeting", meeting_id)
         payload = {"meeting": str(meeting), "dispatch": str(dispatch_id), "dispatch_type": dispatch_type}
         return Draft(MEETING_INVITED, "Meeting", meeting, Visibility.NICHTOEFFENTLICH, Operation.UPSERT, payload)
+
+    # -- Vorschläge des Protokolldienstes ---------------------------------------------------------
+
+    def proposal_draft(
+        self,
+        event_type: str,
+        *,
+        proposal_id: uuid.UUID,
+        meeting_id: Any,
+        item_id: Any,
+        source_document: uuid.UUID,
+        revision: int,
+        public: bool,
+    ) -> Draft:
+        """
+        Vorschlag des Protokolldienstes übergeben, übernommen oder verworfen (Issue #1592). Aggregat ist die
+        Niederschrift der Sitzung; ``proposal`` ist die Kennung des Vorschlags in Session (wie ``dispatch`` der
+        Ladung). ``public``: öffentlicher TOP einer öffentlichen Sitzung; dann ``intern``, sonst ``nichtoeffentlich``.
+        Nie Texte.
+        """
+        if event_type not in DRAFT_EVENTS:
+            raise ValueError("Unbekanntes Ereignis zu einem Vorschlag des Protokolldienstes.")
+        protocol = self.protocol_id(meeting_id)
+        payload = {
+            "proposal": str(proposal_id),
+            "meeting": str(self.ref("meeting", meeting_id)),
+            "agenda_item": str(self.ref("agendaitem", item_id)),
+            "source_document": str(source_document),
+            "revision": int(revision),
+        }
+        visibility = Visibility.INTERN if public else Visibility.NICHTOEFFENTLICH
+        return Draft(event_type, "Protocol", protocol, visibility, Operation.UPSERT, payload)
 
     # -- Schreiben ---------------------------------------------------------------------------------
 

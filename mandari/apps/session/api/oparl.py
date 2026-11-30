@@ -565,6 +565,14 @@ def _addresses(mapping):
     return _FeedIndex(mapping).addresses
 
 
+def feed_addresses(tenant: SessionTenant) -> changes.Addresses:
+    """
+    Adressen der Objekte eines Mandanten zu ihren kanonischen Kennungen, wie der Änderungsfeed sie nennt: nur Objekte,
+    die öffentlich sind oder waren (``_FeedIndex.addresses``). Für den Ereignisfeed der Dienste (Issue #1592).
+    """
+    return _FeedIndex(_mapping(tenant)).addresses
+
+
 def _feed(tenant_slug, *, profile=False):
     """
     Feed des Mandanten samt Abbildung, mit den Adressen nach den Profilen von kommParl (``profile``) oder der

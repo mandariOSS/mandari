@@ -272,6 +272,8 @@ bzw. `previous_agenda_item`.
 | Öffentlichen Inhalt nach der Veröffentlichung ändern (TOP nichtöffentlich, Sitzung umbenannt …) | nach dem Commit erneuert `refresh_meeting` die Fassung in eigener Erfassung: `ris.protocol.published` (`renewed`) und `ris.object.depublished` der alten Datei |
 | Veröffentlichung zurücknehmen (auch wenn die Sitzung nichtöffentlich wird) | `ris.object.depublished` der Datei (`zurueckgenommen`) und `ris.meeting.changed` (`resultsProtocol`) |
 | Berichtigung übernehmen | wie Abstimmung und Beschluss für die berichtigten TOPs |
+| Vorschlag eines Protokolldienstes übergeben, übernehmen, verwerfen (#1592) | je Vorschlag `ris.protocol.draft_proposed`, `ris.protocol.draft_accepted` bzw. `ris.protocol.draft_rejected` (Aggregat `Protocol`, nur Kennungen); `intern` bei öffentlichen TOPs öffentlicher Sitzungen, sonst `nichtoeffentlich` |
+| Sitzungscockpit mit eingeschalteter Anbindung an einen Protokolldienst (#1592): öffentlichen TOP aufrufen, Pause, Ende der Pause | `ris.broadcast.agenda_item_started` (`origin: sitzungsleitung`), `ris.broadcast.paused`, `ris.broadcast.resumed` (Eigentümer `hub.live`, Aggregat `Broadcast`), nur bei freigeschalteter Schnittstelle und nur `oeffentlich`; der nichtöffentliche Teil ohne TOP |
 
 ### Ereignisse je Fachfunktion (#860)
 
@@ -326,6 +328,15 @@ Mandanten (Freischaltung, Veröffentlichung des Umsetzungsstands) meldet ebenfal
   `session_publish_protocols` `system:niederschriften` mit einer Korrelation für den ganzen Lauf.
 - Ausnahme: `dispatch` in `ris.meeting.invited` ist die Kennung des Versandvorgangs in Session (kein
   Objekt des kanonischen Modells).
+- Ausnahme: `proposal` in `ris.protocol.draft_*` ist die Kennung des Vorschlags in Session (wie in den Befehlen
+  `session.minutes_draft.accept` und `.reject`), `source_document` die des Dokuments beim Protokolldienst. Die
+  Übertragung (`broadcast`) des Cockpits bildet sich wie Abstimmung und Niederschrift aus der Adresse der Sitzung mit
+  dem Zusatz `broadcast`.
+- Für gebundene Dienste gibt es einen Ereignisfeed je Mandant (`hub/api/ereignisfeed.py`, erster Abnehmer der
+  Protokolldienst: [PROTOKOLLDIENST.md](PROTOKOLLDIENST.md#ereignisfeed-sitzungen-aus-dem-feed-statt-abfrage)). Er gibt
+  die Ereignisse selbst aus, nicht Objekte zum Nachlesen, mit denselben Cursorn, derselben Aufbewahrung und `410` wie
+  der Änderungsfeed, aber in eigenem Abschnitt: öffentliche Ereignisse ausgewählter Typen und interne nur der eigens
+  genannten Typen, nie Nichtöffentliches.
 
 ### Sichtbarkeit
 

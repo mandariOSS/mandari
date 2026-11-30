@@ -57,6 +57,12 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "ris.broadcast.agenda_item_started": (EVENT, "hub.live", frozenset({OE})),
     "ris.broadcast.speaker_changed": (EVENT, "hub.live", frozenset({INTERN})),
     "ris.broadcast.ended": (EVENT, "hub.live", frozenset({OE})),
+    # Externe Sitzungsdienste (Issue #1592): Ablauf im Cockpit und Vorschläge des Protokolldienstes
+    "ris.broadcast.paused": (EVENT, "hub.live", frozenset({OE})),
+    "ris.broadcast.resumed": (EVENT, "hub.live", frozenset({OE})),
+    "ris.protocol.draft_proposed": (EVENT, "hub.ris", frozenset({INTERN, NOE})),
+    "ris.protocol.draft_accepted": (EVENT, "hub.ris", frozenset({INTERN, NOE})),
+    "ris.protocol.draft_rejected": (EVENT, "hub.ris", frozenset({INTERN, NOE})),
     "submission.received": (EVENT, "apps.session", frozenset({NOE})),
     "submission.status_changed": (EVENT, "apps.session", frozenset({NOE})),
     "attendance.response_recorded": (EVENT, "apps.session", frozenset({PB})),
@@ -480,7 +486,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
-    assert len(register.names(EVENT)) == 45
+    assert len(register.names(EVENT)) == 50
     assert len(register.names(COMMAND)) == 174
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)

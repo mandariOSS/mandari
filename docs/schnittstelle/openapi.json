@@ -36,7 +36,7 @@
     },
     {
       "name": "Protokolldienst",
-      "description": "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je TOP als Vorschlag für die Protokollführung. Anmeldung mit einem an den Mandanten gebundenen Dienstkonto (Scope niederschrift:vorschlagen)."
+      "description": "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je TOP als Vorschlag für die Protokollführung, dazu der Ereignisfeed der Sitzungen (Planung, Ablauf im Cockpit, Ergebnisse, Rückmeldung zu den Vorschlägen; nur Öffentliches). Anmeldung mit einem an den Mandanten gebundenen Dienstkonto (Scopes niederschrift:vorschlagen und sitzungsereignisse:lesen)."
     }
   ],
   "paths": {
@@ -180,6 +180,83 @@
           {
             "mandariProtokolldienst": [
               "niederschrift:vorschlagen"
+            ]
+          },
+          {
+            "mandariProtokolldienst": [
+              "sitzungsereignisse:lesen"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/mandari/v1/protokolldienst/{tenant_slug}/ereignisse/": {
+      "get": {
+        "operationId": "apps_session_protokolldienst_api_ereignisse_lesen",
+        "summary": "Ereignisse der Sitzungen lesen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_slug",
+            "schema": {
+              "title": "Tenant Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cursor aus einer früheren Antwort (cursor); ohne: ab dem ältesten aufbewahrten Ereignis",
+              "title": "After"
+            },
+            "required": false,
+            "description": "Cursor aus einer früheren Antwort (cursor); ohne: ab dem ältesten aufbewahrten Ereignis"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "description": "Einträge je Seite",
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false,
+            "description": "Einträge je Seite"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EreignisseOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Ereignisse, die Session für diesen Mandanten meldet, in ihrer Reihenfolge: Planung der Sitzungen, Ablauf im Cockpit\n(TOP aufgerufen, Pause, Ende der Pause), Abstimmungen und Beschlüsse, veröffentlichte Niederschrift und was aus den\neigenen Vorschlägen wurde. Nur Öffentliches. Jeder Eintrag nennt die Nutzlast seines Vertrags und, soweit die\nOParl-Schnittstelle sie ausliefert, die OParl-Kennungen von Sitzung und TOP. Ein abgelaufener Cursor ergibt 410.",
+        "tags": [
+          "Protokolldienst"
+        ],
+        "security": [
+          {
+            "mandariProtokolldienst": [
+              "sitzungsereignisse:lesen"
             ]
           }
         ]
@@ -50338,14 +50415,125 @@
             "description": "Adresse für die Vorschläge",
             "title": "Vorschlaege",
             "type": "string"
+          },
+          "ereignisse": {
+            "description": "Adresse des Ereignisfeeds",
+            "title": "Ereignisse",
+            "type": "string"
           }
         },
         "required": [
           "tenant",
           "name",
-          "vorschlaege"
+          "vorschlaege",
+          "ereignisse"
         ],
         "title": "EinstiegOut",
+        "type": "object"
+      },
+      "EreignisOut": {
+        "properties": {
+          "cursor": {
+            "description": "Stand hinter diesem Eintrag; als after weiterlesen",
+            "title": "Cursor",
+            "type": "string"
+          },
+          "id": {
+            "description": "Kennung des Ereignisses; ein Eintrag kann wiederkommen, die Kennung bleibt dieselbe",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "description": "Ereignistyp, etwa ris.broadcast.agenda_item_started (docs/EREIGNISKATALOG.md)",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version des Vertrags",
+            "title": "Version",
+            "type": "integer"
+          },
+          "occurred_at": {
+            "description": "Zeitpunkt des Ereignisses",
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "meeting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "OParl-Kennung der Sitzung, wenn die Schnittstelle sie ausliefert oder ausgeliefert hat",
+            "title": "Meeting"
+          },
+          "agenda_item": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "OParl-Kennung des TOP, wenn die Schnittstelle ihn ausliefert oder ausgeliefert hat",
+            "title": "Agenda Item"
+          },
+          "data": {
+            "additionalProperties": true,
+            "description": "Nutzlast nach dem Vertrag des Ereignisses: nur Kennungen und Codes",
+            "title": "Data",
+            "type": "object"
+          }
+        },
+        "required": [
+          "cursor",
+          "id",
+          "type",
+          "version",
+          "occurred_at",
+          "data"
+        ],
+        "title": "EreignisOut",
+        "type": "object"
+      },
+      "EreignisseOut": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EreignisOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "cursor": {
+            "description": "Stand hinter dem letzten Eintrag (ohne Einträge: der angefragte Stand)",
+            "title": "Cursor",
+            "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Adresse der nächsten Seite, solange weitere Einträge vorliegen",
+            "title": "Next"
+          }
+        },
+        "required": [
+          "data",
+          "cursor"
+        ],
+        "title": "EreignisseOut",
         "type": "object"
       },
       "FeedbackDecision": {
@@ -62395,12 +62583,13 @@
       },
       "mandariProtokolldienst": {
         "type": "oauth2",
-        "description": "Access-Token des OpenID-Connect-Anbieters im Header Authorization: Bearer, für ein Dienstkonto mit Client Credentials und private_key_jwt (RFC 7523), Scope niederschrift:vorschlagen, gebunden an genau den Mandanten der Adresse. Das Dienstkonto richtet der Betrieb ein.",
+        "description": "Access-Token des OpenID-Connect-Anbieters im Header Authorization: Bearer, für ein Dienstkonto mit Client Credentials und private_key_jwt (RFC 7523), Scope niederschrift:vorschlagen für die Vorschläge und sitzungsereignisse:lesen für den Ereignisfeed, gebunden an genau den Mandanten der Adresse. Das Dienstkonto richtet der Betrieb ein.",
         "flows": {
           "clientCredentials": {
             "tokenUrl": "/oauth/token/",
             "scopes": {
-              "niederschrift:vorschlagen": "Entwürfe der Niederschrift des gebundenen Mandanten als Vorschlag übergeben (nur für gebundene Protokolldienste)"
+              "niederschrift:vorschlagen": "Entwürfe der Niederschrift des gebundenen Mandanten als Vorschlag übergeben (nur für gebundene Protokolldienste)",
+              "sitzungsereignisse:lesen": "Ereignisse der Sitzungen des gebundenen Mandanten lesen: Planung, Ablauf im Sitzungscockpit, Ergebnisse und Rückmeldungen zu eigenen Vorschlägen; Nichtöffentliches gehört nicht dazu (nur für gebundene Dienste)"
             }
           }
         }

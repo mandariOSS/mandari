@@ -367,20 +367,32 @@ PROTOKOLLDIENST_COMMANDS: Final[dict[str, str]] = {
 }
 
 
+#: Scopes der Operationen im Bereich Protokolldienst, jeder genannte genügt (wie ``Dienst`` in
+#: ``apps.session.protokolldienst.api``); ohne Eintrag gilt der Scope der Vorschläge
+PROTOKOLLDIENST_SCOPES: Final[dict[str, tuple[str, ...]]] = {
+    "apps_session_protokolldienst_api_einstieg": (
+        catalog.NIEDERSCHRIFT_VORSCHLAGEN,
+        catalog.SITZUNGSEREIGNISSE_LESEN,
+    ),
+    "apps_session_protokolldienst_api_ereignisse_lesen": (catalog.SITZUNGSEREIGNISSE_LESEN,),
+}
+
 #: Anmeldung am Bereich Protokolldienst: Client Credentials mit private_key_jwt, Dienst an genau einen Mandanten gebunden
 PROTOKOLLDIENST_SECURITY: Final = "mandariProtokolldienst"
 _PROTOKOLLDIENST_SCHEME: Final[dict[str, Any]] = {
     "type": "oauth2",
     "description": (
         "Access-Token des OpenID-Connect-Anbieters im Header Authorization: Bearer, für ein Dienstkonto mit "
-        f"Client Credentials und private_key_jwt (RFC 7523), Scope {catalog.NIEDERSCHRIFT_VORSCHLAGEN}, gebunden an "
-        "genau den Mandanten der Adresse. Das Dienstkonto richtet der Betrieb ein."
+        f"Client Credentials und private_key_jwt (RFC 7523), Scope {catalog.NIEDERSCHRIFT_VORSCHLAGEN} für die "
+        f"Vorschläge und {catalog.SITZUNGSEREIGNISSE_LESEN} für den Ereignisfeed, gebunden an genau den Mandanten der "
+        "Adresse. Das Dienstkonto richtet der Betrieb ein."
     ),
     "flows": {
         "clientCredentials": {
             "tokenUrl": "/oauth/token/",
             "scopes": {
-                catalog.NIEDERSCHRIFT_VORSCHLAGEN: catalog.DESCRIPTIONS[catalog.NIEDERSCHRIFT_VORSCHLAGEN],
+                name: catalog.DESCRIPTIONS[name]
+                for name in (catalog.NIEDERSCHRIFT_VORSCHLAGEN, catalog.SITZUNGSEREIGNISSE_LESEN)
             },
         },
     },
@@ -390,7 +402,8 @@ _PROTOKOLLDIENST_SCHEME: Final[dict[str, Any]] = {
 def protokolldienst_description() -> Description:
     """
     Beschreibung des Bereichs Protokolldienst, wie django-ninja sie erzeugt, mit dem Befehl des Endpunkts und der
-    Anmeldung als OAuth-Schema mit Scope statt des Bearer-Schemas der Bibliothek.
+    Anmeldung als OAuth-Schema mit den Scopes der Operation (``PROTOKOLLDIENST_SCOPES``) statt des Bearer-Schemas der
+    Bibliothek.
     """
     from apps.session.protokolldienst.api import api
 
@@ -405,8 +418,12 @@ def protokolldienst_description() -> Description:
                 operation[COMMAND_EXTENSION] = command
                 found.add(operation["operationId"])
             if isinstance(operation, dict) and operation.get("security"):
-                operation["security"] = [{PROTOKOLLDIENST_SECURITY: [catalog.NIEDERSCHRIFT_VORSCHLAGEN]}]
-    if missing := sorted(set(PROTOKOLLDIENST_COMMANDS) - found):
+                scopes = PROTOKOLLDIENST_SCOPES.get(
+                    operation.get("operationId", ""), (catalog.NIEDERSCHRIFT_VORSCHLAGEN,)
+                )
+                operation["security"] = [{PROTOKOLLDIENST_SECURITY: [scope]} for scope in scopes]
+                found.add(operation.get("operationId", ""))
+    if missing := sorted((set(PROTOKOLLDIENST_COMMANDS) | set(PROTOKOLLDIENST_SCOPES)) - found):
         raise ImproperlyConfigured(f"Bereich Protokolldienst hat keine Endpunkte {missing}")
     document.setdefault("components", {})["securitySchemes"] = {PROTOKOLLDIENST_SECURITY: _PROTOKOLLDIENST_SCHEME}
     return document
@@ -417,8 +434,9 @@ PROTOKOLLDIENST: Final = Area(
     title="Protokolldienst",
     description=(
         "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je "
-        "TOP als Vorschlag für die Protokollführung. Anmeldung mit einem an den Mandanten gebundenen Dienstkonto "
-        f"(Scope {catalog.NIEDERSCHRIFT_VORSCHLAGEN})."
+        "TOP als Vorschlag für die Protokollführung, dazu der Ereignisfeed der Sitzungen (Planung, Ablauf im Cockpit, "
+        "Ergebnisse, Rückmeldung zu den Vorschlägen; nur Öffentliches). Anmeldung mit einem an den Mandanten "
+        f"gebundenen Dienstkonto (Scopes {catalog.NIEDERSCHRIFT_VORSCHLAGEN} und {catalog.SITZUNGSEREIGNISSE_LESEN})."
     ),
     entry="/api/mandari/v1/protokolldienst/{tenant_slug}/",
     openapi=protokolldienst_description,

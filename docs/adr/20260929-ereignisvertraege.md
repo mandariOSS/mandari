@@ -244,6 +244,19 @@ Die Drehscheibe meldet, was sie während einer Live-Übertragung erkennt (`hub.l
 - `ris.broadcast.speaker_changed` ist `intern`: Die Person ist zwar eine öffentliche Person des RIS, die
   Zuordnung aus der Texterkennung kann aber falsch sein. Abonnent wird die Fraktionszuordnung (#916).
 
+## Nachtrag: Externe Sitzungsdienste (#1592)
+
+- **Ablauf aus dem Sitzungscockpit:** mandari Session meldet den Ablauf einer öffentlichen Sitzung als
+  `ris.broadcast.*`, Eigentümer bleibt `hub.live` (`hub.live.ereignisse.sitzung_melden`), Mandant ist dann der
+  Session-Mandant. Neu sind `ris.broadcast.paused` und `ris.broadcast.resumed` (je v1, `oeffentlich`, Grund
+  `unterbrechung`, `nichtoeffentlich` oder `einwohnerfragestunde`) und die Herkunft `sitzungsleitung` in
+  `ris.broadcast.agenda_item_started` (neuer Code, additiv). Den nichtöffentlichen Teil nennen die Ereignisse nur als
+  Pause, nie den TOP. Wortmeldungen meldet Session nicht.
+- **Vorschläge eines Protokolldienstes:** `ris.protocol.draft_proposed`, `ris.protocol.draft_accepted` und
+  `ris.protocol.draft_rejected` (je v1, Eigentümer `hub.ris`, `intern` oder `nichtoeffentlich`, Aggregat `Protocol`)
+  nennen nur Kennungen. `intern` heißt hier: öffentlicher TOP einer öffentlichen Sitzung; nur dann erscheinen sie im
+  Ereignisfeed des gebundenen Dienstes.
+
 ## Bezug
 
 - [A2 Ereignistechnik](20260929-ereignistechnik-postgres.md),
