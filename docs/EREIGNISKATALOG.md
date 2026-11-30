@@ -5856,7 +5856,7 @@ Beispiel 1:
 
 ### session.protocol.update v1
 
-**Niederschrift bearbeiten.** Die Protokollführung bearbeitet eine Niederschrift im Entwurf oder in der Prüfung: allgemeiner Teil, Unterschriften und je TOP Protokolltext, Beschlusstext, Ergebnis und Summen. Nur die genannten Felder ändern sich. Ein Ergebnis, das dem Landesprofil widerspricht, und Summen über der Zahl der stimmberechtigten Anwesenden übernimmt der Befehl nicht, die Texte schon; die Quittung nennt dann Meldungen. Nichtöffentliche Texte nur mit dem Recht, nichtöffentliche Sitzungen zu sehen. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
+**Niederschrift bearbeiten.** Die Protokollführung bearbeitet eine Niederschrift im Entwurf oder in der Prüfung: allgemeiner Teil, Unterschriften und je TOP Protokolltext, Beschlusstext, Ergebnis und Summen. Nur die genannten Felder ändern sich. Ein Ergebnis, das dem Landesprofil widerspricht, und Summen über der Zahl der stimmberechtigten Anwesenden übernimmt der Befehl nicht, die Texte schon; die Quittung nennt dann Meldungen. TOPs, die es in der Sitzung nicht gibt oder die die Person nicht sehen darf, nennt die Quittung unter nicht_gespeichert; die übrigen Änderungen gelten. Nichtöffentliche Texte nur mit dem Recht, nichtöffentliche Sitzungen zu sehen. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`

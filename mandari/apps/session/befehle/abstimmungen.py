@@ -20,6 +20,7 @@ Umläufe gibt es nur mit dem Recht, nichtöffentliche Sitzungen zu sehen; sonst 
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
 from typing import Any, Final
 
@@ -34,6 +35,7 @@ from ..models import (
     SessionCircularVote,
     SessionOrganization,
     SessionPaper,
+    SessionVote,
 )
 from ..services import cockpit_service, participation_service, protocol_lock, voting_service
 from ..visibility import meeting_q
@@ -119,15 +121,21 @@ def _erfassen(kontext: Kontext, item: SessionAgendaItem) -> HandlerResult:
             )
         return _vertagen(kontext, item)
 
-    gewuenscht = {str(stimme["person"]): stimme["vote"] for stimme in inhalt.get("votes", ())}
+    gewuenscht = {_kennung(stimme["person"]): stimme["vote"] for stimme in inhalt.get("votes", ())}
     votes_by_person: dict[Any, str] = {}
     if gewuenscht:
         for attendance in item.meeting.attendances.select_related("person"):
             if str(attendance.person_id) in gewuenscht:
                 votes_by_person[attendance.person] = gewuenscht[str(attendance.person_id)]
     # Gültige Stimmen gestörter Personen nur ausdrücklich entfernen, unverändert nicht neu schreiben (Issue #1045)
-    remove = {str(kennung) for kennung in inhalt.get("remove_votes", ())}
+    remove = {_kennung(kennung) for kennung in inhalt.get("remove_votes", ())}
     voting_service.guard_kept_votes(item, assessed, votes_by_person, remove=remove)
+    if item.voting_method == "secret":
+        # Geheime Abstimmung: kein Stimmverhalten je Person, auch wenn der Inhalt die gespeicherten Stimmen nicht nennt
+        # (die Seite schickt sie immer mit, eine Anwendung nicht unbedingt); Vermerke wie „befangen“ bleiben
+        for gespeichert in item.votes.select_related("person"):
+            if gespeichert.vote in SessionVote.COUNTED_VOTES:
+                votes_by_person.setdefault(gespeichert.person, "")
     hinweise: list[str] = []
     if item.voting_method not in voting_service.INDIVIDUAL_METHODS:
         # Geheim und „Nur Summen“: Summen von Hand, keine Einzelstimmen, höchstens so viele wie stimmberechtigt
@@ -188,6 +196,11 @@ def _erfassen(kontext: Kontext, item: SessionAgendaItem) -> HandlerResult:
         enthaltung=item.votes_abstain,
         hinweise=hinweise,
     )
+
+
+def _kennung(wert: Any) -> str:
+    """Kennung in der Schreibweise der Datenbank (der Vertrag lässt auch Großbuchstaben zu)."""
+    return str(uuid.UUID(str(wert)))
 
 
 def _vertagen(kontext: Kontext, item: SessionAgendaItem) -> HandlerResult:

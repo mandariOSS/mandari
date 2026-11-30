@@ -148,7 +148,7 @@ class TestBearbeiten:
         response = api(redaktion, w.tenant, n.BEARBEITEN, inhalt)
 
         assert response.status_code == 201, response.content
-        assert response.json()["data"] == {"meldungen": []}
+        assert response.json()["data"] == {"meldungen": [], "nicht_gespeichert": []}
         top = _top(w.top)
         assert (top.vote_result, top.votes_yes, top.votes_no, top.protocol_note) == (
             "rejected",
@@ -162,6 +162,23 @@ class TestBearbeiten:
         genehmigt = api(redaktion, w.tenant, n.GENEHMIGEN, {"meeting": str(w.sitzung.pk)})
         assert genehmigt.status_code == 409
         assert _frisch(w).status == "review"
+
+    def test_unsichtbare_tops_nennt_die_quittung(self) -> None:
+        w = welt(status="draft")
+        inhalt = {
+            "meeting": str(w.sitzung.pk),
+            "items": [
+                # Großbuchstaben erlaubt der Vertrag; gemeint ist derselbe TOP
+                {"agenda_item": str(w.top.pk).upper(), "protocol_note": "Neu notiert"},
+                {"agenda_item": str(w.top_noe.pk), "protocol_note": "Ohne Recht"},
+            ],
+        }
+        response = api(w.protokollant, w.tenant, n.BEARBEITEN, inhalt)
+
+        assert response.status_code == 201, response.content
+        assert response.json()["data"]["nicht_gespeichert"] == [str(w.top_noe.pk)]
+        assert _top(w.top).protocol_note == "Neu notiert"
+        assert _top(w.top_noe).protocol_note == "GEHEIMNOTIZ"
 
     def test_ablehnungen(self) -> None:
         w = welt(status="approved")
@@ -374,6 +391,29 @@ class TestBerichtigung:
         _, meldungen = formular(w.zweite, f"{_berichtigen_url(w)}{erste.pk}/reject/", {"note": "zu spät"})
         assert meldungen == ["Diese Berichtigung ist nicht mehr offen."]
         assert _frisch(w).chair_name == "Vera V."
+
+    def test_spaeter_nichtoeffentlicher_top_nur_mit_recht(self) -> None:
+        w = welt(status="approved", four_eyes=True)
+        pruefer = nutzer(w.tenant, "pruefer", "view_meetings", "view_protocols", "approve_protocols")
+        inhalt = {
+            "meeting": str(w.sitzung.pk),
+            "target": "item",
+            "agenda_item": str(w.top.pk),
+            "reason": "Ergebnis verwechselt",
+            "values": {"vote_result": "rejected"},
+        }
+        beantragt = api(w.genehmiger, w.tenant, n.BERICHTIGEN, inhalt)
+        assert beantragt.status_code == 201, beantragt.content
+        # Der TOP wird nach dem Antrag nichtöffentlich: Die Liste blendet die Berichtigung aus, die Entscheidung auch
+        SessionAgendaItem.objects.filter(pk=w.top.pk).update(is_public=False)
+        entscheidung = {"meeting": str(w.sitzung.pk), "correction": beantragt.json()["reference"]}
+
+        unsichtbar = api(pruefer, w.tenant, n.BERICHTIGUNG_BESTAETIGEN, entscheidung)
+        assert unsichtbar.status_code == 404
+        assert unsichtbar.json()["detail"] == n.BERICHTIGUNG_UNBEKANNT
+        bestaetigt = api(w.zweite, w.tenant, n.BERICHTIGUNG_BESTAETIGEN, entscheidung)
+        assert bestaetigt.status_code == 201, bestaetigt.content
+        assert _top(w.top).vote_result == "rejected"
 
     def test_nichtoeffentliches_ohne_recht(self) -> None:
         w = welt(status="approved", four_eyes=True)

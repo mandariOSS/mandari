@@ -26,6 +26,7 @@ Transaktion.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping
 from typing import Any, Final, cast
 
@@ -162,18 +163,26 @@ def bearbeiten(kontext: Kontext) -> HandlerResult:
         if felder:
             protokoll.save(update_fields=[*felder, "updated_at"])
         tracked.agenda(sitzung)
-        _tops_speichern(sitzung, inhalt.get("items", ()), noe=noe, meldungen=meldungen)
-    return kontext.quittung(protokoll, meldungen=meldungen)
+        gespeichert = _tops_speichern(sitzung, inhalt.get("items", ()), noe=noe, meldungen=meldungen)
+    # TOPs, die es in der Sitzung nicht (mehr) gibt oder die die Person nicht sehen darf: die übrigen Änderungen gelten,
+    # die Quittung nennt sie (ohne zu unterscheiden, warum)
+    nicht_gespeichert = sorted({_kennung(top["agenda_item"]) for top in inhalt.get("items", ())} - gespeichert)
+    return kontext.quittung(protokoll, meldungen=meldungen, nicht_gespeichert=nicht_gespeichert)
 
 
-def _tops_speichern(sitzung: SessionMeeting, eintraege: Any, *, noe: bool, meldungen: list[dict[str, str]]) -> None:
-    """Protokolltexte und Beschlussergebnisse je TOP (unter der Sperre der Sitzung)."""
-    je_top = {str(eintrag["agenda_item"]): eintrag for eintrag in eintraege}
+def _kennung(wert: Any) -> str:
+    """Kennung in der Schreibweise der Datenbank (der Vertrag lässt auch Großbuchstaben zu)."""
+    return str(uuid.UUID(str(wert)))
+
+
+def _tops_speichern(sitzung: SessionMeeting, eintraege: Any, *, noe: bool, meldungen: list[dict[str, str]]) -> set[str]:
+    """Protokolltexte und Beschlussergebnisse je TOP (unter der Sperre der Sitzung); Ergebnis: gespeicherte TOPs."""
+    je_top = {_kennung(eintrag["agenda_item"]): eintrag for eintrag in eintraege}
     if not je_top:
-        return
-    items = sitzung.agenda_items.filter(pk__in=list(je_top))
+        return set()
+    items = list(sitzung.agenda_items.filter(pk__in=list(je_top)))
     if not noe:
-        items = items.filter(is_public=True)
+        items = [item for item in items if item.is_public]
     # Stimmrecht (Issue #318): Stimmenzahlen gegen die stimmberechtigten Anwesenden prüfen
     assessed = voting_service.eligibility(sitzung)
     for item in items:
@@ -219,6 +228,7 @@ def _tops_speichern(sitzung: SessionMeeting, eintraege: Any, *, noe: bool, meldu
         if noe and "protocol_note_np" in werte:
             cast(Any, item).set_protocol_note_encrypted(werte["protocol_note_np"])
         item.save(update_fields=ITEM_FIELDS)
+    return {str(item.pk) for item in items}
 
 
 def _ergebnisregel(item: Any, stored: Mapping[str, Any], meldungen: list[dict[str, str]]) -> None:
@@ -351,17 +361,28 @@ def berichtigen(kontext: Kontext) -> HandlerResult:
 
 
 def _berichtigung(kontext: Kontext) -> SessionProtocolCorrection:
-    """Berichtigung der Sitzung; nichtöffentliche nur mit dem NÖ-Sichtrecht, sonst 404."""
+    """
+    Berichtigung der Sitzung, gesperrt bis zum Ende des Befehls; sonst 404.
+
+    Die Sperre ordnet Bestätigen und Ablehnen derselben Berichtigung nacheinander: Die zweite Entscheidung sieht den
+    neuen Status und wird abgelehnt. Ohne NÖ-Sichtrecht nur Berichtigungen, die auch heute zum öffentlichen Teil
+    gehören (``protocol_correction_service.currently_public``, wie in der Liste der Niederschrift).
+    """
     sitzung = _sitzung(kontext)
-    berichtigungen = SessionProtocolCorrection.objects.select_related("protocol__meeting__tenant", "agenda_item")
-    if NOE not in kontext.rechte:
-        berichtigungen = berichtigungen.filter(is_public=True)
+    berichtigungen = SessionProtocolCorrection.objects.select_related(
+        "protocol__meeting__tenant", "agenda_item__parent"
+    )
     berichtigung: SessionProtocolCorrection = kontext.hole(
         berichtigungen,
         kontext.inhalt["correction"],
         meldung=BERICHTIGUNG_UNBEKANNT,
+        sperren=True,
         protocol__meeting=sitzung,
     )
+    if NOE not in kontext.rechte and not protocol_correction_service.currently_public(
+        berichtigung, berichtigung.protocol
+    ):
+        raise CommandError.of(404, "nicht-gefunden", BERICHTIGUNG_UNBEKANNT)
     return berichtigung
 
 

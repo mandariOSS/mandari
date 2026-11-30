@@ -111,6 +111,25 @@ class TestAbstimmung:
         eintrag = SessionAuditLog.objects.get(object_id=w.top.pk, action="vote")
         assert eintrag.changes["weg"] == "oberflaeche"
 
+    def test_geheime_abstimmung_behaelt_kein_stimmverhalten(self, w: Welt) -> None:
+        amsel, buche = w.stimmberechtigt[:2]
+        offen = {
+            "agenda_item": str(w.top.pk),
+            "voting_method": "open",
+            # Großbuchstaben erlaubt der Vertrag; gemeint ist dieselbe Person
+            "votes": [{"person": str(amsel.pk).upper(), "vote": "yes"}, {"person": str(buche.pk), "vote": "excluded"}],
+        }
+        assert api(w.protokollant, w.tenant, a.ABSTIMMEN, offen).status_code == 201
+        assert SessionVote.objects.get(agenda_item=w.top, person=amsel).vote == "yes"
+
+        # Wechsel zu geheim ohne Einzelstimmen im Inhalt: Das Stimmverhalten entfällt, der Vermerk „befangen“ bleibt
+        geheim = {"agenda_item": str(w.top.pk), "voting_method": "secret", "votes_yes": 1}
+        response = api(w.protokollant, w.tenant, a.ABSTIMMEN, geheim)
+
+        assert response.status_code == 201, response.content
+        stimmen = dict(SessionVote.objects.filter(agenda_item=w.top).values_list("person_id", "vote"))
+        assert stimmen == {buche.pk: "excluded"}
+
     def test_access_token_braucht_api_zugang(self, w: Welt) -> None:
         inhalt = {"agenda_item": str(w.top.pk), "vote_result": "rejected"}
         verwehrt, _ = mit_token(w.protokollant, w.tenant, a.ABSTIMMEN, inhalt)
