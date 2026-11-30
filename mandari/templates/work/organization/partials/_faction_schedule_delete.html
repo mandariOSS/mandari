@@ -4,6 +4,7 @@ bietet das Pausieren als schonende Alternative an und verlangt den Namen der Rei
 Öffnen: document.getElementById('delete-schedule-<id>').showModal().
 Kontext: schedule mit schedule.deletion (apps.work.faction.deletion.ScheduleDeletion).
 {% endcomment %}
+{% load befehle %}
 <c-ui.modal id="delete-schedule-{{ schedule.id }}" title="Sitzungsreihe löschen" size="sm">
     <p class="text-sm text-gray-700 dark:text-gray-300">
         „{{ schedule.name }}“ wird gelöscht, neue Termine entstehen nicht mehr. Bereits angelegte Termine bleiben
@@ -24,6 +25,7 @@ Kontext: schedule mit schedule.deletion (apps.work.faction.deletion.ScheduleDele
     {% if schedule.deletion.impact %}
     <form method="post" class="mt-5" x-data="deleteConfirmation" data-phrases="{{ schedule.deletion.phrases_json }}">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="section" value="delete_schedule">
         <input type="hidden" name="schedule_id" value="{{ schedule.id }}">
         {% include "work/faction/partials/_delete_confirmation.html" with needs_input=True input_id=schedule.deletion.input_id label="Zur Bestätigung den Namen der Reihe eingeben:" expected=schedule.name %}

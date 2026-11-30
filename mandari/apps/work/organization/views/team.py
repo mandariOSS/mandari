@@ -4,6 +4,9 @@ Teamverzeichnis, Teamprofil und die allgemeinen Organisationseinstellungen
 (Stammdaten, Fraktionssitzungen, Dokumente).
 """
 
+from datetime import date
+from typing import Any
+
 from django.conf import settings as django_settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -14,10 +17,15 @@ from django.utils import timezone
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
-from apps.work.faction import deletion
+from apps.common.params import uuid_param
+from apps.work.befehle import ausfuehren
+from apps.work.befehle import fraktion_einstellungen as befehle
+from apps.work.befehle._dienste import angabe
+from apps.work.faction import deletion, reihe
 from apps.work.faction.models import FactionMeetingSchedule
 from apps.work.faction.visibility import can_view_internal
 from apps.work.rahmen import NeueVorlageMixin
+from hub.commands import Ergebnis
 
 from .. import einstellungen, fraktion_einstellungen, selectors, services
 from ..services import ServiceError
@@ -162,6 +170,11 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         messages.success(request, "Anmeldesicherheit gespeichert.")
 
 
+def _kennung(request, feld: str) -> str | None:
+    """Gültige Kennung aus dem Formular (zum Lesen des Namens für die Meldung), sonst ``None``."""
+    return uuid_param(fraktion_einstellungen.felder_inhalt(request.POST, kennung=feld)["kennung"])
+
+
 #: Hinweis nach Änderungen an der Standard-Tagesordnung (Issue #872): sie gilt nur für neu angelegte Sitzungen
 _STANDARD_AGENDA_SCOPE = (
     "Bereits angelegte Sitzungen, auch vorausgeplante Termine der Sitzungsreihen, bleiben unverändert; "
@@ -246,6 +259,7 @@ class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateV
         return context
 
     def post(self, request, *args, **kwargs):
+        """Jede Änderung als Befehl (``apps/work/befehle/fraktion_einstellungen.py``, Issue #1590)."""
         # Mitglieder sehen die Seite nur zur Information
         if not self.darf_verwalten():
             raise PermissionDenied("Fehlende Berechtigung")
@@ -277,65 +291,69 @@ class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateV
             if handler is None:
                 messages.error(request, "Ungültige Aktion.")
             else:
-                try:
-                    handler(request)
-                except ServiceError as exc:
-                    flash_error(request, exc)
+                handler(request)
             # Wiederherstellen aus der Liste der Fraktionssitzungen führt dorthin zurück
             if section == "restore_deleted_date" and fraktion_einstellungen.zurueck_zur_liste(request.POST):
                 return redirect("work:faction", org_slug=self.organization.slug)
             return redirect("work:organization_faction_settings", org_slug=self.organization.slug)
 
-        services.save_faction_settings(self.organization, self.membership, request.POST)
-        messages.success(request, "Einstellungen gespeichert.")
+        # Ohne JavaScript (bisherige Vorlage): das ganze Formular wie bisher
+        if self._befehl(request, befehle.EINSTELLEN, fraktion_einstellungen.einstellungen_inhalt(request.POST)):
+            messages.success(request, "Einstellungen gespeichert.")
         return redirect("work:organization_faction_settings", org_slug=self.organization.slug)
+
+    def _befehl(self, request, name: str, inhalt: dict[str, Any]) -> Ergebnis | None:
+        """
+        Befehl für diese Organisation; abgelehnt: der Satz als Fehler, fehlendes Recht wie bisher als 403.
+        Liefert das Ergebnis nur bei Erfolg.
+        """
+        ergebnis = ausfuehren(request, name, inhalt)
+        if ergebnis.ok:
+            return ergebnis
+        if ergebnis.problem is not None and ergebnis.problem.status == 403:
+            raise PermissionDenied(ergebnis.meldung)
+        messages.error(request, ergebnis.meldung)
+        return None
 
     # -- Sofort speichern (Issue #1071) ------------------------------------
 
     def _sofort_speichern(self, request, section: str) -> HttpResponse:
         """Ein Abschnitt der neuen Seite speichert per htmx: 204 ohne Meldung, sonst 400 mit dem Grund als Text."""
-        try:
-            if section == "save_settings":
-                services.save_faction_settings(
-                    self.organization,
-                    self.membership,
-                    request.POST,
-                    fields=fraktion_einstellungen.felder_aus(request.POST),
-                )
-            else:
-                services.save_schedule_automation(self.organization, request.POST)
-        except ServiceError as exc:
-            return HttpResponse(str(exc), status=400, content_type="text/plain; charset=utf-8")
+        if section == "save_settings":
+            felder = fraktion_einstellungen.felder_aus(request.POST)
+            ergebnis = ausfuehren(
+                request, befehle.EINSTELLEN, fraktion_einstellungen.einstellungen_inhalt(request.POST, felder=felder)
+            )
+        else:
+            ergebnis = ausfuehren(request, befehle.AUTOMATIK, fraktion_einstellungen.automatik_inhalt(request.POST))
+        if not ergebnis.ok:
+            return HttpResponse(ergebnis.meldung, status=400, content_type="text/plain; charset=utf-8")
         return HttpResponse(status=204)
 
     def _save_settings(self, request):
-        services.save_faction_settings(
-            self.organization, self.membership, request.POST, fields=fraktion_einstellungen.felder_aus(request.POST)
-        )
-        messages.success(request, "Einstellungen gespeichert.")
+        felder = fraktion_einstellungen.felder_aus(request.POST)
+        inhalt = fraktion_einstellungen.einstellungen_inhalt(request.POST, felder=felder)
+        if self._befehl(request, befehle.EINSTELLEN, inhalt):
+            messages.success(request, "Einstellungen gespeichert.")
 
     # -- Sitzungsreihen + Ausfallregeln (Issue #61) -----------------------
 
     def _add_schedule(self, request):
-        schedule = services.add_schedule(
-            self.organization,
-            services.ScheduleInput(
-                name=request.POST.get("name", "").strip(),
-                time=request.POST.get("time", "").strip(),
-                weekday_raw=request.POST.get("weekday", "0"),
-                duration_raw=request.POST.get("duration_minutes", "120"),
-                recurrence=request.POST.get("recurrence", "weekly"),
-                default_location=request.POST.get("default_location", "").strip(),
-                default_video_link=request.POST.get("default_video_link", "").strip(),
-                automation=services.schedule_automation_from_form(request.POST),
-            ),
-        )
-        messages.success(request, f"Sitzungsreihe '{schedule.name}' angelegt. Termine werden automatisch erzeugt.")
+        inhalt = {
+            **fraktion_einstellungen.reihe_inhalt(request.POST),
+            **fraktion_einstellungen.automatik_inhalt(request.POST, reihe=False),
+        }
+        if self._befehl(request, befehle.REIHE_ANLEGEN, inhalt):
+            name = fraktion_einstellungen.felder_inhalt(request.POST, name="name")["name"].strip()
+            messages.success(request, f"Sitzungsreihe '{name}' angelegt. Termine werden automatisch erzeugt.")
 
     def _update_schedule_automation(self, request):
-        schedule, updated = services.save_schedule_automation(self.organization, request.POST)
-        message = f"Automatik der Sitzungsreihe '{schedule.name}' gespeichert."
-        if updated:
+        ergebnis = self._befehl(request, befehle.AUTOMATIK, fraktion_einstellungen.automatik_inhalt(request.POST))
+        if ergebnis is None:
+            return
+        schedule = selectors.find_schedule(self.organization, _kennung(request, "schedule_id"))
+        message = f"Automatik der Sitzungsreihe '{schedule.name if schedule else ''}' gespeichert."
+        if updated := angabe(ergebnis, "updated", 0):
             message += f" Zu- und Absagen bei {updated} kommenden Terminen angepasst."
         messages.success(request, message)
 
@@ -352,16 +370,29 @@ class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateV
         return HttpResponse(html)
 
     def _update_schedule(self, request):
-        schedule, plan = services.update_schedule(self.organization, self.membership, request.POST)
-        if not plan.reihe_felder:
-            messages.info(request, f"Sitzungsreihe „{schedule.name}“: nichts geändert.")
+        inhalt = {
+            **fraktion_einstellungen.felder_inhalt(request.POST, schedule="schedule_id"),
+            **fraktion_einstellungen.reihe_inhalt(request.POST),
+            "include_invited": reihe.mit_eingeladenen(request.POST),
+        }
+        ergebnis = self._befehl(request, befehle.REIHE_AENDERN, inhalt)
+        if ergebnis is None:
             return
-        messages.success(request, f"Sitzungsreihe „{schedule.name}“ gespeichert. {plan.satz()}")
+        schedule = selectors.find_schedule(self.organization, inhalt["schedule"])
+        name = schedule.name if schedule else ""
+        zahlen = ergebnis.quittung.data if ergebnis.quittung else {}
+        if not angabe(ergebnis, "fields"):
+            messages.info(request, f"Sitzungsreihe „{name}“: nichts geändert.")
+            return
+        messages.success(request, f"Sitzungsreihe „{name}“ gespeichert. {reihe.satz_aus(zahlen)}")
 
     def _restore_deleted_date(self, request):
-        datum, angelegt = services.restore_deleted_date(self.organization, request.POST)
-        tag = datum.strftime("%d.%m.%Y")
-        if angelegt:
+        inhalt = fraktion_einstellungen.felder_inhalt(request.POST, exception="exception_id")
+        ergebnis = self._befehl(request, befehle.TERMIN_WIEDERHERSTELLEN, inhalt)
+        if ergebnis is None:
+            return
+        tag = date.fromisoformat(str(angabe(ergebnis, "date"))).strftime("%d.%m.%Y")
+        if angabe(ergebnis, "created", False):
             messages.success(request, f"Termin am {tag} wiederhergestellt. Work hat ihn wieder angelegt.")
         else:
             messages.success(
@@ -371,69 +402,90 @@ class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateV
             )
 
     def _toggle_schedule(self, request):
-        schedule = services.toggle_schedule(self.organization, request.POST.get("schedule_id"))
-        state = "aktiviert" if schedule.is_active else "pausiert"
-        messages.success(request, f"Sitzungsreihe '{schedule.name}' {state}.")
+        inhalt = fraktion_einstellungen.felder_inhalt(request.POST, schedule="schedule_id")
+        ergebnis = self._befehl(request, befehle.REIHE_UMSCHALTEN, inhalt)
+        if ergebnis is None:
+            return
+        schedule = selectors.find_schedule(self.organization, inhalt["schedule"])
+        state = "aktiviert" if angabe(ergebnis, "active", False) else "pausiert"
+        messages.success(request, f"Sitzungsreihe '{schedule.name if schedule else ''}' {state}.")
 
     def _delete_schedule(self, request):
-        name = services.delete_schedule(self.organization, self.membership, request.POST)
-        messages.success(request, f"Sitzungsreihe „{name}“ gelöscht. Bereits erzeugte Sitzungen bleiben bestehen.")
+        inhalt = fraktion_einstellungen.felder_inhalt(request.POST, schedule="schedule_id", confirmation="confirmation")
+        schedule = selectors.find_schedule(self.organization, _kennung(request, "schedule_id"))
+        if self._befehl(request, befehle.REIHE_LOESCHEN, inhalt):
+            name = schedule.name if schedule else ""
+            messages.success(request, f"Sitzungsreihe „{name}“ gelöscht. Bereits erzeugte Sitzungen bleiben bestehen.")
 
     def _add_exception(self, request):
-        cancelled = services.add_schedule_exception(
-            self.organization,
-            request.POST.get("schedule_id"),
-            original_date=request.POST.get("original_date", "").strip(),
-            end_date=request.POST.get("end_date", "").strip(),
-            reason=request.POST.get("reason", "").strip(),
-        )
+        inhalt = {
+            **fraktion_einstellungen.felder_inhalt(request.POST, schedule="schedule_id"),
+            **fraktion_einstellungen.felder_inhalt(
+                request.POST, ohne_leere=True, original_date="original_date", end_date="end_date", reason="reason"
+            ),
+        }
+        ergebnis = self._befehl(request, befehle.AUSNAHME_ANLEGEN, inhalt)
+        if ergebnis is None:
+            return
         message = "Ausnahmezeitraum gespeichert — Termine im Zeitraum entfallen ersatzlos."
-        if cancelled:
+        if cancelled := angabe(ergebnis, "cancelled", 0):
             message += f" {cancelled} schon angelegte Termine entfallen."
         messages.success(request, message)
 
     def _delete_exception(self, request):
-        services.delete_schedule_exception(self.organization, request.POST.get("exception_id"))
-        messages.success(request, "Ausnahme entfernt.")
+        inhalt = fraktion_einstellungen.felder_inhalt(request.POST, exception="exception_id")
+        if self._befehl(request, befehle.AUSNAHME_LOESCHEN, inhalt):
+            messages.success(request, "Ausnahme entfernt.")
 
     def _add_rule(self, request):
-        name, cancelled = services.add_suspension_rule(
-            self.organization, request.POST.get("schedule_id"), request.POST.get("ris_organization_id")
+        inhalt = fraktion_einstellungen.felder_inhalt(
+            request.POST, schedule="schedule_id", ris_organization="ris_organization_id"
         )
-        message = f"Ausfallregel gespeichert: Nach einer Sitzung von '{name}' entfällt die nächste Fraktionssitzung."
-        if cancelled:
+        ergebnis = self._befehl(request, befehle.REGEL_ANLEGEN, inhalt)
+        if ergebnis is None:
+            return
+        gremium = selectors.find_ris_organization(self.organization, inhalt["ris_organization"])
+        message = (
+            f"Ausfallregel gespeichert: Nach einer Sitzung von '{gremium.name if gremium else ''}' entfällt die nächste "
+            "Fraktionssitzung."
+        )
+        if cancelled := angabe(ergebnis, "cancelled", 0):
             message += f" {cancelled} schon angelegte Termine entfallen."
         messages.success(request, message)
 
     def _delete_rule(self, request):
-        services.delete_suspension_rule(self.organization, request.POST.get("rule_id"))
-        messages.success(request, "Ausfallregel entfernt.")
+        if self._befehl(
+            request, befehle.REGEL_LOESCHEN, fraktion_einstellungen.felder_inhalt(request.POST, rule="rule_id")
+        ):
+            messages.success(request, "Ausfallregel entfernt.")
 
     # -- Standard-Tagesordnung (Issue #872) --------------------------------
 
     def _add_standard_item(self, request):
-        title = services.add_standard_agenda_item(
-            self.organization, request.POST, may_view_internal=can_view_internal(self.membership)
-        )
-        messages.success(
-            request,
-            f"„{title}“ steht ab sofort auf der Tagesordnung jeder neu angelegten Sitzung. {_STANDARD_AGENDA_SCOPE}",
-        )
+        inhalt = fraktion_einstellungen.standard_top_inhalt(request.POST)
+        if self._befehl(request, befehle.STANDARD_ANLEGEN, inhalt):
+            title = inhalt["title"].strip()
+            messages.success(
+                request,
+                f"„{title}“ steht ab sofort auf der Tagesordnung jeder neu angelegten Sitzung. {_STANDARD_AGENDA_SCOPE}",
+            )
 
     def _add_standard_suggestion(self, request):
-        count = services.add_standard_agenda_suggestion(self.organization)
-        messages.success(request, f"{count} Standardpunkte übernommen. {_STANDARD_AGENDA_SCOPE}")
+        ergebnis = self._befehl(request, befehle.STANDARD_VORSCHLAG, {})
+        if ergebnis is not None:
+            count = angabe(ergebnis, "count", 0)
+            messages.success(request, f"{count} Standardpunkte übernommen. {_STANDARD_AGENDA_SCOPE}")
 
     def _move_standard_item(self, request):
-        services.move_standard_agenda_item(
-            self.organization, request.POST, may_view_internal=can_view_internal(self.membership)
-        )
+        inhalt = fraktion_einstellungen.felder_inhalt(request.POST, item="item_id", direction="direction")
+        self._befehl(request, befehle.STANDARD_VERSCHIEBEN, inhalt)
 
     def _delete_standard_item(self, request):
-        title = services.delete_standard_agenda_item(
-            self.organization, request.POST, may_view_internal=can_view_internal(self.membership)
-        )
-        messages.success(request, f"„{title}“ entfernt. Bereits angelegte Sitzungen behalten ihre TOPs.")
+        inhalt = fraktion_einstellungen.felder_inhalt(request.POST, item="item_id")
+        item = selectors.standard_agenda_item(self.organization, _kennung(request, "item_id"))
+        if self._befehl(request, befehle.STANDARD_LOESCHEN, inhalt):
+            title = item.title if item else ""
+            messages.success(request, f"„{title}“ entfernt. Bereits angelegte Sitzungen behalten ihre TOPs.")
 
 
 class OrganizationDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):

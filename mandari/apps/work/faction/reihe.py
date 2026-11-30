@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, cast
@@ -217,48 +218,76 @@ class Plan:
             return ""
         return VERSAND_LAEUFT.format(tag=_wann(self.versand_laeuft[0].start).split(",")[0])
 
+    def zahlen(self) -> dict[str, Any]:
+        """
+        Was sich ändert, als Zahlen und Feldnamen (Quittung von ``work.factionmeetingschedule.update``, Issue #1590):
+        daraus bildet :func:`satz_aus` den Satz der Meldung, ohne Termine oder Inhalte.
+        """
+        return {
+            "fields": sorted(self.reihe_felder),
+            "informed": len(self.informiert),
+            "adjusted": len(self.angepasst),
+            "moved": len(self.verschoben),
+            "restored": len(self.wieder),
+            "cancelled": len(self.abgesagt),
+            "removed": len(self.entfernt),
+            "created": self.neu,
+            "kept": len(self.bleiben),
+            "invited": self.eingeladen,
+            "include_invited": self.mit_eingeladenen,
+        }
+
     def satz(self) -> str:
         """„Ändert 6 kommende Termine: 4 angepasst, 2 verschoben. …“ für Vorschau und Meldung."""
-        teile = []
-        if self.informiert:
-            anzahl = count_label(len(self.informiert), "eingeladene Sitzung", "eingeladene Sitzungen")
-            teile.append(f"{anzahl} mit Nachricht an die Eingeladenen")
-        if self.angepasst:
-            teile.append(f"{len(self.angepasst)} angepasst")
-        if self.verschoben:
-            teile.append(f"{len(self.verschoben)} mit Inhalten verschoben")
-        if self.wieder:
-            teile.append(f"{len(self.wieder)} wieder angesetzt")
-        if self.abgesagt:
-            teile.append(f"{len(self.abgesagt)} ohne Tag im neuen Rhythmus abgesagt, mit allen Inhalten")
-        if self.entfernt:
-            teile.append(f"{len(self.entfernt)} leere „Entfällt“-Einträge entfernt")
-        if self.neu:
-            teile.append(f"{self.neu} neu angelegt")
-        if teile:
-            satz = f"Ändert {count_label(self.zahl, 'kommenden Termin', 'kommende Termine')}: {', '.join(teile)}."
-        elif self.reihe_felder:
-            satz = "Die kommenden Termine bleiben, wie sie sind; die Änderung gilt für neu angelegte Termine."
-        else:
-            satz = "Keine Änderung."
-        if self.bleiben:
-            satz += (
-                f" {count_label(len(self.bleiben), 'Termin', 'Termine')} mit Inhalten "
-                f"{'bleibt' if len(self.bleiben) == 1 else 'bleiben'} am bisherigen Tag, weil es im neuen Rhythmus "
-                "keinen passenden freien Tag gibt."
-            )
-        if self.eingeladen and self.mit_eingeladenen:
-            satz += (
-                f" {count_label(self.eingeladen, 'weitere Sitzung bleibt', 'weitere Sitzungen bleiben')} unverändert."
-            )
-        elif self.eingeladen:
-            satz += (
-                f" {count_label(self.eingeladen, 'eingeladene Sitzung bleibt', 'eingeladene Sitzungen bleiben')} "
-                "unverändert."
-            )
+        satz = satz_aus(self.zahlen())
         if self.sperre:
             satz += f" {self.sperre}"
         return satz
+
+
+def satz_aus(zahlen: Mapping[str, Any]) -> str:
+    """Satz zu einer Änderung der Reihe aus :meth:`Plan.zahlen` (Vorschau, Meldung nach dem Befehl)."""
+
+    def zahl(schluessel: str) -> int:
+        return int(zahlen.get(schluessel) or 0)
+
+    teile = []
+    if zahl("informed"):
+        anzahl = count_label(zahl("informed"), "eingeladene Sitzung", "eingeladene Sitzungen")
+        teile.append(f"{anzahl} mit Nachricht an die Eingeladenen")
+    if zahl("adjusted"):
+        teile.append(f"{zahl('adjusted')} angepasst")
+    if zahl("moved"):
+        teile.append(f"{zahl('moved')} mit Inhalten verschoben")
+    if zahl("restored"):
+        teile.append(f"{zahl('restored')} wieder angesetzt")
+    if zahl("cancelled"):
+        teile.append(f"{zahl('cancelled')} ohne Tag im neuen Rhythmus abgesagt, mit allen Inhalten")
+    if zahl("removed"):
+        teile.append(f"{zahl('removed')} leere „Entfällt“-Einträge entfernt")
+    if zahl("created"):
+        teile.append(f"{zahl('created')} neu angelegt")
+    gesamt = sum(zahl(s) for s in ("informed", "adjusted", "moved", "cancelled", "restored", "removed", "created"))
+    if teile:
+        satz = f"Ändert {count_label(gesamt, 'kommenden Termin', 'kommende Termine')}: {', '.join(teile)}."
+    elif zahlen.get("fields"):
+        satz = "Die kommenden Termine bleiben, wie sie sind; die Änderung gilt für neu angelegte Termine."
+    else:
+        satz = "Keine Änderung."
+    if zahl("kept"):
+        satz += (
+            f" {count_label(zahl('kept'), 'Termin', 'Termine')} mit Inhalten "
+            f"{'bleibt' if zahl('kept') == 1 else 'bleiben'} am bisherigen Tag, weil es im neuen Rhythmus "
+            "keinen passenden freien Tag gibt."
+        )
+    if zahl("invited") and zahlen.get("include_invited"):
+        satz += f" {count_label(zahl('invited'), 'weitere Sitzung bleibt', 'weitere Sitzungen bleiben')} unverändert."
+    elif zahl("invited"):
+        satz += (
+            f" {count_label(zahl('invited'), 'eingeladene Sitzung bleibt', 'eingeladene Sitzungen bleiben')} "
+            "unverändert."
+        )
+    return satz
 
 
 #: Felder der Sitzung, die nach dem Anlegen durch die Reihe leer sind; ist eines gesetzt, hat jemand den Termin bearbeitet

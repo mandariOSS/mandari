@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionstandardagendaitem.apply_suggestion:v1",
+  "title": "Übliche Standard-Tagesordnung übernehmen",
+  "description": "Übernimmt die übliche Grundstruktur (Beschlüsse, Politische Arbeit, Termine, Presse und Social Media, Sonstiges), nur solange die Standard-Tagesordnung leer ist (422 unzulaessig). Zahl in data.count. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {},
+  "examples": [
+    {}
+  ]
+}

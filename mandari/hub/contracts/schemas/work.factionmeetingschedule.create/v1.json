@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeetingschedule.create:v1",
+  "title": "Sitzungsreihe anlegen",
+  "description": "Legt eine Sitzungsreihe an; Work erzeugt ihre Termine sofort. Name und Beginn sind Pflicht, der Videolink nur mit https:// (422 unzulaessig mit dem Satz der Seite). Unbekannte Wiederholung gilt als wöchentlich, Dauer mindestens 15 Minuten. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name der Reihe, etwa „Wöchentliche Fraktionssitzung“.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "recurrence": {
+      "title": "Wiederholung",
+      "description": "weekly, biweekly (alle 2 Wochen), monthly, monthly_first (jeden 1. im Monat) oder monthly_last (jeden letzten im Monat).",
+      "type": "string",
+      "enum": [
+        "weekly",
+        "biweekly",
+        "monthly",
+        "monthly_first",
+        "monthly_last"
+      ]
+    },
+    "weekday": {
+      "title": "Wochentag",
+      "description": "0 (Montag) bis 6 (Sonntag).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6
+    },
+    "time": {
+      "title": "Beginn",
+      "description": "Uhrzeit des Beginns als HH:MM.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+      "maxLength": 5
+    },
+    "duration_minutes": {
+      "title": "Dauer",
+      "description": "Dauer in Minuten (15 bis 1440).",
+      "type": "integer",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "default_location": {
+      "title": "Ort",
+      "description": "Ort der Sitzungen.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "default_video_link": {
+      "title": "Videolink",
+      "description": "Adresse der Videokonferenz mit https://.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "rsvp_enabled": {
+      "title": "Zu- und Absagen",
+      "description": "Zu- und Absagen abfragen, auch bei den kommenden Terminen der Reihe.",
+      "type": "boolean"
+    },
+    "auto_invite": {
+      "title": "Automatisch einladen",
+      "description": "Work lädt zu jedem Termin selbst ein.",
+      "type": "boolean"
+    },
+    "auto_invite_weekday": {
+      "title": "Wochentag der Einladung",
+      "description": "0 (Montag) bis 6 (Sonntag); für die automatische Einladung Pflicht.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6
+    },
+    "auto_invite_time": {
+      "title": "Uhrzeit der Einladung",
+      "description": "Uhrzeit als HH:MM; für die automatische Einladung Pflicht.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+      "maxLength": 5
+    }
+  },
+  "examples": [
+    {
+      "name": "Wöchentliche Fraktionssitzung",
+      "recurrence": "weekly",
+      "weekday": 1,
+      "time": "18:00",
+      "duration_minutes": 120,
+      "default_location": "Fraktionsbüro",
+      "rsvp_enabled": true
+    }
+  ]
+}

@@ -2,11 +2,13 @@
 Mitglied: Fachgebiete aus dem Themenkatalog (Issue #951), Formular update_expertise mit Bearbeitungsrecht, sonst die
 Themen als Text mit Farbpunkt. Kontext: member, org_topics, member_expertise_ids, can_edit.
 {% endcomment %}
+{% load befehle %}
 <c-rahmen.abschnitt titel="Fachgebiete" titel_id="fachgebiete-titel">
     <c-rahmen.satz eng>Themen, in denen dieses Mitglied Fachwissen hat („Kompetenz im Thema“).</c-rahmen.satz>
     {% if can_edit and org_topics %}
     <form method="post" class="mt-3 space-y-4">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="update_expertise">
         <fieldset>
             <legend class="sr-only">Fachgebiete</legend>

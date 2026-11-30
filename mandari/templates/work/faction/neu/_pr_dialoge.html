@@ -6,10 +6,12 @@ Dialoge nach der Sitzung (Issue #1071, Schritt 3; Muster bestaetigenDialog, gene
   wahlweise zu einem TOP. Ohne TOP gehört der Nachtrag wie im PDF zur internen Fassung.
 Kontext: meeting, org_slug, rechte, angaben, genehmigung, versand, darf_einstellungen, dok.
 {% endcomment %}
+{% load befehle %}
 {% if rechte.bestaetigen %}
 <c-ui.modal id="fs-bestaetigen" title="Anwesenheit bestätigen" size="sm">
     <form class="wf-dialog" method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="confirm_attendance">
         <p>{{ angaben.namen_satz }}</p>
         <p>Die bestätigte Liste ist die Grundlage der Teilnahmenachweise. Danach lässt sie sich nicht mehr ändern.</p>
@@ -25,6 +27,7 @@ Kontext: meeting, org_slug, rechte, angaben, genehmigung, versand, darf_einstell
 <c-ui.modal id="fs-genehmigen" title="Protokoll direkt genehmigen" size="sm">
     <form class="wf-dialog" method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="approve_protocol">
         <p>{% if genehmigung.ohne_kette %}Sitzungen dieser Art sind nicht verkettet: Das Protokoll wird direkt genehmigt, nicht in einer Sitzung.{% else %}Üblich ist die Genehmigung in {{ genehmigung.wo }}. Als Vorsitz können Sie das Protokoll auch direkt genehmigen.{% endif %} Danach sind Änderungen nur noch als Nachtrag möglich.</p>
         <p>{% if versand.modus == 'after_approval' %}Work verschickt das genehmigte Protokoll danach automatisch per E-Mail: an vereidigte Mitglieder vollständig, an alle anderen den öffentlichen Teil.{% else %}{{ versand.satz }}{% endif %}{% if darf_einstellungen %} So ist es in den <a class="wf-textlink" href="{% url 'work:organization_faction_settings' org_slug=org_slug %}">Einstellungen der Fraktion</a> eingestellt.{% endif %}</p>
@@ -40,6 +43,7 @@ Kontext: meeting, org_slug, rechte, angaben, genehmigung, versand, darf_einstell
 <c-ui.modal id="fs-nachtrag" title="Nachtrag erfassen" size="sm">
     <form class="wf-dialog" method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="add_entry">
         <input type="hidden" name="entry_type" value="addendum">
         <p>Das Protokoll ist genehmigt. Korrekturen stehen als gekennzeichneter Nachtrag darunter, das Original bleibt unverändert.</p>

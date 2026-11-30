@@ -290,7 +290,7 @@ def register() -> None:
     # Fraktionssitzungen: fraktionssitzungen, laufende_sitzung, nichtoeffentliche_unterlagen, protokoll, tagesordnung;
     # Aufgaben, Termine, Support und Eigenes der Person: aufgaben, termine, support, persoenlich; Dokumente: antraege,
     # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung;
-    # Sitzungsvorbereitung: vorbereitung; Issue #1590)
+    # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; Issue #1590)
     from . import (  # noqa: F401
         antraege,
         antrag_dateien,
@@ -301,6 +301,7 @@ def register() -> None:
         dokumente,
         einladungen,
         einreichung,
+        fraktion_einstellungen,
         fraktionssitzungen,
         laufende_sitzung,
         mitglieder,

@@ -7,6 +7,7 @@ Vereidigte), add_standard_suggestion. Kontext: faction_settings, standard_agenda
 standard_agenda_empty, standard_agenda_locked, standard_agenda_may_internal, standard_agenda_suggestion, nur_lesen.
 Nichtöffentliche Standardpunkte weichgezeichnet, bis Nichtöffentliches eingeblendet ist (Sichtschutz, Issue #1201).
 {% endcomment %}
+{% load befehle %}
 <section aria-labelledby="e-std">
     <h2 id="e-std">Standard-Tagesordnung</h2>
     <p>Diese Punkte erhält jede neu angelegte Sitzung, auch die aus der Reihe. Bereits angelegte Sitzungen, auch vorausgeplante Termine einer Sitzungsreihe, bleiben unverändert; dort ergänzen Sie Punkte in der Sitzung selbst.</p>
@@ -22,6 +23,7 @@ Nichtöffentliche Standardpunkte weichgezeichnet, bis Nichtöffentliches eingebl
             <span class="akt">
                 <form method="post">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="section" value="move_standard_item">
                     <input type="hidden" name="item_id" value="{{ item.id }}">
                     <button type="submit" class="wf-knopf wf-leise wf-klein wf-ik" name="direction" value="up" aria-label="„{{ item.title }}“ nach oben"{% if forloop.first %} disabled{% endif %}><i data-lucide="chevron-up" aria-hidden="true"></i></button>
@@ -29,6 +31,7 @@ Nichtöffentliche Standardpunkte weichgezeichnet, bis Nichtöffentliches eingebl
                 </form>
                 <form method="post">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="section" value="delete_standard_item">
                     <input type="hidden" name="item_id" value="{{ item.id }}">
                     <button type="submit" class="wf-knopf wf-leise wf-klein wf-ik" aria-label="„{{ item.title }}“ entfernen"><i data-lucide="x" aria-hidden="true"></i></button>
@@ -47,6 +50,7 @@ Nichtöffentliche Standardpunkte weichgezeichnet, bis Nichtöffentliches eingebl
     {% if not nur_lesen %}
     <form method="post" class="fs-std-neu">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="section" value="add_standard_item">
         <label class="sr-only" for="standard-agenda-title">Neuer Standardpunkt</label>
         <input class="wf-eingabe" type="text" name="title" id="standard-agenda-title" placeholder="Standard-TOP hinzufügen" maxlength="500" required>
@@ -63,6 +67,7 @@ Nichtöffentliche Standardpunkte weichgezeichnet, bis Nichtöffentliches eingebl
     {% if standard_agenda_empty %}
     <form method="post">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="section" value="add_standard_suggestion">
         <p class="fs-meta">Übliche Grundstruktur: {{ standard_agenda_suggestion|join:", " }}. <button type="submit" class="wf-textlink">Grundstruktur übernehmen</button></p>
     </form>

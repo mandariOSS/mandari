@@ -1,5 +1,6 @@
 {% extends "work/base_work.html" %}
 {% load permission_tags %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Mitglieder › Mitglied einladen im neuen Erscheinungsbild (Issue #951): E-Mail, Rollen im Rahmen der
 eigenen Rechte und persönliche Nachricht. Felder und Ziel wie bisher (work/organization/invite.html).
@@ -50,6 +51,7 @@ Kontext: MemberInviteView.
                 {% endif %}
             </c-rahmen.abschnitt>
         </div>
+        {% idempotenzschluessel %}
         <div class="mt-8 flex flex-wrap items-center gap-4">
             <c-ui.button type="submit" size="sm" icon="send">Einladung senden</c-ui.button>
             <c-ui.textlink href="{% url 'work:members' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>

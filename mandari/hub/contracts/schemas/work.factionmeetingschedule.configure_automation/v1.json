@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeetingschedule.configure_automation:v1",
+  "title": "Automatik der Sitzungsreihe einstellen",
+  "description": "Speichert Zu- und Absagen und die automatische Einladung der Reihe. Zu- und Absagen gelten auch für die schon angelegten, noch nicht eingeladenen Termine (Zahl in data.updated). Automatische Einladung braucht Wochentag und Uhrzeit (422 unzulaessig). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schedule"
+  ],
+  "properties": {
+    "schedule": {
+      "title": "Sitzungsreihe",
+      "description": "Kennung der Sitzungsreihe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "rsvp_enabled": {
+      "title": "Zu- und Absagen",
+      "description": "Zu- und Absagen abfragen, auch bei den kommenden Terminen der Reihe.",
+      "type": "boolean"
+    },
+    "auto_invite": {
+      "title": "Automatisch einladen",
+      "description": "Work lädt zu jedem Termin selbst ein.",
+      "type": "boolean"
+    },
+    "auto_invite_weekday": {
+      "title": "Wochentag der Einladung",
+      "description": "0 (Montag) bis 6 (Sonntag); für die automatische Einladung Pflicht.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6
+    },
+    "auto_invite_time": {
+      "title": "Uhrzeit der Einladung",
+      "description": "Uhrzeit als HH:MM; für die automatische Einladung Pflicht.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+      "maxLength": 5
+    }
+  },
+  "examples": [
+    {
+      "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "rsvp_enabled": true,
+      "auto_invite": true,
+      "auto_invite_weekday": 4,
+      "auto_invite_time": "10:00"
+    }
+  ]
+}

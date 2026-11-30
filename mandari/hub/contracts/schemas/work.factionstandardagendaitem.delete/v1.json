@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionstandardagendaitem.delete:v1",
+  "title": "Standard-TOP entfernen",
+  "description": "Entfernt einen Punkt der Standard-Tagesordnung; TOPs bestehender Sitzungen bleiben. Nichtöffentliche Punkte nur für Vereidigte (sonst 404). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item"
+  ],
+  "properties": {
+    "item": {
+      "title": "Standard-TOP",
+      "description": "Kennung des Punkts der Standard-Tagesordnung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "item": "9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c"
+    }
+  ]
+}

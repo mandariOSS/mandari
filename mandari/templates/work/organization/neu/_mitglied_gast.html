@@ -4,11 +4,13 @@ Herunterladen umschalten und Freigabe entziehen. Formulare, Ziele, versteckte Fe
 Rückfragen wie bisher (partials/_member_guest_access.html). Kontext: member, organization, can_invite_guests,
 guest_has_password, guest_document_shares, guest_folder_shares, can_manage_guest_shares.
 {% endcomment %}
+{% load befehle %}
 <c-rahmen.abschnitt titel="Gast-Zugang" titel_id="gast-titel">
     <c-rahmen.satz eng>Gäste haben keine Rollen und keine Berechtigungen. Sie sehen nur Dokumente, die für sie freigegeben sind (Teilen-Dialog am Dokument), und zählen gegen das Gast-Limit.</c-rahmen.satz>
     {% if can_invite_guests %}
     <form method="post" action="{% url 'work:guest_access_resend' org_slug=organization.slug member_id=member.id %}" class="mt-3">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <c-ui.button type="submit" size="sm" variant="secondary" icon="mail">Zugang erneut senden</c-ui.button>
         <c-rahmen.satz eng>{% if guest_has_password %}Schickt den Link zu den freigegebenen Dokumenten.{% else %}Der Gast hat noch kein Passwort gesetzt. Schickt einen neuen Passwort-Link; der alte läuft nach kurzer Zeit ab.{% endif %}</c-rahmen.satz>
     </form>
@@ -30,6 +32,7 @@ guest_has_password, guest_document_shares, guest_folder_shares, can_manage_guest
             <div class="mt-1.5 flex flex-wrap items-center gap-1">
                 <form method="post" action="{% url 'work:document_folder_share_download' org_slug=organization.slug share_id=share.id %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="allow_download" value="{{ share.allow_download|yesno:'0,1' }}">
                     <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">
                     <c-ui.button type="submit" size="sm" variant="ghost">{{ share.allow_download|yesno:"Herunterladen abschalten,Herunterladen erlauben" }}</c-ui.button>
@@ -37,6 +40,7 @@ guest_has_password, guest_document_shares, guest_folder_shares, can_manage_guest
                 <form method="post" action="{% url 'work:document_folder_share_remove' org_slug=organization.slug share_id=share.id %}"
                       x-data @submit.prevent="confirmAction({title: 'Ordner-Freigabe entziehen', message: 'Ordner-Freigabe „{{ share.folder.name|escapejs }}“ entziehen?', confirmText: 'Entziehen', variant: 'danger'}).then(ok => ok && $el.submit())">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">
                     <c-ui.button type="submit" size="sm" variant="ghost" icon="x" class="text-red-700 dark:text-red-400">Entziehen<span class="sr-only">: Ordner {{ share.folder.name }}</span></c-ui.button>
                 </form>
@@ -52,6 +56,7 @@ guest_has_password, guest_document_shares, guest_folder_shares, can_manage_guest
             <div class="mt-1.5 flex flex-wrap items-center gap-1">
                 <form method="post" action="{% url 'work:document_share_download' org_slug=organization.slug share_id=share.id %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="allow_download" value="{{ share.allow_download|yesno:'0,1' }}">
                     <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">
                     <c-ui.button type="submit" size="sm" variant="ghost">{{ share.allow_download|yesno:"Herunterladen abschalten,Herunterladen erlauben" }}</c-ui.button>
@@ -59,6 +64,7 @@ guest_has_password, guest_document_shares, guest_folder_shares, can_manage_guest
                 <form method="post" action="{% url 'work:document_share_remove' org_slug=organization.slug share_id=share.id %}"
                       x-data @submit.prevent="confirmAction({title: 'Freigabe entziehen', message: 'Freigabe für „{{ share.motion.title|escapejs }}“ entziehen?', confirmText: 'Entziehen', variant: 'danger'}).then(ok => ok && $el.submit())">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="next" value="{% url 'work:member_detail' org_slug=organization.slug member_id=member.id %}#guest-shares">
                     <c-ui.button type="submit" size="sm" variant="ghost" icon="x" class="text-red-700 dark:text-red-400">Entziehen<span class="sr-only">: {{ share.motion.title }}</span></c-ui.button>
                 </form>

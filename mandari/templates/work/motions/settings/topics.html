@@ -40,6 +40,7 @@
                 <form method="post" action="{% url 'work:document_topic_update' org_slug=organization.slug topic_id=topic.id %}"
                       class="flex flex-wrap items-center gap-3">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <span class="w-3 h-3 rounded-full bg-{{ topic.color }}-500 shrink-0"></span>
                     <input type="text" name="name" value="{{ topic.name }}" required maxlength="100"
                            class="flex-1 min-w-[160px] px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
@@ -58,6 +59,7 @@
                 <form method="post" action="{% url 'work:document_topic_delete' org_slug=organization.slug topic_id=topic.id %}"
                       class="inline" data-confirm="Thema „{{ topic.name }}“ wirklich löschen? Zuordnungen zu Dokumenten und Fachgebieten werden entfernt.">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <button type="submit" class="mt-1 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500" title="Löschen">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         Löschen

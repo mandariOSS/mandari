@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeetingschedule.delete:v1",
+  "title": "Sitzungsreihe löschen",
+  "description": "Löscht die Reihe endgültig; bereits erzeugte Sitzungen bleiben. Nur mit dem Namen der Reihe als Bestätigung (422 unzulaessig). Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Dazu: Fraktionssitzungen löschen (sonst 403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schedule",
+    "confirmation"
+  ],
+  "properties": {
+    "schedule": {
+      "title": "Sitzungsreihe",
+      "description": "Kennung der Sitzungsreihe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "confirmation": {
+      "title": "Bestätigung",
+      "description": "Name der Reihe als ausdrückliche Bestätigung.",
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "examples": [
+    {
+      "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "confirmation": "Wöchentliche Fraktionssitzung"
+    }
+  ]
+}

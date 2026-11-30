@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionstandardagendaitem.move:v1",
+  "title": "Standard-TOP verschieben",
+  "description": "Verschiebt einen Punkt in seinem Teil um eine Position nach oben oder unten. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item",
+    "direction"
+  ],
+  "properties": {
+    "item": {
+      "title": "Standard-TOP",
+      "description": "Kennung des Punkts der Standard-Tagesordnung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "direction": {
+      "title": "Richtung",
+      "description": "up oder down.",
+      "type": "string",
+      "enum": [
+        "up",
+        "down"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "item": "9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c",
+      "direction": "up"
+    }
+  ]
+}

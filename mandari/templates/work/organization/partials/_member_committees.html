@@ -1,4 +1,5 @@
 {# Mitglied-Detail: Gremienzuweisung (OParl) inkl. RIS-Personen-Verknüpfung; ohne verknüpfte Kommune nur Hinweis #}
+{% load befehle %}
 {# Kontext: has_body, can_edit, oparl_person, potential_oparl_persons, suggested_committee_ids, active_committees, inactive_committees, member_committees, member #}
 {% if has_body %}
 <c-ui.card class="mb-6" padding="none" subtitle='Bestimmt, welche Sitzungen in "Meine Sitzungen" angezeigt werden'>
@@ -25,12 +26,14 @@
                 {% if suggested_committee_ids %}
                 <form method="post">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="apply_suggestions">
                     <c-ui.button type="submit" size="sm" icon="sparkles">{{ suggested_committee_ids|length }} Vorschläge übernehmen</c-ui.button>
                 </form>
                 {% endif %}
                 <form method="post">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="unlink_oparl_person">
                     <button type="submit"
                             class="px-3 py-1.5 text-sm text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-400">
@@ -50,6 +53,7 @@
                 {% for person in potential_oparl_persons %}
                 <form method="post" class="flex items-center justify-between p-2 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-600">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="link_oparl_person">
                     <input type="hidden" name="oparl_person_id" value="{{ person.id }}">
                     <span class="text-sm text-gray-700 dark:text-gray-300">{{ person.display_name }}</span>
@@ -72,6 +76,7 @@
     {% if can_edit %}
     <form method="post" class="p-6">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="update_committees">
 
         {# Aktive Gremien #}

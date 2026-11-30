@@ -1,4 +1,5 @@
 {# Mitglied-Detail: Aktionen (deaktivieren, reaktivieren, Nur Lesen mit Löschung, entfernen, Eigentum übertragen) #}
+{% load befehle %}
 {# Kontext: member, organization, is_self, is_owner, can_remove, request #}
 <c-ui.card title="Aktionen">
     <div class="space-y-4">
@@ -6,6 +7,7 @@
             {% if member.is_active and can_remove %}
             <form method="post" x-data @submit.prevent="confirmAction({title: 'Mitglied deaktivieren', message: 'Das Mitglied kann sich danach nicht mehr anmelden.', confirmText: 'Deaktivieren', variant: 'warning'}).then(ok => ok && $el.submit())">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="deactivate">
                 <button type="submit"
                         class="w-full flex items-center justify-between p-4 rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors text-left">
@@ -19,6 +21,7 @@
             {% elif not member.is_active %}
             <form method="post">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="reactivate">
                 <button type="submit"
                         class="w-full flex items-center justify-between p-4 rounded-lg border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30 transition-colors text-left">
@@ -34,6 +37,7 @@
             {% if can_remove and member.deletion_pending %}
             <form method="post">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="cancel_deletion">
                 <button type="submit"
                         class="w-full flex items-center justify-between p-4 rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors text-left">
@@ -47,6 +51,7 @@
             {% elif can_remove and not member.is_guest and not member.registration_requested_at %}
             <form method="post" x-data @submit.prevent="confirmAction({title: 'Nur Lesen, Löschung nach 30 Tagen', message: 'Die Person sieht ab sofort keine Inhalte mehr und kann nichts ändern. 30 Tage lang kann sie sich noch anmelden und ihre eigenen Daten herunterladen; sie erhält dazu eine E-Mail und Erinnerungen 7 und 3 Tage vorher. Danach wird die Mitgliedschaft gelöscht: Beiträge für die Fraktion bleiben als „Ehemaliges Mitglied“, Namen in Protokollen und Anwesenheitslisten bleiben; persönliche Daten, private Dokumente und Entwürfe werden gelöscht, das Konto ebenfalls, wenn es sonst nirgends gebraucht wird. Bis dahin können Sie die Löschung zurücknehmen.', confirmText: 'Löschung planen', variant: 'danger'}).then(ok => ok && $el.submit())">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="schedule_deletion">
                 <button type="submit"
                         class="w-full flex items-center justify-between p-4 rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors text-left">
@@ -62,6 +67,7 @@
             {% if can_remove %}
             <form method="post" x-data @submit.prevent="confirmAction({title: 'Mitglied entfernen', message: 'Das Mitglied wird komplett aus der Organisation entfernt. Dokumente, Aufgaben, Sitzungen und Tickets bleiben erhalten und zeigen danach „Ehemaliges Mitglied“, Protokolle und Anwesenheitslisten weiter den Namen; persönliche Notizen und Einstellungen werden gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.', confirmText: 'Entfernen', variant: 'danger'}).then(ok => ok && $el.submit())">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="remove">
                 <button type="submit"
                         class="w-full flex items-center justify-between p-4 rounded-lg border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-left">
@@ -78,6 +84,7 @@
         {% if request.user == organization.owner and not is_self and member.is_active %}
         <form method="post" x-data @submit.prevent="confirmAction({title: 'Eigentümerschaft übertragen', message: 'Sind Sie sicher? Sie können diese Aktion nicht selbst rückgängig machen.', confirmText: 'Übertragen', variant: 'danger'}).then(ok => ok && $el.submit())">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="transfer_ownership">
             <button type="submit"
                     class="w-full flex items-center justify-between p-4 rounded-lg border border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors text-left">
