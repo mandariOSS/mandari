@@ -88,13 +88,17 @@ def _store_content(motion, new_content: str, old_content: str) -> bool:
 
 
 def _template_option(template) -> dict:
-    """Eine Dokumentvorlage für die Auswahl beim Anlegen (Typ- und Briefkopfname für die Vorschau)."""
+    """
+    Eine Dokumentvorlage für die Auswahl beim Anlegen: Typ- und Briefkopfname für die Vorschau, die Kennung des
+    Briefkopfs für die Auswahl „Briefkopf“, die der Vorlage folgt.
+    """
     return {
         "id": str(template.id),
         "name": template.name,
         "description": template.description or "",
         "type_name": template.motion_type.name if template.motion_type else None,
         "letterhead_name": template.letterhead.name if template.letterhead else None,
+        "letterhead_id": str(template.letterhead_id) if template.letterhead_id else None,
         "motion_type_id": str(template.motion_type_id) if template.motion_type_id else None,
         "is_default": template.is_default,
     }
@@ -134,6 +138,9 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["letterheads"] = OrganizationLetterhead.objects.filter(
             organization=self.organization, is_active=True
         ).order_by("-is_default", "name")
+        # Standard-Briefkopf der Auswahl, solange keine Vorlage einen eigenen mitbringt (createMotion)
+        default_letterhead = next((lh for lh in context["letterheads"] if lh.is_default), None)
+        context["default_letterhead"] = str(default_letterhead.id) if default_letterhead else ""
 
         # Aktuell gewählter Ordner aus der Liste (?ordner=<id>):
         # neues Dokument landet dort

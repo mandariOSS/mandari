@@ -57,11 +57,15 @@ def test_neues_dokument_vorlagen_als_json(org: Any, verwaltung: Any, client_for:
         "description": "Zeile 1\nZeile 2",
         "type_name": "Antrag",
         "letterhead_name": "Fraktion",
+        "letterhead_id": str(briefkopf.id),
         "motion_type_id": str(antrag.id),
         "is_default": True,
     }
     assert optionen[str(frei.id)]["motion_type_id"] is None
+    assert optionen[str(frei.id)]["letterhead_id"] is None
     assert f'data-default-type="{antrag.id}"' in html
+    # Kein Standard-Briefkopf: Ohne Vorlage mit Briefpapier bleibt die Auswahl „Kein Briefkopf“
+    assert 'data-default-letterhead=""' in html
     assert 'x-data="createMotion"' in html
     assert "function createMotion" not in html
 
