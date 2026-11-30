@@ -237,8 +237,8 @@ def test_enqueue_at_setzt_den_zeitpunkt_auch_ohne_journal_in_tasks() -> None:
     backend = journal_backend()
 
     with transaction.atomic():
-        verschoben = backend.enqueue_at(T.merken, spaeter, ["a"], {})
-        sofort = backend.enqueue_at(T.merken, None, ["b"], {})
+        verschoben: Any = backend.enqueue_at(T.merken, spaeter, ["a"], {})
+        sofort: Any = backend.enqueue_at(T.merken, None, ["b"], {})
 
     zeilen = {zeile.args["args"][0]: zeile for zeile in TaskRow.objects.all()}
     assert str(zeilen["a"].pk) == verschoben.id
