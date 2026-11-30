@@ -442,11 +442,12 @@ def test_group_positions_by_type_and_preparation_actions(
     assert len(positions_by_type["defer"]) == 1
     assert "open" not in {section["code"] for section in sections}
 
-    services.apply_preparation_action(org, meeting, member, "unmark_prepared", "")
+    services.reopen_preparation(org, meeting, member)
     preparation = selectors.get_preparation(org, meeting)
     assert preparation is not None
     assert preparation.is_prepared is False
-    services.apply_preparation_action(org, meeting, member, "save_notes", "Notiz")
+    services.save_meeting_notes(org, meeting, member, "Notiz")
     preparation.refresh_from_db()
     assert decrypted(preparation, "notes") == "Notiz"
     assert preparation.is_prepared is True
+    assert services.complete_preparation(org, meeting, member).prepared_by == member

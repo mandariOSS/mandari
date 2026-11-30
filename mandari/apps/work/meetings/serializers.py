@@ -466,7 +466,7 @@ def build_prepare_config(
     *,
     organization: Organization,
     meeting: OParlMeeting,
-    preparation: MeetingPreparation,
+    preparation: MeetingPreparation | None,
     data: PreparationData,
     current_user_name: str,
     account_id: str,
@@ -476,6 +476,7 @@ def build_prepare_config(
     Ein JSON-Objekt für den Client (``json_script`` im Template) — keine String-Interpolation in JS.
 
     ``membership``: das Mitglied, für das die Seite entsteht (Zugriff auf ein verknüpftes Dokument).
+    ``preparation``: ``None``, solange niemand etwas zur Sitzung gespeichert hat (die Seite legt sie nicht an).
 
     ``accountId`` (Kennung des Kontos, nie der Name) und ``orgId`` trennen die Sicherung ungespeicherter Eingaben im
     Browser je Konto und Organisation (#854, frontend/js/eingaben-sicherung.ts): Dieselbe Ratssitzung wird in jeder
@@ -490,7 +491,7 @@ def build_prepare_config(
         "accountId": account_id,
         "currentUser": current_user_name,
         "positionLabels": {code: str(label) for code, label in AgendaItemPosition.POSITION_CHOICES},
-        "orgNotes": decrypted(preparation, "notes") or "",
+        "orgNotes": (decrypted(preparation, "notes") if preparation is not None else "") or "",
         "items": [
             serialize_prepared_item(entry, idx, data, membership) for idx, entry in enumerate(data.prepared_items)
         ],

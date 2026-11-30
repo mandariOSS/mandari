@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.supplementary_document.add_link:v1",
+  "title": "Verweis zu einem TOP ergänzen",
+  "description": "Ergänzt einen Verweis (http- oder https-Adresse, sonst 422) als Anlage zu einem TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Eine Vorlage, die der TOP nicht berät, bleibt unbeachtet. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item",
+    "title",
+    "url"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts im RIS.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel des Verweises.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    },
+    "url": {
+      "title": "Adresse",
+      "description": "http- oder https-Adresse des Verweises.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung des Verweises.",
+      "type": "string",
+      "maxLength": 10000,
+      "x-content": true
+    },
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung einer Vorlage, die der TOP berät.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "share_across_committees": {
+      "title": "Über Gremien teilen",
+      "description": "Die Anlage erscheint bei jedem TOP der Organisation zu dieser Vorlage.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "title": "Gutachten",
+      "url": "https://www.example.org/gutachten.pdf"
+    }
+  ]
+}

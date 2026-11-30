@@ -454,6 +454,35 @@ def consulting_notes(
     )
 
 
+def own_thread_entry(membership: Membership, entry_id: Any) -> AgendaItemNote | PaperComment | None:
+    """Eigener Beitrag im Diskussions-Thread: Alt-Notiz (``AgendaItemNote``) oder Vorgangs-Kommentar, sonst ``None``."""
+    note = AgendaItemNote.objects.filter(id=entry_id, author=membership).first()
+    if note is not None:
+        return note
+    return own_paper_comment(membership, entry_id)
+
+
+def thread_entry(organization: Organization, source: str, entry_id: Any) -> AgendaItemNote | PaperComment | None:
+    """Beitrag im Diskussions-Thread der Organisation nach Herkunft (``agenda_note`` oder ``paper_comment``)."""
+    if source == "paper_comment":
+        return get_paper_comment(organization, entry_id)
+    return AgendaItemNote.objects.filter(id=entry_id, organization=organization).select_related("author__user").first()
+
+
+def own_paper_comment(membership: Membership, comment_id: Any) -> PaperComment | None:
+    """Eigener Vorgangs-Kommentar, sonst ``None``."""
+    return PaperComment.objects.filter(id=comment_id, author=membership).first()
+
+
+def get_paper_comment(organization: Organization, comment_id: Any) -> PaperComment | None:
+    """Vorgangs-Kommentar der Organisation, sonst ``None``."""
+    return (
+        PaperComment.objects.filter(id=comment_id, organization=organization)
+        .select_related("organization", "author__user")
+        .first()
+    )
+
+
 def visible_paper_comments(paper: OParlPaper, membership: Membership) -> list[PaperComment]:
     """Für das Mitglied sichtbare Kommentare einer Vorlage."""
     return cast("list[PaperComment]", cast(Any, PaperComment).get_visible_comments_for_paper(paper, membership))
@@ -519,6 +548,16 @@ def resolve_file_anchor(organization: Organization | None, anchor_type: str | No
     raise Http404
 
 
+def get_supplementary_document(organization: Organization, doc_id: Any) -> AgendaSupplementaryDocument | None:
+    """Anlage (Link oder Datei) der Organisation, sonst ``None``."""
+    return AgendaSupplementaryDocument.objects.filter(id=doc_id, organization=organization).first()
+
+
+def own_supplementary_document(membership: Membership, doc_id: Any) -> AgendaSupplementaryDocument | None:
+    """Selbst hinzugefügte Anlage, sonst ``None``."""
+    return AgendaSupplementaryDocument.objects.filter(id=doc_id, added_by=membership).first()
+
+
 def get_uploaded_document_or_404(organization: Organization, doc_id: Any) -> AgendaSupplementaryDocument:
     """Hochgeladene Anlage der eigenen Organisation; fremde Organisationen und Links ergeben 404."""
     return get_object_or_404(AgendaSupplementaryDocument, id=doc_id, organization=organization, document_type="file")
@@ -528,6 +567,15 @@ def file_annotations(organization: Organization, anchor: dict[str, Any]) -> list
     """Alle Anmerkungen der Organisation an einem Anker."""
     return list(
         FileAnnotation.objects.filter(organization=organization, **anchor).select_related("author", "author__user")
+    )
+
+
+def get_file_annotation(organization: Organization, annotation_id: Any) -> FileAnnotation | None:
+    """Anmerkung der Organisation, sonst ``None`` (fremde Organisationen sehen sie nicht)."""
+    return (
+        FileAnnotation.objects.filter(id=annotation_id, organization=organization)
+        .select_related("author", "author__user")
+        .first()
     )
 
 

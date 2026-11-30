@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.agenda_item_note.delete:v1",
+  "title": "Beitrag zur Diskussion löschen",
+  "description": "Löscht einen eigenen Beitrag der Diskussion (Notiz am TOP oder Kommentar zur Vorlage); fremde und unbekannte Beiträge sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung des Beitrags. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "note"
+  ],
+  "properties": {
+    "note": {
+      "title": "Beitrag",
+      "description": "Kennung des Beitrags.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "note": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

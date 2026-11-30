@@ -233,6 +233,12 @@ die diese Person nennen, im Journal geleert.
 | `submission.status_changed` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Bearbeitungsstand einer Einreichung geändert |
 | `submission.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag einreichen |
 | `submission.withdraw` | Befehl | 1 | `apps.session` | nichtoeffentlich | Einreichung zurückziehen |
+| `work.agenda_item_note.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Beitrag zur Diskussion eines TOPs |
+| `work.agenda_item_note.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Beitrag zur Diskussion löschen |
+| `work.agenda_item_position.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Position zu einem TOP speichern |
+| `work.agenda_private_note.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Private Notiz zu einem TOP speichern |
+| `work.agenda_speech_note.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag zu einem TOP löschen |
+| `work.agenda_speech_note.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag zu einem TOP speichern |
 | `work.appointment.create` | Befehl | 1 | `apps.work` | intern | Termin anlegen |
 | `work.appointment.delete` | Befehl | 1 | `apps.work` | intern | Termin löschen |
 | `work.appointment.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Einladung antworten |
@@ -332,6 +338,8 @@ die diese Person nennen, im Journal geleert.
 | `work.factionprotocolentry.create_task` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgabe aus einem Protokolleintrag anlegen |
 | `work.factionprotocolentry.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag löschen |
 | `work.factionprotocolentry.update` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag ändern |
+| `work.file_annotation.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anmerkung an einer Datei |
+| `work.file_annotation.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anmerkung an einer Datei löschen |
 | `work.folder.create` | Befehl | 1 | `apps.work` | intern | Ordner anlegen |
 | `work.folder.delete` | Befehl | 1 | `apps.work` | intern | Ordner löschen |
 | `work.folder.update` | Befehl | 1 | `apps.work` | intern | Ordner ändern |
@@ -348,6 +356,9 @@ die diese Person nennen, im Journal geleert.
 | `work.letterhead.create` | Befehl | 1 | `apps.work` | intern | Briefkopf anlegen |
 | `work.letterhead.delete` | Befehl | 1 | `apps.work` | intern | Briefkopf löschen |
 | `work.letterhead.update` | Befehl | 1 | `apps.work` | intern | Briefkopf ändern |
+| `work.meeting_preparation.complete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorbereitung abschließen |
+| `work.meeting_preparation.reopen` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorbereitung wieder öffnen |
+| `work.meeting_preparation.update_notes` | Befehl | 1 | `apps.work` | nichtoeffentlich | Sitzungsnotizen speichern |
 | `work.membership.apply_committee_suggestions` | Befehl | 1 | `apps.work` | personenbezogen | Gremien aus dem RIS übernehmen |
 | `work.membership.approve_registration` | Befehl | 1 | `apps.work` | personenbezogen | Registrierungsanfrage freischalten |
 | `work.membership.assign_committees` | Befehl | 1 | `apps.work` | personenbezogen | Gremien eines Mitglieds zuordnen |
@@ -368,6 +379,8 @@ die diese Person nennen, im Journal geleert.
 | `work.notification.mark_seen` | Befehl | 1 | `apps.work` | intern | Benachrichtigung als gelesen markieren |
 | `work.organization.configure_registration` | Befehl | 1 | `apps.work` | intern | Selbstregistrierung einstellen |
 | `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
+| `work.paper_comment.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorlage kommentieren |
+| `work.paper_comment.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Kommentar zu einer Vorlage löschen |
 | `work.revision.restore` | Befehl | 1 | `apps.work` | intern | Frühere Fassung wiederherstellen |
 | `work.risreassignment.revert` | Befehl | 1 | `apps.work` | intern | Übernahme aus dem Ratsinformationssystem zurücknehmen |
 | `work.role.create` | Befehl | 1 | `apps.work` | intern | Rolle anlegen |
@@ -377,6 +390,9 @@ die diese Person nennen, im Journal geleert.
 | `work.role.update` | Befehl | 1 | `apps.work` | intern | Rolle ändern |
 | `work.share.delete` | Befehl | 1 | `apps.work` | intern | Freigabe entziehen |
 | `work.share.update` | Befehl | 1 | `apps.work` | intern | Freigabe ändern |
+| `work.supplementary_document.add_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis zu einem TOP ergänzen |
+| `work.supplementary_document.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anlage zu einem TOP entfernen |
+| `work.supplementary_document.upload` | Befehl | 1 | `apps.work` | nichtoeffentlich | Datei zu einem TOP hochladen |
 | `work.support_ticket.close` | Befehl | 1 | `apps.work` | intern | Support-Ticket schließen |
 | `work.support_ticket.create` | Befehl | 1 | `apps.work` | intern | Support-Ticket anlegen |
 | `work.support_ticket.reopen` | Befehl | 1 | `apps.work` | intern | Support-Ticket wieder öffnen |
@@ -387,6 +403,7 @@ die diese Person nennen, im Journal geleert.
 | `work.task.commented` | Ereignis | 1 | `apps.work` | intern | Aufgabe kommentiert |
 | `work.task.completed` | Ereignis | 1 | `apps.work` | intern | Aufgabe erledigt |
 | `work.task.create` | Befehl | 1 | `apps.work` | intern | Aufgabe anlegen |
+| `work.task.create_from_agenda_item` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgabe aus einem TOP anlegen |
 | `work.task.delete` | Befehl | 1 | `apps.work` | intern | Aufgabe löschen |
 | `work.task.import` | Befehl | 1 | `apps.work` | intern | Aufgaben aus einer Datei übernehmen |
 | `work.task.import_from_protocol` | Befehl | 1 | `apps.work` | intern | Aufgaben aus Protokolleinträgen übernehmen |
@@ -7213,6 +7230,152 @@ Beispiel 2:
 }
 ```
 
+### work.agenda_item_note.create v1
+
+**Beitrag zur Diskussion eines TOPs.** Schreibt einen Beitrag in die Diskussion eines TOPs. Bei einem TOP mit Vorlage wird er ein Kommentar zur Vorlage und ist im ganzen Beratungsverlauf sichtbar, sonst bleibt er beim TOP. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Beitrags und unter source, wo er liegt (paper_comment oder agenda_note). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_item_note.create/v1.json`](../mandari/hub/contracts/schemas/work.agenda_item_note.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Text des Beitrags. |
+| `visibility` | nein | Code: `organization`, `consulting` | Wer den Beitrag sieht; ohne Angabe die Organisation. |
+| `is_decision` | nein | Wahrheitswert | Der Beitrag gilt als Position der Fraktion. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "content": "Wir sollten den Antrag unterstützen.",
+  "visibility": "organization"
+}
+```
+
+### work.agenda_item_note.delete v1
+
+**Beitrag zur Diskussion löschen.** Löscht einen eigenen Beitrag der Diskussion (Notiz am TOP oder Kommentar zur Vorlage); fremde und unbekannte Beiträge sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung des Beitrags. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_item_note.delete/v1.json`](../mandari/hub/contracts/schemas/work.agenda_item_note.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `note` | ja | Zeichenkette (uuid) | Kennung des Beitrags. |
+
+Beispiel 1:
+
+```json
+{
+  "note": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.agenda_item_position.save v1
+
+**Position zu einem TOP speichern.** Speichert die Position der Organisation zu einem TOP (eine je Organisation und TOP); geändert werden nur die genannten Felder. Die erste inhaltliche Angabe legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_item_position.save/v1.json`](../mandari/hub/contracts/schemas/work.agenda_item_position.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `position` | nein | Code: `open`, `for`, `against`, `abstain`, `defer`, `refer`, `amended`, `info` | Position der Organisation. |
+| `is_final` | nein | Wahrheitswert | Die Position ist endgültig. |
+| `reasoning` | nein, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Begründung der Position. |
+| `outcome` | nein | Code: ``, `as_position`, `accepted`, `rejected`, `referred`, `deferred`, `noted` | Ergebnis der Beratung; leer, solange es keines gibt. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "position": "for",
+  "reasoning": "Der Radweg fehlt bisher."
+}
+```
+
+### work.agenda_private_note.save v1
+
+**Private Notiz zu einem TOP speichern.** Speichert die Notiz der Person zu einem TOP; nur sie sieht die Notiz. Eine Notiz mit Text legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Notiz. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_private_note.save/v1.json`](../mandari/hub/contracts/schemas/work.agenda_private_note.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Text der Notiz. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "content": "Nachfragen zum Budget."
+}
+```
+
+### work.agenda_speech_note.delete v1
+
+**Redebeitrag zu einem TOP löschen.** Löscht den eigenen Redebeitrag zu einem TOP; gibt es keinen, bleibt es dabei. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des TOPs und unter deleted, ob es einen gab. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_speech_note.delete/v1.json`](../mandari/hub/contracts/schemas/work.agenda_speech_note.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+}
+```
+
+### work.agenda_speech_note.save v1
+
+**Redebeitrag zu einem TOP speichern.** Speichert den Redebeitrag der Person zu einem TOP; geändert werden nur die genannten Felder. Der Text ist HTML des Editors und wird auf dessen Positivliste reduziert. Ein verknüpftes Dokument muss die Person öffnen dürfen (sonst 403). Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Redebeitrags. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_speech_note.save/v1.json`](../mandari/hub/contracts/schemas/work.agenda_speech_note.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel des Redebeitrags. |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 1000000 Zeichen) | Text des Redebeitrags als HTML des Editors. |
+| `estimated_duration` | nein | Ganzzahl (0 bis 2147483647) | Geschätzte Redezeit in Sekunden. |
+| `is_shared` | nein | Wahrheitswert | Andere Mitglieder sehen den Redebeitrag. |
+| `linked_document` | nein | Zeichenkette oder null (uuid) | Kennung eines Dokuments der Organisation als Redetext; null löst die Verknüpfung. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "title": "Haushaltsrede",
+  "content": "<p>Sehr geehrte Damen und Herren</p>"
+}
+```
+
 ### work.appointment.create v1
 
 **Termin anlegen.** Legt einen eigenen Termin im Kalender an; Eingeladene werden benachrichtigt. Recht in der Organisation: Öffentliche Sitzungen anzeigen und Termine im Kalender anlegen. Die Quittung nennt die Kennung des Termins. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.
@@ -9791,6 +9954,54 @@ Beispiel 1:
 }
 ```
 
+### work.file_annotation.create v1
+
+**Anmerkung an einer Datei.** Schreibt eine Anmerkung zu einer Seite einer Datei: einer Datei des RIS aus einer Körperschaft der Organisation (oparl) oder einer Anlage der Organisation (doc), sonst 404. Anmerkungen sieht die ganze Organisation. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung und unter count die Zahl der Anmerkungen an der Datei. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.file_annotation.create/v1.json`](../mandari/hub/contracts/schemas/work.file_annotation.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `anchor_type` | ja | Code: `oparl`, `doc` | oparl für eine Datei des RIS, doc für eine Anlage der Organisation. |
+| `file` | ja | Zeichenkette (uuid) | Kennung der Datei bzw. Anlage. |
+| `page` | nein | Ganzzahl (1 bis 2147483647) | Seite der Datei; ohne Angabe die erste. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Text der Anmerkung. |
+
+Beispiel 1:
+
+```json
+{
+  "anchor_type": "oparl",
+  "file": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "page": 2,
+  "content": "Die Zahlen auf Seite 2 prüfen."
+}
+```
+
+### work.file_annotation.delete v1
+
+**Anmerkung an einer Datei löschen.** Löscht eine Anmerkung an einer Datei; nur wer sie geschrieben hat (sonst 403), Anmerkungen anderer Organisationen sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.file_annotation.delete/v1.json`](../mandari/hub/contracts/schemas/work.file_annotation.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `annotation` | ja | Zeichenkette (uuid) | Kennung der Anmerkung. |
+
+Beispiel 1:
+
+```json
+{
+  "annotation": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
 ### work.folder.create v1
 
 **Ordner anlegen.** Legt einen Ordner für Dokumente an, auf der obersten Ebene oder in einem Ordner (höchstens vier Ebenen). Recht in der Organisation: Dokumente anlegen. Die Quittung nennt den Ordner. Handler: apps.work.
@@ -10217,6 +10428,71 @@ Beispiel 1:
   "letterhead": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "footer_text": "www.example.org",
   "font_size": 11
+}
+```
+
+### work.meeting_preparation.complete v1
+
+**Vorbereitung abschließen.** Markiert die Vorbereitung einer Sitzung des RIS als abgeschlossen (früher „Als vorbereitet markieren“); gibt es noch keine Vorbereitung, entsteht sie. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.meeting_preparation.complete/v1.json`](../mandari/hub/contracts/schemas/work.meeting_preparation.complete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.meeting_preparation.reopen v1
+
+**Vorbereitung wieder öffnen.** Nimmt die Markierung „vorbereitet“ einer Sitzung des RIS zurück; gibt es noch keine Vorbereitung, entsteht sie. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.meeting_preparation.reopen/v1.json`](../mandari/hub/contracts/schemas/work.meeting_preparation.reopen/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.meeting_preparation.update_notes v1
+
+**Sitzungsnotizen speichern.** Speichert die Notizen der Organisation zu einer Sitzung des RIS (automatisches Speichern der Vorbereitung). Die Vorbereitung entsteht mit dem ersten Speichern und gilt danach als begonnen. Recht in der Organisation: Sitzungen vorbereiten. Die Sitzung muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Vorbereitung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.meeting_preparation.update_notes/v1.json`](../mandari/hub/contracts/schemas/work.meeting_preparation.update_notes/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung im RIS. |
+| `notes` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Notizen der Organisation zur Sitzung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "notes": "Haushalt vorher in der Fraktion besprechen."
 }
 ```
 
@@ -10682,6 +10958,53 @@ Beispiel 1:
 }
 ```
 
+### work.paper_comment.create v1
+
+**Vorlage kommentieren.** Schreibt einen Kommentar zu einer Vorlage des RIS, gremienübergreifend sichtbar nach der gewählten Sichtbarkeit. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Vorlage muss zu einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Kommentars. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.paper_comment.create/v1.json`](../mandari/hub/contracts/schemas/work.paper_comment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper` | ja | Zeichenkette (uuid) | Kennung der Vorlage im RIS. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Text des Kommentars. |
+| `visibility` | nein | Code: `private`, `organization`, `consulting` | Wer den Kommentar sieht; ohne Angabe die Organisation. |
+| `is_recommendation` | nein | Wahrheitswert | Der Kommentar gilt als Empfehlung der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "paper": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "content": "Bitte im Ausschuss nachfragen.",
+  "visibility": "organization"
+}
+```
+
+### work.paper_comment.delete v1
+
+**Kommentar zu einer Vorlage löschen.** Löscht einen eigenen Kommentar zu einer Vorlage; fremde und unbekannte sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung des Kommentars. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.paper_comment.delete/v1.json`](../mandari/hub/contracts/schemas/work.paper_comment.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `comment` | ja | Zeichenkette (uuid) | Kennung des Kommentars. |
+
+Beispiel 1:
+
+```json
+{
+  "comment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
 ### work.revision.restore v1
 
 **Frühere Fassung wiederherstellen.** Stellt den Text einer früheren Fassung eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) wieder her. Der bisherige Text bleibt als Fassung erhalten, die Wiederherstellung steht als eigene Fassung; offene Editoren laden neu. Nötig sind Verwaltungsrecht am Dokument (Autorin oder Recht alle Anträge bearbeiten) und die Stufe Bearbeiten im Editor (mit Status-Sperre). Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt die neue Fassung (version). Handler: apps.work.
@@ -10901,6 +11224,89 @@ Beispiel 1:
 }
 ```
 
+### work.supplementary_document.add_link v1
+
+**Verweis zu einem TOP ergänzen.** Ergänzt einen Verweis (http- oder https-Adresse, sonst 422) als Anlage zu einem TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Eine Vorlage, die der TOP nicht berät, bleibt unbeachtet. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.supplementary_document.add_link/v1.json`](../mandari/hub/contracts/schemas/work.supplementary_document.add_link/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Titel des Verweises. |
+| `url` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | http- oder https-Adresse des Verweises. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Beschreibung des Verweises. |
+| `paper` | nein | Zeichenkette (uuid) | Kennung einer Vorlage, die der TOP berät. |
+| `share_across_committees` | nein | Wahrheitswert | Die Anlage erscheint bei jedem TOP der Organisation zu dieser Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "title": "Gutachten",
+  "url": "https://www.example.org/gutachten.pdf"
+}
+```
+
+### work.supplementary_document.delete v1
+
+**Anlage zu einem TOP entfernen.** Entfernt eine selbst hinzugefügte Anlage (Verweis oder Datei samt Datei); fremde und unbekannte sind 404. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anlage. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.supplementary_document.delete/v1.json`](../mandari/hub/contracts/schemas/work.supplementary_document.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung der Anlage. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.supplementary_document.upload v1
+
+**Datei zu einem TOP hochladen.** Hängt eine Datei (Dokumente bis 50 MB) als Anlage an einen TOP, auf Wunsch an einer Vorlage dieses TOPs und dann über Gremien geteilt. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422 am Feld file. Ohne Titel gilt der Dateiname. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Anlage. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.supplementary_document.upload/v1.json`](../mandari/hub/contracts/schemas/work.supplementary_document.upload/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `file` | ja, Inhalt | Objekt | Name, Größe und SHA-256 der Datei. |
+| `file.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `file.size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Titel der Anlage; ohne Angabe der Dateiname. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Beschreibung der Anlage. |
+| `paper` | nein | Zeichenkette (uuid) | Kennung einer Vorlage, die der TOP berät. |
+| `share_across_committees` | nein | Wahrheitswert | Die Anlage erscheint bei jedem TOP der Organisation zu dieser Vorlage. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "file": {
+    "name": "gutachten.pdf",
+    "size": 48213,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
+}
+```
+
 ### work.support_ticket.close v1
 
 **Support-Ticket schließen.** Schließt ein Support-Ticket. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Handler: apps.work.
@@ -11085,6 +11491,32 @@ Beispiel 2:
 {
   "title": "Rückfrage an die Verwaltung",
   "status": "in_progress"
+}
+```
+
+### work.task.create_from_agenda_item v1
+
+**Aufgabe aus einem TOP anlegen.** Legt eine Aufgabe zu einem TOP der Sitzungsvorbereitung an, verknüpft mit TOP und Sitzung und für die Organisation sichtbar. Zuständig ist ein aktives Mitglied der Organisation ohne Gastzugang, ohne Angabe die anlegende Person. Recht in der Organisation: Sitzungen vorbereiten und Aufgaben erstellen. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Aufgabe. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.task.create_from_agenda_item/v1.json`](../mandari/hub/contracts/schemas/work.task.create_from_agenda_item/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel der Aufgabe. |
+| `assigned_to` | nein | Zeichenkette (uuid) | Mitgliedschaft der zuständigen Person. |
+| `due_date` | nein | Zeichenkette (date) | Tag, an dem die Aufgabe fällig ist. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "title": "Rückfrage an die Verwaltung",
+  "due_date": "2026-12-15"
 }
 ```
 
