@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.standard_agenda_item.create:v1",
+  "title": "Standard-TOP anlegen",
+  "description": "Die Verwaltung legt einen Standard-Tagesordnungspunkt an, der in neue Tagesordnungen kommt. Ohne Angabe gilt er für alle Gremien, am Anfang, öffentlich und aktiv. Ein Betreff aus Leerzeichen oder ein unbekanntes Gremium ergibt 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Betreff",
+      "description": "Betreff des Tagesordnungspunkts, wie er in neue Tagesordnungen übernommen wird.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-content": true
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums, für dessen Sitzungen der Punkt gilt; null für alle Gremien.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "placement": {
+      "title": "Position",
+      "description": "Am Anfang oder am Ende der Tagesordnung.",
+      "type": "string",
+      "enum": [
+        "start",
+        "end"
+      ]
+    },
+    "order": {
+      "title": "Reihenfolge",
+      "description": "Reihenfolge innerhalb der Position, aufsteigend.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentlicher Tagesordnungspunkt.",
+      "type": "boolean"
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Nur aktive Standard-TOPs kommen in neue Tagesordnungen.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "name": "Eröffnung und Feststellung der Beschlussfähigkeit",
+      "placement": "start",
+      "order": 1
+    },
+    {
+      "name": "Mitteilungen der Verwaltung",
+      "organization": "2f4e6a8c-1b3d-4f5a-9c7e-8d0b2a4c6e1f",
+      "placement": "end",
+      "is_public": true
+    }
+  ]
+}

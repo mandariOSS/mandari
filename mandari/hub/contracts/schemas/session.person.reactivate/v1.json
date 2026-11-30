@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.person.reactivate:v1",
+  "title": "Person reaktivieren",
+  "description": "Die Verwaltung reaktiviert eine deaktivierte Person. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "person"
+  ],
+  "properties": {
+    "person": {
+      "title": "Person",
+      "description": "Kennung der Person (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "person": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7b9d2f"
+    }
+  ]
+}

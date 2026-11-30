@@ -287,6 +287,7 @@ def register() -> None:
         mitzeichnung,
         niederschriften,
         nummernkreise,
+        personen,
         protokolldienst,
         rollen,
         sitzungen,
