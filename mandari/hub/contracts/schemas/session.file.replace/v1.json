@@ -21,7 +21,7 @@
     },
     "upload": {
       "title": "Datei",
-      "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht nur innerhalb einer Installation als Anlage des Befehls mit (Command.attachments); ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan.",
+      "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan.",
       "type": "object",
       "additionalProperties": false,
       "required": [
