@@ -34,6 +34,7 @@ steht als ruhiges Formular am Ende des Abschnitts. Formulare und Felder wie sess
                     </div>
                     <form method="post" action="{% url 'session:standard_item_manage' tenant_slug=tenant_slug %}" data-confirm="Standard-TOP wirklich löschen?" class="shrink-0 text-gray-600 dark:text-gray-400">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="item_id" value="{{ item.id }}">
                         <input type="hidden" name="action" value="delete">
                         <c-ui.symbolknopf type="submit" icon="trash-2" titel="Löschen" label="Standard-TOP {{ item.name }} löschen" ton="gefahr" />
@@ -47,6 +48,7 @@ steht als ruhiges Formular am Ende des Abschnitts. Formulare und Felder wie sess
             <h3 class="mt-6 text-sm font-semibold text-gray-900 dark:text-white">Standard-TOP hinzufügen</h3>
             <form method="post" action="{% url 'session:standard_item_manage' tenant_slug=tenant_slug %}" class="mt-2 flex flex-wrap items-end gap-2" data-testid="standard-top-anlegen">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.field name="name" id="top-betreff" label="Betreff" placeholder="z. B. Genehmigung der Niederschrift" required dicht class="min-w-0 flex-1 basis-full sm:basis-64" />
                 <c-form.select name="organization" id="top-gremium" label="Gremium" dicht class="min-w-0 w-48">
                     <option value="">Alle Gremien</option>

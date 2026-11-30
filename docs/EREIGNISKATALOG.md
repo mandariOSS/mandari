@@ -185,6 +185,10 @@ die diese Person nennen, im Journal geleert.
 | `session.paperversion.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung sichern |
 | `session.paperversion.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung wiederherstellen |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
+| `session.person.create` | Befehl | 1 | `apps.session` | personenbezogen | Person anlegen |
+| `session.person.deactivate` | Befehl | 1 | `apps.session` | personenbezogen | Person deaktivieren |
+| `session.person.reactivate` | Befehl | 1 | `apps.session` | personenbezogen | Person reaktivieren |
+| `session.person.update` | Befehl | 1 | `apps.session` | personenbezogen | Person ändern |
 | `session.portal_publication.save` | Befehl | 1 | `apps.session` | intern | Veröffentlichung im Bürgerportal einstellen |
 | `session.privacy_purge.run` | Befehl | 1 | `apps.session` | intern | Löschlauf starten |
 | `session.privacy_settings.save` | Befehl | 1 | `apps.session` | intern | Datenschutz-Einstellungen speichern |
@@ -208,6 +212,9 @@ die diese Person nennen, im Journal geleert.
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
 | `session.sepa_debtor.save` | Befehl | 1 | `apps.session` | intern | Auftraggeberkonto für den SEPA-Export setzen |
+| `session.standard_agenda_item.create` | Befehl | 1 | `apps.session` | intern | Standard-TOP anlegen |
+| `session.standard_agenda_item.delete` | Befehl | 1 | `apps.session` | intern | Standard-TOP löschen |
+| `session.standard_agenda_item.update` | Befehl | 1 | `apps.session` | intern | Standard-TOP ändern |
 | `session.tenant.save_meeting_formats` | Befehl | 1 | `apps.session` | intern | Sitzungsformate einstellen |
 | `session.textblock.create` | Befehl | 1 | `apps.session` | intern | Textbaustein anlegen |
 | `session.textblock.delete` | Befehl | 1 | `apps.session` | intern | Textbaustein löschen |
@@ -5700,6 +5707,154 @@ Beispiel 1:
 }
 ```
 
+### session.person.create v1
+
+**Person anlegen.** Die Verwaltung legt eine Person an (Mandatsträger:in, sachkundige Bürger:in, Gast). Geprüft wird wie im Formular der Seite; Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Telefon, Adresse und Bankdaten liegen verschlüsselt. Erzeugt ris.person.changed. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.person.create/v1.json`](../mandari/hub/contracts/schemas/session.person.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Akademischer Titel, etwa Dr. |
+| `form_of_address` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Anrede, etwa Frau oder Herr. |
+| `given_name` | ja, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Vorname. |
+| `family_name` | ja, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Nachname. |
+| `email` | nein, Inhalt | Zeichenkette (höchstens 254 Zeichen) | E-Mail-Adresse für Ladungen; leer, wenn keine. |
+| `contact_publish` | nein | Wahrheitswert | Die E-Mail erscheint in der OParl-Schnittstelle; dann sind Datum und Nachweis der Einwilligung Pflicht. |
+| `contact_consent_date` | nein | Zeichenkette oder null (date) | Datum der Einwilligung, nicht in der Zukunft. |
+| `contact_consent_evidence` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Wo die Einwilligung zur Veröffentlichung der E-Mail nachgewiesen ist. |
+| `delivery_channel` | nein | Code: `email`, `portal`, `letter` | Weg für Ladungen: E-Mail, Portal in mandari Work oder Brief. |
+| `recording_objection` | nein | Wahrheitswert | Widerspruch gegen Bild- und Tonaufnahmen. |
+| `recording_objection_date` | nein | Zeichenkette oder null (date) | Datum des Widerspruchs, nicht in der Zukunft. |
+| `adult_from` | nein | Zeichenkette oder null (date) | Tag der Volljährigkeit, wenn sie noch bevorsteht (Ämter erst ab 18). |
+| `is_active` | nein | Wahrheitswert | Aktive Personen erscheinen in Auswahllisten. |
+| `start_date` | nein | Zeichenkette oder null (date) | Beginn des Mandats. |
+| `end_date` | nein | Zeichenkette oder null (date) | Ende des Mandats, nicht vor dem Beginn. |
+| `phone` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Telefonnummer; gespeichert verschlüsselt. |
+| `address` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Postanschrift; gespeichert verschlüsselt. |
+| `bank_account_holder` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Kontoinhaber/in für das Sitzungsgeld; verschlüsselt. |
+| `bank_iban` | nein, Inhalt | Zeichenkette (höchstens 42 Zeichen) | IBAN für das Sitzungsgeld, Leerzeichen erlaubt; geprüft mit Prüfziffer. |
+| `bank_bic` | nein, Inhalt | Zeichenkette (höchstens 15 Zeichen) | BIC mit 8 oder 11 Zeichen; leer, wenn keine. |
+
+Beispiel 1:
+
+```json
+{
+  "given_name": "Erika",
+  "family_name": "Mustermann",
+  "email": "erika@example.org"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "given_name": "Max",
+  "family_name": "Muster",
+  "delivery_channel": "letter",
+  "start_date": "2025-11-01",
+  "phone": "0251 123456"
+}
+```
+
+### session.person.deactivate v1
+
+**Person deaktivieren.** Die Verwaltung deaktiviert eine Person statt sie zu löschen; Historie und Mitgliedschaften bleiben. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.person.deactivate/v1.json`](../mandari/hub/contracts/schemas/session.person.deactivate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person (aus der Quittung beim Anlegen). |
+
+Beispiel 1:
+
+```json
+{
+  "person": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7b9d2f"
+}
+```
+
+### session.person.reactivate v1
+
+**Person reaktivieren.** Die Verwaltung reaktiviert eine deaktivierte Person. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.person.reactivate/v1.json`](../mandari/hub/contracts/schemas/session.person.reactivate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person (aus der Quittung beim Anlegen). |
+
+Beispiel 1:
+
+```json
+{
+  "person": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7b9d2f"
+}
+```
+
+### session.person.update v1
+
+**Person ändern.** Die Verwaltung ändert Angaben einer Person; nur die genannten Felder ändern sich. Geprüft wird wie im Formular der Seite; Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Ändert sich das Empfängerkonto, stehen genehmigte Auszahlungen wieder auf „Ausstehend“ (die Quittung nennt ihre Zahl in data.reset_approvals). Erzeugt ris.person.changed nur mit Feldern der Schnittstelle, nie mit Kontakt- oder Bankdaten. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.person.update/v1.json`](../mandari/hub/contracts/schemas/session.person.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person (aus der Quittung beim Anlegen). |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Akademischer Titel, etwa Dr. |
+| `form_of_address` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Anrede, etwa Frau oder Herr. |
+| `given_name` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Vorname. |
+| `family_name` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Nachname. |
+| `email` | nein, Inhalt | Zeichenkette (höchstens 254 Zeichen) | E-Mail-Adresse für Ladungen; leer, wenn keine. |
+| `contact_publish` | nein | Wahrheitswert | Die E-Mail erscheint in der OParl-Schnittstelle; dann sind Datum und Nachweis der Einwilligung Pflicht. |
+| `contact_consent_date` | nein | Zeichenkette oder null (date) | Datum der Einwilligung, nicht in der Zukunft. |
+| `contact_consent_evidence` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Wo die Einwilligung zur Veröffentlichung der E-Mail nachgewiesen ist. |
+| `delivery_channel` | nein | Code: `email`, `portal`, `letter` | Weg für Ladungen: E-Mail, Portal in mandari Work oder Brief. |
+| `recording_objection` | nein | Wahrheitswert | Widerspruch gegen Bild- und Tonaufnahmen. |
+| `recording_objection_date` | nein | Zeichenkette oder null (date) | Datum des Widerspruchs, nicht in der Zukunft. |
+| `adult_from` | nein | Zeichenkette oder null (date) | Tag der Volljährigkeit, wenn sie noch bevorsteht (Ämter erst ab 18). |
+| `is_active` | nein | Wahrheitswert | Aktive Personen erscheinen in Auswahllisten. |
+| `start_date` | nein | Zeichenkette oder null (date) | Beginn des Mandats. |
+| `end_date` | nein | Zeichenkette oder null (date) | Ende des Mandats, nicht vor dem Beginn. |
+| `phone` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Telefonnummer; gespeichert verschlüsselt. |
+| `address` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Postanschrift; gespeichert verschlüsselt. |
+| `bank_account_holder` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Kontoinhaber/in für das Sitzungsgeld; verschlüsselt. |
+| `bank_iban` | nein, Inhalt | Zeichenkette (höchstens 42 Zeichen) | IBAN für das Sitzungsgeld, Leerzeichen erlaubt; geprüft mit Prüfziffer. |
+| `bank_bic` | nein, Inhalt | Zeichenkette (höchstens 15 Zeichen) | BIC mit 8 oder 11 Zeichen; leer, wenn keine. |
+
+Beispiel 1:
+
+```json
+{
+  "person": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7b9d2f",
+  "email": "erika.neu@example.org"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "person": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7b9d2f",
+  "end_date": "2026-10-31",
+  "is_active": false
+}
+```
+
 ### session.portal_publication.save v1
 
 **Veröffentlichung im Bürgerportal einstellen.** Die Verwaltung veröffentlicht die öffentlichen Daten des Mandanten im Bürgerportal (published) oder beendet die Veröffentlichung und wählt, was mit dem Bestand geschieht: vorübergehend abschalten (paused), als Archiv behalten (archived) oder dauerhaft zurücknehmen (withdrawn). Das Bürgerportal liest die OParl-Schnittstelle: Veröffentlichen ohne deren Freischaltung ergibt 409. Die Quittung nennt den Stand (veroeffentlicht, beendet oder unveraendert) und die Zahl der betroffenen Einträge. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -6367,6 +6522,104 @@ Beispiel 1:
   "debtor_name": "Stadtkasse Musterstadt",
   "debtor_iban": "DE89 3704 0044 0532 0130 00",
   "debtor_bic": "COBADEFFXXX"
+}
+```
+
+### session.standard_agenda_item.create v1
+
+**Standard-TOP anlegen.** Die Verwaltung legt einen Standard-Tagesordnungspunkt an, der in neue Tagesordnungen kommt. Ohne Angabe gilt er für alle Gremien, am Anfang, öffentlich und aktiv. Ein Betreff aus Leerzeichen oder ein unbekanntes Gremium ergibt 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.standard_agenda_item.create/v1.json`](../mandari/hub/contracts/schemas/session.standard_agenda_item.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Tagesordnungspunkts, wie er in neue Tagesordnungen übernommen wird. |
+| `organization` | nein | Zeichenkette oder null (uuid) | Kennung des Gremiums, für dessen Sitzungen der Punkt gilt; null für alle Gremien. |
+| `placement` | nein | Code: `start`, `end` | Am Anfang oder am Ende der Tagesordnung. |
+| `order` | nein | Ganzzahl (0 bis 9999) | Reihenfolge innerhalb der Position, aufsteigend. |
+| `is_public` | nein | Wahrheitswert | Öffentlicher Tagesordnungspunkt. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Standard-TOPs kommen in neue Tagesordnungen. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Eröffnung und Feststellung der Beschlussfähigkeit",
+  "placement": "start",
+  "order": 1
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "name": "Mitteilungen der Verwaltung",
+  "organization": "2f4e6a8c-1b3d-4f5a-9c7e-8d0b2a4c6e1f",
+  "placement": "end",
+  "is_public": true
+}
+```
+
+### session.standard_agenda_item.delete v1
+
+**Standard-TOP löschen.** Die Verwaltung löscht einen Standard-Tagesordnungspunkt; bestehende Tagesordnungen bleiben unverändert. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.standard_agenda_item.delete/v1.json`](../mandari/hub/contracts/schemas/session.standard_agenda_item.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `standard_agenda_item` | ja | Zeichenkette (uuid) | Kennung des Standard-Tagesordnungspunkts (aus der Quittung beim Anlegen). |
+
+Beispiel 1:
+
+```json
+{
+  "standard_agenda_item": "6a1d4c2e-3b5f-4e7a-8c9d-0f1e2a3b4c5d"
+}
+```
+
+### session.standard_agenda_item.update v1
+
+**Standard-TOP ändern.** Die Verwaltung ändert einen Standard-Tagesordnungspunkt; nur die genannten Felder ändern sich. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.standard_agenda_item.update/v1.json`](../mandari/hub/contracts/schemas/session.standard_agenda_item.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `standard_agenda_item` | ja | Zeichenkette (uuid) | Kennung des Standard-Tagesordnungspunkts (aus der Quittung beim Anlegen). |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Tagesordnungspunkts, wie er in neue Tagesordnungen übernommen wird. |
+| `organization` | nein | Zeichenkette oder null (uuid) | Kennung des Gremiums, für dessen Sitzungen der Punkt gilt; null für alle Gremien. |
+| `placement` | nein | Code: `start`, `end` | Am Anfang oder am Ende der Tagesordnung. |
+| `order` | nein | Ganzzahl (0 bis 9999) | Reihenfolge innerhalb der Position, aufsteigend. |
+| `is_public` | nein | Wahrheitswert | Öffentlicher Tagesordnungspunkt. |
+| `is_active` | nein | Wahrheitswert | Nur aktive Standard-TOPs kommen in neue Tagesordnungen. |
+
+Beispiel 1:
+
+```json
+{
+  "standard_agenda_item": "6a1d4c2e-3b5f-4e7a-8c9d-0f1e2a3b4c5d",
+  "name": "Genehmigung der Niederschrift",
+  "order": 2
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "standard_agenda_item": "6a1d4c2e-3b5f-4e7a-8c9d-0f1e2a3b4c5d",
+  "is_active": false
 }
 ```
 

@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.person.create:v1",
+  "title": "Person anlegen",
+  "description": "Die Verwaltung legt eine Person an (Mandatsträger:in, sachkundige Bürger:in, Gast). Geprüft wird wie im Formular der Seite; Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Telefon, Adresse und Bankdaten liegen verschlüsselt. Erzeugt ris.person.changed. Recht im Mandanten: Gremien und Personen verwalten; Bankdaten nur mit „Sitzungsgeld verwalten“ (sonst 403, wenn der Inhalt sie nennt). Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "given_name",
+    "family_name"
+  ],
+  "properties": {
+    "title": {
+      "title": "Titel",
+      "description": "Akademischer Titel, etwa Dr.",
+      "type": "string",
+      "maxLength": 50,
+      "x-content": true
+    },
+    "form_of_address": {
+      "title": "Anrede",
+      "description": "Anrede, etwa Frau oder Herr.",
+      "type": "string",
+      "maxLength": 50,
+      "x-content": true
+    },
+    "given_name": {
+      "title": "Vorname",
+      "description": "Vorname.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true,
+      "minLength": 1
+    },
+    "family_name": {
+      "title": "Nachname",
+      "description": "Nachname.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true,
+      "minLength": 1
+    },
+    "email": {
+      "title": "E-Mail",
+      "description": "E-Mail-Adresse für Ladungen; leer, wenn keine.",
+      "type": "string",
+      "maxLength": 254,
+      "x-content": true
+    },
+    "contact_publish": {
+      "title": "Kontakt veröffentlichen",
+      "description": "Die E-Mail erscheint in der OParl-Schnittstelle; dann sind Datum und Nachweis der Einwilligung Pflicht.",
+      "type": "boolean"
+    },
+    "contact_consent_date": {
+      "title": "Einwilligung vom",
+      "description": "Datum der Einwilligung, nicht in der Zukunft.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "contact_consent_evidence": {
+      "title": "Nachweis der Einwilligung",
+      "description": "Wo die Einwilligung zur Veröffentlichung der E-Mail nachgewiesen ist.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    },
+    "delivery_channel": {
+      "title": "Zustellweg",
+      "description": "Weg für Ladungen: E-Mail, Portal in mandari Work oder Brief.",
+      "type": "string",
+      "enum": [
+        "email",
+        "portal",
+        "letter"
+      ]
+    },
+    "recording_objection": {
+      "title": "Widerspruch gegen Aufnahmen",
+      "description": "Widerspruch gegen Bild- und Tonaufnahmen.",
+      "type": "boolean"
+    },
+    "recording_objection_date": {
+      "title": "Widerspruch vom",
+      "description": "Datum des Widerspruchs, nicht in der Zukunft.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "adult_from": {
+      "title": "Volljährig ab",
+      "description": "Tag der Volljährigkeit, wenn sie noch bevorsteht (Ämter erst ab 18).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Aktive Personen erscheinen in Auswahllisten.",
+      "type": "boolean"
+    },
+    "start_date": {
+      "title": "Mandatsbeginn",
+      "description": "Beginn des Mandats.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "end_date": {
+      "title": "Mandatsende",
+      "description": "Ende des Mandats, nicht vor dem Beginn.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "phone": {
+      "title": "Telefon",
+      "description": "Telefonnummer; gespeichert verschlüsselt.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true
+    },
+    "address": {
+      "title": "Adresse",
+      "description": "Postanschrift; gespeichert verschlüsselt.",
+      "type": "string",
+      "maxLength": 1000,
+      "x-content": true
+    },
+    "bank_account_holder": {
+      "title": "Kontoinhaber/in",
+      "description": "Kontoinhaber/in für das Sitzungsgeld; verschlüsselt.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "bank_iban": {
+      "title": "IBAN",
+      "description": "IBAN für das Sitzungsgeld, Leerzeichen erlaubt; geprüft mit Prüfziffer.",
+      "type": "string",
+      "maxLength": 42,
+      "x-content": true
+    },
+    "bank_bic": {
+      "title": "BIC",
+      "description": "BIC mit 8 oder 11 Zeichen; leer, wenn keine.",
+      "type": "string",
+      "maxLength": 15,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "given_name": "Erika",
+      "family_name": "Mustermann",
+      "email": "erika@example.org"
+    },
+    {
+      "given_name": "Max",
+      "family_name": "Muster",
+      "delivery_channel": "letter",
+      "start_date": "2025-11-01",
+      "phone": "0251 123456"
+    }
+  ]
+}

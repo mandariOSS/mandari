@@ -5,8 +5,6 @@
     "apps/accounts/views_webauthn.py": 1,
     "apps/common/views_feedback.py": 1,
     "apps/provisioning/views.py": 2,
-    "apps/session/views/persons.py": 2,
-    "apps/session/views/textblocks.py": 3,
     "insight_core/views/bookmarks.py": 2,
     "insight_core/views/chat.py": 3,
     "insight_core/views/decisions.py": 4,
