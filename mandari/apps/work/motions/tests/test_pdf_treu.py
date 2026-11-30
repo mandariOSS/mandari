@@ -6,7 +6,9 @@ from __future__ import annotations
 import ctypes
 import html
 import io
+import math
 import re
+from itertools import pairwise
 from typing import Any
 
 import pypdfium2 as pdfium
@@ -14,6 +16,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
+from PIL import Image
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
@@ -778,3 +781,77 @@ def test_umbruch_erzwungen_wenn_der_absatz_knapp_passen_koennte() -> None:
 
     assert erzwungen(14.2), "die Zeile (12,75 pt) passte noch: Umbruch übernehmen"
     assert not erzwungen(10.0), "Umbruch aus Platzmangel ergibt sich von selbst"
+
+
+# --- Lage auf ganzen Pixeln wie Chromium (Gotenberg) --------------------------------------------------------------
+
+
+def test_zeilen_auf_den_pixeln_des_originals() -> None:
+    """
+    Word setzt Arial 11 pt in Pixeln mit der unrunden Zeilenhöhe 16,87 px: meist 17 px, jede siebte bis achte Zeile
+    16 px; das Pixelraster dieser Seiten ist etwas größer als 0,75 pt. Mit dem häufigsten Abstand als Zeilenhöhe stand
+    jede Zeile nach einer 16-px-Zeile ein Pixel daneben. Chromium rundet jede Grundlinie auf ein ganzes Pixel: Zeilenhöhe
+    und Lage der ersten Zeile (je auf 1/64 px) setzen jede Zeile auf ihr Pixel im Original.
+    """
+    pixel = [round(130.4 + i * 16.865) for i in range(14)]
+    assert {b - a for a, b in pairwise(pixel)} == {16, 17}
+    zeilen = []
+    for p in pixel:
+        zeile = _zeile("Text der Niederschrift")
+        zeile.grund = p * 0.750667
+        zeilen.append(zeile)
+    grund, hoehe = pdf_treu._satzlage(pdf_treu.Absatz(zeilen), {})
+    assert hoehe / pdf_treu._LAYOUT_PT == pytest.approx(round(hoehe / pdf_treu._LAYOUT_PT))
+    assert grund / pdf_treu._LAYOUT_PT == pytest.approx(round(grund / pdf_treu._LAYOUT_PT))
+    im_satz = [math.floor((grund + i * hoehe) / 0.75 + 0.5) for i in range(len(zeilen))]
+    assert im_satz == [round(z.grund / 0.75) for z in zeilen]
+
+
+def test_eine_zeile_mitten_auf_ihrem_pixel() -> None:
+    zeile = _zeile("Überschrift")
+    zeile.grund = 100.3  # 133,73 px
+    grund, hoehe = pdf_treu._satzlage(pdf_treu.Absatz([zeile]), {("arimo", round(11.25, 1)): 12.77})
+    assert grund == 134 * 0.75
+    # 12,77 pt = 1089,7/64 px: Chromium rundet line-height auf 1090/64 px
+    assert hoehe == 1090 * pdf_treu._LAYOUT_PT
+
+
+@pytest.mark.parametrize("wert", [0.77, 1.03, 12.765, 25.52, 913.4, -0.86, -13.4, 0.004])
+def test_abstand_auf_das_naechste_64stel_pixel(wert: float) -> None:
+    """Chromium schneidet margin und padding auf 1/64 px ab (zur Null hin): Die Angabe trifft das nächste 1/64 px."""
+    angabe = pdf_treu._abstand(wert)
+    ziel = round(wert * 4 / 3 * 64)
+    if ziel == 0:
+        assert angabe is None
+        return
+    assert angabe is not None
+    assert math.trunc(float(angabe.removesuffix("pt")) * 4 / 3 * 64) == ziel
+
+
+@pytest.mark.parametrize(
+    ("breite", "png", "hoehe_px"),
+    [(462.1, (1155, 727), 387.796875), (452.35, (1130, 601), 320.765625), (459.1, (1147, 630), 336.203125)],
+)
+def test_bildhoehe_wie_chromium(breite: float, png: tuple[int, int], hoehe_px: float) -> None:
+    """Gemessen an Gotenberg: Breite und Höhe aus dem Seitenverhältnis je auf 1/64 px abgeschnitten."""
+    puffer = io.BytesIO()
+    Image.new("1", png).save(puffer, format="PNG")
+    bereich = pdf_treu.Bereich(0, 57.0, 100.0, 57.0 + breite, 100.0 + breite * png[1] / png[0], "bild", "fluss")
+    absatz = pdf_treu.Absatz([], art="grafik", bereich=bereich, bild=puffer.getvalue())
+    assert pdf_treu._bildhoehe(absatz) == hoehe_px * 0.75
+    assert pdf_treu._unterkante(absatz, {}) == 100.0 + hoehe_px * 0.75
+
+
+@pytest.mark.parametrize(
+    ("ende", "getrennt"), [("aufgeführt.)", True), ("aufgeführt.“", True), ("aufgeführt (", False)]
+)
+def test_satzende_vor_klammer_beendet_den_absatz(ende: str, getrennt: bool) -> None:
+    """
+    „(Die Abstimmungsergebnisse … sind unter Tagesordnungspunkt 16 aufgeführt.)“ endete im Original den Absatz. Das
+    nächste Wort hätte noch in die Zeile gepasst; ohne Satzende galt das als Zeilenumbruch im selben Absatz.
+    """
+    vorige = _zeile(f"Die Abstimmungsergebnisse sind unter Tagesordnungspunkt 16 {ende}")
+    naechste = _zeile("Herr Fuchs stellte den Antrag zur Abstimmung.")
+    naechste.grund = vorige.grund + 12.75
+    absaetze = pdf_treu._absaetze([vorige, naechste], 57.0, 553.0, [])
+    assert len(absaetze) == (2 if getrennt else 1)

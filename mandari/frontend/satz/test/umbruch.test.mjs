@@ -192,6 +192,25 @@ test('Folge zweier Überschriften wandert gemeinsam mit dem Absatz', () => {
   assert.equal(r.luecken[0].pos, h1.anker)
 })
 
+test('Lücken auf 1/64 Pixel: Auch nach vielen Seiten beginnt jede am Satzspiegel (#1600)', () => {
+  // Druck: Seite 1123 px, Satzspiegel ab 94,998 px (25,135 mm), Zeilen 17,03 px. Chromium setzt Höhen auf 1/64 px;
+  // ungerundet weitergerechnet stand der Text nach 100 Seiten ein Pixel zu hoch
+  const druck = { ...g, hoehe: 1123, erste: { oben: 94.998, unten: 94.85 }, folge: { oben: 94.998, unten: 94.85 }, luecke: 0 }
+  const n = 6000
+  const zeilen = Array.from({ length: n }, (_, i) => ({ oben: 94.984375 + i * 17.03125, unten: 94.984375 + (i + 1) * 17.03125, pos: 10 + i }))
+  const block = { art: 'text', oben: 94.984375, unten: zeilen[n - 1].unten, zeilen, anker: 10, mitNaechstem: false, zusammen: false }
+  const r = umbrechen([block], druck)
+  assert.ok(r.seiten > 100)
+  let versatz = 0
+  for (const l of r.luecken) {
+    assert.ok(Number.isInteger(l.px * 64), `${l.px} px ist kein Vielfaches von 1/64`)
+    versatz += l.px
+    const zeile = zeilen.find((z) => z.pos === l.pos)
+    const seite = Math.round((zeile.oben + versatz) / 1123)
+    assert.ok(Math.abs(zeile.oben + versatz - (seite * 1123 + 94.998)) <= 1 / 128 + 1e-9)
+  }
+})
+
 let fehler = 0
 for (const [stand, name, err] of ergebnisse) {
   console.log(`${stand}  ${name}`)
