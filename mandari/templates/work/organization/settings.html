@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Einstellungen{% endblock %}
 
@@ -20,6 +21,7 @@
         {% if can_edit %}
         <form method="post" enctype="multipart/form-data" class="space-y-6" x-data="logoPreview">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_general">
 
             <div class="flex flex-col md:flex-row gap-6">
@@ -151,6 +153,7 @@
         {% if can_edit %}
         <form method="post" class="space-y-4">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_contact">
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -221,6 +224,7 @@
         {% if can_edit %}
         <form method="post" class="space-y-4">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_security">
             <div>
                 <c-form.checkbox name="require_2fa" label="Zwei-Faktor-Authentifizierung für alle Mitglieder verpflichtend" :checked="organization.require_2fa" />
@@ -299,6 +303,7 @@
         {% if can_edit %}
         <form method="post" class="space-y-4">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_parties">
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-xl p-3">

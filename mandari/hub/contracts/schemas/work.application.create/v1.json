@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.application.create:v1",
+  "title": "Anwendung registrieren",
+  "description": "Registriert eine eigene Anwendung der Organisation, die sich über mandari anmeldet und im Namen ihrer Mitglieder zugreift: Code-Ablauf mit PKCE, Zustimmung jedes Mal, Redirect-URIs nur mit https. Eine vertrauliche Anwendung braucht ein Client-Secret. Die Quittung nennt die Kennung und client_id, nie das Secret. Recht in der Organisation: Organisationseinstellungen bearbeiten. Nur die Person selbst (Oberfläche oder Browser-Sitzung), nicht eine Anwendung mit Access-Token (403); ohne eingeschalteten Anbieter 404. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "redirect_uris",
+    "scopes"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Erscheint auf der Zustimmungsseite und unter Verbundene Anwendungen.",
+      "type": "string",
+      "maxLength": 255
+    },
+    "confidential": {
+      "title": "Vertraulich",
+      "description": "Anwendung auf einem Server mit Client-Secret (Vorgabe); sonst öffentlich ohne Secret.",
+      "type": "boolean"
+    },
+    "redirect_uris": {
+      "title": "Redirect-URIs",
+      "description": "Adressen mit https; sie müssen beim Aufruf genau übereinstimmen.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "maxLength": 2000
+      }
+    },
+    "scopes": {
+      "title": "Scopes",
+      "description": "Scopes, die die Anwendung erhalten darf; Nichtöffentliches nie.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 7,
+      "items": {
+        "type": "string",
+        "enum": [
+          "openid",
+          "profile",
+          "email",
+          "ratsdaten:lesen",
+          "einreichung:schreiben",
+          "work:lesen",
+          "work:schreiben"
+        ]
+      }
+    },
+    "client_secret": {
+      "title": "Client-Secret",
+      "description": "Neues Client-Secret, vom Aufrufer aus einem sicheren Zufallsgenerator erzeugt, mindestens 64 Zeichen; gespeichert ist nur sein Hash.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,255}$"
+    }
+  },
+  "examples": [
+    {
+      "name": "Fraktionsapp",
+      "confidential": false,
+      "redirect_uris": [
+        "https://app.example.org/anmeldung"
+      ],
+      "scopes": [
+        "openid",
+        "work:lesen"
+      ]
+    }
+  ]
+}

@@ -18,7 +18,7 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.common.params import uuid_param
-from apps.work.befehle import ausfuehren
+from apps.work.befehle import ausfuehren, formulare, stammdaten
 from apps.work.befehle import fraktion_einstellungen as befehle
 from apps.work.befehle._dienste import angabe
 from apps.work.faction import deletion, reihe
@@ -29,7 +29,6 @@ from hub.commands import Ergebnis
 
 from .. import einstellungen, fraktion_einstellungen, selectors, services
 from ..services import ServiceError
-from ._helpers import flash_error
 
 
 class TeamDirectoryView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -118,56 +117,56 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        """Handle organization settings updates."""
-        if not selectors.permission_checker(self.membership).has_permission("organization.edit"):
-            messages.error(request, "Keine Berechtigung zum Bearbeiten.")
-            return redirect("work:organization", org_slug=self.organization.slug)
-
-        handler = {
+        """Formular lesen und den Befehl der Aktion senden (``apps/work/befehle/stammdaten.py``)."""
+        aktion = {
             "update_general": self._update_general,
             "update_contact": self._update_contact,
             "update_parties": self._update_parties,
             "update_security": self._update_security,
         }.get(request.POST.get("action"))
-        if handler is not None:
-            try:
-                handler(request)
-            except ServiceError as exc:
-                flash_error(request, exc)
+        if aktion is not None:
+            name, inhalt, erfolg, anlagen = aktion(request)
+            ergebnis = ausfuehren(request, name, inhalt, anlagen=anlagen)
+            if ergebnis.ok:
+                messages.success(request, erfolg)
+            elif ergebnis.problem is not None and ergebnis.problem.status == 403:
+                # Fehlendes Recht: wie bisher zurück auf die Seite der Einstellungen
+                messages.error(request, ergebnis.meldung)
+                return redirect("work:organization", org_slug=self.organization.slug)
+            else:
+                messages.error(request, ergebnis.meldung)
         # Die Anmeldesicherheit im neuen Erscheinungsbild bleibt nach dem Speichern offen (Issue #951)
         return redirect(einstellungen.ziel_nach_speichern(request, self.organization))
 
-    def _update_general(self, request):
+    @staticmethod
+    def _update_general(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:
         # Zweitfarbe seit Issue #1230; die bisherige Vorlage schickt sie nicht mit, dann bleibt sie unverändert
-        texte = {feld: request.POST.get(feld, "").strip() for feld in _ALLGEMEIN_FELDER}
-        services.update_general_settings(
-            self.organization,
-            **texte,
-            logo=request.FILES.get("logo"),
-            remove_logo=request.POST.get("remove_logo") == "1",
-        )
-        messages.success(request, "Organisationseinstellungen gespeichert.")
+        inhalt: dict[str, Any] = {feld: request.POST.get(feld, "").strip() for feld in _ALLGEMEIN_FELDER}
+        inhalt["remove_logo"] = request.POST.get("remove_logo") == "1"
+        anlagen: dict[str, Any] = {}
+        if request.FILES.get("logo") is not None:
+            angaben, anlagen = formulare.anlagen([request.FILES["logo"]])
+            inhalt["logo"] = angaben[0]
+        return stammdaten.ALLGEMEIN, inhalt, "Organisationseinstellungen gespeichert.", anlagen
 
-    def _update_contact(self, request):
-        services.update_contact_settings(
-            self.organization,
-            contact_email=request.POST.get("contact_email", "").strip(),
-            contact_phone=request.POST.get("contact_phone", "").strip(),
-            website=request.POST.get("website", "").strip(),
-            address=request.POST.get("address", "").strip(),
-        )
-        messages.success(request, "Kontaktdaten gespeichert.")
+    @staticmethod
+    def _update_contact(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:
+        inhalt = {
+            feld: request.POST.get(feld, "").strip()
+            for feld in ("contact_email", "contact_phone", "website", "address")
+        }
+        return stammdaten.KONTAKT, inhalt, "Kontaktdaten gespeichert.", {}
 
-    def _update_parties(self, request):
-        services.update_parties(
-            self.organization, request.POST.getlist("parties"), request.POST.get("new_party", "").strip()
-        )
-        messages.success(request, "Parteizugehörigkeit gespeichert.")
+    @staticmethod
+    def _update_parties(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:
+        inhalt = {"parties": request.POST.getlist("parties"), "new_party": request.POST.get("new_party", "").strip()}
+        return stammdaten.PARTEIEN, inhalt, "Parteizugehörigkeit gespeichert.", {}
 
-    def _update_security(self, request):
+    @staticmethod
+    def _update_security(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:
         # Ungesetzte Checkboxen fehlen im POST ganz; die Anwesenheit des Feldes genügt
-        services.update_two_factor_requirement(self.organization, required="require_2fa" in request.POST)
-        messages.success(request, "Anmeldesicherheit gespeichert.")
+        inhalt = {"require_2fa": "require_2fa" in request.POST}
+        return stammdaten.SICHERHEIT, inhalt, "Anmeldesicherheit gespeichert.", {}
 
 
 def _kennung(request, feld: str) -> str | None:

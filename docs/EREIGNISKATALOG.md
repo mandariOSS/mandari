@@ -233,12 +233,21 @@ die diese Person nennen, im Journal geleert.
 | `submission.status_changed` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Bearbeitungsstand einer Einreichung geändert |
 | `submission.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag einreichen |
 | `submission.withdraw` | Befehl | 1 | `apps.session` | nichtoeffentlich | Einreichung zurückziehen |
+| `work.absence.cancel` | Befehl | 1 | `apps.work` | personenbezogen | Abwesenheit stornieren |
+| `work.absence.create` | Befehl | 1 | `apps.work` | personenbezogen | Abwesenheit eintragen |
+| `work.administration_contact.create` | Befehl | 1 | `apps.work` | personenbezogen | Verwaltungskontakt anlegen |
+| `work.administration_contact.delete` | Befehl | 1 | `apps.work` | personenbezogen | Verwaltungskontakt entfernen |
 | `work.agenda_item_note.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Beitrag zur Diskussion eines TOPs |
 | `work.agenda_item_note.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Beitrag zur Diskussion löschen |
 | `work.agenda_item_position.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Position zu einem TOP speichern |
 | `work.agenda_private_note.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Private Notiz zu einem TOP speichern |
 | `work.agenda_speech_note.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag zu einem TOP löschen |
 | `work.agenda_speech_note.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag zu einem TOP speichern |
+| `work.application.create` | Befehl | 1 | `apps.work` | intern | Anwendung registrieren |
+| `work.application.delete` | Befehl | 1 | `apps.work` | intern | Anwendung löschen |
+| `work.application.lock` | Befehl | 1 | `apps.work` | intern | Anwendung sperren |
+| `work.application.renew_secret` | Befehl | 1 | `apps.work` | intern | Neues Client-Secret setzen |
+| `work.application.unlock` | Befehl | 1 | `apps.work` | intern | Anwendung entsperren |
 | `work.appointment.create` | Befehl | 1 | `apps.work` | intern | Termin anlegen |
 | `work.appointment.delete` | Befehl | 1 | `apps.work` | intern | Termin löschen |
 | `work.appointment.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Einladung antworten |
@@ -250,11 +259,21 @@ die diese Person nennen, im Journal geleert.
 | `work.appointment_poll.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Terminumfrage antworten |
 | `work.approval.decide` | Befehl | 1 | `apps.work` | intern | Freigabe entscheiden |
 | `work.approval.request` | Befehl | 1 | `apps.work` | intern | Freigabe anfragen |
+| `work.calendar_feed.regenerate` | Befehl | 1 | `apps.work` | personenbezogen | Kalender-Feed erneuern |
+| `work.change_request.approve` | Befehl | 1 | `apps.work` | personenbezogen | Änderungsantrag genehmigen |
+| `work.change_request.reject` | Befehl | 1 | `apps.work` | personenbezogen | Änderungsantrag ablehnen |
+| `work.change_request.submit` | Befehl | 1 | `apps.work` | personenbezogen | Änderungsantrag einreichen |
+| `work.change_request.withdraw` | Befehl | 1 | `apps.work` | personenbezogen | Änderungsantrag zurückziehen |
 | `work.checklistitem.create` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste anlegen |
 | `work.checklistitem.delete` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste löschen |
 | `work.checklistitem.toggle` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste abhaken |
 | `work.comment.create` | Befehl | 1 | `apps.work` | intern | Kommentar anlegen |
 | `work.comment.resolve` | Befehl | 1 | `apps.work` | intern | Kommentar erledigen |
+| `work.council_party.create` | Befehl | 1 | `apps.work` | personenbezogen | Ratsfraktion anlegen |
+| `work.council_party.delete` | Befehl | 1 | `apps.work` | personenbezogen | Ratsfraktion löschen |
+| `work.council_party.update` | Befehl | 1 | `apps.work` | personenbezogen | Ratsfraktion ändern |
+| `work.data_export.create` | Befehl | 1 | `apps.work` | personenbezogen | Datenexport anstoßen |
+| `work.data_export.delete` | Befehl | 1 | `apps.work` | personenbezogen | Datenexport löschen |
 | `work.document.approval_decided` | Ereignis | 1 | `apps.work` | intern | Freigabe eines Dokuments entschieden |
 | `work.document.approval_requested` | Ereignis | 1 | `apps.work` | intern | Freigabe eines Dokuments angefragt |
 | `work.document.assign` | Befehl | 1 | `apps.work` | intern | Federführung übertragen |
@@ -380,6 +399,7 @@ die diese Person nennen, im Journal geleert.
 | `work.membership.assign_topics` | Befehl | 1 | `apps.work` | personenbezogen | Fachgebiete eines Mitglieds zuordnen |
 | `work.membership.cancel_deletion` | Befehl | 1 | `apps.work` | personenbezogen | Geplante Löschung zurücknehmen |
 | `work.membership.deactivate` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied deaktivieren |
+| `work.membership.leave` | Befehl | 1 | `apps.work` | personenbezogen | Organisation verlassen |
 | `work.membership.link_person` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied mit RIS-Person verknüpfen |
 | `work.membership.reactivate` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied reaktivieren |
 | `work.membership.reject_registration` | Befehl | 1 | `apps.work` | personenbezogen | Registrierungsanfrage ablehnen |
@@ -391,11 +411,26 @@ die diese Person nennen, im Journal geleert.
 | `work.news.mark_seen` | Befehl | 1 | `apps.work` | intern | Neuigkeiten als gesehen merken |
 | `work.notification.mark_all_seen` | Befehl | 1 | `apps.work` | intern | Alle Benachrichtigungen als gelesen markieren |
 | `work.notification.mark_seen` | Befehl | 1 | `apps.work` | intern | Benachrichtigung als gelesen markieren |
+| `work.notification_preference.update` | Befehl | 1 | `apps.work` | personenbezogen | Benachrichtigungen einstellen |
+| `work.organization.assign_parties` | Befehl | 1 | `apps.work` | intern | Parteizugehörigkeit festlegen |
 | `work.organization.configure_faction_meetings` | Befehl | 1 | `apps.work` | intern | Fraktionssitzungen einstellen |
 | `work.organization.configure_registration` | Befehl | 1 | `apps.work` | intern | Selbstregistrierung einstellen |
+| `work.organization.rename_coalition` | Befehl | 1 | `apps.work` | intern | Koalition benennen |
+| `work.organization.send_test_mail` | Befehl | 1 | `apps.work` | intern | Testmail senden |
 | `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
+| `work.organization.update` | Befehl | 1 | `apps.work` | intern | Stammdaten der Organisation ändern |
+| `work.organization.update_contact` | Befehl | 1 | `apps.work` | intern | Kontaktdaten der Organisation ändern |
+| `work.organization.update_mail_delivery` | Befehl | 1 | `apps.work` | personenbezogen | E-Mail-Versand einstellen |
+| `work.organization.update_security` | Befehl | 1 | `apps.work` | intern | Anmeldesicherheit ändern |
 | `work.paper_comment.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorlage kommentieren |
 | `work.paper_comment.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Kommentar zu einer Vorlage löschen |
+| `work.profile.follow_committees` | Befehl | 1 | `apps.work` | personenbezogen | Meine Gremien festlegen |
+| `work.profile.remove_avatar` | Befehl | 1 | `apps.work` | personenbezogen | Profilbild entfernen |
+| `work.profile.update` | Befehl | 1 | `apps.work` | personenbezogen | Profil ändern |
+| `work.profile.update_expertise` | Befehl | 1 | `apps.work` | personenbezogen | Eigene Fachgebiete festlegen |
+| `work.profile.update_visibility` | Befehl | 1 | `apps.work` | personenbezogen | Sichtbarkeit im Team ändern |
+| `work.public_api_access.regenerate_token` | Befehl | 1 | `apps.work` | intern | Token der Fraktions-API erneuern |
+| `work.public_api_access.update` | Befehl | 1 | `apps.work` | intern | Öffentliche Fraktions-API einstellen |
 | `work.revision.restore` | Befehl | 1 | `apps.work` | intern | Frühere Fassung wiederherstellen |
 | `work.risreassignment.revert` | Befehl | 1 | `apps.work` | intern | Übernahme aus dem Ratsinformationssystem zurücknehmen |
 | `work.role.create` | Befehl | 1 | `apps.work` | intern | Rolle anlegen |
@@ -405,6 +440,8 @@ die diese Person nennen, im Journal geleert.
 | `work.role.update` | Befehl | 1 | `apps.work` | intern | Rolle ändern |
 | `work.share.delete` | Befehl | 1 | `apps.work` | intern | Freigabe entziehen |
 | `work.share.update` | Befehl | 1 | `apps.work` | intern | Freigabe ändern |
+| `work.submission_connection.connect` | Befehl | 1 | `apps.work` | intern | Mit der Verwaltung verbinden |
+| `work.submission_connection.disconnect` | Befehl | 1 | `apps.work` | intern | Verbindung zur Verwaltung trennen |
 | `work.supplementary_document.add_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis zu einem TOP ergänzen |
 | `work.supplementary_document.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anlage zu einem TOP entfernen |
 | `work.supplementary_document.upload` | Befehl | 1 | `apps.work` | nichtoeffentlich | Datei zu einem TOP hochladen |
@@ -7245,6 +7282,100 @@ Beispiel 2:
 }
 ```
 
+### work.absence.cancel v1
+
+**Abwesenheit stornieren.** Storniert eine eigene Abwesenheit; Abwesenheiten anderer sind 404. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.absence.cancel/v1.json`](../mandari/hub/contracts/schemas/work.absence.cancel/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `absence` | ja | Zeichenkette (uuid) | Kennung der Abwesenheit. |
+
+Beispiel 1:
+
+```json
+{
+  "absence": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.absence.create v1
+
+**Abwesenheit eintragen.** Trägt eine Abwesenheit der handelnden Person ein, auf Wunsch mit Stellvertretung (ein aktives Mitglied, kein Gastzugang), Absage der Fraktionssitzungen im Zeitraum und Benachrichtigung der Stellvertretung. Von und bis sind nötig. Die Quittung nennt die Kennung der Abwesenheit. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.absence.create/v1.json`](../mandari/hub/contracts/schemas/work.absence.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `start_date` | nein | Zeichenkette (date) | Erster Tag der Abwesenheit. |
+| `end_date` | nein | Zeichenkette (date) | Letzter Tag der Abwesenheit. |
+| `reason` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Grund der Abwesenheit. |
+| `deputy` | nein | Zeichenkette (uuid) | Kennung der Mitgliedschaft, die vertritt. |
+| `auto_decline_meetings` | nein | Wahrheitswert | Fraktionssitzungen im Zeitraum als entschuldigt eintragen. |
+| `notify_deputy` | nein | Wahrheitswert | Die Stellvertretung erhält eine Benachrichtigung. |
+
+Beispiel 1:
+
+```json
+{
+  "start_date": "2026-12-21",
+  "end_date": "2027-01-06",
+  "deputy": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "notify_deputy": true
+}
+```
+
+### work.administration_contact.create v1
+
+**Verwaltungskontakt anlegen.** Legt einen Kontakt in der Verwaltung an, an den Anträge ohne mandari Session per E-Mail gehen; Bezeichnung und E-Mail sind nötig. Die Quittung nennt die Kennung des Kontakts. Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.administration_contact.create/v1.json`](../mandari/hub/contracts/schemas/work.administration_contact.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `label` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Bezeichnung des Kontakts, etwa Ratsbüro. |
+| `email` | ja, Inhalt | Zeichenkette (höchstens 254 Zeichen) | Adresse des Kontakts. |
+
+Beispiel 1:
+
+```json
+{
+  "label": "Ratsbüro",
+  "email": "ratsbuero@example.org"
+}
+```
+
+### work.administration_contact.delete v1
+
+**Verwaltungskontakt entfernen.** Entfernt einen Kontakt in der Verwaltung. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.administration_contact.delete/v1.json`](../mandari/hub/contracts/schemas/work.administration_contact.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `administration_contact` | ja | Zeichenkette (uuid) | Kennung des Kontakts. |
+
+Beispiel 1:
+
+```json
+{
+  "administration_contact": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
 ### work.agenda_item_note.create v1
 
 **Beitrag zur Diskussion eines TOPs.** Schreibt einen Beitrag in die Diskussion eines TOPs. Bei einem TOP mit Vorlage wird er ein Kommentar zur Vorlage und ist im ganzen Beratungsverlauf sichtbar, sonst bleibt er beim TOP. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des Beitrags und unter source, wo er liegt (paper_comment oder agenda_note). Handler: apps.work.
@@ -7388,6 +7519,125 @@ Beispiel 1:
   "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "title": "Haushaltsrede",
   "content": "<p>Sehr geehrte Damen und Herren</p>"
+}
+```
+
+### work.application.create v1
+
+**Anwendung registrieren.** Registriert eine eigene Anwendung der Organisation, die sich über mandari anmeldet und im Namen ihrer Mitglieder zugreift: Code-Ablauf mit PKCE, Zustimmung jedes Mal, Redirect-URIs nur mit https. Eine vertrauliche Anwendung braucht ein Client-Secret. Die Quittung nennt die Kennung und client_id, nie das Secret. Recht in der Organisation: Organisationseinstellungen bearbeiten. Nur die Person selbst (Oberfläche oder Browser-Sitzung), nicht eine Anwendung mit Access-Token (403); ohne eingeschalteten Anbieter 404. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.application.create/v1.json`](../mandari/hub/contracts/schemas/work.application.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja | Zeichenkette (höchstens 255 Zeichen) | Erscheint auf der Zustimmungsseite und unter Verbundene Anwendungen. |
+| `confidential` | nein | Wahrheitswert | Anwendung auf einem Server mit Client-Secret (Vorgabe); sonst öffentlich ohne Secret. |
+| `redirect_uris` | ja | Liste aus Zeichenkette (höchstens 2000 Zeichen) (0 bis 20 Einträge) | Adressen mit https; sie müssen beim Aufruf genau übereinstimmen. |
+| `scopes` | ja | Liste aus Code: `openid`, `profile`, `email`, `ratsdaten:lesen`, `einreichung:schreiben`, `work:lesen`, `work:schreiben` (0 bis 7 Einträge) | Scopes, die die Anwendung erhalten darf; Nichtöffentliches nie. |
+| `client_secret` | nein | Zeichenkette (Muster `^[A-Za-z0-9_-]{8,255}$`) | Neues Client-Secret, vom Aufrufer aus einem sicheren Zufallsgenerator erzeugt, mindestens 64 Zeichen; gespeichert ist nur sein Hash. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Fraktionsapp",
+  "confidential": false,
+  "redirect_uris": [
+    "https://app.example.org/anmeldung"
+  ],
+  "scopes": [
+    "openid",
+    "work:lesen"
+  ]
+}
+```
+
+### work.application.delete v1
+
+**Anwendung löschen.** Löscht eine Anwendung der Organisation mit allen ihren Zugängen. Die Quittung nennt client_id. Recht in der Organisation: Organisationseinstellungen bearbeiten. Nur die Person selbst (Oberfläche oder Browser-Sitzung), nicht eine Anwendung mit Access-Token (403); ohne eingeschalteten Anbieter 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.application.delete/v1.json`](../mandari/hub/contracts/schemas/work.application.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application` | ja | Ganzzahl (1 bis 2147483647) | Kennung der Anwendung der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "application": 42
+}
+```
+
+### work.application.lock v1
+
+**Anwendung sperren.** Sperrt eine Anwendung der Organisation; alle ihre Zugänge werden widerrufen. Die Quittung nennt client_id. Recht in der Organisation: Organisationseinstellungen bearbeiten. Nur die Person selbst (Oberfläche oder Browser-Sitzung), nicht eine Anwendung mit Access-Token (403); ohne eingeschalteten Anbieter 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.application.lock/v1.json`](../mandari/hub/contracts/schemas/work.application.lock/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application` | ja | Ganzzahl (1 bis 2147483647) | Kennung der Anwendung der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "application": 42
+}
+```
+
+### work.application.renew_secret v1
+
+**Neues Client-Secret setzen.** Setzt ein neues Client-Secret einer vertraulichen Anwendung der Organisation; das bisherige gilt sofort nicht mehr. Für öffentliche Anwendungen 422. Recht in der Organisation: Organisationseinstellungen bearbeiten. Nur die Person selbst (Oberfläche oder Browser-Sitzung), nicht eine Anwendung mit Access-Token (403); ohne eingeschalteten Anbieter 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.application.renew_secret/v1.json`](../mandari/hub/contracts/schemas/work.application.renew_secret/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application` | ja | Ganzzahl (1 bis 2147483647) | Kennung der Anwendung der Organisation. |
+| `client_secret` | ja | Zeichenkette (Muster `^[A-Za-z0-9_-]{8,255}$`) | Neues Client-Secret, vom Aufrufer aus einem sicheren Zufallsgenerator erzeugt, mindestens 64 Zeichen; gespeichert ist nur sein Hash. |
+
+Beispiel 1:
+
+```json
+{
+  "application": 42,
+  "client_secret": "ZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZx"
+}
+```
+
+### work.application.unlock v1
+
+**Anwendung entsperren.** Schaltet eine gesperrte Anwendung der Organisation wieder ein; Personen stimmen erneut zu. Die Quittung nennt client_id. Recht in der Organisation: Organisationseinstellungen bearbeiten. Nur die Person selbst (Oberfläche oder Browser-Sitzung), nicht eine Anwendung mit Access-Token (403); ohne eingeschalteten Anbieter 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.application.unlock/v1.json`](../mandari/hub/contracts/schemas/work.application.unlock/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application` | ja | Ganzzahl (1 bis 2147483647) | Kennung der Anwendung der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "application": 42
 }
 ```
 
@@ -7738,6 +7988,121 @@ Beispiel 1:
 }
 ```
 
+### work.calendar_feed.regenerate v1
+
+**Kalender-Feed erneuern.** Erzeugt die Adresse des persönlichen Kalender-Feeds neu; die bisherige gilt sofort nicht mehr. Das Token erzeugt der Aufrufer aus einem sicheren Zufallsgenerator (mindestens 43 Zeichen); gespeichert ist nur sein Hash, die Quittung nennt es nie, unter renewed aber, ob es schon einen Feed gab. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: Start ansehen, auch für Gastzugänge; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.calendar_feed.regenerate/v1.json`](../mandari/hub/contracts/schemas/work.calendar_feed.regenerate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `token` | ja | Zeichenkette (Muster `^[A-Za-z0-9_-]{8,255}$`) | Token der neuen Adresse, URL-tauglich, mindestens 43 Zeichen. |
+
+Beispiel 1:
+
+```json
+{
+  "token": "q3V9xL2mT8kR4wN6pB1sY7cF0hJ5gD2aE9uZ3iO8vXk"
+}
+```
+
+### work.change_request.approve v1
+
+**Änderungsantrag genehmigen.** Genehmigt einen offenen Antrag und wendet die Änderung an; ohne Administrator-Rolle nur, wenn das keine Rechte über die eigenen hinaus vergibt. Die antragstellende Person wird benachrichtigt. Recht in der Organisation: Start ansehen; entscheiden darf, wer Mitglieder bearbeiten oder Rollen verwalten darf (Administratoren immer), sonst 403. Offene Anträge anderer Organisationen und entschiedene sind 404. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.change_request.approve/v1.json`](../mandari/hub/contracts/schemas/work.change_request.approve/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `change_request` | ja | Zeichenkette (uuid) | Kennung des Antrags. |
+
+Beispiel 1:
+
+```json
+{
+  "change_request": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.change_request.reject v1
+
+**Änderungsantrag ablehnen.** Lehnt einen offenen Antrag ab, auf Wunsch mit Kommentar; die antragstellende Person wird benachrichtigt. Recht in der Organisation: Start ansehen; entscheiden darf, wer Mitglieder bearbeiten oder Rollen verwalten darf (Administratoren immer), sonst 403. Offene Anträge anderer Organisationen und entschiedene sind 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.change_request.reject/v1.json`](../mandari/hub/contracts/schemas/work.change_request.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `change_request` | ja | Zeichenkette (uuid) | Kennung des Antrags. |
+| `comment` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Kommentar für die antragstellende Person. |
+
+Beispiel 1:
+
+```json
+{
+  "change_request": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "comment": "Bitte zuerst im Vorstand besprechen."
+}
+```
+
+### work.change_request.submit v1
+
+**Änderungsantrag einreichen.** Beantragt andere Rollen (role_change mit roles), Gremien (committee_change mit committees) oder einzelne Rechte (permission_request mit permissions); Art und Begründung sind nötig. Die Administration wird benachrichtigt. Die Quittung nennt die Kennung des Antrags. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.change_request.submit/v1.json`](../mandari/hub/contracts/schemas/work.change_request.submit/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `request_type` | nein | Code: `role_change`, `committee_change`, `permission_request` | Art des Antrags. |
+| `reason` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Warum die Änderung nötig ist. |
+| `roles` | nein | Liste aus Zeichenkette (uuid) (0 bis 100 Einträge) | Gewünschte Rollen (role_change). |
+| `committees` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Gewünschte Gremien (committee_change). |
+| `permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$`, höchstens 65 Zeichen) (0 bis 200 Einträge) | Codes der gewünschten Rechte (permission_request), etwa motions.view. |
+
+Beispiel 1:
+
+```json
+{
+  "request_type": "role_change",
+  "reason": "Ich übernehme die Pressearbeit.",
+  "roles": [
+    "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+  ]
+}
+```
+
+### work.change_request.withdraw v1
+
+**Änderungsantrag zurückziehen.** Zieht einen eigenen offenen Antrag zurück; Anträge anderer sind 404. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.change_request.withdraw/v1.json`](../mandari/hub/contracts/schemas/work.change_request.withdraw/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `change_request` | ja | Zeichenkette (uuid) | Kennung des Antrags. |
+
+Beispiel 1:
+
+```json
+{
+  "change_request": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
 ### work.checklistitem.create v1
 
 **Punkt der Checkliste anlegen.** Legt einen Punkt am Ende der Checkliste eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) an. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt den Punkt. Handler: apps.work.
@@ -7876,6 +8241,131 @@ Beispiel 2:
 {
   "comment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "decision": "accept"
+}
+```
+
+### work.council_party.create v1
+
+**Ratsfraktion anlegen.** Legt eine Ratsfraktion an; Name und Kurzname sind nötig, der Kurzname je Organisation eindeutig. Die Quittung nennt die Kennung der Ratsfraktion. Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.council_party.create/v1.json`](../mandari/hub/contracts/schemas/work.council_party.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Name der Ratsfraktion. |
+| `short_name` | ja, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Kurzname, je Organisation eindeutig. |
+| `email` | nein, Inhalt | Zeichenkette (höchstens 254 Zeichen) | Adresse für den Antragsversand. |
+| `contact_name` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Name der Ansprechperson. |
+| `contact_phone` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Telefonnummer der Ansprechperson. |
+| `color` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Farbe als Hexwert, etwa #6b7280; ein ungültiger Wert behält die bisherige bzw. die Vorgabe. |
+| `is_coalition_member` | nein | Wahrheitswert | Die Fraktion gehört zur Koalition. |
+| `coalition_order` | nein | Ganzzahl (-1000000 bis 1000000) | Position in der Koalition, aufsteigend. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Fraktion Grün",
+  "short_name": "GRÜNE",
+  "color": "#16a34a",
+  "is_coalition_member": true
+}
+```
+
+### work.council_party.delete v1
+
+**Ratsfraktion löschen.** Löscht eine Ratsfraktion. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.council_party.delete/v1.json`](../mandari/hub/contracts/schemas/work.council_party.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `council_party` | ja | Zeichenkette (uuid) | Kennung der Ratsfraktion. |
+
+Beispiel 1:
+
+```json
+{
+  "council_party": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.council_party.update v1
+
+**Ratsfraktion ändern.** Ändert eine Ratsfraktion; nur die genannten Felder. Der Kurzname bleibt je Organisation eindeutig. Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.council_party.update/v1.json`](../mandari/hub/contracts/schemas/work.council_party.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `council_party` | ja | Zeichenkette (uuid) | Kennung der Ratsfraktion. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Name der Ratsfraktion. |
+| `short_name` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Kurzname, je Organisation eindeutig. |
+| `email` | nein, Inhalt | Zeichenkette (höchstens 254 Zeichen) | Adresse für den Antragsversand. |
+| `contact_name` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Name der Ansprechperson. |
+| `contact_phone` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Telefonnummer der Ansprechperson. |
+| `color` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Farbe als Hexwert, etwa #6b7280; ein ungültiger Wert behält die bisherige bzw. die Vorgabe. |
+| `is_coalition_member` | nein | Wahrheitswert | Die Fraktion gehört zur Koalition. |
+| `coalition_order` | nein | Ganzzahl (-1000000 bis 1000000) | Position in der Koalition, aufsteigend. |
+| `is_active` | nein | Wahrheitswert | Die Fraktion sitzt im Rat. |
+
+Beispiel 1:
+
+```json
+{
+  "council_party": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "is_coalition_member": false
+}
+```
+
+### work.data_export.create v1
+
+**Datenexport anstoßen.** Stößt den Export der eigenen Daten an (Art. 15 und 20 DSGVO); während eines laufenden Exports geht es nicht. Auch im Auslauf einer Mitgliedschaft (Nur Lesen, Löschung nach 30 Tagen), dort ohne Rechte. Die Quittung nennt die Kennung des Exports. Läuft schon ein Export, kommt 409 export-laeuft mit dem Satz der Seite. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.data_export.create/v1.json`](../mandari/hub/contracts/schemas/work.data_export.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `format` | nein | Code: `json`, `pdf` | JSON (Vorgabe) oder PDF. |
+
+Beispiel 1:
+
+```json
+{
+  "format": "pdf"
+}
+```
+
+### work.data_export.delete v1
+
+**Datenexport löschen.** Löscht einen eigenen Export samt Datei; Exporte anderer sind 404. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.data_export.delete/v1.json`](../mandari/hub/contracts/schemas/work.data_export.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `data_export` | ja | Zeichenkette (uuid) | Kennung des Exports. |
+
+Beispiel 1:
+
+```json
+{
+  "data_export": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
 }
 ```
 
@@ -11021,6 +11511,27 @@ Beispiel 1:
 }
 ```
 
+### work.membership.leave v1
+
+**Organisation verlassen.** Deaktiviert die eigene Mitgliedschaft nach Prüfung des Passworts; offene Einladungen an die Person und von ihr verfallen. Eigentümer übertragen vorher die Eigentümerschaft. Für die vollständige Löschung des Kontos ist der Support da. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.membership.leave/v1.json`](../mandari/hub/contracts/schemas/work.membership.leave/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `password` | ja, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Passwort des eigenen Kontos zur Bestätigung. |
+
+Beispiel 1:
+
+```json
+{
+  "password": "Beispiel-Passwort-123"
+}
+```
+
 ### work.membership.link_person v1
 
 **Mitglied mit RIS-Person verknüpfen.** Verknüpft ein Mitglied mit einer Person im RIS-Bestand der verknüpften Kommune(n); Zugang und Vereidigung bleiben unverändert. Eine unbekannte Person ergibt 404. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
@@ -11264,6 +11775,67 @@ Beispiel 1:
 }
 ```
 
+### work.notification_preference.update v1
+
+**Benachrichtigungen einstellen.** Legt Kanäle, Zusammenfassung, Ruhezeiten und die Arten der Benachrichtigungen der handelnden Person fest; nur die genannten Angaben und Arten. Beginn und Ende der Ruhezeit gelten nur bei eingeschalteter Ruhezeit. Eine Art, die sich nicht einstellen lässt, ergibt 422. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.notification_preference.update/v1.json`](../mandari/hub/contracts/schemas/work.notification_preference.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `email_enabled` | nein | Wahrheitswert | Benachrichtigungen auch per E-Mail. |
+| `email_digest` | nein | Code: `instant`, `daily`, `weekly`, `never` | Wie oft E-Mails kommen. |
+| `quiet_hours_enabled` | nein | Wahrheitswert | In der Ruhezeit kommen keine Benachrichtigungen. |
+| `quiet_hours_start` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Beginn der Ruhezeit als HH:MM. |
+| `quiet_hours_end` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Ende der Ruhezeit als HH:MM. |
+| `types` | nein | Objekt | Je Art der Benachrichtigung, ob sie in Work (in_app) und per E-Mail (email) kommt. |
+
+Beispiel 1:
+
+```json
+{
+  "email_enabled": true,
+  "email_digest": "daily",
+  "quiet_hours_enabled": true,
+  "quiet_hours_start": "22:00",
+  "quiet_hours_end": "07:00",
+  "types": {
+    "task_assigned": {
+      "in_app": true,
+      "email": false
+    }
+  }
+}
+```
+
+### work.organization.assign_parties v1
+
+**Parteizugehörigkeit festlegen.** Ersetzt die Parteien der Organisation; die primäre Parteigruppe bleibt immer verknüpft. new_party wählt eine bestehende Partei über ihren Namen; neue Parteien legt der Support an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.assign_parties/v1.json`](../mandari/hub/contracts/schemas/work.organization.assign_parties/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `parties` | ja | Liste aus Zeichenkette (uuid) (0 bis 100 Einträge) | Kennungen der Parteien; ersetzt die bisherigen. |
+| `new_party` | nein | Zeichenkette (höchstens 200 Zeichen) | Name einer bestehenden Partei, die dazukommt. |
+
+Beispiel 1:
+
+```json
+{
+  "parties": [
+    "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+  ],
+  "new_party": "Beispielpartei"
+}
+```
+
 ### work.organization.configure_faction_meetings v1
 
 **Fraktionssitzungen einstellen.** Speichert die Einstellungen der Fraktionssitzungen: Einladung, Erinnerungen, Protokoll, öffentliche Protokolle, Beschlussfähigkeit und erster TOP. Mit fields nur die genannten Einstellungen; alle anderen bleiben, ungültige Werte: 422 unzulaessig mit dem Satz der Seite. Ohne fields das ganze Formular wie bisher: fehlende Schalter sind aus, ungültige Werte bleiben unbeachtet, Stunden außerhalb der Grenzen werden begrenzt. Öffentliche Protokolle nur mit dem Recht „Protokolle veröffentlichen“. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
@@ -11348,6 +11920,44 @@ Beispiel 1:
 }
 ```
 
+### work.organization.rename_coalition v1
+
+**Koalition benennen.** Ändert den Namen der Koalition, etwa Ampel; ein leerer Name entfernt ihn. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.rename_coalition/v1.json`](../mandari/hub/contracts/schemas/work.organization.rename_coalition/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `coalition_name` | ja | Zeichenkette (höchstens 200 Zeichen) | Name der Koalition. |
+
+Beispiel 1:
+
+```json
+{
+  "coalition_name": "Ampel"
+}
+```
+
+### work.organization.send_test_mail v1
+
+**Testmail senden.** Sendet eine Testmail an die Adresse der handelnden Person über den eingestellten Versandweg; die Quittung nennt ihn unter route (smtp oder mandari). Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.send_test_mail/v1.json`](../mandari/hub/contracts/schemas/work.organization.send_test_mail/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
+```
+
 ### work.organization.transfer_ownership v1
 
 **Eigentümerschaft übertragen.** Überträgt die Eigentümerschaft der Organisation auf ein aktives Mitglied. Nur der aktuelle Eigentümer. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
@@ -11366,6 +11976,116 @@ Beispiel 1:
 ```json
 {
   "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+### work.organization.update v1
+
+**Stammdaten der Organisation ändern.** Ändert Name, Beschreibung, Farben und Logo der Organisation; nur die genannten Felder. Ein leerer Name ist nicht möglich. Das Logo (JPG, PNG oder WebP bis 5 MB) geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.update/v1.json`](../mandari/hub/contracts/schemas/work.organization.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | nein | Zeichenkette (höchstens 200 Zeichen) | Name der Organisation. |
+| `description` | nein | Zeichenkette (höchstens 10000 Zeichen) | Kurze Beschreibung der Organisation; leer entfernt sie. |
+| `primary_color` | nein | Zeichenkette (höchstens 20 Zeichen) | Farbe als Hexwert, etwa #6366f1; ein leerer oder ungültiger Wert behält die bisherige. |
+| `secondary_color` | nein | Zeichenkette (höchstens 20 Zeichen) | Farbe als Hexwert, etwa #8b5cf6; ein leerer oder ungültiger Wert behält die bisherige. |
+| `logo` | nein | Objekt | Name, Größe und SHA-256 des neuen Logos. |
+| `logo.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `logo.size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `logo.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+| `remove_logo` | nein | Wahrheitswert | Entfernt das bisherige Logo. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Fraktion Beispiel",
+  "description": "Ratsfraktion in Beispielstadt",
+  "primary_color": "#6366f1"
+}
+```
+
+### work.organization.update_contact v1
+
+**Kontaktdaten der Organisation ändern.** Ändert E-Mail, Telefon, Website und Adresse der Organisation; nur die genannten Felder, leere entfernen die Angabe. E-Mail und Website müssen gültig sein. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.update_contact/v1.json`](../mandari/hub/contracts/schemas/work.organization.update_contact/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `contact_email` | nein | Zeichenkette (höchstens 254 Zeichen) | Kontaktadresse der Organisation. |
+| `contact_phone` | nein | Zeichenkette (höchstens 50 Zeichen) | Telefonnummer der Organisation. |
+| `website` | nein | Zeichenkette (höchstens 200 Zeichen) | Adresse der Website mit http oder https. |
+| `address` | nein | Zeichenkette (höchstens 2000 Zeichen) | Postanschrift der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "contact_email": "fraktion@example.org",
+  "website": "https://fraktion.example.org"
+}
+```
+
+### work.organization.update_mail_delivery v1
+
+**E-Mail-Versand einstellen.** Legt fest, ob Mails der Organisation über mandari oder das eigene SMTP gehen, und speichert die Zugangsdaten; nur die genannten Felder. Der Server muss öffentlich erreichbar sein und einen Mail-Port nutzen. Das Passwort ändert sich nur, wenn eines genannt ist; ändern sich Server, Port oder Benutzer ohne neues Passwort, verfällt das gespeicherte. Die Quittung nennt server_missing (eigenes SMTP ohne Server) und password_discarded. Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.organization.update_mail_delivery/v1.json`](../mandari/hub/contracts/schemas/work.organization.update_mail_delivery/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `mail_sender_mode` | nein | Code: `mandari`, `smtp` | mandari: Standardversand; smtp: eigenes SMTP der Organisation. |
+| `smtp_fallback_to_mandari` | nein | Wahrheitswert | Scheitert das eigene SMTP, geht die Mail über mandari. |
+| `smtp_host` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Name des Servers. |
+| `smtp_port` | nein | Ganzzahl (1 bis 65535) | Port des Servers. |
+| `smtp_username` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Benutzername am Server. |
+| `smtp_use_tls` | nein | Wahrheitswert | Verbindung mit TLS. |
+| `smtp_from_email` | nein, Inhalt | Zeichenkette (höchstens 254 Zeichen) | Adresse, von der Mails kommen. |
+| `smtp_from_name` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Name, der als Absender erscheint. |
+| `smtp_password` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Neues Passwort am Server; liegt nur verschlüsselt. |
+| `smtp_password_clear` | nein | Wahrheitswert | Entfernt das gespeicherte Passwort. |
+
+Beispiel 1:
+
+```json
+{
+  "mail_sender_mode": "smtp",
+  "smtp_host": "mail.example.org",
+  "smtp_port": 587,
+  "smtp_use_tls": true
+}
+```
+
+### work.organization.update_security v1
+
+**Anmeldesicherheit ändern.** Schaltet die Zwei-Faktor-Pflicht für alle Mitglieder ein oder aus. Die Administration, Mitglieder mit Verwaltungsrechten und Rollen mit Zwei-Faktor-Pflicht melden sich unabhängig davon immer mit zweitem Faktor an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.update_security/v1.json`](../mandari/hub/contracts/schemas/work.organization.update_security/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `require_2fa` | ja | Wahrheitswert | Alle Mitglieder melden sich mit zweitem Faktor an. |
+
+Beispiel 1:
+
+```json
+{
+  "require_2fa": true
 }
 ```
 
@@ -11413,6 +12133,171 @@ Beispiel 1:
 ```json
 {
   "comment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.profile.follow_committees v1
+
+**Meine Gremien festlegen.** Ersetzt die Gremien, denen die handelnde Person folgt (Meine Gremien); Gremien anderer Kommunen fallen weg. Die Quittung nennt ihre Zahl (count). Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.profile.follow_committees/v1.json`](../mandari/hub/contracts/schemas/work.profile.follow_committees/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `committees` | ja | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der Gremien der verknüpften Kommunen. |
+
+Beispiel 1:
+
+```json
+{
+  "committees": [
+    "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+  ]
+}
+```
+
+### work.profile.remove_avatar v1
+
+**Profilbild entfernen.** Entfernt das Profilbild der handelnden Person; die Quittung nennt unter removed, ob es eines gab. Recht in der Organisation: Start ansehen, auch für Gastzugänge; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.profile.remove_avatar/v1.json`](../mandari/hub/contracts/schemas/work.profile.remove_avatar/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
+```
+
+### work.profile.update v1
+
+**Profil ändern.** Ändert Vor- und Nachname, Telefon und Profilbild der handelnden Person; nur die genannten Felder. Das Profilbild (JPG, PNG oder WebP bis 5 MB) geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. Recht in der Organisation: Start ansehen, auch für Gastzugänge; der Befehl ändert nur Eigenes der handelnden Person. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.profile.update/v1.json`](../mandari/hub/contracts/schemas/work.profile.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `first_name` | nein, Inhalt | Zeichenkette (höchstens 150 Zeichen) | Vorname der Person. |
+| `last_name` | nein, Inhalt | Zeichenkette (höchstens 150 Zeichen) | Nachname der Person. |
+| `phone` | nein, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Telefonnummer der Person. |
+| `avatar` | nein, Inhalt | Objekt | Name, Größe und SHA-256 des neuen Profilbilds. |
+| `avatar.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `avatar.size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `avatar.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+
+Beispiel 1:
+
+```json
+{
+  "first_name": "Mia",
+  "last_name": "Muster"
+}
+```
+
+### work.profile.update_expertise v1
+
+**Eigene Fachgebiete festlegen.** Ersetzt die Fachgebiete der handelnden Person aus dem Themenkatalog der Organisation; Themen anderer Organisationen fallen weg. Die Quittung nennt ihre Zahl (count). Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.profile.update_expertise/v1.json`](../mandari/hub/contracts/schemas/work.profile.update_expertise/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `topics` | ja | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der Themen. |
+
+Beispiel 1:
+
+```json
+{
+  "topics": [
+    "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+  ]
+}
+```
+
+### work.profile.update_visibility v1
+
+**Sichtbarkeit im Team ändern.** Ändert Kurzvorstellung, Sichtbarkeit von E-Mail und Telefon im Teamverzeichnis und den bevorzugten Kontaktweg der handelnden Person; nur die genannten Felder. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.profile.update_visibility/v1.json`](../mandari/hub/contracts/schemas/work.profile.update_visibility/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `bio` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Kurze Vorstellung im Teamverzeichnis. |
+| `show_email` | nein | Wahrheitswert | Die E-Mail-Adresse erscheint im Teamverzeichnis. |
+| `show_phone` | nein | Wahrheitswert | Die Telefonnummer erscheint im Teamverzeichnis. |
+| `preferred_contact` | nein | Code: `email`, `phone`, `signal` | Wie die Person am liebsten erreicht wird. |
+| `contact_signal` | nein, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Kontakt über Signal. |
+
+Beispiel 1:
+
+```json
+{
+  "show_email": true,
+  "show_phone": false,
+  "preferred_contact": "email"
+}
+```
+
+### work.public_api_access.regenerate_token v1
+
+**Token der Fraktions-API erneuern.** Erzeugt ein neues Token der öffentlichen API; bisherige Adressen gelten sofort nicht mehr. Die neue Adresse zeigt die Seite, die Quittung nennt das Token nicht. Recht in der Organisation: Fraktionssitzungen verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.public_api_access.regenerate_token/v1.json`](../mandari/hub/contracts/schemas/work.public_api_access.regenerate_token/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
+```
+
+### work.public_api_access.update v1
+
+**Öffentliche Fraktions-API einstellen.** Schaltet die öffentliche API der Fraktion an oder aus und legt Zeitfenster, Inhaltsumfang, CORS-Ursprünge und Cache-Dauer fest; nur die genannten Felder. Die Quittung nennt unter is_enabled, ob die API danach aktiv ist. Recht in der Organisation: Fraktionssitzungen verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.public_api_access.update/v1.json`](../mandari/hub/contracts/schemas/work.public_api_access.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `is_enabled` | nein | Wahrheitswert | Die öffentliche API liefert Daten. |
+| `show_location` | nein | Wahrheitswert | Termine nennen den Ort. |
+| `show_agenda` | nein | Wahrheitswert | Termine nennen die öffentliche Tagesordnung. |
+| `past_days` | nein | Ganzzahl (0 bis 3650) | Wie weit zurück Sitzungen erscheinen. |
+| `future_days` | nein | Ganzzahl (1 bis 3650) | Wie weit voraus Termine erscheinen. |
+| `cache_seconds` | nein | Ganzzahl (0 bis 86400) | Cache-Control max-age der Antworten. |
+| `allowed_origins` | nein | Zeichenkette (höchstens 5000 Zeichen) | Ursprünge mit http oder https, getrennt durch Komma oder Zeilenumbruch; andere fallen weg. |
+
+Beispiel 1:
+
+```json
+{
+  "is_enabled": true,
+  "past_days": 30,
+  "future_days": 90,
+  "allowed_origins": "https://fraktion.example.org"
 }
 ```
 
@@ -11633,6 +12518,44 @@ Beispiel 1:
   "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "allow_download": false
 }
+```
+
+### work.submission_connection.connect v1
+
+**Mit der Verwaltung verbinden.** Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Gespeichert ist nur der Hash des Tokens; die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.submission_connection.connect/v1.json`](../mandari/hub/contracts/schemas/work.submission_connection.connect/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `token` | ja | Zeichenkette (höchstens 256 Zeichen) | Einreichungs-Token der Verwaltung, 64 Zeichen. |
+
+Beispiel 1:
+
+```json
+{
+  "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+}
+```
+
+### work.submission_connection.disconnect v1
+
+**Verbindung zur Verwaltung trennen.** Trennt die Verbindung zur Verwaltung; die Quittung nennt unter disconnected, ob eine bestand. Recht in der Organisation: Fraktionssitzungen verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.submission_connection.disconnect/v1.json`](../mandari/hub/contracts/schemas/work.submission_connection.disconnect/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
 ```
 
 ### work.supplementary_document.add_link v1

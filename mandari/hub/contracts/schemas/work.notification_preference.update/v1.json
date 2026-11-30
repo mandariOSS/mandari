@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.notification_preference.update:v1",
+  "title": "Benachrichtigungen einstellen",
+  "description": "Legt Kanäle, Zusammenfassung, Ruhezeiten und die Arten der Benachrichtigungen der handelnden Person fest; nur die genannten Angaben und Arten. Beginn und Ende der Ruhezeit gelten nur bei eingeschalteter Ruhezeit. Eine Art, die sich nicht einstellen lässt, ergibt 422. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "email_enabled": {
+      "title": "E-Mail",
+      "description": "Benachrichtigungen auch per E-Mail.",
+      "type": "boolean"
+    },
+    "email_digest": {
+      "title": "Zusammenfassung",
+      "description": "Wie oft E-Mails kommen.",
+      "type": "string",
+      "enum": [
+        "instant",
+        "daily",
+        "weekly",
+        "never"
+      ]
+    },
+    "quiet_hours_enabled": {
+      "title": "Ruhezeiten",
+      "description": "In der Ruhezeit kommen keine Benachrichtigungen.",
+      "type": "boolean"
+    },
+    "quiet_hours_start": {
+      "title": "Ruhezeit ab",
+      "description": "Beginn der Ruhezeit als HH:MM.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "quiet_hours_end": {
+      "title": "Ruhezeit bis",
+      "description": "Ende der Ruhezeit als HH:MM.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "types": {
+      "title": "Arten",
+      "description": "Je Art der Benachrichtigung, ob sie in Work (in_app) und per E-Mail (email) kommt.",
+      "type": "object",
+      "maxProperties": 100,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "in_app": {
+            "description": "In Work benachrichtigen.",
+            "type": "boolean"
+          },
+          "email": {
+            "description": "Per E-Mail benachrichtigen.",
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "email_enabled": true,
+      "email_digest": "daily",
+      "quiet_hours_enabled": true,
+      "quiet_hours_start": "22:00",
+      "quiet_hours_end": "07:00",
+      "types": {
+        "task_assigned": {
+          "in_app": true,
+          "email": false
+        }
+      }
+    }
+  ]
+}

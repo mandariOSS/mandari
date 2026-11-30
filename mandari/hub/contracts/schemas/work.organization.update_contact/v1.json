@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization.update_contact:v1",
+  "title": "Kontaktdaten der Organisation ändern",
+  "description": "Ändert E-Mail, Telefon, Website und Adresse der Organisation; nur die genannten Felder, leere entfernen die Angabe. E-Mail und Website müssen gültig sein. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "contact_email": {
+      "title": "E-Mail",
+      "description": "Kontaktadresse der Organisation.",
+      "type": "string",
+      "maxLength": 254
+    },
+    "contact_phone": {
+      "title": "Telefon",
+      "description": "Telefonnummer der Organisation.",
+      "type": "string",
+      "maxLength": 50
+    },
+    "website": {
+      "title": "Website",
+      "description": "Adresse der Website mit http oder https.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "address": {
+      "title": "Adresse",
+      "description": "Postanschrift der Organisation.",
+      "type": "string",
+      "maxLength": 2000
+    }
+  },
+  "examples": [
+    {
+      "contact_email": "fraktion@example.org",
+      "website": "https://fraktion.example.org"
+    }
+  ]
+}

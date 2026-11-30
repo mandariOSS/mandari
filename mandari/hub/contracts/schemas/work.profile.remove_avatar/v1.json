@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.profile.remove_avatar:v1",
+  "title": "Profilbild entfernen",
+  "description": "Entfernt das Profilbild der handelnden Person; die Quittung nennt unter removed, ob es eines gab. Recht in der Organisation: Start ansehen, auch für Gastzugänge; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {},
+  "examples": [
+    {}
+  ]
+}

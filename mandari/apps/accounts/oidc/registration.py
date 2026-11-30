@@ -48,6 +48,11 @@ class Registration:
     secret: str
 
 
+def new_client_secret() -> str:
+    """Neues Client-Secret wie die Bibliothek es erzeugt (128 Zeichen aus Buchstaben und Ziffern)."""
+    return str(generate_client_secret())
+
+
 def scope_choices(owner: str) -> list[tuple[str, str]]:
     """Scopes, die der Bereich vergeben darf, mit der Beschreibung der Zustimmungsseite, in der Reihenfolge des Katalogs."""
     registrable = set(bindings.registrable_scopes(owner))
@@ -100,13 +105,17 @@ def register(
     confidential: bool,
     redirect_uris: Sequence[str],
     scopes: Sequence[str],
+    secret: str | None = None,
 ) -> Registration:
     """
     Anwendung für den Bereich anlegen: Code-Ablauf mit PKCE, RS256, Zustimmung jedes Mal, Grenzen nach Standard.
 
+    ``secret``: Client-Secret einer vertraulichen Anwendung, das der Aufrufer selbst erzeugt hat (:func:`new_client_secret`;
+    ein Befehl nennt es so nie in seiner Quittung), sonst entsteht ein neues.
+
     Raises: :class:`RegistrationError` mit allen verletzten Regeln
     """
-    secret = str(generate_client_secret()) if confidential else ""
+    secret = (secret or new_client_secret()) if confidential else ""
     application = OAuthApplication(
         owner=owner,
         name=name.strip(),
@@ -166,12 +175,17 @@ def set_active(request: Any, owner: str, application_id: Any, *, user: Any, acti
     return application
 
 
-def new_secret(request: Any, owner: str, application_id: Any, *, user: Any) -> Registration | None:
-    """Neues Client-Secret für eine vertrauliche Anwendung des Bereichs; das bisherige gilt sofort nicht mehr."""
+def new_secret(
+    request: Any, owner: str, application_id: Any, *, user: Any, secret: str | None = None
+) -> Registration | None:
+    """
+    Neues Client-Secret für eine vertrauliche Anwendung des Bereichs; das bisherige gilt sofort nicht mehr. ``secret``
+    wie bei :func:`register`.
+    """
     application = get_owned(owner, application_id)
     if application is None or application.client_type != OAuthApplication.CLIENT_CONFIDENTIAL:
         return None
-    secret = str(generate_client_secret())
+    secret = secret or new_client_secret()
     with transaction.atomic():
         application.client_secret = secret
         application.save()

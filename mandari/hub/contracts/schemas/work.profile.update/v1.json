@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.profile.update:v1",
+  "title": "Profil ändern",
+  "description": "Ändert Vor- und Nachname, Telefon und Profilbild der handelnden Person; nur die genannten Felder. Das Profilbild (JPG, PNG oder WebP bis 5 MB) geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. Recht in der Organisation: Start ansehen, auch für Gastzugänge; der Befehl ändert nur Eigenes der handelnden Person. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "first_name": {
+      "title": "Vorname",
+      "description": "Vorname der Person.",
+      "type": "string",
+      "maxLength": 150,
+      "x-content": true
+    },
+    "last_name": {
+      "title": "Nachname",
+      "description": "Nachname der Person.",
+      "type": "string",
+      "maxLength": 150,
+      "x-content": true
+    },
+    "phone": {
+      "title": "Telefon",
+      "description": "Telefonnummer der Person.",
+      "type": "string",
+      "maxLength": 50,
+      "x-content": true
+    },
+    "avatar": {
+      "title": "Profilbild",
+      "description": "Name, Größe und SHA-256 des neuen Profilbilds.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "properties": {
+        "name": {
+          "description": "Dateiname mit Endung.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "description": "Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1073741824
+        },
+        "sha256": {
+          "description": "SHA-256 der Datei, hexadezimal und klein geschrieben.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "first_name": "Mia",
+      "last_name": "Muster"
+    }
+  ]
+}

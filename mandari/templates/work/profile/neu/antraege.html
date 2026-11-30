@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Mein Profil › Anträge im neuen Erscheinungsbild (Issue #951, Teilpaket 4): „Neuer Antrag“ (action=submit_request,
 Alpine changeRequestForm wie bisher) mit ruhiger Auswahl der Art statt Karten, Rollen als Text statt farbiger Pillen.
@@ -21,6 +22,7 @@ work/profile/change_requests.html.
     <c-rahmen.abschnitt titel="Neuer Antrag" titel_id="antraege-neu" class="min-w-0" x-data="changeRequestForm">
         <form method="post" class="mt-3 space-y-4 max-w-xl" data-testid="antraege-formular">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="submit_request">
             <fieldset>
                 <c-form.beschriftung als="legend">Art des Antrags</c-form.beschriftung>
@@ -82,6 +84,7 @@ work/profile/change_requests.html.
                     {% if req.status == 'pending' %}
                     <form method="post">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="action" value="withdraw_request">
                         <input type="hidden" name="request_id" value="{{ req.id }}">
                         <c-ui.button type="submit" variant="ghost" size="sm">Zurückziehen</c-ui.button>

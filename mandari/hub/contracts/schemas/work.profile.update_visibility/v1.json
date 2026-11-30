@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.profile.update_visibility:v1",
+  "title": "Sichtbarkeit im Team ändern",
+  "description": "Ändert Kurzvorstellung, Sichtbarkeit von E-Mail und Telefon im Teamverzeichnis und den bevorzugten Kontaktweg der handelnden Person; nur die genannten Felder. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "bio": {
+      "title": "Kurzvorstellung",
+      "description": "Kurze Vorstellung im Teamverzeichnis.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "show_email": {
+      "title": "E-Mail zeigen",
+      "description": "Die E-Mail-Adresse erscheint im Teamverzeichnis.",
+      "type": "boolean"
+    },
+    "show_phone": {
+      "title": "Telefon zeigen",
+      "description": "Die Telefonnummer erscheint im Teamverzeichnis.",
+      "type": "boolean"
+    },
+    "preferred_contact": {
+      "title": "Bevorzugter Kontaktweg",
+      "description": "Wie die Person am liebsten erreicht wird.",
+      "type": "string",
+      "enum": [
+        "email",
+        "phone",
+        "signal"
+      ]
+    },
+    "contact_signal": {
+      "title": "Signal",
+      "description": "Kontakt über Signal.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "show_email": true,
+      "show_phone": false,
+      "preferred_contact": "email"
+    }
+  ]
+}

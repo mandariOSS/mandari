@@ -64,3 +64,11 @@ def angabe(ergebnis: Ergebnis, schluessel: str, vorgabe: Any = None) -> Any:
     if ergebnis.quittung is None:
         return vorgabe
     return ergebnis.quittung.data.get(schluessel, vorgabe)
+
+
+def text(inhalt: Any, feld: str, vorgabe: Any = "") -> str:
+    """
+    Textfeld des Inhalts ohne Leerraum am Rand, ``vorgabe`` ohne das Feld. Anders als ``Kontext.texte`` ist ein leeres
+    Feld erlaubt: Es leert die Angabe wie das leere Feld auf der Seite; ob sie nötig ist, prüft der Dienst.
+    """
+    return str(inhalt.get(feld, vorgabe) or "").strip()

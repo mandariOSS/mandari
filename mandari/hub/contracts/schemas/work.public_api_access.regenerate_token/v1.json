@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.public_api_access.regenerate_token:v1",
+  "title": "Token der Fraktions-API erneuern",
+  "description": "Erzeugt ein neues Token der öffentlichen API; bisherige Adressen gelten sofort nicht mehr. Die neue Adresse zeigt die Seite, die Quittung nennt das Token nicht. Recht in der Organisation: Fraktionssitzungen verwalten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {},
+  "examples": [
+    {}
+  ]
+}
