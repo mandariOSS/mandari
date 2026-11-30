@@ -674,6 +674,20 @@ def _kopf_und_fuss(zeilen: list[Zeile], seiten: int, hoehe: float) -> dict[str, 
             continue
         for zeile in treffer:
             zeile.rolle = "seitenzahl"
+    # Dieselbe Kopf- oder Fußzeile steht auf der ersten Seite oft höher oder tiefer (eigenes Layout der ersten Seite).
+    # Als Fließtext legte sie den unteren Rand des Satzspiegels fest, und Chromium füllte jede Seite zu tief: gleicher
+    # Text am gleichen linken Rand im selben Seitenrand gehört ebenfalls zum Hintergrund.
+    wiederkehrend = [
+        (muster, treffer[0].x0, treffer[0].grund > hoehe / 2)
+        for (muster, _), treffer in gruppen.items()
+        if treffer[0].rolle == "hintergrund"  # nicht die Seitenzahl
+    ]
+    for zeile in rand:
+        if zeile.rolle != "fluss":
+            continue
+        muster, unten = _norm(zeile.text), zeile.grund > hoehe / 2
+        if any(m == muster and abs(x0 - zeile.x0) < 1 and u == unten for m, x0, u in wiederkehrend):
+            zeile.rolle = "hintergrund"
     if seitenzahl is None:
         seitenzahl = _seitenzahl_einzeln(rand, seiten)
     return seitenzahl
@@ -2634,7 +2648,9 @@ def _erzwungener_umbruch(
         bedarf = absatz.rahmen.ys[1] - absatz.rahmen.ys[0]  # die erste Reihe
     else:
         return False
-    return platz > bedarf + 2
+    # Schon wenn er bis auf 1 pt passen könnte: Die Satz-Kette setzt ihn sonst auf die vorige Seite (Word schob ihn
+    # etwa mit „Absätze nicht trennen“ weiter); bricht sie dort ohnehin um, zählt der Umbruch als erledigt
+    return platz > bedarf - 1
 
 
 def _satzspiegel(
