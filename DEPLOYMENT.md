@@ -1563,8 +1563,11 @@ mit Host und Freigabe und die Einrichtung ohne Schlüssel, nur „Schlüssel ges
    ```
 
    Ohne Vorlage statt `--vorlage`: `--basis-url https://<host>/v1 --name "<Anbieter>" --ort "<Verarbeitungsort>"`.
-   Eigene Modelle fürs Bürgerportal und als Ausweichmodell mit `--modell-buergerportal` und `--ausweichmodell`;
-   bei einem Wechsel zu einem anderen Host leert der Befehl die des bisherigen Anbieters. Er prüft mit dem
+   Eigene Modelle fürs Bürgerportal und als Ausweichmodell mit `--modell-buergerportal` und `--ausweichmodell`,
+   die Modellstufen in Work (#1641) mit `--modell-hoch` (Antwortentwürfe, Stichpunkte ausformulieren),
+   `--modell-mittel` (Fragen an die Ratsdaten, Text verbessern) und `--modell-niedrig` (Titel, Kurzfassungen);
+   eine leere Stufe nimmt das Modell aus `--modell`. Bei einem Wechsel zu einem anderen Host leert der Befehl
+   Bürgerportal-, Ausweich- und Stufenmodelle des bisherigen Anbieters. Er prüft mit dem
    Formular des Admins und bricht ab, wenn der Host nicht in `KI_ERLAUBTE_HOSTS` steht oder die Variable leer
    ist; mit denselben Angaben wiederholt, ändert er nichts.
 3. Prüfen: `docker exec mandari python manage.py ki_anbieter pruefen` stellt je eingetragenem Modell einen
@@ -1572,6 +1575,16 @@ mit Host und Freigabe und die Einrichtung ohne Schlüssel, nur „Schlüssel ges
    Erfolg oder die Fehlerart, etwa „Schlüssel abgelehnt“, „Modell oder Schnittstelle nicht gefunden“, „Keine
    Antwort“, einen TLS-Fehler oder unzulässige Zeichen im Schlüssel. Im Admin tut „Speichern und Verbindung
    prüfen“ in den KI-Einstellungen dasselbe, nach dem Speichern.
+
+**KI-Credits in Work (#1641):** Work zählt den KI-Verbrauch je Organisation in KI-Credits, nicht in Token. In den
+KI-Einstellungen stehen die freien Credits je Monat (Standard 10.000), der Einkaufswert von 1.000 Credits in Euro
+(Standard 0,86) und je Modellstufe die Preise des Anbieters in Euro je 1 Mio. Token für Eingabe und Ausgabe. Nach
+einem Anbieterwechsel die Preise dort anpassen, sonst stimmt die Umrechnung nicht. Eine abweichende Monatsmenge für
+eine Organisation steht im Admin unter Organisation › „KI-Credits pro Monat“ (0: keine freien Credits). Zugekaufte
+Credits bucht das Kundenportal über `POST /api/provisioning/v2/work/<ref>/ai-credits` (`docs/SCHNITTSTELLE.md`), von
+Hand der Admin unter „KI-Guthaben-Buchungen“. Mit `KI_CREDITS_KAUFEN_URL` (https) zeigt Work unter Einstellungen ›
+Organisation › KI-Credits den Knopf „Credits nachkaufen“. Organisationen mit eigenem KI-Schlüssel verbrauchen keine
+Credits.
 
 **Zusammenfassungen mit der Claude API (Anthropic, Issue #1208):** Nur die Zusammenfassungen im Bürgerportal
 können statt des Endpunkts oben die Claude API nutzen (Standardmodell `claude-haiku-5-5`). KI-Assistent und

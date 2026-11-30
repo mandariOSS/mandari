@@ -485,6 +485,23 @@ class TestBefehlEinrichten:
         ki = _gespeichert()
         assert (ki.insight_model, ki.fallback_model) == ("", "nebius-ausweich")
 
+    def test_modellstufen_setzen_und_bei_anbieterwechsel_leeren(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Modellstufen in Work (#1641): einzeln setzbar, gehören zum Anbieter wie Bürgerportal- und Ausweichmodell."""
+        _ki()
+        ausgabe = _befehl("einrichten", "--modell-hoch", "gross", "--modell-mittel", "mittel", "--modell-niedrig", "")
+        ki = _gespeichert()
+        assert (ki.modell_hoch, ki.modell_mittel, ki.modell_niedrig) == ("gross", "mittel", "")
+        assert re.search(r"Stufe hoch \(Work\): +gross\n", ausgabe)
+        assert re.search(r"Stufe niedrig \(Work\): +wie Work\n", ausgabe)
+        monkeypatch.setenv(VARIABLE, ZWEITER)
+        _befehl(
+            "einrichten",
+            *("--vorlage", "stackit", "--modell", "stackit-modell", "--modell-niedrig", "klein"),
+            *("--schluessel-aus-umgebung", VARIABLE),
+        )
+        ki = _gespeichert()
+        assert (ki.provider, ki.modell_hoch, ki.modell_mittel, ki.modell_niedrig) == ("stackit", "", "", "klein")
+
     def test_gleicher_host_behaelt_modelle_und_schluessel(self) -> None:
         _ki(insight_model="portal-modell")
         ausgabe = _befehl("einrichten", "--vorlage", "nebius", "--modell", "anderes-modell")
