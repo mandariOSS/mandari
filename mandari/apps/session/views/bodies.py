@@ -116,7 +116,7 @@ class BodyCreateView(SessionViewMixin, CreateView):  # type: ignore[type-arg]
         if ergebnis.quittung is None:
             ergebnis.in_formular(form, regeln_am_feld=True)
             return self.form_invalid(form)
-        self.object = SessionBody.objects.get(pk=ergebnis.quittung.aggregate_id)
+        self.object = SessionBody.objects.get(pk=ergebnis.quittung.reference)
         messages.success(self.request, f"Körperschaft „{self.object.name}“ wurde angelegt.")
         for schritt in ergebnis.quittung.data.get("hinweise", []):
             messages.info(self.request, schritt)

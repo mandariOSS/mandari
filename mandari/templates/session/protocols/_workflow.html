@@ -17,25 +17,13 @@ Erwartet: protocol, status_tone, meeting, can_edit, can_approve, locked, direct_
             <c-ui.button variant="ghost" size="sm" icon="edit" href="{% url 'session:meeting_protocol_edit' tenant_slug=tenant_slug meeting_id=meeting.id %}">Bearbeiten</c-ui.button>
             {% endif %}
             {% if can_edit and protocol.status == 'draft' %}
-            <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='submit' %}">
-                {% csrf_token %}
-                {% idempotenzschluessel %}
-                <c-ui.button type="submit" size="sm" icon="send">Zur Prüfung geben</c-ui.button>
-            </form>
+            {% include "session/protocols/_schritt.html" with schritt="submit" icon="send" text="Zur Prüfung geben" %}
             {% endif %}
             {% if can_approve and protocol.status == 'approved' %}
-            <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='publish' %}">
-                {% csrf_token %}
-                {% idempotenzschluessel %}
-                <c-ui.button type="submit" variant="success" size="sm" icon="globe">Ö-Fassung veröffentlichen</c-ui.button>
-            </form>
+            {% include "session/protocols/_schritt.html" with schritt="publish" icon="globe" text="Ö-Fassung veröffentlichen" variant="success" %}
             {% endif %}
             {% if can_approve and protocol.status == 'published' %}
-            <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='unpublish' %}">
-                {% csrf_token %}
-                {% idempotenzschluessel %}
-                <c-ui.button type="submit" variant="secondary" size="sm" icon="eye-off">Veröffentlichung zurücknehmen</c-ui.button>
-            </form>
+            {% include "session/protocols/_schritt.html" with schritt="unpublish" icon="eye-off" text="Veröffentlichung zurücknehmen" variant="secondary" %}
             {% endif %}
         </div>
     </div>

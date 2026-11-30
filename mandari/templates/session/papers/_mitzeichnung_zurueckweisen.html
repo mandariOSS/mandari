@@ -1,0 +1,11 @@
+{% load befehle %}
+{% comment %}Mitzeichnung mit Grund zurückweisen (Issue #81), klappt über rejectOpen auf; in der Liste der offenen Mitzeichnungen und in der Vorlage. Erwartet: tenant_slug, cosign, request.{% endcomment %}
+<form method="post" action="{% url 'session:cosignature_action' tenant_slug=tenant_slug cosign_id=cosign.id action='reject' %}"
+      x-show="rejectOpen" x-cloak x-transition class="flex items-center gap-1.5">
+    {% csrf_token %}
+    {% idempotenzschluessel %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <input type="text" name="comment" required placeholder="Grund der Zurückweisung"
+           class="px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white w-52">
+    <button type="submit" class="px-2 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg">OK</button>
+</form>
