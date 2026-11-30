@@ -289,15 +289,17 @@ def register() -> None:
     # Der Import registriert die Befehle (Organisation: einladungen, mitglieder, rollen, themen;
     # Fraktionssitzungen: fraktionssitzungen, laufende_sitzung, nichtoeffentliche_unterlagen, protokoll, tagesordnung;
     # Aufgaben, Termine, Support und Eigenes der Person: aufgaben, termine, support, persoenlich; Dokumente: antraege,
-    # antrag_details, antrag_freigaben, dokument_einstellungen, dokumente; Issue #1590)
+    # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung; Issue #1590)
     from . import (  # noqa: F401
         antraege,
+        antrag_dateien,
         antrag_details,
         antrag_freigaben,
         aufgaben,
         dokument_einstellungen,
         dokumente,
         einladungen,
+        einreichung,
         fraktionssitzungen,
         laufende_sitzung,
         mitglieder,

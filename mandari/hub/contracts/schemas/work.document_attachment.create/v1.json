@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document_attachment.create:v1",
+  "title": "Anhänge an ein Dokument hängen",
+  "description": "Hängt Dateien an ein Dokument der Fraktion (Dokumente, Bilder und Tabellen bis 50 MB je Datei, höchstens 30 Anhänge je Dokument). Die Dateien gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; eine ungeeignete Datei ergibt 422 an ihrer Stelle. Recht in der Organisation: Anträge bearbeiten, dazu das Bearbeitungsrecht am Dokument (auch in gesperrtem Status). Die Quittung nennt die neuen Anhänge (attachments) und die Stellen der Dateien, die über die Höchstzahl hinausgingen (over_limit). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document",
+    "files"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "files": {
+      "title": "Dateien",
+      "description": "Name, Größe und SHA-256 je Datei.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "x-content": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "description": "Dateiname mit Endung.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "size": {
+            "description": "Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824
+          },
+          "sha256": {
+            "description": "SHA-256 der Datei, hexadezimal und klein geschrieben.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "files": [
+        {
+          "name": "antrag.pdf",
+          "size": 48213,
+          "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        }
+      ]
+    }
+  ]
+}

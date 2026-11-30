@@ -7,6 +7,10 @@ Empfänger gebunden (``email_submission.check_token``); Aufrufe je IP-Adresse si
 ungültige Tokens zählen strenger. Ein bloßer Aufruf (GET, etwa durch Link-Vorschauen oder
 Virenscanner) bestätigt nichts – erst der Klick (POST). Die Seite zeigt nur Titel, einreichende
 Organisation und Zeitpunkt, keinen Antragsinhalt.
+
+Kein Befehl (``docs/adr/20261128-api-first-ohne-ausnahme.md``, Abgrenzung): Die Verwaltung bestätigt ohne Anmeldung
+und ohne Person in Work; das signierte Token ist das einzige Recht. Geschrieben wird nur über den Dienst
+(``email_submission.confirm_receipt``), nie in der View.
 """
 
 from __future__ import annotations

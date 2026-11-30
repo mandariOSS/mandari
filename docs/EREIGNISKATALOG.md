@@ -255,11 +255,13 @@ die diese Person nennen, im Journal geleert.
 | `work.document.commented` | Ereignis | 1 | `apps.work` | intern | Dokument kommentiert |
 | `work.document.create` | Befehl | 1 | `apps.work` | intern | Dokument anlegen |
 | `work.document.create_from_inquiry` | Befehl | 1 | `apps.work` | personenbezogen | Antwortentwurf als Dokument übernehmen |
+| `work.document.import` | Befehl | 1 | `apps.work` | intern | Dokumente aus PDF oder DOCX übernehmen |
 | `work.document.link_meeting` | Befehl | 1 | `apps.work` | intern | Bezugssitzung setzen |
 | `work.document.link_parent` | Befehl | 1 | `apps.work` | intern | Bezugsantrag setzen |
 | `work.document.move` | Befehl | 1 | `apps.work` | intern | Dokument verschieben |
 | `work.document.move_selection` | Befehl | 1 | `apps.work` | intern | Dokumente verschieben |
 | `work.document.purge` | Befehl | 1 | `apps.work` | intern | Dokument endgültig löschen |
+| `work.document.record_submission` | Befehl | 1 | `apps.work` | intern | Einreichung am Dokument festhalten |
 | `work.document.restore` | Befehl | 1 | `apps.work` | intern | Dokument aus dem Papierkorb wiederherstellen |
 | `work.document.save` | Befehl | 1 | `apps.work` | intern | Dokument speichern |
 | `work.document.set_draft_mark` | Befehl | 1 | `apps.work` | intern | Dokument als Entwurf kennzeichnen |
@@ -267,6 +269,9 @@ die diese Person nennen, im Journal geleert.
 | `work.document.shared` | Ereignis | 1 | `apps.work` | intern | Dokument für eine Person freigegeben |
 | `work.document.status_changed` | Ereignis | 1 | `apps.work` | intern | Dokumentstatus in Work geändert |
 | `work.document.trash` | Befehl | 1 | `apps.work` | intern | Dokument in den Papierkorb legen |
+| `work.document_attachment.create` | Befehl | 1 | `apps.work` | intern | Anhänge an ein Dokument hängen |
+| `work.document_attachment.delete` | Befehl | 1 | `apps.work` | intern | Anhang entfernen |
+| `work.document_attachment.rename` | Befehl | 1 | `apps.work` | intern | Anhang umbenennen |
 | `work.documenttype.create` | Befehl | 1 | `apps.work` | intern | Dokumenttyp anlegen |
 | `work.documenttype.delete` | Befehl | 1 | `apps.work` | intern | Dokumenttyp löschen |
 | `work.documenttype.update` | Befehl | 1 | `apps.work` | intern | Dokumenttyp ändern |
@@ -7725,6 +7730,39 @@ Beispiel 1:
 }
 ```
 
+### work.document.import v1
+
+**Dokumente aus PDF oder DOCX übernehmen.** Legt je Datei (PDF oder DOCX, bis 25 MB) ein neues Dokument der Fraktion an: Text mit Gliederung im Editor, die Datei als Anhang; gescannte PDFs gehen durch die Texterkennung. Die Dateien gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; eine ungeeignete Datei ergibt 422 an ihrer Stelle. Eine Datei, die sich nicht lesen lässt, verhindert die anderen nicht: Die Quittung nennt unter files je Datei (index) das Dokument (document) oder den Fehler als Code (error: unlesbar, docx_nicht_verfuegbar), dazu einen Hinweis als Code mit Seitenzahlen (notice: teiltext, teilerkennung, schriften_ersetzt), unter documents alle neuen Dokumente. Recht in der Organisation: Anträge erstellen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.import/v1.json`](../mandari/hub/contracts/schemas/work.document.import/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `files` | ja, Inhalt | Liste aus Objekt (1 bis 100 Einträge) | Name, Größe und SHA-256 je Datei (Endung .pdf oder .docx). |
+| `files[].name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `files[].size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `files[].sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+| `document_type` | nein | Zeichenkette (uuid) | Kennung eines Dokumenttyps der Organisation; ein fremder bleibt unbeachtet. |
+| `visibility` | nein | Code: `private`, `shared`, `organization` | Sichtbarkeit der neuen Dokumente; anders als privat nur mit dem Recht zu teilen. |
+
+Beispiel 1:
+
+```json
+{
+  "files": [
+    {
+      "name": "antrag.pdf",
+      "size": 48213,
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    }
+  ],
+  "visibility": "organization"
+}
+```
+
 ### work.document.link_meeting v1
 
 **Bezugssitzung setzen.** Setzt die Sitzung im RIS, auf die sich ein Dokument der Fraktion bezieht, oder entfernt sie (null). Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.
@@ -7856,6 +7894,31 @@ Beispiel 1:
 ```json
 {
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.document.record_submission v1
+
+**Einreichung am Dokument festhalten.** Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.record_submission/v1.json`](../mandari/hub/contracts/schemas/work.document.record_submission/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `submission` | ja | Zeichenkette (uuid) | Kennung des Antrags in Session bzw. der Einreichung per E-Mail. |
+| `via` | nein | Code: `session`, `email` | Weg der Einreichung; ohne Angabe session. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "submission": "8a7b6c5d-4e3f-4a1b-9c8d-7e6f5a4b3c2d",
+  "via": "session"
 }
 ```
 
@@ -8003,6 +8066,82 @@ Beispiel 1:
 ```json
 {
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.document_attachment.create v1
+
+**Anhänge an ein Dokument hängen.** Hängt Dateien an ein Dokument der Fraktion (Dokumente, Bilder und Tabellen bis 50 MB je Datei, höchstens 30 Anhänge je Dokument). Die Dateien gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; eine ungeeignete Datei ergibt 422 an ihrer Stelle. Recht in der Organisation: Anträge bearbeiten, dazu das Bearbeitungsrecht am Dokument (auch in gesperrtem Status). Die Quittung nennt die neuen Anhänge (attachments) und die Stellen der Dateien, die über die Höchstzahl hinausgingen (over_limit). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document_attachment.create/v1.json`](../mandari/hub/contracts/schemas/work.document_attachment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `files` | ja, Inhalt | Liste aus Objekt (1 bis 100 Einträge) | Name, Größe und SHA-256 je Datei. |
+| `files[].name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `files[].size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `files[].sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "files": [
+    {
+      "name": "antrag.pdf",
+      "size": 48213,
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    }
+  ]
+}
+```
+
+### work.document_attachment.delete v1
+
+**Anhang entfernen.** Entfernt einen Anhang samt Datei. Recht in der Organisation: Anträge bearbeiten, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document_attachment.delete/v1.json`](../mandari/hub/contracts/schemas/work.document_attachment.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document_attachment` | ja | Zeichenkette (uuid) | Kennung des Anhangs. |
+
+Beispiel 1:
+
+```json
+{
+  "document_attachment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.document_attachment.rename v1
+
+**Anhang umbenennen.** Ändert den Anzeigenamen eines Anhangs; die Endung bleibt, sie bestimmt Typ und Auslieferung. Ein leerer Name ergibt 422. Recht in der Organisation: Anträge bearbeiten, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document_attachment.rename/v1.json`](../mandari/hub/contracts/schemas/work.document_attachment.rename/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document_attachment` | ja | Zeichenkette (uuid) | Kennung des Anhangs. |
+| `filename` | ja, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Neuer Anzeigename; ohne Endung ergänzt der Befehl die bisherige. |
+
+Beispiel 1:
+
+```json
+{
+  "document_attachment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "filename": "Lageplan Nord"
 }
 ```
 

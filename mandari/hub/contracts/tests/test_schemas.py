@@ -429,6 +429,11 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.trash.empty": (COMMAND, "apps.work", frozenset({INTERN})),
     # RIS-Ansichten in Work (Issue #1590): Antwortentwurf als Dokument, Übernahme aus dem RIS zurücknehmen (#868)
     "work.document.create_from_inquiry": (COMMAND, "apps.work", frozenset({PB})),
+    "work.document.import": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document_attachment.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document_attachment.rename": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document_attachment.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.record_submission": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.risreassignment.revert": (COMMAND, "apps.work", frozenset({INTERN})),
     # Laufende Fraktionssitzung, Anlegen und nichtöffentliche Unterlagen (Issue #1590)
     "work.factionmeeting.create": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -696,6 +701,9 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/items/items/properties/number",
         "#/properties/items/items/properties/title",
     ],
+    "work.document.import": ["#/properties/files"],
+    "work.document_attachment.create": ["#/properties/files"],
+    "work.document_attachment.rename": ["#/properties/filename"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -986,6 +994,17 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/items/items/properties/number": 20,
         "#/properties/items/items/properties/title": 500,
     },
+    "work.document.import": {
+        "#/properties/files/items/properties/name": 255,
+        "#/properties/files/items/properties/size": None,
+        "#/properties/files/items/properties/sha256": None,
+    },
+    "work.document_attachment.create": {
+        "#/properties/files/items/properties/name": 255,
+        "#/properties/files/items/properties/size": None,
+        "#/properties/files/items/properties/sha256": None,
+    },
+    "work.document_attachment.rename": {"#/properties/filename": 255},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
