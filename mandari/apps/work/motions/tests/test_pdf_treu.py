@@ -661,3 +661,45 @@ def test_luecken_teilen_den_lauf_mit_zeichenabstand() -> None:
     assert len(zeile.laeufe) == 5
     assert {lauf.zeichenabstand for lauf in zeile.laeufe} == {-0.13}
     assert [round(lauf.luecke, 2) for lauf in zeile.laeufe] == [0.0, 11.0, 11.0, 11.0, 11.0]
+
+
+def test_ein_wort_vor_der_letzten_zeile_ist_kein_blocksatz() -> None:
+    """„Betrag“ über „€“ im Tabellenkopf endet am Rand, lässt sich aber nicht ausgleichen: linksbündig mit Zugabe."""
+    wort, euro = _zeile("Betrag"), _zeile("€")
+    absatz = pdf_treu.Absatz([wort, euro])
+    assert pdf_treu._ausrichtung(absatz, 57.0, wort.x1 + 0.25) == "left"
+    assert pdf_treu._umbruch_zugabe(absatz, wort.x1) == 1.5
+
+
+def test_fusszeile_der_ersten_seite_in_anderer_hoehe_ist_hintergrund() -> None:
+    """
+    Auf der ersten Seite steht die Fußzeile („Rat“, „10.12.2025“) 8 pt höher als auf den übrigen. Als Fließtext legte
+    sie den unteren Rand fest, und jede Seite lief tiefer als im Original.
+    """
+    zeilen = []
+    for nr in range(5):
+        for text, x0, grund in (("Rat", 509.9, 794.95), ("10.12.2025", 482.1, 803.97)):
+            zeile = _zeile(text, x0=x0)
+            zeile.seite, zeile.grund = nr, grund - (8.25 if nr == 0 else 0.0)
+            zeilen.append(zeile)
+        inhalt = _zeile("Text der Niederschrift " * 3)
+        inhalt.seite, inhalt.grund = nr, 400.0
+        zeilen.append(inhalt)
+    pdf_treu._kopf_und_fuss(zeilen, 5, 842.0)
+    assert {z.rolle for z in zeilen if z.grund > 700} == {"hintergrund"}
+    assert {z.rolle for z in zeilen if z.grund < 700} == {"fluss"}
+
+
+def test_umbruch_erzwungen_wenn_der_absatz_knapp_passen_koennte() -> None:
+    """Word schob die Überschrift mit „Absätze nicht trennen“ weiter; die Satz-Kette täte es nicht."""
+    vorher, ueberschrift = _zeile("Ende der vorigen Seite"), _zeile("auf Vorschlag der Fraktion Die Linke:")
+    ueberschrift.seite = 1
+    zeilenhoehen = {("arimo", round(11.25, 1)): 12.75}
+    unterkante = pdf_treu._unterkante(pdf_treu.Absatz([vorher]), zeilenhoehen)
+
+    def erzwungen(platz: float) -> bool:
+        absaetze = pdf_treu.Absatz([vorher]), pdf_treu.Absatz([ueberschrift])
+        return pdf_treu._erzwungener_umbruch(*absaetze, unterkante + platz, zeilenhoehen)
+
+    assert erzwungen(14.2), "die Zeile (12,75 pt) passte noch: Umbruch übernehmen"
+    assert not erzwungen(10.0), "Umbruch aus Platzmangel ergibt sich von selbst"
