@@ -198,7 +198,7 @@ class FactionMeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             messages.error(request, _anlegen_meldung(ergebnis))
             return redirect("work:faction", org_slug=self.organization.slug)
 
-        meeting = FactionMeeting.objects.get(pk=str(ergebnis.quittung.aggregate_id))
+        meeting = sitzung_oder_404(self.membership, self.organization, ergebnis.quittung.aggregate_id)
         messages.success(request, "Sitzung erfolgreich erstellt.")
         notice = local_time.ambiguous_notice(meeting.start, label="Beginn")
         if notice:

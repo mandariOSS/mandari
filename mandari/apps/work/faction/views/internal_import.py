@@ -198,7 +198,7 @@ class FactionInternalImportConfirmView(_InternalImportMixin, ContextMixin, View)
                 meeting_id=meeting.id,
                 motion_id=kwargs["motion_id"],
             )
-        angelegt = int(ergebnis.quittung.data.get("angelegt", 0))
+        angelegt = int(ergebnis.quittung.data["angelegt"])
         message = f"{angelegt} nichtöffentliche TOPs übernommen."
         if angelegt < len(selected):
             message += f" {len(selected) - angelegt} waren bereits übernommen."

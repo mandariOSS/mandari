@@ -29,7 +29,11 @@ MUSTER_PRUEFUNG = re.compile(r"from apps\.common\.uploads import [^\n]*validate_
 
 #: Module, die die Datei ungeprüft an eine prüfende Stelle weiterreichen.
 DELEGIERT: dict[str, str] = {
+    "work/faction/views/internal_import.py": (
+        "reicht als Anlage an den Befehl work.factionmeeting.upload_internal_document weiter (validate_upload)"
+    ),
     "work/faction/views/panel.py": "reicht an den Befehl work.factionagendaitemattachment.create weiter (validate_upload)",
+    "work/faction/views/session.py": "reicht an den Befehl work.factionagendaitemattachment.create weiter (validate_upload)",
     "work/meetings/views/api_documents.py": "reicht an meetings/services.add_document_upload weiter (validate_upload)",
     "work/motions/views/attachments.py": "reicht an motions/attachments.add_attachments weiter (validate_upload)",
     "work/motions/views/settings.py": "reicht Briefkopf-PDFs als Anlage an work.letterhead.* weiter (validate_upload)",

@@ -448,7 +448,7 @@ class FactionSessionActionView(_SitzungsView):
         if seite_von and seite_von != str(self.mitglied.pk):
             return JsonResponse({"fehler": ANDERES_KONTO, "anderes_konto": True}, status=403)
         inhalt = self._am_top(meeting, item) | {"html": str(request.POST.get("html") or "")}
-        if request.POST.get("stand") is not None:
+        if "stand" in request.POST:
             inhalt["base"] = str(request.POST["stand"])
         ergebnis = ausfuehren(request, laufende_sitzung.NOTIZEN, inhalt)
         if ergebnis.ok and ergebnis.quittung is not None:
@@ -517,7 +517,7 @@ class FactionSessionActionView(_SitzungsView):
         ergebnis = ausfuehren(request, laufende_sitzung.AUFGABEN, inhalt)
         if not ergebnis.ok or ergebnis.quittung is None:
             return _abgelehnt(ergebnis, {"due_date": "Ungültiges Datum."})
-        anzahl = len(ergebnis.quittung.data.get("tasks", []))
+        anzahl = len(ergebnis.quittung.data["tasks"])
         antwort = self._render(request, AUFGABEN, self._top_basis(meeting, item) | {"nach_anlegen": True})
         return _mit_meldung(antwort, "Aufgabe angelegt" if anzahl == 1 else f"{anzahl} Aufgaben angelegt")
 
@@ -529,7 +529,7 @@ class FactionSessionActionView(_SitzungsView):
         if not ergebnis.ok or ergebnis.quittung is None:
             return HttpResponse(KEINE_BERECHTIGUNG, status=403)
         antwort = self._render(request, AUFGABEN, self._top_basis(meeting, item))
-        erledigt = bool(ergebnis.quittung.data.get("is_completed"))
+        erledigt = bool(ergebnis.quittung.data["is_completed"])
         return _mit_meldung(antwort, "Aufgabe erledigt" if erledigt else "Aufgabe wieder offen")
 
     # -- Unterlagen ----------------------------------------------------------
@@ -576,7 +576,8 @@ class FactionSessionActionView(_SitzungsView):
         if _status(ergebnis) == 403:
             return HttpResponse(KEINE_BERECHTIGUNG, status=403)
         # Eine Vorlage außerhalb der Kommunen der Organisation verknüpft der Befehl nicht (die Quittung nennt keine)
-        paper_id = ergebnis.quittung.data.get("paper") if ergebnis.quittung is not None else None
+        daten = ergebnis.quittung.data if ergebnis.quittung is not None else {}
+        paper_id = daten.get("paper", "")
         if not paper_id:
             return HttpResponse("Vorlage nicht gefunden.", status=404)
         reiter = sitzung.unterlagen(item, self.mitglied)
