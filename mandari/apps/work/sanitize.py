@@ -190,6 +190,10 @@ _PUNKT_RE = re.compile(r"^(\d{1,2}(?:\.\d{1,2})?)pt$")
 
 #: Seiten in der Reihenfolge der CSS-Kurzformen
 _SEITEN = ("top", "right", "bottom", "left")
+_RAHMEN_KURZFORMEN = ("border-width", "border-style", "border-color")
+#: Längste Rahmen-Kurzform: vier Werte, etwa vier verschiedene ``rgb(…)``-Farben (die erzeugten Seitenangaben prüft
+#: danach wieder ``MAX_STYLE_VALUE``)
+MAX_RAHMEN_KURZFORM = 4 * MAX_STYLE_VALUE
 #: Ein Wert einer Kurzform: Farbe mit Klammer (Leerzeichen darin gehören dazu) oder ein Wort
 _KURZFORM_TEIL_RE = re.compile(r"(?:rgba?|hsla?)\([^()]{0,48}\)|[^\s()]+")
 
@@ -213,17 +217,24 @@ def _rahmen_zerlegen(angaben: list[tuple[str, str]]) -> list[tuple[str, str]]:
     ``border-color`` zusammen. Ohne Zerlegen verwarf die Positivliste beim Sichern den ganzen Rahmen (#1600).
     """
     werte = dict(angaben)
-    teile = [werte.get(f"border-{art}") for art in ("width", "style", "color")]
+    teile = [werte.get(name, "") for name in _RAHMEN_KURZFORMEN]
     if not any(teile):
         return angaben
-    rest = [(name, wert) for name, wert in angaben if name not in ("border-width", "border-style", "border-color")]
-    if not all(teile) or any(len(wert) > MAX_STYLE_VALUE for wert in teile if wert):
-        return rest
-    seiten = [_vier_seiten(wert) for wert in teile if wert]
-    if any(s is None for s in seiten):
-        return rest
-    breite, art, farbe = (s for s in seiten if s is not None)
-    return [*rest, *((f"border-{seite}", f"{breite[i]} {art[i]} {farbe[i]}") for i, seite in enumerate(_SEITEN))]
+    seiten: list[tuple[str, str]] = []
+    if all(0 < len(wert) <= MAX_RAHMEN_KURZFORM for wert in teile):
+        zerlegt = [_vier_seiten(wert) for wert in teile]
+        if all(z is not None for z in zerlegt):
+            breite, art, farbe = (z for z in zerlegt if z is not None)
+            seiten = [(f"border-{seite}", f"{breite[i]} {art[i]} {farbe[i]}") for i, seite in enumerate(_SEITEN)]
+    # Die Seiten stehen an der Stelle der letzten Kurzform: Wie im CSS gewinnt eine spätere Angabe einer Seite
+    letzte = max(i for i, (name, _) in enumerate(angaben) if name in _RAHMEN_KURZFORMEN)
+    ergebnis: list[tuple[str, str]] = []
+    for i, angabe in enumerate(angaben):
+        if angabe[0] not in _RAHMEN_KURZFORMEN:
+            ergebnis.append(angabe)
+        elif i == letzte:
+            ergebnis.extend(seiten)
+    return ergebnis
 
 
 def _schriftgroesse_ok(wert: str) -> bool:

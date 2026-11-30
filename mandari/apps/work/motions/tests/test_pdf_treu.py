@@ -697,13 +697,34 @@ def test_rahmen_kurzform_des_editors_bleibt() -> None:
     ergebnis = sanitize_editor_html(f'<table><tr><td style="{stil}">x</td></tr></table>')
     schwarz = "solid rgb(0, 0, 0)"
     assert (
-        f'style="padding-right: 2pt; border-top: 0.75pt {schwarz}; border-right: 1.5pt {schwarz}; '
-        f'border-bottom: 0.75pt {schwarz}; border-left: 1.5pt {schwarz}"'
+        f'style="border-top: 0.75pt {schwarz}; border-right: 1.5pt {schwarz}; '
+        f'border-bottom: 0.75pt {schwarz}; border-left: 1.5pt {schwarz}; padding-right: 2pt"'
     ) in ergebnis
     fremd = "border-width: 1pt; border-style: solid; border-color: url(x)"
     assert "border" not in sanitize_editor_html(f'<table><tr><td style="{fremd}">x</td></tr></table>')
     gepunktet = "border-width: 1pt; border-style: dotted; border-color: #000"
     assert "border" not in sanitize_editor_html(f'<table><tr><td style="{gepunktet}">x</td></tr></table>')
+
+
+def test_rahmen_kurzform_reihenfolge_und_vier_farben() -> None:
+    """Eine spätere Seitenangabe gewinnt wie im CSS; vier verschiedene Farben sind länger als eine Einzelangabe."""
+
+    def zelle(stil: str) -> str:
+        treffer = re.search(
+            r'<td style="([^"]*)"', sanitize_editor_html(f'<table><tr><td style="{stil}">x</td></tr></table>')
+        )
+        assert treffer is not None
+        return treffer.group(1)
+
+    kurz = "border-width: 1pt; border-style: solid; border-color: #000"
+    assert zelle(f"{kurz}; border-top: 2pt solid #000").endswith(
+        "border-left: 1pt solid #000; border-top: 2pt solid #000"
+    )
+    assert zelle(f"border-top: 2pt solid #000; {kurz}").endswith("border-left: 1pt solid #000")
+    farben = "rgb(255, 255, 255) rgb(254, 254, 254) rgb(253, 253, 253) rgb(252, 252, 252)"
+    assert len(farben) > 64
+    stil = zelle(f"border-width: 1pt; border-style: solid; border-color: {farben}")
+    assert "border-top: 1pt solid rgb(255, 255, 255)" in stil and "border-left: 1pt solid rgb(252, 252, 252)" in stil
 
 
 def test_ein_wort_vor_der_letzten_zeile_ist_kein_blocksatz() -> None:
