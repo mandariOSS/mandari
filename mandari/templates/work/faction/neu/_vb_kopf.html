@@ -1,4 +1,5 @@
 {% load permission_tags %}
+{% load befehle %}
 {% comment %}
 Kopf der Seite vor der Sitzung (Issue #1071, Muster sitzung.html): Zurück, Titel mit Termin und Ort, Ablaufleiste
 Planung → Einladung → Sitzung → Protokoll (Markup wie der Kopf der laufenden Sitzung, .fs-kopf/.fs-stufen), Menü
@@ -46,6 +47,7 @@ empfaenger, membership.
                 {% if meeting.status == 'draft' and can_edit %}
                 <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="update_status">
                     <input type="hidden" name="status" value="planned">
                     <button type="submit" role="menuitem"><i data-lucide="calendar-check" aria-hidden="true"></i>Als geplant markieren</button>
@@ -72,6 +74,7 @@ empfaenger, membership.
                 {% if rechte.zuruecknehmen %}
                 <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" data-confirm="Start zurücknehmen? Die Sitzung gilt dann als nicht begonnen: wieder vor dem Beginn, mit dem geplanten Ende, Protokoll im Entwurf. Notizen, Einträge und Anwesenheiten bleiben erhalten.">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="undo_start">
                     <button type="submit" role="menuitem" data-testid="fs-start-zuruecknehmen"><i data-lucide="undo-2" aria-hidden="true"></i>Start zurücknehmen …</button>
                 </form>
@@ -79,6 +82,7 @@ empfaenger, membership.
                 {% if can_edit and meeting.status in 'draft,planned,invited,ongoing' %}
                 <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" data-confirm="Sitzung wirklich absagen? Sie bleibt mit allen Daten erhalten.">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="cancel">
                     <button type="submit" role="menuitem"><i data-lucide="calendar-x" aria-hidden="true"></i>Sitzung absagen …</button>
                 </form>
@@ -101,6 +105,7 @@ empfaenger, membership.
         {% if info.starten and can_start %}
         <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="start">
             <button type="submit" class="wf-knopf wf-klein"><i data-lucide="play" aria-hidden="true"></i>Sitzung starten</button>
         </form>
@@ -110,6 +115,7 @@ empfaenger, membership.
         {% elif info.aktion == "freigeben" %}
         <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" data-confirm="Einladungsversand jetzt freigeben?">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="release_invitations">
             <button type="submit" class="wf-knopf wf-klein wf-haupt">Versand freigeben</button>
         </form>
@@ -119,6 +125,7 @@ empfaenger, membership.
         <button type="button" class="wf-knopf wf-klein" @click="document.getElementById('fs-aktualisieren').showModal()" aria-haspopup="dialog">Aktualisierung senden …</button>
         <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="keep_agenda">
             <button type="submit" class="wf-knopf wf-klein" data-testid="fs-ohne-aktualisierung">Ohne Aktualisierung übernehmen</button>
         </form>
@@ -132,6 +139,7 @@ empfaenger, membership.
         {% if can_start %}
         <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="start">
             <button type="submit" class="wf-knopf wf-klein wf-haupt"><i data-lucide="play" aria-hidden="true"></i>Sitzung starten</button>
         </form>

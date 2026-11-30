@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Mitglieder › Gast einladen im neuen Erscheinungsbild (Issue #951): E-Mail, Freigabestufe, Herunterladen,
 Dokumente und Ordner zum sofortigen Freigeben, Notiz. Felder, Ziel und die Sperre bei erreichtem Gast-Limit wie bisher
@@ -21,6 +22,7 @@ Dokumente und Ordner zum sofortigen Freigeben, Notiz. Felder, Ziel und die Sperr
     {% include "work/organization/neu/_unterpunkte.html" with seite="mitglieder" aktuell="true" %}
     <form method="post" class="min-w-0 flex-1">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         {% if guest_limit_reached %}
         <c-ui.alert variant="warning" class="mb-6 max-w-3xl" data-testid="gast-limit">Das Gast-Limit ({{ guest_limit }}) ist erreicht. Weitere Gastplätze gibt es als Erweiterung im Kundenportal.</c-ui.alert>
         {% endif %}

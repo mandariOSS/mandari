@@ -38,6 +38,7 @@ Formulare, Ziele und Rückfrage wie bisher, work/motions/settings/topics.html) u
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
                     <form method="post" action="{% url 'work:document_topic_update' org_slug=organization.slug topic_id=topic.id %}" class="flex flex-1 flex-wrap items-center gap-3 min-w-[16rem]">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <span class="w-2.5 h-2.5 shrink-0 rounded-full bg-{{ topic.color }}-500" aria-hidden="true"></span>
                         <label for="thema-{{ topic.id }}" class="sr-only">Name</label>
                         <input type="text" id="thema-{{ topic.id }}" name="name" value="{{ topic.name }}" required maxlength="100"
@@ -54,6 +55,7 @@ Formulare, Ziele und Rückfrage wie bisher, work/motions/settings/topics.html) u
                     <form method="post" action="{% url 'work:document_topic_delete' org_slug=organization.slug topic_id=topic.id %}"
                           data-confirm="Thema „{{ topic.name }}“ wirklich löschen? Zuordnungen zu Dokumenten und Fachgebieten werden entfernt.">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.button type="submit" size="sm" variant="ghost" icon="trash-2" class="text-red-700 dark:text-red-400">Löschen<span class="sr-only">: {{ topic.name }}</span></c-ui.button>
                     </form>
                 </li>

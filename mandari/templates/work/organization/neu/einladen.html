@@ -1,5 +1,6 @@
 {% extends "work/base_work.html" %}
 {% load permission_tags %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Mitglieder › Mitglied einladen im neuen Erscheinungsbild (Issue #951): E-Mail, Rollen im Rahmen der
 eigenen Rechte und persönliche Nachricht. Felder und Ziel wie bisher (work/organization/invite.html).
@@ -22,6 +23,7 @@ Kontext: MemberInviteView.
     {% include "work/organization/neu/_unterpunkte.html" with seite="mitglieder" aktuell="true" %}
     <form method="post" class="min-w-0 flex-1">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <div class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
             <c-rahmen.abschnitt titel="Person" titel_id="person-titel">
                 <div class="mt-3 space-y-4">

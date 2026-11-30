@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Anträge & Vorgänge{% endblock %}
 
@@ -55,6 +56,7 @@
                           class="inline"
                           x-data @submit.prevent="confirmAction({title: 'Dokumenttyp löschen', message: 'Möchten Sie diesen Dokumenttyp wirklich löschen?', confirmText: 'Löschen', variant: 'danger'}).then(ok => ok && $el.submit())">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <button type="submit"
                                 class="p-2 text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -124,6 +126,7 @@
                           class="inline"
                           x-data @submit.prevent="confirmAction({title: 'Vorlage löschen', message: 'Möchten Sie diese Vorlage wirklich löschen?', confirmText: 'Löschen', variant: 'danger'}).then(ok => ok && $el.submit())">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <button type="submit"
                                 class="p-2 text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -189,6 +192,7 @@
                           class="inline"
                           x-data @submit.prevent="confirmAction({title: 'Briefkopf löschen', message: 'Möchten Sie diesen Briefkopf wirklich löschen?', confirmText: 'Löschen', variant: 'danger'}).then(ok => ok && $el.submit())">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <button type="submit"
                                 class="p-2 text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>

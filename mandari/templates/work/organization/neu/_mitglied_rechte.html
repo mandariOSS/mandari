@@ -1,4 +1,5 @@
 {% load permission_tags %}
+{% load befehle %}
 {% comment %}
 Mitglied: wirksame Berechtigungen mit Herkunft (Issue #951), aufklappbar wie bisher. Je Recht „Individuell“ (zusätzlich
 gewährt) und „Verweigert“ (überschreibt Rollen); ohne Bearbeitungsrecht gesperrt. Formular update_permissions mit
@@ -15,6 +16,7 @@ effective_permission_codes, can_edit.
     <c-rahmen.satz eng>Aus den Rollen, einzeln zusätzlich gewährt oder ausdrücklich verweigert. Verweigert überschreibt die Rollen. Rechte der Rollen ändern Sie an den Rollen selbst.</c-rahmen.satz>
     <form method="post" id="rechte-formular" x-show="open" x-cloak class="mt-4">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="update_permissions">
         <div class="grid gap-x-12 gap-y-6 xl:grid-cols-2">
             {% for cat_code, cat in permission_categories.items %}

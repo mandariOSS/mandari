@@ -1,5 +1,6 @@
 {% extends "work/base_work.html" %}
 {% load permission_tags %}
+{% load befehle %}
 
 {% block page_title %}{{ member.user.get_full_name|default:member.user.email }}{% endblock %}
 
@@ -61,6 +62,7 @@
     <c-ui.card title="Rollen verwalten" class="mb-6">
         <form method="post">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_roles">
             <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
                 {% for role in available_roles %}
@@ -109,6 +111,7 @@
         </c-slot>
         <form method="post" x-data>
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_sworn_in">
             <label class="flex items-center gap-4 p-4 rounded-lg border cursor-pointer transition-colors
                 {% if member.is_sworn_in %}
@@ -162,6 +165,7 @@
         {% if can_edit and org_topics %}
         <form method="post">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_expertise">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto mb-4">
                 {% for topic in org_topics %}
