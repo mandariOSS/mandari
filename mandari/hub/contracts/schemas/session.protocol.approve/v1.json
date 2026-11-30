@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.protocol.approve:v1",
+  "title": "Niederschrift genehmigen",
+  "description": "Eine Niederschrift in der Prüfung wird genehmigt, mit Genehmigungsvermerk und TOP bzw. Folgesitzung, in der sie genehmigt wurde. Danach sind Ergebnisse, Stimmen und Texte schreibgeschützt. Mandanten ohne Genehmigungsschritt veröffentlichen direkt. Mit Vier-Augen-Prinzip genehmigt nicht, wer die Niederschrift erstellt oder zuletzt bearbeitet hat. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung in Session.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "approval_item": {
+      "title": "TOP der Genehmigung",
+      "description": "TOP „Genehmigung der Niederschrift“ einer Folgesitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "approval_meeting": {
+      "title": "Folgesitzung",
+      "description": "Folgesitzung des Gremiums, falls kein TOP gewählt ist.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "approval_note": {
+      "title": "Genehmigungsvermerk",
+      "description": "Vermerk; ohne Angabe aus der Folgesitzung gebildet.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+      "approval_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"
+    }
+  ]
+}

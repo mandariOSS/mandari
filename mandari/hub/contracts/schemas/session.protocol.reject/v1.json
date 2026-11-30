@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.protocol.reject:v1",
+  "title": "Niederschrift zurückweisen",
+  "description": "Eine Niederschrift in der Prüfung geht mit Anmerkungen zurück in den Entwurf; die Anmerkung steht im Prüfprotokoll. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung in Session.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "comment": {
+      "title": "Anmerkung",
+      "description": "Anmerkung zur Zurückweisung.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+      "comment": "Bitte TOP 3 ergänzen."
+    }
+  ]
+}

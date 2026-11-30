@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.protocol_correction.propose:v1",
+  "title": "Berichtigung der Niederschrift beantragen",
+  "description": "Nach der Genehmigung ändert sich eine Niederschrift nur über eine Berichtigung mit Grund: am allgemeinen Teil, am nichtöffentlichen allgemeinen Teil oder an einem TOP (Ergebnis, Summen, Einzelstimmen, Texte). Ohne Vier-Augen-Prinzip ist sie sofort wirksam, sonst nach der Bestätigung durch eine zweite Person. Die Quittung nennt Kennung, Wirksamkeit und Hinweise. Verstößt der Inhalt gegen eine fachliche Regel (Grund fehlt, keine Änderung, Stimmrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "target"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung in Session.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "target": {
+      "title": "Gegenstand",
+      "description": "TOP (item), allgemeiner Teil (general) oder nichtöffentlicher allgemeiner Teil (general_np).",
+      "type": "string",
+      "enum": [
+        "item",
+        "general",
+        "general_np"
+      ]
+    },
+    "agenda_item": {
+      "title": "Tagesordnungspunkt",
+      "description": "Kennung des TOP, wenn der Gegenstand ein TOP ist.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "title": "Grund",
+      "description": "Grund der Berichtigung.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "values": {
+      "title": "Neue Werte",
+      "description": "Neue Werte des Gegenstands; nur geänderte Felder zählen.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vote_result": {
+          "title": "Ergebnis",
+          "description": "Festgestelltes Ergebnis.",
+          "type": "string",
+          "enum": [
+            "pending",
+            "approved",
+            "rejected",
+            "deferred",
+            "withdrawn",
+            "noted"
+          ]
+        },
+        "votes_yes": {
+          "title": "Ja-Stimmen",
+          "description": "Nur bei Nur Summen und geheimer Abstimmung.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "votes_no": {
+          "title": "Nein-Stimmen",
+          "description": "Nur bei Nur Summen und geheimer Abstimmung.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "votes_abstain": {
+          "title": "Enthaltungen",
+          "description": "Nur bei Nur Summen und geheimer Abstimmung.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "resolution_text": {
+          "title": "Beschlusstext",
+          "description": "Beschlusstext des TOP.",
+          "type": "string",
+          "maxLength": 100000,
+          "x-content": true
+        },
+        "protocol_note": {
+          "title": "Protokolltext",
+          "description": "Protokolltext des TOP.",
+          "type": "string",
+          "maxLength": 200000,
+          "x-content": true
+        },
+        "resolution_text_np": {
+          "title": "Nichtöffentlicher Beschlusstext",
+          "description": "Nichtöffentlicher Beschlusstext des TOP.",
+          "type": "string",
+          "maxLength": 100000,
+          "x-content": true
+        },
+        "protocol_note_np": {
+          "title": "Nichtöffentlicher Protokolltext",
+          "description": "Nichtöffentlicher Protokolltext des TOP.",
+          "type": "string",
+          "maxLength": 200000,
+          "x-content": true
+        },
+        "content": {
+          "title": "Allgemeiner Teil",
+          "description": "Allgemeiner Teil der Niederschrift.",
+          "type": "string",
+          "maxLength": 500000,
+          "x-content": true
+        },
+        "chair_name": {
+          "title": "Vorsitz (Unterschrift)",
+          "description": "Name für die Unterschrift des Vorsitzes.",
+          "type": "string",
+          "maxLength": 255,
+          "x-content": true
+        },
+        "recorder_name": {
+          "title": "Protokollführung (Unterschrift)",
+          "description": "Name für die Unterschrift der Protokollführung.",
+          "type": "string",
+          "maxLength": 255,
+          "x-content": true
+        },
+        "content_np": {
+          "title": "Allgemeiner Teil (nichtöffentlich)",
+          "description": "Nichtöffentlicher allgemeiner Teil.",
+          "type": "string",
+          "maxLength": 500000,
+          "x-content": true
+        }
+      }
+    },
+    "votes": {
+      "title": "Einzelstimmen",
+      "description": "Stimmen je Person der Anwesenheitsliste; eine leere Stimme entfernt die gespeicherte. Personen ohne Eintrag in der Anwesenheitsliste bleiben unberücksichtigt.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "person",
+          "vote"
+        ],
+        "properties": {
+          "person": {
+            "title": "Person",
+            "description": "Kennung der Person in Session.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "vote": {
+            "title": "Stimme",
+            "description": "Ja, Nein, Enthaltung, befangen (Mitwirkungsverbot), nicht teilgenommen oder leer (entfernen).",
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "abstain",
+              "excluded",
+              "not_participating",
+              ""
+            ]
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+      "target": "item",
+      "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "reason": "Zählfehler bei der Abstimmung.",
+      "values": {
+        "votes_yes": 10,
+        "votes_no": 1
+      }
+    },
+    {
+      "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+      "target": "general",
+      "reason": "Name der Protokollführung falsch geschrieben.",
+      "values": {
+        "recorder_name": "Max Mustermann"
+      }
+    }
+  ]
+}

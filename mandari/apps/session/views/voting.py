@@ -10,35 +10,42 @@ Digitale Abstimmung und Umlaufbeschlüsse (Issue #41).
   geheimhaltungspflichtigen Angelegenheit nach dem Landesprofil unzulässig, sobald jemand zugeschaltet
   teilnimmt, nennt die Erfassung Grund und Norm und bietet nur die Vertagung an
 - Umlaufbeschlüsse: Anlage, Rücklauf-Erfassung, Ergebnisfeststellung
+
+Geschrieben wird nur über Befehle (``apps/session/befehle/abstimmungen.py``, Issue #1589): Die Views lesen das
+Formular und rufen den Befehl auf, den auch die Schnittstelle anbietet. Rechte, Sperren, Prüfung, Prüfprotokoll und
+Ereignisse liegen beim Befehl.
 """
 
 import contextlib
-from datetime import date
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
-from .. import audit, hub_events
+from ..befehle import abstimmungen, ausfuehren
 from ..models import (
     SessionAgendaItem,
     SessionCircularResolution,
     SessionCircularVote,
     SessionOrganization,
     SessionPaper,
+    SessionPerson,
     SessionVote,
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import attendance_service, cockpit_service, participation_service, protocol_lock, voting_service
+from ..services import attendance_service, participation_service, voting_service
 from ..visibility import meeting_q, paper_visible
 from .nexturl import safe_next_url
+
+#: Formularfelder der Einzelstimmen (``vote_<Person>``) und der ausdrücklich entfernten Stimmen
+VOTE_FIELD = "vote_"
+REMOVE_FIELD = "remove_vote_"
 
 
 def _circulars(view):
@@ -155,160 +162,62 @@ class VotingCaptureView(SessionViewMixin, TemplateView):
         return context
 
     def post(self, request, tenant_slug, item_id):
+        # Sichtbarkeit (404) und Nummer für die Meldungen; erfasst wird im Befehl unter der Sperre der Sitzung
         item = _get_item(self, item_id)
-        # Drehscheibe (Issue #535): Abstimmung, Beschluss, Vertagung und Rücknahme eines Ergebnisses
-        with transaction.atomic(), hub_events.track(self.session_tenant) as tracked:
-            # Sperre auf der Sitzung wie bei jeder Cockpit-Aktion (Issue #140): Erfassung und Cockpit schreiben
-            # nacheinander, der TOP wird erst unter der Sperre geladen
-            cockpit_service.lock_meeting(item.meeting_id)
-            tracked.agenda(item.meeting)
-            return self._capture(request, _get_item(self, item_id))
-
-    def _capture(self, request, item):
         back = redirect("session:voting_capture", tenant_slug=self.session_tenant.slug, item_id=item.id)
-        data = request.POST
-        # Gespeichertes Ergebnis vor den Formularwerten: Vertagen nur ohne festgestelltes Ergebnis (wie im Cockpit)
-        stored_result = item.vote_result
-
-        # Art, Wahl und Ergebnis nur übernehmen, wenn sie hier geändert wurden – sonst gilt der aktuelle Stand,
-        # etwa ein inzwischen im Sitzungscockpit festgestelltes Ergebnis (Issue #140)
-        method = voting_service.form_value(data, "voting_method", item.voting_method)
-        if method not in {value for value, _ in SessionAgendaItem.VOTING_METHOD_CHOICES}:
-            method = item.voting_method
-        item.voting_method = method
-        # Wahl (Issue #139): Das Landesprofil kann Zugeschaltete ausschließen
-        item.is_election = voting_service.form_flag(data, "is_election", item.is_election)
-
-        # Ergebnis (optional mitpflegen); „Vertagen“ aus dem Hinweis zur Sperre (Issue #754)
-        result = (
-            "deferred" if data.get("vertagen") else voting_service.form_value(data, "vote_result", item.vote_result)
-        )
-        if result in {value for value, _ in item._meta.get_field("vote_result").choices}:
-            item.vote_result = result
-
-        assessed = voting_service.eligibility(item.meeting, item, at=participation_service.vote_time(item))
-        sperre = assessed.remote_rule
-        if sperre is not None and sperre.barred:
-            # In dieser Sitzung unzulässig (Issue #754): weder Summen noch Stimmen, nur die Vertagung
-            if item.vote_result != "deferred":
-                messages.error(request, sperre.message)
-                return back
-            if stored_result == "deferred":
-                messages.info(request, f"TOP {item.number} ist bereits vertagt.")
-                return back
-            if stored_result != "pending":
-                label = dict(item._meta.get_field("vote_result").choices).get(stored_result, stored_result)
-                messages.error(
-                    request,
-                    f"Für TOP {item.number} ist bereits ein Ergebnis festgestellt ({label}) – vertagen lässt sich "
-                    "nur ein TOP ohne Ergebnis.",
-                )
-                return back
-            return self._defer(request, item, back)
-        votes_by_person = {}
-        for attendance in item.meeting.attendances.select_related("person"):
-            key = f"vote_{attendance.person_id}"
-            if key in data:
-                votes_by_person[attendance.person] = data.get(key, "")
-        # Gültige Stimmen gestörter Personen nur ausdrücklich entfernen, unverändert nicht neu schreiben (Issue #1045)
-        remove = {key.removeprefix("remove_vote_") for key in data if key.startswith("remove_vote_")}
-        voting_service.guard_kept_votes(item, assessed, votes_by_person, remove=remove)
-        if method not in voting_service.INDIVIDUAL_METHODS:
-            # Geheim und „Nur Summen“: Summen manuell, keine Einzelstimmen – höchstens so viele wie stimmberechtigt
-            # anwesend, abzüglich der Befangenen nach dieser Erfassung. Fehlt ein Feld, bleibt der gespeicherte Wert.
-            counts = {}
-            for field in voting_service.COUNT_FIELDS:
-                counts[field] = getattr(item, field)
-                raw = voting_service.form_value(data, field, None)
-                if raw is not None:
-                    with contextlib.suppress(TypeError, ValueError):
-                        counts[field] = max(0, min(9999, int(raw)))
-            final = {v.person_id: v.vote for v in item.votes.all()}
-            final.update({person.pk: value for person, value in votes_by_person.items()})
-            excluded = sum(1 for pk, value in final.items() if value == "excluded" and pk in assessed.voting_person_ids)
-            check = voting_service.check_counts(
-                item,
-                counts["votes_yes"],
-                counts["votes_no"],
-                counts["votes_abstain"],
-                assessed=assessed,
-                excluded=excluded,
+        ergebnis = ausfuehren(request, abstimmungen.ABSTIMMEN, _abstimmung(request.POST, item.pk))
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return back
+        daten = ergebnis.quittung.data
+        if daten.get("ausgang") == abstimmungen.SCHON_VERTAGT:
+            messages.info(request, f"TOP {item.number} ist bereits vertagt.")
+            return back
+        if daten.get("ausgang") == abstimmungen.VERTAGT:
+            messages.success(request, f"TOP {item.number} wurde vertagt. Bitte in einer Präsenzsitzung behandeln.")
+        else:
+            for hinweis in daten.get("hinweise", ()):
+                messages.warning(request, hinweis)
+            messages.success(
+                request,
+                f"Abstimmung zu TOP {item.number} erfasst "
+                f"(Ja {daten['ja']} / Nein {daten['nein']} / Enthaltung {daten['enthaltung']}).",
             )
-            if check.hard:
-                messages.error(request, check.message)
-                return back
-            if check.exceeded:
-                messages.warning(request, check.message)
-            for field, value in counts.items():
-                setattr(item, field, value)
-
-        # Sperre und Stimmrecht (Issue #318): alles oder nichts. Nur die Felder der Erfassung speichern –
-        # Zeiten und Abstimmungszeitpunkte gehören dem Cockpit (Issue #140)
-        try:
-            with transaction.atomic():
-                item.save(update_fields=voting_service.CAPTURE_FIELDS)
-                tally = voting_service.capture_votes(
-                    item, votes_by_person, recorded_by=self.session_user, assessed=assessed
-                )
-                # Ergebnisregel des Landesprofils (Issue #757) nach den Summen – auch aus Einzelstimmen
-                problem = voting_service.result_rule_problem(item)
-                if problem:
-                    raise voting_service.VotingRightsError(problem)
-        except (voting_service.VotingRightsError, protocol_lock.ProtocolLockedError) as exc:
-            messages.error(request, exc.user_message)
-            return back
-
-        # Direkter Eintrag „Stimmabgabe erfasst“ mit den einzelnen Stimmänderungen (Issue #221)
-        audit.log_event(
-            "vote",
-            item,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "abstimmung": item.get_voting_method_display(),
-                "wahl": item.is_election,
-                "ergebnis": item.get_vote_result_display(),
-                "ja": item.votes_yes,
-                "nein": item.votes_no,
-                "enthaltung": item.votes_abstain,
-                "befangen": [p.display_name for p in tally["excluded"]],
-                "stimmen": tally["changed"],
-            },
-        )
-        messages.success(
-            request,
-            f"Abstimmung zu TOP {item.number} erfasst "
-            f"(Ja {item.votes_yes} / Nein {item.votes_no} / Enthaltung {item.votes_abstain}).",
-        )
-        # Offene Cockpit-Ansichten holen den neuen Stand nach dem Commit ab (Signal des TOP, Issue #140)
-        next_url = safe_next_url(request, self.session_tenant.slug)
-        if next_url:
-            return redirect(next_url)
-        return back
-
-    def _defer(self, request, item, back):
-        """TOP vertagen statt abstimmen (Issue #754): Art, Wahl und Ergebnis speichern, keine Summen oder Stimmen."""
-        try:
-            item.save(update_fields=["voting_method", "is_election", "vote_result", "updated_at"])
-        except protocol_lock.ProtocolLockedError as exc:
-            messages.error(request, exc.user_message)
-            return back
-        audit.log_event(
-            "vote",
-            item,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "abstimmung": item.get_voting_method_display(),
-                "wahl": item.is_election,
-                "ergebnis": item.get_vote_result_display(),
-            },
-        )
-        messages.success(request, f"TOP {item.number} wurde vertagt. Bitte in einer Präsenzsitzung behandeln.")
         next_url = safe_next_url(request, self.session_tenant.slug)
         return redirect(next_url) if next_url else back
+
+
+def _abstimmung(data, item_id):
+    """
+    Formular der Abstimmungserfassung als Inhalt des Befehls.
+
+    Art, Wahl, Ergebnis und Summen nur, wenn die Person sie gegenüber dem Stand beim Laden geändert hat; sonst gilt
+    der gespeicherte Stand, etwa ein inzwischen im Sitzungscockpit festgestelltes Ergebnis (Issue #140). „Vertagen“
+    aus dem Hinweis zur Sperre setzt das Ergebnis „Vertagt“ (Issue #754).
+    """
+    inhalt = {"agenda_item": str(item_id)}
+    for name in ("voting_method", "vote_result"):
+        if voting_service.form_changed(data, name):
+            inhalt[name] = data.get(name)
+    if data.get("vertagen"):
+        inhalt["vote_result"] = "deferred"
+    if voting_service.flag_changed(data, "is_election"):
+        inhalt["is_election"] = bool(data.get("is_election"))
+    for name in voting_service.COUNT_FIELDS:
+        if voting_service.form_changed(data, name):
+            with contextlib.suppress(TypeError, ValueError):
+                inhalt[name] = max(0, min(9999, int(data.get(name))))
+    stimmen = []
+    for key in data:
+        person = uuid_param(key.removeprefix(VOTE_FIELD)) if key.startswith(VOTE_FIELD) else None
+        if person is not None:
+            stimmen.append({"person": person, "vote": data.get(key, "")})
+    if stimmen:
+        inhalt["votes"] = stimmen
+    entfernen = [uuid_param(key.removeprefix(REMOVE_FIELD)) for key in data if key.startswith(REMOVE_FIELD)]
+    if any(entfernen):
+        inhalt["remove_votes"] = sorted({person for person in entfernen if person})
+    return inhalt
 
 
 class CircularListView(SessionViewMixin, TemplateView):
@@ -345,75 +254,29 @@ class CircularCreateView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
-        organization = None
-        org_id = request.POST.get("organization", "").strip()
-        if org_id:
-            try:
-                organization = (
-                    SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True, pk=org_id)
-                    .exclude(organization_type="department")
-                    .first()
-                )
-            except (ValueError, DjangoValidationError):
-                organization = None
-
-        title = request.POST.get("title", "").strip()[:500]
-        resolution_text = request.POST.get("resolution_text", "").strip()
-        try:
-            deadline = date.fromisoformat(request.POST.get("deadline", ""))
-        except (TypeError, ValueError):
-            deadline = None
-
-        if organization is None or not title or not resolution_text or deadline is None:
-            messages.error(
-                request,
-                "Bitte Gremium, Betreff, Beschlussvorschlag und Rückmeldefrist angeben.",
-            )
-            return redirect("session:circulars", tenant_slug=tenant_slug)
-
-        paper = None
-        paper_id = request.POST.get("paper", "").strip()
-        if paper_id:
-            try:
-                paper = (
-                    SessionPaper.objects.filter(tenant=self.session_tenant, pk=paper_id)
-                    .visible_to(self.session_permissions)
-                    .first()
-                )
-            except (ValueError, DjangoValidationError):
-                paper = None
+        post = request.POST
+        inhalt = {
+            "title": post.get("title", "").strip()[:500],
+            "resolution_text": post.get("resolution_text", "").strip(),
+            # Ein nicht angehaktes Häkchen wird nicht übertragen: fehlt das Feld, ist der Umlauf nichtöffentlich
+            "is_public": post.get("is_public") == "1",
+        }
+        if organization := uuid_param(post.get("organization")):
+            inhalt["organization"] = organization
+        if deadline := parse_iso_date(post.get("deadline", "")):
+            inhalt["deadline"] = deadline.isoformat()
+        if paper_raw := post.get("paper", "").strip():
+            paper = uuid_param(paper_raw)
             if paper is None:
-                messages.error(request, "Die gewählte Vorlage wurde nicht gefunden.")
+                messages.error(request, abstimmungen.VORLAGE_UNBEKANNT)
                 return redirect("session:circulars", tenant_slug=tenant_slug)
-
-        # Ein nicht angehaktes Häkchen wird nicht übertragen: fehlt das Feld, ist der Umlauf nichtöffentlich
-        is_public = request.POST.get("is_public") == "1"
-        # Die Nummer der Vorlage stünde sonst für alle mit Sitzungsrecht am öffentlichen Umlauf
-        if is_public and paper is not None and not paper.is_public:
-            messages.error(request, "Ein Umlauf zu einer nichtöffentlichen Vorlage muss selbst nichtöffentlich sein.")
+            inhalt["paper"] = paper
+        ergebnis = ausfuehren(request, abstimmungen.UMLAUF_STARTEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return redirect("session:circulars", tenant_slug=tenant_slug)
-
-        circular = SessionCircularResolution.objects.create(
-            tenant=self.session_tenant,
-            organization=organization,
-            title=title,
-            resolution_text=resolution_text,
-            paper=paper,
-            deadline=deadline,
-            is_public=is_public,
-            created_by=self.session_user,
-        )
-        voting_service.assign_circular_number(circular)
-        audit.log_event(
-            "create",
-            circular,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"umlauf": circular.reference, "gremium": organization.name, "frist": deadline.isoformat()},
-        )
-        messages.success(request, f"Umlaufbeschluss {circular.reference} wurde gestartet.")
-        return redirect("session:circular_detail", tenant_slug=tenant_slug, circular_id=circular.id)
+        messages.success(request, f"Umlaufbeschluss {ergebnis.quittung.data['umlauf_nummer']} wurde gestartet.")
+        return redirect("session:circular_detail", tenant_slug=tenant_slug, circular_id=ergebnis.quittung.reference)
 
 
 class CircularDetailView(SessionViewMixin, TemplateView):
@@ -461,52 +324,19 @@ class CircularVoteView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, circular_id):
         circular = get_object_or_404(_circulars(self), pk=circular_id)
-        if circular.status != "open":
-            messages.error(request, "Der Umlauf ist bereits abgeschlossen.")
-            return redirect("session:circular_detail", tenant_slug=tenant_slug, circular_id=circular.id)
-
-        person_id = uuid_param(request.POST.get("person"))
-        membership = voting_service.voting_members(circular).filter(person_id=person_id).first() if person_id else None
-        vote_value = request.POST.get("vote", "")
-        if membership is None or vote_value not in {v for v, _ in SessionCircularVote.VOTE_CHOICES}:
-            messages.error(request, "Bitte Person und Stimme angeben.")
-            return redirect("session:circular_detail", tenant_slug=tenant_slug, circular_id=circular.id)
-
-        try:
-            received_at = date.fromisoformat(request.POST.get("received_at", ""))
-        except (TypeError, ValueError):
-            received_at = timezone.localdate()
-
-        previous = (
-            SessionCircularVote.objects.filter(circular=circular, person=membership.person)
-            .values_list("vote", flat=True)
-            .first()
-        )
-        SessionCircularVote.objects.update_or_create(
-            circular=circular,
-            person=membership.person,
-            defaults={
-                "vote": vote_value,
-                "received_at": received_at,
-                "recorded_by": self.session_user,
-            },
-        )
-        vote_labels = dict(SessionCircularVote.VOTE_CHOICES)
-        # Direkter Eintrag „Stimmabgabe erfasst“ je Rücklauf, mit vorheriger Stimme (Issue #221)
-        audit.log_event(
-            "vote",
-            circular,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "umlauf": circular.reference,
-                "ruecklauf": membership.person.display_name,
-                "stimme": vote_labels[vote_value],
-                "vorher": vote_labels.get(previous, previous) if previous else None,
-            },
-        )
-        messages.success(request, f"Rücklauf von {membership.person.display_name} erfasst.")
+        inhalt = {"circular": str(circular.pk)}
+        if person := uuid_param(request.POST.get("person")):
+            inhalt["person"] = person
+        if vote := request.POST.get("vote", ""):
+            inhalt["vote"] = vote
+        if received_at := parse_iso_date(request.POST.get("received_at", "")):
+            inhalt["received_at"] = received_at.isoformat()
+        ergebnis = ausfuehren(request, abstimmungen.RUECKLAUF, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        else:
+            person = SessionPerson.objects.get(pk=ergebnis.quittung.data["person"])
+            messages.success(request, f"Rücklauf von {person.display_name} erfasst.")
         return redirect("session:circular_detail", tenant_slug=tenant_slug, circular_id=circular.id)
 
 
@@ -516,39 +346,22 @@ class CircularCloseView(SessionViewMixin, View):
     permission_required = "edit_meetings"
     http_method_names = ["post"]
 
-    RESULTS = {"adopted", "rejected", "cancelled"}
-
     def post(self, request, tenant_slug, circular_id):
         circular = get_object_or_404(_circulars(self), pk=circular_id)
-        result = request.POST.get("result", "")
-        if circular.status != "open" or result not in self.RESULTS:
-            messages.error(request, "Der Umlauf ist bereits abgeschlossen.")
-            return redirect("session:circular_detail", tenant_slug=tenant_slug, circular_id=circular.id)
-
-        tally = voting_service.circular_tally(circular)
-        circular.status = result
-        circular.result_note = request.POST.get("result_note", "").strip()
-        circular.decided_at = timezone.now()
-        circular.save()
-
-        audit.log_event(
-            "vote_result",
-            circular,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "umlauf": circular.reference,
-                "ergebnis": circular.get_status_display(),
-                "ja": tally["yes"],
-                "nein": tally["no"],
-                "enthaltung": tally["abstain"],
-                "ruecklaeufe": f"{tally['responded']}/{tally['total_members']}",
-            },
-        )
-        messages.success(
-            request,
-            f"Umlaufbeschluss {circular.reference}: {circular.get_status_display()} "
-            f"(Ja {tally['yes']} / Nein {tally['no']} / Enthaltung {tally['abstain']}).",
-        )
+        inhalt = {
+            "circular": str(circular.pk),
+            "result": request.POST.get("result", ""),
+            "result_note": request.POST.get("result_note", "").strip(),
+        }
+        ergebnis = ausfuehren(request, abstimmungen.UMLAUF_ABSCHLIESSEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        else:
+            daten = ergebnis.quittung.data
+            status = dict(SessionCircularResolution.STATUS_CHOICES).get(daten["ergebnis"], daten["ergebnis"])
+            messages.success(
+                request,
+                f"Umlaufbeschluss {circular.reference}: {status} "
+                f"(Ja {daten['ja']} / Nein {daten['nein']} / Enthaltung {daten['enthaltung']}).",
+            )
         return redirect("session:circular_detail", tenant_slug=tenant_slug, circular_id=circular.id)

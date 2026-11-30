@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.protocol_correction.reject:v1",
+  "title": "Berichtigung ablehnen",
+  "description": "Eine beantragte Berichtigung wird abgelehnt, auch von der antragstellenden Person (Rückzug). Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "correction"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung in Session.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "correction": {
+      "title": "Berichtigung",
+      "description": "Kennung der Berichtigung (aus der Quittung beim Antrag).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "note": {
+      "title": "Vermerk",
+      "description": "Vermerk zur Ablehnung.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+      "correction": "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f",
+      "note": "Der Stand war schon richtig."
+    }
+  ]
+}

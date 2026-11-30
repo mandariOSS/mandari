@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.circular_resolution.close:v1",
+  "title": "Umlauf abschließen",
+  "description": "Der Sitzungsdienst stellt das Ergebnis eines offenen Umlaufs fest (angenommen, abgelehnt) oder bricht ihn ab. Die Quittung nennt Ergebnis und Auszählung. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche Umläufe dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "circular",
+    "result"
+  ],
+  "properties": {
+    "circular": {
+      "title": "Umlaufbeschluss",
+      "description": "Kennung des Umlaufbeschlusses (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "result": {
+      "title": "Ergebnis",
+      "description": "Angenommen, abgelehnt oder abgebrochen.",
+      "type": "string",
+      "enum": [
+        "adopted",
+        "rejected",
+        "cancelled"
+      ]
+    },
+    "result_note": {
+      "title": "Ergebnisvermerk",
+      "description": "Vermerk zum Ergebnis.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "circular": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "result": "adopted"
+    },
+    {
+      "circular": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "result": "cancelled",
+      "result_note": "Vorlage zurückgezogen."
+    }
+  ]
+}

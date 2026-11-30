@@ -9,9 +9,12 @@ Views für:
 - Versand-/Übergabevermerk mit Audit-Eintrag
 - Beschlusskontrolle: Umsetzungsstand, Zuständigkeit, Frist mit Audit-Eintrag
 - CSV-Export des Registers inkl. Umsetzungsstand
+
+Geschrieben wird nur über Befehle (``apps/session/befehle/beschluesse.py``, Issue #1589): Die Views lesen das
+Formular und rufen den Befehl auf, den auch die Schnittstelle anbietet. Rechte, Vier-Augen-Prinzip, Prüfprotokoll und
+Ereignisse liegen beim Befehl.
 """
 
-from datetime import date
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -23,13 +26,15 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common import csv_safety
+from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
-from .. import audit, hub_events
-from ..models import SessionAgendaItem, SessionMeeting, SessionOrganization, SessionResolutionForwarding
+from .. import audit
+from ..befehle import ausfuehren, beschluesse
+from ..models import SessionAgendaItem, SessionMeeting, SessionOrganization
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import four_eyes_service, resolution_service
+from ..services import resolution_service
 from .nexturl import safe_next_url
 
 
@@ -182,8 +187,10 @@ class ResolutionBatchView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, meeting_id):
         meeting = _get_meeting(self, meeting_id)
-        assigned = resolution_service.ensure_numbers_for_meeting(meeting)
-        if assigned:
+        ergebnis = ausfuehren(request, beschluesse.NUMMERN_VERGEBEN, {"meeting": str(meeting.pk)})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        elif assigned := ergebnis.quittung.data.get("vergeben"):
             messages.success(request, f"Beschlussausfertigung: {assigned} Beschlussnummer(n) vergeben.")
         else:
             messages.info(request, "Alle gefassten Beschlüsse dieser Sitzung haben bereits Beschlussnummern.")
@@ -278,48 +285,19 @@ class ResolutionForwardingCreateView(SessionViewMixin, View):
     permission_required = "edit_meetings"
     http_method_names = ["post"]
 
-    VALID_METHODS = {choice[0] for choice in SessionResolutionForwarding._meta.get_field("method").choices}
-
     def post(self, request, tenant_slug, item_id):
         item = _get_item(self, item_id)
-        recipient = request.POST.get("recipient", "").strip()[:255]
-        if not recipient:
-            messages.error(request, "Bitte die zuständige Stelle angeben.")
+        inhalt = {
+            "agenda_item": str(item.pk),
+            "recipient": request.POST.get("recipient", "").strip()[:255],
+            "method": request.POST.get("method", "internal"),
+            "note": request.POST.get("note", "").strip(),
+        }
+        ergebnis = ausfuehren(request, beschluesse.UEBERGABE, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return redirect("session:resolutions", tenant_slug=self.session_tenant.slug)
-
-        method = request.POST.get("method", "internal")
-        if method not in self.VALID_METHODS:
-            method = "internal"
-
-        # Vier-Augen-Prinzip (Issue #222): nicht, wer die Niederschrift erstellt bzw. zuletzt bearbeitet hat
-        try:
-            four_eyes_service.authorize(four_eyes_service.PROCESS_FORWARDING, item, self.session_user)
-        except four_eyes_service.ApprovalError as exc:
-            messages.error(request, str(exc))
-            return redirect("session:resolutions", tenant_slug=self.session_tenant.slug)
-
-        forwarding = SessionResolutionForwarding.objects.create(
-            agenda_item=item,
-            recipient=recipient,
-            method=method,
-            note=request.POST.get("note", "").strip(),
-            sent_by=self.session_user,
-        )
-
-        # Audit: Übergabe nachweisbar protokollieren (wer, wann, an wen)
-        audit.log_event(
-            "create",
-            forwarding,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "beschluss": item.resolution_number or f"TOP {item.number}",
-                "empfaenger": recipient,
-                "uebergabeweg": forwarding.get_method_display(),
-            },
-        )
-        messages.success(request, f"Übergabe an „{recipient}“ wurde dokumentiert.")
+        messages.success(request, f"Übergabe an „{inhalt['recipient']}“ wurde dokumentiert.")
         next_url = safe_next_url(request, self.session_tenant.slug)
         if next_url:
             return redirect(next_url)
@@ -335,77 +313,30 @@ class ResolutionTrackingUpdateView(SessionViewMixin, View):
     permission_required = "edit_meetings"
     http_method_names = ["post"]
 
-    VALID_STATUSES = {value for value, _ in SessionAgendaItem.IMPLEMENTATION_CHOICES}
-
     def post(self, request, tenant_slug, item_id):
         item = _get_item(self, item_id)
-        if item.vote_result != "approved":
-            messages.error(request, "Beschlusskontrolle ist nur für angenommene Beschlüsse möglich.")
-            return self._redirect(request)
-
-        status = request.POST.get("status", "")
-        if status not in self.VALID_STATUSES:
-            messages.error(request, "Ungültiger Umsetzungsstand.")
-            return self._redirect(request)
-
         deadline_raw = request.POST.get("deadline", "").strip()
         deadline = None
         if deadline_raw:
-            try:
-                deadline = date.fromisoformat(deadline_raw)
-            except ValueError:
+            deadline = parse_iso_date(deadline_raw)
+            if deadline is None:
                 messages.error(request, "Ungültiges Datum für die Erledigungsfrist.")
                 return self._redirect(request)
-
-        old = {
-            "status": item.get_implementation_status_display(),
-            "stelle": item.implementation_recipient,
-            "frist": item.implementation_deadline.isoformat() if item.implementation_deadline else "",
+        inhalt = {
+            "agenda_item": str(item.pk),
+            "status": request.POST.get("status", ""),
+            "recipient": request.POST.get("recipient", "").strip()[:255],
+            "deadline": deadline.isoformat() if deadline else None,
+            "note": request.POST.get("note", "").strip(),
+            "public_note": request.POST.get("public_note", "").strip()[:2000],
+            "public": request.POST.get("public") != "0",
         }
-
-        item.implementation_status = status
-        item.implementation_recipient = request.POST.get("recipient", "").strip()[:255]
-        item.implementation_deadline = deadline
-        item.implementation_note = request.POST.get("note", "").strip()
-        item.implementation_public_note = request.POST.get("public_note", "").strip()[:2000]
-        item.implementation_public = request.POST.get("public") != "0"
-        item.implementation_updated_at = timezone.now()
-        item.implementation_updated_by = self.session_user
-        # Drehscheibe (Issue #535): Umsetzungsstand (öffentlich nur, wenn zur Veröffentlichung freigegeben)
-        with hub_events.track(self.session_tenant) as tracked:
-            tracked.agenda(item.meeting)
-            item.save(
-                update_fields=[
-                    "implementation_status",
-                    "implementation_recipient",
-                    "implementation_deadline",
-                    "implementation_note",
-                    "implementation_public_note",
-                    "implementation_public",
-                    "implementation_updated_at",
-                    "implementation_updated_by",
-                    "updated_at",
-                ]
-            )
-
-        audit.log_event(
-            "update",
-            item,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "beschluss": item.resolution_number or f"TOP {item.number}",
-                "beschlusskontrolle_vorher": old,
-                "umsetzungsstand": item.get_implementation_status_display(),
-                "zustaendige_stelle": item.implementation_recipient,
-                "frist": deadline.isoformat() if deadline else "",
-            },
-        )
-        messages.success(
-            request,
-            f"Beschlusskontrolle aktualisiert: {item.get_implementation_status_display()}.",
-        )
+        ergebnis = ausfuehren(request, beschluesse.BESCHLUSSKONTROLLE, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return self._redirect(request)
+        status = dict(SessionAgendaItem.IMPLEMENTATION_CHOICES).get(ergebnis.quittung.data["umsetzungsstand"], "")
+        messages.success(request, f"Beschlusskontrolle aktualisiert: {status}.")
         return self._redirect(request)
 
     def _redirect(self, request):

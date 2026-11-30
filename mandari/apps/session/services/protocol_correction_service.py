@@ -237,8 +237,10 @@ def _vote_changes(
     old: dict[str, str] = {}
     new: dict[str, str] = {}
     rejected: list[str] = []
+    # Das Feld „vote_result“ (Ergebnis) beginnt wie die Stimmen, ist aber keine
+    felder = {spec.name for spec in ITEM_FIELDS}
     for key, raw in data.items():
-        if not key.startswith(VOTE_PREFIX):
+        if not key.startswith(VOTE_PREFIX) or key in felder:
             continue
         try:
             person_id = str(uuid.UUID(key.removeprefix(VOTE_PREFIX)))
