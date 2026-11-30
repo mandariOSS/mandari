@@ -41,6 +41,8 @@ from apps.work.sanitize import MAX_TABLE_ROW_SPAN, MAX_TABLE_SPAN
 logger = logging.getLogger(__name__)
 
 PT_JE_MM = 72 / 25.4
+#: Zeichen, die einen Satz schließen können, ohne selbst Satzzeichen zu sein (Klammern, Anführungszeichen)
+SCHLIESSEND = ")]}\"'“”‘’»«›‹"
 #: Größte Seitenzahl für die treue Übernahme (darüber: bisheriger Textimport)
 MAX_SEITEN = 150
 #: Auflösung der Grafiken im Textfluss (Faktor zu 72 dpi): 2,5 ergibt 180 dpi
@@ -258,6 +260,8 @@ class Absatz:
     rahmen: Rahmentabelle | None = None
     #: Rechte Kante des Blocksatzes (kann vor dem Satzspiegel enden: Einzug rechts)
     rand_rechts: float | None = None
+    #: Lage im Satz: Grundlinie der ersten Zeile und Zeilenhöhe (``_satzlage``)
+    satz: tuple[float, float] | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -1417,7 +1421,10 @@ def _gehoert_dazu(absatz: Absatz, zeile: Zeile, links: float, rechts: float) -> 
     woerter = _woerter(zeile)
     wortbreite = woerter[0][3] - woerter[0][2] if woerter else 0.0
     if vorige.x1 + _leer(vorige) + wortbreite <= rechts - 0.3:
-        if vorige.text.rstrip()[-1:] in ".:!?;" or rechts - vorige.x1 > (rechts - links) * 0.6:
+        # Satzende auch vor schließender Klammer oder schließendem Anführungszeichen: „… aufgeführt.)“, „… . )“
+        rest = vorige.text.rstrip(SCHLIESSEND + " \t")
+        satzende = rest != "" and rest[-1] in ".:!?;"
+        if satzende or rechts - vorige.x1 > (rechts - links) * 0.6:
             return False
         vorige.harter_umbruch = True
     return True
@@ -1458,6 +1465,28 @@ def _grundlinie_im_kasten(zeilenhoehe: float, schluessel: str, groesse: float) -
 
 def _pt(wert: float) -> str:
     return f"{round(wert, 2):g}pt"
+
+
+#: Chromium rechnet Längen in 1/64 Pixel (LayoutUnit), in pt: 3/256
+_LAYOUT_PT = 0.75 / 64
+
+
+def _zeilenhoehe_im_satz(wert: float) -> float:
+    """Zeilenhöhe, wie Chromium sie setzt: ``line-height`` (zwei Stellen in pt) auf 1/64 Pixel gerundet."""
+    return round(round(wert, 2) / _LAYOUT_PT) * _LAYOUT_PT
+
+
+def _abstand(wert: float) -> str | None:
+    """
+    Senkrechter Abstand (``margin``, ``padding``) als pt-Angabe, die Chromium genau auf das nächste 1/64 Pixel setzt.
+    Chromium schneidet solche Längen auf 1/64 Pixel ab (``line-height`` rundet es). Mit zwei Stellen geschrieben verlor
+    so jeder Absatz im Mittel ein halbes 1/64 Pixel, über eine Seite summierte sich das (#1600). Ohne Abstand: ``None``.
+    """
+    schritte = round(wert / _LAYOUT_PT)
+    if schritte == 0:
+        return None
+    # Mitte des Bereichs, den Chromium auf diese Schritte abschneidet (zur Null hin)
+    return _pt((schritte + (0.5 if schritte > 0 else -0.5)) * _LAYOUT_PT)
 
 
 def _stil(stile: list[str]) -> str:
@@ -1770,10 +1799,10 @@ def _absatz_html(
     haupt = erste.haupt()
     groesse = haupt.groesse
     schluessel = haupt.schrift
-    zeilenhoehe = _zeilenhoehe(absatz, zeilenhoehen)
+    grund, zeilenhoehe = _satzlage(absatz, zeilenhoehen)
     stile: list[str] = []
     # Senkrechte Lage: Abstand so, dass die erste Grundlinie genau an der Stelle des Originals steht
-    oben_kasten = erste.grund - _grundlinie_im_kasten(zeilenhoehe, schluessel, groesse)
+    oben_kasten = grund - _grundlinie_im_kasten(zeilenhoehe, schluessel, groesse)
     if abstand_vor is not None:
         abstand = oben_kasten - abstand_vor  # erster Absatz einer Tabellenzelle: Abstand zur Reihe darüber
     elif vorher is not None and _letzte_seite(vorher) == erste.seite:
@@ -1781,15 +1810,15 @@ def _absatz_html(
         abstand = oben_kasten - unten_vorher
     else:
         abstand = 0.0  # am Seitenanfang setzt die Satz-Kette den Block an den Satzspiegel
-    if abs(abstand) >= 0.05:
-        stile.append(f"margin-top: {_pt(abstand)}")
-    if seitenanfang is not None and oben_kasten - seitenanfang >= 0.05:
+    if (oben := _abstand(abstand)) is not None:
+        stile.append(f"margin-top: {oben}")
+    if seitenanfang is not None and oben_kasten > seitenanfang and (innen := _abstand(oben_kasten - seitenanfang)):
         # Word behält den Abstand vor dem Absatz auch oben auf der Seite; die Satz-Kette setzt den Block aber an den
         # Satzspiegel. Ein Innenabstand oben gehört zum Block und bleibt.
-        stile.append(f"padding-top: {_pt(oben_kasten - seitenanfang)}")
+        stile.append(f"padding-top: {innen}")
     # Letzter Absatz einer Zelle mit Rahmen: füllt die Zelle genau bis zur Reihe darunter; ragt sein Zeilenkasten im
     # Original über die Zelle hinaus (Word misst die Zeile knapper), zieht ein negativer Abstand die Zelle zurück
-    stile.append(f"margin-bottom: {_pt(abstand_nach or 0.0)}")
+    stile.append(f"margin-bottom: {_abstand(abstand_nach or 0.0) or '0pt'}")
     stile.append(f"line-height: {_pt(zeilenhoehe)}")
     if schluessel != basis_schrift:
         schrift = schriften.schrift(schluessel)
@@ -2016,12 +2045,11 @@ def _rahmen_html(
     kante = [xs[0] + p * 0.75 for p in pixel_x]
     stile = []
     if vorher is not None and _letzte_seite(vorher) == rahmen.seite:
-        abstand = ys[0] - _unterkante(vorher, zeilenhoehen)
-        if abs(abstand) >= 0.05:
-            stile.append(f"margin-top: {_pt(abstand)}")
-    elif seitenanfang is not None and ys[0] - seitenanfang >= 0.05:
+        if (oben := _abstand(ys[0] - _unterkante(vorher, zeilenhoehen))) is not None:
+            stile.append(f"margin-top: {oben}")
+    elif seitenanfang is not None and ys[0] > seitenanfang and (oben := _abstand(ys[0] - seitenanfang)):
         # Oben auf der Seite: Die Satz-Kette behält den Abstand über einer Tabelle
-        stile.append(f"margin-top: {_pt(ys[0] - seitenanfang)}")
+        stile.append(f"margin-top: {oben}")
     if abs(xs[0] - links) >= 0.05:
         stile.append(f"margin-left: {_pt(xs[0] - links)}")
     # Rechte Kante des Texts je Spaltengrenze: das Ende der längsten Zeile (wie beim Satzspiegel). Nur Zellen mit
@@ -2107,9 +2135,9 @@ def _letzte_seite(absatz: Absatz) -> int:
 
 
 def _unterkante(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> float:
-    """Unterkante des letzten Zeilenkastens (bzw. der Grafik oder Tabelle) im Original."""
+    """Unterkante des letzten Zeilenkastens (bzw. der Grafik oder Tabelle), wie der Satz sie setzt."""
     if absatz.art == "grafik" and absatz.bereich is not None:
-        return absatz.bereich.unten
+        return absatz.bereich.oben + _bildhoehe(absatz)
     if absatz.art == "tabelle" and absatz.tabelle is not None:
         return absatz.tabelle.unten
     if absatz.art == "rahmen" and absatz.rahmen is not None:
@@ -2117,13 +2145,79 @@ def _unterkante(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) ->
     return _kaesten(absatz, zeilenhoehen)[-1][2]
 
 
-def _zeilenhoehe(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> float:
-    """Zeilenhöhe eines Absatzes: der häufigste Abstand seiner Zeilen, bei einer Zeile der Wert seiner Schrift."""
+def _bildhoehe(absatz: Absatz) -> float:
+    """
+    Höhe eines Bilds im Satz (pt). Chromium schneidet die Breite auf 1/64 Pixel ab und rechnet die Höhe aus dem
+    Seitenverhältnis des gerenderten Bilds, wieder auf 1/64 Pixel abgeschnitten. Die Höhe im Original weicht davon um
+    bis zu einem halben Pixel ab; der Abstand zum nächsten Block rechnet ab der Unterkante im Satz (#1600).
+    """
+    bereich = absatz.bereich
+    assert bereich is not None
+    if absatz.bild[12:16] != b"IHDR":  # kein PNG gerendert
+        return bereich.unten - bereich.oben
+    breite_png = int.from_bytes(absatz.bild[16:20], "big")
+    hoehe_png = int.from_bytes(absatz.bild[20:24], "big")
+    # Breite in 1/64 Pixel, wie ``_grafik_html`` sie schreibt (zwei Stellen in pt)
+    breite = math.floor(round(bereich.x1 - bereich.x0, 2) / _LAYOUT_PT + 1e-6)
+    return math.floor(breite * hoehe_png / max(1, breite_png) + 1e-6) * _LAYOUT_PT
+
+
+def _satzlage(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> tuple[float, float]:
+    """
+    Grundlinie der ersten Zeile und Zeilenhöhe im Satz, so dass jede Zeile des Absatzes auf demselben Pixel steht wie
+    im Original. Chromium setzt jede Grundlinie auf ganze Pixel (0,75 pt), die Lage davor
+    rechnet es in 1/64 Pixel. Word rechnet ebenso in Pixeln, aber mit der unrunden Zeilenhöhe der Schrift (Arial 11 pt:
+    16,87 px): Meist stehen die Zeilen 17 px auseinander, jede siebte bis achte nur 16 px. Mit der häufigsten Höhe als
+    Zeilenhöhe wanderte der Text deshalb je Absatz um bis zu 1 pt (#1600). Passt keine Zeilenhöhe zu allen Zeilen
+    (eine Zeile mit größerer Schrift), bleibt es beim häufigsten Abstand.
+    """
+    if absatz.satz is not None:
+        return absatz.satz
     haupt = absatz.zeilen[0].haupt()
     abstaende = [b.grund - a.grund for a, b in pairwise(absatz.zeilen) if a.seite == b.seite]
     if abstaende:
-        return statistics.median(abstaende)
-    return zeilenhoehen.get((haupt.schrift, round(haupt.groesse, 1)), haupt.groesse * 1.15)
+        hoehe = statistics.median(abstaende)
+    else:
+        hoehe = zeilenhoehen.get((haupt.schrift, round(haupt.groesse, 1)), haupt.groesse * 1.15)
+    seiten = [[z.grund for z in absatz.zeilen if z.seite == s] for s in sorted({z.seite for z in absatz.zeilen})]
+    # Eine Zeile: mitten auf ihr Pixel, damit kleine Abweichungen davor sie nicht auf das nächste schieben
+    absatz.satz = _raster(seiten) or (round(seiten[0][0] / 0.75) * 0.75, _zeilenhoehe_im_satz(hoehe))
+    return absatz.satz
+
+
+def _raster(seiten: list[list[float]]) -> tuple[float, float] | None:
+    """
+    Grundlinie der ersten Zeile und Zeilenhöhe (pt, je auf 1/64 Pixel), mit denen Chromium jede Grundlinie auf das
+    Pixel rundet, auf dem sie im Original liegt; die Zeilenhöhe möglichst nah am mittleren Abstand. ``seiten``: die
+    Grundlinien des Absatzes je Seite. Die Zeilenhöhe gilt auf allen Seiten, die erste Zeile jeder Folgeseite setzt die
+    Satz-Kette an den Satzspiegel; dort muss das Raster nur zu den Abständen passen. ``None``: Keine Zeilenhöhe passt
+    zu allen Zeilen.
+    """
+    ziele = [[round(g / 0.75) for g in gruende] for gruende in seiten]
+    schritte = sum(len(z) - 1 for z in ziele)
+    if schritte == 0:
+        return None
+    mittel = sum(z[-1] - z[0] for z in ziele) / schritte
+    if mittel < 4:  # keine Textzeilen untereinander
+        return None
+    bester: tuple[tuple[float, float], float, float] | None = None
+    for k in range(round((mittel - 1) * 64), round((mittel + 1) * 64) + 1):
+        schritt = k / 64
+        # Je Seite: Lage der ersten Grundlinie (px), bei der jede Zeile auf ihr Pixel gerundet wird
+        lagen = [
+            (max(z - 0.5 - i * schritt for i, z in enumerate(zz)), min(z + 0.5 - i * schritt for i, z in enumerate(zz)))
+            for zz in ziele
+        ]
+        spiel = min(bis - von for von, bis in lagen)
+        if spiel < 2 / 64:  # mit Spiel, Chromium rundet die Hälfte nicht verlässlich
+            continue
+        guete = (abs(schritt - mittel), -spiel)
+        if bester is None or guete < bester[0]:
+            bester = (guete, schritt, sum(lagen[0]) / 2)
+    if bester is None:
+        return None
+    _, schritt, start = bester
+    return round(start * 64) / 64 * 0.75, schritt * 0.75
 
 
 def _kaesten(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> list[tuple[int, float, float]]:
@@ -2134,12 +2228,12 @@ def _kaesten(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> li
     Unterkante, nicht ab der des Originals.
     """
     haupt = absatz.zeilen[0].haupt()
-    zeilenhoehe = _zeilenhoehe(absatz, zeilenhoehen)
+    grund, zeilenhoehe = _satzlage(absatz, zeilenhoehen)
     versatz = _grundlinie_im_kasten(zeilenhoehe, haupt.schrift, haupt.groesse)
     kaesten: list[tuple[int, float, float]] = []
     for seite in sorted({z.seite for z in absatz.zeilen}):
         auf_der_seite = [z for z in absatz.zeilen if z.seite == seite]
-        oben = auf_der_seite[0].grund - versatz
+        oben = (grund if seite == absatz.zeilen[0].seite else auf_der_seite[0].grund) - versatz
         kaesten.append((seite, oben, oben + len(auf_der_seite) * zeilenhoehe))
     return kaesten
 
@@ -2194,11 +2288,10 @@ def _grafik_html(
     assert bereich is not None
     stile = []
     if vorher is not None and _letzte_seite(vorher) == bereich.seite:
-        abstand = bereich.oben - _unterkante(vorher, zeilenhoehen)
-        stile.append(f"margin-top: {_pt(abstand)}")
-    elif seitenanfang is not None and bereich.oben - seitenanfang >= 0.05:
+        stile.append(f"margin-top: {_abstand(bereich.oben - _unterkante(vorher, zeilenhoehen)) or '0pt'}")
+    elif seitenanfang is not None and bereich.oben > seitenanfang and (oben := _abstand(bereich.oben - seitenanfang)):
         # Oben auf der Seite: Die Satz-Kette behält den Abstand über einem Bild
-        stile.append(f"margin-top: {_pt(bereich.oben - seitenanfang)}")
+        stile.append(f"margin-top: {oben}")
     if bereich.x0 - links > 0.3:
         stile.append(f"margin-left: {_pt(bereich.x0 - links)}")
     stile.append("margin-bottom: 0pt")

@@ -24,6 +24,15 @@ const TOLERANZ = 0.5
 /** Mindestzahl an Zeilen eines geteilten Absatzes je Seite */
 const MIN_ZEILEN = 2
 
+/**
+ * Lücke auf 1/64 Pixel, wie Chromium Längen setzt (LayoutUnit; eine Höhe schneidet es dorthin ab). Mit dem
+ * ungerundeten Wert weitergerechnet, fehlte je Seitenumbruch im Mittel ein halbes 1/64 Pixel: Nach 100 Seiten stand
+ * der Text ein Pixel zu hoch (#1600).
+ */
+export function lueckePx(px: number): number {
+  return Math.round(px * 64) / 64
+}
+
 export function umbrechen(bloecke: MessBlock[], g: Seitengeometrie): Umbruch {
   const luecken: Luecke[] = []
   let versatz = 0
@@ -32,7 +41,8 @@ export function umbrechen(bloecke: MessBlock[], g: Seitengeometrie): Umbruch {
   /** Manuelle Seitenumbrüche vor dem nächsten Block (zwei hintereinander ergeben eine leere Seite) */
   let umbrueche = 0
 
-  const lueckeVor = (block: MessBlock, px: number): void => {
+  const lueckeVor = (block: MessBlock, genau: number): void => {
+    const px = lueckePx(genau)
     if (px <= 0) return
     luecken.push(
       block.art === 'zeile'
@@ -122,7 +132,7 @@ export function umbrechen(bloecke: MessBlock[], g: Seitengeometrie): Umbruch {
         break
       }
       seite += 1
-      const px = satzOben(g, seite) - (naechste.oben + versatz)
+      const px = lueckePx(satzOben(g, seite) - (naechste.oben + versatz))
       if (px > 0) {
         luecken.push({ art: 'zeile', pos: naechste.pos, px })
         versatz += px
