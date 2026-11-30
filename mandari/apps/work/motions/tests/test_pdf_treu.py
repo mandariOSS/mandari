@@ -651,3 +651,13 @@ def test_tabellenzeile_zufaellig_an_gleicher_stelle_bleibt_inhalt() -> None:
 
     assert rollen({3, 7}) == ["grafik", "grafik"]
     assert set(rollen(set(range(1, 10)))) == {"hintergrund"}
+
+
+def test_luecken_teilen_den_lauf_mit_zeichenabstand() -> None:
+    """Große Lücken teilen den Lauf; jeder Teil behält den Zeichenabstand der Zeile (sonst wird sie breiter)."""
+    zeile = _zeile("6. Änderung der Parkgebührenordnung für", dehnung=11.0)
+    zeile.laeufe[0].zeichenabstand = -0.13
+    pdf_treu._luecken_setzen(zeile, 0, 545.0, tab_frei=False)
+    assert len(zeile.laeufe) == 5
+    assert {lauf.zeichenabstand for lauf in zeile.laeufe} == {-0.13}
+    assert [round(lauf.luecke, 2) for lauf in zeile.laeufe] == [0.0, 11.0, 11.0, 11.0, 11.0]

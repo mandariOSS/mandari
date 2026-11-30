@@ -31,7 +31,7 @@ import math
 import re
 import statistics
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Any
 
@@ -1678,20 +1678,9 @@ def _luecken_setzen(zeile: Zeile, ab: int, rechts: float, tab_frei: bool) -> flo
         for a, b in pairwise(grenzen):
             if a == b:
                 continue
-            neu.append(
-                Lauf(
-                    text[a:b],
-                    lauf.schrift,
-                    lauf.groesse,
-                    lauf.fett,
-                    lauf.kursiv,
-                    lauf.farbe,
-                    lauf.x0,
-                    lauf.x1,
-                    lauf.unterstrichen,
-                    luecke=schnitte.get(pos + a, 0.0),
-                )
-            )
+            # Teile behalten alle Angaben des Laufs, auch den Zeichenabstand der Zeile (ohne ihn wurde eine Zeile mit
+            # großen Lücken im Export um einige pt breiter, und ihr letztes Wort brach um)
+            neu.append(replace(lauf, text=text[a:b], luecke=schnitte.get(pos + a, 0.0)))
         pos += len(text)
     zeile.laeufe = neu
     return None
