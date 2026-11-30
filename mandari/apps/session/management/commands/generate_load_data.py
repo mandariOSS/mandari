@@ -21,6 +21,10 @@ entfernt die Daten des Profils zuerst und legt sie neu an, ``--reset`` entfernt
 sie nur. Der Zufall hängt allein am ``--seed``, zwei Läufe mit demselben Seed
 liefern denselben Datenbestand.
 
+Daten anderer Module schreibt das Kommando nicht selbst (Kennzahl K1, Issue #1588): den RIS-Bestand über
+``insight_core.demodaten.lastdaten``, Fraktion, Rollen und Mitgliedschaften über ``apps.tenants.schreiben``, Konten
+über ``apps.accounts.demokonten`` und Anträge über ``apps.work.demodaten.lastdaten``.
+
 Das Kommando ist für Entwicklungs- und Testumgebungen gedacht. Außerhalb von
 ``DEBUG`` bricht es ab, sofern nicht ``--ich-weiss-was-ich-tue`` gesetzt ist.
 
@@ -45,6 +49,11 @@ from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
+
+from apps.accounts import demokonten
+from apps.tenants import schreiben
+from apps.work.demodaten import lastdaten as work_lastdaten
+from insight_core.demodaten import lastdaten as ris_lastdaten
 
 PRAEFIX = "last"
 DOMAENE = "lasttest.mandari.invalid"
@@ -222,20 +231,15 @@ class Command(BaseCommand):
         return f"{THEMEN[index % len(THEMEN)]} {ORTSTEILE[(index // len(THEMEN)) % len(ORTSTEILE)]}"
 
     def _nutzer(self, schluessel: str, vorname: str, nachname: str) -> Any:
-        from apps.accounts.models import User
-
         # Alle Konten teilen ein Passwort; einmal gehasht statt je Konto knapp eine Sekunde PBKDF2
         if not hasattr(self, "passwort_hash"):
             self.passwort_hash = make_password(PASSWORT)
-        user = User(
-            email=f"{self._kennung(schluessel)}@{DOMAENE}",
-            password=self.passwort_hash,
+        user = demokonten.lastkonto_anlegen(
+            f"{self._kennung(schluessel)}@{DOMAENE}",
+            passwort_hash=self.passwort_hash,
             first_name=vorname,
             last_name=nachname,
-            is_active=True,
-            email_verified=True,
         )
-        user.save()
         self._zaehle("Nutzerkonten")
         return user
 
@@ -244,19 +248,16 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------
 
     def _entfernen(self) -> None:
-        from apps.accounts.models import User
         from apps.session.models import SessionFile, SessionTenant
-        from apps.tenants.models import Organization
-        from insight_core.models import OParlSource
 
         praefix = self._kennung()
         # Dateien der Vorlagen liegen im Media-Verzeichnis; die Kaskade der Datenbank räumt sie nicht ab
         for datei in SessionFile.objects.filter(tenant__slug__startswith=praefix).iterator(chunk_size=BULK):
             datei.file.delete(save=False)
         SessionTenant.objects.filter(slug__startswith=praefix).delete()
-        Organization.objects.filter(slug__startswith=praefix).delete()
-        User.objects.filter(email__endswith=f"@{DOMAENE}", email__startswith=praefix).delete()
-        OParlSource.objects.filter(url__startswith=f"{OPARL_PRAEFIX}/{self.profil_name}/").delete()
+        schreiben.organisationen_mit_praefix_loeschen(praefix)
+        demokonten.konten_der_domaene_loeschen(praefix, DOMAENE)
+        ris_lastdaten.lastdaten_entfernen(f"{OPARL_PRAEFIX}/{self.profil_name}/")
 
     # ------------------------------------------------------------------
     # Ein Mandant: Session + Insight + Work
@@ -289,37 +290,14 @@ class Command(BaseCommand):
     # --- Insight --------------------------------------------------------
 
     def _insight_kommune(self, art: str, name: str) -> Any:
-        from insight_core.models import OParlBody, OParlLegislativeTerm, OParlSource
-
-        quelle = OParlSource.objects.create(
-            url=self._ext(art, "system"),
-            name=f"Lasttest-Quelle {name}",
-            # Der Sync-Daemon darf diese Quelle nie abrufen
-            is_active=False,
-            sync_config={"lasttest": True},
-        )
-        body = OParlBody.objects.create(
-            source=quelle,
-            external_id=self._ext(art, "body"),
+        body = ris_lastdaten.kommune_anlegen(
+            quelle_url=self._ext(art, "system"),
+            kennung=self._ext(art, "body"),
+            wahlperiode=self._ext(art, "term"),
             name=name,
-            short_name=f"Lastheim ({self.profil_name})",
-            display_name=name,
+            kurzname=f"Lastheim ({self.profil_name})",
             slug=self._kennung(art),
-            is_listed=True,
-            description="Synthetische Lasttest-Daten (Issue #228). Alle Inhalte sind erfunden.",
-            classification="Lasttest",
-            deleted=False,
-            oparl_created=self.jetzt,
-            oparl_modified=self.jetzt,
-        )
-        heute = self.jetzt.date()
-        OParlLegislativeTerm.objects.create(
-            external_id=self._ext(art, "term"),
-            body=body,
-            name="Wahlperiode (Lasttest)",
-            start_date=heute.replace(year=heute.year - 2),
-            end_date=heute.replace(year=heute.year + 3),
-            deleted=False,
+            jetzt=self.jetzt,
         )
         self._zaehle("Insight: Kommunen")
         return body
@@ -347,7 +325,6 @@ class Command(BaseCommand):
 
     def _gremien(self, tenant: Any, body: Any, anteil: float) -> list[Any]:
         from apps.session.models import SessionOrganization
-        from insight_core.models import OParlOrganization
 
         anzahl = _skaliert(self.profil.gremien, anteil)
         definitionen: list[tuple[str, str, str]] = [("rat", "Rat der Stadt Lastheim", "council")]
@@ -359,19 +336,16 @@ class Command(BaseCommand):
                 definitionen.append((f"bezirk-{i + 1}", f"Bezirksvertretung {bezirk}", "committee"))
             else:
                 definitionen.append((f"beirat-{i + 1}", f"Beirat {i + 1}", "advisory"))
+        oparl_gremien = ris_lastdaten.gremien_anlegen(
+            body,
+            [
+                (self._ext(tenant.slug, f"organization/{schluessel}"), name, typ)
+                for schluessel, name, typ in definitionen[:anzahl]
+            ],
+            self.jetzt,
+        )
         gremien: list[Any] = []
-        for schluessel, name, typ in definitionen[:anzahl]:
-            oparl_org = OParlOrganization.objects.create(
-                external_id=self._ext(tenant.slug, f"organization/{schluessel}"),
-                body=body,
-                name=name,
-                short_name=name[:40],
-                organization_type="Gremium",
-                classification={"council": "Rat", "committee": "Ausschuss"}.get(typ, "Beirat"),
-                deleted=False,
-                oparl_created=self.jetzt,
-                oparl_modified=self.jetzt,
-            )
+        for (_schluessel, name, typ), oparl_org in zip(definitionen[:anzahl], oparl_gremien, strict=True):
             gremien.append(
                 SessionOrganization.objects.create(
                     tenant=tenant,
@@ -392,23 +366,9 @@ class Command(BaseCommand):
 
     def _personen(self, tenant: Any, body: Any, anzahl: int) -> list[Any]:
         from apps.session.models import SessionPerson
-        from insight_core.models import OParlPerson
 
-        oparl_personen = OParlPerson.objects.bulk_create(
-            [
-                OParlPerson(
-                    external_id=self._ext(tenant.slug, f"person/{i}"),
-                    body=body,
-                    name=" ".join(self._name(i)),
-                    given_name=self._name(i)[0],
-                    family_name=self._name(i)[1],
-                    deleted=False,
-                    oparl_created=self.jetzt,
-                    oparl_modified=self.jetzt,
-                )
-                for i in range(anzahl)
-            ],
-            batch_size=BULK,
+        oparl_personen = ris_lastdaten.personen_anlegen(
+            body, [(self._ext(tenant.slug, f"person/{i}"), *self._name(i)) for i in range(anzahl)], self.jetzt
         )
         personen: list[Any] = []
         for i, oparl_person in enumerate(oparl_personen):
@@ -433,13 +393,12 @@ class Command(BaseCommand):
 
     def _besetzung(self, tenant: Any, body: Any, gremien: list[Any], personen: list[Any], anteil: float) -> None:
         from apps.session.models import SessionOrganizationMembership
-        from insight_core.models import OParlMembership
 
         beginn = date(self.jetzt.year - 2, 7, 1)
         ratsgroesse = min(_skaliert(self.profil.abstimmende, anteil), len(personen))
         ausschussgroesse = max(3, ratsgroesse // 3)
         mitgliedschaften: list[Any] = []
-        oparl_mitgliedschaften: list[Any] = []
+        oparl_mitgliedschaften: list[tuple[str, Any, Any, str, date]] = []
         for index, gremium in enumerate(gremien):
             groesse = ratsgroesse if gremium.organization_type == "council" else ausschussgroesse
             # Rat: die ersten Personen; Ausschüsse: gleichmäßig über alle Personen verteilt
@@ -464,55 +423,32 @@ class Command(BaseCommand):
                     )
                 )
                 oparl_mitgliedschaften.append(
-                    OParlMembership(
-                        external_id=self._ext(tenant.slug, f"membership/{index}-{person.pk}"),
-                        person=person.oparl_person,
-                        organization=gremium.oparl_organization,
-                        role={"chair": "Vorsitz", "deputy_chair": "Stellv. Vorsitz"}.get(rolle, "Mitglied"),
-                        voting_right=True,
-                        start_date=beginn,
-                        deleted=False,
+                    (
+                        self._ext(tenant.slug, f"membership/{index}-{person.pk}"),
+                        person.oparl_person,
+                        gremium.oparl_organization,
+                        rolle,
+                        beginn,
                     )
                 )
         SessionOrganizationMembership.objects.bulk_create(mitgliedschaften, batch_size=BULK)
-        OParlMembership.objects.bulk_create(oparl_mitgliedschaften, batch_size=BULK)
+        anzahl_ris = ris_lastdaten.mitgliedschaften_anlegen(oparl_mitgliedschaften)
         self._zaehle("Session: Gremienbesetzungen", len(mitgliedschaften))
-        self._zaehle("Insight: Mitgliedschaften", len(oparl_mitgliedschaften))
+        self._zaehle("Insight: Mitgliedschaften", anzahl_ris)
 
     def _vorlagen(self, tenant: Any, body: Any, gremien: list[Any], anzahl: int) -> list[Any]:
         from apps.session.models import SessionPaper
-        from insight_core.models import OParlPaper
 
         typen = ["proposal", "proposal", "proposal", "report", "motion", "inquiry", "bylaw"]
-        oparl_typen = {
-            "proposal": "Beschlussvorlage",
-            "report": "Mitteilungsvorlage",
-            "motion": "Antrag",
-            "inquiry": "Anfrage",
-            "bylaw": "Satzung",
-        }
         heute = self.jetzt.date()
-        oparl_vorlagen: list[Any] = []
+        oparl_vorlagen: list[tuple[str, str, str, str, date]] = []
         vorlagen: list[Any] = []
         for i in range(anzahl):
             typ = typen[i % len(typen)]
             jahr = heute.year - (i * JAHRE) // max(anzahl, 1)
             kennzeichen = f"V/{jahr}/{i + 1:04d}"
             datum = heute - timedelta(days=(anzahl - i) * (JAHRE * 365) // max(anzahl, 1))
-            oparl_vorlagen.append(
-                OParlPaper(
-                    external_id=self._ext(tenant.slug, f"paper/{i}"),
-                    body=body,
-                    name=self._thema(i),
-                    reference=kennzeichen,
-                    paper_type=oparl_typen[typ],
-                    date=datum,
-                    georef_status="no_locations",
-                    deleted=False,
-                    oparl_created=self.jetzt,
-                    oparl_modified=self.jetzt,
-                )
-            )
+            oparl_vorlagen.append((self._ext(tenant.slug, f"paper/{i}"), self._thema(i), kennzeichen, typ, datum))
             vorlagen.append(
                 SessionPaper(
                     tenant=tenant,
@@ -528,7 +464,7 @@ class Command(BaseCommand):
                     has_financial_impact=i % 3 == 0,
                 )
             )
-        oparl_gespeichert = OParlPaper.objects.bulk_create(oparl_vorlagen, batch_size=BULK)
+        oparl_gespeichert = ris_lastdaten.vorlagen_anlegen(body, oparl_vorlagen, self.jetzt)
         for vorlage, oparl_vorlage in zip(vorlagen, oparl_gespeichert, strict=True):
             vorlage.oparl_paper = oparl_vorlage
         SessionPaper.objects.bulk_create(vorlagen, batch_size=BULK)
@@ -538,11 +474,10 @@ class Command(BaseCommand):
 
     def _dateien(self, tenant: Any, body: Any, vorlagen: list[Any], anzahl: int) -> None:
         from apps.session.models import SessionFile
-        from insight_core.models import OParlFile
 
         inhalt = _pdf("Lasttest")
         dateien: list[Any] = []
-        oparl_dateien: list[Any] = []
+        oparl_dateien: list[ris_lastdaten.Datei] = []
         for i in range(anzahl):
             vorlage = vorlagen[i % len(vorlagen)]
             name = f"{self._kennung('datei', str(i))}.pdf"
@@ -559,27 +494,18 @@ class Command(BaseCommand):
             datei.file.save(name, ContentFile(inhalt), save=False)
             dateien.append(datei)
             oparl_dateien.append(
-                OParlFile(
-                    external_id=self._ext(tenant.slug, f"file/{i}"),
-                    body=body,
-                    paper=vorlage.oparl_paper,
+                ris_lastdaten.Datei(
+                    kennung=self._ext(tenant.slug, f"file/{i}"),
+                    vorlage=vorlage.oparl_paper,
                     name=datei.name,
-                    file_name=name,
-                    mime_type="application/pdf",
-                    size=len(inhalt),
-                    access_url=f"{OPARL_PRAEFIX}/{self.profil_name}/dateien/{name}",
-                    download_url=f"{OPARL_PRAEFIX}/{self.profil_name}/dateien/{name}",
-                    text_content=datei.text_content,
-                    text_extraction_status="completed",
-                    text_extraction_method="none",
-                    page_count=1,
-                    deleted=False,
-                    oparl_created=self.jetzt,
-                    oparl_modified=self.jetzt,
+                    dateiname=name,
+                    groesse=len(inhalt),
+                    adresse=f"{OPARL_PRAEFIX}/{self.profil_name}/dateien/{name}",
+                    text=datei.text_content,
                 )
             )
         SessionFile.objects.bulk_create(dateien, batch_size=BULK)
-        OParlFile.objects.bulk_create(oparl_dateien, batch_size=BULK)
+        ris_lastdaten.dateien_anlegen(body, oparl_dateien, self.jetzt)
         self._zaehle("Session: Dateien", anzahl)
         self._zaehle("Insight: Dateien", anzahl)
 
@@ -593,7 +519,6 @@ class Command(BaseCommand):
             SessionOrganizationMembership,
             SessionVote,
         )
-        from insight_core.models import OParlAgendaItem, OParlConsultation, OParlMeeting
 
         anzahl = _skaliert(self.profil.sitzungen_pro_jahr * JAHRE, anteil)
         # Zwei Jahre zurück, zwei Monate voraus — gleichmäßig verteilt, Rat sitzt am häufigsten
@@ -603,7 +528,7 @@ class Command(BaseCommand):
             mitglieder_je_gremium.setdefault(m.organization_id, []).append(m.person)
 
         sitzungen: list[Any] = []
-        oparl_sitzungen: list[Any] = []
+        oparl_sitzungen: list[tuple[str, str, bool, Any, Any]] = []
         for i in range(anzahl):
             gremium = gremien[0] if i % 4 == 0 else gremien[i % len(gremien)]
             beginn = (self.jetzt - timedelta(days=spanne_tage - (i * spanne_tage) // anzahl)).replace(
@@ -624,24 +549,18 @@ class Command(BaseCommand):
                 )
             )
             oparl_sitzungen.append(
-                OParlMeeting(
-                    external_id=self._ext(tenant.slug, f"meeting/{i}"),
-                    body=body,
-                    name=f"{i + 1}. Sitzung {gremium.name}",
-                    meeting_state="durchgeführt" if vergangen else "terminiert",
-                    start=beginn,
-                    end=beginn + timedelta(hours=3),
-                    location_name="Rathaus Lastheim",
-                    cancelled=False,
-                    deleted=False,
-                    oparl_created=self.jetzt,
-                    oparl_modified=self.jetzt,
+                (
+                    self._ext(tenant.slug, f"meeting/{i}"),
+                    f"{i + 1}. Sitzung {gremium.name}",
+                    vergangen,
+                    beginn,
+                    gremium.oparl_organization,
                 )
             )
         SessionMeeting.objects.bulk_create(sitzungen, batch_size=BULK)
-        oparl_gespeichert = OParlMeeting.objects.bulk_create(oparl_sitzungen, batch_size=BULK)
-        for sitzung, oparl_sitzung in zip(sitzungen, oparl_gespeichert, strict=True):
-            oparl_sitzung.organizations.add(sitzung.organization.oparl_organization)
+        oparl_gespeichert = ris_lastdaten.sitzungen_anlegen(
+            body, oparl_sitzungen, ort="Rathaus Lastheim", jetzt=self.jetzt
+        )
         for sitzung, oparl_sitzung in zip(sitzungen, oparl_gespeichert, strict=True):
             sitzung.oparl_meeting = oparl_sitzung
         SessionMeeting.objects.bulk_update(sitzungen, ["oparl_meeting"], batch_size=BULK)
@@ -650,8 +569,8 @@ class Command(BaseCommand):
 
         # Tagesordnungen: TOP 1 Eröffnung, danach Vorlagen; jeder dritte Vorlagen-TOP wird namentlich abgestimmt
         tops: list[Any] = []
-        oparl_tops: list[Any] = []
-        beratungen: list[Any] = []
+        oparl_tops: list[ris_lastdaten.Top] = []
+        beratungen: list[ris_lastdaten.Beratung] = []
         vorlagen_index = 0
         for i, (sitzung, oparl_sitzung) in enumerate(zip(sitzungen, oparl_gespeichert, strict=True)):
             vergangen = sitzung.meeting_state == "completed"
@@ -678,38 +597,27 @@ class Command(BaseCommand):
                 )
                 ext = self._ext(tenant.slug, f"agendaitem/{i}-{nr}")
                 oparl_tops.append(
-                    OParlAgendaItem(
-                        external_id=ext,
-                        meeting=oparl_sitzung,
-                        number=str(nr),
-                        order=nr,
+                    ris_lastdaten.Top(
+                        kennung=ext,
+                        sitzung=oparl_sitzung,
+                        nummer=nr,
                         name=name,
-                        public=vorlage is None or vorlage.is_public,
-                        result="Beschlossen" if vergangen and vorlage is not None else "",
-                        deleted=False,
-                        oparl_created=self.jetzt,
-                        oparl_modified=self.jetzt,
+                        oeffentlich=vorlage is None or vorlage.is_public,
+                        beschlossen=vergangen and vorlage is not None,
                     )
                 )
                 if vorlage is not None:
                     beratungen.append(
-                        OParlConsultation(
-                            external_id=self._ext(tenant.slug, f"consultation/{i}-{nr}"),
-                            body=body,
-                            paper=vorlage.oparl_paper,
-                            paper_external_id=vorlage.oparl_paper.external_id,
-                            meeting_external_id=oparl_sitzung.external_id,
-                            agenda_item_external_id=ext,
-                            role="Entscheidung"
-                            if sitzung.organization.organization_type == "council"
-                            else "Vorberatung",
-                            authoritative=sitzung.organization.organization_type == "council",
-                            deleted=False,
+                        ris_lastdaten.Beratung(
+                            kennung=self._ext(tenant.slug, f"consultation/{i}-{nr}"),
+                            vorlage=vorlage.oparl_paper,
+                            sitzung_kennung=oparl_sitzung.external_id,
+                            top_kennung=ext,
+                            entscheidung=sitzung.organization.organization_type == "council",
                         )
                     )
         SessionAgendaItem.objects.bulk_create(tops, batch_size=BULK)
-        OParlAgendaItem.objects.bulk_create(oparl_tops, batch_size=BULK)
-        OParlConsultation.objects.bulk_create(beratungen, batch_size=BULK)
+        ris_lastdaten.tagesordnungen_anlegen(body, oparl_tops, beratungen, self.jetzt)
         self._zaehle("Session: Tagesordnungspunkte", len(tops))
         self._zaehle("Insight: Tagesordnungspunkte", len(oparl_tops))
         self._zaehle("Insight: Beratungen", len(beratungen))
@@ -798,10 +706,7 @@ class Command(BaseCommand):
     def _fraktion(
         self, tenant: Any, body: Any, art: str, gremien: list[Any], personen: list[Any], anteil: float
     ) -> None:
-        from apps.tenants.models import Membership, Organization, Role
-        from apps.work.models import Motion
-
-        org = Organization.objects.create(
+        org = schreiben.organisation_anlegen(
             name=f"Lasttest-Fraktion {art} ({self.profil_name})",
             slug=self._kennung(art, "fraktion"),
             description="Synthetische Fraktion für Lasttests (Issue #228).",
@@ -809,42 +714,26 @@ class Command(BaseCommand):
             is_active=True,
             plan="community",
         )
-        rollen = {r.name: r for r in cast(Any, Role).create_default_roles(org)}
+        rollen = {r.name: r for r in schreiben.standardrollen_anlegen(org)}
         anzahl = _skaliert(self.profil.fraktionsmitglieder, anteil)
         mitglieder: list[Any] = []
         for i in range(anzahl):
             vor, nach = self._name(i + 2000)
             user = self._nutzer(f"{art}-fraktion-{i + 1}", vor, nach)
-            mitglied = Membership.objects.create(user=user, organization=org, is_active=True, is_guest=False)
-            mitglied.roles.set([rollen["Fraktionsvorsitz" if i == 0 else "Fraktionsmitglied"]])
+            mitglied = schreiben.mitgliedschaft_anlegen(org, user, is_active=True, is_guest=False)
+            schreiben.rollen_setzen(mitglied, [rollen["Fraktionsvorsitz" if i == 0 else "Fraktionsmitglied"]])
             if i < len(personen):
-                mitglied.oparl_person = personen[i].oparl_person
-                mitglied.save(update_fields=["oparl_person"])
+                schreiben.ris_person_setzen(mitglied, personen[i].oparl_person)
             mitglieder.append(mitglied)
-        org.owner = mitglieder[0].user
-        cast(Any, org).save(update_fields=["owner"])
-        org.oparl_organizations.set([gremien[0].oparl_organization])
+        schreiben.eigentuemer_speichern(org, mitglieder[0].user)
+        schreiben.ris_gremien_der_organisation_setzen(org, [gremien[0].oparl_organization])
 
-        stati = ["draft", "review", "submitted", "completed", "internal_review"]
-        for i in range(_skaliert(self.profil.antraege, anteil)):
-            antrag = Motion(
-                organization=org,
-                title=f"Antrag {i + 1}: {self._thema(i)}",
-                motion_type="motion" if i % 4 else "inquiry",
-                status=stati[i % len(stati)],
-                visibility="organization",
-                author=mitglieder[i % len(mitglieder)],
-                summary=f"Kurzfassung zu {self._thema(i)}.",
-            )
-            # Der Editor-Inhalt ist verschlüsselt (Mandantenschlüssel); Absätze wie im echten Betrieb
-            cast(Any, antrag).set_content_encrypted(
-                f"<h2>Antrag {i + 1}: {self._thema(i)}</h2>"
-                + "".join(f"<p>Begründung Absatz {k + 1}: synthetischer Lasttest-Text.</p>" for k in range(6))
-            )
-            antrag.save()
+        antraege = work_lastdaten.antraege_anlegen(
+            org, mitglieder, [self._thema(i) for i in range(_skaliert(self.profil.antraege, anteil))]
+        )
         self._zaehle("Work: Organisationen")
         self._zaehle("Work: Mitgliedschaften", anzahl)
-        self._zaehle("Work: Anträge", _skaliert(self.profil.antraege, anteil))
+        self._zaehle("Work: Anträge", antraege)
 
     # ------------------------------------------------------------------
     # Ausgabe
