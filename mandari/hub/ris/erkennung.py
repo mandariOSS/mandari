@@ -473,10 +473,9 @@ def _enqueue(file_ids: list[Any], *, run_after: datetime | None = None, stufe: s
     """
     Je Datei einen Auftrag ins Journal (``stufe``: ``ocr`` = ``file.extract_text``, ``text`` =
     ``file.read_text_layer``), auch wenn Aufträge sonst sofort laufen; mit ``run_after`` frühestens dann. Den Zeitpunkt
-    setzt die Zeile direkt: ``Task.using(run_after=…)`` prüft gegen das konfigurierte Backend, das ihn nicht kennen
-    muss.
+    setzt das Journal für die Zeile (``JournalBackend.enqueue_at``): ``Task.using(run_after=…)`` prüft gegen das
+    konfigurierte Backend, das ihn nicht kennen muss.
     """
-    from apps.events.models import Task as TaskRow
     from apps.events.tasks_backend import journal_backend
     from insight_core.background_tasks import file_extract_text, file_read_text_layer
 
@@ -486,9 +485,7 @@ def _enqueue(file_ids: list[Any], *, run_after: datetime | None = None, stufe: s
     backend = journal_backend()
     with transaction.atomic():
         for file_id in file_ids:
-            ergebnis = backend.enqueue(auftrag, [str(file_id)], {})
-            if run_after is not None:
-                TaskRow.objects.filter(pk=ergebnis.id).update(run_after=run_after)
+            backend.enqueue_at(auftrag, run_after, [str(file_id)], {})
     return len(file_ids)
 
 
@@ -615,16 +612,12 @@ def verwaiste_schliessen(now: datetime | None = None) -> int:
     bedient, und ``rueckstau`` bliebe rot. Laufende Aufträge gehören einem Runner und bleiben unberührt; holt ein
     Runner einen Auftrag gerade, sieht das UPDATE ihn nicht mehr als wartend. Rückgabe: Zahl der geschlossenen.
     """
-    from apps.events.models import Task as TaskRow
-    from apps.events.models import TaskStatus
+    from apps.events.tasks_backend import close_waiting
 
     now = now or timezone.now()
-    geschlossen = TaskRow.objects.filter(
-        queue=TEXT_LAYER_QUEUE,
-        task_path=STAGES[TEXT_LAYER_QUEUE],
-        status=TaskStatus.WARTEND,
-        run_after__lt=now - VERWAIST_NACH,
-    ).update(status=TaskStatus.ERLEDIGT, result_code=OHNE_WORKER, finished_at=now, locked_until=None)
+    geschlossen = close_waiting(
+        TEXT_LAYER_QUEUE, STAGES[TEXT_LAYER_QUEUE], due_before=now - VERWAIST_NACH, result_code=OHNE_WORKER, now=now
+    )
     if geschlossen:
         logger.warning("Texterkennung: %d Aufträge in text ohne Worker geschlossen, Dateien gehen an ocr", geschlossen)
     return geschlossen

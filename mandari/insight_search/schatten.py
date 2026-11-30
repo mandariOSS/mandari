@@ -35,11 +35,10 @@ from datetime import datetime
 from typing import Any, Final
 
 from django.conf import settings
-from django.db import transaction
 from django.db.models import Count
 from django.db.models.functions import Now
 
-from apps.events.dispatch import head_seq
+from apps.events.dispatch import head_seq, remove_subscription
 from apps.events.models import Event, ParkedEvent, Subscription, SubscriptionState
 from apps.events.registry import type_filter
 from insight_core.services.search_projection import count_documents, iter_documents
@@ -479,10 +478,8 @@ def drop(es: Any, *, subscription: bool) -> DropResult:
         es.indices.delete(index=",".join(geloescht))
     ergebnis = DropResult(indizes=geloescht)
     if subscription:
-        with transaction.atomic():
-            ergebnis.cursor = (
-                Subscription.objects.filter(name=abonnement.NAME).values_list("cursor_seq", flat=True).first()
-            )
-            ergebnis.geparkt_entfernt = ParkedEvent.objects.filter(subscription=abonnement.NAME).delete()[0]
-            ergebnis.abonnement_entfernt = bool(Subscription.objects.filter(name=abonnement.NAME).delete()[0])
+        weg = remove_subscription(abonnement.NAME)
+        ergebnis.cursor = weg.cursor
+        ergebnis.geparkt_entfernt = weg.parked_removed
+        ergebnis.abonnement_entfernt = weg.removed
     return ergebnis

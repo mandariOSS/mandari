@@ -26,7 +26,9 @@ from apps.events.tasks_backend import (
     QUEUES,
     JournalBackend,
     JournalOptions,
+    close_waiting,
     enqueue_once,
+    journal_backend,
 )
 from apps.events.tests import auftraege
 from apps.events.tests.auftraege import journal_einstellungen
@@ -223,6 +225,55 @@ def test_ohne_journal_fuehrt_enqueue_once_sofort_aus() -> None:
     enqueue_once(T.merken, "k", "a")
     enqueue_once(T.merken, "k", "a")
     assert len(auftraege.aufrufe) == 2, "ohne Aufzeichnung gibt es keine Idempotenz"
+
+
+# -- Einreihen mit Zeitpunkt und Schließen ohne Ausführung (Issue #1588, K1) -----------
+
+
+@pytest.mark.django_db
+def test_enqueue_at_setzt_den_zeitpunkt_auch_ohne_journal_in_tasks() -> None:
+    """Zeitpläne reihen über ``journal_backend`` ein; das eingestellte Backend muss ``run_after`` nicht kennen."""
+    spaeter = timezone.now() + timedelta(hours=1)
+    backend = journal_backend()
+
+    with transaction.atomic():
+        verschoben = backend.enqueue_at(T.merken, spaeter, ["a"], {})
+        sofort = backend.enqueue_at(T.merken, None, ["b"], {})
+
+    zeilen = {zeile.args["args"][0]: zeile for zeile in TaskRow.objects.all()}
+    assert str(zeilen["a"].pk) == verschoben.id
+    assert zeilen["a"].run_after == spaeter
+    assert str(zeilen["b"].pk) == sofort.id
+    assert zeilen["b"].run_after <= timezone.now(), "ohne Zeitpunkt sofort fällig wie bei enqueue"
+    assert auftraege.aufrufe == [], "eingereiht, nicht ausgeführt"
+
+
+@pytest.mark.django_db
+def test_close_waiting_schliesst_nur_faellige_wartende_auftraege_des_typs(journal: JournalBackend) -> None:
+    jetzt = timezone.now()
+    alt = jetzt - timedelta(hours=2)
+    faellig = T.merken.enqueue("faellig")
+    neu = T.merken.enqueue("neu")
+    fremd = T.mail_merken.enqueue("fremd")
+    laeuft = T.merken.enqueue("laeuft")
+    TaskRow.objects.filter(pk__in=[faellig.id, fremd.id, laeuft.id]).update(run_after=alt)
+    TaskRow.objects.filter(pk=laeuft.id).update(status=TaskStatus.LAEUFT)
+
+    geschlossen = close_waiting(
+        "default",
+        "apps.events.tests.auftraege.merken",
+        due_before=jetzt - timedelta(hours=1),
+        result_code="ohne_worker",
+    )
+
+    assert geschlossen == 1
+    zeile = TaskRow.objects.get(pk=faellig.id)
+    assert (zeile.status, zeile.result_code, zeile.locked_until) == (TaskStatus.ERLEDIGT, "ohne_worker", None)
+    assert zeile.finished_at is not None
+    assert TaskRow.objects.get(pk=neu.id).status == TaskStatus.WARTEND, "noch nicht lange genug fällig"
+    assert TaskRow.objects.get(pk=fremd.id).status == TaskStatus.WARTEND, "anderer Auftragstyp und Warteschlange"
+    assert TaskRow.objects.get(pk=laeuft.id).status == TaskStatus.LAEUFT, "laufende gehören dem Runner"
+    assert auftraege.aufrufe == []
 
 
 # -- Ergebnis abfragen ---------------------------------------------------------------

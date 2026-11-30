@@ -584,14 +584,14 @@ class Organization(models.Model):
         """
         Alle verknüpften Kommunen (M2M `bodies` + primärer FK `body`).
 
-        Dedupliziertes QuerySet — nutzbar für `body__in=...`-Filter.
+        Dedupliziertes QuerySet — nutzbar für `body__in=...`-Filter. Gelesen wird über die eigenen Beziehungen
+        (Modell der Beziehung `bodies`): Die Plattform importiert den RIS-Bestand nicht (Schichtenmodell).
         """
-        from insight_core.models import OParlBody
-
+        kommunen = self.bodies.model
         q = models.Q(pk__in=self.bodies.values("pk"))
         if self.body_id:
             q |= models.Q(pk=self.body_id)
-        return OParlBody.objects.filter(q)
+        return kommunen._default_manager.filter(q)
 
     @property
     def all_body_ids(self) -> list:

@@ -39,8 +39,8 @@ from django.db import models, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from apps.accounts import anbindungen
 from apps.accounts.models import User
-from apps.session.models import SessionInvitation
 from apps.tenants.models import UserInvitation
 
 logger = logging.getLogger(__name__)
@@ -129,7 +129,8 @@ def _hat_fremde_verknuepfungen(user: User) -> bool:
 
 def _hat_gueltige_einladung(user: User, jetzt: datetime) -> bool:
     offen = Q(accepted_at__isnull=True, expires_at__gt=jetzt, email__iexact=user.email)
-    return UserInvitation.objects.filter(offen).exists() or SessionInvitation.objects.filter(offen).exists()
+    # Einladungen der Fachmodule (z. B. in Session-Mandanten) prüfen die Module selbst (``apps.accounts.anbindungen``)
+    return UserInvitation.objects.filter(offen).exists() or anbindungen.offene_einladung(user.email, jetzt)
 
 
 def ist_frei(user: User, jetzt: datetime | None = None) -> bool:
