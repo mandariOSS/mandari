@@ -10,7 +10,7 @@
 {% block work_content %}
 {{ template_options|json_script:"motion-template-options" }}
 <div class="max-w-2xl mx-auto">
-    <form method="post" class="space-y-6" x-data="createMotion" data-default-type="{{ default_document_type }}">
+    <form method="post" class="space-y-6" x-data="createMotion" data-default-type="{{ default_document_type }}" data-default-letterhead="{{ default_letterhead }}">
         {% csrf_token %}
         {% if current_folder %}
         <!-- Ordner-Ablage: Dokument landet im aktuell gewählten Ordner -->
@@ -151,7 +151,7 @@
                 <label for="letterhead" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     Briefkopf für Export
                 </label>
-                <select id="letterhead" name="letterhead"
+                <select id="letterhead" name="letterhead" x-model="letterhead"
                         class="w-full px-4 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
                     <option value="">Kein Briefkopf</option>
                     {% for letterhead in letterheads %}

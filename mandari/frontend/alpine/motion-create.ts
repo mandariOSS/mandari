@@ -6,6 +6,11 @@
  * `data-default-type` am Formular. Wechselt der Typ, springt die Vorlage auf die Standardvorlage
  * des Typs (oder eine typunabhängige).
  *
+ * Die Auswahl „Briefkopf“ folgt der Vorlage: Bringt sie ein eigenes Briefpapier mit, steht es dort,
+ * sonst der Standard-Briefkopf der Organisation (`data-default-letterhead`). Sonst gewänne beim Anlegen
+ * der vorbelegte Standard-Briefkopf gegen das Briefpapier der Vorlage (#1600). Von Hand bleibt jeder
+ * Briefkopf wählbar.
+ *
  * Markup: `templates/work/motions/create.html` und `work/motions/neu/neu.html` (#951).
  */
 
@@ -20,6 +25,7 @@ export interface TemplateOption {
   description: string
   type_name: string | null
   letterhead_name: string | null
+  letterhead_id: string | null
   motion_type_id: string | null
   is_default: boolean
 }
@@ -30,18 +36,30 @@ export function templatesForType(templates: TemplateOption[], documentType: stri
   return templates.filter((tpl) => !tpl.motion_type_id || tpl.motion_type_id === documentType)
 }
 
+/** Briefkopf zur Vorlage: ihr eigenes Briefpapier, sonst der Standard-Briefkopf der Organisation. */
+export function letterheadForTemplate(template: TemplateOption | null, defaultLetterhead: string): string {
+  return template?.letterhead_id || defaultLetterhead
+}
+
 export const createMotion = defineComponent(() => ({
   documentType: '',
   legacyType: 'motion',
   title: '',
   selectedTemplate: '',
+  letterhead: '',
+  defaultLetterhead: '',
   allTemplates: [] as TemplateOption[],
 
   init() {
     this.allTemplates = readJsonScript<TemplateOption[]>(TEMPLATE_OPTIONS_ID) ?? []
     this.documentType = this.$el.dataset.defaultType ?? ''
+    this.defaultLetterhead = this.$el.dataset.defaultLetterhead ?? ''
     const standard = this.filteredTemplates.find((tpl) => tpl.is_default)
     if (standard) this.selectedTemplate = standard.id
+    this.letterhead = letterheadForTemplate(this.selectedTemplateInfo, this.defaultLetterhead)
+    this.$watch('selectedTemplate', () => {
+      this.letterhead = letterheadForTemplate(this.selectedTemplateInfo, this.defaultLetterhead)
+    })
   },
 
   get filteredTemplates(): TemplateOption[] {

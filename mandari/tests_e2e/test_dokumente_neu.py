@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from apps.work.motions.models import DocumentFolder, Motion, MotionTemplate, MotionType
+from apps.work.motions.models import DocumentFolder, Motion, MotionTemplate, MotionType, OrganizationLetterhead
 from tests_e2e.conftest import ADMIN_PASSWORD, BrowserProblems, wait_for_bundle
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
@@ -153,6 +153,38 @@ def test_neues_dokument_mit_standardvorlage(
     neu = Motion.objects.get(title="Anfrage zur Straßenbeleuchtung")
     assert neu.document_type == art and neu.template is not None
     problems.assert_clean("Neues Dokument")
+
+
+@pytest.mark.parametrize("ansicht", ["neu", "bisher"])
+def test_briefkopf_folgt_der_vorlage(page: Any, live_server: Any, vorsitz: Any, ansicht: str) -> None:
+    """Das Briefpapier der Vorlage gewinnt gegen den vorbelegten Standard-Briefkopf (#1600)."""
+    org = vorsitz.organization
+    standard = OrganizationLetterhead.objects.create(
+        organization=org, name="Fraktion", kind="generated", is_default=True
+    )
+    koalition = OrganizationLetterhead.objects.create(organization=org, name="Koalition", kind="generated")
+    vorlage = MotionTemplate.objects.create(organization=org, name="Koalitionsantrag", letterhead=koalition)
+    MotionTemplate.objects.create(organization=org, name="Ohne Briefpapier")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    _anmelden(page, live_server, vorsitz)
+    page.goto(f"{live_server.url}/work/{org.slug}/documents/create/{'?ansicht=bisher' if ansicht == 'bisher' else ''}")
+    wait_for_bundle(page)
+
+    briefkopf = page.locator("#letterhead")
+    expect(briefkopf).to_have_value(str(standard.id))
+    page.locator("#template").select_option(label="Koalitionsantrag")
+    expect(briefkopf).to_have_value(str(koalition.id))
+    page.locator("#template").select_option(label="Ohne Briefpapier")
+    expect(briefkopf).to_have_value(str(standard.id))
+    page.locator("#template").select_option(label="Koalitionsantrag")
+    expect(briefkopf).to_have_value(str(koalition.id))
+
+    page.locator("#title").fill("Koalitionsantrag Radwege")
+    page.get_by_role("button", name="Weiter zum Editor").click()
+    page.wait_for_url("**/documents/*/")
+    neu = Motion.objects.get(title="Koalitionsantrag Radwege")
+    assert neu.template == vorlage
+    assert neu.letterhead == koalition
 
 
 @pytest.mark.parametrize(
