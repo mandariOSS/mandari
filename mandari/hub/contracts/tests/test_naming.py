@@ -384,6 +384,11 @@ BEFEHLE = [
     "work.factionagendaitem.move_in_session",
     "work.factionmeeting.upload_internal_document",
     "work.factionmeeting.import_internal_items",
+    "work.document.import",
+    "work.document_attachment.create",
+    "work.document_attachment.rename",
+    "work.document_attachment.delete",
+    "work.document.record_submission",
 ]
 
 

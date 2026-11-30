@@ -4,16 +4,20 @@ Antrag bei der Verwaltung einreichen — Vorschau, Formular und Statusseite (Iss
 
 Mit nutzbarer Einreichungsverbindung zu mandari Session geht der Antrag dorthin; sonst per E-Mail
 an die gepflegten Verwaltungskontakte (Issue #580, ``email_submission``).
-"""
 
-from datetime import date
+Eingereicht wird wie bisher außerhalb von Work (Befehl ``submission.submit`` beim Eigentümer Session bzw. Versand per
+E-Mail, beides ohne offene Transaktion); danach hält der Befehl ``work.document.record_submission`` die Einreichung am
+Dokument fest (``apps/work/befehle/einreichung.py``, Issue #1590).
+"""
 
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.session.models import SessionApplication
 from apps.session.services.application_service import ApplicationService
+from apps.work.befehle import ausfuehren, einreichung
 from apps.work.rahmen import NeueVorlageMixin
 from apps.work.sanitize import safe_editor_html
 
@@ -103,16 +107,12 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
 
     def _post_email(self, request, motion, email_form):
         errors = []
-        connection = ris_submission.get_connection(self.organization)
-        usable, _reason = ris_submission.connection_state(connection)
-        if usable:
-            # Die Session-Verbindung hat Vorrang
-            errors.append("Die Organisation ist mit mandari Session verbunden – bitte darüber einreichen.")
         if not email_form["confirmed"]:
             errors.append("Bitte bestätigen, dass der Antrag verbindlich eingereicht werden soll.")
         if not errors:
             try:
-                submission = email_submission.submit_by_email(
+                # Der Versand läuft ohne offene Transaktion; danach hält der Befehl die Einreichung fest
+                submission = email_submission.send_by_email(
                     motion,
                     self.membership,
                     contact_ids=email_form["contact_ids"],
@@ -122,6 +122,9 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
             except ris_submission.SubmissionError as exc:
                 errors.append(str(exc))
             else:
+                ergebnis = ausfuehren(
+                    request, einreichung.FESTHALTEN, einreichung.inhalt(motion, submission.pk, einreichung.EMAIL)
+                )
                 recipients = list(submission.recipients.all())
                 delivered = [r for r in recipients if r.delivered]
                 messages.success(
@@ -136,6 +139,9 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
                         + ", ".join(r.label for r in missing)
                         + ". Bitte dort direkt nachreichen.",
                     )
+                if not ergebnis.ok:
+                    # Die Mails sind zugestellt; nur der Stand in Work fehlt noch
+                    messages.error(request, ergebnis.meldung)
                 return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
 
         for error in errors:
@@ -148,61 +154,41 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
         email_form = email_submission.form_from_post(request.POST)
         if email_form is not None:
             return self._post_email(request, motion, email_form)
-        form = {
-            "title": (request.POST.get("title") or "").strip(),
-            "application_type": request.POST.get("application_type") or "motion",
-            "resolution_proposal": (request.POST.get("resolution_proposal") or "").strip(),
-            "justification": (request.POST.get("justification") or "").strip(),
-            "financial_impact": (request.POST.get("financial_impact") or "").strip(),
-            "co_signers": (request.POST.get("co_signers") or "").strip(),
-            "is_urgent": request.POST.get("is_urgent") == "on",
-            "urgency_reason": (request.POST.get("urgency_reason") or "").strip(),
-            "target_organization_id": request.POST.get("target_organization") or "",
-            "deadline": None,
-            "deadline_raw": (request.POST.get("deadline") or "").strip(),
-        }
-        errors = []
-        if form["deadline_raw"]:
-            try:
-                form["deadline"] = date.fromisoformat(form["deadline_raw"])
-            except ValueError:
-                errors.append("Der gewünschte Beratungstermin ist kein gültiges Datum.")
-        if form["application_type"] not in dict(APPLICATION_TYPE_CHOICES):
-            errors.append("Ungültige Antragsart.")
-        if form["is_urgent"] and not form["urgency_reason"]:
-            errors.append("Bitte die Dringlichkeit kurz begründen.")
-        if not form["resolution_proposal"]:
-            errors.append("Der Beschlussvorschlag darf nicht leer sein.")
-        if not form["justification"]:
-            errors.append("Die Begründung darf nicht leer sein.")
-        if request.POST.get("confirm") != "on":
-            errors.append("Bitte bestätigen, dass der Antrag verbindlich eingereicht werden soll.")
+        form, errors = ris_submission.form_from_post(request.POST)
 
         if not errors:
             skipped: list[str] = []
             try:
-                application = ris_submission.submit_motion(motion, self.membership, form, skipped=skipped)
+                # Befehl submission.submit an mandari Session, danach work.document.record_submission in Work
+                receipt = ris_submission.send_submission(motion, self.membership, form, skipped=skipped)
             except ris_submission.SubmissionError as exc:
                 errors.append(str(exc))
             else:
-                # Die automatisch erzeugte Antragsfassung (PDF) zählt nicht als Anhang
-                anhaenge = application.files.exclude(is_application_pdf=True).count()
-                hinweis = (
-                    f" Mit {anhaenge} Anhang." if anhaenge == 1 else (f" Mit {anhaenge} Anhängen." if anhaenge else "")
-                )
-                messages.success(
-                    request,
-                    f"Antrag eingereicht. Eingangsnummer bei {application.tenant.name}: {application.reference}.{hinweis}",
-                )
-                if skipped:
-                    # Namen und Gründe stammen aus festen Texten der Prüfung, nicht aus Ausnahmen
-                    messages.warning(
-                        request,
-                        "Nicht übermittelt: " + "; ".join(skipped) + ". Bitte bei Bedarf direkt nachreichen.",
-                    )
-                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
+                ergebnis = ausfuehren(request, einreichung.FESTHALTEN, einreichung.inhalt(motion, receipt.aggregate_id))
+                if not ergebnis.ok:
+                    errors.append(ergebnis.meldung)
+                else:
+                    self._submitted(request, receipt, skipped)
+                    return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
 
         for error in errors:
             messages.error(request, error)
         context = self.get_context_data(motion=motion, form=form)
         return self.render_to_response(context)
+
+    def _submitted(self, request, receipt, skipped):
+        """Meldungen nach der Einreichung: Eingangsnummer, Zahl der Anhänge, nicht übernommene Anhänge."""
+        application = SessionApplication.objects.select_related("tenant").get(pk=receipt.aggregate_id)
+        # Die automatisch erzeugte Antragsfassung (PDF) zählt nicht als Anhang
+        anhaenge = application.files.exclude(is_application_pdf=True).count()
+        hinweis = f" Mit {anhaenge} Anhang." if anhaenge == 1 else (f" Mit {anhaenge} Anhängen." if anhaenge else "")
+        messages.success(
+            request,
+            f"Antrag eingereicht. Eingangsnummer bei {application.tenant.name}: {application.reference}.{hinweis}",
+        )
+        if skipped:
+            # Namen und Gründe stammen aus festen Texten der Prüfung, nicht aus Ausnahmen
+            messages.warning(
+                request,
+                "Nicht übermittelt: " + "; ".join(skipped) + ". Bitte bei Bedarf direkt nachreichen.",
+            )

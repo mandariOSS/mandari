@@ -6,9 +6,9 @@ Recht in der Organisation: „Organisation bearbeiten“ (``organization.edit``)
 
 Je Art gibt es höchstens einen Standard (je Dokumenttyp eine Standard-Vorlage); wer einen neuen Standard setzt,
 nimmt ihn den bisherigen im selben Befehl. Ein PDF-Briefkopf kommt als Anlage mit (``Command.attachments``, wie bei
-``submission.submit``): Der Inhalt nennt Name, Größe und SHA-256 der Datei, die Datei selbst geht nur innerhalb der
-Installation mit. Über die Schnittstelle lassen sich deshalb bis auf Weiteres nur generierte Briefköpfe anlegen;
-PDF-Briefköpfe entstehen in der Oberfläche.
+``submission.submit``): Der Inhalt nennt Name, Größe und SHA-256 der Datei. Über die Schnittstelle geht die Datei als
+Teil ``attachment`` einer Anfrage mit ``multipart/form-data`` mit (#1638); PDF-Briefköpfe entstehen damit auf beiden
+Wegen gleich.
 
 Themen haben ihre Befehle in ``apps/work/befehle/themen.py`` (Organisation).
 """

@@ -244,7 +244,7 @@ class TopicListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     """
     Einstellungen › Organisation › Themen und Labels (Issue #1230): der Themenkatalog (``organization.edit``), der
     Dokumente ordnet und die Fachgebiete der Mitglieder stellt, und im neuen Erscheinungsbild die Aufgaben-Labels
-    (``tasks.manage``, Formular und Dienste der Aufgaben; im Aufgaben-Panel bleibt die Pflege erhalten). Die bisherige
+    (``tasks.manage``, Befehle ``work.task_label.create`` und ``.delete`` wie im Aufgaben-Panel). Die bisherige
     Vorlage zeigt nur die Themen und bleibt ``organization.edit`` vorbehalten. Jede Aktion prüft ihr eigenes Recht.
     """
 
@@ -300,31 +300,34 @@ class TopicListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             messages.error(request, ergebnis.meldung)
 
     def _add_label(self, request):
-        from apps.work.tasks import selectors as task_selectors
-        from apps.work.tasks import services as task_services
-        from apps.work.tasks.forms import TaskLabelForm
+        """Label über den Befehl ``work.task_label.create`` (``apps/work/befehle/aufgaben.py``)."""
+        from apps.work.befehle import aufgaben, ausfuehren
+        from apps.work.tasks import anfrage
 
-        form = TaskLabelForm(request.POST)
-        if not form.is_valid():
+        inhalt = anfrage.label(request.POST)
+        ergebnis = ausfuehren(request, aufgaben.LABEL_ANLEGEN, inhalt)
+        if ergebnis.ok:
+            messages.success(request, f"Label „{inhalt['name']}“ angelegt.")
+        elif ergebnis.problem is not None and ergebnis.meldung == aufgaben.LABEL_DOPPELT:
+            messages.error(request, f"Das Label „{inhalt['name']}“ gibt es bereits.")
+        elif ergebnis.problem is not None and ergebnis.problem.status == 422:
             messages.error(request, "Bitte Name und Farbe des Labels angeben.")
-            return
-        label = form.save(commit=False)
-        if label.name.lower() in task_selectors.labels_by_name(self.organization):
-            messages.error(request, f"Das Label „{label.name}“ gibt es bereits.")
-            return
-        task_services.save_label(self.organization, label)
-        messages.success(request, f"Label „{label.name}“ angelegt.")
+        else:
+            messages.error(request, ergebnis.meldung)
 
     def _delete_label(self, request):
-        from apps.work.tasks import services as task_services
+        """Label über den Befehl ``work.task_label.delete``; an den Aufgaben fällt es weg."""
+        from apps.work.befehle import aufgaben, ausfuehren
         from apps.work.tasks.models import TaskLabel
 
         label = get_object_or_404(
             TaskLabel, id=uuid_param(request.POST.get("label_id")), organization=self.organization
         )
-        name = label.name
-        task_services.delete_label(label)
-        messages.success(request, f"Label „{name}“ gelöscht. Aufgaben verlieren nur die Zuordnung.")
+        ergebnis = ausfuehren(request, aufgaben.LABEL_LOESCHEN, {"task_label": str(label.pk)})
+        if ergebnis.ok:
+            messages.success(request, f"Label „{label.name}“ gelöscht. Aufgaben verlieren nur die Zuordnung.")
+        else:
+            messages.error(request, ergebnis.meldung)
 
 
 def _themenfarbe(farbe: str | None, ersatz: str | None) -> str | None:

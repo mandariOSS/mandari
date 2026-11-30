@@ -383,10 +383,13 @@ def punkte_ordnen(kontext: Kontext) -> HandlerResult:
 
 @befehl(LABEL_ANLEGEN, recht=VERWALTEN)
 def label_anlegen(kontext: Kontext) -> HandlerResult:
-    """Label der Organisation anlegen; der Name ist in der Organisation eindeutig."""
+    """
+    Label der Organisation anlegen; der Name ist in der Organisation eindeutig, auch in anderer Schreibweise (wie bei
+    der Übernahme aus einer Datei, ``import_service``).
+    """
     form = TaskLabelForm({"name": kontext.inhalt["name"], "color": kontext.inhalt.get("color", "blue")})
     formulare.pruefen(form)
-    if TaskLabel.objects.filter(organization=kontext.organization, name=form.cleaned_data["name"]).exists():
+    if TaskLabel.objects.filter(organization=kontext.organization, name__iexact=form.cleaned_data["name"]).exists():
         raise CommandError.rule(LABEL_DOPPELT, "name")
     label = services.save_label(kontext.organization, form.save(commit=False))
     kontext.protokoll("create", label, beschreibung="Label für Aufgaben", farbe=label.color)

@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Anhänge eines Dokuments (Details-Seitenleiste, Issue #584): Liste mit Download, Umbenennen
 und Entfernen, darunter das Hochladen. HTMX ersetzt das ganze Fragment.
@@ -39,6 +40,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
                       hx-confirm="Anhang „{{ attachment.filename }}“ entfernen?"
                       class="shrink-0">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <button type="submit" title="Anhang entfernen" aria-label="Anhang {{ attachment.filename }} entfernen"
                             class="p-1 text-gray-400 hover:text-red-600 rounded-sm">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -53,6 +55,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
                       hx-target="#motion-attachments" hx-swap="outerHTML"
                       class="mt-1 flex items-center gap-1.5">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <label class="sr-only" for="attachment-name-{{ attachment.id }}">Neuer Name</label>
                     <input id="attachment-name-{{ attachment.id }}" type="text" name="filename" value="{{ attachment.filename }}" maxlength="255" required
                            class="flex-1 min-w-0 px-2 py-1 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
@@ -73,6 +76,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
           hx-encoding="multipart/form-data"
           class="mt-2">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <label class="flex items-center gap-2 px-3 py-2 border border-dashed border-gray-300 dark:border-gray-600 rounded-xl cursor-pointer hover:border-primary-400 hover:bg-primary-50/50 dark:hover:bg-primary-900/10 transition-colors">
             <i data-lucide="upload" class="w-4 h-4 text-gray-400"></i>
             <span class="text-xs text-gray-500">Anhang hinzufügen …</span>

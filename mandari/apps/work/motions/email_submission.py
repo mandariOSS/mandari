@@ -23,6 +23,12 @@ Constraint) – ein zweiter Aufruf, etwa per Doppelklick, sieht sie und versende
 die Mail an jede Empfängerin, jeden Empfänger einzeln; die Zustellung wird je Empfänger vermerkt.
 Kommt keine Mail an, wird die Einreichung wieder gelöscht. Ein abgebrochener Versuch ohne
 zugestellte Mail (etwa nach einem Neustart) gilt nach ``SENDING_TIMEOUT`` als verworfen.
+
+Danach hält der Befehl ``work.document.record_submission`` (``via: email``, Issue #1590) die Einreichung am Dokument
+fest: Status „Eingereicht“, erstes Rückmeldeereignis und die Kopie an die einreichende Person (``complete``). Der
+Versand selbst (Sperre, Zustellung je Empfänger) bleibt hier, weil er ohne offene Transaktion laufen muss; ein Befehl
+läuft immer in seiner Transaktion. Die Seite sendet den Befehl nach ``send_by_email`` selbst, ``submit_by_email``
+führt beides nacheinander aus.
 """
 
 from __future__ import annotations
@@ -51,7 +57,7 @@ from .models import (
     MotionEmailSubmission,
     StatusTransitionError,
 )
-from .ris_submission import SubmissionError, can_submit
+from .ris_submission import SubmissionError, can_submit, connection_state, get_connection, record_in_work
 
 if TYPE_CHECKING:
     from apps.tenants.models import AdministrationContact, Membership
@@ -71,6 +77,7 @@ SEND_FAILED = (
     "Die E-Mail konnte nicht versendet werden. Bitte die E-Mail-Einstellungen der Organisation "
     "prüfen oder es später erneut versuchen."
 )
+SESSION_FIRST = "Die Organisation ist mit mandari Session verbunden – bitte darüber einreichen."
 
 SALT = "mandari.work.einreichung.eingang"
 MAX_AGE = timedelta(days=365)
@@ -301,12 +308,29 @@ def _claim(
     return submission, recipients
 
 
-def _complete(motion: Motion, submission: MotionEmailSubmission) -> None:
-    """Nach dem Versand: Status „Eingereicht“ und Ereignis. Die Mails sind da schon unterwegs."""
+def delivered_submission(motion: Motion, submission_id: Any, membership: Membership) -> MotionEmailSubmission | None:
+    """Einreichung per E-Mail dieser Person zu diesem Dokument, die mindestens eine Mail zugestellt hat."""
+    return (
+        MotionEmailSubmission.objects.filter(pk=submission_id, motion=motion, submitted_by=membership)
+        .filter(pk__in=_delivered_submission_ids())
+        .first()
+    )
+
+
+def complete(motion: Motion, submission: MotionEmailSubmission, membership: Membership) -> bool:
+    """
+    Nach dem Versand: Status „Eingereicht“, Ereignis und Kopie an die einreichende Person (nach dem Festschreiben).
+    Die Mails sind da schon unterwegs. ``False``, wenn die Einreichung schon festgehalten ist (eine Wiederholung).
+    Befehl ``work.document.record_submission``.
+    """
     from .administration_feedback import SUBMISSION_VIA
 
+    key = f"email:{submission.pk}:submitted"
     with transaction.atomic():
         locked = Motion.objects.select_for_update().get(pk=motion.pk)
+        # Unter der Sperre: Eine gleichzeitige Wiederholung hat die Einreichung vielleicht schon festgehalten
+        if MotionAdministrationEvent.objects.filter(motion=locked, key=key).exists():
+            return False
         try:
             with transaction.atomic():
                 if locked.status == "submitted":
@@ -318,10 +342,11 @@ def _complete(motion: Motion, submission: MotionEmailSubmission) -> None:
             # Nur möglich, wenn sich der Status während des Versands geändert hat. Die Einreichung
             # bleibt festgehalten – die Mails lassen sich nicht zurückholen.
             logger.warning("Einreichung %s per E-Mail versendet, Statuswechsel nicht möglich", submission.pk)
-        MotionAdministrationEvent.objects.get_or_create(
-            motion=locked, key=f"email:{submission.pk}:submitted", defaults={"kind": "submitted"}
-        )
+        MotionAdministrationEvent.objects.get_or_create(motion=locked, key=key, defaults={"kind": "submitted"})
     motion.refresh_from_db(fields=["status", "submitted_at", "updated_at"])
+    submission_id, membership_id = submission.pk, membership.pk
+    transaction.on_commit(lambda: send_receipt(submission_id, membership_id), robust=True)
+    return True
 
 
 def submit_by_email(
@@ -333,12 +358,34 @@ def submit_by_email(
     message: str,
 ) -> MotionEmailSubmission:
     """
-    Antrag an die gewählten Verwaltungskontakte senden und festhalten.
+    Antrag an die gewählten Verwaltungskontakte senden (``send_by_email``) und über den Befehl
+    ``work.document.record_submission`` am Dokument festhalten.
+    """
+    submission = send_by_email(motion, membership, contact_ids=contact_ids, subject=subject, message=message)
+    record_in_work(motion, membership, submission.pk, via="email", key=f"work.email.{submission.pk}")
+    motion.refresh_from_db(fields=["status", "submitted_at", "updated_at"])
+    return submission
 
+
+def send_by_email(
+    motion: Motion,
+    membership: Membership,
+    *,
+    contact_ids: list[str],
+    subject: str,
+    message: str,
+) -> MotionEmailSubmission:
+    """
+    Antrag an die gewählten Verwaltungskontakte senden; festhalten am Dokument danach der Befehl
+    ``work.document.record_submission`` (siehe Moduldokumentation).
+
+    Hat die Organisation eine nutzbare Verbindung zu mandari Session, geht nichts hinaus: Der Session-Weg hat Vorrang.
     Scheitert der Versand an alle Empfänger, bleibt nichts gespeichert (``SubmissionError``).
     Scheitert er nur an einzelne, ist die Einreichung erfolgt; die Empfänger sind als nicht
     versendet markiert. Während des Versands ist keine Transaktion offen.
     """
+    if connection_state(get_connection(motion.organization))[0]:
+        raise SubmissionError(SESSION_FIRST)
     _check_submittable(motion, membership)
     wanted = {str(value) for value in contact_ids}
     contacts = [c for c in contacts_for(motion.organization) if str(c.pk) in wanted]
@@ -364,10 +411,6 @@ def submit_by_email(
             submission.delete()
     if not any(r.delivered for r in recipients):
         raise SubmissionError(SEND_FAILED)
-
-    _complete(motion, submission)
-    submission_id, membership_id = submission.pk, membership.pk
-    transaction.on_commit(lambda: send_receipt(submission_id, membership_id), robust=True)
     return submission
 
 

@@ -965,9 +965,16 @@ Weitere Bausteine für Work (Issue #1590, Aufgaben, Termine, Support, Benachrich
   Zuordnung beim Befehl (`TERMIN_ZUM_FORMULAR`). Pflichtangaben, die das Formular prüft, haben im Vertrag kein
   `minLength`, damit die Seite den Satz des Formulars zeigt.
 - **Dateien:** `formulare.anlagen(dateien)` (View) liefert Angaben (Name, Größe, SHA-256) und Anlagen des Befehls,
-  `formulare.dateien(kontext, feld)` (Fachfunktion) gleicht beides ab; über die Schnittstelle fehlt die Datei noch
-  (422 am Feld). Textdateien wie der Aufgabenimport gehen als Text im Inhalt mit (`work.task.import`) und laufen so
-  auf beiden Wegen.
+  `formulare.dateien(kontext, feld)` (Fachfunktion) gleicht beides ab; über die Schnittstelle kommt die Datei als Teil
+  `attachment` einer Anfrage mit `multipart/form-data` (#1638), fehlt sie, 422 am Feld. Textdateien wie der
+  Aufgabenimport gehen als Text im Inhalt mit (`work.task.import`) und laufen so auf beiden Wegen. Mehrere Dateien
+  gehen in einem Befehl (`work.document.import`, `work.document_attachment.create`); was je Datei scheitert, nennt die
+  Quittung mit Stelle und Code, die Seite macht daraus ihre bisherigen Meldungen.
+- **Schritte außerhalb der Transaktion:** Befehle laufen nicht geschachtelt und immer in ihrer Transaktion. Was ohne
+  offene Transaktion laufen muss (ein Befehl an ein anderes Modul, ein Versand per E-Mail), geschieht vorher; danach
+  hält ein eigener Befehl das Ergebnis fest. Beispiel Einreichung: `submission.submit` bei Session bzw. der Versand per
+  E-Mail, danach `work.document.record_submission` (`apps/work/befehle/einreichung.py`). Über die Schnittstelle sendet
+  eine Anwendung beide Befehle nacheinander; den Versand per E-Mail startet bisher nur die Seite.
 - **Eigenes der Person:** `@befehl(name, recht=EIGENES)` für Befehle, die nur Angaben der Person selbst ändern
   (eigene Benachrichtigungen, zurückgestellte Hinweise); es genügt die aktive Mitgliedschaft, auch als Gast. Kein
   Eintrag im Änderungsprotokoll der Organisation.

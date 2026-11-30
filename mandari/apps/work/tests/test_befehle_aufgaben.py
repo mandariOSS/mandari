@@ -265,6 +265,34 @@ class TestOberflaeche:
         assert not TaskLabel.objects.filter(pk=label.pk).exists()
         assert protokoll(org, label, "delete").changes == {"weg": "oberflaeche"}
 
+    def test_labels_auf_der_themenseite(self, org: Any, leitung: Any) -> None:
+        """Einstellungen › Themen und Labels (#1230) nutzt dieselben Befehle wie das Aufgaben-Panel."""
+        org.work_new_design = True
+        org.save(update_fields=["work_new_design"])
+        client = angemeldet(leitung.user)
+        url = reverse("work:document_topic_list", kwargs={"org_slug": org.slug})
+        assert client.get(url).content.decode().count('name="idempotency_key"') == 1  # nur „Anlegen“ ohne Labels
+
+        angelegt = client.post(url, {"action": "add_label", "name": " Presse ", "color": "green"})
+        assert angelegt.status_code == 302 and angelegt["Location"] == url
+        assert meldungen(angelegt) == ["Label „Presse“ angelegt."]
+        label = TaskLabel.objects.get(organization=org)
+        assert (label.name, label.color) == ("Presse", "green")
+        assert protokoll(org, label, "create").changes == {"farbe": "green", "weg": "oberflaeche"}
+        # Dieselbe Bezeichnung in anderer Schreibweise: kein zweites Label, auch nicht über die Schnittstelle
+        doppelt = client.post(url, {"action": "add_label", "name": "presse", "color": "red"})
+        assert meldungen(doppelt)[-1] == "Das Label „presse“ gibt es bereits."
+        ueber_api = api(leitung.user, org, aufgaben.LABEL_ANLEGEN, {"name": "PRESSE"})
+        assert ueber_api.status_code == 422 and ueber_api.json()["detail"] == aufgaben.LABEL_DOPPELT
+        ungueltig = client.post(url, {"action": "add_label", "name": "Haushalt", "color": "lila"})
+        assert meldungen(ungueltig)[-1] == "Bitte Name und Farbe des Labels angeben."
+        assert TaskLabel.objects.filter(organization=org).count() == 1
+
+        geloescht = client.post(url, {"action": "delete_label", "label_id": str(label.pk)})
+        assert meldungen(geloescht)[-1] == "Label „Presse“ gelöscht. Aufgaben verlieren nur die Zuordnung."
+        assert protokoll(org, label, "delete").changes == {"weg": "oberflaeche"}
+        assert client.post(url, {"action": "delete_label", "label_id": str(label.pk)}).status_code == 404
+
     def test_anhang_und_checkliste(self, org: Any, mitglied: Any, aufgabe: Task) -> None:
         datei = SimpleUploadedFile("entwurf.pdf", PDF, content_type="application/pdf")
         hoch = _panel(mitglied.user, org, aufgabe, action="upload_attachment", file=datei)
