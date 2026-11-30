@@ -235,6 +235,13 @@ def _werte(felder: dict[str, str], inhalt: dict[str, Any]) -> dict[str, str]:
 
 
 FAELLE: list[Fall] = [
+    # -- Anlegen (Dialog „Neue Sitzung“ der Liste)
+    Fall(
+        fs.ANLEGEN,
+        lambda w: {"title": "Klausurtagung", "start_date": "2027-01-16", "start_time": "10:00"},
+        lambda w, i: ("liste", {"title": "Klausurtagung", "start_date": "2027-01-16", "start_time": "10:00"}),
+        lambda w, i: FactionMeeting.objects.filter(organization=w.org, title="Klausurtagung").exists(),
+    ),
     # -- Status
     Fall(fs.STARTEN, _m, _sitzung_aktion("start"), _status_ist("ongoing")),
     Fall(fs.BEENDEN, _laufend, _sitzung_aktion("end"), _status_ist("completed")),
@@ -478,7 +485,9 @@ _IDS = [fall.befehl for fall in FAELLE]
 def _oberflaeche(w: Welt, fall: Fall, inhalt: dict[str, Any]) -> Any:
     ort, formular = fall.oberflaeche(w, inhalt)
     org_slug, meeting_id = w.org.slug, w.meeting.pk
-    if ort == "panel":
+    if ort == "liste":
+        url = reverse("work:faction", kwargs={"org_slug": org_slug})
+    elif ort == "panel":
         url = reverse(
             "work:faction_item_panel_action",
             kwargs={"org_slug": org_slug, "meeting_id": meeting_id, "item_id": w.item.pk},
@@ -490,8 +499,17 @@ def _oberflaeche(w: Welt, fall: Fall, inhalt: dict[str, Any]) -> Any:
     return _client(w.vorsitz.user).post(url, formular)
 
 
+#: Module mit Fällen in dieser Datei; die laufende Sitzung und nichtöffentliche Unterlagen prüft
+#: ``test_befehle_laufende_sitzung.py``
+MODULE = {f"apps.work.befehle.{name}" for name in ("fraktionssitzungen", "protokoll", "tagesordnung")}
+
+
 def test_jeder_befehl_hat_einen_fall() -> None:
-    namen = {name for (name, _version) in get_dispatcher().handlers if name.startswith("work.faction")}
+    namen = {
+        name
+        for (name, _version), handler in get_dispatcher().handlers.items()
+        if name.startswith("work.faction") and getattr(handler, "__wrapped__", handler).__module__ in MODULE
+    }
     assert namen == set(_IDS)
 
 

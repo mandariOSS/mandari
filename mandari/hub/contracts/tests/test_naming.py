@@ -373,6 +373,17 @@ BEFEHLE = [
     "work.trash.empty",
     "work.document.create_from_inquiry",
     "work.risreassignment.revert",
+    # Laufende Fraktionssitzung, Anlegen und nichtöffentliche Unterlagen (Issue #1590)
+    "work.factionmeeting.create",
+    "work.factionagendaitem.update_notes",
+    "work.factionagendaitem.assign_tasks",
+    "work.factionagendaitem.toggle_task",
+    "work.factionattendance.record",
+    "work.factionmeeting.assign_roles",
+    "work.factionagendaitem.add_in_session",
+    "work.factionagendaitem.move_in_session",
+    "work.factionmeeting.upload_internal_document",
+    "work.factionmeeting.import_internal_items",
 ]
 
 

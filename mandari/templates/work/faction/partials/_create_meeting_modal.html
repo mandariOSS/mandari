@@ -1,3 +1,4 @@
+{% load befehle %}
 {# Modal „Neue Fraktionssitzung“ der Sitzungsliste; Zu- und Absagen sind standardmäßig aus (Issue #871) #}
 {# Kontext: showCreateModal aus dem umgebenden x-data der Liste #}
 <div x-show="showCreateModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto" x-transition
@@ -8,6 +9,7 @@
              class="relative bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto" @click.stop>
             <form method="post">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
 
                 <div class="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between sticky top-0 bg-white dark:bg-gray-800 z-10">
                     <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Neue Fraktionssitzung</h3>

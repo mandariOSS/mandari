@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.toggle_task:v1",
+  "title": "Aufgabe aus dem TOP abhaken oder wieder öffnen",
+  "description": "Hakt eine Aufgabe des TOPs ab oder öffnet sie wieder (Spalte „Offen“), je nach jetzigem Stand, wie auf dem Aufgabenboard und ohne Eintrag im Verlauf. Nur Aufgaben dieses TOPs, die die Person sieht und ändern darf (erstellt, zuständig oder „Aufgaben verwalten“), sonst 403. Recht in der Organisation: Fraktionssitzungen ansehen; nichtöffentliche TOPs nur für Vereidigte. Die Quittung nennt die Erledigung danach. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item",
+    "task"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "task": {
+      "title": "Aufgabe",
+      "description": "Kennung der Aufgabe.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "task": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+    }
+  ]
+}

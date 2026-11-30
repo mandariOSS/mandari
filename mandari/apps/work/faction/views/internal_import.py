@@ -8,7 +8,8 @@ Nichtöffentliche Unterlage einlesen und TOPs übernehmen (Issue #873).
   ausgewählten Vorschläge als nichtöffentliche TOPs anlegen.
 
 Nur vereidigte Mitglieder mit Genehmigungsrecht (``internal_documents.can_import``); alle anderen erhalten 403,
-fremde oder nicht nichtöffentliche Unterlagen 404.
+fremde oder nicht nichtöffentliche Unterlagen 404. Einlesen und Übernehmen sind Befehle
+(:mod:`apps.work.befehle.nichtoeffentliche_unterlagen`, Issue #1590); die Views lesen nur das Formular.
 
 Im neuen Erscheinungsbild (Schalter je Organisation, Issue #951) zeigen beide Schritte eine Vorlage aus
 ``work/faction/neu/``; ``?ansicht=bisher`` öffnet die bisherige (wie ``apps.work.rahmen.NeueVorlageMixin``).
@@ -20,7 +21,7 @@ import logging
 from typing import Any, cast
 
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
@@ -28,8 +29,9 @@ from django.views import View
 from django.views.generic.base import ContextMixin
 
 from apps.common.mixins import WorkViewMixin
-from apps.common.uploads import MB, PDF, validate_upload
+from apps.common.uploads import MB
 from apps.tenants.models import Membership, Organization
+from apps.work.befehle import ausfuehren, formulare, nichtoeffentliche_unterlagen
 from apps.work.motions import non_public
 from apps.work.motions.models import Motion
 from apps.work.rahmen import neues_design
@@ -40,8 +42,8 @@ from ..sitzungsarten import sitzung_oder_404
 
 logger = logging.getLogger(__name__)
 
-#: Größte Unterlage (gescannte Sitzungsunterlagen sind selten größer)
-MAX_BYTES = 25 * MB
+#: Größte Unterlage (gescannte Sitzungsunterlagen sind selten größer), wie im Befehl
+MAX_BYTES = nichtoeffentliche_unterlagen.MAX_BYTES
 
 UPLOAD_TEMPLATE = "work/faction/internal_import.html"
 CONFIRM_TEMPLATE = "work/faction/internal_import_confirm.html"
@@ -72,6 +74,17 @@ class _InternalImportMixin(WorkViewMixin):
     def _not_editable(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
         messages.error(request, internal_documents.NOT_EDITABLE)
         return redirect("work:faction_detail", org_slug=self._org.slug, meeting_id=meeting.id)
+
+    def _abgelehnt(self, request: HttpRequest, meeting: FactionMeeting, ergebnis: Any) -> HttpResponse | None:
+        """Ablehnung des Befehls wie bisher: 403, 404 und gesperrte Tagesordnung; sonst ``None`` (Meldung)."""
+        status = ergebnis.problem.status if ergebnis.problem is not None else 500
+        if status == 403:
+            raise PermissionDenied(internal_documents.NOT_ALLOWED)
+        if status == 404:
+            raise Http404("Unterlage nicht gefunden.")
+        if status == 409:
+            return self._not_editable(request, meeting)
+        return None
 
     def _render(self, request: HttpRequest, template: str, context: dict[str, Any], status: int = 200) -> HttpResponse:
         if neues_design(self._org) and request.GET.get("ansicht") != "bisher":
@@ -122,21 +135,21 @@ class FactionInternalImportView(_InternalImportMixin, ContextMixin, View):
         if not internal_documents.is_editable(meeting):
             return self._not_editable(request, meeting)
 
-        uploads = request.FILES.getlist("datei")
-        uploaded = uploads[0] if uploads else None
-        try:
-            validate_upload(uploaded, allowed=PDF, max_bytes=MAX_BYTES, bezeichnung="Datei")
-        except ValidationError as exc:
-            return self._form(request, meeting, " ".join(exc.messages), status=400)
-
-        try:
-            result = internal_documents.import_document(meeting, self._member, uploaded)
-        except Exception:
-            logger.exception("Nichtöffentliche Unterlage für Sitzung %s nicht eingelesen", meeting.id)
-            result = internal_documents.ImportResult(error=non_public.UNREADABLE)
-        if result.error or result.motion is None:
-            return self._form(request, meeting, result.error or non_public.UNREADABLE, status=400)
-        return self._confirm(request, meeting, result.motion, result.proposals or [], result.notice)
+        # Die Datei geht als Anlage des Befehls mit; prüfen, ablegen und TOPs erkennen tut der Befehl
+        inhalt: dict[str, Any] = {"meeting": str(meeting.pk)}
+        angaben, anlagen = formulare.anlagen(request.FILES.getlist("datei")[:1])
+        if angaben:
+            inhalt["file"] = angaben[0]
+        ergebnis = ausfuehren(request, nichtoeffentliche_unterlagen.EINLESEN, inhalt, anlagen=anlagen)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            abgelehnt = self._abgelehnt(request, meeting, ergebnis)
+            if abgelehnt is not None:
+                return abgelehnt
+            return self._form(request, meeting, ergebnis.meldung or non_public.UNREADABLE, status=400)
+        motion = get_object_or_404(Motion, id=ergebnis.quittung.aggregate_id, organization=self._org)
+        # Die Vorschläge hat der Befehl verschlüsselt zwischengespeichert; ohne Zwischenspeicher neu erkannt
+        proposals, notice = internal_documents.proposals_for(motion)
+        return self._confirm(request, meeting, motion, proposals, notice)
 
 
 class FactionInternalImportConfirmView(_InternalImportMixin, ContextMixin, View):
@@ -161,24 +174,33 @@ class FactionInternalImportConfirmView(_InternalImportMixin, ContextMixin, View)
         meeting = self._meeting(kwargs["meeting_id"])
         if not internal_documents.is_editable(meeting):
             return self._not_editable(request, meeting)
-        motion = self._motion(kwargs["motion_id"])
 
+        # Ausgewählte Zeilen des Formulars (Nummer und Titel, ohne leere Titel); übernehmen tut der Befehl
         selected = internal_documents.selected_proposals(
             numbers=request.POST.getlist("nr"),
             titles=request.POST.getlist("titel"),
             chosen=request.POST.getlist("auswahl"),
         )
-        if not selected:
-            messages.error(request, internal_documents.NOTHING_SELECTED)
+        inhalt = {
+            "meeting": str(meeting.pk),
+            "document": str(kwargs["motion_id"]),
+            "items": [{"number": p.source_number, "title": p.title} for p in selected],
+        }
+        ergebnis = ausfuehren(request, nichtoeffentliche_unterlagen.UEBERNEHMEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            abgelehnt = self._abgelehnt(request, meeting, ergebnis)
+            if abgelehnt is not None:
+                return abgelehnt
+            messages.error(request, ergebnis.meldung)
             return redirect(
                 "work:faction_internal_import_confirm",
                 org_slug=self._org.slug,
                 meeting_id=meeting.id,
-                motion_id=motion.id,
+                motion_id=kwargs["motion_id"],
             )
-        created = internal_documents.confirm_items(meeting, self._member, motion, selected)
-        message = f"{len(created)} nichtöffentliche TOPs übernommen."
-        if len(created) < len(selected):
-            message += f" {len(selected) - len(created)} waren bereits übernommen."
+        angelegt = int(ergebnis.quittung.data.get("angelegt", 0))
+        message = f"{angelegt} nichtöffentliche TOPs übernommen."
+        if angelegt < len(selected):
+            message += f" {len(selected) - angelegt} waren bereits übernommen."
         messages.success(request, message)
         return redirect("work:faction_detail", org_slug=self._org.slug, meeting_id=meeting.id)

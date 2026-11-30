@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Dialog „Fraktionssitzung planen“ (Issue #1071, Titel und Knopf nach dem Muster; davor #951; Felder Issues #871, #872): gemeinsamer Baustein
 c-ui.alpine-modal statt eigenem Overlay, Felder c-form.* dicht (36 px). Formular wie bisher: POST an die Liste mit
@@ -8,6 +9,7 @@ x-data der Liste, standard_agenda_preview, organization, membership.
 <c-ui.alpine-modal show="showCreateModal" size="md" class="py-8" panel_class="max-h-[90vh] overflow-y-auto" labelledby="neue-sitzung-titel">
     <form method="post" data-testid="neue-sitzung">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <div class="flex items-center justify-between gap-4 px-5 pt-4 pb-3 border-b border-gray-200 dark:border-gray-700">
             <h2 id="neue-sitzung-titel" class="text-base font-semibold leading-8 text-gray-900 dark:text-white">Fraktionssitzung planen</h2>
             <button type="button" @click="showCreateModal = false" aria-label="Schließen"

@@ -1,8 +1,11 @@
+{% load befehle %}
 {# Auswahl „Als Unterpunkt von“ im Dialog „TOP hinzufügen“ (Issue #1166); mit oob (TOP-Wechsel, neuer TOP) kommt sie neu #}
 {# Kontext: ordnung (sitzung.Tagesordnung, für Nicht-Vereidigte ohne Nichtöffentliches), meeting, oob #}
 {# Sitzungsart ohne nichtöffentlichen Teil (Issue #1240): keine Unterpunkte unter bestehenden NÖ-TOPs #}
 {# Nichtöffentliche TOPs nur mit Nummer, bis Nichtöffentliches eingeblendet ist (Sichtschutz für ganz Work, Alpine-Store noe, #1201) #}
+{# Der Idempotenzschlüssel des Dialogs steht hier: Mit jedem neuen TOP (und jedem TOP-Wechsel) kommt ein neuer, ein doppelt abgeschicktes Formular legt den TOP nur einmal an #}
 <div id="fs-top-neu-eltern"{% if oob %} hx-swap-oob="true"{% endif %}>
+    {% idempotenzschluessel %}
     {% if ordnung.eltern_oeffentlich or ordnung.eltern_intern and meeting.nichtoeffentlich_erlaubt %}
     <label class="fs-feldname" for="fs-top-neu-unter">Als Unterpunkt von <span class="fs-meta">freiwillig{% if ordnung.eltern_intern and meeting.nichtoeffentlich_erlaubt %}, unter einem nichtöffentlichen TOP immer nichtöffentlich{% endif %}</span></label>
     <select id="fs-top-neu-unter" class="wf-eingabe wf-auswahl w-full" name="parent_id">

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.assign_tasks:v1",
+  "title": "Aufgaben aus dem TOP vergeben",
+  "description": "Legt zum TOP eine Aufgabe je Person an, verknüpft mit Sitzung und TOP. Gruppen (Rolle, Fachgebiet, alle Mitglieder) werden in ihre Mitglieder aufgelöst, doppelt Gewählte bekommen eine Aufgabe; ohne Auswahl übernimmt die anlegende Person die Aufgabe. Bei nichtöffentlichen TOPs nur Vereidigte; enthält die Auswahl niemanden, der die Aufgabe bekommen kann, 422. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Die Quittung nennt die Kennungen der Aufgaben. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item",
+    "title"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Aufgabe",
+      "description": "Was zu tun ist.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "due_date": {
+      "title": "Fällig",
+      "description": "Fällig bis.",
+      "type": "string",
+      "format": "date"
+    },
+    "persons": {
+      "title": "Personen",
+      "description": "Kennungen der Mitgliedschaften, die eine Aufgabe bekommen.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "groups": {
+      "title": "Gruppen",
+      "description": "Gruppen, deren Mitglieder je eine Aufgabe bekommen: alle, rolle:<Kennung> oder thema:<Kennung>.",
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "pattern": "^(?:alle|(?:rolle|thema):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+      }
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Pressemitteilung vorbereiten",
+      "due_date": "2026-12-08",
+      "persons": [
+        "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+      ],
+      "groups": [
+        "alle",
+        "rolle:5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
+      ]
+    }
+  ]
+}

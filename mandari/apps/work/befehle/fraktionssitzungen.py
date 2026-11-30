@@ -10,12 +10,13 @@ mit den bestehenden Diensten (``agenda``, ``deletion``, ``invitations``, ``vorbe
 - **Status:** ``work.factionmeeting.start``, ``.end``, ``.undo_start`` (Recht „Fraktionssitzung starten/beenden“),
   ``.cancel`` und ``.change_status`` (Ersteller:in der Sitzung oder „vollständig verwalten“), ``.delete`` (Recht
   „Fraktionssitzungen löschen“, mit Datum oder Titel als Bestätigung).
-- **Angaben:** ``work.factionmeeting.update``: nur die genannten Felder ändern sich.
+- **Anlegen und Angaben:** ``work.factionmeeting.create`` (Recht „Fraktionssitzungen erstellen“, wie beim Planen von
+  Hand über ``anlegen.neue_sitzung``), ``work.factionmeeting.update``: nur die genannten Felder ändern sich.
 - **Einladung:** ``.invite``, ``.acknowledge_agenda_change``, ``.remind_open`` (Recht „Einladungen versenden“) und
   ``.release_invitations`` (Vorstand und Vorsitz).
 - **Protokoll und Teilnahme:** ``.approve_protocol`` (Recht „Protokolle freigeben“), ``.confirm_attendance``
   (Vorstand und Vorsitz), dazu ``work.factionattendance.respond``, ``.check_in``, ``.check_out``,
-  ``.change_participation`` und ``.add``.
+  ``.change_participation`` und ``.add`` (Gäste in der laufenden Sitzung auch durch die Schriftführung).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from hub.commands import CommandError, HandlerResult
 
 from . import Kontext, befehl
 
+ANLEGEN: Final = "work.factionmeeting.create"
 STARTEN: Final = "work.factionmeeting.start"
 BEENDEN: Final = "work.factionmeeting.end"
 START_ZURUECKNEHMEN: Final = "work.factionmeeting.undo_start"
@@ -74,6 +76,10 @@ MITGLIED_FEHLT: Final = "Bitte ein Mitglied auswählen."
 SCHON_IN_LISTE: Final = "Das Mitglied ist bereits in der Teilnehmerliste."
 MITGLIED_UNBEKANNT: Final = "Das Mitglied ist nicht bekannt."
 FREIGABE_NICHT_MOEGLICH: Final = "Freigabe nicht möglich (bereits freigegeben oder versendet)."
+#: Meldungen beim Anlegen, wie bisher im Dialog „Neue Sitzung“
+DATUM_FEHLT: Final = "Datum ist erforderlich."
+TITEL_FEHLT: Final = "Titel ist erforderlich."
+DATUM_UNGUELTIG: Final = "Ungültiges Datum oder Uhrzeit."
 
 #: Status, in denen die Sitzung vor dem Beginn steht (Starten möglich)
 VOR_BEGINN: Final = ("planned", "invited")
@@ -227,8 +233,55 @@ def loeschen(kontext: Kontext) -> HandlerResult:
 
 
 # =============================================================================
-# Angaben
+# Anlegen und Angaben
 # =============================================================================
+
+
+@befehl(ANLEGEN, recht="faction.create")
+def anlegen(kontext: Kontext) -> HandlerResult:
+    """
+    Sitzung von Hand anlegen (Dialog „Neue Sitzung“) in der Standardart, mit Teilnehmenden, Genehmigungs-TOP und
+    Standard-Tagesordnung wie bei jeder von Hand angelegten Sitzung (``anlegen.neue_sitzung``, Issues #872, #1231).
+    Tag der Zeitumstellung (Issue #974): doppelte Stunde → erste Uhrzeit, fehlende Stunde → Ablehnung mit dem Satz.
+    """
+    from apps.work.faction import services as faction_services
+    from apps.work.faction.anlegen import neue_sitzung
+    from apps.work.faction.views._helpers import VIDEO_LINK_MAX_LENGTH, VIDEO_LINK_TOO_LONG
+
+    inhalt = kontext.inhalt
+    if not inhalt.get("start_date"):
+        raise CommandError.rule(DATUM_FEHLT, "start_date")
+    titel = str(inhalt["title"]).strip()
+    if not titel:
+        raise CommandError.rule(TITEL_FEHLT, "title")
+    try:
+        beginn = datetime.strptime(f"{inhalt['start_date']} {inhalt.get('start_time', '18:00')}", "%Y-%m-%d %H:%M")
+    except ValueError:
+        raise CommandError.rule(DATUM_UNGUELTIG, "start_time") from None
+    try:
+        beginn = local_time.aware(beginn)
+    except local_time.NonexistentLocalTimeError as exc:
+        raise CommandError.rule(str(exc), "start_time") from None
+    # Videolink (Issue #872) gleich beim Planen, nur als http(s)-Adresse; ein Link macht die Sitzung online
+    link = str(inhalt.get("video_link", "")).strip()
+    if len(link) > VIDEO_LINK_MAX_LENGTH:
+        raise CommandError.rule(VIDEO_LINK_TOO_LONG, "video_link")
+    if link and not faction_services.safe_link_url(link):
+        raise CommandError.rule(VIDEOLINK_UNGUELTIG, "video_link")
+    meeting = neue_sitzung(
+        kontext.organization,
+        kontext.membership,
+        title=titel,
+        start=beginn,
+        location=str(inhalt.get("location", "")).strip(),
+        is_virtual=bool(inhalt.get("is_virtual")),
+        video_link=link,
+        description=str(inhalt.get("description", "")),
+        status=inhalt.get("status", "planned"),
+        rsvp_enabled=bool(inhalt.get("rsvp_enabled")),
+        standard_agenda=inhalt.get("standard_agenda", True),
+    )
+    return kontext.quittung(meeting)
 
 
 @befehl(AENDERN, recht=ANSEHEN)
@@ -512,21 +565,27 @@ def teilnahmeart(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(teilnahme)
 
 
-@befehl(TEILNAHME_HINZUFUEGEN, recht="faction.manage")
+@befehl(TEILNAHME_HINZUFUEGEN, recht=ANSEHEN)
 def teilnahme_hinzufuegen(kontext: Kontext) -> HandlerResult:
     """
     Gast oder Mitglied in die Teilnehmerliste aufnehmen. Vor der Sitzung eingeladen, nicht anwesend (Issue #1288);
     ist schon eingeladen, schickt der Einladungslauf Mitgliedern ihre Einladung. Während und nach der Sitzung anwesend.
+    Mit „vollständig verwalten“; Gäste in der laufenden Sitzung trägt auch die Schriftführung ein, die dort die
+    Anwesenheit pflegt (``sitzung.darf_anwesenheit_pflegen``, Sitzungsansicht Issue #874).
     """
     from apps.tenants.models import Membership
+    from apps.work.faction import sitzung as live
     from apps.work.faction.models import FactionAttendance
 
     meeting = sitzung(kontext, sperren=True)
-    _offen(meeting)
     inhalt = kontext.inhalt
+    gast = inhalt["attendee_type"] == "guest"
+    if not (kontext.darf("faction.manage") or (gast and live.darf_anwesenheit_pflegen(kontext.membership, meeting))):
+        raise verwehrt()
+    _offen(meeting)
     status = inhalt.get("status") or ("invited" if meeting.status in VOR_DER_SITZUNG else "present")
     werte: dict[str, Any] = {"meeting": meeting, "status": status}
-    if inhalt["attendee_type"] == "guest":
+    if gast:
         name = str(inhalt.get("guest_name", "")).strip()
         if not name:
             raise CommandError.rule(GAST_NAME_FEHLT, "guest_name")
