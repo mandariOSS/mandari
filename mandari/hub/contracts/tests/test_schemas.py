@@ -341,6 +341,43 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.protocol_correction.propose": (COMMAND, "apps.session", frozenset({NOE})),
     "session.protocol_correction.confirm": (COMMAND, "apps.session", frozenset({NOE})),
     "session.protocol_correction.reject": (COMMAND, "apps.session", frozenset({NOE})),
+    # Aufgaben, Termine, Support und Eigenes der Person in Work (Issue #1590)
+    "work.task.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.move": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.change_status": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.toggle_completion": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.share": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.comment": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.toggle_label": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.import_from_protocol": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.import": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task_attachment.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task_attachment.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task_checklist_item.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task_checklist_item.toggle": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task_checklist_item.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task_checklist_item.reorder": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task_label.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task_label.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment.respond": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment_poll.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment_poll.respond": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment_poll.add_proposal": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment_poll.decide": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment_poll.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.support_ticket.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.support_ticket.reply": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.support_ticket.close": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.support_ticket.reopen": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.notification.mark_seen": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.notification.mark_all_seen": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.hint.postpone": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.news.mark_seen": (COMMAND, "apps.work", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -480,6 +517,50 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/values/properties/content_np",
     ],
     "session.protocol_correction.reject": ["#/properties/note"],
+    # Aufgaben, Termine, Support und Eigenes der Person in Work (Issue #1590)
+    "work.task.create": [
+        "#/properties/title",
+        "#/properties/description",
+        "#/properties/tags",
+    ],
+    "work.task.update": [
+        "#/properties/title",
+        "#/properties/description",
+    ],
+    "work.task.comment": ["#/properties/content"],
+    "work.task.import": [
+        "#/properties/filename",
+        "#/properties/content",
+    ],
+    "work.task_attachment.create": ["#/properties/file"],
+    "work.task_checklist_item.create": ["#/properties/title"],
+    "work.task_label.create": ["#/properties/name"],
+    "work.appointment.create": [
+        "#/properties/title",
+        "#/properties/location",
+        "#/properties/video_url",
+        "#/properties/description",
+    ],
+    "work.appointment.update": [
+        "#/properties/title",
+        "#/properties/location",
+        "#/properties/video_url",
+        "#/properties/description",
+    ],
+    "work.appointment_poll.create": [
+        "#/properties/title",
+        "#/properties/location",
+        "#/properties/description",
+    ],
+    "work.support_ticket.create": [
+        "#/properties/subject",
+        "#/properties/description",
+        "#/properties/attachments",
+    ],
+    "work.support_ticket.reply": [
+        "#/properties/content",
+        "#/properties/attachments",
+    ],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -636,6 +717,64 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/values/properties/content_np": 500000,
     },
     "session.protocol_correction.reject": {"#/properties/note": 2000},
+    # Aufgaben, Termine, Support und Eigenes der Person in Work (Issue #1590)
+    "work.task.create": {
+        "#/properties/title": 200,
+        "#/properties/description": 2000,
+        "#/properties/tags/items": 100,
+    },
+    "work.task.update": {
+        "#/properties/title": 200,
+        "#/properties/description": 2000,
+    },
+    "work.task.comment": {
+        "#/properties/content": 10000,
+    },
+    "work.task.import": {
+        "#/properties/filename": 255,
+        "#/properties/content": 5242880,
+    },
+    "work.task_attachment.create": {
+        "#/properties/file/properties/name": 255,
+        "#/properties/file/properties/size": None,
+        "#/properties/file/properties/sha256": None,
+    },
+    "work.task_checklist_item.create": {
+        "#/properties/title": 300,
+    },
+    "work.task_label.create": {
+        "#/properties/name": 50,
+    },
+    "work.appointment.create": {
+        "#/properties/title": 200,
+        "#/properties/location": 500,
+        "#/properties/video_url": 500,
+        "#/properties/description": 5000,
+    },
+    "work.appointment.update": {
+        "#/properties/title": 200,
+        "#/properties/location": 500,
+        "#/properties/video_url": 500,
+        "#/properties/description": 5000,
+    },
+    "work.appointment_poll.create": {
+        "#/properties/title": 200,
+        "#/properties/location": 500,
+        "#/properties/description": 5000,
+    },
+    "work.support_ticket.create": {
+        "#/properties/subject": 500,
+        "#/properties/description": 20000,
+        "#/properties/attachments/items/properties/name": 255,
+        "#/properties/attachments/items/properties/size": None,
+        "#/properties/attachments/items/properties/sha256": None,
+    },
+    "work.support_ticket.reply": {
+        "#/properties/content": 20000,
+        "#/properties/attachments/items/properties/name": 255,
+        "#/properties/attachments/items/properties/size": None,
+        "#/properties/attachments/items/properties/sha256": None,
+    },
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -670,7 +809,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 50
-    assert len(register.names(COMMAND)) == 237
+    assert len(register.names(COMMAND)) == 273
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

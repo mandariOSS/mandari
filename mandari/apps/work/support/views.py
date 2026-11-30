@@ -4,10 +4,12 @@ Support views for the Work module.
 
 Support-Tickets der Organisationen. Anleitungen stehen in der Anwenderdokumentation
 (``apps.common.hilfe``); die frühere Wissensdatenbank leitet nur noch dorthin weiter (Issue #589).
+
+Geschrieben wird nur über Befehle: ``work.support_ticket.*`` (``apps.work.befehle.support``) und
+``work.news.mark_seen`` für „Was ist neu?“ (``apps.work.befehle.persoenlich``).
 """
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
@@ -16,17 +18,21 @@ from django.views.generic import TemplateView
 
 from apps.common.hilfe import HILFETHEMEN, alte_wissensdatenbank_url
 from apps.common.mixins import WorkViewMixin
-from apps.common.uploads import DOCUMENTS, MB, validate_upload
 from apps.work import neuigkeiten
+from apps.work.befehle import ausfuehren, formulare
+from apps.work.befehle import support as befehle
+from apps.work.befehle.persoenlich import NEUIGKEITEN_GESEHEN
 from apps.work.files import attachment_response
-from apps.work.notifications.services import NotificationHub
 from apps.work.rahmen import NeueVorlageMixin, fragment_neu
 
 from .models import (
     SupportTicket,
     SupportTicketAttachment,
-    SupportTicketMessage,
 )
+
+#: Höchstzahl der Anlagen je Ticket und je Nachricht (weitere fallen weg)
+ANLAGEN_TICKET = 5
+ANLAGEN_NACHRICHT = 3
 
 
 class SupportListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -87,7 +93,10 @@ class NeuigkeitenView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "neuigkeiten"
         context["versionen"] = neuigkeiten.versionen()
-        neuigkeiten.als_gesehen_merken(self.request.user)
+        if neuigkeiten.ungesehen(self.request.user):
+            ausfuehren(self.request, NEUIGKEITEN_GESEHEN, {"until": timezone.localdate().isoformat()})
+            # Der Punkt in der Seitenleiste entfällt schon auf dieser Seite (der Kontextprozessor liest beim Zeichnen)
+            self.request.user.refresh_from_db(fields=["settings"])
         return context
 
 
@@ -107,47 +116,21 @@ class SupportCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         """Create a new ticket."""
-        subject = request.POST.get("subject", "").strip()
-        description = request.POST.get("description", "").strip()
-        category = request.POST.get("category", "question")
-        priority = request.POST.get("priority", "normal")
-
-        if not subject or not description:
-            messages.error(request, "Bitte füllen Sie alle Pflichtfelder aus.")
+        angaben, anlagen = formulare.anlagen(request.FILES.getlist("attachments")[:ANLAGEN_TICKET])
+        inhalt = {
+            "subject": request.POST.get("subject", "").strip(),
+            "description": request.POST.get("description", "").strip(),
+            "category": request.POST.get("category", "question"),
+            "priority": request.POST.get("priority", "normal"),
+            "attachments": angaben,
+        }
+        ergebnis = ausfuehren(request, befehle.ANLEGEN, inhalt, anlagen=anlagen)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return redirect("work:support_create", org_slug=self.organization.slug)
 
-        # Create ticket (without encrypted field)
-        ticket = SupportTicket(
-            organization=self.organization,
-            subject=subject,
-            category=category,
-            priority=priority,
-            created_by=self.membership,
-        )
-        # Set encrypted description using the helper method
-        ticket.set_description_encrypted(description)
-        ticket.save()
-
-        # Handle file attachments
-        files = request.FILES.getlist("attachments")
-        for f in files[:5]:  # Limit to 5 files
-            try:
-                validate_upload(f, allowed=DOCUMENTS, max_bytes=10 * MB, bezeichnung="Anlage")
-            except ValidationError:
-                continue  # ungeeignete Anlage uebergehen, Ticket bzw. Nachricht bleibt bestehen
-            SupportTicketAttachment.objects.create(
-                ticket=ticket,
-                file=f,
-                filename=f.name,
-                mime_type=f.content_type or "application/octet-stream",
-                file_size=f.size,
-            )
-
-        # Send notification (for staff/logging purposes)
-        NotificationHub.notify_support_ticket_created(ticket, self.membership)
-
         messages.success(request, "Ihr Support-Ticket wurde erstellt.")
-        return redirect("work:support_detail", org_slug=self.organization.slug, ticket_id=ticket.id)
+        return redirect("work:support_detail", org_slug=self.organization.slug, ticket_id=ergebnis.quittung.reference)
 
 
 class SupportDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -208,77 +191,29 @@ class SupportDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             return redirect("work:support", org_slug=self.organization.slug)
 
         action = request.POST.get("action", "reply")
+        kennung = {"support_ticket": str(ticket.pk)}
 
         if action == "reply":
-            content = request.POST.get("content", "").strip()
-            if not content:
-                messages.error(request, "Bitte geben Sie eine Nachricht ein.")
+            angaben, anlagen = formulare.anlagen(request.FILES.getlist("attachments")[:ANLAGEN_NACHRICHT])
+            inhalt = {**kennung, "content": request.POST.get("content", "").strip(), "attachments": angaben}
+            ergebnis = ausfuehren(request, befehle.ANTWORTEN, inhalt, anlagen=anlagen)
+            if not ergebnis.ok:
+                messages.error(request, ergebnis.meldung)
                 return redirect("work:support_detail", org_slug=self.organization.slug, ticket_id=ticket.id)
-
-            # Create message (without encrypted field)
-            msg = SupportTicketMessage(
-                ticket=ticket,
-                author_membership=self.membership,
-            )
-            # Set encrypted content using the helper method
-            msg.set_content_encrypted(content)
-            msg.save()
-
-            # Handle attachments
-            files = request.FILES.getlist("attachments")
-            for f in files[:3]:  # Limit to 3 files per message
-                try:
-                    validate_upload(f, allowed=DOCUMENTS, max_bytes=10 * MB, bezeichnung="Anlage")
-                except ValidationError:
-                    continue  # ungeeignete Anlage uebergehen, Ticket bzw. Nachricht bleibt bestehen
-                SupportTicketAttachment.objects.create(
-                    ticket=ticket,
-                    message=msg,
-                    file=f,
-                    filename=f.name,
-                    mime_type=f.content_type or "application/octet-stream",
-                    file_size=f.size,
-                )
-
-            # Update ticket status and track customer reply timestamp
-            ticket.last_customer_reply_at = timezone.now()
-            old_status = ticket.status
-
-            # Auto-reopen if waiting for response or on hold
-            if ticket.status in ["waiting", "on_hold", "resolved"]:
-                if ticket.status == "on_hold":
-                    ticket.on_hold_at = None
-                    ticket.on_hold_reason = ""
-                ticket.status = "open"
-
-                # Notify about status change
-                NotificationHub.notify_support_ticket_status_change(ticket, old_status, ticket.status)
-            ticket.save()
-
             messages.success(request, "Ihre Nachricht wurde gesendet.")
 
         elif action == "close":
-            old_status = ticket.status
-            ticket.status = "closed"
-            ticket.closed_at = timezone.now()
-            ticket.save()
-
-            # Notify about status change
-            NotificationHub.notify_support_ticket_status_change(ticket, old_status, "closed")
-            messages.success(request, "Das Ticket wurde geschlossen.")
+            ergebnis = ausfuehren(request, befehle.SCHLIESSEN, kennung)
+            if ergebnis.ok:
+                messages.success(request, "Das Ticket wurde geschlossen.")
+            else:
+                messages.error(request, ergebnis.meldung)
 
         elif action == "reopen":
-            if ticket.status in ["resolved", "closed", "on_hold"]:
-                old_status = ticket.status
-                ticket.status = "open"
-                ticket.resolved_at = None
-                ticket.closed_at = None
-                ticket.on_hold_at = None
-                ticket.on_hold_reason = ""
-                ticket.save()
-
-                # Notify about status change
-                NotificationHub.notify_support_ticket_status_change(ticket, old_status, "open")
+            ergebnis = ausfuehren(request, befehle.WIEDER_OEFFNEN, kennung)
+            if not ergebnis.ok:
+                messages.error(request, ergebnis.meldung)
+            elif ergebnis.quittung is not None and ergebnis.quittung.data.get("reopened"):
                 messages.success(request, "Das Ticket wurde wieder geöffnet.")
 
         return redirect("work:support_detail", org_slug=self.organization.slug, ticket_id=ticket.id)

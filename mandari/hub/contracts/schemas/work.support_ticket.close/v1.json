@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.support_ticket.close:v1",
+  "title": "Support-Ticket schließen",
+  "description": "Schließt ein Support-Ticket. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "support_ticket"
+  ],
+  "properties": {
+    "support_ticket": {
+      "title": "Ticket",
+      "description": "Kennung des Support-Tickets.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "support_ticket": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

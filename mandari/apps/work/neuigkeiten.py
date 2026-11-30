@@ -120,6 +120,12 @@ def stand() -> str:
     return f"{juengster.isoformat()}|{sum(1 for eintrag in eintraege if eintrag.datum == juengster)}"
 
 
+def juengster_tag() -> date | None:
+    """Tag des jüngsten Eintrags; ``None`` ohne Einträge."""
+    eintraege = neuigkeiten()
+    return eintraege[0].datum if eintraege else None
+
+
 def _gesehen(user: Any) -> Any:
     einstellungen = getattr(user, "settings", None)
     return einstellungen.get(GESEHEN_SCHLUESSEL) if isinstance(einstellungen, dict) else None

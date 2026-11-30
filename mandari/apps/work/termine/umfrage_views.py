@@ -3,7 +3,8 @@
 Terminumfrage anlegen, beantworten, um Vorschläge ergänzen, festlegen und löschen (Issue #1489, Schritt 4).
 
 Zwei Seiten ohne Dialog: das Formular für eine neue Umfrage und die Umfrage selbst, auf der die Gefragten antworten
-und die anlegende Person einen Vorschlag festlegt. Sichtbarkeit und Rechte: ``apps.work.termine.umfrage``.
+und die anlegende Person einen Vorschlag festlegt. Sichtbarkeit und Rechte: ``apps.work.termine.umfrage``. Geschrieben
+wird nur über die Befehle ``work.appointment_poll.*`` (``apps.work.befehle.termine``).
 """
 
 from __future__ import annotations
@@ -17,6 +18,9 @@ from django.shortcuts import redirect
 from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
+from apps.common.params import uuid_param
+from apps.work.befehle import ausfuehren, formulare
+from apps.work.befehle import termine as befehle
 from apps.work.rahmen import neues_design
 
 from . import termine, umfrage
@@ -31,6 +35,37 @@ def _gefunden(ansicht: Any, umfrage_id: Any) -> Any:
     if gefunden is None:
         raise Http404("Terminumfrage nicht gefunden.")
     return gefunden
+
+
+def vorschlag_inhalt(tag: Any, beginn: Any, ende: Any) -> dict[str, str]:
+    """Tag, Beginn und Ende eines Vorschlags; Leeres fällt weg (das Formular sagt, was fehlt)."""
+    teile = {"day": tag, "start_time": beginn, "end_time": ende}
+    return {name: str(wert).strip() for name, wert in teile.items() if wert and str(wert).strip()}
+
+
+def umfrage_inhalt(post: Any) -> dict[str, Any]:
+    """Formular einer neuen Umfrage als Inhalt von ``work.appointment_poll.create``; leere Vorschlagszeilen fallen weg."""
+    inhalt: dict[str, Any] = {}
+    for vertrag, formular in befehle.UMFRAGE_ZUM_FORMULAR.items():
+        if vertrag == "asked":
+            inhalt[vertrag] = post.getlist(formular)
+        elif vertrag in ("answer_by", "meeting_type"):
+            inhalt[vertrag] = str(post.get(formular, "")).strip() or None
+        elif vertrag == "ask":
+            if post.get(formular):
+                inhalt[vertrag] = str(post[formular])
+        else:
+            inhalt[vertrag] = str(post.get(formular, "")).strip()
+    tage, beginne, enden = (post.getlist(f"vorschlag_{name}") for name in ("tag", "beginn", "ende"))
+    zeilen = []
+    for nummer, tag in enumerate(tage[: umfrage.MAX_VORSCHLAEGE]):
+        beginn = beginne[nummer] if nummer < len(beginne) else ""
+        ende = enden[nummer] if nummer < len(enden) else ""
+        zeile = vorschlag_inhalt(tag, beginn, ende)
+        if zeile:
+            zeilen.append(zeile)
+    inhalt["proposals"] = zeilen
+    return inhalt
 
 
 class UmfrageNeuView(WorkViewMixin, TemplateView):
@@ -55,12 +90,14 @@ class UmfrageNeuView(WorkViewMixin, TemplateView):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
-        form = umfrage.UmfrageForm(request.POST, membership=ansicht.membership)
-        if not form.is_valid():
+        ergebnis = ausfuehren(request, befehle.UMFRAGE_ANLEGEN, umfrage_inhalt(request.POST))
+        if not ergebnis.ok or ergebnis.quittung is None:
+            form = umfrage.UmfrageForm(request.POST, membership=ansicht.membership)
+            formulare.ins_formular(form, ergebnis, befehle.UMFRAGE_ZUM_FORMULAR)
             return self.render_to_response(self.get_context_data(form=form, **kwargs), status=422)
-        neue = form.speichern(ansicht.organization)
         messages.success(request, "Terminumfrage angelegt. Die Gefragten sind benachrichtigt.")
-        return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=neue.pk)
+        neue = ergebnis.quittung.reference
+        return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=neue)
 
 
 class UmfrageView(WorkViewMixin, TemplateView):
@@ -92,7 +129,15 @@ class UmfrageView(WorkViewMixin, TemplateView):
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
         gefunden = _gefunden(ansicht, kwargs["umfrage_id"])
-        if umfrage.antworten(gefunden, ansicht.membership, request.POST):
+        # Je Vorschlag eine Wahl (``wahl-<Vorschlag>``); eine unbekannte Wahl zählt wie bisher nicht
+        antworten = []
+        for name in request.POST:
+            vorschlag = uuid_param(name.removeprefix("wahl-")) if name.startswith("wahl-") else None
+            wahl = str(request.POST[name])
+            if vorschlag is not None and wahl in umfrage.WAHLEN:
+                antworten.append({"proposal": str(vorschlag), "choice": wahl})
+        inhalt = {"appointment_poll": str(gefunden.pk), "answers": antworten}
+        if ausfuehren(request, befehle.UMFRAGE_ANTWORTEN, inhalt).ok:
             messages.success(request, "Ihre Antwort ist gespeichert.")
         else:
             messages.error(request, "Die Antwort ließ sich nicht speichern.")
@@ -109,25 +154,37 @@ class UmfrageFestlegenView(WorkViewMixin, View):
         gefunden = _gefunden(ansicht, kwargs["umfrage_id"])
         if not umfrage.darf_aendern(ansicht.membership, gefunden):
             raise PermissionDenied("Keine Berechtigung, diese Terminumfrage abzuschließen.")
-        art, ergebnis = umfrage.festlegen_aus(gefunden, request.POST, ansicht.membership)
-        if ergebnis is None:
+        als_sitzung = str(request.POST.get("als", "")) == "sitzung"
+        if als_sitzung and not umfrage.darf_sitzung_anlegen(ansicht.membership):
+            raise PermissionDenied("Keine Berechtigung, interne Sitzungen anzulegen.")
+        inhalt: dict[str, Any] = {
+            "appointment_poll": str(gefunden.pk),
+            "proposal": str(request.POST.get("vorschlag", "")),
+            "outcome": befehle.ALS_SITZUNG if als_sitzung else befehle.ALS_TERMIN,
+        }
+        if als_sitzung and request.POST.get("meeting_type"):
+            inhalt["meeting_type"] = str(request.POST["meeting_type"])
+        ergebnis = ausfuehren(request, befehle.UMFRAGE_FESTLEGEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
             messages.error(request, "Der Vorschlag ließ sich nicht festlegen.")
             return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=gefunden.pk)
-        if art == "sitzung":
+        daten = ergebnis.quittung.data
+        if daten["outcome"] == befehle.ALS_SITZUNG:
+            from apps.work.faction.models import FactionMeeting
             from apps.work.faction.sitzungsarten import darf_sehen
 
             messages.success(
                 request, "Sitzung angelegt. Die Einladung mit Tagesordnung verschicken Sie aus der Sitzung."
             )
-            if darf_sehen(ansicht.membership, ergebnis):
-                return redirect("work:faction_detail", org_slug=ansicht.organization.slug, meeting_id=ergebnis.pk)
+            sitzung = FactionMeeting.objects.get(pk=daten["meeting"], organization=ansicht.organization)
+            if darf_sehen(ansicht.membership, sitzung):
+                return redirect("work:faction_detail", org_slug=ansicht.organization.slug, meeting_id=sitzung.pk)
             return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=gefunden.pk)
-        termin = ergebnis
         messages.success(request, "Termin festgelegt. Die Gefragten sind benachrichtigt.")
-        if termine.finden(ansicht.membership, termin.pk) is None:
+        if termine.finden(ansicht.membership, daten["appointment"]) is None:
             # Der Termin gehört den Gefragten: Wer die Umfrage nur verwaltet, sieht ihn nicht und bleibt auf ihrer Seite
             return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=gefunden.pk)
-        return redirect("work:termin", org_slug=ansicht.organization.slug, termin_id=termin.pk)
+        return redirect("work:termin", org_slug=ansicht.organization.slug, termin_id=daten["appointment"])
 
 
 class UmfrageVorschlagView(WorkViewMixin, View):
@@ -140,11 +197,16 @@ class UmfrageVorschlagView(WorkViewMixin, View):
         gefunden = _gefunden(ansicht, kwargs["umfrage_id"])
         if not umfrage.darf_aendern(ansicht.membership, gefunden):
             raise PermissionDenied("Keine Berechtigung, diese Terminumfrage zu ändern.")
-        fehler = umfrage.vorschlag_ergaenzen(gefunden, request.POST, ansicht.membership)
-        if fehler:
-            messages.error(request, fehler)
-        else:
+        post = request.POST
+        inhalt = {
+            "appointment_poll": str(gefunden.pk),
+            **vorschlag_inhalt(post.get("tag"), post.get("beginn"), post.get("ende")),
+        }
+        ergebnis = ausfuehren(request, befehle.UMFRAGE_ERGAENZEN, inhalt)
+        if ergebnis.ok:
             messages.success(request, "Vorschlag ergänzt. Die Gefragten sind benachrichtigt.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=gefunden.pk)
 
 
@@ -158,6 +220,9 @@ class UmfrageLoeschenView(WorkViewMixin, View):
         gefunden = _gefunden(ansicht, kwargs["umfrage_id"])
         if not umfrage.darf_aendern(ansicht.membership, gefunden):
             raise PermissionDenied("Keine Berechtigung, diese Terminumfrage zu löschen.")
-        gefunden.delete()
+        ergebnis = ausfuehren(request, befehle.UMFRAGE_LOESCHEN, {"appointment_poll": str(gefunden.pk)})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+            return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=gefunden.pk)
         messages.success(request, "Terminumfrage gelöscht.")
         return _kalender(ansicht)

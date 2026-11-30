@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.move:v1",
+  "title": "Aufgabe verschieben",
+  "description": "Zieht eine Aufgabe auf dem Board in eine Spalte und an eine Position; beide Spalten ordnen sich lückenlos nach. Wechselt die Spalte, steht das im Verlauf. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task",
+    "status",
+    "position"
+  ],
+  "properties": {
+    "task": {
+      "title": "Aufgabe",
+      "description": "Kennung der Aufgabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Status",
+      "description": "Spalte, in die die Aufgabe kommt.",
+      "type": "string",
+      "enum": [
+        "todo",
+        "in_progress",
+        "done"
+      ]
+    },
+    "position": {
+      "title": "Position",
+      "description": "Position in der Spalte, von oben ab 0.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    }
+  },
+  "examples": [
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "status": "in_progress",
+      "position": 0
+    }
+  ]
+}

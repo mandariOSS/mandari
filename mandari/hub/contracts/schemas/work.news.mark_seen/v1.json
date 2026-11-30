@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.news.mark_seen:v1",
+  "title": "Neuigkeiten als gesehen merken",
+  "description": "Merkt Was ist neu? als gesehen, wenn der genannte Tag nicht vor dem jüngsten Eintrag liegt; der Punkt neben der Version entfällt, bis es Neues gibt. Ändert nur Angaben der Person selbst; es genügt die aktive Mitgliedschaft in der Organisation, auch als Gast. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "until"
+  ],
+  "properties": {
+    "until": {
+      "title": "Bis",
+      "description": "Tag, bis zu dem die Person die Neuigkeiten gesehen hat (meist heute).",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "until": "2026-11-29"
+    }
+  ]
+}

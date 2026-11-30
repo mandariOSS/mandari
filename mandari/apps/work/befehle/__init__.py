@@ -71,6 +71,9 @@ BEREICH: Final = "work"
 ART: Final = "org"
 #: Freigabe aller Befehle von Work für die gemeinsame Schnittstelle
 FREIGABE: Final = Exposure(area=BEREICH, scopes=(catalog.WORK_SCHREIBEN,))
+#: Statt eines Rechts: Der Befehl ändert nur Eigenes der Person (eigene Benachrichtigungen, eigene Hinweise). Es
+#: genügt die aktive Mitgliedschaft, auch als Gast, wie bei den Seiten dazu (``permission_required = None``).
+EIGENES: Final = "eigenes"
 
 #: Feste Meldungen (nie mit Werten aus dem Inhalt)
 MANDANT_UNBEKANNT: Final = "Die Organisation ist nicht bekannt oder deaktiviert."
@@ -155,7 +158,8 @@ def befehl(
 
     ``recht``: ein Recht oder mehrere (alle nötig) aus ``apps.common.permissions.PERMISSIONS``. Ohne Recht gibt es keinen
     Befehl; was darüber hinaus objektbezogen gilt (Zugriff auf ein Dokument), prüft die Fachfunktion. Nur Befehle
-    ``ohne_mitgliedschaft`` (siehe Moduldokumentation) haben kein Recht.
+    ``ohne_mitgliedschaft`` (siehe Moduldokumentation) haben kein Recht. ``EIGENES`` statt eines Rechts nur für
+    Befehle, die allein Eigenes der Person ändern (aktive Mitgliedschaft genügt).
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
     if ohne_mitgliedschaft:
@@ -183,6 +187,8 @@ def befehl(
 def _pruefe_rechte(name: str, noetig: tuple[str, ...]) -> None:
     from apps.common.permissions import PERMISSIONS
 
+    if noetig == (EIGENES,):
+        return
     unbekannt = sorted(set(noetig) - set(PERMISSIONS))
     if not noetig or unbekannt:
         raise ImproperlyConfigured(f"Befehl {name}: Recht fehlt oder ist unbekannt ({', '.join(unbekannt) or '–'})")
@@ -218,7 +224,7 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = (), *, ohne_mitglieds
     )
     if membership is None:
         raise CommandError.of(403, "keine-berechtigung", KEIN_ZUGANG)
-    if not all(membership.has_permission(recht) for recht in noetig):
+    if not all(recht == EIGENES or membership.has_permission(recht) for recht in noetig):
         raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
     return Kontext(command=command, organization=organization, membership=membership, person=membership.user)
 
@@ -257,14 +263,19 @@ def register() -> None:
     """Mandantenbereich anmelden und die Befehle registrieren (aus ``WorkConfig.ready``)."""
     register_tenant_area(MANDANTEN)
     # Der Import registriert die Befehle (Organisation: einladungen, mitglieder, rollen, themen;
-    # Fraktionssitzungen: fraktionssitzungen, protokoll, tagesordnung; Issue #1590)
+    # Fraktionssitzungen: fraktionssitzungen, protokoll, tagesordnung; Aufgaben, Termine, Support und Eigenes der
+    # Person: aufgaben, termine, support, persoenlich; Issue #1590)
     from . import (  # noqa: F401
+        aufgaben,
         dokumente,
         einladungen,
         fraktionssitzungen,
         mitglieder,
+        persoenlich,
         protokoll,
         rollen,
+        support,
         tagesordnung,
+        termine,
         themen,
     )

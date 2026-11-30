@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% load hilfe_tags %}
 {% load member_tags %}
 
@@ -28,6 +29,7 @@
 {% if ticket.status in 'open,in_progress,waiting' %}
 <form method="post" class="inline">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <input type="hidden" name="action" value="close">
     <button type="submit"
             class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700">
@@ -38,6 +40,7 @@
 {% elif ticket.status in 'resolved,closed' %}
 <form method="post" class="inline">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <input type="hidden" name="action" value="reopen">
     <button type="submit"
             class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700">
@@ -127,6 +130,7 @@
             <h3 class="text-sm font-medium text-gray-900 dark:text-white mb-4">Antworten</h3>
             <form method="post" enctype="multipart/form-data" x-data="{ files: [] }">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="reply">
 
                 <textarea name="content"
@@ -167,6 +171,7 @@
             </p>
             <form method="post" class="mt-4">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="reopen">
                 <button type="submit"
                         class="text-sm text-primary-600 dark:text-primary-400 hover:underline">

@@ -34,7 +34,8 @@ DELEGIERT: dict[str, str] = {
     "work/motions/views/attachments.py": "reicht an motions/attachments.add_attachments weiter (validate_upload)",
     "work/organization/views/profile.py": "reicht an organization/services.update_profile weiter (_pruefe_bild)",
     "work/organization/views/team.py": "reicht an organization/services.update_general_settings weiter (_pruefe_bild)",
-    "work/tasks/views/panel.py": "nutzt TaskAttachmentForm.clean_file (validate_upload)",
+    "work/support/views.py": "reicht an den Befehl work.support_ticket.* weiter (befehle/support.py, validate_upload)",
+    "work/tasks/views/panel.py": "reicht an den Befehl work.task_attachment.create weiter (TaskAttachmentForm.clean_file)",
     "session/views/files.py": "nutzt session/services/file_service.validate_upload",
 }
 

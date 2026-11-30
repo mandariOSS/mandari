@@ -450,24 +450,6 @@ def sitzung_kontext(umfrage: Terminumfrage, membership: Any) -> dict[str, Any]:
     }
 
 
-def festlegen_aus(umfrage: Terminumfrage, post: Any, membership: Any) -> tuple[str, Any]:
-    """
-    Festlegen aus dem Formular der Umfrage: ``vorschlag``, dazu ``als`` (``termin`` oder ``sitzung``) und bei einer
-    Sitzung ``meeting_type``. Gibt die Art des Ergebnisses und das Ergebnis zurück, ``("", None)`` ohne Ergebnis.
-    """
-    from django.core.exceptions import PermissionDenied
-
-    vorschlag_id = str(post["vorschlag"]) if "vorschlag" in post else ""
-    if (str(post["als"]) if "als" in post else "") == "sitzung":
-        if not darf_sitzung_anlegen(membership):
-            raise PermissionDenied("Keine Berechtigung, interne Sitzungen anzulegen.")
-        art_id = str(post["meeting_type"]) if "meeting_type" in post else ""
-        sitzung = festlegen_als_sitzung(umfrage, vorschlag_id, membership, art_id)
-        return ("sitzung", sitzung) if sitzung is not None else ("", None)
-    termin = festlegen(umfrage, vorschlag_id, membership)
-    return ("termin", termin) if termin is not None else ("", None)
-
-
 @transaction.atomic
 def festlegen(umfrage: Terminumfrage, vorschlag_id: Any, membership: Any) -> Termin | None:
     """

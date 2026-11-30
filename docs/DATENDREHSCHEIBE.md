@@ -952,3 +952,21 @@ Die Organisation (Mitglieder, Einladungen, Gäste, Selbstregistrierung, Rollen, 
   Funktionen in der Transaktion seines Befehls auf; ein eigener Befehl der Mandantenverwaltung ginge nicht, weil Befehle
   nicht geschachtelt laufen. K1 Work → Mandantenverwaltung sinkt damit von 16 auf 1 (Demodaten,
   `setup_demo_work_bestand`).
+
+Weitere Bausteine für Work (Issue #1590, Aufgaben, Termine, Support, Benachrichtigungen, Start):
+
+- **Formulare:** Prüft eine Seite mit einem Django-Formular des Fachmoduls (`TaskForm`, `TerminForm` …), prüft die
+  Fachfunktion mit demselben Formular (`formulare.pruefen(form, felder)`, 422 mit dem Satz des Formulars je Feld des
+  Vertrags). Die View zeigt die Fehler am gebundenen Formular der Seite, ohne es noch einmal zu prüfen
+  (`formulare.ins_formular(form, ergebnis, felder)`). Heißen Felder im Vertrag anders als im Formular, steht die
+  Zuordnung beim Befehl (`TERMIN_ZUM_FORMULAR`). Pflichtangaben, die das Formular prüft, haben im Vertrag kein
+  `minLength`, damit die Seite den Satz des Formulars zeigt.
+- **Dateien:** `formulare.anlagen(dateien)` (View) liefert Angaben (Name, Größe, SHA-256) und Anlagen des Befehls,
+  `formulare.dateien(kontext, feld)` (Fachfunktion) gleicht beides ab; über die Schnittstelle fehlt die Datei noch
+  (422 am Feld). Textdateien wie der Aufgabenimport gehen als Text im Inhalt mit (`work.task.import`) und laufen so
+  auf beiden Wegen.
+- **Eigenes der Person:** `@befehl(name, recht=EIGENES)` für Befehle, die nur Angaben der Person selbst ändern
+  (eigene Benachrichtigungen, zurückgestellte Hinweise); es genügt die aktive Mitgliedschaft, auch als Gast. Kein
+  Eintrag im Änderungsprotokoll der Organisation.
+- **Namen:** Das letzte Wort eines Befehls darf nicht wie eine Vergangenheit aussehen (`set`, `read`, `-ed`), sonst
+  hält die Vertragsprüfung den Namen für ein Ereignis: `work.notification.mark_seen` statt `mark_read`.
