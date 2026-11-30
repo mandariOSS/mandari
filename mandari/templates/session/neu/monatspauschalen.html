@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Monatliche Pauschalen im neuen Rahmen (Issues #38, #944): Kopfband mit einem Satz, Weg zurück zu den Sitzungsgeldern.
 Zuerst die Abrechnung des gewählten Monats (Monat wählen, Monatslauf erzeugen, genehmigen, CSV, SEPA; Knöpfe ohne
@@ -34,11 +35,13 @@ session/allowances/monthly.html.
         <div class="mt-2 flex flex-wrap items-center gap-2">
             <form method="post" action="{% url 'session:monthly_generate' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="year" value="{{ period.year }}"><input type="hidden" name="month" value="{{ period.month }}">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="play">Monatslauf erzeugen</c-ui.button>
             </form>
             <form method="post" action="{% url 'session:monthly_approve' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="year" value="{{ period.year }}"><input type="hidden" name="month" value="{{ period.month }}">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Ausstehende genehmigen</c-ui.button>
             </form>
@@ -71,6 +74,7 @@ session/allowances/monthly.html.
                     {% if allowance.status in open_statuses and not allowance.export_reference %}
                     <form method="post" action="{% url 'session:monthly_cancel' tenant_slug=tenant_slug %}" data-confirm="Posten stornieren? Er wird nicht ausgezahlt.">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="allowance_id" value="{{ allowance.id }}">
                         <input type="hidden" name="year" value="{{ period.year }}"><input type="hidden" name="month" value="{{ period.month }}">
                         <button type="submit" class="inline-flex items-center min-h-8 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-red-700 dark:hover:text-red-400 hover:underline underline-offset-4">Stornieren<span class="sr-only">: {{ allowance.person.display_name }}, {{ allowance.rate.name }}</span></button>

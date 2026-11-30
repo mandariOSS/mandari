@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance.approve:v1",
+  "title": "Sitzungsgeld genehmigen",
+  "description": "Die Verwaltung genehmigt die ausstehenden Positionen eines Zeitraums. Vorher werden offene Positionen ohne Grundlage storniert. Mit Vier-Augen-Prinzip (je Mandant schaltbar) bleiben Positionen ausstehend, die die Person selbst erzeugt oder deren Empfängerkonto sie geändert hat; die Quittung nennt genehmigte, so gesperrte und stornierte Positionen. Je genehmigter Position entsteht das Ereignis session.allowance.approved. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "period_start",
+    "period_end"
+  ],
+  "properties": {
+    "period_start": {
+      "title": "Von",
+      "description": "Erster Tag des Zeitraums (Tag der Sitzung).",
+      "type": "string",
+      "format": "date"
+    },
+    "period_end": {
+      "title": "Bis",
+      "description": "Letzter Tag des Zeitraums, nicht vor dem ersten.",
+      "type": "string",
+      "format": "date"
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums; ohne Angabe alle Gremien.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "period_start": "2026-11-01",
+      "period_end": "2026-11-30"
+    }
+  ]
+}

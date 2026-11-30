@@ -70,7 +70,13 @@ die diese Person nennen, im Journal geleert.
 | `session.agendaitem.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Absetzung eines Tagesordnungspunkts aufheben |
 | `session.agendaitem.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt ändern |
 | `session.agendaitem.withdraw` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungspunkt absetzen |
+| `session.allowance.approve` | Befehl | 1 | `apps.session` | intern | Sitzungsgeld genehmigen |
 | `session.allowance.approved` | Ereignis | 1 | `apps.session` | personenbezogen | Sitzungsgeld genehmigt |
+| `session.allowance.cancel` | Befehl | 1 | `apps.session` | personenbezogen | Sitzungsgeld-Position stornieren |
+| `session.allowance.export_csv` | Befehl | 1 | `apps.session` | intern | CSV-Datei Sitzungsgeld abrufen |
+| `session.allowance.export_sepa` | Befehl | 1 | `apps.session` | intern | SEPA-Datei Sitzungsgeld erzeugen |
+| `session.allowance.export_year_csv` | Befehl | 1 | `apps.session` | intern | Jahresübersicht Sitzungsgeld abrufen |
+| `session.allowance.generate` | Befehl | 1 | `apps.session` | intern | Abrechnungslauf Sitzungsgeld |
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
 | `session.api_token.create` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang anlegen |
@@ -128,6 +134,11 @@ die diese Person nennen, im Journal geleert.
 | `session.minutes_draft.accept` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorschlag des Protokolldienstes übernehmen |
 | `session.minutes_draft.propose` | Befehl | 1 | `apps.session` | nichtoeffentlich | Entwurf der Niederschrift vorschlagen |
 | `session.minutes_draft.reject` | Befehl | 1 | `apps.session` | nichtoeffentlich | Vorschlag des Protokolldienstes verwerfen |
+| `session.monthly_allowance.approve` | Befehl | 1 | `apps.session` | intern | Monatspauschalen genehmigen |
+| `session.monthly_allowance.cancel` | Befehl | 1 | `apps.session` | personenbezogen | Monatspauschale stornieren |
+| `session.monthly_allowance.export_csv` | Befehl | 1 | `apps.session` | intern | CSV-Datei Monatspauschalen abrufen |
+| `session.monthly_allowance.export_sepa` | Befehl | 1 | `apps.session` | intern | SEPA-Datei Monatspauschalen erzeugen |
+| `session.monthly_allowance.generate` | Befehl | 1 | `apps.session` | intern | Monatslauf Pauschalen |
 | `session.monthly_rate.assign` | Befehl | 1 | `apps.session` | personenbezogen | Monatspauschale zuordnen |
 | `session.monthly_rate.create` | Befehl | 1 | `apps.session` | intern | Monatspauschale anlegen |
 | `session.monthly_rate.delete` | Befehl | 1 | `apps.session` | intern | Monatspauschale löschen |
@@ -2441,6 +2452,148 @@ Beispiel 2:
 }
 ```
 
+### session.allowance.approve v1
+
+**Sitzungsgeld genehmigen.** Die Verwaltung genehmigt die ausstehenden Positionen eines Zeitraums. Vorher werden offene Positionen ohne Grundlage storniert. Mit Vier-Augen-Prinzip (je Mandant schaltbar) bleiben Positionen ausstehend, die die Person selbst erzeugt oder deren Empfängerkonto sie geändert hat; die Quittung nennt genehmigte, so gesperrte und stornierte Positionen. Je genehmigter Position entsteht das Ereignis session.allowance.approved. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance.approve/v1.json`](../mandari/hub/contracts/schemas/session.allowance.approve/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `period_start` | ja | Zeichenkette (date) | Erster Tag des Zeitraums (Tag der Sitzung). |
+| `period_end` | ja | Zeichenkette (date) | Letzter Tag des Zeitraums, nicht vor dem ersten. |
+| `organization` | nein | Zeichenkette (uuid) | Kennung des Gremiums; ohne Angabe alle Gremien. |
+
+Beispiel 1:
+
+```json
+{
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30"
+}
+```
+
+### session.allowance.cancel v1
+
+**Sitzungsgeld-Position stornieren.** Die Verwaltung storniert eine Position von Hand, etwa bei Verzicht oder Doppelerfassung. Nur ausstehende oder genehmigte, noch nicht exportierte Positionen, sonst 409; eine von Hand stornierte Position lebt im nächsten Abrechnungslauf nicht wieder auf. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.allowance.cancel/v1.json`](../mandari/hub/contracts/schemas/session.allowance.cancel/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `allowance` | ja | Zeichenkette (uuid) | Kennung der Sitzungsgeld-Position. |
+
+Beispiel 1:
+
+```json
+{
+  "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d"
+}
+```
+
+### session.allowance.export_csv v1
+
+**CSV-Datei Sitzungsgeld abrufen.** Hält den Abruf der CSV-Datei fürs Finanzverfahren (Positionen eines Zeitraums mit Bankdaten) im Prüfprotokoll fest. Stornierte Positionen nur mit dem Filter status cancelled, offene ohne Grundlage nie. Die Quittung nennt die Zahl der Positionen; die Datei liefert die Oberfläche. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance.export_csv/v1.json`](../mandari/hub/contracts/schemas/session.allowance.export_csv/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `period_start` | ja | Zeichenkette (date) | Erster Tag des Zeitraums (Tag der Sitzung). |
+| `period_end` | ja | Zeichenkette (date) | Letzter Tag des Zeitraums, nicht vor dem ersten. |
+| `organization` | nein | Zeichenkette (uuid) | Kennung des Gremiums; ohne Angabe alle Gremien. |
+| `status` | nein | Code: `pending`, `approved`, `paid`, `cancelled` | Nur Positionen in diesem Status; ohne Angabe alle außer stornierten. |
+
+Beispiel 1:
+
+```json
+{
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30",
+  "status": "approved"
+}
+```
+
+### session.allowance.export_sepa v1
+
+**SEPA-Datei Sitzungsgeld erzeugen.** Die Verwaltung exportiert die genehmigten, noch nicht exportierten Positionen eines Zeitraums als Überweisungen (SEPA pain.001, je Person eine). Vorher werden offene Positionen ohne Grundlage storniert. Die Positionen von Personen mit IBAN erhalten unter Sperre eine fortlaufende Referenz (SG-Jahr-Nummer) und gelten als ausgezahlt; die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Positionen, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche aus den gekennzeichneten Positionen. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance.export_sepa/v1.json`](../mandari/hub/contracts/schemas/session.allowance.export_sepa/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `period_start` | ja | Zeichenkette (date) | Erster Tag des Zeitraums (Tag der Sitzung). |
+| `period_end` | ja | Zeichenkette (date) | Letzter Tag des Zeitraums, nicht vor dem ersten. |
+| `organization` | nein | Zeichenkette (uuid) | Kennung des Gremiums; ohne Angabe alle Gremien. |
+
+Beispiel 1:
+
+```json
+{
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30",
+  "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+}
+```
+
+### session.allowance.export_year_csv v1
+
+**Jahresübersicht Sitzungsgeld abrufen.** Hält den Abruf der Jahresübersicht je Person als CSV-Datei (Grundlage der Steuerbescheinigung) im Prüfprotokoll fest. Die Datei liefert die Oberfläche. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance.export_year_csv/v1.json`](../mandari/hub/contracts/schemas/session.allowance.export_year_csv/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `year` | ja | Ganzzahl (2000 bis 2100) | Jahr der Übersicht. |
+
+Beispiel 1:
+
+```json
+{
+  "year": 2026
+}
+```
+
+### session.allowance.generate v1
+
+**Abrechnungslauf Sitzungsgeld.** Die Verwaltung erzeugt für einen Zeitraum je anrechenbarer Anwesenheit eine Sitzungsgeld-Position nach den Sätzen des Gremiums; vorhandene bleiben unverändert. Offene Positionen ohne Grundlage (Sitzung abgesagt, Anwesenheit korrigiert) werden storniert und leben als ausstehend wieder auf, wenn die Grundlage zurückkehrt. Die Quittung nennt die Zahlen des Laufs und die Summe. Endet der Zeitraum vor seinem Beginn: 422 unzulaessig. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.allowance.generate/v1.json`](../mandari/hub/contracts/schemas/session.allowance.generate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `period_start` | ja | Zeichenkette (date) | Erster Tag des Zeitraums (Tag der Sitzung). |
+| `period_end` | ja | Zeichenkette (date) | Letzter Tag des Zeitraums, nicht vor dem ersten. |
+| `organization` | nein | Zeichenkette (uuid) | Kennung des Gremiums; ohne Angabe alle Gremien. |
+
+Beispiel 1:
+
+```json
+{
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30",
+  "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+}
+```
+
 ### session.allowance_rate.delete v1
 
 **Entschädigungssatz löschen.** Die Verwaltung löscht einen Satz; danach gilt der Standardsatz des Gremiums. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
@@ -4014,6 +4167,119 @@ Beispiel 1:
 {
   "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
   "proposal": "9b2d1e0c-3a5b-4d7f-8c6e-2f4a6b8d0e1c"
+}
+```
+
+### session.monthly_allowance.approve v1
+
+**Monatspauschalen genehmigen.** Die Verwaltung genehmigt die ausstehenden Posten eines Monats. Mit Vier-Augen-Prinzip (je Mandant schaltbar) bleiben Posten ausstehend, die die Person selbst erzeugt oder deren Empfängerkonto sie geändert hat; die Quittung nennt genehmigte und so gesperrte Posten. Je genehmigtem Posten entsteht das Ereignis session.allowance.approved. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.monthly_allowance.approve/v1.json`](../mandari/hub/contracts/schemas/session.monthly_allowance.approve/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `year` | ja | Ganzzahl (2000 bis 2100) | Jahr des Abrechnungsmonats. |
+| `month` | ja | Ganzzahl (1 bis 12) | Abrechnungsmonat, 1 bis 12. |
+
+Beispiel 1:
+
+```json
+{
+  "year": 2026,
+  "month": 11
+}
+```
+
+### session.monthly_allowance.cancel v1
+
+**Monatspauschale stornieren.** Die Verwaltung storniert einen Posten von Hand, etwa bei Verzicht oder nachträglich beendeter Funktion. Nur ausstehende oder genehmigte, noch nicht exportierte Posten, sonst 409; der Monatslauf legt ihn nicht neu an. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.monthly_allowance.cancel/v1.json`](../mandari/hub/contracts/schemas/session.monthly_allowance.cancel/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `monthly_allowance` | ja | Zeichenkette (uuid) | Kennung des Postens einer Monatspauschale. |
+
+Beispiel 1:
+
+```json
+{
+  "monthly_allowance": "b0c9d8e7-f6a5-4b4c-8d3e-2f1a0b9c8d7e"
+}
+```
+
+### session.monthly_allowance.export_csv v1
+
+**CSV-Datei Monatspauschalen abrufen.** Hält den Abruf der CSV-Datei der Posten eines Monats (ohne stornierte, mit Bankdaten) im Prüfprotokoll fest. Die Quittung nennt die Zahl der Posten; ohne Posten gibt es keine Datei und keinen Eintrag. Die Datei liefert die Oberfläche. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.monthly_allowance.export_csv/v1.json`](../mandari/hub/contracts/schemas/session.monthly_allowance.export_csv/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `year` | ja | Ganzzahl (2000 bis 2100) | Jahr des Abrechnungsmonats. |
+| `month` | ja | Ganzzahl (1 bis 12) | Abrechnungsmonat, 1 bis 12. |
+
+Beispiel 1:
+
+```json
+{
+  "year": 2026,
+  "month": 11
+}
+```
+
+### session.monthly_allowance.export_sepa v1
+
+**SEPA-Datei Monatspauschalen erzeugen.** Die Verwaltung exportiert die genehmigten, noch nicht exportierten Posten eines Monats als Überweisungen (SEPA pain.001, Verwendungszweck Monatspauschale). Die Posten von Personen mit IBAN erhalten unter Sperre eine Referenz aus dem gemeinsamen Zähler mit dem Sitzungsgeld und gelten als ausgezahlt; die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Posten, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.monthly_allowance.export_sepa/v1.json`](../mandari/hub/contracts/schemas/session.monthly_allowance.export_sepa/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `year` | ja | Ganzzahl (2000 bis 2100) | Jahr des Abrechnungsmonats. |
+| `month` | ja | Ganzzahl (1 bis 12) | Abrechnungsmonat, 1 bis 12. |
+
+Beispiel 1:
+
+```json
+{
+  "year": 2026,
+  "month": 11
+}
+```
+
+### session.monthly_allowance.generate v1
+
+**Monatslauf Pauschalen.** Die Verwaltung erzeugt für einen Abrechnungsmonat je aktiver Zuordnung einer aktiven Pauschale einen Posten mit dem Betrag der Pauschale; vorhandene Posten bleiben unverändert. Die Quittung nennt neue und vorhandene Posten. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.monthly_allowance.generate/v1.json`](../mandari/hub/contracts/schemas/session.monthly_allowance.generate/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `year` | ja | Ganzzahl (2000 bis 2100) | Jahr des Abrechnungsmonats. |
+| `month` | ja | Ganzzahl (1 bis 12) | Abrechnungsmonat, 1 bis 12. |
+
+Beispiel 1:
+
+```json
+{
+  "year": 2026,
+  "month": 11
 }
 ```
 

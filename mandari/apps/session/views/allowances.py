@@ -6,6 +6,10 @@ Alle Views erfordern die Berechtigung ``manage_allowances`` (Bankdaten!).
 Ablauf: Sätze pflegen -> Abrechnungslauf für einen Zeitraum -> Genehmigung
 (Vier-Augen-Prinzip) -> Export (CSV/SEPA) -> Jahresübersicht.
 Jeder Export wird auditiert.
+
+Geschrieben wird nur über Befehle (``apps/session/befehle/sitzungsgeld.py`` für die Stammdaten,
+``apps/session/befehle/abrechnung.py`` für Lauf, Genehmigung, Stornierung und Exporte). Bei Exporten kennzeichnet und
+protokolliert der Befehl; die Datei baut die View danach mit einer Lesefunktion des Dienstes.
 """
 
 import logging
@@ -22,8 +26,7 @@ from django.views.generic import TemplateView
 
 from apps.common.params import date_param, uuid_param
 
-from .. import audit
-from ..befehle import ausfuehren, sitzungsgeld
+from ..befehle import abrechnung, ausfuehren, sitzungsgeld
 from ..models import (
     SessionAllowance,
     SessionAllowanceRate,
@@ -32,7 +35,7 @@ from ..models import (
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import allowance_service, four_eyes_service
+from ..services import allowance_service
 
 logger = logging.getLogger(__name__)
 
@@ -42,31 +45,16 @@ _BOM = "﻿"
 
 def _allowance_queryset(view, period_start, period_end, organization_id="", status=""):
     """Positionen des Mandanten im Zeitraum (tenant-sicher, mit Filtern; ungültige Gremiumskennung: keine)."""
-    qs = (
-        SessionAllowance.objects.filter(
-            attendance__meeting__tenant=view.session_tenant,
-            attendance__meeting__start__date__gte=period_start,
-            attendance__meeting__start__date__lte=period_end,
-        )
-        .select_related(
-            "attendance__person",
-            "attendance__meeting__organization",
-            "created_by__user",
-            "approved_by__user",
-        )
-        .order_by("attendance__person__family_name", "attendance__meeting__start")
-        # Name der Sitzung, wie ihn Liste, CSV und Bescheid zeigen: Die Abrechnung braucht Person, Gremium, Datum
-        # und Betrag jeder Position, den Namen einer nichtöffentlichen Sitzung aber nur mit dem Sichtrecht dafür
-        .annotate(meeting_label=allowance_service.meeting_label_expression(view.session_permissions))
+    organization_pk = uuid_param(organization_id) if organization_id else None
+    qs = allowance_service.listed_allowances(
+        view.session_tenant,
+        period_start,
+        period_end,
+        view.session_permissions,
+        organization_id=organization_pk,
+        status=status,
     )
-    if organization_id:
-        organization_pk = uuid_param(organization_id)
-        if organization_pk is None:
-            return qs.none()
-        qs = qs.filter(attendance__meeting__organization_id=organization_pk)
-    if status:
-        qs = qs.filter(status=status)
-    return qs
+    return qs.none() if organization_id and organization_pk is None else qs
 
 
 _INVALID_ORGANIZATION = "Unbekanntes Gremium – bitte ein Gremium aus der Liste wählen."
@@ -85,6 +73,23 @@ def _organization_param(view, raw):
     if organization_pk is None:
         return False, None
     return True, get_object_or_404(SessionOrganization, pk=organization_pk, tenant=view.session_tenant)
+
+
+def _period_body(period_start, period_end, organization=None) -> dict[str, str]:
+    """Zeitraum (und Gremium) als Inhalt eines Befehls."""
+    body = {"period_start": period_start.isoformat(), "period_end": period_end.isoformat()}
+    if organization is not None:
+        body["organization"] = str(organization.pk)
+    return body
+
+
+def person_names(tenant, person_ids) -> list[str]:
+    """Namen der Personen zu den Kennungen einer Quittung, in deren Reihenfolge."""
+    names = {
+        str(person.pk): person.display_name
+        for person in SessionPerson.objects.filter(tenant=tenant, pk__in=list(person_ids))
+    }
+    return [names[person_id] for person_id in person_ids if person_id in names]
 
 
 def _list_url(view, period_start, period_end, organization=None) -> str:
@@ -109,28 +114,6 @@ def _report_corrections(request, cancelled: int, reactivated: int = 0) -> None:
             f"{reactivated} stornierte Position(en) wieder aufgenommen (Anwesenheit wieder anrechenbar) – "
             "bitte erneut genehmigen.",
         )
-
-
-def _debtor_settings(tenant) -> dict:
-    """SEPA-Auftraggeberkonto der Kommune aus den Mandanten-Einstellungen."""
-    return (tenant.settings or {}).get("allowances", {})
-
-
-def debtor_problem(debtor: dict) -> str:
-    """Warum mit diesem Auftraggeberkonto keine SEPA-Datei entstehen kann – leer, wenn es passt."""
-    if not debtor.get("debtor_iban"):
-        return (
-            "SEPA-Export nicht möglich — bitte zuerst das Auftraggeberkonto der Kommune bei den Sitzungsgeldern "
-            "hinterlegen."
-        )
-    if not allowance_service.valid_iban(debtor["debtor_iban"]) or (
-        debtor.get("debtor_bic") and not allowance_service.valid_bic(debtor["debtor_bic"])
-    ):
-        return (
-            "SEPA-Export nicht möglich — IBAN oder BIC des Auftraggeberkontos sind ungültig. "
-            "Bitte das Auftraggeberkonto bei den Sitzungsgeldern prüfen."
-        )
-    return ""
 
 
 def warn_nothing_to_export(request, selection, text: str) -> None:
@@ -195,7 +178,7 @@ class AllowanceListView(SessionViewMixin, TemplateView):
         )
         context["rate_roles"] = SessionAllowanceRate._meta.get_field("role").choices
         context["allowance_statuses"] = SessionAllowance._meta.get_field("status").choices
-        context["debtor"] = _debtor_settings(self.session_tenant)
+        context["debtor"] = allowance_service.debtor_settings(self.session_tenant)
         return context
 
 
@@ -285,40 +268,19 @@ class AllowanceGenerateView(SessionViewMixin, View):
             messages.error(request, _INVALID_ORGANIZATION)
             return redirect("session:allowances", tenant_slug=tenant_slug)
 
-        stats = allowance_service.generate_allowances(
-            self.session_tenant,
-            period_start,
-            period_end,
-            organization=organization,
-            created_by=self.session_user,
-        )
-
-        audit.log_event(
-            "create",
-            self.session_tenant,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "abrechnungslauf": {
-                    "zeitraum": f"{period_start.isoformat()} bis {period_end.isoformat()}",
-                    "gremium": organization.name if organization else "alle",
-                    "erzeugt": stats["created"],
-                    "wieder_aufgenommen": stats["reactivated"],
-                    "storniert": stats["cancelled"],
-                    "summe": f"{stats['total']:.2f}",
-                    "uebersprungen_vorhanden": stats["skipped_existing"],
-                    "uebersprungen_satz_null": stats["skipped_zero"],
-                }
-            },
-        )
+        back = redirect(_list_url(self, period_start, period_end, organization))
+        ergebnis = ausfuehren(request, abrechnung.LAUF, _period_body(period_start, period_end, organization))
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return back
+        run = ergebnis.quittung.data
         messages.success(
             request,
-            f"Abrechnungslauf: {stats['created']} Position(en) über {stats['total']:.2f} EUR erzeugt "
-            f"({stats['skipped_existing']} bereits abgerechnet, {stats['skipped_zero']} ohne Satz).",
+            f"Abrechnungslauf: {run['erzeugt']} Position(en) über {run['summe']} EUR erzeugt "
+            f"({run['uebersprungen_vorhanden']} bereits abgerechnet, {run['uebersprungen_satz_null']} ohne Satz).",
         )
-        _report_corrections(request, stats["cancelled"], stats["reactivated"])
-        return redirect(_list_url(self, period_start, period_end, organization))
+        _report_corrections(request, run["storniert"], run["wieder_aufgenommen"])
+        return back
 
 
 class AllowanceApproveView(SessionViewMixin, View):
@@ -339,31 +301,25 @@ class AllowanceApproveView(SessionViewMixin, View):
         if not valid:
             messages.error(request, _INVALID_ORGANIZATION)
             return redirect("session:allowances", tenant_slug=tenant_slug)
-        # Korrekturen seit dem Lauf zuerst nachziehen: Ohne Grundlage wird nichts genehmigt
-        _report_corrections(
-            request,
-            allowance_service.cancel_obsolete_allowances(self.session_tenant, period_start, period_end, organization),
-        )
-        allowances = _allowance_queryset(
-            self, period_start, period_end, str(organization.pk) if organization else "", status="pending"
-        )
-        stats = allowance_service.approve_allowances(
-            allowances,
-            self.session_user,
-            four_eyes=four_eyes_service.required(self.session_tenant, four_eyes_service.PROCESS_ALLOWANCE),
-        )
-
-        if stats["blocked_four_eyes"]:
+        back = redirect(_list_url(self, period_start, period_end, organization))
+        # Der Befehl zieht zuerst die Korrekturen seit dem Lauf nach: Ohne Grundlage wird nichts genehmigt
+        ergebnis = ausfuehren(request, abrechnung.GENEHMIGEN, _period_body(period_start, period_end, organization))
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return back
+        stats = ergebnis.quittung.data
+        _report_corrections(request, stats["storniert"])
+        if stats["vier_augen_gesperrt"]:
             messages.warning(
                 request,
-                f"{stats['blocked_four_eyes']} Position(en) nicht genehmigt — Vier-Augen-Prinzip: "
+                f"{stats['vier_augen_gesperrt']} Position(en) nicht genehmigt — Vier-Augen-Prinzip: "
                 "Sie haben den Abrechnungslauf selbst erzeugt oder das Empfängerkonto geändert.",
             )
-        if stats["approved"]:
-            messages.success(request, f"{stats['approved']} Position(en) genehmigt.")
-        elif not stats["blocked_four_eyes"]:
+        if stats["genehmigt"]:
+            messages.success(request, f"{stats['genehmigt']} Position(en) genehmigt.")
+        elif not stats["vier_augen_gesperrt"]:
             messages.info(request, "Keine ausstehenden Positionen im Zeitraum.")
-        return redirect(_list_url(self, period_start, period_end, organization))
+        return back
 
 
 class AllowanceCancelView(SessionViewMixin, View):
@@ -384,17 +340,15 @@ class AllowanceCancelView(SessionViewMixin, View):
             pk=allowance_id,
             attendance__meeting__tenant=self.session_tenant,
         )
-        if allowance_service.cancel_allowances([allowance], note=allowance_service.MANUAL_CANCEL_NOTE):
+        ergebnis = ausfuehren(request, abrechnung.STORNIEREN, {"allowance": str(allowance.pk)})
+        if ergebnis.ok:
             messages.success(
                 request,
                 f"Position für {allowance.attendance.person.display_name} "
                 f"({timezone.localtime(allowance.attendance.meeting.start):%d.%m.%Y}) storniert.",
             )
         else:
-            messages.error(
-                request,
-                "Nur ausstehende oder genehmigte Positionen, die noch nicht exportiert sind, lassen sich stornieren.",
-            )
+            messages.error(request, ergebnis.meldung)
         period_start = date_param(request.POST.get("from"))
         period_end = date_param(request.POST.get("to"))
         if period_start and period_end:
@@ -415,34 +369,32 @@ class AllowanceCsvExportView(SessionViewMixin, View):
             return HttpResponse(status=400)
 
         status = request.GET.get("status", "")
-        selection = _allowance_queryset(self, period_start, period_end, request.GET.get("organization", ""), status)
-        if not status:
-            # Stornierte Positionen gehören nicht in die Datei fürs Finanzverfahren (nur auf ausdrücklichen Filter)
-            selection = selection.exclude(status="cancelled")
-        # Offene Positionen ohne Grundlage (Sitzung abgesagt, Anwesenheit korrigiert) nicht ausgeben: Wer über das
-        # Finanzverfahren statt per SEPA auszahlt, überwiese sie sonst. Gleiche Regel wie Lauf, Genehmigung und
-        # SEPA-Export; storniert wird auf GET nicht, das erledigt der nächste Lauf bzw. die Genehmigung.
-        allowances = [
-            allowance
-            for allowance in selection
-            if allowance.status not in allowance_service.OPEN_STATUSES or allowance_service.has_basis(allowance)
-        ]
+        raw_organization = request.GET.get("organization", "")
+        organization_pk = uuid_param(raw_organization)
+        statuses = {value for value, _ in SessionAllowance._meta.get_field("status").choices or ()}
+        allowances: list = []
+        # Ungültige Gremiumskennung oder unbekannter Status: wie bisher eine Datei ohne Positionen
+        if (not raw_organization or organization_pk) and (not status or status in statuses):
+            # Der Befehl protokolliert den Abruf; die Positionen liest dieselbe Funktion wie der Befehl (stornierte
+            # nur auf ausdrücklichen Filter, offene ohne Grundlage nie)
+            body = _period_body(period_start, period_end)
+            if organization_pk:
+                body["organization"] = organization_pk
+            if status:
+                body["status"] = status
+            ergebnis = ausfuehren(request, abrechnung.CSV_EXPORT, body)
+            if not ergebnis.ok:
+                messages.error(request, ergebnis.meldung)
+                return redirect(_list_url(self, period_start, period_end))
+            allowances = allowance_service.csv_export_allowances(
+                self.session_tenant,
+                period_start,
+                period_end,
+                self.session_permissions,
+                organization_id=organization_pk,
+                status=status,
+            )
         csv_text = allowance_service.build_export_csv(allowances)
-
-        audit.log_event(
-            "download",
-            self.session_tenant,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "sitzungsgeld_export": {
-                    "format": "csv",
-                    "zeitraum": f"{period_start.isoformat()} bis {period_end.isoformat()}",
-                    "positionen": len(allowances),
-                }
-            },
-        )
 
         response = HttpResponse(_BOM + csv_text, content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = (
@@ -478,65 +430,37 @@ class AllowanceSepaExportView(SessionViewMixin, View):
             return redirect("session:allowances", tenant_slug=tenant_slug)
         back = redirect(_list_url(self, period_start, period_end, organization))
 
-        debtor = _debtor_settings(self.session_tenant)
-        problem = debtor_problem(debtor)
-        if problem:
-            messages.error(request, problem)
+        # Der Befehl prüft das Auftraggeberkonto, zieht die Korrekturen seit der Genehmigung nach (ohne Grundlage
+        # keine Überweisung) und kennzeichnet nur Positionen von Personen MIT IBAN als exportiert und ausgezahlt
+        ergebnis = ausfuehren(request, abrechnung.SEPA_EXPORT, _period_body(period_start, period_end, organization))
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return back
-
-        # Korrekturen seit der Genehmigung nachziehen: Ohne Grundlage keine Überweisung
-        _report_corrections(
-            request,
-            allowance_service.cancel_obsolete_allowances(self.session_tenant, period_start, period_end, organization),
-        )
-        selection = _allowance_queryset(self, period_start, period_end, str(organization.pk) if organization else "")
-        # Nur Positionen von Personen MIT IBAN werden als exportiert/ausgezahlt markiert
-        result = allowance_service.export_sepa(
-            self.session_tenant,
-            selection,
-            kind=allowance_service.KIND_SESSION,
-            debtor_name=debtor.get("debtor_name") or self.session_tenant.name,
-            debtor_iban=debtor["debtor_iban"],
-            debtor_bic=debtor.get("debtor_bic", ""),
-        )
-        if not result.reference and not result.skipped:
+        export = ergebnis.quittung.data
+        _report_corrections(request, export["storniert"])
+        reference, skipped = export["referenz"], person_names(self.session_tenant, export["ohne_iban"])
+        if not reference and not export["ohne_iban"]:
+            selection = _allowance_queryset(
+                self, period_start, period_end, str(organization.pk) if organization else ""
+            )
             warn_nothing_to_export(
                 request, selection, "Keine genehmigten Positionen im Zeitraum — nichts zu exportieren."
             )
             return back
-        if not result.reference:
+        if not reference:
             messages.error(
                 request,
-                "SEPA-Export nicht möglich — für keine der Personen ist eine IBAN hinterlegt: "
-                + ", ".join(result.skipped),
+                "SEPA-Export nicht möglich — für keine der Personen ist eine IBAN hinterlegt: " + ", ".join(skipped),
             )
             return back
-        reference, txn_count, total, skipped = result.reference, result.transaction_count, result.total, result.skipped
-
-        audit.log_event(
-            "download",
-            self.session_tenant,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "sitzungsgeld_export": {
-                    "format": "sepa-pain.001",
-                    "referenz": reference,
-                    "zeitraum": f"{period_start.isoformat()} bis {period_end.isoformat()}",
-                    "transaktionen": txn_count,
-                    "summe": f"{total:.2f}",
-                    "ohne_iban": skipped,
-                }
-            },
-        )
         if skipped:
             messages.warning(
                 request,
                 "Ohne IBAN übersprungen (Positionen bleiben genehmigt): " + ", ".join(skipped),
             )
 
-        response = HttpResponse(result.xml, content_type="application/xml")
+        xml = allowance_service.exported_sepa_xml(self.session_tenant, reference, kind=allowance_service.KIND_SESSION)
+        response = HttpResponse(xml, content_type="application/xml")
         response["Content-Disposition"] = f'attachment; filename="{reference}-pain001.xml"'
         return response
 
@@ -596,16 +520,14 @@ class AllowanceYearView(SessionViewMixin, TemplateView):
         self.year = year
 
         if request.GET.get("format") == "csv":
+            # Der Befehl protokolliert den Abruf, die Datei entsteht aus der Jahresübersicht
+            ergebnis = ausfuehren(request, abrechnung.JAHR_CSV_EXPORT, {"year": year})
+            if not ergebnis.ok:
+                messages.error(request, ergebnis.meldung)
+                year_url = reverse("session:allowance_year", kwargs={"tenant_slug": self.session_tenant.slug})
+                return redirect(f"{year_url}?year={year}")
             rows = allowance_service.year_summary(self.session_tenant, year)
             csv_text = allowance_service.year_summary_csv(rows, year)
-            audit.log_event(
-                "download",
-                self.session_tenant,
-                tenant=self.session_tenant,
-                user=self.session_user,
-                request=request,
-                changes={"sitzungsgeld_export": {"format": "jahresuebersicht-csv", "jahr": year}},
-            )
             response = HttpResponse(_BOM + csv_text, content_type="text/csv; charset=utf-8")
             response["Content-Disposition"] = f'attachment; filename="sitzungsgeld-jahr-{year}.csv"'
             return response

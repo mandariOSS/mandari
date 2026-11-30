@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Sitzungsgelder im neuen Rahmen (Issues #38, #944): Kopfband mit einem Satz zum Zeitraum (Summe und Stand der
 Positionen statt Zählerkacheln), daneben Monatliche Pauschalen und Jahresübersicht als Textlinks. Darunter der Zeitraum
@@ -49,6 +50,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                 </div>
                 <form method="post" action="{% url 'session:allowance_generate' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                     <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                     <input type="hidden" name="organization" value="{{ selected_organization }}">
@@ -62,6 +64,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                 </div>
                 <form method="post" action="{% url 'session:allowance_approve' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                     <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                     <input type="hidden" name="organization" value="{{ selected_organization }}">
@@ -106,6 +109,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                         {% if allowance.status == "pending" or allowance.status == "approved" %}{% if not allowance.export_reference %}
                         <form method="post" action="{% url 'session:allowance_cancel' tenant_slug=tenant_slug allowance_id=allowance.id %}" data-confirm="Position stornieren? Sie wird nicht ausgezahlt.">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                             <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                             <c-ui.symbolknopf icon="ban" type="submit" titel="Stornieren" label="Position von {{ allowance.attendance.person.display_name }} stornieren" ton="gefahr" />

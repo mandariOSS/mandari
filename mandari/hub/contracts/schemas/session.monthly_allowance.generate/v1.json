@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.monthly_allowance.generate:v1",
+  "title": "Monatslauf Pauschalen",
+  "description": "Die Verwaltung erzeugt für einen Abrechnungsmonat je aktiver Zuordnung einer aktiven Pauschale einen Posten mit dem Betrag der Pauschale; vorhandene Posten bleiben unverändert. Die Quittung nennt neue und vorhandene Posten. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "year",
+    "month"
+  ],
+  "properties": {
+    "year": {
+      "title": "Jahr",
+      "description": "Jahr des Abrechnungsmonats.",
+      "type": "integer",
+      "minimum": 2000,
+      "maximum": 2100
+    },
+    "month": {
+      "title": "Monat",
+      "description": "Abrechnungsmonat, 1 bis 12.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    }
+  },
+  "examples": [
+    {
+      "year": 2026,
+      "month": 11
+    }
+  ]
+}

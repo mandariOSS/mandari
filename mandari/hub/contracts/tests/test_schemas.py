@@ -268,6 +268,18 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.factionprotocolentry.update": (COMMAND, "apps.work", frozenset({NOE})),
     "work.factionprotocolentry.delete": (COMMAND, "apps.work", frozenset({NOE})),
     "work.factionprotocolentry.create_task": (COMMAND, "apps.work", frozenset({NOE})),
+    # Sitzungsgeld, Abrechnung (Issue #1589)
+    "session.allowance.generate": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.allowance.approve": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.allowance.cancel": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance.export_sepa": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.allowance.export_csv": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.allowance.export_year_csv": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_allowance.generate": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_allowance.approve": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_allowance.cancel": (COMMAND, "apps.session", frozenset({PB})),
+    "session.monthly_allowance.export_sepa": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.monthly_allowance.export_csv": (COMMAND, "apps.session", frozenset({INTERN})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -487,7 +499,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 50
-    assert len(register.names(COMMAND)) == 174
+    assert len(register.names(COMMAND)) == 185
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 

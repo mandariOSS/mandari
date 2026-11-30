@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance.cancel:v1",
+  "title": "Sitzungsgeld-Position stornieren",
+  "description": "Die Verwaltung storniert eine Position von Hand, etwa bei Verzicht oder Doppelerfassung. Nur ausstehende oder genehmigte, noch nicht exportierte Positionen, sonst 409; eine von Hand stornierte Position lebt im nächsten Abrechnungslauf nicht wieder auf. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "allowance"
+  ],
+  "properties": {
+    "allowance": {
+      "title": "Position",
+      "description": "Kennung der Sitzungsgeld-Position.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d"
+    }
+  ]
+}

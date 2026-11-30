@@ -9,6 +9,10 @@ Alle Views erfordern ``manage_allowances`` (Bankdaten!).
 
 Der Abrechnungsmonat kommt aus ``year``/``month``. Ungültige Angaben führen nie still zu einem anderen
 Monat: Die Übersicht meldet sie und zeigt den laufenden Monat, schreibende Aktionen laufen gar nicht.
+
+Geschrieben wird nur über Befehle (``apps/session/befehle/sitzungsgeld.py`` für Katalog und Zuordnungen,
+``apps/session/befehle/abrechnung.py`` für Monatslauf, Genehmigung, Stornierung und Exporte). Bei Exporten
+kennzeichnet und protokolliert der Befehl; die Datei baut die View danach mit einer Lesefunktion des Dienstes.
 """
 
 import logging
@@ -28,8 +32,7 @@ from django.views.generic import TemplateView
 from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
-from .. import audit
-from ..befehle import ausfuehren, sitzungsgeld
+from ..befehle import abrechnung, ausfuehren, sitzungsgeld
 from ..models import (
     SessionMonthlyAllowance,
     SessionMonthlyRate,
@@ -38,8 +41,8 @@ from ..models import (
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import allowance_service, four_eyes_service
-from .allowances import _debtor_settings, debtor_problem, warn_nothing_to_export
+from ..services import allowance_service
+from .allowances import person_names, warn_nothing_to_export
 
 logger = logging.getLogger(__name__)
 
@@ -85,11 +88,12 @@ def _invalid_period(view, request):
 
 
 def _period_allowances(view, period):
-    return (
-        SessionMonthlyAllowance.objects.filter(tenant=view.session_tenant, period=period)
-        .select_related("person", "rate", "approved_by__user")
-        .order_by("person__family_name", "rate__name")
-    )
+    return allowance_service.period_monthly_allowances(view.session_tenant, period)
+
+
+def _month_body(period: date) -> dict[str, int]:
+    """Abrechnungsmonat als Inhalt eines Befehls."""
+    return {"year": period.year, "month": period.month}
 
 
 class MonthlyAllowanceView(SessionViewMixin, TemplateView):
@@ -263,20 +267,14 @@ class MonthlyGenerateView(SessionViewMixin, View):
         period = _parse_period(request)
         if period is None:
             return _invalid_period(self, request)
-        result = allowance_service.generate_monthly_allowances(
-            self.session_tenant, period.year, period.month, created_by=self.session_user
-        )
-        audit.log_event(
-            "create",
-            self.session_tenant,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"monatslauf": period.strftime("%m/%Y"), "neu": result["created"]},
-        )
+        ergebnis = ausfuehren(request, abrechnung.MONATSLAUF, _month_body(period))
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect(_period_url(self, period))
+        result = ergebnis.quittung.data
         messages.success(
             request,
-            f"Monatslauf {period:%m/%Y}: {result['created']} Posten erzeugt, {result['skipped']} bereits vorhanden.",
+            f"Monatslauf {period:%m/%Y}: {result['erzeugt']} Posten erzeugt, {result['vorhanden']} bereits vorhanden.",
         )
         return redirect(_period_url(self, period))
 
@@ -291,27 +289,18 @@ class MonthlyApproveView(SessionViewMixin, View):
         period = _parse_period(request)
         if period is None:
             return _invalid_period(self, request)
-        pending = _period_allowances(self, period).filter(status="pending")
-        result = allowance_service.approve_monthly_allowances(
-            pending,
-            self.session_user,
-            four_eyes=four_eyes_service.required(self.session_tenant, four_eyes_service.PROCESS_ALLOWANCE),
-        )
-        if result.get("blocked_four_eyes"):
+        ergebnis = ausfuehren(request, abrechnung.MONAT_GENEHMIGEN, _month_body(period))
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect(_period_url(self, period))
+        result = ergebnis.quittung.data
+        if result["vier_augen_gesperrt"]:
             messages.warning(
                 request,
-                f"{result['blocked_four_eyes']} Posten nicht genehmigt: Wer den Monatslauf erzeugt oder das "
+                f"{result['vier_augen_gesperrt']} Posten nicht genehmigt: Wer den Monatslauf erzeugt oder das "
                 "Empfängerkonto geändert hat, darf die Posten nicht selbst genehmigen (Vier-Augen-Prinzip).",
             )
-        audit.log_event(
-            "approve",
-            self.session_tenant,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"monat": period.strftime("%m/%Y"), "genehmigt": result["approved"]},
-        )
-        messages.success(request, f"{result['approved']} Posten für {period:%m/%Y} genehmigt.")
+        messages.success(request, f"{result['genehmigt']} Posten für {period:%m/%Y} genehmigt.")
         return redirect(_period_url(self, period))
 
 
@@ -339,17 +328,16 @@ class MonthlyCancelView(SessionViewMixin, View):
             allowance = None
         if allowance is None:
             messages.error(request, "Posten nicht gefunden.")
-        elif allowance_service.cancel_allowances([allowance], note=allowance_service.MANUAL_CANCEL_NOTE):
+            return redirect(_period_url(self, period))
+        ergebnis = ausfuehren(request, abrechnung.MONAT_STORNIEREN, {"monthly_allowance": str(allowance.pk)})
+        if ergebnis.ok:
             messages.success(
                 request,
                 f"Posten „{allowance.rate.name}“ für {allowance.person.display_name} ({allowance.period:%m/%Y}) "
                 "storniert.",
             )
         else:
-            messages.error(
-                request,
-                "Nur ausstehende oder genehmigte Posten, die noch nicht exportiert sind, lassen sich stornieren.",
-            )
+            messages.error(request, ergebnis.meldung)
         return redirect(_period_url(self, period))
 
 
@@ -363,20 +351,17 @@ class MonthlyCsvExportView(SessionViewMixin, View):
         period = _parse_period(request)
         if period is None:
             return _invalid_period(self, request)
-        allowances = list(_period_allowances(self, period).exclude(status="cancelled"))
-        if not allowances:
+        # Der Befehl protokolliert den Abruf; die Posten liest dieselbe Funktion wie der Befehl (ohne stornierte)
+        ergebnis = ausfuehren(request, abrechnung.MONAT_CSV_EXPORT, _month_body(period))
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect(_period_url(self, period))
+        allowances = allowance_service.monthly_csv_export_allowances(self.session_tenant, period)
+        if not ergebnis.quittung.data["positionen"] or not allowances:
             messages.warning(request, "Keine Posten im Monat — nichts zu exportieren.")
             return redirect(_period_url(self, period))
 
         csv_text = allowance_service.build_monthly_export_csv(allowances)
-        audit.log_event(
-            "download",
-            self.session_tenant,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"export": "monatspauschalen_csv", "monat": period.strftime("%m/%Y"), "anzahl": len(allowances)},
-        )
         response = HttpResponse(_BOM + csv_text, content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="pauschalen-{period:%Y-%m}.csv"'
         return response
@@ -398,54 +383,31 @@ class MonthlySepaExportView(SessionViewMixin, View):
         if period is None:
             return _invalid_period(self, request)
         back = redirect(_period_url(self, period))
-        debtor = _debtor_settings(self.session_tenant)
-        problem = debtor_problem(debtor)
-        if problem:
-            messages.error(request, problem)
+        # Der Befehl prüft das Auftraggeberkonto und kennzeichnet nur Posten von Personen MIT IBAN als ausgezahlt
+        ergebnis = ausfuehren(request, abrechnung.MONAT_SEPA_EXPORT, _month_body(period))
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return back
-
-        selection = _period_allowances(self, period)
-        result = allowance_service.export_sepa(
-            self.session_tenant,
-            selection,
-            kind=allowance_service.KIND_MONTHLY,
-            debtor_name=debtor.get("debtor_name") or self.session_tenant.name,
-            debtor_iban=debtor["debtor_iban"],
-            debtor_bic=debtor.get("debtor_bic", ""),
-        )
-        if not result.reference and not result.skipped:
+        export = ergebnis.quittung.data
+        reference, skipped = export["referenz"], person_names(self.session_tenant, export["ohne_iban"])
+        if not reference and not export["ohne_iban"]:
+            selection = _period_allowances(self, period)
             warn_nothing_to_export(request, selection, "Keine genehmigten Posten im Monat — nichts zu exportieren.")
             return back
-        if not result.reference:
+        if not reference:
             messages.error(
                 request,
-                "SEPA-Export nicht möglich — für keine der Personen ist eine IBAN hinterlegt: "
-                + ", ".join(result.skipped),
+                "SEPA-Export nicht möglich — für keine der Personen ist eine IBAN hinterlegt: " + ", ".join(skipped),
             )
             return back
-        reference, txn_count, total, skipped = result.reference, result.transaction_count, result.total, result.skipped
-
-        audit.log_event(
-            "download",
-            self.session_tenant,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "export": "monatspauschalen_sepa",
-                "monat": period.strftime("%m/%Y"),
-                "referenz": reference,
-                "transaktionen": txn_count,
-                "summe": str(total),
-                "uebersprungen": skipped,
-            },
-        )
         if skipped:
             messages.warning(request, "Ohne IBAN übersprungen: " + ", ".join(skipped))
         messages.success(
             request,
-            f"SEPA-Datei {reference} erstellt ({txn_count} Überweisungen) — Posten als ausgezahlt markiert.",
+            f"SEPA-Datei {reference} erstellt ({export['transaktionen']} Überweisungen) — Posten als ausgezahlt "
+            "markiert.",
         )
-        response = HttpResponse(result.xml, content_type="application/xml")
+        xml = allowance_service.exported_sepa_xml(self.session_tenant, reference, kind=allowance_service.KIND_MONTHLY)
+        response = HttpResponse(xml, content_type="application/xml")
         response["Content-Disposition"] = f'attachment; filename="pauschalen-{period:%Y-%m}-{reference}.xml"'
         return response
