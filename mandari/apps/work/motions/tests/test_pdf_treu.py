@@ -504,3 +504,160 @@ def test_ohne_texte_entfernt_kopfzeile_aus_einem_formular() -> None:
     for nummer in range(len(pdf)):
         flaechen = [obj for obj in pdf[nummer].get_objects() if obj.type == raw.FPDF_PAGEOBJ_PATH]
         assert len(flaechen) == 1, "das Logo bleibt"
+
+
+# --- Zeilenumbrüche wie im Original (Beschlussvorlage, Niederschrift) ---------------------------------------------
+
+LEER = pdf_treu.LEERZEICHEN["arimo"] * 11.25
+
+
+def _zeile(
+    text: str,
+    x0: float = 57.0,
+    luecke: float = 0.0,
+    breite: float = 5.0,
+    ergaenzt: int | None = None,
+    dehnung: float = 0.0,
+) -> pdf_treu.Zeile:
+    """
+    Zeile in Arimo 11,25 pt: jedes Zeichen ``breite`` pt, Leerzeichen 3,125 pt (im Blocksatz um ``dehnung`` breiter),
+    dazwischen ``luecke``. ``ergaenzt``: Stelle eines Leerzeichens, das PDFium zwischen zwei Textstücken ergänzt hat
+    (ohne eigene Breite).
+    """
+    zeichen: list[tuple[str, float, float]] = []
+    x = x0
+    for i, z in enumerate(text):
+        if i == ergaenzt:
+            zeichen.append((" ", x, x))
+            x += LEER + luecke
+            continue
+        weite = LEER + dehnung if z == " " else breite
+        zeichen.append((z, x, x + weite))
+        x += weite + luecke
+    sichtbar = [z for z in zeichen if z[0].strip()]
+    zeile = pdf_treu.Zeile(0, 100.0, sichtbar[0][1], sichtbar[-1][2], 91.0, 103.0)
+    zeile.laeufe = [pdf_treu.Lauf(text, "arimo", 11.25, False, False, "", zeile.x0, zeile.x1)]
+    zeile.zeichen = zeichen
+    return zeile
+
+
+def _enden(*enden: float) -> pdf_treu.Absatz:
+    zeilen = [_zeile("Wort " * 20) for _ in enden]
+    for zeile, ende in zip(zeilen, enden, strict=True):
+        zeile.x1 = ende
+    return pdf_treu.Absatz(zeilen)
+
+
+def test_linksbuendig_wenn_eine_zeile_ueber_die_gemeinsame_kante_reicht() -> None:
+    """Drei Zeilen enden zufällig bei 544 pt, die erste reicht bis 550,6 pt: kein Blocksatz mit Einzug rechts."""
+    absatz = _enden(550.60, 543.86, 544.19, 544.34, 532.62, 464.75)
+    assert pdf_treu._ausrichtung(absatz, 57.0, 553.0) == "left"
+    assert absatz.rand_rechts is None
+    blocksatz = _enden(544.30, 543.86, 544.19, 544.34, 532.62, 464.75)
+    assert pdf_treu._ausrichtung(blocksatz, 57.0, 553.0) == "justify"
+    assert blocksatz.rand_rechts == pytest.approx(544.34)
+
+
+def test_zwei_zeilen_blocksatz_an_gedehnten_wortabstaenden() -> None:
+    """Die erste Zeile endet 1,06 pt vor dem Rand der Zelle: Blocksatz nur, wenn ihre Wortabstände gedehnt sind."""
+    letzte = _zeile("Verwaltungsgebührensatzung der Stadt")
+    gedehnt = _zeile("Satzung zur Änderung der", dehnung=40.0)
+    assert pdf_treu._ausrichtung(pdf_treu.Absatz([gedehnt, letzte]), 57.0, gedehnt.x1 + 1.06) == "justify"
+    normal = _zeile("Satzung zur Änderung der")
+    assert pdf_treu._ausrichtung(pdf_treu.Absatz([normal, letzte]), 57.0, normal.x1 + 1.06) == "left"
+
+
+def test_ergaenztes_leerzeichen_zaehlt_nicht_als_zeichenabstand() -> None:
+    """Hinter einem von PDFium ergänzten Leerzeichen (ohne Breite) liegt das Leerzeichen selbst, kein Zeichenabstand."""
+    zeile = _zeile("Neubau eines Ersatzbauwerkes für den Fuß- und Radverkehr", luecke=-0.1, ergaenzt=44)
+    assert zeile.zeichen[44] == (" ", zeile.zeichen[44][1], zeile.zeichen[44][1])
+    pdf_treu._zeichenabstand(zeile, 0)
+    assert zeile.laeufe[0].zeichenabstand == pytest.approx(-0.1, abs=0.002)
+
+
+def test_blocksatz_sperrt_wenn_die_naechste_silbe_hochrutschte() -> None:
+    """
+    Word bricht nach den Breiten der Schrift um, der Browser setzt mit dem schmaleren Zeichenabstand: Passte der Rest
+    des getrennten Worts („verbrei-/tert“) noch in die Zeile, sperrt ein positiver Wortabstand ihn aus.
+    """
+    erste, zweite = _zeile("Die Wege sollen verbrei-"), _zeile("tert und aufgeweitet werden.")
+    natuerlich, zusatz, breite = 105 + 3 * LEER, 20 - 5, 135.0  # Rest „tert“ ohne Trennstrich
+    breiter, abstaende = pdf_treu._anschluss(erste, zweite, LEER, browser=True)
+    assert (breiter, abstaende) == (zusatz, 0)
+    pdf_treu._wortabstaende(pdf_treu.Absatz([erste, zweite]), erste.x0 + breite, 0)
+    wert = erste.laeufe[0].wortabstand
+    assert natuerlich + zusatz + 3 * wert > breite, "der Rest des Worts passt nicht mehr in die Zeile"
+    assert natuerlich + 3 * wert <= breite - 0.3, "die Zeile selbst passt"
+    assert zweite.laeufe[0].wortabstand == 0.0
+
+    # Passt der Rest ohnehin nicht, bleibt der Wortabstand
+    knapp, folge = _zeile("Die Wege sollen verbrei-"), _zeile("tert und aufgeweitet werden.")
+    pdf_treu._wortabstaende(pdf_treu.Absatz([knapp, folge]), knapp.x0 + natuerlich + zusatz - 1.0, 0)
+    assert knapp.laeufe[0].wortabstand == 0.0
+
+
+def test_umbruchzugabe_linksbuendig_bis_vor_das_naechste_wort() -> None:
+    """Chromium setzt Zeilen bis 1,5 pt breiter: so viel Platz, nur nicht so viel, dass ein Wort hochrutscht."""
+    lang, rest = _zeile("Wort " * 10), _zeile("Verwaltungsgebührensatzung")
+    assert pdf_treu._umbruch_zugabe(pdf_treu.Absatz([lang, rest]), lang.x1) == 1.5
+    kurz, folge = _zeile("Wort " * 9), _zeile("a b")
+    kurz.x1 = lang.x1 - LEER - 5.0 + 1.5  # „a“ bräuchte nur 1,5 pt mehr, als die längste Zeile reicht
+    absatz = pdf_treu.Absatz([lang, kurz, folge])
+    assert pdf_treu._umbruch_zugabe(absatz, lang.x1) == pytest.approx(0.5)
+
+
+def test_kursive_zeichen_mit_vorschub_statt_tinte() -> None:
+    """Kursive Buchstaben ragen über ihren Vorschub: Gemessen wird der Vorschub, sonst stauchte der Zeichenabstand."""
+    from collections import Counter
+
+    import pypdfium2.raw as raw
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    puffer = io.BytesIO()
+    leinwand = canvas.Canvas(puffer, pagesize=A4)
+    leinwand.setFont("Helvetica-Oblique", 11)
+    leinwand.drawString(LINKS, 700, "Erfreulich fair")
+    leinwand.save()
+    pdf = pdfium.PdfDocument(puffer.getvalue())
+    (zeile,) = pdf_treu._zeilen_der_seite(raw, pdf[0], 0, A4[1], Counter())
+    for zeichen, x0, x1 in zeile.zeichen:
+        assert x1 - x0 == pytest.approx(stringWidth(zeichen, "Helvetica-Oblique", 11), abs=0.01), zeichen
+    pdf_treu._zeichenabstand(zeile, 0)
+    assert zeile.laeufe[0].zeichenabstand == 0.0
+
+
+def test_tabellenzeile_zufaellig_an_gleicher_stelle_bleibt_inhalt() -> None:
+    """
+    Ein Kasten mit einer Zeile Text, der auf zwei von zehn Seiten an derselben Stelle steht (gleich gebaute
+    Tabellenzeilen einer Niederschrift), bleibt Inhalt; ein Kasten des Briefpapiers kehrt auf vielen Seiten wieder.
+    """
+
+    def seite(nr: int, *, kasten: bool) -> tuple[list[pdf_treu.Zeile], list[pdf_treu.Bereich]]:
+        oben, zeile = _zeile("Einleitung " * 6), _zeile("3. Stadtbaurat Robin Denstorff")
+        oben.seite = zeile.seite = nr
+        oben.grund, zeile.grund, zeile.oben, zeile.unten = 600.0, 650.0, 641.0, 653.0
+        bereiche = [pdf_treu.Bereich(nr, 55.0, 636.0, 540.0, 656.0, "pfad")] if kasten else []
+        return [oben, zeile], bereiche
+
+    def rollen(kaesten: set[int]) -> list[str]:
+        zeilen: list[pdf_treu.Zeile] = []
+        gruppen: list[pdf_treu.Bereich] = []
+        for nr in range(10):
+            z, b = seite(nr, kasten=nr in kaesten)
+            zeilen += z
+            gruppen += b
+        pdf_treu._klassifizieren(zeilen, gruppen, 57.0, 540.0, A4[0], A4[1])
+        return [z.rolle for z in zeilen if z.text.startswith("3.") and z.seite in kaesten]
+
+    assert rollen({3, 7}) == ["grafik", "grafik"]
+    assert set(rollen(set(range(1, 10)))) == {"hintergrund"}
+
+
+def test_luecken_teilen_den_lauf_mit_zeichenabstand() -> None:
+    """Große Lücken teilen den Lauf; jeder Teil behält den Zeichenabstand der Zeile (sonst wird sie breiter)."""
+    zeile = _zeile("6. Änderung der Parkgebührenordnung für", dehnung=11.0)
+    zeile.laeufe[0].zeichenabstand = -0.13
+    pdf_treu._luecken_setzen(zeile, 0, 545.0, tab_frei=False)
+    assert len(zeile.laeufe) == 5
+    assert {lauf.zeichenabstand for lauf in zeile.laeufe} == {-0.13}
+    assert [round(lauf.luecke, 2) for lauf in zeile.laeufe] == [0.0, 11.0, 11.0, 11.0, 11.0]
