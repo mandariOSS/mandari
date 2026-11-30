@@ -2180,6 +2180,34 @@ def hintergrund_texte(daten: bytes) -> list[str]:
     return texte
 
 
+def _formulare_entfernen(raw: Any, seite: Any, hoehe: float, weg_zeilen: list[Zeile]) -> None:
+    """
+    Formular-Objekte (Form XObject) der Seite, die ganz in einer weggelassenen Textzeile liegen. Word und LibreOffice
+    legen Kopf- und Fußzeilen oft so an. Text darin meldet PDFium in den Koordinaten des Formulars, und was aus einem
+    Formular entfernt wird, schreibt es nicht zurück; ein Formular, das nur diese Zeile trägt, geht deshalb als Ganzes.
+    Logos und Linien passen nie in den Kasten einer Textzeile und bleiben.
+    """
+    weg = []
+    for obj in seite.get_objects(max_depth=1):
+        if obj.type != raw.FPDF_PAGEOBJ_FORM:
+            continue
+        links_x, unten_y, rechts_x, oben_y = obj.get_bounds()
+        oben, unten = hoehe - oben_y, hoehe - unten_y
+        for zeile in weg_zeilen:
+            if (
+                zeile.x0 - 3 <= links_x
+                and rechts_x <= zeile.x1 + 3
+                and zeile.oben - 3 <= oben
+                and unten <= zeile.unten + 3
+            ):
+                weg.append(obj)
+                break
+    for obj in weg:
+        seite.remove_obj(obj)
+    if weg:
+        seite.gen_content()
+
+
 def ohne_texte(daten: bytes, texte: set[str]) -> bytes:
     """Das Briefpapier ohne die Textzeilen ``texte`` (wie ``hintergrund_texte`` sie nennt); alles andere bleibt."""
     import pypdfium2 as pdfium
@@ -2193,6 +2221,7 @@ def ohne_texte(daten: bytes, texte: set[str]) -> bytes:
             weg = [z for z in _zeilen_der_seite(raw, seite, nr, hoehe, Counter()) if _text_der_zeile(z) in texte]
             if weg:
                 _entfernen(raw, seite, hoehe, weg, [])
+                _formulare_entfernen(raw, seite, hoehe, weg)
         puffer = io.BytesIO()
         pdf.save(puffer)
         return puffer.getvalue()
