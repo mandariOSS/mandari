@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Themen{% endblock %}
 
@@ -14,6 +15,7 @@
         <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-3">Neues Thema</h3>
         <form method="post" class="flex flex-wrap items-center gap-3">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="text" name="name" required maxlength="100" placeholder="z.B. Verkehr, Klima, Bildung..."
                    class="flex-1 min-w-[200px] px-4 py-2.5 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
             <select name="color"

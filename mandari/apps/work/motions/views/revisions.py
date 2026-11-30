@@ -5,8 +5,7 @@ Motion/Antrag views for the Work module.
 
 import logging
 
-from django.db import transaction
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.generic import View
 
@@ -14,14 +13,13 @@ logger = logging.getLogger("apps.work.motions")
 
 from apps.common.formatting import member_name
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import antraege, ausfuehren
 from apps.work.sanitize import sanitize_editor_html
 
 from ..models import (
     Motion,
-    MotionRevision,
 )
-from ..services import lock_for_save
-from ._helpers import _broadcast_doc_reload
+from ._helpers import befehl_fehler
 
 # =============================================================================
 # Revision API Views (Version History)
@@ -99,66 +97,17 @@ class DocumentRevisionDetailAPIView(WorkViewMixin, View):
 
 
 class DocumentRevisionRestoreView(WorkViewMixin, View):
-    """Restore a document to a specific revision."""
+    """Restore a document to a specific revision (Befehl ``work.revision.restore``)."""
 
     permission_required = "motions.edit"
 
-    def _darf_wiederherstellen(self, motion) -> bool:
-        """
-        Verwaltungsrecht (Autor:in oder motions.edit_all mit Zugang) und Schreibstufe inkl. Status-Sperre – eine
-        Wiederherstellung ändert den Inhalt wie der Editor.
-        """
-        return motion.can_manage(self.membership) and motion.editor_access_level(self.membership) in ("edit", "admin")
-
     def post(self, request, *args, **kwargs):
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
-        revision = get_object_or_404(MotionRevision, id=kwargs.get("revision_id"), motion=motion)
-
-        if not self._darf_wiederherstellen(motion):
-            return JsonResponse({"error": "Keine Berechtigung"}, status=403)
-
-        # Vor der Zeilensperre bereinigen, damit ein langer Inhalt die Zeile nicht hält
-        restored_content = sanitize_editor_html(revision.get_content_decrypted())
-
-        with transaction.atomic():
-            # Frisch und gesperrt lesen (wie beim Speichern im Editor): Ist das Dokument inzwischen freigegeben oder
-            # eingereicht, ändert die Wiederherstellung den Inhalt nicht mehr
-            motion = lock_for_save(motion)
-            if not self._darf_wiederherstellen(motion):
+        inhalt = {"document": str(kwargs.get("motion_id")), "revision": str(kwargs.get("revision_id"))}
+        ergebnis = ausfuehren(request, antraege.FASSUNG_WIEDERHERSTELLEN, inhalt)
+        if not ergebnis.ok:
+            if ergebnis.problem is not None and ergebnis.problem.status == 404:
+                raise Http404(ergebnis.meldung)
+            if ergebnis.problem is not None and ergebnis.problem.status == 403:
                 return JsonResponse({"error": "Keine Berechtigung"}, status=403)
-
-            # Save current content as a new revision (safety net)
-            current_version = motion.revisions.count() + 1
-            safety_revision = MotionRevision(
-                motion=motion,
-                version=current_version,
-                changed_by=self.membership,
-                change_summary=f"Automatische Sicherung vor Wiederherstellung von v{revision.version}",
-            )
-            safety_revision.set_content_encrypted(motion.get_content_decrypted())
-            safety_revision.save()
-
-            # Restore the revision content
-            motion.set_content_encrypted(restored_content)
-            # Kollaboration: Yjs-Zustand verwerfen, damit alle Clients nach dem
-            # Reload frisch aus dem wiederhergestellten HTML seeden.
-            motion.set_yjs_state(None)
-            # Nur Inhalt und Kollaborationsstand: Status, Sichtbarkeit oder Ordner bleiben, wie sie gespeichert sind
-            motion.save(update_fields=["content_encrypted", *Motion.YJS_FIELDS, "updated_at"])
-
-            # Create another revision marking the restore
-            restore_version = current_version + 1
-            restore_revision = MotionRevision(
-                motion=motion,
-                version=restore_version,
-                changed_by=self.membership,
-                change_summary=f"Wiederhergestellt von Version {revision.version}",
-            )
-            restore_revision.set_content_encrypted(restored_content)
-            restore_revision.save()
-
-        # Alle verbundenen Kollaborations-Clients zum Neuladen auffordern
-        # (Best-Effort — Restore selbst ist bereits erfolgt).
-        _broadcast_doc_reload(motion, version=restore_version)
-
-        return JsonResponse({"success": True, "version": restore_version})
+            return befehl_fehler(ergebnis)
+        return JsonResponse({"success": True, "version": ergebnis.quittung.data.get("version")})

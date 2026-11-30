@@ -9,13 +9,14 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView, View
 
 logger = logging.getLogger("apps.work.motions")
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import antraege, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
 
 from ..models import (
@@ -24,21 +25,21 @@ from ..models import (
 
 
 def _visible_trash(membership):
-    """Gelöschte Dokumente, die das Mitglied sehen darf – nie fremde private."""
-    return Motion.visible_to(membership, include_deleted=True).filter(status="deleted")
-
-
-def _editable_trashed_motion(membership, motion_id):
-    """Gelöschtes Dokument zum Wiederherstellen/Löschen; 404, wenn nicht sichtbar."""
-    motion = get_object_or_404(_visible_trash(membership), id=motion_id)
-    if not motion.can_edit(membership):
-        raise PermissionDenied("Keine Berechtigung für dieses Dokument.")
-    return motion
+    """Gelöschte Dokumente, die das Mitglied sehen darf – nie fremde private (Regel beim Befehl)."""
+    return antraege.sichtbarer_papierkorb(membership)
 
 
 def _can_purge(membership, motion):
     """Endgültig löschen: eigene Dokumente bzw. motions.delete (Motion.can_delete)."""
     return motion.can_delete(membership)
+
+
+def _abgelehnt(ergebnis) -> None:
+    """Wie bisher: nicht sichtbar 404, ohne Bearbeiten-Recht 403."""
+    problem = ergebnis.problem
+    if problem is not None and problem.status == 404:
+        raise Http404(ergebnis.meldung)
+    raise PermissionDenied(ergebnis.meldung)
 
 
 # =============================================================================
@@ -79,39 +80,34 @@ class MotionTrashView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
 
 class MotionRestoreView(WorkViewMixin, View):
-    """Restore a motion from trash."""
+    """Restore a motion from trash (Befehl ``work.document.restore``)."""
 
     permission_required = "motions.edit"
 
     def post(self, request, *args, **kwargs):
-        motion = _editable_trashed_motion(self.membership, kwargs.get("motion_id"))
-
-        # Restore to draft
-        motion.status = "draft"
-        motion.deleted_at = None
-        # Nur diese Felder: Was inzwischen an anderer Stelle gespeichert wurde, bleibt unberührt
-        motion.save(update_fields=["status", "deleted_at", "updated_at"])
+        ergebnis = ausfuehren(request, antraege.WIEDERHERSTELLEN, {"document": str(kwargs.get("motion_id"))})
+        if not ergebnis.ok:
+            _abgelehnt(ergebnis)
 
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"success": True})
 
-        messages.success(request, f"'{motion.title}' wurde wiederhergestellt.")
+        title = Motion.objects.values_list("title", flat=True).get(pk=ergebnis.quittung.reference)
+        messages.success(request, f"'{title}' wurde wiederhergestellt.")
         return redirect("work:document_trash", org_slug=self.organization.slug)
 
 
 class MotionPermanentDeleteView(WorkViewMixin, View):
-    """Permanently delete a motion from trash."""
+    """Permanently delete a motion from trash (Befehl ``work.document.purge``)."""
 
     permission_required = "motions.edit"
 
     def post(self, request, *args, **kwargs):
-        motion = _editable_trashed_motion(self.membership, kwargs.get("motion_id"))
-
-        if not _can_purge(self.membership, motion):
-            raise PermissionDenied("Endgültig löschen dürfen nur Autor:in oder Berechtigte zum Löschen von Anträgen.")
-
+        motion = get_object_or_404(_visible_trash(self.membership), id=kwargs.get("motion_id"))
         title = motion.title
-        motion.delete()
+        ergebnis = ausfuehren(request, antraege.ENDGUELTIG_LOESCHEN, {"document": str(motion.id)})
+        if not ergebnis.ok:
+            _abgelehnt(ergebnis)
 
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"success": True})
@@ -121,15 +117,19 @@ class MotionPermanentDeleteView(WorkViewMixin, View):
 
 
 class MotionEmptyTrashView(WorkViewMixin, View):
-    """Empty all items from trash."""
+    """Empty all items from trash (Befehl ``work.trash.empty``)."""
 
     permission_required = "motions.edit"
 
     def post(self, request, *args, **kwargs):
         # Nur, was das Mitglied endgültig löschen darf – nie fremde Dokumente
-        ids = [motion.pk for motion in _visible_trash(self.membership) if _can_purge(self.membership, motion)]
-        count = len(ids)
-        Motion.objects.filter(pk__in=ids).delete()
+        ergebnis = ausfuehren(request, antraege.PAPIERKORB_LEEREN, {})
+        if not ergebnis.ok:
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"error": ergebnis.meldung}, status=ergebnis.problem.status)
+            messages.error(request, ergebnis.meldung)
+            return redirect("work:document_trash", org_slug=self.organization.slug)
+        count = int(ergebnis.quittung.data.get("count", 0))
 
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"success": True, "count": count})

@@ -37,37 +37,6 @@ def beschreibung(alt: str, neu: str) -> str:
     return f"Änderungsvorschlag: „{_zitat(alt)}“ ersetzen durch „{_zitat(neu)}“"
 
 
-def vorschlag_aus_anfrage(post: Any) -> str | None:
-    """
-    Vorgeschlagener Text aus einem Kommentar-POST oder ``None`` (gewöhnlicher Kommentar).
-
-    Nur für Inline-Kommentare an einer markierten Stelle, nicht für Antworten. Zeilenenden werden vereinheitlicht,
-    sonst bleibt der Text, wie er eingegeben wurde (er ersetzt die Stelle wörtlich).
-    """
-    if "vorschlag" not in post or post.get("parent") or not post.get("selected_text"):
-        return None
-    return str(post.get("vorschlag", "")).replace("\r\n", "\n").replace("\r", "\n")
-
-
-def kommentar_anfrage(post: Any) -> tuple[Any, str | None, str]:
-    """
-    Kommentar-POST für das Formular aufbereiten: (Formulardaten, Vorschlag oder ``None``, Fehlertext oder leer).
-
-    Ohne eigene Notiz beschreibt der Kommentartext den Vorschlag (bisherige Ansicht, Liste, Benachrichtigungen).
-    """
-    vorschlag = vorschlag_aus_anfrage(post)
-    if vorschlag is None:
-        return post, None, ""
-    alt = str(post.get("selected_text", ""))
-    grund = fehler(alt, vorschlag)
-    if grund:
-        return post, vorschlag, grund
-    if not str(post.get("content", "")).strip():
-        post = post.copy()
-        post["content"] = beschreibung(alt, vorschlag)
-    return post, vorschlag, ""
-
-
 def entscheidung_aus(post: Any) -> str:
     """``annehmen`` oder ``ablehnen`` aus dem POST zum Erledigen, sonst leer (gewöhnliches Erledigen)."""
     wert = str(post.get("entscheidung", ""))

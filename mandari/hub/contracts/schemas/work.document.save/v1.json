@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.save:v1",
+  "title": "Dokument speichern",
+  "description": "Speichert Titel, Zusammenfassung, Dokumenttyp, Briefpapier und Text eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper); geschrieben werden nur die genannten Felder. Der Text wird auf die Positivliste des Editors bereinigt; ändert er sich, entsteht eine Fassung des bisherigen Textes und offene Editoren laden neu. Mit base_content_hash lehnt der Befehl mit 409 ab, wenn inzwischen ein anderer Text gespeichert wurde (außer mit force). Mit meta_version lehnt er Titel, Dokumenttyp und Briefpapier mit 409 ab, wenn sie inzwischen an anderer Stelle gespeichert wurden; das Problem nennt den Stand des Servers. Nötig ist die Stufe Bearbeiten im Editor (mit Status-Sperre); Gäste mit Freigabe zum Bearbeiten ändern nur Titel und Text. Recht in der Organisation: Dokumente ansehen. Die Quittung nennt Fingerabdruck des Textes und Stand der Angaben. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Neuer Titel; leer lässt ihn, wie er ist.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "summary": {
+      "title": "Zusammenfassung",
+      "description": "Öffentliche Kurzfassung.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "document_type": {
+      "title": "Dokumenttyp",
+      "description": "Dokumenttyp der Organisation; null entfernt ihn.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "letterhead": {
+      "title": "Briefpapier",
+      "description": "Briefpapier der Organisation oder des Dokuments; null entfernt es.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "content": {
+      "title": "Text",
+      "description": "Text des Dokuments als HTML des Editors.",
+      "type": "string",
+      "maxLength": 5000000,
+      "x-content": true
+    },
+    "base_content_hash": {
+      "title": "Ausgangsstand",
+      "description": "Fingerabdruck des Textes, von dem der Editor ausgeht (aus der letzten Quittung); ein anderer Wert gilt als überholter Stand.",
+      "type": "string",
+      "maxLength": 64
+    },
+    "force": {
+      "title": "Überschreiben",
+      "description": "Einen inzwischen anders gespeicherten Text bewusst überschreiben.",
+      "type": "boolean"
+    },
+    "meta_version": {
+      "title": "Stand der Angaben",
+      "description": "Stand von Titel, Dokumenttyp und Briefpapier, von dem der Editor ausgeht; eine unlesbare Angabe passt zu keinem Stand.",
+      "type": [
+        "integer",
+        "string"
+      ],
+      "minimum": 0,
+      "maximum": 999999999,
+      "maxLength": 32
+    },
+    "change_summary": {
+      "title": "Änderung",
+      "description": "Beschreibung der Fassung des bisherigen Textes; ohne Angabe „Automatische Speicherung“.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "content": "<p>Der Rat möge beschließen …</p>",
+      "base_content_hash": "0123456789abcdef"
+    },
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Radweg an der Hauptstraße",
+      "document_type": null,
+      "meta_version": 3
+    }
+  ]
+}

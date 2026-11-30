@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.create:v1",
+  "title": "Dokument anlegen",
+  "description": "Legt ein Dokument der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) als Entwurf an; die Person wird Autorin und Federführung. Ein Bezugsantrag muss für sie sichtbar sein; die Sichtbarkeit wählt nur, wer Dokumente teilen darf (sonst privat). Dokumenttyp, Vorlage und Briefpapier einer anderen Organisation bleiben unbeachtet; eine Vorlage füllt den Text vor. Die Standard-Checkliste des Dokumenttyps wird angelegt. Recht in der Organisation: Dokumente anlegen. Die Quittung nennt die Kennung des Dokuments. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title"
+  ],
+  "properties": {
+    "title": {
+      "title": "Titel",
+      "description": "Titel des Dokuments. Leer ergibt 422 mit der Meldung „Titel ist erforderlich.“",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "summary": {
+      "title": "Zusammenfassung",
+      "description": "Öffentliche Kurzfassung.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "folder": {
+      "title": "Ordner",
+      "description": "Ordner, in dem das Dokument liegt; ohne Angabe die oberste Ebene.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "document_type": {
+      "title": "Dokumenttyp",
+      "description": "Dokumenttyp der Organisation.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "motion_type": {
+      "title": "Art",
+      "description": "Bisherige Art des Dokuments (Antrag, Anfrage, Stellungnahme, Änderungsantrag).",
+      "type": "string",
+      "enum": [
+        "motion",
+        "inquiry",
+        "statement",
+        "amendment"
+      ]
+    },
+    "template": {
+      "title": "Vorlage",
+      "description": "Vorlage der Organisation; ihr Briefpapier und vorausgefüllter Text gelten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "letterhead": {
+      "title": "Briefpapier",
+      "description": "Briefpapier der Organisation; geht dem der Vorlage vor.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "parent_document": {
+      "title": "Bezugsantrag",
+      "description": "Dokument, auf das sich dieses bezieht (Änderungsantrag).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "visibility": {
+      "title": "Sichtbarkeit",
+      "description": "Privat, geteilt oder für die ganze Organisation.",
+      "type": "string",
+      "enum": [
+        "private",
+        "shared",
+        "organization"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "title": "Radweg an der Hauptstraße",
+      "summary": "Kurzfassung",
+      "document_type": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "folder": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+    },
+    {
+      "title": "Änderungsantrag zum Haushalt",
+      "parent_document": "c4d5e6f7-8a9b-4c0d-8e1f-2a3b4c5d6e7f",
+      "visibility": "organization",
+      "motion_type": "amendment"
+    }
+  ]
+}

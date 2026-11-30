@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Neues Dokument, Schritt 1 im neuen Erscheinungsbild (Issues #951, #894): Grunddaten links, Vorlage und Briefkopf
 rechts (ab xl nebeneinander, damit breite Bildschirme keine leere Hälfte zeigen). Felder, Namen und IDs wie bisher
@@ -19,6 +20,7 @@ Kontext: MotionCreateView.
 {{ template_options|json_script:"motion-template-options" }}
 <form method="post" x-data="createMotion" data-default-type="{{ default_document_type }}" data-default-letterhead="{{ default_letterhead }}" class="max-w-368">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     {% if current_folder %}
     <input type="hidden" name="folder" value="{{ current_folder.id }}">
     <p class="mb-6 flex items-center gap-1.5 text-sm text-gray-700 dark:text-gray-300">

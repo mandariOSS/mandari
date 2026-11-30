@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.trash.empty:v1",
+  "title": "Papierkorb leeren",
+  "description": "Löscht alle Dokumente im Papierkorb endgültig, die die Person endgültig löschen darf; fremde bleiben. Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt die Zahl (count). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {},
+  "examples": [
+    {}
+  ]
+}

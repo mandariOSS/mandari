@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.assign:v1",
+  "title": "Federführung übertragen",
+  "description": "Überträgt die Federführung eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) an ein aktives Mitglied oder entfernt sie (null). Wer der Person damit erst Zugang gibt, braucht das Recht zum Teilen. Die neu zuständige Person wird benachrichtigt. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document",
+    "responsible"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "responsible": {
+      "title": "Federführung",
+      "description": "Mitgliedschaft der zuständigen Person.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "responsible": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+    },
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "responsible": null
+    }
+  ]
+}

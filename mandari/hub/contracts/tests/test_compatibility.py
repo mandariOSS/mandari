@@ -138,6 +138,9 @@ def test_ablagen_entfernte_version_bricht_neue_sind_frei() -> None:
 def test_ausgelieferte_schemas_ein_entferntes_pflichtfeld_bricht(name: str) -> None:
     """Jedes ausgelieferte Schema: mit sich selbst verträglich, ein Pflichtfeld weniger bricht."""
     schema = get_registry().latest(name).schema
+    assert breaking_changes(schema, schema) == []
+    if not schema.get("required"):
+        return  # Ohne Pflichtfelder (etwa work.trash.empty) gibt es keines zu entfernen
     ohne = copy.deepcopy(schema)
     feld = ohne["required"][0]
     del ohne["properties"][feld]
