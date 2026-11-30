@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.import_from_protocol:v1",
+  "title": "Aufgaben aus Protokolleinträgen übernehmen",
+  "description": "Legt zu Protokolleinträgen der Fraktionssitzungen (Art Aufgabe) je eine Aufgabe an. Schon übernommene, erledigte und für die Person nicht sichtbare Einträge fallen weg. Recht in der Organisation: Aufgaben erstellen. Die Quittung nennt unter created die Zahl der neuen Aufgaben. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "entries"
+  ],
+  "properties": {
+    "entries": {
+      "title": "Protokolleinträge",
+      "description": "Kennungen der Protokolleinträge.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "entries": [
+        "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+        "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+      ]
+    }
+  ]
+}

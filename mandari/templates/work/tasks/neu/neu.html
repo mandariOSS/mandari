@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Neue Aufgabe im neuen Erscheinungsbild (Issue #951, Teilpaket 4): ein Formular ohne Kästen (Felder c-form.* dicht),
 Herkunft (Protokoll, Dokument) als Satz im Kopfband statt Farbkästen. Zuweisung mit Rückfrage wie bisher
@@ -20,6 +21,7 @@ Kontext: TaskCreateView; die bisherige Seite bleibt work/tasks/create.html.
 {% block work_content %}
 <form method="post" class="max-w-2xl space-y-5" data-testid="aufgabe-formular">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     {% if related_motion %}<input type="hidden" name="related_motion" value="{{ related_motion.id }}">{% endif %}
 
     <c-form.field :field="form.title" id="aufgabe-titel" label="Titel" placeholder="Was ist zu tun?" dicht required />

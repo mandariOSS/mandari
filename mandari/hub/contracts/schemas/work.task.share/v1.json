@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.share:v1",
+  "title": "Aufgabe teilen",
+  "description": "Legt die Sichtbarkeit einer Aufgabe fest; geteilt mit den genannten Mitgliedern (ohne Gastzugänge), sonst ohne Freigaben. Recht in der Organisation: Alle Aufgaben verwalten, dazu das Bearbeitungsrecht an der Aufgabe. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task",
+    "visibility"
+  ],
+  "properties": {
+    "task": {
+      "title": "Aufgabe",
+      "description": "Kennung der Aufgabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "visibility": {
+      "title": "Sichtbarkeit",
+      "description": "Privat, geteilt oder für die Organisation.",
+      "type": "string",
+      "enum": [
+        "private",
+        "shared",
+        "organization"
+      ]
+    },
+    "share_with": {
+      "title": "Geteilt mit",
+      "description": "Mitgliedschaften, die die geteilte Aufgabe sehen.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "visibility": "shared",
+      "share_with": [
+        "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+      ]
+    },
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "visibility": "organization"
+    }
+  ]
+}

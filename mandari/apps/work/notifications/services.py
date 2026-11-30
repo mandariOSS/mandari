@@ -1280,11 +1280,13 @@ class NotificationHub:
             cache.delete_many(keys)
 
     @classmethod
-    def mark_all_as_read(cls, membership) -> int:
-        """Mark all notifications as read for a user."""
+    def mark_all_as_read(cls, membership, *, bis: datetime | None = None) -> int:
+        """Mark all notifications as read for a user; mit ``bis`` nur die bis zu diesem Zeitpunkt eingegangenen."""
         from . import ankuendigung
 
         unread = Notification.objects.filter(recipient=membership, is_read=False)
+        if bis is not None:
+            unread = unread.filter(created_at__lte=bis)
         # Ankündigungen gelten für die Person: auch in ihren anderen Organisationen gelesen (Issue #857)
         announcement_keys = list(
             unread.filter(notification_type=NotificationType.ANNOUNCEMENT).values_list(

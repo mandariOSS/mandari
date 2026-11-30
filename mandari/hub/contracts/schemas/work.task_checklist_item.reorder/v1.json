@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task_checklist_item.reorder:v1",
+  "title": "Checkliste ordnen",
+  "description": "Bringt die Punkte der Checkliste einer Aufgabe in die genannte Reihenfolge; Kennungen anderer Aufgaben bleiben ohne Wirkung. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task",
+    "order"
+  ],
+  "properties": {
+    "task": {
+      "title": "Aufgabe",
+      "description": "Kennung der Aufgabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "order": {
+      "title": "Reihenfolge",
+      "description": "Kennungen der Punkte von oben nach unten.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "order": [
+        "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+        "c1a2b3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+      ]
+    }
+  ]
+}

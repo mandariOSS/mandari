@@ -221,6 +221,15 @@ die diese Person nennen, im Journal geleert.
 | `submission.status_changed` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Bearbeitungsstand einer Einreichung geändert |
 | `submission.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag einreichen |
 | `submission.withdraw` | Befehl | 1 | `apps.session` | nichtoeffentlich | Einreichung zurückziehen |
+| `work.appointment.create` | Befehl | 1 | `apps.work` | intern | Termin anlegen |
+| `work.appointment.delete` | Befehl | 1 | `apps.work` | intern | Termin löschen |
+| `work.appointment.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Einladung antworten |
+| `work.appointment.update` | Befehl | 1 | `apps.work` | intern | Termin ändern |
+| `work.appointment_poll.add_proposal` | Befehl | 1 | `apps.work` | intern | Vorschlag ergänzen |
+| `work.appointment_poll.create` | Befehl | 1 | `apps.work` | intern | Terminumfrage anlegen |
+| `work.appointment_poll.decide` | Befehl | 1 | `apps.work` | intern | Terminumfrage festlegen |
+| `work.appointment_poll.delete` | Befehl | 1 | `apps.work` | intern | Terminumfrage löschen |
+| `work.appointment_poll.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Terminumfrage antworten |
 | `work.document.approval_decided` | Ereignis | 1 | `apps.work` | intern | Freigabe eines Dokuments entschieden |
 | `work.document.approval_requested` | Ereignis | 1 | `apps.work` | intern | Freigabe eines Dokuments angefragt |
 | `work.document.assigned` | Ereignis | 1 | `apps.work` | intern | Federführung eines Dokuments übertragen |
@@ -272,6 +281,7 @@ die diese Person nennen, im Journal geleert.
 | `work.factionprotocolentry.update` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag ändern |
 | `work.guest.invite` | Befehl | 1 | `apps.work` | personenbezogen | Gast einladen |
 | `work.guest.resend_access` | Befehl | 1 | `apps.work` | personenbezogen | Zugang eines Gastes erneut senden |
+| `work.hint.postpone` | Befehl | 1 | `apps.work` | intern | Hinweis zurückstellen |
 | `work.invitation.accept` | Befehl | 1 | `apps.work` | personenbezogen | Einladung annehmen |
 | `work.invitation.cancel` | Befehl | 1 | `apps.work` | personenbezogen | Einladung zurückziehen |
 | `work.invitation.create` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied einladen |
@@ -291,6 +301,9 @@ die diese Person nennen, im Journal geleert.
 | `work.membership.unlink_person` | Befehl | 1 | `apps.work` | personenbezogen | Verknüpfung mit der RIS-Person entfernen |
 | `work.membership.update_permissions` | Befehl | 1 | `apps.work` | personenbezogen | Einzelrechte eines Mitglieds ändern |
 | `work.membership.update_sworn_in` | Befehl | 1 | `apps.work` | personenbezogen | Vereidigung vermerken |
+| `work.news.mark_seen` | Befehl | 1 | `apps.work` | intern | Neuigkeiten als gesehen merken |
+| `work.notification.mark_all_seen` | Befehl | 1 | `apps.work` | intern | Alle Benachrichtigungen als gelesen markieren |
+| `work.notification.mark_seen` | Befehl | 1 | `apps.work` | intern | Benachrichtigung als gelesen markieren |
 | `work.organization.configure_registration` | Befehl | 1 | `apps.work` | intern | Selbstregistrierung einstellen |
 | `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
 | `work.role.create` | Befehl | 1 | `apps.work` | intern | Rolle anlegen |
@@ -298,9 +311,32 @@ die diese Person nennen, im Journal geleert.
 | `work.role.reset_to_default` | Befehl | 1 | `apps.work` | intern | Rolle auf den Standard zurücksetzen |
 | `work.role.restore_defaults` | Befehl | 1 | `apps.work` | intern | Fehlende Standardrollen anlegen |
 | `work.role.update` | Befehl | 1 | `apps.work` | intern | Rolle ändern |
+| `work.support_ticket.close` | Befehl | 1 | `apps.work` | intern | Support-Ticket schließen |
+| `work.support_ticket.create` | Befehl | 1 | `apps.work` | intern | Support-Ticket anlegen |
+| `work.support_ticket.reopen` | Befehl | 1 | `apps.work` | intern | Support-Ticket wieder öffnen |
+| `work.support_ticket.reply` | Befehl | 1 | `apps.work` | intern | Auf ein Support-Ticket antworten |
 | `work.task.assigned` | Ereignis | 1 | `apps.work` | intern | Aufgabe zugewiesen |
+| `work.task.change_status` | Befehl | 1 | `apps.work` | intern | Status einer Aufgabe ändern |
+| `work.task.comment` | Befehl | 1 | `apps.work` | intern | Aufgabe kommentieren |
 | `work.task.commented` | Ereignis | 1 | `apps.work` | intern | Aufgabe kommentiert |
 | `work.task.completed` | Ereignis | 1 | `apps.work` | intern | Aufgabe erledigt |
+| `work.task.create` | Befehl | 1 | `apps.work` | intern | Aufgabe anlegen |
+| `work.task.delete` | Befehl | 1 | `apps.work` | intern | Aufgabe löschen |
+| `work.task.import` | Befehl | 1 | `apps.work` | intern | Aufgaben aus einer Datei übernehmen |
+| `work.task.import_from_protocol` | Befehl | 1 | `apps.work` | intern | Aufgaben aus Protokolleinträgen übernehmen |
+| `work.task.move` | Befehl | 1 | `apps.work` | intern | Aufgabe verschieben |
+| `work.task.share` | Befehl | 1 | `apps.work` | intern | Aufgabe teilen |
+| `work.task.toggle_completion` | Befehl | 1 | `apps.work` | intern | Aufgabe erledigen oder wieder öffnen |
+| `work.task.toggle_label` | Befehl | 1 | `apps.work` | intern | Label an einer Aufgabe umschalten |
+| `work.task.update` | Befehl | 1 | `apps.work` | intern | Aufgabe ändern |
+| `work.task_attachment.create` | Befehl | 1 | `apps.work` | intern | Anhang an eine Aufgabe hängen |
+| `work.task_attachment.delete` | Befehl | 1 | `apps.work` | intern | Anhang einer Aufgabe entfernen |
+| `work.task_checklist_item.create` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste anlegen |
+| `work.task_checklist_item.delete` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste löschen |
+| `work.task_checklist_item.reorder` | Befehl | 1 | `apps.work` | intern | Checkliste ordnen |
+| `work.task_checklist_item.toggle` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste abhaken |
+| `work.task_label.create` | Befehl | 1 | `apps.work` | intern | Label anlegen |
+| `work.task_label.delete` | Befehl | 1 | `apps.work` | intern | Label löschen |
 | `work.template.create_from_document` | Befehl | 1 | `apps.work` | intern | Vorlage aus einem Dokument anlegen |
 | `work.topic.create` | Befehl | 1 | `apps.work` | intern | Thema anlegen |
 | `work.topic.delete` | Befehl | 1 | `apps.work` | intern | Thema löschen |
@@ -6691,6 +6727,303 @@ Beispiel 2:
 }
 ```
 
+### work.appointment.create v1
+
+**Termin anlegen.** Legt einen eigenen Termin im Kalender an; Eingeladene werden benachrichtigt. Recht in der Organisation: Öffentliche Sitzungen anzeigen und Termine im Kalender anlegen. Die Quittung nennt die Kennung des Termins. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment.create/v1.json`](../mandari/hub/contracts/schemas/work.appointment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel des Termins; Pflichtangabe. |
+| `day` | nein | Zeichenkette oder null (date) | Erster Tag des Termins; Pflichtangabe. |
+| `start_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Beginns (HH:MM), nötig außer bei ganztägigen Terminen. |
+| `end_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Endes am selben Tag (HH:MM); null ohne Ende. |
+| `last_day` | nein | Zeichenkette oder null (date) | Letzter Tag eines ganztägigen Termins über mehrere Tage. |
+| `all_day` | nein | Wahrheitswert | Ganztägig: Nur die Tage zählen; ohne Angabe nein. |
+| `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort des Termins. |
+| `video_url` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Adresse der Videokonferenz. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung; sie liegt verschlüsselt. |
+| `faction_meeting` | nein | Zeichenkette oder null (uuid) | Fraktionssitzung, auf die der Termin verweist; nur eine, die die Person sieht. |
+| `invitees` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Eingeladenen; neu Eingeladene werden benachrichtigt, Abgewählte fallen weg. |
+| `visibility` | nein | Code: `organization`, `meeting_type`, `private` | Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder nur die Person und die Eingeladenen; ohne Angabe alle Mitglieder. |
+| `meeting_type` | nein | Zeichenkette oder null (uuid) | Sitzungsart, deren Teilnehmende den Termin sehen (bei dieser Sichtbarkeit nötig). |
+
+Beispiel 1:
+
+```json
+{
+  "title": "Vorbesprechung Haushalt",
+  "day": "2026-12-03",
+  "start_time": "18:00",
+  "end_time": "19:30",
+  "location": "Fraktionsbüro",
+  "invitees": [
+    "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "title": "Klausur",
+  "day": "2027-01-15",
+  "last_day": "2027-01-16",
+  "all_day": true,
+  "visibility": "private"
+}
+```
+
+### work.appointment.delete v1
+
+**Termin löschen.** Löscht einen Termin samt Einladungen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer den Termin angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet (nicht bei privaten Terminen anderer). Ein Termin, den die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment.delete/v1.json`](../mandari/hub/contracts/schemas/work.appointment.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment` | ja | Zeichenkette (uuid) | Kennung des Termins. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.appointment.respond v1
+
+**Auf eine Einladung antworten.** Zusage, vielleicht oder Absage auf die eigene Einladung zu einem Termin; ohne Einladung 422 unzulaessig. Recht in der Organisation: Öffentliche Sitzungen anzeigen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment.respond/v1.json`](../mandari/hub/contracts/schemas/work.appointment.respond/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment` | ja | Zeichenkette (uuid) | Kennung des Termins. |
+| `response` | ja | Code: `zugesagt`, `vielleicht`, `abgesagt` | Zusage, vielleicht oder Absage. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "response": "zugesagt"
+}
+```
+
+### work.appointment.update v1
+
+**Termin ändern.** Ändert einen Termin; nur die genannten Felder ändern sich. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer den Termin angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet (nicht bei privaten Terminen anderer). Ein Termin, den die Person nicht sieht, ist 404. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment.update/v1.json`](../mandari/hub/contracts/schemas/work.appointment.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment` | ja | Zeichenkette (uuid) | Kennung des Termins. |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel des Termins; Pflichtangabe. |
+| `day` | nein | Zeichenkette oder null (date) | Erster Tag des Termins; Pflichtangabe. |
+| `start_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Beginns (HH:MM), nötig außer bei ganztägigen Terminen. |
+| `end_time` | nein | Zeichenkette oder null (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Endes am selben Tag (HH:MM); null ohne Ende. |
+| `last_day` | nein | Zeichenkette oder null (date) | Letzter Tag eines ganztägigen Termins über mehrere Tage. |
+| `all_day` | nein | Wahrheitswert | Ganztägig: Nur die Tage zählen. |
+| `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort des Termins. |
+| `video_url` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Adresse der Videokonferenz. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung; sie liegt verschlüsselt. |
+| `faction_meeting` | nein | Zeichenkette oder null (uuid) | Fraktionssitzung, auf die der Termin verweist; nur eine, die die Person sieht. |
+| `invitees` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Eingeladenen; neu Eingeladene werden benachrichtigt, Abgewählte fallen weg. Ohne Angabe bleiben die Einladungen. |
+| `visibility` | nein | Code: `organization`, `meeting_type`, `private` | Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder nur die Person und die Eingeladenen. |
+| `meeting_type` | nein | Zeichenkette oder null (uuid) | Sitzungsart, deren Teilnehmende den Termin sehen (bei dieser Sichtbarkeit nötig). |
+
+Beispiel 1:
+
+```json
+{
+  "appointment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "start_time": "18:30",
+  "end_time": null
+}
+```
+
+### work.appointment_poll.add_proposal v1
+
+**Vorschlag ergänzen.** Nimmt einen weiteren Zeitpunkt in die offene Umfrage auf; die Gefragten werden benachrichtigt. Ist die Umfrage abgeschlossen, der Zeitpunkt unvollständig oder schon vorhanden oder sind es 20 Vorschläge, kommt 422 unzulaessig mit dem Grund. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine Umfrage, die die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.add_proposal/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.add_proposal/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+| `day` | nein | Zeichenkette (date) | Tag des Vorschlags; Pflichtangabe. |
+| `start_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Beginns (HH:MM); Pflichtangabe. |
+| `end_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Endes am selben Tag (HH:MM). |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "day": "2027-01-29",
+  "start_time": "10:00",
+  "end_time": "16:00"
+}
+```
+
+### work.appointment_poll.create v1
+
+**Terminumfrage anlegen.** Legt eine Terminumfrage mit mindestens zwei Vorschlägen an und fragt alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; wer fragt, stimmt mit ab. Die Gefragten werden benachrichtigt. Recht in der Organisation: Öffentliche Sitzungen anzeigen und Termine im Kalender anlegen. Die Quittung nennt die Kennung der Umfrage. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.create/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel der Umfrage; Pflichtangabe. |
+| `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort des späteren Termins. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung; sie liegt verschlüsselt. |
+| `answer_by` | nein | Zeichenkette oder null (date) | Frist für die Antworten. |
+| `ask` | nein | Code: `alle`, `art`, `auswahl` | Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; ohne Angabe alle. |
+| `meeting_type` | nein | Zeichenkette oder null (uuid) | Sitzungsart, deren Teilnehmende gefragt werden. |
+| `asked` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Gefragten bei ausgewählten Mitgliedern. |
+| `proposals` | nein | Liste aus Objekt (0 bis 20 Einträge) | Vorgeschlagene Zeitpunkte, mindestens zwei, höchstens 20. |
+| `proposals[].day` | nein | Zeichenkette (date) | Tag des Vorschlags; Pflichtangabe. |
+| `proposals[].start_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Beginns (HH:MM); Pflichtangabe. |
+| `proposals[].end_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`, höchstens 5 Zeichen) | Uhrzeit des Endes am selben Tag (HH:MM). |
+
+Beispiel 1:
+
+```json
+{
+  "title": "Klausurtagung",
+  "ask": "auswahl",
+  "asked": [
+    "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+    "c1a2b3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+  ],
+  "answer_by": "2026-12-05",
+  "proposals": [
+    {
+      "day": "2027-01-15",
+      "start_time": "10:00",
+      "end_time": "16:00"
+    },
+    {
+      "day": "2027-01-22",
+      "start_time": "10:00"
+    }
+  ]
+}
+```
+
+### work.appointment_poll.decide v1
+
+**Terminumfrage festlegen.** Legt einen Vorschlag fest und schließt die Umfrage ab: Daraus wird ein Termin der Gefragten mit ihren Antworten als Zusage oder Absage, mit outcome meeting eine interne Sitzung (Recht Fraktionssitzungen erstellen). Ist die Umfrage schon abgeschlossen oder gehört der Vorschlag nicht zu ihr, kommt 422 unzulaessig. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine Umfrage, die die Person nicht sieht, ist 404. Die Quittung nennt unter outcome die Art und unter appointment bzw. meeting die Kennung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.decide/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.decide/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+| `proposal` | ja | Zeichenkette (uuid) | Kennung des Vorschlags, der gilt. |
+| `outcome` | nein | Code: `appointment`, `meeting` | Termin (appointment) oder interne Sitzung (meeting); ohne Angabe Termin. |
+| `meeting_type` | nein | Zeichenkette (uuid) | Sitzungsart der internen Sitzung; ohne Angabe die Standardart der Person. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "proposal": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "proposal": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+  "outcome": "meeting"
+}
+```
+
+### work.appointment_poll.delete v1
+
+**Terminumfrage löschen.** Löscht eine Terminumfrage; ein daraus entstandener Termin bleibt. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine Umfrage, die die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.delete/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.appointment_poll.respond v1
+
+**Auf eine Terminumfrage antworten.** Antworten der gefragten Person je Vorschlag: ja, wenn nötig oder nein. Ist die Umfrage abgeschlossen, die Person nicht gefragt oder nennt die Antwort keinen Vorschlag der Umfrage, kommt 422 unzulaessig. Recht in der Organisation: Öffentliche Sitzungen anzeigen. Die Quittung nennt unter saved die Zahl der Antworten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.respond/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.respond/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+| `answers` | ja | Liste aus Objekt (0 bis 20 Einträge) | Je Vorschlag eine Antwort. |
+| `answers[].proposal` | ja | Zeichenkette (uuid) | Kennung des Vorschlags. |
+| `answers[].choice` | ja | Code: `ja`, `notfalls`, `nein` | Ja, wenn nötig oder nein. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "answers": [
+    {
+      "proposal": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+      "choice": "ja"
+    },
+    {
+      "proposal": "c1a2b3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "choice": "notfalls"
+    }
+  ]
+}
+```
+
 ### work.document.set_draft_mark v1
 
 **Dokument als Entwurf kennzeichnen.** Kennzeichnet ein Dokument als Entwurf oder hebt die Kennzeichnung auf. Als Entwurf gekennzeichnet trägt jede Seite quer das Wasserzeichen „Entwurf“, im Editor und im PDF; der Text bleibt lesbar. Unabhängig vom Arbeitsstand des Dokuments. Recht in der Organisation: Eigene Anträge bearbeiten, dazu Bearbeitungszugriff auf das Dokument. Handler: apps.work.
@@ -7821,6 +8154,27 @@ Beispiel 1:
 }
 ```
 
+### work.hint.postpone v1
+
+**Hinweis zurückstellen.** Stellt einen Hinweis auf der Startseite für einige Tage zurück (Später), bisher die Empfehlung zum zweiten Faktor. Ändert nur Angaben der Person selbst; es genügt die aktive Mitgliedschaft in der Organisation, auch als Gast. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.hint.postpone/v1.json`](../mandari/hub/contracts/schemas/work.hint.postpone/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `hint` | ja | Code: `two_factor` | Der Hinweis, der zurücktritt. |
+
+Beispiel 1:
+
+```json
+{
+  "hint": "two_factor"
+}
+```
+
 ### work.invitation.accept v1
 
 **Einladung annehmen.** Die eingeladene Person nimmt die Einladung mit dem Token aus der Mail an und wird Mitglied mit den Rollen der Einladung. Nur das Konto mit der eingeladenen Adresse; eine Mitgliedschaft in der Organisation ist dafür nicht nötig. data.result nennt beigetreten oder schon-mitglied. Unbekanntes Token: 404, abgelaufene Einladung, deaktivierter Zugang oder Mitglieder-Limit: 422 unzulaessig. Handler: apps.work.
@@ -8260,6 +8614,69 @@ Beispiel 1:
 }
 ```
 
+### work.news.mark_seen v1
+
+**Neuigkeiten als gesehen merken.** Merkt Was ist neu? als gesehen, wenn der genannte Tag nicht vor dem jüngsten Eintrag liegt; der Punkt neben der Version entfällt, bis es Neues gibt. Ändert nur Angaben der Person selbst; es genügt die aktive Mitgliedschaft in der Organisation, auch als Gast. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.news.mark_seen/v1.json`](../mandari/hub/contracts/schemas/work.news.mark_seen/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `until` | ja | Zeichenkette (date) | Tag, bis zu dem die Person die Neuigkeiten gesehen hat (meist heute). |
+
+Beispiel 1:
+
+```json
+{
+  "until": "2026-11-29"
+}
+```
+
+### work.notification.mark_all_seen v1
+
+**Alle Benachrichtigungen als gelesen markieren.** Markiert alle eigenen Benachrichtigungen in dieser Organisation als gelesen, die bis zum genannten Zeitpunkt eingegangen sind; spätere bleiben ungelesen. Ändert nur Angaben der Person selbst; es genügt die aktive Mitgliedschaft in der Organisation, auch als Gast. Die Quittung nennt unter count ihre Zahl. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.notification.mark_all_seen/v1.json`](../mandari/hub/contracts/schemas/work.notification.mark_all_seen/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `until` | ja | Zeichenkette (date-time) | Zeitpunkt, bis zu dem Benachrichtigungen als gelesen gelten (meist jetzt). |
+
+Beispiel 1:
+
+```json
+{
+  "until": "2026-11-29T18:30:00+01:00"
+}
+```
+
+### work.notification.mark_seen v1
+
+**Benachrichtigung als gelesen markieren.** Markiert eine eigene Benachrichtigung als gelesen; eine Ankündigung gilt danach in allen Organisationen der Person als gelesen. Benachrichtigungen anderer sind 404. Ändert nur Angaben der Person selbst; es genügt die aktive Mitgliedschaft in der Organisation, auch als Gast. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.notification.mark_seen/v1.json`](../mandari/hub/contracts/schemas/work.notification.mark_seen/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `notification` | ja | Zeichenkette (uuid) | Kennung der Benachrichtigung. |
+
+Beispiel 1:
+
+```json
+{
+  "notification": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
 ### work.organization.configure_registration v1
 
 **Selbstregistrierung einstellen.** Schaltet die Selbstregistrierung ein oder aus und legt fest, ob Anfragen sofort gelten, welche Domains der Adresse erlaubt sind und welche Standardrolle neue Mitglieder erhalten. Die Standardrolle ist nie die Administrator-Rolle und geht nicht über die eigenen Rechte hinaus (422 unzulaessig). Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
@@ -8438,6 +8855,605 @@ Beispiel 1:
   "permissions": [
     "motions.view"
   ]
+}
+```
+
+### work.support_ticket.close v1
+
+**Support-Ticket schließen.** Schließt ein Support-Ticket. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.support_ticket.close/v1.json`](../mandari/hub/contracts/schemas/work.support_ticket.close/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `support_ticket` | ja | Zeichenkette (uuid) | Kennung des Support-Tickets. |
+
+Beispiel 1:
+
+```json
+{
+  "support_ticket": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.support_ticket.create v1
+
+**Support-Ticket anlegen.** Legt ein Support-Ticket an; Betreff und Beschreibung sind Pflicht (sonst 422 unzulaessig), die Beschreibung liegt verschlüsselt. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle noch nicht; ungeeignete fallen weg. Recht in der Organisation: Support-Tickets erstellen. Die Quittung nennt die Kennung des Tickets. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.support_ticket.create/v1.json`](../mandari/hub/contracts/schemas/work.support_ticket.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `subject` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Tickets. |
+| `description` | ja, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Beschreibung des Anliegens. |
+| `category` | nein | Code: `bug`, `feature`, `question`, `account`, `other` | Art des Anliegens; ohne Angabe Frage. |
+| `priority` | nein | Code: `low`, `normal`, `high`, `urgent` | Dringlichkeit; ohne Angabe normal. |
+| `attachments` | nein, Inhalt | Liste aus Objekt (0 bis 5 Einträge) | Name, Größe und SHA-256 je Anlage, höchstens fünf. |
+| `attachments[].name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `attachments[].size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `attachments[].sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+
+Beispiel 1:
+
+```json
+{
+  "subject": "Export bricht ab",
+  "description": "Beim Export als PDF erscheint ein Fehler.",
+  "category": "bug"
+}
+```
+
+### work.support_ticket.reopen v1
+
+**Support-Ticket wieder öffnen.** Öffnet ein gelöstes, geschlossenes oder zurückgestelltes Ticket wieder; bei einem offenen ändert sich nichts. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Die Quittung sagt unter reopened, ob es wieder geöffnet wurde. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.support_ticket.reopen/v1.json`](../mandari/hub/contracts/schemas/work.support_ticket.reopen/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `support_ticket` | ja | Zeichenkette (uuid) | Kennung des Support-Tickets. |
+
+Beispiel 1:
+
+```json
+{
+  "support_ticket": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.support_ticket.reply v1
+
+**Auf ein Support-Ticket antworten.** Schreibt eine Nachricht zum Ticket (Pflicht, sonst 422 unzulaessig, verschlüsselt); ein wartendes, zurückgestelltes oder gelöstes Ticket ist danach wieder offen. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle noch nicht; ungeeignete fallen weg. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Die Quittung nennt unter message die Kennung der Nachricht. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.support_ticket.reply/v1.json`](../mandari/hub/contracts/schemas/work.support_ticket.reply/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `support_ticket` | ja | Zeichenkette (uuid) | Kennung des Support-Tickets. |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text der Nachricht. |
+| `attachments` | nein, Inhalt | Liste aus Objekt (0 bis 3 Einträge) | Name, Größe und SHA-256 je Anlage, höchstens drei. |
+| `attachments[].name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `attachments[].size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `attachments[].sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+
+Beispiel 1:
+
+```json
+{
+  "support_ticket": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "content": "Der Fehler tritt nur bei langen Dokumenten auf."
+}
+```
+
+### work.task.change_status v1
+
+**Status einer Aufgabe ändern.** Wechselt die Spalte einer Aufgabe ohne neue Position und ohne Eintrag im Verlauf. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.change_status/v1.json`](../mandari/hub/contracts/schemas/work.task.change_status/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `status` | ja | Code: `todo`, `in_progress`, `done` | Neue Spalte. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "status": "done"
+}
+```
+
+### work.task.comment v1
+
+**Aufgabe kommentieren.** Kommentiert eine Aufgabe; Beteiligte werden benachrichtigt. Recht in der Organisation: Aufgaben anzeigen, dazu Zugriff auf die Aufgabe. Die Quittung nennt unter comment die Kennung des Kommentars. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.comment/v1.json`](../mandari/hub/contracts/schemas/work.task.comment/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Text des Kommentars. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "content": "Entwurf liegt im Ordner der Fraktion."
+}
+```
+
+### work.task.create v1
+
+**Aufgabe anlegen.** Legt eine Aufgabe an, am Ende ihrer Spalte. Zuständige werden benachrichtigt. Recht in der Organisation: Aufgaben erstellen. Die Quittung nennt die Kennung der Aufgabe. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.create/v1.json`](../mandari/hub/contracts/schemas/work.task.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel der Aufgabe; Pflichtangabe. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Beschreibung der Aufgabe. |
+| `status` | nein | Code: `todo`, `in_progress`, `done` | Spalte auf dem Board; ohne Angabe zu erledigen. |
+| `priority` | nein | Code: `urgent`, `high`, `medium`, `low` | Priorität; ohne Angabe mittel. |
+| `due_date` | nein | Zeichenkette oder null (date) | Fälligkeit; null ohne Fälligkeit. |
+| `assigned_to` | nein | Zeichenkette oder null (uuid) | Mitgliedschaft der zuständigen Person; ohne Angabe die anlegende Person. |
+| `visibility` | nein | Code: `private`, `shared`, `organization` | Privat, geteilt oder für die Organisation; ohne Angabe privat. |
+| `additional_assignees` | nein | Liste aus Zeichenkette (uuid) (0 bis 200 Einträge) | Mitgliedschaften weiterer Zuständiger neben der zuständigen Person; jede wird benachrichtigt. |
+| `tags` | nein, Inhalt | Liste aus Zeichenkette (höchstens 100 Zeichen) (0 bis 50 Einträge) | Freie Schlagwörter der Aufgabe. |
+| `related_motion` | nein | Zeichenkette (uuid) | Dokument, zu dem die Aufgabe gehört; nur ein Dokument, das die Person sieht, sonst ohne. |
+
+Beispiel 1:
+
+```json
+{
+  "title": "Haushaltsrede vorbereiten",
+  "priority": "high",
+  "due_date": "2026-12-10",
+  "visibility": "organization"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "title": "Rückfrage an die Verwaltung",
+  "status": "in_progress"
+}
+```
+
+### work.task.delete v1
+
+**Aufgabe löschen.** Löscht eine Aufgabe mit Checkliste, Anhängen und Verlauf. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.delete/v1.json`](../mandari/hub/contracts/schemas/work.task.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.task.import v1
+
+**Aufgaben aus einer Datei übernehmen.** Liest Aufgaben aus einer Datei (CSV, JSON, XML, auch Trello-Export, höchstens 5 MB und 1000 Zeilen). Zeilen mit bekannter Kennung ändern die Aufgabe, wenn die Person sie bearbeiten darf; ein Titel, den es schon gibt, ist ein Duplikat und fällt weg. Lässt sich die Datei nicht lesen, kommt 422 unzulaessig mit dem Grund. Recht in der Organisation: Aufgaben erstellen. Die Quittung nennt nur Zahlen (total, created, updated, skipped, failed). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.import/v1.json`](../mandari/hub/contracts/schemas/work.task.import/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `filename` | ja, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Name der Datei mit Endung (.csv, .json, .xml); danach richtet sich das Format. |
+| `content` | ja, Inhalt | Zeichenkette (höchstens 5242880 Zeichen) | Inhalt der Datei als Text (UTF-8). |
+
+Beispiel 1:
+
+```json
+{
+  "filename": "aufgaben.csv",
+  "content": "Titel;Status\nHaushaltsrede vorbereiten;offen\n"
+}
+```
+
+### work.task.import_from_protocol v1
+
+**Aufgaben aus Protokolleinträgen übernehmen.** Legt zu Protokolleinträgen der Fraktionssitzungen (Art Aufgabe) je eine Aufgabe an. Schon übernommene, erledigte und für die Person nicht sichtbare Einträge fallen weg. Recht in der Organisation: Aufgaben erstellen. Die Quittung nennt unter created die Zahl der neuen Aufgaben. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.import_from_protocol/v1.json`](../mandari/hub/contracts/schemas/work.task.import_from_protocol/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `entries` | ja | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der Protokolleinträge. |
+
+Beispiel 1:
+
+```json
+{
+  "entries": [
+    "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+    "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+  ]
+}
+```
+
+### work.task.move v1
+
+**Aufgabe verschieben.** Zieht eine Aufgabe auf dem Board in eine Spalte und an eine Position; beide Spalten ordnen sich lückenlos nach. Wechselt die Spalte, steht das im Verlauf. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.move/v1.json`](../mandari/hub/contracts/schemas/work.task.move/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `status` | ja | Code: `todo`, `in_progress`, `done` | Spalte, in die die Aufgabe kommt. |
+| `position` | ja | Ganzzahl (0 bis 100000) | Position in der Spalte, von oben ab 0. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "status": "in_progress",
+  "position": 0
+}
+```
+
+### work.task.share v1
+
+**Aufgabe teilen.** Legt die Sichtbarkeit einer Aufgabe fest; geteilt mit den genannten Mitgliedern (ohne Gastzugänge), sonst ohne Freigaben. Recht in der Organisation: Alle Aufgaben verwalten, dazu das Bearbeitungsrecht an der Aufgabe. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.share/v1.json`](../mandari/hub/contracts/schemas/work.task.share/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `visibility` | ja | Code: `private`, `shared`, `organization` | Privat, geteilt oder für die Organisation. |
+| `share_with` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften, die die geteilte Aufgabe sehen. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "visibility": "shared",
+  "share_with": [
+    "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "visibility": "organization"
+}
+```
+
+### work.task.toggle_completion v1
+
+**Aufgabe erledigen oder wieder öffnen.** Hakt eine offene Aufgabe ab oder öffnet eine erledigte wieder, je nach jetzigem Stand. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt Status und Erledigung danach. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.toggle_completion/v1.json`](../mandari/hub/contracts/schemas/work.task.toggle_completion/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `reopen_status` | nein | Code: `todo`, `in_progress` | Spalte einer wieder geöffneten Aufgabe; ohne Angabe in Bearbeitung. |
+| `record_activity` | nein | Wahrheitswert | Eintrag im Verlauf und Benachrichtigung bei Erledigung; ohne Angabe ja. Das Abhaken in der Sitzungsvorbereitung sendet nein. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "reopen_status": "todo",
+  "record_activity": false
+}
+```
+
+### work.task.toggle_label v1
+
+**Label an einer Aufgabe umschalten.** Wählt ein Label der Organisation an der Aufgabe an oder ab, je nach jetzigem Stand. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung sagt unter added, ob das Label danach an der Aufgabe ist. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.toggle_label/v1.json`](../mandari/hub/contracts/schemas/work.task.toggle_label/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `label` | ja | Zeichenkette (uuid) | Kennung des Labels der Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "label": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+}
+```
+
+### work.task.update v1
+
+**Aufgabe ändern.** Ändert eine Aufgabe wie das Panel; nur die genannten Felder ändern sich. Änderungen stehen im Verlauf der Aufgabe, neue Zuständige werden benachrichtigt. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt unter additional_assignees die gespeicherten weiteren Zuständigen, wenn der Inhalt sie nennt. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.update/v1.json`](../mandari/hub/contracts/schemas/work.task.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `title` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel der Aufgabe; Pflichtangabe. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Beschreibung der Aufgabe. |
+| `status` | nein | Code: `todo`, `in_progress`, `done` | Spalte auf dem Board. |
+| `priority` | nein | Code: `urgent`, `high`, `medium`, `low` | Priorität. |
+| `due_date` | nein | Zeichenkette oder null (date) | Fälligkeit; null ohne Fälligkeit. |
+| `assigned_to` | nein | Zeichenkette oder null (uuid) | Mitgliedschaft der zuständigen Person; null ohne Zuständige. |
+| `visibility` | nein | Code: `private`, `shared`, `organization` | Privat, geteilt oder für die Organisation. |
+| `additional_assignees` | nein | Liste aus Zeichenkette (uuid) (0 bis 200 Einträge) | Mitgliedschaften weiterer Zuständiger neben der zuständigen Person; jede wird benachrichtigt. Ohne Angabe bleiben sie, wie sie sind. |
+| `additional_assignees_known` | nein | Liste aus Zeichenkette (uuid) (0 bis 200 Einträge) | Weitere Zuständige, wie das Panel sie zuletzt kannte. Mit dieser Angabe gilt nur der Unterschied: Wer inzwischen von anderen ergänzt wurde, bleibt. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Haushaltsrede vorbereiten",
+  "due_date": null
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "priority": "urgent"
+}
+```
+
+### work.task_attachment.create v1
+
+**Anhang an eine Aufgabe hängen.** Hängt eine Datei an eine Aufgabe (Dokumente und Bilder bis 20 MB); die Datei geht als Anlage des Befehls mit, über die Schnittstelle noch nicht (dort 422 am Feld file). Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt die Kennung des Anhangs. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task_attachment.create/v1.json`](../mandari/hub/contracts/schemas/work.task_attachment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `file` | ja, Inhalt | Objekt | Name, Größe und SHA-256 der Datei. |
+| `file.name` | ja | Zeichenkette (höchstens 255 Zeichen) | Dateiname mit Endung. |
+| `file.size` | ja | Ganzzahl (0 bis 1073741824) | Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite. |
+| `file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | SHA-256 der Datei, hexadezimal und klein geschrieben. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "file": {
+    "name": "entwurf.pdf",
+    "size": 48213,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
+}
+```
+
+### work.task_attachment.delete v1
+
+**Anhang einer Aufgabe entfernen.** Entfernt einen Anhang samt Datei. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task_attachment.delete/v1.json`](../mandari/hub/contracts/schemas/work.task_attachment.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task_attachment` | ja | Zeichenkette (uuid) | Kennung des Anhangs. |
+
+Beispiel 1:
+
+```json
+{
+  "task_attachment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.task_checklist_item.create v1
+
+**Punkt der Checkliste anlegen.** Hängt einen Punkt an das Ende der Checkliste einer Aufgabe. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt die Kennung des Punkts. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task_checklist_item.create/v1.json`](../mandari/hub/contracts/schemas/work.task_checklist_item.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 300 Zeichen) | Text des Punkts. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Zahlen beim Kämmerer erfragen"
+}
+```
+
+### work.task_checklist_item.delete v1
+
+**Punkt der Checkliste löschen.** Löscht einen Punkt der Checkliste. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task_checklist_item.delete/v1.json`](../mandari/hub/contracts/schemas/work.task_checklist_item.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task_checklist_item` | ja | Zeichenkette (uuid) | Kennung des Punkts der Checkliste. |
+
+Beispiel 1:
+
+```json
+{
+  "task_checklist_item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.task_checklist_item.reorder v1
+
+**Checkliste ordnen.** Bringt die Punkte der Checkliste einer Aufgabe in die genannte Reihenfolge; Kennungen anderer Aufgaben bleiben ohne Wirkung. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task_checklist_item.reorder/v1.json`](../mandari/hub/contracts/schemas/work.task_checklist_item.reorder/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `order` | ja | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der Punkte von oben nach unten. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "order": [
+    "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+    "c1a2b3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+  ]
+}
+```
+
+### work.task_checklist_item.toggle v1
+
+**Punkt der Checkliste abhaken.** Hakt einen Punkt ab oder öffnet ihn wieder, je nach jetzigem Stand. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task_checklist_item.toggle/v1.json`](../mandari/hub/contracts/schemas/work.task_checklist_item.toggle/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task_checklist_item` | ja | Zeichenkette (uuid) | Kennung des Punkts der Checkliste. |
+
+Beispiel 1:
+
+```json
+{
+  "task_checklist_item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.task_label.create v1
+
+**Label anlegen.** Legt ein Label für die Aufgaben der Organisation an; der Name ist in der Organisation eindeutig (sonst 422 unzulaessig). Recht in der Organisation: Alle Aufgaben verwalten. Die Quittung nennt die Kennung des Labels. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task_label.create/v1.json`](../mandari/hub/contracts/schemas/work.task_label.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja, Inhalt | Zeichenkette (höchstens 50 Zeichen) | Name des Labels. |
+| `color` | nein | Code: `red`, `orange`, `amber`, `green`, `teal`, `blue`, `indigo`, `purple`, `pink`, `gray` | Farbe des Labels; ohne Angabe blau. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "Haushalt",
+  "color": "green"
+}
+```
+
+### work.task_label.delete v1
+
+**Label löschen.** Löscht ein Label der Organisation; an den Aufgaben fällt es weg. Recht in der Organisation: Alle Aufgaben verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task_label.delete/v1.json`](../mandari/hub/contracts/schemas/work.task_label.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task_label` | ja | Zeichenkette (uuid) | Kennung des Labels. |
+
+Beispiel 1:
+
+```json
+{
+  "task_label": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 

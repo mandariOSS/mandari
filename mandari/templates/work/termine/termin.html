@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Eigener Termin im Kalender (Issue #1489): eine Seite zum Anlegen, Ansehen und Ändern, zweispaltig wie die Seiten der
 internen Sitzungen (fs-seite, fs-r-zwei): links, was der Termin ist (Zeit, Ort, Videolink, Beschreibung), rechts in
@@ -23,15 +24,16 @@ Person sie sehen darf).
 
 {% block work_content %}
 {% if termin and meine_teilnahme %}
-<form id="termin-antwort-form" method="post" action="{% url 'work:termin_antwort' org_slug=organization.slug termin_id=termin.id %}" data-testid="termin-antwort">{% csrf_token %}</form>
+<form id="termin-antwort-form" method="post" action="{% url 'work:termin_antwort' org_slug=organization.slug termin_id=termin.id %}" data-testid="termin-antwort">{% csrf_token %}{% idempotenzschluessel %}</form>
 {% endif %}
 {% if termin and darf_aendern %}
-<form id="termin-loeschen-form" method="post" action="{% url 'work:termin_loeschen' org_slug=organization.slug termin_id=termin.id %}" data-testid="termin-loeschen">{% csrf_token %}</form>
+<form id="termin-loeschen-form" method="post" action="{% url 'work:termin_loeschen' org_slug=organization.slug termin_id=termin.id %}" data-testid="termin-loeschen">{% csrf_token %}{% idempotenzschluessel %}</form>
 {% endif %}
 
 {% if darf_aendern %}
 <form method="post" class="fs-seite wf" data-testid="termin-formular">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <div class="fs-r-zwei">
         <section class="fs-spalte tm-felder" aria-label="Termin">
             {% if form.errors %}

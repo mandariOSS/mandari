@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.update:v1",
+  "title": "Aufgabe ändern",
+  "description": "Ändert eine Aufgabe wie das Panel; nur die genannten Felder ändern sich. Änderungen stehen im Verlauf der Aufgabe, neue Zuständige werden benachrichtigt. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt unter additional_assignees die gespeicherten weiteren Zuständigen, wenn der Inhalt sie nennt. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task"
+  ],
+  "properties": {
+    "task": {
+      "title": "Aufgabe",
+      "description": "Kennung der Aufgabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel der Aufgabe; Pflichtangabe.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung der Aufgabe.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "status": {
+      "title": "Status",
+      "description": "Spalte auf dem Board.",
+      "type": "string",
+      "enum": [
+        "todo",
+        "in_progress",
+        "done"
+      ]
+    },
+    "priority": {
+      "title": "Priorität",
+      "description": "Priorität.",
+      "type": "string",
+      "enum": [
+        "urgent",
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "due_date": {
+      "title": "Fällig am",
+      "description": "Fälligkeit; null ohne Fälligkeit.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "assigned_to": {
+      "title": "Zuständig",
+      "description": "Mitgliedschaft der zuständigen Person; null ohne Zuständige.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "visibility": {
+      "title": "Sichtbarkeit",
+      "description": "Privat, geteilt oder für die Organisation.",
+      "type": "string",
+      "enum": [
+        "private",
+        "shared",
+        "organization"
+      ]
+    },
+    "additional_assignees": {
+      "title": "Weitere Zuständige",
+      "description": "Mitgliedschaften weiterer Zuständiger neben der zuständigen Person; jede wird benachrichtigt. Ohne Angabe bleiben sie, wie sie sind.",
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "additional_assignees_known": {
+      "title": "Bekannte weitere Zuständige",
+      "description": "Weitere Zuständige, wie das Panel sie zuletzt kannte. Mit dieser Angabe gilt nur der Unterschied: Wer inzwischen von anderen ergänzt wurde, bleibt.",
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Haushaltsrede vorbereiten",
+      "due_date": null
+    },
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "priority": "urgent"
+    }
+  ]
+}
