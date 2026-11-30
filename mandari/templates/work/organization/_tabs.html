@@ -1,6 +1,7 @@
 {% comment %}
 Shared organization settings tab navigation. Expects `active_tab` in context.
-Values: "general", "faction", "api", "documents", "parties", "members", "roles", "anwendungen" (Issue #1591)
+Values: "general", "faction", "api", "documents", "parties", "members", "roles", "anwendungen" (Issue #1591),
+"ki" (KI-Credits, Issue #1641)
 {% endcomment %}
 {% load permission_tags %}
 <div class="mb-8 border-b border-gray-200 dark:border-gray-700">
@@ -33,6 +34,10 @@ Values: "general", "faction", "api", "documents", "parties", "members", "roles",
         <a href="{% url 'work:organization_email_settings' org_slug=organization.slug %}"
            class="{% if active_tab == 'email' %}{{ tab_active }}{% else %}{{ tab_inactive }}{% endif %}">
             E-Mail
+        </a>
+        <a href="{% url 'work:organization_ki_credits' org_slug=organization.slug %}"
+           class="{% if active_tab == 'ki' %}{{ tab_active }}{% else %}{{ tab_inactive }}{% endif %}">
+            KI-Credits
         </a>
         <a href="{% url 'work:council_parties' org_slug=organization.slug %}"
            class="{% if active_tab == 'parties' %}{{ tab_active }}{% else %}{{ tab_inactive }}{% endif %}">

@@ -11,16 +11,17 @@ Grenzen:
 * **Nur öffentliche Ratsdaten** gehen an den KI-Dienst: die Frage und, was die Werkzeuge aus dem öffentlichen
   Bestand der Kommune liefern. Inhalte der Fraktion (Notizen, Positionen, Anträge) nie; der Bezug aus der Suche fließt
   nicht ein.
-* **Je Organisation abschaltbar:** ``Organization.ai_enabled`` und ein Monatskontingent von 0 schalten das Feld ab
-  (wie beim KI-Assistenten im Editor); in der Demo-Instanz ist es aus, ohne eingerichteten Endpunkt auch.
+* **Je Organisation abschaltbar:** ``Organization.ai_enabled`` schaltet das Feld ab (wie beim KI-Assistenten im
+  Editor); in der Demo-Instanz ist es aus, ohne eingerichteten Endpunkt auch.
 * **Endpunkt der Organisation (Issue #950):** derselbe wie bei Schreibhilfe und Co-Editor, aufgelöst nur über
   ``apps.common.ki_anbieter.endpunkt_fuer_work`` (Organisation → KI, sonst die KI-Einstellungen für Work). Die Adresse
   ist dort gegen ``KI_ERLAUBTE_HOSTS`` geprüft; außerhalb der Positivliste gibt es kein Fragefeld und keinen Aufruf,
   auch keinen Rückfall auf einen anderen Anbieter. Er wird je Frage einmal aufgelöst und an ``process_chat_message``
   übergeben; die Werkzeugrunden laufen über ``OpenAIKompatiblerProvider``.
 * **Kontingente** wie im Editor über die öffentliche Schnittstelle von ``MotionAIService``: Grenzen je Person
-  (``AIRateLimiter``) und Token je Organisation (``OrganizationAITokenUsage``). Auch eine gescheiterte Frage zählt,
-  mit dem Verbrauch der Runden davor. Gespeichert wird nur der Verbrauch, nicht die Frage.
+  (``AIRateLimiter``), Token je Tag und Woche sowie KI-Credits je Organisation (Modell und Preis der mittleren
+  Stufe, Issue #1641). Auch eine gescheiterte Frage zählt, mit dem Verbrauch der Runden davor. Gespeichert wird nur
+  der Verbrauch, nicht die Frage.
 * Dieselben Filter wie im Bürgerportal gegen personenbezogene Angaben, Spam und Anweisungsversuche.
 """
 
@@ -111,26 +112,27 @@ class Antwort:
     hinweis: str = ""
 
 
-def endpunkt(organization: Any) -> KiEndpunkt | None:
+def endpunkt(organization: Any, stufe: str = "mittel") -> KiEndpunkt | None:
     """
-    Endpunkt der Organisation wie bei Schreibhilfe und Co-Editor (``endpunkt_fuer_work``): ``None``, wenn keiner
-    eingerichtet ist, die Adresse nicht in ``KI_ERLAUBTE_HOSTS`` steht, KI für die Organisation aus ist oder die
-    Instanz die öffentliche Demo ist. Bei jedem Aufruf neu aufgelöst und geprüft.
+    Endpunkt der Organisation wie bei Schreibhilfe und Co-Editor (``endpunkt_fuer_work``) mit dem Modell der
+    ``stufe`` (Issue #1641; Fragen: mittlerer Aufwand): ``None``, wenn keiner eingerichtet ist, die Adresse nicht in
+    ``KI_ERLAUBTE_HOSTS`` steht, KI für die Organisation aus ist oder die Instanz die öffentliche Demo ist. Bei jedem
+    Aufruf neu aufgelöst und geprüft.
     """
     from apps.common.ki_anbieter import endpunkt_fuer_work
 
-    return endpunkt_fuer_work(organization)
+    return endpunkt_fuer_work(organization, stufe)
 
 
-def freigegebener_endpunkt(organization: Any) -> KiEndpunkt | None:
-    """Endpunkt, wenn die Organisation fragen darf (Schalter, Kontingent, Demo, freigegebener Endpunkt), sonst None."""
+def freigegebener_endpunkt(organization: Any, stufe: str = "mittel") -> KiEndpunkt | None:
+    """Endpunkt, wenn die Organisation fragen darf (Schalter, Demo, freigegebener Endpunkt), sonst None."""
     if organization is None or getattr(settings, "DEMO_INSTANCE", False):
         return None
     from apps.work.motions.services import MotionAIService
 
     if MotionAIService(organization=organization).ki_abgeschaltet():
         return None
-    return endpunkt(organization)
+    return endpunkt(organization, stufe)
 
 
 def verfuegbar(organization: Any) -> bool:
@@ -165,9 +167,10 @@ def systemprompt(now: datetime, body_name: str, org_slug: str) -> str:
     return build_chat_system_prompt(now, body_name, template=WORK_PROMPT, beispiel=beispiel)
 
 
-def verbrauch_buchen(dienst: Any, tokens: int) -> None:
+def verbrauch_buchen(dienst: Any, tokens: int, eingabe: int | None = None, ausgabe: int | None = None) -> None:
     """
-    Verbrauch nach dem KI-Aufruf buchen (Grenze je Person, Kontingent der Organisation).
+    Verbrauch nach dem KI-Aufruf buchen (Grenze je Person, Token und KI-Credits der Organisation). ``eingabe`` und
+    ``ausgabe`` sind die Token je Richtung für die Credits; fehlen sie, wird ``tokens`` aufgeteilt.
 
     Bewusster Tausch (Issue #1024): Während des Aufrufs liegt die Datenbankverbindung beim Pool. Bekommt das Buchen
     danach keine (Pool erschöpft) oder scheitert es an der Datenbank, wird die Antwort trotzdem ausgeliefert; dieser
@@ -175,7 +178,7 @@ def verbrauch_buchen(dienst: Any, tokens: int) -> None:
     Andere Fehler gehen weiter nach oben.
     """
     try:
-        dienst.verbrauch_buchen(tokens)
+        dienst.verbrauch_buchen(tokens, eingabe, ausgabe)
     except DatabaseError as exc:
         # Ohne Nutzerdaten: weder Frage noch Person oder Organisation
         logger.warning(
@@ -183,6 +186,28 @@ def verbrauch_buchen(dienst: Any, tokens: int) -> None:
             "Pool erschöpft" if is_pool_exhausted(exc) else type(exc).__name__,
             tokens,
         )
+
+
+def verbrauch_aus_ergebnis(ergebnis: dict[str, Any]) -> tuple[int, int | None, int | None]:
+    """Token gesamt, Eingabe und Ausgabe aus dem Ergebnis von ``process_chat_message``."""
+    eingabe, ausgabe = ergebnis.get("prompt_tokens"), ergebnis.get("completion_tokens")
+    return (
+        int(ergebnis.get("tokens_used") or 0),
+        int(eingabe) if eingabe is not None else None,
+        int(ausgabe) if ausgabe is not None else None,
+    )
+
+
+def verbrauch_aus_fehler(exc: BaseException) -> tuple[int, int | None, int | None]:
+    """Verbrauch der Runden vor einem Abbruch (``ChatAbbruchError.usage``); ohne Angabe 0."""
+    usage = getattr(exc, "usage", None)
+    if usage is None:
+        return 0, None, None
+    return (
+        int(getattr(usage, "total_tokens", 0) or 0),
+        int(getattr(usage, "prompt_tokens", 0) or 0),
+        int(getattr(usage, "completion_tokens", 0) or 0),
+    )
 
 
 def beantworten(organization: Any, membership: Any, frage: str, body: Any, *, now: datetime | None = None) -> Antwort:
@@ -209,7 +234,7 @@ def beantworten(organization: Any, membership: Any, frage: str, body: Any, *, no
     # Die Antwort dauert bis zu 90 s; Fragen, die in dieser Zeit eintreffen, müssen diese hier schon mitzählen.
     # Jeder Ausgang danach bucht den Verbrauch (``verbrauch_buchen``), auch ein Fehlschlag.
     dienst = MotionAIService(organization=organization, user_id=membership.user_id)
-    erlaubt, meldung = dienst.kontingent_reservieren(GESCHAETZTE_TOKEN)
+    erlaubt, meldung = dienst.kontingent_reservieren(GESCHAETZTE_TOKEN, gewaehlt)
     if not erlaubt:
         return Antwort(frage=frage, hinweis=meldung)
     ctx = WorkToolContext(body_id=basis.body_id, body_name=basis.body_name, now=now, org_slug=organization.slug)
@@ -226,10 +251,10 @@ def beantworten(organization: Any, membership: Any, frage: str, body: Any, *, no
     except Exception as exc:  # Anbieter nicht konfiguriert oder Fehler: fester Hinweis, Details nur im Log
         # Auch ein Fehlschlag zählt für die Grenze je Person, mit dem Verbrauch der Runden davor
         # (insight_ai.services.chat_service.ChatAbbruchError); sonst ließe er sich beliebig oft wiederholen
-        verbrauch_buchen(dienst, int(getattr(getattr(exc, "usage", None), "total_tokens", 0) or 0))
+        verbrauch_buchen(dienst, *verbrauch_aus_fehler(exc))
         logger.warning("Work-Frage an die Ratsdaten gescheitert: %s", type(exc).__name__)
         return Antwort(frage=frage, hinweis=NICHT_ERREICHBAR)
-    verbrauch_buchen(dienst, int(ergebnis.get("tokens_used") or 0))
+    verbrauch_buchen(dienst, *verbrauch_aus_ergebnis(ergebnis))
     return Antwort(
         frage=frage,
         html=antwort_html(str(ergebnis.get("response") or ""), organization.slug),

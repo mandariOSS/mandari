@@ -70,7 +70,7 @@ def frage(admin: Any, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         api_key="e2e-testschluessel",
         modell="eu-modell",
     )
-    monkeypatch.setattr(fragen, "endpunkt", lambda organization: endpunkt)
+    monkeypatch.setattr(fragen, "endpunkt", lambda organization, stufe="mittel": endpunkt)
     monkeypatch.setattr(chat_service, "OpenAIKompatiblerProvider", lambda _endpunkt: SkriptAnbieter(list(schritte)))
     return {"admin": admin, "stadt": stadt, "slug": organisation.slug}
 

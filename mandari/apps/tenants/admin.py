@@ -254,13 +254,15 @@ class OrganizationAdmin(ModelAdmin):
                     "ai_model",
                     "ai_api_key",
                     "ai_api_key_loeschen",
+                    "ki_credits_monat",
                     "ai_token_limit_daily",
                     "ai_token_limit_weekly",
-                    "ai_token_limit_monthly",
                 ),
                 "description": (
-                    "Budget und optional eine eigene KI-Konfiguration für Schreibhilfe und Co-Editor. Ohne eigenen "
-                    "KI API Key gelten die KI-Einstellungen der Plattform. Nur Hosts aus KI_ERLAUBTE_HOSTS wirken."
+                    "KI-Credits pro Monat und optional eine eigene KI-Konfiguration für Schreibhilfe und Co-Editor. "
+                    "Ohne eigenen KI API Key gelten die KI-Einstellungen der Plattform; mit eigenem Key verbraucht "
+                    "die Organisation keine Credits. Gekauftes Guthaben: Work → KI-Guthaben. Tages- und "
+                    "Wochenlimit in Tokens bleiben als Bremse. Nur Hosts aus KI_ERLAUBTE_HOSTS wirken."
                 ),
                 "classes": ("collapse",),
             },

@@ -105,11 +105,11 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
     </button>
 </div>
 
-<!-- Token-Kontingent (Monat) -->
+<!-- KI-Credits: freie Credits des Monats und Guthaben zusammen (Issue #1641) -->
 <div class="px-4 pb-1 text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1"
      x-show="aiQuotaLimit !== null" x-cloak>
     <i data-lucide="gauge" class="w-3 h-3"></i>
-    <span x-text="aiQuotaLimit === null ? '' : ('KI-Kontingent: ' + Math.max(0, aiQuotaLimit - aiQuotaUsed).toLocaleString('de-DE') + ' von ' + aiQuotaLimit.toLocaleString('de-DE') + ' Tokens übrig')"></span>
+    <span x-text="aiQuotaLimit === null ? '' : ('KI-Credits: ' + Math.max(0, aiQuotaLimit - aiQuotaUsed).toLocaleString('de-DE') + ' übrig')"></span>
 </div>
 
 <!-- Chat Input -->

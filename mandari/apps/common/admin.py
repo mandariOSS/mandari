@@ -459,13 +459,36 @@ class AISettingsAdmin(SingletonAdminMixin, ModelAdmin):
             },
         ),
         (
+            "Work: Modellstufen",
+            {
+                "fields": (
+                    ("modell_hoch", "preis_hoch_eingabe", "preis_hoch_ausgabe"),
+                    ("modell_mittel", "preis_mittel_eingabe", "preis_mittel_ausgabe"),
+                    ("modell_niedrig", "preis_niedrig_eingabe", "preis_niedrig_ausgabe"),
+                ),
+                "description": (
+                    "Jede Aufgabe in Work läuft nach ihrem Aufwand auf einer Stufe (Issue #1641). Leeres Modell: "
+                    "das Modell für Work. Der Preis der Stufe (EUR je Million Token, Einkauf netto) bestimmt, wie "
+                    "viele Credits ein Aufruf kostet; Organisationen sehen nur Credits."
+                ),
+            },
+        ),
+        (
+            "Work: KI-Credits",
+            {
+                "fields": ("ki_credits_monat", "ki_credit_wert"),
+                "description": (
+                    "Freie Credits je Organisation und Kalendermonat (pro Organisation überschreibbar über "
+                    "Organization → „KI-Credits pro Monat“); darüber hinaus wirkt gekauftes Guthaben (Work → "
+                    "KI-Guthaben, Aufladung aus dem Kundenportal über die Provisioning-API). Organisationen mit "
+                    "eigenem Schlüssel verbrauchen keine Credits."
+                ),
+            },
+        ),
+        (
             "Limits",
             {
-                "fields": ("max_output_tokens", "insight_max_output_tokens", "default_org_monthly_token_limit"),
-                "description": (
-                    "Das Monatslimit gilt für Organisationen ohne eigenes Limit. Pro Organisation überschreibbar "
-                    "über Organization → 'Token-Limit pro Monat' (leer = Standard, 0 = KI deaktiviert)."
-                ),
+                "fields": ("max_output_tokens", "insight_max_output_tokens"),
             },
         ),
     )

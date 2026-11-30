@@ -28,8 +28,9 @@ import hashlib
 import json
 import logging
 import ssl
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -86,6 +87,25 @@ LAENGENLIMIT_KONTEXT = (
     "Eingabe zu lang für das Kontextfenster des Modells: Text bzw. Gesprächsverlauf kürzen oder ein Modell mit "
     "größerem Kontextfenster wählen (Eingabe und Antwortlänge zählen zusammen)"
 )
+
+
+class Stufe(StrEnum):
+    """
+    Modellstufe einer Aufgabe in Work nach ihrem Aufwand (Issue #1641): eigenes Modell und eigener Preis je Stufe in
+    den KI-Einstellungen (``AISettings.modell_<stufe>``, ``preis_<stufe>_eingabe``/``_ausgabe``).
+    """
+
+    HOCH = "hoch"
+    MITTEL = "mittel"
+    NIEDRIG = "niedrig"
+
+
+@dataclass(frozen=True)
+class Preis:
+    """Einkaufspreis eines Modells in EUR je Million Token (netto), getrennt nach Eingabe und Ausgabe."""
+
+    eingabe: Decimal
+    ausgabe: Decimal
 
 
 @dataclass(frozen=True)
@@ -360,11 +380,17 @@ class KiEndpunkt:
     max_output_tokens: int = 0
     #: Antwortlänge zusätzlich als ``max_completion_tokens`` schicken (Anbieter beachtet ``max_tokens`` nicht)
     auch_max_completion_tokens: bool = False
+    #: Modellstufe der Aufgabe in Work (leer außerhalb von Work)
+    stufe: str = ""
+    #: Preis der Stufe für die KI-Credits; ``None``: nicht über Credits abgerechnet (eigener Schlüssel der
+    #: Organisation, Bürgerportal)
+    preis: Preis | None = None
 
     def __repr__(self) -> str:
         return (
             f"KiEndpunkt(anbieter={self.anbieter!r}, host={self.host!r}, modell={self.modell!r}, "
-            f"ausweichmodell={self.ausweichmodell!r}, max_output_tokens={self.max_output_tokens})"
+            f"ausweichmodell={self.ausweichmodell!r}, max_output_tokens={self.max_output_tokens}, "
+            f"stufe={self.stufe!r})"
         )
 
     __str__ = __repr__
@@ -471,13 +497,30 @@ def endpunkt_der_einstellungen(ki: AISettings | None = None) -> KiEndpunkt | str
     )
 
 
-def endpunkt_fuer_work(organization: Organization | None = None) -> KiEndpunkt | None:
-    """
-    Endpunkt für Schreibhilfe und Co-Editor in Work.
+def modell_der_stufe(ki: AISettings, stufe: Stufe | str) -> str:
+    """Modell einer Stufe in Work; leer eingetragen: das Modell für Work."""
+    return (getattr(ki, f"modell_{Stufe(stufe).value}", "") or "").strip() or (ki.model_name or "").strip()
 
-    1. Organisation mit eigenem Schlüssel: ihr Anbieter, ihre Basis-URL, ihr Modell (kein Rückfall auf die
-       Plattform, wenn ihre Angaben nicht taugen).
-    2. Sonst die KI-Einstellungen, nur wenn „KI in Work aktiviert“ und ein Schlüssel gesetzt ist.
+
+def preis_der_stufe(ki: AISettings, stufe: Stufe | str) -> Preis:
+    """Einkaufspreis einer Stufe (EUR je Million Token); nie negativ."""
+    wert = Stufe(stufe).value
+    return Preis(
+        eingabe=max(Decimal(0), Decimal(getattr(ki, f"preis_{wert}_eingabe") or 0)),
+        ausgabe=max(Decimal(0), Decimal(getattr(ki, f"preis_{wert}_ausgabe") or 0)),
+    )
+
+
+def endpunkt_fuer_work(
+    organization: Organization | None = None, stufe: Stufe | str = Stufe.MITTEL
+) -> KiEndpunkt | None:
+    """
+    Endpunkt für Schreibhilfe, Co-Editor, Fragen an die Ratsdaten und Antwortentwürfe in Work.
+
+    1. Organisation mit eigenem Schlüssel: ihr Anbieter, ihre Basis-URL, ihr Modell für jede Stufe (kein Rückfall
+       auf die Plattform, wenn ihre Angaben nicht taugen). Sie zahlt ihren Anbieter selbst: keine KI-Credits.
+    2. Sonst die KI-Einstellungen, nur wenn „KI in Work aktiviert“ und ein Schlüssel gesetzt ist: Modell und Preis
+       der ``stufe`` (Issue #1641), leeres Modell der Stufe = das Modell für Work.
     3. Sonst ``None``.
 
     ``organization.ai_enabled`` aus und die öffentliche Demo ergeben immer ``None``.
@@ -489,7 +532,7 @@ def endpunkt_fuer_work(organization: Organization | None = None) -> KiEndpunkt |
 
     org_key = organization.get_ai_api_key() if organization is not None else ""
     if organization is not None and org_key:
-        return _baue_endpunkt(
+        eigener = _baue_endpunkt(
             quelle=f"Organisation {organization.pk}",
             anbieter=organization.ai_provider or "",
             base_url=organization.ai_base_url or "",
@@ -498,6 +541,7 @@ def endpunkt_fuer_work(organization: Organization | None = None) -> KiEndpunkt |
             api_key=org_key,
             modell=organization.ai_model or "",
         )
+        return replace(eigener, stufe=Stufe(stufe).value) if eigener is not None else None
 
     from .models import AISettings
 
@@ -507,17 +551,20 @@ def endpunkt_fuer_work(organization: Organization | None = None) -> KiEndpunkt |
     key = ki.get_api_key()
     if not key:
         return None
-    return _baue_endpunkt(
+    plattform = _baue_endpunkt(
         quelle="KI-Einstellungen, Work",
         anbieter=ki.provider or "",
         base_url=ki.base_url or "",
         anzeigename=ki.anzeigename or "",
         verarbeitungsort=ki.verarbeitungsort or "",
         api_key=key,
-        modell=ki.model_name or "",
+        modell=modell_der_stufe(ki, stufe),
         ausweichmodell=ki.fallback_model or "",
         max_output_tokens=ki.max_output_tokens,
     )
+    if plattform is None:
+        return None
+    return replace(plattform, stufe=Stufe(stufe).value, preis=preis_der_stufe(ki, stufe))
 
 
 def endpunkt_fuer_insight() -> KiEndpunkt | None:
@@ -808,10 +855,13 @@ def pruefe_verbindung(
 
 
 def _zu_pruefende_modelle(ki: AISettings) -> list[tuple[str, str]]:
-    """Jedes eingetragene Modell einmal, mit seinen Zwecken (Work, Bürgerportal, Ausweichmodell)."""
+    """Jedes eingetragene Modell einmal, mit seinen Zwecken (Work und seine Stufen, Bürgerportal, Ausweichmodell)."""
     zwecke: dict[str, list[str]] = {}
     for zweck, modell in (
         ("Work", ki.model_name),
+        ("Work, hoher Aufwand", getattr(ki, "modell_hoch", "")),
+        ("Work, mittlerer Aufwand", getattr(ki, "modell_mittel", "")),
+        ("Work, niedriger Aufwand", getattr(ki, "modell_niedrig", "")),
         ("Bürgerportal", (ki.insight_model or "").strip() or ki.model_name),
         ("Ausweichmodell", ki.fallback_model),
     ):

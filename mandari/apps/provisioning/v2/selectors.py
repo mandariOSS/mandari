@@ -40,14 +40,35 @@ def work_url(organization: Organization) -> str:
     return f"{base_url}{reverse('work:dashboard', kwargs={'org_slug': organization.slug})}"
 
 
+def ai_credits(organization: Organization, stand: Any = None) -> dict[str, int]:
+    """
+    KI-Credits des laufenden Monats in ganzen Credits (Issue #1641): ``month`` frei im Monat (wirksam, auch aus dem
+    Standard), ``month_used``, ``month_remaining``, ``balance`` (gekauftes Guthaben). ``stand``: schon gelesener
+    ``ki_credits.KiStand`` (sonst per Abfrage).
+    """
+    from apps.work.motions import ki_credits
+
+    werte = (stand or ki_credits.stand(organization)).als_dict()
+    return {
+        "month": werte["monat"],
+        "month_used": werte["verbraucht"],
+        "month_remaining": werte["rest"],
+        "balance": werte["guthaben"],
+    }
+
+
 def find_by_ref(ref: str) -> Organization | None:
     return Organization.objects.select_related("body", "party_group").filter(provisioning_ref=ref).first()
 
 
 def work_state(
-    organization: Organization, *, member_count: int | None = None, guest_count: int | None = None
+    organization: Organization,
+    *,
+    member_count: int | None = None,
+    guest_count: int | None = None,
+    credits: dict[str, int] | None = None,
 ) -> dict[str, Any]:
-    """Ist-Zustand einer Organisation als Antwort der API (Zählungen ohne Angabe per Abfrage)."""
+    """Ist-Zustand einer Organisation als Antwort der API (Zählungen und Credits ohne Angabe per Abfrage)."""
     body = organization.body
     party = organization.party_group
     changed_at = organization.provisioning_status_changed_at
@@ -66,6 +87,8 @@ def work_state(
         "work_url": work_url(organization),
         "billing_reference": organization.billing_reference,
         "plan": organization.plan,
+        "ai_monthly_credits": organization.ki_credits_monat,
+        "ai_credits": ai_credits(organization) if credits is None else credits,
         "body": {"id": str(body.pk), "ags": body.ags, "name": body.get_display_name()} if body else None,
         "party_group": {"id": str(party.pk), "name": party.name} if party else None,
         "created_at": organization.created_at.isoformat(),
@@ -83,11 +106,15 @@ def list_work_states() -> list[dict[str, Any]]:
         )
         .order_by("name", "slug")
     )
+    from apps.work.motions import ki_credits
+
+    staende = ki_credits.staende(list(organizations))
     return [
         work_state(
             organization,
             member_count=int(getattr(organization, "provisioning_member_count", 0)),
             guest_count=int(getattr(organization, "provisioning_guest_count", 0)),
+            credits=ai_credits(organization, staende[organization.pk]),
         )
         for organization in organizations
     ]

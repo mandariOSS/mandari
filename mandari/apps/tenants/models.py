@@ -344,10 +344,20 @@ class Organization(models.Model):
         blank=True,
         null=True,
         default=None,
-        verbose_name="Token-Limit pro Monat",
+        verbose_name="Token-Limit pro Monat (abgelöst)",
         help_text=(
-            "Leer = Standard aus den globalen KI-Einstellungen (Admin → KI-Einstellungen), "
-            "0 = KI für diese Organisation deaktiviert."
+            "Nicht mehr verwendet: Seit Issue #1641 gilt das Monatskontingent in KI-Credits. Bleibt für ältere "
+            "Images nach einem Rückfall."
+        ),
+    )
+    ki_credits_monat = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        default=None,
+        verbose_name="KI-Credits pro Monat",
+        help_text=(
+            "Frei verfügbare KI-Credits je Kalendermonat. Leer = Standard aus den KI-Einstellungen, 0 = keine freien "
+            "Credits (gekauftes Guthaben wirkt weiter). Abschalten: „KI im DMS aktiviert“."
         ),
     )
 

@@ -76,6 +76,46 @@ class WorkCollectionView(ProvisioningV2View):
         return JsonResponse({"organizations": states, "count": len(states)})
 
 
+def _json_body(request: HttpRequest) -> Any:
+    """JSON-Körper der Anfrage; ungültig: ``ValueError`` (auch JSONDecodeError und UnicodeDecodeError)."""
+    return json.loads(request.body.decode("utf-8"))
+
+
+class WorkAiCreditsView(ProvisioningV2View):
+    """
+    POST /api/provisioning/v2/work/<ref>/ai-credits — KI-Guthaben gutschreiben (Issue #1641).
+
+    Körper ``{"credits": 10000, "reference": "RE-2026-00123", "note": "…"}``; ``reference`` (etwa die
+    Rechnungsnummer) bucht je Organisation genau einmal: Eine Wiederholung antwortet 200 mit derselben Buchung und
+    ``"created": false``, eine neue Buchung mit 201. Antwort: Buchung und Stand (``ai_credits``).
+    """
+
+    def post(self, request: HttpRequest, ref: str) -> JsonResponse:
+        organization = selectors.find_by_ref(ref) if services.is_valid_ref(ref) else None
+        if organization is None:
+            return JsonResponse({"error": "not_found"}, status=404)
+        try:
+            data = _json_body(request)
+        except ValueError:
+            return JsonResponse({"error": "invalid_json"}, status=400)
+        try:
+            buchung, neu = services.ai_credits_gutschreiben(organization, data)
+        except services.ProvisioningError as exc:
+            return JsonResponse(exc.payload(), status=exc.status)
+        return JsonResponse(
+            {
+                "ref": organization.provisioning_ref,
+                "reference": buchung.referenz,
+                "credits": int(buchung.credits),
+                "balance_after": int(buchung.stand_danach),
+                "booked_at": buchung.created_at.isoformat(),
+                "created": neu,
+                "ai_credits": selectors.ai_credits(organization),
+            },
+            status=201 if neu else 200,
+        )
+
+
 class WorkDetailView(ProvisioningV2View):
     """GET/PUT /api/provisioning/v2/work/<ref> — Ist-Zustand lesen bzw. Soll-Zustand setzen."""
 

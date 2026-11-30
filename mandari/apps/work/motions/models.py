@@ -2263,6 +2263,13 @@ class OrganizationAITokenUsage(models.Model):
     period_start = models.DateField(verbose_name="Periodenbeginn")
     tokens_used = models.PositiveIntegerField(default=0, verbose_name="Verbrauchte Tokens")
     requests_count = models.PositiveIntegerField(default=0, verbose_name="Anfragen")
+    # KI-Credits (Issue #1641), nur in Monatszeilen: aus dem freien Monatskontingent bzw. aus gekauftem Guthaben
+    credits_frei = models.DecimalField(
+        max_digits=14, decimal_places=3, default=0, db_default=0, verbose_name="Credits aus dem Monatskontingent"
+    )
+    credits_guthaben = models.DecimalField(
+        max_digits=14, decimal_places=3, default=0, db_default=0, verbose_name="Credits aus dem Guthaben"
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -2321,6 +2328,70 @@ class OrganizationAITokenUsage(models.Model):
                     tokens_used=F("tokens_used") + total_tokens,
                     requests_count=F("requests_count") + 1,
                 )
+
+
+class KiGuthabenkonto(models.Model):
+    """
+    Gekauftes KI-Guthaben einer Organisation in Credits (Issue #1641).
+
+    Eine Zeile je Organisation; ``stand`` ändern nur ``apps.work.motions.ki_credits`` (Verbrauch unter Zeilensperre)
+    und Aufladungen (``KiGuthabenBuchung``). Guthaben verfällt nicht am Monatsende und wird nie negativ.
+    """
+
+    organization = models.OneToOneField(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="ki_guthabenkonto",
+        verbose_name="Organisation",
+    )
+    stand = models.DecimalField(max_digits=14, decimal_places=3, default=0, verbose_name="Guthaben (Credits)")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "KI-Guthaben"
+        verbose_name_plural = "KI-Guthaben"
+
+    def __str__(self) -> str:
+        return f"{self.organization.name}: {self.stand} Credits"
+
+
+class KiGuthabenBuchung(models.Model):
+    """
+    Aufladung (positiv) oder Korrektur des KI-Guthabens (Issue #1641); der Verbrauch steht in den Monatszeilen von
+    ``OrganizationAITokenUsage``.
+
+    ``referenz`` macht eine Aufladung wiederholbar: Dieselbe Referenz (etwa die Rechnungsnummer aus dem ERP) bucht je
+    Organisation nur einmal.
+    """
+
+    class Art(models.TextChoices):
+        AUFLADUNG = "aufladung", "Aufladung"
+        KORREKTUR = "korrektur", "Korrektur"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="ki_guthabenbuchungen",
+        verbose_name="Organisation",
+    )
+    art = models.CharField(max_length=20, choices=Art.choices, default=Art.AUFLADUNG, verbose_name="Art")
+    credits = models.DecimalField(max_digits=14, decimal_places=3, verbose_name="Credits")
+    stand_danach = models.DecimalField(max_digits=14, decimal_places=3, verbose_name="Guthaben danach")
+    referenz = models.CharField(max_length=100, verbose_name="Referenz")
+    notiz = models.CharField(max_length=200, blank=True, default="", verbose_name="Notiz")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Gebucht am")
+
+    class Meta:
+        verbose_name = "KI-Guthaben-Buchung"
+        verbose_name_plural = "KI-Guthaben-Buchungen"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "referenz"], name="ki_guthabenbuchung_referenz_einmal"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.organization.name} {self.get_art_display()} {self.credits} ({self.referenz})"
 
 
 class AdministrationConnection(models.Model):
