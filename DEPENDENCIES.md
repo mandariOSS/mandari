@@ -15,7 +15,7 @@ transitiver Pakete hängt als Stückliste an jedem Release (Abschnitt
 | **Python 3.12 bis 3.14** | Programmiersprache | PSF License | [python.org](https://python.org) |
 | **Django 6.1** | Web-Framework | BSD-3-Clause | [djangoproject.com](https://djangoproject.com) |
 | **PostgreSQL 16** | Relationale Datenbank | PostgreSQL License | [postgresql.org](https://postgresql.org) |
-| **Redis 7** | Cache, Sessions, Channel Layer | RSALv2 / SSPLv1 (ab Redis 7.4; bis 7.2 BSD-3-Clause) | [redis.io](https://redis.io) |
+| **Valkey 8** | Cache, Sessions, Channel Layer, Sperren und Drossel (Redis-kompatibel, Nachfolger des offenen Redis 7.2) | BSD-3-Clause | [valkey.io](https://valkey.io) |
 | **Elasticsearch 8** | Volltextsuche | SSPL / Elastic License 2.0 | [elastic.co](https://www.elastic.co) |
 | **Docker** | Container-Plattform | Apache 2.0 | [docker.com](https://docker.com) |
 
@@ -191,6 +191,6 @@ KI-gestütztes Web-Interface für das Kölner Ratsinformationssystem. Natural La
 
 mandari selbst steht unter der **AGPL-3.0-or-later**.
 
-Die eingebundenen Bibliotheken haben ihre eigenen Lizenzen (MIT, BSD, Apache usw.), die mit der AGPL vereinbar sind und kommerzielle Nutzung erlauben. Elasticsearch und Redis sind eigenständige Dienste in getrennten Containern und stehen unter den oben genannten Lizenzen ihrer Hersteller.
+Die eingebundenen Bibliotheken haben ihre eigenen Lizenzen (MIT, BSD, Apache usw.), die mit der AGPL vereinbar sind und kommerzielle Nutzung erlauben. Elasticsearch und Valkey sind eigenständige Dienste in getrennten Containern und stehen unter den oben genannten Lizenzen ihrer Hersteller.
 
 Siehe [LICENSE](LICENSE) für die vollständige mandari-Lizenz.
