@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.remove_link:v1",
+  "title": "Verweis am TOP entfernen",
+  "description": "Entfernt den Verweis an der Stelle index (ab 0); eine Stelle außerhalb der Liste ändert nichts. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item",
+    "index"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "index": {
+      "title": "Stelle",
+      "description": "Stelle des Verweises (ab 0).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "index": 0
+    }
+  ]
+}

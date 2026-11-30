@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.clear_decision:v1",
+  "title": "Abstimmung entfernen",
+  "description": "Entfernt die erfasste Abstimmung eines TOPs. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“, in laufenden und beendeten Sitzungen auch die Schriftführung), solange das Protokoll nicht genehmigt ist. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

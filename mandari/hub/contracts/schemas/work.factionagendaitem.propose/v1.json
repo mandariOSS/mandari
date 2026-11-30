@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.propose:v1",
+  "title": "TOP vorschlagen",
+  "description": "Schlägt einen TOP zur Genehmigung vor, nur vor Sitzungsbeginn (409). Recht „Tagesordnungspunkte vorschlagen“ oder „direkt erstellen“. Nichtöffentliche TOPs nur für Vereidigte (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "title"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel des Vorschlags.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "description": {
+      "title": "Begründung",
+      "description": "Begründung des Vorschlags, neu höchstens 1.000 Zeichen.",
+      "type": "string",
+      "maxLength": 100000,
+      "x-content": true
+    },
+    "visibility": {
+      "title": "Teil der Tagesordnung",
+      "description": "public (öffentlich) oder internal (nichtöffentlich).",
+      "type": "string",
+      "enum": [
+        "public",
+        "internal"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Radverkehr",
+      "description": "Antrag der AG Mobilität"
+    }
+  ]
+}

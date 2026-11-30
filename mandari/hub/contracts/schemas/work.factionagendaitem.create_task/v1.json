@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.create_task:v1",
+  "title": "Aufgabe zum TOP anlegen",
+  "description": "Legt eine Aufgabe zum TOP an; bei nichtöffentlichen TOPs zuständig nur, wer sie sehen darf (422). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item",
+    "title"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel der Aufgabe.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "assigned_to": {
+      "title": "Zuständig",
+      "description": "Kennung der zuständigen Mitgliedschaft.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "due_date": {
+      "title": "Fällig am",
+      "description": "Fälligkeitstag.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Stellungnahme vorbereiten",
+      "assigned_to": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "due_date": "2026-12-10"
+    }
+  ]
+}

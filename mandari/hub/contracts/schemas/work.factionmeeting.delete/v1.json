@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeeting.delete:v1",
+  "title": "Fraktionssitzung löschen",
+  "description": "Löscht die Sitzung endgültig. Verschwinden Inhalte mit, nur mit Datum oder Titel als Bestätigung (422). Recht in der Organisation: Fraktionssitzungen löschen, dazu Zugang zur Fraktionssitzung (Recht „Öffentlichen Teil anzeigen“). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "confirmation": {
+      "title": "Bestätigung",
+      "description": "Datum oder Titel der Sitzung, wie im Dialog verlangt.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "reason": {
+      "title": "Grund",
+      "description": "Optionaler Grund, steht im Änderungsprotokoll.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "confirmation": "12.11.2026",
+      "reason": "Doppelt angelegt"
+    }
+  ]
+}

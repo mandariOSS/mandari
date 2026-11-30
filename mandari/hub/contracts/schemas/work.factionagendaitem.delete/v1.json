@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.delete:v1",
+  "title": "TOP löschen",
+  "description": "Löscht einen TOP samt Unterpunkten; verschwinden Inhalte mit, nur mit Nummer oder Titel als Bestätigung (422). Wer die Tagesordnung verwaltet (Ersteller:in der Sitzung oder „vollständig verwalten“, nie nach genehmigtem Protokoll). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "item"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "confirmation": {
+      "title": "Bestätigung",
+      "description": "Nummer oder Titel des TOPs, wie im Dialog verlangt.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "confirmation": "3"
+    }
+  ]
+}

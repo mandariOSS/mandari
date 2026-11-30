@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionprotocolentry.create:v1",
+  "title": "Protokolleintrag erfassen",
+  "description": "Erfasst einen Eintrag, optional zu einem TOP der Sitzung; nach der Genehmigung nur Nachträge (addendum). Ersteller:in der Sitzung, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“. Nichtöffentliche TOPs nur für Vereidigte (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "content"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "entry_type": {
+      "title": "Art",
+      "description": "Art des Eintrags; ohne Angabe note, nach der Genehmigung addendum.",
+      "type": "string",
+      "enum": [
+        "speech",
+        "decision",
+        "action",
+        "note",
+        "vote",
+        "addendum"
+      ]
+    },
+    "content": {
+      "title": "Inhalt",
+      "description": "Text des Eintrags.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    },
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Kennung des TOPs dieser Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "speaker": {
+      "title": "Sprechende Person",
+      "description": "Mitgliedschaft der sprechenden Person (Wortbeitrag).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "action_assignee": {
+      "title": "Zuständig",
+      "description": "Mitgliedschaft der zuständigen Person (Aufgabe).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "action_due_date": {
+      "title": "Fällig am",
+      "description": "Fälligkeitstag der Aufgabe.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "entry_type": "speech",
+      "content": "Wortbeitrag zum Haushalt",
+      "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+    }
+  ]
+}

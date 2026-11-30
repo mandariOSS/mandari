@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.accept:v1",
+  "title": "Vorschlag aufnehmen",
+  "description": "Nimmt einen vorgeschlagenen TOP in die Tagesordnung auf, optional mit Nummer und Teil. Recht in der Organisation: Tagesordnungspunkte genehmigen. Nichtöffentliche TOPs nur für Vereidigte (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "number": {
+      "title": "Nummer",
+      "description": "Gewünschte Nummer des TOPs.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "visibility": {
+      "title": "Teil der Tagesordnung",
+      "description": "public (öffentlich) oder internal (nichtöffentlich).",
+      "type": "string",
+      "enum": [
+        "public",
+        "internal"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "number": "4",
+      "visibility": "public"
+    }
+  ]
+}

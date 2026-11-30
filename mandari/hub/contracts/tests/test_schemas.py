@@ -220,6 +220,48 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.attendance.change": (COMMAND, "apps.session", frozenset({PB})),
     "session.attendance_disruption.report": (COMMAND, "apps.session", frozenset({PB})),
     "session.attendance_disruption.resolve": (COMMAND, "apps.session", frozenset({PB})),
+    # Fraktionssitzungen (Issue #1590)
+    "work.factionmeeting.start": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.end": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.undo_start": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.cancel": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.change_status": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.invite": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.acknowledge_agenda_change": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.remind_open": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.release_invitations": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.approve_protocol": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionmeeting.confirm_attendance": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionmeeting.import_ris_items": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionattendance.respond": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionattendance.check_in": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionattendance.check_out": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionattendance.change_participation": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionattendance.add": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionagendaitem.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.update": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.move": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.propose": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.accept": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.reject": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.link_motion": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.unlink_motion": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.link_paper": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.unlink_paper": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.add_link": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.remove_link": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.create_task": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitemattachment.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitemattachment.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.record_decision": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.clear_decision": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionprotocolentry.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionprotocolentry.update": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionprotocolentry.delete": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionprotocolentry.create_task": (COMMAND, "apps.work", frozenset({NOE})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -288,6 +330,28 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.agendaitem.withdraw": ["#/properties/reason"],
     "session.attendance.update": ["#/properties/notes"],
     "session.attendance_disruption.report": ["#/properties/note"],
+    # Fraktionssitzungen (Issue #1590)
+    "work.factionmeeting.delete": ["#/properties/confirmation", "#/properties/reason"],
+    "work.factionmeeting.update": [
+        "#/properties/title",
+        "#/properties/description",
+        "#/properties/location",
+        "#/properties/video_link",
+    ],
+    "work.factionattendance.respond": ["#/properties/response_message"],
+    "work.factionattendance.add": ["#/properties/guest_name"],
+    "work.factionagendaitem.create": ["#/properties/title", "#/properties/description"],
+    "work.factionagendaitem.update": ["#/properties/title", "#/properties/description"],
+    "work.factionagendaitem.delete": ["#/properties/confirmation"],
+    "work.factionagendaitem.propose": ["#/properties/title", "#/properties/description"],
+    "work.factionagendaitem.accept": ["#/properties/number"],
+    "work.factionagendaitem.reject": ["#/properties/reason"],
+    "work.factionagendaitem.add_link": ["#/properties/label", "#/properties/url"],
+    "work.factionagendaitem.create_task": ["#/properties/title"],
+    "work.factionagendaitemattachment.create": ["#/properties/file/properties/name"],
+    "work.factionagendaitem.record_decision": ["#/properties/decision_text", "#/properties/notes"],
+    "work.factionprotocolentry.create": ["#/properties/content"],
+    "work.factionprotocolentry.update": ["#/properties/content"],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -361,6 +425,28 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "session.agendaitem.withdraw": {"#/properties/reason": 5000},
     "session.attendance.update": {"#/properties/notes": 5000},
     "session.attendance_disruption.report": {"#/properties/note": 255},
+    # Fraktionssitzungen (Issue #1590)
+    "work.factionmeeting.delete": {"#/properties/confirmation": 500, "#/properties/reason": 2000},
+    "work.factionmeeting.update": {
+        "#/properties/title": 200,
+        "#/properties/description": 50000,
+        "#/properties/location": 500,
+        "#/properties/video_link": 2000,
+    },
+    "work.factionattendance.respond": {"#/properties/response_message": 2000},
+    "work.factionattendance.add": {"#/properties/guest_name": 200},
+    "work.factionagendaitem.create": {"#/properties/title": 500, "#/properties/description": 100000},
+    "work.factionagendaitem.update": {"#/properties/title": 500, "#/properties/description": 100000},
+    "work.factionagendaitem.delete": {"#/properties/confirmation": 500},
+    "work.factionagendaitem.propose": {"#/properties/title": 500, "#/properties/description": 100000},
+    "work.factionagendaitem.accept": {"#/properties/number": 20},
+    "work.factionagendaitem.reject": {"#/properties/reason": 2000},
+    "work.factionagendaitem.add_link": {"#/properties/label": 200, "#/properties/url": 2000},
+    "work.factionagendaitem.create_task": {"#/properties/title": 200},
+    "work.factionagendaitemattachment.create": {"#/properties/file/properties/name": 255},
+    "work.factionagendaitem.record_decision": {"#/properties/decision_text": 20000, "#/properties/notes": 20000},
+    "work.factionprotocolentry.create": {"#/properties/content": 50000},
+    "work.factionprotocolentry.update": {"#/properties/content": 50000},
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -395,7 +481,7 @@ def _vertrag(register: Registry, name: str) -> Contract:
 
 def test_register_enthaelt_genau_den_startumfang(register: Registry) -> None:
     assert len(register.names(EVENT)) == 45
-    assert len(register.names(COMMAND)) == 133
+    assert len(register.names(COMMAND)) == 174
     assert set(register.names()) == set(STARTUMFANG)
     assert all(register.versions(name) == (1,) for name in STARTUMFANG)
 
