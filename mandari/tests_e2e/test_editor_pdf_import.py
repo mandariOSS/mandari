@@ -160,6 +160,44 @@ def _editor_oeffnen(page: Any, asgi_server: Any, person: Any, org: Any, dokument
     page.wait_for_function(f"() => {ALPINE_EDITOR}.pageCount >= 2", timeout=20000)
 
 
+def test_rahmen_und_luecken_ueberstehen_das_sichern(
+    page: Any, asgi_server: Any, autorin: Any, org: Any, importiert: Motion
+) -> None:
+    """
+    Der Editor schreibt Stile über das CSSOM: Vier Zellrahmen fasst Chromium zu ``border-width``, ``border-style`` und
+    ``border-color`` zusammen, und gleiche Nachbarläufe legt ProseMirror zu einem zusammen. Beim ersten Sichern
+    verloren so alle Zellen mit vier Rahmen ihre Rahmen und Zeilen mit gleichen Lücken die zweite Lücke (#1600).
+    """
+    rahmen = "0.75pt solid #000000"
+    zelle = "; ".join(f"border-{seite}: {rahmen}" for seite in ("top", "right", "bottom", "left"))
+    luecke = '<span style="word-spacing: 18.65pt"> </span>'
+    zusatz = (
+        f"<p>Ort{luecke}Datum{luecke}Unterschrift</p>"
+        '<table class="editor-table" data-rahmen="treu"><tbody><tr>'
+        f'<td colwidth="200" style="{zelle}"><p>Zelle</p></td></tr></tbody></table>'
+    )
+    cast(Any, importiert).set_content_encrypted((importiert.content or "") + zusatz)
+    importiert.save()
+
+    _editor_oeffnen(page, asgi_server, autorin, org, importiert)
+    page.wait_for_function(f"() => document.querySelector('{PROSEMIRROR}')?.isContentEditable === true", timeout=20000)
+    page.evaluate(
+        f"""() => {{
+            const ed = document.querySelector('{PROSEMIRROR}').editor
+            ed.chain().insertContentAt(1 + ed.state.doc.firstChild.content.size, {{ type: 'text', text: ' neu' }}).run()
+        }}"""
+    )
+    page.wait_for_function(f"() => {ALPINE_EDITOR}.hasUnsavedChanges() === false", timeout=30000)
+    importiert.refresh_from_db()
+    gespeichert = importiert.content or ""
+    assert " neu" in gespeichert
+    stil = re.search(r'<td[^>]*style="([^"]*)"[^>]*><p>Zelle', gespeichert)
+    assert stil is not None, "die Zelle behält einen Stil"
+    for seite in ("top", "right", "bottom", "left"):
+        assert re.search(rf"border-{seite}: 0\.75pt solid (?:#000000|rgb\(0, 0, 0\))", stil.group(1)), seite
+    assert gespeichert.count("word-spacing: 18.65pt") == 2, "beide Lücken der Zeile bleiben"
+
+
 def test_entwurf_kennzeichnen_zeigt_wasserzeichen(
     page: Any, asgi_server: Any, autorin: Any, org: Any, importiert: Motion
 ) -> None:
