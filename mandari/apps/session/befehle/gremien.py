@@ -6,7 +6,10 @@ Die Regeln stehen in ``services.membership_service`` und bleiben dort; hier lieg
 
 - **Besetzungen** (Recht „Gremien verwalten“): ``session.membership.create``, ``.update``, ``.end`` und
   ``.replace`` (Nachrücken: Ende am Vortag und neue Besetzung, zusammen oder gar nicht).
-- **Gremium** (Recht „Gremien verwalten“): ``session.organization.set_active``; deaktiviert statt gelöscht.
+- **Gremium** (Recht „Gremien verwalten“): ``session.organization.create`` und ``.update`` (nur die genannten Felder)
+  mit demselben Formular wie auf der Seite (``SessionOrganizationForm``: Sitzungsgeld nicht negativ, Zeitraum, keine
+  Kreise über das übergeordnete Gremium, Körperschaft erst ab der zweiten aktiven und fest, sobald Sitzungen oder
+  Vorlagen daran hängen, Ämter in der Standardkörperschaft) sowie ``.set_active``; deaktiviert statt gelöscht.
 - **Wahlperioden** (Recht „Einstellungen verwalten“): ``session.legislativeterm.create``, ``.update``, ``.delete``
   und ``.start`` (Periodenwechsel mit Übernahme oder Neubesetzung).
 
@@ -18,22 +21,33 @@ Fachliche Regelverstöße kommen als 422 ``unzulaessig`` mit dem Satz, den die O
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, time, timedelta
+from decimal import Decimal
 from typing import Any, Final
 
+from django import forms
 from django.utils import timezone
 
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
-from ..models import SessionLegislativeTerm, SessionOrganization, SessionOrganizationMembership, SessionPerson
-from ..services import membership_service
+from ..models import (
+    SessionBody,
+    SessionLegislativeTerm,
+    SessionOrganization,
+    SessionOrganizationMembership,
+    SessionPerson,
+    SessionTenant,
+)
+from ..services import body_service, membership_service
 from . import Kontext, befehl
 
 BESETZEN: Final = "session.membership.create"
 BESETZUNG_AENDERN: Final = "session.membership.update"
 BEENDEN: Final = "session.membership.end"
 NACHRUECKEN: Final = "session.membership.replace"
+GREMIUM_ANLEGEN: Final = "session.organization.create"
+GREMIUM_AENDERN: Final = "session.organization.update"
 AKTIV_SETZEN: Final = "session.organization.set_active"
 PERIODE_ANLEGEN: Final = "session.legislativeterm.create"
 PERIODE_AENDERN: Final = "session.legislativeterm.update"
@@ -232,6 +246,216 @@ def aktiv_setzen(kontext: Kontext) -> HandlerResult:
             tracked.organization(gremium)
             gremium.save()
     return kontext.quittung(gremium, aktiv=aktiv)
+
+
+# =============================================================================
+# Gremium anlegen und ändern
+# =============================================================================
+
+#: Felder des Gremienformulars; die Körperschaft nur, wenn der Mandant mehr als eine aktive führt (Issue #756)
+FORMULARFELDER: Final = (
+    "body",
+    "name",
+    "short_name",
+    "organization_type",
+    # Gesetzliche Ausschussart für Sitzungsformate (Issue #138)
+    "committee_kind",
+    # Örtliche Abweichung der Hauptsatzung für hybride Sitzungen (Issue #757)
+    "remote_local_rule",
+    # Öffentlichkeit der Sitzungen und Termine nichtöffentlicher Sitzungen (Issue #757)
+    "publicity",
+    "publish_dates",
+    "parent",
+    "meeting_frequency",
+    "invitation_period_days",
+    "target_member_count",
+    "default_meeting_location",
+    "default_meeting_start_time",
+    "allowance_amount",
+    "start_date",
+    "end_date",
+    "is_active",
+)
+#: Bezüge des Formulars (Kennung im Vertrag)
+BEZUEGE: Final = ("body", "parent")
+
+
+def descendant_ids(organization: Any) -> set[Any]:
+    """Kennungen aller untergeordneten Gremien (Kinder, Enkel, …) – als Übergeordnetes ausgeschlossen."""
+    children: dict[Any, list[Any]] = {}
+    for pk, parent_id in SessionOrganization.objects.filter(tenant_id=organization.tenant_id).values_list(
+        "pk", "parent_id"
+    ):
+        children.setdefault(parent_id, []).append(pk)
+    found: set[Any] = set()
+    pending = list(children.get(organization.pk, []))
+    while pending:
+        pk = pending.pop()
+        if pk not in found:
+            found.add(pk)
+            pending.extend(children.get(pk, []))
+    return found
+
+
+class SessionOrganizationForm(forms.ModelForm):  # type: ignore[type-arg]
+    """
+    Gremien-Formular mit Plausibilitätsprüfung (Sitzungsgeld, Zeitraum, Hierarchie), für Seite und Befehl.
+
+    ``tenant`` bestimmt die Auswahl: übergeordnete Gremien sind die aktiven des Mandanten ohne das Gremium selbst und
+    seine Untergremien; die Körperschaft erscheint erst ab der zweiten aktiven, sonst setzt das Modell die
+    Standardkörperschaft.
+    """
+
+    class Meta:
+        model = SessionOrganization
+        fields = list(FORMULARFELDER)
+
+    #: Standardkörperschaft des Mandanten (gesetzt, solange die Auswahl erscheint)
+    default_body: SessionBody | None = None
+
+    def __init__(self, *args: Any, tenant: SessionTenant, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.instance.tenant = tenant
+        obj = self.instance
+        bestehend = not obj._state.adding
+        parent_qs = SessionOrganization.objects.filter(tenant=tenant, is_active=True)
+        if bestehend:
+            # Weder das Gremium selbst noch seine Untergremien (keine Zyklen)
+            parent_qs = parent_qs.exclude(pk=obj.pk).exclude(pk__in=descendant_ids(obj))
+        felder: Any = self.fields
+        felder["parent"].queryset = parent_qs
+        # Körperschaft (Issue #756): Auswahl erst ab der zweiten aktiven; sonst setzt das Modell die Standardkörperschaft
+        choice = body_service.choice(tenant)
+        if choice.active:
+            field = felder["body"]
+            field.queryset = body_service.selectable(tenant, obj.body_id if bestehend else None)
+            field.required = True
+            field.empty_label = None
+            if not bestehend:
+                field.initial = choice.default_id
+            self.default_body = choice.default
+        else:
+            del felder["body"]
+        felder["committee_kind"].choices = [("", "Nicht eingeordnet"), *SessionOrganization.COMMITTEE_KIND_CHOICES]
+
+    def clean_allowance_amount(self) -> Decimal | None:
+        amount: Decimal | None = self.cleaned_data.get("allowance_amount")
+        # Das Sitzungsgeld geht in Abrechnung und SEPA-Datei ein: nie negativ
+        if amount is not None and amount < Decimal("0"):
+            raise forms.ValidationError("Das Sitzungsgeld darf nicht negativ sein.")
+        return amount
+
+    def _clean_body(self, cleaned: dict[str, Any]) -> Any:
+        """
+        Körperschaft (Issue #756): Ämter gehören zur Standardkörperschaft (ADR), die Auswahl ist für sie
+        ausgeblendet. Mit Sitzungen oder Vorlagen bleibt das Gremium in seiner Körperschaft – sonst wanderten
+        Sitzungen still mit. Verglichen wird die wirksame Körperschaft: Ein Gremium ohne Angabe (älteres Image)
+        gehört zur Standardkörperschaft.
+        """
+        if "body" not in self.fields or self.default_body is None:
+            return None
+        department = cleaned.get("organization_type") == "department"
+        if department:
+            cleaned["body"] = self.default_body
+        body = cleaned.get("body")
+        instance: Any = self.instance
+        if body is None or not instance.pk:
+            return body
+        if body_service.effective_body_id(instance, self.default_body.pk) == body.pk:
+            return body
+        if instance.meetings.exists() or instance.joint_meetings.exists() or instance.main_papers.exists():
+            if department:
+                # Das Feld ist für Ämter ausgeblendet: Meldung über dem Formular
+                self.add_error(
+                    None,
+                    "Ämter gehören zur Standardkörperschaft. Dieses Gremium hat aber schon Sitzungen oder Vorlagen "
+                    "in einer anderen Körperschaft.",
+                )
+            else:
+                self.add_error(
+                    "body",
+                    "Das Gremium hat bereits Sitzungen oder Vorlagen; die Körperschaft lässt sich nicht mehr ändern.",
+                )
+        return body
+
+    def clean(self) -> dict[str, Any]:
+        cleaned: dict[str, Any] = super().clean() or {}
+        error = membership_service.period_error(cleaned.get("start_date"), cleaned.get("end_date"))
+        if error:
+            self.add_error("end_date", error)
+        parent = cleaned.get("parent")
+        body = self._clean_body(cleaned)
+        if parent is not None and body is not None and parent.body_id not in (None, body.pk):
+            self.add_error("parent", "Das übergeordnete Gremium gehört zu einer anderen Körperschaft.")
+        if (
+            parent is not None
+            and self.instance.pk
+            and (parent.pk == self.instance.pk or parent.pk in descendant_ids(self.instance))
+        ):
+            self.add_error("parent", "Ein Gremium kann nicht sich selbst oder einem eigenen Untergremium unterstehen.")
+        return cleaned
+
+
+@befehl(GREMIUM_ANLEGEN, recht=GREMIEN)
+def gremium_anlegen(kontext: Kontext) -> HandlerResult:
+    """Gremium anlegen; ohne Körperschaft gehört es zur Standardkörperschaft."""
+    gremium = _gremium_speichern(kontext, SessionOrganization(tenant=kontext.tenant))
+    return kontext.quittung(gremium)
+
+
+@befehl(GREMIUM_AENDERN, recht=GREMIEN)
+def gremium_aendern(kontext: Kontext) -> HandlerResult:
+    """Gremium ändern (auch Sitzungsturnus, Ladungsfrist, Mitgliederzahl); nur die genannten Felder ändern sich."""
+    gremium = kontext.hole(SessionOrganization, kontext.inhalt["organization"], meldung=GREMIUM_UNBEKANNT, sperren=True)
+    return kontext.quittung(_gremium_speichern(kontext, gremium))
+
+
+def _gremium_speichern(kontext: Kontext, gremium: SessionOrganization) -> SessionOrganization:
+    """Formular mit gespeichertem Stand und Inhalt prüfen und speichern; Drehscheibe: ``ris.organization.changed``."""
+    neu = gremium._state.adding
+    daten = gremium_formulardaten(gremium, kontext.tenant)
+    daten.update({feld: wert for feld, wert in kontext.inhalt.items() if feld != "organization"})
+    form = SessionOrganizationForm(data=daten, instance=gremium, tenant=kontext.tenant)
+    if not form.is_valid():
+        raise CommandError.rules(
+            [("" if feld == "__all__" else feld, str(text)) for feld, texte in form.errors.items() for text in texte]
+        )
+    with hub_events.track(kontext.tenant) as tracked:
+        tracked.organization(form.instance, created=neu)
+        gespeichert: SessionOrganization = form.save()
+    return gespeichert
+
+
+def gremium_formulardaten(gremium: SessionOrganization, tenant: SessionTenant) -> dict[str, Any]:
+    """Gespeicherter Stand eines Gremiums in den Feldern des Formulars (neu: die Vorgaben des Modells)."""
+    daten: dict[str, Any] = {}
+    for feld in FORMULARFELDER:
+        wert = getattr(gremium, f"{feld}_id" if feld in BEZUEGE else feld)
+        daten[feld] = _formularwert(wert)
+    if daten["body"] is None:
+        # Ohne Angabe (neu oder älteres Image) gilt die Standardkörperschaft, wie die Vorbelegung auf der Seite
+        daten["body"] = str(body_service.default_body(tenant).pk)
+    return daten
+
+
+def gremium_inhalt(form: SessionOrganizationForm) -> dict[str, Any]:
+    """Gültige Werte des Formulars der Seite in der Form des Vertrags (Bezüge als Kennung, Zeit als HH:MM)."""
+    return {feld: _formularwert(wert) for feld, wert in form.cleaned_data.items() if feld in FORMULARFELDER}
+
+
+def _formularwert(wert: Any) -> Any:
+    """Wert für Formular und Vertrag: Kennung statt Objekt, Datum ISO, Uhrzeit HH:MM, Betrag als Text."""
+    if hasattr(wert, "pk"):
+        return str(wert.pk)
+    if isinstance(wert, date):
+        return wert.isoformat()
+    if isinstance(wert, time):
+        return wert.strftime("%H:%M")
+    if isinstance(wert, Decimal):
+        return str(wert)
+    if wert is not None and not isinstance(wert, bool | int | str):
+        return str(wert)
+    return wert
 
 
 # =============================================================================

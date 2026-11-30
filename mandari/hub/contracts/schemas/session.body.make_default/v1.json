@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.body.make_default:v1",
+  "title": "Standardkörperschaft festlegen",
+  "description": "Die Verwaltung macht eine Körperschaft zur Standardkörperschaft des Mandanten (Vorgabe beim Anlegen und für ältere Daten). Sie wird dabei aktiv; die bisherige Standardkörperschaft verliert das Kennzeichen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "body"
+  ],
+  "properties": {
+    "body": {
+      "title": "Körperschaft",
+      "description": "Kennung der Körperschaft.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "body": "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b"
+    }
+  ]
+}

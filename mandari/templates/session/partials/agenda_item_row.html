@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Eine TOP-Zeile der Tagesordnung (Issue #26).
 Kontext: item, tenant_slug, agenda_can_edit, agenda_can_retract (genehmigte Niederschrift), is_sub (optional)
@@ -79,6 +80,7 @@ Kontext: item, tenant_slug, agenda_can_edit, agenda_can_retract (genehmigte Nied
         <div class="flex items-center gap-1 shrink-0">
             <form method="post" action="{% url 'session:agenda_item_move' tenant_slug=tenant_slug item_id=item.id %}" class="inline">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="direction" value="up">
                 <button type="submit" class="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-sm" title="Nach oben">
                     <i data-lucide="chevron-up" class="w-4 h-4"></i>
@@ -86,6 +88,7 @@ Kontext: item, tenant_slug, agenda_can_edit, agenda_can_retract (genehmigte Nied
             </form>
             <form method="post" action="{% url 'session:agenda_item_move' tenant_slug=tenant_slug item_id=item.id %}" class="inline">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="direction" value="down">
                 <button type="submit" class="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-sm" title="Nach unten">
                     <i data-lucide="chevron-down" class="w-4 h-4"></i>
@@ -98,6 +101,7 @@ Kontext: item, tenant_slug, agenda_can_edit, agenda_can_retract (genehmigte Nied
             {% if item.is_withdrawn %}
             <form method="post" action="{% url 'session:agenda_item_withdraw' tenant_slug=tenant_slug item_id=item.id %}" class="inline">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="restore" value="1">
                 <button type="submit" class="p-1 text-gray-400 hover:text-green-600 rounded-sm" title="Absetzung aufheben">
                     <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
@@ -106,6 +110,7 @@ Kontext: item, tenant_slug, agenda_can_edit, agenda_can_retract (genehmigte Nied
             {% else %}
             <form method="post" action="{% url 'session:agenda_item_withdraw' tenant_slug=tenant_slug item_id=item.id %}" class="inline" data-prompt="Grund der Absetzung (optional):" data-prompt-field="reason">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="reason" value="">
                 <button type="submit" class="p-1 text-gray-400 hover:text-amber-600 rounded-sm" title="Absetzen (dokumentiert)">
                     <i data-lucide="circle-off" class="w-4 h-4"></i>
@@ -115,6 +120,7 @@ Kontext: item, tenant_slug, agenda_can_edit, agenda_can_retract (genehmigte Nied
             <form method="post" action="{% url 'session:agenda_item_delete' tenant_slug=tenant_slug item_id=item.id %}" class="inline"
                   data-confirm="TOP wirklich löschen? Für reguläre Änderungen bitte absetzen statt löschen.">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <button type="submit" class="p-1 text-gray-400 hover:text-red-600 rounded-sm" title="Löschen">
                     <i data-lucide="trash-2" class="w-4 h-4"></i>
                 </button>

@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}{{ circular.reference|default:"Umlaufbeschluss" }}{% endblock %}
 
@@ -97,6 +98,7 @@
                     {% if can_manage and circular.status == 'open' %}
                     <form method="post" action="{% url 'session:circular_vote' tenant_slug=tenant_slug circular_id=circular.id %}" class="flex items-center gap-1.5">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="person" value="{{ membership.person_id }}">
                         <select name="vote" class="px-1.5 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                             {% for value, label in vote_choices %}
@@ -128,6 +130,7 @@
         </p>
         <form method="post" action="{% url 'session:circular_close' tenant_slug=tenant_slug circular_id=circular.id %}" class="space-y-3">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="text" name="result_note" placeholder="Ergebnisvermerk (optional)"
                    class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             <div class="flex items-center gap-2 flex-wrap">

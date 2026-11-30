@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Körperschaft anlegen oder bearbeiten im neuen Rahmen (Issues #756, #757, #944): Unterseite der Körperschaften
 (Unterpunkt mit aria-current="true", Weg zurück in Kopfband und Brotkrumen). Das Formular steht ohne Karte in einer
@@ -24,6 +25,7 @@ session/settings/body_form.html; Kontext BodyCreateView und BodyUpdateView.
     <div class="min-w-0 flex-1 max-w-3xl">
         <form method="post" class="space-y-4" novalidate data-testid="koerperschaft-formular">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-form.errors :form="form" />
             <c-form.field :field="form.name" label="Name" placeholder="z. B. Gemeinde Musterdorf" required dicht />
             <div class="grid gap-4 sm:grid-cols-2">

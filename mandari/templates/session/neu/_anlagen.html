@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Anlagen von Vorlage und Sitzung im neuen Rahmen (Issues #25, #944): Abschnitt ohne Kasten, je Anlage eine Zeile mit dem
 Namen als Link zum Herunterladen, Größe, Fassung und Sichtbarkeit als Text, rechts Sichtbarkeit umstellen, Ersetzen
@@ -25,6 +26,7 @@ file_content_locked, file_content_locked_message, tenant_slug).
                 <div class="flex shrink-0 items-center text-gray-600 dark:text-gray-400">
                     <form method="post" action="{% url 'session:file_update' tenant_slug=tenant_slug file_id=file.id %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         {% if not file.is_public %}<input type="hidden" name="is_public" value="on">{% endif %}
                         <c-ui.symbolknopf icon="{% if file.is_public %}eye-off{% else %}eye{% endif %}" type="submit" titel="{% if file.is_public %}Auf nichtöffentlich setzen{% else %}Auf öffentlich setzen{% endif %}" label="{{ file.name }} {% if file.is_public %}auf nichtöffentlich setzen{% else %}auf öffentlich setzen{% endif %}" />
                     </form>
@@ -33,6 +35,7 @@ file_content_locked, file_content_locked_message, tenant_slug).
                     <form method="post" action="{% url 'session:file_delete' tenant_slug=tenant_slug file_id=file.id %}"
                           data-confirm="Anlage {{ file.name }} wirklich löschen?{% if file_target_type == 'paper' %} Stände in gesicherten Fassungen der Vorlage bleiben dort erhalten.{% endif %}">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.symbolknopf icon="trash-2" type="submit" titel="Löschen" label="{{ file.name }} löschen" ton="gefahr" />
                     </form>
                     {% endif %}
@@ -43,6 +46,7 @@ file_content_locked, file_content_locked_message, tenant_slug).
             <form id="anlage-ersetzen-{{ file.id }}" method="post" action="{% url 'session:file_replace' tenant_slug=tenant_slug file_id=file.id %}" enctype="multipart/form-data"
                   x-show="ersetzen" x-cloak class="mt-2 flex flex-wrap items-center gap-2">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <label for="anlage-datei-{{ file.id }}" class="sr-only">Neue Fassung von {{ file.name }}</label>
                 <input type="file" name="file" id="anlage-datei-{{ file.id }}" required
                        class="min-w-0 max-w-full text-sm text-gray-700 dark:text-gray-300 file:mr-3 file:h-8 file:px-3 file:rounded-md file:border file:border-solid file:border-gray-300 dark:file:border-gray-700 file:bg-band-hell file:text-sm file:font-medium file:text-gray-800 dark:file:text-gray-200">

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load befehle %}
 
 {% block title %}Einladung zum Sitzungsdienst{% endblock %}
 
@@ -22,6 +23,7 @@
 
         <form method="post" class="p-6 space-y-4">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <p class="text-sm text-gray-600 dark:text-gray-300">
                 Eingeladen: <span class="font-medium">{{ invitation.email }}</span>
             </p>

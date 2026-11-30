@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Niederschrift: {{ meeting.name }}{% endblock %}
 
@@ -22,6 +23,7 @@
     {% if can_create %}
     <form method="post" action="{% url 'session:meeting_protocol_create' tenant_slug=tenant_slug meeting_id=meeting.id %}">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors">
             <i data-lucide="plus" class="w-4 h-4"></i>
             Protokoll anlegen

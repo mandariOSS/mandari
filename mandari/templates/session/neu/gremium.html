@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Gremium im neuen Rahmen (Issue #944): Kopfband mit Art, Kurzname, Stand und gesetzlicher Bezeichnung, daneben
 Bearbeiten und Deaktivieren bzw. Reaktivieren. Im Mittelpunkt die Besetzung als Liste (je Mitglied Funktion,
@@ -64,6 +65,7 @@ bisherige Seite bleibt session/organizations/detail.html.
             <form method="post" action="{% url 'session:membership_create' tenant_slug=tenant_slug organization_id=organization.id %}"
                   class="mt-2 flex flex-wrap items-end gap-2" data-testid="mitglied-aufnehmen">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.select name="person" id="membership-person" label="Person" placeholder="Bitte wählen" required dicht class="min-w-0 flex-1 basis-56 sm:flex-none sm:w-64">
                     {% for p in available_persons %}<option value="{{ p.id }}">{{ p.display_name }}</option>{% endfor %}
                 </c-form.select>

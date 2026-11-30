@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Sitzungsmappe (Issue #218) in der Seitenleiste der Sitzung: je abrufbarer Fassung Stand,
 Downloads und Anforderung. Wird per HTMX nachgeladen und fragt alle paar Sekunden neu ab,
@@ -12,6 +13,7 @@ Erwarteter Kontext: meeting, tenant_slug, entries (VariantOverview), polling, po
       hx-target="#meeting-package"
       hx-swap="outerHTML">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <input type="hidden" name="variant" value="{{ entry.variant }}">
     <c-ui.text-button type="submit" icon="file-stack">{{ button_label }}</c-ui.text-button>
 </form>

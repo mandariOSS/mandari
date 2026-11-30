@@ -1,3 +1,4 @@
+{% load befehle %}
 {# Vertretungen (Issue #222): Tabellenzeilen der Übersicht; revocable blendet „Aufheben“ ein #}
 <div class="overflow-x-auto">
     <table class="w-full text-sm">
@@ -27,6 +28,7 @@
                     <form method="post" action="{% url 'session:settings_delegation_revoke' tenant_slug=tenant_slug delegation_id=delegation.id %}"
                           data-confirm="Vertretung aufheben? Sie wirkt dann sofort nicht mehr.">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="ghost" size="sm" icon="x">Aufheben</c-ui.button>
                     </form>
                     {% endif %}

@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Ein Mitglied der Besetzung im neuen Rahmen (Issues #39, #944): Name als Link zur Person, darunter Funktion, Stimmrecht,
 Zeitraum und Vertretung. Mit dem Recht zur Besetzung klappt „Verwalten“ unter der Zeile drei Formulare auf: Angaben
@@ -29,6 +30,7 @@ organization, can_manage, membership_roles, available_persons, current_member_id
         <div class="grid gap-x-8 gap-y-5 [@container(min-width:36rem)]:grid-cols-2 [@container(min-width:56rem)]:grid-cols-3">
             <form method="post" action="{% url 'session:membership_update' tenant_slug=tenant_slug membership_id=membership.id %}" class="space-y-2 @container">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Angaben ändern</h3>
                 <c-form.select name="role" id="mitglied-rolle-{{ membership.id }}" label="Funktion" dicht>
                     {% for value, label in membership_roles %}<option value="{{ value }}" {% if membership.role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -52,6 +54,7 @@ organization, can_manage, membership_roles, available_persons, current_member_id
 
             <form method="post" action="{% url 'session:membership_end' tenant_slug=tenant_slug membership_id=membership.id %}" class="space-y-2">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Mitgliedschaft beenden</h3>
                 <c-form.field name="end_date" id="mitglied-ende-{{ membership.id }}" type="date" label="Letzter Tag (leer: heute)" dicht />
                 {% if membership.role == "chair" and organization.organization_type == "committee" %}
@@ -62,6 +65,7 @@ organization, can_manage, membership_roles, available_persons, current_member_id
 
             <form method="post" action="{% url 'session:membership_succession' tenant_slug=tenant_slug membership_id=membership.id %}" class="space-y-2">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Ausscheiden mit Nachrücker</h3>
                 <c-form.select name="successor" id="mitglied-nachruecker-{{ membership.id }}" label="Nachrücker oder Nachrückerin" placeholder="Bitte wählen" required dicht>
                     {% for p in available_persons %}{% if p.id != membership.person_id and p.id not in current_member_ids %}<option value="{{ p.id }}">{{ p.display_name }}</option>{% endif %}{% endfor %}

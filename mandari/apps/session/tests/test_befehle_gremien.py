@@ -5,7 +5,7 @@ Gremien als Befehle (Issue #1589, ``apps/session/befehle/gremien.py``).
 Die Oberfläche prüfen die bisherigen Tests der Views (``test_stammdaten_fehler.py``, ``test_drehscheibe_stammdaten.py``,
 ``test_neues_design_teil2a.py``); sie rufen jetzt dieselben Befehle auf. Hier steht der Weg über die gemeinsame
 Schnittstelle ``POST /api/mandari/v1/session/<mandant>/befehle/<befehl>/v1``: Besetzen, Ändern, Beenden, Nachrücken,
-Gremium deaktivieren, Wahlperioden anlegen, ändern, löschen und wechseln, dazu Rechte, Mandantentrennung,
+Gremium anlegen, ändern und deaktivieren, Wahlperioden anlegen, ändern, löschen und wechseln, dazu Rechte, Mandantentrennung,
 Regelverstöße (422 ``unzulaessig`` mit dem Satz der Oberfläche). Die Ereignisse prüft ``test_drehscheibe_stammdaten.py``.
 """
 
@@ -14,7 +14,8 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, time
+from decimal import Decimal
 from typing import Any, cast
 
 import pytest
@@ -22,6 +23,7 @@ from django.core.cache import cache
 from django.test import Client
 
 from apps.accounts.models import User
+from apps.common.api.idempotency import FORM_FIELD
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import gremien as g
@@ -34,8 +36,10 @@ from apps.session.models import (
     SessionTenant,
     SessionUser,
 )
-from apps.session.services import membership_service
+from apps.session.services import body_service, membership_service
 from hub.commands import get_dispatcher
+
+from .befehle_hilfen import formular, pruefe_ablehnungen
 
 pytestmark = pytest.mark.django_db
 
@@ -98,6 +102,8 @@ ALLE = [
     (g.BESETZUNG_AENDERN, g.besetzung_aendern),
     (g.BEENDEN, g.beenden),
     (g.NACHRUECKEN, g.nachruecken),
+    (g.GREMIUM_ANLEGEN, g.gremium_anlegen),
+    (g.GREMIUM_AENDERN, g.gremium_aendern),
     (g.AKTIV_SETZEN, g.aktiv_setzen),
     (g.PERIODE_ANLEGEN, g.periode_anlegen),
     (g.PERIODE_AENDERN, g.periode_aendern),
@@ -300,3 +306,131 @@ def test_wahlperioden_nur_mit_einstellungsrecht(tenant: SessionTenant) -> None:
     gremienverwaltung = konto(tenant, can_manage_organizations=True)
     assert api(gremienverwaltung, tenant, g.PERIODE_ANLEGEN, {"name": "WP"}).status_code == 403
     assert not SessionLegislativeTerm.objects.exists()
+
+
+# =============================================================================
+# Gremium anlegen und ändern
+# =============================================================================
+
+
+def test_gremium_ablehnungen(tenant: SessionTenant) -> None:
+    fremd = SessionTenant.objects.create(name="Stadt Fremdstadt", slug="fremdstadt")
+    for name in (g.GREMIUM_ANLEGEN, g.GREMIUM_AENDERN):
+        pruefe_ablehnungen(tenant, fremd, name, can_manage_organizations=True)
+
+
+def test_gremium_anlegen_mit_den_vorgaben(tenant: SessionTenant, verwaltung: User) -> None:
+    antwort = api(
+        verwaltung, tenant, g.GREMIUM_ANLEGEN, {"name": "Bauausschuss", "default_meeting_start_time": "17:30"}
+    )
+
+    assert antwort.status_code == 201, antwort.content
+    neu = SessionOrganization.objects.get(pk=antwort.json()["reference"])
+    assert (neu.tenant, neu.organization_type, neu.invitation_period_days, neu.is_active) == (
+        tenant,
+        "committee",
+        7,
+        True,
+    )
+    assert neu.body == body_service.default_body(tenant)
+    assert neu.default_meeting_start_time == time(17, 30)
+    assert neu.allowance_amount == Decimal("0.00")
+
+
+def test_gremium_ueber_die_seite_einmal_angelegt_und_geaendert(tenant: SessionTenant, verwaltung: User) -> None:
+    daten = {
+        "name": "Ausschuss für Stadtentwicklung",
+        "organization_type": "committee",
+        "invitation_period_days": "7",
+        "allowance_amount": "25.00",
+        FORM_FIELD: str(uuid.uuid4()),
+    }
+    erste, _ = formular(verwaltung, f"/session/{tenant.slug}/organizations/create/", daten)
+    zweite, meldungen = formular(verwaltung, f"/session/{tenant.slug}/organizations/create/", daten)
+
+    assert (erste.status_code, zweite.status_code) == (302, 302)
+    neu = SessionOrganization.objects.get(tenant=tenant, name="Ausschuss für Stadtentwicklung")
+    assert neu.allowance_amount == Decimal("25.00")
+    assert meldungen == ["Gremium „Ausschuss für Stadtentwicklung“ wurde angelegt."]
+
+    antwort, meldungen = formular(
+        verwaltung,
+        f"/session/{tenant.slug}/organizations/{neu.pk}/edit/",
+        {**daten, "invitation_period_days": "14", FORM_FIELD: str(uuid.uuid4())},
+    )
+    assert antwort.status_code == 302
+    neu.refresh_from_db()
+    assert neu.invitation_period_days == 14
+    assert meldungen == ["Gremium „Ausschuss für Stadtentwicklung“ wurde aktualisiert."]
+
+
+def test_gremium_aendern_nur_die_genannten_felder(tenant: SessionTenant, verwaltung: User) -> None:
+    ausschuss = SessionOrganization.objects.create(
+        tenant=tenant,
+        name="Finanzausschuss",
+        short_name="FA",
+        committee_kind="finance",
+        allowance_amount=Decimal("30.00"),
+        default_meeting_start_time=time(18, 0),
+        start_date=date(2021, 11, 1),
+    )
+
+    antwort = api(
+        verwaltung,
+        tenant,
+        g.GREMIUM_AENDERN,
+        {"organization": str(ausschuss.pk), "invitation_period_days": 14, "target_member_count": 15},
+    )
+
+    assert antwort.status_code == 201, antwort.content
+    ausschuss.refresh_from_db()
+    assert (ausschuss.invitation_period_days, ausschuss.target_member_count) == (14, 15)
+    assert (ausschuss.name, ausschuss.short_name, ausschuss.committee_kind) == ("Finanzausschuss", "FA", "finance")
+    assert (ausschuss.allowance_amount, ausschuss.default_meeting_start_time) == (Decimal("30.00"), time(18, 0))
+    assert ausschuss.start_date == date(2021, 11, 1)
+
+
+def test_gremium_regeln_wie_auf_der_seite(
+    tenant: SessionTenant, gremium: SessionOrganization, verwaltung: User
+) -> None:
+    unter = SessionOrganization.objects.create(tenant=tenant, name="Unterausschuss", parent=gremium)
+    basis = {"organization": str(gremium.pk)}
+
+    regelverstoss(
+        api(verwaltung, tenant, g.GREMIUM_AENDERN, {**basis, "allowance_amount": "-5.00"}),
+        "Das Sitzungsgeld darf nicht negativ sein.",
+    )
+    regelverstoss(
+        api(verwaltung, tenant, g.GREMIUM_AENDERN, {**basis, "start_date": "2026-11-10", "end_date": "2026-11-01"}),
+        membership_service.period_error(date(2026, 11, 10), date(2026, 11, 1)),
+    )
+    # Kein Kreis: weder sich selbst noch ein eigenes Untergremium als übergeordnetes Gremium
+    for parent in (gremium, unter):
+        antwort = api(verwaltung, tenant, g.GREMIUM_AENDERN, {**basis, "parent": str(parent.pk)})
+        assert antwort.status_code == 422, antwort.content
+        assert antwort.json()["errors"][0]["pointer"] == "/parent"
+    gremium.refresh_from_db()
+    assert gremium.parent is None and gremium.allowance_amount == Decimal("0.00")
+
+
+def test_fremdes_gremium_bleibt_unberuehrt(tenant: SessionTenant, verwaltung: User) -> None:
+    fremd = SessionTenant.objects.create(name="Fremd", slug="fremd")
+    fremdes = SessionOrganization.objects.create(tenant=fremd, name="Fremder Rat")
+
+    antwort = api(verwaltung, tenant, g.GREMIUM_AENDERN, {"organization": str(fremdes.pk), "name": "Gekapert"})
+    assert antwort.status_code == 404, antwort.content
+    assert antwort.json()["detail"] == g.GREMIUM_UNBEKANNT
+
+    untergeschoben = api(verwaltung, tenant, g.GREMIUM_ANLEGEN, {"name": "Untergeschoben", "parent": str(fremdes.pk)})
+    assert untergeschoben.status_code == 422, untergeschoben.content
+    assert not SessionOrganization.objects.filter(name="Untergeschoben").exists()
+    fremdes.refresh_from_db()
+    assert fremdes.name == "Fremder Rat"
+
+
+def test_gremium_nur_mit_gremienrecht(tenant: SessionTenant, gremium: SessionOrganization) -> None:
+    einstellungen = konto(tenant, can_manage_settings=True)
+    assert api(einstellungen, tenant, g.GREMIUM_ANLEGEN, {"name": "Ohne Recht"}).status_code == 403
+    antwort = api(einstellungen, tenant, g.GREMIUM_AENDERN, {"organization": str(gremium.pk), "name": "Ohne Recht"})
+    assert antwort.status_code == 403
+    assert not SessionOrganization.objects.filter(name="Ohne Recht").exists()

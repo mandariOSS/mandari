@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.organization.update:v1",
+  "title": "Gremium ändern",
+  "description": "Die Verwaltung ändert Angaben eines Gremiums, auch Sitzungsturnus, Ladungsfrist und Mitgliederzahl. Nur die genannten Felder ändern sich. Geprüft wird wie im Formular der Seite (Sitzungsgeld nicht negativ, Ende nicht vor dem Beginn, kein Kreis über das übergeordnete Gremium, übergeordnetes Gremium in derselben Körperschaft); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Erzeugt ris.organization.changed. Recht im Mandanten: Gremien verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization"
+  ],
+  "properties": {
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "body": {
+      "title": "Körperschaft",
+      "description": "Kennung der Körperschaft im Mandanten. Wirkt erst, wenn der Mandant mehr als eine aktive Körperschaft führt; ohne Angabe beim Anlegen gilt die Standardkörperschaft. Ämter gehören immer zur Standardkörperschaft, und hängen Sitzungen oder Vorlagen am Gremium, bleibt seine Körperschaft fest.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Name des Gremiums, etwa Ausschuss für Stadtentwicklung.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "short_name": {
+      "title": "Kurzname",
+      "description": "Kurzname, etwa StEA; leer, wenn keiner.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "organization_type": {
+      "title": "Typ",
+      "description": "Art des Gremiums (Vorgabe: committee, Ausschuss).",
+      "type": "string",
+      "enum": [
+        "committee",
+        "council",
+        "local_council",
+        "faction",
+        "group",
+        "advisory",
+        "youth_council",
+        "commission",
+        "department",
+        "other"
+      ]
+    },
+    "committee_kind": {
+      "title": "Gesetzliche Ausschussart",
+      "description": "Für Sitzungsformate: main (Hauptausschuss), finance, audit, special (nach besonderen Rechtsvorschriften), ordinary (keine besondere Art); leer: nicht eingeordnet.",
+      "type": "string",
+      "enum": [
+        "",
+        "main",
+        "finance",
+        "audit",
+        "special",
+        "ordinary"
+      ]
+    },
+    "remote_local_rule": {
+      "title": "Zuschaltung (örtliche Regel)",
+      "description": "Abweichung der Hauptsatzung: excluded (keine Zuschaltung); leer: wie im Landesprofil.",
+      "type": "string",
+      "enum": [
+        "",
+        "excluded"
+      ]
+    },
+    "publicity": {
+      "title": "Öffentlichkeit der Sitzungen",
+      "description": "Vorgabe für neue Sitzungen: public, non_public; leer: nach Landesrecht und Geschäftsordnung.",
+      "type": "string",
+      "enum": [
+        "",
+        "public",
+        "non_public"
+      ]
+    },
+    "publish_dates": {
+      "title": "Termine nichtöffentlicher Sitzungen veröffentlichen",
+      "description": "Datum, Uhrzeit und Gremium erscheinen in der OParl-Schnittstelle und im Bürgerportal, ohne Tagesordnung, Ort und Unterlagen.",
+      "type": "boolean"
+    },
+    "parent": {
+      "title": "Übergeordnetes Gremium",
+      "description": "Kennung eines aktiven Gremiums im Mandanten, nicht das Gremium selbst oder eines seiner Untergremien; null, wenn keines.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "meeting_frequency": {
+      "title": "Sitzungsturnus",
+      "description": "Etwa monatlich, 6-wöchentlich, nach Bedarf.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "invitation_period_days": {
+      "title": "Ladungsfrist (Tage)",
+      "description": "Frist zwischen Ladung und Sitzung nach der Geschäftsordnung (Vorgabe: 7).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "target_member_count": {
+      "title": "Mitgliederzahl (Soll)",
+      "description": "Sollzahl der Mitglieder; null, wenn nicht festgelegt.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "default_meeting_location": {
+      "title": "Standardort für Sitzungen",
+      "description": "Ort, den neue Sitzungen vorbelegt bekommen.",
+      "type": "string",
+      "maxLength": 255
+    },
+    "default_meeting_start_time": {
+      "title": "Standardzeit für Sitzungen",
+      "description": "Uhrzeit HH:MM, die neue Sitzungen vorbelegt bekommen; null, wenn keine.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "allowance_amount": {
+      "title": "Sitzungsgeld",
+      "description": "Sitzungsgeld in Euro je Sitzung mit Punkt als Dezimaltrennzeichen, etwa 25.00; nie negativ (Vorgabe: 0.00).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 12
+    },
+    "start_date": {
+      "title": "Startdatum",
+      "description": "Erster Tag des Gremiums; null, wenn nicht angegeben.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "end_date": {
+      "title": "Enddatum",
+      "description": "Letzter Tag des Gremiums, nicht vor dem Startdatum; null, wenn nicht angegeben.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Aktiv (Vorgabe) oder deaktiviert.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      "invitation_period_days": 14,
+      "target_member_count": 15
+    }
+  ]
+}

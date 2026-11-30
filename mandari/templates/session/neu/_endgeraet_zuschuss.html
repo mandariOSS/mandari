@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Ein Endgeräte-Zuschuss im neuen Rahmen (Issue #944): Person, Betrag, Stand als Punkt mit Text und Vermerk; rechts
 Genehmigen bzw. Als ausgezahlt markieren (ohne Füllfarbe) und Stornieren als Symbolknopf mit derselben Rückfrage.
@@ -17,17 +18,20 @@ Am Handy rücken die Knöpfe unter den Text. Formulare wie session/devices/index
         {% if grant.status == "pending" %}
         <form method="post" action="{% url 'session:device_grant_action' tenant_slug=tenant_slug grant_id=grant.id action='approve' %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Genehmigen</c-ui.button>
         </form>
         {% elif grant.status == "approved" %}
         <form method="post" action="{% url 'session:device_grant_action' tenant_slug=tenant_slug grant_id=grant.id action='pay' %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-ui.button type="submit" variant="secondary" size="sm" icon="banknote">Als ausgezahlt markieren</c-ui.button>
         </form>
         {% endif %}
         <form method="post" action="{% url 'session:device_grant_action' tenant_slug=tenant_slug grant_id=grant.id action='cancel' %}"
               data-confirm="Zuschuss wirklich stornieren?" class="text-gray-600 dark:text-gray-400">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-ui.symbolknopf icon="ban" type="submit" titel="Stornieren" label="Zuschuss für {{ grant.person.display_name }} stornieren" ton="gefahr" />
         </form>
     </div>
