@@ -540,3 +540,33 @@ def check_rate_limit(email: str, max_per_day: int = 3) -> bool:
     today_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
     count = PublicQuestion.objects.filter(questioner_email__iexact=email, created_at__gte=today_start).count()
     return count < max_per_day
+
+
+# --- Fragen und Antworten speichern (ohne Anmeldung, bestätigt über Links per E-Mail) -----------------------------
+# Bürgerfragen gehören dem Bürgerportal, nicht einem Mandanten; sie laufen nicht über die Befehlsschicht, werden aber
+# nur hier geschrieben, nie in den Views (Kennzahl K9). Drosselung und Formular prüft die View vorher.
+
+
+def frage_einreichen(form: Any, recipient: Any) -> Any:
+    """Frage aus dem Formular an ein Ratsmitglied speichern; sie wartet auf die Bestätigung aus dem Postfach."""
+    question = form.save(commit=False)
+    question.recipient = recipient
+    question.body = recipient.body
+    question.status = "unverified"
+    question.issue_token()
+    question.save()
+    return question
+
+
+def frage_bestaetigen(question: Any) -> None:
+    """Bestätigung aus dem Postfach: Die Frage geht in die Moderation."""
+    question.status = "pending"
+    question.save(update_fields=["status", "updated_at"])
+
+
+def antwort_einreichen(question: Any, text: str) -> None:
+    """Antwort des Ratsmitglieds über den Link aus der Mail; sie geht in die Moderation."""
+    question.answer_text = text
+    question.answered_at = timezone.now()
+    question.answer_status = "pending"
+    question.save(update_fields=["answer_text", "answered_at", "answer_status", "updated_at"])

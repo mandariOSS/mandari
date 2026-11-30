@@ -24,7 +24,7 @@ from apps.common.ki_anbieter import KiEndpunkt, KiHinweis, endpunkt_fuer_insight
 from ..models import (
     ChatUsage,
 )
-from ..services import chat_guard
+from ..services import chat_guard, chat_nutzung
 from ._helpers import ActiveBodyRequiredMixin, get_active_body
 
 #: Sitzungsschlüssel der Einwilligung; der Wert ist die Kennung des Anbieters, für den sie gilt
@@ -291,7 +291,7 @@ def _anfrage_pruefen(
     is_allowed, rate_info = _check_rate_limit(request)
     if not is_allowed:
         # Log the blocked attempt
-        ChatUsage.objects.create(
+        chat_nutzung.erfassen(
             session_key=session_key,
             ip_address=ip_address,
             user=user,
@@ -320,7 +320,7 @@ def _anfrage_pruefen(
 
     filter_result = check_message(message, session_key)
     if filter_result.get("blocked"):
-        ChatUsage.objects.create(
+        chat_nutzung.erfassen(
             session_key=session_key,
             ip_address=ip_address,
             user=user,
@@ -386,7 +386,7 @@ def _antworten(
         # eine Verbrauch fehlt dann in Nutzungsgrenze und Tagesobergrenze. Die Antwort ist schon bezahlt; eine
         # Fehlerseite danach würde sie verwerfen, und die Frage käme gleich noch einmal.
         try:
-            ChatUsage.objects.create(
+            chat_nutzung.erfassen(
                 session_key=session_key,
                 ip_address=ip_address,
                 user=user,

@@ -542,14 +542,9 @@ class DecisionDetailView(TemplateView):
             messages.error(request, "Es wurden gerade zu viele Benachrichtigungen angefragt. Bitte später erneut.")
             return redirect("insight_core:insight:decision_detail", pk=ziel)
 
-        subscription, created = DecisionSubscription.objects.get_or_create(agenda_item=item, email=email)
         # Die Antwort ist für jede Adresse dieselbe: Wer eine fremde Adresse einträgt, erfährt nicht, ob sie den
         # Beschluss schon abonniert hat. Ein bestehendes, aktives Abo bleibt unverändert und löst keine Mail aus.
-        aktiv = not created and subscription.confirmed and subscription.unsubscribed_at is None
-        if not created and not aktiv:
-            subscription.unsubscribed_at = None
-            subscription.confirmed = False
-            subscription.save(update_fields=["unsubscribed_at", "confirmed"])
+        subscription, aktiv = decision_tracking.abo_eintragen(item, email)
         # Je Empfängeradresse gedrosselt; die Antwort bleibt gleich
         if not aktiv and not throttle.mail_address_exceeded(email):
             decision_tracking.send_confirmation(subscription)
@@ -632,10 +627,7 @@ def confirm_decision_subscription(request, token):
             icon="bell-ring",
         )
     if not already:
-        subscription.confirmed = True
-        subscription.confirmed_at = timezone.now()
-        subscription.unsubscribed_at = None
-        subscription.save(update_fields=["confirmed", "confirmed_at", "unsubscribed_at"])
+        decision_tracking.abo_bestaetigen(subscription)
     return _subscription_status(
         request,
         {
@@ -671,9 +663,7 @@ def unsubscribe_decision(request, token):
             button="Abmelden",
             icon="bell-off",
         )
-    if subscription.unsubscribed_at is None:
-        subscription.unsubscribed_at = timezone.now()
-        subscription.save(update_fields=["unsubscribed_at"])
+    decision_tracking.abo_beenden(subscription)
     return _subscription_status(
         request,
         {

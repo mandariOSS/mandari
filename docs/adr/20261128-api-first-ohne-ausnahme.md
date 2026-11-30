@@ -59,6 +59,24 @@ Dienst dieselben Befehle über den `HttpClient` aus A6 an. An Verträgen, Handle
 nichts. Messbar ist das an den Kennzahlen K1, K5, K7 und K9 für den Teil, die alle bei null stehen müssen. Ein eigener
 Dienst nur der Ordnung halber kostet Betrieb, Latenz und Fehlerfälle und wird nicht gebaut.
 
+### Abgrenzung: was kein Befehl ist (Nachtrag 30.11.2026)
+
+Befehle gelten für Fachdaten, die eine angemeldete Person in einem Mandanten (Session, Work, später ein eigenes
+Bürgerportal) ändert. Drei Arten von Schreibzugriffen sind keine Befehle, weil sie ohne Person oder vor der Anmeldung
+laufen oder die Anmeldung selbst schützen. Auch sie schreiben nie in Views, sondern über den Dienst ihres Eigentümers
+(K9 zählt sie mit und steht bei null):
+
+- **Identitätsanbieter (`apps.accounts`):** Anmeldung und Anmeldeversuche, Abmelden, Registrierung, Bestätigung der
+  E-Mail-Adresse, Passwort zurücksetzen, Sitzungen und Sicherheitsschlüssel des eigenen Kontos. Sie folgen den
+  Abläufen des Anbieters (Formulare, Links per E-Mail, OpenID Connect) und sind für Anwendungen bewusst nicht über
+  Access-Tokens erreichbar: Ein Token im Namen einer Person darf deren Anmeldung nicht ändern.
+- **Öffentliche Beteiligung ohne Anmeldung (`insight_core`):** Abos mit Double-Opt-in, Bürgerfragen und Antworten über
+  Links per E-Mail, Fehlermeldungen von der Fehlerseite. Sie gehören keinem Mandanten; mit Etappe 7 (#1593) bekommt das
+  Bürgerportal eigene Befehle für angemeldete Personen (Merkliste).
+- **Betriebsdaten und Bereitstellung:** Messwerte wie die Nutzung des KI-Assistenten und Anmeldeversuche sowie die
+  Bereitstellung aus dem Kundenportal (Dienstkonto, kein Auftrag einer Person; Punkt 5). Sie schreibt über die
+  Mandantenverwaltung (`apps/tenants/schreiben.py`).
+
 ### Verhältnis zu bestehenden Entscheidungen
 
 - **A6 (Befehle synchron)** bleibt die Technik: Dispatcher, Quittung, Idempotenz, RFC 9457, In-Process- und

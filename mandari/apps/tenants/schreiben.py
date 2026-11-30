@@ -21,7 +21,16 @@ from typing import Any
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import AdministrationContact, CouncilParty, Membership, Organization, Role, Topic, UserInvitation
+from .models import (
+    AdministrationContact,
+    CouncilParty,
+    Membership,
+    Organization,
+    PartyGroup,
+    Role,
+    Topic,
+    UserInvitation,
+)
 
 # ---------------------------------------------------------------------------
 # Mitgliedschaften
@@ -162,3 +171,49 @@ def verwaltungskontakt_loeschen(organization: Organization, contact_id: Any) -> 
 def ratsfraktion_anlegen(organization: Organization, **felder: Any) -> CouncilParty:
     """Neue Ratsfraktion (``felder`` wie am Modell)."""
     return CouncilParty.objects.create(organization=organization, **felder)
+
+
+def vertragsangaben_aendern(org: Organization, data: dict[str, Any]) -> list[str]:
+    """
+    Vertragsangaben einer Organisation aus dem Kundenportal ändern (Bereitstellung, ``PATCH
+    /api/provisioning/organizations/<slug>/``): Plan, aktiv, Grenzen für Mitglieder und Gäste, Rechnungsreferenz und
+    Parteien. Ungültige Werte bleiben unbeachtet; das Ergebnis nennt die geänderten Felder (leer: nichts Gültiges).
+    """
+    fields: list[str] = []
+    if "plan" in data and isinstance(data["plan"], str) and data["plan"].strip():
+        org.plan = data["plan"].strip()
+        fields.append("plan")
+    if "is_active" in data and isinstance(data["is_active"], bool):
+        org.is_active = data["is_active"]
+        fields.append("is_active")
+    if "member_limit" in data and (data["member_limit"] is None or isinstance(data["member_limit"], int)):
+        org.member_limit = data["member_limit"]
+        fields.append("member_limit")
+    # guest_limit: Integer >= 0 (Portal-Addon setzt den Wert; Standard 25)
+    if "guest_limit" in data and isinstance(data["guest_limit"], int) and data["guest_limit"] >= 0:
+        org.guest_limit = data["guest_limit"]
+        fields.append("guest_limit")
+    if "billing_reference" in data and isinstance(data["billing_reference"], str):
+        org.billing_reference = data["billing_reference"].strip()
+        fields.append("billing_reference")
+
+    # Parteien: Liste von Namen — get_or_create je Name
+    parties_updated = False
+    if "parties" in data and isinstance(data["parties"], list) and all(isinstance(p, str) for p in data["parties"]):
+        names = [p.strip() for p in data["parties"] if p.strip()]
+        parties: list[PartyGroup] = []
+        for name in names:
+            party = PartyGroup.objects.filter(name__iexact=name).first()
+            if party is None:
+                party = PartyGroup.objects.create(name=name)
+            if party not in parties:
+                parties.append(party)
+        # Primäre Parteigruppe (FK) bleibt immer verknüpft
+        if org.party_group and org.party_group not in parties:
+            parties.append(org.party_group)
+        org.parties.set(parties)
+        parties_updated = True
+
+    if fields:
+        org.save(update_fields=fields + ["updated_at"])
+    return fields + (["parties"] if parties_updated else [])
