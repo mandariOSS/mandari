@@ -1421,8 +1421,9 @@ def _gehoert_dazu(absatz: Absatz, zeile: Zeile, links: float, rechts: float) -> 
     woerter = _woerter(zeile)
     wortbreite = woerter[0][3] - woerter[0][2] if woerter else 0.0
     if vorige.x1 + _leer(vorige) + wortbreite <= rechts - 0.3:
-        # Satzende auch vor schließender Klammer oder schließendem Anführungszeichen: „… aufgeführt.)“
-        satzende = vorige.text.rstrip().rstrip(SCHLIESSEND)[-1:] in ".:!?;"
+        # Satzende auch vor schließender Klammer oder schließendem Anführungszeichen: „… aufgeführt.)“, „… . )“
+        rest = vorige.text.rstrip(SCHLIESSEND + " \t")
+        satzende = rest != "" and rest[-1] in ".:!?;"
         if satzende or rechts - vorige.x1 > (rechts - links) * 0.6:
             return False
         vorige.harter_umbruch = True
@@ -2163,8 +2164,8 @@ def _bildhoehe(absatz: Absatz) -> float:
 
 def _satzlage(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> tuple[float, float]:
     """
-    Grundlinie der ersten Zeile und Zeilenhöhe im Satz, so dass jede Zeile des Absatzes (auf seiner ersten Seite) auf
-    demselben Pixel steht wie im Original. Chromium setzt jede Grundlinie auf ganze Pixel (0,75 pt), die Lage davor
+    Grundlinie der ersten Zeile und Zeilenhöhe im Satz, so dass jede Zeile des Absatzes auf demselben Pixel steht wie
+    im Original. Chromium setzt jede Grundlinie auf ganze Pixel (0,75 pt), die Lage davor
     rechnet es in 1/64 Pixel. Word rechnet ebenso in Pixeln, aber mit der unrunden Zeilenhöhe der Schrift (Arial 11 pt:
     16,87 px): Meist stehen die Zeilen 17 px auseinander, jede siebte bis achte nur 16 px. Mit der häufigsten Höhe als
     Zeilenhöhe wanderte der Text deshalb je Absatz um bis zu 1 pt (#1600). Passt keine Zeilenhöhe zu allen Zeilen
@@ -2178,35 +2179,41 @@ def _satzlage(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> t
         hoehe = statistics.median(abstaende)
     else:
         hoehe = zeilenhoehen.get((haupt.schrift, round(haupt.groesse, 1)), haupt.groesse * 1.15)
-    gruende = [z.grund for z in absatz.zeilen if z.seite == absatz.zeilen[0].seite]
+    seiten = [[z.grund for z in absatz.zeilen if z.seite == s] for s in sorted({z.seite for z in absatz.zeilen})]
     # Eine Zeile: mitten auf ihr Pixel, damit kleine Abweichungen davor sie nicht auf das nächste schieben
-    absatz.satz = _raster(gruende) or (round(gruende[0] / 0.75) * 0.75, _zeilenhoehe_im_satz(hoehe))
+    absatz.satz = _raster(seiten) or (round(seiten[0][0] / 0.75) * 0.75, _zeilenhoehe_im_satz(hoehe))
     return absatz.satz
 
 
-def _raster(gruende: list[float]) -> tuple[float, float] | None:
+def _raster(seiten: list[list[float]]) -> tuple[float, float] | None:
     """
     Grundlinie der ersten Zeile und Zeilenhöhe (pt, je auf 1/64 Pixel), mit denen Chromium jede Grundlinie auf das
-    Pixel rundet, auf dem sie im Original liegt; die Zeilenhöhe möglichst nah am mittleren Abstand. ``None``: Keine
-    Zeilenhöhe passt zu allen Zeilen.
+    Pixel rundet, auf dem sie im Original liegt; die Zeilenhöhe möglichst nah am mittleren Abstand. ``seiten``: die
+    Grundlinien des Absatzes je Seite. Die Zeilenhöhe gilt auf allen Seiten, die erste Zeile jeder Folgeseite setzt die
+    Satz-Kette an den Satzspiegel; dort muss das Raster nur zu den Abständen passen. ``None``: Keine Zeilenhöhe passt
+    zu allen Zeilen.
     """
-    if len(gruende) < 2:
+    ziele = [[round(g / 0.75) for g in gruende] for gruende in seiten]
+    schritte = sum(len(z) - 1 for z in ziele)
+    if schritte == 0:
         return None
-    ziele = [round(g / 0.75) for g in gruende]
-    mittel = (ziele[-1] - ziele[0]) / (len(ziele) - 1)
+    mittel = sum(z[-1] - z[0] for z in ziele) / schritte
     if mittel < 4:  # keine Textzeilen untereinander
         return None
     bester: tuple[tuple[float, float], float, float] | None = None
     for k in range(round((mittel - 1) * 64), round((mittel + 1) * 64) + 1):
         schritt = k / 64
-        # Lage der ersten Grundlinie (px), bei der jede Zeile auf ihr Pixel gerundet wird
-        von = max(z - 0.5 - i * schritt for i, z in enumerate(ziele))
-        bis = min(z + 0.5 - i * schritt for i, z in enumerate(ziele))
-        if bis - von < 2 / 64:  # mit Spiel, Chromium rundet die Hälfte nicht verlässlich
+        # Je Seite: Lage der ersten Grundlinie (px), bei der jede Zeile auf ihr Pixel gerundet wird
+        lagen = [
+            (max(z - 0.5 - i * schritt for i, z in enumerate(zz)), min(z + 0.5 - i * schritt for i, z in enumerate(zz)))
+            for zz in ziele
+        ]
+        spiel = min(bis - von for von, bis in lagen)
+        if spiel < 2 / 64:  # mit Spiel, Chromium rundet die Hälfte nicht verlässlich
             continue
-        guete = (abs(schritt - mittel), von - bis)
+        guete = (abs(schritt - mittel), -spiel)
         if bester is None or guete < bester[0]:
-            bester = (guete, schritt, (von + bis) / 2)
+            bester = (guete, schritt, sum(lagen[0]) / 2)
     if bester is None:
         return None
     _, schritt, start = bester

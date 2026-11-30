@@ -843,7 +843,8 @@ def test_bildhoehe_wie_chromium(breite: float, png: tuple[int, int], hoehe_px: f
 
 
 @pytest.mark.parametrize(
-    ("ende", "getrennt"), [("aufgeführt.)", True), ("aufgeführt.“", True), ("aufgeführt (", False)]
+    ("ende", "getrennt"),
+    [("aufgeführt.)", True), ("aufgeführt.“", True), ("aufgeführt. )", True), ("aufgeführt (", False)],
 )
 def test_satzende_vor_klammer_beendet_den_absatz(ende: str, getrennt: bool) -> None:
     """
@@ -855,3 +856,44 @@ def test_satzende_vor_klammer_beendet_den_absatz(ende: str, getrennt: bool) -> N
     naechste.grund = vorige.grund + 12.75
     absaetze = pdf_treu._absaetze([vorige, naechste], 57.0, 553.0, [])
     assert len(absaetze) == (2 if getrennt else 1)
+
+
+def test_zeile_nur_aus_klammer_ist_kein_satzende() -> None:
+    """Eine eingerückte Zeile nur mit „)“: Ohne Text davor ist das kein Satzende, der Absatz geht weiter."""
+    klammer = _zeile(")", x0=350.0)
+    naechste = _zeile("Herr Fuchs stellte den Antrag zur Abstimmung.")
+    naechste.grund = klammer.grund + 12.75
+    assert len(pdf_treu._absaetze([klammer, naechste], 57.0, 553.0, [])) == 1
+
+
+def test_zeilenhoehe_passt_zu_den_zeilen_aller_seiten() -> None:
+    """
+    Zwei Zeilen im Abstand 12,75 pt auf der ersten Seite, 41 im Abstand 12 pt auf der nächsten: Die Zeilenhöhe gilt auf
+    beiden Seiten. Aus der ersten Seite allein (12,75 pt) stünde die letzte Zeile 30 pt zu tief; passt kein Raster zu
+    allen Zeilen, bleibt es beim häufigsten Abstand.
+    """
+    zeilen = []
+    for seite, start, schritt, anzahl in ((0, 400.0, 12.75, 2), (1, 95.0, 12.0, 41)):
+        for i in range(anzahl):
+            zeile = _zeile("Text der Niederschrift")
+            zeile.seite, zeile.grund = seite, start + i * schritt
+            zeilen.append(zeile)
+    _, hoehe = pdf_treu._satzlage(pdf_treu.Absatz(zeilen), {})
+    assert hoehe == 12.0
+
+    # Word-Raster über zwei Seiten: dieselbe unrunde Zeilenhöhe trifft auf beiden jede Zeile
+    zeilen = []
+    for seite, start, anzahl in ((0, 900.3, 3), (1, 108.4, 12)):
+        for i in range(anzahl):
+            zeile = _zeile("Text der Niederschrift")
+            zeile.seite, zeile.grund = seite, round(start + i * 16.865) * 0.75
+            zeilen.append(zeile)
+    grund, hoehe = pdf_treu._satzlage(pdf_treu.Absatz(zeilen), {})
+    assert hoehe != 12.75
+    for seite in (0, 1):
+        auf_der_seite = [z.grund / 0.75 for z in zeilen if z.seite == seite]
+        assert any(
+            all(math.floor(t / 64 + i * hoehe / 0.75 + 0.5) == round(g) for i, g in enumerate(auf_der_seite))
+            for t in range(round((auf_der_seite[0] - 1) * 64), round((auf_der_seite[0] + 1) * 64))
+        )
+    assert math.floor(grund / 0.75 + 0.5) == round(zeilen[0].grund / 0.75)
