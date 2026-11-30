@@ -430,6 +430,17 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     # RIS-Ansichten in Work (Issue #1590): Antwortentwurf als Dokument, Übernahme aus dem RIS zurücknehmen (#868)
     "work.document.create_from_inquiry": (COMMAND, "apps.work", frozenset({PB})),
     "work.risreassignment.revert": (COMMAND, "apps.work", frozenset({INTERN})),
+    # Laufende Fraktionssitzung, Anlegen und nichtöffentliche Unterlagen (Issue #1590)
+    "work.factionmeeting.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionagendaitem.update_notes": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.assign_tasks": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.toggle_task": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.factionattendance.record": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionmeeting.assign_roles": (COMMAND, "apps.work", frozenset({PB})),
+    "work.factionagendaitem.add_in_session": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionagendaitem.move_in_session": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionmeeting.upload_internal_document": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionmeeting.import_internal_items": (COMMAND, "apps.work", frozenset({NOE})),
 }
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
@@ -662,6 +673,29 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/signature_block",
     ],
     "work.document.create_from_inquiry": ["#/properties/seal"],
+    "work.factionmeeting.create": [
+        "#/properties/title",
+        "#/properties/location",
+        "#/properties/video_link",
+        "#/properties/description",
+    ],
+    "work.factionagendaitem.update_notes": [
+        "#/properties/html",
+    ],
+    "work.factionagendaitem.assign_tasks": [
+        "#/properties/title",
+    ],
+    "work.factionagendaitem.add_in_session": [
+        "#/properties/title",
+        "#/properties/description",
+    ],
+    "work.factionmeeting.upload_internal_document": [
+        "#/properties/file/properties/name",
+    ],
+    "work.factionmeeting.import_internal_items": [
+        "#/properties/items/items/properties/number",
+        "#/properties/items/items/properties/title",
+    ],
 }
 
 #: Genauer Zuschnitt der Inhaltsfelder: jedes Feld, das am Ende einen Wert trägt, mit ``maxLength``.
@@ -929,6 +963,29 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/signature_block": 20000,
     },
     "work.document.create_from_inquiry": {"#/properties/seal": 100000},
+    "work.factionmeeting.create": {
+        "#/properties/title": 200,
+        "#/properties/location": 500,
+        "#/properties/video_link": 2000,
+        "#/properties/description": 50000,
+    },
+    "work.factionagendaitem.update_notes": {
+        "#/properties/html": 200000,
+    },
+    "work.factionagendaitem.assign_tasks": {
+        "#/properties/title": 200,
+    },
+    "work.factionagendaitem.add_in_session": {
+        "#/properties/title": 500,
+        "#/properties/description": 100000,
+    },
+    "work.factionmeeting.upload_internal_document": {
+        "#/properties/file/properties/name": 255,
+    },
+    "work.factionmeeting.import_internal_items": {
+        "#/properties/items/items/properties/number": 20,
+        "#/properties/items/items/properties/title": 500,
+    },
 }
 
 #: Die einzigen Muster in den ausgelieferten Schemas. „Verankert und ohne Leerraum“ schließt Sätze
@@ -946,6 +1003,9 @@ MUSTER: dict[str, int] = {
     "^[A-Za-z0-9_-]{1,128}$": 128,  # Token eines Links (Annahme einer Einladung, Issue #1589)
     "^[A-Za-z0-9._:-]{1,255}$": 255,  # Token des Rückmeldelinks zur Ladung (Issue #541)
     "^[A-Za-z0-9-]{8,64}$": 64,  # Kennung eines Editorfensters (Work, Issue #1018)
+    "^[0-9a-f]{16}$": 16,  # Stand der Notizen eines TOPs (Fingerabdruck, Sitzungsansicht, Issue #1590)
+    # Gruppe für Aufgaben aus dem TOP: alle, rolle:<Kennung> oder thema:<Kennung> (Issue #1590)
+    "^(?:alle|(?:rolle|thema):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$": 42,
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")

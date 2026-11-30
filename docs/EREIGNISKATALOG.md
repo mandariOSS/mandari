@@ -271,7 +271,9 @@ die diese Person nennen, im Journal geleert.
 | `work.documenttype.delete` | Befehl | 1 | `apps.work` | intern | Dokumenttyp löschen |
 | `work.documenttype.update` | Befehl | 1 | `apps.work` | intern | Dokumenttyp ändern |
 | `work.factionagendaitem.accept` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschlag aufnehmen |
+| `work.factionagendaitem.add_in_session` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP in der laufenden Sitzung ergänzen |
 | `work.factionagendaitem.add_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis am TOP ergänzen |
+| `work.factionagendaitem.assign_tasks` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgaben aus dem TOP vergeben |
 | `work.factionagendaitem.clear_decision` | Befehl | 1 | `apps.work` | nichtoeffentlich | Abstimmung entfernen |
 | `work.factionagendaitem.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP eintragen |
 | `work.factionagendaitem.create_task` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgabe zum TOP anlegen |
@@ -279,27 +281,34 @@ die diese Person nennen, im Journal geleert.
 | `work.factionagendaitem.link_motion` | Befehl | 1 | `apps.work` | nichtoeffentlich | Dokument am TOP verknüpfen |
 | `work.factionagendaitem.link_paper` | Befehl | 1 | `apps.work` | nichtoeffentlich | RIS-Vorlage am TOP verknüpfen |
 | `work.factionagendaitem.move` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP verschieben |
+| `work.factionagendaitem.move_in_session` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP in der laufenden Sitzung verschieben |
 | `work.factionagendaitem.propose` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP vorschlagen |
 | `work.factionagendaitem.record_decision` | Befehl | 1 | `apps.work` | nichtoeffentlich | Abstimmung erfassen |
 | `work.factionagendaitem.reject` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschlag ablehnen |
 | `work.factionagendaitem.remove_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis am TOP entfernen |
+| `work.factionagendaitem.toggle_task` | Befehl | 1 | `apps.work` | intern | Aufgabe aus dem TOP abhaken oder wieder öffnen |
 | `work.factionagendaitem.unlink_motion` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verknüpfung mit einem Dokument lösen |
 | `work.factionagendaitem.unlink_paper` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verknüpfung mit einer RIS-Vorlage lösen |
 | `work.factionagendaitem.update` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP ändern |
+| `work.factionagendaitem.update_notes` | Befehl | 1 | `apps.work` | nichtoeffentlich | Notizen eines TOPs speichern |
 | `work.factionagendaitemattachment.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anlage an den TOP hängen |
 | `work.factionagendaitemattachment.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anlage vom TOP entfernen |
 | `work.factionattendance.add` | Befehl | 1 | `apps.work` | personenbezogen | Teilnahme hinzufügen |
 | `work.factionattendance.change_participation` | Befehl | 1 | `apps.work` | personenbezogen | Teilnahmeart ändern |
 | `work.factionattendance.check_in` | Befehl | 1 | `apps.work` | personenbezogen | Anwesenheit eintragen |
 | `work.factionattendance.check_out` | Befehl | 1 | `apps.work` | personenbezogen | Gehen eintragen |
+| `work.factionattendance.record` | Befehl | 1 | `apps.work` | personenbezogen | Anwesenheit in der laufenden Sitzung erfassen |
 | `work.factionattendance.respond` | Befehl | 1 | `apps.work` | personenbezogen | Zur Fraktionssitzung zu- oder absagen |
 | `work.factionmeeting.acknowledge_agenda_change` | Befehl | 1 | `apps.work` | intern | Änderung der Tagesordnung ohne E-Mail übernehmen |
 | `work.factionmeeting.approve_protocol` | Befehl | 1 | `apps.work` | intern | Protokoll einer Fraktionssitzung genehmigen |
+| `work.factionmeeting.assign_roles` | Befehl | 1 | `apps.work` | personenbezogen | Sitzungsleitung und Schriftführung festlegen |
 | `work.factionmeeting.cancel` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung absagen |
 | `work.factionmeeting.change_status` | Befehl | 1 | `apps.work` | intern | Status einer Fraktionssitzung ändern |
 | `work.factionmeeting.confirm_attendance` | Befehl | 1 | `apps.work` | personenbezogen | Teilnahmen final bestätigen |
+| `work.factionmeeting.create` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung anlegen |
 | `work.factionmeeting.delete` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung löschen |
 | `work.factionmeeting.end` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung beenden |
+| `work.factionmeeting.import_internal_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschläge einer nichtöffentlichen Unterlage als TOPs übernehmen |
 | `work.factionmeeting.import_ris_items` | Befehl | 1 | `apps.work` | nichtoeffentlich | Punkte einer Ratssitzung übernehmen |
 | `work.factionmeeting.invite` | Befehl | 1 | `apps.work` | intern | Zur Fraktionssitzung einladen |
 | `work.factionmeeting.invited` | Ereignis | 1 | `apps.work` | intern | Einladung zur Fraktionssitzung versendet |
@@ -308,6 +317,7 @@ die diese Person nennen, im Journal geleert.
 | `work.factionmeeting.start` | Befehl | 1 | `apps.work` | intern | Fraktionssitzung beginnen |
 | `work.factionmeeting.undo_start` | Befehl | 1 | `apps.work` | intern | Start einer Fraktionssitzung zurücknehmen |
 | `work.factionmeeting.update` | Befehl | 1 | `apps.work` | intern | Angaben einer Fraktionssitzung ändern |
+| `work.factionmeeting.upload_internal_document` | Befehl | 1 | `apps.work` | nichtoeffentlich | Nichtöffentliche Unterlage einlesen |
 | `work.factionprotocolentry.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag erfassen |
 | `work.factionprotocolentry.create_task` | Befehl | 1 | `apps.work` | nichtoeffentlich | Aufgabe aus einem Protokolleintrag anlegen |
 | `work.factionprotocolentry.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Protokolleintrag löschen |
@@ -8109,6 +8119,45 @@ Beispiel 1:
 }
 ```
 
+### work.factionagendaitem.add_in_session v1
+
+**TOP in der laufenden Sitzung ergänzen.** Trägt in der laufenden Sitzung einen TOP am Ende seines Teils oder als letzten Unterpunkt eines TOPs der obersten Ebene ein (Issue #1166), etwa nach einer geänderten Tagesordnung. Unter einem nichtöffentlichen TOP ist jeder Unterpunkt nichtöffentlich; Nichtöffentliches nur für Vereidigte (403) und nur, wenn die Art der Sitzung einen nichtöffentlichen Teil hat. Gibt es einen TOP mit gleichem Titel, lehnt der Befehl mit 409 (top-doppelt) ab, außer mit allow_duplicate (Issue #1436). Nur solange die Sitzung läuft (sonst 409) und ihr Protokoll nicht genehmigt ist: wer die Sitzung verwaltet, mit „Tagesordnungspunkte direkt erstellen“ oder als Schriftführung der Sitzung. Die Quittung nennt die Nummer. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionagendaitem.add_in_session/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.add_in_session/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Titel des TOPs. |
+| `visibility` | nein | Code: `public`, `internal` | public (öffentlich, ohne Angabe) oder internal (nichtöffentlich). |
+| `parent` | nein | Zeichenkette (uuid) | TOP der obersten Ebene, unter den der neue als Unterpunkt kommt. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 100000 Zeichen) | Beschreibung des TOPs; höchstens 1.000 Zeichen. |
+| `allow_duplicate` | nein | Wahrheitswert | Auch anlegen, wenn es einen TOP mit gleichem Titel gibt. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Geänderte Tagesordnung",
+  "visibility": "public"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Nachtrag",
+  "parent": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "allow_duplicate": true
+}
+```
+
 ### work.factionagendaitem.add_link v1
 
 **Verweis am TOP ergänzen.** Ergänzt einen Verweis mit Bezeichnung und http(s)-Adresse (sonst 422). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
@@ -8131,6 +8180,41 @@ Beispiel 1:
   "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "label": "Stadtrat",
   "url": "https://www.example.org/rat"
+}
+```
+
+### work.factionagendaitem.assign_tasks v1
+
+**Aufgaben aus dem TOP vergeben.** Legt zum TOP eine Aufgabe je Person an, verknüpft mit Sitzung und TOP. Gruppen (Rolle, Fachgebiet, alle Mitglieder) werden in ihre Mitglieder aufgelöst, doppelt Gewählte bekommen eine Aufgabe; ohne Auswahl übernimmt die anlegende Person die Aufgabe. Bei nichtöffentlichen TOPs nur Vereidigte; enthält die Auswahl niemanden, der die Aufgabe bekommen kann, 422. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Die Quittung nennt die Kennungen der Aufgaben. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionagendaitem.assign_tasks/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.assign_tasks/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404). |
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Was zu tun ist. |
+| `due_date` | nein | Zeichenkette (date) | Fällig bis. |
+| `persons` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen der Mitgliedschaften, die eine Aufgabe bekommen. |
+| `groups` | nein | Liste aus Zeichenkette (Muster `^(?:alle\|(?:rolle\|thema):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`) (0 bis 200 Einträge) | Gruppen, deren Mitglieder je eine Aufgabe bekommen: alle, rolle:&lt;Kennung&gt; oder thema:&lt;Kennung&gt;. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "title": "Pressemitteilung vorbereiten",
+  "due_date": "2026-12-08",
+  "persons": [
+    "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+  ],
+  "groups": [
+    "alle",
+    "rolle:5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
+  ]
 }
 ```
 
@@ -8237,7 +8321,7 @@ Beispiel 1:
 
 ### work.factionagendaitem.link_motion v1
 
-**Dokument am TOP verknüpfen.** Verknüpft ein Dokument (Antrag) der Organisation, das das Mitglied sehen darf (sonst 404). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
+**Dokument am TOP verknüpfen.** Verknüpft ein Dokument (Antrag) der Organisation, das das Mitglied sehen darf (sonst 404). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen), in der laufenden Sitzung auch die Schriftführung (Tischvorlage). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8260,7 +8344,7 @@ Beispiel 1:
 
 ### work.factionagendaitem.link_paper v1
 
-**RIS-Vorlage am TOP verknüpfen.** Verknüpft eine Vorlage aus dem RIS der Kommunen der Organisation; unbekannte Vorlagen ändern nichts. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
+**RIS-Vorlage am TOP verknüpfen.** Verknüpft eine Vorlage aus dem RIS der Kommunen der Organisation; unbekannte Vorlagen ändern nichts, die Quittung nennt dann keine Vorlage (paper). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen), in der laufenden Sitzung auch die Schriftführung (Tischvorlage). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8318,6 +8402,31 @@ Beispiel 2:
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "direction": "up"
+}
+```
+
+### work.factionagendaitem.move_in_session v1
+
+**TOP in der laufenden Sitzung verschieben.** Verschiebt einen TOP in der laufenden Sitzung (Issue #1436): up und down unter seinen Geschwistern, internal ans Ende des nichtöffentlichen Teils (Unterpunkte gehen mit, ein Unterpunkt wird dort ein eigener TOP), public zurück in den öffentlichen Teil. Nummern beider Teile werden neu vergeben; Notizen, Beschluss, Aufgaben und Unterlagen bleiben am TOP, der Genehmigungs-TOP bleibt an seiner Stelle. Nur solange die Sitzung läuft (sonst 409) und ihr Protokoll nicht genehmigt ist: wer die Tagesordnung verwaltet (Ersteller:in oder „vollständig verwalten“) oder als Schriftführung der Sitzung; Nichtöffentliches nur für Vereidigte (403). Die Quittung nennt die neue Nummer. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionagendaitem.move_in_session/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.move_in_session/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `direction` | ja | Code: `up`, `down`, `internal`, `public` | up (nach oben), down (nach unten), internal (in den nichtöffentlichen Teil) oder public (in den öffentlichen Teil). |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "direction": "internal"
 }
 ```
 
@@ -8427,6 +8536,30 @@ Beispiel 1:
 }
 ```
 
+### work.factionagendaitem.toggle_task v1
+
+**Aufgabe aus dem TOP abhaken oder wieder öffnen.** Hakt eine Aufgabe des TOPs ab oder öffnet sie wieder (Spalte „Offen“), je nach jetzigem Stand, wie auf dem Aufgabenboard und ohne Eintrag im Verlauf. Nur Aufgaben dieses TOPs, die die Person sieht und ändern darf (erstellt, zuständig oder „Aufgaben verwalten“), sonst 403. Recht in der Organisation: Fraktionssitzungen ansehen; nichtöffentliche TOPs nur für Vereidigte. Die Quittung nennt die Erledigung danach. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionagendaitem.toggle_task/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.toggle_task/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404). |
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "task": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+}
+```
+
 ### work.factionagendaitem.unlink_motion v1
 
 **Verknüpfung mit einem Dokument lösen.** Löst die Verknüpfung des TOPs mit einem Dokument. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
@@ -8508,9 +8641,35 @@ Beispiel 2:
 }
 ```
 
+### work.factionagendaitem.update_notes v1
+
+**Notizen eines TOPs speichern.** Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Die Quittung nennt den neuen Stand. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionagendaitem.update_notes/v1.json`](../mandari/hub/contracts/schemas/work.factionagendaitem.update_notes/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404). |
+| `html` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Notizen als HTML des Editors; leer löscht sie. |
+| `base` | nein | Zeichenkette (Muster `^[0-9a-f]{16}$`) | Fingerabdruck der Notizen, von denen der Editor ausgeht (aus der letzten Quittung); ohne Angabe wird ohne Prüfung gespeichert. |
+
+Beispiel 1:
+
+```json
+{
+  "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "html": "<p>Rückfrage an die Verwaltung</p>",
+  "base": "0123456789abcdef"
+}
+```
+
 ### work.factionagendaitemattachment.create v1
 
-**Anlage an den TOP hängen.** Hängt eine Datei (Dokumente bis 20 MB) an den TOP. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; file nennt Name, Größe und SHA-256; ohne Datei 422. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.
+**Anlage an den TOP hängen.** Hängt eine Datei (Dokumente bis 20 MB) an den TOP. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; file nennt Name, Größe und SHA-256; ohne Datei 422. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen), in der laufenden Sitzung auch die Schriftführung (Tischvorlage). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8563,7 +8722,7 @@ Beispiel 1:
 
 ### work.factionattendance.add v1
 
-**Teilnahme hinzufügen.** Nimmt einen Gast oder ein Mitglied in die Teilnehmerliste auf; vor der Sitzung eingeladen, sonst anwesend. Recht in der Organisation: Fraktionssitzungen vollständig verwalten. Handler: apps.work.
+**Teilnahme hinzufügen.** Nimmt einen Gast oder ein Mitglied in die Teilnehmerliste auf; vor der Sitzung eingeladen, sonst anwesend. Recht in der Organisation: Fraktionssitzungen vollständig verwalten; Gäste in der laufenden Sitzung trägt auch die Schriftführung der Sitzung ein. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8673,6 +8832,44 @@ Beispiel 1:
 }
 ```
 
+### work.factionattendance.record v1
+
+**Anwesenheit in der laufenden Sitzung erfassen.** Setzt Status (anwesend, abwesend, entschuldigt) und Teilnahmeart (vor Ort, online) einer Teilnahme; wer anwesend wird, bekommt die Zeit des Eintritts. Mit membership statt attendance trägt der Befehl ein aktives Mitglied der Organisation ohne Einladung ein (Issue #1436); hat es inzwischen eine Teilnahme, wird sie gesetzt. Nur während der Sitzung und vor der Bestätigung der Teilnahmen: mit „vollständig verwalten“ oder als Schriftführung der Sitzung, Mitglieder ohne Einladung nur mit „vollständig verwalten“. Unbekannte Teilnahmen oder Mitglieder und Angaben ohne Wirkung sind 422. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.factionattendance.record/v1.json`](../mandari/hub/contracts/schemas/work.factionattendance.record/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `attendance` | nein | Zeichenkette (uuid) | Kennung der Teilnahme (auch eines Gastes). |
+| `membership` | nein | Zeichenkette (uuid) | Kennung der Mitgliedschaft eines Mitglieds ohne Einladung. |
+| `status` | nein | Code: `present`, `absent`, `excused` | present (anwesend), absent (abwesend) oder excused (entschuldigt). |
+| `participation_type` | nein | Code: `onsite`, `online` | onsite (vor Ort) oder online. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "attendance": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "status": "present",
+  "participation_type": "online"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "membership": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+  "status": "excused"
+}
+```
+
 ### work.factionattendance.respond v1
 
 **Zur Fraktionssitzung zu- oder absagen.** Antwort auf die eigene Einladung, nur mit eingeschalteten Zu- und Absagen und vor der Bestätigung der Teilnahmen. Ohne Einladung 404. Zugang zur Fraktionssitzung (Recht „Öffentlichen Teil anzeigen“). Handler: apps.work.
@@ -8737,6 +8934,40 @@ Beispiel 1:
 ```json
 {
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.factionmeeting.assign_roles v1
+
+**Sitzungsleitung und Schriftführung festlegen.** Legt Sitzungsleitung (chair) und Schriftführung (minute_taker) einer Fraktionssitzung fest; null entfernt die Rolle, ohne Angabe bleibt sie. Nur aktive Mitglieder der Organisation ohne Gastzugang (sonst 422). Wer die Sitzung verwaltet (Ersteller:in oder „vollständig verwalten“), solange sie geplant, eingeladen oder laufend ist. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.factionmeeting.assign_roles/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.assign_roles/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `chair` | nein | Zeichenkette oder null (uuid) | Kennung der Mitgliedschaft; null entfernt die Sitzungsleitung. |
+| `minute_taker` | nein | Zeichenkette oder null (uuid) | Kennung der Mitgliedschaft; null entfernt die Schriftführung. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "chair": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "minute_taker": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "minute_taker": null
 }
 ```
 
@@ -8805,6 +9036,51 @@ Beispiel 1:
 }
 ```
 
+### work.factionmeeting.create v1
+
+**Fraktionssitzung anlegen.** Legt eine Fraktionssitzung in der Standardart an, wie beim Planen von Hand: Teilnehmende der Art eingeladen, Genehmigungs-TOP und die Standard-Tagesordnung (Issue #872, mit standard_agenda false ohne). Ein Videolink (nur http(s)) macht die Sitzung online. Am Tag der Zeitumstellung gilt in der doppelten Stunde die erste Uhrzeit; eine Uhrzeit, die es nicht gibt, lehnt der Befehl ab (422). Recht in der Organisation: Fraktionssitzungen erstellen. Die Quittung nennt die Kennung der Sitzung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.factionmeeting.create/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `title` | ja, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Titel der Sitzung. |
+| `start_date` | nein | Zeichenkette (date) | Tag des Beginns; ohne Angabe 422. |
+| `start_time` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit des Beginns (HH:MM), ohne Angabe 18:00. |
+| `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort der Sitzung. |
+| `is_virtual` | nein | Wahrheitswert | Findet die Sitzung online statt? |
+| `video_link` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | http(s)-Adresse der Videokonferenz. |
+| `description` | nein, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Beschreibung der Sitzung. |
+| `status` | nein | Code: `draft`, `planned` | planned (geplant, ohne Angabe) oder draft (Entwurf). |
+| `rsvp_enabled` | nein | Wahrheitswert | Können Eingeladene zu- oder absagen (Issue #871)? |
+| `standard_agenda` | nein | Wahrheitswert | Standard-TOPs der Organisation übernehmen; ohne Angabe ja. |
+
+Beispiel 1:
+
+```json
+{
+  "title": "Fraktionssitzung",
+  "start_date": "2026-12-08",
+  "start_time": "18:30",
+  "location": "Rathaus, Raum 101"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "title": "Klausur",
+  "start_date": "2027-01-16",
+  "video_link": "https://meet.example.org/klausur",
+  "status": "draft",
+  "standard_agenda": false
+}
+```
+
 ### work.factionmeeting.delete v1
 
 **Fraktionssitzung löschen.** Löscht die Sitzung endgültig. Verschwinden Inhalte mit, nur mit Datum oder Titel als Bestätigung (422). Recht in der Organisation: Fraktionssitzungen löschen, dazu Zugang zur Fraktionssitzung (Recht „Öffentlichen Teil anzeigen“). Handler: apps.work.
@@ -8848,6 +9124,41 @@ Beispiel 1:
 ```json
 {
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.factionmeeting.import_internal_items v1
+
+**Vorschläge einer nichtöffentlichen Unterlage als TOPs übernehmen.** Legt die gewählten Vorschläge einer eingelesenen nichtöffentlichen Unterlage als nichtöffentliche TOPs an (Issue #873), fortlaufend nach den vorhandenen nummeriert und mit der Unterlage verknüpft; die Nummer in der Unterlage steht in der Beschreibung. Schon übernommene Vorschläge entstehen kein zweites Mal. Rechte wie beim Einlesen; nur Unterlagen aus dem Ordner „Nichtöffentliche Vorgänge“, die die Person sieht (sonst 404). Ohne Auswahl 422. Die Quittung nennt die Zahl der neuen TOPs. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionmeeting.import_internal_items/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.import_internal_items/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `document` | ja | Zeichenkette (uuid) | Kennung der eingelesenen Unterlage (Dokument). |
+| `items` | ja | Liste aus Objekt (0 bis 60 Einträge) | Gewählte Vorschläge mit Nummer in der Unterlage und Titel. |
+| `items[].number` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) |  |
+| `items[].title` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) |  |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "document": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "items": [
+    {
+      "number": "N 1",
+      "title": "Grundstücksangelegenheit"
+    },
+    {
+      "title": "Personalsache"
+    }
+  ]
 }
 ```
 
@@ -9028,6 +9339,36 @@ Beispiel 2:
 {
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "rsvp_enabled": true
+}
+```
+
+### work.factionmeeting.upload_internal_document v1
+
+**Nichtöffentliche Unterlage einlesen.** Liest eine nichtöffentliche Unterlage (PDF bis 25 MB) für die Sitzung ein (Issue #873): Der Text wird erkannt, die Datei im Ordner „Nichtöffentliche Vorgänge“ abgelegt und TOPs werden vorgeschlagen; work.factionmeeting.import_internal_items übernimmt sie. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; file nennt Name, Größe und SHA-256. Ohne Datei oder mit einer unlesbaren Datei 422. Nur vereidigte Mitglieder mit „Dokumente anzeigen“ und „Tagesordnungspunkte genehmigen“ oder „vollständig verwalten“, in Sitzungsarten mit nichtöffentlichem Teil (sonst 403), solange die Tagesordnung offen ist (sonst 409). Die Quittung nennt die Kennung der abgelegten Unterlage und die Zahl der Vorschläge. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionmeeting.upload_internal_document/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.upload_internal_document/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `file` | nein | Objekt | Angaben zur Datei der Unterlage. |
+| `file.name` | ja, Inhalt | Zeichenkette (höchstens 255 Zeichen) |  |
+| `file.size` | ja | Ganzzahl (1 bis 26214400) |  |
+| `file.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "file": {
+    "name": "rat-noe.pdf",
+    "size": 48213,
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
 }
 ```
 

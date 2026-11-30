@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeeting.assign_roles:v1",
+  "title": "Sitzungsleitung und Schriftführung festlegen",
+  "description": "Legt Sitzungsleitung (chair) und Schriftführung (minute_taker) einer Fraktionssitzung fest; null entfernt die Rolle, ohne Angabe bleibt sie. Nur aktive Mitglieder der Organisation ohne Gastzugang (sonst 422). Wer die Sitzung verwaltet (Ersteller:in oder „vollständig verwalten“), solange sie geplant, eingeladen oder laufend ist. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "chair": {
+      "title": "Sitzungsleitung",
+      "description": "Kennung der Mitgliedschaft; null entfernt die Sitzungsleitung.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "minute_taker": {
+      "title": "Schriftführung",
+      "description": "Kennung der Mitgliedschaft; null entfernt die Schriftführung.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "chair": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "minute_taker": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
+    },
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "minute_taker": null
+    }
+  ]
+}

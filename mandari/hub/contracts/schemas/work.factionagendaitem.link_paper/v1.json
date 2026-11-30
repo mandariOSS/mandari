@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.factionagendaitem.link_paper:v1",
   "title": "RIS-Vorlage am TOP verknüpfen",
-  "description": "Verknüpft eine Vorlage aus dem RIS der Kommunen der Organisation; unbekannte Vorlagen ändern nichts. Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen). Handler: apps.work.",
+  "description": "Verknüpft eine Vorlage aus dem RIS der Kommunen der Organisation; unbekannte Vorlagen ändern nichts, die Quittung nennt dann keine Vorlage (paper). Wer Sitzung und Tagesordnung jetzt bearbeiten darf (verwaltet und die Sitzung ist offen), in der laufenden Sitzung auch die Schriftführung (Tischvorlage). Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "nichtoeffentlich",

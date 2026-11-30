@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Erkannte Tagesordnungspunkte einer nichtöffentlichen Unterlage bestätigen, im neuen Erscheinungsbild (Issue #951,
 Teilpaket 2; Ablauf Issue #873): Kopfband mit Sitzung und Weg zurück, Tabelle mit Linien statt Kasten, Felder 36 px,
@@ -25,6 +26,7 @@ bleibt work/faction/internal_import_confirm.html.
     {% if rows %}
     <form method="post" action="{% url 'work:faction_internal_import_confirm' org_slug=organization.slug meeting_id=meeting.id motion_id=motion.id %}" class="mt-5" data-submit-once>
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <table class="w-full text-sm">
             <caption class="sr-only">Erkannte Tagesordnungspunkte</caption>
             <thead>

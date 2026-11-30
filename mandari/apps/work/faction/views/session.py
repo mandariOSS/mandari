@@ -4,17 +4,18 @@ Sitzungsansicht der laufenden Fraktionssitzung (Issue #874).
 
 Seite (über :class:`FactionMeetingDetailView`, wenn der Schalter der Organisation an ist), TOP-Wechsel und
 Unterlagen als HTMX-Teile sowie ein Aktions-Endpunkt für Notizen, Beschluss, Aufgaben, Unterlagen,
-Anwesenheit und neue TOPs (Issue #1166). Fachlogik und Datenzugriffe in :mod:`apps.work.faction.sitzung`.
+Anwesenheit und neue TOPs (Issue #1166). Fachlogik und Datenzugriffe in :mod:`apps.work.faction.sitzung`; jede
+Änderung ist ein Befehl (:mod:`apps.work.befehle.laufende_sitzung` und die Befehle der Tagesordnung, Issue #1590).
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any, cast
 
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
@@ -24,21 +25,20 @@ from django.views.generic import View
 from django_htmx.http import HttpResponseClientRedirect
 
 from apps.common.mixins import WorkViewMixin
-from apps.common.uploads import DOCUMENTS, MB, is_embeddable, validate_upload
+from apps.common.uploads import is_embeddable
+from apps.work.befehle import ausfuehren, formulare, laufende_sitzung
+from apps.work.befehle import fraktionssitzungen as befehle_sitzungen
+from apps.work.befehle import tagesordnung as befehle_tagesordnung
 from apps.work.rahmen import neues_design
 from apps.work.sanitize import safe_editor_html
+from hub.commands import Ergebnis
+from hub.commands.problems import VALIDATION_KIND
 from hub.ris import selectors as ris
 
 from .. import sitzung, zuruecknehmen
 from ..models import FactionAgendaItem, FactionDecision, FactionMeeting
 from ..quorum import quorum_der_sitzung
-from ..regeln import (
-    ABSTIMMUNGEN_AUS,
-    GENEHMIGUNG_NUR_IN_SITZUNG,
-    PROTOKOLL_GENEHMIGT,
-    GenehmigungNurInSitzungError,
-    ProtokollGenehmigtError,
-)
+from ..regeln import ABSTIMMUNGEN_AUS
 from ..sitzungsarten import darf_sehen
 from ..visibility import can_view_internal, is_item_internal
 from ._helpers import offene_vorschlaege
@@ -60,7 +60,6 @@ ANWESENHEIT = "work/faction/sitzung/_anwesenheit.html"
 KEINE_BERECHTIGUNG = "Keine Berechtigung für diese Aktion."
 ANDERES_KONTO = "In diesem Browser ist inzwischen ein anderes Konto angemeldet. Die Notizen wurden nicht gespeichert."
 UNGUELTIG = "Ungültige Eingabe."
-SITZUNG_LAEUFT_NICHT = "Die Sitzung läuft nicht mehr. TOPs ergänzen und verschieben Sie hier nur während der Sitzung."
 
 ERGEBNISSE = dict(FactionDecision.RESULT_CHOICES)
 PUNKT_ERGEBNIS = {"accepted": "zustimmung", "modified": "zustimmung", "rejected": "ablehnung", "postponed": "andere"}
@@ -356,8 +355,48 @@ def _mit_meldung(antwort: HttpResponse, meldung: str) -> HttpResponse:
     return antwort
 
 
+def _status(ergebnis: Ergebnis) -> int:
+    return ergebnis.problem.status if ergebnis.problem is not None else 500
+
+
+def _ungueltig(ergebnis: Ergebnis) -> set[str]:
+    """Felder, die der Vertrag des Befehls abgelehnt hat (422 ``validierung``); leer bei anderen Ablehnungen."""
+    problem = ergebnis.problem
+    if problem is None or problem.kind != VALIDATION_KIND:
+        return set()
+    return set(ergebnis.feldfehler)
+
+
+def _abgelehnt(ergebnis: Ergebnis, felder: dict[str, str] | None = None) -> HttpResponse:
+    """
+    Antwort auf einen abgelehnten Befehl wie bisher: fehlendes Recht 403, Unbekanntes 404, Konflikte 409 mit dem Satz
+    des Befehls, Fehler im Inhalt und fachliche Ablehnungen 400 mit dem Satz. ``felder`` nennt den bisherigen Satz für
+    Felder, die schon der Vertrag ablehnt (etwa einen zu langen Titel).
+    """
+    status = _status(ergebnis)
+    problem = ergebnis.problem
+    if status == 403:
+        gesperrt = problem is not None and problem.detail == befehle_tagesordnung.GESPERRT
+        return HttpResponse(befehle_tagesordnung.GESPERRT if gesperrt else KEINE_BERECHTIGUNG, status=403)
+    if status == 404:
+        raise Http404
+    if status in (409, 500, 503):
+        return HttpResponse(ergebnis.meldung, status=status)
+    ungueltig = _ungueltig(ergebnis)
+    for feld, satz in (felder or {}).items():
+        if feld in ungueltig:
+            return HttpResponse(satz, status=400)
+    return HttpResponse(ergebnis.meldung or UNGUELTIG, status=400)
+
+
 class FactionSessionActionView(_SitzungsView):
-    """POST: Notizen, Beschluss, Aufgaben, Unterlagen, Anwesenheit, Rollen und neue TOPs der laufenden Sitzung."""
+    """
+    POST: Notizen, Beschluss, Aufgaben, Unterlagen, Anwesenheit, Rollen und TOPs der laufenden Sitzung.
+
+    Jede Änderung ist ein Befehl (Issue #1590, ``apps.work.befehle.laufende_sitzung`` und die Befehle der Tagesordnung
+    und Teilnahme); die Handler lesen nur das Formular und antworten wie bisher. Die Suchen nach Vorlagen und Dokumenten
+    und das Öffnen einer erfassten Abstimmung lesen nur.
+    """
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         meeting = _sitzung_oder_404(self, kwargs["meeting_id"])
@@ -394,73 +433,66 @@ class FactionSessionActionView(_SitzungsView):
     def _top_basis(self, meeting: FactionMeeting, item: FactionAgendaItem) -> dict[str, Any]:
         return _basis(self, meeting) | top_kontext(self, meeting, item)
 
+    @staticmethod
+    def _am_top(meeting: FactionMeeting, item: FactionAgendaItem) -> dict[str, Any]:
+        """Inhalt der Befehle am TOP: Der TOP gehört zu genau dieser Sitzung."""
+        return {"item": str(item.pk), "meeting": str(meeting.pk)}
+
     # -- Notizen ---------------------------------------------------------
 
     def _notizen(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
         item = self._top(request, meeting)
-        if not sitzung.darf_protokollieren(self.mitglied, meeting):
-            return JsonResponse({"fehler": KEINE_BERECHTIGUNG}, status=403)
         # Die Seite nennt die Mitgliedschaft, für die sie aufgebaut wurde. Blieb ein Fenster mit ungesicherten Notizen
         # offen und ist im Browser inzwischen ein anderes Konto angemeldet, wird nichts unter dessen Namen gespeichert
         seite_von = str(request.POST.get("mitglied") or "")
         if seite_von and seite_von != str(self.mitglied.pk):
             return JsonResponse({"fehler": ANDERES_KONTO, "anderes_konto": True}, status=403)
-        html = str(request.POST.get("html") or "")
-        if len(html) > sitzung.NOTIZEN_MAX_ZEICHEN:
-            return JsonResponse({"fehler": "Die Notizen sind zu lang."}, status=400)
-        basis = request.POST.get("stand")
-        ergebnis = sitzung.notizen_speichern(item, html, basis=basis, membership=self.mitglied)
-        antwort = {
-            "stand": ergebnis.stand,
-            "gespeichert_um": timezone.localtime(ergebnis.geaendert_um).strftime("%H:%M")
-            if ergebnis.geaendert_um
-            else "",
-        }
-        if not ergebnis.gespeichert:
+        inhalt = self._am_top(meeting, item) | {"html": str(request.POST.get("html") or "")}
+        if "stand" in request.POST:
+            inhalt["base"] = str(request.POST["stand"])
+        ergebnis = ausfuehren(request, laufende_sitzung.NOTIZEN, inhalt)
+        if ergebnis.ok and ergebnis.quittung is not None:
+            item.refresh_from_db(fields=["notes_updated_at"])
+            return JsonResponse({"stand": ergebnis.quittung.data["stand"], "gespeichert_um": _uhrzeit(item)})
+        problem = ergebnis.problem
+        if problem is not None and problem.kind == "konflikt":
             # Jemand hat inzwischen gespeichert: aktueller Stand zurück, der Browser behält beide Fassungen
-            return JsonResponse({**antwort, "konflikt": True, "html": str(safe_editor_html(ergebnis.html))}, status=409)
-        return JsonResponse(antwort)
+            item.refresh_from_db(fields=["notes_encrypted", "notes_updated_at"])
+            aktuell = sitzung.notizen(item)
+            antwort = {
+                "stand": sitzung.fingerabdruck(aktuell),
+                "gespeichert_um": _uhrzeit(item),
+                "konflikt": True,
+                "html": str(safe_editor_html(aktuell)),
+            }
+            return JsonResponse(antwort, status=409)
+        if _status(ergebnis) == 403:
+            return JsonResponse({"fehler": KEINE_BERECHTIGUNG}, status=403)
+        if "html" in _ungueltig(ergebnis):
+            return JsonResponse({"fehler": "Die Notizen sind zu lang."}, status=400)
+        status = _status(ergebnis)
+        return JsonResponse({"fehler": ergebnis.meldung or UNGUELTIG}, status=status if status != 422 else 400)
 
     # -- Beschluss -------------------------------------------------------
 
     def _beschluss(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
         item = self._top(request, meeting)
-        if not sitzung.darf_protokollieren(self.mitglied, meeting):
-            return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-        # Art ohne Abstimmungen (Issue #1240): erfasste bleiben lesbar, neue gibt es nicht
-        if not meeting.abstimmungen_erlaubt:
-            return HttpResponse(ABSTIMMUNGEN_AUS, status=400)
         try:
-            stimmen = [max(0, int(_wert(request, k) or 0)) for k in ("votes_yes", "votes_no", "votes_abstain")]
+            stimmen = {k: max(0, int(_wert(request, k) or 0)) for k in ("votes_yes", "votes_no", "votes_abstain")}
         except ValueError:
             return HttpResponse("Ungültige Stimmzahlen.", status=400)
-        result = _wert(request, "result") or "accepted"
-        if result not in ERGEBNISSE:
-            return HttpResponse(UNGUELTIG, status=400)
-        from .. import services as faction_services
-
-        try:
-            faction_services.record_decision(
-                item,
-                self.mitglied,
-                votes_yes=stimmen[0],
-                votes_no=stimmen[1],
-                votes_abstain=stimmen[2],
-                result=result,
-                decision_text=_wert(request, "decision_text"),
-            )
-        except GenehmigungNurInSitzungError:
-            # Genehmigungs-TOP, und die Sitzung läuft (noch oder schon) nicht: feste Meldung wie im Panel
-            return HttpResponse(GENEHMIGUNG_NUR_IN_SITZUNG, status=400)
-        except ProtokollGenehmigtError:
-            # Das Protokoll wurde seit der Prüfung oben genehmigt
-            return HttpResponse(PROTOKOLL_GENEHMIGT, status=400)
+        inhalt = self._am_top(meeting, item) | stimmen
+        inhalt |= {"result": _wert(request, "result") or "accepted", "decision_text": _wert(request, "decision_text")}
+        # Ohne Anmerkungen: vorhandene aus der bisherigen Ansicht bleiben
+        ergebnis = ausfuehren(request, befehle_tagesordnung.ABSTIMMUNG_ERFASSEN, inhalt)
+        if not ergebnis.ok:
+            return _abgelehnt(ergebnis, {"result": UNGUELTIG})
         item.refresh_from_db()
         kontext = self._top_basis(meeting, item) | {"oob_zeile": True}
         return _mit_meldung(self._render(request, UNTEN, kontext), "Beschluss erfasst")
 
     def _beschluss_aendern(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
-        """Erfasste Abstimmung zum Ändern öffnen: Sie bleibt gespeichert, bis eine neue erfasst ist."""
+        """Erfasste Abstimmung zum Ändern öffnen: Sie bleibt gespeichert, bis eine neue erfasst ist (nur lesend)."""
         item = self._top(request, meeting)
         if not sitzung.darf_protokollieren(self.mitglied, meeting):
             return HttpResponse(KEINE_BERECHTIGUNG, status=403)
@@ -472,35 +504,33 @@ class FactionSessionActionView(_SitzungsView):
 
     def _aufgaben(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
         item = self._top(request, meeting)
-        if not sitzung.darf_protokollieren(self.mitglied, meeting):
-            return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-        titel = _wert(request, "titel")
-        if not titel:
-            return HttpResponse("Bitte beschreiben Sie die Aufgabe.", status=400)
-        faellig: date | None = None
+        # Wie bisher: ein zu langer Titel wird gekürzt (das Feld begrenzt ihn ohnehin)
+        inhalt = self._am_top(meeting, item) | {"title": _wert(request, "titel")[: sitzung.AUFGABE_TITEL_MAX]}
         if _wert(request, "faellig"):
-            try:
-                faellig = date.fromisoformat(_wert(request, "faellig"))
-            except ValueError:
-                return HttpResponse("Ungültiges Datum.", status=400)
-        personen, gruppen = request.POST.getlist("personen"), request.POST.getlist("gruppen")
-        empfaenger = sitzung.empfaenger_aufloesen(
-            meeting.organization, personen, gruppen, nur_vereidigte=is_item_internal(item)
-        )
-        if not empfaenger and (personen or gruppen):
-            return HttpResponse("Die Auswahl enthält niemanden, der die Aufgabe bekommen kann.", status=400)
-        angelegt = sitzung.aufgaben_anlegen(item, self.mitglied, titel=titel, faellig=faellig, empfaenger=empfaenger)
+            inhalt["due_date"] = _wert(request, "faellig")
+        personen = [wert for wert in request.POST.getlist("personen") if wert]
+        gruppen = [wert for wert in request.POST.getlist("gruppen") if wert]
+        if personen:
+            inhalt["persons"] = personen
+        if gruppen:
+            inhalt["groups"] = gruppen
+        ergebnis = ausfuehren(request, laufende_sitzung.AUFGABEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            return _abgelehnt(ergebnis, {"due_date": "Ungültiges Datum."})
+        anzahl = len(ergebnis.quittung.data["tasks"])
         antwort = self._render(request, AUFGABEN, self._top_basis(meeting, item) | {"nach_anlegen": True})
-        return _mit_meldung(antwort, "Aufgabe angelegt" if len(angelegt) == 1 else f"{len(angelegt)} Aufgaben angelegt")
+        return _mit_meldung(antwort, "Aufgabe angelegt" if anzahl == 1 else f"{anzahl} Aufgaben angelegt")
 
     def _aufgabe_erledigt(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
         """Aufgabe aus dem TOP abhaken oder wieder öffnen, mit dem Recht des Aufgabenboards."""
         item = self._top(request, meeting)
-        task = sitzung.aufgabe_umschalten(item, self.mitglied, _wert(request, "task_id"))
-        if task is None:
+        inhalt = self._am_top(meeting, item) | {"task": _wert(request, "task_id")}
+        ergebnis = ausfuehren(request, laufende_sitzung.AUFGABE_UMSCHALTEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
             return HttpResponse(KEINE_BERECHTIGUNG, status=403)
         antwort = self._render(request, AUFGABEN, self._top_basis(meeting, item))
-        return _mit_meldung(antwort, "Aufgabe erledigt" if task.is_completed else "Aufgabe wieder offen")
+        erledigt = bool(ergebnis.quittung.data["is_completed"])
+        return _mit_meldung(antwort, "Aufgabe erledigt" if erledigt else "Aufgabe wieder offen")
 
     # -- Unterlagen ----------------------------------------------------------
 
@@ -519,16 +549,19 @@ class FactionSessionActionView(_SitzungsView):
         return sitzung.darf_unterlagen_anhaengen(self.mitglied, meeting)
 
     def _datei(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
+        """Datei als Tischvorlage anhängen: Die Datei geht als Anlage des Befehls mit (Name, Größe, SHA-256)."""
         item = self._top(request, meeting)
-        if not self._darf_anhaengen(meeting):
-            return HttpResponse(KEINE_BERECHTIGUNG, status=403)
+        inhalt: dict[str, Any] = {"item": str(item.pk)}
+        anlagen: dict[str, Any] = {}
         datei = request.FILES.get("file")
-        try:
-            validate_upload(datei, allowed=DOCUMENTS, max_bytes=20 * MB, bezeichnung="Anlage")
-        except ValidationError as exc:
-            return HttpResponse(exc.messages[0], status=400)
-        anlage = sitzung.anlage_speichern(item, datei, self.mitglied)
-        return self._unterlagen_antwort(request, meeting, item, "Datei angehängt", f"a-{anlage.pk}")
+        if datei is not None:
+            angaben, anlagen = formulare.anlagen([datei])
+            inhalt["file"] = angaben[0]
+        ergebnis = ausfuehren(request, befehle_tagesordnung.ANHANG_HOCHLADEN, inhalt, anlagen=anlagen)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            return _abgelehnt(ergebnis)
+        schluessel = f"a-{ergebnis.quittung.aggregate_id}"
+        return self._unterlagen_antwort(request, meeting, item, "Datei angehängt", schluessel)
 
     def _vorlage_suchen(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
         item = self._top(request, meeting)
@@ -538,13 +571,19 @@ class FactionSessionActionView(_SitzungsView):
 
     def _vorlage(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
         item = self._top(request, meeting)
-        if not self._darf_anhaengen(meeting):
+        inhalt = {"item": str(item.pk), "paper": _wert(request, "paper_id")}
+        ergebnis = ausfuehren(request, befehle_tagesordnung.VORLAGE_VERKNUEPFEN, inhalt)
+        if _status(ergebnis) == 403:
             return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-        paper = sitzung.vorlage_verknuepfen(item, self.org, _wert(request, "paper_id"))
-        if paper is None:
+        # Eine Vorlage außerhalb der Kommunen der Organisation verknüpft der Befehl nicht (die Quittung nennt keine)
+        daten = ergebnis.quittung.data if ergebnis.quittung is not None else {}
+        paper_id = daten.get("paper", "")
+        if not paper_id:
             return HttpResponse("Vorlage nicht gefunden.", status=404)
         reiter = sitzung.unterlagen(item, self.mitglied)
-        schluessel = next((u.schluessel for u in reiter if getattr(u.vorlage or u.objekt, "pk", None) == paper.pk), "")
+        schluessel = next(
+            (u.schluessel for u in reiter if str(getattr(u.vorlage or u.objekt, "pk", "")) == paper_id), ""
+        )
         return self._unterlagen_antwort(request, meeting, item, "RIS-Vorlage verknüpft", schluessel)
 
     def _dokument_suchen(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
@@ -555,12 +594,15 @@ class FactionSessionActionView(_SitzungsView):
 
     def _dokument(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
         item = self._top(request, meeting)
-        if not self._darf_anhaengen(meeting):
+        inhalt = {"item": str(item.pk), "motion": _wert(request, "motion_id")}
+        ergebnis = ausfuehren(request, befehle_tagesordnung.ANTRAG_VERKNUEPFEN, inhalt)
+        if _status(ergebnis) == 403:
             return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-        motion = sitzung.dokument_verknuepfen(item, self.mitglied, _wert(request, "motion_id"))
-        if motion is None:
+        if not ergebnis.ok or ergebnis.quittung is None:
+            # Unbekannt oder für das Mitglied nicht sichtbar
             return HttpResponse("Dokument nicht gefunden.", status=404)
-        return self._unterlagen_antwort(request, meeting, item, "Dokument verknüpft", f"d-{motion.pk}")
+        schluessel = f"d-{ergebnis.quittung.data['motion']}"
+        return self._unterlagen_antwort(request, meeting, item, "Dokument verknüpft", schluessel)
 
     # -- Anwesenheit und Rollen ------------------------------------------------
 
@@ -571,38 +613,48 @@ class FactionSessionActionView(_SitzungsView):
         kontext |= _kopf_kontext(meeting, ordnung, kontext["quorum"], kontext["rechte"]) | {"oob_kopf": True}
         return self._render(request, ANWESENHEIT, kontext)
 
-    def _anwesenheit(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
-        if not sitzung.darf_anwesenheit_pflegen(self.mitglied, meeting):
+    def _anwesenheit_befehl(
+        self,
+        request: HttpRequest,
+        meeting: FactionMeeting,
+        name: str,
+        inhalt: dict[str, Any],
+        *,
+        ungueltig: str = UNGUELTIG,
+    ) -> HttpResponse:
+        """Befehl zur Anwesenheit; Erfolg: Liste und Kopf neu, sonst 403 bzw. 400 mit ``ungueltig`` (leer: Satz)."""
+        ergebnis = ausfuehren(request, name, {"meeting": str(meeting.pk), **inhalt})
+        if ergebnis.ok:
+            return self._anwesenheit_antwort(request, meeting)
+        if _status(ergebnis) == 403:
             return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-        status, art = _wert(request, "status"), _wert(request, "participation_type")
-        mitglied_id = _wert(request, "membership_id")
-        if mitglied_id:
-            # Mitglied ohne Einladung (Issue #1436): Teilnahme anlegen und setzen
-            if not sitzung.darf_teilnahme_nachtragen(self.mitglied, meeting):
-                return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-            gesetzt = sitzung.teilnahme_nachtragen(meeting, mitglied_id, status=status, art=art)
-        else:
-            gesetzt = sitzung.anwesenheit_setzen(meeting, _wert(request, "attendance_id"), status=status, art=art)
-        if not gesetzt:
-            return HttpResponse(UNGUELTIG, status=400)
-        return self._anwesenheit_antwort(request, meeting)
+        return HttpResponse(ungueltig or ergebnis.meldung, status=400)
+
+    def _anwesenheit(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
+        inhalt: dict[str, Any] = {}
+        for feld, name in (("status", "status"), ("participation_type", "participation_type")):
+            if _wert(request, feld):
+                inhalt[name] = _wert(request, feld)
+        # Mitglied ohne Einladung (Issue #1436): Teilnahme anlegen und setzen
+        if _wert(request, "membership_id"):
+            inhalt["membership"] = _wert(request, "membership_id")
+        elif _wert(request, "attendance_id"):
+            inhalt["attendance"] = _wert(request, "attendance_id")
+        return self._anwesenheit_befehl(request, meeting, laufende_sitzung.ANWESENHEIT, inhalt)
 
     def _gast(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
-        if not sitzung.darf_anwesenheit_pflegen(self.mitglied, meeting):
-            return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-        name = _wert(request, "guest_name")
-        if not name:
-            return HttpResponse("Bitte einen Namen angeben.", status=400)
-        sitzung.gast_hinzufuegen(meeting, name)
-        return self._anwesenheit_antwort(request, meeting)
+        # Wie bisher höchstens 200 Zeichen (das Feld begrenzt den Namen ohnehin)
+        inhalt = {"attendee_type": "guest", "guest_name": _wert(request, "guest_name")[:200]}
+        return self._anwesenheit_befehl(request, meeting, befehle_sitzungen.TEILNAHME_HINZUFUEGEN, inhalt, ungueltig="")
 
     def _rollen(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
-        if not sitzung.darf_rollen_setzen(self.mitglied, meeting):
-            return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-        werte = {k: _wert(request, k) for k in ("leitung", "schriftfuehrung") if k in request.POST}
-        if not sitzung.rollen_setzen(meeting, werte):
-            return HttpResponse(UNGUELTIG, status=400)
-        return self._anwesenheit_antwort(request, meeting)
+        # Ein leerer Wert entfernt die Rolle, ein fehlendes Feld lässt sie
+        inhalt = {
+            name: _wert(request, feld) or None
+            for feld, name in (("leitung", "chair"), ("schriftfuehrung", "minute_taker"))
+            if feld in request.POST
+        }
+        return self._anwesenheit_befehl(request, meeting, laufende_sitzung.ROLLEN, inhalt)
 
     # -- TOP ergänzen (Issue #1166) --------------------------------------------
 
@@ -612,34 +664,30 @@ class FactionSessionActionView(_SitzungsView):
         Tagesordnung, dazu der Kopf mit der Zahl der TOPs); die Notizen des offenen TOPs sichert der Browser vorher
         (``data-sichern-vorher``). Ohne TOP auf der Seite (leere Tagesordnung) lädt der Browser die Seite neu.
         """
-        if meeting.status != "ongoing":
-            return HttpResponse(SITZUNG_LAEUFT_NICHT, status=409)
-        if not sitzung.darf_top_hinzufuegen(self.mitglied, meeting):
-            return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-        titel = _wert(request, "title")
-        if titel and not _wert(request, "doppelt"):
-            # Gleicher Titel wie ein vorhandener TOP (Issue #1436): erst warnen, mit ``doppelt`` trotzdem anlegen
-            gleiche = sitzung.gleichnamige_tops(meeting, self.mitglied, titel)
-            if gleiche:
-                warnung = HttpResponse(sitzung.doppelt_meldung(gleiche), status=409)
+        inhalt: dict[str, Any] = {
+            "meeting": str(meeting.pk),
+            "title": _wert(request, "title"),
+            "visibility": _wert(request, "visibility") or "public",
+            # ungekürzt: top_hinzufuegen zählt wie der Hinweis im Browser und speichert ohne Rand
+            "description": str(request.POST.get("description") or ""),
+        }
+        if _wert(request, "parent_id"):
+            inhalt["parent"] = _wert(request, "parent_id")
+        # Gleicher Titel wie ein vorhandener TOP (Issue #1436): erst warnen, mit ``doppelt`` trotzdem anlegen
+        if _wert(request, "doppelt"):
+            inhalt["allow_duplicate"] = True
+        ergebnis = ausfuehren(request, laufende_sitzung.TOP_ERGAENZEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            if ergebnis.problem is not None and ergebnis.problem.kind == laufende_sitzung.TOP_DOPPELT:
+                warnung = HttpResponse(ergebnis.problem.detail, status=409)
                 warnung["X-Top-Doppelt"] = "1"
                 return warnung
-        try:
-            neu = sitzung.top_hinzufuegen(
-                meeting,
-                self.mitglied,
-                titel=titel,
-                teil=_wert(request, "visibility") or "public",
-                eltern_id=_wert(request, "parent_id"),
-                # ungekürzt: top_hinzufuegen zählt wie der Hinweis im Browser und speichert ohne Rand
-                beschreibung=str(request.POST.get("description") or ""),
-            )
-        except sitzung.TopNeuError as abgelehnt:
-            return HttpResponse(abgelehnt.meldung, status=abgelehnt.status)
-        adresse = f"{_urls(meeting)['seite']}?top={neu.pk}"
+            felder = {"title": sitzung.TOP_TITEL_ZU_LANG, "parent": sitzung.TOP_ELTERN_WEG, "visibility": UNGUELTIG}
+            return _abgelehnt(ergebnis, felder)
+        neu = ergebnis.quittung.aggregate_id
         if _wert(request, "neu_laden"):
-            return HttpResponseClientRedirect(adresse)
-        return self._top_antwort(request, meeting, neu.pk, "hinzugefügt")
+            return HttpResponseClientRedirect(f"{_urls(meeting)['seite']}?top={neu}")
+        return self._top_antwort(request, meeting, neu, "hinzugefügt")
 
     def _top_antwort(self, request: HttpRequest, meeting: FactionMeeting, top_id: Any, was: str) -> HttpResponse:
         """Antwort wie ein TOP-Wechsel auf diesen TOP, dazu Tagesordnung, Leiste unten und Kopf; Meldung „TOP n was“."""
@@ -658,13 +706,20 @@ class FactionSessionActionView(_SitzungsView):
         Tagesordnung. Antwort wie ein TOP-Wechsel auf denselben TOP mit neuer Nummer; die Notizen sichert der Browser
         vorher (``data-sichern-vorher``). Andere sehen die neue Reihenfolge beim nächsten TOP-Wechsel.
         """
-        if meeting.status != "ongoing":
-            return HttpResponse(SITZUNG_LAEUFT_NICHT, status=409)
-        if not sitzung.darf_top_verschieben(self.mitglied, meeting):
-            return HttpResponse(KEINE_BERECHTIGUNG, status=403)
-        item = self._top(request, meeting)
-        try:
-            sitzung.top_verschieben(meeting, self.mitglied, item, _wert(request, "richtung"))
-        except sitzung.TopVerschiebenError as abgelehnt:
-            return HttpResponse(abgelehnt.meldung, status=abgelehnt.status)
-        return self._top_antwort(request, meeting, item.pk, "verschoben")
+        inhalt = {
+            "meeting": str(meeting.pk),
+            "item": _wert(request, "item_id"),
+            "direction": _wert(request, "richtung"),
+        }
+        ergebnis = ausfuehren(request, laufende_sitzung.TOP_VERSCHIEBEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            if "item" in _ungueltig(ergebnis):
+                raise Http404
+            return _abgelehnt(ergebnis, {"direction": UNGUELTIG})
+        return self._top_antwort(request, meeting, ergebnis.quittung.aggregate_id, "verschoben")
+
+
+def _uhrzeit(item: FactionAgendaItem) -> str:
+    """Uhrzeit der letzten Speicherung der Notizen (HH:MM), leer ohne."""
+    geaendert = item.notes_updated_at
+    return timezone.localtime(geaendert).strftime("%H:%M") if geaendert else ""

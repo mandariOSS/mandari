@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeeting.upload_internal_document:v1",
+  "title": "Nichtöffentliche Unterlage einlesen",
+  "description": "Liest eine nichtöffentliche Unterlage (PDF bis 25 MB) für die Sitzung ein (Issue #873): Der Text wird erkannt, die Datei im Ordner „Nichtöffentliche Vorgänge“ abgelegt und TOPs werden vorgeschlagen; work.factionmeeting.import_internal_items übernimmt sie. Die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; file nennt Name, Größe und SHA-256. Ohne Datei oder mit einer unlesbaren Datei 422. Nur vereidigte Mitglieder mit „Dokumente anzeigen“ und „Tagesordnungspunkte genehmigen“ oder „vollständig verwalten“, in Sitzungsarten mit nichtöffentlichem Teil (sonst 403), solange die Tagesordnung offen ist (sonst 409). Die Quittung nennt die Kennung der abgelegten Unterlage und die Zahl der Vorschläge. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "file": {
+      "title": "Datei",
+      "description": "Angaben zur Datei der Unterlage.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-content": true
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 26214400
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "file": {
+        "name": "rat-noe.pdf",
+        "size": 48213,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ]
+}

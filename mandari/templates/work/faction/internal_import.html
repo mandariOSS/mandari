@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Nichtöffentliche Unterlage (PDF) einlesen (Issue #873). Kontext: meeting, max_mb, error
 {% endcomment %}
@@ -28,6 +29,7 @@ Nichtöffentliche Unterlage (PDF) einlesen (Issue #873). Kontext: meeting, max_m
 
     <form method="post" enctype="multipart/form-data" class="space-y-3">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <div>
             <label for="datei" class="block text-sm font-medium text-gray-700 dark:text-gray-200">
                 PDF-Datei (höchstens {{ max_mb }} MB)

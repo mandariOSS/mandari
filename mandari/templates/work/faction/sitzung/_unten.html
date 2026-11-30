@@ -1,3 +1,4 @@
+{% load befehle %}
 {# Leiste fest am unteren Rand: Beschluss kompakt, voriger und nächster TOP (Issue #874) #}
 {# Kontext: item, decision, beschluss_punkt, vor/nach (sitzung.TopZeile), rechte, quorum, ergebnisse, aendern, oob, oob_zeile, sitzung_urls #}
 {# Sitzungsart ohne Abstimmungen (Issue #1240, rechte.abstimmungen): kein Beschlussfeld, erfasste Beschlüsse bleiben lesbar #}
@@ -24,6 +25,7 @@
     {% elif rechte.abstimmen %}
     <form class="fs-beschluss" hx-post="{{ sitzung_urls.aktion }}" hx-target="#fs-unten" hx-swap="outerHTML">
         <input type="hidden" name="action" value="beschluss">
+        {% idempotenzschluessel %}
         <input type="hidden" name="item_id" value="{{ item.pk }}">
         <span class="beschriftung" id="fs-bes-h">Beschluss</span>
         {% include "work/faction/sitzung/_zaehler.html" with name="votes_yes" feld="ja" label="Dafür" %}
