@@ -22,10 +22,8 @@ from django.views.generic import TemplateView
 from apps.common.mixins import WorkViewMixin
 from apps.tenants.models import Membership, Organization
 
-from .. import auslauf, selectors, services
-from ..services import ServiceError
-from ._helpers import flash_error
-from .privacy import export_file_response
+from .. import auslauf, selectors
+from .privacy import export_anstossen, export_file_response
 
 
 class _AuslaufMixin(WorkViewMixin):
@@ -70,11 +68,8 @@ class MembershipExpiryView(_AuslaufMixin, TemplateView):
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         """Einzige Aktion der Seite: Export der eigenen Daten starten (Format JSON oder PDF)."""
         export_format = "pdf" if request.POST.getlist("format") == ["pdf"] else "json"
-        try:
-            services.start_data_export(self.org, self.member, export_format)
+        if export_anstossen(request, export_format).ok:
             messages.success(request, "Ihr Datenexport wird erstellt. Sie können ihn gleich hier herunterladen.")
-        except ServiceError as exc:
-            flash_error(request, exc)
         return redirect("work:membership_expiry", org_slug=self.org.slug)
 
 

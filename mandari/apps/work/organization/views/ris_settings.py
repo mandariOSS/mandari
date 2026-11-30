@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Organisationseinstellungen: Verbindung zur Verwaltung (Einreichungs-Token, Issue #40)."""
+"""
+Organisationseinstellungen: Verbindung zur Verwaltung (Einreichungs-Token, Issue #40).
+
+Verbinden und Trennen sind Befehle (``apps/work/befehle/schnittstelle.py``, Issue #1590).
+"""
 
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import _dienste, ausfuehren, schnittstelle
 from apps.work.motions import ris_submission
 from apps.work.rahmen import NeueVorlageMixin
 
-from .. import selectors, services
+from .. import selectors
 
 
 class OrganizationRisSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -34,15 +39,16 @@ class OrganizationRisSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView)
 
     def post(self, request, *args, **kwargs):
         if request.POST.get("action") == "disconnect":
-            if services.disconnect_ris(self.organization):
+            ergebnis = ausfuehren(request, schnittstelle.TRENNEN, {})
+            if not ergebnis.ok:
+                messages.error(request, ergebnis.meldung)
+            elif _dienste.angabe(ergebnis, "disconnected", False):
                 messages.success(request, "Die Verbindung zur Verwaltung wurde getrennt.")
         else:
-            try:
-                connection = ris_submission.connect_with_token(
-                    self.organization, request.POST.get("token", ""), self.membership
-                )
-            except ris_submission.SubmissionError as exc:
-                messages.error(request, str(exc))
+            ergebnis = ausfuehren(request, schnittstelle.VERBINDEN, {"token": request.POST.get("token", "")})
+            connection = ris_submission.get_connection(self.organization) if ergebnis.ok else None
+            if connection is None:
+                messages.error(request, ergebnis.meldung)
             else:
                 messages.success(
                     request, f"Verbunden mit {connection.tenant.name}. Anträge können jetzt eingereicht werden."

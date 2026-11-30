@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Ratsfraktionen{% endblock %}
 
@@ -32,6 +33,7 @@
                 </div>
                 <form method="post" action="" class="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100 transition-opacity shrink-0">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="delete_admin_contact">
                     <input type="hidden" name="contact_id" value="{{ contact.id }}">
                     <button type="submit" class="p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
@@ -46,6 +48,7 @@
 
         <form method="post" action="" class="flex items-end gap-3">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="add_admin_contact">
             <div class="flex-1 min-w-0">
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Bezeichnung</label>
@@ -76,6 +79,7 @@
 
         <form method="post" action="" class="flex items-end gap-3 mb-5">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_coalition">
             <div class="flex-1">
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Koalitionsname</label>
@@ -131,6 +135,7 @@
         <template x-if="showAdd">
             <form method="post" action="" class="mb-4 p-4 bg-primary-50 dark:bg-primary-900/10 border border-primary-200 dark:border-primary-800 rounded-xl space-y-3">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="add_party">
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div>
@@ -205,6 +210,7 @@
                      class="border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-4">
                     <form method="post" action="" class="space-y-3">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="action" value="update_party">
                         <input type="hidden" name="party_id" value="{{ party.id }}">
 
@@ -277,6 +283,7 @@
                     </form>
                     <form method="post" action="" x-ref="deleteForm{{ forloop.counter }}" class="hidden">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="action" value="delete_party">
                         <input type="hidden" name="party_id" value="{{ party.id }}">
                     </form>

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.public_api_access.update:v1",
+  "title": "Öffentliche Fraktions-API einstellen",
+  "description": "Schaltet die öffentliche API der Fraktion an oder aus und legt Zeitfenster, Inhaltsumfang, CORS-Ursprünge und Cache-Dauer fest; nur die genannten Felder. Die Quittung nennt unter is_enabled, ob die API danach aktiv ist. Recht in der Organisation: Fraktionssitzungen verwalten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "is_enabled": {
+      "title": "API aktiv",
+      "description": "Die öffentliche API liefert Daten.",
+      "type": "boolean"
+    },
+    "show_location": {
+      "title": "Ort zeigen",
+      "description": "Termine nennen den Ort.",
+      "type": "boolean"
+    },
+    "show_agenda": {
+      "title": "Tagesordnung zeigen",
+      "description": "Termine nennen die öffentliche Tagesordnung.",
+      "type": "boolean"
+    },
+    "past_days": {
+      "title": "Vergangenheit (Tage)",
+      "description": "Wie weit zurück Sitzungen erscheinen.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
+    },
+    "future_days": {
+      "title": "Zukunft (Tage)",
+      "description": "Wie weit voraus Termine erscheinen.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650
+    },
+    "cache_seconds": {
+      "title": "Cache (Sekunden)",
+      "description": "Cache-Control max-age der Antworten.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400
+    },
+    "allowed_origins": {
+      "title": "CORS-Ursprünge",
+      "description": "Ursprünge mit http oder https, getrennt durch Komma oder Zeilenumbruch; andere fallen weg.",
+      "type": "string",
+      "maxLength": 5000
+    }
+  },
+  "examples": [
+    {
+      "is_enabled": true,
+      "past_days": 30,
+      "future_days": 90,
+      "allowed_origins": "https://fraktion.example.org"
+    }
+  ]
+}

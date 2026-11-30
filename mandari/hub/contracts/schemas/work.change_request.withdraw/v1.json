@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.change_request.withdraw:v1",
+  "title": "Änderungsantrag zurückziehen",
+  "description": "Zieht einen eigenen offenen Antrag zurück; Anträge anderer sind 404. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "change_request"
+  ],
+  "properties": {
+    "change_request": {
+      "title": "Antrag",
+      "description": "Kennung des Antrags.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "change_request": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+    }
+  ]
+}

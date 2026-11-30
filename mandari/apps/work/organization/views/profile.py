@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Profil und Konto-Sicherheit im Organisationskontext.
+
+Profil, Profilbild und Kalender-Feed ändern Befehle (``apps/work/befehle/profil.py``, Issue #1590). Die Sicherheit des
+Kontos (Passwort, zweiter Faktor, Sitzungen) gehört dem Identitätsanbieter und ist kein Befehl (Abgrenzung in
+``docs/adr/20261128-api-first-ohne-ausnahme.md``); sie schreibt über dessen Dienste.
 """
+
+from typing import Any
 
 from django.contrib import messages
 from django.http import JsonResponse
@@ -12,11 +18,11 @@ from apps.accounts import security_notifications
 from apps.accounts.services import PasswordService, SessionService, TwoFactorService
 from apps.accounts.two_factor_policy import two_factor_required
 from apps.common.mixins import WorkViewMixin
+from apps.common.tokens import new_token
+from apps.work.befehle import _dienste, ausfuehren, formulare, profil
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
-from ..services import ServiceError
-from ._helpers import flash_error
 
 # Neue Feed-URL bis zur nächsten Anzeige der Profilseite (Post/Redirect/Get), danach verworfen
 SESSION_KEY_NEW_FEED_URL = "calendar_feed_url_once"
@@ -53,35 +59,45 @@ class ProfileView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        """Handle profile updates."""
+        """Profil, Profilbild und Kalender-Feed: je ein Befehl (``apps/work/befehle/profil.py``)."""
         action = request.POST.get("action")
-        try:
-            if action == "update_profile":
-                services.update_profile(
-                    request.user,
-                    first_name=request.POST.get("first_name", "").strip(),
-                    last_name=request.POST.get("last_name", "").strip(),
-                    phone=request.POST.get("phone", "").strip(),
-                    avatar=request.FILES.get("avatar"),
+        if action == "update_profile":
+            inhalt: dict[str, Any] = {
+                feld: request.POST.get(feld, "").strip() for feld in ("first_name", "last_name", "phone")
+            }
+            anlagen: dict[str, Any] = {}
+            if request.FILES.get("avatar") is not None:
+                angaben, anlagen = formulare.anlagen([request.FILES["avatar"]])
+                inhalt["avatar"] = angaben[0]
+            ergebnis = ausfuehren(request, profil.PROFIL, inhalt, anlagen=anlagen)
+            self._melden(request, ergebnis, "Profil aktualisiert.")
+        elif action == "remove_avatar":
+            ergebnis = ausfuehren(request, profil.BILD_ENTFERNEN, {})
+            if _dienste.angabe(ergebnis, "removed", False):
+                messages.success(request, "Profilbild entfernt.")
+            elif not ergebnis.ok:
+                messages.error(request, ergebnis.meldung)
+        elif action == "regenerate_calendar_feed":
+            token = new_token()
+            ergebnis = ausfuehren(request, profil.KALENDER, {"token": token})
+            if ergebnis.ok:
+                request.session[SESSION_KEY_NEW_FEED_URL] = services.calendar_feed_url(token)
+            if _dienste.angabe(ergebnis, "renewed", False):
+                messages.success(
+                    request,
+                    "Neue Kalender-Feed-URL erzeugt. Die bisherige URL ist ab sofort ungültig — "
+                    "bitte den Feed im Kalender neu abonnieren.",
                 )
-                messages.success(request, "Profil aktualisiert.")
-            elif action == "remove_avatar":
-                if services.remove_avatar(request.user):
-                    messages.success(request, "Profilbild entfernt.")
-            elif action == "regenerate_calendar_feed":
-                had_feed = selectors.calendar_feed(request.user) is not None
-                request.session[SESSION_KEY_NEW_FEED_URL] = services.regenerate_calendar_feed(request.user)
-                if had_feed:
-                    messages.success(
-                        request,
-                        "Neue Kalender-Feed-URL erzeugt. Die bisherige URL ist ab sofort ungültig — "
-                        "bitte den Feed im Kalender neu abonnieren.",
-                    )
-                else:
-                    messages.success(request, "Kalender-Feed-URL erzeugt.")
-        except ServiceError as exc:
-            flash_error(request, exc)
+            else:
+                self._melden(request, ergebnis, "Kalender-Feed-URL erzeugt.")
         return redirect("work:profile", org_slug=self.organization.slug)
+
+    @staticmethod
+    def _melden(request, ergebnis: Any, erfolg: str) -> None:
+        if ergebnis.ok:
+            messages.success(request, erfolg)
+        else:
+            messages.error(request, ergebnis.meldung)
 
 
 class SecurityView(NeueVorlageMixin, WorkViewMixin, TemplateView):

@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Profil: Änderungsanträge (Rollen, Gremien, Berechtigungen) einreichen und prüfen.
+
+Jede Handlung ist ein Befehl (``apps/work/befehle/aenderungsantraege.py``, Issue #1590).
 """
+
+from typing import Any
 
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import aenderungsantraege as antraege
+from apps.work.befehle import ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
 
-from .. import selectors, services
-from ..services import ServiceError
-from ._helpers import flash_error
+from .. import selectors
 
 
 class ProfileChangeRequestsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -37,49 +41,49 @@ class ProfileChangeRequestsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        """Handle change request actions."""
-        handler = {
+        """Einreichen, zurückziehen, genehmigen oder ablehnen."""
+        aktion = {
             "submit_request": self._submit_request,
             "withdraw_request": self._withdraw_request,
             "approve_request": self._approve_request,
             "reject_request": self._reject_request,
         }.get(request.POST.get("action"))
-        if handler is not None:
-            try:
-                handler(request)
-            except ServiceError as exc:
-                flash_error(request, exc)
+        if aktion is not None:
+            name, inhalt, erfolg = aktion(request)
+            ergebnis = ausfuehren(request, name, inhalt)
+            if ergebnis.ok:
+                messages.success(request, erfolg)
+            else:
+                messages.error(request, ergebnis.meldung)
         return redirect("work:profile_requests", org_slug=self.organization.slug)
 
-    def _submit_request(self, request):
-        request_type = request.POST.get("request_type")
-        requested = {
-            "role_change": request.POST.getlist("requested_roles"),
-            "committee_change": request.POST.getlist("requested_committees"),
-            "permission_request": request.POST.getlist("requested_permissions"),
-        }.get(request_type, [])
-        services.submit_change_request(
-            self.organization,
-            self.membership,
-            request_type,
-            request.POST.get("reason", "").strip(),
-            requested,
-        )
-        messages.success(request, "Antrag eingereicht.")
+    @staticmethod
+    def _submit_request(request) -> tuple[str, dict[str, Any], str]:
+        inhalt: dict[str, Any] = {"reason": request.POST.get("reason", "").strip()}
+        if request.POST.get("request_type"):
+            inhalt["request_type"] = request.POST["request_type"]
+        for feld, name in (
+            ("roles", "requested_roles"),
+            ("committees", "requested_committees"),
+            ("permissions", "requested_permissions"),
+        ):
+            if request.POST.getlist(name):
+                inhalt[feld] = request.POST.getlist(name)
+        return antraege.EINREICHEN, inhalt, "Antrag eingereicht."
 
-    def _withdraw_request(self, request):
-        services.withdraw_change_request(self.organization, self.membership, request.POST.get("request_id"))
-        messages.success(request, "Antrag zurückgezogen.")
+    @staticmethod
+    def _withdraw_request(request) -> tuple[str, dict[str, Any], str]:
+        return antraege.ZURUECKZIEHEN, {"change_request": request.POST.get("request_id", "")}, "Antrag zurückgezogen."
 
-    def _approve_request(self, request):
-        services.approve_change_request(self.organization, self.membership, request.POST.get("request_id"))
-        messages.success(request, "Antrag genehmigt und Änderung angewendet.")
+    @staticmethod
+    def _approve_request(request) -> tuple[str, dict[str, Any], str]:
+        inhalt = {"change_request": request.POST.get("request_id", "")}
+        return antraege.GENEHMIGEN, inhalt, "Antrag genehmigt und Änderung angewendet."
 
-    def _reject_request(self, request):
-        services.reject_change_request(
-            self.organization,
-            self.membership,
-            request.POST.get("request_id"),
-            request.POST.get("decision_comment", "").strip(),
-        )
-        messages.success(request, "Antrag abgelehnt.")
+    @staticmethod
+    def _reject_request(request) -> tuple[str, dict[str, Any], str]:
+        inhalt = {
+            "change_request": request.POST.get("request_id", ""),
+            "comment": request.POST.get("decision_comment", "").strip(),
+        }
+        return antraege.ABLEHNEN, inhalt, "Antrag abgelehnt."

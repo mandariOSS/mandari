@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Profil: Benachrichtigungseinstellungen und Abwesenheiten.
+
+Speichern, Eintragen und Stornieren sind Befehle (``apps/work/befehle/profil.py``, Issue #1590).
 """
+
+from typing import Any
 
 from django.contrib import messages
 from django.shortcuts import redirect
@@ -9,12 +13,11 @@ from django.utils import timezone
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren, profil
 from apps.work.notifications.models import PREFERENCE_CATEGORIES, NotificationType, preference_hint
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
-from ..services import ServiceError
-from ._helpers import flash_error
 
 
 class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -50,9 +53,13 @@ class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        """Update notification preferences."""
-        services.save_notification_preferences(self.membership, request.POST)
-        messages.success(request, "Benachrichtigungseinstellungen gespeichert.")
+        """Benachrichtigungen speichern: alle angezeigten Arten (nicht angekreuzt heißt aus)."""
+        inhalt = services.notification_preferences_from_form(request.POST)
+        ergebnis = ausfuehren(request, profil.BENACHRICHTIGUNGEN, inhalt)
+        if ergebnis.ok:
+            messages.success(request, "Benachrichtigungseinstellungen gespeichert.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:profile_notifications", org_slug=self.organization.slug)
 
 
@@ -72,26 +79,33 @@ class ProfileAbsenceView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        """Handle absence actions."""
+        """Abwesenheit eintragen oder stornieren."""
         action = request.POST.get("action")
-        try:
-            if action == "create_absence":
-                services.create_absence(self.organization, self.membership, self._absence_input(request))
-                messages.success(request, "Abwesenheit eingetragen.")
-            elif action == "cancel_absence":
-                services.cancel_absence(self.organization, self.membership, request.POST.get("absence_id"))
-                messages.success(request, "Abwesenheit storniert.")
-        except ServiceError as exc:
-            flash_error(request, exc)
+        if action == "create_absence":
+            ergebnis = ausfuehren(request, profil.ABWESENHEIT, self._absence_input(request))
+            erfolg = "Abwesenheit eingetragen."
+        elif action == "cancel_absence":
+            inhalt = {"absence": request.POST.get("absence_id", "")}
+            ergebnis = ausfuehren(request, profil.ABWESENHEIT_STORNIEREN, inhalt)
+            erfolg = "Abwesenheit storniert."
+        else:
+            return redirect("work:profile_absence", org_slug=self.organization.slug)
+        if ergebnis.ok:
+            messages.success(request, erfolg)
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:profile_absence", org_slug=self.organization.slug)
 
     @staticmethod
-    def _absence_input(request) -> services.AbsenceInput:
-        return services.AbsenceInput(
-            start_date=request.POST.get("start_date"),
-            end_date=request.POST.get("end_date"),
-            reason=request.POST.get("reason", "").strip(),
-            deputy_id=request.POST.get("deputy_id"),
-            auto_decline_meetings=request.POST.get("auto_decline_meetings") == "on",
-            notify_deputy=request.POST.get("notify_deputy") == "on",
-        )
+    def _absence_input(request) -> dict[str, Any]:
+        """Formular in der Form des Vertrags; leere Felder fehlen (der Dienst nennt, was nötig ist)."""
+        inhalt: dict[str, Any] = {
+            "reason": request.POST.get("reason", "").strip(),
+            "auto_decline_meetings": request.POST.get("auto_decline_meetings") == "on",
+            "notify_deputy": request.POST.get("notify_deputy") == "on",
+        }
+        for feld, name in (("start_date", "start_date"), ("end_date", "end_date"), ("deputy", "deputy_id")):
+            wert = request.POST.get(name, "").strip()
+            if wert:
+                inhalt[feld] = wert
+        return inhalt

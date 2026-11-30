@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Mitglieder und Rechte › Anmeldesicherheit (Issue #951, Rollenliste seit Issue #1230): Zwei-Faktor-Pflicht für alle
 Mitglieder (Formular update_security), ohne organization.edit nur der Stand; darunter jede Rolle mit ihrer Pflicht
@@ -10,6 +11,7 @@ Kontext: organization, can_edit, rollen_zweiter_faktor, can_manage_roles.
         {% if can_edit %}
         <form method="post" class="mt-4 space-y-4">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_security">
             {% include "work/organization/neu/_haken.html" with name="require_2fa" id="require_2fa" label="Zweiten Faktor für alle Mitglieder verlangen" an=organization.require_2fa hilfe="Wer noch keinen zweiten Faktor hat, richtet ihn bei der nächsten Anmeldung ein." %}
             <c-ui.button type="submit" size="sm">Speichern</c-ui.button>

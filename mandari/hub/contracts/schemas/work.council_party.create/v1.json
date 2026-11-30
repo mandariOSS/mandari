@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.council_party.create:v1",
+  "title": "Ratsfraktion anlegen",
+  "description": "Legt eine Ratsfraktion an; Name und Kurzname sind nötig, der Kurzname je Organisation eindeutig. Die Quittung nennt die Kennung der Ratsfraktion. Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "short_name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name der Ratsfraktion.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "short_name": {
+      "title": "Kurzname",
+      "description": "Kurzname, je Organisation eindeutig.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "email": {
+      "title": "E-Mail",
+      "description": "Adresse für den Antragsversand.",
+      "type": "string",
+      "maxLength": 254,
+      "x-content": true
+    },
+    "contact_name": {
+      "title": "Ansprechperson",
+      "description": "Name der Ansprechperson.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "contact_phone": {
+      "title": "Telefon",
+      "description": "Telefonnummer der Ansprechperson.",
+      "type": "string",
+      "maxLength": 50,
+      "x-content": true
+    },
+    "color": {
+      "title": "Farbe",
+      "description": "Farbe als Hexwert, etwa #6b7280; ein ungültiger Wert behält die bisherige bzw. die Vorgabe.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "is_coalition_member": {
+      "title": "Koalitionspartner",
+      "description": "Die Fraktion gehört zur Koalition.",
+      "type": "boolean"
+    },
+    "coalition_order": {
+      "title": "Reihenfolge in der Koalition",
+      "description": "Position in der Koalition, aufsteigend.",
+      "type": "integer",
+      "minimum": -1000000,
+      "maximum": 1000000
+    }
+  },
+  "examples": [
+    {
+      "name": "Fraktion Grün",
+      "short_name": "GRÜNE",
+      "color": "#16a34a",
+      "is_coalition_member": true
+    }
+  ]
+}

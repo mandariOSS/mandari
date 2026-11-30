@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.application.lock:v1",
+  "title": "Anwendung sperren",
+  "description": "Sperrt eine Anwendung der Organisation; alle ihre Zugänge werden widerrufen. Die Quittung nennt client_id. Recht in der Organisation: Organisationseinstellungen bearbeiten. Nur die Person selbst (Oberfläche oder Browser-Sitzung), nicht eine Anwendung mit Access-Token (403); ohne eingeschalteten Anbieter 404. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "application"
+  ],
+  "properties": {
+    "application": {
+      "title": "Anwendung",
+      "description": "Kennung der Anwendung der Organisation.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    }
+  },
+  "examples": [
+    {
+      "application": 42
+    }
+  ]
+}

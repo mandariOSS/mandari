@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Mein Profil › Angaben im neuen Erscheinungsbild (Issue #951, Teilpaket 4): sechs Reiter statt neun, Abschnitte statt
 Kästen. Profilbild (profilBild: Vorschau, dann absenden; Felder wie bisher im Formular #avatar-form), persönliche Daten,
@@ -31,6 +32,7 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
                     <div class="flex flex-wrap items-center gap-2">
                         <form method="post" enctype="multipart/form-data" id="avatar-form">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="action" value="update_profile">
                             <input type="hidden" name="first_name" value="{{ request.user.first_name }}">
                             <input type="hidden" name="last_name" value="{{ request.user.last_name }}">
@@ -41,6 +43,7 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
                         {% if request.user.avatar %}
                         <form method="post">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="action" value="remove_avatar">
                             <c-ui.button type="submit" variant="ghost" size="sm" class="text-red-700 dark:text-red-400">Entfernen</c-ui.button>
                         </form>
@@ -54,6 +57,7 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
         <c-rahmen.abschnitt titel="Persönliche Daten" titel_id="profil-daten">
             <form method="post" class="mt-3 space-y-4 max-w-xl" data-testid="profil-formular">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="update_profile">
                 <c-ui.angaben>
                     <dt>E-Mail-Adresse</dt>
