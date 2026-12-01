@@ -192,13 +192,7 @@ def verschieben(kontext: Kontext) -> HandlerResult:
 @befehl(TERMINIEREN, recht=TAGESORDNUNG)
 def terminieren(kontext: Kontext) -> HandlerResult:
     """Station terminieren: TOP auf der Zielsitzung anlegen; ohne Zielsitzung die aus ``meeting``."""
-    kennung = kontext.inhalt["consultation"]
-    station = _station(kontext, kennung)
-    # Gesperrt neu laden, damit zwei gleichzeitige Aufrufe nicht zwei TOPs anlegen. Immer erst die Vorlage, dann die
-    # Station, wie bei ``aendern``: So laufen alle Terminierungen derselben Vorlage nacheinander, auch zwei vertagte
-    # Stationen verschiedener Gremien, deren Nachrücken (``_terminieren``) die jeweils andere Station berührt.
-    list(SessionPaper.objects.select_for_update(of=("self",)).filter(pk=station.paper_id).values_list("pk"))
-    station = _station(kontext, kennung, sperren=True)
+    station = _station(kontext, kontext.inhalt["consultation"])
     return _terminieren(kontext, station, kontext.inhalt.get("meeting"))
 
 
@@ -239,6 +233,12 @@ def _terminieren(kontext: Kontext, station: SessionConsultation, kennung: Any) -
     Issue #316) sehen nie einen TOP ohne seine Beratungsstation.
     """
     paper = station.paper
+    # Erst die Vorlage sperren, dann den Stand der Station frisch lesen: So laufen alle Terminierungen und Änderungen
+    # einer Vorlage nacheinander (``aendern`` sperrt ebenfalls zuerst die Vorlage), zwei gleichzeitige Aufrufe legen
+    # keine zwei TOPs an, und die Station selbst bleibt ungesperrt. Ihr Ergebnisweg über den TOP sperrt erst die
+    # Station, dann die Vorlage; eine Stationssperre hier könnte mit ihm aufeinander warten (Deadlock).
+    list(SessionPaper.objects.select_for_update(of=("self",)).filter(pk=paper.pk).values_list("pk"))
+    station.refresh_from_db(fields=["agenda_item", "result", "meeting", "order", "role", "authoritative"])
     # Vertagt (Issue #592): Die vertagte Station bleibt mit ihrem TOP stehen, wie sie in der Niederschrift ihrer Sitzung
     # steht (auch nach der Genehmigung unverändert). Die erneute Beratung wird eine neue Station desselben Gremiums
     # direkt dahinter, mit einem TOP auf einer anderen Sitzung.

@@ -370,9 +370,9 @@ def _sperrfolge(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 def test_terminieren_sperrt_in_derselben_reihenfolge_wie_aendern(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    Gleichzeitige Befehle an einer Vorlage dürfen nicht aufeinander warten (Deadlock): Terminieren sperrt wie
-    ``aendern`` erst die Vorlage, dann die Station, auch bei einer vertagten Station (deren Nachrücken andere Stationen
-    derselben Vorlage berührt).
+    Gleichzeitige Befehle an einer Vorlage dürfen nicht aufeinander warten (Deadlock): ``aendern`` sperrt erst die
+    Vorlage, dann die Station. Terminieren sperrt nur die Vorlage und liest die Station danach frisch, auch bei einer
+    vertagten Station; so kollidiert es weder mit ``aendern`` noch mit dem Ergebnisweg über den TOP (erst die Station).
     """
     user = welt.dienst[0]
     ohne_top = welt.station(meeting=welt.sitzung)
@@ -383,7 +383,7 @@ def test_terminieren_sperrt_in_derselben_reihenfolge_wie_aendern(welt: Welt, mon
     folge.clear()
     antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(ohne_top.pk)})
     assert antwort.status_code == 201, antwort.content
-    assert folge[:2] == ["SessionPaper", "SessionConsultation"]
+    assert folge[0] == "SessionPaper" and "SessionConsultation" not in folge
 
     top = SessionConsultation.objects.select_related("agenda_item").get(pk=ohne_top.pk).agenda_item
     assert top is not None
@@ -398,7 +398,7 @@ def test_terminieren_sperrt_in_derselben_reihenfolge_wie_aendern(welt: Welt, mon
     folge.clear()
     antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(ohne_top.pk), "meeting": str(spaeter.pk)})
     assert antwort.status_code == 201, antwort.content
-    assert folge[:2] == ["SessionPaper", "SessionConsultation"]
+    assert folge[0] == "SessionPaper" and "SessionConsultation" not in folge
 
 
 def test_vertagt_ist_kein_beschluss(welt: Welt) -> None:
