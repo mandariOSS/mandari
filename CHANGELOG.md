@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Behoben
+- Suche: Die Vorschau eines Vorgangs im Suchindex (`file_contents_preview`) nimmt die Texte seiner Dokumente immer in derselben Reihenfolge, nach Kennung wie der Ingestor (#527). Bisher hing sie von der Lage der Zeilen in der Datenbank ab: Der Vergleich vor dem Umschalten der Suche auf das Abonnement fand in Darmstadt bei 33 von 60 Vorgängen dieselben Texte in anderer Reihenfolge, und bei Vorgängen mit mehr als fünf Dokumenten konnten andere Dokumente in die Vorschau kommen.
+
 ## [0.14.1] – 2026-12-01
 
 ### Sicherheit
