@@ -44,7 +44,7 @@ def beschreibung(delegation: SessionDelegation) -> str:
     )
 
 
-@befehl(VIER_AUGEN, recht="manage_settings")
+@befehl(VIER_AUGEN, recht="manage_settings", nur_person=True)
 def vier_augen(kontext: Kontext) -> HandlerResult:
     """Vier-Augen-Prinzip je Vorgangsart; die Quittung nennt die geänderten Felder."""
     tenant = SessionTenant.objects.select_for_update().get(pk=kontext.tenant.pk)
@@ -61,7 +61,7 @@ def vier_augen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(tenant, geaendert=sorted(aenderungen))
 
 
-@befehl(GENEHMIGUNGSWEG, recht="manage_settings")
+@befehl(GENEHMIGUNGSWEG, recht="manage_settings", nur_person=True)
 def genehmigungsweg(kontext: Kontext) -> HandlerResult:
     """Genehmigungsweg der Niederschrift (Issue #318)."""
     tenant = SessionTenant.objects.select_for_update().get(pk=kontext.tenant.pk)
@@ -74,7 +74,7 @@ def genehmigungsweg(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(tenant, protocol_approval_mode=modus)
 
 
-@befehl(VERTRETUNG_EINTRAGEN, recht="manage_users")
+@befehl(VERTRETUNG_EINTRAGEN, recht="manage_users", nur_person=True)
 def vertretung_eintragen(kontext: Kontext) -> HandlerResult:
     """Vertretung eintragen; Fehler der Regeln als 422 mit dem Satz aus ``delegation_service``."""
     inhalt = kontext.inhalt
@@ -103,7 +103,7 @@ def vertretung_eintragen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(delegation)
 
 
-@befehl(VERTRETUNG_AUFHEBEN, recht="manage_users")
+@befehl(VERTRETUNG_AUFHEBEN, recht="manage_users", nur_person=True)
 def vertretung_aufheben(kontext: Kontext) -> HandlerResult:
     """Vertretung aufheben; sie bleibt als Nachweis in der Übersicht."""
     queryset = SessionDelegation.objects.select_related("principal__user", "deputy__user")

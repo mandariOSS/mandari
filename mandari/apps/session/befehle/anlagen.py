@@ -163,7 +163,7 @@ def loeschen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(INHALT_LOESCHEN, recht="manage_settings")
+@befehl(INHALT_LOESCHEN, recht="manage_settings", nur_person=True)
 def inhalt_loeschen(kontext: Kontext) -> HandlerResult:
     """
     Inhalt endgültig löschen (Datenschutz), auch aus gesicherten Fassungen. Nicht für den aktuellen Inhalt einer

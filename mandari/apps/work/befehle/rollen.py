@@ -74,7 +74,7 @@ def _eingabe(kontext: Kontext, rolle: Any = None) -> services.RoleInput:
     )
 
 
-@befehl(ANLEGEN, recht=RECHT)
+@befehl(ANLEGEN, recht=RECHT, nur_person=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Rolle mit Rechten anlegen (Name je Organisation eindeutig)."""
     with dienstfehler(feld="name"):
@@ -82,7 +82,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(rolle)
 
 
-@befehl(AENDERN, recht=RECHT)
+@befehl(AENDERN, recht=RECHT, nur_person=True)
 def aendern(kontext: Kontext) -> HandlerResult:
     """Rolle ändern; nur die genannten Felder, ``permissions`` ersetzt die Rechte ganz."""
     rolle = _rolle(kontext)
@@ -91,7 +91,7 @@ def aendern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(rolle)
 
 
-@befehl(LOESCHEN, recht=RECHT)
+@befehl(LOESCHEN, recht=RECHT, nur_person=True)
 def loeschen(kontext: Kontext) -> HandlerResult:
     """Rolle löschen: keine Systemrolle und keine, die noch zugewiesen ist."""
     rolle = _rolle(kontext)
@@ -101,7 +101,7 @@ def loeschen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(ZURUECKSETZEN, recht=RECHT)
+@befehl(ZURUECKSETZEN, recht=RECHT, nur_person=True)
 def zuruecksetzen(kontext: Kontext) -> HandlerResult:
     """Standardrolle auf ihre Definition zurücksetzen (Rechte-Invariante wie beim Ändern)."""
     rolle = _rolle(kontext)
@@ -112,7 +112,7 @@ def zuruecksetzen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(rolle)
 
 
-@befehl(STANDARD_ERGAENZEN, recht=RECHT)
+@befehl(STANDARD_ERGAENZEN, recht=RECHT, nur_person=True)
 def standardrollen_ergaenzen(kontext: Kontext) -> HandlerResult:
     """Fehlende Standardrollen anlegen; bestehende, auch angepasste, bleiben unverändert."""
     angelegt = services.restore_default_roles(kontext.organization)

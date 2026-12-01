@@ -221,8 +221,21 @@ class MandariOAuth2Validator(OAuth2Validator):  # type: ignore[misc]  # Biblioth
     def validate_refresh_token(self, refresh_token: Any, client: Any, request: Any, *args: Any, **kwargs: Any) -> bool:
         if not super().validate_refresh_token(refresh_token, client, request, *args, **kwargs):
             return False
+        user = getattr(request, "user", None)
         # Gesperrtes Konto: keine neuen Tokens (und keine Ausgabe im Prüfprotokoll)
-        return not _inactive(getattr(request, "user", None))
+        if _inactive(user):
+            return False
+        # Offene Pflicht des Kontos (etwa eine neue Zwei-Faktor-Pflicht der Organisation): Wie im Browser gibt es
+        # keine neuen Tokens, bis die Person sie erfüllt hat (Sicherheitsprüfung #1206)
+        from ..middleware import open_requirement
+
+        if user is not None and open_requirement(user):
+            return False
+        # Höchstdauer der Kette ab der Anmeldung; ohne bekannten Zeitpunkt gilt die Kette als abgelaufen
+        auth_time = getattr(getattr(request, "refresh_token_instance", None), "auth_time", None)
+        if not isinstance(auth_time, datetime):
+            return False
+        return timezone.now() - auth_time <= catalog.REFRESH_MAX_CHAIN_AGE
 
     def get_original_scopes(self, refresh_token: Any, request: Any, *args: Any, **kwargs: Any) -> list[str]:
         # Refresh-Token: nur die Scopes, die die Anwendung jetzt noch haben darf; mehr verlangt gibt invalid_scope

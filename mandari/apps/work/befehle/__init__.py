@@ -61,6 +61,7 @@ from hub.commands import (
     Exposure,
     HandlerResult,
     TenantArea,
+    channel,
     command_handler,
     register_tenant_area,
 )
@@ -162,6 +163,7 @@ def befehl(
     alle: bool = True,
     gaeste: bool = False,
     auslauf: bool = False,
+    nur_person: bool | str = False,
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Work und gibt ihn für die Schnittstelle frei.
@@ -179,6 +181,9 @@ def befehl(
 
     ``auslauf``: Auch eine Mitgliedschaft im Auslauf darf den Befehl senden, ohne Rechte (wie die Views mit
     ``expiry_allowed``); die Fachfunktion ändert dann nur Eigenes der Person.
+
+    ``nur_person``: Nur die Person selbst sendet den Befehl, nie eine Anwendung mit Access-Token in ihrem Namen
+    (eigene Meldung als Text statt ``True``; Zugänge, Rollen, Einladungen, Sicherheit; ``hub.commands.channel.NUR_PERSON``).
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
     if ohne_mitgliedschaft:
@@ -187,11 +192,17 @@ def befehl(
     else:
         _pruefe_rechte(name, noetig)
 
+    if nur_person:
+        channel.nur_person(name)
+
     def decorate(fachfunktion: Fachfunktion) -> Fachfunktion:
         @functools.wraps(fachfunktion)
         def handler(command: Command) -> HandlerResult:
             from apps.work.faction import audit
 
+            if nur_person and channel.von_anwendung():
+                meldung = nur_person if isinstance(nur_person, str) else channel.NUR_PERSON_MELDUNG
+                raise CommandError.of(403, "keine-berechtigung", meldung)
             kontext = kontext_fuer(
                 command, noetig, ohne_mitgliedschaft=ohne_mitgliedschaft, alle=alle, gaeste=gaeste, auslauf=auslauf
             )

@@ -114,7 +114,7 @@ def satz_loeschen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(AUFTRAGGEBER_SETZEN, recht=RECHT)
+@befehl(AUFTRAGGEBER_SETZEN, recht=RECHT, nur_person=True)
 def auftraggeber_setzen(kontext: Kontext) -> HandlerResult:
     """Auftraggeberkonto der Kommune speichern; IBAN mit Prüfziffer, BIC nach ISO 9362."""
     werte = auftraggeber_aus(kontext.inhalt)

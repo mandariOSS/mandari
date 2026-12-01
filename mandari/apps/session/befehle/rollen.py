@@ -42,20 +42,20 @@ AUSSERHALB_LOESCHEN: Final = (
 )
 
 
-@befehl(ANLEGEN, recht=RECHT)
+@befehl(ANLEGEN, recht=RECHT, nur_person=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Rolle mit Name, Beschreibung, Administrator-Vollmacht und Rechten anlegen."""
     return _speichern(kontext, None)
 
 
-@befehl(AENDERN, recht=RECHT)
+@befehl(AENDERN, recht=RECHT, nur_person=True)
 def aendern(kontext: Kontext) -> HandlerResult:
     """Rolle ändern; nur die genannten Felder, ``permissions`` ersetzt die Rechte ganz."""
     rolle = kontext.hole(SessionRole, kontext.inhalt["role"], meldung=UNBEKANNT, sperren=True)
     return _speichern(kontext, rolle)
 
 
-@befehl(LOESCHEN, recht=RECHT)
+@befehl(LOESCHEN, recht=RECHT, nur_person=True)
 def loeschen(kontext: Kontext) -> HandlerResult:
     """Rolle löschen: keine Standardrolle, nur im eigenen Umfang, nie der letzte Admin-Zugang, ohne Zuweisungen."""
     rolle = kontext.hole(SessionRole, kontext.inhalt["role"], meldung=UNBEKANNT, sperren=True)

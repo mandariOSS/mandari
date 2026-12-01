@@ -52,6 +52,7 @@ from hub.commands import (
     Exposure,
     HandlerResult,
     TenantArea,
+    channel,
     command_handler,
     register_tenant_area,
 )
@@ -157,7 +158,12 @@ Fachfunktion = Callable[[Kontext], HandlerResult]
 
 
 def befehl(
-    name: str, *, recht: str | Sequence[str] = (), eines_von: Sequence[str] = (), version: int = 1
+    name: str,
+    *,
+    recht: str | Sequence[str] = (),
+    eines_von: Sequence[str] = (),
+    version: int = 1,
+    nur_person: bool | str = False,
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Session und gibt ihn für die Schnittstelle frei.
@@ -166,16 +172,25 @@ def befehl(
     mindestens eines nötig ist, wenn das genaue Recht vom Objekt abhängt (eine Anlage an einer Vorlage braucht
     „Vorlagen bearbeiten“, an einer Sitzung „Sitzungen bearbeiten“); die Fachfunktion prüft dann das genaue. Ohne
     Recht gibt es keinen Befehl; was darüber hinaus objektbezogen gilt, prüft die Fachfunktion.
+
+    ``nur_person``: Nur die Person selbst sendet den Befehl, nie eine Anwendung mit Access-Token in ihrem Namen
+    (eigene Meldung als Text statt ``True``; Zugänge, Rollen, Sicherheit, Löschläufe; ``hub.commands.channel.NUR_PERSON``).
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
     eines = tuple(eines_von)
     _pruefe_rechte(name, noetig + eines)
+
+    if nur_person:
+        channel.nur_person(name)
 
     def decorate(fachfunktion: Fachfunktion) -> Fachfunktion:
         @functools.wraps(fachfunktion)
         def handler(command: Command) -> HandlerResult:
             from apps.session import audit
 
+            if nur_person and channel.von_anwendung():
+                meldung = nur_person if isinstance(nur_person, str) else channel.NUR_PERSON_MELDUNG
+                raise CommandError.of(403, "keine-berechtigung", meldung)
             kontext = kontext_fuer(command, noetig)
             if eines and not set(eines) & kontext.rechte:
                 raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)

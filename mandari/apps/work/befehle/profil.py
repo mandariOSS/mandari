@@ -82,7 +82,7 @@ def bild_entfernen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(kontext.membership, removed=entfernt)
 
 
-@befehl(KALENDER, recht=RECHT, gaeste=True)
+@befehl(KALENDER, recht=RECHT, gaeste=True, nur_person=NUR_PERSON)
 def kalender(kontext: Kontext) -> HandlerResult:
     """Neues Token des persönlichen Kalender-Feeds; die bisherige Adresse gilt sofort nicht mehr."""
     if current_channel().client_id:

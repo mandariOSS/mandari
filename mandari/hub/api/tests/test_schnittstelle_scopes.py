@@ -46,11 +46,13 @@ class TestEingecheckteBeschreibung:
     def test_schema_nennt_scopes_fuer_session_und_work(self) -> None:
         schema = oidc_security.scheme()
         person = schema["flows"]["authorizationCode"]["scopes"]
-        for scope in (catalog.SESSION_LESEN, catalog.WORK_LESEN, catalog.WORK_SCHREIBEN):
+        for scope in (catalog.SESSION_LESEN, catalog.WORK_LESEN):
             assert scope in person
             assert scope not in schema["flows"]["clientCredentials"]["scopes"]
-        # Nichtöffentliches steht nur im Schema der nichtöffentlichen Ausgabe
-        assert catalog.RATSDATEN_NICHTOEFFENTLICH not in person
+        # Nichtöffentliches steht nur im Schema der nichtöffentlichen Ausgabe, geschützte Scopes zum Schreiben
+        # (sitzung:schreiben, work:schreiben, #1206) nur im Schema der Befehle
+        for scope in (catalog.RATSDATEN_NICHTOEFFENTLICH, catalog.SITZUNG_SCHREIBEN, catalog.WORK_SCHREIBEN):
+            assert scope not in person
 
     def test_session_api_v1_nennt_die_scopes_der_laufzeit(self) -> None:
         beschreibung = session_v1_description()
@@ -82,7 +84,10 @@ class TestPruefung:
         )
         assert any("zum Schreiben" in problem for problem in oidc_security.scope_problems(dokument, []))
         dokument = _dokument(
-            {"x-mandari-command": "submission.submit", "security": oidc_security.requirement(catalog.WORK_SCHREIBEN)}
+            {
+                "x-mandari-command": "submission.submit",
+                "security": oidc_security.requirement(catalog.EINREICHUNG_SCHREIBEN),
+            }
         )
         assert oidc_security.scope_problems(dokument, []) == []
 
