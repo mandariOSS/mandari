@@ -67,8 +67,8 @@ ist optional: Ohne Adresse holt Caddy die Zertifikate ohne Kontaktadresse. Platz
 
 Wer nur `docker-compose.yml`, `Caddyfile`, `scripts/init-website-db.sh` und eine `.env` herunterlädt (Kopf von
 `docker-compose.yml`, „Download Only“), richtet die Datenbank selbst ein. Die Anwendung migriert beim Start
-bewusst nicht (`mandari/docker-entrypoint.sh`, Abschnitt „Datenbank-Migration“): Worker, Ingestor und
-Orchestrator liefen sonst gegen ein leeres Schema. `scripts/init-website-db.sh` legt beim ersten Start von
+bewusst nicht (`mandari/docker-entrypoint.sh`, Abschnitt „Datenbank-Migration“): Worker und Ingestor
+liefen sonst gegen ein leeres Schema. `scripts/init-website-db.sh` legt beim ersten Start von
 PostgreSQL die Datenbank der Website an; fehlt die Datei, legt Docker an ihrer Stelle ein Verzeichnis an, und
 PostgreSQL bricht die Einrichtung ab.
 
@@ -111,15 +111,15 @@ voraus. Wer bei den Einzeldateien bleibt, aktualisiert wie unter „Datenbank-Mi
 ./update.sh --rollback     # auf die vorherige Version zurück
 ```
 
-**Welche Spur?** Alle zwei Wochen erscheint eine Version, ohne Handarbeit einspielbar
+**Welche Version?** Alle zwei Wochen erscheint eine Version, ohne Handarbeit einspielbar
 (`./update.sh --tag <Version>`; `latest` folgt dem Stand von `main` und kann neuer sein als das jüngste
-Release). Wer
-seltener aktualisieren will, bleibt auf einer **Pflegeversion** (die erste Version jedes Quartals, sechs
-Monate Sicherheitskorrekturen) und spielt nur deren Patch-Versionen ein, und zwar mit fester Version:
-`./update.sh --tag <Version>`. Das bewegliche Linien-Tag (etwa `v0.13`) zeigt, welche Patch-Version die jüngste ist; zum
+Release). Unterstützt wird nur die jüngste Version; Pflegeversionen und LTS gibt es nicht. Die
+Übergangslinien 0.11 und 0.12 erhalten noch bis 31.01.2027 Sicherheitskorrekturen ab „mittel“ und
+Korrekturen kritischer Fehler; wer eine davon betreibt, aktualisiert bis dahin auf die jüngste Version.
+Patch-Versionen spielt man mit fester Version ein: `./update.sh --tag <Version>`. Das bewegliche Linien-Tag (etwa `v0.13`) zeigt, welche Patch-Version die jüngste ist; zum
 Einspielen taugt es nicht, weil der automatische Rückfall ein bewegliches Tag (wie auch `latest`) nicht auf das
 vorherige Image zurückführen kann.
-Welche Pflegeversionen unterstützt werden, steht in [SECURITY.md](SECURITY.md#unterstützte-versionen),
+Welche Versionen unterstützt werden, steht in [SECURITY.md](SECURITY.md#unterstützte-versionen),
 die Regeln in der [Release-Politik](docs/RELEASE_POLITIK.md).
 
 ### Mit Skript: Gesundheitsprüfung und automatischer Rückfall
@@ -166,18 +166,15 @@ Migrationen müssen abwärtskompatibel sein: Der Rückfall rollt Code zurück, k
 Migrationen (`django-safemigrate` spielt nur verträgliche Migrationen vor dem Umschalten ein).
 Das interaktive `update.sh` für Selbst-Hoster nutzt dieselbe Anwendungsprüfung und rollt
 bei Fehlschlag ebenfalls zurück. Wie `deploy.sh` hält es die Worker (`WORKER_SERVICES`,
-Standard `ingestor minutes-orchestrator worker worker-heavy worker-live`) während aller Migrationen an und startet sie erst danach
+Standard `ingestor worker worker-heavy worker-live`) während aller Migrationen an und startet sie erst danach
 mit dem neuen Image – auch bei Abbruch oder Rückfall werden sie wieder gestartet. Die Worker für
 Ereignisse und Aufträge (`worker`, `worker-heavy`, `worker-live`) starten schon nach den Migrationen vor dem
 Umschalten der Anwendung (**Reihenfolge Migration → Worker → Web**), damit Aufträge der neuen
-Webprozesse sofort abgearbeitet werden. Der
-Protokoll-Orchestrator (`minutes-orchestrator`) nutzt das Anwendungs-Image und wechselt nach den
-Migrationen immer mit, auch wenn ein eigenes `WORKER_SERVICES` ihn nicht nennt; `--rollback`
-setzt ihn ebenfalls zurück. Dienste, die die Compose-Datei nicht kennt, überspringt das Skript.
+Webprozesse sofort abgearbeitet werden. Sie wechseln nach den Migrationen immer auf das neue Image, auch
+wenn ein eigenes `WORKER_SERVICES` sie nicht nennt; `--rollback` setzt sie ebenfalls zurück. Dienste, die
+die Compose-Datei nicht kennt, überspringt das Skript.
 
-Für `deploy.sh` gehört der Orchestrator ebenfalls in `WORKER_SERVICES`
-(z. B. `WORKER_SERVICES="worker worker-heavy worker-live ingestor minutes-orchestrator"`); sonst läuft er nach
-dem Deploy mit dem alten Image weiter. Ohne Angabe nimmt `deploy.sh` die Dienste `worker`, `worker-heavy`
+Ohne Angabe nimmt `deploy.sh` die Dienste `worker`, `worker-heavy`
 und `worker-live` (soweit die Compose-Datei sie kennt) und den Ingestor. Es startet alle `WORKER_SERVICES` nach der Migration **vor** der Anwendung
 (Migration → Worker → Web) und prüft sie danach wie bisher.
 
@@ -250,7 +247,7 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
 
 - [ ] Linux-Server mit mindestens 8 GB Arbeitsspeicher, 16 GB für mittlere Kommunen (siehe
   [README](README.md#installation) und [docs/LASTTESTS.md](docs/LASTTESTS.md)); die Speichergrenzen aller Dienste
-  in `docker-compose.yml` ergeben zusammen rund 10,5 GB
+  in `docker-compose.yml` ergeben zusammen rund 10,2 GB
 - [ ] Domain, deren DNS auf den Server zeigt
 
 ### Nach der Installation
@@ -322,20 +319,35 @@ Zurück auf ein Image vor `common.0007`, etwa `v0.11.0` (Issue #604): **vorher**
 auf die Systemeinstellungen. Der automatische Rückfall von `update.sh` macht das nicht von selbst. Images ab `common.0007`
 brauchen die Spalten nicht.
 
+Zurück auf ein Image vor dem Rückbau der Protokollierung (Migration `common.0016`): Sie hat die Tabellen des früheren
+Moduls `minutes` gelöscht und seine Einträge in `django_migrations` gestrichen. **Nach** dem Rückfall mit dem
+älteren Image `docker exec mandari python manage.py migrate minutes` ausführen; das legt die Tabellen leer wieder an.
+Ohne sie startet der Dienst `minutes-orchestrator` dieser Images nicht, und die Seiten des Moduls im Admin scheitern.
+
 ### Datenbank-Migration
 
 Migrationen laufen beim Update, nicht im Entrypoint: verträgliche vor dem Umschalten
-(`safemigrate`), `update.sh` spielt die übrigen danach ein. Ingestor, Protokoll-Orchestrator und die
-drei Worker stehen dabei, damit kein Durchlauf und kein Auftrag gegen ein Schema läuft, das sich gerade
-ändert; die Worker starten danach vor dem Ingestor. Von Hand ebenso (Containername folgt
+(`safemigrate`), `update.sh` spielt die übrigen danach ein. Ingestor und die drei Worker stehen dabei, damit
+kein Durchlauf und kein Auftrag gegen ein Schema läuft, das sich gerade ändert; die Worker starten danach vor dem
+Ingestor. Von Hand ebenso (Containername folgt
 `COMPOSE_PROJECT_NAME`, Vorgabe `mandari`):
 
 ```bash
-docker compose stop ingestor minutes-orchestrator worker worker-heavy worker-live
+docker compose stop ingestor worker worker-heavy worker-live
 docker exec mandari python manage.py migrate
 docker compose up -d worker worker-heavy worker-live
-docker compose up -d ingestor minutes-orchestrator
+docker compose up -d ingestor
 ```
+
+**Rückbau der Protokollierung (`common.0016`):** Der Dienst `minutes-orchestrator` entfällt. `update.sh` entfernt
+den Container vor den Post-Deploy-Migrationen (`docker rm -f <COMPOSE_PROJECT_NAME>-minutes-orchestrator`; fehlt er,
+ist das kein Fehler). Von Hand vor dem Update stoppen und entfernen (`docker compose stop minutes-orchestrator`,
+`docker compose rm -f minutes-orchestrator`; ohne den Dienst in der Compose-Datei `docker rm -f
+mandari-minutes-orchestrator`, Name nach `COMPOSE_PROJECT_NAME`) und ihn aus einer eigenen Compose-Datei und aus
+`WORKER_SERVICES` streichen. Liefe er weiter, bräche er nach dem Update ab, weil `common.0016` nach dem Umschalten
+seine Tabellen löscht (`Safe.after_deploy`). `update.sh` spielt sie mit den übrigen Migrationen ein; wer nur
+`deploy/scripts/deploy.sh` nutzt (es ruft `safemigrate`), führt danach einmal `docker exec mandari python manage.py
+migrate` aus.
 
 ### Sicherung
 
@@ -660,6 +672,43 @@ Takt, Änderungsfenster, Vollabgleich, Dokumentabrufe, Schonung bei Fehlern, die
   `INGESTOR_MEM_LIMIT`); weitere, etwa `INGESTOR_REQUEST_INTERVAL`, ergänzen Sie in seinem Abschnitt
   `environment`, im Helm-Chart über `ingestor.extraEnv`.
 
+## Installationsprofile: Module abschalten
+
+Issue #1594, [ADR Installationsprofile](docs/adr/20261128-installationsprofile.md). Jede Installation enthält
+Session, Work und das Bürgerportal. Wer nur einen Teil braucht, schaltet die übrigen in der `.env` ab (Helm:
+`module.session`, `module.work`, `module.portal`):
+
+```bash
+# nur Session (Sitzungsdienst der Verwaltung)
+MODUL_WORK=aus
+MODUL_PORTAL=aus
+```
+
+Erlaubt sind `an` und `aus` (auch `true`/`false`), Standard ist `an`; ein anderer Wert verhindert den Start.
+Ein abgeschaltetes Modul hat
+
+- keine Adressen: `/session/`, `/ladung/` und `/api/v1/session/` bei Session; `/work/`, `/nachweis/`,
+  `/kalender/feed/` und `/api/public/v1/` bei Work; `/insight/`, `/public/`, die Sitemaps und den MCP-Server beim
+  Bürgerportal antworten mit 404, ebenso seine WebSocket-Routen;
+- keine Menüeinträge, auch nicht in der Seitenleiste des Admins, und keine Verweise aus anderen Modulen;
+- keine Zeitpläne und keine Abonnements im Worker, keine Bereiche im Einstieg der Schnittstelle (`/api/`) und
+  keine Befehle.
+
+Seine Tabellen und Migrationen bleiben: `migrate` legt sie weiter an, Fremdschlüssel anderer Module zeigen auf sie.
+Der Admin zeigt seine Modelle weiter, nur nicht in der Seitenleiste. Ohne Bürgerportal bleiben Dokumentvorschau und
+Kartenkacheln unter `/insight/` erreichbar, weil die Recherche in Work sie nutzt. Die installierbare App (PWA)
+startet ohne Work bei der Anmeldung, ohne Work und Session im Bürgerportal.
+
+Prüfen, ob ein Profil läuft und kein abgeschaltetes Modul erreichbar ist:
+
+```bash
+docker compose exec mandari python manage.py installationsprofil_pruefen
+```
+
+Der Befehl prüft Adressen, WebSocket-Routen, Zeitpläne, Abonnements, ruft Probeseiten auf und meldet geladene
+Einstiege abgeschalteter Module; Exit-Code 1 bei einem Befund. Die CI startet jedes Profil (Job
+„Installationsprofile“).
+
 ## 🖧 Mehrere Server (Rollen data / web / worker)
 
 Issues #55, #1107.
@@ -673,7 +722,7 @@ Server verteilen. Dafür gibt es drei Rollenprofile als Compose-Overrides unter 
 |----------|------------------------------------------------|---------------------------|
 | `data`   | PostgreSQL, Redis, Elasticsearch, optional PgBouncer | `deploy/roles/data.yml`   |
 | `web`    | Caddy, Anwendung (`mandari`), Website          | `deploy/roles/web.yml`    |
-| `worker` | Ingestor (Quellen-Sync), Protokoll-Orchestrator, Worker für Ereignisse, Aufträge und Zeitpläne (`worker`, `worker-heavy`, `worker-live`) | `deploy/roles/worker.yml` |
+| `worker` | Ingestor (Quellen-Sync), Worker für Ereignisse, Aufträge und Zeitpläne (`worker`, `worker-heavy`, `worker-live`) | `deploy/roles/worker.yml` |
 
 Die Basisdatei bleibt unverändert und profilfrei; die Rollen-Dateien schalten die jeweils
 fremden Dienste über ein nie aktiviertes Profil `aus` ab und biegen die Verbindungs-URLs
@@ -760,14 +809,12 @@ Cron-Eintrag steht. Drei Schutzmechanismen:
    `send_digest` und die übrigen Befehle der Zeitpläne.
    `--ohne-sperre` erzwingt den Lauf (Notfall). Die Sperre ist das Sicherheitsnetz, die
    Lease des Schedulers das Konzept; Host-Cron für diese Befehle gibt es nicht mehr.
-2. **Protokoll-Orchestrator** (`minutes_orchestrator`) hält dieselbe Sperre je Durchlauf;
-   ein zweiter Orchestrator überspringt Takte statt doppelt Rechenknoten anzulegen.
-3. **Ingestor-Daemon** nutzt eine PostgreSQL-Advisory-Sperre (`pg_try_advisory_lock`),
+2. **Ingestor-Daemon** nutzt eine PostgreSQL-Advisory-Sperre (`pg_try_advisory_lock`),
    die an seine Datenbankverbindung gebunden ist: Nur eine Instanz synchronisiert, eine
    zweite wartet (`Andere Ingestor-Instanz aktiv … – warte`) und übernimmt automatisch,
    sobald die erste endet. Kein veralteter Schlüssel, kein Aufräumen nach Abstürzen.
 
-Voraussetzung für 1 und 2 ist der gemeinsame Redis-Cache (`REDIS_URL`); mit dem lokalen
+Voraussetzung für 1 ist der gemeinsame Redis-Cache (`REDIS_URL`); mit dem lokalen
 Speicher-Cache (Entwicklung) schützt die Sperre nur innerhalb eines Prozesses.
 
 #### Nachweis: zwei worker-Profile erzeugen keine doppelten Läufe
@@ -856,11 +903,31 @@ im Django-Cache und damit in Redis. Prozesslokal bleiben nur unveränderliche, a
 abgeleitete Werte (`lru_cache` für Netzlisten) und die Prometheus-Zähler je Prozess – die
 Metriken sind je web-Server auszulesen (`docs/MONITORING.md`).
 
+### PDF der Dokumente über Chromium (optional)
+
+Mit dem Compose-Profil `pdf` startet Gotenberg (headless Chromium). Die PDFs der Work-Dokumente entstehen dann aus
+derselben Satz-Kette wie die Seitenansicht des Editors; Zeilen und Seiten brechen gleich um (Issue #1584). In der
+`.env`:
+
+```bash
+COMPOSE_PROFILES=pdf
+GOTENBERG_URL=http://gotenberg:3000
+# GOTENBERG_TIMEOUT=60      # Sekunden je PDF
+# GOTENBERG_MEM_LIMIT=1g
+```
+
+Der Dienst bekommt alle Dateien mit und lädt nichts von außen (`--chromium-allow-list` nur für die hochgeladenen
+Dateien). Ohne `GOTENBERG_URL` oder bei einem Fehler entsteht das PDF wie bisher (xhtml2pdf). Bei mehreren Servern
+läuft Gotenberg auf den web-Servern. Worker auf einem anderen Server erreichen ihn nur über eine Freigabe im privaten
+Netz (etwa `ports: ["10.0.0.11:3000:3000"]` für gotenberg in einer eigenen Compose-Datei des web-Servers, nie an
+eine öffentliche Adresse) und `GOTENBERG_URL=http://10.0.0.11:3000` in ihrer `.env`; sonst nehmen sie den bisherigen
+Weg.
+
 ### PgBouncer bei mehreren Servern
 
 `COMPOSE_PROFILES=pgbouncer` auf dem Datenserver startet PgBouncer im Transaktionsmodus (Port 6432 an
 `DATA_BIND`). Über ihn geht nur die Anwendung auf den web-Servern: dort `DATA_PG_PORT=6432` **und**
-`MANDARI_DB_PGBOUNCER=true`. Website, Ingestor, Orchestrator und Worker verbinden sich direkt mit PostgreSQL
+`MANDARI_DB_PGBOUNCER=true`. Website, Ingestor und Worker verbinden sich direkt mit PostgreSQL
 (Port 5432); für die Ereignistechnik setzt `worker.yml` dazu `EVENTS_DB_DIRECT_URL`
 (`postgresql://mandari:…@<DATA_HOST>:5432/mandari`). Transaktionsmodus, Verbindungsrechnung, Einschalten und
 Rückweg: „PgBouncer für die Webanwendung“ unten.
@@ -1038,14 +1105,16 @@ Voraussetzung ist `TASKS_BACKEND=journal` mit laufendem Worker für die Wartesch
 `work.zugang.<vorlage>` (Einladung, Gastzugang, Registrierung), `work.fraktion.einladung`,
 `work.fraktion.erinnerung`, `work.fraktion.freigabe`, `work.benachrichtigung`, `session.zugang`,
 `session.vorlage`, `session.rueckmeldung`, `session.erinnerung`, `session.frist`,
-`plattform.einladung`, `plattform.fehlermeldung`, `insight.*`, `betrieb.alarm`, `betrieb.quellen`.
+`plattform.einladung`, `plattform.demo_erinnerung`, `plattform.fehlermeldung`, `insight.*`, `betrieb.alarm`, `betrieb.quellen`.
 Immer sofort, weil die Oberfläche bzw. der Vorgang das Ergebnis braucht: Testmails
 (`betrieb.testmail`, `work.testmail`), die Einreichung per E-Mail (`work.antrag.einreichung`) und die
 Ladung (`session.ladung`, Zustellung je Empfänger). Ebenfalls sofort gehen Mails über das eigene SMTP
 einer Organisation, die keinen Ersatzweg über mandari erlaubt: Ihr Scheitern muss in der Oberfläche
-sichtbar bleiben. Benachrichtigungsmails (`work.benachrichtigung`) laufen schon als eigener Auftrag und
-versenden darin direkt. Vorübergehende SMTP-Antworten (4xx, etwa Greylisting) werden wiederholt, nur
-dauerhafte (5xx) beenden den Versand sofort.
+sichtbar bleiben. Benachrichtigungsmails (`work.benachrichtigung`) entstehen in einem eigenen Auftrag;
+passt ihre Art zu `MAIL_QUEUE`, legt er sie in den Postausgang (ein Schlüssel je Benachrichtigung, Issue
+#529), sonst versendet er sie direkt. Vor jedem Versandversuch prüft der Postausgang, ob die Empfängerin noch
+aktiv ist und den Bezug sehen darf; sonst verwirft er die Mail (`mandari_mail_total{result="dropped"}`). Vorübergehende SMTP-Antworten (4xx, etwa Greylisting) werden
+wiederholt, nur dauerhafte (5xx) beenden den Versand sofort.
 
 **Einschalten in Stufen**, jeweils Anwendung neu starten und `mandari_mail_total` sowie
 `mandari_tasks_oldest_queued_seconds{queue="mail"}` beobachten:
@@ -1060,18 +1129,18 @@ erst den Postausgang leeren lassen (`mandari_tasks_queued{queue="mail"}` = 0), s
 Worker den Auftrag nicht. `python manage.py postausgang` zeigt Zeilen je Zustand und verwaiste Zeilen
 (wartend ohne Auftrag); `--einreihen` reiht sie neu ein, `--verwerfen` gibt sie auf und löscht den Inhalt.
 
-### Suchindex als Abonnement (Schattenbetrieb)
+### Suchindex als Abonnement (Schattenbetrieb und Umschalten)
 
-Heute schreiben Django-Signale, der Ingestor und `reindex_elasticsearch` den Suchindex. Künftig
-schreibt ihn nur das Abonnement `suchindex` aus den `ris.*`-Ereignissen der Datendrehscheibe
-(Issue #526, Umschalten in #527). Vor dem Umschalten läuft es im Schattenbetrieb: Es pflegt
-Schattenindizes `schatten-papers`, `schatten-meetings`, `schatten-persons`,
+Bis zum Umschalten schreiben Django-Signale, der Ingestor und `reindex_elasticsearch` den Suchindex
+(die alten Wege). Danach schreibt ihn nur das Abonnement `suchindex` aus den `ris.*`-Ereignissen der
+Datendrehscheibe (Issue #526, Umschalten in #527). Vor dem Umschalten läuft es im Schattenbetrieb: Es
+pflegt Schattenindizes `schatten-papers`, `schatten-meetings`, `schatten-persons`,
 `schatten-organizations` und `schatten-files` mit derselben Abbildung wie der Live-Index, der
 unverändert weiterläuft.
 
 | Einstellung | Bedeutung |
 |---|---|
-| `SEARCH_INDEX_SUBSCRIPTION` | `aus` (Standard), `schatten`, `aktiv` (erst mit #527) |
+| `SEARCH_INDEX_SUBSCRIPTION` | `aus` (Standard), `schatten`, `aktiv` (Tabelle unten); gilt für Anwendung, Worker und Ingestor |
 | `SEARCH_INDEX_SHADOW_BODIES` | Kommunen des Schattenbetriebs (Kennungen, kommagetrennt; leer = alle) |
 | `SEARCH_INDEX_SHADOW_MAX_DOCS` | ungefähre Obergrenze aller Schattendokumente (Standard 100000, 0 = keine) |
 
@@ -1151,14 +1220,63 @@ der Vollbau neuer ist, bleiben `indexed` und `deleted` der Kennzahl bei 0 (auße
 Text erst nach dem Vollbau erkannt wurde); es wachsen nur `stale`, `skipped_body` und `absent`
 (Löschen eines Objekts, das nicht im Index steht, etwa eine Datei ohne erkannten Text).
 
-**Umschalten (erst mit #527):** `SEARCH_INDEX_SUBSCRIPTION=aktiv` allein genügt nicht. Steht das
-Abonnement in der Datenbank auf `schatten`, schreibt es weiter nur den Schattenindex. Im Admin
-(„Ereignistechnik → Abonnements“) erst „Pausieren“, dann „Fortsetzen (aktiv)“.
+**Wer schreibt den Live-Index?** Ein Schalter für alle drei Wege (Issue #527):
 
-**Rückfall:** `SEARCH_INDEX_SUBSCRIPTION=aus`, `docker compose up -d worker mandari`, dann
-`python manage.py suchindex_schatten loeschen --ja --abonnement`. Der Live-Index ist nie betroffen.
-`loeschen` verweigert sich, solange das Abonnement noch in den Schattenindex schreibt (Schalter oder
-Zustand `schatten`); `--abonnement` zusätzlich, solange es überhaupt zugestellt wird.
+| `SEARCH_INDEX_SUBSCRIPTION` | Signale (`insight_core/signals.py`) | Ingestor | `reindex_elasticsearch` | Abonnement `suchindex` |
+|---|---|---|---|---|
+| `aus` | schreiben (`ELASTICSEARCH_AUTO_INDEX`) | schreibt (`ELASTICSEARCH_INDEXING_ENABLED`) | schreibt selbst | nicht registriert |
+| `schatten` | schreiben | schreibt | schreibt selbst | nur Schattenindex |
+| `aktiv` | schreiben nichts, bauen keine Dokumente | schreibt nicht | baut über das Abonnement (Version = Folgenummer) | Live-Index |
+
+Mit `aktiv` ist die Kennzahl K2a im Betrieb 1 (`docs/DATENDREHSCHEIBE.md`, Abschnitt 5, Einzelheit
+`bei_aktiv`). Steht das Abonnement in der Datenbank dann noch auf `schatten`, pflegte den Live-Index
+niemand: Die Zustellung hält an (Protokoll „wartet auf den Zustand aktiv“, Rückstand
+`mandari_events_lag_seconds{subscription="suchindex"}` wächst, `suchindex_schatten status` warnt) und
+holt die Ereignisse in den Live-Index nach, sobald das Abonnement auf `aktiv` steht.
+`reindex_elasticsearch --clear` gibt es mit `aktiv` nicht; einen leeren Index legt
+`setup_elasticsearch --reset` an, danach `reindex_elasticsearch`.
+
+**Umschalten (Compose):** in einem Zeitfenster ohne Sitzungen und Vollabgleich, nach dem Vergleich
+ohne unerklärte Abweichung (Checkliste in Issue #527). Vorher in den Betriebskalender.
+
+1. Admin („Ereignistechnik → Abonnements“): `suchindex` **pausieren**. Der Cursor bleibt stehen; die
+   alten Wege schreiben weiter den Live-Index.
+2. In der `.env` `SEARCH_INDEX_SUBSCRIPTION=aktiv` setzen, dann
+   `docker compose up -d mandari worker worker-heavy worker-live ingestor`. Ab dem Neustart schweigen
+   Signale und Ingestor; das pausierte Abonnement sammelt die Ereignisse.
+3. Admin: `suchindex` **„Fortsetzen (aktiv)“**. Die Zustellung holt alles seit Schritt 1 in den
+   Live-Index nach (`suchindex_schatten status`: Rückstand geht gegen 0).
+4. Live-Index einmal aus dem Bestand bauen, außerhalb der Hauptlast und als eigener Prozess:
+   `docker compose run --rm --no-deps mandari python manage.py reindex_elasticsearch` (mit `aktiv` über das
+   Abonnement, Version = höchste Folgenummer vor dem Lesen; je Kommune mit `--body <Kennung>`). Das
+   gleicht Felder an, die die alten Wege anders schrieben, und schließt Lücken aus dem Neustart.
+5. Nach 1 h und 24 h prüfen: Rückstand unter 5 min, keine geparkten oder toten Ereignisse,
+   `mandari_search_subscription_documents_total{target="live"}` wächst, Stichproben in der Suche.
+
+**Rückfall (Probe und Ernstfall):** zurück auf die alten Wege, ohne den Live-Index zu verlieren.
+
+1. In der `.env` `SEARCH_INDEX_SUBSCRIPTION=schatten` setzen (das Abonnement schreibt wieder nur den
+   Schattenindex) oder `aus` (es ruht ganz). Erst `docker compose up -d mandari ingestor`, dann
+   `docker compose up -d worker worker-heavy worker-live`: So schreiben die alten Wege wieder, bevor das
+   Abonnement den Live-Index loslässt.
+2. Änderungen aus der Zeit des Neustarts holt ein `reindex_elasticsearch --body <Kennung>` (jetzt der alte
+   Weg) für die betroffenen Kommunen nach; der nächste Abgleich des Ingestors schreibt nur, was sich seit
+   seinem letzten Lauf geändert hat.
+3. Der Zustand in der Datenbank bleibt `aktiv`. Mit `schatten` als Schalter schreibt das Abonnement
+   trotzdem nur den Schattenindex; wieder umschalten heißt dann nur Schritt 2 und 4 des Umschaltens
+   (Schalter `aktiv`, Neustart, Neuaufbau).
+
+Die Schattenindizes und das Abonnement entfernt: `SEARCH_INDEX_SUBSCRIPTION=aus`, Worker neu starten,
+dann `python manage.py suchindex_schatten loeschen --ja --abonnement`. Der Live-Index ist dabei nie
+betroffen. `loeschen` verweigert sich, solange das Abonnement noch in den Schattenindex schreibt oder
+dafür bereitsteht (Schalter `schatten` oder Zustand `schatten`); `--abonnement` zusätzlich, solange es
+überhaupt zugestellt wird.
+
+**Vor dem Umschalten bekannt (Issue #527):** Der Löschabgleich (`manage.py loeschabgleich`,
+`insight_core/services/file_reconcile.py`) sperrt, entsperrt und ersetzt Dokumente ohne Ereignis. Bisher
+nahmen die Signale eine gesperrte Datei sofort aus dem Index; mit `aktiv` bliebe sie darin, bis ein anderes
+Ereignis sie neu baut oder ein Neuaufbau läuft. Im Vergleich zeigt sich das als überzählige Datei im
+Schattenindex.
 
 ### RIS-Projektor für Session-Mandanten (Schattenbetrieb)
 
@@ -1171,7 +1289,7 @@ Work und die Aufträge des Bestands lesen sie nicht; der Projektor meldet im Sch
 
 | Einstellung | Bedeutung |
 |---|---|
-| `RIS_SESSION_PROJECTOR` | `aus` (Standard) oder `schatten`; `aktiv` erst mit #537 |
+| `RIS_SESSION_PROJECTOR` | `aus` (Standard) oder `schatten`; `aktiv` erst mit dem Umschalten (#537) |
 | `RIS_SESSION_PROJECTOR_TENANTS` | Session-Mandanten des Schattenbetriebs (Kennungen, kommagetrennt; leer = alle) |
 
 - Jedes Ereignis ist nur Auslöser: Das Objekt entsteht aus dem aktuellen Stand in Session mit derselben
@@ -1182,8 +1300,9 @@ Work und die Aufträge des Bestands lesen sie nicht; der Projektor meldet im Sch
 - Voraussetzung sind Session-Ereignisse für den Mandanten (`SESSION_EVENTS=schatten` oder das Feld
   „Ereignisse an die Datendrehscheibe“ am Mandanten) und der Worker (Rolle `dispatch`, Warteschlange
   `default`). Ohne Session-Ereignisse bleibt die Schatten-Quelle auf dem Stand des Vollbaus.
-- Für Körperschaft, Wahlperioden, Gremien, Personen und Mitgliedschaften meldet Session noch keine Ereignisse
-  (#860): Ihre Änderungen nach dem Vollbau erscheinen im Vergleich als Abweichung.
+- Session meldet alle Typen, die der Projektor schreibt, auch Körperschaft, Wahlperioden, Gremien, Personen und
+  Mitgliedschaften (#860). Ausnahme sind Änderungen im Django-Admin außer den Stammdaten des Mandanten und
+  Änderungen per Shell: Sie erscheinen im Vergleich als Abweichung, bis ein neuer Vollbau sie übernimmt.
 
 ```bash
 python manage.py ris_projektor_schatten status                      # Schalter, Cursor, Rückstand, Zeilen
@@ -1213,11 +1332,13 @@ werden nur Zahlen, Feldnamen und Kennungen des Bestands. Dazu `mandari_events_la
 `mandari_ris_projector_events_total{result}` / `mandari_ris_projector_rows_total{type,result}`.
 
 **Abweichungen lesen:** Zeitstempel der Quelle und Rohdaten zählen nicht; leerer Text gilt wie ein fehlender
-Wert. Erwartet und erklärbar sind:
+Wert. Ein Datum und ein Zeitpunkt um Mitternacht desselben Tages gelten als gleich: In bestehenden
+Installationen sind die Datumsspalten des Bestands Zeitpunkte (`start_date` einer Mitgliedschaft, `date` einer
+Vorlage). Erwartet und erklärbar sind:
 
 - zeitlicher Versatz: Der Ingestor gleicht periodisch ab, der Projektor sofort. Zwischen Änderung in Session
   und nächstem Abgleich ist der Bestand der ältere Teil; der nächste Vergleich nach dem Abgleich zeigt das.
-- Körperschaft, Wahlperioden, Gremien, Personen, Mitgliedschaften (#860), solange Session sie nicht meldet.
+- Änderungen im Django-Admin oder per Shell (außer den Stammdaten des Mandanten), die Session nicht meldet.
 - Felder, die der Ingestor anders schreibt als der Spiegel (`hub.ris.uebernahme`): Befund für #537, denn mit
   dem Umschalten schreibt der Projektor sie wie der Spiegel.
 
@@ -1249,10 +1370,14 @@ unberührt. **Rückfall:** `SEARCH_RANKING=v1` in der `.env`, dann `docker compo
 ### Benachrichtigungen als Abonnement
 
 Benachrichtigungen entstehen künftig aus Ereignissen der Datendrehscheibe statt in der Anfrage
-(Issue #529). Den Anfang machen Aufgaben: `work.task.assigned`, `work.task.completed` und
-`work.task.commented`. Das Abonnement `benachrichtigung` (Worker, Rolle `dispatch`, Warteschlange
-`default`) legt daraus die Benachrichtigungen an – eine je Ereignis und Empfänger – und reiht die Mail
-mit demselben Idempotenzschlüssel als Auftrag ein (Warteschlange `mail`).
+(Issue #529). Umgestellt sind Aufgaben (`work.task.assigned`, `work.task.completed`,
+`work.task.commented`) und Dokumente (`work.document.commented`, `work.document.assigned`,
+`work.document.approval_requested`, `work.document.approval_decided`, `work.document.shared`). Das
+Abonnement `benachrichtigung` (Worker, Rolle `dispatch`, Warteschlange `default`) legt daraus die
+Benachrichtigungen an – eine je Ereignis und Empfänger – und reiht die Mail mit demselben
+Idempotenzschlüssel als Auftrag ein (Warteschlange `mail`). Passt `work.benachrichtigung` zu `MAIL_QUEUE`,
+legt dieser Auftrag die Mail in den Postausgang (siehe „Mailversand als Auftrag“), sonst versendet er sie
+selbst. Ein Schalter gilt für alle umgestellten Ereignisse.
 
 | `WORK_NOTIFICATION_SUBSCRIPTION` | Bedeutung |
 |---|---|
@@ -1355,6 +1480,36 @@ dann ohne `--dry-run` (einzelne Umzüge mit `--eintrag <Kennung>`). Zurückgedre
 früheren Punkt bzw. an der früheren Vorlage und ziehen von dort nie wieder automatisch um. Ein älteres Image läuft
 ohne Rückbau der Migration (zwei neue Tabellen).
 
+### Beschluss-Tracking aus dem RIS-Bestand
+
+Die Beschlusskontrolle in Work (Recherche › Beschlüsse) und der Reiter „Umsetzung“ der Beschlüsse im Bürgerportal
+lesen mit `RIS_DECISION_TRACKING=bestand` über die Lese-Fassade aus dem RIS-Bestand (`hub.ris.selectors`, kanonisches
+Modell; Issue #538) statt aus den Session-Tabellen. Keine Migration, kein Zeitplan; der Schalter wirkt nach dem
+Neustart der Anwendung.
+
+| `RIS_DECISION_TRACKING` | Bedeutung |
+|---|---|
+| `session` (Standard) | wie bisher: Beschlüsse der Session-Mandanten, die mit der Kommune verknüpft sind |
+| `bestand` | Beschlüsse jeder Kommune, deren RIS Abstimmungsergebnisse liefert (Erweiterungen `mandari:vote` und `mandari:implementation`), auch ohne mandari Session |
+
+**Was sich mit `bestand` ändert:**
+
+- Work zeigt nur noch den veröffentlichten Umsetzungsstand mit der öffentlichen Statusmeldung. Zuständigkeit, interner
+  Erledigungsvermerk und ein nicht veröffentlichter Stand stehen nicht im Bestand und entfallen; solche Beschlüsse
+  stehen mit „kein Stand veröffentlicht“ in der Liste. Beschlüsse eines Session-Mandanten erscheinen erst, wenn sie im
+  Bestand angekommen sind (Abruf der Session-Schnittstelle bzw. später der RIS-Projektor, #537).
+- Im Bürgerportal heißt die Detailseite eines Beschlusses nach dem Tagesordnungspunkt im Bestand. Adressen mit der
+  Kennung des Session-Beschlusses (Abo-Mails, Lesezeichen) zeigen weiter den Beschluss. Abos und ihre Mails bleiben an
+  den Session-Beschluss gebunden; Beschlüsse aus fremden Quellen haben kein Abo. Archiv, Pause und Rücknahme folgen
+  dem Stand der Kommune (`publication`), nicht mehr den Feldern am Session-Mandanten.
+- Der Gremienfilter nennt die Gremien des Bestands; gespeicherte Filteradressen mit einer Gremienkennung aus Session
+  ergeben eine leere Liste.
+
+**Einschalten:** Vorher in Work und im Bürgerportal für eine Kommune mit Session-Mandant vergleichen, ob dieselben
+Beschlüsse erscheinen (Zahlen im Kopf der Liste). Dann `RIS_DECISION_TRACKING=bestand` setzen und die Anwendung neu
+starten. **Rückweg:** `RIS_DECISION_TRACKING=session` und neu starten; nichts wird geschrieben, Adressen mit
+Bestandskennung führen dann wieder auf 404.
+
 ### KI-Anbieter: eine Konfiguration, nur freigegebene Endpunkte
 
 Jeder KI-Aufruf (Schreibhilfe und Co-Editor in Work, Zusammenfassung, KI-Assistent und KI-Verortung im
@@ -1408,8 +1563,11 @@ mit Host und Freigabe und die Einrichtung ohne Schlüssel, nur „Schlüssel ges
    ```
 
    Ohne Vorlage statt `--vorlage`: `--basis-url https://<host>/v1 --name "<Anbieter>" --ort "<Verarbeitungsort>"`.
-   Eigene Modelle fürs Bürgerportal und als Ausweichmodell mit `--modell-buergerportal` und `--ausweichmodell`;
-   bei einem Wechsel zu einem anderen Host leert der Befehl die des bisherigen Anbieters. Er prüft mit dem
+   Eigene Modelle fürs Bürgerportal und als Ausweichmodell mit `--modell-buergerportal` und `--ausweichmodell`,
+   die Modellstufen in Work (#1641) mit `--modell-hoch` (Antwortentwürfe, Stichpunkte ausformulieren),
+   `--modell-mittel` (Fragen an die Ratsdaten, Text verbessern) und `--modell-niedrig` (Titel, Kurzfassungen);
+   eine leere Stufe nimmt das Modell aus `--modell`. Bei einem Wechsel zu einem anderen Host leert der Befehl
+   Bürgerportal-, Ausweich- und Stufenmodelle des bisherigen Anbieters. Er prüft mit dem
    Formular des Admins und bricht ab, wenn der Host nicht in `KI_ERLAUBTE_HOSTS` steht oder die Variable leer
    ist; mit denselben Angaben wiederholt, ändert er nichts.
 3. Prüfen: `docker exec mandari python manage.py ki_anbieter pruefen` stellt je eingetragenem Modell einen
@@ -1417,6 +1575,16 @@ mit Host und Freigabe und die Einrichtung ohne Schlüssel, nur „Schlüssel ges
    Erfolg oder die Fehlerart, etwa „Schlüssel abgelehnt“, „Modell oder Schnittstelle nicht gefunden“, „Keine
    Antwort“, einen TLS-Fehler oder unzulässige Zeichen im Schlüssel. Im Admin tut „Speichern und Verbindung
    prüfen“ in den KI-Einstellungen dasselbe, nach dem Speichern.
+
+**KI-Credits in Work (#1641):** Work zählt den KI-Verbrauch je Organisation in KI-Credits, nicht in Token. In den
+KI-Einstellungen stehen die freien Credits je Monat (Standard 10.000), der Einkaufswert von 1.000 Credits in Euro
+(Standard 0,86) und je Modellstufe die Preise des Anbieters in Euro je 1 Mio. Token für Eingabe und Ausgabe. Nach
+einem Anbieterwechsel die Preise dort anpassen, sonst stimmt die Umrechnung nicht. Eine abweichende Monatsmenge für
+eine Organisation steht im Admin unter Organisation › „KI-Credits pro Monat“ (0: keine freien Credits). Zugekaufte
+Credits bucht das Kundenportal über `POST /api/provisioning/v2/work/<ref>/ai-credits` (`docs/SCHNITTSTELLE.md`), von
+Hand der Admin unter „KI-Guthaben-Buchungen“. Mit `KI_CREDITS_KAUFEN_URL` (https) zeigt Work unter Einstellungen ›
+Organisation › KI-Credits den Knopf „Credits nachkaufen“. Organisationen mit eigenem KI-Schlüssel verbrauchen keine
+Credits.
 
 **Zusammenfassungen mit der Claude API (Anthropic, Issue #1208):** Nur die Zusammenfassungen im Bürgerportal
 können statt des Endpunkts oben die Claude API nutzen (Standardmodell `claude-haiku-5-5`). KI-Assistent und
@@ -1832,7 +2000,7 @@ Ausgabe steht im Protokoll des Workers (`docker compose logs worker`).
 | `befehl:sync_plan_boundaries` | täglich 04:50 | Umringe von Bebauungsplänen (Issue #598, `docs/INSIGHT_GEO.md`) |
 | `befehl:cleanup_orphaned_accounts` | täglich 03:45 | verwaiste Konten nach Frist löschen (Issue #238) |
 | `befehl:sitzungen_aufraeumen` | täglich 04:25 | abgelaufene Sitzungen in Blöcken löschen (Issue #1091) |
-| `befehl:demo_ablauf` | stündlich :05 | Demo-Organisationen nach ihrer Laufzeit sperren, Daten bleiben (Issue #1406) |
+| `befehl:demo_ablauf` | stündlich :05 | Demo-Organisationen nach ihrer Laufzeit sperren (Daten bleiben, Issue #1406), mit `DEMO_LOESCHFRIST_TAGE` (leer = nie löschen) die Administratoren 7 Tage und 24 Stunden vor der Löschung erinnern und nicht verlängerte Demos nach der Frist endgültig löschen (höchstens 5 je Lauf, Issue #1575). Hinweis „Demozeit abgelaufen“: Adresse `DEMO_KONTAKT_EMAIL` (leer: Absender der Plattform), Buchungslink `DEMO_VERLAENGERN_URL` (leer: kein Knopf) |
 | `befehl:cache_files` | stündlich :40 | Dokument-Cache: `--limit 400`, liegen gebliebene Abrufe freigeben, fällige Wiederholungen und neueste fehlende Dateien zuerst, je Quelle höchstens `DOCUMENT_FETCH_MAX_QUEUED` (`docs/FILE_CACHE.md`) |
 | `befehl:loeschabgleich` | stündlich :15 | Löschabgleich der Dokumente mit den Quellen (Issue #787, `docs/FILE_CACHE.md`; vor dem ersten Lauf `loeschabgleich --robots` ansehen) |
 | `befehl:dokumentablage` | stündlich :50 | Dokumentablage: `--aufraeumen`, mit Objektspeicher `--hochladen --aufraeumen` (Issue #788); hält mit `FILE_CACHE_MAX_TOTAL_GB` auch die Obergrenze des Dokument-Caches ein (Issue #961) |
@@ -2008,7 +2176,6 @@ Obergrenze der Datenbank.
 | Worker (Dienst `worker`, alle Rollen ohne `ocr`/`ai`) | 22 | Pool 21 ohne Abonnements (mit drei Plätzen in `text`, Issue #1107), dazu die Direktverbindung des Weckrufs; Rechnung unten |
 | Worker für Texterkennung und KI (Dienst `worker-heavy`) | 7 | nur Rolle `tasks` mit `ocr` und `ai`; Rechnung unten |
 | Worker für Live-Übertragungen (Dienst `worker-live`) | 7 | nur Rolle `tasks` mit `live=2`; Rechnung unten |
-| Protokoll-Orchestrator (`minutes-orchestrator`) | 2 | ein Faden; der Pool hält `DB_POOL_MIN` offen |
 | Verwaltungsbefehle der Zeitpläne (eigene Prozesse im Dienst `worker`) | 8 | höchstens 4 gleichzeitig (Parallelität von `default`), je Prozess 1–2 Verbindungen; früher als Host-Cron im Anwendungscontainer |
 | OCR-Worker (optional) | 30 | gleiches Image wie der Ingestor |
 | Website (Wagtail) | 10 | eigener Container, eigene Datenbank |
@@ -2017,9 +2184,9 @@ Obergrenze der Datenbank.
 | Reserve für Superuser | 3 | `superuser_reserved_connections`, Postgres-Vorgabe |
 
 Die mitgelieferte `docker-compose.yml` hat keinen OCR-Worker; dort ergeben die Zeilen
-zusammen 101, davon 3 nur mit `TEXT_EXTRACTION_RUNNER=worker` (Plätze in `text`), sonst 98. Ihre Vorgabe
-`POSTGRES_MAX_CONNECTIONS=100` reicht also nur ohne die Dokumentkette knapp. Wer `TEXT_EXTRACTION_RUNNER=worker`,
-mehrere Anwendungsprozesse oder größere Pools einschaltet, erhöht `POSTGRES_MAX_CONNECTIONS` (etwa auf 150) und
+zusammen 99, davon 3 nur mit `TEXT_EXTRACTION_RUNNER=worker` (Plätze in `text`), sonst 96. Ihre Vorgabe
+`POSTGRES_MAX_CONNECTIONS=100` reicht also nur knapp. Wer mehrere Anwendungsprozesse oder größere Pools
+einschaltet, erhöht `POSTGRES_MAX_CONNECTIONS` (etwa auf 150) und
 zieht `POSTGRES_MEM_LIMIT` mit (Abschnitt „PostgreSQL: Grundeinstellungen“, „Die Falle bei `work_mem`“).
 
 Wer einen Dienst hinzufügt, trägt ihn hier ein **und** prüft die Summe. Mit PgBouncer vor der Anwendung ändert sich nur deren Zeile, siehe
@@ -2150,7 +2317,7 @@ Ein einzelner Prozess bei normaler Last braucht es nicht. Ohne Profil und Schalt
 | `events_after_restore` | direkt über `DB_DIRECT_URL` | `backup.sh` startet es bei der Wiederherstellung, wenn nur `postgres` läuft |
 | `worker`, `worker-heavy`, `worker-live` | direkt | Weckruf per `LISTEN`, lange Aufträge mit `.iterator()` |
 | `ingestor` | direkt | sitzungsgebundene Advisory-Sperre |
-| `minutes-orchestrator`, `website` | direkt | nicht auf den Transaktionsmodus eingestellt |
+| `website` | direkt | nicht auf den Transaktionsmodus eingestellt |
 
 Die Worker erben die Umgebung der Anwendung über den Anker `x-app-environment`; die Verbindung zu
 PgBouncer setzt nur der Dienst `mandari` selbst, die Worker behalten `DATABASE_URL` zu `postgres`.
@@ -2213,7 +2380,7 @@ Anwendungs-Pods deckt es nicht ab.
 **Server-Compose außerhalb des Repos:** Wer eine eigene Compose-Datei pflegt, übernimmt dieselben
 Punkte von Hand: den Dienst `pgbouncer` (nur im internen Netz), im Dienst `mandari` `DATABASE_URL`
 auf PgBouncer, `DB_PGBOUNCER=true`, `DB_DIRECT_URL` direkt zu PostgreSQL und gegebenenfalls
-`DB_POOL_MAX`; Worker, Ingestor, Orchestrator und Website behalten ihre Direktverbindung, auch wenn
+`DB_POOL_MAX`; Worker, Ingestor und Website behalten ihre Direktverbindung, auch wenn
 sie Umgebung von der Anwendung erben (YAML-Anker, `extends`).
 
 ### Verbindungsrechnung

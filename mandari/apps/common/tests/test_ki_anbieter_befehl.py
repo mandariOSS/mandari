@@ -485,6 +485,23 @@ class TestBefehlEinrichten:
         ki = _gespeichert()
         assert (ki.insight_model, ki.fallback_model) == ("", "nebius-ausweich")
 
+    def test_modellstufen_setzen_und_bei_anbieterwechsel_leeren(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Modellstufen in Work (#1641): einzeln setzbar, gehören zum Anbieter wie Bürgerportal- und Ausweichmodell."""
+        _ki()
+        ausgabe = _befehl("einrichten", "--modell-hoch", "gross", "--modell-mittel", "mittel", "--modell-niedrig", "")
+        ki = _gespeichert()
+        assert (ki.modell_hoch, ki.modell_mittel, ki.modell_niedrig) == ("gross", "mittel", "")
+        assert re.search(r"Stufe hoch \(Work\): +gross\n", ausgabe)
+        assert re.search(r"Stufe niedrig \(Work\): +wie Work\n", ausgabe)
+        monkeypatch.setenv(VARIABLE, ZWEITER)
+        _befehl(
+            "einrichten",
+            *("--vorlage", "stackit", "--modell", "stackit-modell", "--modell-niedrig", "klein"),
+            *("--schluessel-aus-umgebung", VARIABLE),
+        )
+        ki = _gespeichert()
+        assert (ki.provider, ki.modell_hoch, ki.modell_mittel, ki.modell_niedrig) == ("stackit", "", "", "klein")
+
     def test_gleicher_host_behaelt_modelle_und_schluessel(self) -> None:
         _ki(insight_model="portal-modell")
         ausgabe = _befehl("einrichten", "--vorlage", "nebius", "--modell", "anderes-modell")
@@ -573,7 +590,14 @@ def _admin_daten(ki: AISettings, **werte: Any) -> dict[str, Any]:
         "fallback_model": ki.fallback_model,
         "max_output_tokens": ki.max_output_tokens,
         "insight_max_output_tokens": ki.insight_max_output_tokens,
-        "default_org_monthly_token_limit": ki.default_org_monthly_token_limit,
+        "preis_hoch_eingabe": ki.preis_hoch_eingabe,
+        "preis_hoch_ausgabe": ki.preis_hoch_ausgabe,
+        "preis_mittel_eingabe": ki.preis_mittel_eingabe,
+        "preis_mittel_ausgabe": ki.preis_mittel_ausgabe,
+        "preis_niedrig_eingabe": ki.preis_niedrig_eingabe,
+        "preis_niedrig_ausgabe": ki.preis_niedrig_ausgabe,
+        "ki_credits_monat": ki.ki_credits_monat,
+        "ki_credit_wert": ki.ki_credit_wert,
         "summary_provider": ki.summary_provider,
         "summary_model": ki.summary_model,
         "summary_api_key": "",

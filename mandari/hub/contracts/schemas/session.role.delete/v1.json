@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.role.delete:v1",
+  "title": "Rolle löschen",
+  "description": "Die Verwaltung löscht eine Rolle. Nicht möglich für Standardrollen, die letzte Admin-Rolle und Rollen mit zugewiesenen Personen (409); Rollen mit Rechten außerhalb des eigenen Umfangs löscht nur ein Administrator (403). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "role"
+  ],
+  "properties": {
+    "role": {
+      "title": "Rolle",
+      "description": "Kennung der Rolle.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "role": "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b"
+    }
+  ]
+}

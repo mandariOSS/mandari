@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.body.create:v1",
+  "title": "Körperschaft anlegen",
+  "description": "Die Verwaltung legt eine weitere Körperschaft im Mandanten an, etwa eine Mitgliedsgemeinde, auf Wunsch mit einer Vorlage je Körperschaftstyp (Gremien, Geschäftsordnung und Standard-TOPs). Körperschaft und Vorlage gelten zusammen oder gar nicht; die Quittung nennt die Schritte der Vorlage in data.hinweise. Ohne Kurzkennung bildet sie sich aus Kurzname bzw. Name. Geprüft wird wie im Formular der Seite (Kurzkennung je Mandant, übergeordnete Körperschaft im Mandanten, Schlüssel); Verstöße kommen als 422 unzulaessig mit dem Satz der Seite am Feld. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name der Körperschaft, etwa Gemeinde Musterdorf.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "short_name": {
+      "title": "Kurzname",
+      "description": "Kurzname, etwa MD; Wert des Platzhalters {koerperschaft} in Nummernkreisen.",
+      "type": "string",
+      "maxLength": 50
+    },
+    "slug": {
+      "title": "Kurzkennung",
+      "description": "Kurzkennung, eindeutig im Mandanten (Buchstaben, Ziffern, Bindestrich, Unterstrich); erscheint in Filteradressen. Leer: aus Kurzname bzw. Name gebildet.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "body_type": {
+      "title": "Art der Körperschaft",
+      "description": "Art der Körperschaft; leer, wenn nicht angegeben.",
+      "type": "string",
+      "enum": [
+        "",
+        "stadt",
+        "kreisfreie_stadt",
+        "grosse_selbstaendige_stadt",
+        "gemeinde",
+        "einheitsgemeinde",
+        "selbstaendige_gemeinde",
+        "samtgemeinde",
+        "mitgliedsgemeinde",
+        "kreis",
+        "region",
+        "bezirk",
+        "gemeindeverband",
+        "regionalverband",
+        "zweckverband",
+        "kommunale_gesellschaft",
+        "sonstige"
+      ]
+    },
+    "ags": {
+      "title": "Amtlicher Gemeindeschlüssel",
+      "description": "2, 3, 5 oder 8 Ziffern (8 für Gemeinden, 5 für Kreise); leer, wenn nicht angegeben.",
+      "type": "string",
+      "maxLength": 8
+    },
+    "rgs": {
+      "title": "Regionalschlüssel",
+      "description": "9 oder 12 Ziffern; leer, wenn nicht angegeben.",
+      "type": "string",
+      "maxLength": 12
+    },
+    "parent": {
+      "title": "Übergeordnete Körperschaft",
+      "description": "Kennung der übergeordneten Körperschaft im Mandanten, etwa der Samtgemeinde einer Mitgliedsgemeinde; null, wenn keine.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Aktiv (Vorgabe) oder deaktiviert.",
+      "type": "boolean"
+    },
+    "template": {
+      "title": "Vorlage",
+      "description": "Code einer Vorlage je Körperschaftstyp aus den Vorgaben der Installation, etwa ni_mitgliedsgemeinde; fehlt er, ohne Vorlage.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    }
+  },
+  "examples": [
+    {
+      "name": "Gemeinde Musterdorf",
+      "short_name": "MD",
+      "body_type": "mitgliedsgemeinde",
+      "parent": "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+      "template": "ni_mitgliedsgemeinde"
+    }
+  ]
+}

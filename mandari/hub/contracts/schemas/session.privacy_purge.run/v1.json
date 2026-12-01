@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.privacy_purge.run:v1",
+  "title": "Löschlauf starten",
+  "description": "Die Verwaltung startet den Anonymisierungs- und Löschlauf nach den eingestellten Fristen, mit dry_run nur als Probelauf ohne Änderungen. Je Aufruf begrenzt; den Rest übernimmt der nächste Lauf. Die Quittung nennt nur Zahlen und die übersprungenen Datenarten. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dry_run"
+  ],
+  "properties": {
+    "dry_run": {
+      "title": "Probelauf",
+      "description": "Nur zählen, was der Lauf ändern würde (true), oder löschen (false).",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "dry_run": true
+    },
+    {
+      "dry_run": false
+    }
+  ]
+}

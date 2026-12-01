@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.cosignature.sign:v1",
+  "title": "Mitzeichnen",
+  "description": "Eine Station der Mitzeichnung entscheidet, wer dem Amt zugeordnet ist, ein Administrator oder eine Vertretung, der Reihe nach und nur, solange die Vorlage in Prüfung ist (sonst 403 bzw. 409). Recht im Mandanten: Vorlagen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "cosignature"
+  ],
+  "properties": {
+    "cosignature": {
+      "title": "Mitzeichnungsstation",
+      "description": "Kennung der Mitzeichnungsstation.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "comment": {
+      "title": "Kommentar",
+      "description": "Kommentar zur Mitzeichnung.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "cosignature": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+    },
+    {
+      "cosignature": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "comment": "Keine Einwände."
+    }
+  ]
+}

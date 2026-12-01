@@ -20,6 +20,7 @@ stehen in der gemeinsamen Beschreibung:
 | Adresse | Beschreibung |
 |---|---|
 | `/api/v1/session/` | [Session-API v1](#session-api-v1), auch in der gemeinsamen Beschreibung |
+| `/api/mandari/v1/<bereich>/<mandant>/befehle/` | [Befehle](#befehle-1588): jede Änderung als Befehl, auch in der gemeinsamen Beschreibung |
 | `/api/public/v1/` | öffentliche Fraktions-API (Token je Organisation), eigene Beschreibung; öffentliche Doku: docs.mandari.de/work/fraktions-api/ |
 | `/api/provisioning/`, `/api/provisioning/v2/` | [Provisioning-API](#provisioning-api), nur für den Betreiber |
 | `/api/insight/ki-bewertungen/` | Bewertungen der KI-Zusammenfassungen für das System des Betreibers ([Provisioning-API](#weitere-abrufe-mit-dem-schlüssel-der-version-2)) |
@@ -78,6 +79,40 @@ Beide OParl-Ausgaben stehen mit den Schemas der kommParl-Spezifikation in der Be
   (12 Monate, [RELEASE_POLITIK.md](RELEASE_POLITIK.md#6-schnittstellen-und-abkündigung)). Die Beschreibung
   kennzeichnet Endpunkte und Eigenschaften mit `deprecated` und `x-sunset`, die Antworten tragen `Deprecation`,
   `Sunset` und den Nachfolger im Header `Link`. Die Beschreibung bleibt ohne brechende Änderung (oasdiff).
+
+## Befehle (#1588)
+
+Jede Datenänderung ist ein Befehl beim Eigentümer ([API-first ohne Ausnahme](adr/20261128-api-first-ohne-ausnahme.md));
+die eigene Oberfläche ruft dieselben Befehle. Jeder freigegebene Befehl ist ohne weiteren Code eine Operation:
+
+```http
+POST /api/mandari/v1/<bereich>/<mandant>/befehle/<befehl>/v<version>
+Authorization: Bearer <Access-Token im Namen einer Person>
+Idempotency-Key: "<schlüssel>"
+Content-Type: application/json
+
+{ …Inhalt nach dem Vertrag in mandari/hub/contracts/schemas/<befehl>/v<version>.json… }
+```
+
+| Bereich | Mandant in der Adresse | Scope | Befehle |
+|---|---|---|---|
+| `session` | Kurzname des Session-Mandanten (wie in `/session/<kurzname>/`) | `sitzung:schreiben` | `session.*` (erstes Beispiel: `session.textblock.create`, `.update`, `.delete`) |
+
+- **Code:** `hub/api/befehle.py` (Operation, Anmeldung), `hub/api/openapi/befehle.py` (Beschreibung, Bereich
+  „Befehle“). Die Freigabe setzt der Eigentümer beim Registrieren (`hub.commands.Exposure`), den Mandantenbereich meldet
+  er beim Start an (`hub.commands.TenantArea`). Für Session übernimmt beides `@befehl` aus `apps.session.befehle`.
+- **Anmeldung:** Access-Token des OpenID-Connect-Anbieters im Namen einer Person mit dem Scope des Bereichs. Ein
+  ungültiges Token ergibt 401 und fällt nie auf die Browser-Sitzung zurück; Dienst-Tokens 403, fehlender Scope 403 mit
+  `error="insufficient_scope"`. Ohne `Authorization` gilt die Browser-Sitzung der eigenen Oberfläche, dann mit
+  CSRF-Token (`X-CSRFToken`). Höchstens 120 Befehle je Person und Minute (429 mit `Retry-After`).
+- **Rechte** prüft der Handler mit dem Rechtemodell des Moduls, wie in der Oberfläche. In Session braucht eine Anwendung
+  dazu das Recht „API-Zugang“ der Person im Mandanten; mit der Browser-Sitzung nicht.
+- **Antworten:** `201` mit der Quittung (`command`, `version`, `reference`, `received_at`, `content_hash`,
+  `aggregate_id`, `data`), dieselbe bei Wiederholung mit demselben Schlüssel. Fehler nach RFC 9457: 400
+  (Schlüssel fehlt, kein JSON-Objekt), 401, 403, 404 (Befehl, Mandant oder Objekt unbekannt), 405, 409 (fachlicher
+  Konflikt), 413, 415, 422 (Vertrag verletzt, `errors` mit JSON-Pointer; Schlüssel für anderen Inhalt), 429, 500.
+- **Prüfprotokoll:** Der Eintrag des Mandanten nennt Person und Weg, bei der Schnittstelle die Anwendung (Client-ID).
+- **Einen Befehl anlegen:** [DATENDREHSCHEIBE.md, Abschnitt 6](DATENDREHSCHEIBE.md#6-einen-befehl-anlegen).
 
 ## Profil Einreichung (#1228)
 
@@ -216,10 +251,13 @@ nutzen das [Profil Einreichung](#profil-einreichung-1228) mit Anmeldung über de
   übrigen Rollenrechten (nur GET). Ohne „API-Zugang“ gilt eine angemeldete Person wie ein anonymer Aufruf;
   das gilt auch für die abgekündigten Pfade.
 - **Access-Token des OpenID-Connect-Anbieters** (`Authorization: Bearer mandari_at_…`, Issue #1206), nur bei
-  eingeschaltetem Anbieter und nur mit dem Scope `ratsdaten:lesen` (sonst 403 mit `WWW-Authenticate`). Im Namen einer
-  Person liest das Token höchstens, was die Person mit eigener Anmeldung über die Schnittstelle lesen dürfte (also
-  nur mit „API-Zugang“), aber nie Nichtöffentliches und keine Anträge, und es reicht nichts ein. Ein Token eines
-  Dienstes (Client Credentials) liest nur, was anonym lesbar ist. Code: `apps/session/api/v1/auth.py`.
+  eingeschaltetem Anbieter. Jede Operation nennt ihre Scopes in der Beschreibung (`security`, Issue #1591): Sitzungen
+  und Vorlagen mit `ratsdaten:lesen` oder `session:lesen`, Anträge nur mit `session:lesen` (sonst 403 mit
+  `WWW-Authenticate`). Im Namen einer Person liest das Token höchstens, was die Person mit eigener Anmeldung über die
+  Schnittstelle lesen dürfte (also nur mit „API-Zugang“) und was der Scope erlaubt, aber nie Nichtöffentliches, und
+  es reicht nichts ein. Ein Token eines Dienstes (Client Credentials) liest nur, was anonym lesbar ist. Eine Anwendung,
+  die eine andere Kommune registriert hat, bekommt 403; über die Grenze der Anwendung je Minute hinaus gibt es 429.
+  Code: `apps/session/api/v1/auth.py`. Anleitung für eigene Anwendungen: `docs/schnittstelle/eigene-anwendungen.md`.
 - Ohne einen dieser Wege: anonym, nur öffentliche Daten.
 
 **Protokoll:** Erhält eine angemeldete Person nichtöffentliche Sitzungen oder Vorlagen, steht je Abruf
@@ -331,6 +369,8 @@ Betreiberschlüssel später durch Dienst-Tokens des OpenID-Connect-Anbieters abg
 | `PUT` | `/api/provisioning/v2/work/<ref>` | Soll-Zustand setzen: anlegen, übernehmen oder ändern. Antwort 201 (angelegt) oder 200 |
 | `GET` | `/api/provisioning/v2/work/<ref>` | Ist-Zustand lesen; unbekannte Referenz: 404 `{"error": "not_found"}` |
 | `GET` | `/api/provisioning/v2/work/` | Alle Organisationen, auch solche ohne Referenz (`"ref": null`), für den vollständigen Abgleich |
+| `GET` | `/api/provisioning/v2/work/<ref>/ai-credits` | Stand der KI-Credits lesen (siehe [KI-Credits](#provisioning-v2-ki-credits)); nur mit eingeschaltetem Work |
+| `POST` | `/api/provisioning/v2/work/<ref>/ai-credits` | Gekaufte KI-Credits gutschreiben, je Referenz der Buchung genau einmal; nur mit eingeschaltetem Work |
 
 `<ref>` ist die Kennung der Bereitstellung im aufrufenden System: 1 bis 64 Zeichen aus `A-Z`, `a-z`, `0-9`,
 Punkt, Unterstrich und Bindestrich (nicht nur `.` oder `..`). mandari speichert sie an der Organisation
@@ -355,6 +395,7 @@ Der Körper ist ein JSON-Objekt. **Nicht mitgeschickte Felder bleiben unverände
 | `guest_limit` | ganze Zahl ≥ 0 | Vorgabe 25 | Höchstzahl aktiver Gast-Zugänge |
 | `billing_reference` | Text, höchstens 100 Zeichen | Vorgabe leer | Vertrags- oder Abrechnungsnummer des aufrufenden Systems |
 | `plan` | Kennung, 1–50 Zeichen `a-z`, `0-9`, `.`, `_`, `-` | Vorgabe `hosted` | Plan als technische Kennung. Welche Pläne es gibt, entscheidet das aufrufende System |
+| `ai_monthly_credits` | ganze Zahl ≥ 0 oder `null` | Vorgabe `null` | Freie KI-Credits je Kalendermonat; `null` = Standard der KI-Einstellungen, 0 = keine freien Credits (gekauftes Guthaben wirkt weiter) |
 | `adopt` | `true`/`false` | – | Bestehende Organisation mit diesem Slug übernehmen (siehe unten) |
 
 ¹ Aktive Organisationen brauchen Kommune und Partei (`Organization.clean()`, dieselbe Regel wie im Admin).
@@ -428,6 +469,7 @@ Soll-Zustand wieder her.
   "work_url": "https://mandari.example.org/work/fraktion-beispiel/",
   "billing_reference": "V-2026-001",
   "plan": "hosted",
+  "ai_monthly_credits": null,
   "body": {"id": "…", "ags": "12345678", "name": "Beispielstadt"},
   "party_group": {"id": "…", "name": "Beispielpartei"},
   "created_at": "2026-10-27T10:00:00+00:00",
@@ -443,6 +485,57 @@ Soll-Zustand wieder her.
 - `changed` und `invitation_sent` (nur beim Anlegen) bzw. `adopted` (nur bei der Übernahme) gibt es nur in
   der Antwort auf `PUT`.
 - Die Liste (`GET …/work/`) antwortet mit `{"organizations": [...], "count": n}`, sortiert nach Name.
+- `ai_monthly_credits` sind die freien KI-Credits je Monat der Organisation, `null` heißt Standard der
+  KI-Einstellungen. Den Verbrauch nennt `GET …/ai-credits`.
+
+### Provisioning v2: KI-Credits
+
+Die KI-Funktionen in Work rechnen in KI-Credits (Issue #1641). Jede Organisation hat je Kalendermonat freie
+Credits (`ai_monthly_credits`, sonst der Standard der KI-Einstellungen); darüber hinaus verbraucht sie gekauftes
+Guthaben. Guthaben verfällt nicht. Organisationen mit eigenem KI-Schlüssel verbrauchen keine Credits. Die
+Adressen gehören zu Work und antworten nur, wenn Work in der Installation eingeschaltet ist.
+
+`GET /api/provisioning/v2/work/<ref>/ai-credits` nennt den Stand in ganzen Credits: `month` frei im Monat (auch aus
+dem Standard), `month_used`, `month_remaining` und `balance` (gekauftes Guthaben):
+
+```json
+{
+  "ref": "BS-00001",
+  "ai_monthly_credits": null,
+  "ai_credits": {"month": 10000, "month_used": 1240, "month_remaining": 8760, "balance": 5000}
+}
+```
+
+`POST /api/provisioning/v2/work/<ref>/ai-credits` schreibt gekaufte Credits gut:
+
+```json
+{"credits": 10000, "reference": "RE-2026-00123", "note": "KI-Credits 10.000"}
+```
+
+| Feld | Typ | Bedeutung |
+|------|-----|-----------|
+| `credits` | ganze Zahl von 1 bis 10.000.000 | gutzuschreibende Credits |
+| `reference` | Text, 1–100 Zeichen | Kennung der Buchung im aufrufenden System, etwa die Rechnungsnummer |
+| `note` | Text, höchstens 200 Zeichen | optional, erscheint nur im Admin |
+
+Je Organisation bucht dieselbe `reference` genau einmal. Eine Wiederholung antwortet 200 mit `"created": false`
+und derselben Buchung; dieselbe Referenz mit anderer Menge gibt 409 `reference_conflict`. Eine neue Buchung
+antwortet 201:
+
+```json
+{
+  "ref": "BS-00001",
+  "reference": "RE-2026-00123",
+  "credits": 10000,
+  "balance_after": 15000,
+  "booked_at": "2026-12-01T09:00:00+00:00",
+  "created": true,
+  "ai_credits": {"month": 10000, "month_used": 1240, "month_remaining": 8760, "balance": 15000}
+}
+```
+
+Unbekannte Referenz der Organisation: 404 `not_found`. Korrekturen (auch Abzüge) bucht der Betreiber im Admin
+(Work → KI-Guthaben-Buchungen); das Guthaben wird nie negativ.
 
 ### Provisioning v2: Fehler
 
@@ -460,6 +553,7 @@ Soll-Zustand wieder her.
 | 409 | `{"error": "adopt_not_found"}` | Übernahme ohne Organisation mit diesem Slug |
 | 409 | `{"error": "create_requires_active", "message": "…"}` | Anlegen mit `gesperrt` oder `beendet`; nur `aktiv` legt an |
 | 409 | `{"error": "conflict"}` | gleichzeitige Anfrage; wiederholen |
+| 409 | `{"error": "reference_conflict", "message": "…"}` | KI-Credits: Referenz schon mit anderer Menge gebucht |
 | 500 | `{"error": "no_system_user"}` | kein aktiver Superuser als Absender der Einladung |
 
 ### Mitglieder-Limit in Work
@@ -541,7 +635,8 @@ register_area(Area(key="session-v1", title="Session-API v1", description="…",
 
 `openapi` liefert die Beschreibung des Bereichs (`paths`, `components`) und wird erst beim Abruf gebaut.
 Heute angemeldet: der OParl-Aggregator (`hub/api/openapi/aggregator.py`), OParl je Mandant, OParl je Mandant
-nichtöffentlich, das Profil Einreichung und die Session-API v1 (alle in `apps/session/api/schnittstelle.py`), dazu
+nichtöffentlich, das Profil Einreichung, die Session-API v1 und der Bereich Protokolldienst (alle in
+`apps/session/api/schnittstelle.py`), dazu
 der Einstieg selbst. Die OParl-Pfade stammen aus den Routen der Ausgaben, die Schemas der OParl-Typen aus der
 kommParl-Spezifikation (`hub/api/kommparl/`), denselben Schemas wie die Typprüfung des OParl-Validators.
 
@@ -579,7 +674,8 @@ cd mandari && python manage.py schnittstelle_beschreibung --pruefen
   Stufe `ERR`) und prüft sie gegen OpenAPI 3.1. Eine brechende Änderung braucht eine neue Hauptversion im Pfad
   und eine Abkündigung nach [RELEASE_POLITIK.md](RELEASE_POLITIK.md#6-schnittstellen-und-abkündigung).
 - **Befehlsparität:** Jeder Befehl im Register (`hub/contracts/schemas`) braucht einen Endpunkt, der ihn in
-  `x-mandari-command` nennt. Ausnahmen stehen in `mandari/hub/api/openapi/befehle_ohne_endpunkt.json`; die Liste
-  darf nur kürzer werden (`scripts/check_schnittstelle.py --basis <stand>`). Die Session-API v1 setzt die
+  `x-mandari-command` nennt; freigegebene Befehle bekommen ihn im Bereich „Befehle“ von selbst. Ausnahmen stehen in
+  `mandari/hub/api/openapi/befehle_ohne_endpunkt.json`; die Liste ist leer und darf nicht wachsen
+  (`scripts/check_schnittstelle.py --basis <stand>`). Die Session-API v1 setzt die
   Erweiterung erst für die gemeinsame Beschreibung (`SESSION_V1_COMMANDS` in `apps/session/api/schnittstelle.py`),
   ihre eigene unter `/api/v1/session/openapi.json` bleibt unverändert.

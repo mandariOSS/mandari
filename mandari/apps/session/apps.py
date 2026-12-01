@@ -44,11 +44,29 @@ class SessionConfig(AppConfig):
 
         demo.weiteren_zugang_melden(_hat_session_zugang)
 
+        # Kontoregeln der Plattform (Übernahme per Adresse, verwaiste Konten, zweiter Faktor, Anmeldeprotokoll):
+        # Session meldet an, was die Plattform über Session-Mandanten wissen muss (``apps.accounts.anbindungen``)
+        from .konten import anmelden as konten_anbinden
+
+        konten_anbinden()
+
+        # Abgeschaltet (MODUL_SESSION=aus, Issue #1594): keine Befehle, keine Bereiche der Schnittstelle
+        from apps.common import module
+
+        if not module.aktiv(module.SESSION):
+            return
+
         # Befehle beim Dispatcher der Installation registrieren (submission.submit, Issue #540)
         from . import commands  # noqa: F401 – der Import registriert die Handler
 
+        # Befehle der Befehlsschicht (Issue #1588): Mandantenbereich der Schnittstelle und Befehle von Session
+        from .befehle import register as befehle_anmelden
+
+        befehle_anmelden()
+
         # Bereiche der gemeinsamen Schnittstelle anmelden: OParl je Mandant, Session-API v1 (Issue #1205)
         from .api import schnittstelle
+        from .protokolldienst import vorschlaege  # noqa: F401 – Befehl session.minutes_draft.propose
 
         schnittstelle.register()
 

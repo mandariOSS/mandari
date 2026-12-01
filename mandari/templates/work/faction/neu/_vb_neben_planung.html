@@ -1,4 +1,5 @@
 {% load permission_tags %}
+{% load befehle %}
 {% comment %}
 Nebenspalte der Planung (Issue #1071, Muster planungHtml): Termin und Ort (Aktion update mit Ende und Videolink),
 Einladung (wann und an wen, Zu- und Absagen per set_rsvp), Erinnerungen und die vorbereiteten Ratssitzungen.
@@ -10,6 +11,7 @@ erinnerung_tops, erinnerung_sitzung, ratssitzungen, reihe_satz, membership.
     {% if can_edit %}
     <form class="fs-termin-form" method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="update">
         <input type="hidden" name="title" value="{{ meeting.title }}">
         <input type="hidden" name="description" value="{{ meeting.description }}">
@@ -42,6 +44,7 @@ erinnerung_tops, erinnerung_sitzung, ratssitzungen, reihe_satz, membership.
     {% if can_edit %}
     <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" class="fs-schalter-zeile">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="set_rsvp">
         <input type="hidden" name="rsvp_enabled" value="{% if not meeting.rsvp_enabled %}on{% endif %}">
         <button type="submit" class="fs-schalter" role="switch" aria-checked="{% if meeting.rsvp_enabled %}true{% else %}false{% endif %}" aria-describedby="rm-hilfe">

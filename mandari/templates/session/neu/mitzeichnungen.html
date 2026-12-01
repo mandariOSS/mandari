@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Meine Mitzeichnungen im neuen Rahmen (Issues #81, #222, #756, #944; Bereich Vorlagen, Reiter „Meine Mitzeichnungen“):
 Kopfband mit der Zahl und den eigenen Ämtern im Satz, darunter die offenen Stationen als Liste mit Linien statt Karte.
@@ -51,6 +52,7 @@ Kontext: MyCosignaturesView (cosignatures mit actionable und on_behalf_of, my_de
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <form method="post" action="{% url 'session:cosignature_action' tenant_slug=tenant_slug cosign_id=cosign.id action='sign' %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Mitzeichnen</c-ui.button>
                 </form>
@@ -59,10 +61,11 @@ Kontext: MyCosignaturesView (cosignatures mit actionable und on_behalf_of, my_de
             <form id="mitzeichnungen-ablehnen-{{ cosign.id }}" method="post" action="{% url 'session:cosignature_action' tenant_slug=tenant_slug cosign_id=cosign.id action='reject' %}"
                   x-show="rejectOpen" x-cloak class="flex flex-wrap items-center gap-2">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="next" value="{{ request.get_full_path }}">
                 <label for="mitzeichnungen-grund-{{ cosign.id }}" class="sr-only">Grund der Zurückweisung</label>
                 <input id="mitzeichnungen-grund-{{ cosign.id }}" type="text" name="comment" required placeholder="Grund der Zurückweisung"
-                       class="h-9 w-full sm:w-60 min-w-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-none">
+                       class="h-9 w-full sm:w-60 min-w-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="undo-2">Zurückweisen</c-ui.button>
             </form>
         </div>

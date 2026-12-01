@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% load hilfe_tags %}
 
 {% block page_title %}Datenschutz{% endblock %}
@@ -38,6 +39,7 @@
     <!-- Aufbewahrungsfristen -->
     <form method="post" class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 space-y-4">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <h2 class="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
             <i data-lucide="timer" class="w-5 h-5 text-primary-500"></i>
             Aufbewahrungsfristen je Datenart
@@ -87,7 +89,7 @@
         </h2>
         <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
             <input type="checkbox" name="read_logging" value="1" {% if privacy.read_logging %}checked{% endif %}
-                   class="mt-0.5 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                   class="mt-0.5 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
             <span>
                 Lesezugriffe auf nichtöffentliche Sitzungen, Tagesordnungspunkte, Vorlagen und Niederschriften protokollieren.
                 <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -126,11 +128,12 @@
             Wendet die konfigurierten Fristen an: Kontakt- und Bankdaten ausgeschiedener
             Mandatsträger werden entfernt (der Name bleibt in historischen Beschlüssen erhalten),
             NÖ-Inhalte, alte Audit-Einträge und abgelaufene Archivpakete werden gelöscht. Jeder Lauf wird im Audit-Log
-            dokumentiert.{% if permission_checker.sieht_betriebshinweise %} Alternativ per Kommandozeile: <code class="text-xs bg-gray-100 dark:bg-gray-700 px-1 py-0.5 rounded">manage.py session_privacy_purge</code>{% endif %}
+            dokumentiert.{% if permission_checker.sieht_betriebshinweise %} Alternativ per Kommandozeile: <code class="text-xs bg-gray-100 dark:bg-gray-700 px-1 py-0.5 rounded-sm">manage.py session_privacy_purge</code>{% endif %}
         </p>
         <div class="flex flex-wrap gap-3">
             <form method="post" action="{% url 'session:privacy_purge' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="dry_run" value="1">
                 <button type="submit"
                         class="px-4 py-2 text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg">
@@ -140,6 +143,7 @@
             <form method="post" action="{% url 'session:privacy_purge' tenant_slug=tenant_slug %}"
                   data-confirm="Löschlauf wirklich ausführen? Anonymisierte Daten sind nicht wiederherstellbar.">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <button type="submit"
                         class="px-4 py-2 text-sm font-medium bg-amber-600 hover:bg-amber-700 text-white rounded-lg">
                     Löschlauf ausführen

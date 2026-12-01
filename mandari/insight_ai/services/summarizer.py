@@ -75,6 +75,8 @@ EXTRACTION_PRIORITY: Final = 80
 TEXT_PENDING_STATUSES: Final = ("pending", "processing")
 #: Schalter der Quelle für den Dateiabruf (gleich ``file_cache.FILE_DOWNLOADS_KEY``): ``false`` = nie abrufen
 FILE_DOWNLOADS_KEY: Final = "file_downloads"
+#: Wert für Abruf auf Anforderung (gleich ``file_cache.FILE_DOWNLOADS_ON_DEMAND``): nur geöffnete Anlagen liegen ab
+FILE_DOWNLOADS_ON_DEMAND: Final = "bei_bedarf"
 #: Von der Obergrenze des Dokument-Caches verdrängt (#961, gleich ``file_cache_limit.EVICTED``): niemand holt die
 #: Anlage von selbst, ihr Text kommt erst nach einem ausdrücklichen Abruf (Vorschau, ``cache_files --verdraengte``)
 EVICTED: Final = "evicted"
@@ -398,8 +400,8 @@ class SummaryService:
         # Get organizations from consultations via meetings
         organizations = set()
         try:
-            from hub.ris.selectors import consultation_meeting_in_source
-            from insight_core.models import OParlMeeting, withdrawn_q
+            from hub.ris.selectors import consultation_meeting_in_source, not_withdrawn_meetings_by_external_id
+            from insight_core.models import withdrawn_q
 
             # Get meeting external IDs from consultations (ohne von Session zurückgenommene, nur Sitzungen aus der
             # Quelle der Beratung)
@@ -411,11 +413,7 @@ class SummaryService:
             )
 
             # Find meetings and their organizations
-            meetings = (
-                OParlMeeting.objects.filter(external_id__in=[m for m in meeting_ext_ids if m])
-                .exclude(withdrawn_q())
-                .prefetch_related("organizations")
-            )
+            meetings = not_withdrawn_meetings_by_external_id(meeting_ext_ids).prefetch_related("organizations")
 
             for meeting in meetings:
                 for org in meeting.organizations.all():
@@ -514,13 +512,23 @@ class SummaryService:
         """
         if self._downloads_disabled(paper):
             return False
-        offen = [
-            file
-            for file in self._current_files(paper)
+        # Abruf auf Anforderung (#1582): Nur von Personen geöffnete Anlagen liegen ab, und erkannt werden sie nur vom
+        # Worker (der Ingestor lädt bei diesen Quellen nichts). Ohne Worker kommt kein Text von selbst.
+        auf_anforderung = self._downloads_on_demand(paper)
+        if auf_anforderung and not _worker_recognizes_text():
+            return False
+        anlagen = (
+            self._current_files(paper)
             .filter(text_extraction_status__in=TEXT_PENDING_STATUSES)
             .exclude(local_status=EVICTED)
-            .only("id", "download_url", "access_url", "text_extraction_status", "local_status")
-            .order_by("created_at", "id")
+        )
+        if auf_anforderung:
+            anlagen = anlagen.filter(local_status="ok")
+        offen = [
+            file
+            for file in anlagen.only(
+                "id", "download_url", "access_url", "text_extraction_status", "local_status"
+            ).order_by("created_at", "id")
             if file.download_url or file.access_url
         ]
         if not offen:
@@ -541,6 +549,13 @@ class SummaryService:
         return isinstance(config, dict) and config.get(FILE_DOWNLOADS_KEY) is False
 
     @staticmethod
+    def _downloads_on_demand(paper: "OParlPaper") -> bool:
+        """Holt die Quelle Anlagen nur auf Anforderung einer Person (``file_downloads = "bei_bedarf"``, #1582)?"""
+        source = getattr(paper.body, "source", None) if paper.body_id else None
+        config = getattr(source, "sync_config", None)
+        return isinstance(config, dict) and config.get(FILE_DOWNLOADS_KEY) == FILE_DOWNLOADS_ON_DEMAND
+
+    @staticmethod
     def _text_changed_since(paper: "OParlPaper", started_at: datetime) -> bool:
         """Liegt für eine Anlage des Vorgangs seit ``started_at`` neuer Text vor?"""
         return paper.files.filter(text_extraction_status="completed", text_extracted_at__gt=started_at).exists()
@@ -548,16 +563,10 @@ class SummaryService:
     @staticmethod
     def _withdrawn_since(paper: "OParlPaper", started: tuple[bool, list]) -> bool:
         """Vorgang oder eine der verwendeten Anlagen seit Beginn gelöscht, zurückgenommen oder gesperrt?"""
-        from django.db.models import Q
-
-        from insight_core.models import OParlFile, OParlPaper
+        from hub.ris.selectors import any_file_blocked, paper_deleted
 
         was_deleted, file_ids = started
-        return (
-            not was_deleted and OParlPaper.objects.filter(pk=paper.pk, deleted=True).exists()
-        ) or OParlFile.objects.filter(pk__in=file_ids).filter(
-            Q(deleted=True) | Q(source_missing_since__isnull=False)
-        ).exists()
+        return (not was_deleted and paper_deleted(paper.pk)) or any_file_blocked(file_ids)
 
     @staticmethod
     def _current_files(paper: "OParlPaper"):
@@ -580,6 +589,11 @@ class SummaryService:
         return self.provider.is_available()
 
 
+def _worker_recognizes_text() -> bool:
+    """Erkennt der Worker der Anwendung den Text (``TEXT_EXTRACTION_RUNNER=worker``) statt des Ingestors?"""
+    return str(getattr(settings, "TEXT_EXTRACTION_RUNNER", "ingestor")).strip().lower() == "worker"
+
+
 def priority_extraction_enabled() -> bool:
     """
     Darf die Zusammenfassung die Texterkennung mit Vorrang einplanen?
@@ -588,7 +602,7 @@ def priority_extraction_enabled() -> bool:
     Backend erkennte den Text in der Webanfrage) und der Worker den Text erkennt (``TEXT_EXTRACTION_RUNNER=worker``;
     mit ``ingestor`` macht das der OCR-Worker des Ingestors).
     """
-    if str(getattr(settings, "TEXT_EXTRACTION_RUNNER", "ingestor")).strip().lower() != "worker":
+    if not _worker_recognizes_text():
         return False
     from django.tasks import task_backends
 

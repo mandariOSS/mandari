@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Derselbe Tagesordnungspunkt, dieselbe Vorlage nach einer Neuveröffentlichung (Issue #547).
+Derselbe Tagesordnungspunkt, dieselbe Vorlage, Sitzung oder Datei nach einer Neuveröffentlichung (Issues #547, #868).
 
 Die kanonische Kennung (``uuid5`` der Quell-Adresse, ADR ``docs/adr/20260929-kanonisches-modell.md``) bleibt
 gleich, solange die Quelle ihre Adressen hält. Nicht jede Quelle tut das. Beobachtet im Bestand:
@@ -11,10 +11,15 @@ gleich, solange die Quelle ihre Adressen hält. Nicht jede Quelle tut das. Beoba
   Bestand, kommt in der Tagesordnung der Quelle aber nicht mehr vor.
 - **Umnummerierung bei Quellen mit Nummer in der Adresse** (Abruf aus Sitzungsseiten): Die Zeile von TOP 5 trägt
   nach einer Einfügung den Inhalt des früheren TOP 4. Die Kennung bleibt, der fachliche Punkt wechselt.
+- **Ganze Sitzung gelöscht und neu angelegt** (#868), etwa im eigenen Session-RIS: Die Sitzung bekommt eine neue
+  Kennung, ihre Punkte ebenso. Ein Umzug der Quelle auf eine neue Adresse ändert die Kennungen seit #733 nicht mehr.
+- **Dateien** (#868) tragen die Adresse ihrer Quelle; eine neue Fassung ist eine neue Datei. Dieselbe Datei unter
+  neuer Kennung erkennt nur derselbe Inhalt (SHA-256 der abgerufenen Datei).
 
-Dieses Modul beschreibt einen Punkt bzw. eine Vorlage fachlich (``TopKennung``, ``VorlagenKennung``) und
-entscheidet, wo ein früher beschriebener Punkt heute steht (``top_zuordnen``, ``vorlage_zuordnen``). Es liest nur
-den RIS-Bestand; was an den Objekten hängt (Notizen, Positionen), verschiebt das jeweilige Fachmodul selbst.
+Dieses Modul beschreibt einen Punkt, eine Vorlage, eine Sitzung bzw. eine Datei fachlich (``TopKennung``,
+``VorlagenKennung``, ``SitzungsKennung``, ``DateiKennung``) und entscheidet, wo ein früher beschriebenes Objekt heute
+steht (``top_zuordnen``, ``vorlage_zuordnen``, ``sitzung_zuordnen``, ``datei_zuordnen``). Es liest nur den
+RIS-Bestand; was an den Objekten hängt (Notizen, Positionen), verschiebt das jeweilige Fachmodul selbst.
 
 Regeln, im Zweifel keine Zuordnung:
 
@@ -31,6 +36,12 @@ Regeln, im Zweifel keine Zuordnung:
   ein, sonst ``mehrdeutig``.
 - Eine Vorlage hat einen Nachfolger nur, wenn sie gelöscht ist und genau eine andere Vorlage derselben Kommune
   dieselbe Drucksachennummer und einen ähnlichen Namen trägt.
+- Eine Sitzung hat einen Nachfolger nur, wenn sie gelöscht ist und genau eine andere Sitzung derselben Kommune am
+  selben Tag mit denselben Gremien denselben Beginn oder einen ähnlichen Namen hat (ohne Gremien: beides). Die
+  Punkte einer gelöschten Sitzung stehen nicht mehr auf der Tagesordnung; ihre Nachfolger kommen aus der neuen
+  Sitzung (``nachfolgende_sitzung``), nach denselben Regeln wie innerhalb einer Sitzung.
+- Eine Datei hat einen Nachfolger nur, wenn sie gelöscht ist und genau eine andere Datei derselben Kommune denselben
+  Inhalt hat.
 """
 
 from __future__ import annotations
@@ -40,15 +51,16 @@ import unicodedata
 import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 from typing import Any
 
 from django.db.models import Max
 from django.db.models.fields.json import KeyTransform
+from django.utils import timezone
 
 from hub.ris.selectors import consultation_agenda_item_in_source
-from insight_core.models import OParlAgendaItem, OParlConsultation, OParlMeeting, OParlPaper
+from insight_core.models import OParlAgendaItem, OParlConsultation, OParlFile, OParlMeeting, OParlPaper
 
 #: Ergebnisse einer Zuordnung
 BESTAETIGT = "bestaetigt"  # das Objekt ist weiterhin derselbe fachliche Punkt bzw. dieselbe Vorlage
@@ -238,18 +250,20 @@ def tagesordnungen(meeting_ids: Iterable[object]) -> dict[uuid.UUID, list[TopSta
     """
     Alle Punkte der Sitzungen (auch gelöschte) mit ihrer heutigen Beschreibung.
 
-    Ein Punkt steht nicht mehr auf der Tagesordnung, wenn er gelöscht ist oder die Quelle in der Sitzung eine
-    Liste liefert, die ihn nicht enthält. Die Liste zählt nur, wenn sie mindestens einen Punkt des Bestands
-    enthält – nach einem Umzug der Quelle mit neuer Adressform passt sie sonst zu keinem Punkt.
+    Ein Punkt steht nicht mehr auf der Tagesordnung, wenn er oder seine Sitzung gelöscht ist (#868) oder die Quelle
+    in der Sitzung eine Liste liefert, die ihn nicht enthält. Die Liste zählt nur, wenn sie mindestens einen Punkt
+    des Bestands enthält – nach einem Umzug der Quelle mit neuer Adressform passt sie sonst zu keinem Punkt.
     """
     ids = [pk for pk in (_uuid(v) for v in meeting_ids) if pk]
     if not ids:
         return {}
-    listen = dict(
+    sitzungen_der_punkte = list(
         OParlMeeting.objects.filter(pk__in=ids)
         .annotate(_tagesordnung=KeyTransform("agendaItem", "raw_json"))
-        .values_list("id", "_tagesordnung")
+        .values_list("id", "_tagesordnung", "deleted")
     )
+    listen = {pk: liste for pk, liste, _ in sitzungen_der_punkte}
+    geloeschte_sitzungen = {pk for pk, _, geloescht in sitzungen_der_punkte if geloescht}
     rows = list(OParlAgendaItem.objects.filter(meeting_id__in=ids).values(*_TOP_FELDER))
     vorlagen = _vorlagen_je_top(row["external_id"] for row in rows)
 
@@ -263,7 +277,8 @@ def tagesordnungen(meeting_ids: Iterable[object]) -> dict[uuid.UUID, list[TopSta
     for row in rows:
         liste = adressen.get(row["meeting_id"])
         geloescht = bool(row["deleted"])
-        auf_tagesordnung = not geloescht and (liste is None or row["external_id"] in liste)
+        steht = not geloescht and row["meeting_id"] not in geloeschte_sitzungen
+        auf_tagesordnung = steht and (liste is None or row["external_id"] in liste)
         result[row["meeting_id"]].append(
             TopStand(
                 id=row["id"],
@@ -535,6 +550,301 @@ def vorlage_zuordnen(
         and k.kennung.body == anker.body
         and reference_key(k.kennung.reference) == gesucht
         and _aehnlich(anker.name, k.kennung.name)
+    ]
+    if len(treffer) > 1:
+        treffer = [k for k in treffer if k.kennung.name == anker.name] or treffer
+    if len(treffer) == 1:
+        return Zuordnung(NACHFOLGER, treffer[0].id, treffer[0].kennung)
+    if len(treffer) > 1:
+        return Zuordnung(MEHRDEUTIG)
+    return Zuordnung(ENTFALLEN)
+
+
+# =============================================================================
+# Sitzungen (Issue #868)
+# =============================================================================
+
+
+@dataclass(frozen=True)
+class SitzungsKennung:
+    """
+    Fachliche Beschreibung einer Sitzung: Kommune, Tag und Beginn, Gremien und Name. Die Gremien stehen mit ihrem
+    Namen da, nicht mit ihrer Kennung: Sie bleiben, auch wenn eine Quelle die Gremien neu veröffentlicht.
+    """
+
+    body: str
+    #: Tag des Beginns in Ortszeit (ISO), leer ohne Beginn
+    day: str = ""
+    #: Beginn in Ortszeit auf die Minute (ISO), leer ohne Beginn
+    start: str = ""
+    organizations: tuple[str, ...] = ()
+    name: str = ""
+    title: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "body": self.body,
+            "day": self.day,
+            "start": self.start,
+            "organizations": list(self.organizations),
+            "name": self.name,
+            "title": self.title,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any] | None) -> SitzungsKennung | None:
+        if not data or not data.get("body"):
+            return None
+        return cls(
+            body=str(data["body"]),
+            day=str(data.get("day") or ""),
+            start=str(data.get("start") or ""),
+            organizations=tuple(sorted({str(o) for o in data.get("organizations") or () if o})),
+            name=str(data.get("name") or ""),
+            title=str(data.get("title") or ""),
+        )
+
+
+@dataclass(frozen=True)
+class SitzungsStand:
+    """Eine Sitzung, wie sie heute im Bestand steht."""
+
+    id: uuid.UUID
+    kennung: SitzungsKennung
+    geloescht: bool
+    geaendert: datetime | None
+
+
+_SITZUNGS_FELDER = ("id", "body_id", "start", "name", "deleted", "updated_at")
+
+
+def _gremien_je_sitzung(meeting_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, tuple[str, ...]]:
+    """Namen der Gremien je Sitzung (``name_key``), eine Abfrage."""
+    durch = OParlMeeting.organizations.through
+    gremien: dict[uuid.UUID, set[str]] = {}
+    rows = durch.objects.filter(oparlmeeting_id__in=list(meeting_ids)).values_list(
+        "oparlmeeting_id", "oparlorganization__name"
+    )
+    for meeting_id, name in rows:
+        if schluessel := name_key(name):
+            gremien.setdefault(meeting_id, set()).add(schluessel)
+    return {pk: tuple(sorted(namen)) for pk, namen in gremien.items()}
+
+
+def _sitzungs_stand(row: Mapping[str, Any], gremien: tuple[str, ...]) -> SitzungsStand:
+    beginn = timezone.localtime(row["start"]) if row["start"] is not None else None
+    return SitzungsStand(
+        id=row["id"],
+        kennung=SitzungsKennung(
+            body=str(row["body_id"] or ""),
+            day=beginn.date().isoformat() if beginn else "",
+            start=beginn.replace(second=0, microsecond=0).isoformat() if beginn else "",
+            organizations=gremien,
+            name=name_key(row["name"]),
+            title=_titel(row["name"]),
+        ),
+        geloescht=bool(row["deleted"]),
+        geaendert=row["updated_at"],
+    )
+
+
+def _sitzungs_staende(rows: Iterable[Mapping[str, Any]]) -> list[SitzungsStand]:
+    zeilen = list(rows)
+    gremien = _gremien_je_sitzung(row["id"] for row in zeilen)
+    return [_sitzungs_stand(row, gremien.get(row["id"], ())) for row in zeilen]
+
+
+def sitzungen(meeting_ids: Iterable[object]) -> dict[uuid.UUID, SitzungsStand]:
+    """Heutiger Stand der Sitzungen, auch gelöschter (fehlende Kennungen fehlen im Ergebnis). Zwei Abfragen."""
+    ids = [pk for pk in (_uuid(v) for v in meeting_ids) if pk]
+    if not ids:
+        return {}
+    rows = OParlMeeting.objects.filter(pk__in=ids).values(*_SITZUNGS_FELDER)
+    return {stand.id: stand for stand in _sitzungs_staende(rows)}
+
+
+def sitzungen_am_tag(anker: SitzungsKennung) -> list[SitzungsStand]:
+    """Nicht gelöschte Sitzungen derselben Kommune am selben Tag (Ortszeit): mögliche Nachfolger."""
+    body = _uuid(anker.body)
+    if body is None or not anker.day:
+        return []
+    try:
+        tag = timezone.make_aware(datetime.combine(date.fromisoformat(anker.day), time.min))
+    except ValueError:
+        return []
+    rows = OParlMeeting.objects.filter(
+        body_id=body, deleted=False, start__gte=tag, start__lt=tag + timedelta(days=1)
+    ).values(*_SITZUNGS_FELDER)
+    return _sitzungs_staende(rows)
+
+
+def _gleiche_sitzung(anker: SitzungsKennung, kennung: SitzungsKennung) -> bool:
+    """
+    Dieselbe Sitzung: Kommune, Tag und Gremien gleich, dazu derselbe Beginn oder ein ähnlicher Name. Ohne Gremien
+    auf beiden Seiten muss beides stimmen (an einem Tag tagen oft mehrere Gremien).
+    """
+    if anker.body != kennung.body or not anker.day or anker.day != kennung.day:
+        return False
+    if anker.organizations != kennung.organizations:
+        return False
+    gleicher_beginn = bool(anker.start) and anker.start == kennung.start
+    if not anker.organizations:
+        return gleicher_beginn and _aehnlich(anker.name, kennung.name)
+    return gleicher_beginn or _aehnlich(anker.name, kennung.name)
+
+
+def sitzung_zuordnen(
+    anker: SitzungsKennung, objekt: object, stand: SitzungsStand | None, kandidaten: Iterable[SitzungsStand]
+) -> Zuordnung:
+    """
+    Wo steht die mit ``anker`` beschriebene Sitzung heute? ``kandidaten`` aus ``sitzungen_am_tag``.
+
+    Eine Sitzung, die nicht gelöscht ist, bleibt dieselbe: Neue Adressen ohne Löschmeldung lassen sich bei Sitzungen
+    nicht von einer zweiten Sitzung am selben Tag unterscheiden. Ist sie gelöscht, ist Nachfolger nur genau eine
+    andere, nicht gelöschte Sitzung, die ``_gleiche_sitzung`` erfüllt; mehrere grenzen Beginn und Name ein.
+    """
+    pk = _uuid(objekt)
+    if stand is not None and not stand.geloescht:
+        return Zuordnung(BESTAETIGT, stand.id, stand.kennung)
+    treffer = [k for k in kandidaten if k.id != pk and not k.geloescht and _gleiche_sitzung(anker, k.kennung)]
+    for merkmal in ("start", "name"):
+        if len(treffer) <= 1:
+            break
+        treffer = [k for k in treffer if getattr(k.kennung, merkmal) == getattr(anker, merkmal)] or treffer
+    if len(treffer) == 1:
+        return Zuordnung(NACHFOLGER, treffer[0].id, treffer[0].kennung)
+    if len(treffer) > 1:
+        return Zuordnung(MEHRDEUTIG)
+    return Zuordnung(ENTFALLEN)
+
+
+def nachfolgende_sitzung(meeting_id: object) -> Zuordnung:
+    """
+    Wo steht eine Sitzung heute, nach ihrem eigenen Stand im Bestand (``sitzung_zuordnen``)? Damit suchen die Punkte
+    einer gelöschten Sitzung ihre Nachfolger in der neuen. ``ENTFALLEN``, wenn es die Sitzung nicht gibt.
+    """
+    pk = _uuid(meeting_id)
+    stand = sitzungen([pk]).get(pk) if pk else None
+    if stand is None:
+        return Zuordnung(ENTFALLEN)
+    if not stand.geloescht:
+        return Zuordnung(BESTAETIGT, stand.id, stand.kennung)
+    return sitzung_zuordnen(stand.kennung, stand.id, stand, sitzungen_am_tag(stand.kennung))
+
+
+# =============================================================================
+# Dateien (Issue #868)
+# =============================================================================
+
+
+@dataclass(frozen=True)
+class DateiKennung:
+    """
+    Fachliche Beschreibung einer Datei: Kommune und Inhalt (SHA-256 der abgerufenen Datei), dazu Name und Größe für
+    die Anzeige. Eine neue Fassung ist eine andere Datei; dieselbe ist nur derselbe Inhalt.
+    """
+
+    body: str
+    sha256: str = ""
+    name: str = ""
+    title: str = ""
+    size: int | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"body": self.body, "sha256": self.sha256, "name": self.name, "title": self.title, "size": self.size}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any] | None) -> DateiKennung | None:
+        if not data or not data.get("body"):
+            return None
+        groesse = data.get("size")
+        return cls(
+            body=str(data["body"]),
+            sha256=str(data.get("sha256") or ""),
+            name=str(data.get("name") or ""),
+            title=str(data.get("title") or ""),
+            size=groesse if isinstance(groesse, int) else None,
+        )
+
+
+@dataclass(frozen=True)
+class DateiStand:
+    """Eine Datei, wie sie heute im Bestand steht."""
+
+    id: uuid.UUID
+    kennung: DateiKennung
+    geloescht: bool
+    geaendert: datetime | None
+
+
+_DATEI_FELDER = (
+    "id",
+    "body_id",
+    "paper__body_id",
+    "meeting__body_id",
+    "sha256_hash",
+    "name",
+    "file_name",
+    "size",
+    "deleted",
+    "updated_at",
+)
+
+
+def _datei_stand(row: Mapping[str, Any]) -> DateiStand:
+    kommune = row["body_id"] or row["paper__body_id"] or row["meeting__body_id"]
+    name = row["name"] or row["file_name"]
+    return DateiStand(
+        id=row["id"],
+        kennung=DateiKennung(
+            body=str(kommune or ""),
+            sha256=(row["sha256_hash"] or "").strip().lower(),
+            name=name_key(name),
+            title=_titel(name),
+            size=row["size"],
+        ),
+        geloescht=bool(row["deleted"]),
+        geaendert=row["updated_at"],
+    )
+
+
+def dateien(file_ids: Iterable[object]) -> dict[uuid.UUID, DateiStand]:
+    """Heutiger Stand der Dateien, auch gelöschter (fehlende Kennungen fehlen im Ergebnis). Eine Abfrage."""
+    ids = [pk for pk in (_uuid(v) for v in file_ids) if pk]
+    if not ids:
+        return {}
+    rows = OParlFile.objects.filter(pk__in=ids).values(*_DATEI_FELDER)
+    return {row["id"]: _datei_stand(row) for row in rows}
+
+
+def dateien_mit_inhalt(anker: DateiKennung) -> list[DateiStand]:
+    """Nicht gelöschte Dateien mit demselben Inhalt (SHA-256): mögliche Nachfolger; die Kommune prüft die Zuordnung."""
+    if not anker.sha256:
+        return []
+    rows = OParlFile.objects.filter(sha256_hash=anker.sha256, deleted=False).values(*_DATEI_FELDER)
+    return [_datei_stand(row) for row in rows]
+
+
+def datei_zuordnen(
+    anker: DateiKennung, objekt: object, stand: DateiStand | None, kandidaten: Iterable[DateiStand]
+) -> Zuordnung:
+    """
+    Wo steht die mit ``anker`` beschriebene Datei heute? ``kandidaten`` aus ``dateien_mit_inhalt``.
+
+    Eine nicht gelöschte Datei bleibt dieselbe. Nachfolger einer gelöschten ist nur genau eine andere, nicht gelöschte
+    Datei derselben Kommune mit demselben Inhalt; ohne bekannten Inhalt gibt es keinen. Mehrere grenzt der Name ein.
+    """
+    pk = _uuid(objekt)
+    if stand is not None and not stand.geloescht:
+        return Zuordnung(BESTAETIGT, stand.id, stand.kennung)
+    treffer = [
+        k
+        for k in kandidaten
+        if k.id != pk
+        and not k.geloescht
+        and anker.sha256
+        and k.kennung.sha256 == anker.sha256
+        and k.kennung.body == anker.body
     ]
     if len(treffer) > 1:
         treffer = [k for k in treffer if k.kennung.name == anker.name] or treffer

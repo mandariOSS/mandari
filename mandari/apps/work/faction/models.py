@@ -1919,19 +1919,20 @@ class CalendarFeedToken(HashedTokenMixin, models.Model):
         return f"Kalender-Feed für {self.user.email}"
 
     @classmethod
-    def issue_for_user(cls, user) -> "CalendarFeedToken":
+    def issue_for_user(cls, user, token: str | None = None) -> "CalendarFeedToken":
         """
         Neue Feed-URL für die Person: legt den Eintrag an oder erneuert das Token.
 
-        Die bisherige URL wird sofort ungültig. Das neue Token steht nur in ``plain_token``.
+        Die bisherige URL wird sofort ungültig. Das neue Token steht nur in ``plain_token``; ``token`` hat der Aufrufer
+        erzeugt (Befehl ``work.calendar_feed.regenerate``), sonst entsteht ein neues.
         """
         feed = cls.objects.filter(user=user).first()
         if feed is None:
             feed = cls(user=user)
-            feed.issue_token()
+            feed.issue_token(token)
             feed.save()
             return feed
-        feed.issue_token()
+        feed.issue_token(token)
         feed.regenerated_at = timezone.now()
         feed.save(update_fields=["token", "regenerated_at"])
         return feed

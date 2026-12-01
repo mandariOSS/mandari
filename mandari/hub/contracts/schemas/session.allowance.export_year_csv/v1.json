@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance.export_year_csv:v1",
+  "title": "Jahresübersicht Sitzungsgeld abrufen",
+  "description": "Hält den Abruf der Jahresübersicht je Person als CSV-Datei (Grundlage der Steuerbescheinigung) im Prüfprotokoll fest. Die Datei liefert die Oberfläche. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "year"
+  ],
+  "properties": {
+    "year": {
+      "title": "Jahr",
+      "description": "Jahr der Übersicht.",
+      "type": "integer",
+      "minimum": 2000,
+      "maximum": 2100
+    }
+  },
+  "examples": [
+    {
+      "year": 2026
+    }
+  ]
+}

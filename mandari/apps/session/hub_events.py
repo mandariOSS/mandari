@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Session meldet ihre fachlichen Änderungen an die Datendrehscheibe (Etappe E4, Issues #533–#535).
+Session meldet ihre fachlichen Änderungen an die Datendrehscheibe (Etappe E4, Issues #533–#535, #860).
 
 Fachfunktionen legen ``track()`` um ihre Änderung und nennen die betroffenen Objekte, bevor sie sie ändern::
 
@@ -35,6 +35,10 @@ Installation):
 
 Ereignisse brauchen den Sequenzierer (Worker); ``EVENTS_WORKER_REQUIRED`` verlangt ihn, sobald die Installation
 nicht ``aus`` ist. Wer nur einzelne Mandanten einschaltet, setzt ``EVENTS_WORKER_REQUIRED=true``.
+
+**Ausdrücklich gemeldete Vorgänge** (nach den Zustandsänderungen): Ladung (``invited``), Vorschläge eines angebundenen
+Protokolldienstes (``proposal``, ``ris.protocol.draft_*``) und der Ablauf einer öffentlichen Sitzung im Cockpit für
+externe Sitzungsdienste (``course``, ``ris.broadcast.*`` aus ``hub.live``, nur bei freigeschalteter Schnittstelle).
 """
 
 from __future__ import annotations
@@ -56,10 +60,16 @@ from apps.session.models import (
     SessionAgendaItem,
     SessionConsultation,
     SessionFile,
+    SessionLegislativeTerm,
     SessionMeeting,
+    SessionOrganization,
+    SessionOrganizationMembership,
     SessionPaper,
+    SessionPerson,
     SessionProtocol,
+    SessionTenant,
 )
+from hub.live import ereignisse as live
 from hub.ris.mapping.session import SessionUris
 from hub.ris.retraction import Draft
 from hub.ris.session_events import (
@@ -69,12 +79,18 @@ from hub.ris.session_events import (
     MeetingState,
     PaperState,
     ProtocolState,
+    RecordState,
     SessionEvents,
     agenda_item_state,
+    body_state,
     consultation_state,
     file_state,
+    legislative_term_state,
     meeting_state,
+    membership_state,
+    organization_state,
     paper_state,
+    person_state,
     protocol_state,
 )
 
@@ -130,8 +146,10 @@ class Reader:
     Veröffentlichungsregel seiner Schnittstelle.
     """
 
+    #: Stammdaten (``hub.ris.session_events.RECORD_KINDS`` ohne die Körperschaft), in der Reihenfolge der Meldung
+    RECORDS: Final = ("legislativeterm", "organization", "person", "membership")
     #: Sammlungen, die über einen Bereich beobachtet werden (alle Objekte, die ihn erfüllen, auch neue)
-    KINDS: Final = ("item", "consultation", "file")
+    KINDS: Final = (*RECORDS, "item", "consultation", "file")
 
     def __init__(self, tenant: Any) -> None:
         self.tenant_id = tenant.pk
@@ -179,6 +197,14 @@ class Reader:
         papers = SessionPaper.objects.filter(tenant_id=self.tenant_id, pk__in=ids)
         return {paper.pk: paper_state(paper, is_published=self.is_published) for paper in papers}
 
+    def body(self) -> RecordState | None:
+        """
+        Körperschaft der Schnittstelle (der Mandant, frisch aus der Datenbank): öffentlich, solange die Schnittstelle
+        nach dem gespeicherten Stand ausliefert.
+        """
+        tenant = SessionTenant.objects.filter(pk=self.tenant_id).first()
+        return None if tenant is None else body_state(tenant, published=interface_open(tenant))
+
     def load(self, kind: str, scope: Q) -> dict[uuid.UUID, Any]:
         """Zustände der Sammlung ``kind`` (``KINDS``) im Bereich ``scope``."""
         if kind == "item":
@@ -187,7 +213,23 @@ class Reader:
             return self._consultations(scope)
         if kind == "file":
             return self._files(scope)
+        if kind in self.RECORDS:
+            return self._records(kind, scope)
         raise ValueError("Unbekannte Sammlung.")
+
+    def _records(self, kind: str, scope: Q) -> dict[uuid.UUID, RecordState]:
+        """Stammdaten des Mandanten; die Schnittstelle liefert sie alle aus, sobald sie freigeschaltet ist."""
+        if kind == "legislativeterm":
+            terms = SessionLegislativeTerm.objects.filter(tenant_id=self.tenant_id).filter(scope)
+            return {term.pk: legislative_term_state(term, published=self.open) for term in terms}
+        if kind == "organization":
+            orgs = SessionOrganization.objects.filter(tenant_id=self.tenant_id).filter(scope)
+            return {org.pk: organization_state(org, published=self.open) for org in orgs}
+        if kind == "person":
+            persons = SessionPerson.objects.filter(tenant_id=self.tenant_id).filter(scope)
+            return {person.pk: person_state(person, published=self.open) for person in persons}
+        memberships = SessionOrganizationMembership.objects.filter(organization__tenant_id=self.tenant_id).filter(scope)
+        return {m.pk: membership_state(m, published=self.open) for m in memberships}
 
     def _items(self, scope: Q) -> dict[uuid.UUID, AgendaItemState]:
         items = (
@@ -248,7 +290,12 @@ class Tracker:
         self._scopes: dict[str, Q] = {}
         self._before: dict[str, dict[uuid.UUID, Any]] = {kind: {} for kind in Reader.KINDS}
         self._watched: set[tuple[str, Any]] = set()
+        #: Körperschaft: beobachtet und Zustand davor
+        self._body_watched = False
+        self._body: RecordState | None = None
         self._explicit: list[Draft] = []
+        #: Ablauf von Sitzungen aus dem Cockpit (``ris.broadcast.*``, Eigentümer ``hub.live``): Typ, Übertragung, Nutzlast
+        self._course: list[tuple[str, uuid.UUID, dict[str, Any]]] = []
         self._broken = False
 
     @property
@@ -277,10 +324,15 @@ class Tracker:
                 "Session-Ereignisse im Schattenbetrieb übersprungen (%s, %s) bei %s", step, type(exc).__name__, stelle
             )
 
-    def _scope(self, kind: str, scope: Q) -> None:
-        """Alle Objekte der Sammlung ``kind`` im Bereich ``scope`` beobachten (Zustand jetzt, vor der Änderung)."""
-        for key, state in self.reader.load(kind, scope).items():
-            self._before[kind].setdefault(key, state)
+    def _scope(self, kind: str, scope: Q, *, read: bool = True) -> None:
+        """
+        Alle Objekte der Sammlung ``kind`` im Bereich ``scope`` beobachten (Zustand jetzt, vor der Änderung).
+
+        ``read=False``: Die Objekte sind gerade erst angelegt; vorher gab es sie nicht.
+        """
+        if read:
+            for key, state in self.reader.load(kind, scope).items():
+                self._before[kind].setdefault(key, state)
         self._scopes[kind] = self._scopes[kind] | scope if kind in self._scopes else scope
 
     def _once(self, label: str, key: Any, step: str, work: Callable[[], None]) -> None:
@@ -351,6 +403,55 @@ class Tracker:
         key = file_obj.pk
         self._once("file", key, "Anlage", lambda: self._scope("file", Q(pk=key)))
 
+    # -- Stammdaten (Issue #860) -------------------------------------------------------------------
+
+    def _record(self, kind: str, obj: Any, created: bool, step: str) -> None:
+        key = obj.pk
+        self._once(kind, key, step, lambda: self._scope(kind, Q(pk=key), read=not created))
+
+    def body(self) -> None:
+        """Körperschaft der Schnittstelle beobachten (Stammdaten des Mandanten, Lizenz der offenen Daten)."""
+
+        def read() -> None:
+            self._body_watched = True
+            self._body = self.reader.body()
+
+        self._once("body", self.tenant_id, "Körperschaft", read)
+
+    def legislative_term(self, term: Any, *, created: bool = False) -> None:
+        """Wahlperiode beobachten – vor der Änderung; ``created``: gerade erst angelegt."""
+        self._record("legislativeterm", term, created, "Wahlperiode")
+
+    def organization(self, org: Any, *, created: bool = False) -> None:
+        """Gremium beobachten – vor der Änderung; ``created``: gerade erst angelegt."""
+        self._record("organization", org, created, "Gremium")
+
+    def person(self, person: Any, *, created: bool = False) -> None:
+        """Person beobachten – vor der Änderung; ``created``: gerade erst angelegt."""
+        self._record("person", person, created, "Person")
+
+    def membership(self, membership: Any, *, created: bool = False) -> None:
+        """Mitgliedschaft beobachten – vor der Änderung; ``created``: gerade erst angelegt."""
+        self._record("membership", membership, created, "Mitgliedschaft")
+
+    def memberships(self, organization: Any) -> None:
+        """Alle Mitgliedschaften eines Gremiums beobachten (auch neue), etwa beim Nachrücken."""
+        key = organization.pk
+        self._once("memberships", key, "Besetzung", lambda: self._scope("membership", Q(organization_id=key)))
+
+    def master_data(self) -> None:
+        """
+        Alle Stammdaten des Mandanten beobachten: Wahlperioden, Gremien, Personen und Mitgliedschaften, auch neue
+        (Import, Periodenwechsel).
+        """
+
+        def read() -> None:
+            # Nicht ``Q()``: Ein leerer Bereich fiele beim Verknüpfen mit ``|`` weg, und neue Objekte fehlten danach
+            for kind in Reader.RECORDS:
+                self._scope(kind, Q(pk__isnull=False))
+
+        self._once("master_data", self.tenant_id, "Stammdaten", read)
+
     def invited(self, meeting: Any, dispatch: Any) -> None:
         """Versandvorgang einer Ladung melden (nach den Zustandsänderungen)."""
 
@@ -358,6 +459,54 @@ class Tracker:
             self._explicit.append(self.events.invited_draft(meeting.pk, dispatch.pk, dispatch.dispatch_type))
 
         self._guard("Ladung", build)
+
+    def proposal(self, event_type: str, proposal: Any) -> None:
+        """
+        Vorschlag des Protokolldienstes übergeben, übernommen oder verworfen (``ris.protocol.draft_*``, Issue #1592).
+
+        ``intern`` für öffentliche TOPs öffentlicher Sitzungen, sonst ``nichtoeffentlich``; nur Kennungen.
+        """
+
+        def build() -> None:
+            item, meeting = proposal.agenda_item, proposal.meeting
+            self._explicit.append(
+                self.events.proposal_draft(
+                    event_type,
+                    proposal_id=proposal.pk,
+                    meeting_id=meeting.pk,
+                    item_id=item.pk,
+                    source_document=proposal.source_document,
+                    revision=proposal.revision,
+                    public=bool(item.is_public and meeting.is_public),
+                )
+            )
+
+        self._guard("Vorschlag", build)
+
+    def course(self, event_type: str, meeting: Any, *, item: Any = None, section: Any = None, **codes: str) -> None:
+        """
+        Ablauf einer öffentlichen Sitzung im Cockpit (``ris.broadcast.*``, Issue #1592): TOP aufgerufen, Pause,
+        Ende der Pause. Nur öffentlich, also nur bei öffentlicher Sitzung und freigeschalteter Schnittstelle; sonst
+        nichts. ``item`` nur für einen öffentlichen TOP, ``section`` ist die Kennung des Aufrufs, ``codes`` Nummer,
+        Herkunft oder Grund.
+        """
+
+        def build() -> None:
+            if not (interface_open(self.tenant) and meeting.is_public):
+                return
+            broadcast = self.events.broadcast_id(meeting.pk)
+            payload: dict[str, Any] = {
+                "broadcast": str(broadcast),
+                "meeting": str(self.events.ref("meeting", meeting.pk)),
+            }
+            if section is not None:
+                payload["section"] = str(section)
+            if item is not None:
+                payload["agenda_item"] = str(self.events.ref("agendaitem", item.pk))
+            payload.update(codes)
+            self._course.append((event_type, broadcast, payload))
+
+        self._guard("Ablauf", build)
 
     def _after(self, kind: str) -> dict[uuid.UUID, Any]:
         """Zustand danach: alles im beobachteten Bereich und alles, was vorher darin lag (gelöscht, verschoben)."""
@@ -373,6 +522,10 @@ class Tracker:
             nonlocal written
             events = self.events
             drafts: list[Draft] = []
+            if self._body_watched:
+                drafts.extend(events.record_drafts(self._body, self.reader.body()))
+            for kind in Reader.RECORDS:
+                drafts.extend(events.records_drafts(self._before[kind], self._after(kind)))
             after_meetings = self.reader.meetings(set(self._meetings))
             for key, before in self._meetings.items():
                 drafts.extend(events.meeting_drafts(before, after_meetings.get(key)))
@@ -387,6 +540,15 @@ class Tracker:
                 drafts.extend(events.protocol_drafts(before_protocol, after_protocol, meeting_full=full))
             drafts.extend(self._explicit)
             written = events.publish(drafts)
+            for event_type, broadcast, payload in self._course:
+                live.sitzung_melden(
+                    event_type,
+                    tenant_id=self.tenant_id,
+                    body_id=events.body_id,
+                    broadcast_id=broadcast,
+                    payload=payload,
+                )
+                written += 1
 
         self._guard("Schreiben", write)
         return written
@@ -417,6 +579,33 @@ class _Off:
         return None
 
     def invited(self, meeting: Any, dispatch: Any) -> None:
+        return None
+
+    def proposal(self, event_type: str, proposal: Any) -> None:
+        return None
+
+    def course(self, event_type: str, meeting: Any, *, item: Any = None, section: Any = None, **codes: str) -> None:
+        return None
+
+    def body(self) -> None:
+        return None
+
+    def legislative_term(self, term: Any, *, created: bool = False) -> None:
+        return None
+
+    def organization(self, org: Any, *, created: bool = False) -> None:
+        return None
+
+    def person(self, person: Any, *, created: bool = False) -> None:
+        return None
+
+    def membership(self, membership: Any, *, created: bool = False) -> None:
+        return None
+
+    def memberships(self, organization: Any) -> None:
+        return None
+
+    def master_data(self) -> None:
         return None
 
 

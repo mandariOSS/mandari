@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Veröffentlichung im Bürgerportal beenden im neuen Rahmen (Issues #618, #944 Teil 2b), Unterseite von Einstellungen ›
 Allgemein. Schritt 1 (GET): die drei Möglichkeiten als Liste mit Linien (Optionsfeld, wann sie passt, ihre Folgen),
@@ -37,6 +38,7 @@ PortalPublicationEndView.
             <p class="mt-4 text-sm text-gray-700 dark:text-gray-300"><span class="font-medium text-gray-900 dark:text-white">Rückgängig machen:</span> {{ chosen.undo }}</p>
             <form method="post" class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="mode" value="{{ chosen.key }}">
                 <input type="hidden" name="confirm" value="1">
                 <c-ui.button type="submit" variant="{% if chosen.key == 'withdrawn' %}danger{% else %}secondary{% endif %}" size="sm" icon="{{ chosen.icon }}">{{ chosen.title }}</c-ui.button>

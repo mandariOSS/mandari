@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.agendaitem.update:v1",
+  "title": "Tagesordnungspunkt ändern",
+  "description": "Die Verwaltung ändert Betreff, Öffentlichkeit, Vorlage, Unterpunkt-Zuordnung, Geheimhaltung oder Art eines Punkts; nur die genannten Felder ändern sich. Ein Wechsel der Öffentlichkeit reiht den Punkt im anderen Teil ein und nimmt die Unterpunkte mit. Unterpunkte teilen die Öffentlichkeit ihres TOP, eine nichtöffentliche Vorlage oder eine geheimhaltungspflichtige Angelegenheit steht nie auf einem öffentlichen TOP, und nur freigegebene Vorlagen kommen auf die Tagesordnung. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Nach genehmigter Niederschrift ist nur noch die Rücknahme auf nichtöffentlich möglich, sonst 409. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agendaitem"
+  ],
+  "properties": {
+    "agendaitem": {
+      "title": "Tagesordnungspunkt",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Betreff",
+      "description": "Betreff des Tagesordnungspunkts.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-content": true
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentlicher Teil der Tagesordnung.",
+      "type": "boolean"
+    },
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung einer freigegebenen Vorlage; null ohne Vorlage.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "parent": {
+      "title": "Unterpunkt von",
+      "description": "Kennung des TOP, unter dem der Punkt steht; null für einen eigenen TOP.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "requires_secrecy": {
+      "title": "Geheimhaltungspflichtig",
+      "description": "Geheimhaltungspflichtige Angelegenheit; nie öffentlich.",
+      "type": "boolean"
+    },
+    "kind": {
+      "title": "Art",
+      "description": "Leer für einen gewöhnlichen TOP, residents_questions für die Einwohnerfragestunde.",
+      "type": "string",
+      "enum": [
+        "",
+        "residents_questions"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a",
+      "name": "Bebauungsplan Nr. 12 (geändert)"
+    },
+    {
+      "agendaitem": "5b4d0e3f-6a7c-4d8e-9f0a-1b2c3d4e5f6a",
+      "is_public": false
+    }
+  ]
+}

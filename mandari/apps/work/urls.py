@@ -734,6 +734,11 @@ urlpatterns = [
         name="ris_meeting_detail",
     ),
     path(
+        "<slug:org_slug>/ris/meetings/<uuid:meeting_id>/uebernahme/",
+        ris_views.RISUebernahmeView.as_view(),
+        name="ris_uebernahme_zuruecknehmen",
+    ),
+    path(
         "<slug:org_slug>/ris/organizations/",
         ris_views.RISOrganizationsView.as_view(),
         name="ris_organizations",
@@ -775,10 +780,22 @@ urlpatterns = [
         organization_views.OrganizationApiSettingsView.as_view(),
         name="organization_api_settings",
     ),
+    # Eigene Anwendungen der Organisation über die Anmeldung von mandari (Issue #1591)
+    path(
+        "<slug:org_slug>/organization/anwendungen/",
+        organization_views.OrganizationApplicationsView.as_view(),
+        name="organization_applications",
+    ),
     path(
         "<slug:org_slug>/organization/verwaltung/",
         organization_views.OrganizationRisSettingsView.as_view(),
         name="organization_ris_settings",
+    ),
+    # KI-Credits: Verbrauch im Monat, Guthaben, Nachkaufen (Issue #1641)
+    path(
+        "<slug:org_slug>/organization/ki-credits/",
+        organization_views.OrganizationKiCreditsView.as_view(),
+        name="organization_ki_credits",
     ),
     path(
         "<slug:org_slug>/organization/documents-settings/",

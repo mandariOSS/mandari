@@ -1,0 +1,62 @@
+{% extends "work/base_work.html" %}
+{% comment %}
+Organisationseinstellungen › KI-Credits im bisherigen Erscheinungsbild (Issue #1641). Inhalt wie
+work/organization/neu/ki_credits.html. Kontext: OrganizationKiCreditsView.
+{% endcomment %}
+
+{% block page_title %}KI-Credits{% endblock %}
+{% block header_title %}Organisationseinstellungen{% endblock %}
+{% block header_subtitle %}
+<p class="work-page-subtitle">KI-Credits: Verbrauch im Monat und Guthaben</p>
+{% endblock %}
+
+{% block work_content %}
+{% include "work/organization/_tabs.html" %}
+
+<div class="max-w-3xl space-y-6">
+    <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+            <div>
+                <h3 class="text-lg font-medium text-gray-900 dark:text-white">Dieser Monat</h3>
+                <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                    {% if ki_aus %}Die KI ist für {{ organization.name }} ausgeschaltet.{% elif eigener_schluessel %}{{ organization.name }} nutzt einen eigenen KI-Zugang; es werden keine Credits verbraucht.{% else %}Jeden Monat stehen {{ credits.monat|floatformat:"0g" }} Credits frei zur Verfügung; gekauftes Guthaben gilt darüber hinaus.{% endif %}
+                </p>
+            </div>
+            {% if kaufen_url and not eigener_schluessel %}
+            <a href="{{ kaufen_url }}" target="_blank" rel="noopener" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-primary-600 text-white hover:bg-primary-700">Credits nachkaufen</a>
+            {% endif %}
+        </div>
+        <dl class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+            <div><dt class="text-gray-500 dark:text-gray-400">Frei im Monat</dt><dd class="text-gray-900 dark:text-white">{{ credits.monat|floatformat:"0g" }}</dd></div>
+            <div><dt class="text-gray-500 dark:text-gray-400">Verbraucht</dt><dd class="text-gray-900 dark:text-white">{{ credits.verbraucht|floatformat:"0g" }}</dd></div>
+            <div><dt class="text-gray-500 dark:text-gray-400">Übrig</dt><dd class="text-gray-900 dark:text-white">{{ credits.rest|floatformat:"0g" }}</dd></div>
+            <div><dt class="text-gray-500 dark:text-gray-400">Guthaben</dt><dd class="text-gray-900 dark:text-white">{{ credits.guthaben|floatformat:"0g" }}</dd></div>
+        </dl>
+        <p class="mt-4 text-sm text-gray-500 dark:text-gray-400">Neue Credits am {{ neue_credits_am|date:"d.m.Y" }}. Gekaufte Credits verfallen nicht und werden erst genutzt, wenn die freien Credits des Monats aufgebraucht sind.</p>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <h3 class="text-lg font-medium text-gray-900 dark:text-white">Richtwerte</h3>
+        <dl class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2 text-sm">
+            {% for wert in richtwerte %}
+            <dt class="text-gray-500 dark:text-gray-400">{{ wert.label }}</dt>
+            <dd class="text-gray-900 dark:text-white">etwa {{ wert.credits|floatformat:"0g" }} Credit{{ wert.credits|pluralize:"s" }}</dd>
+            {% endfor %}
+        </dl>
+    </div>
+
+    {% if buchungen %}
+    <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <h3 class="text-lg font-medium text-gray-900 dark:text-white">Aufladungen</h3>
+        <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-700 text-sm">
+            {% for buchung in buchungen %}
+            <li class="flex flex-wrap justify-between gap-x-4 py-2">
+                <span class="text-gray-900 dark:text-white">{{ buchung.created_at|date:"d.m.Y" }} · {{ buchung.get_art_display }}</span>
+                <span class="text-gray-700 dark:text-gray-300">{% if buchung.credits > 0 %}+{% endif %}{{ buchung.credits|floatformat:"0g" }} Credits</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

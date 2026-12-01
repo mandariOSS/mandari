@@ -1,5 +1,6 @@
 {% extends "work/base_work.html" %}
 {% load permission_tags %}
+{% load befehle %}
 
 {% block page_title %}{{ member.user.get_full_name|default:member.user.email }}{% endblock %}
 
@@ -61,13 +62,14 @@
     <c-ui.card title="Rollen verwalten" class="mb-6">
         <form method="post">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_roles">
             <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
                 {% for role in available_roles %}
                 <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition-colors">
                     <input type="checkbox" name="roles" value="{{ role.id }}"
                            {% if role in member.roles.all %}checked{% endif %}
-                           class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                           class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
                     <div>
                         <span class="block font-medium text-sm text-gray-900 dark:text-white">{{ role.name }}</span>
                         {% if role.is_admin %}<span class="text-xs text-amber-600">Administrator</span>{% endif %}
@@ -109,6 +111,7 @@
         </c-slot>
         <form method="post" x-data>
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_sworn_in">
             <label class="flex items-center gap-4 p-4 rounded-lg border cursor-pointer transition-colors
                 {% if member.is_sworn_in %}
@@ -119,7 +122,7 @@
                 <input type="checkbox" name="is_sworn_in" value="1"
                        {% if member.is_sworn_in %}checked{% endif %}
                        @change="$el.form.submit()"
-                       class="w-5 h-5 rounded border-gray-300 dark:border-gray-600 text-green-600 focus:ring-green-500">
+                       class="w-5 h-5 rounded-sm border-gray-300 dark:border-gray-600 text-green-600 focus:ring-green-500">
                 <div class="flex-1">
                     <span class="block font-medium text-gray-900 dark:text-white">
                         {% if member.is_sworn_in %}
@@ -162,14 +165,15 @@
         {% if can_edit and org_topics %}
         <form method="post">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_expertise">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto mb-4">
                 {% for topic in org_topics %}
                 <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-600 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/50">
                     <input type="checkbox" name="expertise_topics" value="{{ topic.id }}"
                            {% if topic.id in member_expertise_ids %}checked{% endif %}
-                           class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
-                    <span class="w-2.5 h-2.5 rounded-full bg-{{ topic.color }}-500 flex-shrink-0"></span>
+                           class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                    <span class="w-2.5 h-2.5 rounded-full bg-{{ topic.color }}-500 shrink-0"></span>
                     <span class="text-sm text-gray-900 dark:text-white truncate">{{ topic.name }}</span>
                 </label>
                 {% endfor %}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.paperversion.restore:v1",
+  "title": "Fassung wiederherstellen",
+  "description": "Eine Fassung wird als neue Fassung wiederhergestellt, nur im Entwurf (sonst 409); die Historie bleibt. Gelöschte Anlagen entstehen nichtöffentlich neu, später hinzugefügte bleiben. Die Quittung nennt die neue Fassung und Hinweise nur mit Art und Kennungen (angabe_fehlt, inhalt_fehlt, wieder_angelegt, behalten). Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper",
+    "number"
+  ],
+  "properties": {
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung der Vorlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "number": {
+      "title": "Fassung",
+      "description": "Nummer der Fassung, die wiederhergestellt wird.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    }
+  },
+  "examples": [
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "number": 3
+    }
+  ]
+}

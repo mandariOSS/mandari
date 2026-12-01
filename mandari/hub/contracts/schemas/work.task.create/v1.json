@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.create:v1",
+  "title": "Aufgabe anlegen",
+  "description": "Legt eine Aufgabe an, am Ende ihrer Spalte. Zuständige werden benachrichtigt. Recht in der Organisation: Aufgaben erstellen. Die Quittung nennt die Kennung der Aufgabe. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title"
+  ],
+  "properties": {
+    "title": {
+      "title": "Titel",
+      "description": "Titel der Aufgabe; Pflichtangabe.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung der Aufgabe.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "status": {
+      "title": "Status",
+      "description": "Spalte auf dem Board; ohne Angabe zu erledigen.",
+      "type": "string",
+      "enum": [
+        "todo",
+        "in_progress",
+        "done"
+      ]
+    },
+    "priority": {
+      "title": "Priorität",
+      "description": "Priorität; ohne Angabe mittel.",
+      "type": "string",
+      "enum": [
+        "urgent",
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "due_date": {
+      "title": "Fällig am",
+      "description": "Fälligkeit; null ohne Fälligkeit.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "assigned_to": {
+      "title": "Zuständig",
+      "description": "Mitgliedschaft der zuständigen Person; ohne Angabe die anlegende Person.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "visibility": {
+      "title": "Sichtbarkeit",
+      "description": "Privat, geteilt oder für die Organisation; ohne Angabe privat.",
+      "type": "string",
+      "enum": [
+        "private",
+        "shared",
+        "organization"
+      ]
+    },
+    "additional_assignees": {
+      "title": "Weitere Zuständige",
+      "description": "Mitgliedschaften weiterer Zuständiger neben der zuständigen Person; jede wird benachrichtigt.",
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "tags": {
+      "title": "Schlagwörter",
+      "description": "Freie Schlagwörter der Aufgabe.",
+      "type": "array",
+      "maxItems": 50,
+      "x-content": true,
+      "items": {
+        "type": "string",
+        "maxLength": 100
+      }
+    },
+    "related_motion": {
+      "title": "Dokument",
+      "description": "Dokument, zu dem die Aufgabe gehört; nur ein Dokument, das die Person sieht, sonst ohne.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "title": "Haushaltsrede vorbereiten",
+      "priority": "high",
+      "due_date": "2026-12-10",
+      "visibility": "organization"
+    },
+    {
+      "title": "Rückfrage an die Verwaltung",
+      "status": "in_progress"
+    }
+  ]
+}

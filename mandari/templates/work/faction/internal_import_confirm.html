@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Erkannte Tagesordnungspunkte einer nichtöffentlichen Unterlage bestätigen (Issue #873).
 Kontext: meeting, motion, rows (proposal mit source_number und title, taken = schon übernommen), notice, folder_name
@@ -32,6 +33,7 @@ Kontext: meeting, motion, rows (proposal mit source_number und title, taken = sc
           action="{% url 'work:faction_internal_import_confirm' org_slug=organization.slug meeting_id=meeting.id motion_id=motion.id %}"
           class="space-y-3">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <table class="w-full text-sm">
             <thead>
                 <tr>
@@ -51,7 +53,7 @@ Kontext: meeting, motion, rows (proposal mit source_number und title, taken = sc
                                    value="{{ forloop.counter0 }}"
                                    {% if not row.taken %}checked{% endif %}
                                    aria-label="Punkt {{ forloop.counter }} übernehmen"
-                                   class="w-5 h-5 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
+                                   class="w-5 h-5 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
                         </label>
                     </td>
                     <td class="py-1 pr-2">

@@ -23,6 +23,7 @@ Quellen (etwa nach einem Abbruch vor dieser Regel), zieht derselbe Aufruf die Wi
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -163,12 +164,14 @@ def _save_choice(tenant: Any, *, publish: bool, mode: str) -> Any:
     return getattr(tenant, "_portal_change", None) or PortalChange()
 
 
-def end_publication(tenant: Any, mode: str, *, user: Any = None, request: Any = None) -> Any:
+def end_publication(
+    tenant: Any, mode: str, *, user: Any = None, request: Any = None, angaben: Mapping[str, Any] | None = None
+) -> Any:
     """
     Veröffentlichung mit der gewählten Möglichkeit beenden bzw. zwischen den Möglichkeiten wechseln.
 
     Gibt die Wirkung im Bürgerportal zurück (``PortalChange``) oder ``None``, wenn schon so eingestellt
-    und wirksam.
+    und wirksam. ``angaben`` ergänzen den Eintrag im Prüfprotokoll (Weg eines Befehls).
     """
     from apps.session import audit
 
@@ -196,13 +199,16 @@ def end_publication(tenant: Any, mode: str, *, user: Any = None, request: Any = 
                 "buergerportal": {"alt": vorher, "neu": state_label(tenant)},
                 "insight_publish": {"alt": war, "neu": False},
                 "wirkung": change.as_dict(),
+                **(angaben or {}),
             },
             object_repr="Veröffentlichung im Bürgerportal",
         )
     return change
 
 
-def resume_publication(tenant: Any, *, user: Any = None, request: Any = None) -> Any:
+def resume_publication(
+    tenant: Any, *, user: Any = None, request: Any = None, angaben: Mapping[str, Any] | None = None
+) -> Any:
     """
     Wieder (bzw. erstmals) veröffentlichen; hebt eine gewählte Möglichkeit auf.
 
@@ -238,6 +244,7 @@ def resume_publication(tenant: Any, *, user: Any = None, request: Any = None) ->
                 "buergerportal": {"alt": vorher, "neu": state_label(tenant)},
                 "insight_publish": {"alt": war, "neu": True},
                 "wirkung": change.as_dict(),
+                **(angaben or {}),
             },
             object_repr="Veröffentlichung im Bürgerportal",
         )

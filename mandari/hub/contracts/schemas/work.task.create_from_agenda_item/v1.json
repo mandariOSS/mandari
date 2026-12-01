@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.create_from_agenda_item:v1",
+  "title": "Aufgabe aus einem TOP anlegen",
+  "description": "Legt eine Aufgabe zu einem TOP der Sitzungsvorbereitung an, verknüpft mit TOP und Sitzung und für die Organisation sichtbar. Zuständig ist ein aktives Mitglied der Organisation ohne Gastzugang, ohne Angabe die anlegende Person. Recht in der Organisation: Sitzungen vorbereiten und Aufgaben erstellen. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Aufgabe. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item",
+    "title"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts im RIS.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Titel der Aufgabe.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "assigned_to": {
+      "title": "Zuständig",
+      "description": "Mitgliedschaft der zuständigen Person.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "due_date": {
+      "title": "Datum der Fälligkeit",
+      "description": "Tag, an dem die Aufgabe fällig ist.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "title": "Rückfrage an die Verwaltung",
+      "due_date": "2026-12-15"
+    }
+  ]
+}

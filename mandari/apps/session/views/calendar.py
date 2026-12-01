@@ -4,7 +4,8 @@ Sitzungskalender und Jahresplanung (Issue #82).
 
 Views für:
 - Monatskalender über alle Gremien
-- Jahresplanung mit Serienterminen (Vorschau -> Anlage als Entwürfe)
+- Jahresplanung mit Serienterminen (Vorschau -> Anlage als Entwürfe über den Befehl
+  ``session.meeting.create_series``, Issue #1589)
 - Sitzungsplan-PDF (Jahresübersicht)
 - ICS-Abo-Feed je Gremium (nur öffentliche Sitzungen, ohne Anmeldung)
 """
@@ -22,8 +23,9 @@ from apps.common import local_time
 from apps.common.formatting import MONTH_NAMES, WEEKDAY_CHOICES
 from apps.common.params import int_param
 
-from .. import audit, hub_events
-from ..models import SessionMeeting, SessionOrganization
+from ..befehle import ausfuehren
+from ..befehle import sitzungen as befehle
+from ..models import SessionOrganization
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
 from ..services import body_service, calendar_service
@@ -210,42 +212,24 @@ class MeetingPlanView(SessionViewMixin, TemplateView):
             context.update({"preview": entries, "form": form, "form_post": request.POST})
             return self.render_to_response(context)
 
-        from ..services import textblock_service
-
-        created = 0
-        for entry in entries:
-            # Drehscheibe (Issue #533): je Termin die Sitzung, dann ihre Standard-TOPs
-            with hub_events.track(self.session_tenant) as tracked:
-                # Wahlperiode wie bei der Einzelanlage aus dem Sitzungsdatum (SessionMeeting.save, Issue #39)
-                meeting = SessionMeeting.objects.create(
-                    tenant=self.session_tenant,
-                    name=form["name"],
-                    organization=form["organization"],
-                    start=entry["start"],
-                    location=form["location"],
-                    room=form["room"],
-                    is_public=form["is_public"],
-                    meeting_state="draft",
-                    created_by=self.session_user,
-                )
-                tracked.meeting(meeting, created=True)
-                tracked.agenda(meeting)
-                # Standard-TOPs des Gremiums automatisch übernehmen (Issue #85)
-                textblock_service.apply_standard_items(meeting)
-            created += 1
-        audit.log_event(
-            "create",
-            form["organization"],
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "sitzungsserie": form["name"],
-                "gremium": form["organization"].name,
-                "anzahl": created,
-                "zeitraum": f"{form['date_from'].isoformat()} – {form['date_to'].isoformat()}",
-            },
-        )
+        # Anlegen (je Termin Sitzung und Standard-TOPs, Prüfprotokoll) übernimmt der Befehl
+        inhalt = {
+            "organization": str(form["organization"].pk),
+            "rhythm": form["rhythm"],
+            "weekday": form["weekday"],
+            "time": form["time"].strftime("%H:%M"),
+            "date_from": form["date_from"].isoformat(),
+            "date_to": form["date_to"].isoformat(),
+            "name": form["name"],
+            "location": form["location"],
+            "room": form["room"],
+            "is_public": form["is_public"],
+        }
+        ergebnis = ausfuehren(request, befehle.SERIE, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect("session:meeting_plan", tenant_slug=tenant_slug)
+        created = ergebnis.quittung.data["angelegt"]
         conflict_count = sum(1 for e in entries if e["conflicts"])
         note = f" ({conflict_count} Termin(e) mit Kollisionshinweis)" if conflict_count else ""
         messages.success(

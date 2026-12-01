@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Datenschutz-Löschung eines gespeicherten Inhalts im neuen Rahmen (Issues #226, #944): klappt unter der Anlage auf, der
 Grund ist Pflicht, der Knopf ohne Füllfarbe mit derselben Rückfrage wie session/files/_purge_form.html. Nur für
@@ -10,6 +11,7 @@ Anlage, nicht beschlossene Fassung). Kontext: blob, purge_key (eindeutig je Seit
           class="mt-2 flex flex-wrap items-end gap-x-2 gap-y-3"
           data-confirm="Inhalt endgültig löschen? Er verschwindet aus allen gesicherten Fassungen und lässt sich nicht wiederherstellen.">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
         <c-form.field name="reason" id="purge_reason_{{ purge_key }}" label="Grund der Löschung" placeholder="z. B. personenbezogene Daten" maxlength="300" required dicht class="min-w-0 flex-1 basis-56 sm:flex-none sm:w-72" />
         <c-ui.button type="submit" variant="secondary" size="sm" icon="trash-2">Endgültig löschen</c-ui.button>

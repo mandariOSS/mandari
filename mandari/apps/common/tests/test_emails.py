@@ -228,21 +228,37 @@ def insight_digest(org: Any, make_member: Any) -> dict[str, Any]:
 
 
 def monitoring_source_health(org: Any, make_member: Any) -> dict[str, Any]:
+    """Sammelmail eines Laufs: eine Störung, eine Quelle mit Datenlücken, zwei Entwarnungen."""
     source = _body().source
-    return {
-        "kind": "alert",
+    admin_url = f"{SITE_URL}/admin/insight_core/oparlsource/{source.id}/change/"
+    stoerung = {
         "source": source,
-        "item": {
-            "label": "kritisch",
-            "bodies": ["Musterstadt", "Nachbarstadt"],
-            "consecutive_failures": 5,
-            "error_kind_label": "User-Agent gesperrt",
-            "reasons": ["HTTP 503 seit 3 Tagen", "Zertifikat der Quelle abgelaufen"],
-            "recommendation": "Betreiber der Quelle kontaktieren und um Freischaltung unseres User-Agents bitten.",
+        "admin_url": admin_url,
+        "bodies": ["Musterstadt", "Nachbarstadt"],
+        "consecutive_failures": 5,
+        "error_kind_label": "User-Agent gesperrt",
+        "reasons": ["HTTP 503 seit 3 Tagen", "Zertifikat der Quelle abgelaufen"],
+        "recommendation": "Betreiber der Quelle kontaktieren und um Freischaltung unseres User-Agents bitten.",
+    }
+    luecke = {
+        "source": source,
+        "admin_url": admin_url,
+        "datenabgleich": {
+            "reasons": ["Datenabgleich Musterstadt kritisch: TOPs: Quelle 12280, Bestand 148 (12132 fehlen, 99%)"]
         },
+    }
+    return {
+        "kind": "quellen",
+        "titel": "Quelle gestört: Musterstadt; Datenlücken: Musterstadt; Entwarnung für 2 Quellen",
+        "stoerungen": [stoerung],
+        "luecken": [luecke],
+        "erholt": [{"source": source}],
+        "geschlossen": [{"source": source}],
+        "datenabgleich_empfehlung": "Einzelheiten zeigt „python manage.py datenabgleich --kommune <Name>“.",
+        "source": None,
+        "admin_url": "",
         "site_url": SITE_URL,
         "monitoring_url": f"{SITE_URL}/admin/monitoring/",
-        "admin_url": f"{SITE_URL}/admin/insight_core/oparlsource/{source.id}/change/",
     }
 
 
@@ -691,6 +707,19 @@ def provisioning_admin_invitation(org: Any, make_member: Any) -> dict[str, Any]:
     }
 
 
+def demo_loeschung_erinnerung(org: Any, make_member: Any) -> dict[str, Any]:
+    """Erinnerung an die Löschung einer gesperrten Demo (Issue #1575), mit Buchungslink und Kontaktadresse."""
+    return {
+        "organization": org,
+        "ende": "08.12.2026",
+        "loeschung": "07.01.2027",
+        "loeschung_uhrzeit": "17:23",
+        "letzte": False,
+        "verlaengern_url": f"{SITE_URL}/kunden/buchen/",
+        "kontakt": "hello@example.org",
+    }
+
+
 @dataclass(frozen=True)
 class MailCase:
     name: str
@@ -720,6 +749,7 @@ CASES = [
     MailCase(
         "provisioning_admin_invitation", "emails/provisioning/admin_invitation.html", provisioning_admin_invitation
     ),
+    MailCase("demo_loeschung_erinnerung", "emails/demo/loeschung_erinnerung.html", demo_loeschung_erinnerung),
     MailCase("questions_notification", "emails/questions/notification.html", questions_notification),
     MailCase("questions_published", "emails/questions/published.html", questions_published),
     MailCase(

@@ -32,7 +32,6 @@ from typing import Any, cast
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import transaction
 from django.http import HttpResponse
 from django.test import Client, override_settings
 from django.urls import reverse
@@ -40,6 +39,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, RoleFactory, UserFactory
+from apps.common.tests.zuruecksetzen import zuruecksetzen
 from apps.tenants.models import Membership, Organization
 from apps.work.motions import export_service
 from apps.work.motions.models import (
@@ -447,12 +447,12 @@ def _anfrage(welt: Welt, person: str, weg: Weg, dok: str) -> HttpResponse:
         daten["file"] = SimpleUploadedFile("neu.pdf", PDF_BYTES, content_type="application/pdf")
     cookies = copy.deepcopy(client.cookies)
     try:
-        with transaction.atomic():
+        # Zurückrollen, auch wenn die Anfrage Befehle ausführt (eigene, äußerste Transaktion)
+        with zuruecksetzen():
             if weg.method == "get":
                 antwort = client.get(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
             else:
                 antwort = client.post(url, daten, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
-            transaction.set_rollback(True)
     finally:
         client.cookies = cookies
     return cast(HttpResponse, antwort)

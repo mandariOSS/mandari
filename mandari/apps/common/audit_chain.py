@@ -73,10 +73,17 @@ class ChainSpec:
     #: Unveränderliche Kopien von Fremdschlüsseln (ref_feld, quell_feld), im Altbestand nachzutragen
     legacy_refs: tuple[tuple[str, str], ...] = ()
     label: str = ""
+    #: Modell des Bereichs (Mandant, Organisation) mit ``slug``; ``None`` bei einer Kette ohne Bereiche
+    scope_model_label: str | None = None
 
     @property
     def model(self) -> type[models.Model]:
         return apps.get_model(self.model_label)
+
+    @property
+    def scope_model(self) -> type[models.Model] | None:
+        """Modell des Bereichs, über die Bezeichnung geladen: Die Plattform importiert keine Fachmodule."""
+        return apps.get_model(self.scope_model_label) if self.scope_model_label else None
 
     def scope_key(self, scope_id: Any) -> str:
         return self.key if self.scope_field is None else f"{self.key}:{scope_id}"
@@ -111,6 +118,7 @@ SESSION = ChainSpec(
     ),
     legacy_refs=(("user_ref", "user_id"), ("on_behalf_of_ref", "on_behalf_of_id")),
     label="Session-Protokoll",
+    scope_model_label="session.SessionTenant",
 )
 
 FACTION = ChainSpec(
@@ -135,6 +143,7 @@ FACTION = ChainSpec(
     ),
     legacy_refs=(("membership_ref", "membership_id"),),
     label="Fraktions-Änderungshistorie",
+    scope_model_label="tenants.Organization",
 )
 
 SECURITY = ChainSpec(

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.resolution_forwarding.create:v1",
+  "title": "Übergabe eines Beschlussauszugs dokumentieren",
+  "description": "Der Sitzungsdienst vermerkt, an welche Stelle der Beschlussauszug eines TOP auf welchem Weg übergeben wurde. Die zuständige Stelle ist nötig. Mit Vier-Augen-Prinzip übergibt nicht, wer die Niederschrift erstellt oder zuletzt bearbeitet hat. Verstößt der Inhalt gegen eine fachliche Regel (zuständige Stelle fehlt), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "Tagesordnungspunkt",
+      "description": "Kennung des TOP in Session.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "recipient": {
+      "title": "Zuständige Stelle",
+      "description": "Stelle, die den Beschlussauszug erhält, etwa Bauamt.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    },
+    "method": {
+      "title": "Übergabeweg",
+      "description": "E-Mail, interner Geschäftsgang, Postweg oder persönliche Übergabe; ohne Angabe intern.",
+      "type": "string",
+      "enum": [
+        "email",
+        "internal",
+        "mail",
+        "handover"
+      ]
+    },
+    "note": {
+      "title": "Vermerk",
+      "description": "Vermerk zur Übergabe.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "recipient": "Bauamt",
+      "method": "email"
+    }
+  ]
+}

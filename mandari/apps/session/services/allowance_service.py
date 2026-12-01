@@ -207,6 +207,66 @@ def period_allowances(tenant: Any, period_start: date, period_end: date, organiz
     return qs
 
 
+def listed_allowances(
+    tenant: Any,
+    period_start: date,
+    period_end: date,
+    permissions: Any,
+    *,
+    organization_id: Any = None,
+    status: str = "",
+) -> QuerySet[Any]:
+    """
+    Positionen, wie Übersicht, CSV-Datei und Abrechnung sie zeigen: Zeitraum, optional Gremium und Status.
+
+    Sortiert nach Person und Sitzung, mit Person, Gremium und Beteiligten, dazu der Name der Sitzung als
+    ``meeting_label``: Die Abrechnung braucht Person, Gremium, Datum und Betrag jeder Position, den Namen einer
+    nichtöffentlichen Sitzung aber nur mit dem Sichtrecht dafür (:func:`meeting_label_expression`).
+    """
+    qs = (
+        period_allowances(tenant, period_start, period_end)
+        .select_related(
+            "attendance__person",
+            "attendance__meeting__organization",
+            "created_by__user",
+            "approved_by__user",
+        )
+        .order_by("attendance__person__family_name", "attendance__meeting__start")
+        .annotate(meeting_label=meeting_label_expression(permissions))
+    )
+    if organization_id is not None:
+        qs = qs.filter(attendance__meeting__organization_id=organization_id)
+    if status:
+        qs = qs.filter(status=status)
+    return qs
+
+
+def csv_export_allowances(
+    tenant: Any,
+    period_start: date,
+    period_end: date,
+    permissions: Any,
+    *,
+    organization_id: Any = None,
+    status: str = "",
+) -> list[Any]:
+    """
+    Positionen der CSV-Datei fürs Finanzverfahren (Lesefunktion; der Befehl ``session.allowance.export_csv``
+    protokolliert den Abruf, die View liefert die Datei).
+
+    Stornierte Positionen nur auf ausdrücklichen Filter. Offene Positionen ohne Grundlage (Sitzung abgesagt,
+    Anwesenheit korrigiert) fehlen: Wer über das Finanzverfahren statt per SEPA auszahlt, überwiese sie sonst.
+    Gleiche Regel wie Lauf, Genehmigung und SEPA-Export; storniert wird hier nicht, das erledigt der nächste Lauf
+    bzw. die Genehmigung.
+    """
+    selection = listed_allowances(
+        tenant, period_start, period_end, permissions, organization_id=organization_id, status=status
+    )
+    if not status:
+        selection = selection.exclude(status="cancelled")
+    return [allowance for allowance in selection if allowance.status not in OPEN_STATUSES or has_basis(allowance)]
+
+
 #: Bezeichnung einer nichtöffentlichen Sitzung in der Abrechnung für Konten ohne das Sichtrecht dafür
 NON_PUBLIC_MEETING_LABEL = "Nichtöffentliche Sitzung"
 
@@ -363,7 +423,8 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
 
     Die Stornierungen laufen vorab und außerhalb dieser Transaktion einzeln (:func:`cancel_obsolete_allowances`,
     je Position ein eigener Eintrag mit kurzer Sperre des Kettenkopfs); sie bleiben auch bestehen, wenn das
-    gesammelte Speichern danach scheitert.
+    gesammelte Speichern danach scheitert. Aus dem Befehl ``session.allowance.generate`` (``apps.session.befehle``)
+    liegt beides in der Transaktion des Befehls: Scheitert der Lauf, bleibt auch keine Stornierung zurück.
 
     Sperrreihenfolge in der Transaktion: erst die Datensätze (neue Positionen, Fremdschlüssel auf die
     Anwesenheiten, wieder aufgenommene Positionen), dann der Kettenkopf, der bis zum Commit gesperrt bleibt.
@@ -466,7 +527,7 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
 # =============================================================================
 
 
-def approve_allowances(allowances, approver, *, four_eyes: bool = True) -> dict:
+def approve_allowances(allowances, approver, *, four_eyes: bool = True, approved: list[Any] | None = None) -> dict:
     """
     Positionen genehmigen — Vier-Augen-Prinzip (Issue #38).
 
@@ -474,17 +535,25 @@ def approve_allowances(allowances, approver, *, four_eyes: bool = True) -> dict:
     NICHT genehmigt (blocked_four_eyes). ``four_eyes=False`` nur, wenn der
     Mandant das Vier-Augen-Prinzip für Sitzungsgeld abgeschaltet hat (Issue #222).
     Positionen, deren Grundlage entfallen ist, storniert die Genehmigungs-View vorher mit
-    :func:`cancel_obsolete_allowances` – sie kommen hier nicht mehr als „ausstehend“ an.
+    :func:`cancel_obsolete_allowances` – sie kommen hier nicht mehr als „ausstehend“ an. ``approved`` sammelt auf
+    Wunsch die genehmigten Positionen (für die Ereignisse des Befehls).
 
     Returns:
         dict: approved, blocked_four_eyes
     """
+    return _approve_all(allowances, approver, four_eyes=four_eyes, approved=approved)
+
+
+def _approve_all(allowances: Iterable[Any], approver: Any, *, four_eyes: bool, approved: list[Any] | None) -> dict:
+    """Positionen nacheinander genehmigen (:func:`_approve`); zählt die Ausgänge, sammelt die genehmigten."""
     stats = {"approved": 0, "blocked_four_eyes": 0}
     now = timezone.now()
     for allowance in allowances:
         outcome = _approve(allowance, approver, now, four_eyes=four_eyes)
         if outcome:
             stats[outcome] += 1
+        if outcome == "approved" and approved is not None:
+            approved.append(allowance)
     return stats
 
 
@@ -858,6 +927,10 @@ class SepaExport:
     skipped: list[str] = field(default_factory=list)
     #: als exportiert gekennzeichnete Positionen
     exported: int = 0
+    #: Kennungen der Personen ohne IBAN, in derselben Reihenfolge wie ``skipped``
+    skipped_persons: list[Any] = field(default_factory=list)
+    #: die als exportiert gekennzeichneten Positionen selbst
+    positions: list[Any] = field(default_factory=list)
 
 
 def export_sepa(
@@ -886,9 +959,10 @@ def export_sepa(
         if not positions:
             return SepaExport()
         exportable = [a for a in positions if _iban_of(_person_of(a))]
+        # Personen ohne IBAN in der Reihenfolge ihrer ersten Position, wie build_sepa_xml sie überspringt
+        without_iban = {_person_of(a).pk: _person_of(a).display_name for a in positions if not _iban_of(_person_of(a))}
         if not exportable:
-            names = {_person_of(a).pk: _person_of(a).display_name for a in positions}
-            return SepaExport(skipped=list(names.values()))
+            return SepaExport(skipped=list(without_iban.values()), skipped_persons=list(without_iban))
 
         reference = next_export_reference(tenant)
         xml_bytes, txn_count, total, skipped = build_sepa_xml(
@@ -909,7 +983,70 @@ def export_sepa(
         total=total,
         skipped=skipped,
         exported=exported,
+        skipped_persons=list(without_iban),
+        positions=exportable,
     )
+
+
+def exported_positions(tenant: Any, reference: str, *, kind: str) -> QuerySet[Any]:
+    """Positionen eines SEPA-Exports (Sitzungsgeld oder Monatspauschalen) mit dieser Referenz."""
+    from apps.session.models import SessionAllowance, SessionMonthlyAllowance
+
+    if kind == KIND_MONTHLY:
+        return (
+            SessionMonthlyAllowance.objects.filter(tenant=tenant, export_reference=reference)
+            .select_related("person", "rate")
+            .order_by("person__family_name", "rate__name")
+        )
+    return (
+        SessionAllowance.objects.filter(attendance__meeting__tenant=tenant, export_reference=reference)
+        .select_related("attendance__person", "attendance__meeting__organization")
+        .order_by("attendance__person__family_name", "attendance__meeting__start")
+    )
+
+
+def exported_sepa_xml(tenant: Any, reference: str, *, kind: str) -> bytes:
+    """
+    SEPA-Datei eines erfolgten Exports (Lesefunktion, schreibt nichts).
+
+    Der Befehl (``session.allowance.export_sepa`` bzw. ``session.monthly_allowance.export_sepa``) kennzeichnet die
+    Positionen unter Sperre mit der Referenz und quittiert sie; die View baut die Datei danach aus genau diesen
+    Positionen mit :func:`build_sepa_xml`, mit dem Auftraggeberkonto des Mandanten und den Konten der Personen. In
+    der Datei stehen dieselben Überweisungen wie beim Export: Gekennzeichnet sind nur Positionen von Personen mit
+    IBAN.
+    """
+    debtor = debtor_settings(tenant)
+    xml_bytes, _, _, _ = build_sepa_xml(
+        tenant,
+        exported_positions(tenant, reference, kind=kind),
+        debtor_name=debtor.get("debtor_name") or tenant.name,
+        debtor_iban=debtor.get("debtor_iban", ""),
+        debtor_bic=debtor.get("debtor_bic", ""),
+        reference=reference,
+        kind=kind,
+    )
+    return xml_bytes
+
+
+def debtor_settings(tenant: Any) -> dict[str, Any]:
+    """SEPA-Auftraggeberkonto der Kommune aus den Mandanten-Einstellungen."""
+    settings = (tenant.settings or {}).get("allowances", {})
+    return settings if isinstance(settings, dict) else {}
+
+
+def debtor_problem(debtor: dict[str, Any]) -> str:
+    """Warum mit diesem Auftraggeberkonto keine SEPA-Datei entstehen kann – leer, wenn es passt."""
+    if not debtor.get("debtor_iban"):
+        return (
+            "SEPA-Export nicht möglich — bitte zuerst das Auftraggeberkonto der Kommune bei den Sitzungsgeldern "
+            "hinterlegen."
+        )
+    if not valid_iban(debtor["debtor_iban"]) or (debtor.get("debtor_bic") and not valid_bic(debtor["debtor_bic"])):
+        return (
+            "SEPA-Export nicht möglich — IBAN oder BIC des Auftraggeberkontos sind ungültig. "
+            "Bitte das Auftraggeberkonto bei den Sitzungsgeldern prüfen."
+        )
+    return ""
 
 
 def last_export_reference(allowances: QuerySet[Any]) -> str:
@@ -1135,19 +1272,15 @@ def generate_monthly_allowances(tenant, year: int, month: int, *, created_by=Non
     return {"created": created, "skipped": skipped, "period": period}
 
 
-def approve_monthly_allowances(allowances, approver, *, four_eyes: bool = True) -> dict:
+def approve_monthly_allowances(
+    allowances, approver, *, four_eyes: bool = True, approved: list[Any] | None = None
+) -> dict:
     """Monats-Pauschalen genehmigen (nur Status „Ausstehend") — Vier-Augen-Prinzip.
 
     Posten, die der/die Genehmigende selbst erzeugt hat (Monatslauf), werden
     NICHT genehmigt (blocked_four_eyes), analog zu ``approve_allowances``.
     """
-    stats = {"approved": 0, "blocked_four_eyes": 0}
-    now = timezone.now()
-    for allowance in allowances:
-        outcome = _approve(allowance, approver, now, four_eyes=four_eyes)
-        if outcome:
-            stats[outcome] += 1
-    return stats
+    return _approve_all(allowances, approver, four_eyes=four_eyes, approved=approved)
 
 
 def build_monthly_export_csv(allowances) -> str:
@@ -1185,6 +1318,22 @@ def build_monthly_export_csv(allowances) -> str:
             ]
         )
     return buffer.getvalue()
+
+
+def period_monthly_allowances(tenant: Any, period: date) -> QuerySet[Any]:
+    """Posten der Monatspauschalen eines Abrechnungsmonats (Monatserster), nach Person und Pauschale."""
+    from ..models import SessionMonthlyAllowance
+
+    return (
+        SessionMonthlyAllowance.objects.filter(tenant=tenant, period=period)
+        .select_related("person", "rate", "approved_by__user")
+        .order_by("person__family_name", "rate__name")
+    )
+
+
+def monthly_csv_export_allowances(tenant: Any, period: date) -> list[Any]:
+    """Posten der CSV-Datei der Monatspauschalen (ohne stornierte; Lesefunktion wie :func:`csv_export_allowances`)."""
+    return list(period_monthly_allowances(tenant, period).exclude(status="cancelled"))
 
 
 def mark_monthly_exported(allowances, reference, *, mark_paid=True) -> int:

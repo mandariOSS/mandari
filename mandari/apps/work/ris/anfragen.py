@@ -331,7 +331,8 @@ def entwerfen(
         return kopf
 
     # Der Endpunkt wird je Anfrage genau einmal aufgelöst (wie bei den Fragen, Issue #950)
-    gewaehlt = fragen.freigegebener_endpunkt(organization)
+    # Ein Antwortentwurf ist die aufwendigste Aufgabe in Work: Modell der hohen Stufe (Issue #1641)
+    gewaehlt = fragen.freigegebener_endpunkt(organization, "hoch")
     if gewaehlt is None:
         return abbruch(KEIN_ZUGANG)
     if len(text) > MAX_ANFRAGE:
@@ -349,7 +350,7 @@ def entwerfen(
     # Erst unmittelbar vor dem Aufruf: Grenze je Person und Kontingent prüfen und im selben Schritt belegen. Jeder
     # Ausgang danach bucht den Verbrauch, auch ein Fehlschlag (wie apps.work.ris.fragen.beantworten).
     dienst = MotionAIService(organization=organization, user_id=membership.user_id)
-    erlaubt, meldung = dienst.kontingent_reservieren(GESCHAETZTE_TOKEN)
+    erlaubt, meldung = dienst.kontingent_reservieren(GESCHAETZTE_TOKEN, gewaehlt)
     if not erlaubt:
         return abbruch(meldung)
     ctx = AnfrageToolContext(
@@ -371,10 +372,10 @@ def entwerfen(
             system_prompt=systemprompt(now, ctx.body_name, organization.slug, art),
         )
     except Exception as exc:  # Anbieter nicht erreichbar oder Fehler: fester Hinweis, Details nur im Log
-        fragen.verbrauch_buchen(dienst, int(getattr(getattr(exc, "usage", None), "total_tokens", 0) or 0))
+        fragen.verbrauch_buchen(dienst, *fragen.verbrauch_aus_fehler(exc))
         logger.warning("Work-Antwortentwurf gescheitert: %s", type(exc).__name__)
         return abbruch(fragen.NICHT_ERREICHBAR)
-    fragen.verbrauch_buchen(dienst, int(ergebnis.get("tokens_used") or 0))
+    fragen.verbrauch_buchen(dienst, *fragen.verbrauch_aus_ergebnis(ergebnis))
     antwort = str(ergebnis.get("response") or "").strip()
     if not antwort or antwort == NO_ANSWER:
         return abbruch(KEIN_ENTWURF)

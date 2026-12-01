@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization.send_test_mail:v1",
+  "title": "Testmail senden",
+  "description": "Sendet eine Testmail an die Adresse der handelnden Person über den eingestellten Versandweg; die Quittung nennt ihn unter route (smtp oder mandari). Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {},
+  "examples": [
+    {}
+  ]
+}

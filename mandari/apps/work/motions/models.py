@@ -97,6 +97,13 @@ class MotionType(models.Model):
         return self.name
 
 
+class OrganisationsBriefkoepfe(models.Manager["OrganizationLetterhead"]):
+    """Briefköpfe der Organisation ohne das dokumenteigene Briefpapier treu übernommener PDFs (Issue #1600)."""
+
+    def get_queryset(self) -> "models.QuerySet[OrganizationLetterhead]":
+        return super().get_queryset().filter(dokument__isnull=True)
+
+
 class OrganizationLetterhead(models.Model):
     """
     Letterhead for document exports.
@@ -181,8 +188,26 @@ class OrganizationLetterhead(models.Model):
     is_default = models.BooleanField(default=False, verbose_name="Standard-Briefkopf")
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
 
+    # Dokumenteigenes Briefpapier aus einem treu übernommenen PDF (Issue #1600): der Hintergrund der Originalseiten
+    # (Logos, Kopf, Fuß). Es gehört zu genau einem Dokument und steht in keiner Auswahl der Organisation.
+    dokument = models.ForeignKey(
+        "Motion",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="eigene_briefpapiere",
+        verbose_name="Dokument",
+    )
+    #: Genaue Maße des übernommenen Satzes (Ränder in mm als Gleitkomma, Seitengröße, Grundschrift, Seitenzahl,
+    #: Hintergrundseite je Seite); leer bei Briefköpfen der Organisation (``satz.py``)
+    satz = models.JSONField(default=dict, blank=True, null=True, verbose_name="Satz")
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    #: Briefköpfe der Organisation (Auswahl, Einstellungen); dokumenteigene nur über ``alle`` oder ``motion.letterhead``
+    objects = OrganisationsBriefkoepfe()
+    alle: "models.Manager[OrganizationLetterhead]" = models.Manager()
 
     class Meta:
         verbose_name = "Briefkopf"
@@ -1001,6 +1026,14 @@ class Motion(EncryptionMixin, models.Model):
         blank=True,
         related_name="motions",
         verbose_name="Briefkopf",
+    )
+    #: Wasserzeichen „Entwurf“ quer über jeder Seite, im Editor und im PDF (Befehl ``work.document.set_draft_mark``).
+    #: Unabhängig vom Arbeitsstand: Die Person kennzeichnet ein Dokument ausdrücklich als Entwurf.
+    draft_mark = models.BooleanField(
+        db_default=False,
+        default=False,
+        verbose_name="Als Entwurf gekennzeichnet",
+        help_text="Zeigt quer über jeder Seite das Wasserzeichen „Entwurf“, im Editor und im PDF.",
     )
 
     # Linkages to OParl
@@ -2077,6 +2110,8 @@ class MotionComment(models.Model):
     vorschlag = models.TextField(null=True, blank=True, default=None, verbose_name="Vorgeschlagener Text")
     # Entscheidung über den Vorschlag: ``None`` = offen, ``True`` = angenommen, ``False`` = abgelehnt
     vorschlag_angenommen = models.BooleanField(null=True, blank=True, default=None, verbose_name="Vorschlag angenommen")
+    # Den Vorschlag hat der KI-Assistent formuliert (Issue #1584); angelegt hat ihn ``author``, entscheiden tun Menschen
+    ki_erzeugt = models.BooleanField(default=False, verbose_name="Von der KI vorgeschlagen")
 
     # Content
     content = models.TextField(verbose_name="Kommentar")
@@ -2228,6 +2263,13 @@ class OrganizationAITokenUsage(models.Model):
     period_start = models.DateField(verbose_name="Periodenbeginn")
     tokens_used = models.PositiveIntegerField(default=0, verbose_name="Verbrauchte Tokens")
     requests_count = models.PositiveIntegerField(default=0, verbose_name="Anfragen")
+    # KI-Credits (Issue #1641), nur in Monatszeilen: aus dem freien Monatskontingent bzw. aus gekauftem Guthaben
+    credits_frei = models.DecimalField(
+        max_digits=14, decimal_places=3, default=0, db_default=0, verbose_name="Credits aus dem Monatskontingent"
+    )
+    credits_guthaben = models.DecimalField(
+        max_digits=14, decimal_places=3, default=0, db_default=0, verbose_name="Credits aus dem Guthaben"
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -2286,6 +2328,70 @@ class OrganizationAITokenUsage(models.Model):
                     tokens_used=F("tokens_used") + total_tokens,
                     requests_count=F("requests_count") + 1,
                 )
+
+
+class KiGuthabenkonto(models.Model):
+    """
+    Gekauftes KI-Guthaben einer Organisation in Credits (Issue #1641).
+
+    Eine Zeile je Organisation; ``stand`` ändern nur ``apps.work.motions.ki_credits`` (Verbrauch unter Zeilensperre)
+    und Aufladungen (``KiGuthabenBuchung``). Guthaben verfällt nicht am Monatsende und wird nie negativ.
+    """
+
+    organization = models.OneToOneField(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="ki_guthabenkonto",
+        verbose_name="Organisation",
+    )
+    stand = models.DecimalField(max_digits=14, decimal_places=3, default=0, verbose_name="Guthaben (Credits)")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "KI-Guthaben"
+        verbose_name_plural = "KI-Guthaben"
+
+    def __str__(self) -> str:
+        return f"{self.organization.name}: {self.stand} Credits"
+
+
+class KiGuthabenBuchung(models.Model):
+    """
+    Aufladung (positiv) oder Korrektur des KI-Guthabens (Issue #1641); der Verbrauch steht in den Monatszeilen von
+    ``OrganizationAITokenUsage``.
+
+    ``referenz`` macht eine Aufladung wiederholbar: Dieselbe Referenz (etwa die Rechnungsnummer aus dem ERP) bucht je
+    Organisation nur einmal.
+    """
+
+    class Art(models.TextChoices):
+        AUFLADUNG = "aufladung", "Aufladung"
+        KORREKTUR = "korrektur", "Korrektur"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="ki_guthabenbuchungen",
+        verbose_name="Organisation",
+    )
+    art = models.CharField(max_length=20, choices=Art.choices, default=Art.AUFLADUNG, verbose_name="Art")
+    credits = models.DecimalField(max_digits=14, decimal_places=3, verbose_name="Credits")
+    stand_danach = models.DecimalField(max_digits=14, decimal_places=3, verbose_name="Guthaben danach")
+    referenz = models.CharField(max_length=100, verbose_name="Referenz")
+    notiz = models.CharField(max_length=200, blank=True, default="", verbose_name="Notiz")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Gebucht am")
+
+    class Meta:
+        verbose_name = "KI-Guthaben-Buchung"
+        verbose_name_plural = "KI-Guthaben-Buchungen"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "referenz"], name="ki_guthabenbuchung_referenz_einmal"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.organization.name} {self.get_art_display()} {self.credits} ({self.referenz})"
 
 
 class AdministrationConnection(models.Model):

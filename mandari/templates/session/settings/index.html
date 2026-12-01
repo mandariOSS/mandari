@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Einstellungen{% endblock %}
 
@@ -76,6 +77,8 @@
                         tone="bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400">Fristen, Löschlauf, Auskunft, Hinweisseite</c-ui.link-tile>
         <c-ui.link-tile href="{% url 'session:settings_api_tokens' tenant_slug=tenant_slug %}" icon="key-round" title="Einreichungs-Zugänge"
                         tone="bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400">Tokens für Fraktionen, die Anträge digital einreichen</c-ui.link-tile>
+        <c-ui.link-tile href="{% url 'session:settings_protokolldienst' tenant_slug=tenant_slug %}" icon="mic" title="Protokolldienst"
+                        tone="bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400">Aufnahme und Entwurf der Niederschrift aus einem angebundenen Dienst</c-ui.link-tile>
         {% endif %}
 
         <!-- Kontakt -->
@@ -174,6 +177,7 @@
                 </p>
                 <form method="post" action="{% url 'session:settings_two_factor' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     {% if session_tenant.require_2fa %}
                     <input type="hidden" name="require_2fa" value="0">
                     <button type="submit" class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors">

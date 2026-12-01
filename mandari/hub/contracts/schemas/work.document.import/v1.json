@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.import:v1",
+  "title": "Dokumente aus PDF oder DOCX übernehmen",
+  "description": "Legt je Datei (PDF oder DOCX, bis 25 MB) ein neues Dokument der Fraktion an: Text mit Gliederung im Editor, die Datei als Anhang; gescannte PDFs gehen durch die Texterkennung. Die Dateien gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; eine ungeeignete Datei ergibt 422 an ihrer Stelle. Eine Datei, die sich nicht lesen lässt, verhindert die anderen nicht: Die Quittung nennt unter files je Datei (index) das Dokument (document) oder den Fehler als Code (error: unlesbar, docx_nicht_verfuegbar), dazu einen Hinweis als Code mit Seitenzahlen (notice: teiltext, teilerkennung, schriften_ersetzt), unter documents alle neuen Dokumente. Recht in der Organisation: Anträge erstellen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "files"
+  ],
+  "properties": {
+    "files": {
+      "title": "Dateien",
+      "description": "Name, Größe und SHA-256 je Datei (Endung .pdf oder .docx).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "x-content": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "description": "Dateiname mit Endung.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "size": {
+            "description": "Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824
+          },
+          "sha256": {
+            "description": "SHA-256 der Datei, hexadezimal und klein geschrieben.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "document_type": {
+      "title": "Dokumenttyp",
+      "description": "Kennung eines Dokumenttyps der Organisation; ein fremder bleibt unbeachtet.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "visibility": {
+      "title": "Sichtbarkeit",
+      "description": "Sichtbarkeit der neuen Dokumente; anders als privat nur mit dem Recht zu teilen.",
+      "type": "string",
+      "enum": [
+        "private",
+        "shared",
+        "organization"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "files": [
+        {
+          "name": "antrag.pdf",
+          "size": 48213,
+          "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        }
+      ],
+      "visibility": "organization"
+    }
+  ]
+}

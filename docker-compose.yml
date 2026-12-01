@@ -46,7 +46,7 @@ x-logging: &default-logging
 # DATABASE_URL hier bleibt die Direktverbindung für Worker, worker-heavy und worker-live.
 #
 # Alle übrigen Variablen der .env (EMAIL_*, PORTAL_HOSTS, TWO_FACTOR_* usw.) lesen Anwendung und Worker über
-# env_file (Issue #962); Ingestor und Orchestrator bewusst nicht. Ein Wert hier unter environment hat
+# env_file (Issue #962); der Ingestor bewusst nicht. Ein Wert hier unter environment hat
 # Vorrang vor env_file:
 # Was die .env einstellen soll, wird hier nur über dieselbe Variable eingesetzt (${…:-Vorgabe}), nie fest
 # überschrieben (apps/common/tests/test_umgebung_compose.py).
@@ -174,6 +174,8 @@ x-app-environment: &app-environment
   # Work-Daten folgen dem RIS über Neuveröffentlichungen (aus, probe, aktiv; siehe .env.example), Standard aus
   WORK_RIS_RELINK: ${WORK_RIS_RELINK:-aus}
   WORK_RIS_RELINK_INTERVAL_MINUTES: ${WORK_RIS_RELINK_INTERVAL_MINUTES:-15}
+  # Beschluss-Tracking in Work und Bürgerportal (session, bestand; siehe .env.example), Standard session
+  RIS_DECISION_TRACKING: ${RIS_DECISION_TRACKING:-session}
   # Abfrage der Volltextsuche (v2 Standard, v1 = bisherige Abfrage als Rückfall; siehe .env.example)
   SEARCH_RANKING: ${SEARCH_RANKING:-v2}
   SEARCH_RECENCY_WEIGHT: ${SEARCH_RECENCY_WEIGHT:-1.0}
@@ -210,6 +212,11 @@ x-app-environment: &app-environment
   INSIGHT_MCP_PER_IP_DAY: ${INSIGHT_MCP_PER_IP_DAY:-500}
   INSIGHT_MCP_PER_MINUTE: ${INSIGHT_MCP_PER_MINUTE:-300}
   INSIGHT_MCP_ALLOWED_ORIGINS: ${INSIGHT_MCP_ALLOWED_ORIGINS:-}
+  # Demo-Organisationen mit Laufzeit (Issue #1406/#1575): Löschfrist nach dem Ende in Tagen (leer = nie löschen),
+  # Adresse und Buchungslink im Hinweis „Demozeit abgelaufen“ und in den Erinnerungen
+  DEMO_LOESCHFRIST_TAGE: ${DEMO_LOESCHFRIST_TAGE:-}
+  DEMO_KONTAKT_EMAIL: ${DEMO_KONTAKT_EMAIL:-}
+  DEMO_VERLAENGERN_URL: ${DEMO_VERLAENGERN_URL:-}
   # Token des WebMCP-Origin-Trials von Chrome (docs/KI.md#webmcp-an-den-formularen); leer = keine Anmeldung
   WEBMCP_ORIGIN_TRIAL_TOKEN: ${WEBMCP_ORIGIN_TRIAL_TOKEN:-}
   # „Worker lebt“ an die Statusseite (docs/MONITORING.md, „Worker“); leer = keine Meldung
@@ -325,7 +332,7 @@ services:
   # ===========================================================================
   # PgBouncer (optional, Profil pgbouncer; DEPLOYMENT.md, „PgBouncer für die Webanwendung“)
   # Verbindungs-Pooler im Transaktionsmodus, nur für die Webanwendung (mandari). Worker,
-  # Ingestor, Orchestrator, Website und Migrationen verbinden sich weiter direkt mit postgres.
+  # Ingestor, Website und Migrationen verbinden sich weiter direkt mit postgres.
   # Nur im internen Netz, kein Port nach außen. Einschalten in der .env (alle drei Zeilen):
   #   COMPOSE_PROFILES=pgbouncer
   #   MANDARI_DB_HOST=pgbouncer
@@ -368,16 +375,50 @@ services:
       retries: 5
 
   # ===========================================================================
-  # Redis Cache (password-protected)
+  # Gotenberg (optional, Profil pdf): PDF der Dokumente über headless Chromium (Issue #1584).
+  # Dieselbe Satz-Kette wie die Seitenansicht des Editors setzt die Seiten, Editor und PDF brechen
+  # gleich um. Einschalten mit COMPOSE_PROFILES=pdf und GOTENBERG_URL=http://gotenberg:3000 in der .env;
+  # ohne bleibt der bisherige Weg (xhtml2pdf). Der Dienst bekommt alle Dateien mitgeschickt und lädt
+  # nichts von außen (--chromium-allow-list nur für die hochgeladenen Dateien).
+  # ===========================================================================
+  gotenberg:
+    image: gotenberg/gotenberg:9.10.2-chromium
+    container_name: ${COMPOSE_PROJECT_NAME:-mandari}-gotenberg
+    restart: unless-stopped
+    profiles: ["pdf"]
+    command:
+      - gotenberg
+      - --api-timeout=90s
+      - --chromium-allow-list=^file:///tmp/.*
+      - --log-level=warn
+    networks:
+      - mandari
+    mem_limit: ${GOTENBERG_MEM_LIMIT:-1g}
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ===========================================================================
+  # Valkey: Cache, Kanäle, Sperren und Drossel (Redis-kompatibel, BSD-3-Clause, mit Passwort)
+  # Der Dienst heißt weiter „redis“, damit REDIS_URL und Skripte gültig bleiben. Eigene Dateinamen: Valkey kann
+  # die Dateien von Redis 7.4 im Volume nicht lesen und startet so leer (nur Cache und Kurzlebiges).
   # ===========================================================================
   redis:
-    image: redis:7-alpine
+    image: valkey/valkey:8.1-alpine
     container_name: ${COMPOSE_PROJECT_NAME:-mandari}-redis
     restart: unless-stopped
     command: >
-      redis-server
+      valkey-server
       --requirepass ${REDIS_PASSWORD:?Redis password required}
       --appendonly yes
+      --appenddirname valkey-aof
+      --dbfilename valkey-dump.rdb
       --maxmemory ${REDIS_MAXMEMORY:-256mb}
       --maxmemory-policy allkeys-lru
     volumes:
@@ -389,7 +430,7 @@ services:
       - no-new-privileges:true
     logging: *default-logging
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      test: ["CMD", "valkey-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -437,8 +478,8 @@ services:
     env_file: .env
     environment:
       <<: *app-environment
-      # Nur die Webanwendung geht über PgBouncer (Profil pgbouncer, Issue #1060); Worker, Ingestor und
-      # Orchestrator haben eigene Verbindungsdaten direkt zu postgres. Ohne die Variablen wie bisher.
+      # Nur die Webanwendung geht über PgBouncer (Profil pgbouncer, Issue #1060); Worker und Ingestor haben
+      # eigene Verbindungsdaten direkt zu postgres. Ohne die Variablen wie bisher.
       DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@${MANDARI_DB_HOST:-postgres}:5432/${POSTGRES_DB:-mandari}
       DB_PGBOUNCER: ${MANDARI_DB_PGBOUNCER:-false}
       DB_POOL_MAX: ${MANDARI_DB_POOL_MAX:-10}
@@ -605,46 +646,6 @@ services:
     mem_limit: 512m
 
   # ===========================================================================
-  # Protokollierung: Orchestrator der GPU-Rechenknoten (centron)
-  # Erstellt und löscht GPU-vServer nach Bedarf. Tut nichts, solange im Admin
-  # unter System → GPU-Rechenknoten „Rechenknoten aktiv" ausgeschaltet ist.
-  # ===========================================================================
-  minutes-orchestrator:
-    image: ghcr.io/mandarioss/mandari:${IMAGE_TAG:-latest}
-    container_name: ${COMPOSE_PROJECT_NAME:-mandari}-minutes-orchestrator
-    restart: unless-stopped
-    command: ["python", "manage.py", "minutes_orchestrator"]
-    # Bewusst ohne env_file: nur was der Orchestrator braucht. Den Hauptschlüssel braucht er für die
-    # verschlüsselten Zugangsdaten der Rechenknoten (apps/minutes/models_compute.py), Mail- und
-    # Objektspeicher-Zugänge nicht (Issue #962)
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mandari}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-      SECRET_KEY: ${SECRET_KEY:?Django secret key required}
-      ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY:?Encryption key required}
-      ENCRYPTION_MASTER_KEY_PREVIOUS: ${ENCRYPTION_MASTER_KEY_PREVIOUS:-}
-      DEBUG: "false"
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-${DOMAIN:-localhost}}
-      SITE_URL: https://${DOMAIN:-localhost}
-      TZ: ${TZ:-Europe/Berlin}
-      # Ohne Wert: aus der .env, wenn dort gesetzt, sonst gar nicht (Vorgabe der Anwendung)
-      LOG_FORMAT:
-      LOG_LEVEL:
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mandari:
-        condition: service_healthy
-    networks:
-      - mandari
-    mem_limit: 256m
-    security_opt:
-      - no-new-privileges:true
-    logging: *default-logging
-
-  # ===========================================================================
   # Marketing Website (Wagtail CMS)
   # ===========================================================================
   website:
@@ -710,6 +711,9 @@ services:
       INGESTOR_DATENABGLEICH: ${INGESTOR_DATENABGLEICH:-true}
       # Änderungen am RIS-Bestand als Ereignisse ins Journal schreiben (Standard aus, siehe .env.example)
       INGESTOR_EVENTS_ENABLED: ${INGESTOR_EVENTS_ENABLED:-false}
+      # Suchindex als Abonnement (gleicher Wert wie bei der Anwendung): mit "aktiv" schreibt der Ingestor nicht mehr
+      # in Elasticsearch, das übernimmt das Abonnement suchindex (#527)
+      SEARCH_INDEX_SUBSCRIPTION: ${SEARCH_INDEX_SUBSCRIPTION:-aus}
       # Dateien für den Text gleich in der Ablage der Anwendung ablegen (ein Abruf je Datei, #788)
       OPARL_FILES_ROOT: /app/files
       FILE_STORE_LAYOUT: ${FILE_STORE_LAYOUT:-sha256}

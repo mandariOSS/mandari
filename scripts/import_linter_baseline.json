@@ -12,7 +12,7 @@
   "vertraege": {
     "schichten": {
       "layers": [
-        "apps.session : apps.work : (apps.portal) : apps.minutes",
+        "apps.session : apps.work : (apps.portal)",
         "hub : insight_core : insight_ai : insight_search : insight_sync",
         "apps.events : apps.common : apps.accounts : apps.tenants : apps.provisioning"
       ]
@@ -20,8 +20,7 @@
     "module-unabhaengig": {
       "modules": [
         "apps.session",
-        "apps.work",
-        "apps.minutes"
+        "apps.work"
       ]
     },
     "plattform-fachfrei": {
@@ -35,7 +34,6 @@
       "forbidden_modules": [
         "apps.session",
         "apps.work",
-        "apps.minutes",
         "hub",
         "insight_core",
         "insight_ai",
@@ -46,35 +44,14 @@
   },
   "ausnahmen": {
     "schichten": [
-      "apps.accounts.adoption -> apps.session.models",
-      "apps.accounts.orphaned_accounts -> apps.session.models",
-      "apps.accounts.security_audit -> apps.session.audit",
-      "apps.accounts.security_audit -> apps.session.models",
-      "apps.accounts.two_factor_policy -> apps.session.models",
       "apps.accounts.views -> apps.work.organization.selectors",
       "apps.accounts.views -> apps.work.organization.services",
-      "apps.common.management.commands.setup_demo_environment -> apps.session.models",
-      "apps.common.management.commands.setup_demo_environment -> apps.work.meetings.models",
-      "apps.common.management.commands.setup_demo_environment -> apps.work.models",
-      "apps.common.management.commands.setup_demo_environment -> apps.work.motions.models",
-      "apps.common.management.commands.setup_demo_environment -> insight_core.models",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.models",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.agenda_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.allowance_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.insight_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.numbering_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.protocol_lock",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.resolution_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.voting_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.work.motions.models",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.work.motions.ris_submission",
-      "apps.common.management.commands.setup_demo_praesentation -> insight_core.models",
-      "apps.common.management.commands.setup_demo_praesentation -> insight_sync.session_mirror",
-      "apps.common.management.commands.verify_audit_chain -> apps.session.models",
-      "apps.common.metrics -> apps.minutes.models",
-      "apps.common.service_levels -> apps.minutes.models",
-      "apps.common.service_levels -> insight_core.services.source_health",
-      "apps.tenants.models -> insight_core.models",
+      "apps.common.management.commands.setup_demo_environment -> apps.session.demodaten.basisdemo",
+      "apps.common.management.commands.setup_demo_environment -> apps.work.demodaten.basisdemo",
+      "apps.common.management.commands.setup_demo_environment -> insight_core.demodaten.basisdemo",
+      "apps.common.management.commands.setup_demo_praesentation -> apps.session.demodaten.drehbuch",
+      "apps.common.management.commands.setup_demo_praesentation -> apps.work.demodaten.drehbuch",
+      "apps.common.management.commands.setup_demo_praesentation -> insight_core.demodaten.drehbuch",
       "insight_core.portal -> apps.session.models",
       "insight_core.portal -> apps.session.services.insight_service",
       "insight_core.services.decision_tracking -> apps.session.models",
@@ -82,14 +59,7 @@
       "insight_core.views.protocols -> apps.work.faction.models"
     ],
     "module-unabhaengig": [
-      "apps.accounts.adoption -> apps.session.models",
-      "apps.accounts.orphaned_accounts -> apps.session.models",
-      "apps.accounts.security_audit -> apps.session.audit",
-      "apps.accounts.security_audit -> apps.session.models",
-      "apps.accounts.two_factor_policy -> apps.session.models",
-      "apps.common.metrics -> apps.minutes.models",
-      "apps.common.service_levels -> apps.minutes.models",
-      "apps.session.management.commands.generate_load_data -> apps.work.models",
+      "apps.session.management.commands.generate_load_data -> apps.work.demodaten.lastdaten",
       "apps.session.services.application_service -> apps.work.motions.models",
       "apps.session.services.portal_link_service -> apps.work.motions.models",
       "apps.work.meetings.views.list -> apps.session.services.portal_link_service",
@@ -115,35 +85,14 @@
       "insight_core.views.decisions -> apps.session.models"
     ],
     "plattform-fachfrei": [
-      "apps.accounts.adoption -> apps.session.models",
-      "apps.accounts.orphaned_accounts -> apps.session.models",
-      "apps.accounts.security_audit -> apps.session.audit",
-      "apps.accounts.security_audit -> apps.session.models",
-      "apps.accounts.two_factor_policy -> apps.session.models",
       "apps.accounts.views -> apps.work.organization.selectors",
       "apps.accounts.views -> apps.work.organization.services",
-      "apps.common.management.commands.setup_demo_environment -> apps.session.models",
-      "apps.common.management.commands.setup_demo_environment -> apps.work.meetings.models",
-      "apps.common.management.commands.setup_demo_environment -> apps.work.models",
-      "apps.common.management.commands.setup_demo_environment -> apps.work.motions.models",
-      "apps.common.management.commands.setup_demo_environment -> insight_core.models",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.models",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.agenda_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.allowance_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.insight_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.numbering_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.protocol_lock",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.resolution_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.session.services.voting_service",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.work.motions.models",
-      "apps.common.management.commands.setup_demo_praesentation -> apps.work.motions.ris_submission",
-      "apps.common.management.commands.setup_demo_praesentation -> insight_core.models",
-      "apps.common.management.commands.setup_demo_praesentation -> insight_sync.session_mirror",
-      "apps.common.management.commands.verify_audit_chain -> apps.session.models",
-      "apps.common.metrics -> apps.minutes.models",
-      "apps.common.service_levels -> apps.minutes.models",
-      "apps.common.service_levels -> insight_core.services.source_health",
-      "apps.tenants.models -> insight_core.models"
+      "apps.common.management.commands.setup_demo_environment -> apps.session.demodaten.basisdemo",
+      "apps.common.management.commands.setup_demo_environment -> apps.work.demodaten.basisdemo",
+      "apps.common.management.commands.setup_demo_environment -> insight_core.demodaten.basisdemo",
+      "apps.common.management.commands.setup_demo_praesentation -> apps.session.demodaten.drehbuch",
+      "apps.common.management.commands.setup_demo_praesentation -> apps.work.demodaten.drehbuch",
+      "apps.common.management.commands.setup_demo_praesentation -> insight_core.demodaten.drehbuch"
     ]
   }
 }

@@ -64,6 +64,7 @@ dekoratoren = [
     "@field_validator",     # pydantic
     "@model_validator",
     "@event.listens_for",   # SQLAlchemy
+    "@befehl",              # Befehlsschicht (apps/<modul>/befehle): Fachfunktion, der Dispatcher ruft sie
 ]
 # Namen, die eine Basisklasse oder das Framework aufruft, nie unser eigener Code.
 namen = [

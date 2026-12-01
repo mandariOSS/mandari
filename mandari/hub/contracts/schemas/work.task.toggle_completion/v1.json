@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.toggle_completion:v1",
+  "title": "Aufgabe erledigen oder wieder öffnen",
+  "description": "Hakt eine offene Aufgabe ab oder öffnet eine erledigte wieder, je nach jetzigem Stand. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung nennt Status und Erledigung danach. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task"
+  ],
+  "properties": {
+    "task": {
+      "title": "Aufgabe",
+      "description": "Kennung der Aufgabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "reopen_status": {
+      "title": "Status beim Wiederöffnen",
+      "description": "Spalte einer wieder geöffneten Aufgabe; ohne Angabe in Bearbeitung.",
+      "type": "string",
+      "enum": [
+        "todo",
+        "in_progress"
+      ]
+    },
+    "record_activity": {
+      "title": "Im Verlauf festhalten",
+      "description": "Eintrag im Verlauf und Benachrichtigung bei Erledigung; ohne Angabe ja. Das Abhaken in der Sitzungsvorbereitung sendet nein.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    },
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "reopen_status": "todo",
+      "record_activity": false
+    }
+  ]
+}

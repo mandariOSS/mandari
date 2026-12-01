@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.legislativeterm.create:v1",
+  "title": "Wahlperiode anlegen",
+  "description": "Die Verwaltung legt eine Wahlperiode an. Perioden dürfen sich nicht überschneiden. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name der Wahlperiode, etwa 2026–2031.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "number": {
+      "title": "Nummer",
+      "description": "Nummer der Wahlperiode für den Platzhalter {wp} in Nummernkreisen (1 bis 99).",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 99
+    },
+    "start_date": {
+      "title": "Beginn",
+      "description": "Erster Tag der Wahlperiode.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "end_date": {
+      "title": "Ende",
+      "description": "Letzter Tag der Wahlperiode.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "name": "2026–2031",
+      "number": 19,
+      "start_date": "2026-11-01",
+      "end_date": "2031-10-31"
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeeting.create:v1",
+  "title": "Fraktionssitzung anlegen",
+  "description": "Legt eine Fraktionssitzung in der Standardart an, wie beim Planen von Hand: Teilnehmende der Art eingeladen, Genehmigungs-TOP und die Standard-Tagesordnung (Issue #872, mit standard_agenda false ohne). Ein Videolink (nur http(s)) macht die Sitzung online. Am Tag der Zeitumstellung gilt in der doppelten Stunde die erste Uhrzeit; eine Uhrzeit, die es nicht gibt, lehnt der Befehl ab (422). Recht in der Organisation: Fraktionssitzungen erstellen. Die Quittung nennt die Kennung der Sitzung. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title"
+  ],
+  "properties": {
+    "title": {
+      "title": "Titel",
+      "description": "Titel der Sitzung.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "start_date": {
+      "title": "Tag",
+      "description": "Tag des Beginns; ohne Angabe 422.",
+      "type": "string",
+      "format": "date"
+    },
+    "start_time": {
+      "title": "Beginn",
+      "description": "Uhrzeit des Beginns (HH:MM), ohne Angabe 18:00.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "location": {
+      "title": "Ort",
+      "description": "Ort der Sitzung.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "is_virtual": {
+      "title": "Online",
+      "description": "Findet die Sitzung online statt?",
+      "type": "boolean"
+    },
+    "video_link": {
+      "title": "Videolink",
+      "description": "http(s)-Adresse der Videokonferenz.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung der Sitzung.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    },
+    "status": {
+      "title": "Status",
+      "description": "planned (geplant, ohne Angabe) oder draft (Entwurf).",
+      "type": "string",
+      "enum": [
+        "draft",
+        "planned"
+      ]
+    },
+    "rsvp_enabled": {
+      "title": "Zu- und Absagen",
+      "description": "Können Eingeladene zu- oder absagen (Issue #871)?",
+      "type": "boolean"
+    },
+    "standard_agenda": {
+      "title": "Standard-Tagesordnung",
+      "description": "Standard-TOPs der Organisation übernehmen; ohne Angabe ja.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "title": "Fraktionssitzung",
+      "start_date": "2026-12-08",
+      "start_time": "18:30",
+      "location": "Rathaus, Raum 101"
+    },
+    {
+      "title": "Klausur",
+      "start_date": "2027-01-16",
+      "video_link": "https://meet.example.org/klausur",
+      "status": "draft",
+      "standard_agenda": false
+    }
+  ]
+}

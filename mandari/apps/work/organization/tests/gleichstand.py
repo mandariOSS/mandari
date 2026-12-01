@@ -30,6 +30,11 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlsplit
 
+from apps.common.api.idempotency import FORM_FIELD
+
+#: Felder, deren Wert je Aufruf neu ist und im Vergleich nicht zählt
+SCHUTZFELDER = frozenset({"csrfmiddlewaretoken", FORM_FIELD})
+
 #: Aufrufe in Alpine-Ausdrücken, die keine Funktion der Seite sind
 _KEINE_AKTION = {
     "if",
@@ -150,7 +155,8 @@ class _Sammler(HTMLParser):
                 felder.append(f"pflicht:{name}")
             if (tag == "input" and a.get("type") in _WERT_TYPEN) or tag == "button":
                 # Das CSRF-Token wechselt bei jeder Antwort; verglichen wird nur, dass es da ist
-                wert = "token" if name == "csrfmiddlewaretoken" else a.get("value", "")
+                # Schutzfelder tragen je Aufruf einen neuen Wert (CSRF, Idempotenzschlüssel der Befehle)
+                wert = "token" if name in SCHUTZFELDER else a.get("value", "")
                 felder.append(f"wert:{name}={wert}")
             if "disabled" in a:
                 felder.append(f"gesperrt:{name}={a.get('value', '')}")

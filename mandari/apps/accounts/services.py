@@ -19,6 +19,7 @@ import secrets
 import struct
 import time
 from importlib import import_module
+from typing import Any
 
 from cryptography.fernet import InvalidToken, MultiFernet
 from django.conf import settings
@@ -36,6 +37,7 @@ from apps.common.encryption import two_factor_keys
 from . import security_notifications
 from .device_names import device_name
 from .models import (
+    LoginAttempt,
     TwoFactorDevice,
     UserSession,
     WebAuthnCredential,
@@ -430,6 +432,12 @@ class SessionService:
     """Service for managing user sessions."""
 
     @classmethod
+    def forget(cls, session_key: str | None) -> None:
+        """Eintrag der Geräteliste zu einer Sitzung entfernen, die gleich endet (Abmelden, Demo abgelaufen)."""
+        if session_key:
+            UserSession.objects.filter(session_key=session_key).delete()
+
+    @classmethod
     def get_user_sessions(cls, user):
         """Get all active sessions for a user."""
         return UserSession.objects.filter(user=user, expires_at__gt=timezone.now()).order_by("-last_activity")
@@ -681,3 +689,52 @@ class PasswordService:
         )
 
         return True, "Passwort erfolgreich geändert."
+
+
+# =============================================================================
+# Anmeldung und Konto (Identitätsanbieter)
+# =============================================================================
+#
+# Anmeldung, Registrierung, Bestätigung der E-Mail-Adresse und die Sicherheit des Kontos (Sitzungen, Schlüssel) gehören
+# zum Identitätsanbieter der Installation und folgen dessen Abläufen (Formulare, Links per E-Mail, OpenID Connect),
+# nicht der Befehlsschicht: Sie laufen vor oder ohne Anmeldung bzw. schützen sie (ADR „API-first ohne Ausnahme“,
+# Abgrenzung). Geschrieben wird trotzdem nur hier, nie in Views (Kennzahl K9).
+
+
+def record_login_attempt(email: str, ip_address: str | None, user_agent: str, *, success: bool) -> None:
+    """Anmeldeversuch für die Sicherheitsüberwachung festhalten; scheitert das, scheitert die Anmeldung nicht."""
+    from . import security_audit
+
+    try:
+        LoginAttempt.objects.create(
+            email=security_audit.normalize_identifier(email),
+            ip_address=ip_address,
+            user_agent=user_agent[:500],
+            was_successful=success,
+            failure_reason="" if success else "invalid_credentials",
+        )
+    except Exception:  # noqa: BLE001 - Protokollieren darf die Anmeldung nie verhindern
+        logger.warning("Anmeldeversuch nicht protokolliert", exc_info=True)
+
+
+def confirm_email(user: Any) -> None:
+    """E-Mail-Adresse als bestätigt vermerken (Link aus einer Mail von mandari eingelöst)."""
+    if not user.email_verified:
+        user.email_verified = True
+        user.save(update_fields=["email_verified"])
+
+
+def create_invited_account(form: Any) -> Any:
+    """
+    Konto aus dem Registrierungsformular einer Einladung anlegen. Der Einladungslink kam per E-Mail über mandari (nie
+    über das SMTP der Organisation), die Adresse ist damit bestätigt.
+    """
+    with transaction.atomic():
+        user = form.save()
+        confirm_email(user)
+    return user
+
+
+def remove_security_key(credential: Any) -> None:
+    """Sicherheitsschlüssel (WebAuthn) aus dem Konto entfernen; Passwort hat die View vorher geprüft."""
+    credential.delete()

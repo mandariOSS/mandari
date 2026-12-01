@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionattendance.add:v1",
+  "title": "Teilnahme hinzufügen",
+  "description": "Nimmt einen Gast oder ein Mitglied in die Teilnehmerliste auf; vor der Sitzung eingeladen, sonst anwesend. Recht in der Organisation: Fraktionssitzungen vollständig verwalten; Gäste in der laufenden Sitzung trägt auch die Schriftführung der Sitzung ein. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "attendee_type"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "attendee_type": {
+      "title": "Art",
+      "description": "guest (Gast) oder member (Mitglied).",
+      "type": "string",
+      "enum": [
+        "guest",
+        "member"
+      ]
+    },
+    "guest_name": {
+      "title": "Name des Gastes",
+      "description": "Name des Gastes.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "membership": {
+      "title": "Mitglied",
+      "description": "Kennung der Mitgliedschaft (für Mitglieder).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Status",
+      "description": "Status der neuen Teilnahme; ohne Angabe vor der Sitzung eingeladen, sonst anwesend.",
+      "type": "string",
+      "enum": [
+        "invited",
+        "confirmed",
+        "declined",
+        "tentative",
+        "present",
+        "absent",
+        "excused"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "attendee_type": "guest",
+      "guest_name": "Erika Muster"
+    },
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "attendee_type": "member",
+      "membership": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+    }
+  ]
+}

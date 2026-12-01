@@ -35,6 +35,7 @@ from hub.api.entry import KOMMPARL_VERSION, description
 from hub.api.openapi import Area, commands_with_endpoint, operations, register_area
 from hub.api.openapi import registry as area_registry
 from hub.api.openapi.build import COMMAND_EXTENSION, build_description, render
+from hub.commands import get_dispatcher
 from hub.contracts import COMMAND, get_registry
 from hub.contracts.management.commands.schnittstelle_beschreibung import DESCRIPTION_PATH, description_file
 from insight_core.models import OParlBody, OParlMeeting, OParlOrganization, OParlPaper, OParlSource
@@ -89,7 +90,10 @@ class TestEinstieg:
             "oparl-mandant-nichtoeffentlich",
             "einreichung",
             "session-v1",
+            "befehle",
+            "protokolldienst",
         ]
+        assert bereiche["befehle"]["entry"] == f"{SITE}/api/mandari/v1/{{bereich}}/{{mandant}}/befehle/"
         assert bereiche["oparl-mandant-nichtoeffentlich"]["entry"] == (
             f"{SITE}/session/{{tenant_slug}}/api/oparl/nichtoeffentlich/"
         )
@@ -156,6 +160,8 @@ class TestBeschreibung:
             "OParl je Mandant, nichtöffentlich",
             "Profil Einreichung",
             "Session-API v1",
+            "Befehle",
+            "Protokolldienst",
         ]
         for method, path, operation in operations(beschreibung):
             assert len(operation["tags"]) == 1 and operation["tags"][0] in tags, (method, path)
@@ -175,13 +181,15 @@ class TestBeschreibung:
             "/session/{tenant_slug}/api/oparl/paper/{id}/",
             "/session/{tenant_slug}/api/oparl/file/{id}/download/",
             "/api/v1/session/{tenant_slug}/applications/submit/",
+            "/api/mandari/v1/session/{mandant}/befehle/session.textblock.create/v1",
         ):
             assert path in paths, path
 
     def test_session_api_v1_unveraendert_enthalten(self, beschreibung: dict[str, Any]) -> None:
         """
         Pfade und Schemas der Session-API v1 sind dieselben wie in ihrer eigenen Beschreibung; dazu kommen nur das
-        Schlagwort und der Befehl (``x-mandari-command``), die eigene Beschreibung bleibt ohne.
+        Schlagwort, der Befehl (``x-mandari-command``) und die Scopes der Access-Tokens (#1591) hinter den bisherigen
+        Anforderungen, die eigene Beschreibung bleibt ohne.
         """
         eigene = session_api_v1.get_openapi_schema()
         for path, item in eigene["paths"].items():
@@ -189,7 +197,13 @@ class TestBeschreibung:
             for method, operation in item.items():
                 assert COMMAND_EXTENSION not in operation
                 ohne_befehl = {key: value for key, value in gesamt[method].items() if key != COMMAND_EXTENSION}
-                assert {**operation, "tags": None} == {**ohne_befehl, "tags": None}
+                bisher = operation.get("security", [])
+                assert ohne_befehl.get("security", [])[: len(bisher)] == bisher
+                assert {**operation, "tags": None, "security": None} == {
+                    **ohne_befehl,
+                    "tags": None,
+                    "security": None,
+                }
         for name, schema in eigene["components"]["schemas"].items():
             assert beschreibung["components"]["schemas"][name] == schema
         submit = beschreibung["paths"]["/api/v1/session/{tenant_slug}/applications/submit/"]["post"]
@@ -244,6 +258,73 @@ class TestBeschreibung:
         )
 
 
+#: Pfade, die der Reverse Proxy vor mandari als Anfragen von Scannern verwirft (404, ohne die Anwendung zu fragen):
+#: Snippet ``(scanner_abweisen)`` im Caddyfile der Installation (Betrieb, Issue #344). Globs wie bei Caddy: ``*`` steht
+#: für beliebige Zeichen, auch ``/``. Ausgenommen sind die Befehle (``SCANNERFILTER_AUSNAHME``), deren Namen der
+#: Eigentümer wählt, etwa ``work.application.renew_secret``; das Snippet muss diese Ausnahme ebenfalls haben.
+SCANNERFILTER: tuple[str, ...] = (
+    "*/.env*",
+    "*/.git/*",
+    "*/.git",
+    "*/.svn/*",
+    "*/.hg/*",
+    "*/.aws/*",
+    "*/.ssh/*",
+    "*/.DS_Store",
+    "*.php",
+    "*.asp",
+    "*.aspx",
+    "*.jsp",
+    "*.cgi",
+    "*.swp",
+    "*.bak",
+    "/wp-*",
+    "*/wp-admin*",
+    "*/wp-content/*",
+    "*/wp-includes/*",
+    "/wordpress*",
+    "/xmlrpc*",
+    "/actuator*",
+    "/cgi-bin/*",
+    "/phpmyadmin*",
+    "/vendor/phpunit/*",
+    "/server-status",
+    "/boaform/*",
+    "/HNAP1*",
+    "*.ini",
+    "*.yml",
+    "*.yaml",
+    "*.py",
+    "*.sql",
+    "*.toml",
+    "*.conf",
+    "*.log",
+    "*credentials*",
+    "*secret*",
+    "/stripe*",
+)
+SCANNERFILTER_AUSNAHME = "/api/mandari/v1/*/befehle/*"
+
+
+def test_keine_operation_faellt_unter_den_scannerfilter_des_proxys(beschreibung: dict[str, Any]) -> None:
+    """
+    Auf Staging gefunden (30.11.2026): ``…/work.application.renew_secret/v1`` beantwortete der Proxy mit 404, weil sein
+    Scannerfilter ``*secret*`` verwirft. Befehle sind seitdem ausgenommen; jeder andere Pfad der Schnittstelle muss am
+    Filter vorbeikommen.
+    """
+    import fnmatch
+
+    betroffen = sorted(
+        pfad
+        for pfad in beschreibung["paths"]
+        if not fnmatch.fnmatchcase(pfad, SCANNERFILTER_AUSNAHME)
+        and any(fnmatch.fnmatchcase(pfad, muster) for muster in SCANNERFILTER)
+    )
+    assert not betroffen, f"Diese Pfade verwirft der Proxy als Scanner-Anfrage, bitte umbenennen: {betroffen}"
+    befehle = [pfad for pfad in beschreibung["paths"] if "/befehle/" in pfad]
+    assert befehle and all(fnmatch.fnmatchcase(pfad, SCANNERFILTER_AUSNAHME) for pfad in befehle)
+
+
 class TestBefehlsparitaet:
     def test_jeder_befehl_hat_einen_endpunkt_oder_steht_in_der_ausnahmeliste(
         self, beschreibung: dict[str, Any]
@@ -258,21 +339,37 @@ class TestBefehlsparitaet:
         veraltet = set(ausnahmen) - (befehle - mit_endpunkt)
         assert not veraltet, f"Aus der Ausnahmeliste streichen: {sorted(veraltet)}"
 
+    def test_jeder_registrierte_handler_hat_eine_operation(self, beschreibung: dict[str, Any]) -> None:
+        """Befehlsschicht (#1588): Was die Installation ausführt, ist auch über die Schnittstelle erreichbar."""
+        handler = {name for name, _version in get_dispatcher().handlers}
+        fehlend = handler - set(commands_with_endpoint(beschreibung))
+        assert not fehlend, f"Handler ohne Operation (mit Exposure registrieren): {sorted(fehlend)}"
+
     def test_einreichung_ist_abgedeckt(self, beschreibung: dict[str, Any]) -> None:
         befehle = commands_with_endpoint(beschreibung)
+        # Dazu Einreichen und Zurücknehmen als Operationen der gemeinsamen Schnittstelle (#542)
         assert sorted(befehle["submission.submit"]) == [
+            "POST /api/mandari/v1/session/{mandant}/befehle/submission.submit/v1",
             "POST /api/v1/session/{tenant_slug}/applications/submit/",
             "POST /session/{tenant_slug}/api/oparl/body/kommparl/submissions/",
         ]
-        # Profil Einreichung (#1228): Rücknahme, Rückmeldung zur Ladung und Empfangsbestätigung
-        assert befehle["submission.withdraw"] == [
-            "POST /session/{tenant_slug}/api/oparl/body/kommparl/submissions/{id}/withdraw/"
+        # Profil Einreichung (#1228): Rücknahme, Rückmeldung zur Ladung und Empfangsbestätigung; Rücknahme (#542),
+        # Rückmeldung und Empfangsbestätigung (#541) zudem als Befehle von Session
+        assert sorted(befehle["submission.withdraw"]) == [
+            "POST /api/mandari/v1/session/{mandant}/befehle/submission.withdraw/v1",
+            "POST /session/{tenant_slug}/api/oparl/body/kommparl/submissions/{id}/withdraw/",
         ]
-        assert befehle["attendance.respond"] == [
-            "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/attendance/"
+        assert sorted(befehle["attendance.respond"]) == [
+            "POST /api/mandari/v1/session/{mandant}/befehle/attendance.respond/v1",
+            "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/attendance/",
         ]
-        assert befehle["invitation.acknowledge"] == [
-            "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/invitation-receipt/"
+        assert sorted(befehle["invitation.acknowledge"]) == [
+            "POST /api/mandari/v1/session/{mandant}/befehle/invitation.acknowledge/v1",
+            "POST /session/{tenant_slug}/api/oparl/meeting/{id}/kommparl/invitation-receipt/",
+        ]
+        # Rückweg eines angebundenen Protokolldienstes
+        assert befehle["session.minutes_draft.propose"] == [
+            "POST /api/mandari/v1/protokolldienst/{tenant_slug}/niederschrift/vorschlaege/"
         ]
 
 

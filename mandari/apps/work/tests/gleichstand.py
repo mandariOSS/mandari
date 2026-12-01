@@ -63,6 +63,8 @@ KEINE_AKTION = {
 _AUFRUF = re.compile(r"([A-Za-z_$][\w$]*)\s*\(")
 #: Feste Werte gehören zur Aktion („action=confirm“ ist etwas anderes als „action=decline“)
 _FESTE_WERTE = {"hidden", "submit", "button", "radio"}
+#: Felder, deren Wert jede Seite neu setzt: zählt nur, dass es sie gibt (Idempotenzschlüssel der Befehle, #1588)
+_WECHSELNDE_WERTE = {"idempotency_key"}
 #: data-Attribute, deren Wert die Aktion bestimmt
 _DATEN_MIT_WERT = {"data-action", "data-after-request", "data-filter-param", "data-target", "data-parent"}
 #: Rückfragen: der Text gehört zur Aktion
@@ -178,7 +180,8 @@ class _Sammler(HTMLParser):
             if name == "csrfmiddlewaretoken":
                 return
             typ = a.get("type", "submit" if tag == "button" else "text").lower()
-            eintrag = f"{name}={a.get('value', '')}" if tag in ("input", "button") and typ in _FESTE_WERTE else name
+            fest = tag in ("input", "button") and typ in _FESTE_WERTE and name not in _WECHSELNDE_WERTE
+            eintrag = f"{name}={a.get('value', '')}" if fest else name
             if typ == "file":
                 eintrag = f"{name} (Datei {a.get('accept', '')}{' mehrere' if 'multiple' in a else ''})"
             formular = self._formulare[-1][0] if self._formulare else "ohne Formular"

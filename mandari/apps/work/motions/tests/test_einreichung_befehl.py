@@ -109,18 +109,19 @@ def test_work_sendet_den_befehl_ueber_den_client(
 def test_scheitert_das_speichern_in_work_liefert_die_wiederholung_dieselbe_quittung(
     antrag: Motion, autorin: Any, client: Mitschnitt, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    echt = ris_submission._record_receipt
+    echt = ris_submission.record_receipt
 
     def stromausfall(*_args: Any, **_kwargs: Any) -> None:
         raise RuntimeError("Work-Datenbank weg")
 
-    monkeypatch.setattr(ris_submission, "_record_receipt", stromausfall)
-    with pytest.raises(RuntimeError):
+    # Das Festhalten ist ein Befehl in Work (work.document.record_submission): Er scheitert mit fester Meldung
+    monkeypatch.setattr(ris_submission, "record_receipt", stromausfall)
+    with pytest.raises(ris_submission.SubmissionError, match="nicht ausgeführt"):
         ris_submission.submit_motion(antrag, autorin, ris_submission.build_prefill(antrag))
     antrag.refresh_from_db()
     assert antrag.session_application is None and SessionApplication.objects.count() == 1
 
-    monkeypatch.setattr(ris_submission, "_record_receipt", echt)
+    monkeypatch.setattr(ris_submission, "record_receipt", echt)
     application = ris_submission.submit_motion(antrag, autorin, ris_submission.build_prefill(antrag))
     assert SessionApplication.objects.count() == 1 and application == SessionApplication.objects.get()
     assert client.befehle[0].idempotency_key == client.befehle[1].idempotency_key

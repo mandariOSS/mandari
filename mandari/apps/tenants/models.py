@@ -344,10 +344,20 @@ class Organization(models.Model):
         blank=True,
         null=True,
         default=None,
-        verbose_name="Token-Limit pro Monat",
+        verbose_name="Token-Limit pro Monat (abgelöst)",
         help_text=(
-            "Leer = Standard aus den globalen KI-Einstellungen (Admin → KI-Einstellungen), "
-            "0 = KI für diese Organisation deaktiviert."
+            "Nicht mehr verwendet: Seit Issue #1641 gilt das Monatskontingent in KI-Credits. Bleibt für ältere "
+            "Images nach einem Rückfall."
+        ),
+    )
+    ki_credits_monat = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        default=None,
+        verbose_name="KI-Credits pro Monat",
+        help_text=(
+            "Frei verfügbare KI-Credits je Kalendermonat. Leer = Standard aus den KI-Einstellungen, 0 = keine freien "
+            "Credits (gekauftes Guthaben wirkt weiter). Abschalten: „KI im DMS aktiviert“."
         ),
     )
 
@@ -507,6 +517,13 @@ class Organization(models.Model):
         help_text="Wird bei der ersten angenommenen Einladung gesetzt. Danach ist die Organisation gesperrt, "
         "die Anmeldung zeigt „Demozeit abgelaufen“. Verlängern: Datum verschieben und Organisation aktivieren.",
     )
+    # Erinnerung an die Löschung einer gesperrten Demo (Issue #1575): kleinste schon verschickte Stufe in Stunden vor
+    # der Löschung (168 = 7 Tage, 24), jede höchstens einmal. Das Sperren setzt sie zurück.
+    demo_erinnert_stunden = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Erinnerung an die Löschung verschickt (Stunden vorher)",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -577,14 +594,14 @@ class Organization(models.Model):
         """
         Alle verknüpften Kommunen (M2M `bodies` + primärer FK `body`).
 
-        Dedupliziertes QuerySet — nutzbar für `body__in=...`-Filter.
+        Dedupliziertes QuerySet — nutzbar für `body__in=...`-Filter. Gelesen wird über die eigenen Beziehungen
+        (Modell der Beziehung `bodies`): Die Plattform importiert den RIS-Bestand nicht (Schichtenmodell).
         """
-        from insight_core.models import OParlBody
-
+        kommunen = self.bodies.model
         q = models.Q(pk__in=self.bodies.values("pk"))
         if self.body_id:
             q |= models.Q(pk=self.body_id)
-        return OParlBody.objects.filter(q)
+        return kommunen._default_manager.filter(q)
 
     @property
     def all_body_ids(self) -> list:

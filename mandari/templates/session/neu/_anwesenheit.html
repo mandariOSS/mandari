@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Anwesenheit der Sitzung im neuen Rahmen (Issues #30, #139, #944): eine Liste statt Tabelle, eine Zeile je Person
 (session/neu/_anwesenheit_zeile.html). Die Beschlussfähigkeit steht als Satz mit Punkt unter der Überschrift, „Liste aus
@@ -15,7 +16,7 @@ attendance_service.attendance_panel und MeetingDetailView.
     </c-slot>
     {% endif %}
     {% if attendance_can_manage %}
-    <form id="anwesenheit-erzeugen" method="post" action="{% url 'session:attendance_generate' tenant_slug=tenant_slug meeting_id=meeting.id %}">{% csrf_token %}</form>
+    <form id="anwesenheit-erzeugen" method="post" action="{% url 'session:attendance_generate' tenant_slug=tenant_slug meeting_id=meeting.id %}">{% csrf_token %}{% idempotenzschluessel %}</form>
     {% endif %}
 
     {% if quorum.has_list %}
@@ -45,8 +46,8 @@ attendance_service.attendance_panel und MeetingDetailView.
         {% else %}
         <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
             <div class="min-w-0">
-                <p class="font-medium text-gray-900 dark:text-white break-words">{{ attendance.person.display_name }}</p>
-                <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 break-words">{{ attendance.get_role_display }}{% if attendance.notes %} · {{ attendance.notes }}{% endif %}</p>
+                <p class="font-medium text-gray-900 dark:text-white wrap-break-word">{{ attendance.person.display_name }}</p>
+                <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 wrap-break-word">{{ attendance.get_role_display }}{% if attendance.notes %} · {{ attendance.notes }}{% endif %}</p>
                 {% if attendance.participation_note %}<p class="text-[0.8125rem] text-gray-600 dark:text-gray-400" data-testid="teilnahme-vermerk">{{ attendance.participation_note }}</p>{% endif %}
             </div>
             <p class="text-sm text-gray-700 dark:text-gray-300">{% include "session/neu/_status.html" with wert=attendance.status text=attendance.get_status_display %}</p>
@@ -63,6 +64,7 @@ attendance_service.attendance_panel und MeetingDetailView.
     <form method="post" action="{% url 'session:attendance_add' tenant_slug=tenant_slug meeting_id=meeting.id %}"
           class="mt-4 flex flex-wrap items-end gap-2" data-testid="anwesenheit-ergaenzen">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <c-form.select name="person" id="anwesenheit-person" label="Gast oder Verwaltung ergänzen" dicht class="min-w-0 flex-1 basis-56 sm:flex-none sm:w-72">
             {% for person in addable_persons %}<option value="{{ person.id }}">{{ person.display_name }}</option>{% endfor %}
         </c-form.select>

@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Mein Profil › Anträge im neuen Erscheinungsbild (Issue #951, Teilpaket 4): „Neuer Antrag“ (action=submit_request,
 Alpine changeRequestForm wie bisher) mit ruhiger Auswahl der Art statt Karten, Rollen als Text statt farbiger Pillen.
@@ -21,6 +22,7 @@ work/profile/change_requests.html.
     <c-rahmen.abschnitt titel="Neuer Antrag" titel_id="antraege-neu" class="min-w-0" x-data="changeRequestForm">
         <form method="post" class="mt-3 space-y-4 max-w-xl" data-testid="antraege-formular">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="submit_request">
             <fieldset>
                 <c-form.beschriftung als="legend">Art des Antrags</c-form.beschriftung>
@@ -75,13 +77,14 @@ work/profile/change_requests.html.
                 <li class="flex items-start gap-x-4 py-2.5">
                     <div class="flex-1 min-w-0">
                         <p class="flex flex-wrap items-center gap-x-3 text-sm"><span class="font-medium text-gray-900 dark:text-white">{{ req.get_request_type_display }}</span>{% include "work/profile/neu/_antrag_status.html" %}</p>
-                        <p class="mt-0.5 text-sm text-gray-700 dark:text-gray-300 break-words">{{ req.reason|truncatechars:80 }}</p>
+                        <p class="mt-0.5 text-sm text-gray-700 dark:text-gray-300 wrap-break-word">{{ req.reason|truncatechars:80 }}</p>
                         <time datetime="{{ req.created_at|date:'c' }}" class="block mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ req.created_at|date:"d.m.Y H:i" }}</time>
-                        {% if req.decision_comment %}<p class="mt-1 text-sm text-gray-800 dark:text-gray-200 break-words">Antwort: {{ req.decision_comment }}</p>{% endif %}
+                        {% if req.decision_comment %}<p class="mt-1 text-sm text-gray-800 dark:text-gray-200 wrap-break-word">Antwort: {{ req.decision_comment }}</p>{% endif %}
                     </div>
                     {% if req.status == 'pending' %}
                     <form method="post">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="action" value="withdraw_request">
                         <input type="hidden" name="request_id" value="{{ req.id }}">
                         <c-ui.button type="submit" variant="ghost" size="sm">Zurückziehen</c-ui.button>

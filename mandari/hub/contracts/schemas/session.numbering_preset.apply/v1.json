@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.numbering_preset.apply:v1",
+  "title": "Voreinstellung für Nummernkreise übernehmen",
+  "description": "Verbreitete Praxis übernehmen: passende Kreise werden reaktiviert und behalten ihre Zählerstände, alle anderen deaktiviert, nie gelöscht. Kreise einzelner Körperschaften bleiben unberührt. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "preset"
+  ],
+  "properties": {
+    "preset": {
+      "title": "Voreinstellung",
+      "description": "Code der Voreinstellung, etwa standard, stadtstaat_bezirk oder gemeinde; unbekannt 422.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    }
+  },
+  "examples": [
+    {
+      "preset": "standard"
+    },
+    {
+      "preset": "gemeinde"
+    }
+  ]
+}

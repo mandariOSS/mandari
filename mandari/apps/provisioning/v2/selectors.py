@@ -45,7 +45,10 @@ def find_by_ref(ref: str) -> Organization | None:
 
 
 def work_state(
-    organization: Organization, *, member_count: int | None = None, guest_count: int | None = None
+    organization: Organization,
+    *,
+    member_count: int | None = None,
+    guest_count: int | None = None,
 ) -> dict[str, Any]:
     """Ist-Zustand einer Organisation als Antwort der API (Zählungen ohne Angabe per Abfrage)."""
     body = organization.body
@@ -66,6 +69,7 @@ def work_state(
         "work_url": work_url(organization),
         "billing_reference": organization.billing_reference,
         "plan": organization.plan,
+        "ai_monthly_credits": organization.ki_credits_monat,
         "body": {"id": str(body.pk), "ags": body.ags, "name": body.get_display_name()} if body else None,
         "party_group": {"id": str(party.pk), "name": party.name} if party else None,
         "created_at": organization.created_at.isoformat(),

@@ -1,4 +1,5 @@
 {% load permission_tags %}
+{% load befehle %}
 {% comment %}
 Mitglied: wirksame Berechtigungen mit Herkunft (Issue #951), aufklappbar wie bisher. Je Recht „Individuell“ (zusätzlich
 gewährt) und „Verweigert“ (überschreibt Rollen); ohne Bearbeitungsrecht gesperrt. Formular update_permissions mit
@@ -15,6 +16,7 @@ effective_permission_codes, can_edit.
     <c-rahmen.satz eng>Aus den Rollen, einzeln zusätzlich gewährt oder ausdrücklich verweigert. Verweigert überschreibt die Rollen. Rechte der Rollen ändern Sie an den Rollen selbst.</c-rahmen.satz>
     <form method="post" id="rechte-formular" x-show="open" x-cloak class="mt-4">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="update_permissions">
         <div class="grid gap-x-12 gap-y-6 xl:grid-cols-2">
             {% for cat_code, cat in permission_categories.items %}
@@ -38,12 +40,12 @@ effective_permission_codes, can_edit.
                         <td class="py-1.5 text-center">
                             <label class="sr-only" for="ind-{{ perm.code }}">{{ perm.name }}: individuell gewähren</label>
                             <input type="checkbox" id="ind-{{ perm.code }}" name="individual_permissions" value="{{ perm.code }}" {% if perm.code in individual_permission_codes %}checked{% endif %} {% if not can_edit %}disabled{% endif %}
-                                   class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                                   class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
                         </td>
                         <td class="py-1.5 text-center">
                             <label class="sr-only" for="ver-{{ perm.code }}">{{ perm.name }}: verweigern</label>
                             <input type="checkbox" id="ver-{{ perm.code }}" name="denied_permissions" value="{{ perm.code }}" {% if perm.code in denied_permission_codes %}checked{% endif %} {% if not can_edit %}disabled{% endif %}
-                                   class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-red-600 focus:ring-red-500">
+                                   class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-red-600 focus:ring-red-500">
                         </td>
                     </tr>
                     {% endwith %}

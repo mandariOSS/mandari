@@ -6,6 +6,10 @@ Rechte nach der Dokumentregel: ``motions.edit`` und ``Motion.can_edit`` (Schreib
 Status-Sperre – die Sperre betrifft nur den Inhalt). Gäste bearbeiten keine Anhänge. Antwort
 ist das Fragment ``partials/_attachments.html`` (HTMX) bzw. eine Weiterleitung in den Editor.
 Der Download läuft über ``MotionDocumentDownloadView`` (``can_access``).
+
+Die Views lesen nur das Formular und senden die Befehle ``work.document_attachment.create``, ``.rename`` und
+``.delete`` (``apps/work/befehle/antrag_dateien.py``, Issue #1590). Dateien, die Typ oder Größe nicht erfüllen, lässt
+die Seite mit Grund weg und sendet nur die übrigen; der Befehl prüft mit derselben Regel.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import antrag_dateien, ausfuehren, formulare
 
 from .. import attachments
 from ..models import Motion, MotionDocument
@@ -57,39 +62,59 @@ class _AttachmentViewMixin(WorkViewMixin):
 
 
 class MotionDocumentUploadView(_AttachmentViewMixin, View):
-    """Eine oder mehrere Dateien an ein Dokument hängen."""
+    """Eine oder mehrere Dateien an ein Dokument hängen (Befehl ``work.document_attachment.create``)."""
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         motion = self._motion(kwargs.get("motion_id"))
         files = request.FILES.getlist("file")
         if not files:
             return self._respond(request, motion, ["Bitte eine Datei auswählen."])
-        membership = self.membership
-        assert membership is not None  # WorkViewMixin: nur mit Mitgliedschaft
-        created, errors = attachments.add_attachments(motion, membership, files)
+        errors: list[str] = []
+        geeignet = []
+        for upload in files:
+            grund = attachments.pruefen(upload)
+            if grund:
+                errors.append(f"„{attachments.anzeigename(upload)}“: {grund}")
+            else:
+                geeignet.append(upload)
+        if not geeignet:
+            return self._respond(request, motion, errors)
+
+        angaben, anlagen = formulare.anlagen(geeignet)
+        inhalt = {"document": str(motion.pk), "files": angaben}
+        ergebnis = ausfuehren(request, antrag_dateien.ANHAENGEN, inhalt, anlagen=anlagen)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            return self._respond(request, motion, [*errors, ergebnis.meldung])
+        daten = ergebnis.quittung.data
+        for stelle in daten.get("over_limit", []):
+            errors.append(f"„{attachments.anzeigename(geeignet[stelle])}“: {attachments.zu_viele()}")
+        angelegt = len(daten.get("attachments", []))
         notice = ""
-        if created:
-            notice = "Anhang hinzugefügt." if len(created) == 1 else f"{len(created)} Anhänge hinzugefügt."
+        if angelegt:
+            notice = "Anhang hinzugefügt." if angelegt == 1 else f"{angelegt} Anhänge hinzugefügt."
         return self._respond(request, motion, errors, notice)
 
 
 class MotionDocumentRenameView(_AttachmentViewMixin, View):
-    """Anzeigenamen eines Anhangs ändern (die Endung bleibt)."""
+    """Anzeigenamen eines Anhangs ändern, die Endung bleibt (Befehl ``work.document_attachment.rename``)."""
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         motion = self._motion(kwargs.get("motion_id"))
         document = get_object_or_404(MotionDocument, id=kwargs.get("document_id"), motion=motion)
-        error = attachments.rename_attachment(document, request.POST.get("filename", ""))
-        if error:
-            return self._respond(request, motion, [error])
+        inhalt = {"document_attachment": str(document.pk), "filename": request.POST.get("filename", "")[:255]}
+        ergebnis = ausfuehren(request, antrag_dateien.UMBENENNEN, inhalt)
+        if not ergebnis.ok:
+            return self._respond(request, motion, [ergebnis.meldung])
         return self._respond(request, motion, [], "Anhang umbenannt.")
 
 
 class MotionDocumentDeleteView(_AttachmentViewMixin, View):
-    """Anhang entfernen (Datei im Speicher nach der Transaktion)."""
+    """Anhang entfernen, die Datei im Speicher nach dem Festschreiben (Befehl ``work.document_attachment.delete``)."""
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         motion = self._motion(kwargs.get("motion_id"))
         document = get_object_or_404(MotionDocument, id=kwargs.get("document_id"), motion=motion)
-        attachments.delete_attachment(document)
+        ergebnis = ausfuehren(request, antrag_dateien.ENTFERNEN, {"document_attachment": str(document.pk)})
+        if not ergebnis.ok:
+            return self._respond(request, motion, [ergebnis.meldung])
         return self._respond(request, motion, [], "Anhang entfernt.")

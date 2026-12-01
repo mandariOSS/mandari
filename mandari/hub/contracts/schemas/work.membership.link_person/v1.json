@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.membership.link_person:v1",
+  "title": "Mitglied mit RIS-Person verknüpfen",
+  "description": "Verknüpft ein Mitglied mit einer Person im RIS-Bestand der verknüpften Kommune(n); Zugang und Vereidigung bleiben unverändert. Eine unbekannte Person ergibt 404. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership"
+  ],
+  "properties": {
+    "membership": {
+      "title": "Mitglied",
+      "description": "Kennung der Mitgliedschaft in der Organisation.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "person": {
+      "title": "RIS-Person",
+      "description": "Kennung der Person im RIS-Bestand.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      "person": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
+    }
+  ]
+}

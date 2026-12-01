@@ -11,44 +11,49 @@ Views für:
   Bürgerportal) -> Veröffentlichung zurücknehmen; je Mandant ohne Genehmigungsschritt
 - Berichtigung nach der Genehmigung (Issue #318)
 - Niederschrift-PDF (Ö-Fassung und interne NÖ-Fassung)
+
+Geschrieben wird nur über Befehle (``apps/session/befehle/niederschriften.py``, Issue #1589): Die Views lesen das
+Formular und rufen den Befehl auf, den auch die Schnittstelle anbietet. Rechte, Sperren, Vier-Augen-Prinzip, Prüfung,
+Prüfprotokoll und Ereignisse liegen beim Befehl.
 """
 
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
 from django.views.generic import TemplateView
 
-from .. import audit, hub_events
-from ..models import SessionAgendaItem, SessionMeeting, SessionProtocolCorrection, SessionTextBlock, SessionVote
+from apps.common.params import uuid_param
+
+from .. import audit
+from ..befehle import ausfuehren, niederschriften
+from ..models import (
+    SessionAgendaItem,
+    SessionMeeting,
+    SessionProtocolCorrection,
+    SessionTextBlock,
+    SessionUser,
+    SessionVote,
+)
 from ..permissions import SessionViewMixin
+from ..protokolldienst import vorschlaege as protokolldienst_vorschlaege
 from ..rahmen import neues_design
 from ..services import (
     agenda_service,
     four_eyes_service,
     participation_service,
     protocol_correction_service,
-    protocol_lock,
     protocol_service,
     voting_service,
 )
 
-_VOTE_RESULTS = {choice[0] for choice in SessionAgendaItem._meta.get_field("vote_result").choices}
-_COUNT_FIELDS = voting_service.COUNT_FIELDS
-#: Felder, die die Niederschrift an einem TOP speichert – nie Zeiten oder Abstimmungszeitpunkte des Cockpits
-_ITEM_FIELDS = (
-    "protocol_note",
-    "resolution_text",
-    "vote_result",
-    *_COUNT_FIELDS,
-    "protocol_note_encrypted",
-    "updated_at",
-)
+#: Formularfelder: Protokolltext je TOP (``protocol_note_<TOP>``) und Einzelstimmen einer Berichtigung
+NOTE_FIELD = "protocol_note_"
+VOTE_FIELD = protocol_correction_service.VOTE_PREFIX
 #: Farbe des Status-Badges
 STATUS_TONES = {"draft": "gray", "review": "amber", "approved": "blue", "published": "green"}
 
@@ -116,6 +121,10 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
                 "direct_mode": self.session_tenant.protocol_direct_publication,
                 "corrections": corrections,
                 "can_correct": bool(protocol and protocol.is_locked and can_approve),
+                # Vorschläge eines angebundenen Protokolldienstes (docs/PROTOKOLLDIENST.md)
+                "vorschlaege": protokolldienst_vorschlaege.offene(meeting, can_view_np=can_view_np),
+                "vorschlaege_editierbar": self.has_permission("edit_protocols")
+                and (protocol is None or protocol.status in protokolldienst_vorschlaege.EDITABLE),
             }
         )
         # Genehmigungsvermerk: TOP „Genehmigung der Niederschrift“ bzw. Folgesitzung des Gremiums
@@ -156,8 +165,10 @@ class ProtocolCreateView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, meeting_id):
         meeting = _get_meeting(self, meeting_id)
-        _protocol, created = protocol_service.get_or_create_protocol(meeting, created_by=self.session_user)
-        if created:
+        ergebnis = ausfuehren(request, niederschriften.ANLEGEN, {"meeting": str(meeting.pk)})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        elif ergebnis.quittung.data.get("angelegt"):
             messages.success(request, "Protokoll wurde angelegt.")
         else:
             messages.info(request, "Für diese Sitzung existiert bereits ein Protokoll.")
@@ -228,41 +239,13 @@ class ProtocolEditView(SessionViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        meeting, protocol = self._load()
-        if protocol is None:
-            messages.error(request, "Für diese Sitzung existiert noch kein Protokoll.")
+        meeting = _get_meeting(self, self.kwargs["meeting_id"])
+        ergebnis = ausfuehren(request, niederschriften.BEARBEITEN, _niederschrift(request.POST, meeting.pk))
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return _protocol_redirect(self, meeting)
-        can_view_np = self.has_permission("view_non_public_meetings")
-
-        # Allgemeiner Teil, Unterschriften, TOP-weise Protokolltexte und Beschlussergebnisse in einer Transaktion
-        # unter der Sperre von Sitzung und Niederschrift (wie Cockpit und Workflow-Schritte). Der Status wird unter
-        # der Sperre geprüft, und gespeichert werden nur die Inhaltsfelder: Eine gleichzeitige Genehmigung oder
-        # Veröffentlichung sieht entweder diese Bearbeitung oder weist sie ab, ihr Stand wird nie überschrieben.
-        # Die Niederschrift wird oft parallel zur Sitzung geschrieben: TOPs erst unter der Sperre laden, Ergebnis
-        # und Summen nur übernehmen, wenn sie hier geändert wurden, Zeiten des Cockpits nie mitspeichern (Issue #140)
-        # Drehscheibe (Issue #535): Ergebnisse, Summen und Beschlusstexte der TOPs
-        with transaction.atomic(), hub_events.track(self.session_tenant) as tracked:
-            protocol_service.lock_protocol(protocol)
-            editable = protocol.status in ("draft", "review")
-            if editable:
-                protocol.content = request.POST.get("content", "")
-                protocol.chair_name = request.POST.get("chair_name", "").strip()[:255]
-                protocol.recorder_name = request.POST.get("recorder_name", "").strip()[:255]
-                fields = list(protocol_service.EDIT_FIELDS)
-                if can_view_np:
-                    protocol.set_content_encrypted(request.POST.get("content_np", ""))
-                    fields.append("content_encrypted")
-                protocol.save(update_fields=fields)
-                tracked.agenda(meeting)
-                self._save_items(request, meeting, can_view_np)
-        if not editable:
-            messages.error(
-                request,
-                "Genehmigte/veröffentlichte Niederschriften sind nicht mehr bearbeitbar. "
-                "Korrekturen laufen über eine Berichtigung.",
-            )
-            return _protocol_redirect(self, meeting)
-
+        for meldung in ergebnis.quittung.data.get("meldungen", ()):
+            (messages.error if meldung["stufe"] == "fehler" else messages.warning)(request, meldung["text"])
         messages.success(request, "Protokoll wurde gespeichert.")
         if request.POST.get("continue") == "1":
             return redirect(
@@ -272,77 +255,44 @@ class ProtocolEditView(SessionViewMixin, TemplateView):
             )
         return _protocol_redirect(self, meeting)
 
-    def _save_items(self, request, meeting, can_view_np):
-        """Protokolltexte und Beschlussergebnisse je TOP (unter der Sperre der Sitzung)."""
-        data = request.POST
-        items = meeting.agenda_items.all()
-        if not can_view_np:
-            items = items.filter(is_public=True)
-        # Stimmrecht (Issue #318): Stimmenzahlen gegen die stimmberechtigten Anwesenden prüfen
-        assessed = voting_service.eligibility(meeting)
-        for item in items:
-            prefix = str(item.pk)
-            if f"protocol_note_{prefix}" not in data:
-                continue
-            stored = {field: getattr(item, field) for field in ("vote_result", *_COUNT_FIELDS)}
-            item.protocol_note = data.get(f"protocol_note_{prefix}", "")
-            item.resolution_text = data.get(f"resolution_text_{prefix}", item.resolution_text)
-            # In dieser Sitzung unzulässige geheime Wahl bzw. Abstimmung (Issue #754): Texte ja, Ergebnis nur „Vertagt“
-            sperre = participation_service.remote_vote_rule(meeting, item, attendances=assessed.attendances)
-            gesperrt = sperre is not None and sperre.barred
-            vote = voting_service.form_value(data, f"vote_result_{prefix}", item.vote_result)
-            if sperre is not None and gesperrt and vote not in (item.vote_result, "pending", "deferred"):
-                messages.error(request, f"TOP {item.number}: {sperre.message}")
-            elif vote in _VOTE_RESULTS:
-                item.vote_result = vote
-            counts = {field: getattr(item, field) for field in _COUNT_FIELDS}
-            # Offene und namentliche Abstimmung: Die Summen ergeben sich aus den Einzelstimmen und ändern sich nur
-            # über die Abstimmungsseite – sonst widersprächen Summen und namentliche Stimmen einander
-            editable = () if item.voting_method in voting_service.INDIVIDUAL_METHODS else _COUNT_FIELDS
-            for field in editable:
-                raw = str(voting_service.form_value(data, f"{field}_{prefix}", "") or "").strip()
-                if raw.isascii() and raw.isdigit():  # „²“ ist für isdigit() eine Ziffer, für int() nicht
-                    counts[field] = min(int(raw), 9999)
-            # Keine Stimmenzahlen für einen gesperrten Vorgang
-            if not gesperrt and any(counts[field] != getattr(item, field) for field in _COUNT_FIELDS):
-                # Abgeschlossene Abstimmung im Sitzungscockpit: Störungen zu ihrem Zeitpunkt (Issue #1045); nur dann
-                # eine eigene Prüfung je TOP, sonst gilt die gemeinsame
-                moment = participation_service.vote_time(item)
-                check = voting_service.check_counts(
-                    item,
-                    counts["votes_yes"],
-                    counts["votes_no"],
-                    counts["votes_abstain"],
-                    assessed=assessed if moment is None else voting_service.eligibility(meeting, at=moment),
-                )
-                if check.exceeded:
-                    (messages.error if check.hard else messages.warning)(request, check.message)
-                if not check.hard:
-                    for field, value in counts.items():
-                        setattr(item, field, value)
-            self._check_result_rule(request, item, stored)
-            if can_view_np:
-                np_note = data.get(f"protocol_note_np_{prefix}", None)
-                if np_note is not None:
-                    item.set_protocol_note_encrypted(np_note)
-            item.save(update_fields=_ITEM_FIELDS)
 
-    @staticmethod
-    def _check_result_rule(request, item, stored):
-        """
-        Ergebnisregel des Landesprofils (Issue #757, z. B. Stimmengleichheit = abgelehnt): Ein hier geändertes
-        Ergebnis bzw. geänderte Stimmenzahlen, die der Regel widersprechen, nicht übernehmen (die Texte schon).
-        Ein schon so gespeicherter Stand (aus der Zeit vor der Regel) bleibt und erhält nur einen Hinweis.
-        """
-        problem = voting_service.result_rule_problem(item)
-        if not problem:
-            return
-        if all(getattr(item, field) == value for field, value in stored.items()):
-            messages.warning(request, f"TOP {item.number}: {problem}")
-            return
-        for field, value in stored.items():
-            setattr(item, field, value)
-        messages.error(request, f"TOP {item.number}: {problem} Ergebnis und Stimmenzahlen wurden nicht übernommen.")
+def _niederschrift(data, meeting_id):
+    """
+    Formular der Niederschrift als Inhalt des Befehls.
+
+    Allgemeiner Teil und Unterschriften immer; je TOP nur, wenn sein Protokolltext im Formular steht. Ergebnis und
+    Summen nur, wenn die Person sie gegenüber dem Stand beim Laden geändert hat: Die Niederschrift wird oft parallel
+    zur Sitzung geschrieben, ein inzwischen im Cockpit festgestelltes Ergebnis bleibt (Issue #140). Nichtöffentliche
+    Texte stehen nur für Berechtigte im Formular.
+    """
+    inhalt = {
+        "meeting": str(meeting_id),
+        "content": data.get("content", ""),
+        "chair_name": data.get("chair_name", "").strip()[:255],
+        "recorder_name": data.get("recorder_name", "").strip()[:255],
+    }
+    if "content_np" in data:
+        inhalt["content_np"] = data.get("content_np", "")
+    items = []
+    for key in data:
+        item_id = uuid_param(key.removeprefix(NOTE_FIELD)) if key.startswith(NOTE_FIELD) else None
+        if item_id is None:
+            continue
+        top = {"agenda_item": item_id, "protocol_note": data.get(key, "")}
+        for name in ("resolution_text", "protocol_note_np"):
+            if f"{name}_{item_id}" in data:
+                top[name] = data.get(f"{name}_{item_id}", "")
+        if voting_service.form_changed(data, f"vote_result_{item_id}"):
+            top["vote_result"] = data.get(f"vote_result_{item_id}")
+        for name in voting_service.COUNT_FIELDS:
+            if voting_service.form_changed(data, f"{name}_{item_id}"):
+                raw = str(data.get(f"{name}_{item_id}") or "").strip()
+                if raw.isascii() and raw.isdigit():  # „²“ ist für isdigit() eine Ziffer, für int() nicht
+                    top[name] = min(int(raw), 9999)
+        items.append(top)
+    if items:
+        inhalt["items"] = items
+    return inhalt
 
 
 class ProtocolWorkflowView(SessionViewMixin, View):
@@ -374,23 +324,29 @@ class ProtocolWorkflowView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, meeting_id, action):
         meeting = _get_meeting(self, meeting_id)
-        protocol = getattr(meeting, "protocol", None)
-        if protocol is None:
-            messages.error(request, "Für diese Sitzung existiert noch kein Protokoll.")
+        inhalt = {"meeting": str(meeting.pk)}
+        if action == "reject":
+            inhalt["comment"] = request.POST.get("comment", "").strip()
+        elif action == "approve":
+            if approval_item := uuid_param(request.POST.get("approval_item")):
+                inhalt["approval_item"] = approval_item
+            if approval_meeting := uuid_param(request.POST.get("approval_meeting")):
+                inhalt["approval_meeting"] = approval_meeting
+            inhalt["approval_note"] = request.POST.get("approval_note", "").strip()
+        ergebnis = ausfuehren(request, niederschriften.SCHRITTE[action], inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return _protocol_redirect(self, meeting)
-        try:
-            message = protocol_service.perform_action(
-                protocol,
-                action,
-                user=self.session_user,
-                data=request.POST,
-                request=request,
-                include_non_public=self.has_permission("view_non_public_meetings"),
-            )
-        except protocol_service.WorkflowError as exc:
-            messages.error(request, exc.user_message)
-        else:
-            messages.success(request, message)
+        daten = ergebnis.quittung.data
+        vertreten = (
+            SessionUser.objects.select_related("user").filter(pk=daten["vertreten"]).first()
+            if daten.get("vertreten")
+            else None
+        )
+        meldung = protocol_service.step_message(
+            action, vertreten=vertreten, oeffentliche_fassung=bool(daten.get("oeffentliche_fassung"))
+        )
+        messages.success(request, meldung)
         return _protocol_redirect(self, meeting)
 
 
@@ -440,8 +396,8 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
             return meeting, protocol, None, None
         return meeting, protocol, target, item
 
-    def _form_url(self, meeting, item):
-        query = {"top": item.pk} if item is not None else {"teil": self.request.POST.get("teil", "")}
+    def _form_url(self, meeting, top):
+        query = {"top": top} if top else {"teil": self.request.POST.get("teil", "")}
         path = reverse(
             "session:meeting_protocol_correction",
             kwargs={"tenant_slug": self.session_tenant.slug, "meeting_id": meeting.id},
@@ -509,27 +465,41 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        meeting, protocol, target, item = self._load()
-        if target is None:
-            messages.error(request, "Berichtigungen gibt es nur für genehmigte Niederschriften und ihre Teile.")
+        meeting = _get_meeting(self, self.kwargs["meeting_id"])
+        post = request.POST
+        inhalt = {"meeting": str(meeting.pk), "reason": post.get("reason", "")}
+        if post.get("top"):
+            inhalt["target"] = SessionProtocolCorrection.TARGET_ITEM
+            if item_id := uuid_param(post.get("top")):
+                inhalt["agenda_item"] = item_id
+        elif target := self.TARGETS.get(post.get("teil", "")):
+            inhalt["target"] = target
+        else:
+            messages.error(request, niederschriften.KEIN_GEGENSTAND)
             return _protocol_redirect(self, meeting)
-        try:
-            outcome = protocol_correction_service.propose(
-                protocol,
-                target=target,
-                item=item,
-                data=request.POST,
-                reason=request.POST.get("reason", ""),
-                user=self.session_user,
-                can_view_np=self.has_permission("view_non_public_meetings"),
-                request=request,
-            )
-        except (protocol_correction_service.CorrectionError, four_eyes_service.ApprovalError) as exc:
-            messages.error(request, exc.user_message)
-            return redirect(self._form_url(meeting, item))
-        for warning in outcome.warnings:
+        werte = {
+            feld: _berichtigungswert(feld, post.get(name))
+            for feld, name in niederschriften.BERICHTIGUNGSFELDER.items()
+            if name in post
+        }
+        if werte:
+            inhalt["values"] = werte
+        stimmen = [
+            {"person": person, "vote": post.get(key, "")}
+            for key in post
+            if key.startswith(VOTE_FIELD) and (person := uuid_param(key.removeprefix(VOTE_FIELD)))
+        ]
+        if stimmen:
+            inhalt["votes"] = stimmen
+        ergebnis = ausfuehren(request, niederschriften.BERICHTIGEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            if ergebnis.problem is not None and ergebnis.problem.kind == niederschriften.OHNE_GEGENSTAND:
+                return _protocol_redirect(self, meeting)
+            return redirect(self._form_url(meeting, post.get("top")))
+        for warning in ergebnis.quittung.data.get("hinweise", ()):
             messages.warning(request, warning)
-        if outcome.applied:
+        if ergebnis.quittung.data.get("wirksam"):
             messages.success(request, "Die Berichtigung ist wirksam und in der Niederschrift vermerkt.")
         else:
             messages.success(
@@ -546,28 +516,38 @@ class ProtocolCorrectionDecisionView(SessionViewMixin, View):
     permission_required = "approve_protocols"
     http_method_names = ["post"]
 
+    #: Entscheidung aus der Adresse -> Befehl und Meldung
+    DECISIONS = {
+        "confirm": (niederschriften.BERICHTIGUNG_BESTAETIGEN, "Die Berichtigung ist bestätigt und wirksam."),
+        "reject": (niederschriften.BERICHTIGUNG_ABLEHNEN, "Die Berichtigung wurde abgelehnt."),
+    }
+
     def post(self, request, tenant_slug, meeting_id, correction_id, decision):
         meeting = _get_meeting(self, meeting_id)
-        qs = SessionProtocolCorrection.objects.select_related("protocol__meeting__tenant", "agenda_item")
+        qs = SessionProtocolCorrection.objects.all()
         if not self.has_permission("view_non_public_meetings"):
             qs = qs.filter(is_public=True)
         correction = get_object_or_404(qs, pk=correction_id, protocol__meeting=meeting)
-        try:
-            if decision == "confirm":
-                protocol_correction_service.confirm(correction, user=self.session_user, request=request)
-                messages.success(request, "Die Berichtigung ist bestätigt und wirksam.")
-            elif decision == "reject":
-                protocol_correction_service.reject(
-                    correction, user=self.session_user, note=request.POST.get("note", ""), request=request
-                )
-                messages.success(request, "Die Berichtigung wurde abgelehnt.")
-            else:
-                raise PermissionDenied("Unbekannte Aktion")
-        except (protocol_correction_service.CorrectionError, four_eyes_service.ApprovalError) as exc:
-            messages.error(request, exc.user_message)
-        except protocol_lock.ProtocolLockedError as exc:
-            messages.error(request, exc.user_message)
+        if decision not in self.DECISIONS:
+            raise PermissionDenied("Unbekannte Aktion")
+        name, erfolg = self.DECISIONS[decision]
+        inhalt = {"meeting": str(meeting.pk), "correction": str(correction.pk)}
+        if decision == "reject":
+            inhalt["note"] = request.POST.get("note", "")
+        ergebnis = ausfuehren(request, name, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        else:
+            messages.success(request, erfolg)
         return _protocol_redirect(self, meeting)
+
+
+def _berichtigungswert(feld, raw):
+    """Wert einer Berichtigung in der Form des Vertrags: Stimmenzahlen als Zahl, sonst Text wie eingegeben."""
+    if feld in voting_service.COUNT_FIELDS:
+        text = str(raw or "").strip()
+        return int(text) if text.isascii() and text.isdigit() else text
+    return str(raw if raw is not None else "")
 
 
 class ProtocolPdfView(SessionViewMixin, TemplateView):

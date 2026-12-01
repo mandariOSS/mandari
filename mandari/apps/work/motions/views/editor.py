@@ -8,8 +8,7 @@ from typing import Any
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -17,12 +16,12 @@ from django.views.generic import TemplateView
 
 logger = logging.getLogger("apps.work.motions")
 
-import contextlib
 
 from apps.common.formatting import member_initials, member_name
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import antraege, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin, neues_design
-from apps.work.sanitize import safe_editor_html, sanitize_editor_html
+from apps.work.sanitize import safe_editor_html
 
 from .. import editor_neu, references, vorschlaege
 from ..forms import (
@@ -33,24 +32,15 @@ from ..models import (
     DocumentFolder,
     Motion,
     MotionApproval,
-    MotionRevision,
     MotionShare,
     MotionTemplate,
     MotionType,
     OrganizationLetterhead,
     content_fingerprint,
 )
-from ..services import (
-    FremdeAuswahlError,
-    MotionAIService,
-    document_type_for,
-    hat_meta_felder,
-    letterhead_for,
-    lock_for_save,
-    meta_ueberholt,
-    speicherkonflikt,
-)
-from ._helpers import _broadcast_doc_reload, _flatten_folder_tree, _get_org_folder_or_404
+from ..satz import editor_schriften, satz_konfig
+from ..services import MotionAIService
+from ._helpers import _flatten_folder_tree, _get_org_folder_or_404
 
 #: Neuer Antragseditor (Teil von #856) bzw. der bisherige; ``?ansicht=bisher`` öffnet den bisherigen auch bei
 #: eingeschaltetem neuen Erscheinungsbild (Rückweg, falls eine Funktion fehlt)
@@ -66,34 +56,18 @@ def _current_content(motion) -> str:
         return ""
 
 
-def _store_content(motion, new_content: str, old_content: str) -> bool:
-    """
-    Inhalt setzen und einen veralteten Kollaborationsstand verwerfen (#184).
-
-    Ein per POST gespeicherter Inhalt macht den gespeicherten Yjs-Zustand
-    veraltet. Bliebe er stehen, gewänne er beim nächsten Öffnen mit
-    Kollaboration und setzte die Änderung stillschweigend zurück. Wie bei der
-    Versionswiederherstellung wird er deshalb verworfen; der Client übernimmt
-    dann den gespeicherten HTML-Inhalt.
-
-    Returns:
-        True, wenn sich der Inhalt geändert hat (verbundene Clients neu laden).
-    """
-    motion.set_content_encrypted(new_content)
-    if new_content == old_content:
-        return False
-    motion.set_yjs_state(None)
-    return True
-
-
 def _template_option(template) -> dict:
-    """Eine Dokumentvorlage für die Auswahl beim Anlegen (Typ- und Briefkopfname für die Vorschau)."""
+    """
+    Eine Dokumentvorlage für die Auswahl beim Anlegen: Typ- und Briefkopfname für die Vorschau, die Kennung des
+    Briefkopfs für die Auswahl „Briefkopf“, die der Vorlage folgt.
+    """
     return {
         "id": str(template.id),
         "name": template.name,
         "description": template.description or "",
         "type_name": template.motion_type.name if template.motion_type else None,
         "letterhead_name": template.letterhead.name if template.letterhead else None,
+        "letterhead_id": str(template.letterhead_id) if template.letterhead_id else None,
         "motion_type_id": str(template.motion_type_id) if template.motion_type_id else None,
         "is_default": template.is_default,
     }
@@ -133,6 +107,9 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["letterheads"] = OrganizationLetterhead.objects.filter(
             organization=self.organization, is_active=True
         ).order_by("-is_default", "name")
+        # Standard-Briefkopf der Auswahl, solange keine Vorlage einen eigenen mitbringt (createMotion)
+        default_letterhead = next((lh for lh in context["letterheads"] if lh.is_default), None)
+        context["default_letterhead"] = str(default_letterhead.id) if default_letterhead else ""
 
         # Aktuell gewählter Ordner aus der Liste (?ordner=<id>):
         # neues Dokument landet dort
@@ -147,83 +124,31 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        title = request.POST.get("title", "").strip()
+        # Formular in die Form des Vertrags (work.document.create); geprüft und angelegt wird beim Befehl
+        inhalt: dict[str, Any] = {"title": request.POST.get("title", "").strip()}
         summary = request.POST.get("summary", "").strip()
-
-        if not title:
-            messages.error(request, "Titel ist erforderlich.")
+        if summary:
+            inhalt["summary"] = summary
+        for feld, formularfeld in (
+            ("folder", "folder"),
+            ("document_type", "document_type"),
+            ("motion_type", "motion_type"),
+            ("template", "template"),
+            ("letterhead", "letterhead"),
+            ("parent_document", "parent_motion"),
+            ("visibility", "visibility"),
+        ):
+            wert = request.POST.get(formularfeld, "").strip()
+            if wert:
+                inhalt[feld] = wert
+        ergebnis = ausfuehren(request, antraege.ANLEGEN, inhalt)
+        if not ergebnis.ok:
+            if ergebnis.problem is not None and ergebnis.problem.status == 404:
+                raise Http404(ergebnis.meldung)
+            messages.error(request, ergebnis.meldung)
             return self.render_to_response(self.get_context_data(**kwargs))
-
-        # Create the motion
-        motion = Motion(
-            organization=self.organization,
-            author=self.membership,
-            title=title,
-            summary=summary,
-            status="draft",
-            responsible=self.membership,  # Standard: Federführung = Autor
-        )
-
-        # Bezugsantrag und Sichtbarkeit (Issue #735): nur sichtbare Bezugsanträge, Sichtbarkeit nur mit Freigaberecht
-        error = references.apply_to_new_document(motion, self.membership, request.POST)
-        if error:
-            messages.error(request, error)
-            return self.render_to_response(self.get_context_data(**kwargs))
-
-        # Ordner-Ablage: Dokument im aktuell gewählten Ordner anlegen
-        folder_id = request.POST.get("folder", "").strip()
-        if folder_id:
-            motion.folder = _get_org_folder_or_404(self.organization, folder_id, self.membership)
-            # „Nichtöffentliche Vorgänge“: alle Vereidigten sehen es über den Ordner; gespeichert als „privat“
-            # für den Rückfall auf eine ältere Version, Freigaben gibt es dort nicht (Issue #873)
-            if motion.folder.is_sworn_in_only():
-                motion.visibility = "private"
-
-        # Handle document type (new system)
-        document_type_id = request.POST.get("document_type")
-        if document_type_id:
-            with contextlib.suppress(MotionType.DoesNotExist):
-                motion.document_type = MotionType.objects.get(id=document_type_id, organization=self.organization)
-
-        # Handle legacy type (fallback)
-        motion_type = request.POST.get("motion_type", "motion")
-        if motion_type in dict(Motion.LEGACY_TYPE_CHOICES):
-            motion.motion_type = motion_type
-
-        # Handle template
-        template_id = request.POST.get("template")
-        if template_id:
-            try:
-                template = MotionTemplate.objects.get(id=template_id, organization=self.organization)
-                motion.template = template
-
-                # Use template's letterhead if set
-                if template.letterhead:
-                    motion.letterhead = template.letterhead
-
-                # Pre-fill content from template (placeholders replaced)
-                if template.content_template:
-                    from ..export_service import replace_placeholders
-
-                    motion.set_content_encrypted(
-                        sanitize_editor_html(replace_placeholders(template.content_template, motion))
-                    )
-            except MotionTemplate.DoesNotExist:
-                pass
-
-        # Handle letterhead (overrides template letterhead)
-        letterhead_id = request.POST.get("letterhead")
-        if letterhead_id:
-            with contextlib.suppress(OrganizationLetterhead.DoesNotExist):
-                motion.letterhead = OrganizationLetterhead.objects.get(id=letterhead_id, organization=self.organization)
-
-        motion.save()
-
-        # Standard-Checkliste des Dokumenttyps anlegen
-        motion.apply_default_checklist()
-
         messages.success(request, "Dokument erstellt. Sie können jetzt den Inhalt bearbeiten.")
-        return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
+        return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=ergebnis.quittung.reference)
 
 
 class DocumentEditorView(WorkViewMixin, TemplateView):
@@ -303,6 +228,8 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                         # Änderungsvorschlag (#856): Ersatz für die Stelle, None = gewöhnlicher Kommentar
                         "vorschlag": comment.vorschlag,
                         "vorschlag_angenommen": comment.vorschlag_angenommen,
+                        # Vom KI-Assistenten formuliert (#1584): am Rand als KI-Vorschlag gekennzeichnet
+                        "ki": comment.ki_erzeugt,
                         "notiz": vorschlaege.notiz(comment),
                         "author_name": member_name(comment.author),
                         "author_initials": member_initials(comment.author),
@@ -411,7 +338,9 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True)
 
         # Letterheads for dropdown
-        letterheads = OrganizationLetterhead.objects.filter(organization=self.organization, is_active=True)
+        letterheads = list(OrganizationLetterhead.objects.filter(organization=self.organization, is_active=True))
+        # Dokumenteigenes Briefpapier eines treu übernommenen PDFs (#1600): nur in der Auswahl dieses Dokuments
+        letterheads = [*OrganizationLetterhead.alle.filter(dokument=motion), *letterheads]
         context["letterheads"] = letterheads
 
         # Current letterhead for editor background preview
@@ -420,9 +349,18 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
 
         # Serialize letterheads as JSON for dynamic JS-side rendering
         letterheads_json = []
+        neu_editor = self._neuer_editor()
         for lh in letterheads:
             if not lh.is_generated and not lh.pdf_file:
                 continue
+            lh_pdf_url = (
+                reverse(
+                    "work:document_letterhead_file",
+                    kwargs={"org_slug": self.organization.slug, "letterhead_id": lh.id},
+                )
+                if not lh.is_generated
+                else ""
+            )
             letterheads_json.append(
                 {
                     "id": str(lh.id),
@@ -450,6 +388,8 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                     "margin_left": lh.content_margin_left,
                     "font_family": lh.font_family,
                     "font_size": lh.font_size,
+                    # Seitenansicht mit echten Seiten (Satz-Kette, #1584)
+                    "satz": satz_konfig(lh, pdf_url=lh_pdf_url) if neu_editor else None,
                 }
             )
         context["letterheads_json"] = letterheads_json
@@ -502,6 +442,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         """Server-Werte für den Editor als ein JSON-Objekt (keine String-Interpolation in JS)."""
         org_slug = self.organization.slug
         user = self.request.user
+        is_guest = bool(getattr(self.membership, "is_guest", False))
 
         letterhead_config = None
         if letterhead:
@@ -552,6 +493,9 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             "collabUserColor": collab_color or "#3b82f6",
             "letterhead": letterhead_config,
             "letterheads": letterheads_json,
+            # Satz ohne Briefpapier und Schriftauswahl (neuer Editor, #1584)
+            "satzOhne": satz_konfig(None) if neu else None,
+            "schriften": editor_schriften() if neu else None,
             "inlineComments": inline_comments_data,
             # Ansicht des Editors: „neu“ (Kommentare am Rand, Ablauf in der Kopfzeile) oder „bisher“
             "ansicht": "neu" if neu else "bisher",
@@ -559,6 +503,13 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             # Kommentare erledigen dürfen ihre Verfasser und wer alle Dokumente bearbeiten darf (MotionCommentResolveView)
             "membershipId": str(self.membership.id),
             "erledigenAlle": self.membership.has_permission("motions.edit_all"),
+            # Wasserzeichen „Entwurf“ (Befehl work.document.set_draft_mark, #1600)
+            "draftMark": motion.draft_mark,
+            "entwurfKennzeichnen": not is_guest
+            and self.membership.has_permission("motions.edit")
+            and motion.can_edit(self.membership),
+            # „Als Vorlage speichern“ (Befehl work.template.create_from_document): Textzeilen des dokumenteigenen Briefpapiers
+            "vorlageSpeichern": self._vorlage_speichern(motion) if neu and not is_guest else None,
             "urls": {
                 "comment": reverse("work:document_comment", kwargs=motion_kwargs),
                 "status": reverse("work:document_status", kwargs=motion_kwargs),
@@ -568,189 +519,131 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                 "checklist": reverse("work:document_checklist", kwargs=motion_kwargs),
                 # POST: Zustimmung (Freigabe) bei einem Mitglied anfragen (Dialog „Zur Abstimmung geben“)
                 "approvalRequest": reverse("work:document_approval_request", kwargs=motion_kwargs),
+                # Befehle von Work über die Schnittstelle, mit der Browser-Sitzung (#1590)
+                "befehle": f"/api/mandari/v1/work/{org_slug}/befehle/",
+                "vorlagen": reverse("work:document_template_list", kwargs={"org_slug": org_slug}),
             },
+        }
+
+    def _vorlage_speichern(self, motion: Motion) -> dict[str, Any] | None:
+        """Angaben für „Als Vorlage speichern“; nur mit dem Recht, Vorlagen und Briefpapier anzulegen."""
+        if not self.membership.has_permission("organization.edit"):
+            return None
+        from ..vorlagen import briefpapier_texte_fuer_dialog, eigenes_briefpapier
+
+        return {
+            "eigenesBriefpapier": eigenes_briefpapier(motion) is not None,
+            # Vermerke der Verwaltung (Antragsnummer, Eingang) sind vorab abgewählt
+            "briefpapierTexte": briefpapier_texte_fuer_dialog(motion),
         }
 
     def post(self, request, *args, **kwargs):
         motion_id = kwargs.get("motion_id")
         motion = get_object_or_404(Motion, id=motion_id, organization=self.organization)
 
-        # Check edit permission
-        access_level = self._get_access_level(motion)
-        if access_level not in ("edit", "admin"):
+        # Ohne Schreibstufe: 403 für den Editor bzw. zurück zur Liste (die Befehle prüfen dieselbe Regel selbst)
+        if self._get_access_level(motion) not in ("edit", "admin"):
             return self._keine_berechtigung(request)
 
         action = request.POST.get("action", "save")
         # Gäste bearbeiten nur Titel und Inhalt; Papierkorb, Metadaten und das Formular
         # bleiben Mitgliedern vorbehalten (Issue #76)
-        is_guest = bool(getattr(self.membership, "is_guest", False))
-        if is_guest and action != "save":
+        if getattr(self.membership, "is_guest", False) and action != "save":
             return JsonResponse({"error": "Keine Berechtigung"}, status=403)
-
-        # Handle delete action (soft delete - move to trash): eigene Dokumente bzw. motions.delete
         if action == "delete":
-            if not motion.can_delete(self.membership):
-                if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-                    return JsonResponse({"error": "Keine Berechtigung"}, status=403)
-                messages.error(request, "Keine Berechtigung.")
-                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
-            try:
-                motion.status = "deleted"
-                motion.deleted_at = timezone.now()
-                # Nur diese Felder: Was inzwischen an anderer Stelle gespeichert wurde, bleibt unberührt
-                motion.save(update_fields=["status", "deleted_at", "updated_at"])
-
-                if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-                    return JsonResponse({"success": True, "redirect": True})
-
-                messages.success(request, "Dokument wurde in den Papierkorb verschoben.")
-                return redirect("work:documents", org_slug=self.organization.slug)
-            except Exception as e:
-                logger.exception(f"[DocumentEditor] DELETE FAILED: {e}")
-                if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-                    return JsonResponse({"error": "Löschen fehlgeschlagen."}, status=500)
-                raise
-
-        # Handle save action
+            return self._in_den_papierkorb(request, motion)
         if action == "save":
             # Nur, was der Editor schickt: Fremde Formulare, die versehentlich hierher posten (der Teilen-Dialog tat es
             # mit leerem Ziel), leerten sonst Text, Dokumenttyp und Briefpapier (#1018)
             if not {"content", "title", "document_type_id", "letterhead_id", "summary"} & set(request.POST):
                 return JsonResponse({"error": "Unbekannte Aktion"}, status=400)
-            try:
-                # Mitgeschickte Angaben (Feld des Dokuments: neuer Wert). Sie werden auf den Stand angewandt, der
-                # gespeichert wird, und nur diese Felder werden geschrieben.
-                aenderungen: dict[str, Any] = {}
-                title = request.POST.get("title", "").strip()
-                if title:
-                    aenderungen["title"] = title
-
-                if not is_guest:
-                    # Nur übernehmen, wenn mitgeschickt: Der Editor sendet die beim Anlegen
-                    # erfasste Zusammenfassung nicht mit und würde sie sonst leeren (#183).
-                    if "summary" in request.POST:
-                        aenderungen["summary"] = request.POST.get("summary", "").strip()
-
-                    # Dokumenttyp und Briefkopf nur aus der eigenen Organisation (leer = keiner), nur wenn mitgeschickt
-                    try:
-                        if "document_type_id" in request.POST:
-                            aenderungen["document_type"] = document_type_for(
-                                self.organization, request.POST.get("document_type_id", "").strip()
-                            )
-                        if "letterhead_id" in request.POST:
-                            aenderungen["letterhead"] = letterhead_for(
-                                self.organization, request.POST.get("letterhead_id", "").strip()
-                            )
-                    except FremdeAuswahlError:
-                        return JsonResponse({"error": "Ungültiger Dokumenttyp oder Briefkopf."}, status=400)
-
-                if "content" not in request.POST:
-                    # Mit Live-Zusammenarbeit sichert Yjs den Text; der Editor schickt dann nur die geänderten Felder
-                    # von Titel, Dokumenttyp und Briefpapier (#1018). Nur die mitgeschickten Felder schreiben: Text und
-                    # Kollaborationsstand bleiben unberührt, ein gleichzeitiges Sichern über die Verbindung oder aus
-                    # einem anderen Fenster wird nicht mit dem hier geladenen Stand überschrieben.
-                    for feld, wert in aenderungen.items():
-                        setattr(motion, feld, wert)
-                    felder = ["updated_at", *aenderungen]
-                    with transaction.atomic():
-                        # Überholte Requests schreiben nichts; die Zeilensperre des Zählers hält bis zum Schreiben (#1199)
-                        ueberholt = meta_ueberholt(request, motion)
-                        if ueberholt is not None:
-                            return self._meta_ueberholt(request, motion, ueberholt)
-                        motion.save(update_fields=felder)
-                    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-                        return JsonResponse(
-                            {
-                                "success": True,
-                                "saved_at": timezone.now().isoformat(),
-                                "meta_version": motion.meta_version,
-                            }
-                        )
-                    messages.success(request, "Änderungen gespeichert.")
-                    return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
-
-                # Gespeichert wird nur die Positivliste des Editors (apps/work/sanitize.py). Die Bereinigung läuft vor
-                # der Zeilensperre, damit eine lange Eingabe die Zeile nicht hält.
-                new_content = sanitize_editor_html(request.POST.get("content", ""))
-
-                with transaction.atomic():
-                    # Frisch und mit Zeilensperre lesen: Seit dem Laden oben können Status, Sichtbarkeit, Ordner,
-                    # Papierkorb oder die Einreichung an anderer Stelle geändert worden sein. Die Stufe gilt für
-                    # diesen Stand (ein inzwischen freigegebenes Dokument nimmt keinen Text mehr an), und geschrieben
-                    # werden unten nur die Felder dieses Speicherns.
-                    motion = lock_for_save(motion)
-                    if self._get_access_level(motion) not in ("edit", "admin"):
-                        return self._keine_berechtigung(request)
-                    for feld, wert in aenderungen.items():
-                        setattr(motion, feld, wert)
-
-                    try:
-                        old_content = motion.get_content_decrypted()
-                    except Exception:
-                        old_content = ""
-
-                    # Konflikt sichtbar machen statt still überschreiben (#184)
-                    konflikt = speicherkonflikt(request, old_content, new_content)
-                    if konflikt is not None:
-                        if isinstance(konflikt, JsonResponse):
-                            return konflikt
-                        messages.error(request, konflikt)
-                        return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
-
-                    # Gehen Titel, Dokumenttyp oder Briefpapier mit, gilt deren Reihenfolge auch hier: Ein überholter
-                    # Request schreibt nichts, auch nicht den Text (#1199)
-                    ueberholt = meta_ueberholt(request, motion)
-                    if ueberholt is not None:
-                        return self._meta_ueberholt(request, motion, ueberholt)
-
-                    # Create revision if content changed
-                    if old_content != new_content and old_content:
-                        try:
-                            # Eigener Sicherungspunkt: Scheitert die Revision, bleibt die Transaktion benutzbar
-                            with transaction.atomic():
-                                version = motion.revisions.count() + 1
-                                revision = MotionRevision(
-                                    motion=motion,
-                                    version=version,
-                                    changed_by=self.membership,
-                                    change_summary=request.POST.get("change_summary", "Automatische Speicherung"),
-                                )
-                                revision.set_content_encrypted(old_content)
-                                revision.save()
-                        except Exception as e:
-                            logger.exception(f"[DocumentEditor] REVISION CREATION FAILED: {e}")
-
-                    content_changed = _store_content(motion, new_content, old_content)
-                    felder = ["content_encrypted", "updated_at", *aenderungen]
-                    if content_changed:
-                        # Nur dann wurde der Kollaborationsstand verworfen
-                        felder += Motion.YJS_FIELDS
-                    motion.save(update_fields=felder)
-                if content_changed:
-                    _broadcast_doc_reload(motion)
-
-                if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-                    antwort: dict[str, Any] = {
-                        "success": True,
-                        "saved_at": timezone.now().isoformat(),
-                        "content_hash": content_fingerprint(new_content),
-                    }
-                    if hat_meta_felder(request):
-                        antwort["meta_version"] = motion.meta_version
-                    return JsonResponse(antwort)
-
-                messages.success(request, "Änderungen gespeichert.")
-                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
-
-            except Exception as e:
-                logger.exception(f"[DocumentEditor] SAVE FAILED: {e}")
-                if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-                    return JsonResponse({"error": "Speichern fehlgeschlagen."}, status=500)
-                messages.error(request, "Speichern fehlgeschlagen.")
-                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
-
+            return self._speichern(request, motion)
         # Metadaten (Bezug, Zuständigkeit …) setzt document_meta (Issue #586)
         return JsonResponse({"error": "Unbekannte Aktion"}, status=400)
+
+    def _in_den_papierkorb(self, request: HttpRequest, motion: Motion) -> HttpResponse:
+        """Dokument in den Papierkorb (Befehl ``work.document.trash``): eigene Dokumente bzw. motions.delete."""
+        ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        ergebnis = ausfuehren(request, antraege.IN_DEN_PAPIERKORB, {"document": str(motion.id)})
+        if ergebnis.ok:
+            if ajax:
+                return JsonResponse({"success": True, "redirect": True})
+            messages.success(request, "Dokument wurde in den Papierkorb verschoben.")
+            return redirect("work:documents", org_slug=self.organization.slug)
+        problem = ergebnis.problem
+        if problem is not None and problem.status >= 500:
+            logger.error("[DocumentEditor] DELETE FAILED (%s)", problem.kind)
+            if ajax:
+                return JsonResponse({"error": "Löschen fehlgeschlagen."}, status=500)
+            messages.error(request, "Löschen fehlgeschlagen.")
+            return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
+        if ajax:
+            return JsonResponse({"error": "Keine Berechtigung"}, status=403)
+        messages.error(request, "Keine Berechtigung.")
+        return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
+
+    @staticmethod
+    def _speicher_inhalt(request: HttpRequest, motion: Motion) -> dict[str, Any]:
+        """Speicher-POST des Editors in die Form des Vertrags ``work.document.save``; nur mitgeschickte Felder."""
+        post = request.POST
+        inhalt: dict[str, Any] = {"document": str(motion.id)}
+        if "title" in post:
+            inhalt["title"] = post.get("title", "").strip()
+        if "summary" in post:
+            inhalt["summary"] = post.get("summary", "").strip()
+        if "document_type_id" in post:
+            inhalt["document_type"] = post.get("document_type_id", "").strip() or None
+        if "letterhead_id" in post:
+            inhalt["letterhead"] = post.get("letterhead_id", "").strip() or None
+        if "content" in post:
+            inhalt["content"] = post.get("content", "")
+            if "change_summary" in post:
+                inhalt["change_summary"] = post.get("change_summary", "")
+        for feld in ("base_content_hash", "meta_version"):
+            wert = post.get(feld, "").strip()
+            if wert:
+                inhalt[feld] = wert
+        if post.get("force") == "1":
+            inhalt["force"] = True
+        return inhalt
+
+    def _speichern(self, request: HttpRequest, motion: Motion) -> HttpResponse:
+        """Titel, Angaben und Text speichern (Befehl ``work.document.save``); Antworten wie bisher."""
+        ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        inhalt = self._speicher_inhalt(request, motion)
+        ergebnis = ausfuehren(request, antraege.SPEICHERN, inhalt)
+        if ergebnis.ok:
+            daten = ergebnis.quittung.data if ergebnis.quittung else {}
+            if not ajax:
+                messages.success(request, "Änderungen gespeichert.")
+                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
+            antwort: dict[str, Any] = {"success": True, "saved_at": timezone.now().isoformat()}
+            if "content" in inhalt:
+                antwort["content_hash"] = daten.get("content_hash")
+                if {"title", "document_type", "letterhead"} & set(inhalt):
+                    antwort["meta_version"] = daten.get("meta_version")
+            else:
+                antwort["meta_version"] = daten.get("meta_version")
+            return JsonResponse(antwort)
+
+        problem = ergebnis.problem
+        assert problem is not None
+        if problem.status == 403:
+            return self._keine_berechtigung(request)
+        if problem.status == 409:
+            # Text inzwischen anders gespeichert (#184) bzw. Titel, Typ oder Briefpapier überholt (#1199)
+            if not ajax:
+                messages.error(request, problem.detail)
+                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
+            fehler = "conflict" if problem.kind == "konflikt" else "meta_ueberholt"
+            return JsonResponse({"error": fehler, "message": problem.detail, **problem.extensions}, status=409)
+        if problem.status >= 500:
+            logger.error("[DocumentEditor] SAVE FAILED (%s)", problem.kind)
+            if ajax:
+                return JsonResponse({"error": "Speichern fehlgeschlagen."}, status=500)
+            messages.error(request, "Speichern fehlgeschlagen.")
+            return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
+        return JsonResponse({"error": ergebnis.meldung}, status=400 if problem.status == 422 else problem.status)
 
     def _keine_berechtigung(self, request: HttpRequest) -> HttpResponse:
         """Antwort ohne Schreibstufe: 403 für den Editor, sonst Hinweis und zurück zur Liste."""
@@ -758,13 +651,6 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             return JsonResponse({"error": "Keine Berechtigung"}, status=403)
         messages.error(request, "Keine Berechtigung.")
         return redirect("work:documents", org_slug=self.organization.slug)
-
-    def _meta_ueberholt(self, request: HttpRequest, motion: Motion, ueberholt: JsonResponse | str) -> HttpResponse:
-        """Antwort auf einen überholten Speicher-POST (#1199): 409 für den Editor, sonst Hinweis und zurück."""
-        if isinstance(ueberholt, JsonResponse):
-            return ueberholt
-        messages.error(request, ueberholt)
-        return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
 
 
 class GuestSharedDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):

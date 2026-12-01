@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.invitation.resend:v1",
+  "title": "Einladung erneut senden",
+  "description": "Die Verwaltung sendet eine offene, noch gültige Einladung mit neuem Link erneut; die Gültigkeit läuft ab jetzt neu und die sendende Person gilt danach als einladende. Abgelaufen: 422 unzulaessig. Die Quittung nennt, ob die Mail versendet ist. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "invitation"
+  ],
+  "properties": {
+    "invitation": {
+      "title": "Einladung",
+      "description": "Kennung der Einladung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "invitation": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+    }
+  ]
+}

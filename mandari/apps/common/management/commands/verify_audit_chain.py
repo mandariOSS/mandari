@@ -22,6 +22,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
+from django.db import models
 
 from apps.common import audit_chain
 from apps.common.einmalig import EinmaligMixin
@@ -69,18 +70,23 @@ class Command(EinmaligMixin, BaseCommand):
         self.stdout.write(f"OK: {len(targets)} Bereich(e) geprüft.")
 
 
+def _bereiche(spec: audit_chain.ChainSpec) -> models.QuerySet[Any]:
+    """Bereiche einer Kette (Session-Mandanten, Organisationen); das Modell nennt die Kette (``scope_model``)."""
+    modell = spec.scope_model
+    if modell is None:
+        raise ValueError(f"Kette {spec.key} hat keine Bereiche")
+    return modell._default_manager.all()
+
+
 def targets_from_options(options: dict[str, Any]) -> list[tuple[audit_chain.ChainSpec, Any, str]]:
     """Zu prüfende bzw. zu verkettende Bereiche aus den Befehlsoptionen (auch für audit_chain_backfill)."""
-    from apps.session.models import SessionTenant
-    from apps.tenants.models import Organization
-
     if options.get("tenant"):
-        tenant = SessionTenant.objects.filter(slug=options["tenant"]).first()
+        tenant = _bereiche(audit_chain.SESSION).filter(slug=options["tenant"]).first()
         if tenant is None:
             raise CommandError(f"Mandant '{options['tenant']}' nicht gefunden.")
         return [(audit_chain.SESSION, tenant.pk, f"Session {tenant.slug}")]
     if options.get("organization"):
-        organization = Organization.objects.filter(slug=options["organization"]).first()
+        organization = _bereiche(audit_chain.FACTION).filter(slug=options["organization"]).first()
         if organization is None:
             raise CommandError(f"Organisation '{options['organization']}' nicht gefunden.")
         return [(audit_chain.FACTION, organization.pk, f"Fraktion {organization.slug}")]
@@ -88,11 +94,11 @@ def targets_from_options(options: dict[str, Any]) -> list[tuple[audit_chain.Chai
     chain = options.get("chain") or "all"
     targets: list[tuple[audit_chain.ChainSpec, Any, str]] = []
     if chain in ("all", "session"):
-        slugs = dict(SessionTenant.objects.values_list("pk", "slug"))
+        slugs = dict(_bereiche(audit_chain.SESSION).values_list("pk", "slug"))
         for scope_id in audit_chain.scope_ids(audit_chain.SESSION):
             targets.append((audit_chain.SESSION, scope_id, f"Session {slugs.get(scope_id, scope_id)}"))
     if chain in ("all", "faction"):
-        slugs = dict(Organization.objects.values_list("pk", "slug"))
+        slugs = dict(_bereiche(audit_chain.FACTION).values_list("pk", "slug"))
         for scope_id in audit_chain.scope_ids(audit_chain.FACTION):
             targets.append((audit_chain.FACTION, scope_id, f"Fraktion {slugs.get(scope_id, scope_id)}"))
     if chain in ("all", "security"):

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.application.renew_secret:v1",
+  "title": "Neues Client-Secret setzen",
+  "description": "Setzt ein neues Client-Secret einer vertraulichen Anwendung der Organisation; das bisherige gilt sofort nicht mehr. Für öffentliche Anwendungen 422. Recht in der Organisation: Organisationseinstellungen bearbeiten. Nur die Person selbst (Oberfläche oder Browser-Sitzung), nicht eine Anwendung mit Access-Token (403); ohne eingeschalteten Anbieter 404. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "application",
+    "client_secret"
+  ],
+  "properties": {
+    "application": {
+      "title": "Anwendung",
+      "description": "Kennung der Anwendung der Organisation.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "client_secret": {
+      "title": "Client-Secret",
+      "description": "Neues Client-Secret, vom Aufrufer aus einem sicheren Zufallsgenerator erzeugt, mindestens 64 Zeichen; gespeichert ist nur sein Hash.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,255}$"
+    }
+  },
+  "examples": [
+    {
+      "application": 42,
+      "client_secret": "ZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZxZx"
+    }
+  ]
+}

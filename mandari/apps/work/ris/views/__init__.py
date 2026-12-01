@@ -32,6 +32,7 @@ from .map import (
 from .meetings import (
     RISMeetingDetailView,
     RISMeetingsView,
+    RISUebernahmeView,
 )
 from .organizations import (
     RISOrganizationDetailView,
@@ -72,4 +73,5 @@ __all__ = [
     "RISPersonDetailView",
     "RISPersonsView",
     "RISSearchView",
+    "RISUebernahmeView",
 ]

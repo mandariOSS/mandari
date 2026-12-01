@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.membership.reactivate:v1",
+  "title": "Mitglied reaktivieren",
+  "description": "Aktiviert eine deaktivierte Mitgliedschaft wieder (auch aus „Nur Lesen“) und informiert die Person per Mail. Mitglieder- und Gast-Limit gelten; weitergehende Rechte kehren nur durch Administratoren zurück. Die Quittung nennt in data.mail, ob die Mail rausging. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership"
+  ],
+  "properties": {
+    "membership": {
+      "title": "Mitglied",
+      "description": "Kennung der Mitgliedschaft in der Organisation.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.support_ticket.create:v1",
+  "title": "Support-Ticket anlegen",
+  "description": "Legt ein Support-Ticket an; Betreff und Beschreibung sind Pflicht (sonst 422 unzulaessig), die Beschreibung liegt verschlüsselt. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ungeeignete fallen weg. Recht in der Organisation: Support-Tickets erstellen. Die Quittung nennt die Kennung des Tickets. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "subject",
+    "description"
+  ],
+  "properties": {
+    "subject": {
+      "title": "Betreff",
+      "description": "Betreff des Tickets.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung des Anliegens.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "category": {
+      "title": "Kategorie",
+      "description": "Art des Anliegens; ohne Angabe Frage.",
+      "type": "string",
+      "enum": [
+        "bug",
+        "feature",
+        "question",
+        "account",
+        "other"
+      ]
+    },
+    "priority": {
+      "title": "Priorität",
+      "description": "Dringlichkeit; ohne Angabe normal.",
+      "type": "string",
+      "enum": [
+        "low",
+        "normal",
+        "high",
+        "urgent"
+      ]
+    },
+    "attachments": {
+      "title": "Anlagen",
+      "description": "Name, Größe und SHA-256 je Anlage, höchstens fünf.",
+      "type": "array",
+      "maxItems": 5,
+      "x-content": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "description": "Dateiname mit Endung.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "size": {
+            "description": "Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824
+          },
+          "sha256": {
+            "description": "SHA-256 der Datei, hexadezimal und klein geschrieben.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "subject": "Export bricht ab",
+      "description": "Beim Export als PDF erscheint ein Fehler.",
+      "category": "bug"
+    }
+  ]
+}

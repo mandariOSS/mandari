@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.guest.invite:v1",
+  "title": "Gast einladen",
+  "description": "Richtet einen Gastzugang ein (Konto ohne Passwort, falls nötig, Mitgliedschaft ohne Rollen) und sendet die Zugangs-Mail. Optional mit Freigaben von Dokumenten und Ordnern, die die einladende Person freigeben darf; Dokumente ohne Freigaberecht höchstens mit der eigenen Stufe. data.documents und data.folders nennen die Zahl der Freigaben. Gast-Limit erreicht: 422 unzulaessig. Recht in der Organisation: Gäste einladen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "email"
+  ],
+  "properties": {
+    "email": {
+      "title": "E-Mail-Adresse",
+      "description": "Adresse des Gastes.",
+      "type": "string",
+      "maxLength": 254,
+      "x-content": true
+    },
+    "message": {
+      "title": "Nachricht",
+      "description": "Persönliche Nachricht in der Zugangs-Mail und an den Freigaben.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "share_level": {
+      "title": "Freigabestufe",
+      "description": "Lesen, Kommentieren oder Bearbeiten; ohne Angabe Lesen.",
+      "type": "string",
+      "enum": [
+        "view",
+        "comment",
+        "edit"
+      ]
+    },
+    "documents": {
+      "title": "Dokumente",
+      "description": "Kennungen der Dokumente, die der Gast erhält.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "folders": {
+      "title": "Ordner",
+      "description": "Kennungen der Ordner, die der Gast samt Unterordnern erhält.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "allow_download": {
+      "title": "Herunterladen erlaubt",
+      "description": "Die Freigaben erlauben Export und Anhänge; ohne Angabe erlaubt.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "email": "gast@example.org",
+      "share_level": "comment",
+      "documents": [
+        "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+      ],
+      "allow_download": false
+    }
+  ]
+}

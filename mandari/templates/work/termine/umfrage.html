@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Terminumfrage (Issue #1489) als Raster wie bei Terminumfragen üblich: je Vorschlag eine Spalte mit Kalenderblatt
 (Monat, Tag, Wochentag, Uhrzeit), je gefragter Person eine Zeile. Die eigene Zeile steht oben und lässt sich ankreuzen
@@ -41,6 +42,7 @@ darf_sitzung, sitzungsarten und sitzung_sichtbar.
 
         <form method="post" data-testid="umfrage-antworten">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div class="tu-raster" role="region" aria-labelledby="tu-antworten-h" tabindex="0">
                 <table class="tu-tabelle">
                     <thead>
@@ -144,6 +146,7 @@ darf_sitzung, sitzungsarten und sitzung_sichtbar.
         <c-work.neben-abschnitt titel="Termin festlegen" kennung="tu-festlegen-h">
             <form method="post" action="{% url 'work:terminumfrage_festlegen' org_slug=organization.slug umfrage_id=umfrage.id %}" class="tu-formular" data-testid="umfrage-festlegen">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <p class="fs-meta">Die Gefragten sind dazu eingeladen, ihre Antwort aus der Umfrage steht schon daran. Die Umfrage ist danach abgeschlossen.</p>
                 <c-form.select name="vorschlag" id="umfrage-vorschlag" label="Vorschlag" dicht>
                     {% for zeile in uebersicht.zeilen %}
@@ -174,6 +177,7 @@ darf_sitzung, sitzungsarten und sitzung_sichtbar.
                         <summary><i data-lucide="calendar-plus" aria-hidden="true"></i>Weiteren Vorschlag ergänzen</summary>
                         <form method="post" action="{% url 'work:terminumfrage_vorschlag' org_slug=organization.slug umfrage_id=umfrage.id %}" data-testid="umfrage-vorschlag-neu">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <label class="tu-feld">Tag <input type="date" name="tag" required class="wf-eingabe"></label>
                             <label class="tu-feld">Beginn <input type="time" name="beginn" required class="wf-eingabe"></label>
                             <label class="tu-feld">Ende <input type="time" name="ende" class="wf-eingabe"></label>
@@ -188,6 +192,7 @@ darf_sitzung, sitzungsarten und sitzung_sichtbar.
                         <summary class="tu-gefahr"><i data-lucide="trash-2" aria-hidden="true"></i>Umfrage löschen</summary>
                         <form method="post" action="{% url 'work:terminumfrage_loeschen' org_slug=organization.slug umfrage_id=umfrage.id %}" data-testid="umfrage-loeschen">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <p class="fs-meta">Die Umfrage und alle Antworten verschwinden.{% if umfrage.termin or umfrage.faction_meeting %} Was daraus entstanden ist, bleibt.{% endif %} Das lässt sich nicht rückgängig machen.</p>
                             <button type="submit" class="wf-knopf wf-klein tu-loeschen">Endgültig löschen</button>
                         </form>

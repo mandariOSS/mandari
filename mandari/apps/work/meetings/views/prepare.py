@@ -6,19 +6,32 @@ Org-weite Sitzungsvorbereitung — Hauptansicht mit 5 Sektionen pro TOP:
 3. Redebeitrag (pro User, teilbar)
 4. Fraktionsdiskussion (org-weit)
 5. Dokumente (org-weit)
+
+Die Seite liest nur: Die Vorbereitung der Organisation entsteht mit dem ersten Befehl, der etwas zur Sitzung
+speichert (``apps/work/befehle/vorbereitung.py``, Issue #1590), nie beim Ansehen.
 """
 
+from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.common.params import json_body
+from apps.work.befehle import ausfuehren
+from apps.work.befehle import vorbereitung as befehle
 
-from .. import selectors, services, vorbereitung
+from .. import selectors, vorbereitung
 from ..models import AgendaItemNote, AgendaItemPosition
 from ..serializers import build_prepare_config
-from ._helpers import unauthorized
+from ._helpers import befehl_fehler, unauthorized
+
+#: Formular-Aktionen der Seite (früher ``services.apply_preparation_action``) und ihre Befehle
+AKTIONEN = {
+    "save_notes": befehle.NOTIZEN_SPEICHERN,
+    "mark_prepared": befehle.ABSCHLIESSEN,
+    "unmark_prepared": befehle.WIEDER_OEFFNEN,
+}
 
 
 class MeetingPrepareView(WorkViewMixin, TemplateView):
@@ -52,8 +65,8 @@ class MeetingPrepareView(WorkViewMixin, TemplateView):
         if not self.membership:
             return context
 
-        # Org-weite Preparation (eine pro Org+Meeting)
-        preparation = services.ensure_preparation(self.organization, meeting, self.membership)
+        # Org-weite Preparation (eine pro Org+Meeting); ``None``, solange niemand etwas gespeichert hat
+        preparation = selectors.get_preparation(self.organization, meeting)
         data = selectors.load_preparation_data(self.organization, self.membership, meeting)
 
         context["preparation"] = preparation
@@ -89,11 +102,11 @@ class MeetingPrepareView(WorkViewMixin, TemplateView):
         """
         Form-/JSON-Submissions verarbeiten.
 
-        JSON (Auto-Save der UI): {"notes": "..."} speichert die org-weiten
-        Sitzungsnotizen idempotent und liefert JSON zurück.
+        JSON (Auto-Save der UI): {"notes": "..."} speichert die org-weiten Sitzungsnotizen idempotent
+        (``work.meeting_preparation.update_notes``) und liefert JSON zurück.
 
-        Form-Actions (save_notes, mark_prepared, unmark_prepared) siehe
-        ``services.apply_preparation_action``.
+        Form-Actions: save_notes (Notizen), mark_prepared und unmark_prepared (``work.meeting_preparation.complete``
+        bzw. ``.reopen``; der Status wird inzwischen aus der inhaltlichen Arbeit abgeleitet, die Aktionen bleiben).
         """
         bodies = selectors.organization_bodies(self.organization)
         if bodies is None:
@@ -109,12 +122,21 @@ class MeetingPrepareView(WorkViewMixin, TemplateView):
             if data is None:
                 return JsonResponse({"error": "Ungültige Anfrage."}, status=400)
             if "notes" in data:
-                services.save_meeting_notes(self.organization, meeting, self.membership, data.get("notes") or "")
+                ergebnis = ausfuehren(
+                    request, befehle.NOTIZEN_SPEICHERN, befehle.inhalt_notizen(meeting.id, data.get("notes") or "")
+                )
+                if not ergebnis.ok:
+                    return befehl_fehler(ergebnis)
             return JsonResponse({"success": True})
 
-        if self.membership:
-            services.apply_preparation_action(
-                self.organization, meeting, self.membership, request.POST.get("action"), request.POST.get("notes", "")
-            )
+        befehl = AKTIONEN.get(request.POST.get("action") or "")
+        if self.membership and befehl is not None:
+            if befehl == befehle.NOTIZEN_SPEICHERN:
+                inhalt = befehle.inhalt_notizen(meeting.id, request.POST.get("notes", ""))
+            else:
+                inhalt = {"meeting": str(meeting.id)}
+            ergebnis = ausfuehren(request, befehl, inhalt)
+            if not ergebnis.ok:
+                messages.error(request, ergebnis.meldung)
 
         return redirect("work:meeting_prepare", org_slug=self.organization.slug, meeting_id=self.kwargs["meeting_id"])

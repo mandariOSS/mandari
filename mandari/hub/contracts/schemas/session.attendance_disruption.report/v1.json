@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.attendance_disruption.report:v1",
+  "title": "Störung einer zugeschalteten Person vermerken",
+  "description": "Störung ab jetzt mit Ursache, Verantwortungsbereich und internem Vermerk; bis zum Ende zählt die Person nicht zur Beschlussfähigkeit. Nur für Zugeschaltete in hybriden und digitalen Sitzungen. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "attendance"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "attendance": {
+      "title": "Anwesenheit",
+      "description": "Kennung der Zeile der Anwesenheitsliste.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "cause": {
+      "title": "Ursache",
+      "description": "connection, audio, video oder other; ohne Angabe connection.",
+      "type": "string",
+      "enum": [
+        "connection",
+        "audio",
+        "video",
+        "other"
+      ]
+    },
+    "responsibility": {
+      "title": "Verantwortungsbereich",
+      "description": "municipality (Kommune) oder other (außerhalb); leer ohne Feststellung.",
+      "type": "string",
+      "enum": [
+        "",
+        "municipality",
+        "other"
+      ]
+    },
+    "note": {
+      "title": "Vermerk",
+      "description": "Interner Vermerk, etwa „telefonisch gemeldet“.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "attendance": "9f8e7d6c-5b4a-4392-8a1f-2e3d4c5b6a79",
+      "cause": "audio",
+      "note": "telefonisch gemeldet"
+    }
+  ]
+}

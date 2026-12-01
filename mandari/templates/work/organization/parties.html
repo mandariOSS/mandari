@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Ratsfraktionen{% endblock %}
 
@@ -31,7 +32,7 @@
                     <span class="text-sm text-gray-500 dark:text-gray-400 truncate">{{ contact.email }}</span>
                 </div>
                 <form method="post" action="" class="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100 transition-opacity shrink-0">
-                    {% csrf_token %}
+                    {% csrf_token %}{% idempotenzschluessel %}
                     <input type="hidden" name="action" value="delete_admin_contact">
                     <input type="hidden" name="contact_id" value="{{ contact.id }}">
                     <button type="submit" class="p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
@@ -45,20 +46,20 @@
         {% endif %}
 
         <form method="post" action="" class="flex items-end gap-3">
-            {% csrf_token %}
+            {% csrf_token %}{% idempotenzschluessel %}
             <input type="hidden" name="action" value="add_admin_contact">
             <div class="flex-1 min-w-0">
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Bezeichnung</label>
                 <input type="text" name="contact_label" required placeholder="z.B. Ratsbüro"
-                       class="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none text-sm">
+                       class="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden text-sm">
             </div>
             <div class="flex-1 min-w-0">
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">E-Mail</label>
                 <input type="email" name="contact_email" required placeholder="ratsbuero@stadt.de"
-                       class="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none text-sm">
+                       class="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden text-sm">
             </div>
             <button type="submit"
-                    class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-sm">
+                    class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-xs">
                 <i data-lucide="plus" class="w-4 h-4"></i>
                 Hinzufügen
             </button>
@@ -75,16 +76,16 @@
         </p>
 
         <form method="post" action="" class="flex items-end gap-3 mb-5">
-            {% csrf_token %}
+            {% csrf_token %}{% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_coalition">
             <div class="flex-1">
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Koalitionsname</label>
                 <input type="text" name="coalition_name" value="{{ coalition_name }}"
                        placeholder="z.B. Ampel, Rot-Grün"
-                       class="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none text-sm">
+                       class="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden text-sm">
             </div>
             <button type="submit"
-                    class="shrink-0 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-sm">
+                    class="shrink-0 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-xs">
                 Speichern
             </button>
         </form>
@@ -121,7 +122,7 @@
                 <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Alle Fraktionen im Rat</p>
             </div>
             <button @click="showAdd = !showAdd" type="button"
-                    class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-sm">
+                    class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-xs">
                 <i data-lucide="plus" class="w-4 h-4"></i>
                 Fraktion hinzufügen
             </button>
@@ -130,30 +131,30 @@
         {# --- Inline Add Form --- #}
         <template x-if="showAdd">
             <form method="post" action="" class="mb-4 p-4 bg-primary-50 dark:bg-primary-900/10 border border-primary-200 dark:border-primary-800 rounded-xl space-y-3">
-                {% csrf_token %}
+                {% csrf_token %}{% idempotenzschluessel %}
                 <input type="hidden" name="action" value="add_party">
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div>
                         <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Name *</label>
                         <input type="text" name="name" required placeholder="Name der Fraktion"
-                               class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none">
+                               class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Kurzname *</label>
                         <input type="text" name="short_name" required placeholder="Kürzel" maxlength="20"
-                               class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none">
+                               class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">E-Mail</label>
                         <input type="email" name="email" placeholder="fraktion@example.de"
-                               class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none">
+                               class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Farbe</label>
                         <div class="flex items-center gap-2">
-                            <input type="color" name="color" value="#6b7280" class="w-8 h-8 rounded cursor-pointer border-0 p-0">
+                            <input type="color" name="color" value="#6b7280" class="w-8 h-8 rounded-sm cursor-pointer border-0 p-0">
                             <label class="flex items-center gap-1.5 text-xs">
-                                <input type="checkbox" name="is_coalition_member" class="w-3.5 h-3.5 text-primary-600 rounded">
+                                <input type="checkbox" name="is_coalition_member" class="w-3.5 h-3.5 text-primary-600 rounded-sm">
                                 Koalition
                             </label>
                         </div>
@@ -186,10 +187,10 @@
                         <span class="font-medium text-gray-900 dark:text-white">{{ party.name }}</span>
                         <span class="text-sm text-gray-500">({{ party.short_name }})</span>
                         {% if party.is_coalition_member %}
-                        <span class="px-1.5 py-0.5 text-[10px] font-medium bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-300 rounded">Koalition</span>
+                        <span class="px-1.5 py-0.5 text-[10px] font-medium bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-300 rounded-sm">Koalition</span>
                         {% endif %}
                         {% if not party.is_active %}
-                        <span class="px-1.5 py-0.5 text-[10px] font-medium bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400 rounded">Inaktiv</span>
+                        <span class="px-1.5 py-0.5 text-[10px] font-medium bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400 rounded-sm">Inaktiv</span>
                         {% endif %}
                     </div>
                     <div class="flex items-center gap-3 shrink-0">
@@ -204,7 +205,7 @@
                 <div x-show="editing === '{{ party.id }}'" x-cloak
                      class="border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-4">
                     <form method="post" action="" class="space-y-3">
-                        {% csrf_token %}
+                        {% csrf_token %}{% idempotenzschluessel %}
                         <input type="hidden" name="action" value="update_party">
                         <input type="hidden" name="party_id" value="{{ party.id }}">
 
@@ -212,21 +213,21 @@
                             <div>
                                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Name *</label>
                                 <input type="text" name="name" value="{{ party.name }}" required
-                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none">
+                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
                             </div>
                             <div>
                                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Kurzname *</label>
                                 <input type="text" name="short_name" value="{{ party.short_name }}" required maxlength="20"
-                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none">
+                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
                             </div>
                             <div>
                                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">E-Mail</label>
                                 <input type="email" name="email" value="{{ party.email }}"
-                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none">
+                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
                             </div>
                             <div>
                                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Farbe</label>
-                                <input type="color" name="color" value="{{ party.color }}" class="w-8 h-8 rounded cursor-pointer border-0 p-0">
+                                <input type="color" name="color" value="{{ party.color }}" class="w-8 h-8 rounded-sm cursor-pointer border-0 p-0">
                             </div>
                         </div>
 
@@ -234,24 +235,24 @@
                             <div>
                                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Ansprechpartner</label>
                                 <input type="text" name="contact_name" value="{{ party.contact_name }}"
-                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none">
+                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
                             </div>
                             <div>
                                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Telefon</label>
                                 <input type="text" name="contact_phone" value="{{ party.contact_phone }}"
-                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none">
+                                       class="w-full px-3 py-1.5 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
                             </div>
                             <div class="flex items-end gap-4 pb-1">
                                 <label class="flex items-center gap-2 text-sm cursor-pointer">
                                     <input type="checkbox" name="is_coalition_member" {% if party.is_coalition_member %}checked{% endif %}
-                                           class="w-4 h-4 text-primary-600 rounded">
+                                           class="w-4 h-4 text-primary-600 rounded-sm">
                                     Koalitionspartner
                                 </label>
                             </div>
                             <div class="flex items-end gap-4 pb-1">
                                 <label class="flex items-center gap-2 text-sm cursor-pointer">
                                     <input type="checkbox" name="is_active" {% if party.is_active %}checked{% endif %}
-                                           class="w-4 h-4 text-primary-600 rounded">
+                                           class="w-4 h-4 text-primary-600 rounded-sm">
                                     Aktiv
                                 </label>
                             </div>
@@ -276,7 +277,7 @@
                         </div>
                     </form>
                     <form method="post" action="" x-ref="deleteForm{{ forloop.counter }}" class="hidden">
-                        {% csrf_token %}
+                        {% csrf_token %}{% idempotenzschluessel %}
                         <input type="hidden" name="action" value="delete_party">
                         <input type="hidden" name="party_id" value="{{ party.id }}">
                     </form>

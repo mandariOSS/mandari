@@ -13,6 +13,11 @@ Ablauf:
    erhält eine Eingangsbestätigung per E-Mail (Issue #316).
 4. Was danach in Session passiert (Eingang, Vorlagennummer, Beratungsfolge, Beschluss),
    meldet ``administration_feedback`` zurück (Issue #316).
+
+Zwei Befehle, je beim Eigentümer (Issue #1590): ``submission.submit`` legt den Antrag in Session an
+(``send_submission``, ohne offene Transaktion), danach hält ``work.document.record_submission`` die Quittung in Work
+fest (``apps/work/befehle/einreichung.py`` mit ``record_receipt``). Die Seite sendet den zweiten Befehl selbst
+(``ausfuehren``); ``submit_motion`` führt beide nacheinander aus, etwa für die Demo-Daten.
 """
 
 from __future__ import annotations
@@ -22,6 +27,8 @@ import html
 import logging
 import re
 from contextlib import ExitStack
+from datetime import date
+from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
@@ -50,6 +57,8 @@ APPLICATION_TYPE_HINTS = [
 
 # Status, aus denen nicht (mehr) eingereicht wird
 NOT_SUBMITTABLE_STATUSES = {"completed", "adopted", "rejected", "withdrawn", "archived", "deleted"}
+#: Antragsarten des Formulars (Vertrag ``submission.submit``)
+APPLICATION_TYPES = ("motion", "inquiry", "resolution", "urgent", "amendment", "other")
 
 
 class SubmissionError(ValueError):
@@ -146,7 +155,7 @@ def guess_application_type(motion) -> str:
 # =============================================================================
 
 
-def get_connection(organization):
+def get_connection(organization: Any) -> Any:
     from .models import AdministrationConnection
 
     return (
@@ -422,15 +431,86 @@ def problem_message(problem) -> str:
     return SUBMIT_FAILED
 
 
+def form_from_post(post) -> tuple[dict, list[str]]:
+    """Angaben des Formulars für den Session-Weg und die Fehler darin (feste Texte), wie bisher an der Seite."""
+    form = {
+        "title": (post.get("title") or "").strip(),
+        "application_type": post.get("application_type") or "motion",
+        "resolution_proposal": (post.get("resolution_proposal") or "").strip(),
+        "justification": (post.get("justification") or "").strip(),
+        "financial_impact": (post.get("financial_impact") or "").strip(),
+        "co_signers": (post.get("co_signers") or "").strip(),
+        "is_urgent": post.get("is_urgent") == "on",
+        "urgency_reason": (post.get("urgency_reason") or "").strip(),
+        "target_organization_id": post.get("target_organization") or "",
+        "deadline": None,
+        "deadline_raw": (post.get("deadline") or "").strip(),
+    }
+    errors = []
+    if form["deadline_raw"]:
+        try:
+            form["deadline"] = date.fromisoformat(form["deadline_raw"])
+        except ValueError:
+            errors.append("Der gewünschte Beratungstermin ist kein gültiges Datum.")
+    if form["application_type"] not in APPLICATION_TYPES:
+        errors.append("Ungültige Antragsart.")
+    if form["is_urgent"] and not form["urgency_reason"]:
+        errors.append("Bitte die Dringlichkeit kurz begründen.")
+    if not form["resolution_proposal"]:
+        errors.append("Der Beschlussvorschlag darf nicht leer sein.")
+    if not form["justification"]:
+        errors.append("Die Begründung darf nicht leer sein.")
+    if post.get("confirm") != "on":
+        errors.append("Bitte bestätigen, dass der Antrag verbindlich eingereicht werden soll.")
+    return form, errors
+
+
 def submit_motion(motion, membership, data: dict, *, skipped: list[str] | None = None):
     """
     Antrag an die verbundene Verwaltung übergeben und das Dokument auf „Eingereicht“ setzen. ``data`` enthält
-    die geprüften Formularwerte.
+    die geprüften Formularwerte; liefert den Antrag in Session.
+
+    Beide Befehle nacheinander (siehe Moduldokumentation): ``send_submission`` und ``record_in_work``, mit
+    demselben aus dem Dokument abgeleiteten Schlüssel. Scheitert das Festhalten in Work, liefert die Wiederholung
+    dieselbe Quittung von Session und hält sie dann fest.
+    """
+    key = idempotency_key(motion)
+    receipt = send_submission(motion, membership, data, skipped=skipped, key=key)
+    record_in_work(motion, membership, receipt.aggregate_id, key=key)
+    motion.refresh_from_db()
+    return motion.session_application
+
+
+def record_in_work(motion: Any, membership: Any, submission_id: Any, *, via: str = "session", key: str) -> None:
+    """
+    Einreichung über den Befehl ``work.document.record_submission`` in Work festhalten (``via``: ``session`` oder
+    ``email``). Ein abgelehnter Befehl ergibt ``SubmissionError`` mit der Meldung des Befehls.
+    """
+    from hub.commands import Command, CommandError, InProcessClient
+
+    command = Command(
+        name="work.document.record_submission",
+        body={"document": str(motion.pk), "submission": str(submission_id), "via": via},
+        idempotency_key=key,
+        tenant_ref=f"org:{motion.organization_id}",
+        actor_ref=f"user:{membership.user_id}",
+    )
+    try:
+        InProcessClient().send(command)
+    except CommandError as exc:
+        raise SubmissionError(str(exc.problem.detail)) from None
+
+
+def send_submission(motion, membership, data: dict, *, skipped: list[str] | None = None, key: str | None = None):
+    """
+    Antrag an die verbundene Verwaltung übergeben (Befehl ``submission.submit``); liefert die Quittung von Session.
+    ``data`` enthält die geprüften Formularwerte, ``key`` den Schlüssel (sonst aus dem Dokument abgeleitet).
 
     Der Antrag geht als Befehl ``submission.submit`` an mandari Session (Issue #540); geprüft wird dort. Die
     Quittung ist festgeschrieben, bevor Work seinen Stand speichert (Muster aus #539): Schlüssel aus dem
-    Dokument ableiten, Befehl senden, Quittung speichern. Scheitert der letzte Schritt, liefert die Wiederholung
-    mit demselben Schlüssel dieselbe Quittung. Der Aufruf steht deshalb nie in einer offenen Transaktion.
+    Dokument ableiten, Befehl senden, Quittung speichern (``record_in_work``). Scheitert der letzte Schritt,
+    liefert die Wiederholung mit demselben Schlüssel dieselbe Quittung. Der Aufruf steht deshalb nie in einer
+    offenen Transaktion.
 
     Wird ``skipped`` übergeben, stehen danach die Anhänge darin, die nicht übernommen wurden (Name mit Grund) –
     etwa nach der Virenprüfung oder weil die Datei fehlt.
@@ -446,7 +526,7 @@ def submit_motion(motion, membership, data: dict, *, skipped: list[str] | None =
         raise SubmissionError(reason)
 
     # Vor dem Lesen der Anlagen: Der Schlüssel gehört zum Stand, den diese Anfrage geprüft hat.
-    key = idempotency_key(motion)
+    key = key or idempotency_key(motion)
     with ExitStack() as stack:
         items, files, documents, not_transferred = _open_attachments(motion, stack)
         # Große Anlagen brauchen Zeit; ist das Dokument inzwischen eingereicht, nicht noch einmal senden.
@@ -473,25 +553,53 @@ def submit_motion(motion, membership, data: dict, *, skipped: list[str] | None =
         logger.info("Einreichung %s: %s Anhänge nicht übernommen", receipt.aggregate_id, len(not_transferred))
         if skipped is not None:
             skipped.extend(not_transferred)
+    return receipt
 
-    _record_receipt(motion, membership, connection, receipt)
-    motion.refresh_from_db()
-    return motion.session_application
+
+def submitted_application(organization: Any, application_id: Any, user_id: Any) -> tuple[Any, Any]:
+    """
+    Antrag in Session, den diese Person für die Organisation über deren Verbindung eingereicht hat, sonst ``None``.
+    Nur solche Einreichungen hält ``work.document.record_submission`` an einem Dokument fest.
+    """
+    from apps.session.models import SessionApplication
+
+    connection = get_connection(organization)
+    if connection is None:
+        return None, None
+    application = SessionApplication.objects.filter(
+        pk=application_id,
+        tenant_id=connection.tenant_id,
+        submitting_organization=organization,
+        submitted_by_user_id=user_id,
+    ).first()
+    return application, connection
+
+
+def application_for(receipt: Any) -> Any:
+    """Antrag in Session zu einer Quittung von ``submission.submit`` (für die Meldung nach dem Einreichen)."""
+    from apps.session.models import SessionApplication
+
+    return SessionApplication.objects.select_related("tenant").get(pk=receipt.aggregate_id)
 
 
 @transaction.atomic
-def _record_receipt(motion, membership, connection, receipt) -> None:
-    """Quittung in Work festhalten: Verknüpfung, Status über die Übergänge, erstes Rückmeldeereignis."""
+def record_receipt(motion, membership, connection, application) -> bool:
+    """
+    Quittung in Work festhalten: Verknüpfung, Status über die Übergänge, erstes Rückmeldeereignis. ``False``, wenn
+    das Dokument schon mit diesem Antrag verknüpft ist (eine Wiederholung). Befehl ``work.document.record_submission``.
+    """
     from .administration_feedback import SUBMISSION_VIA, record_submission, send_receipt
     from .models import Motion
 
     locked = Motion.objects.select_for_update().get(pk=motion.pk)
-    if locked.session_application_id == receipt.aggregate_id:
-        return  # Eine gleichzeitige Wiederholung hat die Quittung schon festgehalten
+    if locked.session_application_id == application.pk:
+        return False  # Eine gleichzeitige Wiederholung hat die Quittung schon festgehalten
     if locked.session_application_id:
         raise SubmissionError("Dieses Dokument wurde bereits eingereicht.")
+    if Motion.objects.filter(session_application=application).exists():
+        raise SubmissionError("Dieser Antrag ist schon mit einem anderen Dokument verknüpft.")
 
-    locked.session_application_id = receipt.aggregate_id
+    locked.session_application = application
     locked.administration_status = "submitted"
     locked.save(update_fields=["session_application", "administration_status", "updated_at"])
     # Status über die definierten Übergänge (Issue #316): Wer mit Freigaberecht einreicht, gibt damit frei
@@ -512,3 +620,4 @@ def _record_receipt(motion, membership, connection, receipt) -> None:
 
     motion_id, membership_id = locked.pk, membership.pk
     transaction.on_commit(lambda: send_receipt(motion_id, membership_id), robust=True)
+    return True

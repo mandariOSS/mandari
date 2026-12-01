@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.agenda_speech_note.delete:v1",
+  "title": "Redebeitrag zu einem TOP löschen",
+  "description": "Löscht den eigenen Redebeitrag zu einem TOP; gibt es keinen, bleibt es dabei. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung des TOPs und unter deleted, ob es einen gab. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts im RIS.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+    }
+  ]
+}

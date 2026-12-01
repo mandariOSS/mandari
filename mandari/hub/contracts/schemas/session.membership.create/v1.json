@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.membership.create:v1",
+  "title": "Gremium besetzen",
+  "description": "Die Verwaltung nimmt eine Person mit Funktion, Stimmrecht und Zeitraum in ein Gremium auf. Ohne Beginn gilt der heutige Tag; die Wahlperiode folgt dem Beginn. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Gremien verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization",
+    "person"
+  ],
+  "properties": {
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "person": {
+      "title": "Person",
+      "description": "Kennung der Person im Mandanten.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "title": "Funktion",
+      "description": "Code der Funktion im Gremium, etwa member, chair, deputy_chair, expert_citizen, advisor, guest.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "has_voting_rights": {
+      "title": "Stimmrecht",
+      "description": "Stimmberechtigt. Funktionen ohne Stimmrecht nach dem Gesetz (Grundmandat, hinzugewählt) haben es nie.",
+      "type": "boolean"
+    },
+    "substitute_for": {
+      "title": "Vertritt",
+      "description": "Kennung der Person, die vertreten wird.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "start_date": {
+      "title": "Beginn",
+      "description": "Erster Tag der Besetzung.",
+      "type": "string",
+      "format": "date"
+    },
+    "end_date": {
+      "title": "Ende",
+      "description": "Letzter Tag der Besetzung; ohne Angabe offen.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "organization": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      "person": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+      "role": "member",
+      "has_voting_rights": true,
+      "start_date": "2026-11-01"
+    }
+  ]
+}

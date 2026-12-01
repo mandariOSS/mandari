@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.consultation.schedule:v1",
+  "title": "Beratungsstation terminieren",
+  "description": "Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "consultation"
+  ],
+  "properties": {
+    "consultation": {
+      "title": "Beratungsstation",
+      "description": "Kennung der Station (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "meeting": {
+      "title": "Zielsitzung",
+      "description": "Nur für Stationen ohne Zielsitzung: Kennung der Sitzung des Gremiums.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+    },
+    {
+      "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "meeting": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance.export_sepa:v1",
+  "title": "SEPA-Datei Sitzungsgeld erzeugen",
+  "description": "Die Verwaltung exportiert die genehmigten, noch nicht exportierten Positionen eines Zeitraums als Überweisungen (SEPA pain.001, je Person eine). Vorher werden offene Positionen ohne Grundlage storniert. Die Positionen von Personen mit IBAN erhalten unter Sperre eine fortlaufende Referenz (SG-Jahr-Nummer) und gelten als ausgezahlt; die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Positionen, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche aus den gekennzeichneten Positionen. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "period_start",
+    "period_end"
+  ],
+  "properties": {
+    "period_start": {
+      "title": "Von",
+      "description": "Erster Tag des Zeitraums (Tag der Sitzung).",
+      "type": "string",
+      "format": "date"
+    },
+    "period_end": {
+      "title": "Bis",
+      "description": "Letzter Tag des Zeitraums, nicht vor dem ersten.",
+      "type": "string",
+      "format": "date"
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums; ohne Angabe alle Gremien.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "period_start": "2026-11-01",
+      "period_end": "2026-11-30",
+      "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.membership.assign_committees:v1",
+  "title": "Gremien eines Mitglieds zuordnen",
+  "description": "Ordnet einem Mitglied Gremien der verknüpften Kommune(n) zu; die Liste ersetzt die bisherige, fremde Gremien fallen weg. Recht in der Organisation: Mitglieder ansehen und Mitglieder bearbeiten (Administratoren immer); fehlt eines, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership"
+  ],
+  "properties": {
+    "membership": {
+      "title": "Mitglied",
+      "description": "Kennung der Mitgliedschaft in der Organisation.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "committees": {
+      "title": "Gremien",
+      "description": "Kennungen der Gremien im RIS-Bestand.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      "committees": [
+        "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+        "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+      ]
+    },
+    {
+      "membership": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      "committees": []
+    }
+  ]
+}

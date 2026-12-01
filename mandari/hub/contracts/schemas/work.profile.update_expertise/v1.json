@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.profile.update_expertise:v1",
+  "title": "Eigene Fachgebiete festlegen",
+  "description": "Ersetzt die Fachgebiete der handelnden Person aus dem Themenkatalog der Organisation; Themen anderer Organisationen fallen weg. Die Quittung nennt ihre Zahl (count). Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "topics"
+  ],
+  "properties": {
+    "topics": {
+      "title": "Fachgebiete",
+      "description": "Kennungen der Themen.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "topics": [
+        "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+      ]
+    }
+  ]
+}

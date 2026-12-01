@@ -60,3 +60,30 @@ class WorkConfig(AppConfig):
         from apps.work import sichtschutz
 
         sichtschutz.register()
+
+        # Eigene Anwendungen einer Organisation über die Anmeldung von mandari: Art bei der Plattform anmelden (#1591).
+        # Abgeschaltet (MODUL_WORK=aus, #1594) gibt es keine; Anwendungen einer Organisation erhalten dann keinen Scope.
+        from apps.common import module
+
+        if module.aktiv(module.WORK):
+            from apps.work.organization import anwendungen
+
+            anwendungen.register()
+
+            # Befehle der Befehlsschicht (Issue #1590): Mandantenbereich der Schnittstelle und Befehle von Work
+            from apps.work.befehle import register as befehle_anmelden
+
+            befehle_anmelden()
+
+        # Demo nach der Frist gelöscht: Datenexporte außerhalb der Dateifelder mit entfernen (Issue #1575)
+        from apps.tenants import demo
+        from apps.work.files import remove_organization_exports_on_commit
+
+        demo.beim_loeschen_melden(remove_organization_exports_on_commit)
+
+        # Benachrichtigungsmails im Postausgang: vor jedem Versand prüfen, ob die Empfängerin sie noch bekommen darf
+        # (deaktiviert, Bezug verloren; Issue #529)
+        from apps.common import mail
+        from apps.work import background_tasks
+
+        mail.vor_dem_versand(background_tasks.MAILART, background_tasks.benachrichtigungsmail_zustellen)

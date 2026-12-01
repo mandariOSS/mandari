@@ -11,6 +11,9 @@ DSGVO-Paket — Views (Issue #43).
   manage_allowances entschlüsselt. Jeder Export wird auditiert.
 - PrivacyNoticeView: öffentliche Hinweisseite "Datenschutz im RIS" je
   Mandant (ohne Login).
+
+Einstellungen und Löschlauf sind Befehle (``session.privacy_settings.save``, ``session.privacy_purge.run``,
+Issue #1589); die Views lesen nur das Formular.
 """
 
 import logging
@@ -26,6 +29,7 @@ from apps.common import audit_chain
 from apps.common.demo import ist_demo
 
 from .. import audit
+from ..befehle import ausfuehren, einstellungen
 from ..models import SessionPerson, SessionTenant
 from ..permissions import SessionPermissionChecker, SessionViewMixin
 from ..rahmen import neues_design
@@ -57,43 +61,23 @@ class PrivacySettingsView(SessionViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        tenant = self.session_tenant
-        settings = tenant.settings or {}
-        privacy = settings.setdefault("privacy", {})
-
-        old = privacy_service.get_privacy_settings(tenant)
+        # Formular in die Form des Vertrags: Fristen ganzzahlig von 0 bis 100 Jahren, Unlesbares wie bisher 0
+        inhalt: dict = {}
         for key in privacy_service.RETENTION_KEYS:
             try:
-                privacy[key] = max(0, min(int(request.POST.get(key, 0) or 0), 100))
+                inhalt[key] = max(0, min(int(request.POST.get(key, 0) or 0), 100))
             except (TypeError, ValueError):
-                privacy[key] = 0
-        privacy["notice"] = (request.POST.get("notice") or "").strip()[:20000]
+                inhalt[key] = 0
+        inhalt["notice"] = (request.POST.get("notice") or "").strip()[:20000]
         # Lesezugriffe auf nichtöffentliche Inhalte protokollieren (Issue #221)
-        privacy["read_logging"] = request.POST.get("read_logging") == "1"
+        inhalt["read_logging"] = request.POST.get("read_logging") == "1"
 
-        tenant.settings = settings
-        tenant.save(update_fields=["settings", "updated_at"])
-
-        new = privacy_service.get_privacy_settings(tenant)
-        audit.log_event(
-            "update",
-            tenant,
-            tenant=tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "dsgvo_einstellungen": {
-                    "personen_jahre": {"alt": old["persons_years"], "neu": new["persons_years"]},
-                    "audit_jahre": {"alt": old["audit_years"], "neu": new["audit_years"]},
-                    "archiv_jahre": {"alt": old["archive_years"], "neu": new["archive_years"]},
-                    "noe_jahre": {"alt": old["np_content_years"], "neu": new["np_content_years"]},
-                    "hinweisseite_geaendert": old["notice"] != new["notice"],
-                    "lesezugriffe_protokollieren": {"alt": old["read_logging"], "neu": new["read_logging"]},
-                }
-            },
-        )
-        messages.success(request, "Datenschutz-Einstellungen gespeichert.")
-        return redirect("session:privacy_settings", tenant_slug=tenant.slug)
+        ergebnis = ausfuehren(request, einstellungen.DATENSCHUTZ, inhalt)
+        if ergebnis.ok:
+            messages.success(request, "Datenschutz-Einstellungen gespeichert.")
+        else:
+            messages.error(request, ergebnis.meldung)
+        return redirect("session:privacy_settings", tenant_slug=self.session_tenant.slug)
 
 
 class PrivacyPurgeRunView(SessionViewMixin, View):
@@ -103,31 +87,30 @@ class PrivacyPurgeRunView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
-        from ..services.audit_log_service import UI_PURGE_LIMIT
-
         dry_run = request.POST.get("dry_run") == "1"
         # Aus der Oberfläche begrenzt (kein langer Lauf im Request); Rest beim nächsten Lauf
-        stats = privacy_service.run_privacy_purge(
-            self.session_tenant, dry_run=dry_run, user=self.session_user, request=request, audit_limit=UI_PURGE_LIMIT
-        )
+        ergebnis = ausfuehren(request, einstellungen.LOESCHLAUF, {"dry_run": dry_run})
+        if not ergebnis.ok or ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect("session:privacy_settings", tenant_slug=tenant_slug)
+        stats = ergebnis.quittung.data
         prefix = "Probelauf: " if dry_run else "Löschlauf abgeschlossen: "
-        archive = " (vorher archiviert)" if stats.get("audit_archive") else ""
+        archive = " (vorher archiviert)" if stats.get("audit_archiviert") else ""
         messages.success(
             request,
-            f"{prefix}{stats['persons_anonymized']} Person(en) anonymisiert, "
-            f"{stats['np_meetings_cleared']} Sitzung(en) NÖ-Inhalte geleert, "
-            f"{stats['audit_deleted']} Audit-Eintrag/-Einträge gelöscht{archive}, "
-            f"{len(stats['archives_deleted'])} Archivpaket(e) nach Frist gelöscht.",
+            f"{prefix}{stats['personen_anonymisiert']} Person(en) anonymisiert, "
+            f"{stats['noe_inhalte_geleert']} Sitzung(en) NÖ-Inhalte geleert, "
+            f"{stats['audit_geloescht']} Audit-Eintrag/-Einträge gelöscht{archive}, "
+            f"{stats['archivpakete_geloescht']} Archivpaket(e) nach Frist gelöscht.",
         )
-        if stats["skipped"]:
+        skipped = list(stats.get("uebersprungen", []))
+        if skipped:
             # Den Befehl für den Altbestand nennt die Meldung nur der Administration (Issue #745)
             betrieb = SessionPermissionChecker(self.session_user).sieht_betriebshinweise
-            texte = (
-                stats["skipped"] if betrieb else [audit_chain.ohne_betriebshinweis(text) for text in stats["skipped"]]
-            )
+            texte = skipped if betrieb else [audit_chain.ohne_betriebshinweis(text) for text in skipped]
             meldung = "Übersprungen: " + ", ".join(texte)
             # Zeitplan befehl:session_privacy_purge (apps/common/schedules.py) verkettet selbst; die Demo braucht das nicht
-            if stats["audit_not_chained"] and not ist_demo():
+            if stats.get("audit_nicht_verkettet") and not ist_demo():
                 meldung += ". Der monatliche Lauf am 1. verkettet den Altbestand und holt die Löschung nach."
             messages.info(request, meldung)
         return redirect("session:privacy_settings", tenant_slug=tenant_slug)

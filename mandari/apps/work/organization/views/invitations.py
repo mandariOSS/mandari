@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Einladungen (Mitglieder und Gäste) sowie die öffentliche Annahme per Token.
+
+Jede Änderung ist ein Befehl (``apps/work/befehle/einladungen.py``, Issue #1590): Die Views lesen nur das Formular,
+rufen den Befehl und zeigen die Meldung wie bisher.
 """
 
 import logging
@@ -12,17 +15,25 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren, einladungen
+from apps.work.befehle._dienste import angabe, ist_hinweis
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
-from ..services import ServiceError
-from ._helpers import flash_error
 
 logger = logging.getLogger(__name__)
 
 #: Höchstlänge der persönlichen Nachricht einer Einladung in Zeichen. Sie wird gespeichert und in die Einladungsmail
 #: gerendert; gekürzt wird wie beim erneuten Senden eines Gastzugangs (GuestAccessResendView).
 MAX_INVITATION_MESSAGE_LENGTH = 2000
+
+
+def _ablehnung_melden(request, ergebnis) -> None:
+    """Ablehnung eines Befehls mit ihrem Satz; „schon vorhanden“ als Warnung wie bisher."""
+    if ist_hinweis(ergebnis):
+        messages.warning(request, ergebnis.meldung)
+    else:
+        messages.error(request, ergebnis.meldung)
 
 
 class MemberInviteView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -42,24 +53,21 @@ class MemberInviteView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        """Handle invitation creation."""
+        """Einladung über den Befehl ``work.invitation.create``."""
         email = request.POST.get("email", "").strip().lower()
-        if not email:
-            messages.error(request, "Bitte geben Sie eine E-Mail-Adresse ein.")
-            return redirect("work:member_invite", org_slug=self.organization.slug)
-
-        try:
-            message = services.invite_member(
-                self.organization,
-                request.user,
-                email,
-                request.POST.getlist("roles"),
-                request.POST.get("message", "").strip()[:MAX_INVITATION_MESSAGE_LENGTH],
-            )
-        except ServiceError as exc:
-            flash_error(request, exc)
-        else:
-            messages.success(request, message)
+        inhalt = {
+            "email": email,
+            "roles": request.POST.getlist("roles"),
+            "message": request.POST.get("message", "").strip()[:MAX_INVITATION_MESSAGE_LENGTH],
+        }
+        ergebnis = ausfuehren(request, einladungen.EINLADEN, inhalt)
+        if not ergebnis.ok:
+            _ablehnung_melden(request, ergebnis)
+            if "email" in ergebnis.feldfehler:
+                return redirect("work:member_invite", org_slug=self.organization.slug)
+        elif ergebnis.quittung is not None:
+            daten = ergebnis.quittung.data
+            messages.success(request, services.invite_message(email, str(daten["result"]), bool(daten["mail"])))
         return redirect("work:members", org_slug=self.organization.slug)
 
 
@@ -93,26 +101,27 @@ class GuestInviteView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
+        """Gastzugang über den Befehl ``work.guest.invite``."""
         email = request.POST.get("email", "").strip().lower()
-        if not email or "@" not in email:
-            messages.error(request, "Bitte geben Sie eine gültige E-Mail-Adresse ein.")
-            return redirect("work:guest_invite", org_slug=self.organization.slug)
-
-        try:
-            result = services.invite_guest(
-                self.organization,
-                self.membership,
-                email=email,
-                note=request.POST.get("message", "").strip()[:MAX_INVITATION_MESSAGE_LENGTH],
-                share_level=request.POST.get("share_level", "view"),
-                document_ids=request.POST.getlist("documents"),
-                folder_ids=request.POST.getlist("folders"),
-                allow_download=request.POST.get("allow_download", "1") != "0",
-            )
-        except ServiceError as exc:
-            flash_error(request, exc)
-        else:
-            messages.success(request, result.message)
+        stufe = request.POST.get("share_level", "view")
+        inhalt = {
+            "email": email,
+            "message": request.POST.get("message", "").strip()[:MAX_INVITATION_MESSAGE_LENGTH],
+            # Unbekannte Stufen gelten wie bisher als „Lesen“
+            "share_level": stufe if stufe in dict(self.GUEST_SHARE_LEVELS) else "view",
+            "documents": request.POST.getlist("documents"),
+            "folders": request.POST.getlist("folders"),
+            "allow_download": request.POST.get("allow_download", "1") != "0",
+        }
+        ergebnis = ausfuehren(request, einladungen.GAST_EINLADEN, inhalt)
+        if not ergebnis.ok:
+            _ablehnung_melden(request, ergebnis)
+            if "email" in ergebnis.feldfehler:
+                return redirect("work:guest_invite", org_slug=self.organization.slug)
+        elif ergebnis.quittung is not None:
+            daten = ergebnis.quittung.data
+            gast = services.GuestInviteResult(email, int(daten["documents"]), int(daten["folders"]))
+            messages.success(request, gast.message)
         return redirect("work:members", org_slug=self.organization.slug)
 
 
@@ -127,10 +136,15 @@ class GuestAccessResendView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         member = selectors.get_member_or_404(self.organization, kwargs.get("member_id"), is_guest=True, is_active=True)
-        services.resend_guest_access(
-            self.organization, member, request.user, note=request.POST.get("message", "").strip()[:500]
-        )
-        messages.success(request, f"Zugangs-E-Mail an {member.user.email} wurde erneut versendet.")
+        inhalt = {
+            "membership": str(member.pk),
+            "message": request.POST.get("message", "").strip()[: einladungen.MAX_GAST_NACHRICHT],
+        }
+        ergebnis = ausfuehren(request, einladungen.GAST_ZUGANG_SENDEN, inhalt)
+        if ergebnis.ok:
+            messages.success(request, f"Zugangs-E-Mail an {member.user.email} wurde erneut versendet.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:member_detail", org_slug=self.organization.slug, member_id=member.id)
 
 
@@ -141,13 +155,12 @@ class InvitationResendView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         invitation = selectors.get_open_invitation_or_404(self.organization, kwargs.get("invitation_id"))
-        try:
-            services.resend_invitation(self.organization, invitation)
-        except ServiceError as exc:
+        ergebnis = ausfuehren(request, einladungen.ERNEUT_SENDEN, {"invitation": str(invitation.pk)})
+        if ergebnis.ok:
+            messages.success(request, f"Einladung an {invitation.email} wurde erneut versendet.")
+        else:
             # Abgelaufene Einladung bei erreichtem Mitglieder-Limit
-            flash_error(request, exc)
-            return redirect("work:members", org_slug=self.organization.slug)
-        messages.success(request, f"Einladung an {invitation.email} wurde erneut versendet.")
+            messages.error(request, ergebnis.meldung)
         return redirect("work:members", org_slug=self.organization.slug)
 
 
@@ -158,8 +171,12 @@ class InvitationCancelView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         invitation = selectors.get_open_invitation_or_404(self.organization, kwargs.get("invitation_id"))
-        email = services.cancel_invitation(invitation)
-        messages.success(request, f"Einladung für {email} wurde zurückgezogen.")
+        email = invitation.email
+        ergebnis = ausfuehren(request, einladungen.ZURUECKZIEHEN, {"invitation": str(invitation.pk)})
+        if ergebnis.ok:
+            messages.success(request, f"Einladung für {email} wurde zurückgezogen.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:members", org_slug=self.organization.slug)
 
 
@@ -211,27 +228,28 @@ class AcceptInvitationView(NeueVorlageMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        """Accept the invitation and create membership."""
+        """Einladung über den Befehl ``work.invitation.accept`` annehmen."""
         if not request.user.is_authenticated:
             return redirect("accounts:login")
 
-        invitation = selectors.find_invitation_by_token(kwargs.get("token"))
+        token = kwargs.get("token")
+        invitation = selectors.find_invitation_by_token(token)
         if invitation is None:
-            messages.error(request, "Einladung nicht gefunden.")
+            messages.error(request, einladungen.ANNAHME_UNBEKANNT)
             return redirect("accounts:login")
         if not invitation.is_valid:
-            messages.error(request, "Diese Einladung ist nicht mehr gültig.")
+            messages.error(request, einladungen.NICHT_MEHR_GUELTIG)
             return redirect("accounts:login")
 
-        try:
-            message = services.accept_invitation(invitation, request.user)
-        except ServiceError as exc:
-            flash_error(request, exc)
+        organisation = invitation.organization
+        ergebnis = ausfuehren(request, einladungen.ANNEHMEN, {"token": token}, organisation=organisation)
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
             return redirect("accounts:login")
-        if message.startswith("Sie sind bereits"):
-            messages.info(request, message)
+        if angabe(ergebnis, "result") == einladungen.SCHON_MITGLIED:
+            messages.info(request, services.ALREADY_MEMBER_MESSAGE)
         else:
-            messages.success(request, message)
+            messages.success(request, f"Willkommen bei {organisation.name}!")
 
         request.session.pop("pending_invitation_token", None)
-        return redirect("work:dashboard", org_slug=invitation.organization.slug)
+        return redirect("work:dashboard", org_slug=organisation.slug)

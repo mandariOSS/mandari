@@ -1,7 +1,8 @@
 # =============================================================================
 # Mandari - CI Checks
 # =============================================================================
-# Lint, Typprüfung, Frontend-Gates, Link-Prüfung, Tests, Smoke, OParl-Validator, E2E, Docker-Build, CodeQL.
+# Lint, Typprüfung, Frontend-Gates, Link-Prüfung, Tests, Smoke, Installationsprofile, OParl-Validator, E2E,
+# Docker-Build, CodeQL.
 #
 # Pfadfilter (Issue #621): Der Job "Geänderte Bereiche" ordnet die Dateien eines
 # Pull Requests Bereichen zu; jeder Job läuft nur, wenn sein Bereich betroffen
@@ -176,7 +177,6 @@ jobs:
               - 'mandari/static/**'
               - 'mandari/vite.config.ts'
               - 'mandari/tsconfig.json'
-              - 'mandari/tailwind.config.js'
               - 'mandari/biome.json'
             test:
               - '**'
@@ -226,6 +226,7 @@ jobs:
             schnittstelle:
               - 'docs/schnittstelle/**'
               - 'mandari/hub/api/openapi/befehle_ohne_endpunkt.json'
+              - 'mandari/hub/api/openapi/operationen_ohne_scope.json'
               - 'mandari/hub/contracts/schemas/**'
               - 'scripts/check_schnittstelle.py'
             # Beide OParl-Ausgaben samt allem, woraus sie ihre Objekte bauen (Modelle, Sichtbarkeit,
@@ -260,7 +261,6 @@ jobs:
               - 'mandari/static/**'
               - 'mandari/vite.config.ts'
               - 'mandari/tsconfig.json'
-              - 'mandari/tailwind.config.js'
               - 'mandari/tests_e2e/**'
               # Prüfskript für das neue Work-Design: läuft verkleinert als E2E-Test (test_work_design_pruefung.py)
               - 'scripts/pruefe_work_design.py'
@@ -323,7 +323,6 @@ jobs:
               - 'mandari/static/**'
               - 'mandari/vite.config.ts'
               - 'mandari/tsconfig.json'
-              - 'mandari/tailwind.config.js'
             # Helm-Chart, Roh-Manifeste und Installer (Issue #963); Compose und Dockerfiles, weil das Chart
             # deren Dienste, Befehle und Ports nachbildet
             kubernetes:
@@ -537,6 +536,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: python scripts/check_ris_access_ratchet.py
 
+      # Befehlsschicht (docs/adr/20261128-api-first-ohne-ausnahme.md, Issue #1588): Views schreiben nicht über das
+      # ORM, sondern rufen Befehle beim Eigentümer auf. Der Bestand je Datei darf nur sinken (Kennzahl K9).
+      - name: Views schreiben nur über Befehle (ORM-Schreibzugriffe dürfen nur sinken)
+        if: ${{ !cancelled() }}
+        run: python scripts/check_view_writes_ratchet.py
+
       - name: Ratchet (Inline-Skripte/-Styles, Template-Größe dürfen nicht zunehmen)
         if: ${{ !cancelled() }}
         run: python scripts/check_frontend_ratchet.py
@@ -687,6 +692,11 @@ jobs:
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
         run: cd mandari && npm run test:webmcp
 
+      # Seitenumbruch der Satz-Kette: Zeilen, Überschriften, Tabellenzeilen, Umbrüche (#1584)
+      - name: Frontend-Unit-Tests (Satz-Kette)
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
+        run: cd mandari && npm run test:satz
+
       # JS-Vorlagen (z. B. der Service Worker) werden von Django gerendert; Template-Tags nur in
       # Kommentaren oder Strings, sonst kann CodeQL die Datei nicht analysieren.
       - name: JS-Vorlagen sind gültiges JavaScript
@@ -795,7 +805,7 @@ jobs:
           --health-retries 10
 
       redis:
-        image: redis:7-alpine
+        image: valkey/valkey:8.1-alpine
         ports:
           - 6379:6379
 
@@ -934,7 +944,7 @@ jobs:
           --health-retries 10
 
       redis:
-        image: redis:7-alpine
+        image: valkey/valkey:8.1-alpine
         ports:
           - 6379:6379
 
@@ -1322,6 +1332,90 @@ jobs:
           scripts/smoke_insight_calendar.py
 
   # ===========================================================================
+  # Installationsprofile (Issue #1594): mandari je Profil starten
+  # ===========================================================================
+  # Session allein, Work allein, Bürgerportal allein und alle zusammen (MODUL_SESSION, MODUL_WORK, MODUL_PORTAL;
+  # apps/common/module.py, docs/adr/20261128-installationsprofile.md). Je Profil gegen PostgreSQL: Systemprüfung,
+  # Migrationen und manage.py installationsprofil_pruefen (Adressen, WebSocket, Zeitpläne, Abonnements,
+  # Probeabrufe mit 404 für abgeschaltete Module, keine geladenen Einstiege abgeschalteter Module). Läuft bei jeder
+  # Änderung am Anwendungscode (Bereich smoke). Die Vite-Dateien braucht keine geprüfte Seite (DJANGO_VITE_DEV_MODE).
+  installationsprofile:
+    name: Installationsprofile
+    needs: changes
+    if: needs.changes.outputs.smoke == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # Jedes Profil läuft zu Ende, damit alle Befunde auf einmal sichtbar sind
+      fail-fast: false
+      matrix:
+        profil: [alle, session, work, portal]
+    env:
+      DATABASE_URL: postgresql://test:test@localhost:5432/test
+      REDIS_URL: ''
+      SECRET_KEY: ci-only-secret-key-not-for-production-0123456789abcdefghijklmnopqrstuvwxyz
+      DEBUG: 'false'
+      DJANGO_VITE_DEV_MODE: '1'
+      MODUL_SESSION: ${{ (matrix.profil == 'alle' || matrix.profil == 'session') && 'an' || 'aus' }}
+      MODUL_WORK: ${{ (matrix.profil == 'alle' || matrix.profil == 'work') && 'an' || 'aus' }}
+      MODUL_PORTAL: ${{ (matrix.profil == 'alle' || matrix.profil == 'portal') && 'an' || 'aus' }}
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data:rw
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libffi-dev shared-mime-info pkg-config
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - uses: astral-sh/setup-uv@v7
+      - name: Install dependencies
+        run: |
+          sh scripts/export_requirements.sh /tmp/requirements.lock
+          uv pip install -r /tmp/requirements.lock
+          uv pip install --no-deps shared/
+
+      - name: Schlüssel der Feldverschlüsselung für diesen Job
+        run: |
+          schluessel=$(python -c 'import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())')
+          echo "::add-mask::$schluessel"
+          echo "ENCRYPTION_MASTER_KEY=$schluessel" >> "$GITHUB_ENV"
+
+      - name: Systemprüfung (manage.py check)
+        run: cd mandari && python manage.py check --fail-level ERROR
+
+      - name: Migrationen
+        run: cd mandari && python manage.py migrate --noinput
+
+      - name: Statische Dateien (Manifest für DEBUG=false)
+        run: cd mandari && python manage.py collectstatic --noinput -v 0
+
+      - name: Profil prüfen (Adressen, Zeitpläne, Abonnements, Probeabrufe, Einstiege)
+        run: cd mandari && python manage.py installationsprofil_pruefen
+
+  # ===========================================================================
   # OParl-Konformität: externer Validator gegen eine Testinstanz mit Demo-Daten
   # ===========================================================================
   # Prüft beide OParl-Ausgaben (Aggregator und Session-Schnittstelle) mit oparl-validator-rs
@@ -1477,7 +1571,7 @@ jobs:
       # github-token leer – kein Kommentar im Pull Request, die Befunde stehen im Protokoll.
       - name: Keine brechenden Änderungen gegenüber dem Basisstand (oasdiff)
         if: steps.basis.outputs.vorhanden == 'true'
-        uses: oasdiff/oasdiff-action/breaking@0b95859a27abaed7445bb05c18a39f1a6610a9a4 # v0.1.24
+        uses: oasdiff/oasdiff-action/breaking@533dbf3adf9462a3f4fe58bd61231c977d837342 # v0.2.3
         with:
           base: openapi-basis.json
           revision: docs/schnittstelle/openapi.json
@@ -1835,6 +1929,7 @@ jobs:
       - test-ergebnis
       - events-pgbouncer
       - smoke
+      - installationsprofile
       - oparl-validator
       - schnittstelle
       - e2e

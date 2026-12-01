@@ -14,8 +14,8 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 
 | Notiz | Inhalt | Öffentliche Seite |
 |-------|--------|-------------------|
-| `WEITERENTWICKLUNG.md` | verbindlich: Release-Zug alle zwei Wochen, Planung, Prioritäten, gleichzeitige Arbeit, Rückportierung in Pflegelinien | – |
-| `RELEASE_POLITIK.md` | Zusagen nach außen: Versionierung, Takt, Pflegeversionen, Sicherheitsfristen, Abkündigung | [Release- und Support-Politik](https://docs.mandari.de/entwicklung/release-politik/) |
+| `WEITERENTWICKLUNG.md` | verbindlich: Release-Zug alle zwei Wochen, Planung, Prioritäten, gleichzeitige Arbeit, Rückportierung in 0.11 und 0.12 bis 31.01.2027 | – |
+| `RELEASE_POLITIK.md` | Zusagen nach außen: Versionierung, Takt, Supportzeitraum (nur die jüngste MINOR), Sicherheitsfristen, Abkündigung | [Release- und Support-Politik](https://docs.mandari.de/entwicklung/release-politik/) |
 | `ENGINEERING_STANDARDS.md` | Regeln für Code: Schichten, Typisierung, Tests, Sicherheit mit Uploads und CSP, Frontend mit Barrierefreiheit, API, Betrieb | – |
 
 ## Schnittstellen
@@ -46,6 +46,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 | `SESSION_MANDANTEN.md` | Mandanten anlegen und deaktivieren, Körperschaften, Bürgerportal je Körperschaft, Mandantengruppen mit Leitstelle, gemeinsame Sitzungen | – |
 | `SESSION_STAMMDATEN_IMPORT.md` | Umstieg aus SessionNet und Übernahme der Stammdaten | – |
 | `SESSION_SITZUNGSFORMAT_LANDESRECHT.md` | Sitzungsformate und Landesrecht je Bundesland | – |
+| `PROTOKOLLDIENST.md` | Anbindung an einen Protokolldienst: Meldungen aus dem Cockpit, Entwürfe als Vorschlag für die Niederschrift | – |
 | `WORK.md` | Registrierung und Zugangs-Mails, Anträge digital einreichen, neues Design ausrollen | [Anträge einreichen](https://docs.mandari.de/work/antraege-einreichen/), [Fraktions-API](https://docs.mandari.de/work/fraktions-api/) |
 
 ## Abruf, Ablage und Betrieb

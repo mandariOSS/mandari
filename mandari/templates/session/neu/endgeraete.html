@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Endgeräte im neuen Rahmen (Issue #944), Bereich Verwaltung: Kopfband mit einem Satz zum Zweck und dem Bestand als Zahl
 im Satz (statt drei Zählerkacheln). Links alle erfassten Geräte als Liste (je Gerät Stand als Punkt mit Text, „Verwalten“
@@ -50,6 +51,7 @@ session/devices/index.html.
         <c-rahmen.abschnitt titel="Gerät aufnehmen" titel_id="aufnehmen-titel">
             <form method="post" action="{% url 'session:device_save' tenant_slug=tenant_slug %}" class="mt-3 space-y-3" data-testid="geraet-aufnehmen">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.field name="label" id="geraet-bezeichnung" label="Bezeichnung" placeholder="z. B. iPad 10. Gen, 64 GB" required dicht />
                 <div class="grid grid-cols-2 gap-2">
                     <c-form.field name="serial_number" id="geraet-seriennummer" label="Seriennummer" dicht />
@@ -63,13 +65,14 @@ session/devices/index.html.
         <c-rahmen.abschnitt titel="Zuschuss erfassen" titel_id="zuschuss-titel">
             <form method="post" action="{% url 'session:device_grant_save' tenant_slug=tenant_slug %}" class="mt-3 space-y-3" data-testid="zuschuss-erfassen">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.select name="person" id="zuschuss-person" label="Person" placeholder="Bitte wählen…" required dicht>
                     {% for person in persons %}<option value="{{ person.id }}">{{ person.display_name }}</option>{% endfor %}
                 </c-form.select>
                 <div>
                     <c-form.beschriftung feld="zuschuss-betrag" pflicht>Betrag in €</c-form.beschriftung>
                     <input type="text" name="amount" id="zuschuss-betrag" required placeholder="300,00" inputmode="decimal"
-                           class="w-32 h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                           class="w-32 h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
                 </div>
                 <c-form.field name="note" id="zuschuss-vermerk" label="Vermerk" placeholder="z. B. Ratsbeschluss vom …, Beleg liegt vor" dicht />
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Zuschuss erfassen</c-ui.button>

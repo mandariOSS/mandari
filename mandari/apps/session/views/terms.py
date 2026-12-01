@@ -15,6 +15,7 @@ zusätzlich als Audit-Ereignis dokumentiert.
 """
 
 from datetime import timedelta
+from typing import Any
 
 from django.contrib import messages
 from django.db.models import Count, Q
@@ -26,7 +27,8 @@ from django.views.generic import TemplateView
 from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
-from .. import audit
+from ..befehle import ausfuehren
+from ..befehle import gremien as befehle
 from ..models import (
     SessionLegislativeTerm,
     SessionMeeting,
@@ -129,41 +131,27 @@ class TermSaveView(SessionViewMixin, View):
 
         start_date = parse_iso_date(request.POST.get("start_date"))
         end_date = parse_iso_date(request.POST.get("end_date"))
-        if start_date and end_date and start_date > end_date:
-            messages.error(request, "Der Beginn der Wahlperiode liegt nach ihrem Ende.")
-            return redirect("session:terms", tenant_slug=tenant_slug)
-
         term_id = request.POST.get("term_id")
         term = None
         if term_id:
             # Fremde oder ungültige Kennung: 404 statt Serverfehler
             term = get_object_or_404(SessionLegislativeTerm, pk=uuid_param(term_id), tenant=self.session_tenant)
-
-        # Perioden dürfen sich nicht überschneiden, sonst ist „aktuelle Periode“ bzw. die Periode eines
-        # Datums (Sitzungen, Besetzungen, Platzhalter {wp}) nicht eindeutig
-        conflict = membership_service.term_overlap(
-            self.session_tenant, start_date, end_date, exclude_pk=term.pk if term else None
-        )
-        if conflict is not None and (start_date or end_date):
-            messages.error(request, f"Der Zeitraum überschneidet sich mit der Wahlperiode „{conflict.name}“.")
-            return redirect("session:terms", tenant_slug=tenant_slug)
-
+        inhalt: dict[str, Any] = {
+            "name": name,
+            "number": _parse_number(request.POST.get("number")),
+            "start_date": start_date.isoformat() if start_date else None,
+            "end_date": end_date.isoformat() if end_date else None,
+        }
         if term is not None:
-            term.name = name
-            term.start_date = start_date
-            term.end_date = end_date
-            term.number = _parse_number(request.POST.get("number"))
-            term.save()
-            messages.success(request, f"Wahlperiode „{term.name}“ wurde aktualisiert.")
+            ergebnis = ausfuehren(request, befehle.PERIODE_AENDERN, {"legislativeterm": str(term.pk), **inhalt})
+            erfolg = f"Wahlperiode „{name}“ wurde aktualisiert."
         else:
-            term = SessionLegislativeTerm.objects.create(
-                number=_parse_number(request.POST.get("number")),
-                tenant=self.session_tenant,
-                name=name,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            messages.success(request, f"Wahlperiode „{term.name}“ wurde angelegt.")
+            ergebnis = ausfuehren(request, befehle.PERIODE_ANLEGEN, inhalt)
+            erfolg = f"Wahlperiode „{name}“ wurde angelegt."
+        if ergebnis.ok:
+            messages.success(request, erfolg)
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("session:terms", tenant_slug=tenant_slug)
 
 
@@ -175,16 +163,11 @@ class TermDeleteView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, term_id):
         term = get_object_or_404(SessionLegislativeTerm, pk=term_id, tenant=self.session_tenant)
-        if term.meetings.exists() or term.memberships.exists():
-            messages.error(
-                request,
-                f"Wahlperiode „{term.name}“ kann nicht gelöscht werden — "
-                "es sind Sitzungen oder Besetzungen zugeordnet.",
-            )
-            return redirect("session:terms", tenant_slug=tenant_slug)
-        name = term.name
-        term.delete()
-        messages.success(request, f"Wahlperiode „{name}“ wurde gelöscht.")
+        ergebnis = ausfuehren(request, befehle.PERIODE_LOESCHEN, {"legislativeterm": str(term.pk)})
+        if ergebnis.ok:
+            messages.success(request, f"Wahlperiode „{term.name}“ wurde gelöscht.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("session:terms", tenant_slug=tenant_slug)
 
 
@@ -220,51 +203,30 @@ class TermChangeView(SessionViewMixin, View):
         mode = request.POST.get("mode", membership_service.MODE_CARRY)
         if mode not in (membership_service.MODE_CARRY, membership_service.MODE_FRESH):
             mode = membership_service.MODE_CARRY
-
-        error = membership_service.term_change_error(self.session_tenant, start_date, end_date)
-        if error:
-            messages.error(request, error)
+        inhalt: dict[str, Any] = {
+            "name": name,
+            "number": _parse_number(request.POST.get("number")),
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat() if end_date else None,
+            "mode": mode,
+        }
+        # Befehl session.legislativeterm.start: eine Transaktion, kein halb gewechselter Stand
+        ergebnis = ausfuehren(request, befehle.PERIODE_WECHSELN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return redirect("session:terms", tenant_slug=tenant_slug)
-        # Eine Transaktion: Ein Fehler hinterlässt keine halb gewechselte Periode
-        change = membership_service.change_term(
-            self.session_tenant,
-            name=name,
-            number=_parse_number(request.POST.get("number")),
-            start_date=start_date,
-            end_date=end_date,
-            mode=mode,
-        )
-
-        old_term, new_term = change.old_term, change.new_term
+        daten = ergebnis.quittung.data
         previous_day = start_date - timedelta(days=1)
-        audit.log_event(
-            "update",
-            new_term,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={
-                "periodenwechsel": {
-                    "alte_periode": old_term.name if old_term else None,
-                    "neue_periode": new_term.name,
-                    "modus": "Besetzungen übernommen" if mode == membership_service.MODE_CARRY else "Neu besetzen",
-                    "beendete_besetzungen": change.ended,
-                    "uebernommene_besetzungen": change.carried,
-                    "bereits_neue_besetzungen": change.already_new,
-                }
-            },
-        )
-
         if mode == membership_service.MODE_CARRY:
             messages.success(
                 request,
-                f"Wahlperiode „{new_term.name}“ angelegt — {change.carried} Besetzung(en) übernommen, "
-                f"{change.ended} Alt-Besetzung(en) zum {previous_day:%d.%m.%Y} beendet.",
+                f"Wahlperiode „{name}“ angelegt — {daten['uebernommen']} Besetzung(en) übernommen, "
+                f"{daten['beendet']} Alt-Besetzung(en) zum {previous_day:%d.%m.%Y} beendet.",
             )
         else:
             messages.success(
                 request,
-                f"Wahlperiode „{new_term.name}“ angelegt — {change.ended} Besetzung(en) "
+                f"Wahlperiode „{name}“ angelegt — {daten['beendet']} Besetzung(en) "
                 f"zum {previous_day:%d.%m.%Y} beendet. Die Gremien können jetzt neu besetzt werden.",
             )
         return redirect("session:terms", tenant_slug=tenant_slug)

@@ -13,7 +13,8 @@ eigene, bewusst enge Positivliste auf Basis von ``html.parser``:
   eingebettetes Rasterbild (``data:image/png|jpeg|gif|webp;base64``), dessen Daten mit der Signatur eines
   dieser Formate beginnen
 - Tabellenzellen überspannen höchstens ``MAX_TABLE_SPAN`` Spalten und ``MAX_TABLE_ROW_SPAN`` Zeilen
-- ``style`` nur mit Ausrichtung, Einzug, Farben und Breiten; Klassen nur die des Editors
+- ``style`` nur mit Ausrichtung, Einzug, Farben, Breiten, einer Schrift des Schriftsatzes (``apps/common/schriften.py``)
+  und einer Schriftgröße in Punkt; Klassen nur die des Editors
 - Inhalt von ``script``, ``style``, ``iframe`` & Co. entfällt ganz, andere unbekannte
   Elemente fallen weg, ihr Text bleibt
 - Text und Attributwerte werden neu maskiert; die Ausgabe ist wohlgeformt und idempotent
@@ -28,6 +29,8 @@ from html import escape
 from html.parser import HTMLParser
 
 from django.utils.safestring import SafeString, mark_safe
+
+from apps.common import schriften
 
 ALLOWED_TAGS = frozenset(
     {
@@ -121,6 +124,7 @@ GLOBAL_ATTRS = frozenset(
 TAG_ATTRS: dict[str, frozenset[str]] = {
     "a": frozenset({"href", "target", "rel"}),
     "img": frozenset({"src", "alt", "title", "width", "height"}),
+    "table": frozenset({"data-rahmen"}),
     "td": frozenset({"colspan", "rowspan", "colwidth"}),
     "th": frozenset({"colspan", "rowspan", "colwidth"}),
     "col": frozenset({"span"}),
@@ -156,11 +160,147 @@ _COLOR = r"(?:#[0-9a-fA-F]{3,8}|rgba?\([\d.,%\s]{1,48}\)|hsla?\([\d.,%\sdeg]{1,4
 _LENGTH = r"(?:0|\d{1,5}(?:\.\d{1,3})?(?:px|em|rem|%|pt|mm|cm))"
 STYLE_RULES: dict[str, re.Pattern[str]] = {
     "text-align": re.compile(r"^(?:left|right|center|justify|start|end)$"),
-    "margin-left": re.compile(rf"^{_LENGTH}$"),
+    # Negativ: Tabelle eines treu übernommenen PDFs, die links über den Satzspiegel ragt
+    "margin-left": re.compile(rf"^-?{_LENGTH}$"),
+    # Absatzformat treu übernommener PDFs (Issue #1600): Abstand vor/nach, Zeilenabstand, Einzüge, Tabulatorweite
+    "margin-top": re.compile(rf"^-?{_LENGTH}$"),
+    "margin-bottom": re.compile(rf"^-?{_LENGTH}$"),
+    # Negativ: Absatz, dessen Zeile im Original über den Satzspiegel ragt
+    "margin-right": re.compile(rf"^-?{_LENGTH}$"),
+    "line-height": re.compile(rf"^(?:{_LENGTH}|\d(?:\.\d{{1,3}})?)$"),
+    "padding-top": re.compile(rf"^{_LENGTH}$"),
+    "padding-left": re.compile(rf"^{_LENGTH}$"),
+    "padding-right": re.compile(rf"^{_LENGTH}$"),
+    "text-indent": re.compile(rf"^-?{_LENGTH}$"),
+    "tab-size": re.compile(rf"^{_LENGTH}$"),
+    # Auch große Lücken einer Zeile (Unterschriften nebeneinander) stehen als Wortabstand der Leerzeichen davor
+    "word-spacing": re.compile(r"^-?\d{1,3}(?:\.\d{1,3})?pt$"),
+    "letter-spacing": re.compile(r"^-?0(?:\.\d{1,3})?pt$"),
     "color": re.compile(rf"^{_COLOR}$"),
     "background-color": re.compile(rf"^{_COLOR}$"),
     "width": re.compile(rf"^{_LENGTH}$"),
     "min-width": re.compile(rf"^{_LENGTH}$"),
+    # Zellrahmen einer Tabelle mit Rahmen aus einem treu übernommenen PDF (#1600): Stärke, durchgezogen, Farbe
+    "border-top": re.compile(rf"^{_LENGTH} solid {_COLOR}$"),
+    "border-right": re.compile(rf"^{_LENGTH} solid {_COLOR}$"),
+    "border-bottom": re.compile(rf"^{_LENGTH} solid {_COLOR}$"),
+    "border-left": re.compile(rf"^{_LENGTH} solid {_COLOR}$"),
+}
+_PUNKT_RE = re.compile(r"^(\d{1,2}(?:\.\d{1,2})?)pt$")
+
+#: Seiten in der Reihenfolge der CSS-Kurzformen
+_SEITEN = ("top", "right", "bottom", "left")
+_RAHMEN_KURZFORMEN = ("border-width", "border-style", "border-color")
+_RAHMEN_ARTEN = frozenset(
+    {"none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"}
+)
+_RAHMEN_BREITE_RE = re.compile(rf"^(?:{_LENGTH}|thin|medium|thick)$")
+#: Längste Rahmen-Kurzform: vier Werte, etwa vier verschiedene ``rgb(…)``-Farben (die erzeugten Seitenangaben prüft
+#: danach wieder ``MAX_STYLE_VALUE``)
+MAX_RAHMEN_KURZFORM = 4 * MAX_STYLE_VALUE
+#: Ein Wert einer Kurzform: Farbe mit Klammer (Leerzeichen darin gehören dazu) oder ein Wort
+_KURZFORM_TEIL_RE = re.compile(r"(?:rgba?|hsla?)\([^()]{0,48}\)|[^\s()]+")
+
+
+def _vier_seiten(wert: str) -> list[str] | None:
+    """Werte einer Kurzform (1–4 Angaben: oben, rechts, unten, links) je Seite."""
+    teile = _KURZFORM_TEIL_RE.findall(wert)
+    if not 1 <= len(teile) <= 4 or "".join(teile).replace(" ", "") != wert.replace(" ", ""):
+        return None
+    oben = teile[0]
+    rechts = teile[1] if len(teile) > 1 else oben
+    unten = teile[2] if len(teile) > 2 else oben
+    links = teile[3] if len(teile) > 3 else rechts
+    return [oben, rechts, unten, links]
+
+
+def _rahmen_teil_gueltig(k: int, teil: str) -> bool:
+    """Teil ``k`` eines Rahmens (0 Breite, 1 Art, 2 Farbe) ist gültig."""
+    if k == 0:
+        return _RAHMEN_BREITE_RE.match(teil) is not None
+    if k == 1:
+        return teil.lower() in _RAHMEN_ARTEN
+    return _COLOR_RE.match(teil) is not None
+
+
+def _seite_zerlegen(wert: str) -> list[str | None] | None:
+    """``border-top`` usw.: [Breite, Art, Farbe] in beliebiger Folge, fehlende Teile ``None``; ungültig: ``None``."""
+    teile = _KURZFORM_TEIL_RE.findall(wert)
+    if not 1 <= len(teile) <= 3 or "".join(teile).replace(" ", "") != wert.replace(" ", ""):
+        return None
+    ergebnis: list[str | None] = [None, None, None]
+    for teil in teile:
+        if teil.lower() in _RAHMEN_ARTEN:
+            k = 1
+        elif _RAHMEN_BREITE_RE.match(teil):
+            k = 0
+        else:
+            k = 2
+        if ergebnis[k] is not None or not _rahmen_teil_gueltig(k, teil):
+            return None
+        ergebnis[k] = teil
+    return ergebnis
+
+
+def _rahmen_zerlegen(angaben: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """
+    Rahmen einer Zelle mit allen vier Seiten je Seite angeben. Der Editor schreibt Stile über das CSSOM (ProseMirror
+    setzt ``style.cssText``), und Chromium fasst vier vorhandene Seiten dabei zu ``border-width``, ``border-style`` und
+    ``border-color`` zusammen. Ohne Zerlegen verwarf die Positivliste beim Sichern den ganzen Rahmen (#1600).
+
+    Wie die Kaskade im Browser: Breite, Art und Farbe jeder Seite in der Reihenfolge der Angaben, eine spätere gewinnt.
+    Ungültige Angaben zählen nicht. Die Seiten stehen an der Stelle der ersten Rahmenangabe.
+    """
+    if not any(name in _RAHMEN_KURZFORMEN for name, _ in angaben):
+        return angaben
+    seiten: dict[str, list[str | None]] = {seite: [None, None, None] for seite in _SEITEN}
+    ergebnis: list[tuple[str, str]] = []
+    stelle: int | None = None
+    for name, wert in angaben:
+        seite = name.removeprefix("border-")
+        if name in _RAHMEN_KURZFORMEN:
+            k = _RAHMEN_KURZFORMEN.index(name)
+            werte = _vier_seiten(wert) if len(wert) <= MAX_RAHMEN_KURZFORM else None
+            # Wie der Browser: Eine ungültige Angabe (``border-width: bogus``) zählt nicht
+            if werte is not None and all(_rahmen_teil_gueltig(k, w) for w in werte):
+                for s, w in zip(_SEITEN, werte, strict=True):
+                    seiten[s][k] = w
+        elif name.startswith("border-") and seite in seiten:
+            teile = _seite_zerlegen(wert) if len(wert) <= MAX_STYLE_VALUE else None
+            if teile is not None:
+                seiten[seite] = teile
+        else:
+            ergebnis.append((name, wert))
+            continue
+        if stelle is None:
+            stelle = len(ergebnis)
+    rahmen = [(f"border-{seite}", " ".join(t for t in teile if t)) for seite, teile in seiten.items() if all(teile)]
+    stelle = len(ergebnis) if stelle is None else stelle
+    return [*ergebnis[:stelle], *rahmen, *ergebnis[stelle:]]
+
+
+def _schriftgroesse_ok(wert: str) -> bool:
+    treffer = _PUNKT_RE.match(wert)
+    return treffer is not None and schriften.groesse_zulaessig(float(treffer.group(1)))
+
+
+def _schriftart_ok(wert: str) -> bool:
+    # Genau eine Schrift des Satzes (mit oder ohne Anführungszeichen), kein Stapel: Andere Schriften gibt es im PDF nicht
+    return "," not in wert and schriften.finden(wert) is not None
+
+
+def _schrift_kanonisch(wert: str) -> str:
+    """Ein Alias (Calibri, Arial …) wird zum Familiennamen des Satzes; schon richtige Angaben bleiben unverändert."""
+    schrift = schriften.finden(wert)
+    if schrift is None or wert.strip().strip("\"'") == schrift.name:
+        return wert
+    return f'"{schrift.name}"'
+
+
+#: Stilangaben, die eine Prüffunktion statt eines Musters brauchen (Schriftsatz, Grenzen der Größe)
+STYLE_CHECKS = {
+    "font-family": _schriftart_ok,
+    "font-size": _schriftgroesse_ok,
 }
 
 _NUMBER_LIST_RE = re.compile(r"^\d{1,5}(?:,\d{1,5})*$")
@@ -230,16 +370,20 @@ def _is_raster_data_url(payload: str) -> bool:
 
 
 def _clean_style(value: str) -> str | None:
-    kept = []
+    angaben = []
     for declaration in value.split(";"):
         if ":" not in declaration:
             continue
         prop, _, raw = declaration.partition(":")
-        prop = prop.strip().lower()
-        raw = raw.strip()
+        angaben.append((prop.strip().lower(), raw.strip()))
+    kept = []
+    for prop, raw in _rahmen_zerlegen(angaben):
+        if len(raw) > MAX_STYLE_VALUE:
+            continue
         rule = STYLE_RULES.get(prop)
-        if rule is not None and len(raw) <= MAX_STYLE_VALUE and rule.match(raw):
-            kept.append(f"{prop}: {raw}")
+        check = STYLE_CHECKS.get(prop)
+        if (rule is not None and rule.match(raw)) or (check is not None and check(raw)):
+            kept.append(f"{prop}: {_schrift_kanonisch(raw) if prop == 'font-family' else raw}")
     return "; ".join(kept) or None
 
 
@@ -285,6 +429,9 @@ def _clean_attr(tag: str, name: str, value: str | None) -> str | None:
         return value if value in ("1", "a", "A", "i", "I") else None
     if name == "data-type":
         return value if value in ("taskList", "taskItem", "mention") else None
+    if name == "data-rahmen":
+        # Tabelle ohne Rahmen oder mit den Rahmen des Originals (treu übernommenes PDF, #1600)
+        return value if value in ("ohne", "treu") else None
     if name in ("data-checked", "data-resolved", "data-page-break"):
         return value if value in ("true", "false") else None
     if name in ("data-id", "data-von"):

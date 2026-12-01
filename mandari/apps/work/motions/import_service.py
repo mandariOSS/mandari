@@ -11,13 +11,16 @@ Textebene gehen durch die Texterkennung – im laufenden Seitenaufruf höchstens
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 
+from apps.common.uploads import IMPORTABLE_DOCUMENTS, MB, validate_upload
 from apps.work.sanitize import sanitize_editor_html
 from insight_core.services.document_extraction import extract_text_from_file
 
@@ -33,6 +36,19 @@ logger = logging.getLogger(__name__)
 
 #: Meldung bei unerwarteten Fehlern; die Ausnahme selbst steht im Protokoll
 IMPORT_FAILED_MESSAGE = "Die Datei konnte nicht gelesen werden. Bitte prüfen Sie, ob sie beschädigt ist."
+DOCX_UNAVAILABLE_MESSAGE = "DOCX-Import nicht verfügbar (python-docx fehlt)"
+
+#: Textübernahme nur aus PDF und DOCX; 25 MB reichen für gescannte Vorlagen (#260).
+IMPORT_MAX_BYTES = 25 * MB
+
+#: Codes für Fehler und Hinweise je Datei in der Quittung von ``work.document.import`` (nie Texte aus der Datei)
+FEHLER_UNLESBAR = "unlesbar"
+FEHLER_DOCX = "docx_nicht_verfuegbar"
+FEHLER_TEXTE = {FEHLER_UNLESBAR: IMPORT_FAILED_MESSAGE, FEHLER_DOCX: DOCX_UNAVAILABLE_MESSAGE}
+HINWEIS_TEILTEXT = "teiltext"
+HINWEIS_TEILERKENNUNG = "teilerkennung"
+HINWEIS_SCHRIFTEN = "schriften_ersetzt"
+_ANHANG_VOLLSTAENDIG = "Die vollständige Datei liegt als Anhang am Dokument."
 
 #: Texterkennung im Seitenaufruf: rund 5 s je Seite, darum begrenzt (Rest bleibt im Anhang)
 IMPORT_OCR_MAX_PAGES = 10
@@ -55,6 +71,39 @@ class ImportResult:
     ocr_performed: bool = False
     #: Hinweis für die Nutzerin (z. B. Texterkennung nur für die ersten Seiten)
     notice: str | None = None
+    #: Fehler als Code (``FEHLER_TEXTE``) und Hinweis als Code mit Seitenzahlen (``hinweis_text``) für die Quittung
+    error_code: str | None = None
+    notice_code: dict[str, Any] | None = None
+
+
+def hinweis_text(hinweis: Mapping[str, Any]) -> str:
+    """Hinweis zu einem Import für die Nutzerin aus Code und Seitenzahlen (Quittung von ``work.document.import``)."""
+    code, seiten, gesamt = hinweis.get("code"), hinweis.get("pages"), hinweis.get("of")
+    if code == HINWEIS_TEILTEXT:
+        return f"Text der ersten {seiten} von {gesamt} Seiten übernommen. {_ANHANG_VOLLSTAENDIG}"
+    if code == HINWEIS_TEILERKENNUNG:
+        return f"Texterkennung für die ersten {seiten} von {gesamt} Seiten. {_ANHANG_VOLLSTAENDIG}"
+    return "Nicht enthaltene Schriften wurden durch Arimo ersetzt."
+
+
+def ablehnungsgrund(upload: Any) -> str | None:
+    """
+    Warum eine Datei nicht importiert werden kann (Dateityp, Größe; mit Hinweis bei DOC, ODT und RTF), sonst ``None``.
+    Prüft nur Name und Größe; Seite und Befehl ``work.document.import`` nutzen dieselbe Prüfung.
+    """
+    try:
+        validate_upload(upload, allowed=IMPORTABLE_DOCUMENTS, max_bytes=IMPORT_MAX_BYTES, bezeichnung="Datei")
+    except ValidationError as exc:
+        hinweis = ""
+        if (getattr(upload, "name", "") or "").lower().rsplit(".", 1)[-1] in ("doc", "odt", "rtf"):
+            hinweis = " Bitte in Word oder LibreOffice als DOCX oder PDF speichern."
+        return f"{' '.join(exc.messages)}{hinweis}"
+    return None
+
+
+def _fehlgeschlagen(code: str) -> ImportResult:
+    """Gescheiterter Import mit fester Meldung zum Code (``FEHLER_TEXTE``)."""
+    return ImportResult(success=False, error=FEHLER_TEXTE[code], error_code=code)
 
 
 def import_ocr_max_pages() -> int:
@@ -135,22 +184,38 @@ class MotionImportService:
         title: str | None = None,
         visibility: str = "private",
     ) -> ImportResult:
-        """PDF als neues Dokument: Text mit Absätzen; ohne Textebene per Texterkennung."""
+        """
+        PDF als neues Dokument. Zuerst die treue Übernahme (Issue #1600, ``pdf_treu``): Text mit Rändern, Schriften,
+        Abständen und Einzügen, Logos und Briefkopf als dokumenteigenes Briefpapier; Editor und Export sehen dann aus
+        wie das Original. Eignet sich das PDF dafür nicht (Scan, sehr lang), nur der Text mit Absätzen; ohne Textebene
+        per Texterkennung.
+        """
         try:
             file_content = pdf_file.read()
             pdf_file.seek(0)  # für das Speichern als Anhang
 
+            treu = cls._treu_importieren(
+                file_content,
+                pdf_file=pdf_file,
+                organization=organization,
+                author=author,
+                motion_type=motion_type,
+                title=title,
+                visibility=visibility,
+            )
+            if treu is not None:
+                return treu
+
             ocr_performed = False
             notice = None
+            notice_code: dict[str, Any] | None = None
             parsed = import_text.pdf_page_lines(file_content)
             paragraphs = import_text.paragraphs_from_lines(parsed[0]) if parsed else []
             page_count = parsed[1] if parsed else None
             if parsed and paragraphs and len(parsed[0]) < parsed[1]:
                 # Seiten- oder Zeitgrenze des Imports (import_text.MAX_PDF_IMPORT_*)
-                notice = (
-                    f"Text der ersten {len(parsed[0])} von {parsed[1]} Seiten übernommen. "
-                    "Die vollständige Datei liegt als Anhang am Dokument."
-                )
+                notice_code = {"code": HINWEIS_TEILTEXT, "pages": len(parsed[0]), "of": parsed[1]}
+                notice = hinweis_text(notice_code)
 
             if not paragraphs:
                 # Keine Textebene (Scan) oder pypdf kann die Datei nicht öffnen: Texterkennung
@@ -168,13 +233,11 @@ class MotionImportService:
                 # Gescannte PDFs ohne verfügbare Texterkennung haben Seiten und werden mit Hinweis übernommen.
                 if not text and page_count is None:
                     logger.warning("PDF '%s' ist nicht lesbar, Import abgebrochen", pdf_file.name)
-                    return ImportResult(success=False, error=IMPORT_FAILED_MESSAGE)
+                    return _fehlgeschlagen(FEHLER_UNLESBAR)
                 paragraphs = import_text.text_paragraphs(text) if text else []
                 if ocr_performed and page_count and page_count > limit:
-                    notice = (
-                        f"Texterkennung für die ersten {limit} von {page_count} Seiten. "
-                        "Die vollständige Datei liegt als Anhang am Dokument."
-                    )
+                    notice_code = {"code": HINWEIS_TEILERKENNUNG, "pages": limit, "of": page_count}
+                    notice = hinweis_text(notice_code)
 
             if paragraphs:
                 html = import_text.paragraphs_to_html(paragraphs)
@@ -208,12 +271,105 @@ class MotionImportService:
                 extracted_text_length=len(search_text),
                 ocr_performed=ocr_performed,
                 notice=notice,
+                notice_code=notice_code,
             )
 
         except Exception:
             logger.exception("PDF-Import fehlgeschlagen: %s", pdf_file.name)
             # Feste Meldung: Texte aus Bibliotheken bleiben im Protokoll
-            return ImportResult(success=False, error=IMPORT_FAILED_MESSAGE)
+            return _fehlgeschlagen(FEHLER_UNLESBAR)
+
+    @classmethod
+    def _treu_importieren(
+        cls,
+        file_content: bytes,
+        *,
+        pdf_file: UploadedFile,
+        organization: Organization,
+        author: Membership,
+        motion_type: MotionType | None,
+        title: str | None,
+        visibility: str,
+    ) -> ImportResult | None:
+        """Treue Übernahme (``pdf_treu``) samt dokumenteigenem Briefpapier; ``None``, wenn das PDF sich nicht eignet."""
+        from django.core.files.base import ContentFile
+
+        from . import pdf_treu
+        from .models import OrganizationLetterhead
+
+        if not getattr(settings, "PDF_TREU_IMPORT", True):
+            return None
+        try:
+            ergebnis = pdf_treu.uebernehmen(file_content)
+        except pdf_treu.NichtGeeignetError as grund:
+            logger.info("PDF-Import: treue Übernahme nicht möglich (%s), nur Text", grund)
+            return None
+        except Exception:
+            # Eine unerwartete Datei darf den Import nicht scheitern lassen: dann wie bisher nur der Text
+            logger.exception("PDF-Import: treue Übernahme fehlgeschlagen, nur Text")
+            return None
+
+        html = sanitize_editor_html(ergebnis.html)
+        search_text = import_text.html_to_text(html)
+        if not search_text.strip():
+            return None
+        titel = title or title_from_filename(pdf_file.name or "", (".pdf",))
+        with transaction.atomic():
+            motion, document = cls._create(
+                uploaded_file=pdf_file,
+                organization=organization,
+                author=author,
+                motion_type=motion_type,
+                title=titel,
+                visibility=visibility,
+                html=html,
+                search_text=search_text,
+                mime_type="application/pdf",
+                file_size=len(file_content),
+            )
+            raender = ergebnis.raender
+            briefpapier = OrganizationLetterhead(
+                organization=organization,
+                dokument=motion,
+                name=f"Originallayout: {titel}"[:200],
+                kind="pdf",
+                content_margin_top=max(0, round(raender["oben"])),
+                content_margin_bottom=max(0, round(raender["unten"])),
+                content_margin_left=max(0, round(raender["links"])),
+                content_margin_right=max(0, round(raender["rechts"])),
+                font_family=ergebnis.schrift,
+                font_size=max(1, round(ergebnis.groesse_pt)),
+                is_default=False,
+                is_active=True,
+                satz={
+                    "seite": {"breite_mm": ergebnis.seitenbreite_mm, "hoehe_mm": ergebnis.seitenhoehe_mm},
+                    "raender": raender,
+                    "schrift": ergebnis.schrift,
+                    "groesse_pt": ergebnis.groesse_pt,
+                    "hintergrund_seiten": ergebnis.hintergrund_seiten,
+                    "seitenzahl": ergebnis.seitenzahl,
+                    "unterschneidung": ergebnis.unterschneidung,
+                },
+            )
+            briefpapier.pdf_file.save("hintergrund.pdf", ContentFile(ergebnis.hintergrund_pdf), save=False)
+            briefpapier.save()
+            motion.letterhead = briefpapier
+            motion.save(update_fields=["letterhead"])
+        logger.info(
+            "PDF-Import: Dokument %s treu übernommen (%s Seiten, %s Zeichen)",
+            motion.id,
+            ergebnis.seiten,
+            len(search_text),
+        )
+        return ImportResult(
+            success=True,
+            motion=motion,
+            document=document,
+            extracted_text_length=len(search_text),
+            notice=" ".join(ergebnis.hinweise) or None,
+            # Die Quittung nennt nur den Code, nie die Namen der Schriften aus der Datei
+            notice_code={"code": HINWEIS_SCHRIFTEN} if ergebnis.hinweise else None,
+        )
 
     @classmethod
     def import_docx(
@@ -258,10 +414,10 @@ class MotionImportService:
 
         except ImportError:
             logger.error("python-docx is not installed. Install with: pip install python-docx")
-            return ImportResult(success=False, error="DOCX-Import nicht verfügbar (python-docx fehlt)")
+            return _fehlgeschlagen(FEHLER_DOCX)
         except Exception:
             logger.exception("DOCX-Import fehlgeschlagen: %s", docx_file.name)
-            return ImportResult(success=False, error=IMPORT_FAILED_MESSAGE)
+            return _fehlgeschlagen(FEHLER_UNLESBAR)
 
     @classmethod
     def import_file(

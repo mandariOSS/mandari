@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.topic.delete:v1",
+  "title": "Thema löschen",
+  "description": "Löscht ein Thema; Dokumente und Fachgebiete verlieren nur die Zuordnung. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "topic"
+  ],
+  "properties": {
+    "topic": {
+      "title": "Thema",
+      "description": "Kennung des Themas.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "topic": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+    }
+  ]
+}

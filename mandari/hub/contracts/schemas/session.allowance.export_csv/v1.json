@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance.export_csv:v1",
+  "title": "CSV-Datei Sitzungsgeld abrufen",
+  "description": "Hält den Abruf der CSV-Datei fürs Finanzverfahren (Positionen eines Zeitraums mit Bankdaten) im Prüfprotokoll fest. Stornierte Positionen nur mit dem Filter status cancelled, offene ohne Grundlage nie. Die Quittung nennt die Zahl der Positionen; die Datei liefert die Oberfläche. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "period_start",
+    "period_end"
+  ],
+  "properties": {
+    "period_start": {
+      "title": "Von",
+      "description": "Erster Tag des Zeitraums (Tag der Sitzung).",
+      "type": "string",
+      "format": "date"
+    },
+    "period_end": {
+      "title": "Bis",
+      "description": "Letzter Tag des Zeitraums, nicht vor dem ersten.",
+      "type": "string",
+      "format": "date"
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums; ohne Angabe alle Gremien.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Status",
+      "description": "Nur Positionen in diesem Status; ohne Angabe alle außer stornierten.",
+      "type": "string",
+      "enum": [
+        "pending",
+        "approved",
+        "paid",
+        "cancelled"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "period_start": "2026-11-01",
+      "period_end": "2026-11-30",
+      "status": "approved"
+    }
+  ]
+}

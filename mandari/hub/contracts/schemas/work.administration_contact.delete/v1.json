@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.administration_contact.delete:v1",
+  "title": "Verwaltungskontakt entfernen",
+  "description": "Entfernt einen Kontakt in der Verwaltung. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "administration_contact"
+  ],
+  "properties": {
+    "administration_contact": {
+      "title": "Kontakt",
+      "description": "Kennung des Kontakts.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "administration_contact": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+    }
+  ]
+}

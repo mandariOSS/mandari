@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.implementation.update:v1",
+  "title": "Beschlusskontrolle pflegen",
+  "description": "Die Verwaltung pflegt Umsetzungsstand, Zuständigkeit, Frist und Vermerke eines angenommenen Beschlusses. Nur die genannten Felder ändern sich. Verstößt der Inhalt gegen eine fachliche Regel (Beschluss nicht angenommen), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agenda_item"
+  ],
+  "properties": {
+    "agenda_item": {
+      "title": "Tagesordnungspunkt",
+      "description": "Kennung des TOP in Session.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Umsetzungsstand",
+      "description": "Offen, in Umsetzung, erledigt oder zurückgestellt.",
+      "type": "string",
+      "enum": [
+        "open",
+        "in_progress",
+        "done",
+        "deferred"
+      ]
+    },
+    "recipient": {
+      "title": "Zuständige Stelle",
+      "description": "Stelle, die den Beschluss umsetzt.",
+      "type": "string",
+      "maxLength": 255,
+      "x-content": true
+    },
+    "deadline": {
+      "title": "Erledigungsfrist",
+      "description": "Frist der Umsetzung; null hebt sie auf.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "note": {
+      "title": "Erledigungsvermerk",
+      "description": "Interner Vermerk zur Umsetzung.",
+      "type": "string",
+      "maxLength": 10000,
+      "x-content": true
+    },
+    "public_note": {
+      "title": "Öffentliche Statusmeldung",
+      "description": "Kurzer Stand für Bürgerinnen und Bürger.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "public": {
+      "title": "Öffentlich zeigen",
+      "description": "Umsetzungsstand öffentlich zeigen; wirksam nur, wenn der Mandant die Veröffentlichung eingeschaltet hat.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "status": "in_progress",
+      "recipient": "Bauamt",
+      "deadline": "2027-03-31",
+      "public": true
+    },
+    {
+      "agenda_item": "4b1d2c3e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "deadline": null
+    }
+  ]
+}

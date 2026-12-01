@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.hint.postpone:v1",
+  "title": "Hinweis zurückstellen",
+  "description": "Stellt einen Hinweis auf der Startseite für einige Tage zurück (Später), bisher die Empfehlung zum zweiten Faktor. Ändert nur Angaben der Person selbst; es genügt die aktive Mitgliedschaft in der Organisation, auch als Gast. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "hint"
+  ],
+  "properties": {
+    "hint": {
+      "title": "Hinweis",
+      "description": "Der Hinweis, der zurücktritt.",
+      "type": "string",
+      "enum": [
+        "two_factor"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "hint": "two_factor"
+    }
+  ]
+}

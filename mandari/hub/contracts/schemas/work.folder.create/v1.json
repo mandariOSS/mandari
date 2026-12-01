@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.folder.create:v1",
+  "title": "Ordner anlegen",
+  "description": "Legt einen Ordner für Dokumente an, auf der obersten Ebene oder in einem Ordner (höchstens vier Ebenen). Recht in der Organisation: Dokumente anlegen. Die Quittung nennt den Ordner. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name des Ordners.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "parent": {
+      "title": "Übergeordneter Ordner",
+      "description": "Ohne Angabe die oberste Ebene.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "color": {
+      "title": "Farbe",
+      "description": "Farbe in der Liste; leer ohne Farbe.",
+      "type": "string",
+      "enum": [
+        "",
+        "red",
+        "orange",
+        "amber",
+        "green",
+        "teal",
+        "blue",
+        "indigo",
+        "purple",
+        "pink",
+        "gray"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "name": "Haushalt 2027",
+      "color": "green"
+    },
+    {
+      "name": "Anfragen",
+      "parent": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

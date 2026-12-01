@@ -92,9 +92,12 @@ class HashedTokenMixin:
     #: Klartext direkt nach ``issue_token()``; nie gespeichert
     plain_token: str | None = None
 
-    def issue_token(self) -> str:
-        """Neues Token setzen (Hash im Feld, Klartext in ``plain_token``); speichert nicht."""
-        raw = new_token()
+    def issue_token(self, raw: str | None = None) -> str:
+        """
+        Neues Token setzen (Hash im Feld, Klartext in ``plain_token``); speichert nicht. ``raw`` ist ein Token, das der
+        Aufrufer selbst erzeugt hat (mindestens so lang wie ein neues), sonst entsteht ein neues.
+        """
+        raw = raw or new_token()
         setattr(self, self.token_field, hash_token(raw))
         self.plain_token = raw
         return raw
@@ -132,7 +135,6 @@ HASHED_TOKEN_FIELDS: frozenset[str] = frozenset(
         "tenants.UserInvitation.token",
         "work.CalendarFeedToken.token",
         "work.AdministrationConnection.token_hash",
-        "minutes.GpuNode.token_hash",
         # OpenID-Connect-Anbieter (Issue #1206): SHA-256-Prüfsumme der Bibliothek, gesucht wird nur über sie
         "accounts.OAuthAccessToken.token_checksum",
         "accounts.OAuthRefreshToken.token_checksum",

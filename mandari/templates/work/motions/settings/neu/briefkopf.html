@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Dokumente › Briefkopf anlegen oder bearbeiten im neuen Erscheinungsbild (Issue #951): Art (generiert
 oder PDF), PDF über das gemeinsame Dateifeld, Angaben des generierten Briefkopfs mit Live-Vorschau, Ränder, Schrift und
@@ -25,6 +26,7 @@ Felder und Ziel wie bisher (work/motions/settings/letterhead_form.html). Kontext
     <div class="min-w-0 flex-1" x-data="letterheadForm" data-preview-url="{% url 'work:document_letterhead_preview' org_slug=organization.slug %}">
         <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
                 <div class="space-y-10 min-w-0">
                     <c-rahmen.abschnitt titel="Briefkopf" titel_id="briefkopf-titel">
@@ -66,13 +68,7 @@ Felder und Ziel wie bisher (work/motions/settings/letterhead_form.html). Kontext
                         </div>
                         <div class="mt-4 grid gap-4 grid-cols-2">
                             <c-form.select name="font_family" id="font_family" label="Schriftart" dicht>
-                                {% with current_font=letterhead.font_family|default:"Arial" %}
-                                <option value="Arial" {% if current_font == "Arial" %}selected{% endif %}>Arial</option>
-                                <option value="Helvetica" {% if current_font == "Helvetica" %}selected{% endif %}>Helvetica</option>
-                                <option value="Times New Roman" {% if current_font == "Times New Roman" %}selected{% endif %}>Times New Roman</option>
-                                <option value="Georgia" {% if current_font == "Georgia" %}selected{% endif %}>Georgia</option>
-                                <option value="Calibri" {% if current_font == "Calibri" %}selected{% endif %}>Calibri</option>
-                                {% endwith %}
+                                {% include "work/motions/settings/_schrift_optionen.html" %}
                             </c-form.select>
                             {% include "work/organization/neu/_zahl.html" with name="font_size" id="font_size" label="Schriftgröße (pt)" value=letterhead.font_size min=8 max=24 %}
                         </div>
@@ -85,13 +81,7 @@ Felder und Ziel wie bisher (work/motions/settings/letterhead_form.html). Kontext
                         </div>
                         <div class="mt-4 grid gap-4 grid-cols-2">
                             <c-form.select name="font_family" id="font_family" label="Schriftart" dicht>
-                                {% with current_font=letterhead.font_family|default:"Arial" %}
-                                <option value="Arial" {% if current_font == "Arial" %}selected{% endif %}>Arial</option>
-                                <option value="Helvetica" {% if current_font == "Helvetica" %}selected{% endif %}>Helvetica</option>
-                                <option value="Times New Roman" {% if current_font == "Times New Roman" %}selected{% endif %}>Times New Roman</option>
-                                <option value="Georgia" {% if current_font == "Georgia" %}selected{% endif %}>Georgia</option>
-                                <option value="Calibri" {% if current_font == "Calibri" %}selected{% endif %}>Calibri</option>
-                                {% endwith %}
+                                {% include "work/motions/settings/_schrift_optionen.html" %}
                             </c-form.select>
                             {% include "work/organization/neu/_zahl.html" with name="font_size" id="font_size" label="Schriftgröße (pt)" value=11 min=8 max=24 %}
                         </div>

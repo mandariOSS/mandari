@@ -429,10 +429,13 @@ check(
     "is_prepared automatisch nach inhaltlichem Save",
     prep.is_prepared and prep.prepared_at is not None and prep.prepared_by_id is not None,
 )
-# Sitzung ohne inhaltliche Arbeit (nur Seitenaufruf) bleibt unvorbereitet
+# Sitzung ohne inhaltliche Arbeit (nur Seitenaufruf): Die Seite liest nur, die Vorbereitung entsteht erst mit der
+# ersten Änderung (Befehle der Sitzungsvorbereitung, Issue #1590)
 resp = c_foreign.get(f"{BASE_B}/{meeting_1.id}/prepare/")
-prep_b = MeetingPreparation.objects.get(organization=org_b, meeting=meeting_1)
-check("Reiner Seitenaufruf setzt is_prepared nicht", prep_b.is_prepared is False)
+check(
+    "Reiner Seitenaufruf legt keine Vorbereitung an",
+    resp.status_code == 200 and not MeetingPreparation.objects.filter(organization=org_b, meeting=meeting_1).exists(),
+)
 
 # --- 9. Redebeitrag: HTML + Whitelist + linked_document ---------------------------
 print("=== 9. Redebeitrag (WYSIWYG + Dokument-Verknüpfung) ===")

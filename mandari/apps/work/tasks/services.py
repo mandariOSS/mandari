@@ -278,6 +278,8 @@ def task_from_protocol_entry(entry: Any, membership: Membership, *, title: str, 
         due_date=entry.action_due_date,
         created_by=membership,
         related_faction_meeting=entry.meeting,
+        # Aufgaben aus nichtöffentlichen TOPs unterliegen über den TOP dem Sichtschutz
+        related_faction_agenda_item=entry.agenda_item,
         related_protocol_entry=entry,
     )
 

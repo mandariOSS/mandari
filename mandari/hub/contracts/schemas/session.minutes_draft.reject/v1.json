@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.minutes_draft.reject:v1",
+  "title": "Vorschlag des Protokolldienstes verwerfen",
+  "description": "Die Protokollführung verwirft einen offenen Vorschlag des Protokolldienstes; die Niederschrift bleibt unverändert. Nur bei einer Niederschrift im Entwurf oder in der Prüfung. Recht im Mandanten: Niederschriften bearbeiten, für nichtöffentliche TOPs dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "proposal"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung in Session.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "proposal": {
+      "title": "Vorschlag",
+      "description": "Kennung des Vorschlags (Seite der Niederschrift; Liste der offenen Vorschläge je TOP).",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f",
+      "proposal": "9b2d1e0c-3a5b-4d7f-8c6e-2f4a6b8d0e1c"
+    }
+  ]
+}

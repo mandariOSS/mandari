@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}API{% endblock %}
 {% block header_title %}Organisationseinstellungen{% endblock %}
@@ -42,11 +43,12 @@
     <!-- Optionen -->
     <form method="post" class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 space-y-5">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="section" value="api_save">
 
         <label class="flex items-center gap-3">
             <input type="checkbox" name="api_enabled" {% if api_access.is_enabled %}checked{% endif %}
-                   class="rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                   class="rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
             <span class="text-sm font-medium text-gray-900 dark:text-white">Öffentliche API aktivieren</span>
         </label>
 
@@ -74,12 +76,12 @@
         <div class="grid sm:grid-cols-2 gap-4">
             <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
                 <input type="checkbox" name="api_show_location" {% if api_access.show_location %}checked{% endif %}
-                       class="rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                       class="rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
                 Sitzungsort ausliefern
             </label>
             <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
                 <input type="checkbox" name="api_show_agenda" {% if api_access.show_agenda %}checked{% endif %}
-                       class="rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                       class="rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
                 Tagesordnung ausliefern (nur öffentliche TOPs)
             </label>
         </div>
@@ -129,6 +131,7 @@
         <form method="post"
               data-confirm="API-Token wirklich erneuern? Bestehende Einbindungen auf Ihrer Webseite funktionieren dann nicht mehr, bis die neue URL eingetragen ist.">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="section" value="api_regenerate">
             <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg">
                 API-Token erneuern

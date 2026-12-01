@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.notification.mark_seen:v1",
+  "title": "Benachrichtigung als gelesen markieren",
+  "description": "Markiert eine eigene Benachrichtigung als gelesen; eine Ankündigung gilt danach in allen Organisationen der Person als gelesen. Benachrichtigungen anderer sind 404. Ändert nur Angaben der Person selbst; es genügt die aktive Mitgliedschaft in der Organisation, auch als Gast. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "notification"
+  ],
+  "properties": {
+    "notification": {
+      "title": "Benachrichtigung",
+      "description": "Kennung der Benachrichtigung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "notification": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

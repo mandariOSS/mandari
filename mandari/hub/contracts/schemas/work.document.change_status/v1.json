@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.change_status:v1",
+  "title": "Status eines Dokuments ändern",
+  "description": "Ändert den Status eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) nach der Übergangsmatrix (Entwurf, Absprache, Freigabe, Einreichung, Ergebnis). Ein nicht vorgesehener Übergang ergibt 422. Geht der Wechsel über die Grenze, ab der der Text gesperrt ist, laden offene Editoren neu, außer dem auslösenden Fenster. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document",
+    "status"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Status",
+      "description": "Neuer Status.",
+      "type": "string",
+      "enum": [
+        "draft",
+        "review",
+        "approved",
+        "submitted",
+        "completed",
+        "rejected",
+        "archived",
+        "deleted",
+        "internal_review",
+        "external_review",
+        "at_admin",
+        "on_agenda",
+        "adopted",
+        "withdrawn"
+      ]
+    },
+    "window": {
+      "title": "Editorfenster",
+      "description": "Kennung des Editorfensters, das den Wechsel auslöst; es lädt selbst neu.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{8,64}$",
+      "maxLength": 64
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "status": "internal_review"
+    },
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "status": "approved",
+      "window": "0f8b6c1e-2d3a-4b5c"
+    }
+  ]
+}

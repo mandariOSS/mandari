@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Wahlperioden{% endblock %}
 
@@ -42,6 +43,7 @@
                 <form method="post" action="{% url 'session:term_save' tenant_slug=tenant_slug %}"
                       class="flex flex-wrap items-end gap-3">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="term_id" value="{{ term.id }}">
                     <div class="flex-1 min-w-[180px]">
                         <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Name</label>
@@ -70,7 +72,7 @@
                 </form>
                 <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
                     {% if current_term and current_term.id == term.id %}
-                    <span class="px-2 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400 font-medium">Aktuelle Periode</span>
+                    <span class="px-2 py-0.5 rounded-sm bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400 font-medium">Aktuelle Periode</span>
                     {% endif %}
                     <span>{{ term.meeting_count }} Sitzung(en)</span>
                     <span>{{ term.membership_count }} Besetzung(en)</span>
@@ -78,6 +80,7 @@
                     <form method="post" action="{% url 'session:term_delete' tenant_slug=tenant_slug term_id=term.id %}"
                           data-confirm="Wahlperiode wirklich löschen?">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <button type="submit" class="text-red-600 dark:text-red-400 hover:underline">Löschen</button>
                     </form>
                     {% endif %}
@@ -101,6 +104,7 @@
         </h2>
         <form method="post" action="{% url 'session:term_save' tenant_slug=tenant_slug %}" class="flex flex-wrap items-end gap-3">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div class="flex-1 min-w-[180px]">
                 <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Name</label>
                 <input type="text" name="name" required placeholder="z. B. Wahlperiode 2020–2025"
@@ -147,6 +151,7 @@
               data-confirm="Periodenwechsel wirklich durchführen? Laufende Besetzungen werden zum Stichtag beendet."
               class="space-y-4">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div class="flex flex-wrap items-end gap-3">
                 <div class="flex-1 min-w-[180px]">
                     <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Name der neuen Periode</label>

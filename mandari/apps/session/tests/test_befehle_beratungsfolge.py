@@ -1,0 +1,276 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Beratungsfolge als Befehle (Issue #1589, ``apps/session/befehle/beratungsfolge.py``).
+
+Stationen anlegen, ändern, entfernen, verschieben, terminieren und weiterleiten über beide Wege: das Formular der
+Vorlagenseite und die gemeinsame Schnittstelle. Dazu die Ablehnungen (Recht fehlt, fremder Mandant, Vertrag) und die
+fachlichen Regeln (Zielsitzung des Gremiums, Ergebnis nur nach der Freigabe, Terminieren nur freigegebener Vorlagen,
+optimistische Sperre auf den TOP der Station). Die Wettläufe zwischen Laden und Speichern prüfen
+``test_stationsergebnis_freigabe.py`` und ``test_terminieren_freigabe.py`` über dieselben Befehle.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from django.core.cache import cache
+from django.utils import timezone
+
+from apps.session.befehle import beratungsfolge as bf
+from apps.session.models import (
+    SessionAgendaItem,
+    SessionConsultation,
+    SessionMeeting,
+    SessionOrganization,
+    SessionPaper,
+    SessionTenant,
+)
+
+from .befehle_hilfen import api, formular, konto, pruefe_ablehnungen, pruefe_freigabe
+
+pytestmark = pytest.mark.django_db
+
+ALLE = [
+    (bf.ANLEGEN, bf.anlegen),
+    (bf.AENDERN, bf.aendern),
+    (bf.LOESCHEN, bf.loeschen),
+    (bf.VERSCHIEBEN, bf.verschieben),
+    (bf.TERMINIEREN, bf.terminieren),
+    (bf.WEITERLEITEN, bf.weiterleiten),
+]
+
+
+@pytest.fixture(autouse=True)
+def _cache() -> Iterator[None]:
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@dataclass
+class Welt:
+    tenant: SessionTenant
+    fremd: SessionTenant
+    ausschuss: SessionOrganization
+    rat: SessionOrganization
+    sitzung: SessionMeeting
+    ratssitzung: SessionMeeting
+    paper: SessionPaper
+    dienst: Any
+
+    def url(self, pfad: str) -> str:
+        return f"/session/{self.tenant.slug}{pfad}"
+
+    def station(self, **felder: Any) -> SessionConsultation:
+        werte = {"paper": self.paper, "organization": self.ausschuss, "order": 1, **felder}
+        return SessionConsultation.objects.create(**werte)
+
+
+@pytest.fixture
+def welt() -> Welt:
+    tenant = SessionTenant.objects.create(name="Stadt Musterstadt", slug="musterstadt")
+    fremd = SessionTenant.objects.create(name="Stadt Fremdstadt", slug="fremdstadt")
+    ausschuss = SessionOrganization.objects.create(tenant=tenant, name="Bauausschuss", organization_type="committee")
+    rat = SessionOrganization.objects.create(tenant=tenant, name="Rat", organization_type="council")
+    start = timezone.now() + timedelta(days=14)
+    sitzung = SessionMeeting.objects.create(tenant=tenant, name="Bauausschuss", organization=ausschuss, start=start)
+    ratssitzung = SessionMeeting.objects.create(
+        tenant=tenant, name="Rat", organization=rat, start=start + timedelta(days=7)
+    )
+    paper = SessionPaper.objects.create(tenant=tenant, name="Radweg Hauptstraße", status="approved")
+    dienst = konto(tenant, can_edit_papers=True, can_edit_meetings=True, can_view_non_public_papers=True)
+    return Welt(tenant, fremd, ausschuss, rat, sitzung, ratssitzung, paper, dienst)
+
+
+@pytest.mark.parametrize(("name", "fachfunktion"), ALLE)
+def test_handler_ist_die_fachfunktion_und_freigegeben(name: str, fachfunktion: Any) -> None:
+    pruefe_freigabe(name, fachfunktion)
+
+
+@pytest.mark.parametrize("name", [name for name, _ in ALLE])
+def test_ablehnungen_jedes_befehls(welt: Welt, name: str) -> None:
+    pruefe_ablehnungen(welt.tenant, welt.fremd, name, is_admin=True)
+
+
+# =============================================================================
+# Planen
+# =============================================================================
+
+
+def test_anlegen_ueber_beide_wege(welt: Welt) -> None:
+    user = welt.dienst[0]
+    antwort, meldungen = formular(
+        user,
+        welt.url(f"/papers/{welt.paper.pk}/consultations/add/"),
+        {"organization": str(welt.ausschuss.pk), "role": "preliminary", "meeting": str(welt.sitzung.pk)},
+    )
+    assert antwort["Location"] == welt.url(f"/papers/{welt.paper.pk}/")
+    assert meldungen == ["Beratungsstation 1 (Bauausschuss, Vorberatung) wurde angelegt."]
+
+    antwort = api(
+        user,
+        welt.tenant,
+        bf.ANLEGEN,
+        {"paper": str(welt.paper.pk), "organization": str(welt.rat.pk), "role": "decision"},
+    )
+    assert antwort.status_code == 201, antwort.content
+    station = SessionConsultation.objects.get(pk=antwort.json()["aggregate_id"])
+    assert (station.order, station.authoritative, station.meeting_id) == (2, True, None)
+
+
+def test_anlegen_regeln(welt: Welt) -> None:
+    user = welt.dienst[0]
+    fremdes = SessionOrganization.objects.create(tenant=welt.fremd, name="Rat", organization_type="council")
+    _, meldungen = formular(user, welt.url(f"/papers/{welt.paper.pk}/consultations/add/"), {"organization": ""})
+    assert meldungen == [bf.GREMIUM_FEHLT]
+    antwort = api(user, welt.tenant, bf.ANLEGEN, {"paper": str(welt.paper.pk), "organization": str(fremdes.pk)})
+    assert antwort.status_code == 422 and antwort.json()["detail"] == bf.GREMIUM_FEHLT
+
+    # Die Zielsitzung gehört zu einem anderen Gremium
+    inhalt = {"paper": str(welt.paper.pk), "organization": str(welt.ausschuss.pk), "meeting": str(welt.ratssitzung.pk)}
+    antwort = api(user, welt.tenant, bf.ANLEGEN, inhalt)
+    assert antwort.status_code == 422
+    assert antwort.json()["errors"] == [{"pointer": "/meeting", "detail": bf.SITZUNG_FREMD}]
+    assert not SessionConsultation.objects.exists()
+
+
+def test_aendern_ueber_beide_wege(welt: Welt) -> None:
+    user = welt.dienst[0]
+    station = welt.station()
+    _, meldungen = formular(
+        user,
+        welt.url(f"/consultations/{station.pk}/update/"),
+        {"role": "decision", "meeting": str(welt.sitzung.pk), "authoritative": "1", "result": "pending"},
+    )
+    assert meldungen == ["Beratungsstation 1 wurde aktualisiert."]
+    station.refresh_from_db()
+    assert (station.role, station.meeting_id, station.authoritative) == ("decision", welt.sitzung.pk, True)
+
+    antwort = api(user, welt.tenant, bf.AENDERN, {"consultation": str(station.pk), "result": "approved"})
+    assert antwort.status_code == 201, antwort.content
+    station.refresh_from_db()
+    assert (station.result, station.role) == ("approved", "decision")
+
+
+def test_aendern_regeln(welt: Welt) -> None:
+    user = welt.dienst[0]
+    SessionPaper.objects.filter(pk=welt.paper.pk).update(status="draft")
+    station = welt.station()
+    antwort = api(user, welt.tenant, bf.AENDERN, {"consultation": str(station.pk), "result": "approved"})
+    assert antwort.status_code == 409 and antwort.json()["type"].endswith("/nicht-freigegeben")
+
+    top = SessionAgendaItem.objects.create(meeting=welt.sitzung, number="1", name="Radweg", paper=welt.paper)
+    SessionConsultation.objects.filter(pk=station.pk).update(agenda_item=top, meeting=welt.sitzung)
+    # Gelesen ohne TOP, gespeichert mit: Zielsitzung und Ergebnis galten einem anderen Stand
+    antwort = api(user, welt.tenant, bf.AENDERN, {"consultation": str(station.pk), "expected_agenda_item": None})
+    assert antwort.status_code == 409 and antwort.json()["detail"] == bf.STATION_GEAENDERT
+    antwort = api(user, welt.tenant, bf.AENDERN, {"consultation": str(station.pk), "meeting": None})
+    assert antwort.status_code == 422 and antwort.json()["detail"] == bf.SITZUNG_FEST
+
+
+def test_entfernen_und_verschieben_ueber_beide_wege(welt: Welt) -> None:
+    user = welt.dienst[0]
+    erste = welt.station()
+    zweite = welt.station(organization=welt.rat, order=2)
+    dritte = welt.station(organization=welt.rat, order=3, role="decision")
+
+    antwort, meldungen = formular(user, welt.url(f"/consultations/{dritte.pk}/move/"), {"direction": "up"})
+    assert antwort["Location"] == welt.url(f"/papers/{welt.paper.pk}/") and meldungen == []
+    dritte.refresh_from_db()
+    zweite.refresh_from_db()
+    assert (dritte.order, zweite.order) == (2, 3)
+
+    antwort = api(user, welt.tenant, bf.VERSCHIEBEN, {"consultation": str(erste.pk), "direction": "up"})
+    assert antwort.status_code == 201 and antwort.json()["data"] == {"order": 1, "moved": False}
+
+    _, meldungen = formular(user, welt.url(f"/consultations/{erste.pk}/delete/"))
+    assert meldungen == ["Station 1 (Bauausschuss) wurde aus der Beratungsfolge entfernt."]
+    assert list(welt.paper.consultations.order_by("order").values_list("pk", "order")) == [
+        (dritte.pk, 1),
+        (zweite.pk, 2),
+    ]
+    antwort = api(user, welt.tenant, bf.LOESCHEN, {"consultation": str(zweite.pk)})
+    assert antwort.status_code == 201
+    assert list(welt.paper.consultations.values_list("pk", flat=True)) == [dritte.pk]
+
+
+# =============================================================================
+# Terminieren und Weiterleiten
+# =============================================================================
+
+
+def test_terminieren_ueber_beide_wege(welt: Welt) -> None:
+    user = welt.dienst[0]
+    station = welt.station(meeting=welt.sitzung)
+    antwort, meldungen = formular(user, welt.url(f"/consultations/{station.pk}/schedule/"))
+    assert antwort["Location"] == welt.url(f"/papers/{welt.paper.pk}/")
+    station.refresh_from_db()
+    top = station.agenda_item
+    assert top is not None and top.meeting_id == welt.sitzung.pk
+    datum = timezone.localtime(welt.sitzung.start).strftime("%d.%m.%Y")
+    assert meldungen == [f"TOP {top.number} für Bauausschuss ({datum}) wurde aus der Beratungsfolge angelegt."]
+    welt.paper.refresh_from_db()
+    assert welt.paper.status == "scheduled"
+
+    _, meldungen = formular(user, welt.url(f"/consultations/{station.pk}/schedule/"))
+    assert meldungen == [bf.SCHON_TERMINIERT]
+
+    ohne_sitzung = welt.station(organization=welt.rat, order=2)
+    inhalt = {"consultation": str(ohne_sitzung.pk), "meeting": str(welt.ratssitzung.pk)}
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, inhalt)
+    assert antwort.status_code == 201, antwort.content
+    assert antwort.json()["data"]["meeting"] == str(welt.ratssitzung.pk)
+    assert SessionAgendaItem.objects.filter(meeting=welt.ratssitzung, paper=welt.paper).exists()
+
+
+def test_terminieren_nur_freigegebener_vorlagen(welt: Welt) -> None:
+    SessionPaper.objects.filter(pk=welt.paper.pk).update(status="draft")
+    station = welt.station(meeting=welt.sitzung)
+    antwort = api(welt.dienst[0], welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk)})
+    assert antwort.status_code == 409 and "ist nicht freigegeben" in antwort.json()["detail"]
+    ohne_sitzung = welt.station(organization=welt.rat, order=2)
+    SessionPaper.objects.filter(pk=welt.paper.pk).update(status="approved")
+    antwort = api(welt.dienst[0], welt.tenant, bf.TERMINIEREN, {"consultation": str(ohne_sitzung.pk)})
+    assert antwort.status_code == 422 and antwort.json()["detail"] == bf.ZIELSITZUNG_FEHLT
+    assert not SessionAgendaItem.objects.exists()
+
+
+def test_weiterleiten_ueber_beide_wege(welt: Welt) -> None:
+    user = welt.dienst[0]
+    erste = welt.station(meeting=welt.sitzung, result="approved")
+    zweite = welt.station(organization=welt.rat, order=2, meeting=welt.ratssitzung)
+
+    antwort, meldungen = formular(user, welt.url(f"/consultations/{erste.pk}/forward/"))
+    zweite.refresh_from_db()
+    assert zweite.agenda_item is not None
+    assert len(meldungen) == 1 and meldungen[0].endswith("wurde aus der Beratungsfolge angelegt.")
+
+    _, meldungen = formular(user, welt.url(f"/consultations/{erste.pk}/forward/"))
+    assert meldungen == ["Station 2 (Rat) ist bereits terminiert."]
+    antwort = api(user, welt.tenant, bf.WEITERLEITEN, {"consultation": str(zweite.pk)})
+    assert antwort.status_code == 409 and antwort.json()["type"].endswith("/ohne-ergebnis")
+    SessionConsultation.objects.filter(pk=zweite.pk).update(result="approved")
+    antwort = api(user, welt.tenant, bf.WEITERLEITEN, {"consultation": str(zweite.pk)})
+    assert antwort.status_code == 409 and antwort.json()["detail"] == bf.LETZTE_STATION
+
+
+def test_station_eines_anderen_mandanten_und_ohne_noe_recht(welt: Welt) -> None:
+    fremde_vorlage = SessionPaper.objects.create(tenant=welt.fremd, name="Fremd", status="approved")
+    fremd_gremium = SessionOrganization.objects.create(tenant=welt.fremd, name="Rat", organization_type="council")
+    fremde = SessionConsultation.objects.create(paper=fremde_vorlage, organization=fremd_gremium, order=1)
+    user = welt.dienst[0]
+    for befehl, inhalt in ((bf.LOESCHEN, {}), (bf.VERSCHIEBEN, {"direction": "down"}), (bf.TERMINIEREN, {})):
+        antwort = api(user, welt.tenant, befehl, {"consultation": str(fremde.pk), **inhalt})
+        assert antwort.status_code == 404, befehl
+        assert antwort.json()["detail"] == bf.UNBEKANNT
+
+    SessionPaper.objects.filter(pk=welt.paper.pk).update(is_public=False)
+    station = welt.station()
+    ohne_noe, _ = konto(welt.tenant, can_edit_papers=True)
+    antwort = api(ohne_noe, welt.tenant, bf.LOESCHEN, {"consultation": str(station.pk)})
+    assert antwort.status_code == 404
+    assert SessionConsultation.objects.filter(pk=station.pk).exists()

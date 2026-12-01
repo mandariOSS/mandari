@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.trash:v1",
+  "title": "Dokument in den Papierkorb legen",
+  "description": "Legt ein Dokument der Fraktion in den Papierkorb. Nötig sind die Stufe Bearbeiten im Editor und das Recht zum Löschen: eigene Dokumente als Autorin, andere nur mit dem Recht Anträge löschen; nie Gäste. Recht in der Organisation: Dokumente ansehen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

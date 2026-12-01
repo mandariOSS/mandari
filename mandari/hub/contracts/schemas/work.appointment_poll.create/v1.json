@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.appointment_poll.create:v1",
+  "title": "Terminumfrage anlegen",
+  "description": "Legt eine Terminumfrage mit mindestens zwei Vorschlägen an und fragt alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; wer fragt, stimmt mit ab. Die Gefragten werden benachrichtigt. Recht in der Organisation: Öffentliche Sitzungen anzeigen und Termine im Kalender anlegen. Die Quittung nennt die Kennung der Umfrage. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title"
+  ],
+  "properties": {
+    "title": {
+      "title": "Titel",
+      "description": "Titel der Umfrage; Pflichtangabe.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "location": {
+      "title": "Ort",
+      "description": "Ort des späteren Termins.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung; sie liegt verschlüsselt.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    },
+    "answer_by": {
+      "title": "Antwort bis",
+      "description": "Frist für die Antworten.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "ask": {
+      "title": "Wen fragen Sie?",
+      "description": "Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; ohne Angabe alle.",
+      "type": "string",
+      "enum": [
+        "alle",
+        "art",
+        "auswahl"
+      ]
+    },
+    "meeting_type": {
+      "title": "Sitzungsart",
+      "description": "Sitzungsart, deren Teilnehmende gefragt werden.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "asked": {
+      "title": "Mitglieder",
+      "description": "Mitgliedschaften der Gefragten bei ausgewählten Mitgliedern.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "proposals": {
+      "title": "Vorschläge",
+      "description": "Vorgeschlagene Zeitpunkte, mindestens zwei, höchstens 20.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "day": {
+            "title": "Tag",
+            "description": "Tag des Vorschlags; Pflichtangabe.",
+            "type": "string",
+            "format": "date"
+          },
+          "start_time": {
+            "title": "Beginn",
+            "description": "Uhrzeit des Beginns (HH:MM); Pflichtangabe.",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+            "maxLength": 5
+          },
+          "end_time": {
+            "title": "Ende",
+            "description": "Uhrzeit des Endes am selben Tag (HH:MM).",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+            "maxLength": 5
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "title": "Klausurtagung",
+      "ask": "auswahl",
+      "asked": [
+        "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+        "c1a2b3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+      ],
+      "answer_by": "2026-12-05",
+      "proposals": [
+        {
+          "day": "2027-01-15",
+          "start_time": "10:00",
+          "end_time": "16:00"
+        },
+        {
+          "day": "2027-01-22",
+          "start_time": "10:00"
+        }
+      ]
+    }
+  ]
+}

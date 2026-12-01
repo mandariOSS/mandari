@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance_rate.save:v1",
+  "title": "Entschädigungssatz setzen",
+  "description": "Die Verwaltung legt den Satz für ein Gremium und eine Funktion fest (0,00 bis 999.999,99 €); ein vorhandener Satz ändert sich. Ungültige Beträge, Konten oder doppelte Namen ergeben 422 unzulaessig mit einem ganzen Satz in detail. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization",
+    "amount"
+  ],
+  "properties": {
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "title": "Funktion",
+      "description": "Funktion, für die der Satz gilt, etwa member oder chair.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "amount": {
+      "title": "Betrag",
+      "description": "Betrag in Euro wie auf der Seite, etwa 12,50 oder 12.50; höchstens zwei Nachkommastellen.",
+      "type": "string",
+      "maxLength": 20,
+      "minLength": 1
+    }
+  },
+  "examples": [
+    {
+      "organization": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+      "role": "member",
+      "amount": "25,00"
+    }
+  ]
+}

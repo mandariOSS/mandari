@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}Ortsrecht einer Körperschaft: Hauptsatzung und Geschäftsordnung (Issue #757).{% endcomment %}
 
 {% block page_title %}Ortsrecht – {{ body.name }}{% endblock %}
@@ -30,6 +31,7 @@
 
     <form method="post" class="space-y-6" data-testid="ortsrecht">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <c-form.errors :form="form" />
         <c-ui.card title="Hauptsatzung" subtitle="Zuschaltung, Aufnahmen und Übertragung, Notlage">
             <div class="space-y-4">

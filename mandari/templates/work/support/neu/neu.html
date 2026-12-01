@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% load hilfe_tags %}
 {% comment %}
 Neues Ticket im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Kopfband mit den häufigen Fragen als Textlink,
@@ -23,6 +24,7 @@ work/support/create.html.
 {% block work_content %}
 <form method="post" enctype="multipart/form-data" x-data="ticketForm" class="max-w-3xl space-y-5" data-testid="ticket-formular">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <c-form.field name="subject" id="subject" label="Betreff" modell="subject" placeholder="Worum geht es?" dicht required />
 
     <div class="grid gap-5 sm:grid-cols-2">

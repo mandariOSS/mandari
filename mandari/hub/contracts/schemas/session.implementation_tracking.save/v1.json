@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.implementation_tracking.save:v1",
+  "title": "Umsetzungsstand veröffentlichen",
+  "description": "Die Verwaltung entscheidet, ob angenommene öffentliche Beschlüsse mit Umsetzungsstand im Bürgerportal erscheinen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "publish"
+  ],
+  "properties": {
+    "publish": {
+      "title": "Veröffentlichen",
+      "description": "Umsetzungsstand im Bürgerportal zeigen.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "publish": true
+    }
+  ]
+}

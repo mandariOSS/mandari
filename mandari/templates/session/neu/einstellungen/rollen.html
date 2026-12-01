@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Benutzer und Rechte › Rollen und Rechte im neuen Rahmen (Issues #172, #944 Teil 2b), ersetzt
 session/settings/roles.html. Oben die Rollen als Liste mit Linien (Administrator und Standardrolle als Text statt
@@ -29,7 +30,7 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
                             <span class="liste-name">{{ role.name }}</span>
                             <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if role.is_admin %}Administrator · {% endif %}{% if role.is_system_role %}Standardrolle · {% endif %}{{ role.member_count }} Benutzer</span>
                         </p>
-                        {% if role.description %}<p class="ml-[1.125rem] text-[0.8125rem] text-gray-600 dark:text-gray-400 break-words">{{ role.description|truncatechars:120 }}</p>{% endif %}
+                        {% if role.description %}<p class="ml-4.5 text-[0.8125rem] text-gray-600 dark:text-gray-400 wrap-break-word">{{ role.description|truncatechars:120 }}</p>{% endif %}
                     </div>
                     <div class="flex items-center gap-1 text-gray-600 dark:text-gray-400">
                         <c-ui.symbolknopf href="?edit={{ role.id }}#rollen-formular" icon="pencil" titel="Bearbeiten" label="Rolle {{ role.name }} bearbeiten" />
@@ -37,6 +38,7 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
                         <form method="post" action="{% url 'session:role_delete' tenant_slug=tenant_slug %}"
                               data-confirm="Rolle „{{ role.name }}“ wirklich löschen?">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="role_id" value="{{ role.id }}">
                             <c-ui.symbolknopf type="submit" icon="trash-2" titel="Löschen" label="Rolle {{ role.name }} löschen" ton="gefahr" />
                         </form>
@@ -71,6 +73,7 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
                 {# Versteckte Felder am Ende: als erste Kinder gäben sie dem ersten Abschnitt den Abstand von space-y #}
                 {% if edit_role %}<input type="hidden" name="role_id" value="{{ edit_role.id }}">{% endif %}
                 {% csrf_token %}
+                {% idempotenzschluessel %}
             </form>
         </c-rahmen.abschnitt>
     </div>

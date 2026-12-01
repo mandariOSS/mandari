@@ -5,9 +5,6 @@ Session views.
 Provides views for the Session RIS administration interface.
 """
 
-from decimal import Decimal
-
-from django import forms
 from django.contrib import messages
 from django.db.models import Count, Exists, F, OuterRef, Q
 from django.shortcuts import get_object_or_404, redirect
@@ -23,6 +20,8 @@ from django.views.generic import (
 
 from apps.common.params import uuid_param
 
+from ..befehle import ausfuehren
+from ..befehle import gremien as gremien_befehle
 from ..models import (
     SessionLegislativeTerm,
     SessionMeeting,
@@ -33,7 +32,7 @@ from ..models import (
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..services import body_service, membership_service, state_law_service
+from ..services import membership_service, state_law_service
 from .bodies import BodyFilterMixin
 
 # =============================================================================
@@ -188,122 +187,11 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
         return context
 
 
-ORGANIZATION_FORM_FIELDS = [
-    # Körperschaft (Issue #756): nur im Formular, wenn der Mandant mehr als eine aktive führt
-    "body",
-    "name",
-    "short_name",
-    "organization_type",
-    # Gesetzliche Ausschussart für Sitzungsformate (Issue #138)
-    "committee_kind",
-    # Örtliche Abweichung der Hauptsatzung für hybride Sitzungen (Issue #757)
-    "remote_local_rule",
-    # Öffentlichkeit der Sitzungen und Termine nichtöffentlicher Sitzungen (Issue #757)
-    "publicity",
-    "publish_dates",
-    "parent",
-    "meeting_frequency",
-    "invitation_period_days",
-    "target_member_count",
-    "default_meeting_location",
-    "default_meeting_start_time",
-    "allowance_amount",
-    "start_date",
-    "end_date",
-    "is_active",
-]
-
-
-def descendant_ids(organization) -> set:
-    """Kennungen aller untergeordneten Gremien (Kinder, Enkel, …) – als Übergeordnetes ausgeschlossen."""
-    children: dict = {}
-    for pk, parent_id in SessionOrganization.objects.filter(tenant_id=organization.tenant_id).values_list(
-        "pk", "parent_id"
-    ):
-        children.setdefault(parent_id, []).append(pk)
-    found: set = set()
-    pending = list(children.get(organization.pk, []))
-    while pending:
-        pk = pending.pop()
-        if pk not in found:
-            found.add(pk)
-            pending.extend(children.get(pk, []))
-    return found
-
-
-class SessionOrganizationForm(forms.ModelForm):
-    """Gremien-Formular mit Plausibilitätsprüfung (Sitzungsgeld, Zeitraum, Hierarchie)."""
-
-    class Meta:
-        model = SessionOrganization
-        fields = ORGANIZATION_FORM_FIELDS
-
-    def clean_allowance_amount(self):
-        amount = self.cleaned_data.get("allowance_amount")
-        # Das Sitzungsgeld geht in Abrechnung und SEPA-Datei ein: nie negativ
-        if amount is not None and amount < Decimal("0"):
-            raise forms.ValidationError("Das Sitzungsgeld darf nicht negativ sein.")
-        return amount
-
-    #: Standardkörperschaft des Mandanten (setzt OrganizationFormMixin, solange die Auswahl erscheint)
-    default_body = None
-
-    def _clean_body(self, cleaned):
-        """
-        Körperschaft (Issue #756): Ämter gehören zur Standardkörperschaft (ADR), die Auswahl ist für sie
-        ausgeblendet. Mit Sitzungen oder Vorlagen bleibt das Gremium in seiner Körperschaft – sonst wanderten
-        Sitzungen still mit. Verglichen wird die wirksame Körperschaft: Ein Gremium ohne Angabe (älteres Image)
-        gehört zur Standardkörperschaft.
-        """
-        if "body" not in self.fields or self.default_body is None:
-            return None
-        department = cleaned.get("organization_type") == "department"
-        if department:
-            cleaned["body"] = self.default_body
-        body = cleaned.get("body")
-        instance = self.instance
-        if body is None or not instance.pk:
-            return body
-        if body_service.effective_body_id(instance, self.default_body.pk) == body.pk:
-            return body
-        if instance.meetings.exists() or instance.joint_meetings.exists() or instance.main_papers.exists():
-            if department:
-                # Das Feld ist für Ämter ausgeblendet: Meldung über dem Formular
-                self.add_error(
-                    None,
-                    "Ämter gehören zur Standardkörperschaft. Dieses Gremium hat aber schon Sitzungen oder Vorlagen "
-                    "in einer anderen Körperschaft.",
-                )
-            else:
-                self.add_error(
-                    "body",
-                    "Das Gremium hat bereits Sitzungen oder Vorlagen; die Körperschaft lässt sich nicht mehr ändern.",
-                )
-        return body
-
-    def clean(self):
-        cleaned = super().clean()
-        error = membership_service.period_error(cleaned.get("start_date"), cleaned.get("end_date"))
-        if error:
-            self.add_error("end_date", error)
-        parent = cleaned.get("parent")
-        body = self._clean_body(cleaned)
-        if parent is not None and body is not None and parent.body_id not in (None, body.pk):
-            self.add_error("parent", "Das übergeordnete Gremium gehört zu einer anderen Körperschaft.")
-        if (
-            parent is not None
-            and self.instance.pk
-            and (parent.pk == self.instance.pk or parent.pk in descendant_ids(self.instance))
-        ):
-            self.add_error("parent", "Ein Gremium kann nicht sich selbst oder einem eigenen Untergremium unterstehen.")
-        return cleaned
-
-
 class OrganizationFormMixin:
     """Gemeinsame Logik für Gremien-Formulare."""
 
     model = SessionOrganization
-    form_class = SessionOrganizationForm
+    form_class = gremien_befehle.SessionOrganizationForm
     template_name = "session/organizations/form.html"
     permission_required = "manage_organizations"
 
@@ -311,31 +199,11 @@ class OrganizationFormMixin:
         # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
         return ["session/neu/gremium_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
-    def get_form(self, form_class=None):
-        form = super().get_form(form_class)
-        parent_qs = SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True)
-        obj = getattr(self, "object", None)
-        if obj is not None and obj.pk:
-            # Weder das Gremium selbst noch seine Untergremien (keine Zyklen)
-            parent_qs = parent_qs.exclude(pk=obj.pk).exclude(pk__in=descendant_ids(obj))
-        form.fields["parent"].queryset = parent_qs
-        # Körperschaft (Issue #756): Auswahl erst ab der zweiten aktiven; sonst setzt das Modell die Standardkörperschaft
-        choice = body_service.choice(self.session_tenant)
-        if choice.active:
-            field = form.fields["body"]
-            field.queryset = body_service.selectable(self.session_tenant, obj.body_id if obj is not None else None)
-            field.required = True
-            field.empty_label = None
-            if obj is None or not obj.pk:
-                field.initial = choice.default_id
-            form.default_body = choice.default
-        else:
-            del form.fields["body"]
-        form.fields["committee_kind"].choices = [
-            ("", "Nicht eingeordnet"),
-            *SessionOrganization.COMMITTEE_KIND_CHOICES,
-        ]
-        return form
+    def get_form_kwargs(self):
+        # Auswahl (übergeordnetes Gremium, Körperschaft) bestimmt das Formular aus dem Mandanten, wie im Befehl
+        kwargs = super().get_form_kwargs()
+        kwargs["tenant"] = self.session_tenant
+        return kwargs
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -364,9 +232,14 @@ class OrganizationCreateView(OrganizationFormMixin, SessionViewMixin, CreateView
     """Gremium anlegen (Issue #27)."""
 
     def form_valid(self, form):
-        form.instance.tenant = self.session_tenant
-        messages.success(self.request, f"Gremium „{form.instance.name}“ wurde angelegt.")
-        return super().form_valid(form)
+        # Befehl session.organization.create (Issue #1589); Drehscheibe: ris.organization.changed (added)
+        ergebnis = ausfuehren(self.request, gremien_befehle.GREMIUM_ANLEGEN, gremien_befehle.gremium_inhalt(form))
+        if ergebnis.quittung is None:
+            ergebnis.in_formular(form, regeln_am_feld=True)
+            return self.form_invalid(form)
+        self.object = SessionOrganization.objects.get(pk=ergebnis.quittung.aggregate_id)
+        messages.success(self.request, f"Gremium „{self.object.name}“ wurde angelegt.")
+        return redirect(self.get_success_url())
 
 
 class OrganizationUpdateView(OrganizationFormMixin, SessionViewMixin, UpdateView):
@@ -375,8 +248,16 @@ class OrganizationUpdateView(OrganizationFormMixin, SessionViewMixin, UpdateView
     pk_url_kwarg = "organization_id"
 
     def form_valid(self, form):
-        messages.success(self.request, f"Gremium „{form.instance.name}“ wurde aktualisiert.")
-        return super().form_valid(form)
+        # Befehl session.organization.update (Issue #1589); Drehscheibe: ris.organization.changed mit den Feldern
+        inhalt = {"organization": str(self.object.pk), **gremien_befehle.gremium_inhalt(form)}
+        ergebnis = ausfuehren(self.request, gremien_befehle.GREMIUM_AENDERN, inhalt)
+        if not ergebnis.ok:
+            self.object.refresh_from_db()
+            ergebnis.in_formular(form, regeln_am_feld=True)
+            return self.form_invalid(form)
+        self.object.refresh_from_db()
+        messages.success(self.request, f"Gremium „{self.object.name}“ wurde aktualisiert.")
+        return redirect(self.get_success_url())
 
 
 class OrganizationDeactivateView(SessionViewMixin, View):
@@ -387,10 +268,15 @@ class OrganizationDeactivateView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, organization_id):
         org = get_object_or_404(SessionOrganization, pk=organization_id, tenant=self.session_tenant)
-        org.is_active = not org.is_active
-        org.save()
-        state = "reaktiviert" if org.is_active else "deaktiviert"
-        messages.success(request, f"Gremium „{org.name}“ wurde {state}.")
+        # Befehl session.organization.set_active (Issue #1589): umschalten heißt den Gegenwert setzen
+        ergebnis = ausfuehren(
+            request, gremien_befehle.AKTIV_SETZEN, {"organization": str(org.pk), "active": not org.is_active}
+        )
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        else:
+            state = "reaktiviert" if ergebnis.quittung.data.get("aktiv") else "deaktiviert"
+            messages.success(request, f"Gremium „{org.name}“ wurde {state}.")
         return redirect(
             "session:organization_detail",
             tenant_slug=tenant_slug,

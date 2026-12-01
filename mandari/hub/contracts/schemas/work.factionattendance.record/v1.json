@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionattendance.record:v1",
+  "title": "Anwesenheit in der laufenden Sitzung erfassen",
+  "description": "Setzt Status (anwesend, abwesend, entschuldigt) und Teilnahmeart (vor Ort, online) einer Teilnahme; wer anwesend wird, bekommt die Zeit des Eintritts. Mit membership statt attendance trägt der Befehl ein aktives Mitglied der Organisation ohne Einladung ein (Issue #1436); hat es inzwischen eine Teilnahme, wird sie gesetzt. Nur während der Sitzung und vor der Bestätigung der Teilnahmen: mit „vollständig verwalten“ oder als Schriftführung der Sitzung, Mitglieder ohne Einladung nur mit „vollständig verwalten“. Unbekannte Teilnahmen oder Mitglieder und Angaben ohne Wirkung sind 422. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "attendance": {
+      "title": "Teilnahme",
+      "description": "Kennung der Teilnahme (auch eines Gastes).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "membership": {
+      "title": "Mitglied",
+      "description": "Kennung der Mitgliedschaft eines Mitglieds ohne Einladung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "title": "Status",
+      "description": "present (anwesend), absent (abwesend) oder excused (entschuldigt).",
+      "type": "string",
+      "enum": [
+        "present",
+        "absent",
+        "excused"
+      ]
+    },
+    "participation_type": {
+      "title": "Teilnahmeart",
+      "description": "onsite (vor Ort) oder online.",
+      "type": "string",
+      "enum": [
+        "onsite",
+        "online"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "attendance": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "status": "present",
+      "participation_type": "online"
+    },
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "membership": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+      "status": "excused"
+    }
+  ]
+}

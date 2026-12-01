@@ -31,7 +31,7 @@ from apps.accounts.adoption import can_adopt_by_email
 from apps.accounts.einstellungen import einstellungen_aendern
 from apps.accounts.models import EmailVerificationToken, User
 from apps.common.uploads import IMAGES, validate_upload
-from apps.tenants import demo
+from apps.tenants import demo, schreiben
 from apps.tenants.models import (
     AdministrationContact,
     CouncilParty,
@@ -163,7 +163,7 @@ def _save_organization(organization: Organization, *, update_fields: list[str]) 
     Die Instanz stammt vom Beginn der Anfrage. Ein vollständiges Speichern schriebe alle Spalten aus diesem Stand
     zurück, auch solche, die inzwischen ein anderer Weg geändert hat (Vertragsstatus, Limits, Zwei-Faktor-Pflicht).
     """
-    cast(Any, organization).save(update_fields=update_fields)
+    schreiben.organisation_speichern(organization, felder=update_fields)
 
 
 # ---------------------------------------------------------------------------
@@ -287,6 +287,28 @@ def send_invitation_email(organization: Organization, invitation: UserInvitation
     return success
 
 
+def invite_message(email: str, kind: str, mail_sent: bool) -> str:
+    """Erfolgsmeldung von „Mitglied einladen“ für das Ergebnis (:class:`InviteResult`)."""
+    if kind == "eingeladen":
+        return f"Einladung an {email} wurde versendet."
+    if mail_sent:
+        return f"{email} wurde {kind} und per E-Mail informiert."
+    return f"{email} wurde {kind}, die E-Mail konnte aber nicht versendet werden."
+
+
+@dataclass(frozen=True)
+class InviteResult:
+    """Ausgang von „Mitglied einladen“: neue Einladung oder wieder aktive Mitgliedschaft, mit der Meldung."""
+
+    #: ``eingeladen``, ``reaktiviert`` oder ``freigeschaltet``
+    kind: str
+    #: die neue Einladung bzw. die wieder aktive Mitgliedschaft
+    target: Any
+    #: ob die Mail an die Person rausging
+    mail_sent: bool
+    message: str
+
+
 @transaction.atomic
 def invite_member(organization: Organization, inviter: User, email: str, role_ids: list[str], message: str) -> str:
     """
@@ -294,8 +316,16 @@ def invite_member(organization: Organization, inviter: User, email: str, role_id
 
     Wirft ``ServiceError`` (Warnung) bei bereits aktivem Mitglied oder offener Einladung.
     Rollen und Reaktivierungen nur im Rahmen der eigenen Rechte (Administrator-Rolle nur
-    durch Administratoren). Liefert die Erfolgsmeldung.
+    durch Administratoren). Liefert die Erfolgsmeldung (Einzelheiten: :func:`invite_member_result`).
     """
+    return invite_member_result(organization, inviter, email, role_ids, message).message
+
+
+@transaction.atomic
+def invite_member_result(
+    organization: Organization, inviter: User, email: str, role_ids: list[str], message: str
+) -> InviteResult:
+    """:func:`invite_member` mit Ergebnis: was geschah, woran, ob die Mail rausging und die Meldung."""
     actor = _active_membership(organization, inviter)
     existing_user = selectors.find_user_by_email(email)
     if existing_user:
@@ -306,9 +336,8 @@ def invite_member(organization: Organization, inviter: User, email: str, role_id
             variant = _access_variant(existing_membership)
             _restore_membership(organization, existing_membership, actor)
             erledigt = "freigeschaltet" if variant == "approved" else "reaktiviert"
-            if _announce_access(existing_membership, variant, actor):
-                return f"{email} wurde {erledigt} und per E-Mail informiert."
-            return f"{email} wurde {erledigt}, die E-Mail konnte aber nicht versendet werden."
+            sent = _announce_access(existing_membership, variant, actor)
+            return InviteResult(erledigt, existing_membership, sent, invite_message(email, erledigt, sent))
 
     if selectors.find_pending_invitation(organization, email):
         raise ServiceError(f"Eine Einladung für {email} ist bereits ausstehend.", message_levels.WARNING)
@@ -327,11 +356,11 @@ def invite_member(organization: Organization, inviter: User, email: str, role_id
             message=message,
             valid_days=INVITATION_VALID_DAYS,
         )
-        send_invitation_email(organization, invitation)
+        sent = send_invitation_email(organization, invitation)
     except Exception as exc:  # noqa: BLE001 — Fehler verständlich anzeigen, Details nur ins Protokoll
         logger.exception("Einladung für Organisation %s konnte nicht erstellt werden", organization.slug)
         raise ServiceError("Die Einladung konnte nicht erstellt werden. Bitte später erneut versuchen.") from exc
-    return f"Einladung an {email} wurde versendet."
+    return InviteResult("eingeladen", invitation, sent, invite_message(email, "eingeladen", sent))
 
 
 def resend_invitation(organization: Organization, invitation: UserInvitation) -> None:
@@ -375,6 +404,10 @@ def _invitation_roles(invitation: UserInvitation) -> list[Role]:
     return grantable_roles(actor, roles)
 
 
+#: Meldung, wenn das Konto beim Annehmen schon Mitglied ist (die Seite zeigt sie als Hinweis)
+ALREADY_MEMBER_MESSAGE = "Sie sind bereits Mitglied dieser Organisation."
+
+
 @transaction.atomic
 def accept_invitation(invitation: UserInvitation, user: User) -> str:
     """
@@ -392,7 +425,7 @@ def accept_invitation(invitation: UserInvitation, user: User) -> str:
     existing = selectors.find_membership(organization, user)
     if existing:
         if existing.is_active:
-            message = "Sie sind bereits Mitglied dieser Organisation."
+            message = ALREADY_MEMBER_MESSAGE
         else:
             raise ServiceError(
                 "Ihr Zugang zu dieser Organisation ist deaktiviert. Bitte wenden Sie sich an ihre Verwaltung."
@@ -404,11 +437,8 @@ def accept_invitation(invitation: UserInvitation, user: User) -> str:
                 f"{organization.name} hat das Mitglieder-Limit erreicht. Ihre Einladung bleibt gültig; "
                 "bitte wenden Sie sich an die Verwaltung der Organisation."
             )
-        membership = Membership.objects.create(
-            user=user,
-            organization=organization,
-            invited_by=invitation.invited_by,
-            invitation_accepted_at=timezone.now(),
+        membership = schreiben.mitgliedschaft_anlegen(
+            organization, user, invited_by=invitation.invited_by, invitation_accepted_at=timezone.now()
         )
         roles = _invitation_roles(invitation)
         if roles:
@@ -424,11 +454,7 @@ def accept_invitation(invitation: UserInvitation, user: User) -> str:
         if not organization.owner_id:
             # Nur die Eigentümerspalte und nur, solange sie in der Datenbank leer ist: Die Organisation wurde mit
             # der Einladung geladen, ihr übriger Stand kann überholt sein
-            gesetzt = Organization.objects.filter(pk=organization.pk, owner__isnull=True).update(
-                owner=user, updated_at=timezone.now()
-            )
-            if gesetzt:
-                organization.owner = user
+            schreiben.eigentuemer_setzen_wenn_leer(organization, user)
         message = f"Willkommen bei {organization.name}!"
 
     # Demo-Organisation (Issue #1406): Die Laufzeit beginnt mit der ersten angenommenen Einladung, auch wenn das
@@ -578,9 +604,7 @@ def _create_guest_access(
             user.set_unusable_password()
             user.save(update_fields=["password"])
 
-    guest_membership = Membership.objects.create(
-        user=user, organization=organization, is_guest=True, invited_by=inviter_user
-    )
+    guest_membership = schreiben.mitgliedschaft_anlegen(organization, user, is_guest=True, invited_by=inviter_user)
     hub = _hub()
 
     shared_docs = []
@@ -699,7 +723,7 @@ def update_member_committees(organization: Organization, member: Membership, com
 
 def update_member_expertise(organization: Organization, member: Membership, topic_ids: list[str]) -> None:
     """Fachgebiete aus dem Themenkatalog der Organisation setzen."""
-    member.expertise_topics.set(selectors.topics_by_ids(organization, topic_ids))
+    schreiben.fachgebiete_zuordnen(member, selectors.topics_by_ids(organization, topic_ids))
 
 
 @transaction.atomic
@@ -776,9 +800,7 @@ def _discard_open_invitations(organization: Organization, user: User) -> None:
     Offene Einladungen an die Person und von ihr verfallen, sobald sie die Organisation verlässt –
     einheitlich beim Deaktivieren, Entfernen und bei der Löschung durch die Person selbst.
     """
-    UserInvitation.objects.filter(organization=organization, accepted_at__isnull=True).filter(
-        Q(email__iexact=user.email) | Q(invited_by=user)
-    ).delete()
+    schreiben.offene_einladungen_verwerfen(organization, user)
 
 
 def _lock_membership(member: Membership) -> None:
@@ -1052,9 +1074,9 @@ def join_by_self_registration(organization: Organization, user: User) -> Members
         # sofortigen Beitritt eine offene Anfrage; freischalten lässt sie sich erst, wenn wieder ein Platz
         # frei ist (approve_registration)
         auto_approve = organization.registration_auto_approve and _member_slot_free(organization, count_pending=True)[0]
-        membership, created = Membership.objects.get_or_create(
-            user=user,
-            organization=organization,
+        membership, created = schreiben.mitgliedschaft_holen_oder_anlegen(
+            organization,
+            user,
             defaults={
                 "is_active": auto_approve,
                 "registration_requested_at": None if auto_approve else timezone.now(),
@@ -1261,18 +1283,18 @@ def _apply_change(organization: Organization, change_request: MemberChangeReques
             ):
                 raise ServiceError("Mindestens ein Administrator muss bleiben.")
             old_roles = audit.role_names(requester.roles.all())
-            requester.roles.set(roles)
+            schreiben.rollen_setzen(requester, roles)
             audit.log_member_roles(requester, old_roles, audit.role_names(roles), reason="Änderungsantrag genehmigt")
     elif change_request.request_type == "committee_change":
         bodies = selectors.organization_bodies(organization)
         if bodies.exists():
-            requester.oparl_committees.set(selectors.committees_by_ids(bodies, data.get("requested_committees", [])))
+            committees = selectors.committees_by_ids(bodies, data.get("requested_committees", []))
+            schreiben.ris_gremien_der_mitgliedschaft_setzen(requester, committees)
     elif change_request.request_type == "permission_request":
         perm_codes = data.get("requested_permissions", [])
         if perm_codes:
             old_individual, denied = _permission_codes(requester)
-            for perm in selectors.permissions_by_codenames(perm_codes):
-                requester.individual_permissions.add(perm)
+            schreiben.einzelrechte_ergaenzen(requester, list(selectors.permissions_by_codenames(perm_codes)))
             audit.log_member_permissions(
                 requester,
                 old_individual=old_individual,
@@ -1377,13 +1399,12 @@ def add_admin_contact(organization: Organization, label: str, email: str) -> Adm
     """Verwaltungskontakt anlegen."""
     if not label or not email:
         raise ServiceError("Bezeichnung und E-Mail sind erforderlich.")
-    return AdministrationContact.objects.create(organization=organization, label=label, email=email)
+    return schreiben.verwaltungskontakt_anlegen(organization, label=label, email=email)
 
 
 def delete_admin_contact(organization: Organization, contact_id: Any) -> bool:
     """Verwaltungskontakt entfernen; ``False``, wenn keiner gelöscht wurde."""
-    deleted, _ = AdministrationContact.objects.filter(id=contact_id, organization=organization).delete()
-    return bool(deleted)
+    return schreiben.verwaltungskontakt_loeschen(organization, contact_id)
 
 
 def add_party(organization: Organization, data: PartyInput) -> CouncilParty:
@@ -1392,8 +1413,8 @@ def add_party(organization: Organization, data: PartyInput) -> CouncilParty:
         raise ServiceError("Name und Kurzname sind erforderlich.")
     if selectors.party_short_name_exists(organization, data.short_name):
         raise ServiceError(f"Kurzname '{data.short_name}' existiert bereits.")
-    return CouncilParty.objects.create(
-        organization=organization,
+    return schreiben.ratsfraktion_anlegen(
+        organization,
         name=data.name,
         short_name=data.short_name,
         email=data.email,
@@ -1411,22 +1432,24 @@ def update_party(organization: Organization, party: CouncilParty, data: PartyInp
         raise ServiceError("Name und Kurzname sind erforderlich.")
     if selectors.party_short_name_exists(organization, data.short_name, exclude_id=party.id):
         raise ServiceError(f"Kurzname '{data.short_name}' existiert bereits.")
-    party.name = data.name
-    party.short_name = data.short_name
-    party.email = data.email
-    party.contact_name = data.contact_name
-    party.contact_phone = data.contact_phone
-    party.color = _color(data.color, party.color)
-    party.is_coalition_member = data.is_coalition_member
-    party.coalition_order = data.coalition_order
-    party.is_active = data.is_active
-    party.save()
+    schreiben.ratsfraktion_speichern(
+        party,
+        name=data.name,
+        short_name=data.short_name,
+        email=data.email,
+        contact_name=data.contact_name,
+        contact_phone=data.contact_phone,
+        color=_color(data.color, party.color),
+        is_coalition_member=data.is_coalition_member,
+        coalition_order=data.coalition_order,
+        is_active=data.is_active,
+    )
 
 
 def delete_party(party: CouncilParty) -> str:
     """Ratsfraktion löschen; liefert den Namen für die Meldung."""
     name = party.name
-    party.delete()
+    schreiben.ratsfraktion_loeschen(party)
     return name
 
 
@@ -1521,7 +1544,7 @@ def send_test_email(organization: Organization, recipient: str) -> str:
 
     if not recipient:
         raise ServiceError("Ihr Benutzerkonto hat keine E-Mail-Adresse.")
-    route = "eigenes SMTP" if organization.mail_sender_mode == "smtp" and organization.smtp_host else "mandari-Standard"
+    route = TEST_MAIL_ROUTES[test_mail_route(organization)]
     body = "\n".join(
         [
             "Hallo,",
@@ -1555,7 +1578,21 @@ def send_test_email(organization: Organization, recipient: str) -> str:
         raise ServiceError("Testmail fehlgeschlagen. Bitte Konfiguration prüfen.") from exc
     if not ok:
         raise ServiceError("Testmail konnte nicht versendet werden. Bitte Konfiguration prüfen.")
-    return f"Testmail an {recipient} versendet (Versandweg: {route})."
+    return test_mail_message(recipient, test_mail_route(organization))
+
+
+#: Versandwege der Testmail: Code -> Name für Meldungen
+TEST_MAIL_ROUTES: dict[str, str] = {"smtp": "eigenes SMTP", "mandari": "mandari-Standard"}
+
+
+def test_mail_route(organization: Organization) -> str:
+    """Code des Versandwegs, über den Mails der Organisation jetzt gehen (``TEST_MAIL_ROUTES``)."""
+    return "smtp" if organization.mail_sender_mode == "smtp" and organization.smtp_host else "mandari"
+
+
+def test_mail_message(recipient: str, route: str) -> str:
+    """Meldung nach dem Versand der Testmail."""
+    return f"Testmail an {recipient} versendet (Versandweg: {TEST_MAIL_ROUTES.get(route, route)})."
 
 
 @dataclass
@@ -1756,7 +1793,9 @@ def request_account_deletion(organization: Organization, membership: Membership,
     membership.is_active = False
     # Ein altes Löschdatum (Rückfall auf ein älteres Image) darf hier nicht wieder scharf werden (Issue #1237)
     _clear_deletion(membership)
-    membership.save(update_fields=["is_active", "deletion_scheduled_at", "deletion_reminder_days", "updated_at"])
+    schreiben.mitgliedschaft_speichern(
+        membership, felder=["is_active", "deletion_scheduled_at", "deletion_reminder_days", "updated_at"]
+    )
     _discard_open_invitations(organization, user)
 
 
@@ -1799,16 +1838,22 @@ def remove_avatar(user: User) -> bool:
     return True
 
 
-def regenerate_calendar_feed(user: User) -> str:
+def regenerate_calendar_feed(user: User, token: str | None = None) -> str:
     """
     Neue persönliche iCal-Feed-URL (Issue #70); die bisherige wird sofort ungültig.
 
-    Liefert die neue URL. Gespeichert ist nur der Hash des Tokens, die URL gibt es also nur jetzt.
+    Liefert die neue URL. Gespeichert ist nur der Hash des Tokens, die URL gibt es also nur jetzt. ``token`` erzeugt
+    der Aufrufer, wenn er die URL selbst bilden will (Befehl ``work.calendar_feed.regenerate``), sonst ein neues.
     """
     from apps.work.faction.models import CalendarFeedToken
 
-    feed = CalendarFeedToken.issue_for_user(user)
-    path = reverse("personal_calendar_feed", kwargs={"token": feed.plain_token})
+    feed = CalendarFeedToken.issue_for_user(user, token=token)
+    return calendar_feed_url(str(feed.plain_token))
+
+
+def calendar_feed_url(token: str) -> str:
+    """Adresse des persönlichen iCal-Feeds zum Token (Issue #70)."""
+    path = reverse("personal_calendar_feed", kwargs={"token": token})
     return f"{str(getattr(django_settings, 'SITE_URL', '')).rstrip('/')}{path}"
 
 
@@ -1833,7 +1878,7 @@ def save_profile_visibility(
 def save_followed_committees(organization: Organization, membership: Membership, committee_ids: list[str]) -> None:
     """„Meine Gremien“ setzen (nur Gremien der verknüpften Kommune(n))."""
     bodies = selectors.organization_bodies(organization)
-    membership.followed_organizations.set(selectors.committees_by_ids(bodies, committee_ids))
+    schreiben.gefolgte_gremien_zuordnen(membership, selectors.committees_by_ids(bodies, committee_ids))
 
 
 # ---------------------------------------------------------------------------
@@ -1849,32 +1894,59 @@ def ensure_notification_preferences(membership: Membership) -> NotificationPrefe
     return prefs
 
 
-def save_notification_preferences(membership: Membership, form: Mapping[str, str]) -> NotificationPreference:
-    """Kanal-, Ruhezeit- und Typ-Einstellungen aus dem Formular übernehmen."""
-    prefs = ensure_notification_preferences(membership)
-    prefs.email_enabled = form.get("email_enabled") == "on"
-    prefs.email_digest = form.get("email_digest", "instant")
-    prefs.quiet_hours_enabled = form.get("quiet_hours_enabled") == "on"
-    if prefs.quiet_hours_enabled:
-        start = form.get("quiet_hours_start")
-        end = form.get("quiet_hours_end")
-        if start:
-            prefs.quiet_hours_start = start
-        if end:
-            prefs.quiet_hours_end = end
+def notification_preferences_from_form(form: Mapping[str, str]) -> dict[str, Any]:
+    """
+    Angaben des Formulars „Benachrichtigungen“ in der Form von :func:`update_notification_preferences`: alle
+    angezeigten Arten (Issue #423); eine nicht angekreuzte Checkbox fehlt im POST und heißt „aus“.
+    """
     from apps.work.notifications.models import CONFIGURABLE_TYPES
 
-    # Nur die im Formular angezeigten Arten übernehmen; alle übrigen behalten ihren Stand (Issue #423).
-    # Eine nicht angekreuzte Checkbox fehlt im POST, deshalb dürfen nur angezeigte Arten "aus" werden.
+    angaben: dict[str, Any] = {
+        "email_enabled": form.get("email_enabled") == "on",
+        "email_digest": form.get("email_digest", "instant"),
+        "quiet_hours_enabled": form.get("quiet_hours_enabled") == "on",
+        "types": {
+            ntype: {
+                "in_app": form.get(f"type_{ntype}_in_app") == "on",
+                "email": form.get(f"type_{ntype}_email") == "on",
+            }
+            for ntype in CONFIGURABLE_TYPES
+        },
+    }
+    for feld in ("quiet_hours_start", "quiet_hours_end"):
+        if form.get(feld):
+            angaben[feld] = form.get(feld)
+    return angaben
+
+
+def update_notification_preferences(membership: Membership, **angaben: Any) -> NotificationPreference:
+    """
+    Kanal-, Ruhezeit- und Typ-Einstellungen übernehmen; nur die genannten Angaben ändern sich. Beginn und Ende der
+    Ruhezeit gelten nur bei eingeschalteter Ruhezeit. ``types`` nennt je Art ``in_app`` und ``email``; Arten, die es
+    nicht nennt, behalten ihren Stand (Issue #423).
+    """
+    prefs = ensure_notification_preferences(membership)
+    for feld in ("email_enabled", "email_digest", "quiet_hours_enabled"):
+        if feld in angaben:
+            setattr(prefs, feld, angaben[feld])
+    if prefs.quiet_hours_enabled:
+        for feld in ("quiet_hours_start", "quiet_hours_end"):
+            if angaben.get(feld):
+                setattr(prefs, feld, angaben[feld])
     type_settings = dict(prefs.type_settings or {})
-    for ntype in CONFIGURABLE_TYPES:
-        type_settings[ntype] = {
-            "in_app": form.get(f"type_{ntype}_in_app") == "on",
-            "email": form.get(f"type_{ntype}_email") == "on",
-        }
+    for ntype, kanaele in dict(angaben.get("types") or {}).items():
+        bisher = type_settings.get(ntype)
+        neu = dict(bisher) if isinstance(bisher, dict) else {}
+        neu.update({kanal: bool(wert) for kanal, wert in dict(kanaele).items() if kanal in ("in_app", "email")})
+        type_settings[ntype] = neu
     prefs.type_settings = type_settings
     prefs.save()
     return prefs
+
+
+def save_notification_preferences(membership: Membership, form: Mapping[str, str]) -> NotificationPreference:
+    """Kanal-, Ruhezeit- und Typ-Einstellungen aus dem Formular übernehmen."""
+    return update_notification_preferences(membership, **notification_preferences_from_form(form))
 
 
 # ---------------------------------------------------------------------------
@@ -2034,8 +2106,8 @@ def create_role(organization: Organization, data: RoleInput, actor: Membership) 
     _ensure_role_change_allowed(
         actor, role=None, is_admin=data.is_admin, added_codes=_known_codes(data.permission_codes)
     )
-    role = Role.objects.create(
-        organization=organization,
+    role = schreiben.rolle_anlegen(
+        organization,
         name=data.name,
         description=data.description,
         color=_color(data.color, "#6b7280"),
@@ -2218,7 +2290,7 @@ def update_parties(organization: Organization, party_ids: list[str], new_party_n
             parties.append(existing)
     if organization.party_group and organization.party_group not in parties:
         parties.append(organization.party_group)
-    organization.parties.set(parties)
+    schreiben.parteien_zuordnen(organization, parties)
 
 
 #: Schalter der Fraktionssitzungen: fehlt das Feld im Formular, ist der Schalter aus
@@ -2603,11 +2675,6 @@ def add_schedule(organization: Organization, data: ScheduleInput) -> FactionMeet
     )
     _generate_schedule_now(schedule)
     return schedule
-
-
-def save_schedule_automation(organization: Organization, form: Mapping[str, str]) -> tuple[FactionMeetingSchedule, int]:
-    """Automatik einer Sitzungsreihe aus dem Formular speichern (``schedule_id`` und Automatik-Felder)."""
-    return update_schedule_automation(organization, form.get("schedule_id"), schedule_automation_from_form(form))
 
 
 @transaction.atomic

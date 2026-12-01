@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.update_notes:v1",
+  "title": "Notizen eines TOPs speichern",
+  "description": "Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Die Quittung nennt den neuen Stand. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item",
+    "html"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "html": {
+      "title": "Notizen",
+      "description": "Notizen als HTML des Editors; leer löscht sie.",
+      "type": "string",
+      "maxLength": 200000,
+      "x-content": true
+    },
+    "base": {
+      "title": "Stand beim Laden",
+      "description": "Fingerabdruck der Notizen, von denen der Editor ausgeht (aus der letzten Quittung); ohne Angabe wird ohne Prüfung gespeichert.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "html": "<p>Rückfrage an die Verwaltung</p>",
+      "base": "0123456789abcdef"
+    }
+  ]
+}

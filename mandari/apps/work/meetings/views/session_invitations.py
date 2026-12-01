@@ -5,12 +5,14 @@ Ladungen der Verwaltung im Work-Portal (Issue #225).
 Mandatstragende, deren Work-Konto eindeutig einer Person im Sitzungsdienst zugeordnet ist
 (bestätigte, identische E-Mail-Adresse bei aktiver Verbindung Fraktion ↔ Verwaltung, siehe
 ``apps/session/services/portal_link_service.py``), sehen hier ihre Ladungen, laden die
-Tagesordnung und melden sich zurück – ohne Rückmeldelink. Die Logik liegt in den Session-Services.
+Tagesordnung und melden sich zurück – ohne Rückmeldelink. Die Logik liegt in den Session-Services; Rückmeldung und
+Empfangsbestätigung sind die Befehle ``attendance.respond`` und ``invitation.acknowledge`` von Session (Issue #541),
+dieselben wie über den Rückmeldelink, im Sitzungsdienst und über die Schnittstelle.
 """
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any, Final, cast
 
 from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse
@@ -22,6 +24,15 @@ from apps.common.mixins import WorkViewMixin
 from apps.session.models import SessionInvitationRecipient, SessionPerson
 from apps.session.services import invitation_response_service, invitation_service, portal_link_service
 from apps.work.rahmen import NeueVorlageMixin
+from hub.commands import ausfuehren
+
+#: Meldung des Portals, wenn die Sitzung keine Rückmeldung mehr annimmt
+CLOSED: Final = "Die Sitzung hat bereits begonnen oder ist abgesagt."
+#: Befehle von Session, angesprochen über ihren Namen (Work kennt die Fachmodule nicht, nur ihre Verträge)
+RESPOND: Final = "attendance.respond"
+ACKNOWLEDGE: Final = "invitation.acknowledge"
+PORTAL: Final = "portal"
+RESPONSES_CLOSED: Final = "rueckmeldung-geschlossen"
 
 
 def _portal_person(view: Any) -> SessionPerson | None:
@@ -63,22 +74,46 @@ class SessionInvitationRespondView(WorkViewMixin, View):
 
     def post(self, request: HttpRequest, org_slug: str, recipient_id: Any) -> HttpResponse:
         person, recipient = _recipient_or_404(self, recipient_id)
+        meeting = recipient.dispatch.meeting
         form = invitation_response_service.parse_response_form(request.POST)
-        try:
-            result = invitation_response_service.respond_via_portal(person, recipient, form)
-        except invitation_response_service.PortalResponseError as exc:
-            messages.error(request, exc.message)
-            return redirect("work:session_invitations", org_slug=org_slug)
-        if result is None:
+        back = redirect("work:session_invitations", org_slug=org_slug)
+        if form.action == "acknowledge":
+            if not invitation_response_service.is_open_for_responses(meeting):
+                # Im Portal endet mit dem Sitzungsbeginn auch die Empfangsbestätigung (wie bisher)
+                messages.error(request, CLOSED)
+                return back
+            name = ACKNOWLEDGE
+            body: dict[str, Any] = {
+                "recipient": str(recipient.pk),
+                "meeting": str(meeting.pk),
+                "source": PORTAL,
+            }
+        elif form.decision is not None:
+            name = RESPOND
+            body = invitation_response_service.command_body(meeting, person, form, PORTAL)
+        else:
+            messages.error(request, "Unbekannte Aktion.")
+            return back
+        # Work sendet den Befehl an Session als Eigentümer, im Namen der angemeldeten Person
+        ergebnis = ausfuehren(request, name, body, mandant=f"session:{meeting.tenant_id}")
+        if ergebnis.quittung is None:
+            closed = ergebnis.problem is not None and ergebnis.problem.kind == RESPONSES_CLOSED
+            messages.error(request, CLOSED if closed else ergebnis.meldung)
+            return back
+        notified = invitation_response_service.person_names(
+            meeting.tenant, ergebnis.quittung.data.get("benachrichtigt", [])
+        )
+        if name == ACKNOWLEDGE:
             messages.success(request, "Empfang bestätigt.")
-        elif result.substitutes is not None and result.substitutes.notified:
+        elif notified:
             messages.success(
-                request,
-                f"Absage gespeichert. Ihre Stellvertretung wurde benachrichtigt: {', '.join(result.substitutes.notified)}.",
+                request, f"Absage gespeichert. Ihre Stellvertretung wurde benachrichtigt: {', '.join(notified)}."
             )
         else:
             messages.success(request, "Ihre Rückmeldung ist gespeichert.")
-        return redirect("work:session_invitations", org_slug=org_slug)
+        if ergebnis.quittung.data.get("vertretungsanfrage_abgebrochen"):
+            messages.warning(request, invitation_response_service.SUBSTITUTION_FAILED)
+        return back
 
 
 class SessionInvitationAgendaView(WorkViewMixin, View):

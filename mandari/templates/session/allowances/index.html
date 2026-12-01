@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Sitzungsgelder{% endblock %}
 
@@ -100,6 +101,7 @@
             <!-- 1) Erzeugen -->
             <form method="post" action="{% url 'session:allowance_generate' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                 <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                 <input type="hidden" name="organization" value="{{ selected_organization }}">
@@ -112,6 +114,7 @@
             <!-- 2) Genehmigen (Vier-Augen) -->
             <form method="post" action="{% url 'session:allowance_approve' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                 <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                 <input type="hidden" name="organization" value="{{ selected_organization }}">
@@ -177,13 +180,13 @@
                         <td class="px-4 py-2 text-right font-medium text-gray-900 dark:text-white">{{ allowance.amount }} €</td>
                         <td class="px-4 py-2">
                             {% if allowance.status == "pending" %}
-                            <span class="px-2 py-0.5 text-xs rounded bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400">Ausstehend</span>
+                            <span class="px-2 py-0.5 text-xs rounded-sm bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400">Ausstehend</span>
                             {% elif allowance.status == "approved" %}
-                            <span class="px-2 py-0.5 text-xs rounded bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400">Genehmigt</span>
+                            <span class="px-2 py-0.5 text-xs rounded-sm bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400">Genehmigt</span>
                             {% elif allowance.status == "paid" %}
-                            <span class="px-2 py-0.5 text-xs rounded bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400">Ausgezahlt</span>
+                            <span class="px-2 py-0.5 text-xs rounded-sm bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400">Ausgezahlt</span>
                             {% else %}
-                            <span class="px-2 py-0.5 text-xs rounded bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400">{{ allowance.get_status_display }}</span>
+                            <span class="px-2 py-0.5 text-xs rounded-sm bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400">{{ allowance.get_status_display }}</span>
                             {% endif %}
                             {% if allowance.basis_missing %}
                             <span class="block mt-1 text-xs text-red-600 dark:text-red-400" title="Sitzung abgesagt oder Anwesenheit korrigiert – Genehmigung und SEPA-Export stornieren die Position">Grundlage entfallen</span>
@@ -199,6 +202,7 @@
                             {% if allowance.status == "pending" or allowance.status == "approved" %}{% if not allowance.export_reference %}
                             <form method="post" action="{% url 'session:allowance_cancel' tenant_slug=tenant_slug allowance_id=allowance.id %}" class="inline" data-confirm="Position stornieren? Sie wird nicht ausgezahlt.">
                                 {% csrf_token %}
+                                {% idempotenzschluessel %}
                                 <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                                 <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                                 <button type="submit" class="ml-2 text-gray-400 hover:text-red-600 inline-flex" title="Stornieren"><i data-lucide="ban" class="w-4 h-4"></i></button>

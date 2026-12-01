@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.checklistitem.create:v1",
+  "title": "Punkt der Checkliste anlegen",
+  "description": "Legt einen Punkt am Ende der Checkliste eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) an. Nötig ist die Stufe Bearbeiten am Dokument. Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt den Punkt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document",
+    "title"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "title": "Titel",
+      "description": "Text des Punkts. Leer ergibt 422 mit der Meldung „Titel ist erforderlich.“",
+      "type": "string",
+      "maxLength": 300,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "title": "Begründung prüfen"
+    }
+  ]
+}

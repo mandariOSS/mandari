@@ -11,10 +11,16 @@
 
 import type { Editor } from '@tiptap/core'
 import { type AiTarget, applyAiSuggestion, captureAiTarget, textOfRange } from '../editor/ai-range'
-import type { CollabUser } from '../editor/collaboration'
+import type { CollabUser, FlushErgebnis } from '../editor/collaboration'
 import type { FormatState } from '../editor/index'
 import { type GliederungsEintrag, gliederungAus, randAnordnen, zuUeberschriftSpringen } from '../editor/rand'
-import { entscheidungAusfuehren, inEinemAbsatz, vorschlagPasst, vorschlagUebernehmen } from '../editor/vorschlag'
+import {
+  entscheidungAusfuehren,
+  inEinemAbsatz,
+  markenBereich,
+  vorschlagPasst,
+  vorschlagUebernehmen,
+} from '../editor/vorschlag'
 import { defineComponent } from '../js/alpine/component'
 import { confirmAction } from '../js/alpine/confirm-dialog'
 import { showToast } from '../js/alpine/toast'
@@ -23,6 +29,9 @@ import { readJsonScript } from '../js/json-script'
 import { bereinigeKiHtml } from '../js/ki-ausgabe'
 import { installMotionTracking } from '../js/motion-tracking'
 import { navigateTo } from '../js/navigation'
+import type { SatzSteuerung } from '../satz/steuerung'
+import type { SatzKonfig } from '../satz/vertrag'
+import { mmZuPx } from '../satz/vertrag'
 
 // ---- Konfiguration aus dem View -------------------------------------------------
 
@@ -54,6 +63,17 @@ export interface LetterheadOption {
   margin_left: number
   font_family: string
   font_size: number
+  /** Satz-Konfiguration für die Seitenansicht (apps/work/motions/satz.py) */
+  satz?: SatzKonfig
+}
+
+/** Eintrag der Schriftauswahl (apps/common/schriften.py, fuer_editor) */
+export interface SchriftEintrag {
+  schluessel: string
+  name: string
+  stapel: string
+  art: string
+  hinweis: string
 }
 
 export interface InlineCommentReply {
@@ -81,6 +101,8 @@ export interface InlineComment {
   vorschlag_angenommen?: boolean | null
   /** Eigene Notiz zum Vorschlag (leer, wenn der Kommentartext nur den Vorschlag beschreibt) */
   notiz?: string
+  /** Den Vorschlag hat der KI-Assistent formuliert (#1584) */
+  ki?: boolean
 }
 
 export interface DocumentEditorConfig {
@@ -103,6 +125,10 @@ export interface DocumentEditorConfig {
   collabUserColor: string
   letterhead: ActiveLetterheadConfig | null
   letterheads: LetterheadOption[]
+  /** Satz ohne Briefpapier (Seitenansicht, Issue #1584) */
+  satzOhne?: SatzKonfig
+  /** Schriftauswahl und Größen für die Werkzeugleiste */
+  schriften?: { liste: SchriftEintrag[]; groessen: number[] }
   inlineComments: InlineComment[]
   /** „neu“: Antragseditor mit Kommentaren am Rand und Ablauf in der Kopfzeile (Teil von #856); sonst „bisher“ */
   ansicht?: 'neu' | 'bisher'
@@ -126,13 +152,51 @@ export interface DocumentEditorConfig {
     checklist: string
     /** POST: Zustimmung (Freigabe) bei einem Mitglied anfragen */
     approvalRequest?: string
+    /** Befehle von Work über die Schnittstelle (`<befehl>/v1` darunter, Browser-Sitzung mit CSRF-Token) */
+    befehle?: string
+    /** Vorlagen der Organisation (Einstellungen) */
+    vorlagen?: string
+  }
+  /** Als Entwurf gekennzeichnet: Wasserzeichen „Entwurf“ auf jeder Seite (#1600) */
+  draftMark?: boolean
+  /** Darf die Kennzeichnung ändern (Befehl work.document.set_draft_mark) */
+  entwurfKennzeichnen?: boolean
+  /** „Als Vorlage speichern“ (Befehl work.template.create_from_document); null ohne das Recht dazu */
+  vorlageSpeichern?: {
+    eigenesBriefpapier: boolean
+    /** Textzeilen des Briefpapiers; `vermerk`: von der Verwaltung ergänzt (Antragsnummer), vorab abgewählt */
+    briefpapierTexte: { text: string; vermerk: boolean }[]
+  } | null
+}
+
+/** Antwort eines Befehls der Schnittstelle: Quittung oder Problem (RFC 9457) mit einem Satz für die Oberfläche */
+type BefehlsAntwort = { ok: true; quittung: { reference?: string } } | { ok: false; meldung: string }
+
+/** Befehl von Work über die Schnittstelle senden, mit der Browser-Sitzung (#1590) */
+async function befehlSenden(basis: string, name: string, inhalt: Record<string, unknown>): Promise<BefehlsAntwort> {
+  try {
+    const antwort = await fetch(`${basis}${name}/v1`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': csrfTokenAktuell(),
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify(inhalt),
+    })
+    const daten = await antwort.json().catch(() => null)
+    if (antwort.ok) return { ok: true, quittung: daten ?? {} }
+    return { ok: false, meldung: daten?.detail || daten?.title || 'Die Aktion konnte gerade nicht ausgeführt werden.' }
+  } catch {
+    return { ok: false, meldung: 'Keine Verbindung zum Server. Bitte später erneut versuchen.' }
   }
 }
 
 /** Bereiche der rechten Spalte im neuen Editor: leer = Kommentare am Rand */
 export type EditorPanel = '' | 'kommentare' | 'details' | 'aufgaben' | 'ki' | 'verlauf'
 /** Schritte des Ablaufs, die einen Dialog öffnen */
-export type AblaufDialog = '' | 'abstimmung' | 'freigeben' | 'einreichen'
+export type AblaufDialog = '' | 'abstimmung' | 'freigeben' | 'einreichen' | 'vorlage'
 /** Modus des neuen Editors: Text ändern, Änderungen vorschlagen (am Rand annehmen/ablehnen) oder nur lesen */
 export type EditorModus = 'bearbeiten' | 'vorschlagen' | 'ansehen'
 /** Speichern gestört und wird wiederholt (#927-Muster): Verbindung, Server oder abgelaufene Anmeldung */
@@ -170,7 +234,21 @@ const ABSTIMMUNG_ID = 'editor-abstimmung-vorauswahl'
 const ABSTIMMUNG_OHNE_ZUGANG_ID = 'editor-abstimmung-ohne-zugang'
 /** Einstellungen des neuen Editors je Browser */
 const SPEICHER_GLIEDERUNG = 'mandari.editor.gliederung'
-const SPEICHER_SEITENANSICHT = 'mandari.editor.seitenansicht'
+// Seit den echten Seiten (#1584) ist die Seitenansicht der Standard; der neue Schlüssel setzt frühere Abwahlen zurück
+const SPEICHER_SEITENANSICHT = 'mandari.editor.seiten'
+/** Zoom der Seitenansicht in Prozent; 0 = Seitenbreite (passt sich der Spalte an) */
+const SPEICHER_ZOOM = 'mandari.editor.zoom'
+const ZOOM_STUFEN = [50, 75, 90, 100, 110, 125, 150, 200]
+/** Abstand zwischen zwei Seiten in der Seitenansicht (px) */
+const SEITEN_LUECKE = 24
+/** Namen der Absatzformate (wie editor_neu.ABSATZFORMATE) für die Werkzeugleiste */
+const ABSATZ_NAMEN: Record<string, string> = {
+  p: 'Text',
+  h1: 'Überschrift 1',
+  h2: 'Überschrift 2',
+  h3: 'Überschrift 3',
+  quote: 'Zitat',
+}
 /** Ab dieser Breite stehen Kommentare am Rand neben dem Text (Tailwind lg) */
 const RAND_AB = '(min-width: 1024px)'
 /** Status, in denen der neue Editor im Modus „Vorschlagen“ öffnet (Abstimmung in der Fraktion) */
@@ -229,6 +307,24 @@ function gespeicherteEinstellung(key: string, standard: boolean): boolean {
 function einstellungMerken(key: string, wert: boolean): void {
   try {
     window.localStorage.setItem(key, wert ? 'an' : 'aus')
+  } catch {
+    // Privater Modus o. Ä.: Einstellung gilt nur für diese Seite
+  }
+}
+
+function gespeicherteZahl(key: string, standard: number): number {
+  try {
+    const roh = window.localStorage.getItem(key)
+    const wert = Number(roh)
+    return roh !== null && Number.isFinite(wert) ? wert : standard
+  } catch {
+    return standard
+  }
+}
+
+function zahlMerken(key: string, wert: number): void {
+  try {
+    window.localStorage.setItem(key, String(wert))
   } catch {
     // Privater Modus o. Ä.: Einstellung gilt nur für diese Seite
   }
@@ -293,6 +389,10 @@ export const documentEditor = defineComponent(() => {
   // Alpine verpackt Komponentenfelder in Proxies; das bricht die
   // Identitätsprüfungen von ProseMirror ("Applying a mismatched transaction").
   let editor: Editor | null = null
+  /** Satz-Kette der Seitenansicht (nur neuer Editor) */
+  let satz: SatzSteuerung | null = null
+  let zoomBeobachter: ResizeObserver | null = null
+  let tippTimer = 0
   let autoSaveInterval: number | null = null
   // Markierte Stellen der KI-Vorschläge (Teil von #856): außerhalb des reaktiven Zustands, weil sie
   // Editor-Positionen und Ereignis-Abos halten
@@ -343,6 +443,10 @@ export const documentEditor = defineComponent(() => {
     currentPage: 1,
     lastSaved: null as string | null,
     saveError: false,
+    // Der Stand ist zu groß für die Verbindung und bleibt ungesichert (Daphne nimmt höchstens MAX_NACHRICHT_BYTES).
+    // _zuGrossStand: Änderungszähler dieses Stands; erst eine Bestätigung ab ihm hebt den Fehler auf
+    _zuGross: false,
+    _zuGrossStand: 0,
     // Speichern ohne Verbindung traf auf einen neueren Stand (#184)
     saveConflict: false,
     contentHash: config.contentHash,
@@ -434,7 +538,7 @@ export const documentEditor = defineComponent(() => {
     collabUserColor: config.collabUserColor,
     collabDestroy: null as (() => void) | null,
     /** Kollaborationsstand sofort speichern und auf die Bestätigung des Servers warten (false: keine Bestätigung) */
-    collabFlush: null as ((timeoutMs?: number) => Promise<boolean>) | null,
+    collabFlush: null as ((timeoutMs?: number) => Promise<FlushErgebnis>) | null,
     _everConnected: false,
     // Versionsverlauf
     historyMode: false,
@@ -462,7 +566,27 @@ export const documentEditor = defineComponent(() => {
       textColor: false,
       highlight: false,
       table: false,
+      fontFamily: '',
+      fontSize: '',
     } as FormatState,
+    schriftListe: (config.schriften?.liste ?? []) as SchriftEintrag[],
+    schriftGroessen: (config.schriften?.groessen ?? []) as number[],
+    zoom: gespeicherteZahl(SPEICHER_ZOOM, 0),
+    zoomProzent: 100,
+    zoomStufen: ZOOM_STUFEN,
+    zuHoch: 0,
+    /** Vorschläge der Reihe nach prüfen (Leiste „Vorschlag x von y“) und Ansage für Bildschirmleser (#1584) */
+    pruefen: false,
+    ansage: '',
+    /** KI an der Markierung: Menü offen, Anfrage läuft (#1584) */
+    kiMenueOffen: false,
+    kiArbeitet: false,
+    /** Gruppen der Werkzeugleiste, die im Menü „Mehr“ stehen (werkzeugBeobachten) */
+    wzVerborgen: [] as string[],
+    /** Lage des geöffneten Menüs der Werkzeugleiste (fest über der Seite) */
+    menuePos: { top: 0, left: 0 as number | null, right: null as number | null },
+    /** Kurzinfo eines Knopfs der Werkzeugleiste */
+    tipp: { text: '', kuerzel: '', stil: {} as Record<string, string> },
     motionId: config.motionId,
     motionType: config.motionType,
     documentTypeId: config.documentTypeId,
@@ -471,6 +595,19 @@ export const documentEditor = defineComponent(() => {
     letterheadName: config.letterheadName,
     letterheadsData: config.letterheads,
     accessLevel: config.accessLevel,
+    // Wasserzeichen „Entwurf“ (#1600)
+    draftMark: !!config.draftMark,
+    entwurfKennzeichnen: !!config.entwurfKennzeichnen,
+    entwurfLaeuft: false,
+    // „Als Vorlage speichern“ (#1600): Angaben des Dialogs
+    vorlageName: '',
+    vorlageBriefpapierName: '',
+    vorlageTexte: [] as { text: string; vermerk: boolean; behalten: boolean }[],
+    vorlageLaeuft: false,
+    vorlageFehler: '',
+    vorlageAngelegt: '',
+    vorlageMoeglich: !!config.vorlageSpeichern,
+    vorlageEigenesBriefpapier: !!config.vorlageSpeichern?.eigenesBriefpapier,
     // ---- Neuer Antragseditor (Teil von #856) ----
     ansicht: config.ansicht ?? 'bisher',
     panel: '' as EditorPanel,
@@ -490,7 +627,8 @@ export const documentEditor = defineComponent(() => {
     abstimmungAuswahlOffen: false,
     gliederung: [] as GliederungsEintrag[],
     gliederungAn: gespeicherteEinstellung(SPEICHER_GLIEDERUNG, true),
-    seitenansicht: gespeicherteEinstellung(SPEICHER_SEITENANSICHT, false),
+    // Am Handy schreibt es sich im Fließtext besser; ab Tablet-Breite sind echte Seiten der Standard
+    seitenansicht: gespeicherteEinstellung(SPEICHER_SEITENANSICHT, window.matchMedia('(min-width: 768px)').matches),
     randAntwort: '',
     randSendet: false,
     abstimmungAuswahl: [] as string[],
@@ -547,6 +685,22 @@ export const documentEditor = defineComponent(() => {
           } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') {
             e.preventDefault()
             this.openSearch()
+          } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'p' && this.ansicht === 'neu') {
+            // Strg+P druckt die Seiten wie im PDF (Druckansicht der Satz-Kette, #1584), nicht die Oberfläche
+            const druck = document.querySelector<HTMLAnchorElement>('a[href*="format=druck"]')
+            if (druck) {
+              e.preventDefault()
+              void this.vorschauOeffnen(druck.href)
+            }
+          } else if (
+            e.altKey &&
+            !e.ctrlKey &&
+            (e.key === 'ArrowDown' || e.key === 'ArrowUp') &&
+            this.pruefLeisteSichtbar
+          ) {
+            // Alt+↓/↑: nächster bzw. vorheriger Vorschlag (#1584)
+            e.preventDefault()
+            this.vorschlagGehe(e.key === 'ArrowDown' ? 1 : -1)
           } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
             // Strg+K = Link einfügen (nur wenn der Editor den Fokus hat)
             if (editor?.isFocused) {
@@ -620,8 +774,8 @@ export const documentEditor = defineComponent(() => {
         })
       }
 
-      // Briefkopf-Hintergrund rendern, falls vorhanden
-      const letterhead = config.letterhead
+      // Briefkopf-Hintergrund rendern, falls vorhanden (der neue Editor zeigt ihn über die Satz-Kette, #1584)
+      const letterhead = config.ansicht === 'neu' ? null : config.letterhead
       if (letterhead) {
         if (letterhead.kind === 'generated') {
           // Generierter Briefkopf: HTML-Vorschau über dem Inhalt (statt pdfjs-Overlay)
@@ -696,6 +850,12 @@ export const documentEditor = defineComponent(() => {
           void this.$nextTick(() => this.randNeuAnordnen())
         })
         this.$watch('activeCommentId', () => this.randNeuAnordnen())
+        // Titel im Kopf der ersten Seite (generierter Briefkopf) beim Tippen nachführen
+        let titelPlan = 0
+        this.$watch('title', () => {
+          window.clearTimeout(titelPlan)
+          titelPlan = window.setTimeout(() => this._satzAnwenden(), 400)
+        })
       }
 
       // Bidirektionale Kommentar-Hervorhebung: CSS-Klasse auf der Editor-Markierung
@@ -725,6 +885,7 @@ export const documentEditor = defineComponent(() => {
         content: initialContent,
         editable: true,
         placeholder: PLACEHOLDER,
+        satz: config.ansicht === 'neu',
         onUpdate: () => {
           this.updatedAt = Date.now()
           this._markChanged()
@@ -751,6 +912,7 @@ export const documentEditor = defineComponent(() => {
       this._nachAenderung()
       this._modusAnwenden()
       this._autoSaveStarten()
+      this._satzStarten()
     },
 
     _initCollabEditor(editorEl: HTMLElement, initialContent: string, wsUrl: string): void {
@@ -771,6 +933,7 @@ export const documentEditor = defineComponent(() => {
           content: initialContent,
           editable: false,
           placeholder: PLACEHOLDER,
+          satz: config.ansicht === 'neu',
           wsUrl: wsUrl,
           user: {
             name: this.collabUserName,
@@ -820,6 +983,24 @@ export const documentEditor = defineComponent(() => {
             this.saveConflict = false
             // Gesichert ist der Stand beim Senden; Eingaben danach erst mit einer späteren Bestätigung (#1018)
             if (marke !== undefined) this._savedSeq = marke
+            // Eine ältere Bestätigung hebt den Größenfehler eines neueren Stands nicht auf
+            if (this._zuGross && marke !== undefined && marke >= this._zuGrossStand) {
+              this._zuGross = false
+              this.saveError = false
+            }
+          },
+          onZuGross: (bytes) => {
+            // Ungesichert bleibt ungesichert: Anzeige „Nicht gespeichert“, Rückfrage beim Verlassen; Hinweis nur einmal
+            this.saveError = true
+            this.speicherStoerung = ''
+            this._zuGrossStand = this._changeSeq
+            if (this._zuGross) return
+            this._zuGross = true
+            const mb = (bytes / (1024 * 1024)).toLocaleString('de-DE', { maximumFractionDigits: 1 })
+            showToast(
+              `Das Dokument ist mit ${mb} MB zu groß zum Speichern. Bitte große Bilder verkleinern oder entfernen.`,
+              'error',
+            )
           },
           onReloadRequired: (reason) => {
             // Server hat einen neuen Stand (Versions-Wiederherstellung oder Speichern
@@ -856,9 +1037,10 @@ export const documentEditor = defineComponent(() => {
         })
         editor = result.editor
         this.collabDestroy = result.collab.destroy
-        this.collabFlush = result.collab.flush
+        this.collabFlush = result.collab.flushErgebnis
         this._modusAnwenden()
         this._autoSaveStarten()
+        this._satzStarten()
       } catch (e) {
         console.error('Kollaborations-Editor konnte nicht gestartet werden, Solo-Fallback:', e)
         this.collabEnabled = false
@@ -1637,13 +1819,21 @@ export const documentEditor = defineComponent(() => {
         // Bestätigung warten. Per POST gehen dann nur Titel, Dokumenttyp und Briefpapier (#1018). Ein POST mit dem
         // Text forderte alle Fenster – auch dieses – zum Neuladen auf, sobald er vom gespeicherten Stand abwich.
         let mitText = true
+        // Der Text ist zu groß für die Verbindung: Wiederholen hilft nicht. Titel, Dokumenttyp und Briefpapier gehen
+        // trotzdem per POST; der Text bleibt „Nicht gespeichert“, und das Ergebnis ist false
+        let textZuGross = false
         if (this._anfangsstandOffen) {
           // Vor dem Anfangsstand enthält der Editor keine Eingabe, nur Geladenes (oft nichts): Der Text bleibt, wie er
           // gespeichert ist. Titel, Dokumenttyp und Briefpapier gehen trotzdem (#1018).
           mitText = false
         } else if (this._verbunden() && this.collabFlush) {
-          if (await this.collabFlush()) {
+          const ergebnis = await this.collabFlush()
+          if (ergebnis === 'gesichert') {
             mitText = false
+          } else if (ergebnis === 'zu_gross' && this._verbunden()) {
+            // Gerade abgelehnt, weil zu groß; ein kleinerer Stand ohne Bestätigung ist dagegen eine Störung
+            mitText = false
+            textZuGross = true
           } else if (this._verbunden()) {
             // Verbunden, aber keine Bestätigung in der Zeit: nicht per POST überschreiben, später erneut versuchen
             this._speichernWiederholen('stoerung', force)
@@ -1655,8 +1845,7 @@ export const documentEditor = defineComponent(() => {
         const seq = this._changeSeq
         const metaSeq = this._metaSeq
         if (!mitText && metaSeq === this._metaSavedSeq) {
-          this._gespeichertMelden()
-          return true
+          return this._gelungen(textZuGross)
         }
 
         // Mit und ohne Verbindung nur die Felder schicken, die sich seit dem letzten Sichern in diesem Fenster
@@ -1675,8 +1864,7 @@ export const documentEditor = defineComponent(() => {
         if (!mitText && !metaFelder.length) {
           // Zurückgeändert: nichts zu senden
           this._metaSavedSeq = metaSeq
-          this._gespeichertMelden()
-          return true
+          return this._gelungen(textZuGross)
         }
 
         const formData = new FormData()
@@ -1721,13 +1909,23 @@ export const documentEditor = defineComponent(() => {
 
         if (antwort.art === 'ok') {
           if (typeof antwort.daten.meta_version === 'number') metaVersion = antwort.daten.meta_version
-          this._gespeichertMelden()
+          if (!this._gelungen(textZuGross)) {
+            this._metaSavedSeq = metaSeq
+            metaGesichert = { ...metaGesichert, ...metaWerte }
+            for (const feld of metaFelder) metaOffen.delete(feld)
+            return false
+          }
           this._metaSavedSeq = metaSeq
           metaGesichert = { ...metaGesichert, ...metaWerte }
           for (const feld of metaFelder) metaOffen.delete(feld)
           if (mitText) {
             this._savedSeq = seq
             if (typeof antwort.daten.content_hash === 'string') this.contentHash = antwort.daten.content_hash
+            // Ohne Verbindung per POST gesichert: Ein früherer Größenfehler der Verbindung gilt nicht mehr
+            if (this._zuGross && !this.hasUnsavedChanges()) {
+              this._zuGross = false
+              this.saveError = false
+            }
           }
           if (this._sitzungBeendet && !this.hasUnsavedChanges()) {
             // Nach dem Ende der Anmeldung ohne Verbindung gesichert: neu laden, damit die Zusammenarbeit wieder steht.
@@ -1772,6 +1970,19 @@ export const documentEditor = defineComponent(() => {
       } finally {
         this.saving = false
       }
+    },
+
+    /**
+     * Speichern ist gelungen. War der Text zu groß für die Verbindung, gilt das nur für Titel, Dokumenttyp und
+     * Briefpapier: Der Text bleibt „Nicht gespeichert“, das Ergebnis ist false.
+     */
+    _gelungen(textZuGross: boolean): boolean {
+      this._gespeichertMelden()
+      // Auch ein neuerer Stand, der während des Wartens auf die Bestätigung zu groß war, bleibt „Nicht gespeichert“,
+      // und das Ergebnis ist false: Verlassen und Neuladen fragen dann nach
+      if (!textZuGross && !this._zuGross) return true
+      this.saveError = true
+      return false
     },
 
     /** Speichern ist gelungen: Anzeige und Wiederholungszähler zurücksetzen */
@@ -1884,7 +2095,7 @@ export const documentEditor = defineComponent(() => {
       window.location.href = ziel
     },
 
-    /** „Herunterladen als Word“ und andere Dateien: erst sichern, dann laden, ohne die Seite zu verlassen (#1018) */
+    /** „Herunterladen“ (PDF, Word, ODT, Markdown, Text): erst sichern, dann laden, ohne die Seite zu verlassen (#1018) */
     async herunterladen(url: string): Promise<void> {
       this.menueSchliessen()
       const gesichert = await this._vorNeuladenSichern(
@@ -1941,6 +2152,11 @@ export const documentEditor = defineComponent(() => {
       this.letterheadId = id
       this.letterheadName = name
       this._metaGeaendert()
+      if (this.ansicht === 'neu') {
+        // Neuer Editor: Seiten, Ränder, Schrift und Briefpapier kommen aus der Satz-Kette
+        this._satzAnwenden()
+        return
+      }
 
       // Briefkopf-Hintergrund neu rendern
       const container = document.getElementById('editor-container')
@@ -2324,6 +2540,165 @@ export const documentEditor = defineComponent(() => {
       this.menue = this.menue === key ? '' : key
     },
 
+    /**
+     * Menü der Werkzeugleiste an seinem Knopf öffnen (fest über der Seite, nichts schneidet es ab). Per Tastatur
+     * geöffnet, liegt der Fokus danach auf dem gewählten bzw. ersten Eintrag.
+     */
+    menueAmKnopf(key: string, event: MouseEvent): void {
+      const knopf = event.currentTarget as HTMLElement | null
+      if (this.menue === key || !knopf) {
+        this.menue = ''
+        return
+      }
+      const r = knopf.getBoundingClientRect()
+      const rechts = r.left + r.width / 2 > window.innerWidth / 2
+      this.menuePos = rechts
+        ? { top: r.bottom + 4, left: null, right: Math.max(8, window.innerWidth - r.right) }
+        : { top: r.bottom + 4, left: Math.max(8, r.left), right: null }
+      this.menue = key
+      if (event.detail === 0) {
+        void this.$nextTick(() => {
+          const menu = document.querySelector<HTMLElement>(`[data-menue="${key}"]`)
+          const ziel =
+            menu?.querySelector<HTMLElement>('[aria-checked="true"]') ??
+            menu?.querySelector<HTMLElement>('[role^="menuitem"], button')
+          ziel?.focus()
+        })
+      }
+    },
+
+    /** Lage des Menüs als Objekt: Alpine führt es mit dem display von x-show zusammen (ein Text ersetzte es) */
+    get menueStil(): Record<string, string> {
+      const pos = this.menuePos
+      const stil: Record<string, string> = {
+        top: `${pos.top}px`,
+        maxHeight: `calc(100dvh - ${Math.round(pos.top) + 16}px)`,
+      }
+      if (pos.left !== null) stil.left = `${pos.left}px`
+      else stil.right = `${pos.right ?? 8}px`
+      return stil
+    },
+
+    // ---- Werkzeugleiste: Überlauf, Tastatur, Kurzinfos (Issue #1584) ----
+
+    /** Breite beobachten und Gruppen, die nicht passen, nach Vorrang ins Menü „Mehr“ legen */
+    werkzeugBeobachten(leiste: HTMLElement): void {
+      const gruppen = leiste.querySelector<HTMLElement>('[data-wz-gruppen]')
+      const rechts = leiste.querySelector<HTMLElement>('[data-wz-rechts]')
+      if (!gruppen) return
+      const breiten = new Map<string, { breite: number; vorrang: number }>()
+      const messen = (): void => {
+        for (const g of Array.from(gruppen.children) as HTMLElement[]) {
+          const name = g.dataset.gruppe ?? ''
+          if (g.offsetWidth > 0) {
+            const abstand = Number.parseFloat(getComputedStyle(g).marginRight) || 0
+            breiten.set(name, { breite: g.offsetWidth + abstand, vorrang: Number(g.dataset.vorrang ?? 9) })
+          }
+        }
+        const stil = getComputedStyle(leiste)
+        const innen = leiste.clientWidth - Number.parseFloat(stil.paddingLeft) - Number.parseFloat(stil.paddingRight)
+        const platz = innen - (rechts?.offsetWidth ?? 0) - 16
+        let summe = [...breiten.values()].reduce((a, b) => a + b.breite, 0)
+        const verborgen: string[] = []
+        if (summe > platz) {
+          // Platz für „Mehr“ lassen, dann die Gruppen mit dem niedrigsten Vorrang zuerst auslagern
+          const mehr = 44
+          const reihenfolge = [...breiten.entries()].sort((a, b) => b[1].vorrang - a[1].vorrang)
+          for (const [name, wert] of reihenfolge) {
+            if (summe <= platz - mehr) break
+            verborgen.push(name)
+            summe -= wert.breite
+          }
+        }
+        if (verborgen.join() !== this.wzVerborgen.join()) this.wzVerborgen = verborgen
+        this._werkzeugTabstopp(leiste)
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => window.requestAnimationFrame(messen)).observe(leiste)
+      }
+      messen()
+      // Alt+F10 springt in die Leiste (wie in gängigen Textverarbeitungen)
+      document.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (e.altKey && e.key === 'F10') {
+          e.preventDefault()
+          leiste.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+        }
+      })
+    },
+
+    _werkzeugKnoepfe(leiste: HTMLElement): HTMLElement[] {
+      return Array.from(leiste.querySelectorAll<HTMLElement>('button')).filter(
+        (b) => !b.hasAttribute('disabled') && b.getClientRects().length > 0,
+      )
+    },
+
+    /** Ein Tab-Halt je Leiste: der zuletzt fokussierte (sonst der erste) Knopf */
+    _werkzeugTabstopp(leiste: HTMLElement, aktiv?: HTMLElement): void {
+      const knoepfe = this._werkzeugKnoepfe(leiste)
+      const ziel = aktiv ?? knoepfe.find((b) => b.tabIndex === 0) ?? knoepfe[0]
+      for (const b of Array.from(leiste.querySelectorAll<HTMLElement>('button'))) b.tabIndex = b === ziel ? 0 : -1
+    },
+
+    werkzeugFokus(event: FocusEvent): void {
+      const leiste = event.currentTarget as HTMLElement
+      const knopf = (event.target as HTMLElement).closest('button')
+      if (knopf && leiste.contains(knopf)) this._werkzeugTabstopp(leiste, knopf)
+      if (knopf?.matches(':focus-visible')) this._tippFuer(knopf, 0)
+    },
+
+    /** Pfeiltasten wandern zwischen den Knöpfen, Pos1/Ende springen, Escape kehrt in den Text zurück */
+    werkzeugTaste(event: KeyboardEvent): void {
+      const leiste = event.currentTarget as HTMLElement
+      const knopf = (event.target as HTMLElement).closest('button')
+      if (!knopf) return
+      if (event.key === 'Escape' && !this.menue) {
+        event.preventDefault()
+        editor?.commands.focus()
+        return
+      }
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+      const knoepfe = this._werkzeugKnoepfe(leiste)
+      const index = knoepfe.indexOf(knopf)
+      if (index < 0) return
+      let ziel = index
+      if (event.key === 'ArrowRight') ziel = (index + 1) % knoepfe.length
+      else if (event.key === 'ArrowLeft') ziel = (index - 1 + knoepfe.length) % knoepfe.length
+      else if (event.key === 'Home') ziel = 0
+      else ziel = knoepfe.length - 1
+      event.preventDefault()
+      knoepfe[ziel].focus()
+    },
+
+    tippZeigen(event: MouseEvent): void {
+      const knopf = (event.target as HTMLElement).closest<HTMLElement>('[data-tipp]')
+      if (!knopf) return
+      this._tippFuer(knopf, 350)
+    },
+
+    tippVerbergen(): void {
+      window.clearTimeout(tippTimer)
+      this.tipp = { text: '', kuerzel: '', stil: {} }
+    },
+
+    _tippFuer(knopf: HTMLElement, verzoegerung: number): void {
+      window.clearTimeout(tippTimer)
+      const text = knopf.dataset.tipp
+      if (!text || this.menue) return
+      tippTimer = window.setTimeout(() => {
+        const r = knopf.getBoundingClientRect()
+        const mitte = Math.min(window.innerWidth - 80, Math.max(80, r.left + r.width / 2))
+        this.tipp = {
+          text,
+          kuerzel: knopf.dataset.kuerzel ?? '',
+          stil: { top: `${Math.round(r.bottom + 6)}px`, left: `${Math.round(mitte)}px` },
+        }
+      }, verzoegerung)
+    },
+
+    get absatzformatName(): string {
+      return ABSATZ_NAMEN[this.absatzformatWert] ?? 'Text'
+    },
+
     menueSchliessen(): void {
       this.menue = ''
     },
@@ -2333,7 +2708,10 @@ export const documentEditor = defineComponent(() => {
       const target = event.target as HTMLElement | null
       if (!target) return
       if (event.key === 'Escape' && this.menue) {
-        const knopf = document.querySelector<HTMLElement>(`[data-menue-knopf="${this.menue}"]`)
+        // Sichtbarer Auslöser (eine Gruppe der Werkzeugleiste steht womöglich nur im Menü „Mehr“), sonst „Mehr“
+        const sichtbar = (sel: string) =>
+          Array.from(document.querySelectorAll<HTMLElement>(sel)).find((el) => el.getClientRects().length > 0)
+        const knopf = sichtbar(`[data-menue-knopf="${this.menue}"]`) ?? sichtbar('[data-menue-knopf="mehr"]')
         this.menueSchliessen()
         knopf?.focus()
         event.preventDefault()
@@ -2474,15 +2852,18 @@ export const documentEditor = defineComponent(() => {
       this.vorschlagNotiz = ''
     },
 
-    /** Vorschlag als Kommentar an der Stelle speichern; der Text selbst bleibt bis zur Entscheidung unverändert */
-    async vorschlagSenden(): Promise<void> {
-      if (this.vorschlagSendet || !editor || !config.urls.comment) return
+    /**
+     * Vorschlag als Kommentar an der Stelle speichern; der Text selbst bleibt bis zur Entscheidung unverändert.
+     * ``ki``: Den Vorschlag hat der KI-Assistent formuliert (#1584). true, wenn er gespeichert ist.
+     */
+    async vorschlagSenden(ki = false): Promise<boolean> {
+      if (this.vorschlagSendet || !editor || !config.urls.comment) return false
       const alt = this.inlineSelectedText
       // Ein Vorschlag gilt innerhalb eines Absatzes: Zeilenumbrüche werden zu Leerzeichen
       const neu = this.vorschlagText.replace(/\s*\n\s*/g, ' ')
       if (neu === alt) {
         showToast('Der Vorschlag ändert nichts an der markierten Stelle.', 'info')
-        return
+        return false
       }
       this.vorschlagSendet = true
       // Marke SYNCHRON setzen, bevor sich Positionen ändern (wie bei Kommentaren)
@@ -2506,7 +2887,9 @@ export const documentEditor = defineComponent(() => {
         selection_start: String(this._selectionFrom),
         selection_end: String(this._selectionTo),
         mark_id: markId,
+        ...(ki ? { ki: '1' } : {}),
       })
+      let gespeichert = false
       const zuruecknehmen = (): void => {
         if (markGesetzt && editor) editor.commands.unsetCommentMark(markId)
       }
@@ -2527,8 +2910,10 @@ export const documentEditor = defineComponent(() => {
             replies: [],
             vorschlag: neu,
             vorschlag_angenommen: null,
+            ki,
             notiz,
           })
+          gespeichert = true
           this.vorschlagAbbrechen()
           this.activeCommentId = markId
           await this.reloadCommentsSidebar()
@@ -2544,6 +2929,122 @@ export const documentEditor = defineComponent(() => {
         showToast('Der Vorschlag ließ sich nicht speichern. Bitte versuchen Sie es erneut.', 'error')
       }
       this.vorschlagSendet = false
+      return gespeichert
+    },
+
+    // ---- KI als Änderungsvorschlag (Issue #1584) ----
+    // Ergebnisse des KI-Assistenten überschreiben den Text nicht mehr: Sie stehen als Änderungsvorschlag am Rand,
+    // gekennzeichnet als „Änderungsvorschlag der KI“, und Menschen nehmen sie an oder lehnen sie ab. Direkt einsetzen
+    // bleibt über die Vorschau möglich („Direkt übernehmen“).
+
+    /** Antwort der KI als Text eines Absatzes (Vorschläge gelten innerhalb eines Absatzes) */
+    _kiAlsText(inhalt: string): string {
+      const html = bereinigeKiHtml(inhalt.replace(/\n/g, '<br>'))
+      const dokument = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html')
+      for (const umbruch of Array.from(dokument.querySelectorAll('br, p, li, div'))) umbruch.append(' ')
+      return (dokument.body.textContent ?? '').replace(/\s+/g, ' ').trim()
+    },
+
+    /** Vorschlag der KI für die gemerkte Stelle anlegen; false, wenn es nicht ging (mit Hinweis) */
+    async _kiAlsVorschlag(target: AiTarget, inhalt: string): Promise<boolean> {
+      if (!editor || target.editor !== editor || editor.isDestroyed) return false
+      const from = target.from.position
+      const to = target.to.position
+      if (from >= to || textOfRange(editor.state.doc, from, to) !== target.text) {
+        showToast(
+          'Die markierte Stelle wurde inzwischen geändert. Markieren Sie sie neu und fragen Sie erneut.',
+          'warning',
+        )
+        return false
+      }
+      if (!inEinemAbsatz(editor.state.doc, from, to)) {
+        showToast(
+          'Ein Vorschlag gilt innerhalb eines Absatzes. Wählen Sie „Direkt übernehmen“ oder markieren Sie weniger Text.',
+          'info',
+        )
+        return false
+      }
+      const neu = this._kiAlsText(inhalt)
+      if (!neu || neu === target.text) {
+        showToast('Die KI schlägt für diese Stelle keine Änderung vor.', 'info')
+        return false
+      }
+      this._selectionFrom = from
+      this._selectionTo = to
+      this.inlineSelectedText = target.text
+      this.vorschlagText = neu
+      this.vorschlagNotiz = ''
+      return this.vorschlagSenden(true)
+    },
+
+    /** „Als Vorschlag“ an einer Antwort im KI-Bereich */
+    async kiNachrichtAlsVorschlag(index: number): Promise<void> {
+      const nachricht = this.chatMessages[index]
+      const target = nachricht?.targetId == null ? undefined : aiTargets.get(nachricht.targetId)
+      if (!nachricht?.actionContent || !target) {
+        showToast(
+          'Dieser Vorschlag lässt sich nicht mehr anlegen. Markieren Sie die Stelle und fragen Sie erneut.',
+          'warning',
+        )
+        return
+      }
+      if (await this._kiAlsVorschlag(target, nachricht.actionContent)) {
+        nachricht.hasAction = false
+        aiTargets.delete(nachricht.targetId as number)
+        target.release()
+        this.chatMessages.push({
+          role: 'ai',
+          content: 'Der Vorschlag steht jetzt am Rand und wartet auf Ihre Entscheidung.',
+        })
+      }
+    },
+
+    /**
+     * KI an der Markierung (Menü am Auswahlfeld): Die KI bearbeitet nur die markierte Stelle, das Ergebnis erscheint
+     * als Änderungsvorschlag am Rand.
+     */
+    async kiAnStelle(anweisung: string): Promise<void> {
+      if (!editor || this.kiArbeitet || !config.urls.ai) return
+      const target = captureAiTarget(editor)
+      this.kiMenueOffen = false
+      this.hideCommentPopup()
+      if (!target) {
+        showToast('Markieren Sie zuerst die Stelle, die die KI bearbeiten soll.', 'info')
+        return
+      }
+      this.kiArbeitet = true
+      try {
+        const response = await fetch(config.urls.ai, {
+          method: 'POST',
+          headers: formHeaders(),
+          body: new URLSearchParams({
+            action: 'improve',
+            text: target.text,
+            instruction: anweisung,
+            motion_type: this.motionType,
+            selected_text: target.text,
+            history: '[]',
+          }),
+        })
+        const daten: JsonResponse = await response.json().catch(() => ({}))
+        if (daten.quota) {
+          this.aiQuotaLimit = daten.quota.limit === undefined ? this.aiQuotaLimit : daten.quota.limit
+          this.aiQuotaUsed = daten.quota.used === undefined ? this.aiQuotaUsed : daten.quota.used
+        }
+        if (!daten.success || !daten.content) {
+          showToast(
+            typeof daten.error === 'string' ? daten.error : 'Die KI konnte die Stelle gerade nicht bearbeiten.',
+            'error',
+          )
+        } else {
+          await this._kiAlsVorschlag(target, String(daten.content))
+        }
+      } catch {
+        showToast('Die Verbindung zur KI ist fehlgeschlagen. Bitte versuchen Sie es erneut.', 'error')
+      } finally {
+        target.release()
+        this.kiArbeitet = false
+      }
     },
 
     istVorschlag(comment: InlineComment): boolean {
@@ -2564,14 +3065,18 @@ export const documentEditor = defineComponent(() => {
      * Vorschlag annehmen oder ablehnen. Annehmen prüft zuerst, ob die Stelle noch den markierten Text trägt,
      * speichert dann die Entscheidung und ersetzt die Stelle. Hat sich die Stelle geändert, wird nichts ersetzt.
      */
-    async vorschlagEntscheiden(comment: InlineComment, annehmen: boolean): Promise<void> {
-      if (this.randSendet) return
+    /**
+     * Vorschlag annehmen oder ablehnen. Ergebnis: die wirksame Entscheidung des Servers (true = angenommen), auch wenn
+     * eine andere Sitzung schon anders entschieden hatte; null, wenn nichts gespeichert wurde.
+     */
+    async vorschlagEntscheiden(comment: InlineComment, annehmen: boolean): Promise<boolean | null> {
+      if (this.randSendet) return null
       if (annehmen && (!editor || !vorschlagPasst(editor, comment.mark_id, comment.selected_text))) {
         showToast(
           'Die Stelle wurde inzwischen geändert. Der Vorschlag lässt sich nicht mehr übernehmen; lehnen Sie ihn ab oder ändern Sie den Text von Hand.',
           'warning',
         )
-        return
+        return null
       }
       this.randSendet = true
       try {
@@ -2583,7 +3088,7 @@ export const documentEditor = defineComponent(() => {
         const antwort: JsonResponse = await response.json().catch(() => ({}))
         if (!antwort.success) {
           showToast('Die Entscheidung ließ sich nicht speichern.', 'error')
-          return
+          return null
         }
         comment.is_resolved = true
         if (!entscheidungAusfuehren(antwort, annehmen)) {
@@ -2596,7 +3101,7 @@ export const documentEditor = defineComponent(() => {
           )
           if (this.activeCommentId === comment.mark_id) this.activeCommentId = null
           await this.reloadCommentsSidebar()
-          return
+          return gespeichert
         }
         comment.vorschlag_angenommen = annehmen
         if (editor) {
@@ -2615,11 +3120,103 @@ export const documentEditor = defineComponent(() => {
         }
         if (this.activeCommentId === comment.mark_id) this.activeCommentId = null
         await this.reloadCommentsSidebar()
+        return annehmen
       } catch {
         showToast('Die Entscheidung ließ sich nicht speichern.', 'error')
+        return comment.is_resolved ? annehmen : null
       } finally {
         this.randSendet = false
         this.randNeuAnordnen()
+      }
+    },
+
+    // ---- Vorschläge der Reihe nach prüfen (Issue #1584) ----
+
+    /** Offene Änderungsvorschläge in der Reihenfolge ihrer Stellen im Text */
+    get offeneVorschlaege(): InlineComment[] {
+      const offen = this.randKarten.filter((c) => this.istVorschlag(c))
+      if (!editor) return offen
+      const doc = editor.state.doc
+      const lage = new Map(
+        offen.map((c) => [c.mark_id, markenBereich(doc, c.mark_id)?.from ?? Number.MAX_SAFE_INTEGER]),
+      )
+      return [...offen].sort((a, b) => (lage.get(a.mark_id) ?? 0) - (lage.get(b.mark_id) ?? 0))
+    },
+
+    /** Position des aktiven Vorschlags in der Liste (0-basiert), -1 ohne */
+    get vorschlagPosition(): number {
+      return this.offeneVorschlaege.findIndex((c) => c.mark_id === this.activeCommentId)
+    },
+
+    /** Leiste „Vorschlag x von y“: beim Prüfen oder wenn ein Vorschlag aktiv ist */
+    get pruefLeisteSichtbar(): boolean {
+      return (
+        this.ansicht === 'neu' && this.offeneVorschlaege.length > 0 && (this.pruefen || this.vorschlagPosition >= 0)
+      )
+    },
+
+    _zuVorschlag(comment: InlineComment): void {
+      this.randKarteAktivieren(comment.mark_id)
+      const marke = document.querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(comment.mark_id)}"]`)
+      marke?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      const liste = this.offeneVorschlaege
+      this.ansage = `Vorschlag ${liste.indexOf(comment) + 1} von ${liste.length}: ${this.vorschlagZeile(comment)}`
+    },
+
+    /** Prüfen starten: zum ersten offenen Vorschlag */
+    pruefenStarten(): void {
+      this.menueSchliessen()
+      const erster = this.offeneVorschlaege[0]
+      if (!erster) {
+        showToast('Es gibt keine offenen Änderungsvorschläge.', 'info')
+        return
+      }
+      this.pruefen = true
+      this._zuVorschlag(erster)
+    },
+
+    pruefenBeenden(): void {
+      this.pruefen = false
+      this.activeCommentId = null
+    },
+
+    vorschlagGehe(richtung: 1 | -1): void {
+      const liste = this.offeneVorschlaege
+      if (!liste.length) return
+      const jetzt = this.vorschlagPosition
+      const ziel = jetzt < 0 ? (richtung > 0 ? 0 : liste.length - 1) : (jetzt + richtung + liste.length) % liste.length
+      this.pruefen = true
+      this._zuVorschlag(liste[ziel])
+    },
+
+    /** Den aktiven Vorschlag annehmen oder ablehnen und zum nächsten offenen weitergehen */
+    async vorschlagAktuellEntscheiden(annehmen: boolean): Promise<void> {
+      const liste = this.offeneVorschlaege
+      const index = this.vorschlagPosition
+      const aktuell = liste[index]
+      if (!aktuell) return
+      if (annehmen ? !this.darfAnnehmen() : !this.darfAblehnen(aktuell)) {
+        showToast(
+          annehmen
+            ? 'Annehmen darf, wer das Dokument bearbeiten darf.'
+            : 'Ablehnen darf, wer das Dokument bearbeiten darf oder den Vorschlag gemacht hat.',
+          'info',
+        )
+        return
+      }
+      const naechster = liste[index + 1] ?? liste[index - 1] ?? null
+      // Angesagt wird, was der Server gespeichert hat (eine andere Sitzung kann schon anders entschieden haben)
+      const wirksam = await this.vorschlagEntscheiden(aktuell, annehmen)
+      if (wirksam === null || !aktuell.is_resolved) return
+      const ergebnis = wirksam ? 'Angenommen' : 'Abgelehnt'
+      const rest = this.offeneVorschlaege.length
+      if (naechster && !naechster.is_resolved) {
+        this._zuVorschlag(naechster)
+        this.ansage = `${ergebnis}. ${this.ansage}`
+      } else {
+        this.pruefen = rest > 0
+        this.ansage = `${ergebnis}. ${rest ? `${rest} Vorschläge offen.` : 'Alle Vorschläge sind entschieden.'}`
+        if (!rest) showToast('Alle Vorschläge sind entschieden.', 'success')
       }
     },
 
@@ -2666,7 +3263,132 @@ export const documentEditor = defineComponent(() => {
       this.seitenansicht = !this.seitenansicht
       einstellungMerken(SPEICHER_SEITENANSICHT, this.seitenansicht)
       this.menueSchliessen()
+      this._satzAnwenden()
       void this.$nextTick(() => this.randNeuAnordnen())
+    },
+
+    // ---- Seitenansicht mit echten Seiten (Satz-Kette, Issue #1584) ----
+
+    /** Satz-Steuerung für den (neu erzeugten) Editor anlegen; nur im neuen Editor */
+    _satzStarten(): void {
+      satz?.beenden()
+      satz = null
+      const rahmen = document.getElementById('editor-container')
+      if (this.ansicht !== 'neu' || !editor || !rahmen || !window.MandariEditor?.satzSteuerung) return
+      satz = window.MandariEditor.satzSteuerung(editor, rahmen, {
+        luecke: SEITEN_LUECKE,
+        onSeiten: (seiten, zuHoch) => {
+          this.pageCount = seiten
+          this.zuHoch = zuHoch
+          this._seiteMelden()
+          void this.$nextTick(() => this.randNeuAnordnen())
+        },
+      })
+      if (!zoomBeobachter && typeof ResizeObserver !== 'undefined') {
+        const blatt = rahmen.closest('.ke-blatt')
+        zoomBeobachter = new ResizeObserver(() => {
+          if (this.zoom === 0) this._zoomAnwenden()
+        })
+        if (blatt) zoomBeobachter.observe(blatt)
+        rahmen.closest('.ke-scroll')?.addEventListener('scroll', () => this._seiteMelden(), { passive: true })
+      }
+      this._satzAnwenden()
+    },
+
+    /** Satz-Konfiguration des gewählten Briefpapiers (bzw. ohne Briefpapier) */
+    _satzKonfig(): SatzKonfig | null {
+      const gewaehlt = this.letterheadsData.find((lh) => lh.id === this.letterheadId)
+      return gewaehlt?.satz ?? config.satzOhne ?? null
+    },
+
+    _satzAnwenden(): void {
+      if (!satz) return
+      const konfig = this.seitenansicht ? this._satzKonfig() : null
+      const wasserzeichen = this.draftMark ? 'Entwurf' : ''
+      void satz.setzen(konfig ? { ...konfig, titel: this.title, wasserzeichen } : null).then(() => {
+        this._zoomAnwenden()
+        void this.$nextTick(() => this.randNeuAnordnen())
+      })
+    },
+
+    /** Zoom der Seitenansicht: feste Stufe oder Seitenbreite (höchstens 100 %) */
+    _zoomAnwenden(): void {
+      const konfig = this._satzKonfig()
+      if (!satz || !this.seitenansicht || !konfig) return
+      let skala = this.zoom / 100
+      if (this.zoom === 0) {
+        const blatt = document.getElementById('editor-container')?.closest('.ke-blatt') as HTMLElement | null
+        const verfuegbar = blatt?.clientWidth ?? 0
+        skala = verfuegbar > 0 ? Math.min(1, verfuegbar / mmZuPx(konfig.seite.breite_mm)) : 1
+      }
+      satz.setzeSkala(skala)
+      this.zoomProzent = Math.round(skala * 100)
+    },
+
+    zoomSetzen(prozent: number): void {
+      this.zoom = prozent
+      zahlMerken(SPEICHER_ZOOM, prozent)
+      this._zoomAnwenden()
+      void this.$nextTick(() => this.randNeuAnordnen())
+    },
+
+    zoomSchritt(richtung: 1 | -1): void {
+      const aktuell = this.zoomProzent
+      const naechste =
+        richtung > 0 ? ZOOM_STUFEN.find((z) => z > aktuell) : [...ZOOM_STUFEN].reverse().find((z) => z < aktuell)
+      if (naechste) this.zoomSetzen(naechste)
+    },
+
+    _seiteMelden(): void {
+      if (!satz?.aktiv) return
+      const scroll = document.getElementById('editor-container')?.closest('.ke-scroll') as HTMLElement | null
+      if (!scroll) return
+      const box = scroll.getBoundingClientRect()
+      this.currentPage = satz.seiteBei(box.top + box.height / 3)
+    },
+
+    zurSeite(nr: number): void {
+      satz?.zurSeite(nr)
+    },
+
+    // ---- Schriftart und -größe (Issue #1584) ----
+
+    /** Name der Schrift, die an der Auswahl gilt (eigene Angabe oder Schrift des Dokuments) */
+    get schriftName(): string {
+      return this.formats.fontFamily || this._satzKonfig()?.schriften[0]?.name || 'Arimo'
+    },
+
+    /** Größe an der Auswahl in pt (eigene Angabe oder Größe des Dokuments), mit Komma */
+    get schriftGroesse(): string {
+      const eigene = this.formats.fontSize?.endsWith('pt') ? Number.parseFloat(this.formats.fontSize) : Number.NaN
+      const wert = Number.isFinite(eigene) ? eigene : (this._satzKonfig()?.schrift.groesse_pt ?? 11)
+      return String(wert).replace('.', ',')
+    },
+
+    schriftSetzen(name: string): void {
+      if (!editor || this.modus === 'ansehen') return
+      const basis = this._satzKonfig()?.schriften[0]?.name
+      const kette = editor.chain().focus()
+      if (!name || name === basis) kette.unsetFontFamily().run()
+      else kette.setFontFamily(`"${name}"`).run()
+      this.menueSchliessen()
+    },
+
+    groesseSetzen(pt: number | null): void {
+      if (!editor || this.modus === 'ansehen') return
+      const basis = this._satzKonfig()?.schrift.groesse_pt
+      const kette = editor.chain().focus()
+      // Ohne Seitenansicht erbt der Text die Grundgröße nicht (Fließtext in Bildschirmgröße): dann ausdrücklich setzen
+      if (pt === null || (pt === basis && this.seitenansicht)) kette.unsetFontSize().run()
+      else kette.setFontSize(`${pt}pt`).run()
+      this.menueSchliessen()
+    },
+
+    groesseSchritt(richtung: 1 | -1): void {
+      const aktuell = Number.parseFloat(this.schriftGroesse.replace(',', '.'))
+      const liste = this.schriftGroessen
+      const naechste = richtung > 0 ? liste.find((g) => g > aktuell) : [...liste].reverse().find((g) => g < aktuell)
+      if (naechste !== undefined) this.groesseSetzen(naechste)
     },
 
     zuUeberschrift(index: number): void {
@@ -2800,6 +3522,73 @@ export const documentEditor = defineComponent(() => {
 
     ablaufDialogSchliessen(): void {
       if (!this.ablaufLaeuft) this.dialog = ''
+    },
+
+    // ---- Wasserzeichen „Entwurf“ und „Als Vorlage speichern“ (#1600, Befehle von Work #1590) ----
+
+    /** Dokument als Entwurf kennzeichnen oder die Kennzeichnung aufheben; wirkt sofort im Editor und im PDF */
+    async entwurfUmschalten(): Promise<void> {
+      if (this.entwurfLaeuft || !config.urls.befehle) return
+      this.entwurfLaeuft = true
+      const neu = !this.draftMark
+      const antwort = await befehlSenden(config.urls.befehle, 'work.document.set_draft_mark', {
+        document: this.motionId,
+        draft_mark: neu,
+      })
+      this.entwurfLaeuft = false
+      if (!antwort.ok) {
+        showToast(antwort.meldung, 'error')
+        return
+      }
+      this.draftMark = neu
+      this._satzAnwenden()
+      showToast(neu ? 'Als Entwurf gekennzeichnet.' : 'Kennzeichnung als Entwurf aufgehoben.', 'success')
+    },
+
+    vorlageDialogOeffnen(): void {
+      const angaben = config.vorlageSpeichern
+      if (!angaben) return
+      this.menueSchliessen()
+      this.vorlageName = this.title
+      this.vorlageBriefpapierName = ''
+      // Vermerke der Verwaltung (Antragsnummer, Eingang) gehören nicht in eine Vorlage: vorab abgewählt
+      this.vorlageTexte = angaben.briefpapierTexte.map(({ text, vermerk }) => ({ text, vermerk, behalten: !vermerk }))
+      this.vorlageFehler = ''
+      this.vorlageAngelegt = ''
+      this.dialog = 'vorlage'
+    },
+
+    vorlageDialogSchliessen(): void {
+      if (!this.vorlageLaeuft) this.dialog = ''
+    },
+
+    /** Erst sichern (die Vorlage nimmt den gespeicherten Text), dann den Befehl senden */
+    async vorlageSpeichern(): Promise<void> {
+      if (this.vorlageLaeuft || !config.urls.befehle) return
+      const name = this.vorlageName.trim()
+      if (!name) {
+        this.vorlageFehler = 'Bitte einen Namen für die Vorlage angeben.'
+        return
+      }
+      this.vorlageLaeuft = true
+      this.vorlageFehler = ''
+      if (this.hasUnsavedChanges() && !(await this.save())) {
+        this.vorlageLaeuft = false
+        this.vorlageFehler = 'Das Dokument ließ sich gerade nicht speichern. Bitte erneut versuchen.'
+        return
+      }
+      const inhalt: Record<string, unknown> = { document: this.motionId, name }
+      const briefpapierName = this.vorlageBriefpapierName.trim()
+      if (briefpapierName) inhalt.letterhead_name = briefpapierName
+      const weglassen = this.vorlageTexte.filter((t) => !t.behalten).map((t) => t.text)
+      if (weglassen.length) inhalt.omit_letterhead_texts = weglassen
+      const antwort = await befehlSenden(config.urls.befehle, 'work.template.create_from_document', inhalt)
+      this.vorlageLaeuft = false
+      if (!antwort.ok) {
+        this.vorlageFehler = antwort.meldung
+        return
+      }
+      this.vorlageAngelegt = name
     },
 
     /** „Wer stimmt ab“: die Stimmberechtigten (Vorauswahl) oder die geänderte Auswahl */

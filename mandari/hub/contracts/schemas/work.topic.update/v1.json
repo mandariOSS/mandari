@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.topic.update:v1",
+  "title": "Thema ändern",
+  "description": "Ändert Name, Farbe oder Sortierung eines Themas; nur die genannten Felder. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "topic"
+  ],
+  "properties": {
+    "topic": {
+      "title": "Thema",
+      "description": "Kennung des Themas.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Name des Themas, je Organisation eindeutig.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "color": {
+      "title": "Farbe",
+      "description": "Farbe des Themas.",
+      "type": "string",
+      "enum": [
+        "red",
+        "orange",
+        "amber",
+        "green",
+        "teal",
+        "blue",
+        "indigo",
+        "purple",
+        "pink",
+        "gray"
+      ]
+    },
+    "sort_order": {
+      "title": "Sortierung",
+      "description": "Position im Katalog, aufsteigend.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    }
+  },
+  "examples": [
+    {
+      "topic": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      "name": "Verkehr und Mobilität",
+      "sort_order": 2
+    }
+  ]
+}

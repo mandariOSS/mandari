@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Einstellungen › Organisation › Profil: Name, Beschreibung, Logo, Primär- und Zweitfarbe (Formular update_general, Issue
 #951; Zweitfarbe seit Issue #1230, Logo und Farben stehen nur hier). Logo über das gemeinsame Dateifeld mit Vorschau
@@ -8,6 +9,7 @@ Ohne organization.edit nur die Angaben. Kontext: organization, can_edit.
     {% if can_edit %}
     <form method="post" enctype="multipart/form-data" x-data="logoPreview" class="mt-3 space-y-4">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="update_general">
         <c-form.field name="name" id="org-name" label="Name" value="{{ organization.name }}" dicht required />
         <c-form.textarea name="description" id="org-beschreibung" label="Beschreibung" rows="3" value="{{ organization.description }}" dicht />
@@ -24,7 +26,7 @@ Ohne organization.edit nur die Angaben. Kontext: organization, can_edit.
                 </div>
                 <c-form.datei name="logo" id="org-logo" accept="image/jpeg,image/png,image/webp" ref="logoInput" ziehen="false"
                               labelledby="logo-titel" waehlen="Logo wählen" hinweis="JPG, PNG oder WebP, höchstens 5 MB."
-                              class="flex-1 min-w-[14rem]" @change="handleFile($event)" />
+                              class="flex-1 min-w-56" @change="handleFile($event)" />
             </div>
             <input type="hidden" name="remove_logo" :value="removeLogo ? '1' : ''">
             {% if organization.logo %}

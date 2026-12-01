@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.file.upload:v1",
+  "title": "Anlage hochladen",
+  "description": "Eine Datei wird Anlage einer Vorlage, Sitzung oder eines TOP, mit Ö/NÖ-Kennzeichnung; Fassung 1 entsteht. Ab der Vorlage zur Freigabe ist der Inhalt einer Vorlage festgeschrieben (409). Das Recht hängt vom Ziel ab (sonst 403). Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten (Vorlage) bzw. Sitzungen bearbeiten (Sitzung, TOP). Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "target_type",
+    "target",
+    "upload"
+  ],
+  "properties": {
+    "target_type": {
+      "title": "Ziel",
+      "description": "Art des Ziels.",
+      "type": "string",
+      "enum": [
+        "paper",
+        "meeting",
+        "agenda_item"
+      ]
+    },
+    "target": {
+      "title": "Ziel",
+      "description": "Kennung von Vorlage, Sitzung oder TOP.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentliche Anlage; ohne Angabe nichtöffentlich.",
+      "type": "boolean"
+    },
+    "upload": {
+      "title": "Datei",
+      "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "x-content": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "target_type": "paper",
+      "target": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "is_public": true,
+      "upload": {
+        "name": "Lageplan.pdf",
+        "size": 48213,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    }
+  ]
+}

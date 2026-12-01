@@ -211,7 +211,7 @@ def _read_from_start(datei: Any) -> bytes:
     return bytes(datei.read())
 
 
-def overlay_pdf_letterhead(pdf_content: bytes, letterhead_pdf_file) -> bytes:
+def overlay_pdf_letterhead(pdf_content: bytes, letterhead_pdf_file, seiten: list[int] | None = None) -> bytes:
     """
     Erzeugtes PDF seitenweise auf die erste Seite eines Briefkopf-PDFs legen.
 
@@ -222,12 +222,15 @@ def overlay_pdf_letterhead(pdf_content: bytes, letterhead_pdf_file) -> bytes:
     Args:
         pdf_content: das erzeugte Inhalts-PDF
         letterhead_pdf_file: dateiartiges Objekt des Briefkopf-PDFs
+        seiten: Seite des Briefkopfs je Inhaltsseite (0-basiert; Inhaltsseiten darüber hinaus nehmen den letzten
+            Eintrag). Ohne Angabe liegt die erste Seite unter allen. Dokumenteigenes Briefpapier treu übernommener
+            PDFs (Issue #1600) bringt so jede Originalseite unter ihre Seite.
 
     Returns:
         bytes: zusammengeführtes PDF (bei Fehlern: Inhalts-PDF unverändert)
     """
     try:
-        from pypdf import PdfReader, PdfWriter
+        from pypdf import PdfReader, PdfWriter, Transformation
         from pypdf.generic import FloatObject, NameObject
 
         # Aus der Ablage lesen, bevor die Sperre gilt: Ein langsamer Abruf (Objektspeicher) hielte sonst die Exporte
@@ -237,15 +240,23 @@ def overlay_pdf_letterhead(pdf_content: bytes, letterhead_pdf_file) -> bytes:
         with _LETTERHEAD_LOCK:
             content_pdf = PdfReader(io.BytesIO(pdf_content))
             letterhead_pdf = PdfReader(io.BytesIO(letterhead_bytes))
-            letterhead_page = letterhead_pdf.pages[0]
+            letzte = len(letterhead_pdf.pages) - 1
 
-            length = _page_content_length(letterhead_page, LETTERHEAD_MAX_CONTENT_BYTES)
-            if length is None or length > LETTERHEAD_MAX_CONTENT_BYTES:
-                logger.warning("Briefkopf nicht anwendbar: Seiteninhalt zu groß oder nicht prüfbar")
-                return pdf_content
+            def blatt_fuer(nummer: int) -> int:
+                if not seiten:
+                    return 0
+                return max(0, min(int(seiten[min(nummer, len(seiten) - 1)]), letzte))
+
+            # Jede verwendete Seite einzeln prüfen: Zusammengeführt wird Seite für Seite
+            for blatt in sorted({blatt_fuer(nummer) for nummer in range(len(content_pdf.pages))}):
+                length = _page_content_length(letterhead_pdf.pages[blatt], LETTERHEAD_MAX_CONTENT_BYTES)
+                if length is None or length > LETTERHEAD_MAX_CONTENT_BYTES:
+                    logger.warning("Briefkopf nicht anwendbar: Seiteninhalt zu groß oder nicht prüfbar")
+                    return pdf_content
 
             output = PdfWriter()
-            for content_page in content_pdf.pages:
+            for nummer, content_page in enumerate(content_pdf.pages):
+                letterhead_page = letterhead_pdf.pages[blatt_fuer(nummer)]
                 # Je Inhaltsseite ein eigenes leeres Blatt im Writer, darauf erst der Briefkopf, dann der Inhalt.
                 # Eine Kopie der Briefkopf-Seite außerhalb des Writers lässt pypdf 7 nicht mehr zusammenführen, und
                 # pypdf 6 schrieb dabei den Inhalt der ersten Seite auf alle Seiten. Ein Blatt aus
@@ -260,7 +271,16 @@ def overlay_pdf_letterhead(pdf_content: bytes, letterhead_pdf_file) -> bytes:
                 if "/UserUnit" in letterhead_page:
                     new_page[NameObject("/UserUnit")] = FloatObject(float(letterhead_page["/UserUnit"]))
                 new_page.merge_page(letterhead_page)
-                new_page.merge_page(content_page)
+                # Oberkanten aufeinander: Chromium setzt von oben und rundet die Seitengröße (297 mm → 841,92 statt
+                # 841,89 pt); unten ausgerichtet stünde der Inhalt um den Unterschied tiefer als im Briefkopf. Nur bei
+                # solchen Rundungsunterschieden: Ist der Briefkopf deutlich kleiner, fiele sonst der untere Rand des
+                # Inhalts vom Blatt.
+                dx = float(mediabox.left) - float(content_page.mediabox.left)
+                dy = float(mediabox.top) - float(content_page.mediabox.top)
+                if (abs(dx) < 0.001 and abs(dy) < 0.001) or abs(dx) > 2 or abs(dy) > 2:
+                    new_page.merge_page(content_page)
+                else:
+                    new_page.merge_transformed_page(content_page, Transformation().translate(dx, dy))
 
             result = io.BytesIO()
             output.write(result)
@@ -268,4 +288,44 @@ def overlay_pdf_letterhead(pdf_content: bytes, letterhead_pdf_file) -> bytes:
     except Exception as e:
         # Nur die Art: Der Text stammt aus dem hochgeladenen Briefkopf-PDF (Namen aus der Datei, auch Zeilenumbrüche)
         logger.warning("Briefkopf nicht anwendbar: %s", type(e).__name__)
+        return pdf_content
+
+
+def wasserzeichen_pdf(pdf_content: bytes, text: str) -> bytes:
+    """
+    Schriftzug ``text`` quer über jede Seite legen: von links unten nach rechts oben, auf 70 % der Diagonale, hellgrau
+    mit 16 % Deckkraft wie in der Satz-Kette (Issue #1600). Für PDFs ohne die Satz-Kette (Weg ohne Gotenberg); dort
+    trägt jeder Bogen das Wasserzeichen schon selbst. Bei Fehlern bleibt das PDF unverändert.
+    """
+    import math
+
+    try:
+        from pypdf import PdfReader, PdfWriter
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+        from reportlab.pdfgen import canvas
+
+        eingang = PdfReader(io.BytesIO(pdf_content))
+        ausgang = PdfWriter()
+        zeichen: dict[tuple[float, float], Any] = {}
+        for seite in eingang.pages:
+            breite, hoehe = float(seite.mediabox.width), float(seite.mediabox.height)
+            if (breite, hoehe) not in zeichen:
+                puffer = io.BytesIO()
+                leinwand = canvas.Canvas(puffer, pagesize=(breite, hoehe))
+                groesse = math.hypot(breite, hoehe) * 0.7 / max(stringWidth(text, "Helvetica-Bold", 1), 1)
+                leinwand.setFillColorRGB(107 / 255, 114 / 255, 128 / 255, alpha=0.16)
+                leinwand.setFont("Helvetica-Bold", groesse)
+                leinwand.translate(breite / 2, hoehe / 2)
+                leinwand.rotate(math.degrees(math.atan2(hoehe, breite)))
+                leinwand.drawCentredString(0, -groesse * 0.35, text)
+                leinwand.showPage()
+                leinwand.save()
+                zeichen[(breite, hoehe)] = PdfReader(io.BytesIO(puffer.getvalue())).pages[0]
+            neu = ausgang.add_page(seite)
+            neu.merge_page(zeichen[(breite, hoehe)])
+        ergebnis = io.BytesIO()
+        ausgang.write(ergebnis)
+        return ergebnis.getvalue()
+    except Exception as e:
+        logger.warning("Wasserzeichen nicht anwendbar: %s", type(e).__name__)
         return pdf_content

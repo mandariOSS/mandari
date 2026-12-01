@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.circular_vote.record:v1",
+  "title": "Rücklauf erfassen",
+  "description": "Der Sitzungsdienst erfasst oder korrigiert den Rücklauf eines stimmberechtigten Mitglieds zu einem offenen Umlauf. Person und Stimme sind nötig, ohne Eingangsdatum gilt heute. Verstößt der Inhalt gegen eine fachliche Regel (Person ohne Stimmrecht im Gremium), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Sitzungen bearbeiten, für nichtöffentliche Umläufe dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "circular"
+  ],
+  "properties": {
+    "circular": {
+      "title": "Umlaufbeschluss",
+      "description": "Kennung des Umlaufbeschlusses (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "person": {
+      "title": "Person",
+      "description": "Kennung der Person, stimmberechtigtes Mitglied des Gremiums.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "vote": {
+      "title": "Stimme",
+      "description": "Ja, Nein oder Enthaltung.",
+      "type": "string",
+      "enum": [
+        "yes",
+        "no",
+        "abstain"
+      ]
+    },
+    "received_at": {
+      "title": "Eingegangen am",
+      "description": "Tag, an dem der Rücklauf eingegangen ist.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "circular": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "person": "7c2e1a9b-3d4f-4e5a-9b6c-1d2e3f4a5b6c",
+      "vote": "yes",
+      "received_at": "2026-12-01"
+    }
+  ]
+}

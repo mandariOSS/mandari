@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeetingschedule.restore_date:v1",
+  "title": "Gelöschten Termin wiederherstellen",
+  "description": "Entfernt die Ausnahme „Gelöscht“ einer Reihe und legt den Termin wieder an, wenn er noch bevorsteht und die Reihe aktiv ist. data nennt das Datum und ob der Termin wieder angelegt ist. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "exception"
+  ],
+  "properties": {
+    "exception": {
+      "title": "Gelöschter Termin",
+      "description": "Kennung der Ausnahme „Gelöscht“.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "exception": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f"
+    }
+  ]
+}

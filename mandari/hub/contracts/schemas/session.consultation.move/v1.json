@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.consultation.move:v1",
+  "title": "Beratungsstation verschieben",
+  "description": "Die Station tauscht den Platz mit der davor bzw. danach; am Anfang bzw. Ende bleibt alles, wie es ist (moved in der Quittung ist dann falsch). Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "consultation",
+    "direction"
+  ],
+  "properties": {
+    "consultation": {
+      "title": "Beratungsstation",
+      "description": "Kennung der Station (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "direction": {
+      "title": "Richtung",
+      "description": "Nach oben (früher) oder unten (später).",
+      "type": "string",
+      "enum": [
+        "up",
+        "down"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "consultation": "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f",
+      "direction": "up"
+    }
+  ]
+}

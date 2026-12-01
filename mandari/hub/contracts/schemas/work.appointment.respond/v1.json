@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.appointment.respond:v1",
+  "title": "Auf eine Einladung antworten",
+  "description": "Zusage, vielleicht oder Absage auf die eigene Einladung zu einem Termin; ohne Einladung 422 unzulaessig. Recht in der Organisation: Öffentliche Sitzungen anzeigen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "appointment",
+    "response"
+  ],
+  "properties": {
+    "appointment": {
+      "title": "Termin",
+      "description": "Kennung des Termins.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "response": {
+      "title": "Antwort",
+      "description": "Zusage, vielleicht oder Absage.",
+      "type": "string",
+      "enum": [
+        "zugesagt",
+        "vielleicht",
+        "abgesagt"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "appointment": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "response": "zugesagt"
+    }
+  ]
+}

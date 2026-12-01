@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Sitzungsgelder im neuen Rahmen (Issues #38, #944): Kopfband mit einem Satz zum Zeitraum (Summe und Stand der
 Positionen statt Zählerkacheln), daneben Monatliche Pauschalen und Jahresübersicht als Textlinks. Darunter der Zeitraum
@@ -49,6 +50,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                 </div>
                 <form method="post" action="{% url 'session:allowance_generate' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                     <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                     <input type="hidden" name="organization" value="{{ selected_organization }}">
@@ -62,6 +64,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                 </div>
                 <form method="post" action="{% url 'session:allowance_approve' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                     <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                     <input type="hidden" name="organization" value="{{ selected_organization }}">
@@ -91,8 +94,8 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
             {% for allowance in allowances %}
             <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 py-2.5">
                 <div class="min-w-0">
-                    <p class="font-medium text-gray-900 dark:text-white break-words">{{ allowance.attendance.person.display_name }}</p>
-                    <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 break-words">{{ allowance.attendance.meeting.organization.short_name|default:allowance.attendance.meeting.organization.name }}: {{ allowance.meeting_label }} · <span class="tabular-nums">{{ allowance.attendance.meeting.start|date:"d.m.Y" }}</span> · {{ allowance.attendance.get_role_display }}</p>
+                    <p class="font-medium text-gray-900 dark:text-white wrap-break-word">{{ allowance.attendance.person.display_name }}</p>
+                    <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 wrap-break-word">{{ allowance.attendance.meeting.organization.short_name|default:allowance.attendance.meeting.organization.name }}: {{ allowance.meeting_label }} · <span class="tabular-nums">{{ allowance.attendance.meeting.start|date:"d.m.Y" }}</span> · {{ allowance.attendance.get_role_display }}</p>
                     <p class="mt-0.5 flex flex-wrap gap-x-3 text-[0.8125rem] text-gray-700 dark:text-gray-300">
                         <span>{% include "session/neu/_status.html" with wert=allowance.status text=allowance.get_status_display %}</span>
                         {% if allowance.export_reference %}<span class="tabular-nums">Referenz {{ allowance.export_reference }}</span>{% endif %}
@@ -106,6 +109,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                         {% if allowance.status == "pending" or allowance.status == "approved" %}{% if not allowance.export_reference %}
                         <form method="post" action="{% url 'session:allowance_cancel' tenant_slug=tenant_slug allowance_id=allowance.id %}" data-confirm="Position stornieren? Sie wird nicht ausgezahlt.">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="from" value="{{ period_start|date:'Y-m-d' }}">
                             <input type="hidden" name="to" value="{{ period_end|date:'Y-m-d' }}">
                             <c-ui.symbolknopf icon="ban" type="submit" titel="Stornieren" label="Position von {{ allowance.attendance.person.display_name }} stornieren" ton="gefahr" />

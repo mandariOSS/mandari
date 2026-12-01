@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Vertretungen{% endblock %}
 
@@ -23,6 +24,7 @@
         <form method="post" action="{% url 'session:settings_delegation_create' tenant_slug=tenant_slug %}"
               class="grid sm:grid-cols-2 gap-4" data-testid="vertretung-eintragen">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-form.select name="principal" label="Vertretene Person" placeholder="Bitte wählen" required>
                 {% for tenant_user in tenant_users %}<option value="{{ tenant_user.id }}">{{ tenant_user.user.email }}</option>{% endfor %}
             </c-form.select>
@@ -37,7 +39,7 @@
                     {% for key, scope in scopes %}
                     <label for="scope-{{ key }}" class="flex items-start gap-2 cursor-pointer">
                         <input type="checkbox" id="scope-{{ key }}" name="scopes" value="{{ key }}" checked
-                               class="mt-0.5 w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
+                               class="mt-0.5 w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
                         <span class="text-sm text-gray-700 dark:text-gray-300">
                             {{ scope.0 }}
                             <span class="block text-xs text-gray-500 dark:text-gray-400">{{ scope.1 }}</span>

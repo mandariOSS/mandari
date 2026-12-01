@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}Status und Workflow-Aktionen der Niederschrift (Issues #31, #318).
 Erwartet: protocol, status_tone, meeting, can_edit, can_approve, locked, direct_mode, freigabe, approval_items, approval_meetings.{% endcomment %}
 <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 space-y-4">
@@ -16,22 +17,13 @@ Erwartet: protocol, status_tone, meeting, can_edit, can_approve, locked, direct_
             <c-ui.button variant="ghost" size="sm" icon="edit" href="{% url 'session:meeting_protocol_edit' tenant_slug=tenant_slug meeting_id=meeting.id %}">Bearbeiten</c-ui.button>
             {% endif %}
             {% if can_edit and protocol.status == 'draft' %}
-            <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='submit' %}">
-                {% csrf_token %}
-                <c-ui.button type="submit" size="sm" icon="send">Zur Prüfung geben</c-ui.button>
-            </form>
+            {% include "session/protocols/_schritt.html" with schritt="submit" icon="send" text="Zur Prüfung geben" %}
             {% endif %}
             {% if can_approve and protocol.status == 'approved' %}
-            <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='publish' %}">
-                {% csrf_token %}
-                <c-ui.button type="submit" variant="success" size="sm" icon="globe">Ö-Fassung veröffentlichen</c-ui.button>
-            </form>
+            {% include "session/protocols/_schritt.html" with schritt="publish" icon="globe" text="Ö-Fassung veröffentlichen" variant="success" %}
             {% endif %}
             {% if can_approve and protocol.status == 'published' %}
-            <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='unpublish' %}">
-                {% csrf_token %}
-                <c-ui.button type="submit" variant="secondary" size="sm" icon="eye-off">Veröffentlichung zurücknehmen</c-ui.button>
-            </form>
+            {% include "session/protocols/_schritt.html" with schritt="unpublish" icon="eye-off" text="Veröffentlichung zurücknehmen" variant="secondary" %}
             {% endif %}
         </div>
     </div>
@@ -42,6 +34,7 @@ Erwartet: protocol, status_tone, meeting, can_edit, can_approve, locked, direct_
         {% if freigabe.allowed and direct_mode %}
         <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='publish' %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-ui.button type="submit" variant="success" size="sm" icon="globe">Freigeben und veröffentlichen</c-ui.button>
         </form>
         <p class="text-xs text-gray-500 dark:text-gray-400">Dieser Mandant veröffentlicht Niederschriften ohne Genehmigungsschritt.</p>
@@ -49,13 +42,14 @@ Erwartet: protocol, status_tone, meeting, can_edit, can_approve, locked, direct_
         <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='approve' %}"
               class="flex items-end gap-2 flex-wrap" data-testid="genehmigen-formular">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-form.select name="approval_item" label="Genehmigt unter TOP der Folgesitzung" class="min-w-[16rem]">
                 <option value="">— ohne Verknüpfung —</option>
                 {% for top in approval_items %}
                 <option value="{{ top.id }}">{{ top.meeting.start|date:"d.m.Y" }} – TOP {{ top.number }}: {{ top.name|truncatechars:60 }}</option>
                 {% endfor %}
             </c-form.select>
-            <c-form.select name="approval_meeting" label="oder: Genehmigt in Sitzung" class="min-w-[14rem]">
+            <c-form.select name="approval_meeting" label="oder: Genehmigt in Sitzung" class="min-w-56">
                 <option value="">— optional —</option>
                 {% for am in approval_meetings %}
                 <option value="{{ am.id }}">{{ am.name }} ({{ am.start|date:"d.m.Y" }})</option>
@@ -67,6 +61,7 @@ Erwartet: protocol, status_tone, meeting, can_edit, can_approve, locked, direct_
         <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='reject' %}"
               class="flex items-end gap-2">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="text" name="comment" placeholder="Anmerkung zur Zurückweisung" aria-label="Anmerkung zur Zurückweisung"
                    class="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             <c-ui.button type="submit" variant="ghost" size="sm" icon="undo-2">Zurückweisen</c-ui.button>

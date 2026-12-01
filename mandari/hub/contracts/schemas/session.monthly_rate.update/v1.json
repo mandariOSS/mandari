@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.monthly_rate.update:v1",
+  "title": "Monatspauschale ändern",
+  "description": "Die Verwaltung ändert Bezeichnung, Betrag, Rechtsgrundlage oder ob die Pauschale aktiv ist; nur die genannten Felder. Bereits erzeugte Posten behalten ihren Betrag. Ungültige Beträge, Konten oder doppelte Namen ergeben 422 unzulaessig mit einem ganzen Satz in detail. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "monthly_rate"
+  ],
+  "properties": {
+    "monthly_rate": {
+      "title": "Pauschale",
+      "description": "Kennung der Monatspauschale.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Bezeichnung",
+      "description": "Bezeichnung der Pauschale.",
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1
+    },
+    "amount": {
+      "title": "Betrag",
+      "description": "Betrag in Euro wie auf der Seite, etwa 12,50 oder 12.50; höchstens zwei Nachkommastellen.",
+      "type": "string",
+      "maxLength": 20,
+      "minLength": 1
+    },
+    "legal_basis": {
+      "title": "Rechtsgrundlage",
+      "description": "Rechtsgrundlage, etwa die Entschädigungssatzung.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "is_active": {
+      "title": "Aktiv",
+      "description": "Nur aktive Pauschalen werden abgerechnet.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "monthly_rate": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+      "amount": "155,00"
+    },
+    {
+      "monthly_rate": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+      "is_active": false
+    }
+  ]
+}

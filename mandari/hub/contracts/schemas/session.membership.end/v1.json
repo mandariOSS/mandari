@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.membership.end:v1",
+  "title": "Besetzung beenden",
+  "description": "Die Verwaltung beendet eine Besetzung (Ausscheiden). Das Ende ist der letzte Tag; ohne Angabe der heutige. Verstößt der Inhalt gegen eine fachliche Regel (Zeitraum, Überschneidung, Landesrecht), kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Recht im Mandanten: Gremien verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership"
+  ],
+  "properties": {
+    "membership": {
+      "title": "Besetzung",
+      "description": "Kennung der Besetzung (aus der Quittung beim Anlegen).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "end_date": {
+      "title": "Ende",
+      "description": "Letzter Tag der Besetzung.",
+      "type": "string",
+      "format": "date"
+    },
+    "recalled": {
+      "title": "Abberufen",
+      "description": "Ende durch Abberufung (Sperrvermerk, § 71 Abs. 8 NKomVG). Gilt nur für den Vorsitz eines Ausschusses.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "membership": "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+      "end_date": "2026-11-30"
+    }
+  ]
+}

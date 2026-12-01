@@ -52,7 +52,6 @@ from apps.session.services.agenda_service import RELEASED_PAPER_STATUSES
 logger = logging.getLogger(__name__)
 
 _log_event = cast(Any, audit).log_event
-_get_current_request = cast(Any, audit).get_current_request
 
 Version = SessionPaperVersion
 Entry = SessionPaperVersionFile
@@ -227,12 +226,8 @@ def snapshot(
 
 
 def _actor(tenant_id: Any) -> SessionUser | None:
-    """Auslösende Person aus dem laufenden Request (wie das Audit-Log); None bei Hintergrundläufen."""
-    request = _get_current_request()
-    session_user = getattr(request, "session_user", None) if request is not None else None
-    if session_user is not None and session_user.tenant_id == tenant_id:
-        return cast(SessionUser, session_user)
-    return None
+    """Auslösende Person aus dem laufenden Request oder Befehl (wie das Audit-Log); None bei Hintergrundläufen."""
+    return cast("SessionUser | None", cast(Any, audit).handelnde_person(tenant_id))
 
 
 def _safely[T](action: Callable[[], T]) -> T | None:
@@ -424,13 +419,51 @@ def restore_blocker(paper: SessionPaper) -> str | None:
     return None
 
 
+#: Hinweise nach einer Wiederherstellung (``RestoreResult.hints``): Art -> Kennungen statt Namen
+HINT_RELATION_GONE = "angabe_fehlt"
+HINT_CONTENT_GONE = "inhalt_fehlt"
+HINT_RECREATED = "wieder_angelegt"
+HINT_KEPT = "behalten"
+
+
 @dataclass
 class RestoreResult:
     version: SessionPaperVersion
     notes: list[str]
+    #: dieselben Hinweise nur mit Art und Kennungen (für die Quittung eines Befehls, ohne Namen)
+    hints: list[dict[str, Any]] = field(default_factory=list)
 
 
-def _restore_relations(paper: SessionPaper, details: dict[str, Any], notes: list[str]) -> None:
+def restore_notes(version: SessionPaperVersion, hints: list[dict[str, Any]]) -> list[str]:
+    """
+    Hinweise einer Wiederherstellung als Sätze für die Oberfläche, aus Art und Kennungen (``RestoreResult.hints``).
+
+    Namen kommen aus der Fassung (Angaben, Anlagen der Fassung) bzw. aus den heutigen Anlagen der Vorlage.
+    """
+    details = version.details or {}
+    entries = {str(entry.pk): entry.name for entry in version.files.all()}
+    kept_ids = [pk for hint in hints if hint.get("art") == HINT_KEPT for pk in hint.get("anlagen", [])]
+    kept = {str(pk): name for pk, name in SessionFile.objects.filter(pk__in=kept_ids).values_list("pk", "name")}
+    notes: list[str] = []
+    for hint in hints:
+        art = hint.get("art")
+        if art == HINT_RELATION_GONE:
+            value = details.get(str(hint.get("feld"))) or {}
+            notes.append(f"„{value.get('name', '')}“ gibt es nicht mehr – die bisherige Angabe bleibt.")
+        elif art == HINT_CONTENT_GONE:
+            name = entries.get(str(hint.get("anlage")), "")
+            notes.append(f"„{name}“: Der Inhalt ist nicht mehr vorhanden und wurde nicht wiederhergestellt.")
+        elif art == HINT_RECREATED:
+            notes.append(
+                f"„{entries.get(str(hint.get('anlage')), '')}“ wurde wieder angelegt – nichtöffentlich, bitte prüfen."
+            )
+        elif art == HINT_KEPT:
+            names = [kept.get(str(pk), "") for pk in hint.get("anlagen", [])]
+            notes.append("Später hinzugefügte Anlagen bleiben erhalten: " + ", ".join(f"„{name}“" for name in names))
+    return notes
+
+
+def _restore_relations(paper: SessionPaper, details: dict[str, Any], hints: list[dict[str, Any]]) -> None:
     for key, model in RESTORED_RELATIONS.items():
         value = details.get(key)
         if value is None:
@@ -438,7 +471,7 @@ def _restore_relations(paper: SessionPaper, details: dict[str, Any], notes: list
             continue
         obj = model.objects.filter(tenant_id=paper.tenant_id, pk=value.get("id")).first()
         if obj is None:
-            notes.append(f"„{value.get('name', '')}“ gibt es nicht mehr – die bisherige Angabe bleibt.")
+            hints.append({"art": HINT_RELATION_GONE, "feld": key})
             continue
         setattr(paper, key, obj)
 
@@ -448,7 +481,7 @@ def _restore_files(
     version: SessionPaperVersion,
     *,
     user: SessionUser | None,
-    notes: list[str],
+    hints: list[dict[str, Any]],
     permissions: Set[str] | None = None,
 ) -> None:
     """
@@ -464,7 +497,7 @@ def _restore_files(
     for entry in entries:
         blob = entry.blob
         if blob is None or not blob.is_available:
-            notes.append(f"„{entry.name}“: Der Inhalt ist nicht mehr vorhanden und wurde nicht wiederhergestellt.")
+            hints.append({"art": HINT_CONTENT_GONE, "anlage": str(entry.pk)})
             continue
         session_file = current.get(entry.attachment_id)
         if session_file is not None:
@@ -481,11 +514,11 @@ def _restore_files(
             mime_type=entry.mime_type,
             note=note,
         )
-        notes.append(f"„{entry.name}“ wurde wieder angelegt – nichtöffentlich, bitte prüfen.")
+        hints.append({"art": HINT_RECREATED, "anlage": str(entry.pk)})
     in_version = set(version.files.values_list("attachment_id", flat=True))
-    kept = [session_file.name for pk, session_file in current.items() if pk not in in_version]
+    kept = [str(pk) for pk in current if pk not in in_version]
     if kept:
-        notes.append("Später hinzugefügte Anlagen bleiben erhalten: " + ", ".join(f"„{name}“" for name in kept))
+        hints.append({"art": HINT_KEPT, "anlagen": kept})
 
 
 def restore(
@@ -508,7 +541,7 @@ def restore(
         raise RestoreRefusedError(blocker)
     if version.paper_id != paper.pk:
         raise RestoreRefusedError("Die Fassung gehört zu einer anderen Vorlage.")
-    notes: list[str] = []
+    hints: list[dict[str, Any]] = []
     from apps.session import hub_events
 
     # Drehscheibe (Issue #534): Angaben und Anlagen der wiederhergestellten Fassung
@@ -533,9 +566,9 @@ def restore(
             )
         for name in RESTORED_FIELDS:
             setattr(paper, name, getattr(version, name))
-        _restore_relations(paper, version.details or {}, notes)
+        _restore_relations(paper, version.details or {}, hints)
         paper.save()
-        _restore_files(paper, version, user=user, notes=notes, permissions=permissions)
+        _restore_files(paper, version, user=user, hints=hints, permissions=permissions)
         restored = snapshot(
             paper,
             trigger=Version.TRIGGER_RESTORE,
@@ -549,7 +582,7 @@ def restore(
             user=user,
             changes={"fassung_wiederhergestellt": version.number, "neue_fassung": restored.number},
         )
-    return RestoreResult(version=restored, notes=notes)
+    return RestoreResult(version=restored, notes=restore_notes(version, hints), hints=hints)
 
 
 def save_manually(paper: SessionPaper, *, user: SessionUser | None, note: str) -> SessionPaperVersion:

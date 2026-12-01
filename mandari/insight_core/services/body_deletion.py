@@ -9,13 +9,19 @@ Batches über das ORM (Kaskaden und Signale bleiben intakt, Speicher bleibt
 begrenzt) und läuft als Background-Task.
 
 Verweisen Daten anderer Module (Arbeitsdaten der Fraktionen, Mandanten- und
-Session-Verknüpfungen) noch auf RIS-Daten der Kommune, wird nichts gelöscht
-(Issue #421). Der Admin prüft das schon auf der Bestätigungsseite; die Prüfung
-hier schützt jeden anderen Aufrufer.
+Session-Verknüpfungen) oder Abos und Ratsfragen des Bürgerportals noch auf
+RIS-Daten der Kommune, wird nichts gelöscht (Issues #421, #524). Der Admin prüft
+das schon auf der Bestätigungsseite; die Prüfung hier schützt jeden anderen
+Aufrufer. Abgeleitete Geodaten (Straßen, Adressen, Verortungen, Umringe) gehen
+mit der Kommune; sie zeigen mit PROTECT auf sie und werden deshalb vor den
+RIS-Daten ausdrücklich entfernt.
 """
 
 import logging
+from typing import Any
 
+from django.db import transaction
+from django.db.models import ProtectedError
 from django.tasks import task
 
 from insight_core.services.external_references import ExternalReference, external_references
@@ -44,6 +50,36 @@ def body_references(body_id: str) -> list[ExternalReference]:
     return external_references(OParlBody.objects.filter(pk=body_id))
 
 
+def _geteilte_wahlperioden_uebergeben(body: Any) -> int:
+    """
+    Wahlperioden der Kommune, die weitere Kommunen über ``shared_bodies`` nennen, bleiben erhalten (Issue #1453):
+    Sie gehen an die Kommune über, die als nächste verknüpft wurde (älteste Verknüpfung), deren Verknüpfung entfällt.
+    Unter Sperre der Wahlperioden: Eine gleichzeitige Löschung einer anderen Kommune übergibt nicht zugleich an diese.
+    Gibt die Zahl der übergebenen Wahlperioden zurück.
+    """
+    from insight_core.models import OParlLegislativeTerm
+
+    zuordnung = OParlLegislativeTerm.shared_bodies.through
+    geteilt = zuordnung.objects.exclude(oparlbody_id=body.pk).values("oparllegislativeterm_id")
+    uebergeben = 0
+    with transaction.atomic():
+        for term in OParlLegislativeTerm.objects.select_for_update().filter(body=body, pk__in=geteilt):
+            naechste = (
+                zuordnung.objects.select_for_update()
+                .filter(oparllegislativeterm_id=term.pk)
+                .exclude(oparlbody_id=body.pk)
+                .order_by("id")
+                .first()
+            )
+            if naechste is None:
+                continue
+            term.body_id = naechste.oparlbody_id
+            term.save(update_fields=["body", "updated_at"])
+            naechste.delete()
+            uebergeben += 1
+    return uebergeben
+
+
 def delete_body_data(body_id: str) -> dict:
     """
     Löscht alle Daten einer Kommune in Kind-zuerst-Reihenfolge.
@@ -63,6 +99,7 @@ def delete_body_data(body_id: str) -> dict:
         OParlOrganization,
         OParlPaper,
         OParlPerson,
+        abgeleitete_geodaten_entfernen,
     )
 
     try:
@@ -91,6 +128,11 @@ def delete_body_data(body_id: str) -> dict:
     release_queryset(OParlFile.objects.filter(body=body, blob__isnull=False))
 
     counts = {}
+    # Abgeleitete Geodaten zuerst: Verortungen und Planbezüge halten sonst die Vorgänge auf (PROTECT, Issue #524)
+    counts["derived_geodata"] = abgeleitete_geodaten_entfernen(OParlBody.objects.filter(pk=body.pk))
+    logger.info(f"[BodyDeletion] {body_name}: {counts['derived_geodata']} abgeleitete Geodaten gelöscht")
+    # Wahlperioden, die andere Kommunen der Quelle mitnutzen, gehen vorher an eine von ihnen über (Issue #1453)
+    counts["legislative_terms_handed_over"] = _geteilte_wahlperioden_uebergeben(body)
     steps = [
         ("files", OParlFile.objects.filter(body=body)),
         ("consultations", OParlConsultation.objects.filter(body=body)),
@@ -101,17 +143,41 @@ def delete_body_data(body_id: str) -> dict:
         ("persons", OParlPerson.objects.filter(body=body)),
         ("organizations", OParlOrganization.objects.filter(body=body)),
         ("locations", OParlLocation.objects.filter(body=body)),
-        ("legislative_terms", OParlLegislativeTerm.objects.filter(body=body)),
+        # Ohne Wahlperioden, die eine andere Kommune noch nutzt (gleichzeitige Löschung, Issue #1453): Sie gehen
+        # unmittelbar vor dem Löschen der Kommune noch einmal über
+        (
+            "legislative_terms",
+            OParlLegislativeTerm.objects.filter(body=body).exclude(
+                pk__in=OParlLegislativeTerm.shared_bodies.through.objects.exclude(oparlbody_id=body.pk).values(
+                    "oparllegislativeterm_id"
+                )
+            ),
+        ),
     ]
     for name, qs in steps:
         counts[name] = _chunked_delete(qs)
         logger.info(f"[BodyDeletion] {body_name}: {counts[name]} {name} gelöscht")
 
-    # Restliche kleine Kaskade (Subscriber, LocationMappings, …) über den
-    # normalen Delete — jetzt speicherunkritisch.
-    deleted, detail = body.delete()
+    # Restliche kleine Kaskade über den normalen Delete — jetzt speicherunkritisch. Rückmeldungen zu Seiten
+    # behalten ihren Satz ohne Kommune (SET_NULL). Geodaten, die ein Import währenddessen angelegt hat, gehen mit.
+    try:
+        with transaction.atomic():
+            counts["legislative_terms_handed_over"] += _geteilte_wahlperioden_uebergeben(body)
+            counts["derived_geodata"] += abgeleitete_geodaten_entfernen(OParlBody.objects.filter(pk=body.pk))
+            deleted, detail = body.delete()
+    except ProtectedError:
+        # Während des Laufs neu entstanden, etwa ein Abo: Die Kommune bleibt mit diesen Daten stehen
+        references = body_references(body_id)
+        logger.warning(
+            "[BodyDeletion] Kommune '%s' (%s) bleibt: Während der Löschung sind Verweise entstanden: %s",
+            body_name,
+            body_id,
+            "; ".join(str(reference) for reference in references),
+        )
+        total = sum(wert for name, wert in counts.items() if name != "legislative_terms_handed_over")
+        return {"deleted": total, "body": body_name, "detail": counts, "blocked_by": [str(r) for r in references]}
     counts["body_cascade"] = deleted
-    total = sum(counts.values())
+    total = sum(wert for name, wert in counts.items() if name != "legislative_terms_handed_over")
     logger.info(f"[BodyDeletion] '{body_name}' vollständig gelöscht ({total} Zeilen): {counts}")
     return {"deleted": total, "body": body_name, "detail": counts}
 

@@ -145,7 +145,7 @@ def _anonymize_person(person) -> list[str]:
 
 
 def run_privacy_purge(
-    tenant, *, now=None, dry_run=False, user=None, request=None, audit_limit=None, allow_backfill=False
+    tenant, *, now=None, dry_run=False, user=None, request=None, audit_limit=None, allow_backfill=False, angaben=None
 ) -> dict:
     """
     Anonymisierungs-/Löschlauf gemäß den konfigurierten Fristen (Issue #43).
@@ -155,13 +155,14 @@ def run_privacy_purge(
 
     Audit-Log (Issue #221): Vor dem Löschen entsteht ein Archivpaket; gelöscht wird nur ein
     geprüftes Anfangsstück der Hash-Kette. ``audit_limit`` begrenzt die Menge je Lauf (Oberfläche),
-    ``allow_backfill`` verkettet vorher den Altbestand (Befehlszeile).
+    ``allow_backfill`` verkettet vorher den Altbestand (Befehlszeile). ``angaben`` ergänzen den Eintrag des
+    Laufs im Prüfprotokoll (Weg eines Befehls).
 
     Returns:
         dict: persons_anonymized, audit_deleted, audit_archive, archives_deleted (Namen der gelöschten
               Archivpakete), np_meetings_cleared, skipped (Liste deaktivierter Datenarten), dry_run
     """
-    from apps.session import audit
+    from apps.session import audit, hub_events
     from apps.session.models import SessionMeeting, SessionPerson, SessionProtocol
 
     now = now or timezone.now()
@@ -198,7 +199,10 @@ def run_privacy_purge(
                 if has_data:
                     stats["persons_anonymized"] += 1
                 continue
-            cleared = _anonymize_person(person)
+            # Drehscheibe (Issue #860): Eine veröffentlichte E-Mail verschwindet (ris.person.changed, email)
+            with hub_events.track(tenant) as tracked:
+                tracked.person(person)
+                cleared = _anonymize_person(person)
             if cleared:
                 stats["persons_anonymized"] += 1
                 audit.log_event(
@@ -316,7 +320,8 @@ def run_privacy_purge(
                         "audit_jahre": settings["audit_years"],
                         "archiv_jahre": settings["archive_years"],
                     },
-                }
+                },
+                **(angaben or {}),
             },
         )
     return stats

@@ -50,6 +50,7 @@ from django.http import HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
 from django.urls import reverse
 
+from apps.common import module
 from hub.api import changes, kommparl, snapshot, verzeichnis
 from hub.api.http import endpoint, error_response, json_response
 from hub.api.serialization import TimeFilters, list_cache_key, list_response, page_number
@@ -153,6 +154,7 @@ _AGENDA_ITEM = Spec(
     BestandMapping.agenda_item,
     context=RefContext.for_agenda_items,
     of_body=_agenda_items_of,
+    public=bestand.public_agenda_items,
 )
 _PAPER = Spec("paper", OParlPaper, BestandMapping.paper, bestand.prepare_papers, RefContext.for_papers)
 _CONSULTATION = Spec(
@@ -164,7 +166,10 @@ _LISTED_FILE = Spec(
     "file", OParlFile, BestandMapping.file, lambda queryset: queryset.defer("text_content"), of_body=_files_of
 )
 _LOCATION = Spec("location", OParlLocation, BestandMapping.location)
-_LEGISLATIVE_TERM = Spec("legislativeterm", OParlLegislativeTerm, BestandMapping.legislative_term)
+# Eigene und mit anderen Kommunen der Quelle geteilte Wahlperioden (Issue #1453)
+_LEGISLATIVE_TERM = Spec(
+    "legislativeterm", OParlLegislativeTerm, BestandMapping.legislative_term, of_body=OParlLegislativeTerm.of_body
+)
 
 #: Listen des Snapshots in der älteren Form (abgekündigt): ihre Objekte mit den Einbettungen
 _SNAPSHOT_LISTS: Final[tuple[Spec, ...]] = (_ORGANIZATION, _PERSON, _MEETING, _PAPER, _LOCATION)
@@ -280,11 +285,13 @@ def directory_url(slug: str = "") -> str:
     """Seite „Offene Daten“: alle Kommunen mit ihren Adressen (Issue #1282), mit ``slug`` die einer Kommune.
 
     Mit ``INSIGHT_OFFENE_DATEN_URL`` die dort eingestellte Seite (Issue #1309) und je Kommune ``<Adresse><slug>/``,
-    sonst die Seite im Bürgerportal mit der Kommune als Sprungmarke.
+    sonst die Seite im Bürgerportal mit der Kommune als Sprungmarke; ohne Bürgerportal leer (Issue #1594).
     """
     extern = getattr(settings, "INSIGHT_OFFENE_DATEN_URL", "")
     if extern:
         return f"{extern}{slug}/" if slug else extern
+    if not module.aktiv(module.PORTAL):
+        return ""
     seite = f"{settings.SITE_URL.rstrip('/')}{reverse('insight_core:insight:offene_daten')}"
     return f"{seite}#kommune-{slug}" if slug else seite
 
@@ -310,7 +317,7 @@ def root_view(request: HttpRequest) -> HttpResponse:
             "system": uris.system(),
             "bodies": uris.bodies(),
             "documentation": DOCUMENTATION_URL,
-            "bodyDirectory": directory_url(),
+            **({"bodyDirectory": verzeichnisseite} if (verzeichnisseite := directory_url()) else {}),
             # MCP-Server für KI-Assistenten (Issue #1309), nur wenn eingeschaltet
             **({"mcp": url} if (url := mcp_url()) else {}),
             "specification": "https://oparl.org/spezifikation/",
@@ -438,6 +445,15 @@ def _related(pk: uuid.UUID) -> changes.Related:
     return related
 
 
+#: Ereignisse, die der Feed des Aggregators liest (``changes.Feed.producers``, Issue #1229): nur die der Quelle
+#: (``source:<uuid>``). Unter diesem Mandanten melden Ingestor und Anwendung, was sie im RIS-Bestand ändern, in
+#: derselben Transaktion; die Änderung ist also abrufbar, sobald das Ereignis im Feed steht. Was mandari Session selbst
+#: meldet (``session:<uuid>``), steht erst nach dem nächsten Abgleich im Bestand, und dessen Ereignis nennt es dann.
+#: Ein Erzeuger, der den Bestand künftig aus den Ereignissen von Session fortschreibt (RIS-Projektor, Issue #537),
+#: muss deshalb ebenfalls unter der Quelle melden.
+BESTAND_PRODUCERS: Final = ("source:",)
+
+
 def _feed(
     output: BestandMapping,
     pk: uuid.UUID,
@@ -468,6 +484,7 @@ def _feed(
         addresses=addresses,
         epoch=epoch,
         freshness=freshness,
+        producers=BESTAND_PRODUCERS,
         embeds=bestand.EMBEDDINGS,
         related=_related(pk),
         current=current,
@@ -605,7 +622,8 @@ def _kommparl_snapshot(output: BestandMapping, pk: uuid.UUID, feed: changes.Feed
 
     own = Q(body_id=pk)
     sections = [
-        section(_LEGISLATIVE_TERM, own),
+        # Eigene und mit anderen Kommunen der Quelle geteilte Wahlperioden, je einmal (Issue #1453)
+        section(_LEGISLATIVE_TERM, OParlLegislativeTerm.of_body(pk)),
         section(_ORGANIZATION, own),
         section(_PERSON, own),
         section(_MEMBERSHIP, _memberships_of(pk)),
@@ -633,6 +651,15 @@ def snapshot_for_measurement(pk: uuid.UUID) -> snapshot.Snapshot:
     output = mapping()
     found = OParlBody.objects.filter(pk=pk).values_list("source__sync_config", flat=True).first()
     return _kommparl_snapshot(output, pk, _feed(output, pk, publication.retracted_at(found), profile=True))
+
+
+def feed_for_measurement(pk: uuid.UUID) -> changes.Feed:
+    """
+    Feed einer Kommune nach dem Profil wie unter ``…/kommparl/changes``, ohne Schalter und Veröffentlichungsstand zu
+    prüfen. Nur für die Messung der Ereignismenge vor dem Einschalten (``manage.py oparl_feed_messen``).
+    """
+    found = OParlBody.objects.filter(pk=pk).values_list("source__sync_config", flat=True).first()
+    return _feed(mapping(), pk, publication.retracted_at(found), profile=True)
 
 
 @endpoint

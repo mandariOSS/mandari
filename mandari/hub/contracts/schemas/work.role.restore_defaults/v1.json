@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.role.restore_defaults:v1",
+  "title": "Fehlende Standardrollen anlegen",
+  "description": "Legt die Standardrollen an, die der Organisation fehlen; bestehende, auch angepasste, bleiben unverändert. data.roles nennt die Kennungen der neuen Rollen. Recht in der Organisation: Rollen verwalten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "only_missing"
+  ],
+  "properties": {
+    "only_missing": {
+      "title": "Nur fehlende",
+      "description": "Nur fehlende Standardrollen anlegen, bestehende bleiben unverändert; immer true.",
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "examples": [
+    {
+      "only_missing": true
+    }
+  ]
+}

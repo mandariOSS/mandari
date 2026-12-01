@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.meeting.create:v1",
+  "title": "Sitzung anlegen",
+  "description": "Die Verwaltung legt eine Sitzung an, auf Wunsch als gemeinsame Sitzung mehrerer Gremien, mit Sitzungsformat und Zugangsweg für Zugeschaltete. Die Standard-Tagesordnungspunkte des Gremiums kommen dazu. Öffentlichkeit und Sitzungsformat prüft das Landesprofil. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; errors nennt die Felder. Die Quittung nennt die Sitzung, die Zahl der übernommenen Standardpunkte und Hinweise der Formatprüfung. Recht im Mandanten: Sitzungen anlegen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "organization",
+    "start"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Bezeichnung der Sitzung, etwa „42. Sitzung des Rates“.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-content": true
+    },
+    "organization": {
+      "title": "Gremium",
+      "description": "Kennung des federführenden Gremiums (aktiv, kein Amt).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "joint_organizations": {
+      "title": "Weitere beteiligte Gremien",
+      "description": "Gemeinsame Sitzung: Kennungen weiterer Gremien derselben Körperschaft; leer für eine gewöhnliche Sitzung.",
+      "type": "array",
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "start": {
+      "title": "Beginn",
+      "description": "Beginn der Sitzung mit Zeitzone.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "end": {
+      "title": "Ende",
+      "description": "Geplantes Ende der Sitzung mit Zeitzone; null ohne Ende.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "location": {
+      "title": "Ort",
+      "description": "Ort der Sitzung.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "room": {
+      "title": "Raum",
+      "description": "Raum der Sitzung.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true
+    },
+    "is_public": {
+      "title": "Öffentlich",
+      "description": "Öffentliche Sitzung. Stets nichtöffentliche Gremien nach Landesrecht tagen nie öffentlich.",
+      "type": "boolean"
+    },
+    "date_public": {
+      "title": "Termin veröffentlichen",
+      "description": "Nur bei nichtöffentlichen Sitzungen: Termin und Gremium öffentlich, ohne Inhalte. Ohne Angabe beim Anlegen die Vorgabe des Gremiums.",
+      "type": "boolean"
+    },
+    "format": {
+      "title": "Sitzungsformat",
+      "description": "Präsenz, hybrid oder digital; geprüft gegen das Landesprofil.",
+      "type": "string",
+      "enum": [
+        "presence",
+        "hybrid",
+        "digital"
+      ]
+    },
+    "format_reason": {
+      "title": "Begründung des Sitzungsformats",
+      "description": "Notlage und zugrunde liegender Beschluss, wo das Landesrecht sie verlangt.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    },
+    "public_access_url": {
+      "title": "Übertragung für die Öffentlichkeit",
+      "description": "Adresse des Livestreams bzw. der Anmeldeseite.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "public_access_note": {
+      "title": "Hinweis für die Öffentlichkeit",
+      "description": "Etwa die Anmeldefrist für den geschützten Zugang.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "invitation_text": {
+      "title": "Einladungstext",
+      "description": "Text der Einladung.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "remote_access": {
+      "title": "Zugangsweg für zugeschaltete Mitglieder",
+      "description": "Konferenzraum und Einwahl; verschlüsselt gespeichert, nur in der Ladung an die Mitglieder. Bei Präsenzsitzungen verworfen.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "name": "42. Sitzung des Rates",
+      "organization": "3f2b8c1d-4e5a-4b6c-9d7e-8f9a0b1c2d3e",
+      "start": "2027-03-01T18:00:00+01:00",
+      "end": "2027-03-01T21:00:00+01:00",
+      "location": "Rathaus",
+      "room": "Ratssaal",
+      "is_public": true,
+      "format": "presence"
+    },
+    {
+      "name": "Gemeinsame Sitzung",
+      "organization": "3f2b8c1d-4e5a-4b6c-9d7e-8f9a0b1c2d3e",
+      "joint_organizations": [
+        "4a3c9d2e-5f6b-4c7d-8e9f-0a1b2c3d4e5f"
+      ],
+      "start": "2027-03-08T17:00:00+01:00",
+      "is_public": false,
+      "date_public": true,
+      "format": "hybrid",
+      "remote_access": "Konferenzraum 4711"
+    }
+  ]
+}

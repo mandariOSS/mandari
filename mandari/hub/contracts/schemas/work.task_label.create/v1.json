@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task_label.create:v1",
+  "title": "Label anlegen",
+  "description": "Legt ein Label für die Aufgaben der Organisation an; der Name ist in der Organisation eindeutig (sonst 422 unzulaessig). Recht in der Organisation: Alle Aufgaben verwalten. Die Quittung nennt die Kennung des Labels. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name des Labels.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50,
+      "x-content": true
+    },
+    "color": {
+      "title": "Farbe",
+      "description": "Farbe des Labels; ohne Angabe blau.",
+      "type": "string",
+      "enum": [
+        "red",
+        "orange",
+        "amber",
+        "green",
+        "teal",
+        "blue",
+        "indigo",
+        "purple",
+        "pink",
+        "gray"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "name": "Haushalt",
+      "color": "green"
+    }
+  ]
+}

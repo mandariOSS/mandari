@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.change_request.reject:v1",
+  "title": "Änderungsantrag ablehnen",
+  "description": "Lehnt einen offenen Antrag ab, auf Wunsch mit Kommentar; die antragstellende Person wird benachrichtigt. Recht in der Organisation: Start ansehen; entscheiden darf, wer Mitglieder bearbeiten oder Rollen verwalten darf (Administratoren immer), sonst 403. Offene Anträge anderer Organisationen und entschiedene sind 404. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "change_request"
+  ],
+  "properties": {
+    "change_request": {
+      "title": "Antrag",
+      "description": "Kennung des Antrags.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "comment": {
+      "title": "Kommentar",
+      "description": "Kommentar für die antragstellende Person.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "change_request": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      "comment": "Bitte zuerst im Vorstand besprechen."
+    }
+  ]
+}

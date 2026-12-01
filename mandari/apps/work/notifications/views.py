@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Notification views for the Work module.
+
+Gelesen markieren geht über die Befehle ``work.notification.mark_seen`` und ``.mark_all_seen``
+(``apps.work.befehle.persoenlich``); die übrigen Views lesen nur.
 """
 
 from datetime import datetime
 
 from django.http import JsonResponse
 from django.shortcuts import redirect
+from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.common.params import int_param
+from apps.work.befehle import ausfuehren
+from apps.work.befehle.persoenlich import ALLE_GELESEN, GELESEN
 from apps.work.rahmen import NeueVorlageMixin
 
-from . import ankuendigung
-from .models import Notification, NotificationType
+from .models import NotificationType
 from .services import NotificationHub
 
 
@@ -113,24 +118,16 @@ class NotificationMarkReadView(WorkViewMixin, View):
         notification_id = kwargs.get("notification_id")
 
         if notification_id:
-            # Mark single notification
-            try:
-                notification = Notification.objects.get(
-                    id=notification_id,
-                    recipient=self.membership,
-                )
-                notification.mark_as_read()
-                # Invalidate count cache
-                NotificationHub.invalidate_count_cache(self.membership)
-                # Ankündigung (Glocke oder Hinweisband auf Start): gelesen in allen Organisationen der Person
-                ankuendigung.gelesen(notification)
-                return JsonResponse({"success": True})
-            except Notification.DoesNotExist:
+            # Eine eigene Benachrichtigung (eine Ankündigung gilt danach in allen Organisationen als gelesen)
+            ergebnis = ausfuehren(request, GELESEN, {"notification": str(notification_id)})
+            if not ergebnis.ok:
                 return JsonResponse({"success": False, "error": "Not found"}, status=404)
-        else:
-            # Mark all as read (also invalidates cache)
-            count = NotificationHub.mark_all_as_read(self.membership)
-            return JsonResponse({"success": True, "count": count})
+            return JsonResponse({"success": True})
+        # Alle eigenen Benachrichtigungen
+        ergebnis = ausfuehren(request, ALLE_GELESEN, {"until": timezone.now().isoformat()})
+        if not ergebnis.ok or ergebnis.quittung is None:
+            return JsonResponse({"success": False, "error": ergebnis.meldung}, status=400)
+        return JsonResponse({"success": True, "count": ergebnis.quittung.data["count"]})
 
 
 class NotificationCountView(WorkViewMixin, View):

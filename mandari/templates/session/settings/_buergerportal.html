@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Karte „Bürgerportal“ in den Einstellungen (Issues #36, #48, #618): Veröffentlichen, Beenden mit Auswahl
 (eigene Seite) und Beschluss-Tracking. Davor die Karte „OParl-Schnittstelle“ (Issue #319): Das Bürgerportal
@@ -49,6 +50,7 @@ veröffentlicht erst, wenn die Schnittstelle freigeschaltet ist.
             {% elif not session_tenant.insight_publish %}
             <form method="post" action="{% url 'session:insight_publish' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="publish" value="1">
                 <c-ui.button type="submit" size="sm" icon="megaphone">{% if session_tenant.insight_end_mode %}Wieder veröffentlichen{% else %}Im Bürgerportal veröffentlichen{% endif %}</c-ui.button>
             </form>
@@ -69,6 +71,7 @@ veröffentlicht erst, wenn die Schnittstelle freigeschaltet ist.
             {% endif %}
             <form method="post" action="{% url 'session:implementation_publish' tenant_slug=tenant_slug %}" class="mt-2">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 {% if session_tenant.implementation_publish %}
                 <input type="hidden" name="publish" value="0">
                 <button type="submit" class="text-xs font-medium text-red-700 dark:text-red-400 hover:underline">Beschluss-Tracking beenden</button>

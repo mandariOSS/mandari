@@ -173,8 +173,8 @@ Ein Abgleich kann „erfolgreich“ laufen und trotzdem Lücken hinterlassen: Im
 die Verknüpfungen zwischen Tagesordnungspunkten und Vorlagen, obwohl Datenstand und Sync-Läufe grün waren (wechselnde
 Kennungen von Beratungen, `modified` ohne Änderung bei Freigabe oder Verknüpfung, Platzhalter in Listen, hängendes
 Änderungsfenster). Der Datenabgleich (Issue #1525) prüft deshalb den **Inhalt** je Kommune und bewertet ihn mit einer
-Ampel; „kritisch“ macht die Quelle im Betriebsmonitor kritisch und löst die Alarm-Mail aus (siehe
-[Alarmierung](#alarmierung)), „auffällig“ ist eine Warnung.
+Ampel; „kritisch“ macht die Quelle im Betriebsmonitor kritisch und erscheint in der täglichen Übersicht der
+Datenlücken (siehe [Alarmierung](#alarmierung)), „auffällig“ ist eine Warnung.
 
 **Interne Konsistenz** (`befehl:datenabgleich`, täglich 06:05, vor dem Prüflauf um 06:15; nur Datenbank,
 `insight_core/services/datenabgleich.py`). Messfenster: Sitzungen 14 Tage zurück bis 60 Tage voraus.
@@ -288,14 +288,25 @@ Ingestor als Ganzes. Eine einzelne dauerhaft gestörte Quelle bewertet die Quell
 Zeitplan im Worker `befehl:check_source_health`, stündlich um :15 (`DEPLOYMENT.md`, „Geplante
 Aufgaben“).
 
-- Kritische Quelle → E-Mail-Alarm, Wiederholung frühestens nach 7 Tagen (`health_alert_sent_at`)
-- Quelle wieder OK → Entwarnung, Zeitstempel wird gelöscht
+Je Lauf höchstens **eine Sammelmail** mit allen fälligen Meldungen (Betreff etwa „[mandari] 2 Quellen gestört;
+Datenlücken in 16 Quellen“). Bis November 2026 kam je Quelle eine eigene Mail; Quellen, die im selben Lauf kritisch
+wurden, kamen dann auch mit jeder Wiederholung alle in derselben Minute (28.11.2026: 17 Mails um 00:15).
+
+- **Störung des Abrufs** (Fehlerklasse, ≥ 3 Fehlversuche, veralteter oder nie gelungener Abgleich, Parse-Quote) →
+  sofort, Wiederholung frühestens nach 7 Tagen (`health_alert_sent_at`); Abruf wieder OK → Entwarnung, Zeitstempel
+  wird gelöscht
+- **Datenlücken** (eine Kommune im [Datenabgleich](#datenabgleich-mit-den-kommunen) kritisch, der Abruf selbst läuft)
+  → kein Ausfall, deshalb nur im täglichen Übersichtslauf um 07:15 (`INSIGHT_DATENABGLEICH_MAIL_HOUR`, Standard 7,
+  Ortszeit; nach `befehl:datenabgleich` um 06:05), Wiederholung je Quelle frühestens nach 7 Tagen
+  (`datenabgleich_alert_sent_at`, eigener Zeitstempel: ein Hinweis auf Lücken schaltet eine spätere Störung nicht
+  stumm); keine Kommune mehr kritisch → Entwarnung im nächsten Übersichtslauf
 - Ingestor-Daemon > 6 h ohne Lauf → Alarm, max. einmal je 24 h. Als Lauf zählt das Lebenszeichen des Daemons
   in Redis (`mandari:ingestor:heartbeat`, alle 30 Sekunden erneuert), sonst ein Sync-Protokoll; nachts und am
   Wochenende gleicht jede Quelle nur alle 1 bis 2 Stunden ab (Issue #1026)
 - Empfänger: `INSIGHT_ALERT_EMAILS` (kommagetrennt), sonst `INSIGHT_MODERATION_EMAILS`, sonst Superuser
 
-Bericht ohne Versand: `python manage.py check_source_health --report`
+Bericht ohne Versand: `python manage.py check_source_health --report`; fällige Meldungen ohne Versand:
+`--dry-run`; Datenlücken unabhängig von der Uhrzeit mitmelden: `--uebersicht`
 
 ## Metriken
 
@@ -321,9 +332,8 @@ Die Prozesskennzahlen von prometheus_client (`process_*`, `python_*`) entfallen 
 | `mandari_db_connections_open` | – | nur ohne Pool: offene Verbindungen laut `pg_stat_activity` |
 | `mandari_cache_keyspace_hits_total`, `…_misses_total`, `mandari_cache_hit_ratio` | – | Redis `INFO stats` (serverweit); ohne Redis-Backend nicht vorhanden |
 | `mandari_emails_total` | `result` (`sent`, `failed`) | Versandversuche über den Mail-Dienst (`apps.common.mail`) |
-| `mandari_mail_total` | `kind`, `route`, `result` | Mails des Mail-Dienstes je Mailart (z. B. `work.fraktion.einladung`) und Weg (`plattform`, `organisation`, `ersatzweg` = eigenes SMTP gescheitert, Versand über die Plattform; `postausgang` beim Einreihen). `result`: `sent`, `failed` (je Versuch), `queued` (als Auftrag eingereiht), `expired` (Inhalt im Postausgang nicht lesbar). Den Rückstand des Postausgangs zeigen `mandari_tasks_queued{queue="mail"}` und `mandari_tasks_oldest_queued_seconds{queue="mail"}`, endgültig gescheiterte Mails `mandari_tasks_dead{queue="mail"}` |
+| `mandari_mail_total` | `kind`, `route`, `result` | Mails des Mail-Dienstes je Mailart (z. B. `work.fraktion.einladung`) und Weg (`plattform`, `organisation`, `ersatzweg` = eigenes SMTP gescheitert, Versand über die Plattform; `postausgang` beim Einreihen). `result`: `sent`, `failed` (je Versuch), `queued` (als Auftrag eingereiht), `expired` (Inhalt im Postausgang nicht lesbar), `dropped` (vor dem Versand verworfen, weil die Prüfung des Fachmoduls ablehnt, etwa eine Benachrichtigung an eine inzwischen deaktivierte Person). Den Rückstand des Postausgangs zeigen `mandari_tasks_queued{queue="mail"}` und `mandari_tasks_oldest_queued_seconds{queue="mail"}`, endgültig gescheiterte Mails `mandari_tasks_dead{queue="mail"}` |
 | `mandari_pdf_documents_total`, `mandari_pdf_generation_seconds` | `result` | PDF-Erzeugung an der zentralen Stelle `apps.common.pdf.html_to_pdf` |
-| `mandari_transcription_jobs` | `status` | wartende und laufende Transkriptionsaufträge |
 | `mandari_events_sequencer_blocked_seconds` | – | Ereignistechnik: wie lange eine offene Transaktion den Sequenzierer schon aufhält, auch aus einer anderen Datenbank desselben PostgreSQL-Clusters; 0 = nichts aufgehalten. Alarm ab 300 s (`apps/events/metrics.py`, beim Abruf aus der Datenbank gemessen) |
 | `mandari_events_sequencer_lag_seconds` | – | Rückstand des Sequenzierers: Alter (ab Erfassung) des ältesten Ereignisses, das eine Folgenummer bekommen könnte, aber noch keine hat; 0 = kein Rückstand. Wächst, wenn kein Sequenzierer läuft oder er hängt – das zeigt `…_blocked_seconds` nicht. Direkt nach dem Commit einer langen Transaktion kurz hoch, Alarme deshalb mit Mindestdauer. Läuft kein Worker mit der Rolle `sequencer` (`manage.py events_worker`), wächst der Wert, sobald Ereignisse geschrieben werden |
 | `mandari_events_oldest_transaction_seconds` | – | Alter der ältesten offenen Transaktion mit Transaktionskennung im Cluster, soweit die Datenbankrolle sie sehen darf |
@@ -688,7 +698,6 @@ Metriken der Anwendung über `METRICS_URL` (Compose: `http://mandari:8000/metric
 | Speicherplatz Medienverzeichnis und Wurzeldateisystem | frei ≥ 10 % **und** ≥ 2 GB (`SERVICE_LEVEL_DISK_MIN_FREE_PERCENT`, `…_GB`) | `shutil.disk_usage` |
 | TLS-Zertifikate der eigenen Domains | Restlaufzeit ≥ 14 Tage (`SERVICE_LEVEL_TLS_MIN_DAYS`); auch „nicht prüfbar“ ist ein Alarm | TLS-Handschlag mit dem Host aus `SITE_URL` und `MONITOR_TLS_HOSTS` |
 | Fehlerquote 5xx | ≤ 1 % bei mindestens 100 Anfragen (`SERVICE_LEVEL_ERROR_RATE_MAX_PERCENT`, `…_MIN_REQUESTS`) | `/metrics/` der laufenden Instanz (`METRICS_URL`, Vorgabe `http://127.0.0.1:8000/metrics/`) |
-| Warteschlange Transkription | ältester wartender Auftrag ≤ 120 min (`SERVICE_LEVEL_QUEUE_MAX_AGE_MINUTES`) | `minutes.TranscriptionJob` |
 | Tote Ereignisse | keine; ein Alarm je Abonnement mit Fehlerklassen. Die Zustellung löst dieselbe Prüfung sofort aus, wenn ein Ereignis tot wird (gemeinsame 24-h-Sperre) | `events_parked` (`manage.py events_dispatch --list`, danach `--retry-parked` bzw. `--discard-parked`) |
 
 Zur Fehlerquote ehrlich: Die Zähler leben im Web-Prozess und beginnen bei jedem Neustart bei
@@ -698,9 +707,8 @@ gemerkten Stand (Neustart), gilt der Stand seit dem Start. Der Abruf versucht es
 Zeitlimit, 5 s Pause), damit eine kurze Lastspitze im Web-Prozess keinen Fehlalarm auslöst. Scheitern
 alle Versuche, ist das selbst ein Alarm.
 
-Geprüft wird hier nur die Warteschlange der Transkription. Den Rückstand der Aufträge und
-Zeitpläne im Journal (`mandari_tasks_*`) meldet `/health/worker/` (Prüfung `rueckstau`), tote
-Ereignisse stehen in der Tabelle oben.
+Den Rückstand der Aufträge und Zeitpläne im Journal (`mandari_tasks_*`) prüft diese Liste nicht; ihn meldet
+`/health/worker/` (Prüfung `rueckstau`). Tote Ereignisse stehen in der Tabelle oben.
 
 Jeder Alarm geht **höchstens einmal je 24 h** hinaus (Sperre im Cache je Prüfobjekt);
 alle fälligen Alarme eines Laufs stehen in einer Sammelmail. Entwarnungen werden nicht

@@ -1,0 +1,19 @@
+{% comment %}
+Übernahme der Work-Daten aus einer früheren Veröffentlichung dieser Sitzung (Issue #868), auf der Sitzungsseite der
+Recherche. Kontext: uebernahme (apps.work.ris.models.RisNeuzuordnung oder None), darf_zuruecknehmen (Recht
+organization.edit), meeting und organization. Das Formular löst den Befehl work.risreassignment.revert aus.
+{% endcomment %}
+{% load befehle %}
+{% if uebernahme %}
+<div class="mb-4 mt-3 text-sm text-gray-800 dark:text-gray-200" data-testid="ris-uebernahme">
+    <p>Das Ratsinformationssystem hat diese Sitzung unter neuer Kennung veröffentlicht. Work hat am {{ uebernahme.erfolgt_am|date:"d.m.Y" }} Vorbereitung, Redebeiträge, Aufgaben und Dokumente der Fraktion von der früheren Veröffentlichung übernommen.</p>
+    {% if darf_zuruecknehmen %}
+    <form method="post" action="{% url 'work:ris_uebernahme_zuruecknehmen' org_slug=organization.slug meeting_id=meeting.id %}" class="mt-2">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <input type="hidden" name="uebernahme" value="{{ uebernahme.pk }}">
+        <c-ui.button size="sm" variant="secondary" type="submit">Übernahme zurücknehmen</c-ui.button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:attendance.respond:v1",
   "title": "Zu- oder Absage zur Sitzung",
-  "description": "Eine geladene Person sagt zu oder ab, optional mit Vertretungswunsch. Handler: apps.session. Der Grund einer Absage ist Inhalt (x-content): Der Eigentümer speichert ihn verschlüsselt und zeigt ihn nur dem Sitzungsdienst.",
+  "description": "Eine geladene Person sagt zu oder ab, optional mit Vertretungswunsch. Derselbe Befehl auf allen Wegen der Person: source portal (Standard) die angemeldete Person für sich selbst (mandari Work, Profil Einreichung, Schnittstelle), source link mit dem Token des persönlichen Rückmeldelinks. Einträge des Sitzungsdienstes laufen über session.invitation.record_response; source staff ergibt 422. Rückmeldungen sind bis Sitzungsbeginn möglich, nie bei abgesagten Sitzungen (409). Eine Zusage enthält weder Grund noch Vertretung; sie entlastet eine schon angefragte Stellvertretung, eine Absage mit Vertretungswunsch fragt die hinterlegte Stellvertretung an. Die Quittung nennt die benachrichtigten Personen (benachrichtigt) und die Zahl der Anfragen per Brief (per_brief). Handler: apps.session. Der Grund einer Absage ist Inhalt (x-content): Der Eigentümer speichert ihn verschlüsselt und zeigt ihn nur dem Sitzungsdienst.",
   "x-kind": "command",
   "x-owner": "apps.session",
   "x-visibility": "personenbezogen",
@@ -15,16 +15,19 @@
   ],
   "properties": {
     "meeting": {
+      "title": "Sitzung",
       "description": "Sitzung.",
       "type": "string",
       "format": "uuid"
     },
     "person": {
+      "title": "Person",
       "description": "Geladene Person.",
       "type": "string",
       "format": "uuid"
     },
     "response": {
+      "title": "Rückmeldung",
       "description": "confirmed (Zusage) oder declined (Absage).",
       "type": "string",
       "enum": [
@@ -33,10 +36,12 @@
       ]
     },
     "substitute_requested": {
+      "title": "Vertretung erbeten",
       "description": "Bei einer Absage: Vertretung erbeten.",
       "type": "boolean"
     },
     "source": {
+      "title": "Weg",
       "description": "Weg der Rückmeldung.",
       "type": "string",
       "enum": [
@@ -46,10 +51,17 @@
       ]
     },
     "reason": {
+      "title": "Grund",
       "description": "Grund der Absage.",
       "x-content": true,
       "type": "string",
       "maxLength": 2000
+    },
+    "token": {
+      "title": "Rückmeldelink",
+      "description": "Nur mit source link: das Token des persönlichen Rückmeldelinks aus der Ladung; es berechtigt statt einer Anmeldung.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,255}$"
     }
   },
   "examples": [
@@ -66,6 +78,13 @@
       "substitute_requested": true,
       "source": "link",
       "reason": "Dienstreise"
+    },
+    {
+      "meeting": "7c9e6679-7425-50de-944b-e07fc1f90ae7",
+      "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
+      "response": "confirmed",
+      "source": "link",
+      "token": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.7c9e6679742550de944be07fc1f90ae7.Abc123:1t2u3v:Sig_nat-ure"
     }
   ]
 }

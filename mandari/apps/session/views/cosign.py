@@ -6,28 +6,29 @@ Mitzeichnung von Vorlagen (Issue #81).
   Stationen der Reihe nach)
 - Arbeitsvorrat „Meine Mitzeichnungen"
 - Verwaltung der Mitzeichnungsregeln und Amts-Zuordnungen (Einstellungen)
+
+Jede Änderung ist ein Befehl (``apps/session/befehle/mitzeichnung.py``, Issue #1589): Die Views lesen das Formular
+und rufen den Befehl auf, den auch die Schnittstelle anbietet.
 """
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404, redirect
-from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
-from .. import audit, hub_events
+from ..befehle import ausfuehren
+from ..befehle import mitzeichnung as befehle
 from ..models import (
     SessionCosignatureRule,
     SessionOrganization,
     SessionPaper,
     SessionUser,
 )
-from ..permissions import SessionViewMixin, is_admin_user
+from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
 from ..services import cosign_service, delegation_service
 from .bodies import BodyFilterMixin
 from .nexturl import safe_next_url
-from .papers import notify_creator_rejected
 
 
 class CosignatureActionView(SessionViewMixin, View):
@@ -49,74 +50,26 @@ class CosignatureActionView(SessionViewMixin, View):
             pk=cosign_id,
         )
         paper = cosignature.paper
-
-        if not cosign_service.can_decide(self.session_user, cosignature):
-            messages.error(
+        name = befehle.MITZEICHNEN if action == "sign" else befehle.ZURUECKWEISEN
+        inhalt = {"cosignature": str(cosignature.pk), "comment": request.POST.get("comment", "").strip()}
+        ergebnis = ausfuehren(request, name, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return self._redirect(request, paper)
+        paper.refresh_from_db()
+        vertreten = ergebnis.quittung.data.get("on_behalf_of")
+        person = SessionUser.objects.select_related("user").filter(pk=vertreten).first() if vertreten else None
+        vermerk = f" (in Vertretung für {person.user.email})" if person is not None else ""
+        if action == "sign":
+            messages.success(
                 request,
-                f"Sie sind dem Amt „{cosignature.department.name}“ nicht zugeordnet.",
+                f"Mitzeichnung {cosignature.department.name} für {paper.display_reference} erteilt{vermerk}.",
             )
-            return self._redirect(request, paper)
-        if paper.status != "review":
-            messages.error(request, "Die Vorlage ist nicht (mehr) in Prüfung.")
-            return self._redirect(request, paper)
-        if not cosign_service.is_actionable(cosignature):
-            messages.error(
+        else:
+            messages.success(
                 request,
-                "Diese Station ist noch nicht an der Reihe oder bereits entschieden.",
-            )
-            return self._redirect(request, paper)
-
-        comment = request.POST.get("comment", "").strip()
-        if action == "reject" and not comment:
-            messages.error(request, "Bitte einen Kommentar zur Zurückweisung angeben.")
-            return self._redirect(request, paper)
-        # Vertretung (Issue #222): Mitzeichnung für eine vertretene Person, im Audit-Log vermerkt
-        vertreten = cosign_service.acting_for(self.session_user, cosignature)
-        vermerk = f" (in Vertretung für {vertreten.user.email})" if vertreten else ""
-        cosignature.comment = comment
-        cosignature.decided_by = self.session_user
-        cosignature.decided_at = timezone.now()
-
-        with audit.in_vertretung(vertreten):
-            if action == "sign":
-                cosignature.status = "signed"
-                cosignature.save()
-                messages.success(
-                    request,
-                    f"Mitzeichnung {cosignature.department.name} für {paper.display_reference} erteilt{vermerk}.",
-                )
-            else:
-                cosignature.status = "rejected"
-                cosignature.save()
-                # Zurückweisung wirft die Vorlage zurück an die Sachbearbeitung (Drehscheibe, Issue #534)
-                with hub_events.track(self.session_tenant) as tracked:
-                    tracked.paper(paper)
-                    paper.status = "draft"
-                    paper.approved_by = None
-                    paper.approved_at = None
-                    paper.approved_on_behalf_of = None
-                    paper.save()
-                # Wie die Zurückweisung im Freigabelauf: Die Sachbearbeitung erfährt es per E-Mail
-                notify_creator_rejected(self.session_tenant, paper, comment, stelle=cosignature.department.name)
-                messages.success(
-                    request,
-                    f"Mitzeichnung {cosignature.department.name} zurückgewiesen{vermerk} — "
-                    f"{paper.display_reference} ist wieder im Entwurf.",
-                )
-
-            # Direkter Eintrag je Mitzeichnung (Issue #221), am Objekt der Vorlage
-            audit.log_event(
-                "cosign",
-                paper,
-                tenant=self.session_tenant,
-                user=self.session_user,
-                request=request,
-                changes={
-                    "mitzeichnung": cosignature.department.name,
-                    "station": str(cosignature.pk),
-                    "entscheidung": cosignature.get_status_display(),
-                    "kommentar": comment[:300],
-                },
+                f"Mitzeichnung {cosignature.department.name} zurückgewiesen{vermerk} — "
+                f"{paper.display_reference} ist wieder im Entwurf.",
             )
         return self._redirect(request, paper)
 
@@ -201,69 +154,35 @@ class CosignRuleManageView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug):
         if request.POST.get("action") == "delete":
-            rule = self._get_rule(request.POST.get("rule_id"))
-            if rule is None:
-                messages.error(request, "Regel nicht gefunden.")
-            else:
-                audit.log_event(
-                    "delete",
-                    rule,
-                    tenant=self.session_tenant,
-                    user=self.session_user,
-                    request=request,
-                )
-                rule.delete()
+            ergebnis = ausfuehren(request, befehle.REGEL_LOESCHEN, {"rule": request.POST.get("rule_id", "")})
+            if ergebnis.ok:
                 messages.success(request, "Mitzeichnungsregel gelöscht.")
-            return self._redirect()
-
-        department = None
-        dep_id = request.POST.get("department", "").strip()
-        if dep_id:
-            try:
-                department = SessionOrganization.objects.filter(
-                    tenant=self.session_tenant, organization_type="department", pk=dep_id
-                ).first()
-            except (ValueError, DjangoValidationError):
-                department = None
-        if department is None:
-            messages.error(request, "Bitte ein Amt/Fachbereich auswählen.")
+            else:
+                # Ungültige Kennung wie eine unbekannte Regel
+                fremd = "rule" in ergebnis.feldfehler
+                messages.error(request, befehle.REGEL_UNBEKANNT if fremd else ergebnis.meldung)
             return self._redirect()
 
         paper_type = request.POST.get("paper_type", "")
         valid_types = {value for value, _ in SessionPaper._meta.get_field("paper_type").choices}
-        if paper_type not in valid_types:
-            paper_type = ""
-
         try:
             order = max(0, min(999, int(request.POST.get("order", "0"))))
         except (TypeError, ValueError):
             order = 0
-
-        rule = SessionCosignatureRule.objects.create(
-            tenant=self.session_tenant,
-            paper_type=paper_type,
-            department=department,
-            order=order,
-            only_financial=request.POST.get("only_financial") == "1",
-        )
-        audit.log_event(
-            "create",
-            rule,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"amt": department.name, "vorlagenart": rule.get_paper_type_label()},
-        )
-        messages.success(request, f"Mitzeichnungsregel für {department.name} angelegt.")
+        inhalt = {
+            "department": request.POST.get("department", "").strip(),
+            "paper_type": paper_type if paper_type in valid_types else "",
+            "order": order,
+            "only_financial": request.POST.get("only_financial") == "1",
+        }
+        ergebnis = ausfuehren(request, befehle.REGEL_ANLEGEN, inhalt)
+        if ergebnis.quittung is None:
+            fremd = "department" in ergebnis.feldfehler
+            messages.error(request, befehle.AMT_FEHLT if fremd else ergebnis.meldung)
+            return self._redirect()
+        rule = SessionCosignatureRule.objects.select_related("department").get(pk=ergebnis.quittung.reference)
+        messages.success(request, f"Mitzeichnungsregel für {rule.department.name} angelegt.")
         return self._redirect()
-
-    def _get_rule(self, pk):
-        if not pk:
-            return None
-        try:
-            return SessionCosignatureRule.objects.filter(tenant=self.session_tenant, pk=pk).first()
-        except (ValueError, DjangoValidationError):
-            return None
 
     def _redirect(self):
         return redirect("session:settings_cosign", tenant_slug=self.session_tenant.slug)
@@ -276,50 +195,21 @@ class DepartmentAssignmentView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
-        try:
-            session_user = SessionUser.objects.filter(
-                tenant=self.session_tenant, pk=request.POST.get("session_user")
-            ).first()
-            department = SessionOrganization.objects.filter(
-                tenant=self.session_tenant,
-                organization_type="department",
-                pk=request.POST.get("department"),
-            ).first()
-        except (ValueError, DjangoValidationError):
-            session_user = department = None
-
-        if session_user is None or department is None:
-            messages.error(request, "Bitte Benutzer und Amt auswählen.")
+        entfernen = request.POST.get("action") == "remove"
+        inhalt = {
+            "session_user": request.POST.get("session_user", ""),
+            "department": request.POST.get("department", ""),
+        }
+        ergebnis = ausfuehren(request, befehle.AMT_ENTFERNEN if entfernen else befehle.AMT_ZUORDNEN, inhalt)
+        if ergebnis.quittung is None:
+            # Ungültige Kennungen wie fehlende Auswahl
+            fremd = bool({"session_user", "department"} & set(ergebnis.feldfehler))
+            messages.error(request, befehle.AUSWAHL_FEHLT if fremd else ergebnis.meldung)
             return redirect("session:settings_cosign", tenant_slug=tenant_slug)
-
-        if request.POST.get("action") == "remove":
-            session_user.departments.remove(department)
-            action_label = "entfernt"
-        else:
-            # Keine selbst verschaffte Zuständigkeit (wie bei Vertretungen): Die Zuordnung entscheidet über die
-            # Mitzeichnungsstation des Amts – auch die einer Person, die man gerade im Arbeitsvorrat vertritt
-            if not is_admin_user(self.session_user):
-                vertretene = delegation_service.principals(self.session_user, delegation_service.SCOPE_WORKLIST)
-                if session_user.pk == self.session_user.pk or any(p.pk == session_user.pk for p in vertretene):
-                    messages.error(
-                        request,
-                        "Sich selbst oder eine gerade vertretene Person einem Amt zuordnen kann nur ein "
-                        "Administrator – bitte eine zweite Person mit der Benutzerverwaltung darum bitten.",
-                    )
-                    return redirect("session:settings_cosign", tenant_slug=tenant_slug)
-            session_user.departments.add(department)
-            action_label = "zugeordnet"
-
-        audit.log_event(
-            "update",
-            session_user,
-            tenant=self.session_tenant,
-            user=self.session_user,
-            request=request,
-            changes={"amt": department.name, "zuordnung": action_label},
-        )
+        session_user = SessionUser.objects.select_related("user").get(pk=ergebnis.quittung.reference)
+        department = SessionOrganization.objects.get(pk=ergebnis.quittung.data["department"])
         messages.success(
             request,
-            f"{session_user.user.email} wurde dem Amt „{department.name}“ {action_label}.",
+            f"{session_user.user.email} wurde dem Amt „{department.name}“ {'entfernt' if entfernen else 'zugeordnet'}.",
         )
         return redirect("session:settings_cosign", tenant_slug=tenant_slug)

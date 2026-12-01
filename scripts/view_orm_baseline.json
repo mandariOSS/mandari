@@ -1,10 +1,10 @@
 {
   "dashboard": {
-    "orm_calls": 31,
+    "orm_calls": 25,
     "long_functions": 1
   },
   "faction": {
-    "orm_calls": 348,
+    "orm_calls": 270,
     "long_functions": 1
   },
   "meetings": {
@@ -12,11 +12,11 @@
     "long_functions": 0
   },
   "motions": {
-    "orm_calls": 522,
+    "orm_calls": 502,
     "long_functions": 4
   },
   "notifications": {
-    "orm_calls": 19,
+    "orm_calls": 14,
     "long_functions": 0
   },
   "organization": {
@@ -24,15 +24,19 @@
     "long_functions": 0
   },
   "ris": {
-    "orm_calls": 41,
+    "orm_calls": 34,
     "long_functions": 0
   },
   "support": {
-    "orm_calls": 112,
+    "orm_calls": 41,
     "long_functions": 0
   },
   "tasks": {
-    "orm_calls": 46,
+    "orm_calls": 39,
+    "long_functions": 0
+  },
+  "termine": {
+    "orm_calls": 8,
     "long_functions": 0
   }
 }

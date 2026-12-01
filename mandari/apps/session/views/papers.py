@@ -11,14 +11,16 @@ Jede/r mit der Berechtigung approve_papers kann freigeben; seit Issue #222
 gelten zusätzlich das Vier-Augen-Prinzip (je Mandant schaltbar) und
 nutzerbezogene Vertretungen (services/four_eyes_service.py,
 services/delegation_service.py).
+
+Vorlagen ändern sich nur über Befehle (``apps/session/befehle/vorlagen.py``, Issue #1589): Die Views lesen das
+Formular und rufen den Befehl auf, den auch die Schnittstelle anbietet. Rechte, Prüfung, Ereignisse und E-Mails liegen
+beim Befehl.
 """
 
 import logging
-from collections.abc import Callable
 from typing import Any
 
 from django.contrib import messages
-from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -32,8 +34,9 @@ from django.views.generic import (
 )
 
 from apps.common.params import uuid_param
+from hub.commands.problems import RULE_KIND
 
-from .. import audit, hub_events
+from ..befehle import ausfuehren, vorlagen
 from ..models import (
     SessionConsultation,
     SessionMeeting,
@@ -42,7 +45,7 @@ from ..models import (
     SessionPerson,
     SessionUser,
 )
-from ..permissions import SessionViewMixin, role_permissions
+from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
 from ..services import agenda_service, body_service, delegation_service, four_eyes_service, paper_version_service
 from ..visibility import consultation_hidden, paper_visible
@@ -50,63 +53,6 @@ from .bodies import BodyFilterMixin
 from .nexturl import safe_next_url
 
 logger = logging.getLogger(__name__)
-
-
-def _deputy_emails(people, paper):
-    """
-    Vertretungen mit Umfang „Benachrichtigungen“ erhalten Mails in Kopie (Issue #222).
-
-    Nichtöffentliche Vorlagen nur an Vertretungen, die sie selbst sehen dürfen.
-    """
-    emails = set()
-    for deputy, _principal in delegation_service.notification_deputies(people):
-        if deputy.user.email and (paper.is_public or "view_non_public_papers" in role_permissions(deputy)):
-            emails.add(deputy.user.email)
-    return emails
-
-
-def _absolute_url(path):
-    from django.conf import settings as django_settings
-
-    base_url = getattr(django_settings, "SITE_URL", "https://mandari.de").rstrip("/")
-    return f"{base_url}{path}"
-
-
-def notify_creator_rejected(tenant, paper, comment, *, stelle=""):
-    """
-    Zurückweisung an die erstellende Person melden, ihre Vertretung in Kopie (Issue #33, #222).
-
-    Gilt für die Zurückweisung im Freigabelauf und für die einer Mitzeichnungsstation (``stelle``:
-    zurückweisendes Amt) – in beiden Fällen ist die Vorlage danach wieder im Entwurf.
-    """
-    from apps.common import mail
-
-    creator = paper.created_by
-    recipients = sorted(
-        ({creator.user.email} if creator and creator.user.email else set())
-        | (_deputy_emails([creator], paper) if creator else set())
-    )
-    if not recipients:
-        return
-    detail_path = reverse("session:paper_detail", kwargs={"tenant_slug": tenant.slug, "paper_id": paper.id})
-    wo = f"in der Mitzeichnung ({stelle})" if stelle else "in der Prüfung"
-    body = (
-        f"Guten Tag,\n\n"
-        f"die Vorlage {paper.display_reference} „{paper.name}“ wurde {wo} zurückgewiesen.\n\n"
-        + (f"Anmerkung: {comment}\n\n" if comment else "")
-        + f"Zur Vorlage: {_absolute_url(detail_path)}\n\n"
-        f"Mit freundlichen Grüßen\n{tenant.name}"
-    )
-    try:
-        mail.send(
-            kind="session.vorlage",
-            subject=f"Vorlage zurückgewiesen: {paper.display_reference}",
-            body=body,
-            to=recipients,
-            fail_silently=False,
-        )
-    except Exception:
-        logger.exception("Zurückweisungs-Benachrichtigung für %s konnte nicht versendet werden.", paper.pk)
 
 
 # =============================================================================
@@ -123,23 +69,10 @@ class PaperNumberingFormMixin:
     anderen Status an, danach nur Abschluss und Rücknahme.
     """
 
-    #: Status, die im Bearbeiten-Formular nach der Freigabe zusätzlich zum aktuellen wählbar sind
-    MANUELLE_STATUS = ("withdrawn", "completed")
-    #: Freigegebene Stände – nur von hier aus lassen sich Abschluss und Rücknahme von Hand setzen
-    FREIGEGEBEN = ("approved", "scheduled", "completed")
-
     @classmethod
     def allowed_statuses(cls, paper: Any) -> set[str]:
-        """Status, die das Formular für diese Vorlage anbietet und annimmt."""
-        erlaubt = {paper.status}
-        if paper.status in cls.FREIGEGEBEN:
-            erlaubt.update(cls.MANUELLE_STATUS)
-        elif paper.status == "withdrawn":
-            # Zurück in den Entwurf (erneuter Freigabelauf); abschließen nur, was einmal freigegeben war
-            erlaubt.add("draft")
-            if paper.approved_at is not None:
-                erlaubt.add("completed")
-        return erlaubt
+        """Status, die das Formular für diese Vorlage anbietet; der Befehl nimmt dieselben an."""
+        return vorlagen.erlaubte_status(paper)
 
     def _prepare_numbering(self, form: Any) -> Any:
         instance = form.instance
@@ -200,37 +133,38 @@ class PaperNumberingFormMixin:
         wann = "bei der Freigabe" if rng.assign_on == "release" else "beim Speichern"
         return f"{wann} vergeben (Nummernkreis „{rng.name}“, nächste {nummer})"
 
-    def _save_with_numbering(self, form: Any, erfolg: str) -> Any:
-        from ..services.numbering_service import NumberingError
-
-        ref = (form.cleaned_data.get("reference") or "").strip()
-        if (
-            ref
-            and SessionPaper.objects.filter(tenant=self.session_tenant, reference=ref)
-            .exclude(pk=form.instance.pk)
-            .exists()
-        ):
-            form.add_error("reference", f"{self.session_tenant.reference_label} {ref} ist bereits vergeben.")
+    def _save_with_command(self, form: Any, name: str, inhalt: dict[str, Any], erfolg: str) -> Any:
+        """Formular an den Befehl geben; Fehler am Feld des Vertrags bzw. am Formular, sonst zur Vorlage."""
+        ergebnis = ausfuehren(self.request, name, inhalt)
+        if ergebnis.quittung is None:
+            ins_formular(ergebnis, form)
             return self.form_invalid(form)
-        try:
-            # Drehscheibe (Issue #534): angelegt, geändert, zurück in den Entwurf – samt TOPs mit ihrem Betreff
-            with hub_events.track(self.session_tenant) as tracked:
-                tracked.paper(form.instance)
-                response = super().form_valid(form)
-        except NumberingError as exc:
-            form.add_error(None, str(exc))
-            return self.form_invalid(form)
+        self.object = SessionPaper.objects.get(pk=ergebnis.quittung.reference)
         messages.success(
             self.request, f"{erfolg} {self.session_tenant.reference_label}: {self.object.display_reference}."
         )
-        return response
+        return redirect(self.get_success_url())
+
+
+def ins_formular(ergebnis: Any, form: Any) -> None:
+    """
+    Fehler eines Befehls in das Formular: fachliche Regel mit ganzem Satz an ihr Feld (wie bisher die Prüfung im
+    Formular), Verstöße gegen den Vertrag je Feld, alles andere als Fehler des Formulars.
+    """
+    problem = ergebnis.problem
+    if problem is not None and problem.kind == RULE_KIND:
+        pointer = str(problem.errors[0].get("pointer", "")) if problem.errors else ""
+        feld = pointer.lstrip("/").split("/", 1)[0]
+        form.add_error(feld if feld in form.fields else None, problem.detail)
+        return
+    ergebnis.in_formular(form)
 
 
 class PaperBodyFormMixin:
     """
     Körperschaft der Vorlage (Issue #756): Auswahl erst ab der zweiten aktiven Körperschaft. Ohne Auswahl folgt
     die Vorlage ihrem federführenden Gremium (SessionPaper.save); nach der Nummernvergabe bleibt sie fest,
-    weil der Nummernkreis von ihr abhängt.
+    weil der Nummernkreis von ihr abhängt. Ob Körperschaft und Gremium zusammenpassen, prüft der Befehl.
     """
 
     body_choice = body_service.BodyChoice()
@@ -249,27 +183,6 @@ class PaperBodyFormMixin:
             field.disabled = True
             field.help_text = "Fest, seit die Vorlage ihre Nummer hat."
         return form
-
-    def _body_invalid(self, form: Any) -> bool:
-        """
-        Federführendes Gremium und gewählte Körperschaft müssen zusammenpassen. Ohne beides verlangt das Formular
-        die Körperschaft – sonst landete die Vorlage still bei der Standardkörperschaft und wäre mit der Nummer
-        dort festgelegt.
-        """
-        field = form.fields.get("body")
-        if field is None:
-            return False
-        body = form.cleaned_data.get("body")
-        lead = form.cleaned_data.get("main_organization")
-        if body is None and lead is None and not field.disabled:
-            form.add_error("body", "Bitte die Körperschaft wählen – oder ein federführendes Gremium, dem sie folgt.")
-            return True
-        if body is None or lead is None:
-            return False
-        if body_service.effective_body_id(lead, self.body_choice.default_id) == body.pk:
-            return False
-        form.add_error("main_organization", "Das federführende Gremium gehört zu einer anderen Körperschaft.")
-        return True
 
     def _body_context(self, context: dict[str, Any]) -> dict[str, Any]:
         context["body_choice"] = self.body_choice
@@ -512,47 +425,21 @@ class PaperChildCreateView(SessionViewMixin, View):
     permission_required = "create_papers"
 
     def post(self, request, tenant_slug, paper_id):
-        from ..services.numbering_service import ART_JE_BEZUG, NumberingError
-
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
         if not self.has_permission("view_non_public_papers"):
             qs = qs.filter(is_public=True)
         parent = get_object_or_404(qs, pk=paper_id)
         relation = request.POST.get("relation_type", "")
-        labels = dict(SessionPaper.RELATION_CHOICES)
-        if relation not in labels:
-            messages.error(request, "Bitte die Art des Bezugs wählen.")
+        ergebnis = ausfuehren(request, vorlagen.UNTERNUMMER, {"paper": str(parent.pk), "relation_type": relation})
+        if ergebnis.quittung is None:
+            # Ohne gültige Auswahl lehnt der Vertrag ab; die Seite nennt dann die fehlende Auswahl
+            meldung = "Bitte die Art des Bezugs wählen." if "relation_type" in ergebnis.feldfehler else ergebnis.meldung
+            messages.error(request, meldung)
             return redirect("session:paper_detail", tenant_slug=tenant_slug, paper_id=parent.id)
-        if not parent.reference:
-            messages.error(
-                request,
-                f"Die Bezugsvorlage hat noch keine {self.session_tenant.reference_label} – "
-                "Unternummern entstehen erst danach.",
-            )
-            return redirect("session:paper_detail", tenant_slug=tenant_slug, paper_id=parent.id)
-        try:
-            # Drehscheibe (Issue #534): neue Vorlage (Unternummer)
-            with hub_events.track(self.session_tenant) as tracked:
-                child = SessionPaper.objects.create(
-                    tenant=self.session_tenant,
-                    parent_paper=parent,
-                    relation_type=relation,
-                    name=f"{labels[relation]} zu {parent.reference}: {parent.name}"[:500],
-                    paper_type=ART_JE_BEZUG.get(relation, parent.paper_type),
-                    is_public=parent.is_public,
-                    main_organization=parent.main_organization,
-                    # Körperschaft der Bezugsvorlage (Issue #756), auch wenn sie dort ausdrücklich gewählt ist
-                    body_id=parent.body_id,
-                    lead_department=parent.lead_department,
-                    date=timezone.localdate(),
-                    created_by=self.session_user,
-                )
-                tracked.paper(child, created=True)
-        except NumberingError as exc:
-            messages.error(request, str(exc))
-            return redirect("session:paper_detail", tenant_slug=tenant_slug, paper_id=parent.id)
+        child = SessionPaper.objects.get(pk=ergebnis.quittung.reference)
+        label = dict(SessionPaper.RELATION_CHOICES)[relation]
         messages.success(
-            request, f"{labels[relation]} angelegt – {self.session_tenant.reference_label} {child.display_reference}."
+            request, f"{label} angelegt – {self.session_tenant.reference_label} {child.display_reference}."
         )
         return redirect("session:paper_edit", tenant_slug=tenant_slug, paper_id=child.id)
 
@@ -607,11 +494,8 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         return self._prepare_body(self._prepare_numbering(form))
 
     def form_valid(self, form):
-        if self._body_invalid(form):
-            return self.form_invalid(form)
-        form.instance.tenant = self.session_tenant
-        form.instance.created_by = self.session_user
-        return self._save_with_numbering(form, "Vorlage wurde erstellt.")
+        inhalt = vorlagen.inhalt_aus_formular(form, _gesendete_felder(form))
+        return self._save_with_command(form, vorlagen.ANLEGEN, inhalt, "Vorlage wurde erstellt.")
 
     def get_success_url(self):
         return reverse(
@@ -664,16 +548,12 @@ class PaperWorkflowView(SessionViewMixin, View):
     - reject:  In Prüfung -> Entwurf (Zurückweisung mit Kommentar),
                benachrichtigt die/den Erstellenden
 
-    Jede Aktion wird im Audit-Log nachvollziehbar protokolliert.
+    Jede Aktion ist ein Befehl (``session.paper.submit``, ``approve``, ``reject``) und wird im Audit-Log
+    nachvollziehbar protokolliert.
     """
 
     http_method_names = ["post"]
 
-    TRANSITIONS = {
-        "submit": ("draft", "review"),
-        "approve": ("review", "approved"),
-        "reject": ("review", "draft"),
-    }
     ACTION_PERMS = {
         "submit": "edit_papers",
         "approve": "approve_papers",
@@ -690,129 +570,42 @@ class PaperWorkflowView(SessionViewMixin, View):
         self.permission_required = permission
         self.check_permissions()
 
-    def post(self, request, tenant_slug, paper_id, action):
-        # Jeder Schritt läuft in einer Transaktion unter der Zeilensperre der Vorlage: Der Status „In Prüfung“ wird
-        # erst zusammen mit der Mitzeichnungskette sichtbar, und eine Freigabe prüft Status und offene
-        # Mitzeichnungen am gesperrten, frisch gelesenen Stand. Sonst fände eine Freigabe zwischen Statuswechsel
-        # und Aufbau der Kette keine offene Station.
-        nachlauf: list[Callable[[], None]] = []
-        with transaction.atomic():
-            response = self._schritt(request, paper_id, action, nachlauf)
-        # E-Mails erst nach dem Festschreiben: nicht unter der Sperre und nie für einen zurückgerollten Stand
-        for aufruf in nachlauf:
-            aufruf()
-        return response
+    BEFEHLE = {"submit": vorlagen.VORLEGEN, "approve": vorlagen.FREIGEBEN, "reject": vorlagen.ZURUECKWEISEN}
 
-    def _schritt(self, request, paper_id, action, nachlauf):
-        qs = SessionPaper.objects.select_for_update(of=("self",)).filter(tenant=self.session_tenant)
+    def post(self, request, tenant_slug, paper_id, action):
+        # Prüfen, Statuswechsel samt Mitzeichnungskette und E-Mails nach dem Festschreiben übernimmt der Befehl
+        qs = SessionPaper.objects.filter(tenant=self.session_tenant)
         if not self.has_permission("view_non_public_papers"):
             qs = qs.filter(is_public=True)
         paper = get_object_or_404(qs, pk=paper_id)
-
-        old_status, new_status = self.TRANSITIONS[action]
-        if paper.status != old_status:
-            messages.error(
-                request,
-                f"Aktion nicht möglich: Vorlage ist im Status „{paper.get_status_display()}“.",
-            )
+        inhalt = {"paper": str(paper.pk)}
+        if action == "reject":
+            inhalt["comment"] = request.POST.get("comment", "").strip()
+        ergebnis = ausfuehren(request, self.BEFEHLE[action], inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
             return self._redirect(paper)
-
-        from ..services import cosign_service
-
-        # Pflichtangabe „Finanzielle Auswirkungen" vor dem Freigabelauf (Issue #81)
-        if action == "submit" and paper.has_financial_impact is None:
-            messages.error(
-                request,
-                "Bitte zuerst angeben, ob die Vorlage finanzielle Auswirkungen hat (Vorlage bearbeiten).",
-            )
-            return self._redirect(paper)
-
-        # Freigabe erst nach vollständiger Mitzeichnung (Issue #81)
-        if action == "approve":
-            blockers = list(cosign_service.pending_blockers(paper).select_related("department")[:5])
-            if blockers:
-                names = ", ".join(b.department.name for b in blockers)
-                messages.error(
-                    request,
-                    f"Freigabe nicht möglich — Mitzeichnung noch offen: {names}.",
-                )
-                return self._redirect(paper)
-
-        # Vier-Augen-Prinzip und Vertretung (Issue #222): Prüfung im Service, vor jeder Änderung
-        vertreten = None
-        if action in ("approve", "reject"):
-            try:
-                vertreten = four_eyes_service.authorize(
-                    four_eyes_service.PROCESS_PAPER, paper, self.session_user, four_eyes=action == "approve"
-                )
-            except four_eyes_service.ApprovalError as exc:
-                messages.error(request, str(exc))
-                return self._redirect(paper)
-        vermerk = f" (in Vertretung für {vertreten.user.email})" if vertreten else ""
-
-        paper.status = new_status
-
+        daten = ergebnis.quittung.data
+        paper.refresh_from_db()
+        vermerk = _vermerk(daten.get("on_behalf_of"))
         if action == "submit":
-            # Drehscheibe (Issue #534): Bearbeitungsstand „In Prüfung“ (nur intern)
-            with hub_events.track(self.session_tenant) as tracked:
-                tracked.paper(paper)
-                paper.save()  # Audit: update über Signal
-            # Mitzeichnungskette aus den Regeln aufbauen (Issue #81)
-            chain_count = cosign_service.build_chain(paper)
-            nachlauf.append(lambda: self._notify_approvers(paper))
-            if chain_count:
+            if daten.get("mitzeichnungen"):
                 messages.success(
                     request,
                     f"Vorlage {paper.display_reference} wurde zur Freigabe vorgelegt "
-                    f"({chain_count} Mitzeichnung(en) erforderlich).",
+                    f"({daten['mitzeichnungen']} Mitzeichnung(en) erforderlich).",
                 )
             else:
                 messages.success(request, f"Vorlage {paper.display_reference} wurde zur Freigabe vorgelegt.")
-
         elif action == "approve":
-            from ..services.numbering_service import NumberingError
-
-            paper.approved_by = self.session_user
-            paper.approved_on_behalf_of = vertreten
-            paper.approved_at = timezone.now()
-            try:
-                # Drehscheibe (Issue #534): Freigabe veröffentlicht eine öffentliche Vorlage (ris.paper.released)
-                with audit.in_vertretung(vertreten), hub_events.track(self.session_tenant) as tracked:
-                    tracked.paper(paper)
-                    paper.save()  # Audit: approve-Aktion über Signal; vergibt ggf. die Nummer (Issue #150)
-            except NumberingError as exc:
-                messages.error(request, f"Freigabe nicht möglich: {exc}")
-                return self._redirect(paper)
             messages.success(
                 request,
                 f"Vorlage wurde freigegeben{vermerk} – {self.session_tenant.reference_label} {paper.display_reference}.",
             )
-
-        elif action == "reject":
-            comment = request.POST.get("comment", "").strip()
-            paper.approved_by = None
-            paper.approved_at = None
-            paper.approved_on_behalf_of = None
-            with audit.in_vertretung(vertreten), hub_events.track(self.session_tenant) as tracked:
-                tracked.paper(paper)
-                paper.save()
-            # Audit: Zurückweisung mit Kommentar nachvollziehbar machen
-            audit.log_event(
-                "update",
-                paper,
-                user=self.session_user,
-                request=request,
-                on_behalf_of=vertreten,
-                changes={
-                    "status": {"alt": old_status, "neu": new_status},
-                    "zurueckweisungs_kommentar": comment[:300],
-                },
-            )
-            nachlauf.append(lambda: self._notify_creator(paper, comment))
+        else:
             messages.success(
                 request, f"Vorlage {paper.display_reference} wurde mit Anmerkungen zurückgewiesen{vermerk}."
             )
-
         return self._redirect(paper)
 
     def _redirect(self, paper):
@@ -825,54 +618,18 @@ class PaperWorkflowView(SessionViewMixin, View):
             paper_id=paper.id,
         )
 
-    def _approver_emails(self, paper):
-        """
-        E-Mails aller Freigabeberechtigten des Mandanten und ihrer Vertretungen (Issue #222).
 
-        Nichtöffentliche Vorlagen nur an Freigabeberechtigte, die sie selbst sehen dürfen –
-        Betreff und Titel stehen in der Mail.
-        """
-        approvers = [
-            su
-            for su in SessionUser.objects.filter(tenant=self.session_tenant, is_active=True)
-            .filter(Q(roles__is_admin=True) | Q(roles__can_approve_papers=True))
-            .select_related("user")
-            .prefetch_related("roles")
-            .distinct()
-            if paper_visible(role_permissions(su), paper)
-        ]
-        emails = {su.user.email for su in approvers if su.user.email} | _deputy_emails(approvers, paper)
-        return sorted(emails - {self.session_user.user.email})
+def _vermerk(kennung: Any) -> str:
+    """„ (in Vertretung für …)“ aus der Kennung der vertretenen Person in der Quittung."""
+    if not kennung:
+        return ""
+    vertreten = SessionUser.objects.select_related("user").filter(pk=kennung).first()
+    return f" (in Vertretung für {vertreten.user.email})" if vertreten is not None else ""
 
-    def _notify_approvers(self, paper):
-        from apps.common import mail
 
-        recipients = self._approver_emails(paper)
-        if not recipients:
-            return
-        detail_path = reverse(
-            "session:paper_detail",
-            kwargs={"tenant_slug": self.session_tenant.slug, "paper_id": paper.id},
-        )
-        body = (
-            f"Guten Tag,\n\n"
-            f"die Vorlage {paper.display_reference} „{paper.name}“ wurde zur Freigabe vorgelegt.\n\n"
-            f"Zur Vorlage: {_absolute_url(detail_path)}\n\n"
-            f"Mit freundlichen Grüßen\n{self.session_tenant.name}"
-        )
-        try:
-            mail.send(
-                kind="session.vorlage",
-                subject=f"Vorlage zur Freigabe: {paper.display_reference}",
-                body=body,
-                to=recipients,
-                fail_silently=False,
-            )
-        except Exception:
-            logger.exception("Freigabe-Benachrichtigung für %s konnte nicht versendet werden.", paper.pk)
-
-    def _notify_creator(self, paper, comment):
-        notify_creator_rejected(self.session_tenant, paper, comment)
+def _gesendete_felder(form: Any) -> list[str]:
+    """Felder, die das Formular dem Befehl gibt: ohne gesperrte (Körperschaft nach der Nummer)."""
+    return [name for name, feld in form.fields.items() if not feld.disabled]
 
 
 class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, UpdateView):
@@ -949,34 +706,10 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         return self._prepare_body(self._prepare_numbering(form))
 
     def form_valid(self, form):
-        if self._body_invalid(form):
-            return self.form_invalid(form)
-        # Ab der Vorlage zur Freigabe: Inhalt festgeschrieben – Änderungen im Entwurf, als Neufassung oder nach Rücknahme
-        if self.content_locked and set(form.changed_data) & set(self.CONTENT_FIELDS):
-            form.add_error(None, paper_version_service.CONTENT_LOCKED_MESSAGE)
-            return self.form_invalid(form)
-        # Ö→NÖ: Steht die Vorlage noch auf einem öffentlichen TOP, erschiene ihr Betreff dort weiter
-        if "is_public" in form.changed_data and not form.instance.is_public:
-            offen = list(
-                form.instance.agenda_items.filter(is_public=True)
-                .select_related("meeting")
-                .order_by("meeting__start")[:3]
-            )
-            if offen:
-                tops = ", ".join(f"TOP {i.number} ({i.meeting.name})" for i in offen)
-                form.add_error(
-                    "is_public",
-                    f"Die Vorlage steht noch auf öffentlichen Tagesordnungspunkten: {tops}. "
-                    "Bitte zuerst diese TOPs auf nicht-öffentlich stellen.",
-                )
-                return self.form_invalid(form)
-        # Zurück in den Entwurf (nach der Rücknahme): Der Freigabevermerk gehört zum alten Stand – wie bei der
-        # Zurückweisung im Freigabelauf; eine erneute Freigabe setzt ihn wieder
-        if "status" in form.changed_data and form.instance.status == "draft":
-            form.instance.approved_by = None
-            form.instance.approved_at = None
-            form.instance.approved_on_behalf_of = None
-        return self._save_with_numbering(form, "Vorlage wurde aktualisiert.")
+        # Nur geänderte Felder: Festschreibung des Inhalts, Ö/NÖ und Status prüft der Befehl am gespeicherten Stand
+        felder = [name for name in _gesendete_felder(form) if name in form.changed_data]
+        inhalt = {"paper": str(self.object.pk), **vorlagen.inhalt_aus_formular(form, felder)}
+        return self._save_with_command(form, vorlagen.AENDERN, inhalt, "Vorlage wurde aktualisiert.")
 
     def get_success_url(self):
         return reverse(

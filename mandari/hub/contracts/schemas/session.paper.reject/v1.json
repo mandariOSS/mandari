@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.paper.reject:v1",
+  "title": "Vorlage zurückweisen",
+  "description": "Eine Vorlage in Prüfung geht mit Anmerkungen zurück in den Entwurf; die erstellende Person erhält eine E-Mail. Vertretungen gelten wie bei der Freigabe. Recht im Mandanten: Vorlagen freigeben. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper"
+  ],
+  "properties": {
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung der Vorlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "comment": {
+      "title": "Anmerkung",
+      "description": "Anmerkung zur Zurückweisung; steht in der E-Mail und im Prüfprotokoll.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "comment": "Bitte die Kostenschätzung ergänzen."
+    },
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+    }
+  ]
+}

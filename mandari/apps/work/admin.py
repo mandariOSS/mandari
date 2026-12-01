@@ -8,6 +8,7 @@ Provides admin interfaces for:
   Anwenderdokumentation; die Tabellen entfallen in einem Folge-Release.
 """
 
+from django import forms
 from django.contrib import admin
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -17,7 +18,7 @@ from unfold.admin import ModelAdmin, StackedInline, TabularInline
 from apps.common.admin_mixins import NoAddAdminMixin, ReadOnlyAdminMixin
 
 from .faction.models import FactionAgendaItemAttachment, FactionMeetingType
-from .motions.models import OrganizationAITokenUsage
+from .motions.models import KiGuthabenBuchung, KiGuthabenkonto, OrganizationAITokenUsage
 from .support.models import (
     ArticleFeedback,
     KnowledgeBaseArticle,
@@ -53,12 +54,94 @@ class OrganizationAITokenUsageAdmin(NoAddAdminMixin, ModelAdmin):
         "period_start",
         "tokens_used",
         "requests_count",
+        "credits_frei",
+        "credits_guthaben",
         "updated_at",
     )
     list_filter = ("period_type", "organization")
     search_fields = ("organization__name", "organization__slug")
-    readonly_fields = ("organization", "period_type", "period_start", "tokens_used", "requests_count", "updated_at")
+    readonly_fields = (
+        "organization",
+        "period_type",
+        "period_start",
+        "tokens_used",
+        "requests_count",
+        "credits_frei",
+        "credits_guthaben",
+        "updated_at",
+    )
     ordering = ("-period_start", "period_type")
+
+
+@admin.register(KiGuthabenkonto)
+class KiGuthabenkontoAdmin(ReadOnlyAdminMixin, ModelAdmin):
+    """Gekauftes KI-Guthaben je Organisation (Issue #1641); ändern nur über Buchungen."""
+
+    list_display = ("organization", "stand", "updated_at")
+    search_fields = ("organization__name", "organization__slug")
+    ordering = ("organization__name",)
+
+
+class KiGuthabenBuchungForm(forms.ModelForm):
+    """Neue Buchung von Hand: dieselben Regeln wie ``ki_credits.aufladen``, als Feldfehler statt Ausnahme."""
+
+    class Meta:
+        model = KiGuthabenBuchung
+        fields = ("organization", "art", "credits", "referenz", "notiz")
+
+    def clean(self):
+        daten = super().clean()
+        org, art, credits = daten.get("organization"), daten.get("art"), daten.get("credits")
+        if credits is None or org is None:
+            return daten
+        if credits == 0:
+            self.add_error("credits", "Eine Buchung um 0 Credits bucht nichts.")
+        elif art == KiGuthabenBuchung.Art.AUFLADUNG and credits < 0:
+            self.add_error("credits", "Eine Aufladung braucht mehr als 0 Credits; abziehen nur als Korrektur.")
+        else:
+            konto = KiGuthabenkonto.objects.filter(organization=org).first()
+            if (konto.stand if konto else 0) + credits < 0:
+                self.add_error("credits", "Das Guthaben würde negativ.")
+        return daten
+
+
+@admin.register(KiGuthabenBuchung)
+class KiGuthabenBuchungAdmin(ModelAdmin):
+    """
+    Aufladungen und Korrekturen des KI-Guthabens (Issue #1641). Neue Buchungen gehen über
+    ``ki_credits.aufladen`` (Guthaben unter Sperre, je Referenz einmal); bestehende bleiben unverändert.
+    """
+
+    list_display = ("created_at", "organization", "art", "credits", "stand_danach", "referenz", "notiz")
+    list_filter = ("art",)
+    search_fields = ("organization__name", "organization__slug", "referenz")
+    autocomplete_fields = ("organization",)
+    form = KiGuthabenBuchungForm
+    fields = ("organization", "art", "credits", "referenz", "notiz")
+    ordering = ("-created_at",)
+
+    def has_change_permission(self, request, obj=None):
+        return obj is None and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.fields if obj is not None else ()
+
+    def save_model(self, request, obj, form, change):
+        from .motions import ki_credits
+
+        if change:
+            return
+        buchung, neu = ki_credits.aufladen(
+            obj.organization, credits=obj.credits, referenz=obj.referenz, art=obj.art, notiz=obj.notiz
+        )
+        obj.pk = buchung.pk
+        obj.stand_danach = buchung.stand_danach
+        obj.created_at = buchung.created_at
+        if not neu:
+            self.message_user(request, "Diese Referenz ist schon gebucht; nichts geändert.")
 
 
 # =============================================================================

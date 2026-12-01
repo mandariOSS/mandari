@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.record_decision:v1",
+  "title": "Abstimmung erfassen",
+  "description": "Erfasst oder ändert das Abstimmungsergebnis eines TOPs; eine angenommene Abstimmung über den Genehmigungs-TOP genehmigt das Vorprotokoll. Nicht in Arten ohne Abstimmungen (422). Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“, in laufenden und beendeten Sitzungen auch die Schriftführung), solange das Protokoll nicht genehmigt ist. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item"
+  ],
+  "properties": {
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "votes_yes": {
+      "title": "Ja",
+      "description": "Ja-Stimmen.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "votes_no": {
+      "title": "Nein",
+      "description": "Nein-Stimmen.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "votes_abstain": {
+      "title": "Enthaltungen",
+      "description": "Enthaltungen.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "result": {
+      "title": "Ergebnis",
+      "description": "accepted, rejected, postponed oder modified.",
+      "type": "string",
+      "enum": [
+        "accepted",
+        "rejected",
+        "postponed",
+        "modified"
+      ]
+    },
+    "decision_text": {
+      "title": "Beschluss",
+      "description": "Text des Beschlusses.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "notes": {
+      "title": "Anmerkungen",
+      "description": "Anmerkungen; ohne Angabe bleiben vorhandene.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "votes_yes": 7,
+      "votes_no": 1,
+      "votes_abstain": 0,
+      "result": "accepted",
+      "decision_text": "Die Fraktion stimmt zu."
+    }
+  ]
+}

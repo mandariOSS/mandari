@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.monthly_rate.unassign:v1",
+  "title": "Zuordnung einer Monatspauschale entfernen",
+  "description": "Die Verwaltung entfernt eine Zuordnung; bereits abgerechnete Monate bleiben bestehen. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "assignment"
+  ],
+  "properties": {
+    "assignment": {
+      "title": "Zuordnung",
+      "description": "Kennung der Zuordnung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "assignment": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c"
+    }
+  ]
+}

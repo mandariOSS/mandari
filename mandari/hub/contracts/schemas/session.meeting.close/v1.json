@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.meeting.close:v1",
+  "title": "Sitzung schließen",
+  "description": "Tatsächliches Ende und Status „Abgeschlossen“; der laufende Punkt, andauernde Störungen und eine Unterbrechung enden mit. Sitzungscockpit: Sitzungsleitung und Protokollführung steuern die laufende Sitzung. Ist die Aktion im Stand der Sitzung nicht möglich (abgesagt, Niederschrift genehmigt, Abstimmung offen, Sperre nach dem Landesprofil …), kommt 409 mit dem Satz des Cockpits. Die Quittung nennt die Meldung des Cockpits (meldung, stufe). Nichtöffentliche Sitzungen nur mit dem NÖ-Recht (sonst 404). Nichtöffentliche Punkte nur mit dem NÖ-Recht. Recht im Mandanten: Sitzungen ansehen und Sitzungen leiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Sitzung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+    }
+  ]
+}

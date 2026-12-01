@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Neue Terminumfrage (Issue #1489), zweispaltig wie die Seiten der internen Sitzungen (fs-seite, fs-r-zwei): links
 Titel, die Vorschläge und worum es geht, rechts in der Nebenspalte, wen die Umfrage fragt, bis wann und der Knopf.
@@ -21,6 +22,7 @@ Kontext: UmfrageNeuView (apps/work/termine/umfrage_views.py): form (UmfrageForm 
 {% block work_content %}
 <form method="post" class="fs-seite wf" data-testid="umfrage-formular">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <div class="fs-r-zwei">
         <section class="fs-spalte tu-neu" aria-label="Umfrage">
             {% if form.errors %}

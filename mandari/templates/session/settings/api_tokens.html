@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Einreichungs-Zugänge{% endblock %}
 
@@ -21,6 +22,9 @@
             Token, den die Fraktion einmalig in ihren Organisationseinstellungen hinterlegt. Eingehende Anträge erscheinen
             unter „Anträge“ mit Eingangsnummer, die Fraktion sieht Status und Beratungstermine automatisch.
         </p>
+        {% if oidc_provider_enabled %}
+        <c-rahmen.satz>Eigene Anwendungen der Kommune, die sich über mandari anmelden: <c-ui.textlink href="{% url 'session:settings_applications' tenant_slug=tenant_slug %}">Anwendungen</c-ui.textlink></c-rahmen.satz>
+        {% endif %}
     </div>
 
     {% if new_token %}
@@ -43,6 +47,7 @@
         <h2 class="font-semibold text-gray-900 dark:text-white mb-4">Zugang erstellen</h2>
         <form method="post" action="{% url 'session:settings_api_tokens_create' tenant_slug=tenant_slug %}" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div>
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="name">Name (Fraktion)</label>
                 <input id="name" name="name" type="text" required maxlength="100" placeholder="z. B. Fraktion Musterpartei"
@@ -59,9 +64,9 @@
                        class="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
             </div>
             <div class="sm:col-span-2 flex flex-wrap items-center gap-5 text-sm text-gray-700 dark:text-gray-200">
-                <span class="inline-flex items-center gap-2"><input type="checkbox" checked disabled class="rounded"> Anträge einreichen</span>
-                <label class="inline-flex items-center gap-2"><input type="checkbox" name="can_read_meetings" class="rounded"> Öffentliche Sitzungen lesen</label>
-                <label class="inline-flex items-center gap-2"><input type="checkbox" name="can_read_papers" class="rounded"> Öffentliche Vorlagen lesen</label>
+                <span class="inline-flex items-center gap-2"><input type="checkbox" checked disabled class="rounded-sm"> Anträge einreichen</span>
+                <label class="inline-flex items-center gap-2"><input type="checkbox" name="can_read_meetings" class="rounded-sm"> Öffentliche Sitzungen lesen</label>
+                <label class="inline-flex items-center gap-2"><input type="checkbox" name="can_read_papers" class="rounded-sm"> Öffentliche Vorlagen lesen</label>
             </div>
             <div class="sm:col-span-2">
                 <button type="submit" class="px-4 py-2 text-sm font-semibold rounded-lg bg-primary-600 text-white hover:bg-primary-700">Token erstellen</button>
@@ -104,6 +109,7 @@
                         {% if token.is_active %}
                         <form method="post" action="{% url 'session:settings_api_tokens_revoke' tenant_slug=tenant_slug token_id=token.id %}" data-confirm="Zugang „{{ token.name }}“ zurückziehen? Die Fraktion kann dann keine Anträge mehr einreichen.">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <button type="submit" class="text-xs text-red-600 hover:text-red-700 dark:text-red-400">Zurückziehen</button>
                         </form>
                         {% endif %}

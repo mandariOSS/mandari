@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.share:v1",
+  "title": "Dokument teilen",
+  "description": "Ändert die Sichtbarkeit eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) und gibt es bei „Geteilt“ einer Person (Mitglied oder Gast der Organisation, über die Adresse) mit einer Stufe frei. Der Wechsel auf „Privat“ an einem Dokument mit persönlichen Gast-Freigaben braucht guest_shares (beenden oder behalten), sonst 409 mit den Namen (guests) und ohne Änderung. Nötig ist das Recht zum Teilen am Dokument (Verwaltungsrecht); Dokumente in „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Recht in der Organisation: Dokumente teilen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "visibility": {
+      "title": "Sichtbarkeit",
+      "description": "Privat, geteilt oder für die ganze Organisation.",
+      "type": "string",
+      "enum": [
+        "private",
+        "shared",
+        "organization"
+      ]
+    },
+    "guest_shares": {
+      "title": "Gast-Freigaben",
+      "description": "Beim Wechsel auf „Privat“: persönliche Gast-Freigaben beenden oder behalten.",
+      "type": "string",
+      "enum": [
+        "revoke",
+        "keep"
+      ]
+    },
+    "email": {
+      "title": "Adresse",
+      "description": "Adresse der Person, die das Dokument erhält. Jede Schreibweise zählt; gehört sie zu keinem Mitglied und keinem Gast der Organisation, ergibt das 422 (kein-mitglied).",
+      "type": "string",
+      "maxLength": 254
+    },
+    "level": {
+      "title": "Stufe",
+      "description": "Lesen, Kommentieren oder Bearbeiten; ohne Angabe Lesen.",
+      "type": "string",
+      "enum": [
+        "view",
+        "comment",
+        "edit"
+      ]
+    },
+    "allow_download": {
+      "title": "Herunterladen erlauben",
+      "description": "Gäste dürfen exportieren und Anhänge laden; ohne Angabe bleibt der bisherige Wert (neu: erlaubt).",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "visibility": "shared",
+      "email": "person@example.org",
+      "level": "comment"
+    },
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "visibility": "private",
+      "guest_shares": "revoke"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.appointment_poll.delete:v1",
+  "title": "Terminumfrage löschen",
+  "description": "Löscht eine Terminumfrage; ein daraus entstandener Termin bleibt. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine Umfrage, die die Person nicht sieht, ist 404. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "appointment_poll"
+  ],
+  "properties": {
+    "appointment_poll": {
+      "title": "Terminumfrage",
+      "description": "Kennung der Terminumfrage.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

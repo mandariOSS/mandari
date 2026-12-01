@@ -73,6 +73,8 @@ Aktion = tuple[str, str, tuple[str, ...]]
 _HX = ("get", "post", "put", "patch", "delete")
 #: Felder mit festem Wert: der Wert gehört zur Aktion („action=confirm“ ist etwas anderes als „action=decline“)
 _FESTE_WERTE = {"hidden", "submit", "button"}
+#: Felder, deren Wert jede Seite neu setzt: zählt nur, dass es sie gibt (Idempotenzschlüssel der Befehle, #1588)
+_WECHSELNDE_WERTE = {"idempotency_key"}
 _SKRIPT_ADRESSE = re.compile(r"""["'](/work/[^"'\s]+)["']""")
 
 
@@ -123,7 +125,7 @@ class _Aktionen(HTMLParser):
         elif self._formular and tag in ("input", "select", "textarea", "button") and a.get("name"):
             typ = a.get("type", "submit" if tag == "button" else "text").lower()
             if a["name"] != "csrfmiddlewaretoken":
-                fest = tag in ("input", "button") and typ in _FESTE_WERTE
+                fest = tag in ("input", "button") and typ in _FESTE_WERTE and a["name"] not in _WECHSELNDE_WERTE
                 self._felder.add(f"{a['name']}={a.get('value', '')}" if fest else a["name"])
         self._im_skript = tag == "script"
 

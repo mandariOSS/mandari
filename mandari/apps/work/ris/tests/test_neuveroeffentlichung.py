@@ -1130,10 +1130,17 @@ def test_zurueckdrehen(org: Any, ris: Ris, mitglied: Any, uhr: Uhr) -> None:
 
 
 def test_alle_verknuepfungen_erfasst() -> None:
-    """Jedes Feld aus Work auf einen Tagesordnungspunkt oder eine Vorlage folgt einer Neuveröffentlichung."""
+    """Jedes Feld aus Work auf einen Tagesordnungspunkt, eine Vorlage, Sitzung oder Datei folgt einer Neuveröffentlichung."""
     from django.apps import apps
 
-    ziele = {OParlAgendaItem: RisAnker.ART_TOP, OParlPaper: RisAnker.ART_VORLAGE}
+    from insight_core.models import OParlFile
+
+    ziele = {
+        OParlAgendaItem: RisAnker.ART_TOP,
+        OParlPaper: RisAnker.ART_VORLAGE,
+        OParlMeeting: RisAnker.ART_SITZUNG,
+        OParlFile: RisAnker.ART_DATEI,
+    }
     gefunden = set()
     for model in apps.get_app_config("work").get_models():
         for feld in model._meta.get_fields():

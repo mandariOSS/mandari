@@ -167,7 +167,10 @@ def test_reiter_fuer_die_administration(org: Any, admin: Any, client_for: Any) -
     assert _reiter(html) == ["Organisation", "Mitglieder und Rechte", "Sitzungen", "Dokumente", "Rat und Verwaltung"]
     unterpunkte = html.split('data-testid="einstellungen-unterpunkte"', 1)[1].split("</nav>", 1)[0]
     gefunden = re.findall(r'<a href="([^"]+)"', unterpunkte)
-    assert gefunden == [_url(n, org) for n in ("organization", "organization_email_settings", "document_topic_list")]
+    assert gefunden == [
+        _url(n, org)
+        for n in ("organization", "organization_email_settings", "document_topic_list", "organization_ki_credits")
+    ]
     aktuell = re.findall(r'<a href="([^"]+)" aria-current="page"', unterpunkte)
     assert aktuell == [_url("organization_email_settings", org)]
 
@@ -227,7 +230,7 @@ def test_neue_vorlagen_ohne_kaesten_inline_stil_und_handler() -> None:
         assert ' style="' not in text, datei.name
         assert " onclick=" not in text and " onsubmit=" not in text, datei.name
         assert "rounded-xl border" not in text, datei.name
-        assert "shadow-sm" not in text, datei.name
+        assert "shadow-xs" not in text, datei.name
         assert text.count("\n") < 300, datei.name
         # Seiten im Rahmen von Work zählen für das Prüfskript (Einladung annehmen liegt außerhalb des Rahmens)
         if '{% extends "work/base_work.html" %}' in text:

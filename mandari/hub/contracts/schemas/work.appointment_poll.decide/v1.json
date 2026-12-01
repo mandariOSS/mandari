@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.appointment_poll.decide:v1",
+  "title": "Terminumfrage festlegen",
+  "description": "Legt einen Vorschlag fest und schließt die Umfrage ab: Daraus wird ein Termin der Gefragten mit ihren Antworten als Zusage oder Absage, mit outcome meeting eine interne Sitzung (Recht Fraktionssitzungen erstellen). Ist die Umfrage schon abgeschlossen oder gehört der Vorschlag nicht zu ihr, kommt 422 unzulaessig. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine Umfrage, die die Person nicht sieht, ist 404. Die Quittung nennt unter outcome die Art und unter appointment bzw. meeting die Kennung. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "appointment_poll",
+    "proposal"
+  ],
+  "properties": {
+    "appointment_poll": {
+      "title": "Terminumfrage",
+      "description": "Kennung der Terminumfrage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "proposal": {
+      "title": "Vorschlag",
+      "description": "Kennung des Vorschlags, der gilt.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "outcome": {
+      "title": "Ergebnis",
+      "description": "Termin (appointment) oder interne Sitzung (meeting); ohne Angabe Termin.",
+      "type": "string",
+      "enum": [
+        "appointment",
+        "meeting"
+      ]
+    },
+    "meeting_type": {
+      "title": "Sitzungsart",
+      "description": "Sitzungsart der internen Sitzung; ohne Angabe die Standardart der Person.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "proposal": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+    },
+    {
+      "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "proposal": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+      "outcome": "meeting"
+    }
+  ]
+}

@@ -67,7 +67,7 @@ from src.client.oparl_compat import (
     timestamps_unreliable,
 )
 from src.client.source_options import FullSyncWindow, SourceFetchOptions
-from src.config import settings
+from src.config import elasticsearch_writes_enabled, settings
 from src.metrics import metrics
 from src.redaction import MaskingConsole
 from src.scrapers.base import CONTENT_HASH_FIELD
@@ -78,6 +78,7 @@ from src.storage.database import (
     full_sync_progress_of,
     full_sync_resume_of,
     full_sync_slice_pages_of,
+    legislative_term_lists_of,
     missing_list_reasons_of,
     missing_lists_of,
     slice_filter_ignored_of,
@@ -88,7 +89,7 @@ from src.storage.database import (
 )
 from src.storage.events import start_correlation
 from src.storage.ris_events import content_fingerprint
-from src.sync import beratungen_nachladen
+from src.sync import beratungen_nachladen, beratungen_per_titel
 from src.sync.fortsetzung import CHANGES, FULL, RESUME, ResumeEntry, ResumeRun
 from src.sync.gremien_kalender import SCHLUESSEL as GREMIUM_WEB
 from src.sync.gremien_kalender import KalenderLauf, OhneGremium
@@ -110,6 +111,7 @@ from src.sync.slices import (
     slow_backoff,
     slow_windows,
 )
+from src.sync.wahlperioden import WahlperiodenListen
 
 if TYPE_CHECKING:
     from src.scrapers.runner import ScraperSyncRunner
@@ -1199,6 +1201,8 @@ class SyncOrchestrator:
                     url, missing_lists_of(source_config), missing_list_reasons_of(source_config)
                 )
                 timed_lists = TimedLists(url, timed_lists_of(source_config))
+                # Letzte Prüfung der Wahlperiodenlisten (Issue #1453)
+                wahlperioden = WahlperiodenListen(url, legislative_term_lists_of(source_config))
                 # Ergänzung aus Detailseiten (Issue #1431), ein Kontingent für alle Kommunen der Quelle
                 ergaenzung = self._html_ergaenzung(url, source_config, client)
                 # Namen nicht veröffentlichter Gremien aus dem öffentlichen Kalender (SessionNet, Münster): einmal
@@ -1220,6 +1224,7 @@ class SyncOrchestrator:
                                 ergaenzung=ergaenzung,
                                 resume=resume_run,
                                 kalender=kalender,
+                                wahlperioden=wahlperioden,
                             )
                         except Exception as e:
                             console.print(f"[red]Error syncing {body_data.get('name', 'Unknown')}: {e}[/red]")
@@ -1537,9 +1542,13 @@ class SyncOrchestrator:
         ergaenzung: HtmlErgaenzung | None = None,
         resume: ResumeRun | None = None,
         kalender: KalenderLauf | None = None,
+        wahlperioden: WahlperiodenListen | None = None,
     ) -> dict[str, Any]:
         """
         Sync a single body and all its entities.
+
+        Mit ``wahlperioden``: Die Liste ``legislativeTermList`` der Kommune kommt höchstens einmal am Tag, im
+        Vollabgleich jedes Mal; ein Fehler dort ist keine Lücke (``src/sync/wahlperioden.py``, Issue #1453).
 
         Mit ``resume``: Fortsetzung eines am Fensterende abgebrochenen Vollabgleichs (``src/sync/fortsetzung.py``).
         Listen, die der Durchgang schon ganz gelesen hat, liest der Vollabgleich nur mit ihren Änderungen seit dem
@@ -1818,6 +1827,11 @@ class SyncOrchestrator:
 
         # Beratungen, die Punkte anstehender Sitzungen nennen und die es nicht gibt, einzeln nachladen (Issue #1523)
         await self._beratungen_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
+        # Punkte anstehender Sitzungen ohne Beratung über den Titel der Vorlage zuordnen (ALLRIS, Issue #1578)
+        await self._beratungen_per_titel(source_id, body_id, stats)
+        terms_url = processed_body.legislative_term_list_url
+        if wahlperioden is not None and terms_url and "legislativeterm" not in skip_lists:
+            await self._sync_legislative_term_list(client, wahlperioden, terms_url, body_id, full, stats)
 
         if kalender is not None and "meeting" not in stats.get("incomplete", []):
             # Gremiennamen aus dem Kalender liest der Abgleich der Quelle nach allen Kommunen
@@ -1872,13 +1886,12 @@ class SyncOrchestrator:
         )
         total_tombstoned = sum(len(ids) for ids in es_deletions.values())
         text_extracted = stats.get("text_extracted", 0) or 0
-        if settings.elasticsearch_indexing_enabled and (
-            full or total_synced > 0 or total_tombstoned > 0 or text_extracted > 0
-        ):
+        indexing = elasticsearch_writes_enabled(settings)
+        if indexing and (full or total_synced > 0 or total_tombstoned > 0 or text_extracted > 0):
             await self._index_body_elasticsearch(
                 body_id, stats, es_deletions, full, since=index_since(full, previous_sync)
             )
-        elif settings.elasticsearch_indexing_enabled and not full:
+        elif indexing and not full:
             console.print("[dim]  Elasticsearch indexing skipped (no changes)[/dim]")
 
         # Print summary
@@ -1915,7 +1928,12 @@ class SyncOrchestrator:
         Django setzt (z. B. organization_names), bleiben erhalten (Issue #429).
 
         Fehler landen in stats["errors"]; der Sync bricht dadurch nicht ab.
+
+        Mit ``SEARCH_INDEX_SUBSCRIPTION=aktiv`` schreibt nur noch das Abonnement ``suchindex`` der Anwendung den
+        Index (Issue #527); dann schreibt diese Methode nichts, auch wenn ein Aufrufer sie ruft.
         """
+        if not elasticsearch_writes_enabled(settings):
+            return
         total_tombstoned = sum(len(ids) for ids in es_deletions.values())
         try:
             from src.indexing.document_builders import (
@@ -2069,6 +2087,62 @@ class SyncOrchestrator:
         location_id = session_location_id(meeting_external_id)
         if location_id is not None:
             await self.storage.mark_entity_deleted("location", location_id, modified=modified, body_id=body_id)
+
+    async def _sync_legislative_term_list(
+        self,
+        client: OParlClient,
+        wahlperioden: WahlperiodenListen,
+        list_url: str,
+        body_id: UUID,
+        full: bool,
+        stats: dict[str, Any],
+    ) -> None:
+        """
+        Wahlperioden aus ``legislativeTermList`` übernehmen (Issue #1453): leise abgerufen, Löschmarken übernommen,
+        Ergebnis vermerkt. Ein Fehler zählt weder als Lücke noch als Befund am Host; der nächste Versuch kommt nach
+        einem Tag bzw. mit dem nächsten Vollabgleich.
+        """
+        if not wahlperioden.faellig(list_url, full=full):
+            return
+        try:
+            # Einmal je Quellenlauf, auch wenn mehrere Kommunen der Quelle dieselbe Liste nennen
+            gelesen = await wahlperioden.lesen(client, list_url)
+        except Exception as e:  # noqa: BLE001 - optionale Liste: keine Lücke, nächster Versuch im nächsten Lauf
+            console.print(f"[yellow]  Wahlperiodenliste nicht gelesen ({type(e).__name__}: {e})[/yellow]")
+            return
+        if not gelesen.geprueft:
+            # Abruffenster vor der ersten Seite zu: keine Prüfung, also auch kein Vermerk
+            console.print(f"[dim]  Wahlperiodenliste: {gelesen.ergebnis}[/dim]")
+            return
+        ergebnis = gelesen.ergebnis
+        geschrieben = 0
+        try:
+            for eintrag in gelesen.eintraege:
+                try:
+                    if eintrag.get("deleted") is True:
+                        modified = self.processor.parse_datetime(eintrag.get("modified"))
+                        markiert = await self.storage.mark_entity_deleted(
+                            "legislativeterm", eintrag["id"], modified=modified, body_id=body_id
+                        )
+                        geschrieben += markiert is not None
+                    else:
+                        term = self.processor.process_legislative_term(eintrag)
+                        await self.storage.upsert_legislative_term(term, body_id)
+                        geschrieben += 1
+                except ForeignObjectError:
+                    # Kennung einer anderen Quelle: nicht geschrieben, gezählt (Sync-Log ``foreign``)
+                    continue
+        except Exception as e:  # noqa: BLE001 - optionale Liste: keine Lücke; vermerkt wird trotzdem (Prüfabstand)
+            ergebnis = f"{ergebnis}, Übernahme abgebrochen ({type(e).__name__})"
+            console.print(f"[yellow]  Wahlperiodenliste nicht ganz übernommen ({type(e).__name__}: {e})[/yellow]")
+        stats["legislative_terms"] = geschrieben
+        if list_url not in wahlperioden.vermerkt:
+            wahlperioden.vermerkt.add(list_url)
+            try:
+                await self.storage.note_legislative_term_list(wahlperioden.source_url, list_url, ergebnis)
+            except Exception as e:  # noqa: BLE001 - ohne Vermerk prüft der nächste Lauf die Liste erneut
+                console.print(f"[yellow]  Prüfung der Wahlperiodenliste nicht vermerkt ({type(e).__name__})[/yellow]")
+        console.print(f"[dim]  Wahlperiodenliste: {ergebnis}, {geschrieben} übernommen[/dim]")
 
     async def _sync_entity_type(
         self,
@@ -2568,6 +2642,50 @@ class SyncOrchestrator:
             f"{ergebnis.fehlgeschlagen}, zurückgestellt {ergebnis.zurueckgestellt}, {ergebnis.abrufe} Abrufe)"
             + (f", beendet: {ergebnis.abbruch}" if ergebnis.abbruch else "")
             + "[/dim]"
+        )
+
+    async def _beratungen_per_titel(self, source_id: UUID, body_id: UUID, stats: dict[str, Any]) -> None:
+        """
+        Beratungen ohne Sitzung und Punkt über den Titel ihrer Vorlage den Punkten der Sitzungen um heute zuordnen und
+        überholte abgeleitete Zuordnungen zurücknehmen (``src/sync/beratungen_per_titel.py``, Issue #1578). Nur
+        Bestand, keine Abrufe; gezählt in ``stats`` (``per_titel``). Fehler halten den Abgleich nicht auf.
+        """
+        try:
+            if not beratungen_per_titel.eingeschaltet(await self.storage.source_sync_config(source_id)):
+                return
+            geprueft = await self.storage.release_inferred_consultation_links(body_id)
+            jetzt = datetime.now(UTC)
+            kandidaten = await self.storage.consultation_title_candidates(
+                body_id,
+                jetzt - beratungen_per_titel.ZURUECK,
+                jetzt + beratungen_per_titel.VORAUS,
+                min_length=beratungen_per_titel.MINDESTLAENGE,
+            )
+            paare = beratungen_per_titel.eindeutige_paare(
+                beratungen_per_titel.Kandidat(punkt, punkt_id, sitzung_id, beratung)
+                for punkt, punkt_id, sitzung_id, beratung in kandidaten
+            )
+            zugeordnet = 0
+            for paar in paare:
+                if await self.storage.link_consultation_by_title(
+                    paar.consultation_external_id,
+                    agenda_item_external_id=paar.agenda_item_external_id,
+                    agenda_item_id=paar.agenda_item_id,
+                    meeting_id=paar.meeting_id,
+                    body_id=body_id,
+                ):
+                    zugeordnet += 1
+        except Exception as e:  # noqa: BLE001 - die Zuordnung ergänzt nur, der Abgleich bleibt gültig
+            console.print(f"[yellow]  Zuordnung von Beratungen über den Titel gescheitert: {e}[/yellow]")
+            return
+        geaendert = zugeordnet + geprueft["zurueckgenommen"]
+        if not geaendert and not geprueft["bestaetigt"]:
+            return
+        stats["consultations"] = stats.get("consultations", 0) + geaendert
+        stats["per_titel"] = {"zugeordnet": zugeordnet, **geprueft}
+        console.print(
+            f"[dim]  Beratungen über den Titel zugeordnet: {zugeordnet} (zurückgenommen "
+            f"{geprueft['zurueckgenommen']}, von der Quelle bestätigt {geprueft['bestaetigt']})[/dim]"
         )
 
     async def _gremien_aus_kalender(self, kalender: KalenderLauf, client: OParlClient) -> None:

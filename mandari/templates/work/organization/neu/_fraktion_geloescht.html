@@ -4,6 +4,7 @@ gelöscht hat; mit faction.manage „Wiederherstellen“ (section=restore_delete
 führt zurück zur Liste der Fraktionssitzungen). Kontext: geloescht (liste.GeloeschterTermin), zurueck, organization,
 darf (faction.manage).
 {% endcomment %}
+{% load befehle %}
 {% if geloescht %}
 <ul class="fs-pausen" data-testid="fs-geloescht">
     {% for g in geloescht %}
@@ -12,6 +13,7 @@ darf (faction.manage).
         {% if darf %}
         <form method="post" action="{% url 'work:organization_faction_settings' org_slug=organization.slug %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="section" value="restore_deleted_date">
             <input type="hidden" name="exception_id" value="{{ g.ausnahme.id }}">
             {% if zurueck %}<input type="hidden" name="zurueck" value="{{ zurueck }}">{% endif %}

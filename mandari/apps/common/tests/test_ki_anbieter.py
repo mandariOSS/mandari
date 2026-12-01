@@ -33,6 +33,7 @@ from apps.common.ki_anbieter import (
     LAENGENLIMIT_KONTEXT,
     KiEndpunkt,
     KiHinweis,
+    Stufe,
     endpunkt_fuer_insight,
     endpunkt_fuer_work,
     laengenlimit_hinweis,
@@ -230,6 +231,13 @@ class TestVorlagen:
         assert ki_anbieter.auch_max_completion_tokens(STACKIT_HOST) is False
         assert ki_anbieter.auch_max_completion_tokens("") is False
 
+    def test_denkaufwand_nur_fuer_scaleway(self) -> None:
+        """Denkende Modelle bei Scaleway antworten ohne ``reasoning_effort`` leer (Issue #1641)."""
+        mit = {anbieter: vorlage.denkaufwand for anbieter, vorlage in ANBIETER_VORLAGEN.items() if vorlage.denkaufwand}
+        assert mit == {"scaleway": "low"}
+        assert ki_anbieter.denkaufwand("api.scaleway.ai") == "low"
+        assert ki_anbieter.denkaufwand(STACKIT_HOST) == "" and ki_anbieter.denkaufwand("") == ""
+
 
 # =============================================================================
 # Endpunkt
@@ -268,6 +276,16 @@ class TestEndpunkt:
             auch_max_completion_tokens=True,
         )
         assert endpunkt.laengengrenze(512) == {"max_tokens": 512, "max_completion_tokens": 512}
+        denkend = KiEndpunkt(
+            anbieter="scaleway",
+            anzeigename="S",
+            verarbeitungsort="EU",
+            base_url="https://api.scaleway.ai/v1",
+            api_key=SCHLUESSEL,
+            modell="glm-5.3",
+            denkaufwand="low",
+        )
+        assert denkend.laengengrenze(180) == {"max_tokens": 180, "reasoning_effort": "low"}
 
     def test_einwilligungskennung_je_anbieter_host_name_und_ort(self) -> None:
         basis = KiHinweis(anbieter="stackit", anzeigename="STACKIT", verarbeitungsort="Deutschland", host="a.example")
@@ -351,6 +369,15 @@ class TestAufloesung:
         _ki(provider="stackit", base_url="", anzeigename="", verarbeitungsort="")
         stackit = endpunkt_fuer_work()
         assert stackit is not None and stackit.auch_max_completion_tokens is False
+        assert stackit.denkaufwand == ""
+
+    def test_scaleway_mit_denkaufwand_auch_je_stufe(self) -> None:
+        with override_settings(KI_ERLAUBTE_HOSTS=["api.scaleway.ai"]):
+            _ki(provider="scaleway", model_name="deepseek-v4.1-flash-1017", modell_hoch="glm-5.3")
+            hoch = endpunkt_fuer_work(stufe=Stufe.HOCH)
+            assert hoch is not None and (hoch.modell, hoch.denkaufwand) == ("glm-5.3", "low")
+            portal = endpunkt_fuer_insight()
+            assert portal is not None and portal.laengengrenze(10)["reasoning_effort"] == "low"
 
     def test_work_und_buergerportal(self) -> None:
         _ki(insight_model="modell-b", fallback_model="modell-c", insight_max_output_tokens=1234)

@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% load hilfe_tags member_tags %}
 {% comment %}
 Ticket im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Kopfband mit Betreff, Stand im Satz und „Ticket schließen“
@@ -23,12 +24,14 @@ Hilfe. Kontext: SupportDetailView; die bisherige Seite bleibt work/support/detai
         {% if ticket.status in 'open,in_progress,waiting' %}
         <form method="post">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="close">
             <c-ui.button type="submit" variant="secondary" size="sm" icon="check-circle">Ticket schließen</c-ui.button>
         </form>
         {% elif ticket.status in 'resolved,closed' %}
         <form method="post">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="reopen">
             <c-ui.button type="submit" variant="secondary" size="sm" icon="rotate-ccw">Wieder öffnen</c-ui.button>
         </form>
@@ -47,7 +50,7 @@ Hilfe. Kontext: SupportDetailView; die bisherige Seite bleibt work/support/detai
                 <span class="font-semibold text-gray-900 dark:text-white">{% if ticket.created_by %}{{ ticket.created_by.user.get_full_name|default:ticket.created_by.user.email }}{% else %}{{ ticket.created_by|member_name }}{% endif %}</span>
                 <time class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ ticket.created_at|date:"d.m.Y H:i" }}</time>
             </p>
-            <p class="mt-1.5 text-[0.9375rem] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-line break-words">{{ ticket.description }}</p>
+            <p class="mt-1.5 text-[0.9375rem] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-line wrap-break-word">{{ ticket.description }}</p>
             {% if attachments %}
             <ul class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Anhänge">
                 {% for attachment in attachments %}
@@ -73,6 +76,7 @@ Hilfe. Kontext: SupportDetailView; die bisherige Seite bleibt work/support/detai
         <c-rahmen.abschnitt titel="Antworten" titel_id="ticket-antworten" class="mt-8">
             <form method="post" enctype="multipart/form-data" class="mt-3 space-y-4" data-testid="ticket-antwort">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="reply">
                 <c-form.textarea name="content" id="ticket-antwort-text" label="Ihre Nachricht" rows="4" placeholder="Ihre Nachricht …" dicht required />
                 <c-form.datei name="attachments" id="ticket-antwort-dateien" label="Anhänge (optional)" multiple accept="image/*,.pdf,.doc,.docx,.txt" hinweis="Bis zu drei Dateien, je bis 10 MB" />
@@ -84,6 +88,7 @@ Hilfe. Kontext: SupportDetailView; die bisherige Seite bleibt work/support/detai
             <p>Dieses Ticket ist geschlossen.</p>
             <form method="post">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="reopen">
                 <c-ui.text-button dicht type="submit">Wieder öffnen, um zu antworten</c-ui.text-button>
             </form>

@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Ortsrecht einer Körperschaft im neuen Rahmen (Issues #757, #944): Unterseite der Sitzungsformate (Unterpunkt mit
 aria-current="true", Weg zurück in Kopfband und Brotkrumen). Ein Formular in zwei Abschnitten ohne Karten:
@@ -72,6 +73,7 @@ BodyLocalRulesView.
             <c-ui.button type="submit" variant="secondary" size="sm">Speichern</c-ui.button>
             {# Am Ende: als erstes Kind gäbe das versteckte Feld dem ersten Abschnitt den Abstand von space-y #}
             {% csrf_token %}
+            {% idempotenzschluessel %}
         </form>
     </div>
 </div>

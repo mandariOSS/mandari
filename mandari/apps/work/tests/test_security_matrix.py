@@ -98,6 +98,7 @@ from apps.work.motions.models import (
 )
 from apps.work.notifications.models import Notification, NotificationType
 from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
+from apps.work.ris.models import RisNeuzuordnung
 from apps.work.support.models import SupportTicket
 from apps.work.tasks.models import Task, TaskAttachment, TaskChecklistItem, TaskLabel
 from apps.work.termine.models import Termin, TerminTeilnahme, Terminumfrage, Terminvorschlag, UmfrageTeilnahme
@@ -397,6 +398,13 @@ CASES: list[Case] = [
     ),
     # Entwurf als Dokument übernehmen (Issue #1488, Schritt 2): ohne gültig signiertes Paket entsteht nichts
     Case("ris_anfrage_dokument", data={"siegel": "ungueltig"}),
+    # Übernahme aus einer früheren Veröffentlichung der Sitzung zurücknehmen (Issue #868)
+    Case(
+        "ris_uebernahme_zuruecknehmen",
+        path={"meeting_id": "ris_meeting"},
+        data={"uebernahme": "{ris_uebernahme}"},
+        foreign={"uebernahme": {"uebernahme": "{a_ris_uebernahme}"}},
+    ),
     # --- Dokumente ---
     Case(
         "document_create",
@@ -963,6 +971,18 @@ CASES: list[Case] = [
             "registration_default_role": "{role}",
         },
     ),
+    # Eigene Anwendungen der Organisation (#1591): ohne eingeschalteten OIDC-Anbieter 404 erst nach der Rechteprüfung
+    Case(
+        "organization_applications",
+        "anlegen",
+        data={
+            "aktion": "anlegen",
+            "name": "Matrix-App",
+            "art": "vertraulich",
+            "redirect_uris": "https://app.example.org/rueckweg",
+            "scopes": ["openid"],
+        },
+    ),
     Case("member_approve", path={"membership_id": "pending"}),
     Case("member_reject", path={"membership_id": "pending"}, data={"reason": "Keine Zugehörigkeit"}),
     _rat("update_coalition", coalition_name="Koalition"),
@@ -1183,6 +1203,15 @@ class _Builder:
         )
         ris_item = OParlAgendaItem.objects.create(
             external_id=f"{base}/agenda/1", meeting=ris_meeting, number="1", name="Haushalt", order=1
+        )
+        # Übernahme aus einer früheren Veröffentlichung der Sitzung (Issue #868)
+        ris_uebernahme = RisNeuzuordnung.objects.create(
+            organization=org,
+            art="sitzung",
+            von=uuid.uuid4(),
+            nach=ris_meeting.pk,
+            ergebnis="nachfolger",
+            verschoben={"work.Task.related_meeting": [str(uuid.uuid4())]},
         )
         ris_item_paper = OParlAgendaItem.objects.create(
             external_id=f"{base}/agenda/2", meeting=ris_meeting, number="2", name="Spielplatz", order=2
@@ -1418,6 +1447,7 @@ class _Builder:
             "person": person,
             "ris_meeting": ris_meeting,
             "ris_item": ris_item,
+            "ris_uebernahme": ris_uebernahme,
             "paper": paper,
             "paper2": paper2,
             "oparl_file": oparl_file,

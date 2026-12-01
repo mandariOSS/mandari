@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.paper.derive:v1",
+  "title": "Unternummer anlegen",
+  "description": "Die Verwaltung legt zu einer Vorlage mit Nummer eine Ergänzung, Neufassung, einen Änderungsantrag, eine Antwort oder eine Beschlussempfehlung an; sie bekommt sofort die Unternummer (etwa 22-0593.1). Ohne Nummer der Bezugsvorlage 409. Die Quittung nennt die Kennung der neuen Vorlage. Recht im Mandanten: Vorlagen erstellen. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paper",
+    "relation_type"
+  ],
+  "properties": {
+    "paper": {
+      "title": "Vorlage",
+      "description": "Kennung der Bezugsvorlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "relation_type": {
+      "title": "Art des Bezugs",
+      "description": "Ergänzung, Neufassung, Änderungsantrag, Antwort oder Empfehlung.",
+      "type": "string",
+      "enum": [
+        "supplement",
+        "revision",
+        "amendment",
+        "answer",
+        "recommendation"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "relation_type": "supplement"
+    }
+  ]
+}

@@ -187,6 +187,11 @@ def _parse_guest_limit(value: object) -> int | None:
     return _limit(value, 0, nullable=False)
 
 
+def _parse_ai_monthly_credits(value: object) -> int | None:
+    """Freie KI-Credits je Monat (Issue #1641); ``null`` = Standard der KI-Einstellungen."""
+    return _limit(value, 0, nullable=True)
+
+
 def _parse_billing_reference(value: object) -> str:
     return _text(value, 100)
 
@@ -213,6 +218,7 @@ _PARSERS: dict[str, Callable[[object], Any]] = {
     "status": _parse_status,
     "member_limit": _parse_member_limit,
     "guest_limit": _parse_guest_limit,
+    "ai_monthly_credits": _parse_ai_monthly_credits,
     "billing_reference": _parse_billing_reference,
     "plan": _parse_plan,
     "adopt": _parse_adopt,
@@ -233,6 +239,7 @@ class WorkSpec:
     status: str = PROVISIONING_STATUS_ACTIVE
     member_limit: int | None = None
     guest_limit: int | None = None
+    ai_monthly_credits: int | None = None
     billing_reference: str = ""
     plan: str = DEFAULT_PLAN
     adopt: bool = False
@@ -398,6 +405,9 @@ def _apply_fields(organization: Organization, spec: WorkSpec) -> list[str]:
         if name in spec.sent and getattr(organization, name) != getattr(spec, name):
             setattr(organization, name, getattr(spec, name))
             changed.append(name)
+    if "ai_monthly_credits" in spec.sent and organization.ki_credits_monat != spec.ai_monthly_credits:
+        organization.ki_credits_monat = spec.ai_monthly_credits
+        changed.append("ki_credits_monat")
     if "status" in spec.sent:
         changed += _apply_status(organization, spec.status)
 
@@ -511,11 +521,16 @@ def _adopt_or_create(ref: str, spec: WorkSpec) -> tuple[PutResult, UserInvitatio
         raise ProvisioningError(409, "ref_conflict")
     existing.provisioning_ref = ref
     also_changed: tuple[str, ...] = ("provisioning_ref",)
-    if existing.demo_laufzeit_tage is not None or existing.demo_endet_am is not None:
+    if (
+        existing.demo_laufzeit_tage is not None
+        or existing.demo_endet_am is not None
+        or existing.demo_erinnert_stunden is not None
+    ):
         # Abschluss nach einer Demo (Issue #1406): Ab jetzt gilt allein der Status der Bereitstellung
         existing.demo_laufzeit_tage = None
         existing.demo_endet_am = None
-        also_changed += ("demo_laufzeit_tage", "demo_endet_am")
+        existing.demo_erinnert_stunden = None
+        also_changed += ("demo_laufzeit_tage", "demo_endet_am", "demo_erinnert_stunden")
     changed = _update(existing, spec, also_changed=also_changed)
     return PutResult(existing, changed=changed, adopted=True), None
 

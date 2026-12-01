@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeeting.import_ris_items:v1",
+  "title": "Punkte einer Ratssitzung übernehmen",
+  "description": "Legt gewählte Punkte einer Ratssitzung als TOPs an, öffentliche optional als Unterpunkte; schon übernommene werden übersprungen. Wer die Tagesordnung verwaltet, vor Beginn der Sitzung. Die Quittung nennt die Zahl der neuen TOPs. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "ris_meeting": {
+      "title": "Ratssitzung",
+      "description": "Kennung der Sitzung im RIS der Kommune.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "items": {
+      "title": "Punkte",
+      "description": "Kennungen der gewählten Tagesordnungspunkte der Ratssitzung.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "parent": {
+      "title": "Übergeordneter TOP",
+      "description": "Öffentlicher TOP, unter den die öffentlichen Punkte kommen.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "ris_meeting": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "items": [
+        "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+      ]
+    }
+  ]
+}

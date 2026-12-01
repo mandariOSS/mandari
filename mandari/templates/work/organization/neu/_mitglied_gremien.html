@@ -4,6 +4,7 @@ link_oparl_person, unlink_oparl_person, apply_suggestions, update_committees; ve
 Ohne verknüpfte Kommune nur ein Satz. Kontext: has_body, can_edit, oparl_person, potential_oparl_persons,
 suggested_committee_ids, active_committees, inactive_committees, member_committees, member.
 {% endcomment %}
+{% load befehle %}
 <c-rahmen.abschnitt titel="Gremien" titel_id="gremien-titel">
     {% if has_body %}
     <c-rahmen.satz eng>Bestimmen, welche Sitzungen unter „Meine Sitzungen“ erscheinen.</c-rahmen.satz>
@@ -15,12 +16,14 @@ suggested_committee_ids, active_committees, inactive_committees, member_committe
             {% if suggested_committee_ids %}
             <form method="post">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="apply_suggestions">
                 <c-ui.button type="submit" size="sm" variant="secondary" icon="sparkles">{{ suggested_committee_ids|length }} Vorschläge übernehmen</c-ui.button>
             </form>
             {% endif %}
             <form method="post">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="unlink_oparl_person">
                 <c-ui.text-button type="submit" variant="danger" dicht>Verknüpfung trennen</c-ui.text-button>
             </form>
@@ -33,6 +36,7 @@ suggested_committee_ids, active_committees, inactive_committees, member_committe
             <li>
                 <form method="post" class="flex items-center justify-between gap-3 py-1.5">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="link_oparl_person">
                     <input type="hidden" name="oparl_person_id" value="{{ person.id }}">
                     <span>{{ person.display_name }}</span>
@@ -49,6 +53,7 @@ suggested_committee_ids, active_committees, inactive_committees, member_committe
     {% if can_edit %}
     <form method="post" class="mt-5 space-y-4">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="update_committees">
         {% if active_committees %}
         <fieldset>
