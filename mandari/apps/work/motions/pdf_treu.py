@@ -81,8 +81,9 @@ LEERZEICHEN: dict[str, float] = {
     "ubuntu": 0.226,
 }
 
+#: Listenzeichen nach der Symbolersetzung (``_SYMBOL_ERSATZ``); „o“ (Courier New) setzt Word in der zweiten Ebene
 _LISTENZEICHEN_RE = re.compile(
-    r"^(?:\d{1,3}(?:\.\d{1,3})*\.?|\(?[a-zA-Z]\)|[ivxIVX]{1,5}\.|[•·▪■◦●○‣\-–—*\uf0b7\uf0a7\uf02d\uf076\uf0d8])$"
+    r"^(?:\d{1,3}(?:\.\d{1,3})*\.?|\(?[a-zA-Z]\)|[ivxIVX]{1,5}\.|[•·▪■◦●○‣o❖➢✓\-–—*\uf0b7\uf0a7\uf02d\uf076\uf0d8])$"
 )
 _SYMBOL_ERSATZ = {"\uf0b7": "•", "\uf0a7": "▪", "\uf02d": "–", "\uf076": "❖", "\uf0d8": "➢", "\uf0fc": "✓"}
 _SEITENZAHL_RE = re.compile(r"\d+")
@@ -262,6 +263,8 @@ class Absatz:
     rand_rechts: float | None = None
     #: Lage im Satz: Grundlinie der ersten Zeile und Zeilenhöhe (``_satzlage``)
     satz: tuple[float, float] | None = field(default=None, repr=False)
+    #: Einzeilig und beginnt dort, wo auch Zeilen anderer Absätze beginnen (``_kanten_markieren``)
+    an_kante: bool = False
 
 
 @dataclass
@@ -1554,17 +1557,26 @@ def _anschluss(zeile: Zeile, naechste: Zeile, leer: float, browser: bool = False
     Breite, um die eine Zeile wüchse, stünde das erste Wort der nächsten noch darin, und die Zahl der Wortabstände,
     die dabei hinzukämen. Nach einer Silbentrennung entfallen Leerzeichen und Trennstrich. ``browser``: in den Maßen
     des Browsers (Vorschübe und Zeichenabstand), sonst wie im Original gesetzt.
+
+    Chromium bricht auch nach einem Schrägstrich vor einem Buchstaben um („Die PARTEI/“ | „ÖDP“), Word nicht. Das
+    erste Wort reicht deshalb nur bis zum ersten solchen Schrägstrich: Schon dieses Stück darf nicht mehr passen.
     """
     woerter = _woerter(naechste)
     if not woerter or not zeile.zeichen:
         return math.inf, 0
+    anfang, wort_ende, links, _ = woerter[0]
+    zeichen = naechste.zeichen
+    wort_ende = next(
+        (k + 1 for k in range(anfang, wort_ende - 1) if zeichen[k][0] == "/" and zeichen[k + 1][0].isalpha()),
+        wort_ende,
+    )
     ende = len(zeile.zeichen)
     if browser:
-        wort = _im_browser(naechste, woerter[0][0], woerter[0][1])
+        wort = _im_browser(naechste, anfang, wort_ende)
         strich = _im_browser(zeile, ende - 1, ende)
         leer += zeile.laeufe[-1].zeichenabstand if zeile.laeufe else 0.0
     else:
-        wort = woerter[0][3] - woerter[0][2]
+        wort = zeichen[wort_ende - 1][2] - links
         strich = zeile.zeichen[-1][2] - zeile.zeichen[-1][1]
     uebergang = _uebergang(zeile.text, naechste.text)
     if uebergang == "trennung":
@@ -1641,9 +1653,13 @@ def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
     - Word bricht nach den Breiten der Schrift um, zeichnet aber mit gerundeten, meist schmaleren Breiten (der
       übernommene Zeichenabstand). Im Browser bliebe dann Platz für das erste Wort der nächsten Zeile: positiver
       Wortabstand, gerade so viel, dass es nicht mehr hineinpasst. Bis zum Rand dehnt der Blocksatz die Zeile ohnehin.
+    - Chromium dehnt im Blocksatz auch den Tabulator hinter einem Listenzeichen, Word nicht: Der Text der ersten Zeile
+      rückte um bis zu 8 pt nach rechts. In dieser Zeile füllt der Wortabstand die Zeile deshalb fast ganz, für den
+      Blocksatz bleibt kaum etwas zu verteilen.
     """
     zeilen = absatz.zeilen
     for nr, zeile in enumerate(zeilen[:-1]):
+        mit_tab = nr == 0 and text_ab > 0
         woerter = _woerter(zeile, text_ab if nr == 0 else 0)
         if len(woerter) < 2:
             continue
@@ -1661,11 +1677,20 @@ def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
                 grenze = (natuerlich + zusatz - breite) / (abstaende + mehr_abstaende)
                 wert = min(wert, max(noetig + 0.005, grenze - 0.02))
             wert = -wert
-        elif not zeile.harter_umbruch and natuerlich + zusatz < breite - 0.3:
-            # Ab ``unten`` passt das nächste Wort nicht mehr, bis ``oben`` passt die Zeile selbst: die Mitte
-            unten = (breite - natuerlich - zusatz) / (abstaende + mehr_abstaende)
+        elif not zeile.harter_umbruch and (natuerlich + zusatz < breite + 0.3 or mit_tab):
+            # Ab ``unten`` passt das nächste Wort sicher nicht mehr, bis ``oben`` passt die Zeile selbst: die Mitte.
+            # Auch wenn das Wort nach dieser Rechnung nur knapp passt: Im Browser passte es dann oft noch (0,2 pt Luft,
+            # Niederschrift S. 98 und 101), und der Rest der Seite stand eine Zeile zu hoch.
+            unten = (breite + 0.3 - natuerlich - zusatz) / (abstaende + mehr_abstaende)
             oben = (breite - natuerlich - 0.3) / abstaende
-            wert = (unten + oben) / 2
+            if unten > oben:
+                # Kein Wortabstand sperrt das Wort aus und lässt die Zeile passen (nach einer Trennung bleibt vom
+                # nächsten Wort oft nur ein Buchstabe): Die Zeile selbst geht vor
+                wert = oben
+            elif mit_tab:
+                wert = max(unten, oben - 0.3 / abstaende)
+            else:
+                wert = (unten + oben) / 2
         else:
             continue
         for lauf in zeile.laeufe:
@@ -1838,15 +1863,21 @@ def _absatz_html(
     if marker is not None:
         text_ab = next((i for i, z in enumerate(erste.zeichen) if abs(z[1] - marker[1]) < 0.01), 0)
     if ausrichtung == "justify":
-        if pixel:
-            for nr, zeile in enumerate(absatz.zeilen):
-                _zeichenabstand(zeile, text_ab if nr == 0 else 0, nur_im_wort=True)
         kante = rechts
         if absatz.rand_rechts is not None and absatz.rand_rechts < rechts - 0.5:
             kante = absatz.rand_rechts + 0.25
             stile.append(f"padding-right: {_pt(rechts - kante)}")
         elif absatz.rand_rechts is not None and absatz.rand_rechts + 0.25 > rechts:
             umbruch_rechts = kante = absatz.rand_rechts + 0.25
+        if pixel:
+            letzte = len(absatz.zeilen) - 1
+            for nr, zeile in enumerate(absatz.zeilen):
+                # Nur gedehnte Zeilen ohne die Wortabstände; in der letzten Zeile (und vor einem manuellen Umbruch)
+                # stehen die Leerzeichen ungedehnt und zählen mit wie im linksbündigen Satz. Reicht eine solche Zeile im
+                # Original über die Kante des Blocksatzes (Rundung), bleibt es bei den Wörtern: In ihrer vollen Breite
+                # bräche ihr letztes Wort um.
+                gedehnt = (nr < letzte and not zeile.harter_umbruch) or zeile.x1 > kante - 0.3
+                _zeichenabstand(zeile, text_ab if nr == 0 else 0, nur_im_wort=gedehnt)
         _wortabstaende(absatz, kante, text_ab)
     else:
         if ausrichtung == "left":
@@ -1880,12 +1911,15 @@ def _absatz_html(
             teile[0] = (erster_lauf, zeichen + "\t" + rest.lstrip())
     else:
         einzug_x = folge_x if folge_x is not None else erste.x0
+        # Rechtsbündig oder mittig: Die Lage jeder Zeile folgt aus der Ausrichtung, ein Einzug der ersten Zeile schöbe
+        # sie zur Seite („des Rates“ über „am Mittwoch, …“ stand 105 pt zu weit rechts)
+        erstzeile = erste.x0 - einzug_x
         if ausrichtung in ("right", "center"):
             einzug_x = links
+            erstzeile = 0.0
         einzug = einzug_x - links
         if einzug >= 0.05:
             stile.append(f"padding-left: {_pt(einzug)}")
-        erstzeile = erste.x0 - einzug_x
         if folge_x is not None and abs(erstzeile) >= 0.05:
             stile.append(f"text-indent: {_pt(erstzeile)}")
     if tabweite is not None:
@@ -2238,13 +2272,32 @@ def _kaesten(absatz: Absatz, zeilenhoehen: dict[tuple[str, float], float]) -> li
     return kaesten
 
 
+def _kanten_markieren(absaetze: list[Absatz]) -> None:
+    """
+    Einzeilige Absätze, die genau dort beginnen, wo auch Zeilen anderer Absätze beginnen (ein Einzug), sind
+    linksbündig, auch wenn sie zufällig kurz vor dem rechten Rand oder um die Mitte enden: „von der Verwaltung
+    (Oberbürgermeister …):“ endet in der Niederschrift je nach Seite 0,5 bis 2,5 pt vor dem Rand, beginnt aber stets
+    am Einzug von „auf Vorschlag der SPD-Fraktion:“. Rechtsbündig gesetzt stand die Zeile bis zu 2,5 pt daneben.
+    """
+    text = [a for a in absaetze if a.art == "text" and a.zeilen]
+    # Anfänge aller Zeilen in Schritten von 0,1 pt
+    anfaenge = Counter(round(z.x0 * 10) for a in text for z in a.zeilen)
+    for absatz in text:
+        if len(absatz.zeilen) == 1:
+            schritt = round(absatz.zeilen[0].x0 * 10)
+            # Mehr als die eigene Zeile beginnt an dieser Stelle (± 0,1 pt)
+            absatz.an_kante = sum(anfaenge[schritt + d] for d in (-1, 0, 1)) > 1
+
+
 def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
     zeilen = absatz.zeilen
     mitte = (links + rechts) / 2
-    if all(abs(z.x1 - rechts) < 2.5 for z in zeilen) and any(z.x0 > links + 20 for z in zeilen):
-        return "right"
-    if all(abs((z.x0 + z.x1) / 2 - mitte) < 3 for z in zeilen) and all(z.x0 > links + 10 for z in zeilen):
-        return "center"
+    # Am Einzug anderer Absätze bleibt eine Zeile linksbündig (``_kanten_markieren``)
+    if not absatz.an_kante:
+        if all(abs(z.x1 - rechts) < 2.5 for z in zeilen) and any(z.x0 > links + 20 for z in zeilen):
+            return "right"
+        if all(abs((z.x0 + z.x1) / 2 - mitte) < 3 for z in zeilen) and all(z.x0 > links + 10 for z in zeilen):
+            return "center"
     innen = zeilen[:-1]
     if len(innen) >= 2:
         # Blocksatz: die meisten Zeilen enden an derselben Kante, am Satzspiegel oder kurz davor (Einzug rechts)
@@ -2265,7 +2318,12 @@ def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
         # Tinte; knapp davor zählt sie mit, wenn die Wortabstände sichtbar gedehnt sind. Ein einzelnes Wort lässt
         # sich nicht ausgleichen („Betrag“ über „€“ im Tabellenkopf): linksbündig, mit Platz bis vor das nächste Wort.
         abstand = abs(zeilen[0].x1 - rechts)
-        if abstand < 1.0 or (abstand < 2.0 and _gedehnt(zeilen[0])):
+        if abstand < 1.0:
+            return "justify"
+        if abstand < 3.0 and _gedehnt(zeilen[0]):
+            # Die gedehnte Zeile zeigt die Kante des Blocksatzes (bis 3 pt vor dem Ende der längsten Zeile: In Word
+            # im Kompatibilitätsmodus enden gedehnte Zeilen je nach Rundung bis 2,7 pt davor)
+            absatz.rand_rechts = zeilen[0].x1
             return "justify"
     return "left"
 
@@ -2540,6 +2598,7 @@ def uebernehmen(daten: bytes) -> Ergebnis:
             else:
                 bilder.append(grafik)
         absaetze = _absaetze(fluss, links, rechts, bilder, tabellen, rahmen)
+        _kanten_markieren(absaetze)
         # Zeichenbreiten auf Pixel gerundet (Word im Kompatibilitätsmodus): Breite je Zeile über den Zeichenabstand
         pixel = _pixelgerundet(fluss)
         for absatz in absaetze:

@@ -897,3 +897,138 @@ def test_zeilenhoehe_passt_zu_den_zeilen_aller_seiten() -> None:
             for t in range(round((auf_der_seite[0] - 1) * 64), round((auf_der_seite[0] + 1) * 64))
         )
     assert math.floor(grund / 0.75 + 0.5) == round(zeilen[0].grund / 0.75)
+
+
+# --- Umbrüche und Ausrichtung wie im Original (Niederschrift) -----------------------------------------------------
+
+
+def test_blocksatz_sperrt_auch_ein_knapp_passendes_wort() -> None:
+    """
+    Niederschrift S. 98: Nach der Rechnung passte „veranschlagt.“ mit 0,2 pt Luft noch in die Zeile, in Word nicht.
+    Ohne Wortabstand passte es auch im Browser, und der Rest der Seite stand eine Zeile zu hoch.
+    """
+    erste, zweite = _zeile("Die Wege sollen breiter"), _zeile("werden und aufgeweitet.")
+    natuerlich, zusatz = 20 * 5 + 3 * LEER, LEER + 6 * 5  # „werden“ mit Leerzeichen davor
+    breite = natuerlich + zusatz + 0.2
+    pdf_treu._wortabstaende(pdf_treu.Absatz([erste, zweite]), erste.x0 + breite, 0)
+    wert = erste.laeufe[0].wortabstand
+    assert natuerlich + zusatz + 4 * wert > breite + 0.3, "„werden“ passt sicher nicht mehr"
+    assert natuerlich + 3 * wert <= breite - 0.3, "die Zeile selbst passt"
+
+
+def test_einzeilig_am_einzug_anderer_absaetze_ist_linksbuendig() -> None:
+    """
+    „von der Verwaltung (Oberbürgermeister …):“ endet je nach Seite 0,5 bis 2,5 pt vor dem Rand, beginnt aber am Einzug
+    von „auf Vorschlag der SPD-Fraktion:“. Rechtsbündig gesetzt stand die Zeile bis zu 2,5 pt daneben.
+    """
+    vorschlag = pdf_treu.Absatz([_zeile("auf Vorschlag der SPD-Fraktion:", x0=92.38)])
+    zeile = _zeile(
+        "von der Verwaltung (Oberbürgermeister oder ein/e von ihm vorgeschlagene/r Bedienstete/r):", x0=92.38
+    )
+    verwaltung = pdf_treu.Absatz([zeile])
+    rechts = zeile.x1 + 0.48
+    assert pdf_treu._ausrichtung(verwaltung, 70.5, rechts) == "right"
+    datum = pdf_treu.Absatz([_zeile("Münster, 25.11.2026", x0=430.8)])
+    pdf_treu._kanten_markieren([vorschlag, verwaltung, datum])
+    assert pdf_treu._ausrichtung(verwaltung, 70.5, rechts) == "left"
+    # Das Datum rechts beginnt an keiner anderen Kante: rechtsbündig
+    assert not datum.an_kante
+    assert pdf_treu._ausrichtung(datum, 70.5, datum.zeilen[0].x1 + 0.47) == "right"
+
+
+def test_mittig_ohne_einzug_der_ersten_zeile() -> None:
+    """„des Rates“ über „am Mittwoch, …“: Ein Einzug der ersten Zeile schob sie im Export 105 pt nach rechts."""
+    links, rechts = 70.5, 541.92
+    mitte = (links + rechts) / 2
+    zeilen = []
+    for nr, text in enumerate(("des Rates", "am Mittwoch, 10.12.2025, 17:00 Uhr - 20:03 Uhr,")):
+        breite = sum(LEER if z == " " else 5.0 for z in text)
+        zeile = _zeile(text, x0=mitte - breite / 2)
+        zeile.grund = 100.0 + nr * 12.75
+        zeilen.append(zeile)
+    html = pdf_treu._absatz_html(pdf_treu.Absatz(zeilen), None, links, rechts, "arimo", 11.25, {})
+    assert "text-align: center" in html
+    assert "text-indent" not in html
+    assert "padding-left" not in html
+
+
+def test_nach_schraegstrich_bricht_chromium_um() -> None:
+    """Chromium bricht nach „PARTEI/“ um, Word nicht: Schon „PARTEI/“ darf nicht mehr in die Zeile passen."""
+    zeile, naechste = _zeile("Volt, FDP, Die"), _zeile("PARTEI/ÖDP, Herr Scholte)")
+    assert pdf_treu._anschluss(zeile, naechste, LEER, browser=True) == (LEER + 7 * 5, 1)
+    assert pdf_treu._anschluss(zeile, naechste, LEER) == (LEER + 7 * 5, 1)
+    # Zwischen Ziffern bricht auch Chromium nicht um
+    assert pdf_treu._anschluss(zeile, _zeile("1/2 Stunde"), LEER) == (LEER + 3 * 5, 1)
+
+
+def test_zwei_zeilen_blocksatz_bis_drei_pt_vor_dem_rand() -> None:
+    """
+    Word im Kompatibilitätsmodus: Gedehnte Zeilen enden je nach Rundung bis 2,7 pt vor dem Ende der längsten Zeile
+    (Niederschrift S. 94). Linksbündig gesetzt stimmte kein Wortabstand. Die gedehnte Zeile zeigt die Kante.
+    """
+    letzte = _zeile("PARTEI/ÖDP, Herr Scholte)")
+    gedehnt = _zeile("Der Rat beschloss mit Mehrheit", dehnung=4.0)
+    absatz = pdf_treu.Absatz([gedehnt, letzte])
+    assert pdf_treu._ausrichtung(absatz, 57.0, gedehnt.x1 + 2.69) == "justify"
+    assert absatz.rand_rechts == gedehnt.x1
+    assert pdf_treu._ausrichtung(pdf_treu.Absatz([gedehnt, letzte]), 57.0, gedehnt.x1 + 3.2) == "left"
+    normal = _zeile("Der Rat beschloss mit Mehrheit")
+    assert pdf_treu._ausrichtung(pdf_treu.Absatz([normal, letzte]), 57.0, normal.x1 + 2.69) == "left"
+
+
+def test_blocksatz_dehnt_den_tabulator_hinter_dem_listenzeichen_nicht() -> None:
+    """
+    Chromium dehnt im Blocksatz auch den Tabulator hinter „1.“, Word nicht: Der Text der ersten Zeile rückte um bis zu
+    8 pt nach rechts. Der Wortabstand füllt die Zeile deshalb bis auf 0,6 pt.
+    """
+    erste, zweite = _zeile("1. Die Satzung zur Änderung der"), _zeile("Betriebssatzung der Stadtwerke")
+    natuerlich, breite = 24 * 5 + 4 * LEER, 160.0
+    pdf_treu._wortabstaende(pdf_treu.Absatz([erste, zweite]), erste.zeichen[3][1] + breite, 3)
+    assert natuerlich + 4 * erste.laeufe[0].wortabstand == pytest.approx(breite - 0.6, abs=0.01)
+    # Lässt sich der Rest nach der Trennung nicht aussperren (ein Buchstabe, so breit wie der Strich), passt die Zeile
+    getrennt, rest = _zeile("1. Die Wege sollen verbrei-"), _zeile("t und weitere Wörter")
+    natuerlich = 21 * 5 + 3 * LEER
+    pdf_treu._wortabstaende(pdf_treu.Absatz([getrennt, rest]), getrennt.zeichen[3][1] + natuerlich + 1.0, 3)
+    assert natuerlich + 3 * getrennt.laeufe[0].wortabstand <= natuerlich + 1.0 - 0.3 + 0.01
+    # Ohne Listenzeichen dehnt der Blocksatz die Zeile: kein Wortabstand nötig
+    ohne, folge = _zeile("Die Satzung zur Änderung der"), _zeile("Betriebssatzung der Stadtwerke")
+    pdf_treu._wortabstaende(pdf_treu.Absatz([ohne, folge]), ohne.x0 + breite, 0)
+    assert ohne.laeufe[0].wortabstand == 0.0
+
+
+def test_letzte_zeile_im_blocksatz_gleicht_auch_die_leerzeichen_aus() -> None:
+    """
+    Word (Kompatibilitätsmodus) zeichnet Leerzeichen schmaler als ihr Vorschub. In gedehnten Zeilen gleicht der
+    Blocksatz das aus, in der letzten Zeile nicht: Ihre Wörter rückten im Export bis 5 pt nach rechts.
+    """
+
+    def schmal(text: str) -> pdf_treu.Zeile:
+        zeile = _zeile(text, dehnung=-0.75)
+        zeile.zeichen = [(z, a, a + LEER) if z == " " else (z, a, b) for z, a, b in zeile.zeichen]
+        zeile.grund = 112.75
+        return zeile
+
+    gedehnt = _zeile("Der Rat beschloss mit Mehrheit", dehnung=4.0)
+    letzte = schmal("und weitere Wörter am Ende")
+    pdf_treu._absatz_html(pdf_treu.Absatz([gedehnt, letzte]), None, 57.0, gedehnt.x1 + 0.25, "arimo", 11.25, {}, True)
+    assert letzte.laeufe[0].zeichenabstand == pytest.approx(-0.75 * 4 / 25)
+    # Ragt die letzte Zeile über die Kante (Rundung), bleibt es bei den Wörtern: In voller Breite bräche sie um
+    lang = schmal("und weitere Wörter am Ende der langen Zeile")
+    pdf_treu._absatz_html(pdf_treu.Absatz([gedehnt, lang]), None, 57.0, gedehnt.x1 + 0.25, "arimo", 11.25, {}, True)
+    assert lang.laeufe[0].zeichenabstand == 0.0
+
+
+@pytest.mark.parametrize(
+    ("text", "marke"),
+    [
+        ("o   Für digitalisierte Prozesse", "o"),
+        ("o Für digitalisierte", None),
+        # Wingdings-Zeichen nach der Symbolersetzung
+        ("❖   Für digitalisierte Prozesse", "❖"),
+        ("➢   Für digitalisierte Prozesse", "➢"),
+    ],
+)
+def test_o_als_listenzeichen_der_zweiten_ebene(text: str, marke: str | None) -> None:
+    """Word setzt in der zweiten Ebene „o“ (Courier New); dahinter eine deutliche Lücke, sonst ist es Text."""
+    erkannt = pdf_treu._listenzeichen(_zeile(text))
+    assert (erkannt[0] if erkannt else None) == marke
