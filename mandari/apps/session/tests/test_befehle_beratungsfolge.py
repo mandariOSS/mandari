@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from django.core.cache import cache
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.session.befehle import beratungsfolge as bf
@@ -351,6 +352,52 @@ def test_vertagte_station_nach_genehmigter_niederschrift_erneut_terminieren(welt
     station.refresh_from_db()
     assert (station.agenda_item_id, station.result) == (vertagter_top.pk, "deferred")
     assert SessionAgendaItem.objects.filter(meeting=spaeter, paper=welt.paper).exists()
+
+
+def _sperrfolge(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Vorlage und Station in der Reihenfolge, in der Befehle sie sperren (``select_for_update``; SQLite ohne Wirkung)."""
+    folge: list[str] = []
+    original = QuerySet.select_for_update
+
+    def aufzeichnen(self: QuerySet[Any], *args: Any, **kwargs: Any) -> QuerySet[Any]:
+        if self.model in (SessionPaper, SessionConsultation):
+            folge.append(self.model.__name__)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(QuerySet, "select_for_update", aufzeichnen)
+    return folge
+
+
+def test_terminieren_sperrt_in_derselben_reihenfolge_wie_aendern(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Gleichzeitige Befehle an einer Station dürfen nicht aufeinander warten (Deadlock): Station ohne TOP erst die
+    Vorlage, dann die Station (wie ``aendern``); vertagte Station mit TOP erst die Station, dann die Vorlage (wie der
+    Weg über den TOP).
+    """
+    user = welt.dienst[0]
+    ohne_top = welt.station(meeting=welt.sitzung)
+    folge = _sperrfolge(monkeypatch)
+    api(user, welt.tenant, bf.AENDERN, {"consultation": str(ohne_top.pk), "authoritative": True})
+    assert folge[:2] == ["SessionPaper", "SessionConsultation"]
+
+    folge.clear()
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(ohne_top.pk)})
+    assert antwort.status_code == 201, antwort.content
+    assert folge[:2] == ["SessionPaper", "SessionConsultation"]
+
+    top = SessionAgendaItem.objects.get(pk=SessionConsultation.objects.get(pk=ohne_top.pk).agenda_item_id)
+    top.vote_result = "deferred"
+    top.save()
+    spaeter = SessionMeeting.objects.create(
+        tenant=welt.tenant,
+        name="Bauausschuss",
+        organization=welt.ausschuss,
+        start=welt.sitzung.start + timedelta(days=28),
+    )
+    folge.clear()
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(ohne_top.pk), "meeting": str(spaeter.pk)})
+    assert antwort.status_code == 201, antwort.content
+    assert folge[:2] == ["SessionConsultation", "SessionPaper"]
 
 
 def test_vertagt_ist_kein_beschluss(welt: Welt) -> None:
