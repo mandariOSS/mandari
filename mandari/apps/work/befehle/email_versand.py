@@ -31,7 +31,7 @@ TESTMAIL: Final = "work.organization.send_test_mail"
 RECHT: Final = "organization.edit"
 
 
-@befehl(EINSTELLUNGEN, recht=RECHT)
+@befehl(EINSTELLUNGEN, recht=RECHT, nur_person=True)
 def einstellungen(kontext: Kontext) -> HandlerResult:
     """Versandweg und Zugangsdaten speichern; nicht genannte Felder bleiben, wie sie sind."""
     organisation = kontext.organization

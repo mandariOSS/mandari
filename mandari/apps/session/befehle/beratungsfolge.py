@@ -8,6 +8,9 @@ terminieren und weiterleiten.
 - Terminieren und Weiterleiten legen einen TOP auf der Zielsitzung an und brauchen „Sitzungen bearbeiten“; nur für
   freigegebene Vorlagen (Issue #721), nicht in Sitzungen mit genehmigter Niederschrift. Der TOP übernimmt die
   gespeicherte Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag (Issue #26).
+- „Vertagt“ schließt eine Station nicht ab (Issue #592): Weiterleiten geht erst mit einem Ergebnis. Terminieren legt
+  hinter ihr eine neue Station desselben Gremiums mit einem TOP auf einer anderen Sitzung an; die vertagte Station bleibt
+  mit ihrem TOP unverändert (Niederschrift der Sitzung, auch nach der Genehmigung).
 
 Stationen gibt es nur, soweit Vorlage, Zielsitzung und TOP für die Person sichtbar sind (sonst 404). Ereignisse
 für die Drehscheibe (Issues #533, #534) entstehen über ``hub_events.track`` im selben Commit; das Prüfprotokoll
@@ -17,6 +20,8 @@ schreiben die Signale der Stationen und TOPs.
 from __future__ import annotations
 
 from typing import Any, Final
+
+from django.db.models import F
 
 from hub.commands import CommandError, HandlerResult
 
@@ -51,6 +56,10 @@ SCHON_TERMINIERT: Final = "Diese Station hat bereits einen Tagesordnungspunkt."
 ZIELSITZUNG_FEHLT: Final = "Bitte zuerst eine Zielsitzung für die Station wählen."
 ZIELSITZUNG_VERBORGEN: Final = "Die Zielsitzung dieser Station ist nicht verfügbar."
 OHNE_ERGEBNIS: Final = "Weiterleitung erst möglich, wenn das Ergebnis dieser Station vorliegt."
+#: Vertagte Station neu terminieren (Issue #592): Sie braucht eine andere Sitzung des Gremiums
+NEUE_SITZUNG_FEHLT: Final = "Die Beratung wurde vertagt. Bitte die Sitzung wählen, in der sie erneut beraten wird."
+GLEICHE_SITZUNG: Final = "Die Beratung wurde in dieser Sitzung vertagt. Bitte eine andere Sitzung wählen."
+SCHON_ERNEUT: Final = "Die vertagte Beratung ist bereits erneut terminiert."
 LETZTE_STATION: Final = "Dies ist die letzte Station der Beratungsfolge."
 
 #: Arten von Absagen, die nur einen Hinweis geben (die Oberfläche zeigt sie als Hinweis bzw. Warnung)
@@ -224,12 +233,39 @@ def _terminieren(kontext: Kontext, station: SessionConsultation, kennung: Any) -
     Issue #316) sehen nie einen TOP ohne seine Beratungsstation.
     """
     paper = station.paper
-    if station.agenda_item_id:
+    # Erst die Vorlage sperren, dann den Stand der Station frisch lesen: So laufen alle Terminierungen und Änderungen
+    # einer Vorlage nacheinander (``aendern`` sperrt ebenfalls zuerst die Vorlage), zwei gleichzeitige Aufrufe legen
+    # keine zwei TOPs an, und die Station selbst bleibt ungesperrt. Ihr Ergebnisweg über den TOP sperrt erst die
+    # Station, dann die Vorlage; eine Stationssperre hier könnte mit ihm aufeinander warten (Deadlock).
+    list(SessionPaper.objects.select_for_update(of=("self",)).filter(pk=paper.pk).values_list("pk"))
+    station.refresh_from_db(fields=["agenda_item", "result", "meeting", "order", "role", "authoritative"])
+    # Vertagt (Issue #592): Die vertagte Station bleibt mit ihrem TOP stehen, wie sie in der Niederschrift ihrer Sitzung
+    # steht (auch nach der Genehmigung unverändert). Die erneute Beratung wird eine neue Station desselben Gremiums
+    # direkt dahinter, mit einem TOP auf einer anderen Sitzung.
+    vertagt: SessionConsultation | None = station if station.is_deferred else None
+    if station.agenda_item_id and vertagt is None:
         raise CommandError.of(409, "schon-terminiert", SCHON_TERMINIERT)
+    if vertagt is not None and vertagt.hat_folgestation():
+        raise CommandError.of(409, "schon-terminiert", SCHON_ERNEUT)
     # Nur freigegebene Vorlagen kommen auf die Tagesordnung (Issue #721)
     blocker = agenda_service.scheduling_error(paper)
     if blocker:
         raise CommandError.of(409, "nicht-freigegeben", blocker)
+    if vertagt is not None:
+        if not kennung:
+            raise CommandError.rule(NEUE_SITZUNG_FEHLT, "meeting")
+        neue_sitzung = _sitzung(kontext, kennung, vertagt.organization)
+        assert neue_sitzung is not None
+        if vertagt.agenda_item is not None and neue_sitzung.pk == vertagt.agenda_item.meeting_id:
+            raise CommandError.rule(GLEICHE_SITZUNG, "meeting")
+        station = SessionConsultation(
+            paper=paper,
+            organization=vertagt.organization,
+            meeting=neue_sitzung,
+            role=vertagt.role,
+            authoritative=vertagt.authoritative,
+            order=vertagt.order + 1,
+        )
     meeting = station.meeting
     if meeting is not None and not meeting_visible(kontext.rechte, meeting):
         # Auch beim Weiterleiten: TOPs in nichtöffentlichen Sitzungen nur mit NÖ-Sichtrecht
@@ -260,6 +296,9 @@ def _terminieren(kontext: Kontext, station: SessionConsultation, kennung: Any) -
             raise CommandError.of(409, "vorlage-geaendert", VORLAGE_GEAENDERT)
         tracked.paper(paper)
         tracked.agenda(meeting)
+        if vertagt is not None:
+            # Platz für die neue Station direkt hinter der vertagten; die folgenden rücken nach
+            paper.consultations.filter(order__gt=vertagt.order).update(order=F("order") + 1)
         item = SessionAgendaItem.objects.create(
             meeting=meeting,
             number="?",  # wird durch renumber_agenda gesetzt

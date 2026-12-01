@@ -356,8 +356,13 @@ class PaperDetailView(SessionViewMixin, DetailView):
                 "order", "created_at"
             )
         )
-        for station in context["consultations"]:
+        stationen = context["consultations"]
+        for station in stationen:
             station.noe_hidden = consultation_hidden(permissions, station)
+            # Vertagt und noch nicht erneut terminiert (Issue #592): keine spätere Station desselben Gremiums
+            station.erneut_offen = station.is_deferred and not any(
+                s.organization_id == station.organization_id and s.order > station.order for s in stationen
+            )
         context["consultation_can_edit"] = self.has_permission("edit_papers")
         context["consultation_can_schedule"] = self.has_permission("edit_meetings")
         # Terminieren erst nach der Freigabe (Issue #721); Stationen planen geht schon im Entwurf

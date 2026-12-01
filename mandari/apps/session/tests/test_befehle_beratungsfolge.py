@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from django.core.cache import cache
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.session.befehle import beratungsfolge as bf
@@ -256,6 +257,165 @@ def test_weiterleiten_ueber_beide_wege(welt: Welt) -> None:
     SessionConsultation.objects.filter(pk=zweite.pk).update(result="approved")
     antwort = api(user, welt.tenant, bf.WEITERLEITEN, {"consultation": str(zweite.pk)})
     assert antwort.status_code == 409 and antwort.json()["detail"] == bf.LETZTE_STATION
+
+
+def _vertagt(welt: Welt) -> tuple[SessionConsultation, SessionAgendaItem]:
+    """Station mit TOP im Bauausschuss, dort vertagt (das Ergebnis schreibt der TOP an die Station zurück)."""
+    station = welt.station(meeting=welt.sitzung)
+    api(welt.dienst[0], welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk)})
+    station.refresh_from_db()
+    top = station.agenda_item
+    assert top is not None
+    top.vote_result = "deferred"
+    top.save()
+    station.refresh_from_db()
+    assert station.result == "deferred"
+    return station, top
+
+
+def test_vertagte_station_bleibt_offen_und_wird_nicht_weitergeleitet(welt: Welt) -> None:
+    """Issue #592: „Vertagt“ ist kein Ergebnis der Station; weiterleiten geht erst nach der erneuten Beratung."""
+    station, _ = _vertagt(welt)
+    welt.station(organization=welt.rat, order=2, meeting=welt.ratssitzung)
+    assert station.is_deferred and not station.is_done
+
+    antwort = api(welt.dienst[0], welt.tenant, bf.WEITERLEITEN, {"consultation": str(station.pk)})
+    assert antwort.status_code == 409 and antwort.json()["type"].endswith("/ohne-ergebnis")
+    assert not SessionAgendaItem.objects.filter(meeting=welt.ratssitzung).exists()
+
+
+def test_vertagte_station_erneut_terminieren_ueber_beide_wege(welt: Welt) -> None:
+    """Issue #592: neue Station desselben Gremiums direkt dahinter, die vertagte bleibt mit ihrem TOP stehen."""
+    user = welt.dienst[0]
+    station, vertagter_top = _vertagt(welt)
+    rat = welt.station(organization=welt.rat, order=2, meeting=welt.ratssitzung)
+    spaeter = SessionMeeting.objects.create(
+        tenant=welt.tenant,
+        name="Bauausschuss",
+        organization=welt.ausschuss,
+        start=welt.sitzung.start + timedelta(days=28),
+    )
+
+    # Ohne neue Sitzung und mit der Sitzung, in der vertagt wurde, entsteht nichts
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk)})
+    assert antwort.status_code == 422 and antwort.json()["detail"] == bf.NEUE_SITZUNG_FEHLT
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk), "meeting": str(welt.sitzung.pk)})
+    assert antwort.status_code == 422 and antwort.json()["detail"] == bf.GLEICHE_SITZUNG
+    antwort = api(
+        user, welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk), "meeting": str(welt.ratssitzung.pk)}
+    )
+    assert antwort.status_code == 422 and antwort.json()["detail"] == bf.SITZUNG_FREMD
+    assert SessionAgendaItem.objects.filter(paper=welt.paper).count() == 1
+
+    _, meldungen = formular(user, welt.url(f"/consultations/{station.pk}/schedule/"), {"meeting": str(spaeter.pk)})
+    assert len(meldungen) == 1 and meldungen[0].endswith("wurde aus der Beratungsfolge angelegt.")
+
+    # Die vertagte Station bleibt unverändert; dahinter die neue, der Rat rückt nach
+    station.refresh_from_db()
+    assert (station.agenda_item_id, station.result, station.order) == (vertagter_top.pk, "deferred", 1)
+    neu = SessionConsultation.objects.get(paper=welt.paper, organization=welt.ausschuss, order=2)
+    assert neu.agenda_item is not None and neu.agenda_item.meeting_id == spaeter.pk
+    assert (neu.meeting_id, neu.result, neu.role) == (spaeter.pk, "pending", station.role)
+    rat.refresh_from_db()
+    assert rat.order == 3
+    vertagter_top.refresh_from_db()
+    assert (vertagter_top.meeting_id, vertagter_top.vote_result) == (welt.sitzung.pk, "deferred")
+    assert station.hat_folgestation()
+
+    # Ein zweites Mal entsteht nichts, die neue Station ist regulär terminiert
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk), "meeting": str(spaeter.pk)})
+    assert antwort.status_code == 409 and antwort.json()["detail"] == bf.SCHON_ERNEUT
+    _, meldungen = formular(user, welt.url(f"/consultations/{neu.pk}/schedule/"))
+    assert meldungen == [bf.SCHON_TERMINIERT]
+    assert SessionAgendaItem.objects.filter(paper=welt.paper).count() == 2
+
+
+def test_vertagte_station_nach_genehmigter_niederschrift_erneut_terminieren(welt: Welt) -> None:
+    """Issue #592: Die Niederschrift der vertagenden Sitzung ist genehmigt; ihr TOP und die Station bleiben, wie sie sind."""
+    from apps.session.models import SessionProtocol
+    from apps.session.services import protocol_lock
+
+    station, vertagter_top = _vertagt(welt)
+    SessionProtocol.objects.create(meeting=welt.sitzung, status="approved", approved_at=timezone.now())
+    assert protocol_lock.is_locked(welt.sitzung.pk)
+    spaeter = SessionMeeting.objects.create(
+        tenant=welt.tenant,
+        name="Bauausschuss",
+        organization=welt.ausschuss,
+        start=welt.sitzung.start + timedelta(days=28),
+    )
+
+    antwort = api(
+        welt.dienst[0], welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk), "meeting": str(spaeter.pk)}
+    )
+    assert antwort.status_code == 201, antwort.content
+    station.refresh_from_db()
+    assert (station.agenda_item_id, station.result) == (vertagter_top.pk, "deferred")
+    assert SessionAgendaItem.objects.filter(meeting=spaeter, paper=welt.paper).exists()
+
+
+def _sperrfolge(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Vorlage und Station in der Reihenfolge, in der Befehle sie sperren (``select_for_update``; SQLite ohne Wirkung)."""
+    folge: list[str] = []
+    original = QuerySet.select_for_update
+
+    def aufzeichnen(self: QuerySet[Any], *args: Any, **kwargs: Any) -> QuerySet[Any]:
+        if self.model in (SessionPaper, SessionConsultation):
+            folge.append(self.model.__name__)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(QuerySet, "select_for_update", aufzeichnen)
+    return folge
+
+
+def test_terminieren_sperrt_in_derselben_reihenfolge_wie_aendern(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Gleichzeitige Befehle an einer Vorlage dürfen nicht aufeinander warten (Deadlock): ``aendern`` sperrt erst die
+    Vorlage, dann die Station. Terminieren sperrt nur die Vorlage und liest die Station danach frisch, auch bei einer
+    vertagten Station; so kollidiert es weder mit ``aendern`` noch mit dem Ergebnisweg über den TOP (erst die Station).
+    """
+    user = welt.dienst[0]
+    ohne_top = welt.station(meeting=welt.sitzung)
+    folge = _sperrfolge(monkeypatch)
+    api(user, welt.tenant, bf.AENDERN, {"consultation": str(ohne_top.pk), "authoritative": True})
+    assert folge[:2] == ["SessionPaper", "SessionConsultation"]
+
+    folge.clear()
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(ohne_top.pk)})
+    assert antwort.status_code == 201, antwort.content
+    assert folge[0] == "SessionPaper" and "SessionConsultation" not in folge
+
+    top = SessionConsultation.objects.select_related("agenda_item").get(pk=ohne_top.pk).agenda_item
+    assert top is not None
+    top.vote_result = "deferred"
+    top.save()
+    spaeter = SessionMeeting.objects.create(
+        tenant=welt.tenant,
+        name="Bauausschuss",
+        organization=welt.ausschuss,
+        start=welt.sitzung.start + timedelta(days=28),
+    )
+    folge.clear()
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(ohne_top.pk), "meeting": str(spaeter.pk)})
+    assert antwort.status_code == 201, antwort.content
+    assert folge[0] == "SessionPaper" and "SessionConsultation" not in folge
+
+
+def test_vertagt_ist_kein_beschluss(welt: Welt) -> None:
+    """Issue #592: keine Beschlussnummer und kein Eintrag im Beschlussregister für vertagte TOPs."""
+    from apps.session.services import resolution_service
+
+    _, vertagter_top = _vertagt(welt)
+    beschlossen = SessionAgendaItem.objects.create(
+        meeting=welt.sitzung, number="2", name="Gehweg", vote_result="approved", paper=None
+    )
+
+    assert resolution_service.ensure_numbers_for_meeting(welt.sitzung) == 1
+    vertagter_top.refresh_from_db()
+    beschlossen.refresh_from_db()
+    assert not vertagter_top.resolution_number and beschlossen.resolution_number
+    register = list(resolution_service.decided_items(welt.tenant, include_non_public=True))
+    assert register == [beschlossen]
 
 
 def test_station_eines_anderen_mandanten_und_ohne_noe_recht(welt: Welt) -> None:

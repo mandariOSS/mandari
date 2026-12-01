@@ -32,6 +32,14 @@
 
 [[eintrag]]
 datum = 2026-12-01
+version = "0.14.1"
+bereich = "ueberall"
+titel = "Mehr Sicherheit für verbundene Anwendungen, Work bleibt, wie es war."
+text = """Diese Version macht die Anmeldung über verbundene Anwendungen sicherer und berichtigt in Session, wie \
+vertagte Tagesordnungspunkte behandelt werden. In Work bleibt alles, wie es war."""
+
+[[eintrag]]
+datum = 2026-12-01
 version = "0.14.0"
 bereich = "dokumente"
 titel = "Dokumente kennzeichnen Sie als Entwurf, mit Wasserzeichen auf jeder Seite."

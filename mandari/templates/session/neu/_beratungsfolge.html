@@ -67,13 +67,29 @@ consultation_organizations, consultation_meetings, tenant_slug).
                     {% elif station.meeting %}Noch kein TOP in der Zielsitzung <c-ui.textlink href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=station.meeting.id %}">{{ station.meeting.name }} ({{ station.meeting.start|date:"d.m.Y" }})</c-ui.textlink>
                     {% else %}Noch nicht terminiert{% endif %}
                 </p>
-                {% if consultation_can_schedule and not consultation_schedule_blocker %}{% if station.meeting and not station.agenda_item and not station.noe_hidden or station.is_done and not station.noe_hidden and not forloop.last %}
+                {% if consultation_can_schedule and not consultation_schedule_blocker %}{% if station.meeting and not station.agenda_item and not station.noe_hidden or station.is_done and not station.noe_hidden and not forloop.last or station.erneut_offen and not station.noe_hidden %}
                 <div class="mt-2 flex flex-wrap items-center gap-2">
                     {% if consultation_can_schedule and not consultation_schedule_blocker and not station.agenda_item and station.meeting and not station.noe_hidden %}
                     <form method="post" action="{% url 'session:consultation_schedule' tenant_slug=tenant_slug consultation_id=station.id %}">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="secondary" size="sm" title="TOP auf der Zielsitzung anlegen">TOP anlegen</c-ui.button>
+                    </form>
+                    {% endif %}
+                    {% if station.erneut_offen and not station.noe_hidden %}
+                    {# Vertagt (Issue #592): neue Station desselben Gremiums mit TOP in einer anderen Sitzung #}
+                    <form method="post" action="{% url 'session:consultation_schedule' tenant_slug=tenant_slug consultation_id=station.id %}" class="flex flex-wrap items-center gap-2" data-testid="erneut-terminieren">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <label for="station-erneut-{{ station.id }}" class="sr-only">Sitzung für die erneute Beratung</label>
+                        <select name="meeting" id="station-erneut-{{ station.id }}" required
+                                class="h-8 min-w-0 max-w-full rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                            <option value="">Sitzung wählen</option>
+                            {% for meeting in consultation_meetings %}
+                            {% if station.organization_id in meeting.participating_organization_ids and meeting.id != station.agenda_item.meeting_id %}<option value="{{ meeting.id }}">{{ meeting.start|date:"d.m.Y" }}, {{ meeting.name }}</option>{% endif %}
+                            {% endfor %}
+                        </select>
+                        <c-ui.button type="submit" variant="secondary" size="sm" title="Neuen TOP in der gewählten Sitzung anlegen">Erneut terminieren</c-ui.button>
                     </form>
                     {% endif %}
                     {% if consultation_can_schedule and not consultation_schedule_blocker and station.is_done and not station.noe_hidden and not forloop.last %}

@@ -23,6 +23,13 @@
 
 [[eintrag]]
 datum = 2026-12-01
+version = "0.14.1"
+titel = "Keine Änderungen am Bürgerportal."
+text = """Diese Version macht die Anmeldung über verbundene Anwendungen sicherer und berichtigt in Session, der \
+Anwendung für Verwaltungen, wie vertagte Tagesordnungspunkte behandelt werden. Am Bürgerportal bleibt alles, wie es war."""
+
+[[eintrag]]
+datum = 2026-12-01
 version = "0.14.0"
 titel = "Genauere Orte auf der Karte."
 text = """Anschriften aus Briefköpfen, etwa von Fraktionsbüros, Verwaltungsstellen oder Unterzeichnenden, gelten nicht \

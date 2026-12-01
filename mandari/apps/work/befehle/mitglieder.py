@@ -88,7 +88,7 @@ def fachgebiete_zuordnen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(ROLLEN, recht=SEITE)
+@befehl(ROLLEN, recht=SEITE, nur_person=True)
 def rollen_zuordnen(kontext: Kontext) -> HandlerResult:
     """Rollen zuordnen (keine Rechteausweitung, mindestens ein Administrator); die Liste ersetzt die bisherige."""
     mitglied = _mitglied(kontext, aktion=("members.manage_roles", KEINE_ROLLEN))
@@ -97,7 +97,7 @@ def rollen_zuordnen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(EINZELRECHTE, recht=SEITE)
+@befehl(EINZELRECHTE, recht=SEITE, nur_person=True)
 def einzelrechte_aendern(kontext: Kontext) -> HandlerResult:
     """Zusätzliche und verweigerte Einzelrechte (nur Administratoren); beide Listen ersetzen die bisherigen."""
     mitglied = _mitglied(kontext)
@@ -111,7 +111,7 @@ def einzelrechte_aendern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(DEAKTIVIEREN, recht=SEITE)
+@befehl(DEAKTIVIEREN, recht=SEITE, nur_person=True)
 def deaktivieren(kontext: Kontext) -> HandlerResult:
     """Mitglied deaktivieren; offene Einladungen der Person verfallen."""
     mitglied = _mitglied(kontext, aktion=("members.remove", KEIN_DEAKTIVIEREN))
@@ -120,7 +120,7 @@ def deaktivieren(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(REAKTIVIEREN, recht=SEITE)
+@befehl(REAKTIVIEREN, recht=SEITE, nur_person=True)
 def reaktivieren(kontext: Kontext) -> HandlerResult:
     """Deaktivierte Mitgliedschaft wieder aktivieren und die Person per Mail informieren."""
     mitglied = _mitglied(kontext)
@@ -129,7 +129,7 @@ def reaktivieren(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied, mail=bool(mail))
 
 
-@befehl(ENTFERNEN, recht=SEITE)
+@befehl(ENTFERNEN, recht=SEITE, nur_person=True)
 def entfernen(kontext: Kontext) -> HandlerResult:
     """Mitglied endgültig entfernen; Inhalte der Organisation bleiben, persönliche Daten entfallen."""
     mitglied = _mitglied(kontext, aktion=("members.remove", KEIN_ENTFERNEN))
@@ -139,7 +139,7 @@ def entfernen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(LOESCHUNG_PLANEN, recht=SEITE)
+@befehl(LOESCHUNG_PLANEN, recht=SEITE, nur_person=True)
 def loeschung_planen(kontext: Kontext) -> HandlerResult:
     """„Nur Lesen, Löschung nach 30 Tagen“ (Issue #1237) und Mail an die Person."""
     mitglied = _mitglied(kontext, aktion=("members.remove", KEIN_ENTFERNEN))
@@ -151,7 +151,7 @@ def loeschung_planen(kontext: Kontext) -> HandlerResult:
     )
 
 
-@befehl(LOESCHUNG_ZURUECK, recht=SEITE)
+@befehl(LOESCHUNG_ZURUECK, recht=SEITE, nur_person=True)
 def loeschung_zuruecknehmen(kontext: Kontext) -> HandlerResult:
     """Geplante Löschung zurücknehmen; die Mitgliedschaft bleibt deaktiviert."""
     mitglied = _mitglied(kontext, aktion=("members.remove", KEIN_ENTFERNEN))
@@ -160,7 +160,7 @@ def loeschung_zuruecknehmen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(EIGENTUEMER, recht=SEITE)
+@befehl(EIGENTUEMER, recht=SEITE, nur_person=True)
 def eigentuemer_uebertragen(kontext: Kontext) -> HandlerResult:
     """Eigentümerschaft auf ein aktives Mitglied übertragen (nur durch den Eigentümer)."""
     mitglied = _mitglied(kontext)

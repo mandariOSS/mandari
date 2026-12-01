@@ -10635,7 +10635,7 @@
       "post": {
         "operationId": "befehl_session_consultation_schedule_v1",
         "summary": "Beratungsstation terminieren",
-        "description": "Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Für eine vertagte Station entsteht direkt dahinter eine neue Station desselben Gremiums mit einem TOP auf der genannten anderen Sitzung; die vertagte Station bleibt mit ihrem TOP unverändert. Die Quittung nennt dann die neue Station. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "session.consultation.schedule",
         "security": [
           {
@@ -106691,7 +106691,7 @@
       },
       "befehl.session.consultation.schedule.v1": {
         "title": "Beratungsstation terminieren",
-        "description": "Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+        "description": "Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Für eine vertagte Station entsteht direkt dahinter eine neue Station desselben Gremiums mit einem TOP auf der genannten anderen Sitzung; die vertagte Station bleibt mit ihrem TOP unverändert. Die Quittung nennt dann die neue Station. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
         "x-visibility": "nichtoeffentlich",
@@ -106709,7 +106709,7 @@
           },
           "meeting": {
             "title": "Zielsitzung",
-            "description": "Nur für Stationen ohne Zielsitzung: Kennung der Sitzung des Gremiums.",
+            "description": "Für Stationen ohne Zielsitzung und für vertagte Stationen (Pflicht, eine andere Sitzung): Kennung der Sitzung des Gremiums.",
             "type": [
               "string",
               "null"
@@ -124203,8 +124203,7 @@
               "ratsdaten:lesen": "Ratsdaten lesen, die du selbst lesen darfst; Nichtöffentliches gehört nicht dazu",
               "einreichung:schreiben": "Anträge in deinem Namen einreichen",
               "session:lesen": "In Session lesen, was du dort selbst sehen darfst, etwa Anträge; Nichtöffentliches gehört nicht dazu",
-              "work:lesen": "In Work lesen, was du in deinen Organisationen selbst sehen darfst; Nichtöffentliches gehört nicht dazu",
-              "work:schreiben": "In Work in deinem Namen handeln, soweit du es selbst darfst"
+              "work:lesen": "In Work lesen, was du in deinen Organisationen selbst sehen darfst; Nichtöffentliches gehört nicht dazu"
             }
           },
           "clientCredentials": {

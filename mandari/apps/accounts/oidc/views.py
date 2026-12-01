@@ -56,7 +56,7 @@ from .. import security_audit
 from ..middleware import REQUIREMENT_TARGETS, open_requirement
 from ..views import REAUTH_PARAM
 from . import catalog, provider_enabled, reauth, selectors, services, throttle
-from .access import has_second_factor
+from .access import effective_scopes, has_second_factor
 from .client_assertion import ALGORITHMS
 from .validator import signed_in_as
 
@@ -276,7 +276,7 @@ class IntrospectView(OAuthLibMixin, View):  # type: ignore[misc]  # Bibliothek o
         data: dict[str, Any] = {
             "active": True,
             "token_type": "Bearer",
-            "scope": " ".join(sorted(set(str(token.scope).split()) & set(client.scope_list))),
+            "scope": " ".join(sorted(effective_scopes(str(token.scope), client, token.user))),
             "client_id": client.client_id,
             "exp": int(calendar.timegm(token.expires.utctimetuple())),
             "iat": int(calendar.timegm(token.created.utctimetuple())),

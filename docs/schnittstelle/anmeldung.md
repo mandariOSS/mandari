@@ -75,7 +75,7 @@ vertrauenswürdig markiert werden und kommen ohne Zustimmungsseite aus. Fremde A
 | `einreichung:schreiben` | Profil Einreichung: einreichen, zurücknehmen, zur Ladung zurückmelden (nur im Namen einer Person wirksam) | ja | ja |
 | `session:lesen` | Session lesen, soweit die Person es selbst darf, etwa Anträge in der Session-API v1; nie Nichtöffentliches | ja | nein |
 | `work:lesen` | Work lesen, soweit die Person es in ihren Organisationen selbst darf (Bereich von Work folgt) | ja | nein |
-| `work:schreiben` | Befehle von Work im Namen der Person (Bereich von Work folgt) | ja | nein |
+| `work:schreiben` | Befehle von Work im Namen der Person; Anmeldung mit zweitem Faktor Pflicht, höchstens 7 Tage danach | ja | nein |
 | `mandari:bereitstellung` | Bereitstellung von Organisationen und Mandanten (folgt) | nein | ja |
 | `ratsdaten:nichtoeffentlich` | Nichtöffentliches lesen, soweit die Person es selbst sehen darf (nichtöffentliche Ausgabe); Anmeldung mit zweitem Faktor Pflicht, höchstens 7 Tage danach | ja | nein |
 | `sitzung:lesen` | Alle Sitzungsdaten des gebundenen Mandanten einschließlich Nichtöffentlichem (nichtöffentliche Ausgabe); nur für Dienste mit Bindung an einen Mandanten | nein | ja |
@@ -90,6 +90,12 @@ mit `ratsdaten:nichtoeffentlich` und `sitzung:lesen` und nur über die [nichtöf
 Scopes muss die Plattform-Administration einer Anwendung ausdrücklich erlauben. Nimmt die Plattform-Administration einer
 Anwendung einen Scope weg, gilt er auch für ihre bestehenden Tokens sofort nicht mehr, ebenso bei `userinfo` und
 in neuen Tokens aus bestehenden Refresh-Tokens. Für gesperrte Konten gibt es keine neuen Tokens.
+
+**Nur die Person selbst:** Befehle, die Zugänge, Rollen und Rechte, Einladungen, Sicherheits- und Löscheinstellungen,
+Datenexporte oder Bankverbindungen ändern, nimmt mandari nie über das Access-Token einer Anwendung an, auch
+wenn die Person das Recht hat (403 `keine-berechtigung`). Sonst könnte sich eine Anwendung einen Zugang anlegen, der
+ihren Widerruf übersteht. Die Liste steht in `hub/commands/channel.py` (`NUR_PERSON`), etwa `session.api_token.create`,
+`session.two_factor_policy.save`, `work.invitation.create`, `work.role.update` und `work.organization.transfer_ownership`.
 
 ### Code-Ablauf Schritt für Schritt
 
@@ -168,7 +174,9 @@ kann sich ändern und taugt nicht als Kennung.
   ersetztes Refresh-Token noch einmal benutzt, widerruft mandari die ganze Kette; die Person muss sich dann neu
   anmelden. Das gilt auch für zwei gleichzeitige Refreshes mit demselben Token: Anwendungen erneuern nacheinander,
   nie parallel (etwa aus mehreren Tabs). Ein Refresh-Token verfällt 30 Tage nach dem Ablauf seines letzten
-  Access-Tokens (`OIDC_REFRESH_TOKEN_DAYS`).
+  Access-Tokens (`OIDC_REFRESH_TOKEN_DAYS`). Jede Kette endet spätestens 90 Tage nach der Anmeldung, aus der sie
+  stammt, und sofort, wenn das Konto eine offene Pflicht hat (etwa eine neue Zwei-Faktor-Pflicht der
+  Organisation); dann meldet sich die Person neu an.
 
 ```bash
 curl -u '<client-id>:<client-secret>' https://mandari.example.org/oauth/token/ \

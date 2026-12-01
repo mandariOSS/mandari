@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Befehle nur für die Person selbst (Sicherheitsprüfung des OpenID-Connect-Anbieters, Issue #1206).
+
+Zugänge und Token, Rollen und Rechte, Einladungen, Sicherheits- und Löscheinstellungen, Datenexporte und
+Bankverbindungen sendet nur die Person selbst, über die Oberfläche oder die Schnittstelle mit ihrer Browser-Sitzung.
+Eine Anwendung mit Access-Token bekommt 403, auch wenn die Person das Recht hat. Sonst könnte sich eine Anwendung,
+der eine Verwaltungsperson zugestimmt hat, einen Zugang anlegen, der ihren Widerruf übersteht.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from apps.tenants.models import UserInvitation
+from hub.commands import channel, get_dispatcher
+
+from .befehlshilfen import api, mit_token
+
+#: Die vollständige Liste. Ein neuer Befehl dieser Art gehört hierher und an ``befehl(…, nur_person=True)``.
+ERWARTET = {
+    # Session
+    "session.api_token.create",
+    "session.api_token.revoke",
+    "session.delegation.create",
+    "session.delegation.revoke",
+    "session.fileblob.purge",
+    "session.four_eyes.configure",
+    "session.oparl_access.save",
+    "session.privacy_purge.run",
+    "session.privacy_settings.save",
+    "session.protocol_approval.configure",
+    "session.protocol_service.configure",
+    "session.role.create",
+    "session.role.delete",
+    "session.role.update",
+    "session.sepa_debtor.save",
+    "session.two_factor_policy.save",
+    "session.user.assign_roles",
+    "session.user.deactivate",
+    "session.user.reactivate",
+    # Work
+    "work.application.create",
+    "work.application.delete",
+    "work.application.lock",
+    "work.application.renew_secret",
+    "work.application.unlock",
+    "work.calendar_feed.regenerate",
+    "work.data_export.create",
+    "work.data_export.delete",
+    "work.guest.invite",
+    "work.guest.resend_access",
+    "work.invitation.cancel",
+    "work.invitation.create",
+    "work.invitation.resend",
+    "work.membership.approve_registration",
+    "work.membership.assign_roles",
+    "work.membership.cancel_deletion",
+    "work.membership.deactivate",
+    "work.membership.reactivate",
+    "work.membership.reject_registration",
+    "work.membership.remove",
+    "work.membership.schedule_deletion",
+    "work.membership.update_permissions",
+    "work.organization.configure_registration",
+    "work.organization.transfer_ownership",
+    "work.organization.update_mail_delivery",
+    "work.organization.update_security",
+    "work.public_api_access.regenerate_token",
+    "work.public_api_access.update",
+    "work.role.create",
+    "work.role.delete",
+    "work.role.reset_to_default",
+    "work.role.restore_defaults",
+    "work.role.update",
+    "work.submission_connection.connect",
+    "work.submission_connection.disconnect",
+}
+
+
+def test_liste_ist_vollstaendig_und_registriert() -> None:
+    registriert = {name for name, _version in get_dispatcher().handlers}
+    assert channel.NUR_PERSON == ERWARTET
+    assert registriert >= ERWARTET
+
+
+@pytest.mark.django_db
+class TestEinladung:
+    def test_nicht_ueber_ein_access_token(self, org: Any, make_member: Any) -> None:
+        admin = make_member(org, permissions=["members.invite"])
+        antwort, _client_id = mit_token(admin.user, org, "work.invitation.create", {"email": "neu@example.org"})
+
+        assert antwort.status_code == 403, antwort.content
+        assert antwort.json()["detail"] == channel.NUR_PERSON_MELDUNG
+        assert not UserInvitation.objects.filter(organization=org, email="neu@example.org").exists()
+
+    def test_mit_der_browser_sitzung_der_person(self, org: Any, make_member: Any) -> None:
+        admin = make_member(org, permissions=["members.invite"])
+        antwort = api(admin.user, org, "work.invitation.create", {"email": "neu@example.org"})
+
+        assert antwort.status_code == 201, antwort.content
+        assert UserInvitation.objects.filter(organization=org, email="neu@example.org").exists()

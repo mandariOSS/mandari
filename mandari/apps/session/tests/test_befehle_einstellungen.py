@@ -36,7 +36,7 @@ from apps.session import befehle
 from apps.session.befehle import einstellungen as e
 from apps.session.models import SessionAPIToken, SessionAuditLog, SessionRole, SessionTenant, SessionUser
 from apps.session.services import oparl_access, privacy_service
-from hub.commands import get_dispatcher
+from hub.commands import channel, get_dispatcher
 
 pytestmark = pytest.mark.django_db
 
@@ -487,21 +487,40 @@ class TestZugaenge:
             erlaubt = _api(
                 Client(),
                 tenant,
-                e.ZWEI_FAKTOR,
-                {"required": True},
+                e.ERINNERUNGEN,
+                ERINNERUNGEN,
                 Authorization=f"Bearer {h.access_token(app, mit, scope=scope)}",
             )
             verwehrt = _api(
                 Client(),
                 tenant,
-                e.ZUGANG_ANLEGEN,
-                {"name": "Fraktion", "token": TOKEN},
+                e.ERINNERUNGEN,
+                ERINNERUNGEN,
                 Authorization=f"Bearer {h.access_token(app, ohne, scope=scope)}",
             )
 
         assert erlaubt.status_code == 201, erlaubt.content
-        eintrag = _letzter_eintrag(tenant, changes__has_key="require_2fa")
-        assert (eintrag.changes["weg"], eintrag.changes["anwendung"]) == ("schnittstelle", app.client_id)
         assert verwehrt.status_code == 403
         assert verwehrt.json()["detail"] == befehle.KEIN_API_ZUGANG
+
+    def test_sicherheit_und_zugaenge_nur_die_person_selbst(self, tenant: SessionTenant) -> None:
+        """Sicherheitsprüfung OIDC (#1206): auch mit Recht und API-Zugang nie über das Token einer Anwendung."""
+        mit = konto(tenant, can_manage_settings=True, can_access_api=True)[0]
+        app = h.anwendung(name="Ratsapp", scopes=["openid", catalog.SITZUNG_SCHREIBEN])[0]
+        scope = f"openid {catalog.SITZUNG_SCHREIBEN}"
+
+        with h.eingeschaltet():
+            enable_2fa(mit)
+            antworten = [
+                _api(Client(), tenant, befehl, inhalt, Authorization=f"Bearer {h.access_token(app, mit, scope=scope)}")
+                for befehl, inhalt in (
+                    (e.ZWEI_FAKTOR, {"required": False}),
+                    (e.ZUGANG_ANLEGEN, {"name": "Fraktion", "token": TOKEN}),
+                    (e.LOESCHLAUF, {"dry_run": True}),
+                )
+            ]
+
+        for antwort in antworten:
+            assert antwort.status_code == 403, antwort.content
+            assert antwort.json()["detail"] == channel.NUR_PERSON_MELDUNG
         assert not SessionAPIToken.objects.exists()

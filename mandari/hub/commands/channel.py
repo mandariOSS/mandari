@@ -56,3 +56,25 @@ def channel(value: Channel) -> Iterator[Channel]:
 def current_channel() -> Channel:
     """Weg des laufenden Befehls; ohne Angabe ein anderes Modul (``intern``)."""
     return _current.get() or Channel(INTERN)
+
+
+#: Befehle, die nur die Person selbst sendet, über die Oberfläche oder die Schnittstelle mit ihrer Browser-Sitzung, nie
+#: eine Anwendung mit Access-Token in ihrem Namen: Zugänge und Token, Rollen und Rechte, Einladungen, Sicherheits- und
+#: Löscheinstellungen, Datenexporte, Bankverbindungen (Sicherheitsprüfung des OpenID-Connect-Anbieters, Issue #1206).
+#: Sonst könnte eine Anwendung, der eine Person mit Verwaltungsrechten zugestimmt hat, sich einen Zugang anlegen, der
+#: den Widerruf der Anwendung übersteht, oder die Zwei-Faktor-Pflicht abschalten. Die Module tragen ihre Befehle über
+#: ``befehl(…, nur_person=True)`` ein; ``apps/common/tests/test_nur_person.py`` hält die Liste fest.
+NUR_PERSON: Final[set[str]] = set()
+NUR_PERSON_MELDUNG: Final = (
+    "Diesen Befehl sendet nur die Person selbst in mandari, nicht eine Anwendung in ihrem Namen."
+)
+
+
+def nur_person(name: str) -> None:
+    """Befehl ``name`` nur für die Person selbst freigeben (siehe ``NUR_PERSON``)."""
+    NUR_PERSON.add(name)
+
+
+def von_anwendung() -> bool:
+    """Kommt der laufende Befehl von einer Anwendung mit Access-Token (Client-ID des OpenID-Connect-Anbieters)?"""
+    return bool(current_channel().client_id)

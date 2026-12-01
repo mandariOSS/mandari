@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.14.1] – 2026-12-01
+
+### Sicherheit
+- OpenID-Connect-Anbieter, Befunde der Sicherheitsprüfung vor dem Einschalten in Produktion (#1206): Befehle, die Zugänge und Token, Rollen und Rechte, Einladungen, Sicherheits- und Löscheinstellungen, Datenexporte oder Bankverbindungen ändern, nimmt mandari nur noch von der Person selbst an, nie über das Access-Token einer Anwendung (403, Liste `hub.commands.channel.NUR_PERSON`, Kennzeichen `befehl(…, nur_person=True)` in Session und Work, 57 Befehle). Bisher konnte eine Anwendung, der eine Person mit Verwaltungsrechten zugestimmt hatte, etwa einen Einreichungszugang anlegen, der den Widerruf der Anwendung überstand, oder die Zwei-Faktor-Pflicht abschalten. `work:schreiben` ist jetzt geschützt wie `sitzung:schreiben` (zweiter Faktor, höchstens sieben Tage nach der Anmeldung). Ein Refresh endet bei einer offenen Pflicht des Kontos und spätestens 90 Tage nach der Anmeldung (`catalog.REFRESH_MAX_CHAIN_AGE`). Die Introspektion nennt nur noch Scopes, die das Token wirklich trägt (ohne zweiten Faktor keine geschützten). Der Anbieter ist in Produktion noch aus; Selbstbetrieb: erst mit dieser Version einschalten.
+
+### Behoben
+- Session: „Vertagt“ ist kein Beschluss (#592). Ein vertagter Tagesordnungspunkt erhält keine Beschlussnummer mehr und steht weder im Beschlussregister noch in der Beschlusskontrolle, in den Berichten, in der Kennzahl der Leitstelle oder in den Beschlüssen von Work und Bürgerportal. Die Beratungsstation bleibt offen: „Weiterleiten“ geht erst mit einem Ergebnis, und „Erneut terminieren“ legt direkt dahinter eine neue Station desselben Gremiums mit einem TOP auf einer anderen Sitzung an (Befehl `session.consultation.schedule` mit `meeting`). Die vertagte Station bleibt mit ihrem TOP unverändert, so wie sie in der Niederschrift ihrer Sitzung steht, auch nach deren Genehmigung. Schon vergebene Beschlussnummern vertagter TOPs bleiben unverändert.
+
 ## [0.14.0] – 2026-12-01
 
 ### Hinzugefügt
@@ -662,7 +670,8 @@ Release in Produktion. Selbst-Hoster lesen vor dem Update den Abschnitt „Brech
 Erste öffentliche Beta: Bürgerportal (Insight) mit OParl-Ingestor, mandari work für
 Fraktionen, mandari session für Verwaltungen.
 
-[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.14.0...dev
+[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.14.1...dev
+[0.14.1]: https://github.com/mandariOSS/mandari/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/mandariOSS/mandari/compare/v0.13.4...v0.14.0
 [0.13.4]: https://github.com/mandariOSS/mandari/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/mandariOSS/mandari/compare/v0.13.2...v0.13.3

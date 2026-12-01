@@ -39,7 +39,7 @@ EXPORT_UNBEKANNT: Final = "Der Export ist nicht bekannt."
 EXPORT_LAEUFT: Final = "export-laeuft"
 
 
-@befehl(EXPORT, recht=RECHT, auslauf=True)
+@befehl(EXPORT, recht=RECHT, auslauf=True, nur_person=True)
 def export(kontext: Kontext) -> HandlerResult:
     """Export der eigenen Daten anstoßen; die Quittung nennt die Kennung des Exports. Läuft einer, 409."""
     try:
@@ -53,7 +53,7 @@ def export(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(neu, format=neu.export_format)
 
 
-@befehl(EXPORT_LOESCHEN, recht=RECHT)
+@befehl(EXPORT_LOESCHEN, recht=RECHT, nur_person=True)
 def export_loeschen(kontext: Kontext) -> HandlerResult:
     """Eigenen Export samt Datei löschen."""
     with nicht_gefunden(EXPORT_UNBEKANNT):

@@ -57,6 +57,10 @@ WORK_SCHREIBEN = "work:schreiben"
 
 #: Höchstens so lange nach der Anmeldung gibt es Tokens mit einem geschützten Scope (``Scope.protected``)
 PROTECTED_MAX_LOGIN_AGE: Final = timedelta(days=7)
+#: Höchstdauer jeder Refresh-Kette ab der Anmeldung, aus der sie stammt (``auth_time``), auch ohne geschützten
+#: Scope: Danach meldet sich die Person neu an. Ohne Grenze liefe eine Kette, die alle 30 Tage genutzt wird, für
+#: immer (Sicherheitsprüfung #1206).
+REFRESH_MAX_CHAIN_AGE: Final = timedelta(days=90)
 
 
 @dataclass(frozen=True)
@@ -98,7 +102,15 @@ CATALOG: tuple[Scope, ...] = (
         True,
         False,
     ),
-    Scope(WORK_SCHREIBEN, "In Work in deinem Namen handeln, soweit du es selbst darfst", True, False, writes=True),
+    # Geschützt wie sitzung:schreiben: Work-Befehle reichen bis zu Rollen und Einladungen (Sicherheitsprüfung #1206)
+    Scope(
+        WORK_SCHREIBEN,
+        "In Work in deinem Namen handeln, soweit du es selbst darfst",
+        True,
+        False,
+        protected=True,
+        writes=True,
+    ),
     Scope(BEREITSTELLUNG, "Organisationen und Mandanten bereitstellen (nur für Dienste)", False, True, writes=True),
     Scope(
         RATSDATEN_NICHTOEFFENTLICH,
