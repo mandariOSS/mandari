@@ -370,9 +370,9 @@ def _sperrfolge(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 def test_terminieren_sperrt_in_derselben_reihenfolge_wie_aendern(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    Gleichzeitige Befehle an einer Station dürfen nicht aufeinander warten (Deadlock): Station ohne TOP erst die
-    Vorlage, dann die Station (wie ``aendern``); vertagte Station mit TOP erst die Station, dann die Vorlage (wie der
-    Weg über den TOP).
+    Gleichzeitige Befehle an einer Vorlage dürfen nicht aufeinander warten (Deadlock): Terminieren sperrt wie
+    ``aendern`` erst die Vorlage, dann die Station, auch bei einer vertagten Station (deren Nachrücken andere Stationen
+    derselben Vorlage berührt).
     """
     user = welt.dienst[0]
     ohne_top = welt.station(meeting=welt.sitzung)
@@ -398,7 +398,7 @@ def test_terminieren_sperrt_in_derselben_reihenfolge_wie_aendern(welt: Welt, mon
     folge.clear()
     antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(ohne_top.pk), "meeting": str(spaeter.pk)})
     assert antwort.status_code == 201, antwort.content
-    assert folge[:2] == ["SessionConsultation", "SessionPaper"]
+    assert folge[:2] == ["SessionPaper", "SessionConsultation"]
 
 
 def test_vertagt_ist_kein_beschluss(welt: Welt) -> None:

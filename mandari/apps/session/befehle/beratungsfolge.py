@@ -194,11 +194,10 @@ def terminieren(kontext: Kontext) -> HandlerResult:
     """Station terminieren: TOP auf der Zielsitzung anlegen; ohne Zielsitzung die aus ``meeting``."""
     kennung = kontext.inhalt["consultation"]
     station = _station(kontext, kennung)
-    # Gesperrt neu laden, damit zwei gleichzeitige Aufrufe nicht zwei TOPs anlegen. Reihenfolge wie bei ``aendern``:
-    # Station ohne TOP erst die Vorlage, dann die Station; Station mit TOP (vertagt) erst die Station, dann (in
-    # ``_terminieren``) die Vorlage, wie der Weg über den TOP. Sonst warten zwei Befehle aufeinander (Deadlock).
-    if station.agenda_item_id is None:
-        list(SessionPaper.objects.select_for_update(of=("self",)).filter(pk=station.paper_id).values_list("pk"))
+    # Gesperrt neu laden, damit zwei gleichzeitige Aufrufe nicht zwei TOPs anlegen. Immer erst die Vorlage, dann die
+    # Station, wie bei ``aendern``: So laufen alle Terminierungen derselben Vorlage nacheinander, auch zwei vertagte
+    # Stationen verschiedener Gremien, deren Nachrücken (``_terminieren``) die jeweils andere Station berührt.
+    list(SessionPaper.objects.select_for_update(of=("self",)).filter(pk=station.paper_id).values_list("pk"))
     station = _station(kontext, kennung, sperren=True)
     return _terminieren(kontext, station, kontext.inhalt.get("meeting"))
 
