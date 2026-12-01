@@ -3620,7 +3620,7 @@ Beispiel 1:
 
 ### session.consultation.schedule v1
 
-**Beratungsstation terminieren.** Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+**Beratungsstation terminieren.** Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Eine vertagte Station kommt mit einem neuen TOP auf die genannte andere Sitzung des Gremiums, ihr Ergebnis ist danach wieder offen; der vertagte TOP bleibt stehen. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -3630,7 +3630,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `consultation` | ja | Zeichenkette (uuid) | Kennung der Station (aus der Quittung beim Anlegen). |
-| `meeting` | nein | Zeichenkette oder null (uuid) | Nur für Stationen ohne Zielsitzung: Kennung der Sitzung des Gremiums. |
+| `meeting` | nein | Zeichenkette oder null (uuid) | Für Stationen ohne Zielsitzung und für vertagte Stationen (Pflicht, eine andere Sitzung): Kennung der Sitzung des Gremiums. |
 
 Beispiel 1:
 
