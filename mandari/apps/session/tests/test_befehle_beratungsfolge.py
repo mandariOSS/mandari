@@ -385,7 +385,8 @@ def test_terminieren_sperrt_in_derselben_reihenfolge_wie_aendern(welt: Welt, mon
     assert antwort.status_code == 201, antwort.content
     assert folge[:2] == ["SessionPaper", "SessionConsultation"]
 
-    top = SessionAgendaItem.objects.get(pk=SessionConsultation.objects.get(pk=ohne_top.pk).agenda_item_id)
+    top = SessionConsultation.objects.select_related("agenda_item").get(pk=ohne_top.pk).agenda_item
+    assert top is not None
     top.vote_result = "deferred"
     top.save()
     spaeter = SessionMeeting.objects.create(
