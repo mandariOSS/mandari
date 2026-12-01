@@ -7,6 +7,11 @@ Fraktionsvorsitzenden und die Bezirksverwaltung (alle mit Postleitzahl im Briefk
 Straße „Kinderhaus“, weil der Antrag das „Schulzentrum Kinderhaus“ als Vergleich nennt. Gemeint war nur die Schule
 im Titel. Anschriften mit Postleitzahl zählen deshalb nicht, und ein Straßenname ohne Straßen-Grundwort zählt nicht,
 wenn er nur als Teil eines Einrichtungs- oder Stadtteilnamens vorkommt.
+
+Die Neu-Verortung in Produktion zeigte weitere Briefköpfe (Formen nachgebildet, Anschriften erfunden): Leerzeilen
+zwischen Straße und Postleitzahl, Aufzählungszeichen aus Symbolschriften als Trenner, zweispaltige Briefköpfe mit der
+Straße mitten in der Zeile und die Postleitzahl vor der Straße. Dazu kam „Straße 4“: ein Straßenname aus OSM, der im
+Volltext als Ende von „Neusser Straße 4“ gefunden wurde.
 """
 
 from __future__ import annotations
@@ -18,7 +23,12 @@ import pytest
 
 from insight_core.models import OParlBody, OParlFile, OParlPaper, Street
 from insight_core.services.gazetteer import StreetGazetteer
-from insight_core.services.georeferencing import extract_with_gazetteer, ohne_anschriften, process_paper_georef
+from insight_core.services.georeferencing import (
+    extract_with_gazetteer,
+    ohne_anschriften,
+    ortsnamen,
+    process_paper_georef,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -98,6 +108,13 @@ class TestOhneAnschriften:
             ("Fraktionsbüro · Hafenweg 10 · 48153 Beispielstadt", "Fraktionsbüro", "Hafenweg"),
             ("Erika Musterfrau Am Lindenhof 124, 48167 Beispielstadt", "", "Lindenhof"),
             ("Kreisverband  Hafenweg 10  48153 Beispielstadt", "Kreisverband", "Hafenweg"),
+            # Leerzeilen oder eine Zeile nur aus Zeichen zwischen Straße und Postleitzahl, Hausnummer mit Strich
+            ("Ratsgruppe\nHafenweg 16-B  \n \n48153 Beispielstadt", "Ratsgruppe", "Hafenweg"),
+            ("Geschäftsstelle\nWolbecker Straße 7-8 \n.\n 48167 Beispielstadt", "Geschäftsstelle", "Wolbecker"),
+            # Aufzählungszeichen aus Symbolschriften (privater Unicode-Bereich) und deren Texterkennung als Trenner
+            ("Bezirksrathaus  Hafenweg 10  48153 Beispielstadt", "Bezirksrathaus", "Hafenweg"),
+            ("Bezirksrathaus + Hafenweg 10 + 48153 Beispielstadt", "Bezirksrathaus", "Hafenweg"),
+            ("Geschäftsstelle, Wolbecker Straße 7-8 . 48167 Beispielstadt", "Geschäftsstelle", "Wolbecker"),
         ],
     )
     def test_anschrift_faellt_weg(self, text: str, bleibt: str, faellt_weg: str) -> None:
@@ -115,6 +132,9 @@ class TestOhneAnschriften:
             "Hafenweg 10 info@example.org",
             "Hafenweg 10, www.example.org",
             "Postfach 12 34, Hafenweg 10",
+            # Umbrochene E-Mail-Adresse: „Mail:“ allein macht die Kontaktzeile
+            "Hafenweg 10 Mail: fraktion@stadt-",
+            "Hafenweg 10, Zimmer 642",
         ],
     )
     def test_kontaktzeile_faellt_ganz_weg(self, text: str, kommune: OParlBody) -> None:
@@ -139,10 +159,15 @@ class TestOhneAnschriften:
             "Zebrastreifen am Hafenweg. Rückfragen per E-Mail an die Fraktion.",
             # Ein Absatz in einer einzigen Zeile ist keine Kontaktzeile, auch mit Adresse darin
             "Der Hafenweg wird saniert. " * 10 + "Kontakt: info@example.org, Tel. 0251 123",
+            # Fünfstellige Zahl mit Einheit ist keine Postleitzahl
+            "Für die Wolbecker Straße 7\n15000 Euro bereitstellen.",
+            # Einfaches Leerzeichen: Listen von Bauvorhaben nennen so den Ort, um den es geht
+            "Sanierung Turnhalle Hafenweg 13 48153 Beispielstadt",
         ],
     )
     def test_ohne_postleitzahl_bleibt_alles(self, text: str) -> None:
         assert ohne_anschriften(text) == text
+        assert ohne_anschriften(text, ["Beispielstadt"]) == text
 
     def test_satz_vor_der_anschrift_bleibt(self, kommune: OParlBody) -> None:
         text = ohne_anschriften(
@@ -168,6 +193,104 @@ class TestOhneAnschriften:
         # Großzügige Grenze für langsame CI-Rechner; quadratischer Aufwand bräuchte hier Minuten
         assert time.perf_counter() - beginn < 5
         assert "Hafenweg" not in ergebnis and ergebnis.startswith("Wort Wort")
+
+
+class TestBriefkopfMitEigenemOrt:
+    """Steht hinter der Postleitzahl der eigene Ort, fallen Straßen mit Hausnummer auch mitten in der Zeile weg."""
+
+    ORTE = ("Beispielstadt",)
+
+    @pytest.mark.parametrize(
+        ("text", "faellt_weg"),
+        [
+            # Zweispaltig: Empfänger links, Rathaus rechts; die Straße steht mitten in der Zeile
+            (
+                "Herrn Bezirksbürgermeister Frau Oberbürgermeisterin\nErika Musterfrau Max Muster\n"
+                "Hafenweg 10 Hist. Rathaus\n48153 Beispielstadt 48143 Beispielstadt\nEingang beim Bürgermeister",
+                "Hafenweg",
+            ),
+            (
+                "Fraktion in der Bezirksvertretung\n48153 Beispielstadt - Wolbecker Straße 7\nGleichlautend an:",
+                "Wolbecker",
+            ),
+            ("Bezirksrathaus\n48153 Beispielstadt (Süd)\nWolbecker Str.7a, Zimmer 3", "Wolbecker"),
+            # Zwei Zeilen über der Postleitzahl, Abkürzung ohne Leerzeichen vor der Hausnummer
+            (
+                "Max Muster\nWolbecker Str.7-9\n- Haus 1 - Hist. Rathaus\n48167 Beispielstadt 48143 Beispielstadt",
+                "Wolbecker",
+            ),
+        ],
+    )
+    def test_strasse_im_briefkopf_faellt_weg(self, text: str, faellt_weg: str, kommune: OParlBody) -> None:
+        assert faellt_weg not in ohne_anschriften(text, self.ORTE)
+        assert _namen(ohne_anschriften(text, self.ORTE), kommune) == []
+
+    def test_ohne_eigenen_ort_bleibt_die_strasse_mitten_in_der_zeile(self) -> None:
+        text = "Hafenweg 10 Hist. Rathaus\n33602 Bielefeld 48143 Beispielstadt"
+        assert "Hafenweg 10" in ohne_anschriften(text, self.ORTE)
+        assert "Hafenweg 10" in ohne_anschriften("Hafenweg 10 Hist. Rathaus\n48153 Beispielstadt")
+
+    def test_tabelle_mit_kennziffern_bleibt(self) -> None:
+        text = (
+            "11016 Musikschule Hafenweg 57 141\n"
+            "21040 Beispielstadt-Kolleg; Wolbecker Str. 6 323\n"
+            "21224 Gymnasium Rothenburg 3 557"
+        )
+        assert ohne_anschriften(text, self.ORTE) == text
+
+    def test_wiederholte_postleitzahl_ist_keine_tabelle(self) -> None:
+        text = "Bezirksrathaus\n  Wolbecker Str.  419-421\n 48167 Beispielstadt\n\n48167 Beispielstadt fraktion@example"
+        assert "Wolbecker" not in ohne_anschriften(text, self.ORTE)
+
+    def test_antrag_mit_briefkopf_ueber_den_ort_der_kommune(
+        self, kommune: OParlBody, make_paper: Callable[..., OParlPaper]
+    ) -> None:
+        paper = make_paper(kommune, name="Spielplatz Rothenburg sanieren", paper_type="Antrag")
+        _datei(
+            paper,
+            "Herrn Bürgermeister Frau Oberbürgermeisterin\nHafenweg 10 Hist. Rathaus\n"
+            "48153 Beispielstadt 48143 Beispielstadt\nDer Spielplatz an der Rothenburg wird saniert.",
+        )
+        orte = process_paper_georef(paper, mode="regex")["locations"]
+        assert [ort["name"] for ort in orte] == ["Rothenburg"]
+
+
+@pytest.mark.parametrize(
+    ("name", "anzeigename", "erwartet"),
+    [
+        ("Stadt Köln, kreisfreie Stadt", "Köln", ("Köln",)),
+        ("Bundesstadt Bonn", "Bonn", ("Bonn", "Bundesstadt Bonn")),
+        ("Instance 0001", "Wuppertal", ("Instance 0001", "Wuppertal")),
+        ("Ortsgemeinde Herxheim", None, ("Herxheim",)),
+    ],
+)
+def test_ortsnamen_der_kommune(name: str, anzeigename: str | None, erwartet: tuple[str, ...]) -> None:
+    assert ortsnamen(OParlBody(name=name, display_name=anzeigename)) == erwartet
+
+
+class TestStrasseNurAusGrundwort:
+    """„Straße 4“ (so heißen in OSM manche Wege) ist im Volltext das Ende eines anderen Namens."""
+
+    @pytest.fixture
+    def koeln(self, geo_body: OParlBody, make_street: Callable[..., Street]) -> OParlBody:
+        make_street(geo_body, "Neusser Straße", 50.9600, 6.9500)
+        make_street(geo_body, "Straße 4", 50.9238, 6.9272)
+        make_street(geo_body, "Allee J", 50.9240, 6.9270)
+        return geo_body
+
+    @pytest.mark.parametrize(
+        ("text", "orte"),
+        [
+            ("Die Ampel an der Neusser Straße 4 wird erneuert.", ["Neusser Straße 4"]),
+            ("Umbau Neusser Straße 4-6", ["Neusser Straße 4"]),
+            ("Parken in der Lindenthaler Allee J. Müller ruft an.", []),
+            ("Die Frankfurter Straße 41 bekommt Bäume.", []),
+        ],
+    )
+    def test_grundwort_mit_nummer_wird_nicht_im_volltext_gefunden(
+        self, text: str, orte: list[str], koeln: OParlBody
+    ) -> None:
+        assert _namen(text, koeln) == orte
 
 
 class TestEinrichtungsname:
