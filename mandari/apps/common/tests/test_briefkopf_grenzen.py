@@ -75,11 +75,13 @@ def test_jede_seite_hat_briefkopf_und_nur_ihren_eigenen_inhalt() -> None:
 
     ergebnis = pdf.overlay_pdf_letterhead(inhalt, io.BytesIO(_seite("Fraktion im Rat der Stadt")))
 
-    seiten = [" ".join(seite.extract_text().split()) for seite in PdfReader(io.BytesIO(ergebnis)).pages]
+    # Ohne Leerraum vergleichen: Ab pypdf 7.2 trennt extract_text() Briefkopf und Seiteninhalt (zwei Inhaltsströme)
+    # nicht mehr durch ein Leerzeichen. Geprüft wird, was auf der Seite steht, nicht wie der Text ausgelesen wird.
+    seiten = ["".join(seite.extract_text().split()) for seite in PdfReader(io.BytesIO(ergebnis)).pages]
     assert seiten == [
-        "Fraktion im Rat der Stadt Seite Eins",
-        "Fraktion im Rat der Stadt Seite Zwei",
-        "Fraktion im Rat der Stadt Seite Drei",
+        "FraktionimRatderStadtSeiteEins",
+        "FraktionimRatderStadtSeiteZwei",
+        "FraktionimRatderStadtSeiteDrei",
     ]
 
 
