@@ -981,6 +981,9 @@ _PLZ_ZEILE_MAX = 60
 #: Was in einer Anschriftenzeile hinter Postleitzahl und Ort steht: nichts, ein Stadtteil in Klammern, eine zweite
 #: Postleitzahl (zweispaltig) oder ein Trenner vor der Straße
 _PLZ_ZEILE_REST_RE = re.compile(r"[ \t]*(?:\([^()\n]{1,40}\)[ \t]*)?(?:$|[" + _TRENNZEICHEN + r"]|\d{5}[ \t])")
+#: Hinter einem Ort mit Bindestrich („48165 Münster-Hiltrup“) nur ein Stadtteil in Klammern: Geht die Zeile weiter, ist
+#: es eher ein Name in einer Tabelle („21040 Köln-Kolleg; FS Sprache Judenkirchhofsweg 6“)
+_PLZ_ZEILE_REST_NACH_STADTTEIL_RE = re.compile(r"[ \t]*(?:\([^()\n]{1,40}\)[ \t]*)?$")
 #: Trenner vor dem Straßennamen einer Anschrift in derselben Zeile (Briefköpfe stehen oft zweispaltig in einer Zeile);
 #: ohne Binde- und Schrägstrich, die auch in Namen stehen
 _ANSCHRIFT_TRENNER_RE = re.compile(r"[,;\t|·•+«»∙▪■●-]| {2,}")
@@ -1112,6 +1115,24 @@ def _strassen_in_zeile(text: str, anfang: int, ende: int) -> list[tuple[int, int
     return bereiche
 
 
+def _ende_des_eigenen_orts(
+    text: str, plz: re.Match[str], zeile_anfang: int, zeile_ende: int, ort_re: re.Pattern[str] | None
+) -> int | None:
+    """
+    Ende von Postleitzahl und eigenem Ort, wenn die Zeile ab ``zeile_anfang`` eine kurze Anschriftenzeile ist, sonst
+    ``None``. Der Ort darf aus mehreren Wörtern bestehen („53604 Bad Honnef - Rathausplatz 1“); hinter einem Ort mit
+    Bindestrich („Köln-Mülheim“) darf nur ein Stadtteil in Klammern folgen.
+    """
+    if ort_re is None or len(text[zeile_anfang:zeile_ende].strip()) > _PLZ_ZEILE_MAX:
+        return None
+    ort = ort_re.match(text, plz.start("ort"), zeile_ende)
+    if ort is None:
+        return None
+    ende = max(plz.end(), ort.end())
+    rest_re = _PLZ_ZEILE_REST_NACH_STADTTEIL_RE if text.startswith("-", ort.end()) else _PLZ_ZEILE_REST_RE
+    return ende if rest_re.match(text, ende, zeile_ende) is not None else None
+
+
 def _zeilenende(text: str, position: int) -> int:
     ende = text.find("\n", position)
     return len(text) if ende < 0 else ende
@@ -1177,14 +1198,10 @@ def ohne_anschriften(text: str, orte: Iterable[str] = ()) -> str:
         vorige = _vorige_zeile(text, zeile_anfang)
         if _in_tabelle(text, vorige, zeile_ende, ort_re):
             continue
-        anschriftzeile = (
-            ort_re is not None
-            and ort_re.match(text, plz.start("ort")) is not None
-            and len(text[zeile_anfang:zeile_ende].strip()) <= _PLZ_ZEILE_MAX
-            and _PLZ_ZEILE_REST_RE.match(text, plz.end(), zeile_ende) is not None
-        )
-        if anschriftzeile:
-            weg.extend(_strassen_in_zeile(text, plz.end(), zeile_ende))
+        ort_ende = _ende_des_eigenen_orts(text, plz, zeile_anfang, zeile_ende, ort_re)
+        anschriftzeile = ort_ende is not None
+        if ort_ende is not None:
+            weg.extend(_strassen_in_zeile(text, ort_ende, zeile_ende))
         if vorige is None:
             continue
         # „Straße 10“ am Ende der (nicht leeren) Zeile über „48153 Münster“

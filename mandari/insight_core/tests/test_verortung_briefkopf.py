@@ -230,13 +230,30 @@ class TestBriefkopfMitEigenemOrt:
         assert "Hafenweg 10" in ohne_anschriften(text, self.ORTE)
         assert "Hafenweg 10" in ohne_anschriften("Hafenweg 10 Hist. Rathaus\n48153 Beispielstadt")
 
-    def test_tabelle_mit_kennziffern_bleibt(self) -> None:
-        text = (
+    @pytest.mark.parametrize(
+        "text",
+        [
             "11016 Musikschule Hafenweg 57 141\n"
             "21040 Beispielstadt-Kolleg; Wolbecker Str. 6 323\n"
-            "21224 Gymnasium Rothenburg 3 557"
-        )
+            "21224 Gymnasium Rothenburg 3 557",
+            # Auch allein: Hinter dem Ort mit Bindestrich geht die Zeile weiter, das ist ein Name
+            "21040 Beispielstadt-Kolleg; Wolbecker Str. 6 323",
+        ],
+    )
+    def test_tabelle_mit_kennziffern_bleibt(self, text: str) -> None:
         assert ohne_anschriften(text, self.ORTE) == text
+
+    @pytest.mark.parametrize(
+        ("text", "orte"),
+        [
+            # Ort aus zwei Wörtern: der Rest der Zeile beginnt erst hinter dem ganzen Namen
+            ("Fraktion\n53604 Bad Honnef - Wolbecker Straße 7\nGleichlautend an:", ("Bad Honnef",)),
+            # Stadtteil mit Bindestrich allein in der Zeile bleibt eine Anschriftenzeile
+            ("Wolbecker Straße 7 Hist. Rathaus\n48165 Beispielstadt-Hiltrup\nTelefon", ("Beispielstadt",)),
+        ],
+    )
+    def test_ortsname_aus_mehreren_teilen(self, text: str, orte: tuple[str, ...]) -> None:
+        assert "Wolbecker" not in ohne_anschriften(text, orte)
 
     def test_wiederholte_postleitzahl_ist_keine_tabelle(self) -> None:
         text = "Bezirksrathaus\n  Wolbecker Str.  419-421\n 48167 Beispielstadt\n\n48167 Beispielstadt fraktion@example"
