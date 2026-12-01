@@ -93,7 +93,7 @@ def parteien(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(organisation)
 
 
-@befehl(SICHERHEIT, recht=SEITE)
+@befehl(SICHERHEIT, recht=SEITE, nur_person=True)
 def sicherheit(kontext: Kontext) -> HandlerResult:
     """Zwei-Faktor-Pflicht für alle Mitglieder ein- oder ausschalten."""
     _darf_bearbeiten(kontext)

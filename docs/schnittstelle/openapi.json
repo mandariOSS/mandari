@@ -124203,8 +124203,7 @@
               "ratsdaten:lesen": "Ratsdaten lesen, die du selbst lesen darfst; Nichtöffentliches gehört nicht dazu",
               "einreichung:schreiben": "Anträge in deinem Namen einreichen",
               "session:lesen": "In Session lesen, was du dort selbst sehen darfst, etwa Anträge; Nichtöffentliches gehört nicht dazu",
-              "work:lesen": "In Work lesen, was du in deinen Organisationen selbst sehen darfst; Nichtöffentliches gehört nicht dazu",
-              "work:schreiben": "In Work in deinem Namen handeln, soweit du es selbst darfst"
+              "work:lesen": "In Work lesen, was du in deinen Organisationen selbst sehen darfst; Nichtöffentliches gehört nicht dazu"
             }
           },
           "clientCredentials": {

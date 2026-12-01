@@ -32,7 +32,7 @@ NIEDERSCHRIFT: Final = "edit_protocols"
 SITZUNG_UNBEKANNT: Final = "Die Sitzung ist nicht bekannt."
 
 
-@befehl(EINRICHTEN, recht=EINSTELLUNGEN)
+@befehl(EINRICHTEN, recht=EINSTELLUNGEN, nur_person=True)
 def einrichten(kontext: Kontext) -> HandlerResult:
     """Anbindung anlegen oder ändern; ohne ``api_key`` bleibt der gespeicherte Schlüssel."""
     inhalt = kontext.inhalt

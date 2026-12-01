@@ -65,7 +65,7 @@ SECRET_MINDESTLAENGE: Final = 64
 # -- Öffentliche Fraktions-API -----------------------------------------------
 
 
-@befehl(API_AENDERN, recht=FRAKTION)
+@befehl(API_AENDERN, recht=FRAKTION, nur_person=True)
 def api_aendern(kontext: Kontext) -> HandlerResult:
     """Optionen der öffentlichen API; nicht genannte bleiben, wie sie sind (Grenzen wie auf der Seite)."""
     from apps.work.faction.models import FactionPublicApiAccess
@@ -90,7 +90,7 @@ def api_aendern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(zugang, is_enabled=aktiv)
 
 
-@befehl(API_TOKEN, recht=FRAKTION)
+@befehl(API_TOKEN, recht=FRAKTION, nur_person=True)
 def api_token(kontext: Kontext) -> HandlerResult:
     """Neues Token der öffentlichen API; bisherige Adressen gelten sofort nicht mehr."""
     from apps.work.faction.models import FactionPublicApiAccess
@@ -102,7 +102,7 @@ def api_token(kontext: Kontext) -> HandlerResult:
 # -- Verbindung zur Verwaltung -----------------------------------------------
 
 
-@befehl(VERBINDEN, recht=FRAKTION)
+@befehl(VERBINDEN, recht=FRAKTION, nur_person=True)
 def verbinden(kontext: Kontext) -> HandlerResult:
     """Einreichungs-Token der Verwaltung prüfen und die Verbindung anlegen oder auf die neue Verwaltung umstellen."""
     from apps.work.motions import ris_submission
@@ -117,7 +117,7 @@ def verbinden(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(verbindung, tenant=str(verbindung.tenant_id))
 
 
-@befehl(TRENNEN, recht=FRAKTION)
+@befehl(TRENNEN, recht=FRAKTION, nur_person=True)
 def trennen(kontext: Kontext) -> HandlerResult:
     """Verbindung zur Verwaltung trennen; ohne Verbindung ändert sich nichts."""
     from apps.work.motions import ris_submission
@@ -171,7 +171,7 @@ def _protokoll(kontext: Kontext, anwendung: Any, vorgang: str) -> None:
     )
 
 
-@befehl(ANWENDUNG_ANLEGEN, recht=ORGANISATION)
+@befehl(ANWENDUNG_ANLEGEN, recht=ORGANISATION, nur_person=NUR_PERSON)
 def anwendung_anlegen(kontext: Kontext) -> HandlerResult:
     """Anwendung registrieren; die Quittung nennt Kennung und ``client_id``, nie das Secret."""
     from apps.accounts.oidc import registration
@@ -218,19 +218,19 @@ def _sperren_oder_entsperren(kontext: Kontext, *, aktiv: bool) -> HandlerResult:
     return kontext.quittung(anwendung, client_id=str(anwendung.client_id), is_active=aktiv)
 
 
-@befehl(ANWENDUNG_SPERREN, recht=ORGANISATION)
+@befehl(ANWENDUNG_SPERREN, recht=ORGANISATION, nur_person=NUR_PERSON)
 def anwendung_sperren(kontext: Kontext) -> HandlerResult:
     """Anwendung sperren; alle ihre Zugänge werden widerrufen."""
     return _sperren_oder_entsperren(kontext, aktiv=False)
 
 
-@befehl(ANWENDUNG_ENTSPERREN, recht=ORGANISATION)
+@befehl(ANWENDUNG_ENTSPERREN, recht=ORGANISATION, nur_person=NUR_PERSON)
 def anwendung_entsperren(kontext: Kontext) -> HandlerResult:
     """Gesperrte Anwendung wieder einschalten; Personen stimmen erneut zu."""
     return _sperren_oder_entsperren(kontext, aktiv=True)
 
 
-@befehl(ANWENDUNG_SECRET, recht=ORGANISATION)
+@befehl(ANWENDUNG_SECRET, recht=ORGANISATION, nur_person=NUR_PERSON)
 def anwendung_secret(kontext: Kontext) -> HandlerResult:
     """Neues Client-Secret einer vertraulichen Anwendung; das bisherige gilt sofort nicht mehr."""
     from apps.accounts.oidc import registration
@@ -245,7 +245,7 @@ def anwendung_secret(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(anwendung, client_id=str(anwendung.client_id))
 
 
-@befehl(ANWENDUNG_LOESCHEN, recht=ORGANISATION)
+@befehl(ANWENDUNG_LOESCHEN, recht=ORGANISATION, nur_person=NUR_PERSON)
 def anwendung_loeschen(kontext: Kontext) -> HandlerResult:
     """Anwendung löschen; alle ihre Zugänge werden widerrufen."""
     from apps.accounts.oidc import registration

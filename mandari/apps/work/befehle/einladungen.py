@@ -77,7 +77,7 @@ def _offene_anfrage(kontext: Kontext) -> Any:
     return kontext.hole(anfragen, kontext.inhalt["membership"], meldung=ANFRAGE_UNBEKANNT)
 
 
-@befehl(EINLADEN, recht="members.invite")
+@befehl(EINLADEN, recht="members.invite", nur_person=True)
 def einladen(kontext: Kontext) -> HandlerResult:
     """
     Mitglied per Mail einladen. Hat die Adresse schon eine deaktivierte Mitgliedschaft, wird sie reaktiviert bzw. eine
@@ -97,7 +97,7 @@ def einladen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(ergebnis.target, result=ergebnis.kind, mail=ergebnis.mail_sent)
 
 
-@befehl(ERNEUT_SENDEN, recht="members.invite")
+@befehl(ERNEUT_SENDEN, recht="members.invite", nur_person=True)
 def erneut_senden(kontext: Kontext) -> HandlerResult:
     """Offene Einladung mit neuem Link erneut mailen; der Link der ersten Mail wird ungültig."""
     einladung = _offene_einladung(kontext)
@@ -106,7 +106,7 @@ def erneut_senden(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(einladung)
 
 
-@befehl(ZURUECKZIEHEN, recht="members.invite")
+@befehl(ZURUECKZIEHEN, recht="members.invite", nur_person=True)
 def zurueckziehen(kontext: Kontext) -> HandlerResult:
     """Offene Einladung zurückziehen."""
     einladung = _offene_einladung(kontext)
@@ -129,7 +129,7 @@ def annehmen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(einladung, result=ergebnis)
 
 
-@befehl(GAST_EINLADEN, recht="guests.invite")
+@befehl(GAST_EINLADEN, recht="guests.invite", nur_person=True)
 def gast_einladen(kontext: Kontext) -> HandlerResult:
     """Gastzugang einrichten, optional mit Freigaben von Dokumenten und Ordnern, und die Zugangs-Mail senden."""
     email = _email(kontext)
@@ -159,7 +159,7 @@ def gast_einladen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(bezug, documents=ergebnis.shared_documents, folders=ergebnis.shared_folders)
 
 
-@befehl(GAST_ZUGANG_SENDEN, recht="guests.invite")
+@befehl(GAST_ZUGANG_SENDEN, recht="guests.invite", nur_person=True)
 def gast_zugang_senden(kontext: Kontext) -> HandlerResult:
     """Zugangs-Mail eines aktiven Gastes erneut senden (frischer Passwort-Link bzw. Direktlink)."""
     from apps.tenants.models import Membership
@@ -171,7 +171,7 @@ def gast_zugang_senden(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(gast)
 
 
-@befehl(FREISCHALTEN, recht="members.invite")
+@befehl(FREISCHALTEN, recht="members.invite", nur_person=True)
 def freischalten(kontext: Kontext) -> HandlerResult:
     """Offene Registrierungsanfrage freischalten und die Person per Mail informieren."""
     anfrage = _offene_anfrage(kontext)
@@ -180,7 +180,7 @@ def freischalten(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(anfrage, mail=bool(mail))
 
 
-@befehl(ABLEHNEN, recht="members.invite")
+@befehl(ABLEHNEN, recht="members.invite", nur_person=True)
 def ablehnen(kontext: Kontext) -> HandlerResult:
     """Offene Registrierungsanfrage ablehnen, optional mit Begründung an die Person."""
     anfrage = _offene_anfrage(kontext)
@@ -189,7 +189,7 @@ def ablehnen(kontext: Kontext) -> HandlerResult:
     return HandlerResult(reference=str(kennung), aggregate_id=kennung, data={"mail": bool(mail)})
 
 
-@befehl(REGISTRIERUNG, recht="organization.edit")
+@befehl(REGISTRIERUNG, recht="organization.edit", nur_person=True)
 def registrierung_einstellen(kontext: Kontext) -> HandlerResult:
     """Selbstregistrierung ein- oder ausschalten, Freischaltung, erlaubte Domains und Standardrolle."""
     inhalt = kontext.inhalt

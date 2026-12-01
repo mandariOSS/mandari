@@ -213,7 +213,7 @@ def annehmen(command: Command) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ROLLEN_ZUWEISEN, recht=RECHT)
+@befehl(ROLLEN_ZUWEISEN, recht=RECHT, nur_person=True)
 def rollen_zuweisen(kontext: Kontext) -> HandlerResult:
     """Rollen einer Person ersetzen; jede hinzugefügte oder entzogene Rolle liegt im eigenen Umfang."""
     ziel = kontext.hole(SessionUser, kontext.inhalt["user"], meldung=PERSON_UNBEKANNT, sperren=True)
@@ -234,7 +234,7 @@ def rollen_zuweisen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(ziel)
 
 
-@befehl(DEAKTIVIEREN, recht=RECHT)
+@befehl(DEAKTIVIEREN, recht=RECHT, nur_person=True)
 def deaktivieren(kontext: Kontext) -> HandlerResult:
     """
     Zugang deaktivieren und offene Einladungen an die Person und von ihr zurückziehen (wie in Work).
@@ -261,7 +261,7 @@ def deaktivieren(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(ziel, status="deaktiviert", zurueckgezogen=sorted(zurueckgezogen))
 
 
-@befehl(REAKTIVIEREN, recht=RECHT)
+@befehl(REAKTIVIEREN, recht=RECHT, nur_person=True)
 def reaktivieren(kontext: Kontext) -> HandlerResult:
     """Zugang mit seinen bisherigen Rollen reaktivieren."""
     ziel = _zugang(kontext)

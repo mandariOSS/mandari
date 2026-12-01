@@ -98,7 +98,7 @@ def erinnerungen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(tenant)
 
 
-@befehl(ZWEI_FAKTOR, recht=RECHT)
+@befehl(ZWEI_FAKTOR, recht=RECHT, nur_person=True)
 def zwei_faktor(kontext: Kontext) -> HandlerResult:
     """Zwei-Faktor-Pflicht für alle Personen; für Verwaltungsrechte gilt sie immer (``two_factor_policy``)."""
     tenant = _mandant(kontext)
@@ -158,7 +158,7 @@ def buergerportal(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(kontext.tenant, status=stand, eintraege=wirkung.entries)
 
 
-@befehl(OPARL_SCHNITTSTELLE, recht=RECHT)
+@befehl(OPARL_SCHNITTSTELLE, recht=RECHT, nur_person=True)
 def oparl_schnittstelle(kontext: Kontext) -> HandlerResult:
     """
     OParl-Schnittstelle freischalten oder die Freischaltung zurücknehmen (Issue #319).
@@ -192,7 +192,7 @@ def lizenz(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(DATENSCHUTZ, recht=RECHT)
+@befehl(DATENSCHUTZ, recht=RECHT, nur_person=True)
 def datenschutz(kontext: Kontext) -> HandlerResult:
     """Aufbewahrungsfristen, Hinweisseite und Protokoll der Lesezugriffe; nur die genannten Felder ändern sich."""
     inhalt = kontext.inhalt
@@ -221,7 +221,7 @@ def datenschutz(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(tenant)
 
 
-@befehl(LOESCHLAUF, recht=RECHT)
+@befehl(LOESCHLAUF, recht=RECHT, nur_person=True)
 def loeschlauf(kontext: Kontext) -> HandlerResult:
     """
     Anonymisierungs- und Löschlauf nach den Fristen, auch als Probelauf.
@@ -257,7 +257,7 @@ def loeschlauf(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ZUGANG_ANLEGEN, recht=RECHT)
+@befehl(ZUGANG_ANLEGEN, recht=RECHT, nur_person=True)
 def zugang_anlegen(kontext: Kontext) -> HandlerResult:
     """Einreichungs-Zugang mit dem Token des Aufrufers anlegen; gespeichert wird nur der Hash."""
     inhalt = kontext.inhalt
@@ -282,7 +282,7 @@ def zugang_anlegen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(zugang)
 
 
-@befehl(ZUGANG_ZURUECKZIEHEN, recht=RECHT)
+@befehl(ZUGANG_ZURUECKZIEHEN, recht=RECHT, nur_person=True)
 def zugang_zurueckziehen(kontext: Kontext) -> HandlerResult:
     """Einreichungs-Zugang zurückziehen; schon zurückgezogen bleibt er es."""
     zugang = kontext.hole(SessionAPIToken, kontext.inhalt["api_token"], meldung=ZUGANG_UNBEKANNT, sperren=True)

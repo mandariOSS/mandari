@@ -121,6 +121,18 @@ def looks_like_access_token(raw: str) -> bool:
     return provider_enabled() and isinstance(raw, str) and raw.startswith(ACCESS_TOKEN_PREFIX)
 
 
+def effective_scopes(granted: str, application: Any, user: Any) -> frozenset[str]:
+    """
+    Scopes eines Tokens, die jetzt wirken: nur solche, die die Anwendung noch haben darf, und geschützte nur, solange
+    die Person einen zweiten Faktor hat (#565). Gilt für Anfragen mit dem Token und für die Introspektion (#1206).
+    """
+    scopes = frozenset(granted.split()) & frozenset(application.scope_list)
+    if scopes & catalog.PROTECTED and not has_second_factor(user):
+        # Zweiter Faktor entfernt: geschützte Scopes gelten ab sofort nicht mehr (#565)
+        scopes -= catalog.PROTECTED
+    return scopes
+
+
 def authenticate(raw: str, *, resource_uri: str = "") -> OAuthAccess:
     """
     Prüft ein Access-Token und liefert, wofür es gilt.
@@ -149,10 +161,7 @@ def authenticate(raw: str, *, resource_uri: str = "") -> OAuthAccess:
         raise InvalidAccessToken
     if token.resource and not (resource_uri and token.allows_audience(resource_uri)):
         raise InvalidAccessToken
-    scopes = frozenset(str(token.scope).split()) & frozenset(application.scope_list)
-    if scopes & catalog.PROTECTED and not has_second_factor(user):
-        # Zweiter Faktor entfernt: geschützte Scopes gelten ab sofort nicht mehr (#565)
-        scopes -= catalog.PROTECTED
+    scopes = effective_scopes(str(token.scope), application, user)
     if throttle.application_exceeded(int(application.pk), int(application.rate_limit_per_minute or 0)):
         raise RateLimited(throttle.seconds_until_next_window())
     return OAuthAccess(

@@ -29,6 +29,7 @@ from apps.work.befehle import schnittstelle
 from apps.work.faction.models import FactionAuditLog, FactionPublicApiAccess
 from apps.work.motions import ris_submission
 from apps.work.organization import anwendungen
+from hub.commands import channel
 
 from .befehlshilfen import angemeldet, api, ist_freigegebene_fachfunktion, meldungen, mit_token
 
@@ -142,10 +143,11 @@ class TestFraktionsApi:
         problem = api(bearbeitung.user, org, schnittstelle.API_TOKEN, {})
         assert (problem.status_code, problem.json()["detail"]) == (403, befehle.KEIN_RECHT)
 
-    def test_mit_access_token(self, org: Any, fraktion: Any) -> None:
-        antwort, client_id = mit_token(fraktion.user, org, schnittstelle.API_AENDERN, {"is_enabled": True})
-        assert antwort.status_code == 201, antwort.content
-        assert FactionPublicApiAccess.for_organization(org).is_enabled
+    def test_nicht_ueber_ein_access_token(self, org: Any, fraktion: Any) -> None:
+        """Den Zugang zur öffentlichen API schaltet nur die Person selbst, nie eine Anwendung (#1206)."""
+        antwort, _client_id = mit_token(fraktion.user, org, schnittstelle.API_AENDERN, {"is_enabled": True})
+        assert (antwort.status_code, antwort.json()["detail"]) == (403, channel.NUR_PERSON_MELDUNG)
+        assert not FactionPublicApiAccess.for_organization(org).is_enabled
 
 
 # =============================================================================
