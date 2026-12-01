@@ -8,6 +8,8 @@ terminieren und weiterleiten.
 - Terminieren und Weiterleiten legen einen TOP auf der Zielsitzung an und brauchen „Sitzungen bearbeiten“; nur für
   freigegebene Vorlagen (Issue #721), nicht in Sitzungen mit genehmigter Niederschrift. Der TOP übernimmt die
   gespeicherte Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag (Issue #26).
+- „Vertagt“ schließt eine Station nicht ab (Issue #592): Weiterleiten geht erst mit einem Ergebnis, und Terminieren legt
+  sie mit einem neuen TOP auf eine andere Sitzung des Gremiums; der vertagte TOP bleibt in seiner Sitzung stehen.
 
 Stationen gibt es nur, soweit Vorlage, Zielsitzung und TOP für die Person sichtbar sind (sonst 404). Ereignisse
 für die Drehscheibe (Issues #533, #534) entstehen über ``hub_events.track`` im selben Commit; das Prüfprotokoll
@@ -51,6 +53,9 @@ SCHON_TERMINIERT: Final = "Diese Station hat bereits einen Tagesordnungspunkt."
 ZIELSITZUNG_FEHLT: Final = "Bitte zuerst eine Zielsitzung für die Station wählen."
 ZIELSITZUNG_VERBORGEN: Final = "Die Zielsitzung dieser Station ist nicht verfügbar."
 OHNE_ERGEBNIS: Final = "Weiterleitung erst möglich, wenn das Ergebnis dieser Station vorliegt."
+#: Vertagte Station neu terminieren (Issue #592): Sie braucht eine andere Sitzung des Gremiums
+NEUE_SITZUNG_FEHLT: Final = "Die Beratung wurde vertagt. Bitte die Sitzung wählen, in der sie erneut beraten wird."
+GLEICHE_SITZUNG: Final = "Die Beratung wurde in dieser Sitzung vertagt. Bitte eine andere Sitzung wählen."
 LETZTE_STATION: Final = "Dies ist die letzte Station der Beratungsfolge."
 
 #: Arten von Absagen, die nur einen Hinweis geben (die Oberfläche zeigt sie als Hinweis bzw. Warnung)
@@ -224,12 +229,23 @@ def _terminieren(kontext: Kontext, station: SessionConsultation, kennung: Any) -
     Issue #316) sehen nie einen TOP ohne seine Beratungsstation.
     """
     paper = station.paper
-    if station.agenda_item_id:
+    # Vertagt (Issue #592): Die Station bleibt offen und kommt mit einem neuen TOP auf eine andere Sitzung; der TOP der
+    # vertagten Beratung bleibt in seiner Sitzung stehen.
+    vertagt_in = station.agenda_item if station.is_deferred else None
+    if station.agenda_item_id and vertagt_in is None:
         raise CommandError.of(409, "schon-terminiert", SCHON_TERMINIERT)
     # Nur freigegebene Vorlagen kommen auf die Tagesordnung (Issue #721)
     blocker = agenda_service.scheduling_error(paper)
     if blocker:
         raise CommandError.of(409, "nicht-freigegeben", blocker)
+    if vertagt_in is not None:
+        if not kennung:
+            raise CommandError.rule(NEUE_SITZUNG_FEHLT, "meeting")
+        neue_sitzung = _sitzung(kontext, kennung, station.organization)
+        assert neue_sitzung is not None
+        if neue_sitzung.pk == vertagt_in.meeting_id:
+            raise CommandError.rule(GLEICHE_SITZUNG, "meeting")
+        station.meeting = neue_sitzung
     meeting = station.meeting
     if meeting is not None and not meeting_visible(kontext.rechte, meeting):
         # Auch beim Weiterleiten: TOPs in nichtöffentlichen Sitzungen nur mit NÖ-Sichtrecht
@@ -260,6 +276,9 @@ def _terminieren(kontext: Kontext, station: SessionConsultation, kennung: Any) -
             raise CommandError.of(409, "vorlage-geaendert", VORLAGE_GEAENDERT)
         tracked.paper(paper)
         tracked.agenda(meeting)
+        if vertagt_in is not None:
+            # Der vertagte TOP verliert seine Station; die Tagesordnung seiner Sitzung meldet das mit
+            tracked.agenda(vertagt_in.meeting)
         item = SessionAgendaItem.objects.create(
             meeting=meeting,
             number="?",  # wird durch renumber_agenda gesetzt
@@ -272,6 +291,8 @@ def _terminieren(kontext: Kontext, station: SessionConsultation, kennung: Any) -
         )
         agenda_service.renumber_agenda(meeting)
         station.agenda_item = item
+        if vertagt_in is not None:
+            station.result = "pending"
         station.save()
         # Vorlage gilt mit der ersten Terminierung als „Terminiert“
         if paper.status == "approved":

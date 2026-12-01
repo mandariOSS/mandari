@@ -79,8 +79,8 @@ SEARCH_ITEM_ORDERING = ("-meeting__start", "meeting_id", "order", "number", "pk"
 
 #: Offene Vorlagen (Fristen)
 OPEN_PAPER_STATUSES = ("draft", "review")
-#: Entschiedene TOPs (Kennzahl „Beschlüsse“), wie in den Berichten (report_service)
-DECIDED_RESULTS = ("approved", "rejected", "deferred", "noted")
+#: Entschiedene TOPs (Kennzahl „Beschlüsse“), wie in den Berichten (report_service); „vertagt“ ist keiner (Issue #592)
+DECIDED_RESULTS = ("approved", "rejected", "noted")
 
 HIDDEN_PAPER = "Nichtöffentliche Vorlage"
 HIDDEN_MEETING = "Nichtöffentliche Sitzung"

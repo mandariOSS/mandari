@@ -139,6 +139,25 @@ consultation_meetings, tenant_slug. station.noe_hidden: Sitzung/TOP ohne NÖ-Sic
                         </button>
                     </form>
                     {% endif %}
+                    {% if consultation_can_schedule and not consultation_schedule_blocker and station.is_deferred and not station.noe_hidden %}
+                    {# Vertagt (Issue #592): neuer TOP in einer anderen Sitzung des Gremiums #}
+                    <form method="post" action="{% url 'session:consultation_schedule' tenant_slug=tenant_slug consultation_id=station.id %}" class="inline-flex items-center gap-1" data-testid="erneut-terminieren">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <label for="station-erneut-{{ station.id }}" class="sr-only">Sitzung für die erneute Beratung</label>
+                        <select name="meeting" id="station-erneut-{{ station.id }}" required
+                                class="px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                            <option value="">Sitzung wählen</option>
+                            {% for meeting in consultation_meetings %}
+                            {% if station.organization_id in meeting.participating_organization_ids and meeting.id != station.agenda_item.meeting_id %}<option value="{{ meeting.id }}">{{ meeting.start|date:"d.m.Y" }} — {{ meeting.name|truncatechars:40 }}</option>{% endif %}
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="px-2 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
+                                title="Neuen TOP in der gewählten Sitzung anlegen">
+                            Erneut terminieren
+                        </button>
+                    </form>
+                    {% endif %}
                     {% if consultation_can_schedule and not consultation_schedule_blocker and station.is_done and not station.noe_hidden and not forloop.last %}
                     <form method="post" action="{% url 'session:consultation_forward' tenant_slug=tenant_slug consultation_id=station.id %}" class="inline">
                         {% csrf_token %}

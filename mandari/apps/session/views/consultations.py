@@ -208,7 +208,8 @@ class ConsultationScheduleView(ConsultationBaseView):
     def post(self, request, tenant_slug, consultation_id):
         consultation = self.get_consultation(consultation_id)
         inhalt = {"consultation": str(consultation.pk)}
-        if consultation.meeting_id is None:
+        # Ohne Zielsitzung und bei vertagter Beratung (Issue #592) wählt das Formular die Sitzung
+        if consultation.meeting_id is None or consultation.is_deferred:
             inhalt["meeting"] = _kennung(request.POST.get("meeting"))
         ergebnis = ausfuehren(request, befehle.TERMINIEREN, inhalt)
         if ergebnis.quittung is None:

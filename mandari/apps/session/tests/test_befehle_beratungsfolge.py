@@ -258,6 +258,83 @@ def test_weiterleiten_ueber_beide_wege(welt: Welt) -> None:
     assert antwort.status_code == 409 and antwort.json()["detail"] == bf.LETZTE_STATION
 
 
+def _vertagt(welt: Welt) -> tuple[SessionConsultation, SessionAgendaItem]:
+    """Station mit TOP im Bauausschuss, dort vertagt (das Ergebnis schreibt der TOP an die Station zurück)."""
+    station = welt.station(meeting=welt.sitzung)
+    api(welt.dienst[0], welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk)})
+    station.refresh_from_db()
+    top = station.agenda_item
+    assert top is not None
+    top.vote_result = "deferred"
+    top.save()
+    station.refresh_from_db()
+    assert station.result == "deferred"
+    return station, top
+
+
+def test_vertagte_station_bleibt_offen_und_wird_nicht_weitergeleitet(welt: Welt) -> None:
+    """Issue #592: „Vertagt“ ist kein Ergebnis der Station; weiterleiten geht erst nach der erneuten Beratung."""
+    station, _ = _vertagt(welt)
+    welt.station(organization=welt.rat, order=2, meeting=welt.ratssitzung)
+    assert station.is_deferred and not station.is_done
+
+    antwort = api(welt.dienst[0], welt.tenant, bf.WEITERLEITEN, {"consultation": str(station.pk)})
+    assert antwort.status_code == 409 and antwort.json()["type"].endswith("/ohne-ergebnis")
+    assert not SessionAgendaItem.objects.filter(meeting=welt.ratssitzung).exists()
+
+
+def test_vertagte_station_erneut_terminieren_ueber_beide_wege(welt: Welt) -> None:
+    """Issue #592: neuer TOP in einer anderen Sitzung des Gremiums, der vertagte TOP bleibt stehen."""
+    user = welt.dienst[0]
+    station, vertagter_top = _vertagt(welt)
+    spaeter = SessionMeeting.objects.create(
+        tenant=welt.tenant,
+        name="Bauausschuss",
+        organization=welt.ausschuss,
+        start=welt.sitzung.start + timedelta(days=28),
+    )
+
+    # Ohne neue Sitzung und mit der Sitzung, in der vertagt wurde, entsteht nichts
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk)})
+    assert antwort.status_code == 422 and antwort.json()["detail"] == bf.NEUE_SITZUNG_FEHLT
+    antwort = api(user, welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk), "meeting": str(welt.sitzung.pk)})
+    assert antwort.status_code == 422 and antwort.json()["detail"] == bf.GLEICHE_SITZUNG
+    antwort = api(
+        user, welt.tenant, bf.TERMINIEREN, {"consultation": str(station.pk), "meeting": str(welt.ratssitzung.pk)}
+    )
+    assert antwort.status_code == 422 and antwort.json()["detail"] == bf.SITZUNG_FREMD
+    assert SessionAgendaItem.objects.filter(paper=welt.paper).count() == 1
+
+    _, meldungen = formular(user, welt.url(f"/consultations/{station.pk}/schedule/"), {"meeting": str(spaeter.pk)})
+    assert len(meldungen) == 1 and meldungen[0].endswith("wurde aus der Beratungsfolge angelegt.")
+    station.refresh_from_db()
+    vertagter_top.refresh_from_db()
+    assert station.agenda_item is not None and station.agenda_item.meeting_id == spaeter.pk
+    assert (station.meeting_id, station.result) == (spaeter.pk, "pending")
+    assert (vertagter_top.meeting_id, vertagter_top.vote_result) == (welt.sitzung.pk, "deferred")
+
+    # Die neue Station ist wieder regulär terminiert
+    _, meldungen = formular(user, welt.url(f"/consultations/{station.pk}/schedule/"), {"meeting": str(spaeter.pk)})
+    assert meldungen == [bf.SCHON_TERMINIERT]
+
+
+def test_vertagt_ist_kein_beschluss(welt: Welt) -> None:
+    """Issue #592: keine Beschlussnummer und kein Eintrag im Beschlussregister für vertagte TOPs."""
+    from apps.session.services import resolution_service
+
+    _, vertagter_top = _vertagt(welt)
+    beschlossen = SessionAgendaItem.objects.create(
+        meeting=welt.sitzung, number="2", name="Gehweg", vote_result="approved", paper=None
+    )
+
+    assert resolution_service.ensure_numbers_for_meeting(welt.sitzung) == 1
+    vertagter_top.refresh_from_db()
+    beschlossen.refresh_from_db()
+    assert not vertagter_top.resolution_number and beschlossen.resolution_number
+    register = list(resolution_service.decided_items(welt.tenant, include_non_public=True))
+    assert register == [beschlossen]
+
+
 def test_station_eines_anderen_mandanten_und_ohne_noe_recht(welt: Welt) -> None:
     fremde_vorlage = SessionPaper.objects.create(tenant=welt.fremd, name="Fremd", status="approved")
     fremd_gremium = SessionOrganization.objects.create(tenant=welt.fremd, name="Rat", organization_type="council")

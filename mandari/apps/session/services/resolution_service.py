@@ -20,8 +20,9 @@ from apps.common.pdf import html_to_pdf
 from apps.session.models import SessionAgendaItem, SessionMeeting, SessionProtocol, SessionTenant
 from apps.session.visibility import paper_visible
 
-# Abstimmungsergebnisse, die als gefasster Beschluss ins Register aufgenommen werden
-DECIDED_RESULTS = ("approved", "rejected", "deferred", "noted")
+# Abstimmungsergebnisse, die als gefasster Beschluss ins Register aufgenommen werden. „Vertagt“ ist kein Beschluss
+# (Issue #592): keine Beschlussnummer, kein Eintrag im Register, die Beratung bleibt offen.
+DECIDED_RESULTS = ("approved", "rejected", "noted")
 
 # Sortierung der Beschlusslisten: neueste Sitzung zuerst, TOPs einer Sitzung in Tagesordnungsreihenfolge.
 # Sitzung, TOP-Nummer und Primärschlüssel als Nachrang: Gleichzeitige Sitzungen und TOPs mit gleicher

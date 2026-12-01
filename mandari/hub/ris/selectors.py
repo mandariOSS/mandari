@@ -394,8 +394,8 @@ def protocol_approval(meeting: OParlMeeting) -> ProtocolApproval | None:
 # „Was wurde aus …?“, beide ohne Session-Tabellen. Im Bestand steht der Umsetzungsstand nur, wenn der Herausgeber ihn
 # veröffentlicht; den internen Erledigungsvermerk und die Zuständigkeit gibt es hier nicht.
 
-#: Ergebnisse, die als Entscheidung zählen (wie in mandari Session); „zurückgezogen“ ist keine
-DECIDED_RESULTS: Final = ("approved", "rejected", "deferred", "noted")
+#: Ergebnisse, die als Entscheidung zählen (wie in mandari Session); „zurückgezogen“ und „vertagt“ (Issue #592) sind keine
+DECIDED_RESULTS: Final = ("approved", "rejected", "noted")
 #: Umsetzungsstände mit Bezeichnung, in der Reihenfolge der Auswahl
 IMPLEMENTATION_CHOICES: Final = tuple(IMPLEMENTATION_LABELS.items())
 #: Neueste Sitzung zuerst, die Punkte einer Sitzung in Tagesordnungsreihenfolge; Sitzung, Nummer und Kennung als
