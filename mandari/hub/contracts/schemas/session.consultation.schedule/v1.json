@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:session.consultation.schedule:v1",
   "title": "Beratungsstation terminieren",
-  "description": "Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
+  "description": "Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Für eine vertagte Station entsteht direkt dahinter eine neue Station desselben Gremiums mit einem TOP auf der genannten anderen Sitzung; die vertagte Station bleibt mit ihrem TOP unverändert. Die Quittung nennt dann die neue Station. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.",
   "x-kind": "command",
   "x-owner": "apps.session",
   "x-visibility": "nichtoeffentlich",
@@ -20,7 +20,7 @@
     },
     "meeting": {
       "title": "Zielsitzung",
-      "description": "Nur für Stationen ohne Zielsitzung: Kennung der Sitzung des Gremiums.",
+      "description": "Für Stationen ohne Zielsitzung und für vertagte Stationen (Pflicht, eine andere Sitzung): Kennung der Sitzung des Gremiums.",
       "type": [
         "string",
         "null"

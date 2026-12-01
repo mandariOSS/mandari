@@ -25,7 +25,8 @@ from ..models import (
 
 # Als „anwesend" zählen auch Verspätete und vorzeitig Gegangene
 PRESENT_STATUSES = ("present", "joined_late", "left_early")
-DECIDED_RESULTS = ("approved", "rejected", "deferred", "noted")
+#: Beschlüsse; „vertagt“ ist keiner (Issue #592)
+DECIDED_RESULTS = ("approved", "rejected", "noted")
 
 
 def _meetings(tenant, year, organization=None, *, include_non_public):
