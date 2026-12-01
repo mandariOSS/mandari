@@ -31,12 +31,17 @@ import logging
 import math
 import re
 import time
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 import httpx
 from django.conf import settings
 from django.utils import timezone
 
 from insight_core.services import dienste
+
+if TYPE_CHECKING:
+    from insight_core.models import OParlBody
 
 logger = logging.getLogger(__name__)
 
@@ -927,20 +932,67 @@ def hauptteil(text: str) -> str:
 
 
 #: Postleitzahl und Ort einer Anschrift („48153 Münster“, „D-48153 Münster“)
-_PLZ_ORT_RE = re.compile(r"(?<![\w-])(?:D-[ \t]?)?\d{5}[ \t]+[A-ZÄÖÜ][\w.-]*")
+_PLZ_ORT_RE = re.compile(
+    r"(?<![\w-])(?:D-[ \t]?)?\d{5}[ \t]+"
+    # Fünfstellige Zahl mit Einheit oder Zählwort ist keine Postleitzahl („15000 Euro“, „12000 Einwohner“)
+    r"(?!(?:Euro|EUR|Einwohner|Menschen|Personen|Besucher|Fahrzeuge|Kfz|Pkw|Lkw|Quadratmeter|Stück|Tonnen|Haushalte|"
+    r"Bürger|Kinder|Plätze|Exemplare|Unterschriften|Stimmen|Wohnungen|Mitglieder|Fälle|Beschäftigte|Teilnehmer|Nutzer|"
+    r"Stunden|Meter|Kilometer|Liter)\b)"
+    r"(?P<ort>[A-ZÄÖÜ][\w.-]*)"
+)
+#: Trennzeichen in Briefköpfen: Satzzeichen, Striche, Aufzählungszeichen, auch aus Symbolschriften (Unicode-Bereich
+#: für private Nutzung, etwa U+F0D7) und deren Texterkennung („+“, „«“)
+_TRENNZEICHEN = ",;·•|/–—+«»∙▪■●--"
 #: Hausnummer vor Postleitzahl und Ort in derselben Zeile, getrennt durch Komma, Trennzeichen oder breiten Leerraum
-#: („Hammer Straße 10, 48153 Münster“, „Mauritzstraße 4-6 • 48143 Münster“). Ein einzelnes Leerzeichen genügt nicht:
-#: So stehen laufende Nummer und Kennziffer in Tabellen („Mitte 1 25405 Hafenweg“)
-_NR_VOR_PLZ_RE = re.compile(r"(?<!\d)\d{1,4}(?:[ \t]?[a-zA-Z])?(?:[ \t]*[,·•|/–-][ \t]*|[ \t]{2,}|\t)$")
-#: Hausnummer am Ende der Zeile über Postleitzahl und Ort („Münsterstraße 7⏎48167 Münster“)
-_NR_ZEILENENDE_RE = re.compile(r"(?<!\d)\d{1,4}(?:[ \t]?[a-zA-Z])?[ \t]*(?:[,·•|/–-][ \t]*)?$")
-#: Trenner vor dem Straßennamen einer Anschrift in derselben Zeile (Briefköpfe stehen oft zweispaltig in einer Zeile)
-_ANSCHRIFT_TRENNER_RE = re.compile(r"[,;\t|·•]| {2,}")
-#: Merkmal einer Kontaktzeile: Telefonnummer, E-Mail- oder Internetadresse, Postfach mit Nummer. Eine Anschrift in
-#: derselben Zeile ist die eines Absenders, auch ohne Postleitzahl („Hammer Straße 10 · Tel. 0251 41842-0“)
+#: („Hammer Straße 10, 48153 Münster“, „Mauritzstraße 4-6 • 48143 Münster“, „Mauritzstraße 7-8 . 48143 Münster“). Ein
+#: einzelnes Leerzeichen genügt nicht: So stehen laufende Nummer und Kennziffer in Tabellen („Mitte 1 25405 Hafenweg“)
+#: und die Anschriften in Listen von Bauvorhaben, um die es geht („Osterather Straße 13 50739 Köln“)
+_NR_VOR_PLZ_RE = re.compile(
+    r"(?<!\d)\d{1,4}(?:[ \t]?-?[ \t]?[a-zA-Z])?(?:[ \t]*[" + _TRENNZEICHEN + r".'’][ \t]*|[ \t]{2,}|\t)$"
+)
+#: Hausnummer am Ende der Zeile über Postleitzahl und Ort („Münsterstraße 7⏎48167 Münster“, „Leostr. 16-B“)
+_NR_ZEILENENDE_RE = re.compile(r"(?<!\d)\d{1,4}(?:[ \t]?-?[ \t]?[a-zA-Z])?[ \t]*(?:[" + _TRENNZEICHEN + r"][ \t]*)?$")
+#: Straße mit Straßen-Grundwort und Hausnummer irgendwo in einer Zeile („Hauptstraße 85 Hist. Rathaus“ im zweispaltigen
+#: Briefkopf, „Venloer Str.419-421“, „Wiener Platz 2 a“); gesucht nur neben einer Zeile mit Postleitzahl und Ort
+_STRASSE_MIT_NR_RE = re.compile(
+    r"(?<![\w-])[\w.-]*?(?:straße|strasse|str\.|weg|platz|allee|ring|gasse|damm|ufer|wall|markt|pfad|steig|chaussee|"
+    r"graben|kamp|deich|brücke)[ \t]*\d{1,4}(?:[ \t]?-?[ \t]?[a-zA-Z](?![\w]))?(?:[ \t]*[-–/][ \t]*\d{1,4}[a-zA-Z]?)?"
+    r"(?![\w])",
+    re.IGNORECASE,
+)
+#: Wörter vor dem Grundwort, die zum Straßennamen gehören („Venloer“ in „Venloer Str. 419“)
+_NAMENSTEIL_RE = re.compile(r"[A-ZÄÖÜ][\w.-]*|von|vom|der|den|dem|des|am|an|auf|im|in|zum|zur")
+_LETZTES_WORT_RE = re.compile(r"(\S+)[ \t]+$")
+#: So viele Wörter vor dem Grundwort zählen höchstens zum Straßennamen
+_NAMENSTEILE_MAX = 3
+#: Leerzeilen zwischen Straße und Postleitzahl („Leostr. 16-B⏎⏎48153 Münster“)
+_LEERZEILEN_MAX = 2
+_ALNUM_RE = re.compile(r"[^\W_]")
+#: Zeile, die mit einer fünfstelligen Zahl beginnt: Steht so eine Zeile ohne den eigenen Ort über oder unter der
+#: Postleitzahl, ist es eine Tabelle mit Kennziffern („11016 Musikschule Josefstr. 57⏎21040 Köln-Kolleg; FS Sprache“),
+#: kein Briefkopf
+_KENNZIFFER_RE = re.compile(r"[ \t]*\d{5}[ \t]+")
+#: Nur so kurze Zeilen werden nach Straßen mit Hausnummer abgesucht (Briefkopf, Empfängerfeld); ein Absatz in einer
+#: Zeile über oder mit einer Postleitzahl behält seine Orte
+_BRIEFKOPFZEILE_MAX = 120
+#: Und nur über oder in einer so kurzen Zeile mit der Postleitzahl am Anfang („50996 Köln 50667 Köln“); eine
+#: umbrochene Zeile Fließtext ist länger
+_PLZ_ZEILE_MAX = 60
+#: Was in einer Anschriftenzeile hinter Postleitzahl und Ort steht: nichts, ein Stadtteil in Klammern, eine zweite
+#: Postleitzahl (zweispaltig) oder ein Trenner vor der Straße
+_PLZ_ZEILE_REST_RE = re.compile(r"[ \t]*(?:\([^()\n]{1,40}\)[ \t]*)?(?:$|[" + _TRENNZEICHEN + r"]|\d{5}[ \t])")
+#: Hinter einem Ort mit Bindestrich („48165 Münster-Hiltrup“) nur ein Stadtteil in Klammern: Geht die Zeile weiter, ist
+#: es eher ein Name in einer Tabelle („21040 Köln-Kolleg; FS Sprache Judenkirchhofsweg 6“)
+_PLZ_ZEILE_REST_NACH_STADTTEIL_RE = re.compile(r"[ \t]*(?:\([^()\n]{1,40}\)[ \t]*)?$")
+#: Trenner vor dem Straßennamen einer Anschrift in derselben Zeile (Briefköpfe stehen oft zweispaltig in einer Zeile);
+#: ohne Binde- und Schrägstrich, die auch in Namen stehen
+_ANSCHRIFT_TRENNER_RE = re.compile(r"[,;\t|·•+«»∙▪■●-]| {2,}")
+#: Merkmal einer Kontaktzeile: Telefonnummer, E-Mail- oder Internetadresse, „Mail:“, Postfach oder Zimmer mit Nummer.
+#: Eine Anschrift in derselben Zeile ist die eines Absenders, auch ohne Postleitzahl („Hammer Straße 10 · Tel. 0251
+#: 41842-0“, „Venloer Str. 419 Mail: fraktion@stadt-“ mit umbrochener Adresse)
 _KONTAKT_RE = re.compile(
     r"\b(?:Tel|Telefon|Telefax|Fax|Fon|Mobil)\b\.?:?[ \t]*\(?\+?\d|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\bwww\.[\w-]+\.[a-z]|"
-    r"\bPostfach[ \t]+\d",
+    r"\b(?:E-?)?Mail[ \t]*:|\bPostfach[ \t]+\d|\bZimmer[ \t]*(?:Nr\.?[ \t]*)?\d",
     re.IGNORECASE,
 )
 #: Nur so kurze Zeilen gelten als Kontaktzeile; ein Absatz in einer einzigen Zeile (Text ohne Umbrüche) bleibt stehen
@@ -989,37 +1041,183 @@ def _anschrift_davor(text: str, zeile_anfang: int, ende: int, nummer_re: re.Patt
     return anfang if _WORT_RE.search(text, anfang, nummer.start()) else None
 
 
-def ohne_anschriften(text: str) -> str:
+def _vorige_zeile(text: str, zeile_anfang: int) -> tuple[int, int] | None:
+    """
+    Anfang und Ende der nächsten Zeile mit Buchstaben oder Ziffern über der Zeile ab ``zeile_anfang``; höchstens
+    ``_LEERZEILEN_MAX`` leere oder nur aus Zeichen bestehende Zeilen dazwischen („Mauritzstraße 7-8⏎.⏎48143 Münster“).
+    ``None`` ohne solche Zeile.
+    """
+    if zeile_anfang <= 0 or text[zeile_anfang - 1] != "\n":
+        return None
+    ende = zeile_anfang - 1
+    for _ in range(_LEERZEILEN_MAX + 1):
+        if ende < 0:
+            return None
+        anfang, echt = _zeilenanfang(text, ende)
+        if _ALNUM_RE.search(text, anfang, ende):
+            return anfang, ende
+        if not echt or anfang == 0:
+            return None
+        ende = anfang - 1
+    return None
+
+
+def _naechste_zeile(text: str, zeile_ende: int) -> tuple[int, int] | None:
+    """Wie ``_vorige_zeile``, nur unter der Zeile, die bei ``zeile_ende`` endet."""
+    anfang = zeile_ende + 1
+    for _ in range(_LEERZEILEN_MAX + 1):
+        if anfang >= len(text):
+            return None
+        ende = _zeilenende(text, anfang)
+        if _ALNUM_RE.search(text, anfang, ende):
+            return anfang, ende
+        anfang = ende + 1
+    return None
+
+
+def _in_tabelle(text: str, vorige: tuple[int, int] | None, zeile_ende: int, ort_re: re.Pattern[str] | None) -> bool:
+    """
+    Beginnt die Zeile darüber oder darunter mit einer fünfstelligen Zahl, aber nicht mit Postleitzahl und eigenem Ort
+    (``ort_re``; ohne ihn zählt jede fünfstellige Zahl)? Der Ort mit Bindestrich dahinter zählt nicht als Ort
+    („21040 Köln-Kolleg“ in einer Liste von Schulen).
+    """
+    for zeile in (vorige, _naechste_zeile(text, zeile_ende)):
+        if zeile is None:
+            continue
+        kennziffer = _KENNZIFFER_RE.match(text, zeile[0], zeile[1])
+        if kennziffer is None:
+            continue
+        ort = ort_re.match(text, kennziffer.end(), zeile[1]) if ort_re is not None else None
+        if ort is None or text.startswith("-", ort.end()):
+            return True
+    return False
+
+
+def _strassen_in_zeile(text: str, anfang: int, ende: int) -> list[tuple[int, int]]:
+    """
+    Straßen mit Grundwort und Hausnummer in einer kurzen Zeile ``text[anfang:ende]`` (``_STRASSE_MIT_NR_RE``), jeweils
+    samt den Wörtern des Namens davor bis zum Spaltentrenner („Venloer Str. 419-421“, „Wiener Platz 2a“).
+    """
+    if ende - anfang > _BRIEFKOPFZEILE_MAX:
+        return []
+    bereiche: list[tuple[int, int]] = []
+    for treffer in _STRASSE_MIT_NR_RE.finditer(text, anfang, ende):
+        start = treffer.start()
+        spalte = anfang
+        for trenner in _ANSCHRIFT_TRENNER_RE.finditer(text, anfang, start):
+            spalte = trenner.end()
+        for _ in range(_NAMENSTEILE_MAX):
+            wort = _LETZTES_WORT_RE.search(text, spalte, start)
+            if wort is None or not _NAMENSTEIL_RE.fullmatch(wort.group(1)):
+                break
+            start = wort.start(1)
+        bereiche.append((start, treffer.end()))
+    return bereiche
+
+
+def _ende_des_eigenen_orts(
+    text: str, plz: re.Match[str], zeile_anfang: int, zeile_ende: int, ort_re: re.Pattern[str] | None
+) -> int | None:
+    """
+    Ende von Postleitzahl und eigenem Ort, wenn die Zeile ab ``zeile_anfang`` eine kurze Anschriftenzeile ist, sonst
+    ``None``. Der Ort darf aus mehreren Wörtern bestehen („53604 Bad Honnef - Rathausplatz 1“); hinter einem Ort mit
+    Bindestrich („Köln-Mülheim“) darf nur ein Stadtteil in Klammern folgen.
+    """
+    if ort_re is None or len(text[zeile_anfang:zeile_ende].strip()) > _PLZ_ZEILE_MAX:
+        return None
+    ort = ort_re.match(text, plz.start("ort"), zeile_ende)
+    if ort is None:
+        return None
+    ende = max(plz.end(), ort.end())
+    rest_re = _PLZ_ZEILE_REST_NACH_STADTTEIL_RE if text.startswith("-", ort.end()) else _PLZ_ZEILE_REST_RE
+    return ende if rest_re.match(text, ende, zeile_ende) is not None else None
+
+
+def _zeilenende(text: str, position: int) -> int:
+    ende = text.find("\n", position)
+    return len(text) if ende < 0 else ende
+
+
+def _ortsnamen_re(orte: Iterable[str]) -> re.Pattern[str] | None:
+    """Muster für den Ort hinter der Postleitzahl: einer der Namen als ganzes Wort („Köln“ in „Köln-Mülheim“)."""
+    namen = sorted({ort.strip() for ort in orte if ort and ort.strip()}, key=len, reverse=True)
+    if not namen:
+        return None
+    return re.compile(r"(?:" + "|".join(re.escape(name) for name in namen) + r")(?![^\W\d_])", re.IGNORECASE)
+
+
+def ortsnamen(body: "OParlBody | None") -> tuple[str, ...]:
+    """Namen des Orts einer Kommune für Anschriften: „Stadt Köln, kreisfreie Stadt“ → „Köln“, dazu der Anzeigename."""
+    from insight_core.services.body_geo_resolver import parse_body_name
+
+    if body is None:
+        return ()
+    namen = {parse_body_name(body.name or "").base, (body.display_name or "").strip()}
+    return tuple(sorted(name for name in namen if len(name) >= 3))
+
+
+def ohne_anschriften(text: str, orte: Iterable[str] = ()) -> str:
     """
     Text ohne Anschriften von Absendern und Empfängern: Briefkopf, Kontaktblock, Empfängerfeld.
 
     „Hammer Straße 10, 48153 Münster“ oder „Münsterstraße 7⏎48167 Münster“ ist eine Postanschrift (Geschäftsstelle
     einer Fraktion, Wohnung der Unterzeichnenden, Bezirksverwaltung), nicht der Ort, um den es im Vorgang geht. Die
-    Straße davor fällt samt Hausnummer, Postleitzahl und Ort weg; nennt der Text dieselbe Straße an anderer Stelle ohne
-    Postleitzahl, wird sie dort weiter gefunden. Kurze Zeilen mit Telefonnummer, E-Mail- oder Internetadresse oder
-    Postfach fallen ganz weg, auch ohne Postleitzahl. Der Titel läuft nicht hier durch.
+    Straße davor fällt samt Hausnummer, Postleitzahl und Ort weg, auch über Leerzeilen hinweg; nennt der Text dieselbe
+    Straße an anderer Stelle ohne Postleitzahl, wird sie dort weiter gefunden. Kurze Zeilen mit Telefonnummer, E-Mail-
+    oder Internetadresse, „Mail:“, Postfach oder Zimmer fallen ganz weg, auch ohne Postleitzahl. Der Titel läuft nicht
+    hier durch.
+
+    ``orte`` sind die Namen des eigenen Orts (``ortsnamen``). Beginnt eine kurze Zeile mit Postleitzahl und einem davon
+    („50996 Köln“), ist sie sicher Teil einer Anschrift: Dann fallen Straßen mit Hausnummer auch mitten in der Zeile
+    darüber weg (zweispaltiger Briefkopf „Hauptstraße 85 Hist. Rathaus⏎50996 Köln 50667 Köln“) und hinter dem Ort
+    („51065 Köln - Wiener Platz 2a“). Bei anderen Orten nicht: Tabellen beginnen Zeilen oft mit fünfstelligen
+    Kennziffern („21073 Marienschule (KGS); GGS Altonaer Str. 32“).
     """
     if not text:
         return ""
     text = _ohne_kontaktzeilen(text.replace("\r\n", "\n").replace("\r", "\n"))
     if not any(zeichen.isdigit() for zeichen in text):
         return text
+    ort_re = _ortsnamen_re(orte)
     weg: list[tuple[int, int]] = []
     for plz in _PLZ_ORT_RE.finditer(text):
         zeile_anfang, umbruch_davor = _zeilenanfang(text, plz.start())
         if text[zeile_anfang : plz.start()].strip():
             # „Straße 10, 48153 Münster“ in einer Zeile
             anfang = _anschrift_davor(text, zeile_anfang, plz.start(), _NR_VOR_PLZ_RE)
-        elif umbruch_davor and zeile_anfang > 0:
-            # „Straße 10“ in der Zeile über „48153 Münster“
-            vorzeile_ende = zeile_anfang - 1
-            anfang = _anschrift_davor(text, _zeilenanfang(text, vorzeile_ende)[0], vorzeile_ende, _NR_ZEILENENDE_RE)
-        else:
-            anfang = None
+            if anfang is not None:
+                weg.append((anfang, plz.end()))
+            continue
+        if not umbruch_davor:
+            continue
+        # Postleitzahl am Zeilenanfang: Briefkopf, Empfängerfeld oder Kontaktblock, außer in einer Tabelle mit
+        # fünfstelligen Kennziffern. In einer kurzen Anschriftenzeile mit dem eigenen Ort zählen auch Straßen dahinter
+        # („51065 Köln - Wiener Platz 2a“) und überall in der Zeile darüber (zweispaltiger Briefkopf „Hauptstraße 85
+        # Hist. Rathaus⏎50996 Köln 50667 Köln“)
+        zeile_ende = _zeilenende(text, plz.end())
+        vorige = _vorige_zeile(text, zeile_anfang)
+        if _in_tabelle(text, vorige, zeile_ende, ort_re):
+            continue
+        ort_ende = _ende_des_eigenen_orts(text, plz, zeile_anfang, zeile_ende, ort_re)
+        anschriftzeile = ort_ende is not None
+        if ort_ende is not None:
+            weg.extend(_strassen_in_zeile(text, ort_ende, zeile_ende))
+        if vorige is None:
+            continue
+        # „Straße 10“ am Ende der (nicht leeren) Zeile über „48153 Münster“
+        anfang = _anschrift_davor(text, vorige[0], vorige[1], _NR_ZEILENENDE_RE)
         if anfang is not None:
             weg.append((anfang, plz.end()))
+        if anschriftzeile:
+            weg.extend(_strassen_in_zeile(text, *vorige))
+            # Eine Zeile höher, wenn sie kurz ist wie eine Anschriftenzeile („Industriestr. 161⏎Haus 1 Hist. Rathaus⏎
+            # 50999 Köln 50667 Köln“)
+            hoeher = _vorige_zeile(text, vorige[0])
+            if hoeher is not None and len(text[hoeher[0] : hoeher[1]].strip()) <= _PLZ_ZEILE_MAX:
+                weg.extend(_strassen_in_zeile(text, *hoeher))
     if not weg:
         return text
+    weg.sort()
     teile: list[str] = []
     bisher = 0
     for anfang, ende in weg:
@@ -1038,9 +1236,10 @@ def collect_paper_text(paper) -> str:
     Nennt die Quelle ein Hauptdokument (OParl ``mainFile``), zählt nur dessen Text bis zur Überschrift „Anlagen“;
     Anlagen nennen oft Adressen anderer Stellen oder Listen (Issue #1269). Ohne Angabe zum Hauptdokument bleibt es bei
     allen Dokumenten mit erkanntem Text. Anschriften mit Postleitzahl (Briefkopf, Absender, Empfänger) fallen weg
-    (``ohne_anschriften``), der Titel bleibt vollständig.
+    (``ohne_anschriften``, mit dem Ort der Kommune), der Titel bleibt vollständig.
     """
     texts = []
+    orte = ortsnamen(paper.body)
     # Nur Anlagen, die weder zurückgenommen noch in der Quelle gesperrt sind: Ihr Text bleibt im Bestand, darf
     # aber keine öffentlichen Orte mehr liefern (dieselbe Auswahl wie die Zusammenfassung)
     files = paper.files.filter(
@@ -1055,7 +1254,7 @@ def collect_paper_text(paper) -> str:
 
     for f in files:
         if f.text_content:
-            texts.append(ohne_anschriften(hauptteil(f.text_content) if haupt else f.text_content))
+            texts.append(ohne_anschriften(hauptteil(f.text_content) if haupt else f.text_content, orte))
 
     combined = "\n\n".join(texts)
 

@@ -55,6 +55,7 @@ from insight_core.services import personen_sichtbarkeit, personenbezug
 from insight_core.services.search_documents import (
     INDEX_TEXT_MAX_CHARS,
     PREVIEW_CHARS_PER_FILE,
+    PREVIEW_FILE_ORDER,
     file_contexts,
     file_to_doc,
     meeting_to_doc,
@@ -114,6 +115,7 @@ def _vorgeladen(index: str, abfrage: QuerySet[Any]) -> QuerySet[Any]:
             _indexierbare_dateien()
             .only("id", "paper_id", "file_name")
             .annotate(text_anfang=Substr("text_content", 1, PREVIEW_CHARS_PER_FILE))
+            .order_by(*PREVIEW_FILE_ORDER)
         )
         # ``_dokumente_mit_angaben``: Angaben zu Privatpersonen in irgendeinem nicht gelöschten Dokument des Vorgangs
         # (Issue #1560), auch in einem, dessen Texterkennung noch läuft und das deshalb in der Vorschau fehlt. Als

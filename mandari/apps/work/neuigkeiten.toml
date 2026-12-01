@@ -32,6 +32,14 @@
 
 [[eintrag]]
 datum = 2026-12-01
+version = "0.14.2"
+bereich = "ueberall"
+titel = "Genauere Karte im Bürgerportal, Work bleibt, wie es war."
+text = """Diese Version betrifft das Bürgerportal: Die Karte zeigt weniger falsche Orte, und die Suche \
+behandelt die Texte einer Vorlage immer gleich. In Work bleibt alles, wie es war."""
+
+[[eintrag]]
+datum = 2026-12-01
 version = "0.14.1"
 bereich = "ueberall"
 titel = "Mehr Sicherheit für verbundene Anwendungen, Work bleibt, wie es war."
