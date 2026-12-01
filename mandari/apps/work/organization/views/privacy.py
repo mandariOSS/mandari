@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Profil: Daten & Datenschutz (DSGVO-Export, Sitzungen, Kontolöschung).
+
+Export anstoßen und löschen sowie das Verlassen der Organisation sind Befehle (``apps/work/befehle/datenschutz.py``,
+Issue #1590).
 """
 
 from django.contrib import messages
@@ -11,11 +14,11 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren, datenschutz
 from apps.work.rahmen import NeueVorlageMixin
+from hub.commands import Ergebnis
 
-from .. import selectors, services
-from ..services import ServiceError
-from ._helpers import flash_error
+from .. import selectors
 
 
 def _export_payload(export, organization) -> dict:
@@ -60,21 +63,37 @@ class ProfileDataPrivacyView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         action = request.POST.get("action")
-        try:
-            if action == "export_data":
-                services.start_data_export(self.organization, self.membership, request.POST.get("format", "json"))
+        if action == "export_data":
+            ergebnis = export_anstossen(request, request.POST.get("format", "json"))
+            if ergebnis.ok:
                 messages.success(request, "Ihr Datenexport wird erstellt. Sie können die Datei in Kürze herunterladen.")
-            elif action == "request_deletion":
-                services.request_account_deletion(self.organization, self.membership, request.POST.get("password", ""))
+        elif action == "request_deletion":
+            inhalt = {"password": request.POST.get("password", "")}
+            ergebnis = ausfuehren(request, datenschutz.AUSTRETEN, inhalt)
+            if ergebnis.ok:
                 messages.success(
                     request,
                     "Ihre Mitgliedschaft wurde deaktiviert. Kontaktieren Sie den Support für eine vollständige "
                     "Kontolöschung.",
                 )
                 return redirect("work:dashboard", org_slug=self.organization.slug)
-        except ServiceError as exc:
-            flash_error(request, exc)
+            messages.error(request, ergebnis.meldung)
         return redirect("work:profile_data", org_slug=self.organization.slug)
+
+
+def export_anstossen(request, export_format: str) -> Ergebnis:
+    """
+    Export der eigenen Daten als Befehl (Profil und Auslauf-Seite); ein laufender Export ist ein Hinweis, andere
+    Ablehnungen ein Fehler. Die Meldung bei Erfolg zeigt die Seite.
+    """
+    if export_format not in ("json", "pdf"):
+        export_format = "json"
+    ergebnis = ausfuehren(request, datenschutz.EXPORT, {"format": export_format})
+    if ergebnis.problem is not None and ergebnis.problem.kind == datenschutz.EXPORT_LAEUFT:
+        messages.info(request, ergebnis.meldung)
+    elif not ergebnis.ok:
+        messages.error(request, ergebnis.meldung)
+    return ergebnis
 
 
 class DataExportStatusView(WorkViewMixin, View):
@@ -122,8 +141,13 @@ class DataExportDeleteView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         export = selectors.get_export_or_404(self.organization, self.membership, kwargs["export_id"])
-        services.delete_export(export)
+        ergebnis = ausfuehren(request, datenschutz.EXPORT_LOESCHEN, {"data_export": str(export.pk)})
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            if not ergebnis.ok:
+                return JsonResponse({"ok": False, "error": ergebnis.meldung}, status=ergebnis.problem.status)
             return JsonResponse({"ok": True})
-        messages.success(request, "Export wurde gelöscht.")
+        if ergebnis.ok:
+            messages.success(request, "Export wurde gelöscht.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:profile_data", org_slug=self.organization.slug)

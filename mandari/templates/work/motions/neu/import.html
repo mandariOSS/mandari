@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Dokumente importieren im neuen Erscheinungsbild (Issue #951): links die Dateien (Auswahl oder Ziehen, Liste, abgelehnte
 Dateien mit Grund), rechts Art und Sichtbarkeit; darunter, wie der Import arbeitet. Felder und Ablauf wie bisher
@@ -18,6 +19,7 @@ Dateien mit Grund), rechts Art und Sichtbarkeit; darunter, wie der Import arbeit
 {{ import_config|json_script:"document-import-config" }}
 <form method="post" enctype="multipart/form-data" x-data="documentImport" @submit="onSubmit($event)" class="max-w-368">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <div class="grid gap-x-12 gap-y-8 xl:grid-cols-2">
         <c-rahmen.abschnitt titel="Dateien" titel_id="dateien-titel">
             <c-form.datei name="import_files" id="import_files" accept=".pdf,.docx" multiple ref="fileInput" ziehen="isDragging"

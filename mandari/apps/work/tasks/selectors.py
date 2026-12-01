@@ -311,6 +311,16 @@ def labels_for_organization(organization: Organization) -> QuerySet[TaskLabel]:
     return TaskLabel.objects.filter(organization=organization)
 
 
+def find_label(organization: Organization, label_id: Any) -> TaskLabel:
+    """Label der Organisation (etwa nach dem Anlegen über einen Befehl); sonst ``TaskLabel.DoesNotExist``."""
+    return labels_for_organization(organization).get(pk=label_id)
+
+
+def find_card(organization: Organization, task_id: Any) -> Task:
+    """Aufgabe mit allem, was die Karte zeichnet (etwa nach dem Anlegen über einen Befehl)."""
+    return card_queryset(organization).get(pk=task_id)
+
+
 def label_rows(organization: Organization) -> list[dict[str, Any]]:
     """Labels als flache Dicts (JSON-Antwort der Label-Verwaltung)."""
     return [dict(row) for row in labels_for_organization(organization).values("id", "name", "color")]

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.data_export.create:v1",
+  "title": "Datenexport anstoßen",
+  "description": "Stößt den Export der eigenen Daten an (Art. 15 und 20 DSGVO); während eines laufenden Exports geht es nicht. Auch im Auslauf einer Mitgliedschaft (Nur Lesen, Löschung nach 30 Tagen), dort ohne Rechte. Die Quittung nennt die Kennung des Exports. Läuft schon ein Export, kommt 409 export-laeuft mit dem Satz der Seite. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "format": {
+      "title": "Format",
+      "description": "JSON (Vorgabe) oder PDF.",
+      "type": "string",
+      "enum": [
+        "json",
+        "pdf"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "format": "pdf"
+    }
+  ]
+}

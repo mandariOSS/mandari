@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization.update_mail_delivery:v1",
+  "title": "E-Mail-Versand einstellen",
+  "description": "Legt fest, ob Mails der Organisation über mandari oder das eigene SMTP gehen, und speichert die Zugangsdaten; nur die genannten Felder. Der Server muss öffentlich erreichbar sein und einen Mail-Port nutzen. Das Passwort ändert sich nur, wenn eines genannt ist; ändern sich Server, Port oder Benutzer ohne neues Passwort, verfällt das gespeicherte. Die Quittung nennt server_missing (eigenes SMTP ohne Server) und password_discarded. Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "mail_sender_mode": {
+      "title": "Versandweg",
+      "description": "mandari: Standardversand; smtp: eigenes SMTP der Organisation.",
+      "type": "string",
+      "enum": [
+        "mandari",
+        "smtp"
+      ]
+    },
+    "smtp_fallback_to_mandari": {
+      "title": "Rückfall auf mandari",
+      "description": "Scheitert das eigene SMTP, geht die Mail über mandari.",
+      "type": "boolean"
+    },
+    "smtp_host": {
+      "title": "SMTP-Server",
+      "description": "Name des Servers.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "smtp_port": {
+      "title": "Port",
+      "description": "Port des Servers.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "smtp_username": {
+      "title": "Benutzer",
+      "description": "Benutzername am Server.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "smtp_use_tls": {
+      "title": "TLS",
+      "description": "Verbindung mit TLS.",
+      "type": "boolean"
+    },
+    "smtp_from_email": {
+      "title": "Absender-Adresse",
+      "description": "Adresse, von der Mails kommen.",
+      "type": "string",
+      "maxLength": 254,
+      "x-content": true
+    },
+    "smtp_from_name": {
+      "title": "Absendername",
+      "description": "Name, der als Absender erscheint.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "smtp_password": {
+      "title": "Passwort",
+      "description": "Neues Passwort am Server; liegt nur verschlüsselt.",
+      "type": "string",
+      "maxLength": 1000,
+      "x-content": true
+    },
+    "smtp_password_clear": {
+      "title": "Passwort entfernen",
+      "description": "Entfernt das gespeicherte Passwort.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "mail_sender_mode": "smtp",
+      "smtp_host": "mail.example.org",
+      "smtp_port": 587,
+      "smtp_use_tls": true
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.approval.request:v1",
+  "title": "Freigabe anfragen",
+  "description": "Fragt bei einem Mitglied (nie einem Gast) die Freigabe eines Dokuments der Fraktion in Work (eigener mandari-Typ, kein OParl-Paper) an. Braucht die Person dafür erst Zugriff, ist das eine Freigabe und nur mit dem Recht zum Teilen möglich; sie erhält die Stufe Kommentieren. Nötig ist Zugriff auf das Dokument. Recht in der Organisation: Dokumente bearbeiten. Die Quittung nennt die Anfrage und ob sie neu ist (created). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document",
+    "approver",
+    "approval_type"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "approver": {
+      "title": "Angefragte Person",
+      "description": "Mitgliedschaft der Person, die entscheiden soll.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "approval_type": {
+      "title": "Art der Freigabe",
+      "description": "Rolle, in der die Person entscheidet.",
+      "type": "string",
+      "enum": [
+        "chair",
+        "vice_chair",
+        "council",
+        "party_lead"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "approver": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f",
+      "approval_type": "chair"
+    }
+  ]
+}

@@ -25,7 +25,6 @@ from functools import lru_cache
 from typing import Any, cast
 
 from django.conf import settings
-from django.db.models import Q
 from django.http import HttpRequest
 
 # Zwischengespeichertes Richtlinien-Ergebnis in der Session (Middleware)
@@ -80,31 +79,10 @@ def two_factor_reasons(user: Any) -> list[str]:
         f"Organisation {membership.organization.name}" for membership in memberships if _work_pflicht(membership)
     )
 
-    from apps.session.models import SessionUser
+    # Verwaltung und Leitstellen in Session-Mandanten melden die Module selbst (``apps.accounts.anbindungen``)
+    from apps.accounts import anbindungen
 
-    session_users = (
-        SessionUser.objects.filter(user=user, is_active=True, tenant__is_active=True)
-        .filter(
-            Q(roles__is_admin=True)
-            | Q(roles__can_manage_users=True)
-            | Q(roles__can_manage_settings=True)
-            # Protokollzugriff (Issue #221): Lese- und Anmeldeprotokolle sind besonders schutzbedürftig
-            | Q(roles__can_view_audit_log=True)
-            | Q(roles__can_export_audit_log=True)
-            | Q(tenant__require_2fa=True)
-        )
-        .select_related("tenant")
-        .distinct()
-    )
-    reasons.extend(f"Verwaltung {session_user.tenant.name}" for session_user in session_users)
-
-    # Leitstelle einer Mandantengruppe (Issue #317): mandantenübergreifende Sicht
-    from apps.session.models import SessionTenantGroupMembership
-
-    leitstellen = SessionTenantGroupMembership.objects.filter(
-        user=user, is_active=True, group__is_active=True
-    ).select_related("group")
-    reasons.extend(f"Leitstelle {membership.group.name}" for membership in leitstellen)
+    reasons.extend(anbindungen.zweitfaktor_gruende(user))
 
     return list(dict.fromkeys(reasons))
 

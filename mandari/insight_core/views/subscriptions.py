@@ -13,7 +13,6 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, render
-from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.views.generic import TemplateView
 
@@ -21,6 +20,7 @@ from .. import throttle
 from ..models import (
     InsightSubscriber,
 )
+from ..services import abos
 from ._helpers import ActiveBodyRequiredMixin, get_active_body, link_confirmation
 
 #: Antwort auf das Abo-Formular, für jede Adresse dieselbe: An ihr lässt sich nicht ablesen, ob für eine Adresse
@@ -42,6 +42,23 @@ def _require_subscriptions() -> None:
     """
     if not getattr(settings, "INSIGHT_SUBSCRIPTIONS_ENABLED", False):
         raise Http404("Benachrichtigungen sind abgeschaltet.")
+
+
+def _wunsch(daten) -> abos.Wunsch:
+    """Abo-Typen aus dem Formular (keine Checkboxen): Umgebung, wenn beide Koordinaten lesbar sind, Suchbegriff, wenn
+    einer da ist."""
+    try:
+        radius = int(daten.get("neighborhood_radius", "500"))
+    except (ValueError, TypeError):
+        radius = abos.RADIUS_STANDARD
+    return abos.Wunsch(
+        lat=_coordinate(daten.get("neighborhood_lat", ""), 90),
+        lon=_coordinate(daten.get("neighborhood_lon", ""), 180),
+        ortsname=daten.get("neighborhood_name", "").strip(),
+        radius=radius,
+        stichwort=daten.get("keyword", "").strip(),
+        takt=daten.get("digest_frequency", "weekly"),
+    )
 
 
 def _coordinate(value: str, limit: int) -> Decimal | None:
@@ -111,65 +128,19 @@ class SubscribeView(ActiveBodyRequiredMixin, TemplateView):
                 {"error": "Es wurden gerade zu viele Abos angefragt. Bitte versuchen Sie es später erneut."},
             )
 
-        # Abo-Typen aus Feldinhalt ableiten (kein Checkbox mehr)
-        neighborhood_name = request.POST.get("neighborhood_name", "").strip()
-        neighborhood_lat = _coordinate(request.POST.get("neighborhood_lat", ""), 90)
-        neighborhood_lon = _coordinate(request.POST.get("neighborhood_lon", ""), 180)
-        keyword = request.POST.get("keyword", "").strip()
-        digest_frequency = request.POST.get("digest_frequency", "weekly")
-
-        if digest_frequency not in ("weekly", "biweekly"):
-            digest_frequency = "weekly"
-
-        neighborhood_active = neighborhood_lat is not None and neighborhood_lon is not None
-        keyword_active = bool(keyword)
-
-        if not neighborhood_active and not keyword_active:
+        wunsch = _wunsch(request.POST)
+        if wunsch.leer:
             return render(
                 request,
                 "partials/subscribe_error.html",
                 {"error": "Bitte geben Sie eine Adresse oder einen Suchbegriff ein."},
             )
 
-        # Subscriber erstellen oder aktualisieren
-        subscriber, created = InsightSubscriber.objects.get_or_create(
-            email=email,
-            body=body,
-            defaults={
-                "digest_frequency": digest_frequency,
-            },
-        )
-
-        if not created and subscriber.confirmed and subscriber.unsubscribed_at is None:
+        subscriber, bereits_aktiv = abos.eintragen(email, body, wunsch)
+        if bereits_aktiv:
             # Bereits bestätigt und aktiv: Das Abo bleibt unverändert. Die Antwort ist dieselbe wie für jede andere
             # Adresse, damit niemand an ihr ablesen kann, ob eine fremde Adresse ein Abo hat.
             return render(request, "partials/subscribe_success.html", {"message": ABO_ANTWORT})
-
-        # Abo-Daten aktualisieren
-        subscriber.neighborhood_active = neighborhood_active
-        if neighborhood_active:
-            subscriber.neighborhood_lat = neighborhood_lat
-            subscriber.neighborhood_lon = neighborhood_lon
-            subscriber.neighborhood_name = neighborhood_name or None
-            try:
-                subscriber.neighborhood_radius = int(request.POST.get("neighborhood_radius", "500"))
-            except (ValueError, TypeError):
-                subscriber.neighborhood_radius = 500
-        else:
-            subscriber.neighborhood_lat = None
-            subscriber.neighborhood_lon = None
-            subscriber.neighborhood_name = None
-
-        subscriber.keyword_active = keyword_active
-        subscriber.keyword = keyword or None
-
-        subscriber.digest_frequency = digest_frequency
-        if subscriber.unsubscribed_at is not None:
-            # Erneutes Abonnieren nach einer Abmeldung gilt erst mit der Bestätigung aus dem Postfach: Ohne sie
-            # könnte jede Person, die die Adresse kennt, ein abgemeldetes Abo wieder einschalten
-            subscriber.confirmed = False
-        subscriber.unsubscribed_at = None
-        subscriber.save()
 
         # Bestätigungsmail senden – je Empfängeradresse gedrosselt (die Antwort bleibt gleich)
         if not throttle.mail_address_exceeded(email):
@@ -240,9 +211,7 @@ def confirm_subscription(request, token):
             },
         )
 
-    subscriber.confirmed = True
-    subscriber.confirmed_at = timezone.now()
-    subscriber.save(update_fields=["confirmed", "confirmed_at", "updated_at"])
+    abos.bestaetigen(subscriber)
 
     return render(
         request,
@@ -260,33 +229,7 @@ def manage_subscription(request, token):
     subscriber = get_object_or_404(InsightSubscriber, token=token)
 
     if request.method == "POST":
-        # Abo-Typen aus Feldinhalt ableiten (kein Checkbox mehr)
-        neighborhood_name = request.POST.get("neighborhood_name", "").strip()
-        neighborhood_lat = _coordinate(request.POST.get("neighborhood_lat", ""), 90)
-        neighborhood_lon = _coordinate(request.POST.get("neighborhood_lon", ""), 180)
-        keyword = request.POST.get("keyword", "").strip()
-
-        subscriber.neighborhood_active = neighborhood_lat is not None and neighborhood_lon is not None
-        if subscriber.neighborhood_active:
-            subscriber.neighborhood_lat = neighborhood_lat
-            subscriber.neighborhood_lon = neighborhood_lon
-            subscriber.neighborhood_name = neighborhood_name or None
-            try:
-                subscriber.neighborhood_radius = int(request.POST.get("neighborhood_radius", "500"))
-            except (ValueError, TypeError):
-                subscriber.neighborhood_radius = 500
-        else:
-            subscriber.neighborhood_lat = None
-            subscriber.neighborhood_lon = None
-            subscriber.neighborhood_name = None
-
-        subscriber.keyword_active = bool(keyword)
-        subscriber.keyword = keyword or None
-
-        freq = request.POST.get("digest_frequency", "weekly")
-        subscriber.digest_frequency = freq if freq in ("weekly", "biweekly") else "weekly"
-
-        subscriber.save()
+        abos.aendern(subscriber, _wunsch(request.POST))
 
         return render(
             request,
@@ -320,9 +263,7 @@ def unsubscribe(request, token):
             icon="bell-off",
         )
 
-    if subscriber.unsubscribed_at is None:
-        subscriber.unsubscribed_at = timezone.now()
-        subscriber.save(update_fields=["unsubscribed_at", "updated_at"])
+    abos.beenden(subscriber)
 
     return render(
         request,

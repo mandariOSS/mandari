@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionsuspensionrule.delete:v1",
+  "title": "Ausfallregel entfernen",
+  "description": "Entfernt eine Ausfallregel der Reihen der Organisation. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rule"
+  ],
+  "properties": {
+    "rule": {
+      "title": "Ausfallregel",
+      "description": "Kennung der Ausfallregel.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "rule": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b"
+    }
+  ]
+}

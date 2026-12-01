@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Formular „Bei der Verwaltung einreichen“ über mandari Session (Issues #40, #584, #951): links die Angaben, die
 übermittelt werden, die Anhänge und die verbindliche Bestätigung, rechts die Vorschau des Dokuments. Feldnamen,
@@ -8,6 +9,7 @@ motion_content.
 <form method="post" data-submit-once x-data="{ urgent: {{ form.is_urgent|yesno:'true,false' }} }"
       class="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <div class="min-w-0 space-y-8">
         <c-rahmen.abschnitt titel="Antrag an {{ connection.tenant.name|default:'die Verwaltung' }}" titel_id="antrag-titel">
             <p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400" data-testid="abschnitte-hinweis">{% if form.structured %}Beschlussvorschlag und Begründung stammen aus den Abschnitten des Dokuments.{% else %}Bitte prüfen Sie Beschlussvorschlag und Begründung; das Dokument hat keine passenden Abschnitte.{% endif %}</p>

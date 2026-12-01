@@ -6,6 +6,7 @@ Includes global site settings that can be configured via Admin.
 """
 
 import logging
+from decimal import Decimal
 from typing import Any
 
 from django.core.cache import cache
@@ -391,10 +392,101 @@ class AISettings(models.Model):
     )
     default_org_monthly_token_limit = models.PositiveIntegerField(
         default=3000000,
-        verbose_name="Standard-Monatslimit pro Organisation (Tokens)",
+        verbose_name="Standard-Monatslimit pro Organisation (Tokens, abgelöst)",
         help_text=(
-            "Gilt für Organisationen ohne eigenes Monatslimit. Pro Organisation überschreibbar über "
-            "Organization → 'Token-Limit pro Monat' (leer = dieser Standard, 0 = KI deaktiviert)."
+            "Nicht mehr verwendet: Seit Issue #1641 gilt das Monatskontingent in KI-Credits. Bleibt für ältere "
+            "Images nach einem Rückfall."
+        ),
+    )
+    # --- Modellstufen und KI-Credits in Work (Issue #1641) ---
+    # Jede Aufgabe in Work läuft auf einer Stufe nach ihrem Aufwand (apps.common.ki_anbieter.Stufe). Leeres Modell:
+    # das Modell für Work oben. Der Preis der Stufe (EUR je Million Token, Einkauf netto) bestimmt, wie viele Credits
+    # ein Aufruf kostet; die Organisation sieht nur Credits. Standardpreise: Listenpreise je Million Token, Stand
+    # 11/2026, für ein großes, ein mittleres und ein kleines offenes Modell.
+    modell_hoch = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Modell: hoher Aufwand",
+        help_text="Antwortentwürfe auf Anfragen, Anträge aus Stichpunkten. Leer: das Modell für Work.",
+    )
+    modell_mittel = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Modell: mittlerer Aufwand",
+        help_text="Fragen an die Ratsdaten, Co-Editor, Verbessern, Prüfen. Leer: das Modell für Work.",
+    )
+    modell_niedrig = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Modell: niedriger Aufwand",
+        help_text="Titel und Kurzfassung. Leer: das Modell für Work.",
+    )
+    preis_hoch_eingabe = models.DecimalField(
+        max_digits=8,
+        decimal_places=4,
+        default=Decimal("1.80"),
+        db_default=Decimal("1.80"),
+        verbose_name="Hoch: Eingabe (EUR je 1 Mio. Token)",
+    )
+    preis_hoch_ausgabe = models.DecimalField(
+        max_digits=8,
+        decimal_places=4,
+        default=Decimal("5.50"),
+        db_default=Decimal("5.50"),
+        verbose_name="Hoch: Ausgabe (EUR je 1 Mio. Token)",
+    )
+    preis_mittel_eingabe = models.DecimalField(
+        max_digits=8,
+        decimal_places=4,
+        default=Decimal("0.60"),
+        db_default=Decimal("0.60"),
+        verbose_name="Mittel: Eingabe (EUR je 1 Mio. Token)",
+    )
+    preis_mittel_ausgabe = models.DecimalField(
+        max_digits=8,
+        decimal_places=4,
+        default=Decimal("1.80"),
+        db_default=Decimal("1.80"),
+        verbose_name="Mittel: Ausgabe (EUR je 1 Mio. Token)",
+    )
+    preis_niedrig_eingabe = models.DecimalField(
+        max_digits=8,
+        decimal_places=4,
+        default=Decimal("0.15"),
+        db_default=Decimal("0.15"),
+        verbose_name="Niedrig: Eingabe (EUR je 1 Mio. Token)",
+    )
+    preis_niedrig_ausgabe = models.DecimalField(
+        max_digits=8,
+        decimal_places=4,
+        default=Decimal("0.60"),
+        db_default=Decimal("0.60"),
+        verbose_name="Niedrig: Ausgabe (EUR je 1 Mio. Token)",
+    )
+    ki_credits_monat = models.PositiveIntegerField(
+        default=10000,
+        db_default=10000,
+        verbose_name="KI-Credits pro Monat je Organisation",
+        help_text=(
+            "Frei verfügbar je Kalendermonat für Organisationen ohne eigenen Wert (Organization → „KI-Credits pro "
+            "Monat“). Darüber hinaus gilt gekauftes Guthaben."
+        ),
+    )
+    ki_credit_wert = models.DecimalField(
+        max_digits=8,
+        decimal_places=4,
+        default=Decimal("0.86"),
+        db_default=Decimal("0.86"),
+        verbose_name="Einkaufswert von 1.000 Credits (EUR)",
+        help_text=(
+            "Rechnet die Kosten eines Aufrufs in Credits um. Ändert den Wert gekaufter und freier Credits zugleich; "
+            "die Preise der Pakete im Kundenportal entsprechend anpassen."
         ),
     )
     updated_at = models.DateTimeField(auto_now=True)

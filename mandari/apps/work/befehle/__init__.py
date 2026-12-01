@@ -32,6 +32,9 @@ Wenige Befehle gelten Personen, die noch nicht Mitglied sind (eine Einladung ann
 ohne_mitgliedschaft=True)`` prüft dann nur Organisation und Person mit aktivem Konto; ``Kontext.membership`` ist
 ``None``, ``Kontext.person`` das Konto. Alles Weitere prüft die Fachfunktion.
 
+Mitgliedschaften im Auslauf „Nur Lesen, Löschung nach 30 Tagen“ (Issue #1237) erreichen nur Befehle mit
+``auslauf=True`` (den Export der eigenen Daten), ohne Prüfung der Rechte und wie auf der Auslauf-Seite nur für Eigenes.
+
 Objektbezogene Prüfungen (Zugriff auf ein Dokument, Nichtöffentliches) gehören in die Fachfunktion; Objekte holt sie
 mit ``Kontext.hole`` immer in der Organisation (Mandantentrennung), sonst 404. Das Prüfprotokoll ist das
 Änderungsprotokoll der Organisation (``apps.work.faction.audit``) mit der handelnden Mitgliedschaft; auch Einträge, die
@@ -71,6 +74,9 @@ BEREICH: Final = "work"
 ART: Final = "org"
 #: Freigabe aller Befehle von Work für die gemeinsame Schnittstelle
 FREIGABE: Final = Exposure(area=BEREICH, scopes=(catalog.WORK_SCHREIBEN,))
+#: Statt eines Rechts: Der Befehl ändert nur Eigenes der Person (eigene Benachrichtigungen, eigene Hinweise). Es
+#: genügt die aktive Mitgliedschaft, auch als Gast, wie bei den Seiten dazu (``permission_required = None``).
+EIGENES: Final = "eigenes"
 
 #: Feste Meldungen (nie mit Werten aus dem Inhalt)
 MANDANT_UNBEKANNT: Final = "Die Organisation ist nicht bekannt oder deaktiviert."
@@ -148,14 +154,31 @@ Fachfunktion = Callable[[Kontext], HandlerResult]
 
 
 def befehl(
-    name: str, *, recht: str | Sequence[str] = (), version: int = 1, ohne_mitgliedschaft: bool = False
+    name: str,
+    *,
+    recht: str | Sequence[str] = (),
+    version: int = 1,
+    ohne_mitgliedschaft: bool = False,
+    alle: bool = True,
+    gaeste: bool = False,
+    auslauf: bool = False,
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Work und gibt ihn für die Schnittstelle frei.
 
     ``recht``: ein Recht oder mehrere (alle nötig) aus ``apps.common.permissions.PERMISSIONS``. Ohne Recht gibt es keinen
     Befehl; was darüber hinaus objektbezogen gilt (Zugriff auf ein Dokument), prüft die Fachfunktion. Nur Befehle
-    ``ohne_mitgliedschaft`` (siehe Moduldokumentation) haben kein Recht.
+    ``ohne_mitgliedschaft`` (siehe Moduldokumentation) haben kein Recht. ``EIGENES`` statt eines Rechts nur für
+    Befehle, die allein Eigenes der Person ändern (aktive Mitgliedschaft genügt).
+
+    ``alle``: mit der Vorgabe sind alle Rechte nötig, sonst genügt eines (wie ``permission_require_all = False`` an
+    den Views, etwa Ordner verwalten).
+
+    ``gaeste``: Auch Gastzugänge dürfen den Befehl senden. Gäste haben keine Rechte in der Organisation; die
+    Fachfunktion prüft ihren Zugriff über die Freigabe des Objekts (wie die Views mit ``guest_allowed``).
+
+    ``auslauf``: Auch eine Mitgliedschaft im Auslauf darf den Befehl senden, ohne Rechte (wie die Views mit
+    ``expiry_allowed``); die Fachfunktion ändert dann nur Eigenes der Person.
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
     if ohne_mitgliedschaft:
@@ -169,7 +192,9 @@ def befehl(
         def handler(command: Command) -> HandlerResult:
             from apps.work.faction import audit
 
-            kontext = kontext_fuer(command, noetig, ohne_mitgliedschaft=ohne_mitgliedschaft)
+            kontext = kontext_fuer(
+                command, noetig, ohne_mitgliedschaft=ohne_mitgliedschaft, alle=alle, gaeste=gaeste, auslauf=auslauf
+            )
             # Auch Einträge, die Dienste ohne ausdrückliche Mitgliedschaft schreiben, nennen die Person des Befehls
             with audit.im_befehl(kontext.membership):
                 return fachfunktion(kontext)
@@ -183,13 +208,23 @@ def befehl(
 def _pruefe_rechte(name: str, noetig: tuple[str, ...]) -> None:
     from apps.common.permissions import PERMISSIONS
 
+    if noetig == (EIGENES,):
+        return
     unbekannt = sorted(set(noetig) - set(PERMISSIONS))
     if not noetig or unbekannt:
         raise ImproperlyConfigured(f"Befehl {name}: Recht fehlt oder ist unbekannt ({', '.join(unbekannt) or '–'})")
 
 
-def kontext_fuer(command: Command, noetig: Sequence[str] = (), *, ohne_mitgliedschaft: bool = False) -> Kontext:
-    """Organisation, Mitgliedschaft und Rechte des Befehls prüfen (siehe Moduldokumentation)."""
+def kontext_fuer(
+    command: Command,
+    noetig: Sequence[str] = (),
+    *,
+    ohne_mitgliedschaft: bool = False,
+    alle: bool = True,
+    gaeste: bool = False,
+    auslauf: bool = False,
+) -> Kontext:
+    """Organisation, Mitgliedschaft und Rechte des Befehls prüfen (siehe Moduldokumentation und ``befehl``)."""
     from apps.accounts.models import User
     from apps.tenants.models import Membership, Organization
 
@@ -216,11 +251,32 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = (), *, ohne_mitglieds
         if user_id is not None
         else None
     )
+    if membership is None and auslauf and user_id is not None:
+        # Auslauf „Nur Lesen“ (Issue #1237): wie die Auslauf-Seite ohne Rechte, nur für Eigenes
+        membership = (
+            Membership.objects.select_related("organization", "user")
+            .filter(
+                user_id=user_id,
+                user__is_active=True,
+                organization=organization,
+                is_active=False,
+                is_guest=False,
+                deletion_scheduled_at__isnull=False,
+            )
+            .first()
+        )
+        if membership is not None:
+            return Kontext(command=command, organization=organization, membership=membership, person=membership.user)
     if membership is None:
         raise CommandError.of(403, "keine-berechtigung", KEIN_ZUGANG)
-    if not all(membership.has_permission(recht) for recht in noetig):
+    if not (gaeste and membership.is_guest) and not _rechte_erfuellt(membership, noetig, alle=alle):
         raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
     return Kontext(command=command, organization=organization, membership=membership, person=membership.user)
+
+
+def _rechte_erfuellt(membership: Any, noetig: Sequence[str], *, alle: bool) -> bool:
+    pruefung = all if alle else any
+    return pruefung(recht == EIGENES or membership.has_permission(recht) for recht in noetig)
 
 
 def ausfuehren(
@@ -257,14 +313,41 @@ def register() -> None:
     """Mandantenbereich anmelden und die Befehle registrieren (aus ``WorkConfig.ready``)."""
     register_tenant_area(MANDANTEN)
     # Der Import registriert die Befehle (Organisation: einladungen, mitglieder, rollen, themen;
-    # Fraktionssitzungen: fraktionssitzungen, protokoll, tagesordnung; Issue #1590)
+    # Fraktionssitzungen: fraktionssitzungen, laufende_sitzung, nichtoeffentliche_unterlagen, protokoll, tagesordnung;
+    # Aufgaben, Termine, Support und Eigenes der Person: aufgaben, termine, support, persoenlich; Dokumente: antraege,
+    # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung;
+    # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; übrige Seiten
+    # der Organisation und das Profil: stammdaten, rat_verwaltung, email_versand, schnittstelle, profil, datenschutz,
+    # aenderungsantraege; Issue #1590)
     from . import (  # noqa: F401
+        aenderungsantraege,
+        antraege,
+        antrag_dateien,
+        antrag_details,
+        antrag_freigaben,
+        aufgaben,
+        datenschutz,
+        dokument_einstellungen,
         dokumente,
         einladungen,
+        einreichung,
+        email_versand,
+        fraktion_einstellungen,
         fraktionssitzungen,
+        laufende_sitzung,
         mitglieder,
+        nichtoeffentliche_unterlagen,
+        persoenlich,
+        profil,
         protokoll,
+        rat_verwaltung,
+        ris,
         rollen,
+        schnittstelle,
+        stammdaten,
+        support,
         tagesordnung,
+        termine,
         themen,
+        vorbereitung,
     )

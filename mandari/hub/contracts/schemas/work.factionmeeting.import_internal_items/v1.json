@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeeting.import_internal_items:v1",
+  "title": "Vorschläge einer nichtöffentlichen Unterlage als TOPs übernehmen",
+  "description": "Legt die gewählten Vorschläge einer eingelesenen nichtöffentlichen Unterlage als nichtöffentliche TOPs an (Issue #873), fortlaufend nach den vorhandenen nummeriert und mit der Unterlage verknüpft; die Nummer in der Unterlage steht in der Beschreibung. Schon übernommene Vorschläge entstehen kein zweites Mal. Rechte wie beim Einlesen; nur Unterlagen aus dem Ordner „Nichtöffentliche Vorgänge“, die die Person sieht (sonst 404). Ohne Auswahl 422. Die Quittung nennt die Zahl der neuen TOPs. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "document",
+    "items"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "document": {
+      "title": "Unterlage",
+      "description": "Kennung der eingelesenen Unterlage (Dokument).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "items": {
+      "title": "Auswahl",
+      "description": "Gewählte Vorschläge mit Nummer in der Unterlage und Titel.",
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "number": {
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "x-content": true
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "document": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "items": [
+        {
+          "number": "N 1",
+          "title": "Grundstücksangelegenheit"
+        },
+        {
+          "title": "Personalsache"
+        }
+      ]
+    }
+  ]
+}

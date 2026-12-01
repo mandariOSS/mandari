@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}{{ meeting.name }}{% endblock %}
 
@@ -282,6 +283,7 @@
                 {% if "edit_meetings" in permission_checker.permissions %}
                 <form method="post" action="{% url 'session:resolutions_generate' tenant_slug=tenant_slug meeting_id=meeting.id %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <button type="submit" class="flex items-center gap-2 text-sm text-primary-600 dark:text-primary-400 hover:underline">
                         <i data-lucide="stamp" class="w-4 h-4"></i>
                         Beschlussnummern vergeben

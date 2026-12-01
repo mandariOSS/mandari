@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.foldershare.update:v1",
+  "title": "Ordner-Freigabe ändern",
+  "description": "Schaltet „Herunterladen erlauben“ einer Ordner-Freigabe an oder ab. Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten; „Nichtöffentliche Vorgänge“ verwaltet Work selbst. Recht in der Organisation: Gäste verwalten oder Dokumente teilen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "share",
+    "allow_download"
+  ],
+  "properties": {
+    "share": {
+      "title": "Freigabe",
+      "description": "Kennung der Ordner-Freigabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "allow_download": {
+      "title": "Herunterladen erlauben",
+      "description": "Exportieren und Anhänge laden erlauben.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "allow_download": true
+    }
+  ]
+}

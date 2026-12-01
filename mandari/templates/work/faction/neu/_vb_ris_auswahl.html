@@ -6,6 +6,7 @@ angehakt und gesperrt da; nichtöffentliche Punkte nur für Vereidigte (sonst nu
 angebot (apps.work.faction.ratssitzung.Angebot). Titel nichtöffentlicher Punkte weichgezeichnet, bis Nichtöffentliches
 eingeblendet ist (Sichtschutz, Issue #1201).
 {% endcomment %}
+{% load befehle %}
 {% if not moeglich %}
 <p>Ihre Organisation ist mit keiner Kommune verknüpft. Verknüpfen Sie sie in den Einstellungen der Organisation, dann können Sie TOPs aus dem Ratsinformationssystem übernehmen.</p>
 <div class="wf-dialog-fuss"><button type="button" class="wf-knopf" data-close-modal>Schließen</button></div>
@@ -27,6 +28,7 @@ eingeblendet ist (Sichtschutz, Issue #1201).
       x-data="{ n: 0 }" @change="n = $el.querySelectorAll('input[name=punkt]:checked:not(:disabled)').length"
       @htmx:after-request="if ($event.detail.successful) $el.closest('dialog').close()">
     <input type="hidden" name="action" value="ris_uebernehmen">
+    {% idempotenzschluessel %}
     <input type="hidden" name="ris_meeting_id" value="{{ angebot.gewaehlt.pk }}">
     <p>Gewählte Punkte kommen mit der Vorlage als Unterlage auf die Tagesordnung.{% if angebot.punkte|length != angebot.waehlbar %} Schon übernommene sind angehakt.{% endif %}</p>
     {% if angebot.eltern %}

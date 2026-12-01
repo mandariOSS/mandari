@@ -369,6 +369,8 @@ Betreiberschlüssel später durch Dienst-Tokens des OpenID-Connect-Anbieters abg
 | `PUT` | `/api/provisioning/v2/work/<ref>` | Soll-Zustand setzen: anlegen, übernehmen oder ändern. Antwort 201 (angelegt) oder 200 |
 | `GET` | `/api/provisioning/v2/work/<ref>` | Ist-Zustand lesen; unbekannte Referenz: 404 `{"error": "not_found"}` |
 | `GET` | `/api/provisioning/v2/work/` | Alle Organisationen, auch solche ohne Referenz (`"ref": null`), für den vollständigen Abgleich |
+| `GET` | `/api/provisioning/v2/work/<ref>/ai-credits` | Stand der KI-Credits lesen (siehe [KI-Credits](#provisioning-v2-ki-credits)); nur mit eingeschaltetem Work |
+| `POST` | `/api/provisioning/v2/work/<ref>/ai-credits` | Gekaufte KI-Credits gutschreiben, je Referenz der Buchung genau einmal; nur mit eingeschaltetem Work |
 
 `<ref>` ist die Kennung der Bereitstellung im aufrufenden System: 1 bis 64 Zeichen aus `A-Z`, `a-z`, `0-9`,
 Punkt, Unterstrich und Bindestrich (nicht nur `.` oder `..`). mandari speichert sie an der Organisation
@@ -393,6 +395,7 @@ Der Körper ist ein JSON-Objekt. **Nicht mitgeschickte Felder bleiben unverände
 | `guest_limit` | ganze Zahl ≥ 0 | Vorgabe 25 | Höchstzahl aktiver Gast-Zugänge |
 | `billing_reference` | Text, höchstens 100 Zeichen | Vorgabe leer | Vertrags- oder Abrechnungsnummer des aufrufenden Systems |
 | `plan` | Kennung, 1–50 Zeichen `a-z`, `0-9`, `.`, `_`, `-` | Vorgabe `hosted` | Plan als technische Kennung. Welche Pläne es gibt, entscheidet das aufrufende System |
+| `ai_monthly_credits` | ganze Zahl ≥ 0 oder `null` | Vorgabe `null` | Freie KI-Credits je Kalendermonat; `null` = Standard der KI-Einstellungen, 0 = keine freien Credits (gekauftes Guthaben wirkt weiter) |
 | `adopt` | `true`/`false` | – | Bestehende Organisation mit diesem Slug übernehmen (siehe unten) |
 
 ¹ Aktive Organisationen brauchen Kommune und Partei (`Organization.clean()`, dieselbe Regel wie im Admin).
@@ -466,6 +469,7 @@ Soll-Zustand wieder her.
   "work_url": "https://mandari.example.org/work/fraktion-beispiel/",
   "billing_reference": "V-2026-001",
   "plan": "hosted",
+  "ai_monthly_credits": null,
   "body": {"id": "…", "ags": "12345678", "name": "Beispielstadt"},
   "party_group": {"id": "…", "name": "Beispielpartei"},
   "created_at": "2026-10-27T10:00:00+00:00",
@@ -481,6 +485,57 @@ Soll-Zustand wieder her.
 - `changed` und `invitation_sent` (nur beim Anlegen) bzw. `adopted` (nur bei der Übernahme) gibt es nur in
   der Antwort auf `PUT`.
 - Die Liste (`GET …/work/`) antwortet mit `{"organizations": [...], "count": n}`, sortiert nach Name.
+- `ai_monthly_credits` sind die freien KI-Credits je Monat der Organisation, `null` heißt Standard der
+  KI-Einstellungen. Den Verbrauch nennt `GET …/ai-credits`.
+
+### Provisioning v2: KI-Credits
+
+Die KI-Funktionen in Work rechnen in KI-Credits (Issue #1641). Jede Organisation hat je Kalendermonat freie
+Credits (`ai_monthly_credits`, sonst der Standard der KI-Einstellungen); darüber hinaus verbraucht sie gekauftes
+Guthaben. Guthaben verfällt nicht. Organisationen mit eigenem KI-Schlüssel verbrauchen keine Credits. Die
+Adressen gehören zu Work und antworten nur, wenn Work in der Installation eingeschaltet ist.
+
+`GET /api/provisioning/v2/work/<ref>/ai-credits` nennt den Stand in ganzen Credits: `month` frei im Monat (auch aus
+dem Standard), `month_used`, `month_remaining` und `balance` (gekauftes Guthaben):
+
+```json
+{
+  "ref": "BS-00001",
+  "ai_monthly_credits": null,
+  "ai_credits": {"month": 10000, "month_used": 1240, "month_remaining": 8760, "balance": 5000}
+}
+```
+
+`POST /api/provisioning/v2/work/<ref>/ai-credits` schreibt gekaufte Credits gut:
+
+```json
+{"credits": 10000, "reference": "RE-2026-00123", "note": "KI-Credits 10.000"}
+```
+
+| Feld | Typ | Bedeutung |
+|------|-----|-----------|
+| `credits` | ganze Zahl von 1 bis 10.000.000 | gutzuschreibende Credits |
+| `reference` | Text, 1–100 Zeichen | Kennung der Buchung im aufrufenden System, etwa die Rechnungsnummer |
+| `note` | Text, höchstens 200 Zeichen | optional, erscheint nur im Admin |
+
+Je Organisation bucht dieselbe `reference` genau einmal. Eine Wiederholung antwortet 200 mit `"created": false`
+und derselben Buchung; dieselbe Referenz mit anderer Menge gibt 409 `reference_conflict`. Eine neue Buchung
+antwortet 201:
+
+```json
+{
+  "ref": "BS-00001",
+  "reference": "RE-2026-00123",
+  "credits": 10000,
+  "balance_after": 15000,
+  "booked_at": "2026-12-01T09:00:00+00:00",
+  "created": true,
+  "ai_credits": {"month": 10000, "month_used": 1240, "month_remaining": 8760, "balance": 15000}
+}
+```
+
+Unbekannte Referenz der Organisation: 404 `not_found`. Korrekturen (auch Abzüge) bucht der Betreiber im Admin
+(Work → KI-Guthaben-Buchungen); das Guthaben wird nie negativ.
 
 ### Provisioning v2: Fehler
 
@@ -498,6 +553,7 @@ Soll-Zustand wieder her.
 | 409 | `{"error": "adopt_not_found"}` | Übernahme ohne Organisation mit diesem Slug |
 | 409 | `{"error": "create_requires_active", "message": "…"}` | Anlegen mit `gesperrt` oder `beendet`; nur `aktiv` legt an |
 | 409 | `{"error": "conflict"}` | gleichzeitige Anfrage; wiederholen |
+| 409 | `{"error": "reference_conflict", "message": "…"}` | KI-Credits: Referenz schon mit anderer Menge gebucht |
 | 500 | `{"error": "no_system_user"}` | kein aktiver Superuser als Absender der Einladung |
 
 ### Mitglieder-Limit in Work

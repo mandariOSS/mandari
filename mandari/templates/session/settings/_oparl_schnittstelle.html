@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Karte „OParl-Schnittstelle“ in den Einstellungen (Issue #319): Freischaltung mit Datum. Vorher antwortet die
 Schnittstelle mit 404 und das Bürgerportal registriert keine Quelle. Eingebunden aus _buergerportal.html,
@@ -38,6 +39,7 @@ weil das Bürgerportal genau diese Schnittstelle liest. Dazu die Lizenz der offe
         {% else %}
         <form method="post" action="{% url 'session:oparl_access' tenant_slug=tenant_slug %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="public" value="0">
             <c-ui.button type="submit" variant="ghost" size="sm" icon="lock">Freischaltung zurücknehmen</c-ui.button>
         </form>
@@ -54,6 +56,7 @@ weil das Bürgerportal genau diese Schnittstelle liest. Dazu die Lizenz der offe
         </p>
         <form method="post" action="{% url 'session:oparl_access' tenant_slug=tenant_slug %}">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="public" value="1">
             <c-ui.button type="submit" size="sm" icon="radio-tower">OParl-Schnittstelle freischalten</c-ui.button>
         </form>
@@ -61,6 +64,7 @@ weil das Bürgerportal genau diese Schnittstelle liest. Dazu die Lizenz der offe
         <form method="post" action="{% url 'session:oparl_license' tenant_slug=tenant_slug %}"
               class="pt-3 mt-2 border-t border-gray-200 dark:border-gray-700 space-y-2" data-testid="oparl-lizenz">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <c-form.select name="license" label="Lizenz der offenen Daten"
                            help="Unter dieser Lizenz dürfen andere die öffentlichen Daten weiterverwenden. Ohne Auswahl nennt die Schnittstelle keine Lizenz.">
                 <option value="">Keine Angabe</option>

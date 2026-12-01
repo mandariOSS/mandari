@@ -563,6 +563,29 @@ def retry_parked(parked_id: int) -> bool:
         )
 
 
+@dataclass(frozen=True)
+class Removed:
+    """Ergebnis von ``remove_subscription``: Cursor vor dem Entfernen, entfernte geparkte Ereignisse, Zeile entfernt."""
+
+    cursor: int | None
+    parked_removed: int
+    removed: bool
+
+
+def remove_subscription(name: str) -> Removed:
+    """Entfernt ein Abonnement samt Cursor und geparkten Ereignissen, etwa einen Schattenbetrieb nach dem Vergleich.
+
+    Für Abonnements, deren Registrierung abgeschaltet ist: Ein registriertes legt die Zustellung beim nächsten Lauf
+    neu an (``ensure_subscription``). Läuft in der Transaktion des Aufrufers, der den Eingriff in derselben
+    protokolliert; ohne sie in einer eigenen. Gibt es das Abonnement nicht, ist der Cursor ``None``.
+    """
+    with transaction.atomic():
+        cursor = Subscription.objects.filter(name=name).values_list("cursor_seq", flat=True).first()
+        geparkt = ParkedEvent.objects.filter(subscription=name).delete()[0]
+        entfernt = bool(Subscription.objects.filter(name=name).delete()[0])
+    return Removed(cursor=cursor, parked_removed=geparkt, removed=entfernt)
+
+
 def first_seq_since(since: datetime) -> int | None:
     """Kleinste Folgenummer eines Ereignisses, das ab ``since`` erfasst wurde (``None``: keines)."""
     return (

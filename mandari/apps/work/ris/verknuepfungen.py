@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Work-Daten folgen ihrem Tagesordnungspunkt bzw. ihrer Vorlage über Neuveröffentlichungen (Issue #547).
+Work-Daten folgen ihrem Tagesordnungspunkt, ihrer Vorlage, Sitzung bzw. Datei über Neuveröffentlichungen (#547, #868).
 
 Ablauf (Zeitplan ``ris_verknuepfungen_abgleichen`` im Worker, Befehl ``ris_verknuepfungen_abgleichen``):
 
@@ -25,6 +25,10 @@ Ablauf (Zeitplan ``ris_verknuepfungen_abgleichen`` im Worker, Befehl ``ris_verkn
 4. **Nicht zuordnen statt falsch zuordnen:** Steht unter der alten Kennung inzwischen ein anderer Punkt und gibt
    es keinen eindeutigen Nachfolger, bleibt alles, wo es ist; die Vorbereitung zeigt „Nicht zugeordnet“ mit dem
    früheren Titel, ebenso an Punkten mit Zurückgelassenem.
+5. **Ganze Sitzungen und Dateien (#868):** Ist eine Sitzung bzw. Datei gelöscht und hat sie genau einen Nachfolger
+   (``hub.ris.neuveroeffentlichung``), ziehen Vorbereitung, Redebeiträge, Aufgaben, Dokumente und Fraktionssitzungen
+   bzw. Anmerkungen und Verweise dorthin. Die Punkte einer gelöschten Sitzung suchen ihre Nachfolger in der neuen
+   Sitzung, sobald diese ruht. Geprüft werden nur gelöschte Sitzungen und Dateien; ein stehendes Objekt bleibt dasselbe.
 
 Mandantentrennung: Anker, Entscheidung, Umhängen, Protokoll und Hinweis gelten je Organisation; die Regeln lesen
 nur den RIS-Bestand. Organisation und Autor eines Datensatzes bleiben, ein Nachfolger liegt immer in derselben
@@ -52,7 +56,14 @@ from django.db.models.signals import post_save
 from django.utils import timezone
 
 from hub.ris import neuveroeffentlichung as ris_neu
-from hub.ris.neuveroeffentlichung import TopKennung, TopStand, VorlagenKennung, Zuordnung
+from hub.ris.neuveroeffentlichung import (
+    DateiKennung,
+    SitzungsKennung,
+    TopKennung,
+    TopStand,
+    VorlagenKennung,
+    Zuordnung,
+)
 
 from .models import RisAnker, RisNeuzuordnung
 
@@ -71,6 +82,8 @@ MODI = ("aus", "probe", "aktiv")
 
 #: je Verknüpfung (``Verknuepfung.name``) die Kennungen von Datensätzen
 Datensaetze = dict[str, list[str]]
+#: fachliche Beschreibung eines verknüpften RIS-Objekts
+Kennung = TopKennung | VorlagenKennung | SitzungsKennung | DateiKennung
 
 
 @dataclass(frozen=True)
@@ -142,7 +155,25 @@ VORLAGEN_VERKNUEPFUNGEN = (
         m2m=True,
     ),
 )
-VERKNUEPFUNGEN = {RisAnker.ART_TOP: TOP_VERKNUEPFUNGEN, RisAnker.ART_VORLAGE: VORLAGEN_VERKNUEPFUNGEN}
+#: Verknüpfungen mit Sitzungen (Issue #868). Die Vorbereitung gibt es je Organisation und Sitzung einmal.
+SITZUNGS_VERKNUEPFUNGEN = (
+    Verknuepfung("work.MeetingPreparation", "meeting", eindeutig=("organization_id",)),
+    Verknuepfung("work.AgendaSpeechNote", "meeting"),
+    Verknuepfung("work.Task", "related_meeting"),
+    Verknuepfung("work.Motion", "related_meeting"),
+    Verknuepfung("work.FactionMeeting", "related_meeting"),
+)
+#: Verknüpfungen mit Dateien (Issue #868)
+DATEI_VERKNUEPFUNGEN = (
+    Verknuepfung("work.AgendaSupplementaryDocument", "oparl_file"),
+    Verknuepfung("work.FileAnnotation", "oparl_file"),
+)
+VERKNUEPFUNGEN = {
+    RisAnker.ART_TOP: TOP_VERKNUEPFUNGEN,
+    RisAnker.ART_VORLAGE: VORLAGEN_VERKNUEPFUNGEN,
+    RisAnker.ART_SITZUNG: SITZUNGS_VERKNUEPFUNGEN,
+    RisAnker.ART_DATEI: DATEI_VERKNUEPFUNGEN,
+}
 _NACH_NAME = {(art, v.name): v for art, liste in VERKNUEPFUNGEN.items() for v in liste}
 
 _STATUS = {
@@ -245,12 +276,14 @@ def verknuepfte_objekte(art: str) -> set[Schluessel]:
     return paare
 
 
-def _kennungen(art: str, objekte: Iterable[uuid.UUID]) -> dict[uuid.UUID, TopKennung | VorlagenKennung]:
+def _kennungen(art: str, objekte: Iterable[uuid.UUID]) -> dict[uuid.UUID, Kennung]:
     ids = list(set(objekte))
     if not ids:
         return {}
     if art == RisAnker.ART_TOP:
         return dict(ris_neu.top_kennungen(ids))
+    if art in _NACHFOLGE:
+        return {pk: stand.kennung for pk, stand in _NACHFOLGE[art].staende(ids).items()}
     return {pk: stand.kennung for pk, stand in ris_neu.vorlagen(ids).items()}
 
 
@@ -816,7 +849,9 @@ def _tops_abgleichen(bericht: Bericht, *, anwenden: bool, alle: bool, jetzt: dat
         stapel = sitzungen[start : start + STAPEL]
         staende = ris_neu.tagesordnungen(stapel)
         for sitzung in stapel:
-            stand = staende.get(sitzung, [])
+            stand = _mit_nachfolgender_sitzung(sitzung, staende.get(sitzung, []), ruhig_seit=jetzt - RUHEZEIT)
+            if stand is None:
+                continue  # die neue Sitzung ist noch in Bewegung: nächster Lauf
             entscheidungen = [
                 (anker, ris_neu.top_zuordnen(kennung, anker.objekt, stand)) for anker, kennung in gruppen[str(sitzung)]
             ]
@@ -830,6 +865,25 @@ def _tops_abgleichen(bericht: Bericht, *, anwenden: bool, alle: bool, jetzt: dat
                 jetzt=jetzt,
                 bericht=bericht,
             )
+
+
+def _mit_nachfolgender_sitzung(
+    sitzung: uuid.UUID, stand: list[TopStand], *, ruhig_seit: datetime
+) -> list[TopStand] | None:
+    """
+    Steht kein Punkt der Sitzung mehr auf der Tagesordnung, weil sie gelöscht ist, kommen die Punkte ihrer neuen
+    Sitzung dazu (#868): Die Punkte suchen ihre Nachfolger dort nach denselben Regeln. ``None``, solange die neue
+    Sitzung noch nicht ruht.
+    """
+    if any(s.auf_tagesordnung for s in stand):
+        return stand
+    zuordnung = ris_neu.nachfolgende_sitzung(sitzung)
+    if zuordnung.ergebnis != ris_neu.NACHFOLGER or zuordnung.ziel is None:
+        return stand
+    neu = zuordnung.ziel
+    if neu not in ris_neu.sitzungen_pruefen({neu: None}, ruhig_seit=ruhig_seit).geaendert:
+        return None
+    return stand + ris_neu.tagesordnungen([neu]).get(neu, [])
 
 
 def _vorlage_faellig(
@@ -879,9 +933,96 @@ def _vorlagen_abgleichen(bericht: Bericht, *, anwenden: bool, alle: bool, jetzt:
         )
 
 
+@dataclass(frozen=True)
+class _Nachfolge:
+    """Regeln einer Art, deren Objekte erst nach einer Löschung einen Nachfolger haben (Sitzungen, Dateien, #868)."""
+
+    kennung: Callable[[Mapping[str, Any] | None], Any]
+    staende: Callable[[Iterable[object]], Mapping[uuid.UUID, Any]]
+    kandidaten: Callable[[Any], list[Any]]
+    zuordnen: Callable[[Any, object, Any, Iterable[Any]], Zuordnung]
+    #: Ruhen alle möglichen Nachfolger seit ``ruhig_seit``?
+    ruhen: Callable[[list[Any], datetime], bool]
+
+
+def _staende_ruhen(kandidaten: list[Any], ruhig_seit: datetime) -> bool:
+    return all(k.geaendert is None or k.geaendert <= ruhig_seit for k in kandidaten)
+
+
+def _sitzungen_ruhen(kandidaten: list[Any], ruhig_seit: datetime) -> bool:
+    """Wie im Abgleich der Punkte (``_mit_nachfolgender_sitzung``): Sitzung und ihre Punkte ruhen."""
+    if not kandidaten:
+        return True
+    ruhend = ris_neu.sitzungen_pruefen({k.id: None for k in kandidaten}, ruhig_seit=ruhig_seit).geaendert
+    return all(k.id in ruhend for k in kandidaten)
+
+
+_NACHFOLGE: dict[str, _Nachfolge] = {
+    RisAnker.ART_SITZUNG: _Nachfolge(
+        SitzungsKennung.from_dict,
+        ris_neu.sitzungen,
+        ris_neu.sitzungen_am_tag,
+        ris_neu.sitzung_zuordnen,
+        _sitzungen_ruhen,
+    ),
+    RisAnker.ART_DATEI: _Nachfolge(
+        DateiKennung.from_dict, ris_neu.dateien, ris_neu.dateien_mit_inhalt, ris_neu.datei_zuordnen, _staende_ruhen
+    ),
+}
+
+
+def _geloescht_faellig(anker: RisAnker, stand: Any, *, ruhig_seit: datetime, jetzt: datetime) -> bool:
+    """Gelöschte Objekte nach der Ruhezeit; entfallene und mehrdeutige danach nur mit Abstand (``NEUPRUEFUNG``)."""
+    if stand is not None and stand.geaendert is not None and stand.geaendert > ruhig_seit:
+        return False  # in Bewegung
+    if anker.geprueft_am is None or anker.status == RisAnker.AKTUELL:
+        return True
+    return bool(anker.geprueft_am <= jetzt - NEUPRUEFUNG)
+
+
+def _nachfolger_abgleichen(art: str, bericht: Bericht, *, anwenden: bool, alle: bool, jetzt: datetime) -> None:
+    """
+    Sitzungen bzw. Dateien (#868). Steht das Objekt, bleibt es dasselbe, und der Anker folgt nur seinem heutigen
+    Stand. Ist es gelöscht, sucht der Abgleich nach der Ruhezeit einen Nachfolger; ist ein möglicher Nachfolger noch
+    in Bewegung, beim nächsten Lauf.
+    """
+    regeln = _NACHFOLGE[art]
+    anker_liste = [(a, k) for a in RisAnker.objects.filter(art=art) if (k := regeln.kennung(a.kennung)) is not None]
+    staende = regeln.staende(anker.objekt for anker, _ in anker_liste)
+    ruhig_seit = jetzt - RUHEZEIT
+    kandidaten: dict[Any, list[Any]] = {}
+    entscheidungen: list[tuple[RisAnker, Zuordnung]] = []
+    for anker, kennung in anker_liste:
+        stand = staende.get(anker.objekt)
+        steht = stand is not None and not stand.geloescht
+        if stand is not None and steht and anker.status == RisAnker.AKTUELL:
+            if stand.kennung != kennung:
+                RisAnker.objects.filter(pk=anker.pk).update(kennung=stand.kennung.as_dict(), bestaetigt_am=jetzt)
+            continue
+        if not steht and not alle and not _geloescht_faellig(anker, stand, ruhig_seit=ruhig_seit, jetzt=jetzt):
+            continue
+        moegliche: list[Any] = []
+        if not steht:
+            if kennung not in kandidaten:
+                kandidaten[kennung] = regeln.kandidaten(kennung)
+            moegliche = kandidaten[kennung]
+            if not regeln.ruhen(moegliche, ruhig_seit):
+                continue  # ein möglicher Nachfolger ist noch in Bewegung
+        entscheidungen.append((anker, regeln.zuordnen(kennung, anker.objekt, stand, moegliche)))
+    bericht.geprueft += len(entscheidungen)
+
+    def heute(objekt: uuid.UUID) -> Any:
+        eintrag = staende.get(objekt)
+        return eintrag.kennung if eintrag is not None and not eintrag.geloescht else None
+
+    for organisation, eigene in _je_organisation(entscheidungen).items():
+        _teil_anwenden(art, organisation, eigene, heute, anwenden=anwenden, jetzt=jetzt, bericht=bericht)
+
+
 def abgleichen(*, modus: str | None = None, alle: bool = False, jetzt: datetime | None = None) -> Bericht:
     """
-    Ein Lauf: Anker pflegen, geänderte Sitzungen und Vorlagen prüfen, Work-Daten umhängen (``modus`` ``aktiv``).
+    Ein Lauf: Anker pflegen, geänderte Sitzungen und Vorlagen sowie gelöschte Sitzungen und Dateien prüfen,
+    Work-Daten umhängen (``modus`` ``aktiv``).
 
     ``alle`` prüft jede Sitzung und Vorlage, auch unveränderte und gerade erst geänderte.
     """
@@ -896,11 +1037,13 @@ def abgleichen(*, modus: str | None = None, alle: bool = False, jetzt: datetime 
         return bericht
     try:
         jetzt = jetzt or timezone.now()
-        for art in (RisAnker.ART_TOP, RisAnker.ART_VORLAGE):
+        for art in VERKNUEPFUNGEN:
             _anker_pflegen(art, bericht, jetzt)
         anwenden = modus == "aktiv"
         _tops_abgleichen(bericht, anwenden=anwenden, alle=alle, jetzt=jetzt)
         _vorlagen_abgleichen(bericht, anwenden=anwenden, alle=alle, jetzt=jetzt)
+        for art in _NACHFOLGE:
+            _nachfolger_abgleichen(art, bericht, anwenden=anwenden, alle=alle, jetzt=jetzt)
     finally:
         cache.delete(_SPERRE)
     return bericht
@@ -1050,6 +1193,30 @@ def zurueckdrehen(eintraege: Iterable[RisNeuzuordnung], *, probe: bool = False) 
     return bericht
 
 
+def zuruecknehmen(eintrag: RisNeuzuordnung) -> Rueckbericht:
+    """
+    Eine Übernahme zurücknehmen (Befehl ``work.risreassignment.revert``). Bei einer Sitzung gehören die Punkte dazu,
+    die mit ihr aus der früheren in die neue Sitzung zogen (#868): Sie kommen gemeinsam zurück. Ein Eintrag einer
+    anderen Organisation kommt nie dazu.
+    """
+    eintraege = [eintrag]
+    if eintrag.art == RisAnker.ART_SITZUNG and eintrag.nach is not None:
+        punkte = ris_neu.tagesordnungen([eintrag.von, eintrag.nach])
+        von = [s.id for s in punkte.get(eintrag.von, [])]
+        nach = [s.id for s in punkte.get(eintrag.nach, [])]
+        eintraege += list(
+            RisNeuzuordnung.objects.filter(
+                organization_id=eintrag.organization_id,
+                art=RisAnker.ART_TOP,
+                ergebnis=ris_neu.NACHFOLGER,
+                zurueckgedreht_am__isnull=True,
+                von__in=von,
+                nach__in=nach,
+            )
+        )
+    return zurueckdrehen(eintraege)
+
+
 # =============================================================================
 # Anzeige
 # =============================================================================
@@ -1061,6 +1228,26 @@ class Hinweis:
 
     titel: str
     text: str
+
+
+def uebernahme_der_sitzung(organisation: Any, meeting_id: uuid.UUID | None) -> RisNeuzuordnung | None:
+    """
+    Gilt an dieser Sitzung noch eine Übernahme der Work-Daten aus einer früheren Veröffentlichung (#868)? Der jüngste
+    Eintrag der Organisation, sonst ``None``. Nur eigene Einträge, wie bei den Hinweisen an Punkten.
+    """
+    if organisation is None or meeting_id is None:
+        return None
+    return (
+        RisNeuzuordnung.objects.filter(
+            organization=organisation,
+            art=RisAnker.ART_SITZUNG,
+            nach=meeting_id,
+            ergebnis=ris_neu.NACHFOLGER,
+            zurueckgedreht_am__isnull=True,
+        )
+        .order_by("-erfolgt_am")
+        .first()
+    )
 
 
 def hinweise_fuer_tops(organisation: Any, agenda_item_ids: Iterable[object]) -> dict[uuid.UUID, Hinweis]:

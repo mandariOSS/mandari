@@ -15,6 +15,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views import View
 
+from . import fehlermeldungen
 from .models import ProblemReport
 
 logger = logging.getLogger(__name__)
@@ -75,7 +76,7 @@ class ProblemReportView(View):
             )
             return render(request, self.template_name, context, status=429)
 
-        report = ProblemReport.objects.create(
+        report = fehlermeldungen.melden(
             error_id=error_id,
             url=page_url,
             message=message,

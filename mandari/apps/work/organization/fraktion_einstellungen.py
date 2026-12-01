@@ -60,6 +60,131 @@ def felder_aus(form: Any) -> list[str]:
     return [f.strip() for f in str(form.get("felder", "")).split(",")]
 
 
+# -- Formular → Inhalt der Befehle (``apps/work/befehle/fraktion_einstellungen.py``, Issue #1590) ------------------
+#
+# Die Seite liest ihr Formular nur in die Form der Verträge: Haken als Wahrheitswert (nur angehakt), Zahlen als
+# Ganzzahl, Auswahl nur mit bekanntem Wert. Was sich so nicht darstellen lässt, fehlt im Inhalt; dann gilt, was der
+# Dienst für ein fehlendes Feld vorsieht (beim ganzen Formular unbeachtet, sonst sein Satz als Fehler).
+
+#: Haken der Einstellungen (fehlt der Haken, ist der Schalter aus)
+EINSTELLUNG_HAKEN = (
+    "auto_create_approval_item",
+    "link_previous_meeting",
+    "protocol_revision_safe",
+    "auto_lock_protocol_on_complete",
+    "require_protocol_approval",
+    "agenda_reminder_enabled",
+    "meeting_reminder_enabled",
+    "publish_protocols",
+)
+EINSTELLUNG_STUNDEN = (
+    "invitation_lead_hours",
+    "agenda_reminder_hours",
+    "meeting_reminder_hours",
+    "protocol_dispatch_delay_hours",
+)
+EINSTELLUNG_TEXTE = ("first_agenda_title_with_previous", "first_agenda_title_no_previous", "first_agenda_description")
+REIHE_TEXTE = ("name", "default_location", "default_video_link")
+
+
+def felder_inhalt(form: Any, *, ohne_leere: bool = False, **namen: str) -> dict[str, str]:
+    """
+    Formularfelder unter dem Namen des Vertrags (``schedule="schedule_id"``) als Text; fehlende als leerer Text, mit
+    ``ohne_leere`` ohne leere Angaben (Leerraum am Rand entfällt dann).
+    """
+    werte = {ziel: str(form.get(quelle, "")) for ziel, quelle in namen.items()}
+    if ohne_leere:
+        return {ziel: wert.strip() for ziel, wert in werte.items() if wert.strip()}
+    return werte
+
+
+def standard_top_inhalt(form: Any) -> dict[str, str]:
+    """Neuer Punkt der Standard-Tagesordnung: Titel und, wenn bekannt, der Teil."""
+    inhalt = felder_inhalt(form, title="title")
+    if form.get("visibility") in ("public", "internal"):
+        inhalt["visibility"] = str(form.get("visibility"))
+    return inhalt
+
+
+def _auswahl_einstellungen() -> dict[str, tuple[str, ...]]:
+    from apps.common.quorum import QUORUM_RULES
+    from apps.work.faction.invitations import INVITATION_DISPATCH_MODES, INVITATION_MODES
+    from apps.work.faction.protocol_dispatch import PROTOCOL_DISPATCH_MODES
+
+    return {
+        "invitation_mode": tuple(INVITATION_MODES),
+        "invitation_dispatch": tuple(INVITATION_DISPATCH_MODES),
+        "protocol_dispatch": tuple(PROTOCOL_DISPATCH_MODES),
+        "quorum_rule": tuple(QUORUM_RULES),
+    }
+
+
+def _ganzzahl(form: Any, name: str) -> int | None:
+    try:
+        return int(str(form.get(name, "")).strip())
+    except ValueError:
+        return None
+
+
+def _uhrzeit(form: Any, name: str) -> str | None:
+    """Uhrzeit als HH:MM (auch aus HH:MM:SS), sonst ``None``."""
+    from datetime import time
+
+    try:
+        return time.fromisoformat(str(form.get(name, "")).strip()).strftime("%H:%M")
+    except ValueError:
+        return None
+
+
+def _haken(form: Any, namen: tuple[str, ...]) -> dict[str, bool]:
+    return {name: True for name in namen if form.get(name) == "on"}
+
+
+def einstellungen_inhalt(form: Any, *, felder: list[str] | None = None) -> dict[str, Any]:
+    """Inhalt für ``work.organization.configure_faction_meetings``; ``felder`` beim Speichern einzelner Abschnitte."""
+    inhalt: dict[str, Any] = _haken(form, EINSTELLUNG_HAKEN)
+    for name, werte in _auswahl_einstellungen().items():
+        if form.get(name) in werte:
+            inhalt[name] = form.get(name)
+    for name in EINSTELLUNG_STUNDEN:
+        if (zahl := _ganzzahl(form, name)) is not None:
+            inhalt[name] = zahl
+    inhalt |= {name: str(form.get(name)) for name in EINSTELLUNG_TEXTE if name in form}
+    if felder is not None:
+        inhalt["fields"] = [feld for feld in felder if feld]
+    return inhalt
+
+
+def automatik_inhalt(form: Any, *, reihe: bool = True) -> dict[str, Any]:
+    """Zu- und Absagen und automatische Einladung (``rsvp_enabled``, ``auto_invite`` …); mit ``reihe`` die Kennung."""
+    inhalt: dict[str, Any] = _haken(form, ("rsvp_enabled", "auto_invite"))
+    wochentag = _ganzzahl(form, "auto_invite_weekday")
+    if wochentag is not None and 0 <= wochentag <= 6:
+        inhalt["auto_invite_weekday"] = wochentag
+    if (uhrzeit := _uhrzeit(form, "auto_invite_time")) is not None:
+        inhalt["auto_invite_time"] = uhrzeit
+    if reihe:
+        inhalt["schedule"] = str(form.get("schedule_id", ""))
+    return inhalt
+
+
+def reihe_inhalt(form: Any) -> dict[str, Any]:
+    """Angaben einer Sitzungsreihe (anlegen und bearbeiten) ohne Kennung und Automatik."""
+    from apps.work.faction.models import FactionMeetingSchedule
+
+    inhalt: dict[str, Any] = {name: str(form.get(name)) for name in REIHE_TEXTE if name in form}
+    if form.get("recurrence") in dict(FactionMeetingSchedule.RECURRENCE_CHOICES):
+        inhalt["recurrence"] = form.get("recurrence")
+    wochentag = _ganzzahl(form, "weekday")
+    if wochentag is not None and 0 <= wochentag <= 6:
+        inhalt["weekday"] = wochentag
+    if (uhrzeit := _uhrzeit(form, "time")) is not None:
+        inhalt["time"] = uhrzeit
+    if (dauer := _ganzzahl(form, "duration_minutes")) is not None:
+        inhalt["duration_minutes"] = dauer
+    return inhalt
+
+
 @dataclass
 class ReiheAngaben:
     """Satz zu einer Sitzungsreihe: wann und wo, was in nächster Zeit ausfällt und welche Termine gelöscht sind."""

@@ -536,23 +536,24 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 28. November 2026 am Stand `c33c6126` (`dev`) mit #1607, Anlass: Befehlsschicht, Kennzahl K9 neu.
+Erhoben am 30. November 2026 am Stand `31ac351e` (`dev`) mit #1648, Anlass: Demo- und Lastdaten über die
+Module (K1, K5).
 
 | Nr. | Kennzahl | Wert | Ziel | Quelle |
 |---|---|---:|---:|---|
-| K1 | Funktionen, die Daten eines fremden Moduls schreiben | 56 | 0 | `scripts/architektur_kennzahlen.py` |
+| K1 | Funktionen, die Daten eines fremden Moduls schreiben | 3 | 0 | `scripts/architektur_kennzahlen.py` |
 | K2a | Schreibwege des Suchindex (Dateien mit Schreibzugriff) | 4 | 1 | `scripts/architektur_kennzahlen.py` |
 | K2b | Schreibstellen des Suchindex (Aufrufe in diesen Dateien) | 7 | – | `scripts/architektur_kennzahlen.py` |
-| K3a | Funktionen, die Mails über den Mail-Dienst senden | 34 | – | `scripts/architektur_kennzahlen.py` |
-| K3b | Mails, die immer im Aufruf rausgehen (Stellen mit `sofort=True`) | 6 | – | `SOFORT` in `mandari/apps/common/tests/test_mail_dienst.py` |
+| K3a | Funktionen, die Mails über den Mail-Dienst senden | 33 | – | `scripts/architektur_kennzahlen.py` |
+| K3b | Mails, die immer im Aufruf rausgehen (Stellen mit `sofort=True`) | 5 | – | `SOFORT` in `mandari/apps/common/tests/test_mail_dienst.py` |
 | K4 | Hintergrund-Threads im Webprozess (Thread-Starts außerhalb des Workers) | 0 | 0 | `scripts/architektur_kennzahlen.py` mit `ERLAUBT` aus `mandari/apps/events/tests/test_zeitplaene_statt_faden.py` |
-| K5 | `OParl*.objects` außerhalb von `hub` und `insight_core` | 124 | 0 | `scripts/check_ris_access_ratchet.py` |
+| K5 | `OParl*.objects` außerhalb von `hub` und `insight_core` | 44 | 0 | `scripts/check_ris_access_ratchet.py` |
 | K5b | `OParl*.objects` im Code des Bürgerportals in `insight_core` | 39 | 0 | `scripts/check_ris_access_ratchet.py` |
 | K6a | `CASCADE` von Fachmodulen auf den RIS-Bestand (alle Apps außer `insight_core`) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
-| K6b | `CASCADE` auf den RIS-Bestand aus `insight_core` selbst (Bürgerportal, Geodaten) | 13 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
-| K7 | import-linter-Ausnahmen (verschiedene Importe über alle Verträge) | 54 | 0 | `scripts/check_import_linter_ratchet.py` |
+| K6b | `CASCADE` auf den RIS-Bestand aus `insight_core` selbst (Bürgerportal, Geodaten) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
+| K7 | import-linter-Ausnahmen (verschiedene Importe über alle Verträge) | 33 | 0 | `scripts/check_import_linter_ratchet.py` |
 | K8 | Ereignis-Rückstand p95 | – | ≤ 5 s | Produktionsmetrik `mandari_events_lag_seconds` (`docs/MONITORING.md`), nicht aus dem Quellstand |
-| K9 | ORM-Schreibzugriffe in Views (Aufrufe in View-Modulen) | 204 | 0 | `scripts/check_view_writes_ratchet.py` |
+| K9 | ORM-Schreibzugriffe in Views (Aufrufe in View-Modulen) | 0 | 0 | `scripts/check_view_writes_ratchet.py` |
 
 Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. November 2026, Stand `3a63808d`):
 
@@ -575,9 +576,19 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
 - **K9 (neu):** 204 Schreibzugriffe in 45 View-Modulen: 88 in Session, 89 in Work, 17 im Bürgerportal, der Rest in
   Konten, Bereitstellung und Plattform. Am Stand der ersten Erhebung wären es 216 gewesen; 3 davon baut das Beispiel
   der Befehlsschicht ab (Textbausteine). Ziel ist null: Jede Änderung ist ein Befehl beim Eigentümer (Abschnitt 6).
+- **K1, K5 und K7 am 30. November (#1648):** Die Befehle für Demo- und Lastdaten (`setup_demo_environment`,
+  `setup_demo_praesentation`, `generate_load_data`, `setup_demo_work_bestand`) schreiben nur noch über Funktionen der
+  Eigentümer (`insight_core.demodaten`, `apps.session.demodaten`, `apps.work.demodaten`, `apps/tenants/schreiben.py`,
+  `apps/accounts/demokonten.py`). Darin standen 33 der 36 Funktionen von K1 und 33 der 77 Zugriffe von K5; beide sind
+  dort jetzt 0. Die Befehle der Plattform importieren statt Modellen und Diensten nur noch die Demodaten-Module (K7
+  von 44 auf 33). Die übrigen 3 Funktionen in K1 schreiben aus Session in den RIS-Bestand (Veröffentlichung im
+  Bürgerportal).
 - **K5b** kam mit #1593 dazu (Etappe 7, Bürgerportal herauslösen) und ist nicht Teil dieser Erhebung: 119
   Direktzugriffe vor, 39 nach dem ersten Schritt (Stand 28. November 2026). Seiten, Einstieg je Körperschaft und
   Kontext des Portals lesen seitdem nur über die Fassade.
+- **K5 in Work:** Mit #1590 lesen Recherche, Sitzungsvorbereitung, Mitgliederverwaltung und Start nur noch über die
+  Fassade; die 43 Direktzugriffe in `apps/work` entfallen (K5 insgesamt 81, nicht Teil dieser Erhebung). Die neuen
+  Abfragen stehen in `hub/ris/selectors.py` im Abschnitt „Work“.
 
 ### 5.2 Verlauf
 
@@ -589,6 +600,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 2026-11-10 | `3a63808d` + #1304 | erste Erhebung | 55 | 4 | 7 | 32 | 6 | 0 | 126 | – | 0 | 13 | 54 | – | – |
 | 2026-11-28 | `c33c6126` + #1607 | Befehlsschicht, K9 neu | 56 | 4 | 7 | 34 | 6 | 0 | 124 | – | 0 | 13 | 54 | – | 204 |
+| 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
 
 ### 5.3 Zählregeln
 
@@ -950,5 +962,45 @@ Die Organisation (Mitglieder, Einladungen, Gäste, Selbstregistrierung, Rollen, 
 - **Daten der Mandantenverwaltung:** Mitgliedschaften, Einladungen, Rollen, Themen, Verwaltungskontakte, Ratsfraktionen
   und Spalten der Organisation schreibt nur `apps.tenants` (`apps/tenants/schreiben.py`, K1). Work ruft diese
   Funktionen in der Transaktion seines Befehls auf; ein eigener Befehl der Mandantenverwaltung ginge nicht, weil Befehle
-  nicht geschachtelt laufen. K1 Work → Mandantenverwaltung sinkt damit von 16 auf 1 (Demodaten,
-  `setup_demo_work_bestand`).
+  nicht geschachtelt laufen. K1 Work → Mandantenverwaltung sinkt damit von 16 auf 1; seit die Demodaten ebenfalls über
+  diese Funktionen und `apps/accounts/demokonten.py` laufen (`setup_demo_work_bestand`, Abschnitt 5.1), auf 0.
+
+Weitere Bausteine für Work (Issue #1590, Aufgaben, Termine, Support, Benachrichtigungen, Start):
+
+- **Formulare:** Prüft eine Seite mit einem Django-Formular des Fachmoduls (`TaskForm`, `TerminForm` …), prüft die
+  Fachfunktion mit demselben Formular (`formulare.pruefen(form, felder)`, 422 mit dem Satz des Formulars je Feld des
+  Vertrags). Die View zeigt die Fehler am gebundenen Formular der Seite, ohne es noch einmal zu prüfen
+  (`formulare.ins_formular(form, ergebnis, felder)`). Heißen Felder im Vertrag anders als im Formular, steht die
+  Zuordnung beim Befehl (`TERMIN_ZUM_FORMULAR`). Pflichtangaben, die das Formular prüft, haben im Vertrag kein
+  `minLength`, damit die Seite den Satz des Formulars zeigt.
+- **Dateien:** `formulare.anlagen(dateien)` (View) liefert Angaben (Name, Größe, SHA-256) und Anlagen des Befehls,
+  `formulare.dateien(kontext, feld)` (Fachfunktion) gleicht beides ab; über die Schnittstelle kommt die Datei als Teil
+  `attachment` einer Anfrage mit `multipart/form-data` (#1638), fehlt sie, 422 am Feld. Textdateien wie der
+  Aufgabenimport gehen als Text im Inhalt mit (`work.task.import`) und laufen so auf beiden Wegen. Mehrere Dateien
+  gehen in einem Befehl (`work.document.import`, `work.document_attachment.create`); was je Datei scheitert, nennt die
+  Quittung mit Stelle und Code, die Seite macht daraus ihre bisherigen Meldungen.
+- **Schritte außerhalb der Transaktion:** Befehle laufen nicht geschachtelt und immer in ihrer Transaktion. Was ohne
+  offene Transaktion laufen muss (ein Befehl an ein anderes Modul, ein Versand per E-Mail), geschieht vorher; danach
+  hält ein eigener Befehl das Ergebnis fest. Beispiel Einreichung: `submission.submit` bei Session bzw. der Versand per
+  E-Mail, danach `work.document.record_submission` (`apps/work/befehle/einreichung.py`). Über die Schnittstelle sendet
+  eine Anwendung beide Befehle nacheinander; den Versand per E-Mail startet bisher nur die Seite.
+- **Eigenes der Person:** `@befehl(name, recht=EIGENES)` für Befehle, die nur Angaben der Person selbst ändern
+  (eigene Benachrichtigungen, zurückgestellte Hinweise); es genügt die aktive Mitgliedschaft, auch als Gast. Kein
+  Eintrag im Änderungsprotokoll der Organisation.
+- **Namen:** Das letzte Wort eines Befehls darf nicht wie eine Vergangenheit aussehen (`set`, `read`, `-ed`), sonst
+  hält die Vertragsprüfung den Namen für ein Ereignis: `work.notification.mark_seen` statt `mark_read`.
+
+Für Views mit `permission_require_all = False` nimmt `@befehl` `alle=False` (eines der Rechte genügt). Befehle, die
+Gäste mit Freigabe senden dürfen (Speichern, Kommentieren), tragen `gaeste=True`: Gäste haben keine Rechte in der
+Organisation, die Fachfunktion prüft ihren Zugriff über die Freigabe des Objekts. Interne Daten von Work sind eigene
+`mandari:`-Typen, nie OParl-Typen: Ein Antrag der Fraktion heißt `work.document.*`, nicht `paper`. Anträge und Anfragen
+(`apps/work/befehle/antraege.py`, `antrag_details.py`, `antrag_freigaben.py`, `dokument_einstellungen.py`) zeigen das
+Muster für JSON-Endpunkte: Die View übersetzt das Problem in ihre bisherige Antwort (`views/_helpers.befehl_fehler`,
+422 wie bisher als 400), Konflikte mit Angaben des Servers (Stand, Fingerabdruck, Namen der Gäste) stehen als
+Erweiterung im Problem. Offene Editoren laden nach dem Festschreiben neu (`apps/work/motions/neuladen.py`).
+
+Die Sitzungsvorbereitung (`apps/work/befehle/vorbereitung.py`, 17 Befehle) zeigt zwei weitere Muster. Legte eine
+Seite beim Ansehen etwas an (die Vorbereitung einer Sitzung), holt oder legt es der erste schreibende Befehl an;
+die Seite liest ohne Anlegen. Liefert ein JSON-Endpunkt das neue Objekt zurück, liest die View es nach dem Befehl
+über die Kennung der Quittung neu (`selectors`), denn die Quittung trägt nur Kennungen und Codes. Echtzeit-Ereignisse
+der Dienste gehen mit `transaction.on_commit` erst nach dem Festschreiben hinaus.

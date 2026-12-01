@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionagendaitem.move_in_session:v1",
+  "title": "TOP in der laufenden Sitzung verschieben",
+  "description": "Verschiebt einen TOP in der laufenden Sitzung (Issue #1436): up und down unter seinen Geschwistern, internal ans Ende des nichtöffentlichen Teils (Unterpunkte gehen mit, ein Unterpunkt wird dort ein eigener TOP), public zurück in den öffentlichen Teil. Nummern beider Teile werden neu vergeben; Notizen, Beschluss, Aufgaben und Unterlagen bleiben am TOP, der Genehmigungs-TOP bleibt an seiner Stelle. Nur solange die Sitzung läuft (sonst 409) und ihr Protokoll nicht genehmigt ist: wer die Tagesordnung verwaltet (Ersteller:in oder „vollständig verwalten“) oder als Schriftführung der Sitzung; Nichtöffentliches nur für Vereidigte (403). Die Quittung nennt die neue Nummer. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "item",
+    "direction"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "item": {
+      "title": "TOP",
+      "description": "Kennung des Tagesordnungspunkts.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "direction": {
+      "title": "Richtung",
+      "description": "up (nach oben), down (nach unten), internal (in den nichtöffentlichen Teil) oder public (in den öffentlichen Teil).",
+      "type": "string",
+      "enum": [
+        "up",
+        "down",
+        "internal",
+        "public"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      "direction": "internal"
+    }
+  ]
+}

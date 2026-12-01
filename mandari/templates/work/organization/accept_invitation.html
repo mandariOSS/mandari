@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Einladung annehmen | Mandari Work</title>
     {% load static %}
+{% load befehle %}
     <link rel="icon" href="{% static 'brand/favicon.svg' %}" type="image/svg+xml">
     <link rel="stylesheet" href="{% static 'css/styles.css' %}">
 </head>
@@ -72,6 +73,7 @@
                 <!-- Accept Form -->
                 <form method="post">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <button type="submit"
                             class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-xs text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-primary-500">
                         Einladung annehmen

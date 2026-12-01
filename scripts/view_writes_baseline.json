@@ -1,24 +1,4 @@
 {
   "beschreibung": "ORM-Schreibzugriffe in Views je Datei; dürfen nur sinken. Neue Änderungen entstehen als Befehl beim Eigentümer (scripts/check_view_writes_ratchet.py, Issue #1588, Kennzahl K9).",
-  "files": {
-    "apps/accounts/views.py": 6,
-    "apps/accounts/views_webauthn.py": 1,
-    "apps/common/views_feedback.py": 1,
-    "apps/provisioning/views.py": 2,
-    "apps/session/views/persons.py": 2,
-    "apps/session/views/textblocks.py": 3,
-    "apps/work/motions/views/actions.py": 15,
-    "apps/work/motions/views/editor.py": 5,
-    "apps/work/motions/views/list.py": 4,
-    "apps/work/motions/views/revisions.py": 3,
-    "apps/work/motions/views/settings.py": 15,
-    "apps/work/motions/views/trash.py": 3,
-    "apps/work/support/views.py": 7,
-    "apps/work/termine/views.py": 1,
-    "insight_core/views/bookmarks.py": 2,
-    "insight_core/views/chat.py": 3,
-    "insight_core/views/decisions.py": 4,
-    "insight_core/views/questions.py": 3,
-    "insight_core/views/subscriptions.py": 5
-  }
+  "files": {}
 }

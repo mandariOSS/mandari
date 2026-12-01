@@ -2,8 +2,9 @@
 """
 Aufgaben anlegen und teilen (Work-Modul).
 
-Views parsen die Anfrage und prüfen Berechtigungen; Fachlogik liegt in
-``apps.work.tasks.services`` und ``apps.work.tasks.selectors``.
+Die Views lesen nur die Anfrage und rufen die Befehle ``work.task.create`` und ``work.task.share``
+(``apps.work.befehle.aufgaben``); geprüft und geschrieben wird dort. Lesen bleibt bei
+``apps.work.tasks.selectors``.
 """
 
 import logging
@@ -13,9 +14,12 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
+from apps.common.params import uuid_param
+from apps.work.befehle import ausfuehren, formulare
+from apps.work.befehle.aufgaben import ANLEGEN, TEILEN, ZUM_FORMULAR
 from apps.work.rahmen import NeueVorlageMixin
 
-from .. import selectors, services
+from .. import anfrage, selectors
 from ..forms import TaskForm
 from ..models import Task
 
@@ -58,19 +62,13 @@ class TaskCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        form = TaskForm(request.POST, organization=self.organization)
-
-        if form.is_valid():
-            services.create_task(
-                form.save(commit=False),
-                self.organization,
-                self.membership,
-                related_motion_id=request.POST.get("related_motion"),
-                weitere_zustaendige=form.weitere_auswahl() or (),
-            )
+        ergebnis = ausfuehren(request, ANLEGEN, anfrage.neue_aufgabe(request.POST))
+        if ergebnis.ok:
             messages.success(request, "Aufgabe erfolgreich erstellt.")
             return redirect("work:tasks", org_slug=self.organization.slug)
 
+        form = TaskForm(request.POST, organization=self.organization)
+        formulare.ins_formular(form, ergebnis, ZUM_FORMULAR)
         context = self.get_context_data()
         context["form"] = form
         return self.render_to_response(context)
@@ -83,17 +81,15 @@ class TaskShareView(WorkViewMixin, View):
 
     def post(self, request, *args, **kwargs):
         task = get_object_or_404(Task, id=kwargs.get("task_id"), organization=self.organization)
-
-        if not services.can_edit_task(task, self.membership):
-            messages.error(request, "Keine Berechtigung.")
-            return redirect("work:tasks", org_slug=self.organization.slug)
-
-        services.update_visibility(
-            task,
-            self.membership,
-            request.POST.get("visibility", "private"),
-            request.POST.getlist("share_with[]"),
-        )
-
-        messages.success(request, "Sichtbarkeit aktualisiert.")
+        inhalt = {
+            "task": str(task.pk),
+            "visibility": request.POST.get("visibility", "private"),
+            # Nur Kennungen; anderes ließ der Dienst schon bisher weg
+            "share_with": [k for k in (uuid_param(wert) for wert in request.POST.getlist("share_with[]")) if k],
+        }
+        ergebnis = ausfuehren(request, TEILEN, inhalt)
+        if ergebnis.ok:
+            messages.success(request, "Sichtbarkeit aktualisiert.")
+        else:
+            messages.error(request, ergebnis.meldung)
         return redirect("work:tasks", org_slug=self.organization.slug)

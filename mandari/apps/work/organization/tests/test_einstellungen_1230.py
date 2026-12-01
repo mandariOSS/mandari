@@ -93,7 +93,7 @@ def test_reiter_nur_mit_zugriff(
 def test_unterpunkte_der_fuenf_bereiche(org: Any, admin: Any, client_for: Any) -> None:
     client = client_for(admin.user)
     erwartet = {
-        "organization": ["Profil", "E-Mail-Versand", "Themen und Labels"],
+        "organization": ["Profil", "E-Mail-Versand", "Themen und Labels", "KI-Credits"],
         "members": ["Mitglieder", "Rollen", "Registrierung", "Anmeldesicherheit"],
         "organization_faction_settings": ["Interne Sitzungen", "Veröffentlichung"],
         "organization_documents": ["Übersicht", "Dokumenttypen", "Vorlagen", "Briefköpfe"],

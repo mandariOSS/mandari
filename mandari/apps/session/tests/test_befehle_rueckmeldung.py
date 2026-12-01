@@ -29,6 +29,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.api.idempotency import FORM_FIELD
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, RoleFactory, UserFactory
 from apps.session import befehle, commands
 from apps.session.befehle import ladung
@@ -47,6 +48,7 @@ from apps.session.models import (
 from apps.session.services import invitation_response_service, invitation_token
 from apps.work.motions.ris_submission import connect_with_token
 from hub.commands import get_dispatcher
+from hub.commands.oberflaeche import RESENT
 
 pytestmark = pytest.mark.django_db
 
@@ -176,6 +178,24 @@ class TestRueckmeldelink:
         assert (zeile.status, zeile.response_source) == ("declined", "link")
         welt.empfaenger.refresh_from_db()
         assert welt.empfaenger.acknowledged_via == "link"
+
+    def test_doppelt_abgeschickt_wirkt_einmal(self, welt: Welt) -> None:
+        # Die Seite trägt einen Idempotenzschlüssel; derselbe Schlüssel ergibt dieselbe Quittung, eine andere Antwort
+        # mit ihm (zurück im Browser, anders entschieden) wirkt nicht still
+        link = reverse("session_invitation_response", kwargs={"token": invitation_token.make_token(welt.empfaenger)})
+        seite = Client().get(link).content.decode()
+        assert f'name="{FORM_FIELD}"' in seite
+        schluessel = str(uuid.uuid4())
+
+        erste = Client().post(link, {"action": "decline", "reason": "Urlaub", FORM_FIELD: schluessel})
+        beantwortet = welt.zeile().responded_at
+        zweite = Client().post(link, {"action": "decline", "reason": "Urlaub", FORM_FIELD: schluessel})
+        anders = Client().post(link, {"action": "confirm", FORM_FIELD: schluessel})
+
+        assert erste.status_code == zweite.status_code == 302
+        assert welt.zeile().responded_at == beantwortet
+        assert anders.status_code == 200 and RESENT in anders.content.decode()
+        assert welt.zeile().status == "declined"
 
     def test_schnittstelle_mit_token(self, welt: Welt) -> None:
         token = invitation_token.make_token(welt.empfaenger)

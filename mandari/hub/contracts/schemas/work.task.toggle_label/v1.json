@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.toggle_label:v1",
+  "title": "Label an einer Aufgabe umschalten",
+  "description": "Wählt ein Label der Organisation an der Aufgabe an oder ab, je nach jetzigem Stand. Recht in der Organisation: Aufgaben anzeigen, dazu das Bearbeitungsrecht an der Aufgabe (erstellt, zuständig oder alle Aufgaben verwalten bei Aufgaben, die die Person sieht); eine Aufgabe, die die Person nicht sieht, ist 404. Die Quittung sagt unter added, ob das Label danach an der Aufgabe ist. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task",
+    "label"
+  ],
+  "properties": {
+    "task": {
+      "title": "Aufgabe",
+      "description": "Kennung der Aufgabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "label": {
+      "title": "Label",
+      "description": "Kennung des Labels der Organisation.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "label": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+    }
+  ]
+}

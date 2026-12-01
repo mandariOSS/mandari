@@ -9,41 +9,40 @@ import uuid
 from typing import Any
 
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
-from django.utils import timezone
 from django.utils.http import content_disposition_header, url_has_allowed_host_and_scheme
 from django.views.generic import TemplateView, View
 
 logger = logging.getLogger("apps.work.motions")
 
-import contextlib
 
 from apps.common.mixins import WorkViewMixin
-from apps.common.uploads import IMPORTABLE_DOCUMENTS, MB, validate_upload
-from apps.work.notifications.services import NotificationHub
+from apps.common.uploads import IMPORTABLE_DOCUMENTS, MB
+from apps.work.befehle import antraege, antrag_dateien, antrag_details, ausfuehren, formulare
 from apps.work.rahmen import NeueVorlageMixin
 
-from .. import ereignisse, freigaben, references, vorschlaege
+from .. import freigaben, references, vorschlaege
 from ..forms import (
     AIAssistantForm,
-    MotionCommentForm,
 )
-from ..import_service import import_ocr_max_pages, motion_import_service
+from ..import_service import (
+    FEHLER_TEXTE,
+    IMPORT_FAILED_MESSAGE,
+    IMPORT_MAX_BYTES,
+    ablehnungsgrund,
+    hinweis_text,
+    import_ocr_max_pages,
+)
 from ..models import (
     Motion,
-    MotionApproval,
-    MotionChecklistItem,
     MotionComment,
     MotionDocument,
-    MotionShare,
     MotionType,
-    StatusTransitionError,
 )
-from ..services import MotionAIService, lock_for_save
-from ._helpers import _broadcast_doc_reload, _get_org_folder_or_404, _share_download_response
+from ..services import MotionAIService
+from ._helpers import _share_download_response, befehl_fehler, kennungen
 
 
 class MotionAIAssistantView(WorkViewMixin, View):
@@ -111,106 +110,76 @@ class MotionAIAssistantView(WorkViewMixin, View):
 
 
 class MotionCommentView(WorkViewMixin, View):
-    """API endpoint for motion comments."""
+    """API endpoint for motion comments (Befehl ``work.comment.create``)."""
 
     permission_required = "motions.comment"
     guest_allowed = True  # Zugriff wird share-basiert geprüft (can_comment)
 
     def post(self, request, *args, **kwargs):
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
-        if not motion.can_comment(self.membership):
-            return JsonResponse({"error": "Keine Berechtigung"}, status=403)
+        post = request.POST
+        inhalt: dict[str, Any] = {"document": str(kwargs.get("motion_id"))}
+        for feld in ("content", "selected_text"):
+            if post.get(feld):
+                inhalt[feld] = post[feld]
+        for feld in ("selection_start", "selection_end"):
+            wert = post.get(feld, "").strip()
+            if wert.isascii() and wert.isdigit():
+                inhalt[feld] = int(wert)
+        antwort_auf = kennungen([post.get("parent", "")])
+        if antwort_auf:
+            inhalt["parent"] = antwort_auf[0]
+        # Marke aus dem Editor für Inline-Kommentare; ohne gültige Angabe vergibt der Befehl eine neue
+        marke = kennungen([post.get("mark_id", "")])
+        if marke:
+            inhalt["mark"] = marke[0]
+        # Änderungsvorschlag (Modus „Vorschlagen“, #856), auch vom KI-Assistenten formuliert (#1584)
+        if "vorschlag" in post:
+            inhalt["suggestion"] = post.get("vorschlag", "")
+            if post.get("ki") == "1":
+                inhalt["ai_generated"] = True
 
-        # Änderungsvorschlag (Modus „Vorschlagen“, #856): Ersatz für die markierte Stelle; ohne eigene Notiz
-        # beschreibt der Kommentartext den Vorschlag
-        data, vorschlag, grund = vorschlaege.kommentar_anfrage(request.POST)
-        if grund:
-            return JsonResponse({"error": grund}, status=400)
-        form = MotionCommentForm(data, motion=motion)
-        if form.is_valid():
-            comment = form.save(commit=False)
-            comment.motion = motion
-            comment.author = self.membership
-            comment.vorschlag = vorschlag
-            # Vom KI-Assistenten formulierter Vorschlag (#1584): nur als Vorschlag, nie als gewöhnlicher Kommentar
-            comment.ki_erzeugt = vorschlag is not None and request.POST.get("ki") == "1"
-            # Use client-provided mark_id for inline comments, or generate one
-            if comment.selected_text:
-                client_mark_id = request.POST.get("mark_id")
-                if client_mark_id:
-                    try:
-                        comment.mark_id = uuid.UUID(client_mark_id)
-                    except (ValueError, AttributeError):
-                        comment.mark_id = uuid.uuid4()
-                else:
-                    comment.mark_id = uuid.uuid4()
-            # Beteiligte informieren (Autor:in + bisherige Kommentator:innen), Issue #75: über das Abonnement
-            # „benachrichtigung“ (Ereignis in derselben Transaktion, Issue #529) bzw. wie bisher direkt
-            with transaction.atomic():
-                comment.save()
-                gemeldet = ereignisse.melden(ereignisse.KOMMENTIERT, motion, self.membership, comment=comment.id)
-            if not gemeldet:
-                NotificationHub.notify_motion_comment(comment, self.membership)
+        ergebnis = ausfuehren(request, antrag_details.KOMMENTIEREN, inhalt)
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
+        comment = MotionComment.objects.select_related("author__user").get(pk=ergebnis.quittung.reference)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {
+                    "success": True,
+                    "comment": {
+                        "id": str(comment.id),
+                        "content": comment.content,
+                        "author": self.membership.user.get_display_name(),
+                        "created_at": comment.created_at.isoformat(),
+                        "mark_id": str(comment.mark_id) if comment.mark_id else None,
+                        "selected_text": comment.selected_text or None,
+                        "vorschlag": comment.vorschlag,
+                        "ki": comment.ki_erzeugt,
+                    },
+                }
+            )
 
-            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-                return JsonResponse(
-                    {
-                        "success": True,
-                        "comment": {
-                            "id": str(comment.id),
-                            "content": comment.content,
-                            "author": self.membership.user.get_display_name(),
-                            "created_at": comment.created_at.isoformat(),
-                            "mark_id": str(comment.mark_id) if comment.mark_id else None,
-                            "selected_text": comment.selected_text or None,
-                            "vorschlag": comment.vorschlag,
-                            "ki": comment.ki_erzeugt,
-                        },
-                    }
-                )
-
-            messages.success(request, "Kommentar hinzugefügt.")
-            return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
-
-        return JsonResponse({"error": form.errors}, status=400)
+        messages.success(request, "Kommentar hinzugefügt.")
+        return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=comment.motion_id)
 
 
 class MotionStatusView(WorkViewMixin, View):
-    """API endpoint for changing motion status."""
+    """API endpoint for changing motion status (Befehl ``work.document.change_status``)."""
 
     permission_required = "motions.edit"
 
     def post(self, request, *args, **kwargs):
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
+        from ..consumers import fenster_kennung
 
-        # Per-Objekt-Recht: org-weites motions.edit reicht NICHT — sonst
-        # könnten Mitglieder ohne Dokumentzugriff den Status fremder
-        # privater Dokumente manipulieren (IDOR).
-        if not motion.can_edit(self.membership):
-            return JsonResponse({"error": "Kein Zugriff auf dieses Dokument."}, status=403)
-
-        new_status = request.POST.get("status")
-        if new_status not in dict(Motion.STATUS_CHOICES):
-            return JsonResponse({"error": "Ungültiger Status"}, status=400)
-
-        # Zentrale Übergangsmatrix (Motion.VALID_TRANSITIONS) – einziger Weg, den Status zu ändern
-        was_locked = motion.is_status_locked
-        old_label = motion.get_status_display()
-        try:
-            motion.transition_to(new_status)
-        except StatusTransitionError:
-            # Meldung aus bekannten Werten, nie aus dem Ausnahmetext (CodeQL py/stack-trace-exposure)
-            new_label = dict(Motion.STATUS_CHOICES)[new_status]
-            return JsonResponse({"error": f"Ungültiger Statusübergang von „{old_label}“ zu „{new_label}“."}, status=400)
-
-        # Statuswechsel über die Sperrgrenze (Motion.EDITABLE_STATUSES):
-        # offene Kollab-Editoren neu laden lassen, damit die herabgestufte
-        # (bzw. wiedererlangte) Zugriffsstufe sofort greift.
-        if motion.is_status_locked != was_locked:
-            from ..consumers import fenster_kennung
-
-            # Das auslösende Editorfenster hat vorher gesichert und lädt selbst neu (#1018)
-            _broadcast_doc_reload(motion, ausser_fenster=fenster_kennung(request.POST.get("fenster")))
+        inhalt: dict[str, Any] = {"document": str(kwargs.get("motion_id")), "status": request.POST.get("status", "")}
+        # Das auslösende Editorfenster hat vorher gesichert und lädt selbst neu (#1018)
+        fenster = fenster_kennung(request.POST.get("fenster"))
+        if fenster:
+            inhalt["window"] = fenster
+        ergebnis = ausfuehren(request, antraege.STATUS_AENDERN, inhalt)
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
+        motion = Motion.objects.get(pk=ergebnis.quittung.reference)
 
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse(
@@ -225,118 +194,41 @@ class MotionStatusView(WorkViewMixin, View):
         return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
 
 
-_ASSIGNMENT_DENIED = {
-    "error": "Die Person hat keinen Zugriff auf dieses Dokument; zuweisen darf nur, wer das Dokument teilen darf."
-}
-
-
-def _assignment_allowed(motion, actor, members) -> bool:
-    """
-    Federführung und Mitarbeit erhalten Zugang zum Dokument. Personen, die es bisher nicht sehen
-    durften, zuzuweisen, ist damit eine Freigabe – nur mit Freigaberecht (Motion.can_share).
-    """
-    return all(motion.can_access(member) for member in members) or motion.can_share(actor)
-
-
 class MotionMetaUpdateView(WorkViewMixin, View):
-    """API endpoint for updating tracking metadata (Zuständigkeit, Themen, Frist)."""
+    """API endpoint for updating tracking metadata (Zuständigkeit, Themen, Ordner, Frist, Bezüge) über Befehle."""
 
     permission_required = "motions.edit"
 
     def post(self, request, *args, **kwargs):
-        from apps.tenants.models import Membership, Topic
-        from apps.work.notifications.services import NotificationHub
-
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
-
-        # Per-Objekt-Recht (siehe MotionStatusView): kein Meta-Update ohne
-        # Zugriff auf das konkrete Dokument.
-        if not motion.can_edit(self.membership):
-            return JsonResponse({"error": "Kein Zugriff auf dieses Dokument."}, status=403)
-
-        action = request.POST.get("action")
-
+        post = request.POST
+        dokument = str(kwargs.get("motion_id"))
+        action = post.get("action")
         if action == "set_responsible":
-            responsible_id = request.POST.get("responsible", "").strip()
-            old_responsible_id = motion.responsible_id
-            if responsible_id:
-                responsible = get_object_or_404(
-                    Membership, id=responsible_id, organization=self.organization, is_active=True
-                )
-                # Federführung öffnet das Dokument: wer es damit erst zugänglich macht, gibt es frei
-                if not _assignment_allowed(motion, self.membership, [responsible]):
-                    return JsonResponse(_ASSIGNMENT_DENIED, status=403)
-                motion.responsible = responsible
-            else:
-                motion.responsible = None
-            # Benachrichtigung an neu zugewiesene Person: Ereignis in derselben Transaktion bzw. wie bisher direkt
-            neu_zugewiesen = bool(motion.responsible) and motion.responsible_id != old_responsible_id
-            with transaction.atomic():
-                motion.save(update_fields=["responsible", "updated_at"])
-                gemeldet = neu_zugewiesen and ereignisse.melden(
-                    ereignisse.ZUGEWIESEN, motion, self.membership, responsible=motion.responsible_id
-                )
-            if neu_zugewiesen and not gemeldet:
-                NotificationHub.notify_motion_assigned(motion, motion.responsible, self.membership)
-
+            befehl = antrag_details.FEDERFUEHRUNG
+            inhalt: dict[str, Any] = {"responsible": post.get("responsible", "").strip() or None}
         elif action == "set_contributors":
-            contributor_ids = request.POST.getlist("contributors")
-            contributors = Membership.objects.filter(
-                id__in=contributor_ids, organization=self.organization, is_active=True
-            )
-            # Mitarbeit öffnet das Dokument (siehe Federführung)
-            if not _assignment_allowed(motion, self.membership, list(contributors)):
-                return JsonResponse(_ASSIGNMENT_DENIED, status=403)
-            motion.contributors.set(contributors)
-
+            befehl, inhalt = antrag_details.MITARBEIT, {"contributors": kennungen(post.getlist("contributors"))}
         elif action == "set_topics":
-            topic_ids = request.POST.getlist("topics")
-            topics = Topic.objects.filter(id__in=topic_ids, organization=self.organization)
-            motion.topics.set(topics)
-
+            befehl, inhalt = antrag_details.THEMEN, {"topics": kennungen(post.getlist("topics"))}
         elif action == "set_folder":
-            folder_id = request.POST.get("folder", "").strip()
-            target = _get_org_folder_or_404(self.organization, folder_id, self.membership) if folder_id else None
-            # „Nichtöffentliche Vorgänge“: weder heraus noch hinein (Motion.folder_move_denied, #873)
-            # In einen für Gäste freigegebenen Ordner nur mit Freigaberecht (wie MotionFolderMoveView)
-            denied = motion.folder_move_denied(target) or motion.guest_folder_move_denied(target, self.membership)
-            if denied:
-                return JsonResponse({"error": denied}, status=403)
-            motion.folder = target
-            motion.save(update_fields=["folder", "updated_at"])
-
+            befehl, inhalt = antrag_details.VERSCHIEBEN, {"folder": post.get("folder", "").strip() or None}
         elif action == "set_due_date":
-            due_date = request.POST.get("due_date", "").strip()
-            if due_date:
-                from datetime import date
-
-                try:
-                    motion.due_date = date.fromisoformat(due_date)
-                except ValueError:
-                    return JsonResponse({"error": "Ungültiges Datum"}, status=400)
-            else:
-                motion.due_date = None
-            motion.save(update_fields=["due_date", "updated_at"])
-
+            befehl, inhalt = antrag_details.FRIST, {"due_date": post.get("due_date", "").strip() or None}
         elif action == "set_parent":
             # Bezugsantrag: Dokument der Organisation oder RIS-Vorlage (Issue #586)
-            error = references.set_parent(
-                motion,
-                self.membership,
-                motion_id=request.POST.get("parent_motion", "").strip(),
-                paper_id=request.POST.get("parent_paper", "").strip(),
-            )
-            if error:
-                return JsonResponse({"error": error}, status=400)
-
+            befehl, inhalt = antrag_details.BEZUGSANTRAG, {}
+            for feld, formularfeld in (("parent_document", "parent_motion"), ("parent_paper", "parent_paper")):
+                wert = post.get(formularfeld, "").strip()
+                if wert:
+                    inhalt[feld] = wert
         elif action == "set_reference_meeting":
-            error = references.set_reference_meeting(motion, request.POST.get("meeting", "").strip())
-            if error:
-                return JsonResponse({"error": error}, status=400)
-
+            befehl, inhalt = antrag_details.BEZUGSSITZUNG, {"meeting": post.get("meeting", "").strip() or None}
         else:
             return JsonResponse({"error": "Unbekannte Aktion"}, status=400)
 
+        ergebnis = ausfuehren(request, befehl, {"document": dokument, **inhalt})
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
         return JsonResponse({"success": True})
 
 
@@ -374,43 +266,24 @@ class MotionReferenceSearchView(WorkViewMixin, TemplateView):
 
 
 class MotionChecklistActionView(WorkViewMixin, View):
-    """API endpoint for the document checklist (add, toggle, delete)."""
+    """API endpoint for the document checklist (add, toggle, delete) über die Befehle der Checkliste."""
 
     permission_required = "motions.edit"
 
     def post(self, request, *args, **kwargs):
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
-
-        # Per-Objekt-Recht (siehe MotionStatusView)
-        if not motion.can_edit(self.membership):
-            return JsonResponse({"error": "Kein Zugriff auf dieses Dokument."}, status=403)
-
+        dokument = str(kwargs.get("motion_id"))
         action = request.POST.get("action")
-
         if action == "add":
-            title = request.POST.get("title", "").strip()
-            if not title:
-                return JsonResponse({"error": "Titel ist erforderlich"}, status=400)
-            position = motion.checklist_items.count()
-            MotionChecklistItem.objects.create(motion=motion, title=title[:300], position=position)
-
-        elif action == "toggle":
-            item = get_object_or_404(MotionChecklistItem, id=request.POST.get("item_id"), motion=motion)
-            item.is_completed = not item.is_completed
-            if item.is_completed:
-                item.completed_by = self.membership
-                item.completed_at = timezone.now()
-            else:
-                item.completed_by = None
-                item.completed_at = None
-            item.save(update_fields=["is_completed", "completed_by", "completed_at"])
-
-        elif action == "delete":
-            item = get_object_or_404(MotionChecklistItem, id=request.POST.get("item_id"), motion=motion)
-            item.delete()
-
+            befehl, inhalt = antrag_details.PUNKT_ANLEGEN, {"title": request.POST.get("title", "").strip()[:300]}
+        elif action in ("toggle", "delete"):
+            befehl = antrag_details.PUNKT_UMSCHALTEN if action == "toggle" else antrag_details.PUNKT_LOESCHEN
+            inhalt = {"item": request.POST.get("item_id", "")}
         else:
             return JsonResponse({"error": "Unbekannte Aktion"}, status=400)
+        ergebnis = ausfuehren(request, befehl, {"document": dokument, **inhalt})
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
+        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
 
         # Panel neu rendern (Fetch-Swap im Editor)
         from django.template.loader import render_to_string
@@ -431,119 +304,37 @@ class MotionChecklistActionView(WorkViewMixin, View):
 
 
 class MotionApprovalRequestView(WorkViewMixin, View):
-    """Request an approval from a member (Freigaben-Panel)."""
+    """Request an approval from a member (Freigaben-Panel, Befehl ``work.approval.request``)."""
 
     permission_required = "motions.edit"
 
     def post(self, request, *args, **kwargs):
-        from apps.tenants.models import Membership
-        from apps.work.notifications.services import NotificationHub
-
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
-
-        # Nur wer das Dokument selbst sehen darf, kann Freigaben anfragen.
-        # Sonst könnte ein motions.edit-Mitglied über den Freigabe-Weg einer
-        # beliebigen Person (auch sich selbst) Zugriff auf ein PRIVATES Dokument
-        # verschaffen und dessen Sichtbarkeit auf "shared" heben (IDOR/Leak).
-        if not motion.can_access(self.membership):
-            return JsonResponse({"error": "Kein Zugriff auf dieses Dokument."}, status=403)
-
-        # Freigaben entscheiden Mitglieder, nie Gäste
-        approver = get_object_or_404(
-            Membership,
-            id=request.POST.get("approver", ""),
-            organization=self.organization,
-            is_active=True,
-            is_guest=False,
-        )
-        approval_type = request.POST.get("approval_type")
-        if approval_type not in dict(MotionApproval.APPROVAL_TYPE_CHOICES):
-            return JsonResponse({"error": "Ungültiger Genehmigungstyp"}, status=400)
-        # Braucht die angefragte Person erst Zugriff, ist das eine Freigabe – nur mit Freigaberecht
-        if not motion.can_access(approver) and not motion.can_share(self.membership):
-            return JsonResponse(
-                {
-                    "error": "Die angefragte Person hat keinen Zugriff; freigeben darf nur, wer das Dokument teilen darf."
-                },
-                status=403,
-            )
-
-        # Anfrage, Zugriff und Ereignis (Abonnement „benachrichtigung“, Issue #529) in einer Transaktion
-        gemeldet = False
-        with transaction.atomic():
-            approval, created = MotionApproval.objects.get_or_create(
-                motion=motion,
-                approver=approver,
-                approval_type=approval_type,
-            )
-            if not created and approval.approved is not None:
-                return JsonResponse({"error": "Diese Freigabe wurde bereits entschieden."}, status=400)
-
-            if created:
-                # Angefragte Person braucht Zugriff auf das Dokument,
-                # um die Freigabe entscheiden zu können
-                if not motion.can_access(approver):
-                    MotionShare.objects.get_or_create(
-                        motion=motion,
-                        scope="user",
-                        user=approver.user,
-                        defaults={"level": "comment", "created_by": request.user},
-                    )
-                    if motion.visibility == "private":
-                        motion.visibility = "shared"
-                        motion.save(update_fields=["visibility"])
-                gemeldet = ereignisse.melden(
-                    ereignisse.FREIGABE_ANGEFRAGT, motion, self.membership, approval=approval.id
-                )
-
-        if created and not gemeldet:
-            NotificationHub.notify_motion_approval_requested(approval, self.membership)
-
-        return JsonResponse({"success": True, "created": created})
+        inhalt = {
+            "document": str(kwargs.get("motion_id")),
+            "approver": request.POST.get("approver", ""),
+            "approval_type": request.POST.get("approval_type", ""),
+        }
+        ergebnis = ausfuehren(request, antrag_details.FREIGABE_ANFRAGEN, inhalt)
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
+        return JsonResponse({"success": True, "created": bool(ergebnis.quittung.data.get("created"))})
 
 
 class MotionApprovalDecideView(WorkViewMixin, View):
-    """Decide a requested approval (Freigeben/Ablehnen + Kommentar)."""
+    """Decide a requested approval (Freigeben/Ablehnen + Kommentar, Befehl ``work.approval.decide``)."""
 
     permission_required = "motions.view"
 
     def post(self, request, *args, **kwargs):
-        from apps.work.notifications.services import NotificationHub
-
-        approval = get_object_or_404(
-            MotionApproval,
-            id=kwargs.get("approval_id"),
-            motion__id=kwargs.get("motion_id"),
-            motion__organization=self.organization,
-        )
-
-        # Nur die angefragte Person darf entscheiden – und nur, solange sie das Dokument sehen darf
-        if approval.approver_id != self.membership.id or not approval.motion.can_access(self.membership):
-            return JsonResponse({"error": "Keine Berechtigung"}, status=403)
-        if approval.approved is not None:
-            return JsonResponse({"error": "Diese Freigabe wurde bereits entschieden."}, status=400)
-
-        decision = request.POST.get("decision")
-        if decision not in ("approve", "reject"):
-            return JsonResponse({"error": "Ungültige Entscheidung"}, status=400)
-
-        approval.approved = decision == "approve"
-        approval.comment = request.POST.get("comment", "").strip()
-        approval.decided_at = timezone.now()
-        # Autor und Federführung informieren: Ereignis in derselben Transaktion (Issue #529) bzw. wie bisher direkt
-        with transaction.atomic():
-            approval.save(update_fields=["approved", "comment", "decided_at"])
-            gemeldet = ereignisse.melden(
-                ereignisse.FREIGABE_ENTSCHIEDEN,
-                approval.motion,
-                self.membership,
-                approval=approval.id,
-                approved=approval.approved,
-            )
-        if not gemeldet:
-            NotificationHub.notify_motion_approval_decision(approval, self.membership)
-
-        return JsonResponse({"success": True, "approved": approval.approved})
+        inhalt = {
+            "approval": str(kwargs.get("approval_id")),
+            "decision": request.POST.get("decision", ""),
+            "comment": request.POST.get("comment", "").strip(),
+        }
+        ergebnis = ausfuehren(request, antrag_details.FREIGABE_ENTSCHEIDEN, inhalt)
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
+        return JsonResponse({"success": True, "approved": ergebnis.quittung.data.get("approved")})
 
 
 class MotionDocumentDownloadView(WorkViewMixin, View):
@@ -589,60 +380,46 @@ class MotionDocumentDownloadView(WorkViewMixin, View):
 
 
 class MotionCommentResolveView(WorkViewMixin, View):
-    """Mark a comment as resolved."""
+    """Mark a comment as resolved oder einen Änderungsvorschlag entscheiden (Befehl ``work.comment.resolve``)."""
 
     permission_required = "motions.comment"
     guest_allowed = True  # Zugriff wird share-basiert geprüft (can_access)
 
+    #: Entscheidung im Formular (``vorschlaege``) -> im Vertrag
+    ENTSCHEIDUNGEN = {vorschlaege.ANNEHMEN: "accept", vorschlaege.ABLEHNEN: "reject"}
+
     def post(self, request, *args, **kwargs):
-        comment = get_object_or_404(
-            MotionComment,
-            id=kwargs.get("comment_id"),
-            motion__id=kwargs.get("motion_id"),
-            motion__organization=self.organization,
-        )
-
-        if not comment.motion.can_access(self.membership):
-            return JsonResponse({"error": "Keine Berechtigung"}, status=403)
-
-        # Änderungsvorschlag (#856): annehmen oder ablehnen; annehmen darf nur, wer den Text gerade bearbeiten darf
-        entscheidung = vorschlaege.entscheidung_aus(request.POST)
-        if comment.vorschlag is not None and entscheidung:
-            if not vorschlaege.darf_entscheiden(comment, self.membership, entscheidung):
-                return JsonResponse({"error": "Keine Berechtigung"}, status=403)
-            if comment.is_resolved:
-                # Schon entschieden (Wiederholung derselben Anfrage oder eine andere Person war schneller): nichts
-                # überschreiben. Der Editor ändert den Text nur, wenn die gespeicherte Entscheidung seine eigene ist.
-                return JsonResponse(
-                    {
-                        "success": True,
-                        "mark_id": str(comment.mark_id) if comment.mark_id else None,
-                        "vorschlag_angenommen": comment.vorschlag_angenommen,
-                        "bereits_entschieden": True,
-                        "selbst": comment.resolved_by_id == self.membership.id,
-                    }
-                )
-            comment.vorschlag_angenommen = entscheidung == vorschlaege.ANNEHMEN
-        # Only author or someone with edit permission can resolve
-        elif comment.author != self.membership and not self.membership.has_permission("motions.edit_all"):
-            return JsonResponse({"error": "Keine Berechtigung"}, status=403)
-
-        comment.is_resolved = True
-        comment.resolved_by = self.membership
-        comment.resolved_at = timezone.now()
-        comment.save()
-
+        inhalt: dict[str, Any] = {"comment": str(kwargs.get("comment_id"))}
+        entscheidung = self.ENTSCHEIDUNGEN.get(vorschlaege.entscheidung_aus(request.POST))
+        if entscheidung:
+            inhalt["decision"] = entscheidung
+        ergebnis = ausfuehren(request, antrag_details.KOMMENTAR_ERLEDIGEN, inhalt)
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
+        daten = ergebnis.quittung.data
+        if daten.get("already_decided"):
+            # Schon entschieden: Der Editor ändert den Text nur, wenn die gespeicherte Entscheidung seine eigene ist
+            return JsonResponse(
+                {
+                    "success": True,
+                    "mark_id": daten.get("mark"),
+                    "vorschlag_angenommen": daten.get("suggestion_accepted"),
+                    "bereits_entschieden": True,
+                    "selbst": bool(daten.get("own")),
+                }
+            )
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse(
                 {
                     "success": True,
-                    "mark_id": str(comment.mark_id) if comment.mark_id else None,
-                    "vorschlag_angenommen": comment.vorschlag_angenommen,
+                    "mark_id": daten.get("mark"),
+                    "vorschlag_angenommen": daten.get("suggestion_accepted"),
                 }
             )
 
         messages.success(request, "Kommentar als erledigt markiert.")
-        return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=comment.motion.id)
+        motion_id = MotionComment.objects.values_list("motion_id", flat=True).get(pk=ergebnis.quittung.reference)
+        return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion_id)
 
 
 class MotionExportView(WorkViewMixin, View):
@@ -740,18 +517,17 @@ class MotionExportView(WorkViewMixin, View):
 
 
 class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
-    """Import PDF/DOCX files as documents."""
+    """
+    PDF- und DOCX-Dateien als Dokumente übernehmen (Befehl ``work.document.import``, Issue #1590).
+
+    Die Seite lässt Dateien mit falschem Typ oder zu groß mit Hinweis weg und sendet die übrigen in einem Befehl; die
+    Quittung nennt je Datei das neue Dokument oder den Fehler, dazu Hinweise (etwa Texterkennung nur für die ersten
+    Seiten).
+    """
 
     template_name = "work/motions/import.html"
     neue_vorlage = "work/motions/neu/import.html"
     permission_required = "motions.create"
-
-    ALLOWED_TYPES = {
-        "application/pdf",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    }
-    #: Textübernahme nur aus PDF und DOCX; 25 MB reichen für gescannte Vorlagen (#260).
-    IMPORT_MAX_BYTES = 25 * MB
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -759,10 +535,10 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
             "sort_order", "name"
         )
-        context["import_max_mb"] = self.IMPORT_MAX_BYTES // MB
+        context["import_max_mb"] = IMPORT_MAX_BYTES // MB
         context["import_ocr_max_pages"] = import_ocr_max_pages()
         context["import_config"] = {
-            "maxBytes": self.IMPORT_MAX_BYTES,
+            "maxBytes": IMPORT_MAX_BYTES,
             "extensions": sorted(IMPORTABLE_DOCUMENTS),
         }
         return context
@@ -774,16 +550,12 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             messages.error(request, "Bitte wählen Sie mindestens eine Datei aus.")
             return redirect("work:document_import", org_slug=self.organization.slug)
 
-        # Filter to allowed file types
+        # Nur PDF und DOCX in der erlaubten Größe; der Befehl prüft dieselbe Regel
         valid_files = []
         for f in uploaded_files:
-            try:
-                validate_upload(f, allowed=IMPORTABLE_DOCUMENTS, max_bytes=self.IMPORT_MAX_BYTES, bezeichnung="Datei")
-            except ValidationError as exc:
-                hinweis = ""
-                if (f.name or "").lower().rsplit(".", 1)[-1] in ("doc", "odt", "rtf"):
-                    hinweis = " Bitte in Word oder LibreOffice als DOCX oder PDF speichern."
-                messages.warning(request, f"'{f.name}' übersprungen: {' '.join(exc.messages)}{hinweis}")
+            grund = ablehnungsgrund(f)
+            if grund:
+                messages.warning(request, f"'{f.name}' übersprungen: {grund}")
                 continue
             valid_files.append(f)
 
@@ -791,44 +563,44 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             messages.error(request, "Keine gültigen Dateien (PDF/DOCX) ausgewählt.")
             return redirect("work:document_import", org_slug=self.organization.slug)
 
-        # Get optional document type
-        motion_type = None
-        motion_type_id = request.POST.get("document_type")
-        if motion_type_id:
-            with contextlib.suppress(MotionType.DoesNotExist):
-                motion_type = MotionType.objects.get(id=motion_type_id, organization=self.organization)
-
-        # Get visibility
+        angaben, anlagen = formulare.anlagen(valid_files)
+        inhalt: dict[str, Any] = {"files": angaben}
         visibility = request.POST.get("visibility", "private")
-        if visibility not in ["private", "shared", "organization"]:
-            visibility = "private"
+        inhalt["visibility"] = visibility if visibility in ("private", "shared", "organization") else "private"
+        # Ein ungültiger oder fremder Dokumenttyp bleibt wie bisher unbeachtet
+        document_type = kennungen([request.POST.get("document_type", "")])
+        if document_type:
+            inhalt["document_type"] = document_type[0]
 
-        # Import files (PDF + DOCX)
-        results = motion_import_service.import_multiple_files(
-            files=valid_files,
-            organization=self.organization,
-            author=self.membership,
-            motion_type=motion_type,
-            visibility=visibility,
+        ergebnis = ausfuehren(request, antrag_dateien.IMPORTIEREN, inhalt, anlagen=anlagen)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+            return redirect("work:document_import", org_slug=self.organization.slug)
+
+        dateien = ergebnis.quittung.data.get("files", [])
+        titel = dict(
+            Motion.objects.filter(
+                organization=self.organization, id__in=ergebnis.quittung.data.get("documents", [])
+            ).values_list("id", "title")
         )
-
-        # Count successes and failures
-        successes = [r for r in results if r.success]
-        failures = [r for r in results if not r.success]
-
         # Fehlschläge immer melden – auch wenn danach direkt in den Editor des einen Erfolgs gewechselt wird
-        for failure in failures:
-            messages.error(request, f"Import fehlgeschlagen: {failure.error}")
-        for result in successes:
-            if result.notice and result.motion:
-                messages.info(request, f"{result.motion.title}: {result.notice}")
+        for datei in dateien:
+            if "error" in datei:
+                messages.error(
+                    request, f"Import fehlgeschlagen: {FEHLER_TEXTE.get(datei['error'], IMPORT_FAILED_MESSAGE)}"
+                )
+        erfolge = [uuid.UUID(datei["document"]) for datei in dateien if "document" in datei]
+        for datei in dateien:
+            if "document" in datei and datei.get("notice"):
+                messages.info(
+                    request, f"{titel.get(uuid.UUID(datei['document']), '')}: {hinweis_text(datei['notice'])}"
+                )
 
-        if successes:
-            if len(successes) == 1:
-                motion = successes[0].motion
-                messages.success(request, f"Dokument '{motion.title}' erfolgreich importiert.")
-                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
-            messages.success(request, f"{len(successes)} Dokumente erfolgreich importiert.")
+        if erfolge:
+            if len(erfolge) == 1:
+                messages.success(request, f"Dokument '{titel.get(erfolge[0], '')}' erfolgreich importiert.")
+                return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=erfolge[0])
+            messages.success(request, f"{len(erfolge)} Dokumente erfolgreich importiert.")
 
         return redirect("work:documents", org_slug=self.organization.slug)
 
@@ -838,110 +610,55 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 SHARE_DIALOG_LEVELS = ("view", "comment", "edit")
 
 
-def _guest_share_choice_required(guest_shares: list[Any]) -> JsonResponse:
+def _guest_share_choice_required(message: str, names: list[str]) -> JsonResponse:
     """
     Antwort auf den Wechsel zu „Privat“ ohne Wahl, obwohl Gäste eine persönliche Freigabe haben: nichts geändert.
 
     Die Meldung nennt die Gäste und erscheint im Dialog als Hinweis (``HX-Trigger``); der Dialog bleibt offen.
     """
-    names = freigaben.guest_share_names(guest_shares)
-    message = (
-        "Dieses Dokument ist persönlich für Gäste freigegeben: "
-        + ", ".join(names)
-        + ". Bitte wählen Sie im Dialog, ob diese Freigaben enden oder bestehen bleiben."
-    )
     response = JsonResponse({"error": message, "guests": names}, status=409)
     response["HX-Trigger"] = json.dumps({"showToast": {"message": message, "type": "error"}})
     return response
 
 
+def _kein_mitglied(ergebnis: Any, adresse: str) -> JsonResponse | None:
+    """Adresse ohne Mitglied oder Gast: die bisherige Meldung mit der Adresse (die Schnittstelle nennt sie nicht)."""
+    from apps.work.befehle.antrag_freigaben import KEIN_MITGLIED_ART
+
+    if ergebnis.problem is None or ergebnis.problem.kind != KEIN_MITGLIED_ART:
+        return None
+    return JsonResponse({"error": f"'{adresse}' ist kein Mitglied bzw. Gast dieser Organisation."}, status=400)
+
+
 class MotionShareUpdateView(WorkViewMixin, View):
-    """HTMX endpoint for updating share settings via modal."""
+    """HTMX endpoint for updating share settings via modal (Befehl ``work.document.share``)."""
 
     permission_required = "motions.share"
 
     def post(self, request, *args, **kwargs):
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
+        from apps.work.befehle.antrag_freigaben import GAESTE_WAEHLEN_ART, TEILEN
 
-        # Einheitliche Freigaberegel (Motion.can_share): Verwaltungsrecht mit Zugang und motions.share
-        if not motion.can_share(self.membership):
-            return JsonResponse({"error": "Keine Berechtigung"}, status=403)
+        post = request.POST
+        inhalt: dict[str, Any] = {"document": str(kwargs.get("motion_id"))}
+        sichtbarkeit = post.get("visibility", "")
+        if sichtbarkeit in ("private", "shared", "organization"):
+            inhalt["visibility"] = sichtbarkeit
+        if post.get("guest_shares") in (freigaben.GUEST_SHARES_REVOKE, freigaben.GUEST_SHARES_KEEP):
+            inhalt["guest_shares"] = post["guest_shares"]
+        adresse = post.get("add_user_email", "").strip()
+        if adresse and sichtbarkeit == "shared":
+            # Stufenwahl (Lesen/Kommentieren/Bearbeiten) – "admin" ist Verwaltungsrecht und wird nie vergeben
+            level = post.get("level", "view")
+            inhalt |= {"email": adresse, "level": level if level in SHARE_DIALOG_LEVELS else "view"}
+            # Herunterladen für Gäste (Issue #582): nur eine ausdrückliche Angabe ändert den Schalter
+            inhalt |= freigaben.download_update(post)
 
-        # Beide Schreibwege dieser Ansicht sperren dieselbe Dokumentzeile: Sonst könnte zwischen dem Lesen der
-        # Gast-Freigaben und ihrem Beenden eine gleichzeitige Anfrage eine neue anlegen, die den Wechsel auf
-        # „Privat“ überlebt
-        with transaction.atomic():
-            lock_for_save(motion)
-            return self._apply(request, motion)
-
-    def _apply(self, request, motion):
-        """Sichtbarkeit und Freigabe ändern; läuft unter der Sperre des Dokuments (``post``)."""
-        # Update visibility
-        new_visibility = request.POST.get("visibility")
-        if new_visibility in ["private", "shared", "organization"]:
-            if new_visibility == "private":
-                # Persönliche Freigaben an Gäste gelten auch an privaten Dokumenten (Issue #582). Der Wechsel auf
-                # „Privat“ ließe sie sonst still bestehen: Erst die ausdrückliche Wahl beendet oder behält sie.
-                # An einem schon privaten Dokument bleibt die Wahl freiwillig; „beenden“ gilt auch dort.
-                guest_shares = freigaben.personal_guest_shares(motion)
-                choice = request.POST.get("guest_shares")
-                chosen = choice in (freigaben.GUEST_SHARES_REVOKE, freigaben.GUEST_SHARES_KEEP)
-                if guest_shares and not chosen and motion.visibility != "private":
-                    return _guest_share_choice_required(guest_shares)
-                if choice == freigaben.GUEST_SHARES_REVOKE:
-                    freigaben.revoke_shares(guest_shares)
-            motion.visibility = new_visibility
-            # Nur die Sichtbarkeit: Ein gleichzeitig geänderter Status oder Ordner bleibt, wie er ist
-            motion.save(update_fields=["visibility", "updated_at"])
-
-        # Handle adding users for shared visibility
-        if new_visibility == "shared":
-            add_user_email = request.POST.get("add_user_email", "").strip()
-            if add_user_email:
-                from apps.accounts.models import User
-                from apps.tenants.models import Membership
-
-                # Stufenwahl (Lesen/Kommentieren/Bearbeiten) – "admin" ist
-                # Verwaltungsrecht und wird über den Dialog nie vergeben.
-                level = request.POST.get("level", "view")
-                if level not in SHARE_DIALOG_LEVELS:
-                    level = "view"
-
-                # Wie bei der Anmeldung: jede Schreibweise, bei Mehrdeutigkeit kein Konto (Issue #1397)
-                user = User.objects.find_by_email(add_user_email)
-                # Nur Nutzer mit aktivem Zugang zu DIESER Organisation – sonst
-                # wäre die Freigabe wirkungslos (und die Antwort ließe
-                # Rückschlüsse zu, welche E-Mail-Adressen ein Konto haben).
-                if (
-                    user is None
-                    or not Membership.objects.filter(user=user, organization=self.organization, is_active=True).exists()
-                ):
-                    return JsonResponse(
-                        {"error": f"'{add_user_email}' ist kein Mitglied bzw. Gast dieser Organisation."},
-                        status=400,
-                    )
-                previous = MotionShare.objects.filter(motion=motion, scope="user", user=user).first()
-                MotionShare.objects.update_or_create(
-                    motion=motion,
-                    scope="user",
-                    user=user,
-                    # Herunterladen für Gäste (Issue #582): nur eine ausdrückliche Angabe ändert den Schalter,
-                    # neue Freigaben erlauben es ohne Angabe
-                    defaults={"level": level, "created_by": request.user, **freigaben.download_update(request.POST)},
-                )
-                # Benachrichtigung bei neuer Freigabe oder geänderter Stufe (Issue #75): als Ereignis in dieser
-                # Transaktion (Abonnement „benachrichtigung“, Issue #529), sonst wie bisher nach dem Festschreiben und
-                # damit außerhalb der Sperre
-                if previous is None or previous.level != level:
-                    target = Membership.objects.filter(
-                        user=user, organization=self.organization, is_active=True
-                    ).first()
-                    if target is not None and not ereignisse.melden(
-                        ereignisse.FREIGEGEBEN, motion, self.membership, member=target.id, level=level
-                    ):
-                        transaction.on_commit(
-                            lambda: NotificationHub.notify_document_shared(motion, target, level, self.membership)
-                        )
+        ergebnis = ausfuehren(request, TEILEN, inhalt)
+        if not ergebnis.ok:
+            problem = ergebnis.problem
+            if problem is not None and problem.kind == GAESTE_WAEHLEN_ART:
+                return _guest_share_choice_required(problem.detail, list(problem.extensions.get("guests", [])))
+            return _kein_mitglied(ergebnis, adresse) or befehl_fehler(ergebnis)
 
         # Return success for HTMX
         from django.http import HttpResponse
@@ -950,19 +667,18 @@ class MotionShareUpdateView(WorkViewMixin, View):
 
 
 class MotionShareRemoveView(WorkViewMixin, View):
-    """Remove a share entry."""
+    """Remove a share entry (Befehl ``work.share.delete``)."""
 
     permission_required = "motions.share"
 
     def post(self, request, *args, **kwargs):
-        share = get_object_or_404(MotionShare, id=kwargs.get("share_id"), motion__organization=self.organization)
+        from apps.work.befehle.antrag_freigaben import FREIGABE_ENTZIEHEN
 
-        # Entziehen verengt nur den Zugang: Freigaberecht (Motion.can_share) oder – bei persönlichen
-        # Gast-Freigaben – Gast-Verwaltung (Issue #77)
-        if not freigaben.may_manage_document_share(self.membership, share):
-            return JsonResponse({"error": "Keine Berechtigung"}, status=403)
-
-        share.delete()
+        ergebnis = ausfuehren(request, FREIGABE_ENTZIEHEN, {"share": str(kwargs.get("share_id"))})
+        if not ergebnis.ok:
+            if ergebnis.problem is not None and ergebnis.problem.status == 404:
+                raise Http404(ergebnis.meldung)
+            return befehl_fehler(ergebnis)
 
         from django.http import HttpResponse
 
@@ -977,7 +693,7 @@ class MotionShareRemoveView(WorkViewMixin, View):
 
 class MotionShareDownloadView(WorkViewMixin, View):
     """
-    „Herunterladen erlauben“ einer persönlichen Freigabe an- oder abschalten (Issue #582).
+    „Herunterladen erlauben“ einer persönlichen Freigabe an- oder abschalten (Issue #582, Befehl ``work.share.update``).
 
     Gleiche Berechtigung wie das Entziehen (MotionShareRemoveView): Freigaberecht am Dokument oder
     Gast-Verwaltung bei Gast-Freigaben.
@@ -986,11 +702,15 @@ class MotionShareDownloadView(WorkViewMixin, View):
     permission_required = "motions.share"
 
     def post(self, request, *args, **kwargs):
-        share = get_object_or_404(
-            MotionShare, id=kwargs.get("share_id"), motion__organization=self.organization, scope="user"
-        )
-        if not freigaben.may_manage_document_share(self.membership, share):
-            return JsonResponse({"error": "Keine Berechtigung"}, status=403)
+        from apps.work.befehle.antrag_freigaben import FREIGABE_AENDERN
 
-        freigaben.set_allow_download(share, freigaben.download_choice(request.POST, default=False))
-        return _share_download_response(request, self.organization, share.allow_download)
+        inhalt = {
+            "share": str(kwargs.get("share_id")),
+            "allow_download": freigaben.download_choice(request.POST, default=False),
+        }
+        ergebnis = ausfuehren(request, FREIGABE_AENDERN, inhalt)
+        if not ergebnis.ok:
+            if ergebnis.problem is not None and ergebnis.problem.status == 404:
+                raise Http404(ergebnis.meldung)
+            return befehl_fehler(ergebnis)
+        return _share_download_response(request, self.organization, bool(ergebnis.quittung.data.get("allow_download")))

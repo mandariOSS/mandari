@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Tagesordnungspunkt hinzufügen im neuen Rahmen (Issues #754, #757, #944): Teilantwort für #agenda-form unter der
 Überschrift „Tagesordnung“ von session/neu/sitzung.html. Eine Zeile mit Linie statt der blauen Fläche, Felder dicht und
@@ -11,6 +12,7 @@ session/partials/agenda_item_form.html. Kontext wie AgendaItemCreateView.
       class="mt-3 border-t border-gray-200 dark:border-gray-800 pt-3 space-y-3"
       data-testid="top-anlegen">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Tagesordnungspunkt hinzufügen</h3>
     <div class="flex flex-wrap items-start gap-x-3 gap-y-3">
         <c-form.field :field="form.name" label="Bezeichnung" placeholder="Tagesordnungspunkt" required dicht class="min-w-0 flex-1 basis-64" />

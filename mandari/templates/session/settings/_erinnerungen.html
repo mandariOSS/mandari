@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Karte „Fristen-Erinnerungen“ in den Einstellungen (Issues #83, #619). Die Erinnerung zur Ladung hat eigene
 Einstellungen (Anlass, Empfängerkreis, Zeitpunkte); sie gelten für den täglichen Lauf und den Knopf in der
@@ -15,6 +16,7 @@ Einstellungen (Anlass, Empfängerkreis, Zeitpunkte); sie gelten für den täglic
     </div>
     <form method="post" action="{% url 'session:settings_reminders' tenant_slug=tenant_slug %}" class="mt-4 space-y-3">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         {% with cfg=reminder_config %}
         <div class="grid sm:grid-cols-2 gap-3 text-sm">
             <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50">

@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Einstellungen › Allgemein: Bürgerportal und OParl-Schnittstelle (Issues #36, #48, #104, #319, #618, #944) als Liste mit
 Linien statt zweier Karten. Je Zeile der Stand als Punkt mit Text, ein Satz und die Aktion ohne Füllfarbe:
@@ -32,6 +33,7 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
             {% else %}
             <form method="post" action="{% url 'session:oparl_access' tenant_slug=tenant_slug %}" class="mt-3">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="public" value="0">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="lock">Freischaltung zurücknehmen</c-ui.button>
             </form>
@@ -45,12 +47,14 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
             </c-form.hinweis>
             <form method="post" action="{% url 'session:oparl_access' tenant_slug=tenant_slug %}" class="mt-3">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="public" value="1">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="radio-tower">OParl-Schnittstelle freischalten</c-ui.button>
             </form>
             {% endif %}
             <form method="post" action="{% url 'session:oparl_license' tenant_slug=tenant_slug %}" class="mt-4 space-y-2" data-testid="oparl-lizenz">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.select name="license" id="oparl-lizenz-auswahl" label="Lizenz der offenen Daten" dicht
                                help="Unter dieser Lizenz dürfen andere die öffentlichen Daten weiterverwenden. Ohne Auswahl nennt die Schnittstelle keine Lizenz.">
                     <option value="">Keine Angabe</option>
@@ -89,6 +93,7 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
                 {% elif not session_tenant.insight_publish %}
                 <form method="post" action="{% url 'session:insight_publish' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="publish" value="1">
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="megaphone">{% if session_tenant.insight_end_mode %}Wieder veröffentlichen{% else %}Im Bürgerportal veröffentlichen{% endif %}</c-ui.button>
                 </form>
@@ -109,6 +114,7 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
             {% endif %}
             <form method="post" action="{% url 'session:implementation_publish' tenant_slug=tenant_slug %}" class="mt-3">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 {% if session_tenant.implementation_publish %}
                 <input type="hidden" name="publish" value="0">
                 <c-ui.button type="submit" variant="secondary" size="sm">Beschluss-Tracking beenden</c-ui.button>

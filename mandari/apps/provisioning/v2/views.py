@@ -76,6 +76,11 @@ class WorkCollectionView(ProvisioningV2View):
         return JsonResponse({"organizations": states, "count": len(states)})
 
 
+def json_body(request: HttpRequest) -> Any:
+    """JSON-Körper der Anfrage; ungültig: ``ValueError`` (auch JSONDecodeError und UnicodeDecodeError)."""
+    return json.loads(request.body.decode("utf-8"))
+
+
 class WorkDetailView(ProvisioningV2View):
     """GET/PUT /api/provisioning/v2/work/<ref> — Ist-Zustand lesen bzw. Soll-Zustand setzen."""
 

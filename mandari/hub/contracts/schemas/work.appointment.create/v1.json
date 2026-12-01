@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.appointment.create:v1",
+  "title": "Termin anlegen",
+  "description": "Legt einen eigenen Termin im Kalender an; Eingeladene werden benachrichtigt. Recht in der Organisation: Öffentliche Sitzungen anzeigen und Termine im Kalender anlegen. Die Quittung nennt die Kennung des Termins. Geprüft wird wie im Formular der Seite; Fehler kommen als 422 mit einem Satz je Feld (Pflichtangaben, Zeitraum, Auswahl). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title"
+  ],
+  "properties": {
+    "title": {
+      "title": "Titel",
+      "description": "Titel des Termins; Pflichtangabe.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "day": {
+      "title": "Tag",
+      "description": "Erster Tag des Termins; Pflichtangabe.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "start_time": {
+      "title": "Beginn",
+      "description": "Uhrzeit des Beginns (HH:MM), nötig außer bei ganztägigen Terminen.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+      "maxLength": 5
+    },
+    "end_time": {
+      "title": "Ende",
+      "description": "Uhrzeit des Endes am selben Tag (HH:MM); null ohne Ende.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+      "maxLength": 5
+    },
+    "last_day": {
+      "title": "Letzter Tag",
+      "description": "Letzter Tag eines ganztägigen Termins über mehrere Tage.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "all_day": {
+      "title": "Ganztägig",
+      "description": "Ganztägig: Nur die Tage zählen; ohne Angabe nein.",
+      "type": "boolean"
+    },
+    "location": {
+      "title": "Ort",
+      "description": "Ort des Termins.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "video_url": {
+      "title": "Link zur Videokonferenz",
+      "description": "Adresse der Videokonferenz.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung; sie liegt verschlüsselt.",
+      "type": "string",
+      "maxLength": 5000,
+      "x-content": true
+    },
+    "faction_meeting": {
+      "title": "Interne Sitzung",
+      "description": "Fraktionssitzung, auf die der Termin verweist; nur eine, die die Person sieht.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "invitees": {
+      "title": "Eingeladene",
+      "description": "Mitgliedschaften der Eingeladenen; neu Eingeladene werden benachrichtigt, Abgewählte fallen weg.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "visibility": {
+      "title": "Wer sieht den Termin?",
+      "description": "Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder nur die Person und die Eingeladenen; ohne Angabe alle Mitglieder.",
+      "type": "string",
+      "enum": [
+        "organization",
+        "meeting_type",
+        "private"
+      ]
+    },
+    "meeting_type": {
+      "title": "Sitzungsart",
+      "description": "Sitzungsart, deren Teilnehmende den Termin sehen (bei dieser Sichtbarkeit nötig).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "title": "Vorbesprechung Haushalt",
+      "day": "2026-12-03",
+      "start_time": "18:00",
+      "end_time": "19:30",
+      "location": "Fraktionsbüro",
+      "invitees": [
+        "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f"
+      ]
+    },
+    {
+      "title": "Klausur",
+      "day": "2027-01-15",
+      "last_day": "2027-01-16",
+      "all_day": true,
+      "visibility": "private"
+    }
+  ]
+}

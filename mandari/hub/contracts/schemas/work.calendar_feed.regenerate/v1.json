@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.calendar_feed.regenerate:v1",
+  "title": "Kalender-Feed erneuern",
+  "description": "Erzeugt die Adresse des persönlichen Kalender-Feeds neu; die bisherige gilt sofort nicht mehr. Das Token erzeugt der Aufrufer aus einem sicheren Zufallsgenerator (mindestens 43 Zeichen); gespeichert ist nur sein Hash, die Quittung nennt es nie, unter renewed aber, ob es schon einen Feed gab. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: Start ansehen, auch für Gastzugänge; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "token"
+  ],
+  "properties": {
+    "token": {
+      "title": "Token",
+      "description": "Token der neuen Adresse, URL-tauglich, mindestens 43 Zeichen.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,255}$"
+    }
+  },
+  "examples": [
+    {
+      "token": "q3V9xL2mT8kR4wN6pB1sY7cF0hJ5gD2aE9uZ3iO8vXk"
+    }
+  ]
+}

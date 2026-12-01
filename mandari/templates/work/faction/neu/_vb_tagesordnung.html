@@ -7,6 +7,7 @@ Nicht vereidigt: nichtöffentlicher Teil nur als Zahl mit Erklärung (fs-gesperr
 Kontext: vorbereiten.tagesordnung() und _get_meeting_context() (meeting, org_slug, can_edit, can_view_internal,
 can_import_internal_documents, can_approve_proposals, pending_proposals).
 {% endcomment %}
+{% load befehle %}
 <input type="hidden" id="fs-offen" name="offen" value="{{ to_offen }}">
 <div class="fs-abschnitt-kopf">
     <h2 id="to-h">Tagesordnung</h2>
@@ -30,6 +31,7 @@ can_import_internal_documents, can_approve_proposals, pending_proposals).
     {% if can_add_items %}
     <form class="fs-top-neu" hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-target="#agenda-container" hx-swap="innerHTML" hx-include="#fs-offen">
         <input type="hidden" name="action" value="add_item">
+        {% idempotenzschluessel %}
         <input type="hidden" name="visibility" value="public">
         <span class="fs-griff-platz"></span><span class="plus" aria-hidden="true"><i data-lucide="plus"></i></span>
         <label class="sr-only" for="neu-oe">Neuer öffentlicher TOP</label>
@@ -54,6 +56,7 @@ can_import_internal_documents, can_approve_proposals, pending_proposals).
     {% if can_add_items and meeting.nichtoeffentlich_erlaubt %}
     <form class="fs-top-neu" hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-target="#agenda-container" hx-swap="innerHTML" hx-include="#fs-offen">
         <input type="hidden" name="action" value="add_item">
+        {% idempotenzschluessel %}
         <input type="hidden" name="visibility" value="internal">
         <span class="fs-griff-platz"></span><span class="plus" aria-hidden="true"><i data-lucide="plus"></i></span>
         <label class="sr-only" for="neu-noe">Neuer nichtöffentlicher TOP</label>

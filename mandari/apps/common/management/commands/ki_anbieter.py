@@ -7,6 +7,8 @@ KI-Anbieter auf der Kommandozeile (Issue #1046): Übersicht, Einrichten in einem
         --schluessel-aus-umgebung KI_SCHLUESSEL --work --buergerportal
     python manage.py ki_anbieter einrichten --basis-url https://<host>/v1 --name "<Anbieter>" \\
         --ort "<Verarbeitungsort>" --modell <modell> --schluessel-aus-umgebung <VARIABLE>
+    python manage.py ki_anbieter einrichten --modell-hoch <modell> --modell-mittel <modell> \\
+        --modell-niedrig <modell>                      # Modellstufen in Work (#1641), leer: wie --modell
     python manage.py ki_anbieter pruefen               # Testaufruf je eingetragenem Modell
     python manage.py ki_anbieter zusammenfassung --claude --schluessel-aus-umgebung CLAUDE_SCHLUESSEL \
         [--modell claude-haiku-5-5] [--budget 100] [--batch|--ohne-batch] [--batch-tage 30]
@@ -64,8 +66,22 @@ _UNZULAESSIG = "unzulässig, nicht angezeigt"
 #: Felder der Schlüssel im Formular; alle übrigen Formularfelder kommen aus der gespeicherten Einrichtung
 _SCHLUESSELFELDER = ("api_key", "api_key_loeschen", "summary_api_key", "summary_api_key_loeschen")
 
-#: Modellfelder und ihre Optionen
-_MODELLE = (("model_name", "modell"), ("insight_model", "modell_buergerportal"), ("fallback_model", "ausweichmodell"))
+#: Modellfelder und ihre Optionen; alle außer dem ersten gehören zum Anbieter und entfallen bei einem Wechsel
+_MODELLE = (
+    ("model_name", "modell"),
+    ("insight_model", "modell_buergerportal"),
+    ("fallback_model", "ausweichmodell"),
+    ("modell_hoch", "modell_hoch"),
+    ("modell_mittel", "modell_mittel"),
+    ("modell_niedrig", "modell_niedrig"),
+)
+
+#: Modellstufen in Work (#1641) mit ihren typischen Aufgaben für die Hilfe
+_STUFEN = (
+    ("hoch", "Antwortentwürfe, Stichpunkte ausformulieren"),
+    ("mittel", "Fragen an die Ratsdaten, Text verbessern"),
+    ("niedrig", "Titel, Kurzfassungen"),
+)
 
 
 def _ja(wert: bool) -> str:
@@ -115,6 +131,10 @@ class Command(BaseCommand):
         einrichten.add_argument("--modell", help="Modell beim Anbieter (Work, Standard fürs Bürgerportal).")
         einrichten.add_argument("--modell-buergerportal", help="Eigenes Modell fürs Bürgerportal; leer: wie Work.")
         einrichten.add_argument("--ausweichmodell", help="Ausweichmodell im Bürgerportal; leer: keines.")
+        for stufe, aufgaben in _STUFEN:
+            einrichten.add_argument(
+                f"--modell-{stufe}", help=f"Modell der Stufe „{stufe}“ in Work ({aufgaben}); leer: wie --modell."
+            )
         einrichten.add_argument(
             "--schluessel-aus-umgebung",
             metavar="VARIABLE",
@@ -240,6 +260,7 @@ class Command(BaseCommand):
             ("Modell (Work)", ki.model_name or "–"),
             ("Modell (Bürgerportal)", ki.insight_model or "wie Work"),
             ("Ausweichmodell", ki.fallback_model or "–"),
+            *((f"Stufe {stufe} (Work)", getattr(ki, f"modell_{stufe}") or "wie Work") for stufe, _ in _STUFEN),
             ("Schlüssel gesetzt", _ja(bool(ki.api_key_encrypted))),
             ("KI in Work", "an" if ki.enabled else "aus"),
             ("KI im Bürgerportal", "an" if ki.insight_enabled else "aus"),

@@ -56,7 +56,14 @@ from .second_factor import (
     log_attempt,
     recent_failures,
 )
-from .services import SessionService, TwoFactorService, revoke_oidc_after_password_change
+from .services import (
+    SessionService,
+    TwoFactorService,
+    confirm_email,
+    create_invited_account,
+    record_login_attempt,
+    revoke_oidc_after_password_change,
+)
 from .signals import announce_sessions_ended
 from .two_factor_policy import (
     POLICY_CACHE_SESSION_KEY,
@@ -342,15 +349,8 @@ class LoginView(View):
     def log_attempt(self, request, email, success):
         """Log login attempt for security monitoring."""
         ip_address = self.get_client_ip(request)
-        # Login darf nicht scheitern, wenn das Protokollieren fehlschlägt
-        with contextlib.suppress(Exception):
-            LoginAttempt.objects.create(
-                email=security_audit.normalize_identifier(email),
-                ip_address=ip_address,
-                user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
-                was_successful=success,
-                failure_reason="" if success else "invalid_credentials",
-            )
+        # Login darf nicht scheitern, wenn das Protokollieren fehlschlägt (fängt der Dienst ab)
+        record_login_attempt(email, ip_address, request.META.get("HTTP_USER_AGENT", ""), success=success)
         netz = _ipv6_network(ip_address)
         if not success and netz:
             key = _network_failure_key(netz)
@@ -666,11 +666,8 @@ class LogoutView(View):
 
     def post(self, request):
         # Clean up UserSession before logout destroys session_key
-        session_key = request.session.session_key
-        if session_key and request.user.is_authenticated:
-            from .models import UserSession
-
-            UserSession.objects.filter(session_key=session_key).delete()
+        if request.user.is_authenticated:
+            SessionService.forget(request.session.session_key)
 
         user = request.user if request.user.is_authenticated else None
         auth_logout(request)
@@ -705,11 +702,7 @@ class DemoAbgelaufenView(View):
         organization = demo.abgelaufene_demo_fuer(request.user)
         if organization is None:
             return redirect(module.startseite())
-        session_key = request.session.session_key
-        if session_key:
-            from .models import UserSession
-
-            UserSession.objects.filter(session_key=session_key).delete()
+        SessionService.forget(request.session.session_key)
         auth_logout(request)
         return render(
             request,
@@ -769,9 +762,7 @@ class PasswordResetConfirmView(DjangoPasswordResetConfirmView):
         revoke_oidc_after_password_change(self.request, user)
         # Mit dem alten Passwort gilt keine Sitzung mehr, also auch keine ihrer offenen WebSocket-Verbindungen
         announce_sessions_ended(user)
-        if not user.email_verified:
-            user.email_verified = True
-            user.save(update_fields=["email_verified"])
+        confirm_email(user)
         security_notifications.notify(
             user,
             security_notifications.PASSWORD_CHANGED,
@@ -854,11 +845,8 @@ class RegisterView(View):
         form = RegistrationForm(request.POST, email=invitation.email)
 
         if form.is_valid():
-            # Konto anlegen – der Einladungslink kam per E-Mail über mandari (nie über das SMTP der
-            # Organisation), die Adresse ist damit bestätigt
-            user = form.save()
-            user.email_verified = True
-            user.save(update_fields=["email_verified"])
+            # Konto anlegen; die Adresse ist mit dem Einladungslink bestätigt
+            user = create_invited_account(form)
 
             # Log the user in
             auth_login(request, user)

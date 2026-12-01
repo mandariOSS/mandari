@@ -4,7 +4,9 @@ Aufgaben-Export und Datei-Import für das Work-Modul (Issue #7).
 
 Die Formate, Validierung und Duplikat-Regel liegen in
 ``apps.work.tasks.export_service`` und ``apps.work.tasks.import_service``;
-die Views reichen Upload bzw. Format durch und formen die Antwort.
+die Views reichen Upload bzw. Format durch und formen die Antwort. Geschrieben wird nur
+über den Befehl ``work.task.import`` (``apps.work.befehle.aufgaben``); die Vorschau
+(``dry_run``) liest nur.
 """
 
 import logging
@@ -15,6 +17,8 @@ from django.views.generic import View
 
 from apps.common.mixins import WorkViewMixin
 from apps.common.uploads import DATA, validate_upload
+from apps.work.befehle import ausfuehren
+from apps.work.befehle.aufgaben import IMPORTIEREN
 
 from .. import export_service, import_service
 
@@ -61,16 +65,24 @@ class TaskFileImportView(WorkViewMixin, View):
         except ValidationError as exc:
             return JsonResponse({"error": " ".join(exc.messages)}, status=400)
 
+        raw = upload.read()
         try:
-            file_format, rows = import_service.parse_upload(upload.name or "", upload.read())
+            file_format, rows = import_service.parse_upload(upload.name or "", raw)
         except import_service.TaskImportError as exc:
             # Nur die kuratierte Meldung der eigenen Ausnahme, keine Fremdausnahme
             # und kein Stack-Trace – siehe Klassendoku von TaskImportError.
             return JsonResponse({"error": str(exc)}, status=400)
 
         dry_run = request.POST.get("dry_run") in ("1", "true")
-        report = import_service.classify_rows(self.organization, self.membership, rows)
+        # Bericht für die Antwort (Fehler, Hinweise, Vorschau der Titel); er schreibt nichts
+        summary = import_service.classify_rows(self.organization, self.membership, rows).summary()
         if not dry_run:
-            import_service.apply_import(self.organization, self.membership, report)
+            inhalt = {"filename": upload.name or "", "content": raw.decode("utf-8-sig")}
+            ergebnis = ausfuehren(request, IMPORTIEREN, inhalt)
+            if not ergebnis.ok or ergebnis.quittung is None:
+                return JsonResponse({"error": ergebnis.meldung}, status=400)
+            # Gezählt ist, was der Befehl geschrieben hat (er prüft das Bearbeitungsrecht noch einmal)
+            for zahl in ("total", "created", "updated", "skipped", "failed"):
+                summary[zahl] = ergebnis.quittung.data[zahl]
 
-        return JsonResponse({"success": True, "dry_run": dry_run, "format": file_format, "report": report.summary()})
+        return JsonResponse({"success": True, "dry_run": dry_run, "format": file_format, "report": summary})

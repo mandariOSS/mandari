@@ -60,6 +60,7 @@
                 <form method="post" action="{% url 'session:monthly_rate_delete' tenant_slug=tenant_slug %}"
                       data-confirm="Pauschale wirklich löschen?">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="rate_id" value="{{ rate.id }}">
                     <button type="submit" class="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30" title="Löschen">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -69,6 +70,7 @@
                     <summary class="cursor-pointer text-xs text-primary-600 dark:text-primary-400">Bearbeiten (Betrag anpassen, deaktivieren)</summary>
                     <form method="post" action="{% url 'session:monthly_rate_save' tenant_slug=tenant_slug %}" class="mt-2 flex flex-wrap items-end gap-2">
                         {% csrf_token %}
+                        {% idempotenzschluessel %}
                         <input type="hidden" name="rate_id" value="{{ rate.id }}">
                         <input type="text" name="name" value="{{ rate.name }}" required maxlength="200" aria-label="Bezeichnung"
                                class="flex-1 min-w-[200px] px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
@@ -93,6 +95,7 @@
         <form method="post" action="{% url 'session:monthly_rate_save' tenant_slug=tenant_slug %}"
               class="px-6 py-4 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/30 flex flex-wrap items-end gap-2">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div class="flex-1 min-w-[220px]">
                 <label class="block text-xs text-gray-500 dark:text-gray-400 mb-1">Bezeichnung *</label>
                 <input type="text" name="name" required placeholder="z. B. Aufwandsentschädigung (Teilpauschale)"
@@ -133,6 +136,7 @@
                 </p>
                 <form method="post" action="{% url 'session:monthly_assignment_delete' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="assignment_id" value="{{ assignment.id }}">
                     <button type="submit" class="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30" title="Zuordnung entfernen">
                         <i data-lucide="x" class="w-4 h-4"></i>
@@ -146,6 +150,7 @@
         <form method="post" action="{% url 'session:monthly_assignment_save' tenant_slug=tenant_slug %}"
               class="px-6 py-4 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/30 flex flex-wrap items-end gap-2">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div>
                 <label class="block text-xs text-gray-500 dark:text-gray-400 mb-1">Person *</label>
                 <select name="person" required class="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">

@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Neue Aufgabe{% endblock %}
 
@@ -48,6 +49,7 @@
 
     <form method="post" class="space-y-6">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         {% if related_motion %}
         <input type="hidden" name="related_motion" value="{{ related_motion.id }}">
         {% endif %}

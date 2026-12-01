@@ -29,12 +29,19 @@ MUSTER_PRUEFUNG = re.compile(r"from apps\.common\.uploads import [^\n]*validate_
 
 #: Module, die die Datei ungeprüft an eine prüfende Stelle weiterreichen.
 DELEGIERT: dict[str, str] = {
+    "work/faction/views/internal_import.py": (
+        "reicht als Anlage an den Befehl work.factionmeeting.upload_internal_document weiter (validate_upload)"
+    ),
     "work/faction/views/panel.py": "reicht an den Befehl work.factionagendaitemattachment.create weiter (validate_upload)",
+    "work/faction/views/session.py": "reicht an den Befehl work.factionagendaitemattachment.create weiter (validate_upload)",
     "work/meetings/views/api_documents.py": "reicht an meetings/services.add_document_upload weiter (validate_upload)",
-    "work/motions/views/attachments.py": "reicht an motions/attachments.add_attachments weiter (validate_upload)",
+    "work/motions/views/actions.py": "reicht Importe an den Befehl work.document.import weiter (import_service.ablehnungsgrund)",
+    "work/motions/views/attachments.py": "reicht an den Befehl work.document_attachment.create weiter (attachments.pruefen)",
+    "work/motions/views/settings.py": "reicht Briefkopf-PDFs als Anlage an work.letterhead.* weiter (validate_upload)",
     "work/organization/views/profile.py": "reicht an organization/services.update_profile weiter (_pruefe_bild)",
     "work/organization/views/team.py": "reicht an organization/services.update_general_settings weiter (_pruefe_bild)",
-    "work/tasks/views/panel.py": "nutzt TaskAttachmentForm.clean_file (validate_upload)",
+    "work/support/views.py": "reicht an den Befehl work.support_ticket.* weiter (befehle/support.py, validate_upload)",
+    "work/tasks/views/panel.py": "reicht an den Befehl work.task_attachment.create weiter (TaskAttachmentForm.clean_file)",
     "session/views/files.py": "nutzt session/services/file_service.validate_upload",
 }
 
@@ -80,9 +87,13 @@ def main() -> int:
         print("Upload-Stellen ohne gemeinsame Prüfung:\n")
         for f in fehler:
             print(f"  ✗ {f}")
-        print("\nRegel: docs/ENGINEERING_STANDARDS.md#41-uploads – jede Upload-Stelle ruft validate_upload mit einem Profil auf.")
+        print(
+            "\nRegel: docs/ENGINEERING_STANDARDS.md#41-uploads – jede Upload-Stelle ruft validate_upload mit einem Profil auf."
+        )
         return 1
-    print(f"OK: {geprueft} Upload-Stellen benutzen die gemeinsame Prüfung ({len(DELEGIERT)} davon über eine prüfende Stelle).")
+    print(
+        f"OK: {geprueft} Upload-Stellen benutzen die gemeinsame Prüfung ({len(DELEGIERT)} davon über eine prüfende Stelle)."
+    )
     return 0
 
 

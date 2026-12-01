@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.import:v1",
+  "title": "Aufgaben aus einer Datei übernehmen",
+  "description": "Liest Aufgaben aus einer Datei (CSV, JSON, XML, auch Trello-Export, höchstens 5 MB und 1000 Zeilen). Zeilen mit bekannter Kennung ändern die Aufgabe, wenn die Person sie bearbeiten darf; ein Titel, den es schon gibt, ist ein Duplikat und fällt weg. Lässt sich die Datei nicht lesen, kommt 422 unzulaessig mit dem Grund. Recht in der Organisation: Aufgaben erstellen. Die Quittung nennt nur Zahlen (total, created, updated, skipped, failed). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "filename",
+    "content"
+  ],
+  "properties": {
+    "filename": {
+      "title": "Dateiname",
+      "description": "Name der Datei mit Endung (.csv, .json, .xml); danach richtet sich das Format.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "x-content": true
+    },
+    "content": {
+      "title": "Inhalt",
+      "description": "Inhalt der Datei als Text (UTF-8).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 5242880,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "filename": "aufgaben.csv",
+      "content": "Titel;Status\nHaushaltsrede vorbereiten;offen\n"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Sitzungen › Veröffentlichung im neuen Erscheinungsbild (Issue #951, bis Issue #1230 „API“ unter
 „Allgemein“): öffentliche Fraktions-API v1 mit Stand,
@@ -32,6 +33,7 @@ Kontext: OrganizationApiSettingsView.
 
             <form method="post" class="mt-6 space-y-4">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="section" value="api_save">
                 <c-form.checkbox name="api_enabled" id="api_enabled" :checked="api_access.is_enabled" label="Öffentliche API einschalten" dicht />
                 <div class="grid gap-4 sm:grid-cols-3">
@@ -76,6 +78,7 @@ Kontext: OrganizationApiSettingsView.
 
                 <form method="post" data-confirm="API-Token wirklich erneuern? Bestehende Einbindungen auf Ihrer Webseite funktionieren dann nicht mehr, bis die neue URL eingetragen ist.">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="section" value="api_regenerate">
                     <c-ui.text-button type="submit" variant="danger" dicht>API-Token erneuern</c-ui.text-button>
                     <c-form.hinweis>Die bisherige Basis-URL gilt danach nicht mehr.</c-form.hinweis>

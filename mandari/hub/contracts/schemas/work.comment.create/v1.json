@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.comment.create:v1",
+  "title": "Kommentar anlegen",
+  "description": "Legt einen Kommentar, eine Antwort oder einen Änderungsvorschlag an einem Dokument der Fraktion an. Ein Vorschlag gilt nur an einer markierten Stelle und nicht für Antworten; ohne eigenen Text beschreibt der Kommentar den Vorschlag. Kommentieren darf, wer am Dokument mindestens die Stufe Kommentieren hat, auch Gäste mit Freigabe. Autorin und bisherige Kommentierende werden benachrichtigt. Recht in der Organisation: Dokumente kommentieren (Gäste: Freigabe des Dokuments). Die Quittung nennt den Kommentar und die Marke im Text (mark). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "content": {
+      "title": "Kommentar",
+      "description": "Text des Kommentars.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "parent": {
+      "title": "Antwort auf",
+      "description": "Kommentar desselben Dokuments, auf den geantwortet wird.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "selected_text": {
+      "title": "Markierte Stelle",
+      "description": "Text der markierten Stelle (Inline-Kommentar).",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "selection_start": {
+      "title": "Anfang der Markierung",
+      "description": "Position im Text.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "selection_end": {
+      "title": "Ende der Markierung",
+      "description": "Position im Text.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "mark": {
+      "title": "Marke",
+      "description": "Kennung der Marke im Editor; ohne Angabe eine neue.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "suggestion": {
+      "title": "Vorschlag",
+      "description": "Vorgeschlagener Ersatz für die markierte Stelle; leer streicht sie.",
+      "type": "string",
+      "maxLength": 10000,
+      "x-content": true
+    },
+    "ai_generated": {
+      "title": "Von der KI",
+      "description": "Der Vorschlag stammt vom KI-Assistenten und wird so gekennzeichnet.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "content": "Bitte die Zahlen prüfen."
+    },
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "selected_text": "zeitnah",
+      "suggestion": "bis zum 31.03.2027",
+      "mark": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 {% extends "work/base_work.html" %}
 {% load permission_tags %}
+{% load befehle %}
 
 {% block page_title %}Mitglied einladen{% endblock %}
 
@@ -20,6 +21,7 @@
 <div class="max-w-2xl mx-auto">
     <form method="post" class="space-y-6">
         {% csrf_token %}
+        {% idempotenzschluessel %}
 
         <!-- Email -->
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">

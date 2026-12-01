@@ -118,4 +118,5 @@ __all__ = [
 ]
 
 from .anwendungen import OrganizationApplicationsView  # noqa: E402,F401
+from .ki_credits import OrganizationKiCreditsView  # noqa: E402,F401
 from .ris_settings import OrganizationRisSettingsView  # noqa: E402,F401

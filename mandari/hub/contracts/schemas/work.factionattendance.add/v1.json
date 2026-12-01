@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.factionattendance.add:v1",
   "title": "Teilnahme hinzufügen",
-  "description": "Nimmt einen Gast oder ein Mitglied in die Teilnehmerliste auf; vor der Sitzung eingeladen, sonst anwesend. Recht in der Organisation: Fraktionssitzungen vollständig verwalten. Handler: apps.work.",
+  "description": "Nimmt einen Gast oder ein Mitglied in die Teilnehmerliste auf; vor der Sitzung eingeladen, sonst anwesend. Recht in der Organisation: Fraktionssitzungen vollständig verwalten; Gäste in der laufenden Sitzung trägt auch die Schriftführung der Sitzung ein. Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "personenbezogen",

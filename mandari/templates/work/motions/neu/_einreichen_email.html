@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Einreichung per E-Mail an die Verwaltungskontakte (Issues #580, #951), wenn keine nutzbare Verbindung zu mandari
 Session besteht: Empfänger, Betreff, Anschreiben, Anhänge der Mail und verbindliche Bestätigung; rechts die Vorschau.
@@ -15,6 +16,7 @@ can_manage_contacts, motion_content
 
 <form method="post" data-submit-once class="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <input type="hidden" name="channel" value="email">
     <div class="min-w-0 space-y-8">
         <c-rahmen.abschnitt titel="Einreichung per E-Mail" titel_id="email-titel">

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.membership.leave:v1",
+  "title": "Organisation verlassen",
+  "description": "Deaktiviert die eigene Mitgliedschaft nach Prüfung des Passworts; offene Einladungen an die Person und von ihr verfallen. Eigentümer übertragen vorher die Eigentümerschaft. Für die vollständige Löschung des Kontos ist der Support da. Recht in der Organisation: Start ansehen; der Befehl ändert nur Eigenes der handelnden Person. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "password"
+  ],
+  "properties": {
+    "password": {
+      "title": "Passwort",
+      "description": "Passwort des eigenen Kontos zur Bestätigung.",
+      "type": "string",
+      "maxLength": 1000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "password": "Beispiel-Passwort-123"
+    }
+  ]
+}

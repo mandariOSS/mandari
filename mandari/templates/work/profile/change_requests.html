@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}Änderungsanträge{% endblock %}
 
@@ -16,6 +17,7 @@
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700">
             <form method="post">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <input type="hidden" name="action" value="submit_request">
 
                 <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
@@ -182,6 +184,7 @@
                         {% if req.status == 'pending' %}
                         <form method="post" class="shrink-0">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="action" value="withdraw_request">
                             <input type="hidden" name="request_id" value="{{ req.id }}">
                             <button type="submit"
@@ -235,6 +238,7 @@
                             <div class="flex items-center gap-2 mt-3" x-data="{ showReject: false, comment: '' }">
                                 <form method="post" class="inline">
                                     {% csrf_token %}
+                                    {% idempotenzschluessel %}
                                     <input type="hidden" name="action" value="approve_request">
                                     <input type="hidden" name="request_id" value="{{ req.id }}">
                                     <button type="submit"
@@ -253,6 +257,7 @@
                                 <div x-show="showReject" x-cloak class="w-full mt-2">
                                     <form method="post" class="flex items-end gap-2">
                                         {% csrf_token %}
+                                        {% idempotenzschluessel %}
                                         <input type="hidden" name="action" value="reject_request">
                                         <input type="hidden" name="request_id" value="{{ req.id }}">
                                         <div class="flex-1">

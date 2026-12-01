@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeetingschedule.toggle:v1",
+  "title": "Sitzungsreihe pausieren oder fortsetzen",
+  "description": "Pausiert eine aktive Reihe oder setzt eine pausierte fort; beim Fortsetzen legt Work die Termine ab heute sofort an. data.active nennt den neuen Stand. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schedule"
+  ],
+  "properties": {
+    "schedule": {
+      "title": "Sitzungsreihe",
+      "description": "Kennung der Sitzungsreihe.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Einreichungs-Zugänge{% endblock %}
 
@@ -46,6 +47,7 @@
         <h2 class="font-semibold text-gray-900 dark:text-white mb-4">Zugang erstellen</h2>
         <form method="post" action="{% url 'session:settings_api_tokens_create' tenant_slug=tenant_slug %}" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <div>
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="name">Name (Fraktion)</label>
                 <input id="name" name="name" type="text" required maxlength="100" placeholder="z. B. Fraktion Musterpartei"
@@ -107,6 +109,7 @@
                         {% if token.is_active %}
                         <form method="post" action="{% url 'session:settings_api_tokens_revoke' tenant_slug=tenant_slug token_id=token.id %}" data-confirm="Zugang „{{ token.name }}“ zurückziehen? Die Fraktion kann dann keine Anträge mehr einreichen.">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <button type="submit" class="text-xs text-red-600 hover:text-red-700 dark:text-red-400">Zurückziehen</button>
                         </form>
                         {% endif %}

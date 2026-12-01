@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.folder.update:v1",
+  "title": "Ordner ändern",
+  "description": "Benennt einen Ordner um, ändert seine Farbe oder verschiebt ihn (parent; null: oberste Ebene); nur die genannten Felder ändern sich, ein leerer Name lässt den Namen. Unter einen für Gäste freigegebenen Ordner nur mit dem Recht zum Teilen der Dokumente darunter. Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten; „Nichtöffentliche Vorgänge“ verwaltet Work selbst. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "folder"
+  ],
+  "properties": {
+    "folder": {
+      "title": "Ordner",
+      "description": "Kennung des Ordners.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Neuer Name.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "color": {
+      "title": "Farbe",
+      "description": "Farbe in der Liste; leer ohne Farbe.",
+      "type": "string",
+      "enum": [
+        "",
+        "red",
+        "orange",
+        "amber",
+        "green",
+        "teal",
+        "blue",
+        "indigo",
+        "purple",
+        "pink",
+        "gray"
+      ]
+    },
+    "parent": {
+      "title": "Übergeordneter Ordner",
+      "description": "Neuer übergeordneter Ordner; null ist die oberste Ebene.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "name": "Haushalt 2028"
+    },
+    {
+      "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "parent": null
+    }
+  ]
+}

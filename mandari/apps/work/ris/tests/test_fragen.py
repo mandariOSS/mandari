@@ -72,7 +72,7 @@ def mitglied(org: Any, make_member: Any) -> Any:
 def anbieter(monkeypatch: pytest.MonkeyPatch, *schritte: Any, verfuegbar: bool = True) -> SkriptAnbieter:
     """Endpunkt der Organisation fest, der Anbieter für ihn folgt dem Drehbuch (``fake.endpunkte``: gefragte Endpunkte)."""
     fake = SkriptAnbieter(list(schritte), verfuegbar=verfuegbar)
-    monkeypatch.setattr(fragen, "endpunkt", lambda organization: ENDPUNKT)
+    monkeypatch.setattr(fragen, "endpunkt", lambda organization, stufe="mittel": ENDPUNKT)
 
     def fuer_endpunkt(endpunkt: KiEndpunkt) -> SkriptAnbieter:
         fake.endpunkte.append(endpunkt)
@@ -138,13 +138,14 @@ def test_abgeschaltet_kontingent_und_demo_ohne_anbieter(
     abgelehnt = client.post(reverse("work:ris_frage", kwargs={"org_slug": org.slug}), {"frage": "Was steht morgen an?"})
     assert fragen.KEIN_ZUGANG in abgelehnt.content.decode()
 
+    # Keine freien Credits (Issue #1641) schalten das Feld nicht ab; erst der Aufruf meldet aufgebrauchte Credits
     org.ai_enabled = True
-    org.ai_token_limit_monthly = 0
-    org.save(update_fields=["ai_enabled", "ai_token_limit_monthly"])
-    assert not fragen.verfuegbar(org)
-    org.ai_token_limit_monthly = None
+    org.ki_credits_monat = 0
+    org.save(update_fields=["ai_enabled", "ki_credits_monat"])
+    assert fragen.verfuegbar(org)
+    org.ki_credits_monat = None
     org.ai_token_limit_daily = 10
-    org.save(update_fields=["ai_token_limit_monthly", "ai_token_limit_daily"])
+    org.save(update_fields=["ki_credits_monat", "ai_token_limit_daily"])
     erschoepft = fragen.beantworten(org, mitglied, "Welche Sitzungen finden diese Woche statt?", stadt.body)
     assert erschoepft.hinweis == "Tageslimit für KI-Tokens erreicht."
 
@@ -154,7 +155,7 @@ def test_abgeschaltet_kontingent_und_demo_ohne_anbieter(
     assert not fragen.verfuegbar(org)
     settings.DEMO_INSTANCE = False
     assert fragen.verfuegbar(org)
-    monkeypatch.setattr(fragen, "endpunkt", lambda organization: None)
+    monkeypatch.setattr(fragen, "endpunkt", lambda organization, stufe="mittel": None)
     assert not fragen.verfuegbar(org)
     assert fragen.beantworten(org, mitglied, "Welche Sitzungen finden diese Woche statt?", stadt.body).hinweis == (
         fragen.KEIN_ZUGANG
@@ -229,7 +230,7 @@ def test_antwort_auch_wenn_das_buchen_am_erschoepften_pool_scheitert(
     """
     from apps.work.motions.services import MotionAIService
 
-    def erschoepft(self: Any, total_tokens: int) -> None:
+    def erschoepft(self: Any, total_tokens: int, *_richtungen: Any) -> None:
         raise pool_erschoepft()
 
     monkeypatch.setattr(MotionAIService, "verbrauch_buchen", erschoepft)
@@ -248,7 +249,7 @@ def test_antwort_auch_wenn_das_buchen_am_erschoepften_pool_scheitert(
     fehler = fragen.beantworten(org, mitglied, "Welche Gremien gibt es in der Stadt?", stadt.body)
     assert fehler.hinweis == fragen.NICHT_ERREICHBAR
 
-    def kaputt(self: Any, total_tokens: int) -> None:
+    def kaputt(self: Any, total_tokens: int, *_richtungen: Any) -> None:
         raise RuntimeError("kein Datenbankfehler")
 
     monkeypatch.setattr(MotionAIService, "verbrauch_buchen", kaputt)

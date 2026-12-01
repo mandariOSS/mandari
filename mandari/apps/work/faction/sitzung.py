@@ -867,7 +867,8 @@ def darf_top_sehen(item: FactionAgendaItem, membership: Membership) -> bool:
 
 
 # =============================================================================
-# Laden, Anwesenheit, Rollen und Unterlagen (Schreibwege der Sitzungsansicht)
+# Laden, Anwesenheit, Rollen und Unterlagen (Schreibwege hinter den Befehlen der Sitzungsansicht,
+# apps.work.befehle.laufende_sitzung; Datei, RIS-Vorlage und Dokument hängen die Befehle der Tagesordnung an)
 # =============================================================================
 
 
@@ -912,6 +913,10 @@ def top_laden(meeting: FactionMeeting, item_id: Any) -> FactionAgendaItem | None
 #: Länge des Titels wie in der Vorbereitung (``FactionAgendaItem.title``); die Beschreibung begrenzt
 #: ``agenda.BESCHREIBUNG_MAX`` überall gleich
 TOP_TITEL_MAX = 500
+#: Meldungen beim Ergänzen eines TOPs (:func:`top_hinzufuegen`), auch für Ablehnungen des Vertrags
+TOP_TITEL_FEHLT = "Bitte geben Sie einen Titel an."
+TOP_TITEL_ZU_LANG = "Der Titel ist zu lang."
+TOP_ELTERN_WEG = "Den gewählten TOP gibt es nicht mehr. Bitte laden Sie die Seite neu."
 
 
 #: Richtungen, in die die Sitzungsansicht einen TOP verschiebt (:func:`top_verschieben`)
@@ -945,14 +950,15 @@ def top_hinzufuegen(
     Unterpunkte stehen unter einem TOP der obersten Ebene (nicht unter dem Genehmigungs-TOP). Unter einem
     nichtöffentlichen TOP ist jeder Unterpunkt nichtöffentlich; wer „nichtöffentlich“ wählt, bekommt auch unter einem
     öffentlichen TOP einen nichtöffentlichen Unterpunkt, damit nichts ungewollt öffentlich wird. Nichtöffentliches nur
-    für Vereidigte (Issue #64). Das Recht (:func:`darf_top_hinzufuegen`) prüft der Aufrufer.
+    für Vereidigte (Issue #64). Das Recht (:func:`darf_top_hinzufuegen`) prüft der Aufrufer, der Befehl
+    ``work.factionagendaitem.add_in_session`` (:mod:`apps.work.befehle.laufende_sitzung`).
     """
     from . import agenda
 
     if not titel:
-        raise TopNeuError("Bitte geben Sie einen Titel an.")
+        raise TopNeuError(TOP_TITEL_FEHLT)
     if len(titel) > TOP_TITEL_MAX:
-        raise TopNeuError("Der Titel ist zu lang.")
+        raise TopNeuError(TOP_TITEL_ZU_LANG)
     zu_lang = agenda.beschreibung_zu_lang(beschreibung)
     if zu_lang:
         raise TopNeuError(zu_lang)
@@ -962,7 +968,7 @@ def top_hinzufuegen(
     if eltern_id:
         eltern = top_laden(meeting, eltern_id)
         if eltern is None or eltern.parent_id is not None or eltern.is_approval_item:
-            raise TopNeuError("Den gewählten TOP gibt es nicht mehr. Bitte laden Sie die Seite neu.")
+            raise TopNeuError(TOP_ELTERN_WEG)
         if not darf_top_sehen(eltern, membership):
             raise TopNeuError("Gesperrte Information", status=403)
         if eltern.visibility == "internal":
@@ -1345,20 +1351,6 @@ def rollen_setzen(meeting: FactionMeeting, werte: dict[str, str]) -> bool:
     return True
 
 
-def anlage_speichern(item: FactionAgendaItem, datei: Any, membership: Membership) -> Any:
-    """Geprüfte Datei als Anlage an den TOP hängen (Tischvorlage)."""
-    from .models import FactionAgendaItemAttachment
-
-    return FactionAgendaItemAttachment.objects.create(
-        agenda_item=item,
-        file=datei,
-        filename=datei.name or "Anlage",
-        mime_type=datei.content_type or "",
-        file_size=datei.size or 0,
-        uploaded_by=membership,
-    )
-
-
 #: Höchstzahl der Treffer in den Suchdialogen „RIS-Vorlage“ und „Eigenes Dokument“
 SUCHE_TREFFER = 15
 
@@ -1383,17 +1375,6 @@ def vorlagen_suchen(item: FactionAgendaItem, organization: Organization, text: s
     ]
 
 
-def vorlage_verknuepfen(item: FactionAgendaItem, organization: Organization, paper_id: Any) -> Any:
-    """RIS-Vorlage der eigenen Kommunen mit dem TOP verknüpfen; ``None``, wenn es sie dort nicht gibt."""
-    from hub.ris import selectors as ris
-
-    bodies = cast(Any, organization).get_all_bodies()
-    paper = ris.paper(bodies, paper_id) if bodies.exists() else None
-    if paper is not None:
-        item.related_papers.add(paper)
-    return paper
-
-
 def dokumente_suchen(item: FactionAgendaItem, membership: Membership, text: str) -> list[dict[str, str]]:
     """Eigene Dokumente, die das Mitglied sehen darf, ohne die schon verknüpften; zuletzt geänderte zuerst."""
     from apps.work.motions.models import Motion
@@ -1405,14 +1386,3 @@ def dokumente_suchen(item: FactionAgendaItem, membership: Membership, text: str)
         {"id": str(m.pk), "titel": m.title or "Dokument", "datum": m.updated_at.strftime("%d.%m.%Y")}
         for m in qs.order_by("-updated_at")[:SUCHE_TREFFER]
     ]
-
-
-def dokument_verknuepfen(item: FactionAgendaItem, membership: Membership, motion_id: Any) -> Any:
-    """Sichtbares eigenes Dokument mit dem TOP verknüpfen; ``None``, wenn das Mitglied es nicht sehen darf."""
-    from apps.work.motions.models import Motion
-
-    pk = _kennung(motion_id)
-    motion = cast(Any, Motion).visible_to(membership).filter(id=pk).first() if pk else None
-    if motion is not None:
-        item.related_motions.add(motion)
-    return motion

@@ -1,3 +1,4 @@
+{% load befehle %}
 {% comment %}
 Störungsvermerke Zugeschalteter (Issue #139): beenden, korrigieren, entfernen und nacherfassen. Während einer
 Störung zählt die Person nicht zur Beschlussfähigkeit. Eingebunden aus _attendance.html.
@@ -16,6 +17,7 @@ Störung zählt die Person nicht zur Beschlussfähigkeit. Eingebunden aus _atten
     <form method="post" action="{% url 'session:attendance_disruption_update' tenant_slug=tenant_slug disruption_id=disruption.id %}"
           class="flex flex-wrap items-center gap-2 text-sm" data-testid="stoerung">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <span class="w-40 font-medium text-gray-900 dark:text-white truncate">{{ attendance.person.display_name }}</span>
         <input type="time" name="started_at" value="{{ disruption.started_at|time:'H:i' }}" aria-label="Beginn der Störung"
                class="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500 w-24">
@@ -46,6 +48,7 @@ Störung zählt die Person nicht zur Beschlussfähigkeit. Eingebunden aus _atten
     <form method="post" action="{% url 'session:attendance_disruption_add' tenant_slug=tenant_slug meeting_id=meeting.id %}"
           class="flex flex-wrap items-center gap-2 text-sm pt-3 border-t border-gray-100 dark:border-gray-700/50">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <select name="attendance" aria-label="Person"
                 class="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             {% for attendance in remote_attendances %}

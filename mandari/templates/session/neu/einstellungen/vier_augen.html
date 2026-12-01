@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Benutzer und Rechte › Vier-Augen-Prinzip im neuen Rahmen (Issues #222, #318, #944 Teil 2b), ersetzt
 session/settings/four_eyes.html. Je Vorgangsart eine Zeile der Liste (Ankreuzfeld bzw. Auswahl für Vorlagen, darunter
@@ -23,6 +24,7 @@ settings_protocol_approval); Knöpfe ohne Füllfarbe. Kontext: FourEyesSettingsV
             <c-rahmen.satz eng>Standard: an für Sitzungsgeld und Pauschalen, aus für die übrigen Vorgänge.</c-rahmen.satz>
             <form method="post" action="{% url 'session:settings_four_eyes' tenant_slug=tenant_slug %}" class="mt-3" data-testid="vier-augen-einstellungen">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-rahmen.liste>
                     {% for process in processes %}
                     <li class="py-2.5">
@@ -57,6 +59,7 @@ settings_protocol_approval); Knöpfe ohne Füllfarbe. Kontext: FourEyesSettingsV
             <c-rahmen.satz eng>Mit der Genehmigung bzw. Veröffentlichung sind Ergebnis, Stimmen und Texte schreibgeschützt; danach ändert nur eine Berichtigung.</c-rahmen.satz>
             <form method="post" action="{% url 'session:settings_protocol_approval' tenant_slug=tenant_slug %}" class="mt-3 space-y-3" data-testid="genehmigungsweg-einstellung">
                 {% csrf_token %}
+                {% idempotenzschluessel %}
                 <c-form.select name="protocol_approval_mode" id="genehmigungsweg" label="Niederschriften werden …" dicht class="max-w-md"
                                help="Ohne Genehmigungsschritt gibt die Person mit dem Recht „Protokolle freigeben“ die geprüfte Niederschrift direkt frei (z. B. Freischaltung im RIS); das Vier-Augen-Prinzip für die Niederschrift gilt dann für diesen Schritt.">
                     {% for value, text in protocol_approval_choices %}

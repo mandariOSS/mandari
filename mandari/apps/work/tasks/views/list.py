@@ -2,8 +2,8 @@
 """
 Kanban-Board und Board-API für Aufgaben (Work-Modul).
 
-Views parsen die Anfrage und prüfen Berechtigungen; Fachlogik liegt in
-``apps.work.tasks.services`` und ``apps.work.tasks.selectors``.
+Das Board liest über ``apps.work.tasks.selectors``; seine Aktionen (verschieben, Schnelleingabe, Status,
+abhaken) sind Befehle aus ``apps.work.befehle.aufgaben``. Die View liest nur die Anfrage und formt die Antwort.
 """
 
 import json
@@ -17,9 +17,12 @@ from django.urls import reverse
 from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren
+from apps.work.befehle.aufgaben import ANLEGEN, ERLEDIGEN, STATUS_AENDERN, VERSCHIEBEN
 from apps.work.rahmen import NeueVorlageMixin, fragment_neu
+from hub.commands import Ergebnis
 
-from .. import selectors, services
+from .. import anfrage, selectors
 from ..forms import QuickTaskForm
 from ..models import Task
 
@@ -141,52 +144,46 @@ class TaskBoardAPIView(WorkViewMixin, View):
 
         return JsonResponse({"error": "Unknown action"}, status=400)
 
-    def _load_task(self, task_id):
-        """Aufgabe der Organisation laden; ``None``, wenn das Mitglied sie nicht ändern darf."""
-        task = get_object_or_404(Task, id=task_id, organization=self.organization)
-        if not services.can_edit_task(task, self.membership):
-            return None
-        return task
+    @staticmethod
+    def _abgelehnt(ergebnis: Ergebnis) -> JsonResponse:
+        """Antwort wie bisher: fehlendes Recht und fremde Aufgaben 403, ungültige Angaben 400."""
+        status = ergebnis.problem.status if ergebnis.problem else 400
+        if status in (403, 404):
+            return JsonResponse({"error": "Keine Berechtigung."}, status=403)
+        if status == 422:
+            return JsonResponse({"error": "Ungültige Anfrage."}, status=400)
+        return JsonResponse({"error": ergebnis.meldung}, status=status)
 
     def _move_task(self, data):
-        try:
-            task_id = data.get("task_id")
-            new_status = data.get("status")
-            new_position = data.get("position", 0)
-
-            if not task_id or not new_status:
-                return JsonResponse({"error": "task_id und status erforderlich."}, status=400)
-            if new_status not in services.VALID_STATUSES:
-                return JsonResponse({"error": "Ungültiger Status."}, status=400)
-
-            task = self._load_task(task_id)
-            if task is None:
-                return JsonResponse({"error": "Keine Berechtigung."}, status=403)
-
-            services.move_task(task, self.membership, new_status=new_status, new_position=new_position)
-            return JsonResponse(
-                {
-                    "success": True,
-                    "task_id": str(task.id),
-                    "status": task.status,
-                    "is_completed": task.is_completed,
-                }
-            )
-        except (json.JSONDecodeError, KeyError, ValueError) as e:
-            logger.warning(f"[Tasks] Invalid move request: {e}")
-            return JsonResponse({"error": "Ungültige Anfrage."}, status=400)
+        task_id = data.get("task_id")
+        new_status = data.get("status")
+        if not task_id or not new_status:
+            return JsonResponse({"error": "task_id und status erforderlich."}, status=400)
+        get_object_or_404(Task, id=task_id, organization=self.organization)
+        inhalt = {"task": str(task_id), "status": new_status, "position": data.get("position", 0)}
+        ergebnis = ausfuehren(self.request, VERSCHIEBEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            if ergebnis.problem is not None and ergebnis.problem.status == 422:
+                logger.warning("[Tasks] Invalid move request")
+            return self._abgelehnt(ergebnis)
+        quittung = ergebnis.quittung
+        return JsonResponse(
+            {
+                "success": True,
+                "task_id": quittung.reference,
+                "status": quittung.data["status"],
+                "is_completed": quittung.data["is_completed"],
+            }
+        )
 
     def _quick_add(self, request):
-        title = request.POST.get("title", "").strip()
-        status = request.POST.get("status", "todo")
-        priority = request.POST.get("priority", "medium")
-
-        if not title:
+        inhalt = anfrage.schnelle_aufgabe(request.POST)
+        if not inhalt["title"]:
             return JsonResponse({"error": "Title required"}, status=400)
-
-        task = services.quick_add_task(
-            self.organization, self.membership, title=title, status=status, priority=priority
-        )
+        ergebnis = ausfuehren(request, ANLEGEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            return self._abgelehnt(ergebnis)
+        task = selectors.find_card(self.organization, ergebnis.quittung.aggregate_id)
 
         if self.is_htmx:
             context = {"task": task, "organization": self.organization}
@@ -216,18 +213,26 @@ class TaskBoardAPIView(WorkViewMixin, View):
         return redirect("work:tasks", org_slug=self.organization.slug)
 
     def _update_status(self, request):
-        task = self._load_task(request.POST.get("task_id"))
-        if task is None:
-            return JsonResponse({"error": "Keine Berechtigung."}, status=403)
+        task = get_object_or_404(Task, id=request.POST.get("task_id"), organization=self.organization)
         new_status = request.POST.get("status")
-        if new_status not in services.VALID_STATUSES:
-            return JsonResponse({"error": "Ungültiger Status."}, status=400)
-        services.set_status(task, self.membership, new_status)
+        ergebnis = ausfuehren(request, STATUS_AENDERN, {"task": str(task.pk), "status": new_status})
+        if not ergebnis.ok:
+            if ergebnis.problem is not None and ergebnis.problem.status == 422:
+                return JsonResponse({"error": "Ungültiger Status."}, status=400)
+            return self._abgelehnt(ergebnis)
         return JsonResponse({"success": True})
 
     def _toggle_complete(self, request):
-        task = self._load_task(request.POST.get("task_id"))
-        if task is None:
-            return JsonResponse({"error": "Keine Berechtigung."}, status=403)
-        services.toggle_completion(task, self.membership, reopen_status="todo", record_activity=False)
-        return JsonResponse({"success": True, "is_completed": task.is_completed, "status": task.status})
+        task = get_object_or_404(Task, id=request.POST.get("task_id"), organization=self.organization)
+        # Wie bisher auf dem Board (Sitzungsvorbereitung): wieder offen in „Zu erledigen“, ohne Verlauf
+        inhalt = {"task": str(task.pk), "reopen_status": "todo", "record_activity": False}
+        ergebnis = ausfuehren(request, ERLEDIGEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            return self._abgelehnt(ergebnis)
+        return JsonResponse(
+            {
+                "success": True,
+                "is_completed": ergebnis.quittung.data["is_completed"],
+                "status": ergebnis.quittung.data["status"],
+            }
+        )

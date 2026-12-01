@@ -24,7 +24,8 @@ export interface SatzZustand {
 export const SATZ_KEY = new PluginKey<SatzZustand>('satz')
 
 function lueckenElement(luecke: Luecke): HTMLElement {
-  const px = `${luecke.px.toFixed(3)}px`
+  // Genau (1/64 Pixel, umbruch.ts): Drei Stellen schnitte Chromium auf das 1/64 Pixel darunter ab
+  const px = `${luecke.px.toFixed(6)}px`
   if (luecke.art === 'tabelle') {
     const zeile = document.createElement('tr')
     zeile.className = 'satz-luecke-tabelle'

@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.letterhead.create:v1",
+  "title": "Briefkopf anlegen",
+  "description": "Legt einen Briefkopf der Organisation an: als PDF (Datei als Anlage des Befehls, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data) oder generiert aus Logo, Farben und Angaben. Recht in der Organisation: Organisation bearbeiten. Die Quittung nennt den Briefkopf. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name des Briefkopfs.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung des Briefkopfs.",
+      "type": "string",
+      "maxLength": 5000
+    },
+    "kind": {
+      "title": "Art",
+      "description": "PDF-Datei oder generiert aus Logo, Farben und Angaben.",
+      "type": "string",
+      "enum": [
+        "pdf",
+        "generated"
+      ]
+    },
+    "pdf_file": {
+      "title": "PDF-Datei",
+      "description": "Einseitiges PDF, höchstens 10 MB; die Datei geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "properties": {
+        "name": {
+          "description": "Dateiname mit Endung .pdf.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "description": "Größe in Bytes.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10485760
+        },
+        "sha256": {
+          "description": "SHA-256 der Datei (hexadezimal).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "header_logo_enabled": {
+      "title": "Logo im Kopf",
+      "description": "Logo der Organisation im Kopf (generiert).",
+      "type": "boolean"
+    },
+    "sender_line": {
+      "title": "Absenderzeile",
+      "description": "Absenderzeile über der Anschrift (generiert).",
+      "type": "string",
+      "maxLength": 300
+    },
+    "address_block": {
+      "title": "Anschrift",
+      "description": "Anschrift der Organisation (generiert).",
+      "type": "string",
+      "maxLength": 5000
+    },
+    "footer_text": {
+      "title": "Fußzeile",
+      "description": "Text der Fußzeile (generiert).",
+      "type": "string",
+      "maxLength": 5000
+    },
+    "accent_color_enabled": {
+      "title": "Akzentfarbe",
+      "description": "Akzentfarbe der Organisation (generiert).",
+      "type": "boolean"
+    },
+    "content_margin_top": {
+      "title": "Abstand oben",
+      "description": "Abstand des Inhalts oben in mm.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "content_margin_left": {
+      "title": "Abstand links",
+      "description": "Abstand links in mm.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "content_margin_right": {
+      "title": "Abstand rechts",
+      "description": "Abstand rechts in mm.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "content_margin_bottom": {
+      "title": "Abstand unten",
+      "description": "Abstand unten in mm.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "font_family": {
+      "title": "Schrift",
+      "description": "Schrift des Satzes; unbekannte Namen ergeben die Standardschrift.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "font_size": {
+      "title": "Schriftgröße",
+      "description": "Grundschriftgröße in pt.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "is_default": {
+      "title": "Standard",
+      "description": "Standard-Briefkopf der Organisation; nimmt es dem bisherigen.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "name": "Fraktion",
+      "kind": "generated",
+      "sender_line": "Fraktion · Rathausplatz 1",
+      "is_default": true
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.appointment_poll.respond:v1",
+  "title": "Auf eine Terminumfrage antworten",
+  "description": "Antworten der gefragten Person je Vorschlag: ja, wenn nötig oder nein. Ist die Umfrage abgeschlossen, die Person nicht gefragt oder nennt die Antwort keinen Vorschlag der Umfrage, kommt 422 unzulaessig. Recht in der Organisation: Öffentliche Sitzungen anzeigen. Die Quittung nennt unter saved die Zahl der Antworten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "appointment_poll",
+    "answers"
+  ],
+  "properties": {
+    "appointment_poll": {
+      "title": "Terminumfrage",
+      "description": "Kennung der Terminumfrage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "answers": {
+      "title": "Antworten",
+      "description": "Je Vorschlag eine Antwort.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "proposal",
+          "choice"
+        ],
+        "properties": {
+          "proposal": {
+            "description": "Kennung des Vorschlags.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "choice": {
+            "description": "Ja, wenn nötig oder nein.",
+            "type": "string",
+            "enum": [
+              "ja",
+              "notfalls",
+              "nein"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "answers": [
+        {
+          "proposal": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
+          "choice": "ja"
+        },
+        {
+          "proposal": "c1a2b3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+          "choice": "notfalls"
+        }
+      ]
+    }
+  ]
+}

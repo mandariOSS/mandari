@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionsuspensionrule.create:v1",
+  "title": "Ausfallregel anlegen",
+  "description": "Nach einer Sitzung des Gremiums entfällt die nächste Fraktionssitzung der Reihe; schon angelegte, noch nicht eingeladene Termine, die danach entfallen, entfallen sofort (Zahl in data.cancelled). Gremium nur aus den Kommunen der Organisation. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schedule",
+    "ris_organization"
+  ],
+  "properties": {
+    "schedule": {
+      "title": "Sitzungsreihe",
+      "description": "Kennung der Sitzungsreihe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "ris_organization": {
+      "title": "Gremium",
+      "description": "Kennung des Gremiums im Ratsinformationssystem.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "schedule": "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "ris_organization": "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a"
+    }
+  ]
+}

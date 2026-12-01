@@ -281,6 +281,9 @@ PROVISIONING_V2_ALLOWED_NETWORKS = [
     for network in os.environ.get("PROVISIONING_V2_ALLOWED_NETWORKS", "").split(",")
     if network.strip()
 ]
+# Wo Organisationen KI-Credits nachkaufen (Issue #1641), etwa die Seite im Kundenportal des Betreibers. Work hängt
+# ``?organisation=<Provisioning-Referenz>`` an, wenn die Organisation eine hat. Leer: kein Knopf „Credits nachkaufen“.
+KI_CREDITS_KAUFEN_URL = os.environ.get("KI_CREDITS_KAUFEN_URL", "").strip()
 # Woher check_service_levels die Metriken der laufenden Instanz holt (leer = Fehlerquote nicht prüfen).
 # Der Abruf setzt den Host-Header auf den ersten Eintrag aus ALLOWED_HOSTS, damit Django die
 # Loopback-Adresse nicht mit 400 abweist.

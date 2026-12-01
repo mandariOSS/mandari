@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Dashboard views for the Work module.
+
+Die Startseite liest nur; „Später“ im Hinweisband ist der Befehl ``work.hint.postpone``
+(``apps.work.befehle.persoenlich``).
 """
 
 from typing import Any
@@ -12,8 +15,10 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren
+from apps.work.befehle.persoenlich import HINWEIS_ZURUECKSTELLEN, ZWEI_FAKTOR
 from apps.work.dashboard import selectors
-from apps.work.dashboard.hinweise import hinweis_fuer_start, zwei_faktor_spaeter
+from apps.work.dashboard.hinweise import hinweis_fuer_start
 from apps.work.organization.selectors import my_committees
 from apps.work.rahmen import neues_design
 
@@ -96,7 +101,6 @@ class DashboardView(WorkViewMixin, TemplateView):
         from apps.work.faction.models import FactionMeeting
         from apps.work.faction.sitzungsarten import sichtbar_fuer
         from hub.ris import selectors as ris
-        from insight_core.models import OParlOrganization
 
         now = timezone.now()
         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -148,7 +152,7 @@ class DashboardView(WorkViewMixin, TemplateView):
             ris_meetings = ris.upcoming_meetings(org_bodies, since=today_start).prefetch_related(
                 Prefetch(
                     "organizations",
-                    queryset=OParlOrganization.objects.only("id", "name", "short_name"),
+                    queryset=ris.organizations_for_labels(),
                 )
             )[:ris_limit]
 
@@ -264,7 +268,7 @@ class ZweiFaktorHinweisSpaeterView(WorkViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, *args, **kwargs):
-        zwei_faktor_spaeter(request.user)
+        ausfuehren(request, HINWEIS_ZURUECKSTELLEN, {"hint": ZWEI_FAKTOR})
         if self.is_htmx:
             # Leere Antwort: das Band entfernt sich selbst (hx-swap="delete")
             return HttpResponse("")

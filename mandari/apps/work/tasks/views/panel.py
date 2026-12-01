@@ -2,8 +2,8 @@
 """
 Slide-over-Panel einer Aufgabe (HTMX-Fragmente) und zentrale Aktions-View.
 
-Views parsen die Anfrage und prüfen Berechtigungen; Fachlogik liegt in
-``apps.work.tasks.services`` und ``apps.work.tasks.selectors``.
+Das Panel liest über ``apps.work.tasks.selectors``; jede Aktion ist ein Befehl aus ``apps.work.befehle.aufgaben``.
+Die View liest nur die Anfrage, ruft den Befehl und zeichnet die Fragmente.
 """
 
 import json
@@ -17,11 +17,13 @@ from django.utils.html import format_html
 from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import aufgaben, ausfuehren, formulare
 from apps.work.files import attachment_response
 from apps.work.rahmen import fragment_neu
+from hub.commands import Ergebnis
 
-from .. import selectors, services
-from ..forms import WEITERE_STAND, TaskAttachmentForm, TaskChecklistItemForm, TaskPanelForm
+from .. import anfrage, selectors, services
+from ..forms import WEITERE_STAND, TaskChecklistItemForm, TaskPanelForm
 from ..models import TaskAttachment, TaskChecklistItem, TaskLabel
 
 logger = logging.getLogger(__name__)
@@ -202,65 +204,76 @@ class TaskPanelActionView(WorkViewMixin, View):
             return HttpResponse(status=403)
         return getattr(self, handler_name)(request, task)
 
-    # ----- Formular --------------------------------------------------------
+    # ----- Befehle ----------------------------------------------------------
 
-    def _bind_panel_form(self, request, task):
-        """Formular binden; alte Werte vorher sichern (ModelForm überschreibt die Instanz)."""
-        old_values = services.capture_old_values(task)
-        form = TaskPanelForm(request.POST, instance=task, organization=self.organization)
-        return form, old_values
-
-    def _speichern(self, form, old_values):
-        return services.apply_panel_update(
-            form.save(commit=False),
-            self.membership,
-            old_values,
-            weitere_zustaendige=form.weitere_auswahl(),
-            weitere_stand=form.weitere_stand(),
-        )
+    def _befehl(self, name: str, inhalt: dict, anlagen: dict | None = None) -> Ergebnis:
+        return ausfuehren(self.request, name, inhalt, anlagen=anlagen)
 
     @staticmethod
-    def _oob_weitere_stand(form, task) -> str:
+    def _abgelehnt(ergebnis: Ergebnis, status: int = 400) -> HttpResponse:
+        """Ablehnung als leere Antwort wie bisher: Recht 403, sonst ``status`` (ungültige Angaben)."""
+        problem = ergebnis.problem
+        return HttpResponse(status=403 if problem is not None and problem.status in (403, 404) else status)
+
+    @staticmethod
+    def _verwehrt(ergebnis: Ergebnis) -> bool:
+        return ergebnis.problem is not None and ergebnis.problem.status in (403, 404)
+
+    # ----- Formular --------------------------------------------------------
+
+    def _abgelehntes_formular(self, request, task, ergebnis: Ergebnis) -> TaskPanelForm:
+        """Gesendetes Formular mit den Fehlern des Befehls, für das neu gezeichnete Panel."""
+        form = TaskPanelForm(request.POST, instance=task, organization=self.organization)
+        formulare.ins_formular(form, ergebnis, aufgaben.ZUM_FORMULAR)
+        return form
+
+    @staticmethod
+    def _oob_weitere_stand(ergebnis: Ergebnis) -> str:
         """
         Stand der weiteren Zuständigen im Panel nachziehen. Das Formular bleibt nach dem automatischen Speichern stehen
-        (hx-swap=none); sein verstecktes Feld nennt danach, was aus seiner Auswahl gespeichert ist, damit das nächste
-        Speichern wieder nur den Unterschied anwendet. Nicht die ganze Auswahl: Wer angekreuzt und zugleich zugewiesen
-        ist, steht nicht unter den weiteren Zuständigen und muss nach einem Wechsel der Zuweisung wieder dazukommen.
-        Auch nicht der Bestand der Datenbank: Was andere inzwischen ergänzt haben, kennt dieses Panel nicht.
+        (hx-swap=none); sein verstecktes Feld nennt danach, was aus seiner Auswahl gespeichert ist (Quittung des
+        Befehls), damit das nächste Speichern wieder nur den Unterschied anwendet. Nicht die ganze Auswahl: Wer
+        angekreuzt und zugleich zugewiesen ist, steht nicht unter den weiteren Zuständigen und muss nach einem Wechsel
+        der Zuweisung wieder dazukommen. Auch nicht der Bestand der Datenbank: Was andere inzwischen ergänzt haben,
+        kennt dieses Panel nicht.
         """
-        auswahl = form.weitere_auswahl()
-        if auswahl is None:
+        gespeichert = ergebnis.quittung.data.get("additional_assignees") if ergebnis.quittung else None
+        if gespeichert is None:
             return ""
         return format_html(
             '<input type="hidden" id="weitere-zustaendige-stand" name="{}" value="{}" hx-swap-oob="true">',
             WEITERE_STAND,
-            ",".join(str(person.pk) for person in services.weitere_gespeichert(task, auswahl)),
+            ",".join(gespeichert),
         )
 
     def _handle_update(self, request, task):
         """Auto-save: hx-swap=none, only OOB card + counts."""
-        form, old_values = self._bind_panel_form(request, task)
-        if form.is_valid():
-            self._speichern(form, old_values)
+        ergebnis = self._befehl(aufgaben.AENDERN, anfrage.panel(request.POST, task))
+        if ergebnis.ok:
             return HttpResponse(
-                self._render_oob_card(task) + self._render_oob_counts() + self._oob_weitere_stand(form, task)
+                self._render_oob_card(task) + self._render_oob_counts() + self._oob_weitere_stand(ergebnis)
             )
+        if self._verwehrt(ergebnis):
+            return self._abgelehnt(ergebnis)
         # Ungültig (z. B. Titel nur aus Leerzeichen): Panel mit markierten Feldern neu zeichnen. Status 422, damit das
         # automatische Speichern als gescheitert gilt und kein Haken erscheint; frontend/js/htmx-setup.ts zeichnet 422
         # dieser Formulare trotzdem ein. Den Hinweis zeigt das Panel selbst, ohne zusätzlichen Toast (#854).
-        html = self._render_panel(selectors.reload_for_panel(task), form=form, autosave_abgelehnt=True)
-        response = HttpResponse(html, status=422)
+        task = selectors.reload_for_panel(task)
+        form = self._abgelehntes_formular(request, task, ergebnis)
+        response = HttpResponse(self._render_panel(task, form=form, autosave_abgelehnt=True), status=422)
         response["HX-Reswap"] = "innerHTML"
         response["HX-Retarget"] = "#task-panel-container"
         return response
 
     def _handle_save(self, request, task):
         """Explicit save button: re-render full panel."""
-        form, old_values = self._bind_panel_form(request, task)
-        if form.is_valid():
-            self._speichern(form, old_values)
+        ergebnis = self._befehl(aufgaben.AENDERN, anfrage.panel(request.POST, task))
+        if ergebnis.ok:
             return self._full_panel_response(task, "Gespeichert.")
-        html = self._render_panel(selectors.reload_for_panel(task), form=form)
+        if self._verwehrt(ergebnis):
+            return self._abgelehnt(ergebnis)
+        task = selectors.reload_for_panel(task)
+        html = self._render_panel(task, form=self._abgelehntes_formular(request, task, ergebnis))
         return self._make_response(html, "Fehler beim Speichern.", "error")
 
     # ----- Kommentar, Status, Löschen ----------------------------------------
@@ -269,18 +282,26 @@ class TaskPanelActionView(WorkViewMixin, View):
         content = request.POST.get("content", "").strip()
         if not content:
             return HttpResponse(status=400)
-        services.add_comment(task, self.membership, content)
+        ergebnis = self._befehl(aufgaben.KOMMENTIEREN, {"task": str(task.pk), "content": content})
+        if not ergebnis.ok:
+            return self._abgelehnt(ergebnis)
         return self._make_response(self._render_activity(task), "Kommentar hinzugefügt.")
 
     def _handle_toggle_complete(self, request, task):
-        services.toggle_completion(task, self.membership, reopen_status="in_progress")
-        msg = "Aufgabe als erledigt markiert." if task.is_completed else "Aufgabe wieder geöffnet."
-        return self._full_panel_response(task, msg)
+        ergebnis = self._befehl(aufgaben.ERLEDIGEN, {"task": str(task.pk), "reopen_status": "in_progress"})
+        if not ergebnis.ok or ergebnis.quittung is None:
+            return self._abgelehnt(ergebnis)
+        erledigt = ergebnis.quittung.data["is_completed"]
+        return self._full_panel_response(
+            task, "Aufgabe als erledigt markiert." if erledigt else "Aufgabe wieder geöffnet."
+        )
 
     def _handle_delete(self, request, task):
         task_id = task.id
         card_id = f"task-card-{task_id}"
-        services.delete_task(task)
+        ergebnis = self._befehl(aufgaben.LOESCHEN, {"task": str(task_id)})
+        if not ergebnis.ok:
+            return self._abgelehnt(ergebnis)
 
         oob_delete = f'<div id="{card_id}" hx-swap-oob="delete"></div>'
         response = HttpResponse(oob_delete + self._render_oob_counts())
@@ -295,53 +316,70 @@ class TaskPanelActionView(WorkViewMixin, View):
     # ----- Anhänge -----------------------------------------------------------
 
     def _handle_upload_attachment(self, request, task):
-        form = TaskAttachmentForm(request.POST, request.FILES)
-        if form.is_valid():
-            uploaded = request.FILES["file"]
-            services.add_attachment(task, self.membership, form.save(commit=False), uploaded)
+        uploaded = request.FILES.get("file")
+        if uploaded is None:
+            return self._make_response("", "Fehler beim Hochladen.", "error")
+        angaben, anlagen = formulare.anlagen([uploaded])
+        ergebnis = self._befehl(aufgaben.ANHANG_HOCHLADEN, {"task": str(task.pk), "file": angaben[0]}, anlagen)
+        if ergebnis.ok:
             html = self._render_attachments(task) + oob_activity(self._render_activity(task))
             return self._make_response(html, f'"{uploaded.name}" hochgeladen.')
+        if self._verwehrt(ergebnis):
+            return self._abgelehnt(ergebnis)
         return self._make_response("", "Fehler beim Hochladen.", "error")
 
     def _handle_delete_attachment(self, request, task):
         attachment = get_object_or_404(TaskAttachment, id=request.POST.get("attachment_id"), task=task)
-        filename = services.remove_attachment(task, self.membership, attachment)
+        filename = attachment.filename
+        ergebnis = self._befehl(aufgaben.ANHANG_ENTFERNEN, {"task_attachment": str(attachment.pk)})
+        if not ergebnis.ok:
+            return self._abgelehnt(ergebnis)
         html = self._render_attachments(task) + oob_activity(self._render_activity(task))
         return self._make_response(html, f'"{filename}" entfernt.')
 
     # ----- Checkliste --------------------------------------------------------
 
     def _handle_add_checklist_item(self, request, task):
-        form = TaskChecklistItemForm(request.POST)
-        if not form.is_valid():
-            return HttpResponse(status=400)
-        services.add_checklist_item(task, self.membership, form.save(commit=False))
+        inhalt = {"task": str(task.pk), "title": str(request.POST.get("title", "")).strip()}
+        ergebnis = self._befehl(aufgaben.PUNKT_ANLEGEN, inhalt)
+        if not ergebnis.ok:
+            return self._abgelehnt(ergebnis)
         # OOB card update for checklist progress
         html = self._render_checklist(task) + oob_activity(self._render_activity(task)) + self._render_oob_card(task)
         return self._make_response(html, "Punkt hinzugefügt.")
 
     def _handle_toggle_checklist_item(self, request, task):
         item = get_object_or_404(TaskChecklistItem, id=request.POST.get("item_id"), task=task)
-        services.toggle_checklist_item(task, self.membership, item)
+        ergebnis = self._befehl(aufgaben.PUNKT_ABHAKEN, {"task_checklist_item": str(item.pk)})
+        if not ergebnis.ok:
+            return self._abgelehnt(ergebnis)
         return HttpResponse(self._render_checklist(task) + self._render_oob_card(task))
 
     def _handle_delete_checklist_item(self, request, task):
         item = get_object_or_404(TaskChecklistItem, id=request.POST.get("item_id"), task=task)
-        services.delete_checklist_item(item)
+        ergebnis = self._befehl(aufgaben.PUNKT_LOESCHEN, {"task_checklist_item": str(item.pk)})
+        if not ergebnis.ok:
+            return self._abgelehnt(ergebnis)
         return HttpResponse(self._render_checklist(task) + self._render_oob_card(task))
 
     def _handle_reorder_checklist(self, request, task):
         try:
             order = json.loads(request.POST.get("order", "[]"))
-            services.reorder_checklist(task, order)
-            return JsonResponse({"success": True})
-        except (json.JSONDecodeError, ValueError):
+        except json.JSONDecodeError:
             return JsonResponse({"error": "Ungültige Daten."}, status=400)
+        ergebnis = self._befehl(aufgaben.PUNKTE_ORDNEN, {"task": str(task.pk), "order": order})
+        if not ergebnis.ok:
+            if self._verwehrt(ergebnis):
+                return JsonResponse({"error": "Keine Berechtigung."}, status=403)
+            return JsonResponse({"error": "Ungültige Daten."}, status=400)
+        return JsonResponse({"success": True})
 
     # ----- Labels ------------------------------------------------------------
 
     def _handle_toggle_label(self, request, task):
         label = get_object_or_404(TaskLabel, id=request.POST.get("label_id"), organization=self.organization)
-        services.toggle_label(task, self.membership, label)
+        ergebnis = self._befehl(aufgaben.LABEL_UMSCHALTEN, {"task": str(task.pk), "label": str(label.pk)})
+        if not ergebnis.ok:
+            return self._abgelehnt(ergebnis)
         html = self._render_labels(task) + self._render_oob_card(task) + oob_activity(self._render_activity(task))
         return HttpResponse(html)

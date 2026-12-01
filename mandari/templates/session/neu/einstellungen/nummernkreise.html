@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 {% comment %}
 Einstellungen › Vorlagen › Nummernkreise im neuen Rahmen (Issues #150, #756, #944): Kopfband mit der Regel in einem
 Satz. Links die Kreise als Liste mit Linien statt Karten: Bezeichnung, Vorlagenarten, Körperschaft, Zählerbereich und
@@ -44,6 +45,7 @@ _numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSetti
                     <div id="kreis-{{ rng.id }}" x-show="offen" x-cloak class="mt-3 mb-2 space-y-5">
                         <form method="post" action="{{ save_url }}" class="grid gap-3 sm:grid-cols-2">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="action" value="range">
                             <input type="hidden" name="range_id" value="{{ rng.id }}">
                             {% include "session/neu/einstellungen/_nummernkreise_felder.html" %}
@@ -52,6 +54,7 @@ _numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSetti
                         {% if rng.is_active %}
                         <form method="post" action="{{ save_url }}" class="feldzeile">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="action" value="next">
                             <input type="hidden" name="range_id" value="{{ rng.id }}">
                             {% with nid=rng.id|stringformat:"s" %}{% include "session/neu/einstellungen/_zahlfeld.html" with name="next_number" id="next-"|add:nid label="Nächste laufende Nummer setzen" min=1 pflicht=True class="w-56" only %}{% endwith %}
@@ -73,6 +76,7 @@ _numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSetti
                 </c-ui.text-button>
                 <form id="kreis-neu" method="post" action="{{ save_url }}" x-show="offen" x-cloak class="mt-3 grid gap-3 sm:grid-cols-2" data-testid="kreis-anlegen">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="range">
                     {% include "session/neu/einstellungen/_nummernkreise_felder.html" with rng=None %}
                     <div class="sm:col-span-2"><c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Anlegen</c-ui.button></div>
@@ -84,6 +88,7 @@ _numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSetti
             <c-rahmen.abschnitt titel="Bezeichnung der Nummer" titel_id="bezeichnung-titel">
                 <form method="post" action="{{ save_url }}" class="mt-3 flex flex-wrap items-start gap-2">
                     {% csrf_token %}
+                    {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="label">
                     <c-form.field name="reference_label" id="reference_label" label="Bezeichnung" value="{{ session_tenant.reference_label }}" maxlength="40" required
                                   help="z. B. „Drucksache“ (Bezirksversammlungen) oder „Vorlagen-Nr.“" dicht class="min-w-0 flex-1 basis-56" />
@@ -102,6 +107,7 @@ _numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSetti
                         </div>
                         <form method="post" action="{{ save_url }}" data-confirm="Preset „{{ preset.label }}“ übernehmen?">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <input type="hidden" name="action" value="preset">
                             <input type="hidden" name="preset" value="{{ key }}">
                             <c-ui.button type="submit" variant="secondary" size="sm">Übernehmen</c-ui.button>

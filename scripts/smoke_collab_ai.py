@@ -13,7 +13,7 @@ Prüft:
 - AISettings (Admin-Singleton): verschlüsselter API-Key, Auflösung über die zentrale KI-Konfiguration,
   OpenAI-kompatibler HTTP-Pfad an einen freigegebenen Host, gesperrter Host ohne Aufruf (Issue #950;
   Mock via unittest.mock auf httpx)
-- Verbrauchsbuchung (OrganizationAITokenUsage) + Monatslimit-Durchsetzung
+- Verbrauchsbuchung (OrganizationAITokenUsage) + KI-Credits (Issue #1641): aufgebraucht, abgeschaltet
   (Org-Override, 0 = deaktiviert, leer = Default aus AISettings)
 - Chat sendet Dokumentkontext mit (Payload-Assert)
 - KI-Panel: Kontingentanzeige im HTML, "nicht konfiguriert"-Pfad ohne Key
@@ -358,7 +358,7 @@ ai_settings.enabled = True
 ai_settings.provider = "stackit"
 ai_settings.model_name = "modell-smoke"
 ai_settings.max_output_tokens = 512
-ai_settings.default_org_monthly_token_limit = 100000
+ai_settings.ki_credits_monat = 10000
 ai_settings.set_api_key("test-key-123")
 ai_settings.save()
 
@@ -370,7 +370,7 @@ check("Base-URL der Vorlage (STACKIT)", ai_settings.get_effective_base_url() == 
 service = MotionAIService(organization=org, user_id=user.id)
 check("KI mit AISettings verfügbar", service.is_available() is True)
 quota = service.get_quota_status()
-check("Quota: Default-Monatslimit aus AISettings", quota["limit"] == 100000 and quota["used"] == 0, str(quota))
+check("Quota: freie Credits aus AISettings", quota["limit"] == 10000 and quota["used"] == 0, str(quota))
 
 
 def _mock_httpx_client(response_json):
@@ -410,7 +410,8 @@ check(
 check("Chat: Tokens in Response", data.get("tokens_used") == 123, str(data.get("tokens_used")))
 check(
     "Chat: Quota in Response (Restkontingent-Update)",
-    (data.get("quota") or {}).get("used") == 123 and (data.get("quota") or {}).get("limit") == 100000,
+    # 123 Token auf der Stufe „mittel“ sind weniger als ein Credit; der Stand rundet auf ganze Credits auf
+    (data.get("quota") or {}).get("used") == 1 and (data.get("quota") or {}).get("limit") == 10000,
     str(data.get("quota")),
 )
 
@@ -445,9 +446,9 @@ check("Verbrauch gebucht (123 Tokens, Monat)", used == 123, str(used))
 used_day = OrganizationAITokenUsage.get_tokens_used(org, OrganizationAITokenUsage.PERIOD_DAY)
 check("Verbrauch gebucht (Tag)", used_day == 123, str(used_day))
 
-# 3b. Monatslimit (Org-Override) überschritten → klare Fehlermeldung
-org.ai_token_limit_monthly = 10
-org.save(update_fields=["ai_token_limit_monthly"])
+# 3b. Keine freien Credits und kein Guthaben → klare Fehlermeldung, kein Aufruf beim Anbieter
+org.ki_credits_monat = 0
+org.save(update_fields=["ki_credits_monat"])
 mock_client = _mock_httpx_client(openai_response)
 with patch("apps.work.motions.services.httpx.Client", return_value=mock_client):
     resp = client.post(
@@ -456,23 +457,24 @@ with patch("apps.work.motions.services.httpx.Client", return_value=mock_client):
     )
 check("Limit überschritten → Fehlerstatus", resp.status_code == 500, f"got {resp.status_code}")
 err = resp.json().get("error", "")
-check("Fehlermeldung 'KI-Kontingent aufgebraucht'", "KI-Kontingent aufgebraucht" in err, err)
+check("Fehlermeldung 'KI-Credits sind aufgebraucht'", "KI-Credits sind aufgebraucht" in err, err)
 check("Limit: kein HTTP-Call an Provider", mock_client.post.call_count == 0, str(mock_client.post.call_count))
 
-# 3c. Limit 0 → KI deaktiviert (503 / nicht verfügbar)
-org.ai_token_limit_monthly = 0
-org.save(update_fields=["ai_token_limit_monthly"])
+# 3c. KI für die Organisation abgeschaltet → nicht verfügbar (503)
+org.ai_enabled = False
+org.save(update_fields=["ai_enabled"])
 service = MotionAIService(organization=org, user_id=user.id)
-check("Limit 0 → is_available False", service.is_available() is False)
+check("KI aus → is_available False", service.is_available() is False)
 resp = client.post(
     f"/work/{org.slug}/documents/ai/",
     {"action": "chat", "text": "<p>x</p>", "instruction": "Hallo", "motion_type": "motion", "history": "[]"},
 )
-check("Limit 0 → Endpoint 503", resp.status_code == 503, f"got {resp.status_code}")
+check("KI aus → Endpoint 503", resp.status_code == 503, f"got {resp.status_code}")
 
-# zurück auf Default (leer = AISettings-Standard)
-org.ai_token_limit_monthly = None
-org.save(update_fields=["ai_token_limit_monthly"])
+# zurück auf Default (leer = AISettings-Standard), KI wieder an
+org.ki_credits_monat = None
+org.ai_enabled = True
+org.save(update_fields=["ki_credits_monat", "ai_enabled"])
 
 # 3d. Nicht freigegebener Host (direkt in der Datenbank): kein Aufruf, kein Rückfall
 AISettings.objects.filter(pk=1).update(
@@ -522,9 +524,10 @@ resp = client.get(f"{DOCS}/{motion.id}/")
 check("Editor-Seite 200 (KI konfiguriert)", resp.status_code == 200, f"got {resp.status_code}")
 html = resp.content.decode()
 check("KI-Panel aktiv (kein 'nicht eingerichtet')", "noch nicht eingerichtet" not in html)
-check("Kontingentanzeige im Panel", "KI-Kontingent" in html)
-check("aiQuotaLimit initialisiert (100000)", '"aiQuotaLimit": 100000' in html)
-check("aiQuotaUsed initialisiert (183)", '"aiQuotaUsed": 183' in html)
+stand = MotionAIService(organization=org, user_id=user.id).get_quota_status()
+check("Kontingentanzeige im Panel", "KI-Credits: " in html)
+check("aiQuotaLimit initialisiert (10000)", '"aiQuotaLimit": 10000' in html)
+check(f"aiQuotaUsed initialisiert ({stand['used']})", f'"aiQuotaUsed": {stand["used"]}' in html)
 check("Quota-Update aus AI-Response verdrahtet", "data.quota" in bundle)
 check("Übernehmen-Button (Einfügen)", "applyAiContent(" in html)
 

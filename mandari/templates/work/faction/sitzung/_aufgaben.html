@@ -1,3 +1,4 @@
+{% load befehle %}
 {# Aufgaben aus dem TOP: Liste (gemeinsam angelegte in einer Zeile, einzelne mit Haken wie im Aufgabenboard) und Anlegen für Personen und Gruppen (Issue #874) #}
 {# Kontext: item, aufgaben (sitzung.AufgabenZeile), zustaendig_config, heute_plus_woche, rechte, sitzung_urls, org_slug #}
 {# Die Liste der Auswahl bekommt ihre Kennung von Alpine ($id): Mit fester Kennung überträgt htmx beim Austausch den Stil der alten Liste und nimmt ihn danach wieder weg – die Liste stünde dann offen. #}
@@ -27,6 +28,7 @@
     <form class="wf-aufgabe-neu" hx-post="{{ sitzung_urls.aktion }}" hx-target="#fs-aufgaben" hx-swap="outerHTML" autocomplete="off"
           x-data="zustaendigAuswahl" x-id="['fs-cb-liste']">
         <input type="hidden" name="action" value="aufgaben">
+        {% idempotenzschluessel %}
         <input type="hidden" name="item_id" value="{{ item.pk }}">
         <label class="sr-only" for="fs-auf-titel">Neue Aufgabe</label>
         <input class="wf-eingabe ganz" id="fs-auf-titel" type="text" name="titel" maxlength="200" required placeholder="Neue Aufgabe aus TOP {{ item.number }}"{% if nach_anlegen %} autofocus{% endif %}>

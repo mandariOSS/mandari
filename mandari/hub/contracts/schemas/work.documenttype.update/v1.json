@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.documenttype.update:v1",
+  "title": "Dokumenttyp ändern",
+  "description": "Ändert einen Dokumenttyp der Organisation; nur die genannten Felder ändern sich. Recht in der Organisation: Organisation bearbeiten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_type"
+  ],
+  "properties": {
+    "document_type": {
+      "title": "Dokumenttyp",
+      "description": "Kennung des Dokumenttyps.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "title": "Name",
+      "description": "Name des Dokumenttyps.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "slug": {
+      "title": "Kurzname",
+      "description": "Kurzname, je Organisation eindeutig.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "description": {
+      "title": "Beschreibung",
+      "description": "Beschreibung des Typs.",
+      "type": "string",
+      "maxLength": 5000
+    },
+    "icon": {
+      "title": "Symbol",
+      "description": "Name des Symbols (Lucide); ohne Angabe file-text.",
+      "type": "string",
+      "maxLength": 50
+    },
+    "color": {
+      "title": "Farbe",
+      "description": "Farbe des Typs; ohne Angabe blue.",
+      "type": "string",
+      "maxLength": 20
+    },
+    "requires_approval": {
+      "title": "Freigabe nötig",
+      "description": "Dokumente dieses Typs brauchen eine Freigabe.",
+      "type": "boolean"
+    },
+    "is_submittable": {
+      "title": "Einreichbar",
+      "description": "Dokumente dieses Typs lassen sich bei der Verwaltung einreichen.",
+      "type": "boolean"
+    },
+    "is_default": {
+      "title": "Standard",
+      "description": "Standard-Typ der Organisation; nimmt ihn dem bisherigen.",
+      "type": "boolean"
+    },
+    "default_checklist": {
+      "title": "Standard-Checkliste",
+      "description": "Punkte, die neue Dokumente dieses Typs erhalten.",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "string",
+        "maxLength": 300
+      }
+    }
+  },
+  "examples": [
+    {
+      "document_type": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "name": "Haushaltsantrag",
+      "is_default": true
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}Körperschaften{% endblock %}
 
@@ -56,6 +57,7 @@
                         {% if not body.is_default %}
                         <form method="post" action="{% url 'session:settings_body_default' tenant_slug=tenant_slug body_id=body.id %}" class="inline ml-3">
                             {% csrf_token %}
+                            {% idempotenzschluessel %}
                             <button type="submit" class="text-gray-600 dark:text-gray-400 hover:underline">Als Standard festlegen</button>
                         </form>
                         {% endif %}

@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 
 {% block page_title %}E-Mail-Einstellungen{% endblock %}
 
@@ -14,6 +15,7 @@
 <div class="space-y-6">
     <form method="post" class="space-y-6">
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <input type="hidden" name="action" value="save">
 
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
@@ -143,6 +145,7 @@
         </p>
         <form method="post">
             {% csrf_token %}
+            {% idempotenzschluessel %}
             <input type="hidden" name="action" value="send_test">
             <button type="submit"
                     class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-700 bg-primary-50 rounded-lg hover:bg-primary-100">

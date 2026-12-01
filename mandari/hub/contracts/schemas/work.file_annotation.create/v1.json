@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.file_annotation.create:v1",
+  "title": "Anmerkung an einer Datei",
+  "description": "Schreibt eine Anmerkung zu einer Seite einer Datei: einer Datei des RIS aus einer Körperschaft der Organisation (oparl) oder einer Anlage der Organisation (doc), sonst 404. Anmerkungen sieht die ganze Organisation. Ohne Text 422. Recht in der Organisation: Sitzungen vorbereiten. Die Quittung nennt die Kennung der Anmerkung und unter count die Zahl der Anmerkungen an der Datei. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "anchor_type",
+    "file",
+    "content"
+  ],
+  "properties": {
+    "anchor_type": {
+      "title": "Art der Datei",
+      "description": "oparl für eine Datei des RIS, doc für eine Anlage der Organisation.",
+      "type": "string",
+      "enum": [
+        "oparl",
+        "doc"
+      ]
+    },
+    "file": {
+      "title": "Datei",
+      "description": "Kennung der Datei bzw. Anlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "page": {
+      "title": "Seite",
+      "description": "Seite der Datei; ohne Angabe die erste.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "content": {
+      "title": "Anmerkung",
+      "description": "Text der Anmerkung.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "anchor_type": "oparl",
+      "file": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "page": 2,
+      "content": "Die Zahlen auf Seite 2 prüfen."
+    }
+  ]
+}

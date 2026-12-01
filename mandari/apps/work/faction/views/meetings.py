@@ -3,7 +3,6 @@
 
 import logging
 import uuid
-from datetime import datetime
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -15,8 +14,11 @@ from django.views.generic import TemplateView
 
 from apps.common import local_time
 from apps.common.mixins import WorkViewMixin
+from apps.work.befehle import ausfuehren, fraktionssitzungen
 from apps.work.rahmen import NeueVorlageMixin
 from apps.work.stats_text import faction_meetings_sentence
+from hub.commands import Ergebnis
+from hub.commands.problems import VALIDATION_KIND
 
 from ..models import (
     FactionMeeting,
@@ -24,10 +26,9 @@ from ..models import (
 
 logger = logging.getLogger(__name__)
 from ..agenda import standard_agenda_preview
-from ..anlegen import neue_sitzung
 from ..sitzungsarten import sichtbar_fuer, sitzung_oder_404
 from ..visibility import can_view_internal
-from ._helpers import VIDEO_LINK_MAX_LENGTH, VIDEO_LINK_TOO_LONG, _get_meeting_context
+from ._helpers import _get_meeting_context
 
 # Platzhalter in der Panel-URL (identisch mit PANEL_ITEM_PLACEHOLDER in frontend/alpine/faction-detail.ts)
 PANEL_ITEM_PLACEHOLDER = uuid.UUID(int=0)
@@ -172,69 +173,51 @@ class FactionMeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return kontext
 
     def post(self, request, *args, **kwargs):
-        """Create a new meeting from the modal form."""
-        if not self.membership.has_permission("faction.create"):
-            messages.error(request, "Keine Berechtigung zum Erstellen von Sitzungen.")
-            return redirect("work:faction", org_slug=self.organization.slug)
-
-        # Combine date and time
-        start_date = request.POST.get("start_date")
-        start_time = request.POST.get("start_time", "18:00")
-
-        if not start_date:
-            messages.error(request, "Datum ist erforderlich.")
-            return redirect("work:faction", org_slug=self.organization.slug)
-
-        title = request.POST.get("title", "").strip()
-        if not title:
-            messages.error(request, "Titel ist erforderlich.")
-            return redirect("work:faction", org_slug=self.organization.slug)
-
-        try:
-            start_datetime = datetime.strptime(f"{start_date} {start_time}", "%Y-%m-%d %H:%M")
-        except ValueError:
-            messages.error(request, "Ungültiges Datum oder Uhrzeit.")
-            return redirect("work:faction", org_slug=self.organization.slug)
-        try:
-            # Tag der Zeitumstellung (Issue #974): doppelte Stunde → erste Uhrzeit, fehlende Stunde → Meldung
-            start_datetime = local_time.aware(start_datetime)
-        except local_time.NonexistentLocalTimeError as exc:
-            messages.error(request, str(exc))
-            return redirect("work:faction", org_slug=self.organization.slug)
-
-        # Videolink (Issue #872): gleich beim Planen, nur als http(s)-Adresse; ein Link macht die Sitzung online
-        from ..services import safe_link_url
-
-        video_link = request.POST.get("video_link", "").strip()
-        if len(video_link) > VIDEO_LINK_MAX_LENGTH:
-            messages.error(request, VIDEO_LINK_TOO_LONG)
-            return redirect("work:faction", org_slug=self.organization.slug)
-        if video_link and not safe_link_url(video_link):
-            messages.error(request, "Bitte einen gültigen Videolink angeben (https://…).")
-            return redirect("work:faction", org_slug=self.organization.slug)
-
-        # Von Hand angelegt in der Standardart (Issue #1231); Anwesenheit, Genehmigungspunkt und Standard-Tagesordnung
-        # wie bei jeder von Hand angelegten Sitzung (anlegen.neue_sitzung, auch für Terminumfragen, Issue #1489)
-        meeting = neue_sitzung(
-            self.organization,
-            self.membership,
-            title=title,
-            start=start_datetime,
-            location=request.POST.get("location", "").strip(),
-            is_virtual=request.POST.get("is_virtual") == "on",
-            video_link=video_link,
-            description=request.POST.get("description", ""),
-            status="draft" if request.POST.get("save_as") == "draft" else "planned",
-            rsvp_enabled=request.POST.get("rsvp_enabled") == "on",
+        """
+        Neue Sitzung aus dem Dialog anlegen (Befehl ``work.factionmeeting.create``, Issue #1590). Die View liest nur
+        das Formular; Rechte, Tag und Uhrzeit, Videolink und das Anlegen prüft der Befehl.
+        """
+        form = request.POST
+        inhalt = {
+            "title": form.get("title", "").strip(),
+            "location": form.get("location", "").strip(),
+            "is_virtual": form.get("is_virtual") == "on",
+            "video_link": form.get("video_link", "").strip(),
+            "description": form.get("description", ""),
+            "status": "draft" if form.get("save_as") == "draft" else "planned",
+            "rsvp_enabled": form.get("rsvp_enabled") == "on",
             # Standard-Tagesordnung (Issue #872): im Dialog abwählbar, sonst immer übernommen
-            standard_agenda=_wants_standard_agenda(request.POST),
-        )
+            "standard_agenda": _wants_standard_agenda(form),
+        }
+        if form.get("start_date"):
+            inhalt["start_date"] = form["start_date"]
+        if "start_time" in form:
+            inhalt["start_time"] = form["start_time"]
+        ergebnis = ausfuehren(request, fraktionssitzungen.ANLEGEN, inhalt)
+        if not ergebnis.ok or ergebnis.quittung is None:
+            messages.error(request, _anlegen_meldung(ergebnis))
+            return redirect("work:faction", org_slug=self.organization.slug)
 
+        meeting = sitzung_oder_404(self.membership, self.organization, ergebnis.quittung.aggregate_id)
         messages.success(request, "Sitzung erfolgreich erstellt.")
         notice = local_time.ambiguous_notice(meeting.start, label="Beginn")
         if notice:
             messages.warning(request, notice)
         return redirect("work:faction_detail", org_slug=self.organization.slug, meeting_id=meeting.id)
+
+
+def _anlegen_meldung(ergebnis: Ergebnis) -> str:
+    """Meldung zu einem abgelehnten Anlegen wie bisher: Recht, ungültiger Tag oder Uhrzeit, sonst der Satz des Befehls."""
+    problem = ergebnis.problem
+    if problem is not None and problem.status == 403:
+        return "Keine Berechtigung zum Erstellen von Sitzungen."
+    if (
+        problem is not None
+        and problem.kind == VALIDATION_KIND
+        and {"start_date", "start_time"} & set(ergebnis.feldfehler)
+    ):
+        return fraktionssitzungen.DATUM_UNGUELTIG
+    return ergebnis.meldung
 
 
 # ---------------------------------------------------------------------------

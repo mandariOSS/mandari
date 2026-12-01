@@ -1,4 +1,5 @@
 {% extends "session/base_session.html" %}
+{% load befehle %}
 
 {% block page_title %}{% if object %}{{ object.name }}{% else %}Körperschaft anlegen{% endif %}{% endblock %}
 
@@ -20,6 +21,7 @@
 
     <form method="post" class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 space-y-4" novalidate>
         {% csrf_token %}
+        {% idempotenzschluessel %}
         <c-form.errors :form="form" />
         <c-form.field :field="form.name" label="Name" placeholder="z. B. Gemeinde Musterdorf" required />
         <div class="grid sm:grid-cols-2 gap-4">

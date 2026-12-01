@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.support_ticket.reply:v1",
+  "title": "Auf ein Support-Ticket antworten",
+  "description": "Schreibt eine Nachricht zum Ticket (Pflicht, sonst 422 unzulaessig, verschlüsselt); ein wartendes, zurückgestelltes oder gelöstes Ticket ist danach wieder offen. Anlagen (Dokumente bis 10 MB) gehen als Anlagen des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ungeeignete fallen weg. Recht in der Organisation: Support anzeigen; nur wer das Ticket erstellt hat oder den Support der Organisation verwaltet. Ein Ticket, das die Person nicht sieht, ist 404. Die Quittung nennt unter message die Kennung der Nachricht. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "support_ticket"
+  ],
+  "properties": {
+    "support_ticket": {
+      "title": "Ticket",
+      "description": "Kennung des Support-Tickets.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "content": {
+      "title": "Nachricht",
+      "description": "Text der Nachricht.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "attachments": {
+      "title": "Anlagen",
+      "description": "Name, Größe und SHA-256 je Anlage, höchstens drei.",
+      "type": "array",
+      "maxItems": 3,
+      "x-content": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "description": "Dateiname mit Endung.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "size": {
+            "description": "Größe in Byte; die Grenze für die Datei prüft der Befehl wie die Seite.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824
+          },
+          "sha256": {
+            "description": "SHA-256 der Datei, hexadezimal und klein geschrieben.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "support_ticket": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "content": "Der Fehler tritt nur bei langen Dokumenten auf."
+    }
+  ]
+}

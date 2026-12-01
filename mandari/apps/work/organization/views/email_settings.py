@@ -6,6 +6,8 @@ Die Organisation entscheidet, ob Fraktions-Mails (Einladungen,
 Erinnerungen, Freigabe-Hinweise) über das eigene SMTP oder den
 mandari-Standard versendet werden — inkl. konfigurierbarem
 Fallback-Verhalten und Testmail-Versand.
+
+Speichern und Testmail sind Befehle (``apps/work/befehle/email_versand.py``, Issue #1590).
 """
 
 from django.contrib import messages
@@ -13,11 +15,11 @@ from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
+from apps.common.params import int_param
+from apps.work.befehle import _dienste, ausfuehren, email_versand
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
-from ..services import ServiceError
-from ._helpers import flash_error
 
 
 class OrganizationEmailSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -47,35 +49,41 @@ class OrganizationEmailSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateVie
         return context
 
     def post(self, request, *args, **kwargs):
-        try:
-            if request.POST.get("action", "save") == "send_test":
-                messages.success(request, services.send_test_email(self.organization, request.user.email))
+        if request.POST.get("action", "save") == "send_test":
+            ergebnis = ausfuehren(request, email_versand.TESTMAIL, {})
+            if ergebnis.ok:
+                route = _dienste.angabe(ergebnis, "route", "mandari")
+                messages.success(request, services.test_mail_message(request.user.email, route))
             else:
-                self._save(request)
-        except ServiceError as exc:
-            flash_error(request, exc)
+                messages.error(request, ergebnis.meldung)
+        else:
+            self._save(request)
         return redirect("work:organization_email_settings", org_slug=self.organization.slug)
 
     def _save(self, request):
-        data = services.EmailSettingsInput(
-            mail_sender_mode=request.POST.get("mail_sender_mode", "mandari"),
-            smtp_fallback_to_mandari=request.POST.get("smtp_fallback_to_mandari") == "on",
-            smtp_host=request.POST.get("smtp_host", "").strip(),
-            smtp_port_raw=request.POST.get("smtp_port", "587"),
-            smtp_username=request.POST.get("smtp_username", "").strip(),
-            smtp_use_tls=request.POST.get("smtp_use_tls") == "on",
-            smtp_from_email=request.POST.get("smtp_from_email", "").strip(),
-            smtp_from_name=request.POST.get("smtp_from_name", "").strip(),
-            smtp_password=request.POST.get("smtp_password", ""),
-            smtp_password_clear=request.POST.get("smtp_password_clear") == "on",
-        )
-        hatte_passwort = bool(self.organization.smtp_password_encrypted)
-        if services.save_email_settings(self.organization, data):
+        inhalt = {
+            "mail_sender_mode": request.POST.get("mail_sender_mode", "mandari"),
+            "smtp_fallback_to_mandari": request.POST.get("smtp_fallback_to_mandari") == "on",
+            "smtp_host": request.POST.get("smtp_host", "").strip(),
+            # Ein leerer oder ungültiger Port gilt wie bisher als 587
+            "smtp_port": int_param(request.POST.get("smtp_port"), 587),
+            "smtp_username": request.POST.get("smtp_username", "").strip(),
+            "smtp_use_tls": request.POST.get("smtp_use_tls") == "on",
+            "smtp_from_email": request.POST.get("smtp_from_email", "").strip(),
+            "smtp_from_name": request.POST.get("smtp_from_name", "").strip(),
+            "smtp_password": request.POST.get("smtp_password", ""),
+            "smtp_password_clear": request.POST.get("smtp_password_clear") == "on",
+        }
+        ergebnis = ausfuehren(request, email_versand.EINSTELLUNGEN, inhalt)
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+            return
+        if _dienste.angabe(ergebnis, "server_missing", False):
             messages.warning(
                 request,
                 "Eigenes SMTP ist aktiviert, aber kein Server hinterlegt — bis dahin läuft der Versand über mandari.",
             )
-        if hatte_passwort and not data.smtp_password_clear and not self.organization.smtp_password_encrypted:
+        if _dienste.angabe(ergebnis, "password_discarded", False):
             messages.warning(
                 request,
                 "Server, Port oder Benutzer haben sich geändert – das gespeicherte Passwort wurde verworfen. "

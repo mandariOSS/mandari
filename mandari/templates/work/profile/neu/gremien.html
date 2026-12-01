@@ -1,4 +1,5 @@
 {% extends "work/base_work.html" %}
+{% load befehle %}
 {% comment %}
 Mein Profil › Gremien im neuen Erscheinungsbild (Issue #951, Teilpaket 4): „Meine Gremien“ (Auswahl für Start und
 Sitzungen, Feld committees) und „Meine Fachgebiete“ (action=save_expertise, Feld expertise_topics) als zwei Formulare
@@ -18,6 +19,7 @@ bisherige Seite bleibt work/profile/committees.html.
 {% block work_content %}
 <form method="post" class="max-w-4xl" data-testid="gremien-formular">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <c-rahmen.abschnitt titel="Meine Gremien" titel_id="gremien-auswahl">
         <c-rahmen.satz eng>Ohne Auswahl gelten Ihre zugewiesenen Gremien bzw. alle Gremien der Organisation.</c-rahmen.satz>
         {% if available_committees %}
@@ -46,6 +48,7 @@ bisherige Seite bleibt work/profile/committees.html.
 
 <form method="post" class="mt-10 max-w-4xl" data-testid="fachgebiete-formular">
     {% csrf_token %}
+    {% idempotenzschluessel %}
     <input type="hidden" name="action" value="save_expertise">
     <c-rahmen.abschnitt titel="Meine Fachgebiete" titel_id="gremien-fachgebiete">
         <c-rahmen.satz eng>Bei Dokumenten mit diesen Themen erscheinen Sie unter „Kompetenz im Thema“ als Ansprechperson.</c-rahmen.satz>

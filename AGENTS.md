@@ -46,7 +46,7 @@ Mandari ist eine Open-Source-Plattform für kommunalpolitische Transparenz in De
 | **Frontend** | Django Templates + HTMX + Alpine.js |
 | **CSS** | Tailwind CSS |
 | **Datenbank** | PostgreSQL 16 |
-| **Cache, Sessions, WebSocket** | Redis 7 (Cache, `cached_db`-Sessions, Channel Layer, Drossel je Host) |
+| **Cache, Sessions, WebSocket** | Valkey 8, Redis-kompatibel (Cache, `cached_db`-Sessions, Channel Layer, Drossel je Host) |
 | **Volltextsuche** | Elasticsearch 8 |
 | **Hintergrundarbeit** | `manage.py events_worker` in den Diensten `worker`, `worker-heavy` (Warteschlangen `ocr`, `ai`) und `worker-live` (`live`); Ingestor als eigener Dienst |
 | **Admin** | django-unfold |

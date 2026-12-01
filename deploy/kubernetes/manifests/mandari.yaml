@@ -2044,10 +2044,10 @@ spec:
         fsGroup: 999
       containers:
         - name: redis
-          image: "redis:7-alpine"
+          image: "valkey/valkey:8.1-alpine"
           imagePullPolicy: IfNotPresent
           command:
-            - redis-server
+            - valkey-server
             - --requirepass
             - $(REDIS_PASSWORD)
             - --maxmemory
@@ -2056,6 +2056,11 @@ spec:
             - allkeys-lru
             - --appendonly
             - "yes"
+            # eigene Dateinamen: Valkey kann die Dateien von Redis 7.4 nicht lesen und startet so leer
+            - --appenddirname
+            - valkey-aof
+            - --dbfilename
+            - valkey-dump.rdb
           env:
             - name: REDIS_PASSWORD
               valueFrom:
@@ -2070,12 +2075,12 @@ spec:
               mountPath: /data
           livenessProbe:
             exec:
-              command: ["sh", "-c", "redis-cli -a \"$REDIS_PASSWORD\" ping"]
+              command: ["sh", "-c", "valkey-cli --no-auth-warning -a \"$REDIS_PASSWORD\" ping"]
             initialDelaySeconds: 20
             periodSeconds: 10
           readinessProbe:
             exec:
-              command: ["sh", "-c", "redis-cli -a \"$REDIS_PASSWORD\" ping"]
+              command: ["sh", "-c", "valkey-cli --no-auth-warning -a \"$REDIS_PASSWORD\" ping"]
             initialDelaySeconds: 5
             periodSeconds: 5
           resources:

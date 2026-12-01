@@ -13,9 +13,8 @@ from typing import Any, cast
 
 import pytest
 
-from apps.work.motions import export_service
+from apps.work.motions import export_service, neuladen
 from apps.work.motions.models import Motion
-from apps.work.motions.views import actions as actions_views
 
 PERMISSIONS = ["motions.view", "motions.edit", "motions.comment"]
 PDF_BYTES = b"%PDF-1.4 vorschau"
@@ -43,7 +42,8 @@ def reloads(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     def merken(motion: Motion, version: Any = None, ausser_fenster: str = "") -> None:
         calls.append({"motion": motion.pk, "ausser_fenster": ausser_fenster})
 
-    monkeypatch.setattr(actions_views, "_broadcast_doc_reload", merken)
+    # Der Befehl lässt offene Editoren nach dem Festschreiben neu laden (apps.work.motions.neuladen)
+    monkeypatch.setattr(neuladen, "nach_dem_festschreiben", merken)
     return calls
 
 

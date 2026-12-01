@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization.configure_faction_meetings:v1",
+  "title": "Fraktionssitzungen einstellen",
+  "description": "Speichert die Einstellungen der Fraktionssitzungen: Einladung, Erinnerungen, Protokoll, öffentliche Protokolle, Beschlussfähigkeit und erster TOP. Mit fields nur die genannten Einstellungen; alle anderen bleiben, ungültige Werte: 422 unzulaessig mit dem Satz der Seite. Ohne fields das ganze Formular wie bisher: fehlende Schalter sind aus, ungültige Werte bleiben unbeachtet, Stunden außerhalb der Grenzen werden begrenzt. Öffentliche Protokolle nur mit dem Recht „Protokolle veröffentlichen“. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "fields": {
+      "title": "Einstellungen",
+      "description": "Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle.",
+      "type": "array",
+      "maxItems": 19,
+      "items": {
+        "type": "string",
+        "enum": [
+          "agenda_reminder_enabled",
+          "agenda_reminder_hours",
+          "auto_create_approval_item",
+          "auto_lock_protocol_on_complete",
+          "first_agenda_description",
+          "first_agenda_title_no_previous",
+          "first_agenda_title_with_previous",
+          "invitation_dispatch",
+          "invitation_lead_hours",
+          "invitation_mode",
+          "link_previous_meeting",
+          "meeting_reminder_enabled",
+          "meeting_reminder_hours",
+          "protocol_dispatch",
+          "protocol_dispatch_delay_hours",
+          "protocol_revision_safe",
+          "publish_protocols",
+          "quorum_rule",
+          "require_protocol_approval"
+        ]
+      }
+    },
+    "invitation_mode": {
+      "title": "Rückmeldung",
+      "description": "opt_in (Zusage nötig) oder opt_out (Absage nötig).",
+      "type": "string",
+      "enum": [
+        "opt_in",
+        "opt_out"
+      ]
+    },
+    "invitation_dispatch": {
+      "title": "Einladungsversand",
+      "description": "automatic oder approval (nach Freigabe).",
+      "type": "string",
+      "enum": [
+        "automatic",
+        "approval"
+      ]
+    },
+    "invitation_lead_hours": {
+      "title": "Einladungsvorlauf",
+      "description": "Stunden vor Beginn (1 bis 1440).",
+      "type": "integer",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "agenda_reminder_enabled": {
+      "title": "Erinnerung zum Eintragen von TOPs",
+      "description": "Erinnerung einschalten.",
+      "type": "boolean"
+    },
+    "agenda_reminder_hours": {
+      "title": "Erinnerung zum Eintragen von TOPs",
+      "description": "Stunden vor Beginn.",
+      "type": "integer",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "meeting_reminder_enabled": {
+      "title": "Erinnerung an die Sitzung",
+      "description": "Erinnerung einschalten.",
+      "type": "boolean"
+    },
+    "meeting_reminder_hours": {
+      "title": "Erinnerung an die Sitzung",
+      "description": "Stunden vor Beginn.",
+      "type": "integer",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "protocol_dispatch": {
+      "title": "Protokollversand",
+      "description": "off, after_completion (nach der Sitzung) oder after_approval (nach der Genehmigung).",
+      "type": "string",
+      "enum": [
+        "off",
+        "after_completion",
+        "after_approval"
+      ]
+    },
+    "protocol_dispatch_delay_hours": {
+      "title": "Protokollversand",
+      "description": "Verzögerung in Stunden.",
+      "type": "integer",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "require_protocol_approval": {
+      "title": "Protokoll genehmigen",
+      "description": "Protokolle müssen genehmigt werden.",
+      "type": "boolean"
+    },
+    "protocol_revision_safe": {
+      "title": "Revisionssicher",
+      "description": "Protokolle revisionssicher führen.",
+      "type": "boolean"
+    },
+    "auto_lock_protocol_on_complete": {
+      "title": "Protokoll sperren",
+      "description": "Protokoll beim Abschluss der Sitzung sperren.",
+      "type": "boolean"
+    },
+    "link_previous_meeting": {
+      "title": "Sitzungen verketten",
+      "description": "Sitzungen automatisch verketten.",
+      "type": "boolean"
+    },
+    "quorum_rule": {
+      "title": "Beschlussfähigkeit",
+      "description": "Regel der Beschlussfähigkeit.",
+      "type": "string",
+      "enum": [
+        "majority"
+      ]
+    },
+    "publish_protocols": {
+      "title": "Öffentliche Protokolle",
+      "description": "Protokolle öffentlich zeigen (Recht „Protokolle veröffentlichen“).",
+      "type": "boolean"
+    },
+    "auto_create_approval_item": {
+      "title": "Erster TOP",
+      "description": "Ersten TOP mit der Genehmigung anlegen.",
+      "type": "boolean"
+    },
+    "first_agenda_title_with_previous": {
+      "title": "Titel des ersten TOPs mit Vorsitzung",
+      "description": "Mit Platzhaltern wie {datum_letzte_sitzung}.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "first_agenda_title_no_previous": {
+      "title": "Titel des ersten TOPs ohne Vorsitzung",
+      "description": "Titel.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "first_agenda_description": {
+      "title": "Beschreibung des ersten TOPs",
+      "description": "Beschreibung.",
+      "type": "string",
+      "maxLength": 10000
+    }
+  },
+  "examples": [
+    {
+      "fields": [
+        "agenda_reminder_enabled",
+        "agenda_reminder_hours"
+      ],
+      "agenda_reminder_enabled": true,
+      "agenda_reminder_hours": 6
+    },
+    {
+      "invitation_mode": "opt_in",
+      "invitation_lead_hours": 72,
+      "require_protocol_approval": true
+    }
+  ]
+}
