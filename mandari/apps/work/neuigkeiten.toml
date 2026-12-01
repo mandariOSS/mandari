@@ -31,71 +31,71 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
-datum = 2026-11-26
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "dokumente"
 titel = "Dokumente kennzeichnen Sie als Entwurf, mit Wasserzeichen auf jeder Seite."
 text = """Im Editor unter „Datei“ › „Als Entwurf kennzeichnen“ steht „Entwurf“ schräg und hellgrau über jeder Seite, im Editor, beim Drucken, im PDF und in Word und OpenDocument. Der Text bleibt darüber gut lesbar. Ein zweiter Klick hebt die Kennzeichnung wieder auf."""
 
 [[eintrag]]
-datum = 2026-11-26
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "dokumente"
 titel = "Aus einem Dokument machen Sie eine Vorlage, samt Briefpapier."
 text = """Unter „Datei“ › „Als Vorlage speichern“ wird der Text eines Dokuments zur Vorlage Ihrer Organisation. Stammt es aus einem PDF, etwa einem gemeinsamen Antrag mit den Logos mehrerer Fraktionen, wird dessen Briefpapier mit übernommen. Was die Verwaltung ergänzt hat, etwa die Antragsnummer, bleibt dabei weg."""
 
 [[eintrag]]
-datum = 2026-11-26
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "dokumente"
 titel = "Dokumente laden Sie jetzt auch als OpenDocument, Markdown und Text herunter."
 text = """Im Editor finden Sie unter „Datei“ alle Formate zum Herunterladen: PDF, Word, OpenDocument (.odt), Markdown und Text. Word und OpenDocument übernehmen Schriften, Fett und Kursiv, Listen, Tabellen, Bilder und Links. „Drucken“ (Strg+P) druckt genau die Seiten, die Sie im Editor sehen."""
 
 [[eintrag]]
-datum = 2026-11-26
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "dokumente"
 titel = "Die KI macht Vorschläge am Rand, statt Ihren Text zu ändern."
 text = """Markieren Sie eine Stelle und wählen Sie im Auswahlfeld „KI“, etwa „Kürzen“ oder „Rechtschreibung korrigieren“. Das Ergebnis erscheint als „Änderungsvorschlag der KI“ am Rand; Sie oder Ihre Fraktion nehmen ihn an oder lehnen ihn ab. Auch Antworten im KI-Assistenten legen Sie mit „Als Vorschlag“ an den Rand. Direkt einsetzen geht weiter über „Direkt übernehmen“."""
 
 [[eintrag]]
-datum = 2026-11-26
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "dokumente"
 titel = "Dokumente stehen im Editor auf echten Seiten, genau wie im PDF."
 text = """Die Seitenansicht im Editor zeigt Ihr Dokument jetzt Seite für Seite mit Briefpapier, Kopf, Fußzeile und Seitenzahlen. Ist der PDF-Dienst eingerichtet, entsteht das PDF aus genau diesen Seiten, ohne Verschiebungen. Über das Menü „Ansicht“ wechseln Sie jederzeit zum Fließtext; den Zoom stellen Sie in der Werkzeugleiste ein."""
 
 [[eintrag]]
-datum = 2026-11-26
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "dokumente"
 titel = "Schriftart und Schriftgröße wählen Sie direkt in der Werkzeugleiste."
 text = """In der Werkzeugleiste des Editors stehen jetzt Schriftart und -größe zur Auswahl, mit Vorschau im Menü. Zur Wahl stehen elf freie Schriften, darunter Gegenstücke zu Arial, Times New Roman, Calibri und Cambria mit gleichen Zeichenbreiten. Die Grundschrift eines Dokuments legen Sie beim Briefpapier fest. Passt die Leiste nicht in die Breite, finden Sie die übrigen Werkzeuge unter „Weitere Werkzeuge“."""
 
 [[eintrag]]
-datum = 2026-11-25
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "sitzungen"
 titel = "Vorlagen stehen schon vor der Sitzung an den Tagesordnungspunkten."
 text = """Manche Ratsinformationssysteme verknüpfen Tagesordnungspunkte und Vorlagen erst nach der Sitzung. Damit Sie sich trotzdem vorbereiten können, ordnet Work die Vorlage in diesem Fall über ihren Titel und das Gremium zu, wenn das eindeutig ist. Sobald das Ratsinformationssystem die Zuordnung selbst liefert, gilt diese. Punkte ohne eindeutige Vorlage bleiben ohne Verknüpfung; die Vorlage finden Sie dann über die Suche."""
 
 [[eintrag]]
-datum = 2026-11-23
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "fraktionssitzungen"
 titel = "Versehentlich gestartete Sitzungen lassen sich zurücksetzen."
 text = """Wurde eine Fraktionssitzung zu früh gestartet oder gleich wieder beendet, finden Sie im Menü „Weitere Aktionen“ oben rechts den Punkt „Start zurücknehmen“. Die Sitzung steht dann wieder vor dem Beginn, mit der geplanten Uhrzeit, und kann später neu gestartet werden. Notizen und Einträge bleiben erhalten. Das geht, solange die Anwesenheit nicht bestätigt und das Protokoll weder genehmigt noch verschickt ist."""
 
 [[eintrag]]
-datum = 2026-11-23
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "fraktionssitzungen"
 titel = "Im Protokoll lässt sich Text durchstreichen."
 text = """In der Werkzeugleiste über den Notizen zu einem TOP gibt es neben Fett, Kursiv und Unterstrichen jetzt Durchgestrichen, etwa für gestrichene Punkte. Die Tastenkombination ist Strg+Umschalt+S. Durchgestrichener Text erscheint so auch im Protokoll als PDF."""
 
 [[eintrag]]
-datum = 2026-11-23
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "fraktionssitzungen"
 titel = "TOP-Beschreibungen bleiben kurz, lange Texte hängen am TOP."
 text = """Die Beschreibung eines Tagesordnungspunkts ordnet ihn kurz ein und hat höchstens 1.000 Zeichen. \
@@ -104,8 +104,8 @@ direkt dorthin. So bleiben Tagesordnung und Sitzungsansicht übersichtlich. Vorh
 bleiben erhalten."""
 
 [[eintrag]]
-datum = 2026-11-22
-version = ""
+datum = 2026-12-01
+version = "0.14.0"
 bereich = "ueberall"
 titel = "„Was ist neu?“ nennt jetzt jede Version."
 text = """Auf dieser Seite steht ab sofort jede Version von mandari, auch wenn sie an Work nichts geändert hat. \
