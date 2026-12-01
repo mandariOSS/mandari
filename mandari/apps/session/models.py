@@ -3960,8 +3960,12 @@ class SessionConsultation(models.Model):
 
     @property
     def is_deferred(self) -> bool:
-        """Beratung vertagt: Die Station bleibt offen und lässt sich auf einer späteren Sitzung neu terminieren."""
+        """Beratung vertagt: Die Station bleibt mit ihrem TOP stehen und ist nicht abgeschlossen."""
         return self.result == "deferred" and self.agenda_item_id is not None
+
+    def hat_folgestation(self) -> bool:
+        """Folgt eine weitere Station desselben Gremiums (erneute Beratung nach einer Vertagung, Issue #592)?"""
+        return self.paper.consultations.filter(organization_id=self.organization_id, order__gt=self.order).exists()
 
 
 # =============================================================================

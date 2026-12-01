@@ -3620,7 +3620,7 @@ Beispiel 1:
 
 ### session.consultation.schedule v1
 
-**Beratungsstation terminieren.** Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Eine vertagte Station kommt mit einem neuen TOP auf die genannte andere Sitzung des Gremiums, ihr Ergebnis ist danach wieder offen; der vertagte TOP bleibt stehen. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
+**Beratungsstation terminieren.** Ein TOP für die Vorlage entsteht auf der Zielsitzung der Station; ohne Zielsitzung auf der genannten. Für eine vertagte Station entsteht direkt dahinter eine neue Station desselben Gremiums mit einem TOP auf der genannten anderen Sitzung; die vertagte Station bleibt mit ihrem TOP unverändert. Die Quittung nennt dann die neue Station. Nur für freigegebene Vorlagen und nicht in Sitzungen mit genehmigter Niederschrift (409). Der TOP übernimmt die Sichtbarkeit der Vorlage und gilt nach versandter Ladung als Nachtrag. Die Quittung nennt TOP und Sitzung. Recht im Mandanten: Sitzungen bearbeiten. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`

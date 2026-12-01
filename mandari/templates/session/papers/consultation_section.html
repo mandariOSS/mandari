@@ -139,8 +139,8 @@ consultation_meetings, tenant_slug. station.noe_hidden: Sitzung/TOP ohne NÖ-Sic
                         </button>
                     </form>
                     {% endif %}
-                    {% if consultation_can_schedule and not consultation_schedule_blocker and station.is_deferred and not station.noe_hidden %}
-                    {# Vertagt (Issue #592): neuer TOP in einer anderen Sitzung des Gremiums #}
+                    {% if consultation_can_schedule and not consultation_schedule_blocker and station.erneut_offen and not station.noe_hidden %}
+                    {# Vertagt (Issue #592): neue Station desselben Gremiums mit TOP in einer anderen Sitzung #}
                     <form method="post" action="{% url 'session:consultation_schedule' tenant_slug=tenant_slug consultation_id=station.id %}" class="inline-flex items-center gap-1" data-testid="erneut-terminieren">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
