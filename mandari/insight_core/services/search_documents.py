@@ -21,6 +21,10 @@ from insight_core.services import personenbezug
 #: Textvorschau eines Vorgangs: höchstens so viele Zeichen je Datei und insgesamt
 PREVIEW_CHARS_PER_FILE = 5000
 PREVIEW_CHARS_TOTAL = 25000
+#: Reihenfolge der Dateien in der Vorschau, wie im Ingestor (``get_files_with_text_for_papers``): nach Kennung.
+#: Ohne feste Reihenfolge lieferte die Datenbank sie je nach Lage der Zeilen, und dasselbe Dokument fiel in
+#: Live- und Schattenindex verschieden aus; über der Grenze auch mit anderen Dateien (Issue #527).
+PREVIEW_FILE_ORDER = ("id",)
 
 #: Höchstens so viele Zeichen des Volltexts einer Datei kommen in den Suchindex (``text_content``). Bis zu dieser
 #: Stelle ist der Text auffindbar, auch in langen Dokumenten wie Haushaltsplänen; hervorheben kann Elasticsearch
@@ -49,12 +53,16 @@ def paper_to_doc(paper, files=None, dokumente_mit_angaben: bool | None = None) -
     # Build file contents preview for semantic search / paper-boosting
     if files is None:
         try:
-            auswahl = paper.files.filter(
-                deleted=False,
-                source_missing_since__isnull=True,
-                text_content__isnull=False,
-                text_extraction_status="completed",
-            ).values_list("file_name", Substr("text_content", 1, PREVIEW_CHARS_PER_FILE))
+            auswahl = (
+                paper.files.filter(
+                    deleted=False,
+                    source_missing_since__isnull=True,
+                    text_content__isnull=False,
+                    text_extraction_status="completed",
+                )
+                .order_by(*PREVIEW_FILE_ORDER)
+                .values_list("file_name", Substr("text_content", 1, PREVIEW_CHARS_PER_FILE))
+            )
         except Exception:
             auswahl = []
         files = [SimpleNamespace(file_name=file_name, text_content=anfang) for file_name, anfang in auswahl]
