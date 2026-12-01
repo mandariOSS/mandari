@@ -23,6 +23,13 @@
 
 [[eintrag]]
 datum = 2026-12-01
+version = "0.14.2"
+titel = "Noch weniger falsche Orte auf der Karte."
+text = """Angaben wie „Straße 4“ und weitere Briefköpfe gelten nicht mehr als Ort eines Vorgangs. Die Karte \
+zeigt die Vorgänge damit dort, wo sie wirklich spielen."""
+
+[[eintrag]]
+datum = 2026-12-01
 version = "0.14.1"
 titel = "Keine Änderungen am Bürgerportal."
 text = """Diese Version macht die Anmeldung über verbundene Anwendungen sicherer und berichtigt in Session, der \
