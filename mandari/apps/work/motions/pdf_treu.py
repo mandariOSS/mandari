@@ -81,9 +81,9 @@ LEERZEICHEN: dict[str, float] = {
     "ubuntu": 0.226,
 }
 
-#: Listenzeichen; „o“ (Courier New) setzt Word in der zweiten Ebene
+#: Listenzeichen nach der Symbolersetzung (``_SYMBOL_ERSATZ``); „o“ (Courier New) setzt Word in der zweiten Ebene
 _LISTENZEICHEN_RE = re.compile(
-    r"^(?:\d{1,3}(?:\.\d{1,3})*\.?|\(?[a-zA-Z]\)|[ivxIVX]{1,5}\.|[•·▪■◦●○‣o\-–—*\uf0b7\uf0a7\uf02d\uf076\uf0d8])$"
+    r"^(?:\d{1,3}(?:\.\d{1,3})*\.?|\(?[a-zA-Z]\)|[ivxIVX]{1,5}\.|[•·▪■◦●○‣o❖➢✓\-–—*\uf0b7\uf0a7\uf02d\uf076\uf0d8])$"
 )
 _SYMBOL_ERSATZ = {"\uf0b7": "•", "\uf0a7": "▪", "\uf02d": "–", "\uf076": "❖", "\uf0d8": "➢", "\uf0fc": "✓"}
 _SEITENZAHL_RE = re.compile(r"\d+")
@@ -1683,7 +1683,14 @@ def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
             # Niederschrift S. 98 und 101), und der Rest der Seite stand eine Zeile zu hoch.
             unten = (breite + 0.3 - natuerlich - zusatz) / (abstaende + mehr_abstaende)
             oben = (breite - natuerlich - 0.3) / abstaende
-            wert = max(unten, oben - 0.3 / abstaende) if mit_tab else (unten + oben) / 2
+            if unten > oben:
+                # Kein Wortabstand sperrt das Wort aus und lässt die Zeile passen (nach einer Trennung bleibt vom
+                # nächsten Wort oft nur ein Buchstabe): Die Zeile selbst geht vor
+                wert = oben
+            elif mit_tab:
+                wert = max(unten, oben - 0.3 / abstaende)
+            else:
+                wert = (unten + oben) / 2
         else:
             continue
         for lauf in zeile.laeufe:

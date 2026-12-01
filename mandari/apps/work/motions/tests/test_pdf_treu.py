@@ -985,6 +985,11 @@ def test_blocksatz_dehnt_den_tabulator_hinter_dem_listenzeichen_nicht() -> None:
     natuerlich, breite = 24 * 5 + 4 * LEER, 160.0
     pdf_treu._wortabstaende(pdf_treu.Absatz([erste, zweite]), erste.zeichen[3][1] + breite, 3)
     assert natuerlich + 4 * erste.laeufe[0].wortabstand == pytest.approx(breite - 0.6, abs=0.01)
+    # Lässt sich der Rest nach der Trennung nicht aussperren (ein Buchstabe, so breit wie der Strich), passt die Zeile
+    getrennt, rest = _zeile("1. Die Wege sollen verbrei-"), _zeile("t und weitere Wörter")
+    natuerlich = 21 * 5 + 3 * LEER
+    pdf_treu._wortabstaende(pdf_treu.Absatz([getrennt, rest]), getrennt.zeichen[3][1] + natuerlich + 1.0, 3)
+    assert natuerlich + 3 * getrennt.laeufe[0].wortabstand <= natuerlich + 1.0 - 0.3 + 0.01
     # Ohne Listenzeichen dehnt der Blocksatz die Zeile: kein Wortabstand nötig
     ohne, folge = _zeile("Die Satzung zur Änderung der"), _zeile("Betriebssatzung der Stadtwerke")
     pdf_treu._wortabstaende(pdf_treu.Absatz([ohne, folge]), ohne.x0 + breite, 0)
@@ -1013,7 +1018,16 @@ def test_letzte_zeile_im_blocksatz_gleicht_auch_die_leerzeichen_aus() -> None:
     assert lang.laeufe[0].zeichenabstand == 0.0
 
 
-@pytest.mark.parametrize(("text", "marke"), [("o   Für digitalisierte Prozesse", "o"), ("o Für digitalisierte", None)])
+@pytest.mark.parametrize(
+    ("text", "marke"),
+    [
+        ("o   Für digitalisierte Prozesse", "o"),
+        ("o Für digitalisierte", None),
+        # Wingdings-Zeichen nach der Symbolersetzung
+        ("❖   Für digitalisierte Prozesse", "❖"),
+        ("➢   Für digitalisierte Prozesse", "➢"),
+    ],
+)
 def test_o_als_listenzeichen_der_zweiten_ebene(text: str, marke: str | None) -> None:
     """Word setzt in der zweiten Ebene „o“ (Courier New); dahinter eine deutliche Lücke, sonst ist es Text."""
     erkannt = pdf_treu._listenzeichen(_zeile(text))
