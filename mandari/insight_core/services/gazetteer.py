@@ -34,6 +34,14 @@ _STREET_SUFFIX_RE = re.compile(
 )
 
 
+#: Straßennamen, die nur aus einem Grundwort bestehen, höchstens mit Nummer oder Buchstabe („Straße 4“, „Allee J“; so
+#: heißen in OSM manche Wege, in Köln 36). Im Volltext ist so ein Name fast immer das Ende eines anderen
+#: („Neusser Straße 4“), deshalb sucht die Volltextsuche ihn nicht (normalisiert wie das Straßenverzeichnis)
+_NUR_GRUNDWORT_RE = re.compile(
+    r"^(?:strasse|gasse|allee|chaussee|weg|platz|ring|damm|ufer|pfad|steig|stieg|graben)(?: (?:\d{1,4}[a-z]?|[a-z]))?$"
+)
+
+
 def normalize_street_name(name: str) -> str:
     """
     Kanonische Normalisierung von Straßennamen für Gazetteer-Lookups.
@@ -185,9 +193,11 @@ class StreetGazetteer:
 
         Längste Namen zuerst → Longest-Match-Disambiguierung wie bei
         "Politik bei Uns" v2 ("Neubrückenstraße" gewinnt gegen "Brückenstraße").
+        Namen nur aus einem Grundwort („Straße 4“) sucht sie nicht: Sie überlappen den
+        Namen davor nur teilweise und würden neben ihm gefunden.
         """
         names = sorted(
-            (n for n in self._streets if len(n) >= MIN_STREET_NAME_LEN),
+            (n for n in self._streets if len(n) >= MIN_STREET_NAME_LEN and not _NUR_GRUNDWORT_RE.match(n)),
             key=len,
             reverse=True,
         )
@@ -205,7 +215,11 @@ class StreetGazetteer:
 
         # Kurze Namen ("Kamp", "Esch"): nur mit Hausnummer matchen
         short_names = sorted(
-            (n for n in self._streets if MIN_SHORT_NAME_LEN <= len(n) < MIN_STREET_NAME_LEN),
+            (
+                n
+                for n in self._streets
+                if MIN_SHORT_NAME_LEN <= len(n) < MIN_STREET_NAME_LEN and not _NUR_GRUNDWORT_RE.match(n)
+            ),
             key=len,
             reverse=True,
         )
