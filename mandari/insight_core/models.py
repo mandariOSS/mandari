@@ -144,6 +144,9 @@ class SourceDeletionModel(CanonicalIdModel):
         null=True,
         choices=DELETION_REASON_CHOICES,
     )
+    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
+    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``. Gilt für alle Objekte des Bestands.
+    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     class Meta:
         abstract = True
@@ -620,9 +623,6 @@ class OParlBody(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -737,9 +737,6 @@ class OParlOrganization(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -810,9 +807,6 @@ class OParlPerson(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -936,9 +930,6 @@ class OParlMeeting(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -1071,9 +1062,6 @@ class OParlPaper(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -1244,9 +1232,6 @@ class OParlAgendaItem(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -1523,9 +1508,6 @@ class OParlFile(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -1615,9 +1597,6 @@ class OParlMembership(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -1665,9 +1644,6 @@ class OParlLocation(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -1712,9 +1688,6 @@ class OParlConsultation(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)
@@ -1761,9 +1734,6 @@ class OParlLegislativeTerm(SourceDeletionModel):
     # OParl-Zeitstempel
     oparl_created = models.DateTimeField(blank=True, null=True)
     oparl_modified = models.DateTimeField(blank=True, null=True)
-    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
-    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``.
-    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     # Rohe OParl-Daten
     raw_json = models.JSONField(default=dict, blank=True)

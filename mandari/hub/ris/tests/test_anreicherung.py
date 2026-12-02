@@ -166,5 +166,6 @@ def test_modified_rueckt_mit_der_meldung_vor(bestand: dict[str, Any]) -> None:
     anreicherung.files([datei.pk])
     anreicherung.papers([vorlage.pk], anreicherung.SUMMARY_FIELDS)
 
-    assert OParlFile.objects.get(pk=datei.pk).public_modified_at > frueher
+    vorgerueckt = OParlFile.objects.get(pk=datei.pk).public_modified_at
+    assert vorgerueckt is not None and vorgerueckt > frueher
     assert OParlPaper.objects.get(pk=vorlage.pk).public_modified_at == frueher
