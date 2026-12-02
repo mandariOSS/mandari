@@ -341,10 +341,11 @@ S3_FAIL="ls"
 pitr_s3_base_list >/dev/null 2>&1
 eq "Ablage nicht lesbar: Fehler" "$?" 1
 S3_FAIL=""
-# Ein unlesbarer Eintrag macht die ganze Liste unbrauchbar: Aufräumen nie mit Lücken in der Liste
+# Ein unlesbarer Eintrag macht die Liste für das Aufräumen unbrauchbar (streng gelesen); sonst
+# fehlt nur er
 cp "$TMP/s3-db-111.json" "$TMP/s3-db-111.gut"
-printf '[{"backup_name":"kaputt","wal_file_name":"x"},{"backup_name":"base_000000010000000000000040","wal_file_name":"000000010000000000000040"}]' \
-    > "$TMP/s3-db-111.json"
+printf '[{"backup_name":"kaputt","wal_file_name":"x"},{"backup_name":"base_000000010000000000000040",' > "$TMP/s3-db-111.json"
+printf '"wal_file_name":"000000010000000000000040","finish_time":"%sZ"}]' "$(iso $((now - day)))" >> "$TMP/s3-db-111.json"
 pitr_s3_base_list db-111 >/dev/null 2>&1
 eq "unlesbarer Eintrag, streng gelesen: Liste scheitert" "$?" 1
 eq "unlesbarer Eintrag, sonst: nur der lesbare bleibt" "$(pitr_s3_base_list 2>/dev/null | grep -c base_000000010000000000000040)" 1
