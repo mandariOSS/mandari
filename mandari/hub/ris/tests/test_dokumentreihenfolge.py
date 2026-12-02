@@ -98,3 +98,20 @@ def test_anlage_und_nummer_am_namen() -> None:
     assert anlagennummer(_datei("1", "Anhang Nr. 3")) == 3
     assert anlagennummer(_datei("1", "Lageplan", "Anlage-4.pdf")) == 4
     assert anlagennummer(_datei("1", "Lageplan")) == float("inf")
+
+
+def test_keine_anlage_trotz_wort_im_namen() -> None:
+    """„Anlage“ als Sache oder Verweis auf Anlagen macht ein Hauptdokument nicht zur Anlage (Prüfung zu #1682)."""
+    for name in (
+        "PV-Anlage auf dem Rathausdach",
+        "Antrag auf Anlage eines Spielplatzes",
+        "Beschlussvorlage mit Anlagen",
+        "Gesamtdokument (Vorlage und Anlagen)",
+        "Windenergie-Anlagen 2. Änderung",
+    ):
+        assert not ist_anlage(_datei("1", name)), name
+    for name in ("Anlage zur Vorlage", "V/0444/2026 Anlage 3", "2. Anhang", "Lageplan (Anlage 2)", "Beilage_Karte"):
+        assert ist_anlage(_datei("1", name)), name
+    assert anlagennummer(_datei("1", "Anlage_2023-05-12_Protokoll")) == float("inf")
+    assert anlagennummer(_datei("1", "Windenergie-Anlagen 2. Änderung")) == float("inf")
+    assert anlagennummer(_datei("1", "Anlagen 4-6")) == 4

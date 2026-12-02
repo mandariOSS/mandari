@@ -20,13 +20,14 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-#: Bezeichnung einer Anlage, nicht mitten im Wort („Anlage_1“, „2. Anhang“, aber nicht „Kläranlage“)
-_ANLAGE = re.compile(r"(?<![^\W\d_])(?:anlage|anhang|beilage)", re.IGNORECASE)
-#: Nummer einer Anlage im Namen: „Anlage 1“, „Anlage_2_Lageplan“, „Anhang Nr. 3“, „Anlagen 4-6“ (erste Zahl)
-_ANLAGE_NUMMER = re.compile(
-    r"(?<![^\W\d_])(?:anlage|anhang|beilage)n?[\s_.:\-–]*(?:nr\.?[\s_]*)?(\d+)",
-    re.IGNORECASE,
-)
+#: „Anlage“, „Anhang“, „Beilage“ als eigenes Wort, nicht in „Kläranlage“ oder „PV-Anlage“
+_WORT = r"(?<![^\W\d_])(?<!-)(?:anlage|anhang|beilage)n?"
+#: Name beginnt mit der Bezeichnung, auch hinter einer Vorlagennummer („Anlage zur Vorlage“, „V_0444_2026_Anlage_1“,
+#: „2. Anhang“), nicht „Antrag auf Anlage eines Spielplatzes“ oder „Beschlussvorlage mit Anlagen“
+_ANLAGE_ANFANG = re.compile(r"^[\W_]*(?:[^\W\d_]{0,4}[\W_]*\d+(?:[\W_]+\d+)*[\W_]+)?" + _WORT, re.IGNORECASE)
+#: Nummer einer Anlage: „Anlage 1“, „Anlage_2_Lageplan“, „Anhang Nr. 3“, „Anlagen 4-6“ (erste Zahl), „Lageplan
+#: (Anlage 2)“; höchstens dreistellig, damit „Anlage_2023-05-12“ keine Nummer 2023 bekommt
+_ANLAGE_NUMMER = re.compile(_WORT + r"[\s_.:\-–]*(?:nr\.?[\s_]*)?(\d{1,3})(?!\d)", re.IGNORECASE)
 _ZAHLEN = re.compile(r"(\d+)")
 
 
@@ -56,8 +57,8 @@ def _namen(datei: Any) -> tuple[str, str]:
 
 
 def ist_anlage(datei: Any) -> bool:
-    """Sieht der Name (oder Dateiname) nach Anlage aus?"""
-    return any(_ANLAGE.search(name) for name in _namen(datei) if name)
+    """Sieht der Name (oder Dateiname) nach Anlage aus: beginnt mit „Anlage“ o. Ä. oder nennt eine Anlagennummer?"""
+    return any(_ANLAGE_ANFANG.search(name) or _ANLAGE_NUMMER.search(name) for name in _namen(datei) if name)
 
 
 def anlagennummer(datei: Any) -> float:
