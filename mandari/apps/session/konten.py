@@ -34,9 +34,16 @@ def offene_einladung(email: str, jetzt: datetime) -> bool:
     ).exists()
 
 
-def zweitfaktor_gruende(user: Any) -> list[str]:
-    """Verwaltung eines aktiven Mandanten und Leitstellen von Mandantengruppen verlangen einen zweiten Faktor."""
+def zweitfaktor_gruende(user: Any, sitzung: Any = None) -> list[str]:
+    """
+    Verwaltung eines aktiven Mandanten und Leitstellen von Mandantengruppen verlangen einen zweiten Faktor.
+
+    Ausnahme (Issue #95): Hat sich die Person in dieser Sitzung über den Anmeldedienst eines Mandanten angemeldet, der
+    die Mehr-Faktor-Anmeldung des Dienstes anerkennt, und hat der Dienst sie belegt, entfällt der Grund dieses einen
+    Mandanten (``sso.zweiter_faktor_erfuellt``). Alle übrigen Gründe bleiben.
+    """
     from .models import SessionTenantGroupMembership, SessionUser
+    from .sso import zweiter_faktor_erfuellt
 
     session_users = (
         SessionUser.objects.filter(user=user, is_active=True, tenant__is_active=True)
@@ -52,7 +59,12 @@ def zweitfaktor_gruende(user: Any) -> list[str]:
         .select_related("tenant")
         .distinct()
     )
-    gruende = [f"Verwaltung {session_user.tenant.name}" for session_user in session_users]
+    erfuellt = zweiter_faktor_erfuellt(sitzung)
+    gruende = [
+        f"Verwaltung {session_user.tenant.name}"
+        for session_user in session_users
+        if str(session_user.tenant_id) != erfuellt
+    ]
 
     # Leitstelle einer Mandantengruppe (Issue #317): mandantenübergreifende Sicht
     leitstellen = SessionTenantGroupMembership.objects.filter(
@@ -86,6 +98,37 @@ def anmeldeereignis(event: str, request: Any, user: Any, reason: str) -> bool:
     return bool(session_users)
 
 
+def anmeldedienste(next_url: str) -> list[tuple[str, str]]:
+    """Knopf zum Anmeldedienst des Mandanten, in den ``next_url`` führt (Issue #95)."""
+    from django.urls import reverse
+    from django.utils.http import urlencode
+
+    from .sso import einstellungen
+
+    teile = str(next_url or "").split("/")
+    if len(teile) < 3 or teile[0] != "" or teile[1] != "session" or not teile[2]:
+        return []
+    from .models import SessionTenant
+
+    tenant = SessionTenant.objects.filter(slug=teile[2], is_active=True).first()
+    dienst = einstellungen.aktiv(tenant) if tenant is not None else None
+    if tenant is None or dienst is None:
+        return []
+    adresse = reverse("session:sso_anmelden", kwargs={"tenant_slug": tenant.slug})
+    return [(dienst.display_name, f"{adresse}?{urlencode({'next': next_url})}")]
+
+
+def passwort_setzen_erlaubt(user: Any) -> bool:
+    """
+    Konto eines Anmeldedienstes (ohne Passwort), dessen Mandanten den Dienst alle abgeschaltet haben: Es darf über
+    „Passwort vergessen“ ein Passwort setzen (Issue #95). Solange ein Anmeldedienst eingeschaltet ist, nicht.
+    """
+    from .models import SessionSsoKonto
+
+    konten = SessionSsoKonto.objects.filter(user=user)
+    return konten.exists() and not konten.filter(tenant__is_active=True, tenant__anmeldedienst__enabled=True).exists()
+
+
 def anmelden() -> None:
     """Session bei den Konten der Plattform anmelden (``SessionConfig.ready``)."""
     _anmelden(
@@ -95,5 +138,7 @@ def anmelden() -> None:
             offene_einladung=offene_einladung,
             zweitfaktor_gruende=zweitfaktor_gruende,
             anmeldeereignis=anmeldeereignis,
+            anmeldedienste=anmeldedienste,
+            passwort_setzen_erlaubt=passwort_setzen_erlaubt,
         )
     )

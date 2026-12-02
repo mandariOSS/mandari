@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Session: Single Sign-on je Mandant über OpenID Connect oder SAML 2.0 (#95), etwa mit Entra ID, Keycloak, ADFS oder dem Identitätsdienst des Rechenzentrums. Einstellungen › Datenschutz und Zugänge › Anmeldedienst (SSO), ohne Änderung am Code; Befehl `session.sso.configure` (nur die Person selbst). Konten entstehen beim ersten Login nur mit erlaubter E-Mail-Domain, Rollen kommen bei jeder Anmeldung aus Gruppen (nur selbst vergebene nimmt der Dienst wieder weg), ohne Rolle kein Zugang. Ein Konto findet der Dienst nur über die Kennung beim Identitätsdienst; ein vorhandenes Konto mit derselben Adresse wird nur verbunden, wenn es nirgends sonst Zugang und hier keine Verwaltungsrolle hat. Verbundene Konten haben kein Passwort mehr und melden sich nur dort an: Eine Sperre im Identitätsdienst verhindert weitere Anmeldungen, eine Anmeldung gilt höchstens die eingestellte Dauer. Die Pflicht zum zweiten Faktor entfällt nur, wenn der Mandant es einstellt und der Identitätsdienst die Mehr-Faktor-Anmeldung belegt (`amr`/`acr` bzw. Authentifizierungskontext). OIDC mit PKCE, `state`, `nonce`, Prüfung des ID-Tokens mit joserfc; SAML mit pysaml2 (signierte Assertion, Antwort nur auf die eigene Anfrage, jede Assertion einmal). Abrufe beim Identitätsdienst nur an öffentliche Adressen über https, im eigenen Netz nur mit `SSO_ERLAUBTE_HOSTS`. Neue Abhängigkeiten joserfc und pysaml2, im Image das Paket `xmlsec1`. Migration `session.0072`. Rauchtest gegen Keycloak im neuen CI-Job „SSO-Rauchtest“. Anleitung `docs/session/anmeldedienst.md`.
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit

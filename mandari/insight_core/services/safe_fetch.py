@@ -221,9 +221,17 @@ def guarded_client(*, strict: bool = False, **kwargs: Any) -> httpx.Client:
     Ausnahmen nicht, die Abrufe bei Ratsinformationssystemen brauchen: Der eigene Host (``SITE_URL``) wird wie jeder
     andere geprüft und gebunden, und ``INSIGHT_FETCH_ALLOW_PRIVATE_NETWORKS`` öffnet keine privaten Adressen.
     """
+    return httpx.Client(**guarded_client_kwargs(strict=strict, **kwargs))
+
+
+def guarded_client_kwargs(*, strict: bool = False, **kwargs: Any) -> dict[str, Any]:
+    """
+    Argumente für einen ``httpx.Client`` (oder eine Unterklasse wie Authlibs ``OAuth2Client``) mit derselben Prüfung
+    und Bindung wie ``guarded_client``.
+    """
     kwargs.setdefault("transport", StrictPinnedTransport() if strict else PinnedTransport())
     hook = _check_request_strict if strict else _check_request
-    return httpx.Client(event_hooks={"request": [hook]}, **kwargs)
+    return {"event_hooks": {"request": [hook]}, **kwargs}
 
 
 @dataclass

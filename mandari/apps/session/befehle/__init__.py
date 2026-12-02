@@ -290,6 +290,7 @@ def register() -> None:
         abrechnung,
         abstimmungen,
         anlagen,
+        anmeldedienst,
         antraege,
         benutzer,
         beratungsfolge,
