@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- KI-Anbieter: Vorlage „Hetzner Inference API“ (Hetzner Online GmbH, `inference.hetzner.com`, OpenAI-kompatibel; #1689). Laut Anbieter laufen die Modelle in eigenen Rechenzentren von Hetzner, verarbeitet wird nur in der EU, Anfragen und Antworten speichert Hetzner nicht. Wie jede Vorlage wirkt sie erst, wenn der Host in `KI_ERLAUBTE_HOSTS` steht. Jede Anfrage dorthin trägt `reasoning_effort: low`, weil die GLM-Modelle ohne Angabe auf der höchsten Stufe denken und die Antwortlänge aufbrauchen. Vorlagen können jetzt Modelle und Listenpreise für die Modellstufen in Work vorschlagen (Hetzner: GLM 5.3 für „hoch“, GLM 5.3 Flash für „mittel“, Kolibri 1 von Aleph Alpha für „niedrig“; Scaleway: die bisherigen Standardwerte). `manage.py ki_anbieter einrichten --vorlage hetzner --stufen-der-vorlage` übernimmt Modelle und Preise aller drei Stufen in einem Schritt; mit `--vorlage` und ohne `--modell` gilt das Modell der Stufe „mittel“ auch für Work. Die Übersicht des Befehls nennt die Preise der Stufen, und nach einem Anbieterwechsel ohne `--stufen-der-vorlage` weist der Befehl darauf hin, dass die Preise der Stufen noch für den bisherigen Anbieter gelten.
+
+### Geändert
+- KI-Verbindungsprüfung: Bei HTTP 401 heißt es jetzt „Schlüssel abgelehnt (HTTP 401) oder Modellname beim Anbieter unbekannt“, weil manche Anbieter (etwa Hetzner) so auch auf einen unbekannten Modellnamen antworten (#1689).
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit
