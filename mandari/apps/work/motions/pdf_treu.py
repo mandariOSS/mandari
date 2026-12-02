@@ -674,6 +674,8 @@ def _seitenzahl_vorlage(treffer: list[Zeile], seiten: int) -> dict[str, Any] | N
         "schrift": lauf.schrift,
         "groesse_pt": lauf.groesse,
         "fett": lauf.fett,
+        # Weiß in einem dunklen Kasten (Koalitionsvertrag): in Schwarz wäre die Zahl auf dem Kasten kaum zu sehen
+        "farbe": lauf.farbe,
         "ab_seite": min(z.seite for z in treffer) + 1,
     }
     for zeile in treffer:

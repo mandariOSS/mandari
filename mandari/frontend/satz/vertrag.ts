@@ -139,6 +139,8 @@ export interface Seitenzahl {
   stapel: string
   groesse_pt: number
   fett: boolean
+  /** Farbe des Originals als Hexwert (weiß in einem dunklen Kasten); leer: Textfarbe */
+  farbe?: string
   /** Erste Seite mit Seitenzahl (1-basiert) */
   ab_seite: number
 }

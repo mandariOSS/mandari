@@ -287,7 +287,9 @@
 #editor-container .tiptap.dokument-satz div.page-break::after {
   display: none;
 }
-#editor-container .tiptap.dokument-satz div.page-break.ProseMirror-selectednode {
+/* Nur beim Bearbeiten: Die Druckansicht (nicht bearbeitbar) wählt einen Umbruch am Anfang des Dokuments vor, und der
+   Rahmen stand als blaue Linie oben auf der ersten Seite im PDF (#1600) */
+#editor-container .tiptap.dokument-satz[contenteditable="true"] div.page-break.ProseMirror-selectednode {
   outline: 2px solid #4f46e5;
   outline-offset: 2px;
 }

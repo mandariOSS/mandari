@@ -249,6 +249,7 @@ function seitenzahlElement(zahl: Seitenzahl, i: number, seiten: number, g: Seite
   text.setAttribute('text-anchor', anker)
   text.setAttribute('font-size', `${zahl.groesse_pt}pt`)
   text.setAttribute('font-weight', zahl.fett ? '700' : '400')
+  if (zahl.farbe) text.setAttribute('fill', zahl.farbe)
   text.style.fontFamily = zahl.stapel
   text.textContent = zahl.text.replace('{n}', String(i + 1)).replace('{gesamt}', String(seiten))
   svg.appendChild(text)

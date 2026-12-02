@@ -179,6 +179,8 @@ def _seitenzahl(roh: Any) -> dict[str, Any] | None:
         "schluessel": schrift.schluessel,
         "groesse_pt": max(schriften.GROESSE_MIN, _mm(roh.get("groesse_pt"), 10.0, hoechstens=schriften.GROESSE_MAX)),
         "fett": bool(roh.get("fett")),
+        # Nur eine Hexfarbe (landet als Attribut im SVG der Seite); ohne Angabe die Textfarbe
+        "farbe": farbe if _FARBE_RE.fullmatch(farbe := str(roh.get("farbe") or "")) else "",
         "ab_seite": int(_mm(roh.get("ab_seite"), 1.0, hoechstens=10_000)),
     }
 
