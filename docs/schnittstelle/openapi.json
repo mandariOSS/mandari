@@ -46694,6 +46694,18 @@
             "title": "Id",
             "type": "string"
           },
+          "tenant_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der Verwaltung (Mandant)",
+            "title": "Tenant Name"
+          },
           "reference": {
             "description": "Eingangsnummer",
             "title": "Reference",
@@ -47199,6 +47211,18 @@
       },
       "FeedbackDecision": {
         "properties": {
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung der Station, aus der das Ergebnis stammt",
+            "title": "Station"
+          },
           "result": {
             "enum": [
               "approved",
@@ -47291,6 +47315,18 @@
       "FeedbackStation": {
         "description": "Station der Beratungsfolge. Nicht-öffentliche Stationen tragen nur ``order``, ``public`` und ``label``.",
         "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stabile Kennung der Station (Beratung oder Tagesordnungspunkt), nur bei öffentlichen",
+            "title": "Key"
+          },
           "order": {
             "title": "Order",
             "type": "integer"
@@ -47310,6 +47346,18 @@
             ],
             "description": "„nicht-öffentlich beraten“ bei nicht-öffentlichen Stationen",
             "title": "Label"
+          },
+          "meeting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung der Sitzung, nur bei öffentlichen Stationen mit Termin",
+            "title": "Meeting"
           },
           "organization": {
             "anyOf": [
