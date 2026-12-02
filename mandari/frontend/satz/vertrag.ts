@@ -35,6 +35,8 @@ export interface Seitengeometrie {
   folge: Raender
   /** Abstand zwischen zwei Seiten (Editor: sichtbare Lücke, Druck: 0) */
   luecke: number
+  /** Mindestzahl an Zeilen eines geteilten Absatzes je Seite (Standard 2; 1 wie Word ohne Absatzkontrolle) */
+  minZeilen?: number
 }
 
 export type BlockArt = 'text' | 'kopf' | 'zeile' | 'atom' | 'umbruch'
@@ -115,6 +117,8 @@ export interface SatzKonfig {
   treu?: boolean
   /** … außer das Original setzt mit Unterschneidung (LibreOffice) */
   treu_unterschneidung?: boolean
+  /** Das Original lässt einzelne Zeilen am Seitenende oder -anfang stehen (Word ohne Absatzkontrolle) */
+  treu_einzelzeilen?: boolean
   /** Titel des Dokuments: steht beim generierten Briefkopf im Kopf der ersten Seite */
   titel?: string
   /** Wasserzeichen quer über jeder Seite, etwa „Entwurf“ (Dokument als Entwurf gekennzeichnet, #1600); leer: keines */
@@ -159,6 +163,7 @@ export function geometrieAus(konfig: SatzKonfig, luecke: number, ersteObenMin = 
       ...(r.oben_fortsetzung != null ? { fortsetzung: mmZuPx(r.oben_fortsetzung) } : {}),
     },
     luecke,
+    ...(konfig.treu && konfig.treu_einzelzeilen ? { minZeilen: 1 } : {}),
   }
 }
 

@@ -82,6 +82,9 @@ LEERZEICHEN: dict[str, float] = {
     "ubuntu": 0.226,
 }
 
+#: Zeile eines Inhaltsverzeichnisses: Füllzeichen (Punkte, Auslassungspunkte, Unterstriche) bis zur Seitenzahl am Ende
+_VERZEICHNIS_RE = re.compile(r"[.…·_]{3,}\s*\d{1,4}$")
+
 #: Listenzeichen nach der Symbolersetzung (``_SYMBOL_ERSATZ``); „o“ (Courier New) setzt Word in der zweiten Ebene
 _LISTENZEICHEN_RE = re.compile(
     r"^(?:\d{1,3}(?:\.\d{1,3})*\.?|\(?[a-zA-Z]\)|[ivxIVX]{1,5}\.|[•·▪■◦●○‣o❖➢✓\-–—*\uf0b7\uf0a7\uf02d\uf076\uf0d8])$"
@@ -291,6 +294,9 @@ class Ergebnis:
     hinweise: list[str] = field(default_factory=list)
     #: Das Original setzt mit Unterschneidung (LibreOffice, InDesign); Word setzt standardmäßig ohne
     unterschneidung: bool = False
+    #: Das Original lässt eine einzelne Zeile eines Absatzes am Seitenende oder -anfang stehen (Word ohne
+    #: Absatzkontrolle); der Satz nimmt sonst eine zweite Zeile mit, und die ganze Folgeseite rückt eine Zeile tiefer
+    einzelzeilen: bool = False
 
 
 class NichtGeeignetError(Exception):
@@ -1458,6 +1464,10 @@ def _erste_zeile(tabelle: Tabelle) -> Zeile:
 def _gehoert_dazu(absatz: Absatz, zeile: Zeile, links: float, rechts: float) -> bool:
     vorige = absatz.zeilen[-1]
     if _listenzeichen(zeile) is not None:
+        return False
+    # Eintrag eines Inhaltsverzeichnisses: Füllzeichen bis zur Seitenzahl am Zeilenende. Jeder Eintrag ist ein Absatz;
+    # verbunden wurde das Verzeichnis des Wahlprogramms zu einem Block im Blocksatz
+    if _VERZEICHNIS_RE.search(vorige.text):
         return False
     haupt_alt, haupt_neu = vorige.haupt(), zeile.haupt()
     if abs(haupt_alt.groesse - haupt_neu.groesse) > 0.6 or haupt_alt.schrift != haupt_neu.schrift:
@@ -3161,6 +3171,7 @@ def uebernehmen(daten: bytes) -> Ergebnis:
             # Browser mit den Paaren der Ersatzschrift, und der Ausgleich der Breite (``_ersatz_ausgleichen``) stimmte
             # nicht mehr: Er enthält die Unterschneidung des Originals schon
             unterschneidung=not pixel and _mit_unterschneidung(fluss) and not _ersetzt(basis_quelle),
+            einzelzeilen=_einzelzeilen(absaetze),
         )
     finally:
         pdf.close()
@@ -3181,6 +3192,28 @@ def _pixelgerundet(zeilen: list[Zeile]) -> bool:
             if abs(schritt - round(schritt)) < 0.04:
                 treffer += 1
     return schritte > 100 and treffer / schritte > 0.8
+
+
+def _einzelzeilen(absaetze: list[Absatz]) -> bool:
+    """
+    Steht im Original eine einzelne Zeile eines geteilten Absatzes allein am Ende oder Anfang einer Seite? Eine Zeile
+    in anderer Schrift als die übrigen zählt nicht: Das ist eine Überschrift, die nur mit dem Absatz verbunden wurde
+    (Koalitionsvertrag: „Konkrete Projekte“ in Cronos fett oben auf der Seite).
+    """
+    for absatz in absaetze:
+        if absatz.art != "text" or len(absatz.zeilen) < 2:
+            continue
+        je_seite = Counter(z.seite for z in absatz.zeilen)
+        if len(je_seite) < 2:
+            continue
+        for seite, anzahl in je_seite.items():
+            if anzahl != 1:
+                continue
+            allein = next(z for z in absatz.zeilen if z.seite == seite)
+            uebrige = {(z.haupt().quelle, z.haupt().fett) for z in absatz.zeilen if z is not allein}
+            if uebrige == {(allein.haupt().quelle, allein.haupt().fett)}:
+                return True
+    return False
 
 
 def _mit_unterschneidung(zeilen: list[Zeile]) -> bool:

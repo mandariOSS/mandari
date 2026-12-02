@@ -227,6 +227,16 @@ test('Fortgesetzter Absatz beginnt an der eigenen Oberkante, ein neuer Block am 
   assert.equal(r3.luecken[0].px, r.luecken[0].px - 1.5)
 })
 
+test('Ohne Absatzkontrolle bleibt eine einzelne Zeile am Seitenende stehen (#1600)', () => {
+  // 39 Zeilen füllen die Seite bis 880; vom nächsten Absatz passt noch eine Zeile (bis 900)
+  const naechster = absatz(880, 5)
+  const r = umbrechen([absatz(100, 39), naechster], { ...g, minZeilen: 1 })
+  assert.equal(r.luecken[0].pos, naechster.zeilen[1].pos)
+  // Mit Absatzkontrolle (Standard) wandert der Absatz ganz
+  const r2 = umbrechen([absatz(100, 39), absatz(880, 5)], g)
+  assert.equal(r2.luecken[0].art, 'block')
+})
+
 let fehler = 0
 for (const [stand, name, err] of ergebnisse) {
   console.log(`${stand}  ${name}`)

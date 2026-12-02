@@ -349,6 +349,7 @@ class MotionImportService:
                     "hintergrund_seiten": ergebnis.hintergrund_seiten,
                     "seitenzahl": ergebnis.seitenzahl,
                     "unterschneidung": ergebnis.unterschneidung,
+                    "einzelzeilen": ergebnis.einzelzeilen,
                 },
             )
             briefpapier.pdf_file.save("hintergrund.pdf", ContentFile(ergebnis.hintergrund_pdf), save=False)

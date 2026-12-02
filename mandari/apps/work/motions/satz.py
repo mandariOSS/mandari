@@ -155,6 +155,8 @@ def _treu_uebernehmen(konfig: dict[str, Any], satz: dict[str, Any]) -> None:
             konfig["schriften"].append({"schluessel": zahl_schrift.schluessel, "name": zahl_schrift.name})
     konfig["treu"] = True
     konfig["treu_unterschneidung"] = bool(satz.get("unterschneidung"))
+    # Einzelne Zeilen am Seitenrand wie im Original (Word ohne Absatzkontrolle), frontend/satz/umbruch.ts
+    konfig["treu_einzelzeilen"] = bool(satz.get("einzelzeilen"))
 
 
 def _seitenzahl(roh: Any) -> dict[str, Any] | None:

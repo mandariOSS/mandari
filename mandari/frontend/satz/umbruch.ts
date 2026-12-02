@@ -34,6 +34,8 @@ export function lueckePx(px: number): number {
 }
 
 export function umbrechen(bloecke: MessBlock[], g: Seitengeometrie): Umbruch {
+  // Treu übernommenes PDF aus Word ohne Absatzkontrolle: auch einzelne Zeilen am Seitenrand (#1600)
+  const minZeilen = g.minZeilen ?? MIN_ZEILEN
   const luecken: Luecke[] = []
   let versatz = 0
   let seite = 0
@@ -90,13 +92,13 @@ export function umbrechen(bloecke: MessBlock[], g: Seitengeometrie): Umbruch {
         const zeilen = naechster.zeilen
         // Teilbar ist ein Absatz erst ab 2 + 2 Zeilen: darunter muss er ganz auf die Seite passen
         const anfang =
-          !naechster.zusammen && zeilen.length >= 2 * MIN_ZEILEN ? zeilen[MIN_ZEILEN - 1].unten : naechster.unten
+          !naechster.zusammen && zeilen.length >= 2 * minZeilen ? zeilen[minZeilen - 1].unten : naechster.unten
         if (anfang + versatz > grenze) ganzWeiter(block)
       }
       continue
     }
 
-    const teilbar = !block.zusammen && block.zeilen.length >= 2 * MIN_ZEILEN
+    const teilbar = !block.zusammen && block.zeilen.length >= 2 * minZeilen
     if (!teilbar) {
       if (!amSeitenanfang) ganzWeiter(block)
       if (block.unten + versatz > satzUnten(g, seite) + TOLERANZ) zuHoch += 1
@@ -113,8 +115,8 @@ export function umbrechen(bloecke: MessBlock[], g: Seitengeometrie): Umbruch {
       while (letzte + 1 < zeilen.length && zeilen[letzte + 1].unten + versatz <= grenzeHier) letzte += 1
       if (letzte === zeilen.length - 1) break
       // Mindestens zwei Zeilen auf die nächste Seite mitnehmen
-      if (zeilen.length - (letzte + 1) < MIN_ZEILEN) letzte = zeilen.length - 1 - MIN_ZEILEN
-      if (letzte - erste + 1 < MIN_ZEILEN) {
+      if (zeilen.length - (letzte + 1) < minZeilen) letzte = zeilen.length - 1 - minZeilen
+      if (letzte - erste + 1 < minZeilen) {
         if (erste === 0 && !verschoben) {
           // Zu wenig Platz für den Absatzanfang: ganz auf die nächste Seite, dort neu verteilen
           ganzWeiter(block)
