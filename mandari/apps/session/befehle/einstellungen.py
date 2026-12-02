@@ -11,8 +11,9 @@ Einstellungen des Mandanten als Befehle (Issue #1589, Befehlsschicht #1588), Rec
   ergänzt den Weg.
 - **Datenschutz:** Fristen, Hinweisseite und Lesezugriffe (``session.privacy_settings.save``) und der Löschlauf
   (``session.privacy_purge.run``, auch als Probelauf) über ``services.privacy_service``.
-- **Einreichungs-Zugänge:** anlegen und zurückziehen (``session.api_token.create``, ``.revoke``). Das Token erzeugt
-  der Aufrufer, gespeichert wird nur sein Hash: Quittungen bleiben gespeichert und nennen nie ein Geheimnis.
+- **Einreichungs-Zugänge:** anlegen, erneuern und zurückziehen (``session.api_token.create``, ``.renew``, ``.revoke``).
+  Das Token erzeugt der Aufrufer, gespeichert wird nur sein Hash: Quittungen bleiben gespeichert und nennen nie ein
+  Geheimnis. Erneuern behält den Zugang und damit die Zuordnung seiner Einreichungen (Issue #542).
 
 Einstellungen sind Verwaltungsdaten des Mandanten (``intern``). Quittungen nennen den Stand als Code
 (``status``) und Zahlen, nie Inhalte.
@@ -42,6 +43,7 @@ DATENSCHUTZ: Final = "session.privacy_settings.save"
 LOESCHLAUF: Final = "session.privacy_purge.run"
 ZUGANG_ANLEGEN: Final = "session.api_token.create"
 ZUGANG_ZURUECKZIEHEN: Final = "session.api_token.revoke"
+ZUGANG_ERNEUERN: Final = "session.api_token.renew"
 RECHT: Final = "manage_settings"
 
 #: Stand in der Quittung
@@ -49,6 +51,7 @@ UNVERAENDERT: Final = "unveraendert"
 #: Stand „veröffentlicht“ im Vertrag ``session.portal_publication.save``; die übrigen sind die Möglichkeiten zum Beenden
 VEROEFFENTLICHT: Final = "published"
 ZUGANG_UNBEKANNT: Final = "Der Einreichungs-Zugang ist nicht bekannt."
+ZUGANG_ZURUECKGEZOGEN: Final = "Ein zurückgezogener Zugang lässt sich nicht erneuern. Bitte einen neuen Zugang anlegen."
 NAME_FEHLT: Final = "Bitte einen Namen angeben, z. B. den Namen der Fraktion."
 TOKEN_VERGEBEN: Final = "Dieses Token ist schon vergeben. Bitte ein neues erzeugen."
 #: Datenschutz: Felder des Vertrags -> Namen im Prüfprotokoll
@@ -292,6 +295,26 @@ def zugang_zurueckziehen(kontext: Kontext) -> HandlerResult:
     zugang.save(update_fields=["is_active", "updated_at"])
     _protokoll_zugang(kontext, "update", zugang, zurueckgezogen=True)
     return kontext.quittung(zugang, status="zurueckgezogen")
+
+
+@befehl(ZUGANG_ERNEUERN, recht=RECHT, nur_person=True)
+def zugang_erneuern(kontext: Kontext) -> HandlerResult:
+    """
+    Neues Token für denselben Zugang (Issue #542); das bisherige gilt sofort nicht mehr. Einreichungen bleiben dem Zugang
+    zugeordnet (``submitted_via_token``), die Fraktion liest ihren Rückmeldestand mit dem neuen Token weiter.
+    """
+    zugang = kontext.hole(SessionAPIToken, kontext.inhalt["api_token"], meldung=ZUGANG_UNBEKANNT, sperren=True)
+    if not zugang.is_active:
+        raise CommandError.of(409, "zugang-zurueckgezogen", ZUGANG_ZURUECKGEZOGEN)
+    roh = str(kontext.inhalt["token"])
+    neu = SessionAPIToken.hash_token(roh)
+    if SessionAPIToken.objects.filter(token=neu).exists():
+        raise CommandError.of(409, "token-vergeben", TOKEN_VERGEBEN)
+    zugang.token = neu
+    zugang.token_prefix = roh[:8]
+    zugang.save(update_fields=["token", "token_prefix", "updated_at"])
+    _protokoll_zugang(kontext, "update", zugang, erneuert=True)
+    return kontext.quittung(zugang, status="erneuert")
 
 
 def _ablauf(tag: object) -> datetime | None:

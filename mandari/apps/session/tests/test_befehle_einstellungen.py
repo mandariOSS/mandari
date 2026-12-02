@@ -34,7 +34,14 @@ from apps.accounts.tests.test_login_2fa import enable_2fa
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import einstellungen as e
-from apps.session.models import SessionAPIToken, SessionAuditLog, SessionRole, SessionTenant, SessionUser
+from apps.session.models import (
+    SessionAPIToken,
+    SessionApplication,
+    SessionAuditLog,
+    SessionRole,
+    SessionTenant,
+    SessionUser,
+)
 from apps.session.services import oparl_access, privacy_service
 from hub.commands import channel, get_dispatcher
 
@@ -51,6 +58,7 @@ ALLE = (
     e.DATENSCHUTZ,
     e.LOESCHLAUF,
     e.ZUGANG_ANLEGEN,
+    e.ZUGANG_ERNEUERN,
     e.ZUGANG_ZURUECKZIEHEN,
 )
 ERINNERUNGEN = {
@@ -139,6 +147,7 @@ FACHFUNKTIONEN = {
     e.DATENSCHUTZ: e.datenschutz,
     e.LOESCHLAUF: e.loeschlauf,
     e.ZUGANG_ANLEGEN: e.zugang_anlegen,
+    e.ZUGANG_ERNEUERN: e.zugang_erneuern,
     e.ZUGANG_ZURUECKZIEHEN: e.zugang_zurueckziehen,
 }
 
@@ -462,6 +471,64 @@ class TestZugaenge:
         ]
         assert api.json()["data"] == {"status": "zurueckgezogen"}
         assert not SessionAPIToken.objects.filter(is_active=True).exists()
+
+    def test_erneuern_behaelt_den_zugang_und_seine_einreichungen(self, tenant: SessionTenant, verwaltung: User) -> None:
+        """Issue #542: neues Token, derselbe Zugang; der Rückmeldestand bleibt mit dem neuen Token abrufbar."""
+        from apps.session.services.application_feedback import application_for_token
+
+        zugang, alt = SessionAPIToken.create_token(tenant=tenant, name="Fraktion A", can_submit_applications=True)
+        antrag = SessionApplication.objects.create(
+            tenant=tenant,
+            title="Radweg",
+            submitter_name="Erika",
+            submitter_email="erika@example.org",
+            submitted_via_token=zugang,
+        )
+        client = _client(verwaltung)
+
+        seite = client.post(f"/session/{tenant.slug}/settings/api-tokens/{zugang.pk}/renew/")
+
+        neu = client.session["session_api_token_once"]
+        assert [str(m) for m in get_messages(seite.wsgi_request)] == [
+            "Zugang „Fraktion A“ erneuert. Das bisherige Token gilt nicht mehr; das neue wird nur jetzt angezeigt."
+        ]
+        erneuert = SessionAPIToken.objects.get(pk=zugang.pk)
+        assert erneuert.token == SessionAPIToken.hash_token(neu["token"]) != SessionAPIToken.hash_token(alt)
+        assert erneuert.token_prefix == neu["token"][:8]
+        assert application_for_token(erneuert, antrag.pk) == antrag
+        eintrag = _letzter_eintrag(tenant, action="update", model_name="SessionAPIToken")
+        assert eintrag.changes["erneuert"] is True and neu["token"] not in json.dumps(eintrag.changes)
+        # Das alte Token meldet sich nicht mehr an
+        abruf = Client().get(
+            f"/api/v1/session/{tenant.slug}/applications/{antrag.pk}/feedback/",
+            headers={"Authorization": f"Bearer {alt}"},
+        )
+        assert abruf.status_code == 401
+
+    def test_erneuern_ueber_die_schnittstelle(self, tenant: SessionTenant, verwaltung: User) -> None:
+        zugang, _ = SessionAPIToken.create_token(tenant=tenant, name="Fraktion B")
+        anderer = SessionAPIToken.create_with_token(tenant, "Fraktion C", "c" * 64)
+        client = _client(verwaltung)
+
+        antwort = _api(client, tenant, e.ZUGANG_ERNEUERN, {"api_token": str(zugang.pk), "token": TOKEN})
+        vergeben = _api(client, tenant, e.ZUGANG_ERNEUERN, {"api_token": str(zugang.pk), "token": "c" * 64})
+
+        assert antwort.status_code == 201, antwort.content
+        assert TOKEN not in antwort.content.decode()
+        assert antwort.json()["data"] == {"status": "erneuert"}
+        assert SessionAPIToken.objects.get(pk=zugang.pk).token == SessionAPIToken.hash_token(TOKEN)
+        assert vergeben.status_code == 409 and vergeben.json()["detail"] == e.TOKEN_VERGEBEN
+        assert anderer.is_active
+
+    def test_zurueckgezogenen_zugang_nicht_erneuern(self, tenant: SessionTenant, verwaltung: User) -> None:
+        zugang, roh = SessionAPIToken.create_token(tenant=tenant, name="Fraktion D")
+        SessionAPIToken.objects.filter(pk=zugang.pk).update(is_active=False)
+
+        antwort = _api(_client(verwaltung), tenant, e.ZUGANG_ERNEUERN, {"api_token": str(zugang.pk), "token": TOKEN})
+
+        assert antwort.status_code == 409
+        assert antwort.json()["detail"] == e.ZUGANG_ZURUECKGEZOGEN
+        assert SessionAPIToken.objects.get(pk=zugang.pk).token == SessionAPIToken.hash_token(roh)
 
     def test_zugang_eines_anderen_mandanten(
         self, tenant: SessionTenant, fremd: SessionTenant, verwaltung: User

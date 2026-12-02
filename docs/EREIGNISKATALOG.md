@@ -80,6 +80,7 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
 | `session.api_token.create` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang anlegen |
+| `session.api_token.renew` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang erneuern |
 | `session.api_token.revoke` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang zurückziehen |
 | `session.application.convert` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag in eine Vorlage umwandeln |
 | `session.application.process` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag bearbeiten |
@@ -2893,6 +2894,29 @@ Beispiel 1:
   "can_read_meetings": true,
   "can_read_papers": false,
   "expires_on": "2027-12-31",
+  "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+}
+```
+
+### session.api_token.renew v1
+
+**Einreichungs-Zugang erneuern.** Die Verwaltung erneuert einen Einreichungs-Zugang: Derselbe Zugang bekommt ein neues Token, das bisherige gilt sofort nicht mehr. Einreichungen, die mit dem Zugang eingingen, bleiben ihm zugeordnet; die Fraktion liest ihren Rückmeldestand nach dem Wechsel weiter, auch aus einer anderen mandari-Installation (Issue #542). Das Token erzeugt der Aufrufer (64 hexadezimale Zeichen aus einem sicheren Zufallsgenerator); gespeichert wird nur sein SHA-256-Hash, die Quittung nennt es nie. Ein zurückgezogener Zugang lässt sich nicht erneuern (409). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.api_token.renew/v1.json`](../mandari/hub/contracts/schemas/session.api_token.renew/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `api_token` | ja | Zeichenkette (uuid) | Kennung des Zugangs. |
+| `token` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | Das neue Token des Zugangs, 64 hexadezimale Zeichen in Kleinbuchstaben. |
+
+Beispiel 1:
+
+```json
+{
+  "api_token": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
   "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
 }
 ```

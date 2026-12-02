@@ -5,8 +5,9 @@ Einstellungen › Datenschutz und Zugänge › Einreichungs-Zugänge im neuen Ra
 Token steht genau einmal oben auf einer grauen Nebenfläche (nur jetzt sichtbar, Kopieren über Alpine wie bisher, ID
 new-token); darunter die bestehenden Zugänge als Liste mit Linien statt Tabelle: Name, Stand als Punkt mit Text
 (Aktiv bis …, Abgelaufen, Zurückgezogen), Token-Anfang, Verbindung, Zahl der Anträge, Ersteller und Notiz;
-„Zurückziehen“ mit Rückfrage wie bisher. Rechts „Zugang erstellen“ als ruhiges Formular. Formulare und Felder wie
-session/settings/api_tokens.html (settings_api_tokens_create, settings_api_tokens_revoke); Kontext APITokenListView.
+„Erneuern“ (neues Token für denselben Zugang, #542) und „Zurückziehen“ mit Rückfrage. Rechts „Zugang erstellen“ als ruhiges Formular. Formulare und Felder wie
+session/settings/api_tokens.html (settings_api_tokens_create, settings_api_tokens_renew, settings_api_tokens_revoke);
+Kontext APITokenListView.
 {% endcomment %}
 
 {% block page_title %}Einreichungs-Zugänge{% endblock %}
@@ -52,11 +53,18 @@ session/settings/api_tokens.html (settings_api_tokens_create, settings_api_token
                             <p class="liste-angaben">Erstellt am <span class="tabular-nums">{{ token.created_at|date:"d.m.Y" }}</span>{% if token.created_by %} von {{ token.created_by.user.get_display_name }}{% endif %}{% if token.description %} · {{ token.description }}{% endif %}</p>
                         </div>
                         {% if token.is_active %}
-                        <form method="post" action="{% url 'session:settings_api_tokens_revoke' tenant_slug=tenant_slug token_id=token.id %}" data-confirm="Zugang „{{ token.name }}“ zurückziehen? Die Fraktion kann dann keine Anträge mehr einreichen.">
-                            {% csrf_token %}
-                            {% idempotenzschluessel %}
-                            <c-ui.button type="submit" variant="secondary" size="sm">Zurückziehen<span class="sr-only">: {{ token.name }}</span></c-ui.button>
-                        </form>
+                        <div class="flex flex-wrap gap-2">
+                            <form method="post" action="{% url 'session:settings_api_tokens_renew' tenant_slug=tenant_slug token_id=token.id %}" data-confirm="Neues Token für „{{ token.name }}“ erzeugen? Das bisherige gilt sofort nicht mehr; die Fraktion trägt das neue in Work ein. Ihre Einreichungen bleiben dem Zugang zugeordnet.">
+                                {% csrf_token %}
+                                {% idempotenzschluessel %}
+                                <c-ui.button type="submit" variant="secondary" size="sm">Erneuern<span class="sr-only">: {{ token.name }}</span></c-ui.button>
+                            </form>
+                            <form method="post" action="{% url 'session:settings_api_tokens_revoke' tenant_slug=tenant_slug token_id=token.id %}" data-confirm="Zugang „{{ token.name }}“ zurückziehen? Die Fraktion kann dann keine Anträge mehr einreichen.">
+                                {% csrf_token %}
+                                {% idempotenzschluessel %}
+                                <c-ui.button type="submit" variant="secondary" size="sm">Zurückziehen<span class="sr-only">: {{ token.name }}</span></c-ui.button>
+                            </form>
+                        </div>
                         {% endif %}
                     </li>
                     {% endfor %}
