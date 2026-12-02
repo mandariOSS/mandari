@@ -2,7 +2,7 @@
 """
 Zeitpläne der Suche (``apps.events.schedule``).
 
-- ``vektorindex_nachholen``: alle 15 Minuten (Warteschlange ``index``) Abschnitte der Vektorsuche einbetten, die noch
+- ``vektorindex_nachholen``: alle 15 Minuten (Warteschlange ``ai``, worker-heavy) Abschnitte der Vektorsuche einbetten, die noch
   keinen Vektor haben, höchstens ``JE_LAUF`` Objekte (Issue #1694): etwa nachdem der Einbettungsdienst ausgefallen war
   oder eine Eingabe abgelehnt hat. Ohne ``VEKTORSUCHE=aktiv``, ohne pgvector oder ohne Dienst endet der Lauf sofort.
 
@@ -23,7 +23,7 @@ JE_LAUF: Final = 200
 
 
 @every(minutes=15)
-@task(queue_name="index")
+@task(queue_name="ai")
 def vektorindex_nachholen() -> int:
     """Ausstehende Abschnitte einbetten; Rückgabe: Zahl der eingebetteten Abschnitte."""
     if settings.VEKTORSUCHE != "aktiv":
