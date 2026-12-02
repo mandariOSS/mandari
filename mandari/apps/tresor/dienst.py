@@ -26,6 +26,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.common.encryption import decrypt_key, encrypt_key, generate_key
+from apps.common.feldverschluesselung import Transaktionsspeicher
 from apps.tresor.models import Personenschluessel, Vernichtung
 from apps.tresor.router import tresor_datenbank
 
@@ -127,6 +128,10 @@ def schluessel(kennung: uuid.UUID, *, neu_laden: bool = False) -> bytes | None:
         eintrag = _cache.get(kennung)
     if eintrag is not None and not neu_laden:
         return eintrag[1]
+    if not neu_laden and transaction.get_connection(tresor_datenbank()).in_atomic_block:
+        lokal = Transaktionsspeicher(tresor_datenbank()).holen(("person", kennung))
+        if lokal is not None:
+            return lokal  # type: ignore[no-any-return]
     eingepackt = (
         Personenschluessel.objects.using(tresor_datenbank())
         .filter(pk=kennung)
@@ -139,8 +144,11 @@ def schluessel(kennung: uuid.UUID, *, neu_laden: bool = False) -> bytes | None:
             wert = decrypt_key(bytes(eingepackt))
         except InvalidTag:
             logger.error("Personenschlüssel nicht lesbar", extra={"schluessel": str(kennung)})
-    if not transaction.get_connection(tresor_datenbank()).in_atomic_block:
-        # In einer offenen Transaktion kann der Schlüssel gerade erst entstanden sein (Rollback möglich)
+    if transaction.get_connection(tresor_datenbank()).in_atomic_block:
+        # In einer offenen Transaktion kann der Schlüssel gerade erst entstanden sein (Rollback möglich): nur solange
+        # diese Transaktion läuft, nie im Prozessspeicher
+        Transaktionsspeicher(tresor_datenbank()).ablegen(("person", kennung), wert)
+    else:
         with _sperre:
             _cache[kennung] = (jetzt, wert)
     return wert
@@ -158,6 +166,7 @@ def vernichten(kennung: uuid.UUID, anlass: str) -> bool:
         Vernichtung.objects.using(db).get_or_create(pk=kennung, defaults={"anlass": anlass})
     with _sperre:
         _cache.pop(kennung, None)
+    Transaktionsspeicher(db).verwerfen(("person", kennung))
     logger.info("Personenschlüssel vernichtet", extra={"schluessel": str(kennung), "anlass": anlass})
     return bool(geloescht)
 
@@ -216,6 +225,7 @@ def sicherung_bestaetigen(bis: datetime) -> int:
 def cache_leeren() -> None:
     with _sperre:
         _cache.clear()
+    Transaktionsspeicher(tresor_datenbank()).leeren()
 
 
 def stand() -> dict[str, Any]:

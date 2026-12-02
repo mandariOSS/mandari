@@ -195,6 +195,9 @@ class Transaktionsspeicher:
     def verwerfen(self, schluessel: Any) -> None:
         getattr(self._verbindung(), self.ATTRIBUT, {}).pop(schluessel, None)
 
+    def leeren(self) -> None:
+        getattr(self._verbindung(), self.ATTRIBUT, {}).clear()
+
 
 _transaktion = Transaktionsspeicher()
 
@@ -231,6 +234,7 @@ def cache_leeren() -> None:
     """Zwischengespeicherte Mandantenschlüssel verwerfen (Tests, nach einem Schlüsselwechsel)."""
     with _sperre:
         _cache.clear()
+    _transaktion.leeren()
 
 
 def _schreibschluessel(mandant: models.Model) -> bytes:
