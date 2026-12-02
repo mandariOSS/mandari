@@ -132,6 +132,8 @@ class TestErsterLogin:
         assert (konto.issuer, konto.subject) == (AUSSTELLER, "person-42")
         assert client.session[ANMELDUNG]["mandant"] == str(tenant.pk) and client.session[ANMELDUNG]["mfa"] is False
         assert client.session.get_expiry_age() <= dienst.max_session_hours * 3600
+        # Fester Zeitpunkt: Weitere Anfragen verlängern die Anmeldung nicht
+        assert not isinstance(client.session.get("_session_expiry"), int)
         assert SessionAuditLog.objects.filter(tenant=tenant, action="create").exists()
         assert SessionAuditLog.objects.filter(tenant=tenant, action="login").exists()
 

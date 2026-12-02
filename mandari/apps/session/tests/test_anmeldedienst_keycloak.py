@@ -109,9 +109,7 @@ def _sperren(benutzer: str) -> None:
 
 
 def test_openid_connect(mandari: str) -> None:
-    tenant = _mandant(
-        "musterstadt", SessionAnmeldedienst.OIDC, oidc_issuer=REALM, oidc_client_id="mandari-session"
-    )
+    tenant = _mandant("musterstadt", SessionAnmeldedienst.OIDC, oidc_issuer=REALM, oidc_client_id="mandari-session")
     start = f"{mandari}/session/{tenant.slug}/anmelden/?next=/session/{tenant.slug}/"
     with httpx.Client(timeout=20) as browser:
         antwort = _keycloak_anmelden(browser, start, "paula", "rauchtest-paula")

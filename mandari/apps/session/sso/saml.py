@@ -105,18 +105,23 @@ def _konfiguration(dienst: SessionAnmeldedienst, *, entity_id: str, acs_url: str
 
 def idp_kennung(metadaten: str) -> str:
     """Kennung (entityID) des einzigen Identitätsdienstes mit Anmeldeendpunkt in den Metadaten; sonst ``ValueError``."""
+    from saml2.config import Config
     from saml2.mdstore import MetadataStore
 
     if not metadaten.strip() or len(metadaten) > 2 * 1024 * 1024:
         raise ValueError(METADATEN_UNGUELTIG)
-    from saml2.config import Config
-
     try:
-        speicher = MetadataStore(attrc=[], config=Config())
+        programm = xmlsec1()
+    except AnmeldeError as exc:
+        raise ValueError(exc.meldung) from None
+    konfiguration = Config()
+    konfiguration.xmlsec_binary = programm
+    try:
+        speicher = MetadataStore(attrc=[], config=konfiguration)
         speicher.load("inline", metadaten)
     except Exception:
         raise ValueError(METADATEN_UNGUELTIG) from None
-    kennungen = [kennung for kennung in speicher if speicher.single_sign_on_service(kennung)]
+    kennungen = [k for k in speicher.keys() if speicher.single_sign_on_service(k)]  # noqa: SIM118 – kein dict
     if len(kennungen) != 1:
         raise ValueError(METADATEN_UNGUELTIG)
     if not list(speicher.certs(kennungen[0], "idpsso", use="signing")):

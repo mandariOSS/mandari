@@ -118,7 +118,7 @@ def idp(tmp_path: Path) -> dict[str, Any]:
 @pytest.fixture
 def dienst(tenant: SessionTenant, idp: dict[str, Any]) -> SessionAnmeldedienst:
     rollen = SessionRole.create_default_roles(tenant)
-    dienst = SessionAnmeldedienst.objects.create(
+    return SessionAnmeldedienst.objects.create(
         tenant=tenant,
         enabled=True,
         protocol=SessionAnmeldedienst.SAML,
@@ -131,7 +131,6 @@ def dienst(tenant: SessionTenant, idp: dict[str, Any]) -> SessionAnmeldedienst:
         group_roles=[{"gruppe": "ris-sachbearbeitung", "rolle": str(rollen["clerk"].pk)}],
         mfa_values=[KONTEXT_MFA],
     )
-    return dienst
 
 
 def _server(idp: dict[str, Any], client: Client, tenant: SessionTenant, **weitere: Any) -> Any:

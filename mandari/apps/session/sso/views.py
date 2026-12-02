@@ -17,6 +17,7 @@ Gescheiterte Anmeldungen zeigen eine feste Meldung und stehen mit kurzem Grund i
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 from typing import Any, cast
 
 from django.conf import settings
@@ -24,6 +25,7 @@ from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.cache import never_cache
@@ -198,17 +200,23 @@ def _abschliessen(
     request: HttpRequest, tenant: SessionTenant, dienst: SessionAnmeldedienst, angaben: Angaben, weiter: str
 ) -> HttpResponse:
     """Konto und Zugang (``konten.anmelden``), dann die Anmeldung bei mandari wie nach Passwort und zweitem Faktor."""
+    from django.contrib.auth import login
+
     from apps.accounts.services import SessionService
-    from apps.accounts.views import complete_login
 
     ergebnis = konten.anmelden(dienst, angaben)
     if ergebnis.verknuepft:
         # Bisher mit Passwort angemeldet: Diese Sitzungen enden, ab jetzt gilt nur der Anmeldedienst
         SessionService.revoke_all_sessions(ergebnis.user, request=request)
     cast(Any, request).anmeldegrund = f"Anmeldedienst {dienst.display_name}"[:120]
-    complete_login(request, ergebnis.user, remember=False, second_factor=False)
+    # Wie apps.accounts.views.complete_login (ohne Import der Ansichten der Plattform): anmelden, Gerät erfassen
+    login(request, ergebnis.user, backend="django.contrib.auth.backends.ModelBackend")
     request.session[ANMELDUNG] = {"mandant": str(tenant.pk), "zeit": int(time.time()), "mfa": ergebnis.mfa}
-    request.session.set_expiry(int(dienst.max_session_hours) * 3600)
+    # Fester Zeitpunkt statt Sekunden: Die Sitzung verlängert sich sonst mit jeder Anfrage (SESSION_SAVE_EVERY_REQUEST),
+    # und eine Sperre im Anmeldedienst wirkte nie
+    request.session.set_expiry(timezone.now() + timedelta(hours=int(dienst.max_session_hours)))
+    if request.session.session_key:
+        SessionService.create_session(ergebnis.user, request, request.session.session_key)
     # Zwei-Faktor-Pflicht für diese Anmeldung neu bewerten (apps.accounts.middleware)
     request.session.pop(POLICY_CACHE_SESSION_KEY, None)
     return HttpResponseRedirect(_weiter(request, tenant, weiter))
