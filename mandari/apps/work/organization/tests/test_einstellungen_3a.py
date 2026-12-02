@@ -144,10 +144,11 @@ def test_anmeldesicherheit_ist_eigene_seite_und_bleibt_nach_dem_speichern(
     assert not org.require_2fa
 
 
-def test_partei_der_organisation_bleibt_gewaehlt(org: Any, admin: Any, client_for: Any) -> None:
-    """Die eigene Partei ist gesperrt und geht über ein verstecktes Feld mit (bisher Inline-onclick)."""
+def test_parteien_nur_lesend(org: Any, admin: Any, client_for: Any) -> None:
+    """Parteien legt die Plattform fest (Issue #1685): kein Formular, nur die eigene Partei, kein Inline-onclick."""
     html = _html(client_for(admin.user).get(_url("organization", org)))
-    assert f'<input type="hidden" name="parties" value="{org.party_group_id}">' in html
+    assert 'name="parties"' not in html and 'value="update_parties"' not in html
+    assert org.party_group.name in html
     assert "onclick" not in html
 
 
