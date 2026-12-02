@@ -24,6 +24,7 @@ from apps.tenants.models import Organization, PartyGroup
 from apps.work.motions import ki_credits
 from apps.work.motions.models import KiGuthabenBuchung, KiGuthabenkonto, OrganizationAITokenUsage
 from apps.work.motions.services import MotionAIService
+from apps.work.motions.views import bereitstellung
 from insight_core.models import OParlBody, OParlSource
 
 pytestmark = pytest.mark.django_db
@@ -263,6 +264,18 @@ def test_api_prueft_eingaben(api: Client) -> None:
         "/api/provisioning/v2/work/BS-00001/ai-credits", data="{}", content_type="application/json"
     )
     assert ohne_schluessel.status_code == 401
+
+
+def test_api_gibt_keinen_ausnahmetext_aus(api: Client, monkeypatch: pytest.MonkeyPatch) -> None:
+    def ablehnen(*args: Any, **kwargs: Any) -> Any:
+        raise ki_credits.AufladungError("interner Grund")
+
+    monkeypatch.setattr(ki_credits, "aufladen", ablehnen)
+    antwort = _gutschreiben(api, "BS-00001", {"credits": 10, "reference": "RE-1"})
+
+    assert antwort.status_code == 400
+    assert antwort.json()["fields"] == {"credits": bereitstellung.AUFLADUNG_ABGELEHNT}
+    assert "interner Grund" not in antwort.content.decode()
 
 
 def test_api_setzt_freie_credits_je_monat(api: Client, org: Organization) -> None:

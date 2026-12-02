@@ -205,9 +205,12 @@ def test_ordner_unter_gastordner_haengen_nur_mit_freigaberecht_an_den_dokumenten
     # Umbenennen und Umhängen innerhalb desselben freigegebenen Bereichs bleiben möglich
     fremd.visibility = "organization"
     fremd.save(update_fields=["visibility"])
-    client_for(kollegin.user).post(url, {"name": "Sammlung neu", "parent": str(gastordner.id)})
+    antwort = client_for(kollegin.user).post(url, {"name": "Sammlung neu", "parent": str(gastordner.id)})
     eigener.refresh_from_db()
     assert eigener.name == "Sammlung neu" and eigener.parent_id == gastordner.id
+    # Zurück in die Dokumentenliste mit geöffnetem Ordner (Ziel auf dem eigenen Host, CodeQL #99/#100)
+    liste = reverse("work:documents", kwargs={"org_slug": org.slug})
+    assert antwort.status_code == 302 and antwort.url == f"{liste}?ordner={eigener.id}"
 
 
 @pytest.mark.django_db
