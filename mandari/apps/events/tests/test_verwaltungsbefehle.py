@@ -17,6 +17,8 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from pathlib import Path
@@ -163,6 +165,78 @@ def test_fehlschlag_wird_nicht_wiederholt(monkeypatch: pytest.MonkeyPatch, lauf:
     monkeypatch.setattr(subprocess, "run", lauf)
     with pytest.raises(PermanentTaskError):
         verwaltungsbefehle.befehl_ausfuehren.call("verify_audit_chain", [], 5)
+
+
+def test_hoechstens_so_viele_befehle_zugleich_wie_eingestellt(monkeypatch: pytest.MonkeyPatch, settings: Any) -> None:
+    """Vier Termine zur selben Minute starten höchstens ``EVENTS_BEFEHLE_PARALLEL`` Prozesse zugleich (#1690).
+
+    Am 02.12.2026 liefen um 07:15 Uhr vier Befehle gleichzeitig, je rund 220 MB; der Worker überschritt seine
+    Speichergrenze von 1 GB, und der Kernel beendete ihn.
+    """
+    settings.EVENTS_BEFEHLE_PARALLEL = 2
+    zaehler = threading.Lock()
+    stand = {"laufend": 0, "hoechstens": 0, "gestartet": 0}
+    freigabe = threading.Event()
+
+    def lauf(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        with zaehler:
+            stand["laufend"] += 1
+            stand["gestartet"] += 1
+            stand["hoechstens"] = max(stand["hoechstens"], stand["laufend"])
+        freigabe.wait(10)
+        with zaehler:
+            stand["laufend"] -= 1
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(subprocess, "run", lauf)
+    faeden = [
+        threading.Thread(target=verwaltungsbefehle.befehl_ausfuehren.call, args=(befehl, [], 60))
+        for befehl in ("check_source_health", "loeschabgleich", "send_task_due_reminders", "build_meeting_packages")
+    ]
+    for faden in faeden:
+        faden.start()
+    ende = time.monotonic() + 5
+    while stand["gestartet"] < 2 and time.monotonic() < ende:
+        time.sleep(0.01)
+    time.sleep(0.2)  # Gelegenheit für einen dritten Start, den es nicht geben darf
+    assert stand["laufend"] == 2
+
+    freigabe.set()
+    for faden in faeden:
+        faden.join(10)
+    assert stand == {"laufend": 0, "hoechstens": 2, "gestartet": 4}
+
+
+def test_ohne_freien_platz_scheitert_der_lauf_nach_der_wartezeit(
+    monkeypatch: pytest.MonkeyPatch, settings: Any
+) -> None:
+    settings.EVENTS_BEFEHLE_PARALLEL = 1
+    monkeypatch.setattr(verwaltungsbefehle, "MAX_WARTEZEIT", 0.05)
+    lauf = _Lauf()
+    monkeypatch.setattr(subprocess, "run", lauf)
+    plaetze = verwaltungsbefehle.befehlsplaetze()
+    assert plaetze.acquire(blocking=False)
+    try:
+        with pytest.raises(PermanentTaskError, match="kein freier Platz"):
+            verwaltungsbefehle.befehl_ausfuehren.call("check_source_health", [], 60)
+    finally:
+        plaetze.release()
+    assert lauf.aufrufe == []
+
+
+def test_wartezeit_geht_von_der_zeitgrenze_ab(monkeypatch: pytest.MonkeyPatch, settings: Any) -> None:
+    """Der Prozess endet trotz Warten vor der Zeitgrenze des Runners."""
+    settings.EVENTS_BEFEHLE_PARALLEL = 1
+    monkeypatch.setattr(verwaltungsbefehle, "MAX_ZEITGRENZE", 10)
+    lauf = _Lauf()
+    monkeypatch.setattr(subprocess, "run", lauf)
+    plaetze = verwaltungsbefehle.befehlsplaetze()
+    assert plaetze.acquire(blocking=False)
+    threading.Timer(1.2, plaetze.release).start()
+
+    assert verwaltungsbefehle.befehl_ausfuehren.call("check_source_health", [], 10) == 0
+    (_, kwargs), *_ = lauf.aufrufe
+    assert kwargs["timeout"] <= 9
 
 
 def test_befehl_laeuft_wirklich_als_prozess() -> None:
