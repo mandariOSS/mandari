@@ -13,10 +13,13 @@ from typing import Any
 
 from django.core.management.base import BaseCommand
 
+from apps.common.einmalig import EinmaligMixin
 from apps.work.ris import auswertung, eingang
 
 
-class Command(BaseCommand):
+class Command(EinmaligMixin, BaseCommand):
+    sperre = "anfragen_abholen"
+    sperre_ttl = 300
     help = "Weitergeleitete Anfragen aus dem Postfach holen und alte löschen (Anfrage beantworten, Schritt 5)."
 
     def handle(self, *args: Any, **options: Any) -> None:
