@@ -390,13 +390,50 @@ def test_abgelehntes_passwort_legt_keinen_admin_an_und_sagt_es(tmp_path: Path) -
     assert "createsuperuser" in lauf.ausgabe, "der Weg von Hand steht in der Meldung"
 
 
-def test_installer_nennt_die_zahl_der_quellen() -> None:
-    """Die Kommunenauswahl nennt so viele Quellen, wie import_oparl_sources anlegt, und nur vorhandene Großstädte."""
-    from insight_core.management.commands.import_oparl_sources import OPARL_SOURCES
-
+def test_installer_aktiviert_quellen_nur_einzeln_und_begrenzt() -> None:
+    """Issue #962: kein „Alle aktivieren“ oder „Großstädte“ mehr; Standard überspringen, höchstens zehn auf einmal."""
     text = SKRIPT.read_text(encoding="utf-8")
-    namen = {name for name, _url in OPARL_SOURCES}
-    zahlen = {int(z) for z in re.findall(r"(\d+) Kommunen", text[text.index("configure_oparl_sources() {") :])}
-    grossstaedte = re.findall(r"'([^']+)'", text[text.index("names = [") : text.index("]", text.index("names = ["))])
-    assert zahlen == {len(OPARL_SOURCES), len(grossstaedte)}, zahlen
-    assert set(grossstaedte) <= namen, set(grossstaedte) - namen
+    auswahl = text[text.index("configure_oparl_sources() {") : text.index("# Verify Installation")]
+    assert "update(is_active=True)" not in auswahl, "keine Massenaktivierung"
+    assert "Großstädte" not in auswahl and "Alle Quellen" not in auswahl
+    assert 'read -p "  Auswahl [2]: " oparl_choice' in auswahl and '"${oparl_choice:-2}"' in auswahl
+    assert "MAX_SOURCES_AT_INSTALL=10" in text and "gueltig[:hoechstens]" in auswahl
+    # Die Zahl der Quellen kommt aus der Datenbank, nicht als feste Zahl im Text
+    assert not re.search(r"\d+ Kommunen", auswahl)
+
+
+@pytest.mark.parametrize(
+    ("umgebung", "erwartet"),
+    [
+        (
+            {
+                "EMAIL_HOST": "smtp.meine-kommune.de",
+                "EMAIL_PORT": "465",
+                "EMAIL_HOST_USER": "ris",
+                "EMAIL_HOST_PASSWORD": "geheim$mit Leerzeichen",
+                "DEFAULT_FROM_EMAIL": "ris@meine-kommune.de",
+            },
+            {
+                "EMAIL_HOST": "smtp.meine-kommune.de",
+                "EMAIL_PORT": "465",
+                "EMAIL_USE_SSL": "true",
+                "EMAIL_USE_TLS": "false",
+                "EMAIL_HOST_PASSWORD": "'geheim$mit Leerzeichen'",
+                "DEFAULT_FROM_EMAIL": "ris@meine-kommune.de",
+            },
+        ),
+        ({"EMAIL_HOST": "smtp.meine-kommune.de"}, {"EMAIL_PORT": "587", "EMAIL_USE_TLS": "true"}),
+        ({}, {"EMAIL_HOST": None}),
+    ],
+)
+def test_mailserver_aus_der_umgebung_in_die_env(
+    tmp_path: Path, umgebung: dict[str, str], erwartet: dict[str, str | None]
+) -> None:
+    """Issue #962: Der Installer fragt den Mailserver ab (unbeaufsichtigt aus EMAIL_* der Umgebung)."""
+    lauf = _lauf(tmp_path, "--unattended", umgebung={"DOMAIN": "localhost", **ADMIN, **umgebung})
+
+    assert lauf.rc == 0, lauf.ausgabe
+    for name, wert in erwartet.items():
+        assert _env_zeile(lauf.arbeit, name) == wert, name
+    if not umgebung:
+        assert "# EMAIL_HOST=smtp.example.com" in (lauf.arbeit / ".env").read_text(encoding="utf-8")

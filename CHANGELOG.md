@@ -6,6 +6,15 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Geändert
+- Installer (`install.sh`), Kommunenauswahl (#962): „Alle Quellen aktivieren“ und „Nur Großstädte“ entfallen. Beide schalteten auch Quellen ein, deren Betreiber automatisierte Abrufe sperren oder nur zu bestimmten Zeiten erlauben, „Alle“ fragte rund hundert Quellen auf einmal ab. Übrig bleiben „Einzelne Kommunen auswählen“ (höchstens zehn auf einmal, weitere im Admin) und „Überspringen“ als Vorgabe; der Text nennt die Zahl der Quellen aus der Datenbank statt einer festen, veralteten Zahl und weist auf Sperren und den gestaffelten Abruf hin (`INGESTOR_SYNC_POOL_SIZE`).
+
+### Hinzugefügt
+- Installer (`install.sh`): Abfrage des Mailservers (#962), optional; ohne Eingabe wie bisher später im Admin. Server, Port (465 = SSL, sonst STARTTLS), Benutzer, Passwort und Absender landen in der `.env` (Passwort in einfachen Anführungszeichen, `$` wird nicht ersetzt). Unbeaufsichtigt gelten `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` und `DEFAULT_FROM_EMAIL` aus der Umgebung.
+
+### Behoben
+- `mandari/README.md` nannte noch das entfernte Modul `minutes` (#962).
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit
