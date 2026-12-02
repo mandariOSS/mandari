@@ -181,7 +181,7 @@ def test_freigegeben_fuer_die_schnittstelle_aber_nur_fuer_die_person() -> None:
 # transaction=True: Der Consumer schließt über database_sync_to_async alte Verbindungen
 @pytest.mark.django_db(transaction=True)
 def test_consumer_sichert_ueber_den_befehl(autorin: Any, dokument: Motion) -> None:
-    consumer = DocumentCollaborationConsumer()
+    consumer = DocumentCollaborationConsumer()  # type: ignore[no-untyped-call]
     consumer.document_id = str(dokument.pk)
     consumer.user = autorin.user
     consumer.user_info = {"access_level": "edit"}
@@ -206,7 +206,7 @@ def test_consumer_sichert_ueber_den_befehl(autorin: Any, dokument: Motion) -> No
 @pytest.mark.django_db(transaction=True)
 def test_consumer_meldet_abgelehnte_sicherung(autorin: Any, dokument: Motion) -> None:
     """Lehnt der Befehl ab (hier: inzwischen eingereicht), merkt sich die Verbindung das für yjs_save_rejected."""
-    consumer = DocumentCollaborationConsumer()
+    consumer = DocumentCollaborationConsumer()  # type: ignore[no-untyped-call]
     consumer.document_id = str(dokument.pk)
     consumer.user = autorin.user
     consumer.user_info = {"access_level": "edit"}
