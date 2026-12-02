@@ -9649,7 +9649,7 @@ Beispiel 2:
 | `meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404). |
 | `html` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Notizen als HTML des Editors; leer löscht sie. |
 | `base` | nein | Zeichenkette (Muster `^[0-9a-f]{16}$`) | Fingerabdruck der Notizen, von denen der Editor ausgeht (aus der letzten Quittung); ohne Angabe wird ohne Prüfung gespeichert. |
-| `state` | nein, Inhalt | Zeichenkette (höchstens 4000000 Zeichen) | Zustand des gemeinsamen Editors beim Live-Mitschreiben (Yjs, base64), wird verschlüsselt mit den Notizen gespeichert; optional. |
+| `state` | nein, Inhalt | Zeichenkette (höchstens 4000000 Zeichen) | Zustand des gemeinsamen Editors beim Live-Mitschreiben (Yjs, base64), wird verschlüsselt mit den Notizen gespeichert; optional. Nur aus der eigenen Oberfläche: Über das Access-Token einer Anwendung lehnt der Befehl ihn mit 422 ab. |
 
 Beispiel 1:
 

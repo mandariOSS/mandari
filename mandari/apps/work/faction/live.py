@@ -220,7 +220,7 @@ class ProtokollNotizenConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc
         if len(data) > ZUSTAND_MAX_ZEICHEN:
             return
         try:
-            zustand = base64.b64decode(data, validate=True)
+            base64.b64decode(data, validate=True)
         except (ValueError, binascii.Error):
             return
         # Solange ein anderer Editor den leeren Zustand füllt, speichert nur er (die anderen hätten noch einen leeren
@@ -229,9 +229,9 @@ class ProtokollNotizenConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc
         if fuellt and fuellt != self.kennung:
             logger.debug("Live-Notizen %s: Speichern von %s übersprungen, %s füllt", self.item_id, self.kennung, fuellt)
             return
-        ergebnis = await self._persistieren(data, zustand, html)
+        ergebnis = await self._persistieren(data, html)
         if ergebnis is None:
-            logger.debug("Live-Notizen %s: Speichern von %s ohne Recht", self.item_id, self.kennung)
+            logger.debug("Live-Notizen %s: Speichern von %s abgelehnt", self.item_id, self.kennung)
             return
         if ergebnis.get("abweichung"):
             # Die Notizen wurden ohne Verbindung geändert: alle verbundenen Editoren bauen neu auf (einmal)
@@ -251,12 +251,12 @@ class ProtokollNotizenConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc
             )
 
     @database_sync_to_async  # type: ignore[untyped-decorator]
-    def _persistieren(self, daten: str, zustand: bytes, html: str) -> dict[str, Any] | None:
+    def _persistieren(self, daten: str, html: str) -> dict[str, Any] | None:
         """
-        Notizen und Zustand über den Befehl ``work.factionagendaitem.update_notes`` speichern (Issue #1590): Rechte
-        (Protokollrecht, Nichtöffentliches, Genehmigung) prüft der Befehl bei jedem Speichern, nicht erst bei der
-        nächsten Rechteprüfung der Verbindung. ``None`` ohne Recht; ``abweichung``, wenn inzwischen jemand ohne
-        Verbindung gespeichert hat (409).
+        Notizen und Zustand (``daten``, base64) über den Befehl ``work.factionagendaitem.update_notes`` speichern
+        (Issue #1590): Rechte (Protokollrecht, Nichtöffentliches, Genehmigung) prüft der Befehl bei jedem Speichern,
+        nicht erst bei der nächsten Rechteprüfung der Verbindung. ``None``, wenn er ablehnt (Recht, Inhalt);
+        ``abweichung``, wenn inzwischen jemand ohne Verbindung gespeichert hat (409).
         """
         from apps.work import befehle
         from apps.work.befehle.laufende_sitzung import NOTIZEN
@@ -277,6 +277,8 @@ class ProtokollNotizenConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc
         if ergebnis.quittung is None:
             if ergebnis.problem is not None and ergebnis.problem.status == 409:
                 return {"abweichung": True, "html": sitzung.notizen(self._top() or item)}
+            if ergebnis.problem is not None and ergebnis.problem.status >= 500:
+                logger.warning("Live-Notizen %s: Speichern gescheitert (%s)", self.item_id, ergebnis.problem.status)
             return None
         item = self._top() or item
         notizen = sitzung.notizen(item)

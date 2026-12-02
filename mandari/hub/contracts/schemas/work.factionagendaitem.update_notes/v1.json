@@ -40,7 +40,7 @@
     },
     "state": {
       "title": "Zustand des Editors",
-      "description": "Zustand des gemeinsamen Editors beim Live-Mitschreiben (Yjs, base64), wird verschlüsselt mit den Notizen gespeichert; optional.",
+      "description": "Zustand des gemeinsamen Editors beim Live-Mitschreiben (Yjs, base64), wird verschlüsselt mit den Notizen gespeichert; optional. Nur aus der eigenen Oberfläche: Über das Access-Token einer Anwendung lehnt der Befehl ihn mit 422 ab.",
       "type": "string",
       "maxLength": 4000000,
       "x-content": true

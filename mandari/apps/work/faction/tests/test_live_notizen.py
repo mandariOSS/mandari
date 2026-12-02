@@ -280,6 +280,44 @@ def test_speichern_laeuft_ueber_den_befehl(vorsitz: Any, top: Any) -> None:
     assert sitzung.notizen(top) == "<p>Befehl</p>"
 
 
+def _consumer(membership: Any, item: FactionAgendaItem, basis: str | None) -> ProtokollNotizenConsumer:
+    consumer = ProtokollNotizenConsumer()
+    consumer.item_id = str(item.pk)
+    consumer.membership = membership
+    consumer.basis = basis
+    return consumer
+
+
+@pytest.mark.django_db(transaction=True)
+def test_abweichung_nach_speichern_ohne_verbindung(vorsitz: Any, top: Any) -> None:
+    """Hat jemand ohne Verbindung gespeichert, lehnt der Befehl mit 409 ab: alle Editoren bauen neu auf."""
+    from asgiref.sync import async_to_sync
+
+    sitzung.notizen_speichern(top, "<p>Aus dem Formular</p>", basis=None, membership=vorsitz)
+    consumer = _consumer(vorsitz, top, sitzung.fingerabdruck(""))
+
+    ergebnis = async_to_sync(consumer._persistieren)(_b64(ZUSTAND), "<p>Live</p>")
+
+    assert ergebnis == {"abweichung": True, "html": "<p>Aus dem Formular</p>"}
+    top.refresh_from_db()
+    assert sitzung.notizen(top) == "<p>Aus dem Formular</p>"
+    assert not FactionNotesState.objects.filter(item=top).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_nichtoeffentlicher_top_prueft_der_befehl_bei_jedem_speichern(vorsitz: Any, noe_top: Any) -> None:
+    """Wer nicht mehr vereidigt ist, speichert nichts, auch mit offener Verbindung und Protokollrecht."""
+    from asgiref.sync import async_to_sync
+
+    consumer = _consumer(vorsitz, noe_top, None)
+    assert async_to_sync(consumer._persistieren)(_b64(ZUSTAND), "<p>Vorher</p>") is not None
+    _vereidigung_entziehen(vorsitz)
+
+    assert async_to_sync(consumer._persistieren)(_b64(ZUSTAND), "<p>Geheim</p>") is None
+    noe_top.refresh_from_db()
+    assert sitzung.notizen(noe_top) == "<p>Vorher</p>"
+
+
 @pytest.mark.django_db(transaction=True)
 def test_nur_ein_editor_fuellt_den_leeren_zustand(vorsitz: Any, make_member: Any, org: Any, top: Any) -> None:
     sitzung.notizen_speichern(top, "<p>Vorhanden</p>", basis=None, membership=vorsitz)

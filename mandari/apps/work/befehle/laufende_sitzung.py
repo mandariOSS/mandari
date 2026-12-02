@@ -30,7 +30,7 @@ from typing import Any, Final
 
 from django.core.exceptions import PermissionDenied
 
-from hub.commands import CommandError, HandlerResult
+from hub.commands import CommandError, HandlerResult, channel
 
 from . import Kontext, befehl
 from .fraktionssitzungen import ANSEHEN, sitzung, verwehrt
@@ -49,6 +49,10 @@ NOTIZEN_KONFLIKT: Final = (
     "sie zusammen."
 )
 ZUSTAND_UNGUELTIG: Final = "Der Zustand des Editors ist nicht lesbar."
+ZUSTAND_NUR_LIVE: Final = (
+    "Den Zustand des Editors speichert nur das Live-Mitschreiben in mandari, nicht eine Anwendung. Bitte nur die Notizen "
+    "senden."
+)
 AUFGABE_FEHLT: Final = "Bitte beschreiben Sie die Aufgabe."
 NIEMAND: Final = "Die Auswahl enthält niemanden, der die Aufgabe bekommen kann."
 AUFGABE_GESPERRT: Final = "Keine Berechtigung für diese Aufgabe."
@@ -114,6 +118,10 @@ def notizen_speichern(kontext: Kontext) -> HandlerResult:
 
     zustand: bytes | None = None
     if (roh := kontext.inhalt.get("state")) is not None:
+        # Der Zustand gehört dem gemeinsamen Editor: Von einer Anwendung angenommen, hielte er deren Text vor den
+        # verbundenen Editoren verborgen (kein Neuaufbau) und überschriebe ihn beim nächsten Live-Speichern
+        if channel.von_anwendung():
+            raise CommandError.rule(ZUSTAND_NUR_LIVE, "state")
         try:
             zustand = base64.b64decode(str(roh), validate=True)
         except (ValueError, binascii.Error):

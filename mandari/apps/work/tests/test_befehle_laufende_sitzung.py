@@ -524,6 +524,30 @@ def test_vorlage_ausserhalb_der_kommunen_nennt_keine_vorlage(welt: Welt) -> None
     assert seite.status_code == 404
 
 
+def test_zustand_des_editors_nicht_von_anwendungen(welt: Welt) -> None:
+    """Den Zustand des gemeinsamen Editors speichert nur das Live-Mitschreiben, nie eine Anwendung (Issue #1590)."""
+    import base64
+
+    app = h.anwendung(name="Fraktionsapp", scopes=["openid", catalog.WORK_SCHREIBEN])[0]
+    with h.eingeschaltet():
+        enable_2fa(welt.vorsitz.user)
+        token = h.access_token(app, welt.vorsitz.user, scope=f"openid {catalog.WORK_SCHREIBEN}")
+        inhalt = {**_am_top(welt), "html": "<p>App</p>"}
+        mit_zustand = _api(
+            Client(),
+            welt.org,
+            ls.NOTIZEN,
+            {**inhalt, "state": base64.b64encode(b"zustand").decode()},
+            Authorization=f"Bearer {token}",
+        )
+        ohne_zustand = _api(Client(), welt.org, ls.NOTIZEN, inhalt, Authorization=f"Bearer {token}")
+
+    assert mit_zustand.status_code == 422
+    assert mit_zustand.json()["detail"] == ls.ZUSTAND_NUR_LIVE
+    assert ohne_zustand.status_code == 201, ohne_zustand.content
+    assert sitzung.notizen(FactionAgendaItem.objects.get(pk=welt.item.pk)) == "<p>App</p>"
+
+
 def test_rollen_mit_access_token_und_im_aenderungsprotokoll(welt: Welt) -> None:
     app = h.anwendung(name="Fraktionsapp", scopes=["openid", catalog.WORK_SCHREIBEN])[0]
     with h.eingeschaltet():
