@@ -4,8 +4,8 @@
 
 Der Bericht zählt je Modul die Fremdschlüssel, Migrationen und Importe von außerhalb. Die Tests halten fest, dass
 bekannte Kopplungen gefunden werden (Gegenprobe), dass nichts aus dem Modul selbst zählt und dass der Bestand der
-import-linter-Verträge gelesen wird. Die Zahlen selbst stehen in der ADR und dürfen nur sinken; das prüft der
-Ratchet von import-linter, hier nicht.
+import-linter-Verträge gelesen wird. Fremdschlüssel und Migrationen dürfen nur weniger werden (``OBERGRENZEN``, Stand
+der ADR); die Importe bewacht der Ratchet von import-linter.
 """
 
 from __future__ import annotations
@@ -20,6 +20,14 @@ from apps.common.management.commands import installationsprofil_stufe2 as stufe2
 
 SESSION = ("apps.session",)
 WORK = ("apps.work",)
+#: Stand 03.12.2026 (ADR „Installationsprofile“, Abschnitt 3): sinkt ein Wert, hier und in der ADR nachziehen
+OBERGRENZEN = {"session": {"fremdschluessel": 3, "migrationen": 2}, "work": {"fremdschluessel": 1, "migrationen": 1}}
+
+
+def test_hindernisse_werden_nicht_mehr() -> None:
+    for kennung, pakete in (("session", SESSION), ("work", WORK)):
+        assert len(stufe2.fremdschluessel(pakete)) <= OBERGRENZEN[kennung]["fremdschluessel"], kennung
+        assert len(stufe2.migrationen(pakete)) <= OBERGRENZEN[kennung]["migrationen"], kennung
 
 
 def test_fremdschluessel_von_aussen_auf_session() -> None:

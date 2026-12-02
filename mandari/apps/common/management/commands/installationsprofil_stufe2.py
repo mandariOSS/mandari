@@ -80,7 +80,7 @@ def _pyproject() -> Path | None:
 
 
 def importe(pakete: tuple[str, ...], pfad: Path | None = None) -> list[str] | None:
-    """Ausnahmen der import-linter-Verträge von außerhalb in ``pakete``; ``None`` ohne ``pyproject.toml`` (Image)."""
+    """Ausnahmen der import-linter-Verträge von außerhalb in ``pakete``; ``None``, wenn ``pyproject.toml`` fehlt."""
     pfad = pfad or _pyproject()
     if pfad is None:
         return None
