@@ -7,7 +7,8 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 ## [Unreleased]
 
 ### Hinzugefügt
-- Betrieb, `manage.py doctor` prüft jetzt alle Integrationen (#964): Suchindex (Zustand des Clusters), Ingestor (Lebenszeichen, ohne aktive Quelle übersprungen), Widersprüche der Schalter der Datendrehscheibe (Abonnements ohne Ereignisse der Erzeuger, Änderungsfeed ganz ohne Ereignisse, `EVENTS_WORKER_REQUIRED=false` trotz Bedarf), KI-Anbieter (Modellliste ohne Kosten, eingetragene Modelle angeboten), Texterkennung (Tesseract, pdftoppm, Sprachpaket `deu`), externe Texterkennung (Mistral: Basis-URL, Positivliste, Schlüssel) und Geodienste (Photon, Nominatim, Kartenkacheln mit unserer Kennung und im Takt je Host). Keine Ausgabe nennt ein Geheimnis. Die Widersprüche der Schalter meldet auch `manage.py check --deploy` (Warnung `mandari.W964`). Neue Admin-Seite **System › Integrationen** (nur Superuser) mit denselben Prüfungen auf Knopfdruck, Verweisen auf docs.mandari.de und auf die Testknöpfe für Mail und KI. `install.sh` und `update.sh` zeigen am Ende das Ergebnis samt Abgleich der `.env`; ein Fehler bricht nichts ab. `DEPLOYMENT.md`: Checkliste um Mailserver, Absender, Objektspeicher und KI ergänzt.
+### Geändert
+- KI-Verbindungsprüfung: Bei HTTP 401 heißt es jetzt „Schlüssel abgelehnt (HTTP 401) oder Modellname beim Anbieter unbekannt“, weil manche Anbieter (etwa Hetzner) so auch auf einen unbekannten Modellnamen antworten (#1689).
 
 ### Behoben
 - Betrieb, Worker: Höchstens zwei Verwaltungsbefehle (Zeitpläne `befehl:…`) laufen gleichzeitig als eigener Prozess, weitere warten bis zu 15 Minuten auf einen freien Platz; die Wartezeit geht von ihrer Zeitgrenze ab (#1690). Jeder Befehl lädt Django ganz (rund 220 MB). Am 02.12.2026 starteten um 07:15 Uhr vier zugleich, der Worker überschritt seine Speichergrenze von 1 GB, der Kernel beendete ihn, und die vier Läufe endeten als gescheitert. Einstellbar mit `EVENTS_BEFEHLE_PARALLEL` (Standard 2).

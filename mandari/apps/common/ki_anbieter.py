@@ -109,6 +109,15 @@ class Preis:
 
 
 @dataclass(frozen=True)
+class StufenModell:
+    """Vorschlag einer Vorlage für eine Modellstufe in Work: Modell beim Anbieter und sein Listenpreis (netto)."""
+
+    stufe: Stufe
+    modell: str
+    preis: Preis
+
+
+@dataclass(frozen=True)
 class AnbieterVorlage:
     """
     Bekannter OpenAI-kompatibler Anbieter: Anzeige, Vertragspartner, Verarbeitungsort, Standard-Basis-URL.
@@ -116,7 +125,8 @@ class AnbieterVorlage:
     Der Verarbeitungsort erscheint in Einwilligung und Hinweisen; er nennt nur, was eine Quelle des Anbieters
     belegt (Fundstelle als Kommentar an der Vorlage). ``auch_max_completion_tokens``: Der Anbieter beachtet
     ``max_tokens`` nicht, die Antwortlänge geht zusätzlich als ``max_completion_tokens`` mit. ``denkaufwand``: Wert
-    für ``reasoning_effort`` in jeder Anfrage; leer schickt das Feld nicht.
+    für ``reasoning_effort`` in jeder Anfrage; leer schickt das Feld nicht. ``stufen``: Modelle und Listenpreise
+    für die Modellstufen in Work, die ``ki_anbieter einrichten --stufen-der-vorlage`` übernimmt.
     """
 
     anzeigename: str
@@ -125,11 +135,32 @@ class AnbieterVorlage:
     basis_url: str
     auch_max_completion_tokens: bool = False
     denkaufwand: str = ""
+    stufen: tuple[StufenModell, ...] = ()
 
 
 #: Vorlagen für die Auswahl im Admin. Nutzbar ist eine Vorlage nur, wenn ihr Host ausdrücklich in der
 #: Positivliste ``KI_ERLAUBTE_HOSTS`` steht; eine Vorlage allein gibt keinen Host frei.
 ANBIETER_VORLAGEN: dict[str, AnbieterVorlage] = {
+    # Hetzner Online GmbH, Gunzenhausen. „Sämtliche im Rahmen des Inference-Dienstes verarbeiteten Daten werden
+    # ausschließlich innerhalb der Europäischen Union (EU) verarbeitet“, Anfragen und Antworten werden nicht
+    # gespeichert (hetzner.com/de/legal/privacy-policy, Abschnitt 4.5.2), „Die Modelle laufen ausnahmslos in unseren
+    # eigenen Rechenzentren“ (hetzner.com/de/ai/inference-api), Stand 12/2026. Ohne ``reasoning_effort`` denken die
+    # GLM-Modelle auf der höchsten Stufe („max“) und können die ganze Antwortlänge verbrauchen; „low“ kennen GLM 5.3,
+    # GLM 5.3 Flash und Kolibri 1 (docs.hetzner.com/de/ai/inference-api/models/models-and-licences). Ein unbekannter
+    # Modellname ergibt dort HTTP 401, nicht 404. Preise: Listenpreise je Million Token ohne Umsatzsteuer, Stand
+    # 12/2026 (die Produktseite nennt sie mit 19 % Umsatzsteuer).
+    "hetzner": AnbieterVorlage(
+        anzeigename="Hetzner Inference API",
+        vertragspartner="Hetzner Online GmbH",
+        verarbeitungsort="Eigene Rechenzentren von Hetzner, Verarbeitung nur in der EU – laut Anbieter",
+        basis_url="https://inference.hetzner.com/v1",
+        denkaufwand="low",
+        stufen=(
+            StufenModell(Stufe.HOCH, "zai-org/GLM-5.3", Preis(Decimal("0.63"), Decimal("2.52"))),
+            StufenModell(Stufe.MITTEL, "zai-org/GLM-5.3-Flash", Preis(Decimal("0.10"), Decimal("0.40"))),
+            StufenModell(Stufe.NIEDRIG, "Aleph-Alpha/Kolibri-1", Preis(Decimal("0.07"), Decimal("0.28"))),
+        ),
+    ),
     # Nicht als Standard vorgesehen; wirkt nur nach ausdrücklicher Freigabe des Hosts
     "stackit": AnbieterVorlage(
         anzeigename="STACKIT AI Model Serving",
@@ -155,6 +186,12 @@ ANBIETER_VORLAGEN: dict[str, AnbieterVorlage] = {
         # Denken und antworten leer (geprüft 30.11.2026, Issue #1641). „low“ nehmen alle Modelle an, „none“ lehnt
         # gpt-oss-120b mit HTTP 400 ab.
         denkaufwand="low",
+        # Listenpreise je Million Token ohne Umsatzsteuer, Stand 11/2026 (Standardwerte der KI-Einstellungen)
+        stufen=(
+            StufenModell(Stufe.HOCH, "glm-5.3", Preis(Decimal("1.80"), Decimal("5.50"))),
+            StufenModell(Stufe.MITTEL, "deepseek-v4.1-flash-1017", Preis(Decimal("0.60"), Decimal("1.80"))),
+            StufenModell(Stufe.NIEDRIG, "gpt-oss-120b", Preis(Decimal("0.15"), Decimal("0.60"))),
+        ),
     ),
     # Vorbereitet, nicht freigegeben: Die schriftliche Zusage zum Verarbeitungsort steht aus. Der Ort ist bisher
     # nur eine Angabe des Anbieters (Dokumentation), keine Zusage im Vertrag.
@@ -814,8 +851,11 @@ def _bewerte_antwort(antwort: httpx.Response) -> tuple[str, str]:
         if isinstance(daten, dict) and isinstance(daten.get("choices"), list):
             return "ok", "Verbindung in Ordnung"
         return "format", "Antwort ohne OpenAI-kompatibles Format (HTTP 200): Basis-URL prüfen"
-    if status in (401, 403):
-        return "schluessel", f"Schlüssel abgelehnt (HTTP {status})"
+    if status == 401:
+        # Manche Anbieter (etwa Hetzner) antworten so auch auf einen unbekannten Modellnamen
+        return "schluessel", "Schlüssel abgelehnt (HTTP 401) oder Modellname beim Anbieter unbekannt"
+    if status == 403:
+        return "schluessel", "Schlüssel abgelehnt (HTTP 403)"
     if status == 404:
         return "nicht_gefunden", "Modell oder Schnittstelle nicht gefunden (HTTP 404): Modellname und Basis-URL prüfen"
     if status in (400, 422):

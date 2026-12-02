@@ -1554,7 +1554,8 @@ Anbieter bleibt die KI aus; einen fest eingebauten Anbieter oder einen Rückfall
 Technische Sperre ist die Positivliste `KI_ERLAUBTE_HOSTS` (kommagetrennte Hostnamen, in Anwendung und
 Ingestor gleich setzen). Sie hat keinen Standard: Leer ist nichts erlaubt, jeder KI-Aufruf bleibt gesperrt,
 auch die externe Texterkennung über `MISTRAL_BASE_URL` (fail-closed, `shared/mandari_dokumente/ki_hosts.py`).
-Die Vorlagen im Admin (STACKIT, IONOS, Scaleway, OVHcloud, DeutschlandGPT, Nebius Token Factory) geben keinen
+Die Vorlagen im Admin (Hetzner Inference API, STACKIT, IONOS, Scaleway, OVHcloud, DeutschlandGPT, Nebius Token
+Factory) geben keinen
 Host frei; sie füllen nur Anzeigename, Verarbeitungsort und Basis-URL vor und sind als „nicht freigegeben“
 gekennzeichnet, solange ihr Host fehlt. Die Nebius-Vorlage nennt als Ort „je nach Modell innerhalb und außerhalb
 der EU, auch in den USA“ (Unterauftragsverarbeiterliste der Token Factory); zeigt die Oberfläche des Anbieters für
@@ -1569,7 +1570,10 @@ aufnehmen (Anwendung, Worker und Ingestor neu starten), dann im Admin oder mit d
 Vorlage bzw. Basis-URL, Modell und Schlüssel eintragen und die Schalter für Work und Bürgerportal setzen. Die
 Einwilligung im KI-Assistenten nennt Anbieter und Verarbeitungsort aus dieser Konfiguration und gilt nur für den
 Anbieter, dem zugestimmt wurde. An den Host der DeutschlandGPT-Vorlage geht die Antwortlänge zusätzlich als
-`max_completion_tokens`, weil die Schnittstelle `max_tokens` nicht beachtet.
+`max_completion_tokens`, weil die Schnittstelle `max_tokens` nicht beachtet. An die Hosts der Vorlagen Scaleway und
+Hetzner geht jede Anfrage mit `reasoning_effort: low`: Die denkenden Modelle (GLM 5.3, DeepSeek) verbrauchen sonst
+die ganze Antwortlänge fürs Denken und antworten leer. Hetzner meldet einen unbekannten Modellnamen mit HTTP 401;
+die Verbindungsprüfung nennt deshalb bei 401 „Schlüssel abgelehnt … oder Modellname beim Anbieter unbekannt“.
 
 Ein gespeicherter Schlüssel gehört zu seinem Anbieter: Wer im Admin den Anbieter wechselt (anderer Host oder
 bisher kein Anbieter gewählt), muss den Schlüssel des neuen Anbieters eintragen. Einen Schlüssel ohne Anbieter
@@ -1599,8 +1603,22 @@ mit Host und Freigabe und die Einrichtung ohne Schlüssel, nur „Schlüssel ges
    Eigene Modelle fürs Bürgerportal und als Ausweichmodell mit `--modell-buergerportal` und `--ausweichmodell`,
    die Modellstufen in Work (#1641) mit `--modell-hoch` (Antwortentwürfe, Stichpunkte ausformulieren),
    `--modell-mittel` (Fragen an die Ratsdaten, Text verbessern) und `--modell-niedrig` (Titel, Kurzfassungen);
-   eine leere Stufe nimmt das Modell aus `--modell`. Bei einem Wechsel zu einem anderen Host leert der Befehl
-   Bürgerportal-, Ausweich- und Stufenmodelle des bisherigen Anbieters. Er prüft mit dem
+   eine leere Stufe nimmt das Modell aus `--modell`. Vorlagen mit Vorschlägen für die Stufen (Hetzner, Scaleway)
+   setzen Modelle und Listenpreise aller drei Stufen in einem Schritt. Mit `--vorlage` und ohne `--modell` gilt
+   dann das Modell der Stufe „mittel“ auch für Work; ohne `--vorlage` (eingerichtete Vorlage) bleibt das Modell für
+   Work stehen. Einzelne `--modell-<stufe>` sind dabei ausgeschlossen:
+
+   ```bash
+   docker exec -e KI_SCHLUESSEL mandari python manage.py ki_anbieter einrichten --vorlage hetzner \
+     --stufen-der-vorlage --schluessel-aus-umgebung KI_SCHLUESSEL --work --buergerportal --pruefen
+   ```
+
+   Bei Hetzner sind das GLM 5.3 (hoch), GLM 5.3 Flash (mittel) und Kolibri 1 von Aleph Alpha (niedrig). Bei Hetzner
+   außerdem in der Console das Kostenlimit des Inference-Tokens anheben (Standard 10 € im Monat; danach lehnt
+   Hetzner Anfragen ab) und das Ratenlimit (100 Anfragen je Minute, Modell und Token) im Blick behalten.
+   Bei einem Wechsel zu einem anderen Host leert der Befehl
+   Bürgerportal-, Ausweich- und Stufenmodelle des bisherigen Anbieters. Die Preise der Stufen (Grundlage der
+   KI-Credits) bleiben dabei stehen, ohne `--stufen-der-vorlage` weist der Befehl darauf hin. Er prüft mit dem
    Formular des Admins und bricht ab, wenn der Host nicht in `KI_ERLAUBTE_HOSTS` steht oder die Variable leer
    ist; mit denselben Angaben wiederholt, ändert er nichts.
 3. Prüfen: `docker exec mandari python manage.py ki_anbieter pruefen` stellt je eingetragenem Modell einen
