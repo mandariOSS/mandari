@@ -1623,18 +1623,14 @@ def _im_browser(zeile: Zeile, von: int, bis: int) -> float:
     Vorschübe des Originals überschätzten eine Zeile mit enger Laufweite (InDesign) um einige Punkt.
     """
     abstand = zeile.laeufe[0].zeichenabstand if zeile.laeufe else 0.0
-    ersatz = zeile.laeufe[0].ersatz if zeile.laeufe else 0.0
-    if ersatz:
+    if any(lauf.ersatz for lauf in zeile.laeufe):
         laeufe = [lauf for lauf in zeile.laeufe for _ in lauf.text]
         summe = 0.0
         for i in range(von, bis):
-            lauf = laeufe[i]
-            vorschub = schriften.vorschub(lauf.schrift, lauf.fett, lauf.kursiv, zeile.zeichen[i][0])
-            if vorschub is None:
-                break
-            summe += vorschub * lauf.groesse
-        else:
-            return summe + (abstand + ersatz) * (bis - von)
+            lauf, (z, x0, x1) = laeufe[i], zeile.zeichen[i]
+            vorschub = schriften.vorschub(lauf.schrift, lauf.fett, lauf.kursiv, z) if lauf.ersatz else None
+            summe += (vorschub * lauf.groesse + lauf.ersatz if vorschub is not None else x1 - x0) + abstand
+        return summe
     return sum(z[2] - z[1] for z in zeile.zeichen[von:bis]) + abstand * (bis - von)
 
 
@@ -1772,7 +1768,7 @@ def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
         abstaende = len(woerter) - 1
         # Wörter in den Maßen des Browsers (``_im_browser``); die Leerzeichen in der Schrift des Satzes, mit dem
         # Ausgleich einer ersetzten Schrift (``_ersatz_ausgleichen``)
-        ersatz = zeile.laeufe[0].ersatz if zeile.laeufe else 0.0
+        ersatz = next((lauf.ersatz for lauf in zeile.laeufe if lauf.ersatz), 0.0)
         natuerlich = sum(_im_browser(zeile, w[0], w[1]) for w in woerter) + abstaende * (leer + abstand + ersatz)
         zusatz, mehr_abstaende = _anschluss(zeile, zeilen[nr + 1], leer, browser=True)
         # Auch knapp passende Zeilen etwas stauchen: Rundungen im Browser kosten sonst das letzte Wort
@@ -1814,10 +1810,14 @@ def _ersatz_ausgleichen(zeile: Zeile, nur_im_wort: bool = False) -> None:
     anders breit, und PDFs ohne eigene Leerzeichen kennen nur den Abstand zwischen den Wörtern. Im Blocksatz zählen nur
     die Wörter (``nur_im_wort``); die Leerzeichen dehnt der Satz. Ligaturen („fi“) liegen im Stück und zählen mit beiden
     Zeichen. Bei metrisch gleichen Schriften (Arimo für Arial) bleibt nichts zu tun.
+
+    Nur Stücke aus ersetzten Läufen (und von PDFium ergänzten Leerzeichen) zählen, und nur diese Läufe bekommen den
+    Ausgleich: Ein Aufzählungszeichen aus „Symbol“ vor Text in Arial ändert an der Zeile nichts (Beschlussvorlage).
     """
     if not any(_ersetzt(lauf.quelle) for lauf in zeile.laeufe):
         return
     laeufe = [lauf for lauf in zeile.laeufe for _ in lauf.text]
+    eigen = {id(lauf) for lauf in zeile.laeufe if not _ersetzt(lauf.quelle) and lauf.quelle and lauf.text.strip()}
     zeichen = zeile.zeichen
     grenze = max(2 * _leer(zeile), 4.0)
     original = im_satz = 0.0
@@ -1839,6 +1839,8 @@ def _ersatz_ausgleichen(zeile: Zeile, nur_im_wort: bool = False) -> None:
             else:
                 ende = k
             k += 1
+        if any(id(laeufe[i]) in eigen for i in range(anfang, ende + 1)):
+            continue
         original += zeichen[ende][2] - zeichen[anfang][1]
         for i in range(anfang, ende + 1):
             lauf = laeufe[i]
@@ -1850,7 +1852,8 @@ def _ersatz_ausgleichen(zeile: Zeile, nur_im_wort: bool = False) -> None:
         anzahl += ende - anfang
     if anzahl >= 5 and abs(wert := (original - im_satz) / anzahl) >= 0.01:
         for lauf in zeile.laeufe:
-            lauf.ersatz = round(wert, 3)
+            if id(lauf) not in eigen:
+                lauf.ersatz = round(wert, 3)
 
 
 @functools.cache
