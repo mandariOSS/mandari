@@ -5,6 +5,7 @@ High-performance async database operations with proper upsert support.
 Uses PostgreSQL ON CONFLICT for efficient insert-or-update operations.
 """
 
+import contextlib
 import logging
 import os
 from collections import Counter
@@ -1723,6 +1724,7 @@ class DatabaseStorage:
         source_id = origin.source_id
         if source_id is None:
             return
+        drafts = await self._without_hidden_agenda_items(session, drafts)
         now = datetime.now(UTC)
         occurred_at = modified if modified is not None and modified.utcoffset() is not None and modified <= now else now
         await events.publish_many(
@@ -1745,6 +1747,49 @@ class DatabaseStorage:
         )
         for draft in drafts:
             metrics.record_event_published(draft.type, origin.label)
+
+    async def _without_hidden_agenda_items(
+        self, session: AsyncSession, drafts: list[ris_events.Draft]
+    ) -> list[ris_events.Draft]:
+        """
+        Ein öffentliches Ereignis nennt keinen nichtöffentlichen Tagesordnungspunkt (Issue #1229): ``agenda_item`` und
+        ``previous_agenda_item`` in der Nutzlast fallen weg, wenn der Punkt im Bestand nichtöffentlich ist. Betrifft
+        etwa Beratungen an solchen Punkten; die Ereignisse des Punkts selbst gehen nur an nichtöffentliche Empfänger.
+        Ein Punkt, den der Bestand noch nicht kennt, bleibt genannt (eine Beratung kommt oft vor ihrem Punkt). Eine
+        Abfrage je Aufruf, nur wenn ein öffentliches Ereignis einen Punkt nennt.
+        """
+        keys = ("agenda_item", "previous_agenda_item")
+        named: set[UUID] = set()
+        for draft in drafts:
+            if draft.visibility != ris_events.OEFFENTLICH or draft.aggregate_type == "AgendaItem":
+                continue
+            for key in keys:
+                value = draft.payload.get(key)
+                if not value:
+                    continue
+                with contextlib.suppress(ValueError):
+                    named.add(UUID(str(value)))
+        if not named:
+            return drafts
+        rows = await session.execute(
+            select(OParlAgendaItem.id).where(OParlAgendaItem.id.in_(named), OParlAgendaItem.public.is_(False))
+        )
+        hidden_items = {str(row[0]) for row in rows}
+        if not hidden_items:
+            return drafts
+        result: list[ris_events.Draft] = []
+        for draft in drafts:
+            hidden = [
+                key
+                for key in keys
+                if draft.visibility == ris_events.OEFFENTLICH
+                and draft.aggregate_type != "AgendaItem"
+                and str(draft.payload.get(key) or "") in hidden_items
+            ]
+            if hidden:
+                draft = replace(draft, payload={k: v for k, v in draft.payload.items() if k not in hidden})
+            result.append(draft)
+        return result
 
     async def _body_of_meeting(self, session: AsyncSession, meeting_id: UUID | None) -> UUID | None:
         """Kommune einer Sitzung (zwischengespeichert bis zum Ende des Zyklus)."""
