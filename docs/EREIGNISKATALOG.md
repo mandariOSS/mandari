@@ -7435,7 +7435,8 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
-| `position` | nein | Code: `open`, `for`, `against`, `abstain`, `defer`, `refer`, `amended`, `info` | Position der Organisation. |
+| `position` | nein | Code: `open`, `for`, `against`, `abstain`, `defer`, `refer`, `amended`, `info`, `other` | Position der Organisation. |
+| `position_text` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Eigene Position als Freitext, nur bei der Position other (Andere); bei jeder anderen Position wird er geleert. |
 | `is_final` | nein | Wahrheitswert | Die Position ist endgültig. |
 | `reasoning` | nein, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Begründung der Position. |
 | `outcome` | nein | Code: ``, `as_position`, `accepted`, `rejected`, `referred`, `deferred`, `noted` | Ergebnis der Beratung; leer, solange es keines gibt. |
@@ -11813,7 +11814,7 @@ Beispiel 1:
 
 ### work.organization.assign_parties v1
 
-**Parteizugehörigkeit festlegen.** Ersetzt die Parteien der Organisation; die primäre Parteigruppe bleibt immer verknüpft. new_party wählt eine bestehende Partei über ihren Namen; neue Parteien legt der Support an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+**Parteizugehörigkeit festlegen.** Stillgelegt: Die Parteizugehörigkeit einer Organisation legt allein die Plattform fest (mandari-Admin, Bereitstellung aus dem ERP). Wer die Organisation ansehen darf, erhält immer 403 mit dem Satz „Die Parteizugehörigkeit legt der mandari-Support fest.“, auch die Verwaltung der Organisation; alle anderen Aufrufer scheitern vorher mit den üblichen Antworten zu Zugang und Recht. Das Schema bleibt für ältere Einträge im Journal bestehen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`

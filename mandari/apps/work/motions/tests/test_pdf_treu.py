@@ -20,6 +20,7 @@ from PIL import Image
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
+from apps.common import schriften
 from apps.common.pdf import overlay_pdf_letterhead
 from apps.work.motions import pdf_treu
 from apps.work.motions.import_service import MotionImportService
@@ -1032,3 +1033,360 @@ def test_o_als_listenzeichen_der_zweiten_ebene(text: str, marke: str | None) -> 
     """Word setzt in der zweiten Ebene „o“ (Courier New); dahinter eine deutliche Lücke, sonst ist es Text."""
     erkannt = pdf_treu._listenzeichen(_zeile(text))
     assert (erkannt[0] if erkannt else None) == marke
+
+
+# --- Tabellen, Ausrichtung und Listen wie im Original (Niederschrift) ----------------------------------------------
+
+
+def _bei(zeile: pdf_treu.Zeile, grund: float, seite: int = 0) -> pdf_treu.Zeile:
+    zeile.grund, zeile.seite = grund, seite
+    zeile.oben, zeile.unten = grund - 9.0, grund + 3.0
+    return zeile
+
+
+def test_zellen_auf_versetzten_grundlinien_bleiben_in_der_tabelle() -> None:
+    """
+    Word setzt „wöchentlic“ 0,75 pt über „14-täglich“ (Niederschrift S. 93). Die Regel für zweispaltige Köpfe schob die
+    rechte Zelle in den Hintergrund, und sie fehlte im Export. In derselben Grafik entscheidet die Grafik.
+    """
+    darueber = _bei(_zeile("Abfallgebühren im Überblick", x0=71.0), 560.0)
+    links_ = _bei(_zeile("14-täglich", x0=249.3), 614.8)
+    rechts_ = _bei(_zeile("wöchentlic", x0=427.3), 614.05)
+    darunter = _bei(_zeile("35 Liter 59,40 €", x0=77.0), 660.6)
+    tabelle = pdf_treu.Bereich(0, 71.35, 577.28, 540.67, 725.15, "pfad")
+    zeilen = [darueber, links_, rechts_, darunter]
+    pdf_treu._klassifizieren(zeilen, [tabelle], 70.85, 541.0, 595.0, 842.0)
+    assert tabelle.rolle == "fluss"
+    assert links_.rolle == rechts_.rolle == "grafik"
+    # Ohne Grafik bleibt es bei der Regel: die rechte Zeile ist Hintergrund (Kopf mit Datum rechts)
+    a, b = _bei(_zeile("14-täglich", x0=249.3), 614.8), _bei(_zeile("wöchentlic", x0=427.3), 614.05)
+    pdf_treu._klassifizieren([a, b], [], 70.85, 541.0, 595.0, 842.0)
+    assert (a.rolle, b.rolle) == ("fluss", "hintergrund")
+
+
+def test_strich_unter_einem_verweis_enthaelt_die_zeile_nicht() -> None:
+    """Eine 2 pt hohe Linie unter „Aus Stoffströmen …“ machte die Zeile zum Bild (Wahlprogramm S. 15)."""
+    darueber = _bei(_zeile("europäische Mittel nach Münster (siehe auch"), 114.0)
+    verweis = _bei(_zeile("Aus Stoffströmen wird Fortschritt). Das schafft Vertrauen"), 129.0)
+    darunter = _bei(_zeile("Stärke. Auch kommunale Projekte wie Batteriespeicher"), 144.0)
+    strich = pdf_treu.Bereich(0, 57.0, 129.5, 230.0, 131.5, "pfad")
+    pdf_treu._klassifizieren([darueber, verweis, darunter], [strich], 56.5, 541.0, 595.0, 842.0)
+    assert verweis.rolle == "fluss"
+    assert strich.rolle == "hintergrund"
+
+
+def test_unterstreichung_aus_zwei_pt_strich_und_durchstreichung() -> None:
+    """Striche bis 2,5 pt unter dem Text unterstreichen; durch die Mitte der Kleinbuchstaben streichen sie durch."""
+    unter = _bei(_zeile("Aus Stoffströmen"), 129.0)
+    durch = _bei(_zeile("Thomas Wermers"), 248.5)
+    durch.laeufe[0].quelle = "CronosPro-Regular"
+    striche = [
+        pdf_treu.Bereich(0, unter.x0, 129.5, unter.x1, 131.5, "pfad"),
+        pdf_treu.Bereich(0, durch.x0, 245.5, durch.x1, 246.2, "pfad"),
+    ]
+    pdf_treu._unterstreichungen([unter, durch], striche)
+    assert all(b.rolle == "unterstreichung" for b in striche)
+    assert unter.laeufe[0].unterstrichen and not unter.laeufe[0].durchgestrichen
+    assert durch.laeufe[0].durchgestrichen and not durch.laeufe[0].unterstrichen
+    # Die Schrift des Originals bleibt (sonst fehlte der Ausgleich einer ersetzten Schrift)
+    assert durch.laeufe[0].quelle == "CronosPro-Regular"
+    assert "<s>" in pdf_treu._lauf_html(durch.laeufe[0], "arimo", 11.25, "Thomas Wermers")
+
+
+def test_umbruch_nach_bindestrich() -> None:
+    """„Ja-“ hätte nach „Abgegebene Stimmen:“ noch gepasst: Die Zeile endete von Hand (Niederschrift S. 85)."""
+    erste = _zeile("Abgegebene Stimmen:", x0=71.35)
+    zweite = _bei(_zeile("Ja-Stimmen:", x0=71.35), 112.75)
+    rechts = erste.x1 + LEER + 3 * 5 + 2.0  # „Ja-“ passt, „Ja-Stimmen:“ nicht
+    absaetze = pdf_treu._absaetze([erste, zweite], 70.85, rechts, [])
+    assert len(absaetze) == 2
+    # Chromium bricht ebenso nach dem Bindestrich um: Schon „Ja-“ muss im Anschluss zählen
+    assert pdf_treu._anschluss(erste, zweite, LEER) == (LEER + 3 * 5, 1)
+
+
+def test_wort_zu_breit_fuer_die_zelle_bleibt_ganz() -> None:
+    """„wöchentlic“ | „h“: Word bricht ein Wort, das allein nicht in die Zelle passt; der Text bleibt „wöchentlich“."""
+    zeile, rest = _zeile("wöchentlic"), _bei(_zeile("h"), 112.75)
+    zeile.wortumbruch = True
+    absatz = pdf_treu.Absatz([zeile, rest])
+    text = "".join(t for _, t in pdf_treu._zeilen_text(absatz))
+    assert text == "wöchentlic\u200bh"
+    assert pdf_treu._anschluss(zeile, rest, LEER) == (5.0, 0)
+
+
+def test_mittig_an_der_mitte_des_originals() -> None:
+    """„Nr.“ steht in Word 2,8 pt links der Zellmitte: Der Kasten endet so, dass seine Mitte die des Originals ist."""
+    zeile = _zeile("Nr.", x0=181.73)
+    mitte = (zeile.x0 + zeile.x1) / 2
+    absatz = pdf_treu.Absatz([zeile])
+    rand = pdf_treu._ausgerichtet_bis(absatz, "center", 170.8, 212.9)
+    assert rand is not None and rand > 0
+    assert (170.8 + 212.9 - rand) / 2 == pytest.approx(mitte)
+    # Rechtsbündig: an das Ende der Zeile
+    datum = pdf_treu.Absatz([_zeile("Münster, 25.11.2026", x0=430.8)])
+    assert pdf_treu._ausgerichtet_bis(datum, "right", 70.0, 524.45) == pytest.approx(524.45 - datum.zeilen[0].x1)
+
+
+def test_haengender_einzug_mit_gerundetem_tabstopp() -> None:
+    """
+    Word rundet den Tabstopp nach „1.“ auf ein Pixel: Text der ersten Zeile bei 106,62, Folgezeilen bei 107,37 pt
+    (Niederschrift S. 105). Einzug für die Folgezeilen, die erste Zeile rückt mit einem Abstand zurück.
+    """
+    erste = _zeile("1. Der Rat der Stadt Münster erkennt die Notwendigkeit", x0=89.35)
+    erste.zeichen = [(z, a, b) for z, a, b in erste.zeichen]
+    # Lücke nach „1.“ bis 106,62
+    verschub = 106.62 - erste.zeichen[3][1]
+    erste.zeichen = erste.zeichen[:3] + [(z, a + verschub, b + verschub) for z, a, b in erste.zeichen[3:]]
+    erste.x1 += verschub
+    folge = _bei(_zeile("Bahnübergänge in Sudmühle und Mariendorf", x0=107.37), 112.75)
+    html = pdf_treu._absatz_html(pdf_treu.Absatz([erste, folge]), None, 70.5, 540.0, "arimo", 11.25, {})
+    assert "padding-left: 36.87pt" in html
+    assert "text-indent: -18.02pt; tab-size: 18.02pt" in html
+    assert "margin-left: -0.75pt" in html
+
+
+def test_inhaltsverzeichnis_je_eintrag_ein_absatz() -> None:
+    """Einträge mit Füllzeichen bis zur Seitenzahl wurden zu einem Block im Blocksatz verbunden (Wahlprogramm S. 3)."""
+    zeilen = [
+        _bei(_zeile("MÜNSTER UND DIE EU …………………………..5"), 100.0),
+        _bei(_zeile("Unser europäisches Münster……………………6", x0=72.0), 112.75),
+        _bei(_zeile("Ankommen, Erleben und Identität stärken………6", x0=72.0), 125.5),
+    ]
+    assert len(pdf_treu._absaetze(zeilen, 56.5, 541.0, [])) == 3
+
+
+# --- Seiten, Hintergrund und ersetzte Schriften (Wahlprogramm, Koalitionsvertrag) ----------------------------------
+
+
+def _absatz_auf(*seiten: int) -> pdf_treu.Absatz:
+    return pdf_treu.Absatz([_bei(_zeile("Text"), 100.0 + 12.75 * i, seite) for i, seite in enumerate(seiten)])
+
+
+def test_seiten_ohne_fliesstext_bleiben_eigene_seiten() -> None:
+    """
+    Titel- und Kapitelblätter tragen keinen Fließtext. Ohne Umbrüche rückte der Text späterer Seiten auf sie, über
+    ihren Hintergrund (Wahlprogramm: das Inhaltsverzeichnis von Seite 3 auf dem Titelblatt).
+    """
+    assert pdf_treu._seitenumbrueche(None, _absatz_auf(2), 780.0, {}) == 2
+    assert pdf_treu._seitenumbrueche(_absatz_auf(3), _absatz_auf(6), 780.0, {}) == 3
+    assert pdf_treu._seitenumbrueche(None, _absatz_auf(0), 780.0, {}) == 0
+
+
+def test_einzelne_zeile_am_seitenrand_wie_im_original() -> None:
+    """Word ohne Absatzkontrolle: eine Zeile allein am Seitenende. Eine Überschrift in anderer Schrift zählt nicht."""
+    assert pdf_treu._einzelzeilen([_absatz_auf(3, 4, 4, 4)])
+    assert not pdf_treu._einzelzeilen([_absatz_auf(3, 3, 4, 4)])
+    ueberschrift = _absatz_auf(3, 3, 3, 4)
+    ueberschrift.zeilen[-1].laeufe[0].quelle = "CronosPro-BoldCapt"
+    for zeile in ueberschrift.zeilen[:-1]:
+        zeile.laeufe[0].quelle = "CronosPro-Regular"
+    assert not pdf_treu._einzelzeilen([ueberschrift])
+
+
+def test_oberkante_fortgesetzter_absaetze() -> None:
+    """Fortsetzungen beginnen 1,1 pt unter dem höchsten Seitenanfang: eigene Oberkante (Wahlprogramm)."""
+    neu = _absatz_auf(1, 1)
+    neu.zeilen[0].grund = neu.zeilen[0].grund - 1.14
+    fortgesetzt = _absatz_auf(1, 2)
+    fortgesetzt.zeilen[1].grund = 100.0
+    _, oben_folge, _ = pdf_treu._satzspiegel([fortgesetzt, neu], {}, 3, 842.0)
+    oben = pdf_treu._fortsetzung_oben([fortgesetzt, neu], {}, oben_folge)
+    # Die Oberkante der Fortsetzung auf Seite 2, tiefer als der höchste Seitenanfang (der neue Absatz auf Seite 1)
+    assert oben == pdf_treu._kaesten(fortgesetzt, {})[1][1]
+    assert oben > oben_folge + 0.5
+    # Weiter als 3 pt darunter: kein eigener Wert
+    assert pdf_treu._fortsetzung_oben([fortgesetzt, neu], {}, oben_folge - 5) is None
+
+
+@pytest.mark.parametrize(
+    ("quelle", "ersetzt"),
+    [
+        ("AAAAAA+ArialMT", False),
+        ("Carlito-Regular", False),
+        ("HAAAAA+Calibri", False),
+        ("TimesNewRomanPSMT", False),
+        ("AAAAAA+Ubuntu-Regular", False),
+        ("CronosPro-Regular", True),
+        ("GAAAAA+SourceSansPro-Regular", True),
+        ("EAAAAA+UbuntuSans-Bold", True),
+        ("Georgia", True),
+        ("", False),
+    ],
+)
+def test_ersetzte_schrift(quelle: str, ersetzt: bool) -> None:
+    assert pdf_treu._ersetzt(quelle) is ersetzt
+
+
+def test_ersetzte_schrift_wird_so_breit_wie_im_original() -> None:
+    """
+    Cronos Pro in Arimo: Zeilen brachen anders um, Text lief über die Seite (Koalitionsvertrag 85 statt 69 Seiten).
+    Ein Zeichenabstand macht jedes Stück so breit wie im Original; ein Stück aus n Zeichen hat n − 1 Abstände.
+    """
+    text = "Seit über fünf Jahren"
+    zeile = _zeile(text, breite=4.2)
+    zeile.laeufe[0].quelle = "CronosPro-Regular"
+    pdf_treu._ersatz_ausgleichen(zeile)
+    original = zeile.zeichen[-1][2] - zeile.zeichen[0][1]
+    vorschuebe = [schriften.vorschub("arimo", False, False, z) for z in text]
+    assert all(v is not None for v in vorschuebe)
+    im_satz = sum((v or 0.0) * 11.25 for v in vorschuebe)
+    assert zeile.laeufe[0].ersatz == pytest.approx((original - im_satz) / (len(text) - 1), abs=0.001)
+    assert pdf_treu._im_browser(zeile, 0, len(text)) - zeile.laeufe[0].ersatz == pytest.approx(original, abs=0.02)
+    # Ein Zeichenabstand aus der Pixelrundung zählt schon: Der Ausgleich ergänzt nur den Rest
+    gerundet = _zeile(text, breite=4.2)
+    gerundet.laeufe[0].quelle = "CronosPro-Regular"
+    gerundet.laeufe[0].zeichenabstand = 0.1
+    pdf_treu._ersatz_ausgleichen(gerundet)
+    assert gerundet.laeufe[0].ersatz == pytest.approx(zeile.laeufe[0].ersatz - 0.1, abs=0.001)
+    # Eigene Schrift (Arimo für Arial): nichts auszugleichen
+    eigen = _zeile(text, breite=4.2)
+    eigen.laeufe[0].quelle = "ArialMT"
+    pdf_treu._ersatz_ausgleichen(eigen)
+    assert eigen.laeufe[0].ersatz == 0.0
+
+
+def test_unterschneidung_erst_ab_echten_paaren() -> None:
+    """Word schreibt Lagen gerundet (bis 0,17 pt daneben): keine Unterschneidung (Antrag aus Word, „r,“ 1,1 pt)."""
+    gerundet = _zeile("Münster gestalten und Europa bewegen " * 3)
+    gerundet.zeichen = [(z, a + (0.1 if i % 3 else 0.0), b) for i, (z, a, b) in enumerate(gerundet.zeichen)]
+    assert not pdf_treu._mit_unterschneidung([gerundet])
+    unterschnitten = _zeile("Verantwortung für Münster " * 4)
+    unterschnitten.zeichen = [(z, a - (0.6 if z == "e" else 0.0), b) for z, a, b in unterschnitten.zeichen]
+    assert pdf_treu._mit_unterschneidung([unterschnitten])
+
+
+def _icc_pdf() -> bytes:
+    """Eine Seite mit hellgrauer Fläche in einem ICC-Farbraum (wie InDesign) und einer Zeile Fließtext."""
+    from PIL import ImageCms
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+
+    puffer = io.BytesIO()
+    leinwand = canvas.Canvas(puffer, pagesize=A4)
+    leinwand.setFont("Helvetica", 11)
+    leinwand.drawString(72, 700, "Seit über fünf Jahren tragen GRÜNE, SPD und Volt gemeinsam Verantwortung.")
+    leinwand.drawString(72, 686, "Gleichzeitig ist uns gemeinsam klar: Es gibt noch viele Aufgaben zu erledigen.")
+    leinwand.save()
+    schreiber = PdfWriter(clone_from=PdfReader(io.BytesIO(puffer.getvalue())))
+    seite = schreiber.pages[0]
+    profil = DecodedStreamObject()
+    profil.set_data(ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes())
+    profil[NameObject("/N")] = NumberObject(3)
+    farbraum = ArrayObject([NameObject("/ICCBased"), schreiber._add_object(profil)])
+    ressourcen = seite["/Resources"].get_object()
+    assert isinstance(ressourcen, DictionaryObject)
+    ressourcen[NameObject("/ColorSpace")] = DictionaryObject({NameObject("/CS0"): farbraum})
+    flaeche = b"q /CS0 cs 0.939 0.939 0.939 scn 0 0 595 300 re f Q\n"
+    inhalt = seite.get_contents()
+    assert inhalt is not None
+    neu = DecodedStreamObject()
+    neu.set_data(flaeche + inhalt.get_data())
+    seite[NameObject("/Contents")] = schreiber._add_object(neu)
+    ausgabe = io.BytesIO()
+    schreiber.write(ausgabe)
+    return ausgabe.getvalue()
+
+
+def test_hintergrund_behaelt_icc_farben() -> None:
+    """
+    PDFium baut den Inhalt einer Seite neu auf und verlor dabei ICC-Farben: Das hellgraue Titelblatt des
+    Koalitionsvertrags wurde schwarz. Gestrichen werden nur die Befehle des Fließtexts, alles andere bleibt.
+    """
+    ergebnis = pdf_treu.uebernehmen(_icc_pdf())
+    assert "Verantwortung" not in _text(ergebnis.hintergrund_pdf)
+    bild = pdfium.PdfDocument(ergebnis.hintergrund_pdf)[0].render(scale=0.5).to_pil().convert("RGB")
+    r, g, b = bild.getpixel((bild.width // 2, bild.height - 20))
+    assert min(r, g, b) > 200, (r, g, b)
+
+
+@pytest.mark.django_db
+def test_satz_reicht_fortsetzung_einzelzeilen_und_zahlfarbe_weiter(org: Any) -> None:
+    """Oberkante fortgesetzter Absätze, einzelne Zeilen am Seitenrand und Farbe der Seitenzahl kommen im Satz an."""
+    briefpapier = OrganizationLetterhead(
+        organization=org,
+        kind="pdf",
+        satz={
+            "raender": {"oben": 20.0, "oben_folge": 17.7, "oben_fortsetzung": 18.1},
+            "einzelzeilen": True,
+            "seitenzahl": {"text": "{n}", "grund_mm": 290.0, "x_mm": 70.0, "farbe": "#ffffff"},
+        },
+    )
+    briefpapier.pdf_file.name = "hintergrund.pdf"
+    konfig = satz_konfig(briefpapier)
+    assert konfig["raender"]["oben_fortsetzung"] == pytest.approx(18.1)
+    assert konfig["treu_einzelzeilen"] is True
+    assert konfig["briefpapier"]["seitenzahl"]["farbe"] == "#ffffff"
+    # Nur Hexfarben: Alles andere landete als Attribut im SVG der Seite
+    briefpapier.satz = {"raender": {}, "seitenzahl": {"text": "{n}", "farbe": 'red" onload="x'}}
+    assert satz_konfig(briefpapier)["briefpapier"]["seitenzahl"]["farbe"] == ""
+    # Ohne Angaben wie bisher
+    briefpapier.satz = {"raender": {}}
+    konfig = satz_konfig(briefpapier)
+    assert "oben_fortsetzung" not in konfig["raender"]
+    assert konfig["treu_einzelzeilen"] is False
+
+
+def test_kein_absatz_ueber_eine_seite_ohne_fliesstext() -> None:
+    """Seite 2 ist ein Bild: Der Text von Seite 1 und 3 sind zwei Absätze, damit die Seite dazwischen bleibt."""
+    zeilen = [
+        _bei(_zeile("Wir setzen auf Investitionen, die sich doppelt auszahlen und"), 780.0, 0),
+        _bei(_zeile("für die Umwelt und für den Haushalt gut sind."), 60.0, 2),
+    ]
+    assert len(pdf_treu._absaetze(zeilen, 56.5, 541.0, [])) == 2
+
+
+def _befehle(*paare: tuple[list[Any], bytes]) -> list[Any]:
+    return list(paare)
+
+
+def test_gestrichener_text_behaelt_seinen_vorschub() -> None:
+    """
+    Folgt im selben Textblock ein bleibender Text ohne neue Position, setzt er am Ende des gestrichenen an: Dieser
+    bleibt unsichtbar stehen. Mit neuer Position (Td) entfällt er.
+    """
+    from pypdf.generic import FloatObject, NumberObject, TextStringObject
+
+    raw = pdfium.raw
+    text = raw.FPDF_PAGEOBJ_TEXT
+    weg, bleibt = (text, True, None), (text, False, None)
+    tj = ([TextStringObject("Fließtext")], b"Tj")
+    rest = ([TextStringObject("Kopf")], b"Tj")
+    td = ([FloatObject(0), FloatObject(-14)], b"Td")
+    ohne_position = pdf_treu._befehle_filtern(
+        raw, _befehle(([], b"BT"), tj, rest, ([], b"ET")), [weg, bleibt], None, None, [0]
+    )
+    assert [b for _, b in ohne_position] == [b"BT", b"Tr", b"Tj", b"Tr", b"Tj", b"ET"]
+    assert ohne_position[1][0] == [NumberObject(3)] and ohne_position[3][0] == [NumberObject(0)]
+    mit_position = pdf_treu._befehle_filtern(
+        raw, _befehle(([], b"BT"), tj, td, rest, ([], b"ET")), [weg, bleibt], None, None, [0]
+    )
+    assert [b for _, b in mit_position] == [b"BT", b"Td", b"Tj", b"ET"]
+    # Zwei gestrichene Befehle vor dem bleibenden: Beide Vorschübe bleiben (unsichtbar)
+    zwei = pdf_treu._befehle_filtern(
+        raw, _befehle(([], b"BT"), tj, tj, rest, ([], b"ET")), [weg, weg, bleibt], None, None, [0]
+    )
+    assert [b for _, b in zwei] == [b"BT", b"Tr", b"Tj", b"Tr", b"Tr", b"Tj", b"Tr", b"Tj", b"ET"]
+
+
+def test_gefiltertes_formular_ist_eine_kopie() -> None:
+    """Ein Formular, aus dem Text wegfällt, wird kopiert: Andere Seiten mit demselben Formular behalten ihren Text."""
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, StreamObject
+
+    raw = pdfium.raw
+    schreiber = PdfWriter()
+    formular = DecodedStreamObject()
+    formular.set_data(b"BT /F1 11 Tf 72 700 Td (Kopfzeile) Tj ET")
+    formular[NameObject("/Type")] = NameObject("/XObject")
+    formular[NameObject("/Subtype")] = NameObject("/Form")
+    verweis = schreiber._add_object(formular)
+    xobjekte = DictionaryObject({NameObject("/Fm0"): verweis})
+    ressourcen = DictionaryObject({NameObject("/XObject"): xobjekte})
+    objekte: list[pdf_treu._Objekt] = [(raw.FPDF_PAGEOBJ_FORM, False, [(raw.FPDF_PAGEOBJ_TEXT, True, None)])]
+    neu = pdf_treu._befehle_filtern(raw, [([NameObject("/Fm0")], b"Do")], objekte, ressourcen, schreiber, [0])
+    assert neu == [([NameObject("/MdHg1")], b"Do")]
+    original = verweis.get_object()
+    kopie = xobjekte["/MdHg1"].get_object()
+    assert isinstance(original, StreamObject) and isinstance(kopie, StreamObject)
+    assert b"Kopfzeile" in original.get_data()
+    assert b"Kopfzeile" not in kopie.get_data()

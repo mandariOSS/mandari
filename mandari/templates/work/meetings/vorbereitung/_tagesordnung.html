@@ -39,8 +39,8 @@ mittel eine schmale Leiste aus Nummern und Stand (ausklappbar mit Titeln), am Ha
                                 </span>
                             </span>
                             <span class="wf-punkt" :class="positionsKlasse(item.position)" x-show="item.paper || item.position !== 'open'"
-                                  :title="posLabel(item.position)"></span>
-                            <span class="sr-only" x-show="item.paper || item.position !== 'open'" x-text="'Position: ' + posLabel(item.position)"></span>
+                                  :title="posText(item)"></span>
+                            <span class="sr-only" x-show="item.paper || item.position !== 'open'" x-text="'Position: ' + posText(item)"></span>
                         </button>
                     </li>
                 </template>

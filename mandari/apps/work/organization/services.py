@@ -2271,28 +2271,6 @@ def update_contact_settings(
     )
 
 
-@transaction.atomic
-def update_parties(organization: Organization, party_ids: list[str], new_party_name: str) -> None:
-    """
-    Parteizugehörigkeit setzen; primäre Parteigruppe bleibt immer verknüpft.
-
-    Parteien sind plattformweit sichtbar – eine Organisation wählt bestehende aus (auch per Name),
-    legt aber keine neuen an; das übernimmt die Plattform-Verwaltung.
-    """
-    parties = selectors.parties_by_ids(party_ids)
-    if new_party_name:
-        existing = selectors.find_party_group_by_name(new_party_name)
-        if existing is None:
-            raise ServiceError(
-                f"Die Partei „{new_party_name}“ gibt es noch nicht. Neue Parteien legt der mandari-Support an."
-            )
-        if existing not in parties:
-            parties.append(existing)
-    if organization.party_group and organization.party_group not in parties:
-        parties.append(organization.party_group)
-    schreiben.parteien_zuordnen(organization, parties)
-
-
 #: Schalter der Fraktionssitzungen: fehlt das Feld im Formular, ist der Schalter aus
 FACTION_SETTINGS_SWITCHES = (
     "auto_create_approval_item",

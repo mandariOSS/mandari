@@ -2,8 +2,9 @@
 {% comment %}
 Einstellungen im neuen Erscheinungsbild (Issue #951, Issue #1230): „Organisation › Profil“ und unter
 ?bereich=sicherheit „Mitglieder und Rechte › Anmeldesicherheit“. Formulare, Felder und Rechte wie bisher
-(work/organization/settings.html): update_general mit Logo und Farben, update_contact, update_parties, update_security;
-ohne organization.edit nur lesend. Kontext: OrganizationSettingsView.
+(work/organization/settings.html): update_general mit Logo und Farben, update_contact, update_security; ohne
+organization.edit nur lesend. Kommune, Partei und weitere Parteien sind immer nur lesend: Sie pflegt die Plattform
+(mandari-Admin, ERP), und andere Parteien der Plattform zeigt die Seite nie. Kontext: OrganizationSettingsView.
 {% endcomment %}
 
 {% block page_title %}{% if request.GET.bereich == "sicherheit" %}Anmeldesicherheit{% else %}Einstellungen{% endif %}{% endblock %}
@@ -40,14 +41,17 @@ ohne organization.edit nur lesend. Kontext: OrganizationSettingsView.
                 <dd>{% if home_body %}{{ home_body.get_display_name }}{% else %}Nicht zugeordnet{% endif %}</dd>
                 <dt>Partei</dt>
                 <dd>{% if primary_party %}{{ primary_party.name }}{% else %}Nicht zugeordnet{% endif %}</dd>
+                {% if linked_parties %}
+                <dt>Weitere Parteien</dt>
+                <dd>{% for party in linked_parties %}{{ party.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
+                {% endif %}
                 {% if linked_bodies %}
                 <dt>Weitere Kommunen</dt>
                 <dd>{% for linked_body in linked_bodies %}{{ linked_body.get_display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
                 {% endif %}
             </c-ui.angaben>
-            <c-rahmen.satz>Kommune und Partei sowie den Zugang zu weiteren Ratsinformationssystemen ändert der Support. <c-ui.textlink href="{% url 'work:support' org_slug=organization.slug %}">Anfrage an den Support</c-ui.textlink></c-rahmen.satz>
+            <c-rahmen.satz>Kommune und Parteien sowie den Zugang zu weiteren Ratsinformationssystemen legt der mandari-Support fest. <c-ui.textlink href="{% url 'work:support' org_slug=organization.slug %}">Anfrage an den Support</c-ui.textlink></c-rahmen.satz>
         </c-rahmen.abschnitt>
-        {% include "work/organization/neu/_parteien.html" %}
     </div>
 </div>
 {% endif %}

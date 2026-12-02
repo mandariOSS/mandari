@@ -30,8 +30,16 @@
         "defer",
         "refer",
         "amended",
-        "info"
+        "info",
+        "other"
       ]
+    },
+    "position_text": {
+      "title": "Eigene Position",
+      "description": "Eigene Position als Freitext, nur bei der Position other (Andere); bei jeder anderen Position wird er geleert.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
     },
     "is_final": {
       "title": "Endgültig",

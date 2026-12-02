@@ -1,0 +1,99 @@
+# =============================================================================
+# Spiegel auf openCode
+# =============================================================================
+# Überträgt main, die Versionszweige release/* und die Git-Tags nach
+# https://gitlab.opencode.de/mandari/mandari, der Plattform der öffentlichen Verwaltung für offenen
+# Quellcode (Issue #947). Entwicklung, Issues und Beiträge bleiben auf GitHub.
+#
+# Wann: bei jedem Push auf main und bei jedem veröffentlichten Release. Von Hand (workflow_dispatch)
+# holt ein Lauf alles Fehlende nach.
+#
+# Zugang: ein eigener Deploy-Key nur für das Spiegel-Projekt (Secret OPENCODE_SPIEGEL_SSH_KEY). Auf
+# openCode darf er auf main, release/* und Tags v* schreiben, alle drei sind dort geschützt.
+#
+# Gepusht wird ohne --force: Weicht ein Stand auf openCode ab (umgeschriebener Zweig, verschobener Tag),
+# wird der Lauf rot, statt den Spiegel zu überschreiben. Auf GitHub gelöschte Zweige bleiben auf openCode.
+# =============================================================================
+
+name: Spiegel openCode
+
+on:
+  push:
+    branches:
+      - main
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: opencode-spiegel
+  cancel-in-progress: false
+
+env:
+  ZIEL: git@gitlab.opencode.de:mandari/mandari.git
+  # openCode veröffentlicht keine Fingerabdrücke; Schlüssel per ssh-keyscan am 02.12.2026
+  # (SHA256:a6Mr1O7cbsUcI8i+NDrcLlbDE2KUcMgtx+z/GPpwFV8). Ändert er sich, bricht der Lauf ab.
+  HOST_SCHLUESSEL: gitlab.opencode.de ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJZv8TTjbbH1Sy+pq5ZiQdMJuNXWlFplsLycAjSiZH0/
+
+jobs:
+  spiegeln:
+    name: main, Versionszweige und Tags spiegeln
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.repository == 'mandariOSS/mandari'
+    permissions:
+      contents: read         # Repository klonen
+    steps:
+      - name: Repository ohne Arbeitskopie holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            clone --bare --quiet "https://github.com/${GITHUB_REPOSITORY}.git" spiegel.git
+          git -C spiegel.git for-each-ref --format='%(refname)' 'refs/heads/main' 'refs/heads/release/' 'refs/tags/' | wc -l
+
+      - name: Nach openCode übertragen
+        env:
+          SCHLUESSEL: ${{ secrets.OPENCODE_SPIEGEL_SSH_KEY }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SCHLUESSEL" ]; then
+            echo "::error::Secret OPENCODE_SPIEGEL_SSH_KEY fehlt."
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SCHLUESSEL" > "$HOME/.ssh/opencode_spiegel"
+          chmod 600 "$HOME/.ssh/opencode_spiegel"
+          printf '%s\n' "$HOST_SCHLUESSEL" > "$HOME/.ssh/known_hosts_opencode"
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/opencode_spiegel -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts_opencode"
+
+          cd spiegel.git
+          # main zuerst, damit ein leerer Spiegel main als Standardzweig bekommt
+          git push --porcelain "$ZIEL" refs/heads/main:refs/heads/main \
+            | tee -a "$RUNNER_TEMP/push.txt"
+          git push --porcelain "$ZIEL" 'refs/heads/release/*:refs/heads/release/*' 'refs/tags/*:refs/tags/*' \
+            | tee -a "$RUNNER_TEMP/push.txt"
+          # release.yml legt release/<Tag> im selben Moment über die API an; der Klon oben kann ihn noch
+          # nicht kennen. Deshalb den Zweig hier direkt aus dem Tag setzen (vorspulen, nie zurücksetzen).
+          if [ -n "${TAG:-}" ]; then
+            git push --porcelain "$ZIEL" "refs/tags/${TAG}^{commit}:refs/heads/release/${TAG}" \
+              | tee -a "$RUNNER_TEMP/push.txt"
+          fi
+
+          {
+            echo "### Spiegel openCode"
+            echo
+            echo "Ziel: https://gitlab.opencode.de/mandari/mandari"
+            echo
+            echo '```'
+            grep -E '^[*+ !=-]' "$RUNNER_TEMP/push.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Schlüssel entfernen
+        if: always()
+        run: rm -f "$HOME/.ssh/opencode_spiegel"

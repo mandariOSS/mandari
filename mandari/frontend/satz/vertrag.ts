@@ -16,6 +16,12 @@
 export interface Raender {
   oben: number
   unten: number
+  /**
+   * Oberkante für die Fortsetzung eines Absatzes von der vorigen Seite (treu übernommenes PDF, #1600); ohne Angabe
+   * `oben`. Ein Absatz, der eine Seite beginnt, kann im Original höher stehen (Tabellenkopf) und rückt dann mit
+   * Innenabstand an seine Stelle; fortgesetzte Zeilen setzt der Satz dagegen genau hierhin.
+   */
+  fortsetzung?: number
 }
 
 export interface Seitengeometrie {
@@ -29,6 +35,8 @@ export interface Seitengeometrie {
   folge: Raender
   /** Abstand zwischen zwei Seiten (Editor: sichtbare Lücke, Druck: 0) */
   luecke: number
+  /** Mindestzahl an Zeilen eines geteilten Absatzes je Seite (Standard 2; 1 wie Word ohne Absatzkontrolle) */
+  minZeilen?: number
 }
 
 export type BlockArt = 'text' | 'kopf' | 'zeile' | 'atom' | 'umbruch'
@@ -80,7 +88,16 @@ export interface Umbruch {
 /** Server-Konfiguration des Satzes (apps/work/motions/satz.py) */
 export interface SatzKonfig {
   seite: { breite_mm: number; hoehe_mm: number }
-  raender: { oben: number; unten: number; links: number; rechts: number; oben_folge: number; unten_folge: number }
+  raender: {
+    oben: number
+    unten: number
+    links: number
+    rechts: number
+    oben_folge: number
+    unten_folge: number
+    /** Oberkante fortgesetzter Absätze auf Folgeseiten (treu übernommenes PDF); ohne Angabe `oben_folge` */
+    oben_fortsetzung?: number
+  }
   schrift: { schluessel: string; stapel: string; groesse_pt: number; zeilenabstand: number }
   briefpapier: {
     art: '' | 'pdf' | 'generiert'
@@ -100,6 +117,8 @@ export interface SatzKonfig {
   treu?: boolean
   /** … außer das Original setzt mit Unterschneidung (LibreOffice) */
   treu_unterschneidung?: boolean
+  /** Das Original lässt einzelne Zeilen am Seitenende oder -anfang stehen (Word ohne Absatzkontrolle) */
+  treu_einzelzeilen?: boolean
   /** Titel des Dokuments: steht beim generierten Briefkopf im Kopf der ersten Seite */
   titel?: string
   /** Wasserzeichen quer über jeder Seite, etwa „Entwurf“ (Dokument als Entwurf gekennzeichnet, #1600); leer: keines */
@@ -120,6 +139,8 @@ export interface Seitenzahl {
   stapel: string
   groesse_pt: number
   fett: boolean
+  /** Farbe des Originals als Hexwert (weiß in einem dunklen Kasten); leer: Textfarbe */
+  farbe?: string
   /** Erste Seite mit Seitenzahl (1-basiert) */
   ab_seite: number
 }
@@ -138,8 +159,13 @@ export function geometrieAus(konfig: SatzKonfig, luecke: number, ersteObenMin = 
     links: mmZuPx(r.links),
     rechts: mmZuPx(r.rechts),
     erste: { oben: Math.max(mmZuPx(r.oben), ersteObenMin), unten: mmZuPx(r.unten) },
-    folge: { oben: mmZuPx(r.oben_folge), unten: mmZuPx(r.unten_folge) },
+    folge: {
+      oben: mmZuPx(r.oben_folge),
+      unten: mmZuPx(r.unten_folge),
+      ...(r.oben_fortsetzung != null ? { fortsetzung: mmZuPx(r.oben_fortsetzung) } : {}),
+    },
     luecke,
+    ...(konfig.treu && konfig.treu_einzelzeilen ? { minZeilen: 1 } : {}),
   }
 }
 
@@ -151,6 +177,12 @@ export function seitenAnfang(g: Seitengeometrie, nr: number): number {
 /** Oberkante des Satzspiegels der Seite `nr` */
 export function satzOben(g: Seitengeometrie, nr: number): number {
   return seitenAnfang(g, nr) + (nr === 0 ? g.erste.oben : g.folge.oben)
+}
+
+/** Oberkante der Fortsetzung eines Absatzes, der auf der Seite `nr` weiterläuft */
+export function fortsetzungOben(g: Seitengeometrie, nr: number): number {
+  const raender = nr === 0 ? g.erste : g.folge
+  return seitenAnfang(g, nr) + (raender.fortsetzung ?? raender.oben)
 }
 
 /** Unterkante des Satzspiegels der Seite `nr` */

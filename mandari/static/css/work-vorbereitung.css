@@ -222,7 +222,9 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-pos input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .vb-pos:has(input:checked) { border-color: var(--wf-work); background: var(--wf-work-flaeche); font-weight: 600; }
 .vb-pos:has(input:focus-visible) { outline: 2px solid var(--wf-work); outline-offset: 2px; }
-.vb-andere { width: 9.5rem; }
+.vb-andere { width: 9.5rem; text-overflow: ellipsis; }
+/* „Andere …“ ist ein Freitextfeld: gewählt hervorgehoben wie die Optionsfelder */
+input.wf-eingabe.gewaehlt[data-eigene-position] { border-color: var(--wf-work); background-color: var(--wf-work-flaeche); font-weight: 600; }
 .vb-pos-mobil { display: none; }
 .vb-stand { margin-left: auto; font-size: 13px; color: var(--wf-text2); white-space: nowrap; }
 .vb-stand .kurz { display: none; }

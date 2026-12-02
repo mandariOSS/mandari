@@ -106,10 +106,9 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["primary_party"] = self.organization.party_group
         # Weitere Kommunen (read-only: Änderungen nur über Support/Admin)
         context["linked_bodies"] = selectors.linked_bodies(self.organization)
-        # Parteien (durch Org-Admins editierbar)
-        context["org_parties"] = selectors.org_parties(self.organization)
-        context["available_parties"] = selectors.available_parties()
-        context["org_party_ids"] = [str(p.id) for p in context["org_parties"]]
+        # Weitere Parteien (read-only wie die Kommunen: Die Zuordnung pflegt die Plattform über mandari-Admin und ERP;
+        # andere Parteien der Plattform sieht die Organisation nicht)
+        context["linked_parties"] = selectors.linked_parties(self.organization)
         # Anmeldesicherheit (Issue #1230): alle Rollen mit ihrer Zwei-Faktor-Pflicht
         if einstellungen.ist_sicherheit(self.request):
             context["rollen_zweiter_faktor"] = selectors.roles_two_factor(self.organization)
@@ -121,7 +120,6 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         aktion = {
             "update_general": self._update_general,
             "update_contact": self._update_contact,
-            "update_parties": self._update_parties,
             "update_security": self._update_security,
         }.get(request.POST.get("action"))
         if aktion is not None:
@@ -156,11 +154,6 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             for feld in ("contact_email", "contact_phone", "website", "address")
         }
         return stammdaten.KONTAKT, inhalt, "Kontaktdaten gespeichert.", {}
-
-    @staticmethod
-    def _update_parties(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:
-        inhalt = {"parties": request.POST.getlist("parties"), "new_party": request.POST.get("new_party", "").strip()}
-        return stammdaten.PARTEIEN, inhalt, "Parteizugehörigkeit gespeichert.", {}
 
     @staticmethod
     def _update_security(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:

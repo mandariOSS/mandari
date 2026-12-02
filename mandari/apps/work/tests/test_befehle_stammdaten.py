@@ -194,23 +194,36 @@ class TestKontakt:
 
 
 class TestParteienUndSicherheit:
-    def test_parteien_beide_wege(self, org: Any, verwaltung: Any) -> None:
+    def test_parteien_aendert_die_organisation_nie_selbst(self, org: Any, verwaltung: Any) -> None:
+        """Parteien legt nur die Plattform fest (mandari-Admin, ERP): weder Seite noch Schnittstelle ändern sie."""
         gruen = PartyGroup.objects.create(name="Grüne", slug="gruene")
         rot = PartyGroup.objects.create(name="Rote", slug="rote")
+        org.parties.set([gruen])
 
-        antwort = _seite(verwaltung.user, org, action="update_parties", parties=[str(gruen.pk)])
-        assert meldungen(antwort) == ["Parteizugehörigkeit gespeichert."]
+        antwort = _seite(verwaltung.user, org, action="update_parties", parties=[str(rot.pk)], new_party="rote")
+        assert "Parteizugehörigkeit gespeichert." not in meldungen(antwort)
         assert set(org.parties.all()) == {gruen}
 
-        assert api(verwaltung.user, org, stammdaten.PARTEIEN, {"parties": [], "new_party": "rote"}).status_code == 201
-        assert set(org.parties.all()) == {rot}
+        for inhalt in ({"parties": [str(rot.pk)]}, {"parties": [], "new_party": "Rote"}):
+            problem = api(verwaltung.user, org, stammdaten.PARTEIEN, inhalt)
+            assert (problem.status_code, problem.json()["detail"]) == (403, stammdaten.PARTEIEN_ZENTRAL)
+        assert set(org.parties.all()) == {gruen}
+        assert not [eintrag for eintrag in _eintraege(org) if eintrag.changes.get("bereich") == "parteien"]
 
-    def test_unbekannte_partei_mit_dem_satz_der_seite(self, org: Any, verwaltung: Any) -> None:
-        problem = api(verwaltung.user, org, stammdaten.PARTEIEN, {"parties": [], "new_party": "Neu"})
-        assert problem.status_code == 422
-        assert problem.json()["detail"] == (
-            "Die Partei „Neu“ gibt es noch nicht. Neue Parteien legt der mandari-Support an."
-        )
+    @pytest.mark.parametrize("neu", [True, False])
+    def test_seite_zeigt_nur_die_eigenen_parteien(self, org: Any, verwaltung: Any, neu: bool) -> None:
+        """Keine Auswahl, kein Namensfeld, keine anderen Parteien der Plattform; die eigenen nur lesend."""
+        gruen = PartyGroup.objects.create(name="Grüne Vernetzung", slug="gruene-vernetzung")
+        PartyGroup.objects.create(name="Fremde Partei", slug="fremde-partei", abbreviation="FREMD")
+        org.parties.set([gruen])
+        Organization.objects.filter(pk=org.pk).update(work_new_design=neu)
+
+        adresse = reverse("work:organization", kwargs={"org_slug": org.slug})
+        inhalt = angemeldet(verwaltung.user).get(adresse).content.decode()
+        assert "Grüne Vernetzung" in inhalt
+        assert "Fremde Partei" not in inhalt and "FREMD" not in inhalt
+        assert 'name="new_party"' not in inhalt and 'name="parties"' not in inhalt
+        assert 'value="update_parties"' not in inhalt
 
     def test_zwei_faktor_pflicht_beide_wege(self, org: Any, verwaltung: Any) -> None:
         antwort = _seite(verwaltung.user, org, action="update_security", require_2fa="on")

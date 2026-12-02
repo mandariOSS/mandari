@@ -1024,24 +1024,17 @@ def linked_bodies(organization: Organization) -> QuerySet[OParlBody]:
     return bodies.order_by("name")
 
 
-def org_parties(organization: Organization) -> QuerySet[PartyGroup]:
-    """Alle Parteien der Organisation (M2M + primäre Parteigruppe)."""
-    return cast("QuerySet[PartyGroup]", cast(Any, organization).get_all_parties()).order_by("name")
+def linked_parties(organization: Organization) -> QuerySet[PartyGroup]:
+    """
+    Weitere Parteien neben der Partei der Organisation, nur zum Anzeigen.
 
-
-def available_parties() -> QuerySet[PartyGroup]:
-    """Aktive Parteigruppen zur Auswahl."""
-    return PartyGroup.objects.filter(is_active=True).order_by("name")
-
-
-def parties_by_ids(party_ids: list[str]) -> list[PartyGroup]:
-    """Aktive Parteigruppen zu einer ID-Liste."""
-    return list(PartyGroup.objects.filter(id__in=party_ids, is_active=True))
-
-
-def find_party_group_by_name(name: str) -> PartyGroup | None:
-    """Parteigruppe per Name (ohne Groß-/Kleinschreibung)."""
-    return PartyGroup.objects.filter(name__iexact=name).first()
+    Work zeigt nie die übrigen Parteien der Plattform und ändert die Zuordnung nicht: Sie pflegt allein die Plattform
+    (mandari-Admin, Bereitstellung aus dem ERP), denn über die Parteien tauschen Organisationen Dokumente aus.
+    """
+    parties = cast("QuerySet[PartyGroup]", cast(Any, organization).parties.all())
+    if organization.party_group_id:
+        parties = parties.exclude(pk=organization.party_group_id)
+    return parties.order_by("name")
 
 
 def faction_schedules(organization: Organization) -> QuerySet[FactionMeetingSchedule]:

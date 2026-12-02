@@ -274,6 +274,18 @@
             </div>
         </div>
 
+        {% if linked_parties %}
+        <p class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Weitere Parteien</p>
+        <ul class="mb-4 divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden">
+            {% for party in linked_parties %}
+            <li class="flex items-center gap-3 px-4 py-3">
+                <i data-lucide="flag" class="w-4 h-4 text-gray-400 shrink-0"></i>
+                <span class="text-sm font-medium text-gray-900 dark:text-white">{{ party.name }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+
         {% if linked_bodies %}
         <p class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Weitere Kommunen (RIS-Zugriff)</p>
         <ul class="divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden">
@@ -287,68 +299,9 @@
         {% endif %}
         <p class="mt-3 text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
             <i data-lucide="info" class="w-3.5 h-3.5"></i>
-            Änderungen an Heimat-Kommune und Partei sowie weitere Kommunen (Zugriff auf andere
-            Ratsinformationssysteme) über den Support.
+            Heimat-Kommune, Parteien und weitere Kommunen (Zugriff auf andere
+            Ratsinformationssysteme) legt der mandari-Support fest.
         </p>
-    </div>
-
-    <!-- Card 4: Parteien (Vernetzung) -->
-    <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-        <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-2">Partei-Vernetzung</h3>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
-            Weitere Parteizugehörigkeiten — Grundlage für den Austausch von Dokumenten
-            mit Organisationen derselben Partei (andere Kommunen) oder derselben Kommune (andere Parteien).
-        </p>
-
-        {% if can_edit %}
-        <form method="post" class="space-y-4">
-            {% csrf_token %}
-            {% idempotenzschluessel %}
-            <input type="hidden" name="action" value="update_parties">
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-xl p-3">
-                {% for party in available_parties %}
-                <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer">
-                    <input type="checkbox" name="parties" value="{{ party.id }}"
-                           {% if party.id|stringformat:"s" in org_party_ids %}checked{% endif %}
-                           {% if party.id == organization.party_group_id %}onclick="return false;" title="Primäre Parteigruppe (im Admin verwaltet)"{% endif %}
-                           class="rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
-                    <span class="text-sm text-gray-900 dark:text-white">
-                        {{ party.name }}{% if party.abbreviation %} <span class="text-gray-400">({{ party.abbreviation }})</span>{% endif %}
-                    </span>
-                </label>
-                {% empty %}
-                <p class="text-sm text-gray-500 col-span-2">Noch keine Parteien angelegt.</p>
-                {% endfor %}
-            </div>
-
-            <div>
-                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Partei per Name hinzufügen</label>
-                <input type="text" name="new_party" placeholder="Name der Partei"
-                       class="w-full max-w-md px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-xl focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
-                <p class="mt-1 text-xs text-gray-500">Nur bestehende Parteien. Fehlt eine Partei, legt der mandari-Support sie an.</p>
-            </div>
-
-            <div class="flex justify-end pt-2">
-                <button type="submit"
-                        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-xs">
-                    <i data-lucide="save" class="w-4 h-4"></i>
-                    Speichern
-                </button>
-            </div>
-        </form>
-        {% else %}
-        <div class="flex flex-wrap gap-2">
-            {% for party in org_parties %}
-            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-full text-gray-700 dark:text-gray-300">
-                <i data-lucide="flag" class="w-3.5 h-3.5 text-primary-500"></i>
-                {{ party.name }}
-            </span>
-            {% empty %}
-            <p class="text-sm text-gray-500">Keine Parteizugehörigkeit hinterlegt.</p>
-            {% endfor %}
-        </div>
-        {% endif %}
     </div>
 
     <!-- Members Overview -->

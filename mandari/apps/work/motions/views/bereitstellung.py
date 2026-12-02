@@ -10,6 +10,7 @@ eingeschaltetem Work (``mandari/urls.py``, ``nur_mit``).
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from django.http import HttpRequest, JsonResponse
@@ -19,9 +20,13 @@ from apps.provisioning.v2.services import ProvisioningError, is_valid_ref, valid
 from apps.provisioning.v2.views import ProvisioningV2View, json_body
 from apps.work.motions import ki_credits
 
+logger = logging.getLogger(__name__)
+
 #: Höchste Menge je Gutschrift (Schutz vor Tippfehlern im Kundenportal)
 HOECHSTENS_CREDITS = 10_000_000
 FELDER = frozenset({"credits", "reference", "note"})
+#: Feste Meldung, wenn ``ki_credits.aufladen`` trotz geprüfter Eingaben ablehnt; der Grund steht im Log
+AUFLADUNG_ABGELEHNT = "Gutschrift mit dieser Menge nicht möglich"
 
 
 def stand_als_dict(organization: Any) -> dict[str, int]:
@@ -102,7 +107,9 @@ class KiCreditsBereitstellungView(ProvisioningV2View):
                 )
         except ValueError as exc:
             if isinstance(exc, ki_credits.AufladungError):
-                return JsonResponse(validation_error({"credits": str(exc)}).payload(), status=400)
+                # Ausnahmetexte gehören ins Log, nicht in die Antwort (CodeQL py/stack-trace-exposure)
+                logger.info("KI-Credits für %s nicht gutgeschrieben: %s", organization.provisioning_ref, exc)
+                return JsonResponse(validation_error({"credits": AUFLADUNG_ABGELEHNT}).payload(), status=400)
             return JsonResponse({"error": "invalid_json"}, status=400)
         except ProvisioningError as exc:
             return JsonResponse(exc.payload(), status=exc.status)

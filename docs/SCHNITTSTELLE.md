@@ -111,6 +111,10 @@ Content-Type: application/json
   `aggregate_id`, `data`), dieselbe bei Wiederholung mit demselben Schlüssel. Fehler nach RFC 9457: 400
   (Schlüssel fehlt, kein JSON-Objekt), 401, 403, 404 (Befehl, Mandant oder Objekt unbekannt), 405, 409 (fachlicher
   Konflikt), 413, 415, 422 (Vertrag verletzt, `errors` mit JSON-Pointer; Schlüssel für anderen Inhalt), 429, 500.
+- **In der Beschreibung** stehen Mandant (je Bereich), `Idempotency-Key`, `X-Correlation-ID`, Quittung und Fehler
+  einmal unter `components.parameters` (`befehl.mandant.<bereich>`, `befehl.idempotency-key`,
+  `befehl.correlation-id`) bzw. `components.responses` (`befehl.quittung`, `befehl.fehler.<status>`); jede Operation
+  verweist nur darauf. Neue gemeinsame Teile kommen ebenso dorthin, nicht in jede Operation.
 - **Prüfprotokoll:** Der Eintrag des Mandanten nennt Person und Weg, bei der Schnittstelle die Anwendung (Client-ID).
 - **Einen Befehl anlegen:** [DATENDREHSCHEIBE.md, Abschnitt 6](DATENDREHSCHEIBE.md#6-einen-befehl-anlegen).
 

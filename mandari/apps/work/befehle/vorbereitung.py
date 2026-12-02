@@ -81,7 +81,7 @@ ANMERKUNG: Final = "Anmerkung an einer Datei"
 AUFGABE: Final = "Aufgabe"
 
 #: Felder, die die Befehle zum Speichern nur ändern, wenn der Inhalt sie nennt
-POSITIONSFELDER: Final = ("position", "is_final", "reasoning", "outcome")
+POSITIONSFELDER: Final = ("position", "position_text", "is_final", "reasoning", "outcome")
 REDEFELDER: Final = ("title", "content", "estimated_duration", "is_shared", "linked_document")
 
 
@@ -125,6 +125,8 @@ def inhalt_position(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
     inhalt: dict[str, Any] = {"agenda_item": str(top)}
     if "position" in angaben:
         inhalt["position"] = angaben["position"]
+    if "position_text" in angaben:
+        inhalt["position_text"] = _text(angaben.get("position_text"))
     if "is_final" in angaben:
         inhalt["is_final"] = _haken(angaben["is_final"])
     if "reasoning" in angaben:

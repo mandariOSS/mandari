@@ -491,17 +491,13 @@ def test_organization_settings_and_parties(org: Any) -> None:
     org.refresh_from_db()
     assert org.website == "https://example.org"
 
-    # Parteien sind plattformweit: Work wählt nur bestehende aus, legt keine neuen an
-    with pytest.raises(ServiceError, match="gibt es noch nicht"):
-        services.update_parties(org, [], "Neue Partei")
+    # Weitere Parteien: nur die eigenen, ohne die Partei der Organisation, nie die übrigen der Plattform
     from apps.tenants.models import PartyGroup
 
-    PartyGroup.objects.create(name="Neue Partei")
-    services.update_parties(org, [], "Neue Partei")
-    names = {p.name for p in selectors.org_parties(org)}
-    assert "Neue Partei" in names
-    if org.party_group:
-        assert org.party_group.name in names
+    weitere = PartyGroup.objects.create(name="Weitere Partei", slug="weitere-partei")
+    PartyGroup.objects.create(name="Fremde Partei", slug="fremde-partei")
+    org.parties.set([weitere, *([org.party_group] if org.party_group else [])])
+    assert [p.name for p in selectors.linked_parties(org)] == ["Weitere Partei"]
 
 
 @pytest.mark.django_db
