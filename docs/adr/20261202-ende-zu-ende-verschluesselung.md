@@ -43,11 +43,12 @@ Gegenstand dieser Entscheidung.
 |---|---|---|
 | A1 Betreiber, Datenbank- oder Server-Administration (passiv) | liest Datenbank, Sicherungen, Protokolle, Arbeitsspeicher, kennt `ENCRYPTION_MASTER_KEY` | **geschützt**: Auf dem Server liegen nur Chiffrat und öffentliche Schlüssel. Die Schlüsselsicherung ist mit einem Schlüssel aus der Wiederherstellungs-Passphrase verschlüsselt, die der Server nie sieht. |
 | A2 Dritte mit einer Kopie der Datenbank oder Sicherung | offline, beliebig viel Zeit | **geschützt** wie A1. Die Passphrase wird erzeugt, nicht gewählt (160 Bit), ein Durchprobieren ist aussichtslos. |
-| A3 Betreiber, der aktiv eingreift (bösartiger Server) | ändert Antworten der Schnittstelle, fügt Geräte oder Mitglieder hinzu, hält Nachrichten zurück, **liefert anderen Code an den Browser aus** | **teilweise geschützt.** Fremde Geräte erhalten keine Schlüssel, weil nur Geräte bedacht werden, die ihre Eigentümerin selbst signiert hat (Cross-Signing); eine ausgetauschte Identität fällt beim Vergleich der Sicherheitsnummer auf. Ein vom Server untergeschobenes *Mitglied* bekommt Schlüssel, ist aber in der Liste „Wer mitlesen kann“ sichtbar. Nicht geschützt: Eine Web-Anwendung ist nur so vertrauenswürdig wie der Code, den der Server ausliefert. Ein Betreiber, der Code ändert, kann Klartext im Browser abgreifen. Abhilfe schaffen nur außerhalb des Servers geprüfter Code (quelloffen, reproduzierbar gebaut) und auf Dauer ein eigener Client (Desktop, App, Browser-Erweiterung mit fester Prüfsumme). |
-| A4 ausgetretenes Mitglied, entferntes Gerät | hatte früher Schlüssel | **geschützt für Künftiges:** Der Server löscht Geräte und Schlüssel der Mitgliedschaft, die übrigen Geräte wechseln vor der nächsten Nachricht den Gruppenschlüssel. Was das Gerät vorher empfangen hat, bleibt lesbar (unvermeidbar). |
-| A5 neues Mitglied | | erhält Schlüssel ab seinem Beitritt, Früheres nicht (Megolm teilt Sitzungen erst ab dem aktuellen Stand). |
-| A6 gestohlenes oder verlorenes Gerät | Zugriff auf den Browser-Speicher | **nicht geschützt** für Gespeichertes; Gerät über ein anderes Gerät entfernen, danach geschützt wie A4. Schutz des Geräts selbst (Anmeldung, Plattenverschlüsselung) liegt bei den Mitgliedern. |
+| A3 Betreiber, der aktiv eingreift (bösartiger Server) | ändert Antworten der Schnittstelle, legt Identitäten, Geräte oder Mitglieder an, hält Nachrichten zurück, verschiebt oder verdoppelt Chiffrat, **liefert anderen Code an den Browser aus** | **nur gegenüber bestätigten Identitäten geschützt.** Schlüssel gehen nur an Geräte, die ihre Eigentümerin mit ihrer Identität signiert hat (`identityBasedStrategy`). Eine Identität, die niemand bestätigt hat, übernimmt der Browser beim ersten Kontakt ungeprüft (Vertrauen beim ersten Kontakt); der Server kann für ein Mitglied ohne eingerichtete Identität eine eigene anlegen oder eine unbestätigte austauschen und dann mitlesen. Dagegen hilft nur die Bestätigung (Sicherheitsnummer vergleichen); deshalb gehört sie zur Einrichtung, und die Oberfläche zeigt je Mitglied, ob es bestätigt ist. Eine ausgetauschte Identität zeigt der Browser deutlich an und sendet erst weiter, wenn die Person das quittiert. Ein vom Server untergeschobenes *Mitglied* bekommt Schlüssel; der Browser merkt sich die Liste „Wer mitlesen kann“ und zeigt, wer neu hinzukam. Verschieben oder Verdoppeln fällt auf, weil der Klartext Aufgabe und Kennung des Kommentars enthält. Nicht geschützt: Eine Web-Anwendung ist nur so vertrauenswürdig wie der Code, den der Server ausliefert; ein Betreiber, der Code ändert, kann Klartext im Browser abgreifen. Abhilfe schaffen nur außerhalb des Servers geprüfter Code (quelloffen, reproduzierbar gebaut) und auf Dauer ein eigener Client (Desktop, App, Browser-Erweiterung mit fester Prüfsumme). |
+| A4 ausgetretenes Mitglied, entferntes Gerät | hatte früher Schlüssel | **geschützt für Künftiges:** Wer nicht mehr zur Gruppe gehört, bekommt keine Nachrichten und Schlüssel mehr, die übrigen Geräte wechseln vor der nächsten Nachricht den Gruppenschlüssel. Was das Gerät vorher empfangen hat, bleibt lesbar (unvermeidbar). |
+| A5 neues Mitglied | | erhält Schlüssel ab seinem Beitritt, Früheres nicht (`historyVisibility = Joined`, keine Bündel früherer Raumschlüssel). |
+| A6 gestohlenes oder verlorenes Gerät, gemeinsam genutzter Rechner | Zugriff auf den Browser-Speicher | **nicht geschützt** für Gespeichertes: Der Schlüssel des Speichers liegt auf derselben Herkunft und verschleiert nur. Gerät über ein anderes Gerät entfernen, danach geschützt wie A4. Wer beim Einrichten „gemeinsam genutztes Gerät“ wählt, dessen Schlüssel löscht der Browser beim Abmelden und entfernt das Gerät. Schutz des Geräts selbst (Anmeldung, Plattenverschlüsselung) liegt bei den Mitgliedern. |
 | A7 andere Organisationen derselben Installation | | **geschützt:** Identitäten, Geräte und Nachrichten gelten je Mitgliedschaft und Organisation, Befehle prüfen den Mandanten. |
+| A8 Mitglied mit präpariertem Kommentar, fremdes Skript auf derselben Herkunft (XSS) | schleust Markup oder Skript ein | **geschützt, soweit kein Skript läuft:** Entschlüsselter Text erscheint nur als Text (`textContent`, nie `innerHTML`), Größe und Form prüft der Browser. Der Server kann Chiffrat nicht mehr bereinigen, das übernimmt der Browser. Läuft dennoch fremdes Skript auf der Seite (eine XSS-Lücke), kann es über die Bibliothek Klartext und den Gerätespeicher lesen, solange das Gerät nicht entfernt ist. Die CSP erlaubt bis zum CSP-Build von Alpine (#172) noch `'unsafe-eval'`; das ist ein bekanntes Restrisiko. |
 
 Außerhalb des Modells: ein kompromittiertes Endgerät oder eine bösartige Browser-Erweiterung, Verkehrsanalyse,
 Zwang gegen Mitglieder.
@@ -87,13 +88,18 @@ je neuer Sitzung, schwächeres Vorwärtsgeheimnis (eine Sitzung lässt sich vorw
 Heilung nur durch Sitzungswechsel.
 
 - **Bibliothek:** `@matrix-org/matrix-sdk-crypto-wasm` (Apache-2.0, 19.1.0 vom 02.12.2026), gepflegt von der
-  Matrix.org Foundation und Element, im Einsatz in Element Web. Kern ist die Krypto von `matrix-rust-sdk` mit
-  vodozemac (Rust; Prüfung durch Least Authority 2022). WebAssembly mit 4,9 MB, gepackt 1,8 MB.
+  Matrix.org Foundation und Element, im Einsatz in Element Web. Kern ist `matrix-sdk-crypto` aus `matrix-rust-sdk`
+  mit vodozemac. Geprüft (Least Authority, 2022) ist nur vodozemac, also Olm und Megolm. Cross-Signing,
+  Verteilstrategien, Sicherung und Absenderprüfung liegen in `matrix-sdk-crypto`, das nicht als Ganzes geprüft ist,
+  aber öffentlich gepflegt wird und Sicherheitsmeldungen veröffentlicht (etwa CVE-2025-48937, Absenderfälschung
+  durch Server-Administration, behoben in 0.11.1). WebAssembly mit 4,9 MB, gepackt 1,8 MB.
 - **Was sie mitbringt:** Gerätelisten und Gerätekennungen, Cross-Signing (Hauptschlüssel, Selbst- und
   Nutzer-Signierschlüssel), Verifizierung (Vergleich von Emojis, QR-Code, manuell), Sitzungswechsel bei Austritt
   oder entferntem Gerät, Weitergabe nur an signierte Geräte, Schlüsselsicherung auf dem Server
   (`m.megolm_backup.v1.curve25519-aes-sha2`, eingepackt mit einem öffentlichen Schlüssel), Ex- und Import von
-  Sitzungen, Schutz gegen das erneute Einspielen von Nachrichten (Index je Sitzung).
+  Sitzungen und der Geheimnisse einer Identität (`exportSecretsBundle`), Schutzstatus je entschlüsselter Nachricht
+  (`shieldState`). Einen Schutz gegen erneut eingespielte oder verschobene Nachrichten bringt sie nicht mit; den
+  übernimmt mandari über den Inhalt (Abschnitt „Abbildung“).
 - **Was mandari bauen muss:** einen kleinen Schlüsseldienst nach den Formaten der Matrix-Schnittstelle (Schlüssel
   hochladen, abfragen, Einmalschlüssel abholen, Nachrichten an Geräte, Sicherung). Inhalt und Prüfung der
   Kryptografie bleiben in der Bibliothek.
@@ -116,11 +122,15 @@ Geräte, Verifizierung, Sitzungswechsel bei Austritt und eine standardisierte Sc
 im Browser eine gepflegte, geprüfte Bibliothek und genormte Wege für Wiederherstellung und neue Geräte; diese Wege
 selbst zu bauen hieße eigene Kryptografie.
 
+**Die Version ist fest gepinnt** (`package-lock.json`); Dependabot meldet neue Versionen, Sicherheitsmeldungen
+(GitHub, RustSec) zur Bibliothek werden binnen einer Woche eingespielt.
+
 **MLS bleibt der spätere Weg.** Jeder gespeicherte Inhalt nennt sein Verfahren (`algorithm`, heute
 `m.megolm.v1.aes-sha2`), der Browser kapselt die Bibliothek hinter wenigen Funktionen (verschlüsseln, entschlüsseln,
 Geräte). Neu bewertet wird, sobald (a) eine gepflegte, geprüfte MLS-Bibliothek für den Browser mit stabiler
 Schnittstelle vorliegt und (b) Matrix oder MIMI genormte Wege für mehrere Geräte und Wiederherstellung unter MLS
-haben. Ein Wechsel betrifft dann Browser-Modul und Schlüsseldienst, nicht die gespeicherten Inhalte.
+haben. Ein Wechsel betrifft dann Browser-Modul und Schlüsseldienst; gespeicherte Megolm-Inhalte bleiben lesbar,
+solange Megolm-Sicherung und Tresor für sie weiterlaufen.
 
 ### Abbildung auf mandari
 
@@ -132,37 +142,63 @@ haben. Ein Wechsel betrifft dann Browser-Modul und Schlüsseldienst, nicht die g
   des Raums sind die aktiven Mitgliedschaften, die Aufgaben sehen dürfen (`tasks.view`) und eine eingerichtete
   Identität haben; der Browser zeigt sie als „Wer mitlesen kann“.
 - **Geräte.** Jedes Gerät (Browser-Profil) erzeugt seine Schlüssel selbst und lädt nur öffentliche Schlüssel hoch.
-  Das erste Gerät erzeugt die Cross-Signing-Schlüssel; jedes weitere Gerät signiert sich mit dem Selbst-Signierschlüssel
-  aus der Schlüsselsicherung. Schlüssel werden nur an Geräte verteilt, die ihre Eigentümerin signiert hat
-  (`CollectStrategy.identityBasedStrategy`). Ein Gerät entfernen kann die Person selbst; der Server löscht dann seine
-  Schlüssel und wartende Nachrichten, die übrigen Geräte wechseln den Gruppenschlüssel.
+  Das erste Gerät erzeugt die Cross-Signing-Schlüssel; jedes weitere Gerät signiert sich mit dem
+  Selbst-Signierschlüssel aus dem Tresor. Schlüssel werden nur an Geräte verteilt, die ihre Eigentümerin signiert hat
+  (`EncryptionSettings.sharingStrategy = CollectStrategy.identityBasedStrategy()`, ausdrücklich gesetzt, ebenso
+  `historyVisibility = Joined`). Ein Gerät entfernen kann die Person selbst; der Server löscht dann seine Schlüssel
+  und wartenden Nachrichten, die übrigen Geräte fragen neu ab und wechseln den Gruppenschlüssel.
 - **Verifizierung.** Jede Identität hat eine Sicherheitsnummer (Fingerabdruck des Cross-Signing-Hauptschlüssels).
   Zwei Mitglieder vergleichen sie außerhalb von mandari (persönlich, Telefon) und bestätigen sie; der Browser
-  signiert die fremde Identität dann mit dem eigenen Nutzer-Signierschlüssel. Ändert sich eine bestätigte Identität,
-  bekommt sie keine Schlüssel mehr, bis sie erneut bestätigt ist. Der interaktive Abgleich per Emoji folgt später.
+  signiert die fremde Identität dann mit dem eigenen Nutzer-Signierschlüssel. Die Einrichtung führt zur Bestätigung
+  hin, die Liste der Mitglieder zeigt, wer bestätigt ist. Ändert sich eine *unbestätigte* Identität
+  (`identityNeedsUserApproval`), sendet der Browser erst nach Quittung (`pinCurrentMasterKey`) weiter. Ändert sich eine
+  *bestätigte* Identität, bricht das Verteilen der Schlüssel ab (`VerifiedUserChangedIdentity`): Wer sie bestätigt
+  hatte, kann erst wieder kommentieren, wenn er die neue Identität bestätigt oder die Bestätigung zurückzieht
+  (`withdrawVerification`); die Oberfläche bietet beides an. Der interaktive Abgleich per Emoji folgt später.
+- **Inhalt gebunden an Aufgabe und Kommentar.** Der Browser erzeugt die Kennung des Kommentars selbst und
+  verschlüsselt `{"aufgabe": …, "kommentar": …, "text": …}`. Beim Entschlüsseln prüft er beide Kennungen gegen die
+  Stelle, an der der Kommentar steht; ein vom Server verschobener oder verdoppelter Kommentar wird nicht angezeigt.
+  Autor und Echtheit zeigt der Browser aus dem Ergebnis der Entschlüsselung (`sender`, `shieldState`), nicht aus den
+  Angaben des Servers. Kommentare aus wiederhergestellten Sitzungen kennzeichnet er als „Echtheit nicht gesichert“
+  (die Sicherung ist nicht authentifiziert, `AuthenticityNotGuaranteed`).
 - **Aufnahme und Austritt.** Neue Mitglieder erhalten die laufende Sitzung ab dem aktuellen Stand, also nur
-  Künftiges. Endet eine Mitgliedschaft (Austritt, Entfernen, Auslauf) oder fällt `tasks.view` weg, löscht der Server
-  alle Geräte, Schlüssel, wartenden Nachrichten, die Sicherung und den Tresor der Mitgliedschaft; die übrigen Geräte
-  stellen beim nächsten Senden fest, dass ein Empfänger fehlt, und beginnen eine neue Sitzung. Zusätzlich wechselt
-  die Sitzung nach 100 Nachrichten oder einer Woche.
+  Künftiges. Wer aus der Gruppe fällt (Mitgliedschaft deaktiviert, im Auslauf oder entfernt, oder `tasks.view`
+  entzogen), erscheint nicht mehr in der Gruppe; die übrigen Geräte stellen beim nächsten Senden fest, dass ein
+  Empfänger fehlt, und beginnen eine neue Sitzung. Bei Deaktivierung und Auslauf löscht der Server zusätzlich die
+  Geräte, Einmalschlüssel und wartenden Nachrichten; Identität, Sicherung und Tresor bleiben, damit eine
+  Reaktivierung oder eine nur vorübergehend entzogene Berechtigung nicht alle früheren Inhalte zerstört. Endgültig
+  entfallen sie mit dem Entfernen der Mitgliedschaft. Zusätzlich wechselt die Sitzung nach 100 Nachrichten oder
+  einer Woche.
 - **Schlüsselsicherung und Wiederherstellung.** Zwei Teile, beide ohne Klartext auf dem Server:
   1. *Sicherung der Sitzungen* nach `m.megolm_backup.v1.curve25519-aes-sha2`: Jedes Gerät lädt seine
      Megolm-Sitzungen mit dem öffentlichen Sicherungsschlüssel verschlüsselt hoch (Bibliothek). Lesen kann sie nur,
-     wer den privaten Sicherungsschlüssel hat.
-  2. *Tresor*: privater Sicherungsschlüssel und die drei privaten Cross-Signing-Schlüssel, im Browser verschlüsselt
-     mit AES-256-GCM; der Schlüssel entsteht mit PBKDF2-HMAC-SHA-256 (1.200.000 Runden wie bei den Passwörtern,
-     Kryptokonzept 2.3, 16 Byte Salz) aus der **Wiederherstellungs-Passphrase**. Beide Verfahren kommen aus
-     WebCrypto des Browsers; die Bauweise (Passphrase → Schlüssel → AEAD) ist die genormte nach NIST SP 800-132 und
-     entspricht dem Schlüsselspeicher von Matrix (`m.secret_storage`), nur mit AES-GCM statt AES-CTR mit HMAC. Die
-     Passphrase erzeugt mandari beim Einrichten (32 Zeichen aus 32 Zeichen, 160 Bit, in Gruppen zu vier) und zeigt
-     sie einmal an; die Person bewahrt sie auf (Passwortverwalter, Ausdruck). Eine selbst gewählte Passphrase gibt
-     es bewusst nicht: Der Tresor liegt beim Betreiber (A1), gegen den er schützen soll.
+     wer den privaten Sicherungsschlüssel hat. Den öffentlichen Schlüssel leitet der Browser immer aus dem privaten
+     im Tresor ab (`BackupDecryptionKey.megolmV1PublicKey`) und vergleicht ihn mit der Angabe des Servers; einen vom
+     Server genannten Schlüssel allein übernimmt er nie (sonst setzte A3 einen eigenen ein und bekäme alle
+     Sitzungen).
+  2. *Tresor*: die Geheimnisse der Identität als `SecretsBundle` der Bibliothek (`exportSecretsBundle`: die drei
+     privaten Cross-Signing-Schlüssel, privater Sicherungsschlüssel und dessen Version), im Browser verschlüsselt mit
+     AES-256-GCM aus WebCrypto, mit zufälligem 96-Bit-IV bei jedem Schreiben und Organisation, Mitgliedschaft, Zweck
+     und Formatversion als authentifizierte Zusatzdaten. Den Schlüssel leitet HKDF-SHA-256 (16 Byte Salz) aus der
+     **Wiederherstellungs-Passphrase** ab. Die Passphrase erzeugt mandari beim Einrichten (32 Zeichen aus einem
+     Alphabet von 32, 160 Bit Zufall, in Gruppen zu vier) und zeigt sie einmal an; die Person bewahrt sie auf
+     (Passwortverwalter, Ausdruck). Bei 160 Bit Zufall bringt eine absichtlich langsame Ableitung (PBKDF2, Argon2)
+     keinen Schutz, nur Wartezeit auf schwachen Geräten. Eine selbst gewählte Passphrase gibt es deshalb bewusst
+     nicht: Der Tresor liegt beim Betreiber (A1), gegen den er schützen soll, und eine gewählte Passphrase bräuchte
+     Argon2id. Die Bauweise (Schlüsselableitung, dann AEAD) ist genormt (NIST SP 800-56C, SP 800-38D), die
+     Bausteine kommen aus WebCrypto des Browsers; anders als `m.secret_storage` von Matrix (PBKDF2-SHA-512, AES-CTR
+     mit HMAC) bindet AES-GCM mit Zusatzdaten den Tresor an Mitgliedschaft und Zweck. Dass der Server nach einem
+     Neuanlegen einen alten Tresor ausliefert, lässt sich nicht verhindern; der Browser erkennt es daran, dass der
+     Hauptschlüssel im Tresor nicht zur veröffentlichten Identität passt.
   Ein neues Gerät stellt mit der Passphrase Cross-Signing und Sicherungsschlüssel wieder her, signiert sich selbst
   und lädt die gesicherten Sitzungen. **Sind alle Geräte und die Passphrase verloren, sind die verschlüsselten
   Inhalte verloren**; die Person kann eine neue Identität anlegen und liest ab dann mit.
 - **Speicher im Browser.** Die Bibliothek legt Schlüssel und Sitzungen in IndexedDB ab, verschlüsselt mit einem
   Zufallswert des Geräts. Das schützt nicht gegen Zugriff auf das Browser-Profil (A6). Abmelden lässt die Schlüssel
-  auf dem Gerät; „Dieses Gerät entfernen“ löscht sie.
+  auf dem Gerät, außer bei einem „gemeinsam genutzten Gerät“; „Dieses Gerät entfernen“ löscht sie immer.
+- **Sichtbar bleibt:** Nur der Text des Kommentars ist Ende-zu-Ende verschlüsselt. Titel und Beschreibung der
+  Aufgabe, Autor, Zeit und die Tatsache, dass kommentiert wurde, sieht der Server weiterhin; die Oberfläche sagt
+  das am Eingabefeld.
 
 ### Schnittstelle: Befehle transportieren Chiffrat
 
@@ -174,11 +210,14 @@ Jede Änderung ist ein Befehl beim Eigentümer `apps.work` (API-first), mit Vert
 | `work.e2e_device.delete` | eigenes Gerät entfernen |
 | `work.e2e_key.claim` | Einmalschlüssel anderer Geräte abholen (Quittung mit den öffentlichen Schlüsseln) |
 | `work.e2e_identity.upload` | öffentliche Cross-Signing-Schlüssel und Signaturen |
-| `work.e2e_to_device.send` / `.ack` | Olm-verschlüsselte Nachrichten an Geräte (Schlüsselverteilung, Verifizierung) und deren Empfang |
-| `work.e2e_backup.store` | Sicherungsversion und eingepackte Sitzungen |
+| `work.e2e_to_device.send`, `.acknowledge` | Olm-verschlüsselte Nachrichten an Geräte (Schlüsselverteilung, Verifizierung) und deren Empfang |
+| `work.e2e_backup.create`, `.store_keys` | Sicherungsversion und eingepackte Sitzungen |
 | `work.e2e_vault.store` | verschlüsselter Tresor |
-| `work.task.comment_encrypted` | Kommentar zur Aufgabe als Megolm-Chiffrat |
-| `work.organization.set_e2e` | Ende-zu-Ende-Verschlüsselung der Kommentare an- oder ausschalten (Verwaltung) |
+| `work.task.add_encrypted_comment` | Kommentar zur Aufgabe als Megolm-Chiffrat |
+| `work.organization.configure_encryption` | Ende-zu-Ende-Verschlüsselung der Kommentare an- oder ausschalten (Verwaltung) |
+
+Alle Befehle des Schlüsseldienstes nimmt mandari nur von der Person selbst an (`nur_person`), nie über das
+Access-Token einer Anwendung: Eine Anwendung, die ein Gerät anmelden dürfte, könnte mitlesen.
 
 Gelesen wird über Abfragen von Work unter `/work/<Organisation>/e2e/…` (Geräte und Schlüssel, wartende Nachrichten,
 Mitglieder des Raums, Sicherung, Tresor), bis die Abfrage-Schicht der Schnittstelle (#1588) sie übernimmt. Das
@@ -265,5 +304,6 @@ begründet unverschlüsselt.
   Befehle und Abfragen des Schlüsseldienstes erreichen nur Geräte der eigenen Organisation; Austritt löscht Geräte
   und Schlüssel der Mitgliedschaft; das Prüfprotokoll enthält weder Chiffrat noch Schlüssel.
 - Browsertests (Playwright): zwei Mitglieder schreiben und lesen verschlüsselt, die Datenbank enthält den Text nicht;
+  ein an eine andere Aufgabe verschobenes Chiffrat zeigt der Browser nicht an;
   ein neues Gerät liest frühere Kommentare nach der Wiederherstellung mit der Passphrase; nach dem Austritt eines
   Mitglieds beginnt eine neue Megolm-Sitzung.
