@@ -118,8 +118,11 @@ def pruefe_texterkennung(kontext: Kontext) -> Befund:
 
 
 def _ocr_basis(url: str) -> str:
-    basis = url.strip().rstrip("/")
-    return basis.removesuffix("/chat/completions")
+    """Basis-URL (``…/v1``) aus ``MISTRAL_BASE_URL``, die auch schon die volle Adresse der Schnittstelle sein darf."""
+    from mandari_dokumente.mistral import MistralConfig
+
+    # Die Adresse der Chat-Schnittstelle bildet nur die zentrale Konfiguration (test_keine_nicht_eu_endpunkte)
+    return MistralConfig(url=url).endpoint.rsplit("/", 2)[0]
 
 
 @pruefung("texterkennung-extern", "Externe Texterkennung (Mistral)", rang=73)

@@ -22,10 +22,10 @@ _WO = (
 
 @pruefung("ingestor", "Ingestor (Abruf der RIS)", rang=56)
 def pruefe_ingestor(kontext: Kontext) -> Befund:
-    from insight_core.models import OParlSource
+    from hub.ris.selectors import anzahl_aktiver_quellen
 
     try:
-        quellen = OParlSource.objects.filter(is_active=True).count()
+        quellen = anzahl_aktiver_quellen()
     except Exception as exc:  # noqa: BLE001 - etwa fehlende Tabelle vor der ersten Migration
         return fehler(
             f"Quellen nicht lesbar ({type(exc).__name__})", "Datenbank erreichbar und migriert? Siehe „Datenbank“."

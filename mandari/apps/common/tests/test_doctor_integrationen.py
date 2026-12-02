@@ -392,6 +392,7 @@ def test_geodienste_mit_kennung_und_im_takt(
     getaktet: list[str] = []
     abgerufen: list[tuple[str, dict[str, str]]] = []
     antworten = iter(codes)
+
     def warten(url: str, dienst: str, max_wait: float | None = None) -> bool:
         getaktet.append(dienst)
         return True
@@ -423,6 +424,7 @@ def test_geodienste_bleiben_ohne_netz_unter_der_zeitgrenze(settings: Any, monkey
     settings.GEOREF_ENABLED = True
     settings.PHOTON_API_URL = "https://photon.beispiel.example/api/"
     budgets: list[float] = []
+
     def warten(url: str, dienst: str, max_wait: float = 0.0) -> bool:
         budgets.append(max_wait)
         return True
