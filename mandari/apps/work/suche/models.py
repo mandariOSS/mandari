@@ -53,7 +53,9 @@ class SuchEintrag(EncryptionMixin, models.Model):
     objekt = models.UUIDField("Objekt")
     such_encrypted = models.BinaryField("Suchteil (verschlüsselt)", blank=True, default=b"")
     text_encrypted = models.BinaryField("Text (verschlüsselt)", blank=True, default=b"")
-    #: Zeitpunkt der Datenbank (``Now()``), nicht des Prozesses: Prozesse laden ab hier nach
+    #: Zeitpunkt, zu dem die Quelle für diesen Eintrag gelesen wurde: Ein älterer Stand überschreibt keinen jüngeren
+    quelle_stand = models.DateTimeField("Stand der Quelle", null=True, blank=True)
+    #: Zeitpunkt des Schreibens, unmittelbar vor dem Festschreiben gesetzt: Prozesse laden ab hier nach
     geaendert = models.DateTimeField("Geändert", db_default=Now())
 
     class Meta:

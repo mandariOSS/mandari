@@ -653,6 +653,10 @@ def notizen_speichern(
         FactionAgendaItem.objects.filter(pk=item.pk).update(
             notes_encrypted=gesperrt.notes_encrypted, notes_updated_at=jetzt, updated_at=jetzt
         )
+        # Ohne save() auch kein Signal: Suchindex der eigenen Inhalte selbst benachrichtigen (Issue #1698)
+        from apps.work.suche import ereignisse as suche_ereignisse
+
+        suche_ereignisse.melden(gesperrt, geloescht=False)
         if zustand_verworfen:
             transaction.on_commit(lambda: live.neu_aufbauen(gesperrt.pk, sauber, vorher=aktuell))
     if _historie_faellig(item):

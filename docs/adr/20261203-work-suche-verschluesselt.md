@@ -41,9 +41,10 @@ im Arbeitsspeicher der Anwendung. Rechte zur Suchzeit mit den Abfragen der Ansic
 2. **Suche im Speicher.** Ein Anwendungsprozess lädt den Index einer Organisation beim ersten Suchen (Schnappschuss
    plus Zeilen, die seither geändert wurden), danach bei jeder Suche nur die Änderungen (eine Abfrage auf Generation
    und jüngste Änderung). Gesucht wird in einem invertierten Index (Stamm → Einträge) nach BM25 und, mit Einbettung,
-   über Vektoren; beides verschmilzt nach Reciprocal Rank Fusion. Ungenutzte Bestände verwirft der Prozess nach
+   über Vektoren; beides verschmilzt nach Reciprocal Rank Fusion. Nachladen und Suchen einer Organisation laufen im
+   Prozess unter einer Sperre nacheinander. Ungenutzte Bestände verwirft der Prozess nach
    `WORK_SUCHE_LEERLAUF_MINUTEN`, über `WORK_SUCHE_SPEICHER_MB` die am längsten ungenutzten.
-3. **Rechte zur Suchzeit.** Für die besten 600 Kandidaten prüft jede Art die Rechte mit den Abfragen der Ansicht, zu
+3. **Rechte zur Suchzeit.** Für die besten 300 Kandidaten je Art prüft jede Art die Rechte mit den Abfragen der Ansicht, zu
    der der Treffer führt (`Motion.visible_to`, `visible_tasks`, `sitzungsarten.sichtbar_fuer`,
    `can_view_item_with_parents`, `lesbare_eintraege`, `readable_notes_q`, `PaperComment.is_visible_to`,
    `termine.sichtbare` …). Der Index kennt keine Rechte. Gelöschtes und Entzogenes verschwindet deshalb sofort, auch
@@ -51,7 +52,10 @@ im Arbeitsspeicher der Anwendung. Rechte zur Suchzeit mit den Abfragen der Ansic
 4. **Aktualisierung über die Drehscheibe.** Work meldet jede Änderung an einem durchsuchbaren Inhalt als Ereignis
    `work.content.changed` (Organisation, Art, Kennung; Operation `upsert` oder `delete`; Sichtbarkeit `intern`), über
    Signale der Modelle. Das Abonnement `work.suche` schreibt die Einträge aus dem aktuellen Bestand neu, nie aus der
-   Nutzlast; ein gelöschtes Objekt hinterlässt einen Grabstein. Rechteänderungen brauchen kein Ereignis (Punkt 3).
+   Nutzlast; ein gelöschtes Objekt hinterlässt einen Grabstein. Jede Zeile trägt den Zeitpunkt, zu dem ihre Quelle
+   gelesen wurde (`quelle_stand`): Ein älterer Stand (langer Aufbau, Texterkennung) überschreibt nie einen jüngeren
+   (ein Befehl `INSERT … ON CONFLICT … DO UPDATE … WHERE`). Rechteänderungen brauchen kein Ereignis (Punkt 3).
+   Ein täglicher Zeitplan löscht alte Grabsteine.
 5. **Texterkennung.** Den Text hochgeladener Dateien erkennt der Auftrag `suchindex_dateien` in der Warteschlange
    `ocr` (`worker-heavy`) mit der gemeinsamen Texterkennung, nur im eigenen Betrieb. Er landet ausschließlich im
    verschlüsselten Index, nie als Klartextspalte.

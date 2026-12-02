@@ -23,7 +23,7 @@ from apps.events.models import Event
 from apps.events.registry import Delivery
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionProtocolEntry
 from apps.work.motions.models import Motion
-from apps.work.suche import ablage, abonnement, bedeutung, dienst
+from apps.work.suche import ablage, abonnement, bedeutung, dienst, ereignisse, kern
 from apps.work.suche.models import SuchEintrag, SuchStand
 from apps.work.tasks.models import Task, TaskShare
 
@@ -36,9 +36,11 @@ DOKUMENTE = ["motions.view", "motions.view_drafts"]
 def _suche_an(settings: Any) -> Any:
     settings.WORK_SUCHE = "aktiv"
     settings.WORK_SUCHE_EINBETTUNG = ""
+    ereignisse.register()  # beim Start nur mit eingeschaltetem Schalter verbunden
     ablage.vergessen()
     bedeutung.einbettung.cache_clear()
     yield
+    ereignisse.abmelden()
     ablage.vergessen()
     bedeutung.einbettung.cache_clear()
 
@@ -212,9 +214,52 @@ def test_doppelte_zustellung_schreibt_einen_eintrag(org: Any, make_member: Any) 
 
 def test_ohne_schalter_kein_ereignis(org: Any, make_member: Any, settings: Any) -> None:
     settings.WORK_SUCHE = "aus"
+    ereignisse.abmelden()
+    assert not ereignisse.register()  # ohne Schalter keine Signale (schnelles Löschen bleibt)
     person = make_member(org, ["tasks.view"])
     Task.objects.create(organization=org, title="Ohne Index", created_by=person, visibility="organization")
     assert not Event.objects.filter(type="work.content.changed").exists()
+
+
+def test_aelterer_stand_ueberschreibt_keinen_juengeren(org: Any, make_member: Any) -> None:
+    """Ein langer Aufbau, der vor einer Änderung gelesen hat, überschreibt den Eintrag des Abonnements nicht."""
+    from apps.common.encryption import TenantEncryption
+
+    person = make_member(org, ["tasks.view"])
+    aufgabe = Task.objects.create(organization=org, title="Neuer Titel", created_by=person, visibility="organization")
+    vorher = timezone.now() - timedelta(minutes=5)
+    ablage.aktualisieren(org, "aufgabe", [str(aufgabe.pk)])
+    alt = ablage._zeile(  # noqa: SLF001 – der Schreibweg selbst ist hier Gegenstand
+        TenantEncryption(org), "aufgabe", str(aufgabe.pk), kern.eintrag("aufgabe", str(aufgabe.pk), "Alter Titel", "")
+    )
+    ablage._schreiben(org, [alt], vorher)  # noqa: SLF001
+    assert _titel(_suchen(person, "Titel")) == {"Neuer Titel"}
+
+
+def test_nie_indexiertes_hinterlaesst_keinen_grabstein(org: Any, make_member: Any) -> None:
+    from apps.work.tasks.models import TaskActivity
+
+    person = make_member(org, ["tasks.view"])
+    aufgabe = Task.objects.create(organization=org, title="Spielplatz", created_by=person, visibility="organization")
+    status = TaskActivity.objects.create(task=aufgabe, actor=person, activity_type="status_changed")
+    ablage.aktualisieren(org, "aufgabe_kommentar", [str(status.pk)])
+    assert not SuchEintrag.objects.filter(organization=org, objekt=status.pk).exists()
+
+
+def test_notizen_eines_fraktions_tops_melden_sich(org: Any, make_member: Any) -> None:
+    from apps.work.faction import sitzung as fraktionssitzung
+
+    leitung = make_member(org, ["faction.view_public", "faction.manage", "protocols.create", "protocols.edit"])
+    meeting = FactionMeeting.objects.create(
+        organization=org, title="Fraktionssitzung", start=timezone.now(), status="ongoing", created_by=leitung
+    )
+    top: Any = FactionAgendaItem(meeting=meeting, number="1", title="Haushalt", visibility="public", order=1)
+    top.save()
+    Event.objects.filter(type="work.content.changed").delete()
+    fraktionssitzung.notizen_speichern(top, "<p>Kita-Ausbau im Norden</p>", basis=None, membership=leitung)
+    assert Event.objects.filter(type="work.content.changed", payload__object=str(top.pk)).exists()
+    _zustellen()
+    assert _titel(_suchen(leitung, "Kita")) == {"TOP 1 Haushalt"}
 
 
 def test_bestand_laedt_nach_und_neu(org: Any, make_member: Any) -> None:

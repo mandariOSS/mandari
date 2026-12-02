@@ -20,6 +20,8 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
   die Gefragten ohne Antwort, wenn die Antwortfrist einer Terminumfrage morgen oder heute endet (Issue #1489).
 - ``mitgliedschaften_auslaufen``: alle ``WORK_MEMBER_EXPIRY_INTERVAL_MINUTES`` (Standard 60) Minuten Erinnerungen
   7 und 3 Tage vor der Löschung und Löschung fälliger Mitgliedschaften im Auslauf „Nur Lesen“ (Issue #1237).
+- ``suchindex_aufraeumen``: täglich alte Grabsteine im Suchindex der eigenen Inhalte löschen (Issue #1698); tut
+  nichts, solange ``WORK_SUCHE`` auf ``aus`` (Standard) steht.
 
 Die Erinnerung zum Eintragen von TOPs und die automatische Einladung zum festen Zeitpunkt einer Reihe
 (Issue #871) laufen im Einladungslauf mit.
@@ -92,3 +94,15 @@ def terminumfragen_erinnern() -> dict[str, int]:
 def mitgliedschaften_auslaufen() -> dict[str, object]:
     """Erinnert vor der Löschung und löscht fällige Mitgliedschaften im Auslauf „Nur Lesen“ (Issue #1237)."""
     return run_membership_expiry_pass()
+
+
+@every(days=1)
+@task
+def suchindex_aufraeumen() -> dict[str, int]:
+    """Grabsteine im Suchindex der eigenen Inhalte löschen, die älter als zwei Tage und als der Schnappschuss ihrer
+    Organisation sind (Issue #1698); ohne ``WORK_SUCHE=aktiv`` nichts."""
+    if str(getattr(settings, "WORK_SUCHE", "aus")) != "aktiv":
+        return {"geloescht": 0}
+    from .suche.ablage import grabsteine_aufraeumen
+
+    return {"geloescht": grabsteine_aufraeumen()}

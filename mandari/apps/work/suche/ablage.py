@@ -8,7 +8,7 @@ Ereignisses), verschlüsselt Suchteil und Text mit dem Mandantenschlüssel (AES-
 schreibt sie; ein Objekt, das es nicht mehr gibt oder das nicht mehr in den Index gehört, hinterlässt einen
 Grabstein (leere Zeile). ``aufbauen`` baut den Index einer Organisation vollständig und erhöht danach die Generation.
 
-**Laden.** ``bestand`` liefert den Bestand einer Organisation aus dem Speicher des Prozesses. Bei jeder Suche prüft
+**Laden.** ``gesperrt`` liefert den Bestand einer Organisation aus dem Speicher des Prozesses. Bei jeder Suche prüft
 eine Abfrage (Generation und jüngste Änderung), ob er noch stimmt: Neues und Geändertes seit dem letzten Stand wird
 nachgeladen (mit ``NACHLAUF`` Sekunden Überlappung für Transaktionen, die später festgeschrieben wurden), eine neue
 Generation lädt alles neu. Bestände, die ``WORK_SUCHE_LEERLAUF_MINUTEN`` nicht gebraucht wurden, verwirft der Prozess;
@@ -21,16 +21,20 @@ Valkey, den Dateicache oder auf die Platte.
 from __future__ import annotations
 
 import logging
+import struct
 import threading
 import time
+import uuid
+import zlib
 from collections import OrderedDict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, Final
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Max
 from django.utils import timezone
 
@@ -52,6 +56,8 @@ DATEIARTEN: Final = frozenset({"datei"})
 SCHNAPPSCHUSS_TEIL: Final = 32 * 1024 * 1024
 #: Ab so vielen Zeilen, die beim Laden einzeln entschlüsselt werden mussten, wird ein neuer Schnappschuss eingereiht
 SCHNAPPSCHUSS_AB: Final = 500
+#: Fehler beim Lesen eines gespeicherten Eintrags (falscher Schlüssel, veränderte oder fremde Daten): überspringen
+UNLESBAR: Final = (DecryptionError, kern.UnbekanntesFormatError, ValueError, zlib.error, struct.error, KeyError)
 
 
 # --- Schreiben --------------------------------------------------------------------------------------------------
@@ -81,52 +87,86 @@ def eintrag_bauen(
     )
 
 
-def _zeile(organization: Any, schluessel: TenantEncryption, art: str, objekt: str, gebaut: Any) -> SuchEintrag:
+#: Zeile für ``_schreiben``: Art, Kennung, Suchteil, Text (beides verschlüsselt; leer = Grabstein)
+Zeile = tuple[str, str, bytes, bytes]
+
+
+def _zeile(schluessel: TenantEncryption, art: str, objekt: str, gebaut: tuple[kern.Eintrag, str] | None) -> Zeile:
     if gebaut is None:
-        such, text = b"", b""
-    else:
-        e, roh = gebaut
-        such = schluessel.encrypt_bytes(kern.verpacken(e))
-        text = schluessel.encrypt_bytes(kern.text_verpacken(roh)) if roh else b""
-    return SuchEintrag(
-        organization=organization,
-        art=art,
-        objekt=objekt,
-        such_encrypted=such,
-        text_encrypted=text,
-        geaendert=timezone.now(),
+        return art, objekt, b"", b""
+    e, roh = gebaut
+    text = schluessel.encrypt_bytes(kern.text_verpacken(roh)) if roh else b""
+    return art, objekt, schluessel.encrypt_bytes(kern.verpacken(e)), text
+
+
+def _schreiben(organization: Any, zeilen: list[Zeile], gelesen: datetime) -> None:
+    """Zeilen schreiben, außer wo schon ein Eintrag aus einem jüngeren Stand der Quelle steht.
+
+    ``gelesen`` ist der Zeitpunkt, zu dem die Quelle gelesen wurde (``quelle_stand``): Ein langer Aufbau oder eine
+    Texterkennung, die vor einer Änderung gelesen hat, überschreibt so nicht den Eintrag, den das Abonnement danach
+    geschrieben hat. ``geaendert`` ist der Zeitpunkt des Schreibens selbst; danach laden die Prozesse nach.
+    Ein Befehl (``INSERT … ON CONFLICT … DO UPDATE … WHERE``), PostgreSQL wie SQLite.
+    """
+    if not zeilen:
+        return
+    meta = SuchEintrag._meta
+    felder: list[Any] = [
+        meta.get_field(n) for n in ("organization", "art", "objekt", "such_encrypted", "text_encrypted")
+    ]
+    stand: Any = meta.get_field("quelle_stand")
+    geaendert: Any = meta.get_field("geaendert")
+    q = connection.ops.quote_name
+    jetzt = timezone.now()
+    werte: list[Any] = []
+    for art, objekt, such, text in zeilen:
+        roh = (organization.pk, art, uuid.UUID(objekt), such, text)
+        werte.extend(f.get_db_prep_save(w, connection) for f, w in zip(felder, roh, strict=True))
+        werte.append(stand.get_db_prep_save(gelesen, connection))
+        werte.append(geaendert.get_db_prep_save(jetzt, connection))
+    spalten: list[str] = [f.column for f in felder] + [stand.column, geaendert.column]
+    tabelle = q(str(meta.db_table))
+    platz = "(" + ", ".join(["%s"] * len(spalten)) + ")"
+    neu = ", ".join(f"{q(c)} = EXCLUDED.{q(c)}" for c in spalten[3:])
+    sql = (
+        f"INSERT INTO {tabelle} ({', '.join(q(c) for c in spalten)}) VALUES {', '.join([platz] * len(zeilen))} "
+        f"ON CONFLICT ({', '.join(q(c) for c in spalten[:3])}) DO UPDATE SET {neu} "
+        f"WHERE {tabelle}.{q(stand.column)} IS NULL OR {tabelle}.{q(stand.column)} <= EXCLUDED.{q(stand.column)}"
     )
+    with connection.cursor() as cursor:
+        cursor.execute(sql, werte)
 
 
-def _schreiben(zeilen: list[SuchEintrag]) -> None:
-    if zeilen:
-        SuchEintrag.objects.bulk_create(
-            zeilen,
-            update_conflicts=True,
-            unique_fields=["organization", "art", "objekt"],
-            update_fields=["such_encrypted", "text_encrypted", "geaendert"],
-        )
+def aktualisieren(
+    organization: Any, art: str, kennungen: Iterable[str], *, dateitext: bool = False, nur_grabsteine: bool = False
+) -> int:
+    """Einträge zu den genannten Objekten einer Art neu schreiben; Anzahl der geschriebenen Zeilen.
 
-
-def aktualisieren(organization: Any, art: str, kennungen: Iterable[str], *, dateitext: bool = False) -> int:
-    """Einträge zu den genannten Objekten einer Art neu schreiben (Grabstein für Fehlende); Anzahl der Zeilen."""
+    Ein Objekt, das es nicht mehr gibt oder das nicht in den Index gehört, bekommt einen Grabstein, aber nur, wenn es
+    einen Eintrag hatte. ``nur_grabsteine`` schreibt nur diese (Dateien: den Rest schreibt die Texterkennung).
+    """
     quelle = NACH_ART.get(art)
     kennungen = sorted({str(k) for k in kennungen})
     if quelle is None or not kennungen:
         return 0
+    gelesen = timezone.now()
     schluessel = TenantEncryption(organization)
     vorhanden = {str(o.pk): o for o in quelle.objekte(organization.pk, kennungen)}
-    zeilen = [
-        _zeile(
-            organization,
-            schluessel,
-            art,
-            kennung,
-            eintrag_bauen(quelle, vorhanden[kennung], dateitext=dateitext) if kennung in vorhanden else None,
-        )
-        for kennung in kennungen
-    ]
-    _schreiben(zeilen)
+    im_index = {
+        str(k)
+        for k in SuchEintrag.objects.filter(organization=organization, art=art, objekt__in=kennungen)
+        .exclude(such_encrypted=b"")
+        .values_list("objekt", flat=True)
+    }
+    zeilen: list[Zeile] = []
+    for kennung in kennungen:
+        objekt = vorhanden.get(kennung)
+        if objekt is not None and nur_grabsteine:
+            continue
+        gebaut = eintrag_bauen(quelle, objekt, dateitext=dateitext) if objekt is not None else None
+        if gebaut is None and kennung not in im_index:
+            continue  # nie im Index: kein Grabstein nötig
+        zeilen.append(_zeile(schluessel, art, kennung, gebaut))
+    _schreiben(organization, zeilen, gelesen)
     return len(zeilen)
 
 
@@ -140,10 +180,12 @@ def aufbauen(
 ) -> dict[str, int]:
     """Index einer Organisation vollständig aufbauen; danach Generation erhöhen (Prozesse laden neu).
 
-    Einträge, die der Aufbau nicht berührt hat (Objekt gelöscht), entfallen. ``arten`` begrenzt den Aufbau (dann
-    bleibt alles andere unverändert). Dateien: ``einreihen`` (Standard) schreibt zuerst den Namen und reiht die
-    Texterkennung als Aufträge in ``ocr`` ein, ``sofort`` liest den Text gleich hier, ``aus`` nur den Namen.
-    Liefert die Zahl der Einträge je Art.
+    Einträge, die der Aufbau nicht berührt hat (Objekt gelöscht), entfallen; Einträge, die das Abonnement während des
+    Aufbaus aus einem jüngeren Stand geschrieben hat, bleiben (``_schreiben``). Ein Objekt, das sich nicht lesen lässt,
+    wird übersprungen und protokolliert, statt den Aufbau abzubrechen. ``arten`` begrenzt den Aufbau (dann bleibt alles
+    andere unverändert). Dateien: ``einreihen`` (Standard) schreibt zuerst den Namen und reiht die Texterkennung als
+    Aufträge in ``ocr`` ein, ``sofort`` liest den Text gleich hier, ``aus`` nur den Namen. Liefert die Zahl der
+    Einträge je Art.
     """
     stand, _neu = SuchStand.objects.get_or_create(organization=organization)
     SuchStand.objects.filter(pk=stand.pk).update(aufbau_begonnen=timezone.now())
@@ -155,20 +197,25 @@ def aufbauen(
     for quelle in QUELLEN:
         if gewaehlt is not None and quelle.art not in gewaehlt:
             continue
-        zeilen: list[SuchEintrag] = []
+        zeilen: list[Zeile] = []
         anzahl = 0
+        gelesen = timezone.now()
         for objekt in quelle.objekte(organization.pk).iterator(chunk_size=PAKET):
-            gebaut = eintrag_bauen(quelle, objekt, vektoren=vektoren, dateitext=dateitext == "sofort")
+            try:
+                gebaut = eintrag_bauen(quelle, objekt, vektoren=vektoren, dateitext=dateitext == "sofort")
+            except Exception:  # noqa: BLE001 – ein unlesbares Objekt darf den Aufbau nicht aufhalten
+                logger.warning("Suchindex: %s %s beim Aufbau nicht lesbar, übersprungen", quelle.art, objekt.pk)
+                continue
             if gebaut is None:
                 continue
             if quelle.art in DATEIARTEN and dateitext == "einreihen":
                 dateien.append(str(objekt.pk))
-            zeilen.append(_zeile(organization, schluessel, quelle.art, str(objekt.pk), gebaut))
+            zeilen.append(_zeile(schluessel, quelle.art, str(objekt.pk), gebaut))
             anzahl += 1
             if len(zeilen) >= PAKET:
-                _schreiben(zeilen)
+                _schreiben(organization, zeilen, gelesen)
                 zeilen = []
-        _schreiben(zeilen)
+        _schreiben(organization, zeilen, gelesen)
         zahlen[quelle.art] = anzahl
         if melden is not None:
             melden(quelle.art, anzahl)
@@ -253,7 +300,7 @@ def _entschluesseln(
 ) -> kern.Eintrag | None:
     try:
         return kern.entpacken(schluessel.decrypt_bytes(daten))
-    except (DecryptionError, kern.UnbekanntesFormatError, ValueError):
+    except UNLESBAR:
         logger.warning("Suchindex: Eintrag %s:%s nicht lesbar (Neuaufbau nötig?)", art, objekt)
         return None
 
@@ -291,7 +338,7 @@ def _aus_schnappschuss(organization: Any, generation: int) -> tuple[kern.Bestand
     try:
         roh = b"".join(schluessel.decrypt_bytes(d) for _g, _s, d in teile)
         return kern.Bestand.aus_schnappschuss(roh), teile[0][1]
-    except (DecryptionError, kern.UnbekanntesFormatError, ValueError):
+    except UNLESBAR:
         logger.warning(
             "Suchindex: Schnappschuss der Organisation %s nicht lesbar; Laden aus den Zeilen", organization.pk
         )
@@ -368,26 +415,39 @@ def _stand(organization: Any) -> tuple[int, datetime | None]:
     return int(generation or 0), juengste
 
 
-def bestand(organization: Any) -> kern.Bestand:
-    """Bestand der Organisation im Speicher dieses Prozesses, auf dem Stand der Datenbank."""
+@contextmanager
+def gesperrt(organization: Any) -> Iterator[kern.Bestand]:
+    """Bestand der Organisation, auf dem Stand der Datenbank, unter der Sperre der Organisation.
+
+    Solange der Block läuft, ändert kein anderer Faden dieses Prozesses den Bestand (Nachladen, Neuladen); gesucht
+    wird deshalb innerhalb des Blocks. Gleichzeitige Suchen derselben Organisation laufen nacheinander (je etwa
+    10–200 ms), andere Organisationen unabhängig davon.
+    """
     generation, juengste = _stand(organization)
-    jetzt = time.monotonic()
     with _SPERRE:
-        _verwerfen(jetzt)
-        geladen = _SPEICHER.get(organization.pk)
         ladesperre = _LADESPERREN.setdefault(organization.pk, threading.Lock())
     with ladesperre:
+        jetzt = time.monotonic()
+        with _SPERRE:
+            _verwerfen(jetzt)
+            geladen = _SPEICHER.get(organization.pk)
         if geladen is None or geladen.generation != generation or jetzt - geladen.geladen > _neu_laden_nach():
             b, stand = _vollstaendig(organization, generation)
             geladen = _Geladen(generation, stand, b, jetzt, jetzt, b.groesse())
         elif juengste is not None and (geladen.stand is None or juengste > geladen.stand):
             _nachladen(organization, geladen)
         geladen.benutzt = jetzt
-    with _SPERRE:
-        _SPEICHER[organization.pk] = geladen
-        _SPEICHER.move_to_end(organization.pk)
-        _verwerfen(jetzt)
-    return geladen.bestand
+        with _SPERRE:
+            _SPEICHER[organization.pk] = geladen
+            _SPEICHER.move_to_end(organization.pk)
+            _verwerfen(jetzt)
+        yield geladen.bestand
+
+
+def bestand(organization: Any) -> kern.Bestand:
+    """Bestand der Organisation auf dem Stand der Datenbank (ohne Sperre danach; zum Suchen ``gesperrt``)."""
+    with gesperrt(organization) as b:
+        return b
 
 
 def _verwerfen(jetzt: float) -> None:
@@ -426,7 +486,7 @@ def texte(organization: Any, schluessel_liste: Iterable[str]) -> dict[str, str]:
             continue
         try:
             ergebnis[kern.schluessel(art, str(objekt))] = kern.text_entpacken(schluessel.decrypt_bytes(daten))
-        except (DecryptionError, ValueError):
+        except UNLESBAR:
             logger.warning("Suchindex: Text %s:%s nicht lesbar", art, objekt)
     return ergebnis
 

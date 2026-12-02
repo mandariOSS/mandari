@@ -220,6 +220,11 @@ def top_nachziehen(sitzung: FactionMeeting, *, unbearbeitet: bool) -> None:
             felder.update(title=top.title, description_encrypted=top.description_encrypted)
     if felder:
         FactionAgendaItem.objects.filter(pk=top.pk).update(**felder)
+        if "title" in felder:
+            # Ohne save() auch kein Signal: Suchindex der eigenen Inhalte selbst benachrichtigen (Issue #1698)
+            from apps.work.suche import ereignisse as suche_ereignisse
+
+            suche_ereignisse.melden(top, geloescht=False)
 
 
 def _zur_genehmigung(sitzungen: list[FactionMeeting], soll: dict[Any, Any]) -> None:

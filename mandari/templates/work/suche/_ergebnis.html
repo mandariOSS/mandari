@@ -10,6 +10,7 @@ Treffer: c-suche.treffer-eigen (eigene Inhalte), c-suche.treffer-vorgang (Ratsda
 {% if query %}<p class="text-sm text-gray-700 dark:text-gray-300">Bitte mindestens zwei Zeichen eingeben.</p>{% endif %}
 {% else %}
 {% if reiter %}<div class="mb-2"><c-suche.reiter :tabs="reiter" dicht /></div>{% endif %}
+{% if ergebnis.gekappt %}<p class="mb-2 text-xs text-gray-600 dark:text-gray-400">Sehr viele Treffer: Gezählt und gezeigt werden die besten. Ein genauerer Suchbegriff grenzt ein.</p>{% endif %}
 {% if gruppe %}
     {% if gezeigt and gezeigt.treffer %}
     <ol class="max-w-4xl" aria-label="{{ gezeigt.label }}">
@@ -36,7 +37,7 @@ Treffer: c-suche.treffer-eigen (eigene Inhalte), c-suche.treffer-vorgang (Ratsda
     {% endfor %}
     {% if ratsdaten %}
     <section class="mt-6 max-w-4xl" aria-labelledby="gruppe-ratsdaten">
-        <h2 id="gruppe-ratsdaten" class="text-base font-semibold text-gray-900 dark:text-white">Ratsdaten</h2>
+        <h2 id="gruppe-ratsdaten" class="text-base font-semibold leading-snug text-gray-900 dark:text-white">Ratsdaten</h2>
         {% if ratsdaten.satz %}<p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">{{ ratsdaten.satz }}</p>{% endif %}
         {% if ratsdaten.treffer %}
         <ol id="treffer-liste" class="mt-1 @container">
@@ -48,8 +49,8 @@ Treffer: c-suche.treffer-eigen (eigene Inhalte), c-suche.treffer-vorgang (Ratsda
     {% endif %}
     {% if not ergebnis.gruppen and not ratsdaten.treffer %}
     <div class="py-8 max-w-xl">
-        <h2 class="text-base font-semibold text-gray-900 dark:text-white">Keine Treffer für „{{ query }}“</h2>
-        <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">Prüfen Sie die Schreibweise oder suchen Sie mit weniger Wörtern. Genaue Wortfolgen stehen in Anführungszeichen.</p>
+        <h2 class="text-base font-semibold leading-snug text-gray-900 dark:text-white">Keine Treffer für „{{ query }}“</h2>
+        <p class="mt-1 text-sm leading-relaxed text-gray-700 dark:text-gray-300">Prüfen Sie die Schreibweise oder suchen Sie mit weniger Wörtern. Genaue Wortfolgen stehen in Anführungszeichen.</p>
     </div>
     {% endif %}
 {% endif %}

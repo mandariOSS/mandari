@@ -10,7 +10,9 @@ Abschnitt 1): Keine Fachfunktion muss an den Index denken. Das Ereignis entsteht
 Inhalt bleibt in der Datenbank. Scheitert das Melden, bleibt die Änderung bestehen (Protokolleintrag); der nächste
 Aufbau (``work_suchindex aufbauen``) holt es nach.
 
-Nur mit ``WORK_SUCHE=aktiv``; sonst schreibt Work kein Ereignis.
+Nur mit ``WORK_SUCHE=aktiv`` (beim Start, wie das Abonnement); sonst verbindet Work keine Signale und schreibt kein
+Ereignis. Änderungen, die ``QuerySet.update`` statt ``save`` schreiben (Notizen der Fraktions-TOPs,
+``faction/sitzung.py`` und ``faction/kette.py``), melden sich selbst über ``melden``.
 
 Rechte ändern sich ohne Ereignis an diesem Inhalt (Freigabe, Rolle, Vereidigung): Die Suche prüft sie bei jeder
 Anfrage neu (``arten``), das Ereignis ist dafür nicht nötig.
@@ -113,7 +115,7 @@ def _geloescht(sender: Any, instance: Any, **_kwargs: Any) -> None:
 
 def _checkliste(sender: Any, instance: Any, raw: bool = False, **_kwargs: Any) -> None:
     """Ein Punkt der Checkliste gehört zum Text seiner Aufgabe."""
-    if raw:
+    if raw or not aktiv():
         return
     try:
         task = instance.task
@@ -122,14 +124,34 @@ def _checkliste(sender: Any, instance: Any, raw: bool = False, **_kwargs: Any) -
     melden(task, geloescht=False)
 
 
-def register() -> None:
-    """Signale verbinden (``WorkConfig.ready``); ob gemeldet wird, entscheidet ``WORK_SUCHE`` bei jedem Aufruf."""
+def _verbindungen() -> list[tuple[Any, Any, Any, str]]:
     from django.apps import apps
 
+    verbindungen: list[tuple[Any, Any, Any, str]] = []
     for quelle in arten.QUELLEN:
         modell = apps.get_model(quelle.modell)
-        post_save.connect(_gespeichert, sender=modell, dispatch_uid=f"work.suche.gespeichert.{quelle.art}")
-        post_delete.connect(_geloescht, sender=modell, dispatch_uid=f"work.suche.geloescht.{quelle.art}")
+        verbindungen.append((post_save, _gespeichert, modell, f"work.suche.gespeichert.{quelle.art}"))
+        verbindungen.append((post_delete, _geloescht, modell, f"work.suche.geloescht.{quelle.art}"))
     checkliste = apps.get_model("work.TaskChecklistItem")
-    post_save.connect(_checkliste, sender=checkliste, dispatch_uid="work.suche.checkliste.gespeichert")
-    post_delete.connect(_checkliste, sender=checkliste, dispatch_uid="work.suche.checkliste.geloescht")
+    verbindungen.append((post_save, _checkliste, checkliste, "work.suche.checkliste.gespeichert"))
+    verbindungen.append((post_delete, _checkliste, checkliste, "work.suche.checkliste.geloescht"))
+    return verbindungen
+
+
+def register() -> bool:
+    """Signale verbinden (``WorkConfig.ready``), nur mit ``WORK_SUCHE=aktiv``; ``True``, wenn verbunden.
+
+    Ohne Schalter bleiben die Modelle ohne Empfänger: Ein ``post_delete``-Empfänger nähme Django das schnelle Löschen
+    in einer Abfrage (Kaskaden lüden sonst jede Aufgabe, jeden Kommentar einzeln).
+    """
+    if not aktiv():
+        return False
+    for signal, empfaenger, modell, kennung in _verbindungen():
+        signal.connect(empfaenger, sender=modell, dispatch_uid=kennung)
+    return True
+
+
+def abmelden() -> None:
+    """Signale trennen (Tests, die den Schalter umstellen)."""
+    for signal, _empfaenger, modell, kennung in _verbindungen():
+        signal.disconnect(sender=modell, dispatch_uid=kennung)

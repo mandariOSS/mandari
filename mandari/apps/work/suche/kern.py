@@ -876,15 +876,18 @@ class Bestand:
         punkte: dict[str, float] = {}
         quelle: dict[str, str] = {}
         abschnitt: dict[str, Vektor] = {}
+        eintraege: dict[str, Eintrag] = {}
         for rang, (e, _wert) in enumerate(nach_wort):
             punkte[e.schluessel] = 1 / (RRF_K + rang + 1)
             quelle[e.schluessel] = "wort"
+            eintraege[e.schluessel] = e
         for rang, (e, _wert, v) in enumerate(nach_bedeutung):
             punkte[e.schluessel] = punkte.get(e.schluessel, 0.0) + 1 / (RRF_K + rang + 1)
             quelle[e.schluessel] = "beides" if e.schluessel in quelle else "bedeutung"
             abschnitt[e.schluessel] = v
+            eintraege[e.schluessel] = e
         reihenfolge = sorted(punkte, key=lambda k: -punkte[k])
-        return [Fund(self.eintraege[k], punkte[k], quelle[k], abschnitt.get(k)) for k in reihenfolge]
+        return [Fund(eintraege[k], punkte[k], quelle[k], abschnitt.get(k)) for k in reihenfolge]
 
 
 def _ein_fehler(a: str, b: str) -> bool:

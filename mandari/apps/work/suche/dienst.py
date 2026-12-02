@@ -7,7 +7,8 @@ Ablauf je Anfrage:
 1. Bestand der Organisation aus dem Speicher (``ablage.bestand``, prüft den Stand in der Datenbank).
 2. Wörter (mit kommunalen Synonymen und einem Tippfehler) und, wenn eingerichtet, Bedeutung; verschmolzen
    (``kern.Bestand.suchen``).
-3. Rechte für die besten ``MAX_KANDIDATEN`` Treffer je Art mit den Abfragen der Ansichten (``arten``). Was die
+3. Rechte für die besten ``MAX_KANDIDATEN`` Treffer **je Art** mit den Abfragen der Ansichten (``arten``): Wer eine
+   Art nicht sehen darf, verliert so keine Treffer anderer Arten, die weiter hinten stehen. Was die
    Person nicht sehen darf, gelöschte und entzogene Inhalte fallen hier heraus, bevor etwas angezeigt wird.
 4. Texte nur für die gezeigten Treffer nachladen, Ausschnitte bilden (``kern.ausschnitt``); bei Dokumenten im
    Ordner für Vereidigte kein Ausschnitt (``arten.Sicht.ausschnitt``).
@@ -31,8 +32,8 @@ from .arten import GRUPPEN, NACH_ART, NACH_GRUPPE, Sicht
 
 logger = logging.getLogger(__name__)
 
-#: Höchstens so viele Treffer gehen in die Rechteprüfung (die besten zuerst)
-MAX_KANDIDATEN: Final = 600
+#: Höchstens so viele Treffer je Art gehen in die Rechteprüfung (die besten zuerst)
+MAX_KANDIDATEN: Final = 300
 #: Treffer je Gruppe auf dem Reiter „Alles“
 JE_GRUPPE: Final = 5
 #: Treffer je Seite in einer Gruppe
@@ -96,18 +97,25 @@ def suchen(organization: Any, membership: Any, text: str, *, gruppe: str = "", s
     if a.leer:
         return Ergebnis([], 0)
     gruppe = gruppe if gruppe in NACH_GRUPPE else ""
-    bestand = ablage.bestand(organization)
     vektor, modell, schwelle = bedeutung.abfragevektor(text)
-    funde = bestand.suchen(
-        a,
-        abfragevektor=vektor,
-        modell=modell,
-        schwelle=schwelle,
-        texte=lambda schluessel: ablage.texte(organization, schluessel),
-    )
-    gekappt = len(funde) > MAX_KANDIDATEN
-    sichtbar = _rechte(membership, funde[:MAX_KANDIDATEN])
-    erlaubt = [(f, sichtbar[f.eintrag.schluessel]) for f in funde[:MAX_KANDIDATEN] if f.eintrag.schluessel in sichtbar]
+    with ablage.gesperrt(organization) as bestand:
+        funde = bestand.suchen(
+            a,
+            abfragevektor=vektor,
+            modell=modell,
+            schwelle=schwelle,
+            texte=lambda schluessel: ablage.texte(organization, schluessel),
+        )
+    je_art: dict[str, int] = {}
+    kandidaten: list[kern.Fund] = []
+    for f in funde:
+        zahl = je_art.get(f.eintrag.art, 0)
+        if zahl < MAX_KANDIDATEN:
+            kandidaten.append(f)
+        je_art[f.eintrag.art] = zahl + 1
+    gekappt = any(zahl > MAX_KANDIDATEN for zahl in je_art.values())
+    sichtbar = _rechte(membership, kandidaten)
+    erlaubt = [(f, sichtbar[f.eintrag.schluessel]) for f in kandidaten if f.eintrag.schluessel in sichtbar]
 
     je_gruppe: dict[str, list[tuple[kern.Fund, Sicht]]] = {}
     for fund, sicht in erlaubt:
