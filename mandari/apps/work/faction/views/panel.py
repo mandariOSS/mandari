@@ -458,7 +458,7 @@ class FactionItemPanelActionView(WorkViewMixin, View):
         if not bodies.exists():
             return JsonResponse({"results": []})
 
-        papers = ris.search_papers(bodies, query).exclude(id__in=item.related_papers.values_list("id", flat=True))[:15]
+        papers = ris.search_papers(bodies, query, without=item.related_papers.values_list("id", flat=True))[:15]
 
         results = [
             {

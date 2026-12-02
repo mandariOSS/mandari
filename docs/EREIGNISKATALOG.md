@@ -1296,7 +1296,7 @@ Beispiel 2:
 | `reason` | ja | Code: `quelle_geloescht`, `zurueckgenommen`, `nichtoeffentlich`, `datenschutz` | Grund: quelle_geloescht, zurueckgenommen, nichtoeffentlich, datenschutz. |
 | `meeting` | nein | Zeichenkette (uuid) | Sitzung, in die das Objekt eingebettet war (Tagesordnungspunkt, Datei), wenn sie öffentlich war; optional. Der Änderungsfeed nennt damit auch sie, wenn das Objekt nicht mehr besteht. |
 | `paper` | nein | Zeichenkette (uuid) | Vorlage, in die das Objekt eingebettet war (Beratung, Datei), wenn sie öffentlich war; optional. |
-| `agenda_item` | nein | Zeichenkette (uuid) | Tagesordnungspunkt, in den das Objekt eingebettet war (Datei), wenn er öffentlich war; optional. |
+| `agenda_item` | nein | Zeichenkette (uuid) | Tagesordnungspunkt, in den das Objekt eingebettet war (Datei, Abstimmung), wenn er öffentlich war; optional. |
 | `person` | nein | Zeichenkette (uuid) | Person, in die das Objekt eingebettet war (Mitgliedschaft); optional. |
 
 Beispiel 1:

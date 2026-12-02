@@ -60,6 +60,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-gespeichert { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; font-size: 12px; color: var(--wf-text3); white-space: nowrap; }
 .vb-gespeichert.fehler { color: var(--wf-abl); }
 .vb-hinweis { flex: none; margin: 0; padding: 6px 16px; font-size: 13px; color: var(--wf-warn); background: var(--wf-warn-flaeche); border-bottom: 1px solid var(--wf-linie); }
+.vb-hinweis form { display: inline; margin-left: 8px; }
 
 /* ---------- Fläche ---------- */
 .vb-flaeche { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); position: relative; }

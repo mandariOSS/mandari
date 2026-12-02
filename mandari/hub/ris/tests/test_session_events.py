@@ -367,6 +367,8 @@ def test_abstimmung_mit_dem_top_zurueckgenommen_und_wieder_veroeffentlicht(event
         ("ris.object.depublished", "Voting", "oeffentlich"),
     ]
     assert zurueck[2].payload["reason"] == "nichtoeffentlich"
+    # Der Punkt meldet seine Rücknahme selbst; die der Abstimmung nennt ihn nicht (sonst folgte im Feed ein upsert)
+    assert "agenda_item" not in zurueck[2].payload and "meeting" not in zurueck[2].payload
 
     wieder = events.agenda_drafts({TOP: beschluss(published=False)}, {TOP: beschluss()})
     assert _arten(wieder) == [
@@ -381,7 +383,17 @@ def test_geloeschter_top_nimmt_seine_abstimmung_mit(events: SessionEvents) -> No
         ("AgendaItem", "quelle_geloescht"),
         ("Voting", "quelle_geloescht"),
     ]
+    assert "agenda_item" not in drafts[1].payload
     assert events.agenda_drafts({TOP: beschluss(published=False)}, {})[-1].aggregate_type == "AgendaItem"
+
+
+def test_zurueckgenommenes_ergebnis_nimmt_die_abstimmung_am_punkt_zurueck(events: SessionEvents) -> None:
+    # Ergebnis zurückgenommen, der Punkt bleibt öffentlich: Die Rücknahme nennt ihn (Issue #538, Folgepunkt aus #705)
+    drafts = events.agenda_drafts({TOP: beschluss()}, {TOP: beschluss(result="pending")})
+    ruecknahme = [d for d in drafts if d.aggregate_type == "Voting"]
+    assert [(d.type, d.payload["reason"]) for d in ruecknahme] == [("ris.object.depublished", "zurueckgenommen")]
+    assert ruecknahme[0].payload["agenda_item"] == str(events.ref("agendaitem", TOP))
+    assert ruecknahme[0].payload["meeting"] == str(events.ref("meeting", SITZUNG))
 
 
 def test_umsetzungsstand_nur_nach_der_regel_der_beschlusskontrolle(events: SessionEvents) -> None:

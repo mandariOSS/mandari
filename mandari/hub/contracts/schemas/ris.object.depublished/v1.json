@@ -58,7 +58,7 @@
       "format": "uuid"
     },
     "agenda_item": {
-      "description": "Tagesordnungspunkt, in den das Objekt eingebettet war (Datei), wenn er öffentlich war; optional.",
+      "description": "Tagesordnungspunkt, in den das Objekt eingebettet war (Datei, Abstimmung), wenn er öffentlich war; optional.",
       "type": "string",
       "format": "uuid"
     },
