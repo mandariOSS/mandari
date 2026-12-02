@@ -104,7 +104,7 @@ Tagesordnungspunkte einer Kommune braucht, muss sie so nicht aus Sitzungen und V
 | `Body.legislativeTerm` | immer vorhanden (Pflichtfeld), ohne Wahlperiode als leere Liste |
 | `Body.membership`, `Body.agendaItem`, `Body.consultation`, `Body.file`, `Body.legislativeTermList` | URLs der externen Listen der sonst eingebetteten Objekte (Issue #1441) |
 | `System.license` | nur, wenn der Betreiber `OPARL_LICENSE_URL` setzt; sonst gilt die Lizenz der Kommune am Body |
-| `System.kommparl:conformsTo` | Kennungen aus kommParl, deren Anforderungen die Ausgabe vollständig erfüllt; bisher die Fassung `https://schema.kommparl.de/0.1/` (Abschnitt „Änderungsfeed“) |
+| `System.kommparl:conformsTo` | Kennungen aus kommParl, deren Anforderungen die Ausgabe vollständig erfüllt: die Fassung `https://schema.kommparl.de/0.1/`, mit eingeschaltetem Änderungsfeed auch die Profile Änderungsfeed und Snapshot (Abschnitt „Änderungsfeed“) |
 | Bedingte Anfragen | `ETag` an jeder erfolgreichen Antwort, `If-None-Match` ergibt `304` |
 
 Zuordnung von `organizationType` (Groß- und Kleinschreibung spielt keine Rolle):
@@ -297,8 +297,10 @@ mit seinem Cursor fort.
 
 Feed-Seite, Fehlerobjekt sowie Kopf- und Schlusszeile des Snapshots entsprechen den Schemas der Profile
 (`mandari/hub/api/kommparl/0.1/profiles/`); die Tests und der OParl-Validator der CI prüfen das. Das System nennt in
-`kommparl:conformsTo` bisher nur die Fassung `https://schema.kommparl.de/0.1/`, nicht die Profile: Einige
-Muss-Anforderungen des Profils Änderungsfeed sind noch offen (Einschränkungen unten, `docs/SCHNITTSTELLE.md`).
+`kommparl:conformsTo` die Fassung `https://schema.kommparl.de/0.1/` und, wenn die Installation den Feed anbietet
+(`OPARL_CHANGES_ENABLED`), die Profile `…/profile/changes` und `…/profile/snapshot`: Alle Muss-Anforderungen sind
+erfüllt (#1229, Einschränkungen unten). Die Session-Schnittstelle nennt sie nur, wenn der Mandant seine Änderungen selbst
+meldet (`SESSION_EVENTS`); ohne das fehlen Änderungen aus Session im Feed.
 
 **Einbettende Objekte (nur nach kommParl, #1229):** Ändert sich ein Objekt, das ein anderes intern ausgibt, folgt
 im Feed nach kommParl ein Eintrag `upsert` für das einbettende Objekt: die Sitzung zu einem Tagesordnungspunkt (bei
@@ -512,8 +514,11 @@ leitet weiter.
   Zeile zuletzt mit einem Ereignis geschrieben hat (`public_modified_at`); Arbeiten an der Zeile ohne Änderung der
   Ausgabe (Status der Texterkennung, Verortung) verschieben `modified` nicht mehr. Für Zeilen, die der Abgleich seitdem nicht geschrieben hat, hält
   `manage.py modified_festschreiben --ausfuehren` das bisherige `modified` einmal fest (Abschnitt „Betrieb“).
-- Noch offen für das Profil Änderungsfeed, deshalb nennt `kommparl:conformsTo` es noch nicht: In der
-  Session-Schnittstelle ändert sich `modified` auch bei Änderungen, die nicht öffentlich sind.
+- Session-Schnittstelle: `modified` ist der Zeitpunkt der letzten Änderung, die der Feed nennt (`public_modified_at`,
+  gesetzt mit den Ereignissen von Session, #1229). Eine Änderung, die nicht öffentlich ist (interne Notiz, nichtöffentlicher
+  Teil), verschiebt es nicht mehr. Ohne Ereignisse von Session (`SESSION_EVENTS` aus) gilt wie bisher `updated_at`, und
+  das System nennt die Profile nicht. Die Zeitfilter der Listen (`modified_since`) finden das Objekt weiter über
+  `updated_at`; schlimmstenfalls kommen Objekte mit, deren `modified` älter ist.
 
 ### Snapshot: Einstieg mit Cursor-Übergabe
 
@@ -720,6 +725,13 @@ hält fest, was es gelöscht hat (`apps.events.pruning`) – nur daran erkennt d
 Zeilen fehlen können. Der Schlüssel der Cursor ist aus `SECRET_KEY` abgeleitet: Nach einem Wechsel des
 Schlüssels sind ausgegebene Cursor ungültig (`410`), und Abnehmer steigen über den Snapshot wieder ein; Schlüssel in
 Djangos `SECRET_KEY_FALLBACKS` gelten weiter.
+
+**`modified` der Session-Schnittstelle (ab 0.15, #1229):** Mit `SESSION_EVENTS` gibt Session als `modified` den
+Zeitpunkt der letzten öffentlich gemeldeten Änderung aus (`public_modified_at`, Migration `session.0072`). Nach dem
+Update einmal `manage.py session_modified_festschreiben --ausfuehren` (ohne `--ausfuehren` Probelauf): Es setzt den
+Zeitpunkt für Objekte ohne ihn auf `updated_at`, also auf das bisherige `modified`. Wer `SESSION_EVENTS` für einen
+Mandanten erst später einschaltet, führt vorher `manage.py session_modified_festschreiben --mandant <slug> --alle
+--ausfuehren` aus; sonst sprünge `modified` von Objekten, die sich in der Zeit ohne Ereignisse geändert haben, zurück.
 
 **`modified` ohne Zeitstempel der Quelle (ab 0.15, #1229):** Nennt die Quelle für ein Objekt keinen `modified`, gab der
 Aggregator bisher `updated_at` aus, das auch Arbeiten ohne Änderung der Ausgabe stempeln (Texterkennung, Verortung,

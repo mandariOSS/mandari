@@ -246,7 +246,9 @@ def test_modified_nur_mit_oeffentlicher_aenderung(welt: dict[str, Any], settings
     tenant.save(update_fields=["hub_events"])
     SessionPaper.objects.filter(pk=vorlage.pk).update(updated_at=frueher + timedelta(days=1))
     cache.clear()
-    assert _json(adresse)["modified"] == (frueher + timedelta(days=1)).astimezone(UTC).replace(microsecond=0).isoformat()
+    assert (
+        _json(adresse)["modified"] == (frueher + timedelta(days=1)).astimezone(UTC).replace(microsecond=0).isoformat()
+    )
 
 
 def test_modified_festschreiben(welt: dict[str, Any]) -> None:
