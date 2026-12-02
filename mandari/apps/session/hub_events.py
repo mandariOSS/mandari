@@ -275,6 +275,8 @@ class Reader:
             SessionAgendaItem.objects.filter(meeting__tenant_id=self.tenant_id)
             .filter(scope)
             .select_related("meeting__tenant", "paper", "consultation")
+            # Einzelstimmen für die Erweiterungen des Zustands (``mandari:rollCall``), in einer Abfrage
+            .prefetch_related("votes")
         )
         return {
             item.pk: agenda_item_state(

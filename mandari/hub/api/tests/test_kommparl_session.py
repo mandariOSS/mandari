@@ -269,3 +269,33 @@ def test_modified_nur_mit_oeffentlicher_aenderung(welt: dict[str, Any], settings
         _json(adresse)["modified"]
         == SessionPaper.objects.get(pk=vorlage.pk).updated_at.astimezone(UTC).replace(microsecond=0).isoformat()
     )
+
+
+def test_erweiterungen_des_tops_melden_ihn(welt: dict[str, Any], settings: Any) -> None:
+    """
+    Summen bei „zur Kenntnis genommen“ haben kein Abstimmungsereignis; die Schnittstelle gibt sie aber aus
+    (``mandari:vote``). Ihre Änderung meldet den TOP öffentlich, und ``modified`` rückt vor (Issue #1229).
+    """
+    settings.SESSION_EVENTS = "aktiv"
+    tenant, sitzung = welt["tenant"], welt["meeting"]
+    punkt = SessionAgendaItem.objects.get(meeting=sitzung, number="1")
+    frueher = timezone.now() - timedelta(days=3)
+    SessionAgendaItem.objects.filter(pk=punkt.pk).update(
+        vote_result="noted", voting_method="show_of_hands", votes_yes=5, votes_no=0, votes_abstain=0, updated_at=frueher
+    )
+    adresse = f"{BASIS}agendaitem/{punkt.pk}/"
+    vorher = _json(adresse)
+    assert vorher["mandari:vote"]["yes"] == 5
+
+    punkt.refresh_from_db()
+    with hub_events.track(tenant) as tracked:
+        tracked.agenda(sitzung)
+        punkt.votes_yes = 7
+        punkt.save()
+    cache.clear()
+
+    nachher = _json(adresse)
+    assert nachher["mandari:vote"]["yes"] == 7
+    assert nachher["modified"] != vorher["modified"]
+    (gemeldet,) = Event.objects.filter(aggregate_id=canonical_id(adresse), visibility="oeffentlich")
+    assert (gemeldet.type, gemeldet.payload["changed"]) == ("ris.agendaitem.changed", ["mandari_vote"])
