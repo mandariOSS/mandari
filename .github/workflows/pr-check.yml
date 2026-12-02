@@ -542,6 +542,21 @@ jobs:
         if: ${{ !cancelled() }}
         run: python scripts/check_view_writes_ratchet.py
 
+      # Verschlüsselung aller Inhalte einer Organisation (Issue #1695): Die Liste der Inhaltsfelder, die noch im
+      # Klartext stehen (mandari/apps/common/klartext_offen.json), darf gegenüber dem Basisstand nur kürzer werden.
+      # Dass jedes Inhaltsfeld eingeordnet ist, prüft der Job "Test" (apps/common/tests/test_crypto_inventar.py).
+      - name: Klartext-Inhalte einer Organisation (Liste darf nur kürzer werden)
+        if: ${{ !cancelled() }}
+        env:
+          BASIS: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "$BASIS" ]; then
+            git fetch --no-tags --depth=1 origin "$BASIS"
+            python scripts/check_klartext_ratchet.py --basis "$BASIS"
+          else
+            python scripts/check_klartext_ratchet.py
+          fi
+
       - name: Ratchet (Inline-Skripte/-Styles, Template-Größe dürfen nicht zunehmen)
         if: ${{ !cancelled() }}
         run: python scripts/check_frontend_ratchet.py

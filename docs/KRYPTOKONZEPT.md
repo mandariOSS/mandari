@@ -7,14 +7,18 @@ Bezug: BSI IT-Grundschutz **CON.1 Kryptokonzept**, Parameterwahl abgeglichen mit
 **BSI TR-02102-1** (kryptografische Verfahren) und **TR-02102-2** (TLS).
 
 Stand: erstellt am 16.09.2026, Schlüsselwechsel (Abschnitt 5) überarbeitet am 26.09.2026,
-Zahl der verschlüsselten Felder (Abschnitt 1) abgeglichen im November 2026.
+Zahl der verschlüsselten Felder (Abschnitt 1) abgeglichen im November 2026, Inventar aller Inhalte einer
+Organisation und Fahrplan zur Vollverschlüsselung (Abschnitte 1.1 bis 1.3) am 02.12.2026 (Issue #1695).
 
 ---
 
 ## 1. Schutzbedarf je Datenart
 
-mandari verarbeitet Daten mit deutlich unterschiedlichem Schutzbedarf. Die
-Verschlüsselung folgt dieser Unterscheidung, statt pauschal alles zu verschlüsseln.
+mandari verarbeitet Daten mit deutlich unterschiedlichem Schutzbedarf. Bis November 2026 folgte die
+Verschlüsselung dieser Unterscheidung und schützte ausgewählte Felder. **Seit dem 02.12.2026 gilt: Alles, was
+eine Organisation oder ein Session-Mandant erstellt, wird verschlüsselt gespeichert** (Issue #1695). Klartext
+bleiben nur Metadaten, die technisch zwingend lesbar sein müssen (Kennungen, Zeitstempel, Fremdschlüssel,
+Rechte und Schalter), jeweils mit Grund. Inventar, Fahrplan und Prüfung stehen in den Abschnitten 1.1 bis 1.3.
 
 | Datenart | Schutz | Begründung |
 |---|---|---|
@@ -58,6 +62,223 @@ aussichtslos, und ohne Salz findet das Token seinen Datensatz über einen Index.
 Modul führt die Token, die bewusst im Klartext bleiben, mit Begründung – etwa Abmeldelinks,
 die jede Mail erneut enthält, oder das absichtlich öffentliche Token der Fraktions-API. Ein
 Test schlägt an, sobald ein Token-Feld in keiner der beiden Listen steht.
+
+
+### 1.1 Inventar der Daten einer Organisation
+
+Maßgeblich ist der Code; diese Übersicht ist der Stand vom 02.12.2026 und lässt sich jederzeit neu erzeugen:
+`python manage.py krypto_inventar` (Zähler) bzw. `python manage.py krypto_inventar --markdown` (Tabelle).
+
+**Was zählt.** Inhaltsfeld ist jedes Text-, Zeichen-, JSON- und Dateifeld ohne feste Auswahlwerte eines Modells
+der Apps `work`, `tenants` und `session` oder eines Modells mit Fremdschlüssel auf eine Organisation oder einen
+Session-Mandanten. Jedes steht an genau einer von drei Stellen:
+
+| Stelle | Datei | Bedeutung |
+|---|---|---|
+| verschlüsselt | `mandari/apps/common/crypto_registry.py` | Feld mit Schlüsselart; der Schlüsselwechsel arbeitet nur damit |
+| Klartext mit Grund | `mandari/apps/common/crypto_inventar.py` (`KLARTEXT_BEGRUENDET`) | technisch zwingende Metadaten (siehe Gründe unten) |
+| noch offen | `mandari/apps/common/klartext_offen.json` | Inhalte, die noch verschlüsselt werden; **die Liste darf nur kürzer werden** |
+
+Nicht als Inhaltsfeld zählen Zeitstempel, Zahlen, Wahrheitswerte, Fremdschlüssel und Felder mit festen
+Auswahlwerten (Status, Art, Rolle); sie tragen keinen freien Inhalt. Modelle dieser Apps, die keine Daten
+einer Organisation sind (Landesprofile, Parteienverzeichnis, Rechtekatalog, Hilfeartikel der Plattform),
+stehen mit Grund in `PLATTFORMMODELLE`.
+
+**Gründe für Klartext.** Kennung (Kurzname in Adressen, Nummer, amtlicher Schlüssel: zum Nachschlagen und für
+Eindeutigkeit), Prüfwert (Prüfsumme, Fingerabdruck, Hash oder Zufallswert eines Tokens), Darstellung (Farbe,
+Symbol), Technik (vom Programm erzeugt: MIME-Typ, Fehlerklasse, Auftrag), Schalter (Regeln, die das Programm bei
+jeder Anfrage auswertet), Protokollkette (Hash-Kette des Prüfprotokolls), Betreiber (Abrechnung, Bereitstellung)
+und der Kundenname (für Betrieb, Abrechnung und Unterstützung nötig).
+
+**Stand 02.12.2026:**
+
+| Bereich | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| Work | 21 | 36 | 104 |
+| Organisation | 2 | 11 | 29 |
+| Session | 18 | 58 | 125 |
+| Gemeinsam (Postausgang) | 1 | 5 | 0 |
+| **Summe** | **42** | **110** | **258** |
+
+Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste) und abgeleitete Daten:
+
+| Abgeleitete Daten | Stand |
+|---|---|
+| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Klartext, Schritt 3 |
+| Extrahierter Text von Dateien (`text_content`) | Klartext, Schritt 2 (offene Liste) |
+| Dokumente samt Fassungen und gemeinsamer Bearbeitung (Editor-Zustand) | verschlüsselt (`Motion`, `MotionRevision`, `FactionNotesState`); Titel, Zusammenfassung und Kommentare offen |
+| Postausgang (Mails mit Anhängen bis zum Versand) | verschlüsselt |
+| Ereignisjournal, Idempotenzschlüssel, Aufträge | enthalten keine Inhalte, nur Kennungen und Namen geänderter Felder (Vertrag A5) |
+| Zwischenspeicher (Redis/Valkey) | keine Inhalte, nur Zähler und Kennungen |
+| Suchindex | Work hat keinen; die Suche über eigene Inhalte (#1698) legt nur einen mit dem Mandantenschlüssel verschlüsselten Index ab (Abschnitt 1.3) |
+| KI-Funktionen | bekommen Inhalte entschlüsselt nur im Speicher für die Anfrage; Verläufe werden nicht gespeichert, protokolliert werden nur Zähler |
+| Protokolle der Anwendung | ohne Inhalte (`docs/PROTOKOLLIERUNG.md`) |
+
+<details>
+<summary>Tabelle je Modell (Stand 02.12.2026)</summary>
+
+**Work**
+| Modell | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| `AdministrationConnection` | – | `token_hash` (Prüfwert), `token_prefix` (Prüfwert) | – |
+| `AgendaItemNote` | `content_encrypted` | – | – |
+| `AgendaItemPosition` | `reasoning_encrypted`, `position_text_encrypted` | – | – |
+| `AgendaPrivateNote` | `content_encrypted` | – | – |
+| `AgendaSpeechNote` | `content_encrypted` | – | `title`, `content` |
+| `AgendaSupplementaryDocument` | – | `mime_type` (Technik) | `title`, `description`, `url`, `file`, `filename` |
+| `CalendarFeedToken` | – | `token` (Prüfwert) | – |
+| `DataExport` | – | `file_path` (Technik), `error_message` (Technik) | – |
+| `DocumentFolder` | – | – | `name` |
+| `FactionAgendaItem` | `description_encrypted`, `decision_encrypted`, `notes_encrypted` | `number` (Kennung) | `title`, `reference_links`, `rejection_reason` |
+| `FactionAgendaItemAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
+| `FactionAttendance` | – | `invitation_error` (Technik), `rsvp_reminder_error` (Technik), `reminder_error` (Technik) | `member_name_snapshot`, `guest_name`, `confirmed_final_by_name_snapshot`, `response_message` |
+| `FactionAttendanceCertificate` | – | `token` (Prüfwert), `checksum` (Prüfwert) | – |
+| `FactionAuditLog` | – | `model_name` (Protokollkette), `prev_hash` (Protokollkette), `entry_hash` (Protokollkette) | `actor_label`, `user_agent`, `object_repr`, `changes` |
+| `FactionDecision` | – | – | `decision_text`, `notes` |
+| `FactionMeeting` | `protocol_encrypted` | – | `title`, `description`, `cancellation_reason`, `chaired_by_name_snapshot`, `minute_taker_name_snapshot`, `location`, `video_link` |
+| `FactionMeetingException` | – | – | `reason`, `created_by_name` |
+| `FactionMeetingSchedule` | – | – | `name`, `default_location`, `default_video_link` |
+| `FactionMeetingType` | – | – | `name`, `settings` |
+| `FactionNotesState` | `yjs_encrypted` | `stand` (Prüfwert) | – |
+| `FactionProtocolEntry` | `content_encrypted` | – | `speaker_name_snapshot`, `action_assignee_name_snapshot` |
+| `FactionPublicApiAccess` | – | `token` (Prüfwert), `allowed_origins` (Schalter) | – |
+| `FactionStandardAgendaItem` | – | – | `title` |
+| `FileAnnotation` | `content_encrypted` | – | – |
+| `KiGuthabenBuchung` | – | `referenz` (Betreiber), `notiz` (Betreiber) | – |
+| `MeetingPreparation` | `notes_encrypted` | – | – |
+| `MemberAbsence` | – | – | `reason` |
+| `MemberChangeRequest` | – | – | `request_data`, `reason`, `decision_comment` |
+| `Motion` | `content_encrypted`, `yjs_document_encrypted` | – | `title`, `summary`, `tags` |
+| `MotionAdministrationEvent` | – | `key` (Technik) | – |
+| `MotionApproval` | – | – | `comment` |
+| `MotionChecklistItem` | – | – | `title` |
+| `MotionComment` | – | – | `selected_text`, `vorschlag`, `content` |
+| `MotionDocument` | – | `mime_type` (Technik) | `file`, `filename`, `text_content` |
+| `MotionEmailRecipient` | – | `confirmation_nonce` (Prüfwert) | `label`, `email` |
+| `MotionEmailSubmission` | – | – | `submitted_by_name`, `submitted_by_email`, `subject`, `attachment_names` |
+| `MotionRevision` | `content_encrypted` | – | `change_summary` |
+| `MotionShare` | – | – | `message` |
+| `MotionTemplate` | – | – | `name`, `description`, `content_template`, `structure_hints`, `signature_block` |
+| `MotionType` | – | `slug` (Kennung), `icon` (Darstellung), `color` (Darstellung) | `name`, `description`, `default_checklist` |
+| `Notification` | – | `event_key` (Technik) | `title`, `message`, `link`, `metadata` |
+| `NotificationPreference` | – | `type_settings` (Schalter) | – |
+| `OrganizationLetterhead` | – | – | `name`, `description`, `pdf_file`, `sender_line`, `address_block`, `footer_text`, `font_family`, `satz` |
+| `PaperComment` | `content_encrypted` | – | – |
+| `RisAnker` | – | `kennung` (Kennung) | `zurueckgelassen`, `frueherer_titel` |
+| `RisNeuzuordnung` | – | `ergebnis` (Technik), `verschoben` (Technik), `konflikte` (Technik), `juenger` (Technik) | – |
+| `SupportTicket` | `description_encrypted` | – | `subject`, `on_hold_reason` |
+| `SupportTicketAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
+| `SupportTicketMessage` | `content_encrypted` | – | – |
+| `Task` | – | – | `title`, `description`, `tags` |
+| `TaskActivity` | – | – | `content`, `details` |
+| `TaskAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
+| `TaskChecklistItem` | – | – | `title` |
+| `TaskComment` | – | – | `content` |
+| `TaskLabel` | – | – | `name` |
+| `Termin` | `description_encrypted` | – | `title`, `location`, `video_url` |
+| `Terminumfrage` | `description_encrypted` | – | `title`, `location` |
+
+**Organisation**
+| Modell | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| `AdministrationContact` | – | – | `label`, `email` |
+| `CouncilParty` | – | `color` (Darstellung) | `name`, `short_name`, `email`, `contact_name`, `contact_phone` |
+| `Organization` | `smtp_password_encrypted`, `ai_api_key_encrypted` | `name` (Kundenname), `slug` (Kennung), `primary_color` (Darstellung), `secondary_color` (Darstellung), `registration_email_domains` (Schalter), `plan` (Betreiber), `billing_reference` (Betreiber), `provisioning_ref` (Betreiber) | `description`, `logo`, `contact_email`, `contact_phone`, `website`, `address`, `administration_email`, `coalition_name`, `smtp_host`, `smtp_username`, `smtp_from_email`, `smtp_from_name`, `ai_base_url`, `ai_anzeigename`, `ai_verarbeitungsort`, `ai_model`, `settings` |
+| `Role` | – | `color` (Darstellung) | `name`, `description` |
+| `Topic` | – | – | `name` |
+| `UserInvitation` | – | `token` (Prüfwert) | `email`, `message` |
+
+**Session**
+| Modell | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| `SessionAPIToken` | – | `token` (Prüfwert), `token_prefix` (Prüfwert), `allowed_ips` (Schalter) | `name`, `description` |
+| `SessionAgendaItem` | `resolution_text_encrypted`, `protocol_note_encrypted` | `number` (Kennung), `resolution_number` (Kennung) | `name`, `withdrawn_reason`, `resolution_text`, `protocol_note`, `implementation_recipient`, `implementation_note`, `implementation_public_note` |
+| `SessionAllowance` | – | `currency` (Schalter), `export_reference` (Kennung) | `notes` |
+| `SessionAllowanceRate` | – | `currency` (Schalter) | – |
+| `SessionApplication` | `additional_info_encrypted` | `reference` (Kennung), `content_digest` (Prüfwert) | `title`, `justification`, `resolution_proposal`, `financial_impact`, `submitter_name`, `submitter_email`, `submitter_phone`, `co_signers`, `processing_notes`, `urgency_reason` |
+| `SessionAttendance` | `response_reason_encrypted` | – | `interruptions`, `notes`, `excuse_reason` |
+| `SessionAttendanceDisruption` | – | – | `note` |
+| `SessionAuditLog` | – | `model_name` (Protokollkette), `prev_hash` (Protokollkette), `entry_hash` (Protokollkette) | `user_agent`, `object_repr`, `changes` |
+| `SessionBody` | – | `slug` (Kennung), `ags` (Kennung), `rgs` (Kennung) | `name`, `short_name`, `local_rules` |
+| `SessionCircularResolution` | – | `reference` (Kennung) | `title`, `resolution_text`, `result_note` |
+| `SessionCosignature` | – | – | `comment` |
+| `SessionCosignatureRule` | – | – | `paper_type` |
+| `SessionDevice` | – | – | `label`, `serial_number`, `inventory_number`, `accessories`, `note` |
+| `SessionDeviceGrant` | – | – | `note` |
+| `SessionDeviceLog` | – | – | `note` |
+| `SessionFile` | – | `mime_type` (Technik) | `name`, `file`, `text_content` |
+| `SessionFileBlob` | – | `sha256` (Prüfwert) | `file`, `purge_reason` |
+| `SessionFileVersion` | – | `mime_type` (Technik) | `name`, `note` |
+| `SessionInvitation` | – | `token` (Prüfwert) | `email` |
+| `SessionInvitationDispatch` | – | – | `subject`, `message` |
+| `SessionInvitationRecipient` | – | `error` (Technik), `response_nonce` (Prüfwert) | `name`, `email`, `membership_role` |
+| `SessionLegislativeTerm` | – | – | `name` |
+| `SessionMeeting` | `internal_notes_encrypted`, `remote_access_encrypted` | – | `name`, `location`, `room`, `street_address`, `postal_code`, `locality`, `format_reason`, `public_access_url`, `public_access_note`, `cancellation_reason`, `invitation_text` |
+| `SessionMeetingPackage` | – | `fingerprint` (Prüfwert), `contents` (Technik), `error` (Technik) | `pdf_file`, `zip_file` |
+| `SessionMonthlyAllowance` | – | `export_reference` (Kennung) | – |
+| `SessionMonthlyRate` | – | – | `name`, `legal_basis` |
+| `SessionNiederschriftVorschlag` | `draft_text_encrypted`, `resolution_text_encrypted` | – | `vote_result` |
+| `SessionNumberCounter` | – | `scope` (Kennung) | – |
+| `SessionNumberRange` | – | `prefix` (Kennung), `pattern` (Schalter), `paper_types` (Schalter), `sub_pattern` (Schalter) | `name` |
+| `SessionOParlTombstone` | – | `oparl_type` (Technik) | – |
+| `SessionOrganization` | – | `allowance_currency` (Schalter) | `name`, `short_name`, `default_meeting_location`, `meeting_frequency` |
+| `SessionPaper` | `confidential_text_encrypted` | `reference` (Kennung) | `name`, `main_text`, `resolution_text`, `financial_impact_note` |
+| `SessionPaperVersion` | – | `status` (Technik), `previous_status` (Technik), `fingerprint` (Prüfwert), `reference` (Kennung) | `note`, `name`, `paper_type`, `main_text`, `resolution_text`, `financial_impact_note`, `details` |
+| `SessionPaperVersionFile` | – | `mime_type` (Technik), `sha256` (Prüfwert) | `name` |
+| `SessionPerson` | `phone_encrypted`, `address_encrypted`, `bank_account_holder_encrypted`, `bank_iban_encrypted`, `bank_bic_encrypted` | – | `title`, `given_name`, `family_name`, `form_of_address`, `email`, `contact_consent_evidence` |
+| `SessionProtocol` | `content_encrypted` | – | `content`, `approval_note`, `chair_name`, `recorder_name` |
+| `SessionProtocolCorrection` | `reason_encrypted`, `payload_encrypted` | – | `reason`, `changes`, `decision_note` |
+| `SessionProtokolldienst` | `api_key_encrypted` | `last_error` (Technik) | `base_url` |
+| `SessionProtokolldienstMeldung` | – | `error_code` (Technik) | `payload` |
+| `SessionReminderLog` | – | `dedup_key` (Technik) | `recipients` |
+| `SessionResolutionForwarding` | – | – | `recipient`, `note` |
+| `SessionRole` | – | `color` (Darstellung) | `name`, `description` |
+| `SessionRoleAssignment` | – | – | `note` |
+| `SessionStandardAgendaItem` | – | – | `name` |
+| `SessionSubmissionUpload` | – | `client_id` (Technik), `mime_type` (Technik), `sha256` (Prüfwert), `used_for_key` (Technik) | `name`, `file` |
+| `SessionTenant` | – | `name` (Kundenname), `slug` (Kennung), `ags` (Kennung), `primary_color` (Darstellung), `secondary_color` (Darstellung), `settings` (Schalter), `dcat_contributor_id` (Kennung), `reminder_settings` (Schalter) | `short_name`, `description`, `logo`, `contact_email`, `contact_phone`, `website`, `address`, `oparl_license`, `reference_label`, `hybrid_basis_reference` |
+| `SessionTextBlock` | – | – | `title`, `content` |
+| `SessionUser` | – | `settings` (Schalter) | – |
+
+**Gemeinsam**
+| Modell | verschlüsselt | Klartext mit Grund | noch offen |
+|---|---|---|---|
+| `MailOutbox` | `payload_encrypted` | `kind` (Technik), `idempotency_key` (Technik), `task_id` (Technik), `route` (Technik), `error_code` (Technik) | – |
+
+</details>
+
+### 1.2 Fahrplan zur Vollverschlüsselung
+
+Jeder Schritt ist abwärtskompatibel und hat einen Rückweg; die Datenmigration ist ein eigener Befehl mit
+Trockenlauf und Zähler, nie Teil einer Schema-Migration. Ausgeführt wird sie im Betrieb nach dem Deploy.
+
+| Schritt | Inhalt | Rückweg |
+|---|---|---|
+| 1 | Inventar, CI-Prüfung gegen neue Klartextfelder (`test_crypto_inventar.py`, `scripts/check_klartext_ratchet.py`) | – |
+| 2 | Felder: Text- und JSON-Felder bleiben in ihrer Spalte, der Wert wird als Geheimtext mit Kennzeichen gespeichert. Lesen versteht Klartext und Geheimtext, Schreiben verschlüsselt. Suchen und Sortieren im Speicher je Organisation, Gleichheit über Blind-Index. Bestand per Befehl mit `--dry-run` und Zähler | derselbe Befehl mit `--rueckwaerts` schreibt Klartext zurück, bevor ein älterer Stand eingespielt wird |
+| 3 | Dateien: Umschlag je Datei (eigener Datenschlüssel, eingepackt mit dem Mandantenschlüssel), Auslieferung und Verarbeitung entschlüsseln im Speicher; Bestand per Befehl | Befehl entschlüsselt zurück |
+| 4 | Personenbezogene Angaben zusätzlich mit einem Schlüssel je Person, Löschen vernichtet den Schlüssel (Issue #1696, [ADR](adr/20261202-personenschluessel-tresor.md)) | Personenschlüssel bleiben bis zur Löschung erhalten |
+
+Der Schlüsselwechsel (`rotate_encryption`, Abschnitt 5) deckt jedes neu verschlüsselte Feld ab, weil jedes im
+Verzeichnis steht.
+
+### 1.3 Schnittstelle für Suche und KI
+
+Funktionen, die Inhalte auswerten (Suche über eigene Inhalte #1698, KI), arbeiten auf dem Server mit
+entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext und protokollieren keine Inhalte.
+
+- **Lesen:** Verschlüsselte Felder liefern am Modell den Klartext (ab Schritt 2 auch die bisherigen
+  Klartextfelder, ohne Änderung am lesenden Code). Abfragen mit `filter(…__icontains=…)` oder `order_by()` auf
+  verschlüsselten Feldern sind nicht möglich; gefiltert und sortiert wird nach dem Laden je Organisation.
+- **Abgeleitete Daten ablegen** (etwa ein Suchindex): als Binärwert, verschlüsselt mit dem Mandantenschlüssel über
+  `TenantEncryption(organisation).encrypt_bytes()` und `decrypt_bytes()` (`apps/common/encryption.py`), Feld im
+  Verzeichnis `crypto_registry.py` eintragen.
+- **Gleichheit ohne Klartext** (Blind-Index): HMAC-SHA-256 über den normalisierten Wert mit einem Schlüssel, der
+  zweckgebunden aus dem Mandantenschlüssel abgeleitet wird (`blind_index()` ab Schritt 2). Ein Blind-Index
+  verrät, welche Werte gleich sind, sonst nichts; er taugt nicht für Teilworte oder Sortierung.
+- **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten
+  Schlüssel nicht mehr passend. Sie müssen sich aus den Inhalten neu aufbauen lassen; `rotate_encryption` meldet
+  den Wechsel je Mandant über ein Signal (ab Schritt 2).
 
 ## 2. Eingesetzte Verfahren
 
