@@ -1853,8 +1853,12 @@ jobs:
             | kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" -
           kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" deploy/kubernetes/manifests/job-migrate.yaml
 
-      - name: Installer und Rauchtest (Syntax, ShellCheck-Fehler)
+      - name: Installer und Rauchtest (ausführbar, Syntax, ShellCheck-Fehler)
         run: |
+          # Die README ruft ./install-k8s.sh auf: ohne Ausführungsrecht im Repository „Permission denied“
+          for skript in install-k8s.sh deploy/kubernetes/rauchtest.sh; do
+            [ "$(git ls-files -s "$skript" | cut -c1-6)" = "100755" ] || { echo "::error::$skript ist nicht ausführbar (git update-index --chmod=+x)"; exit 1; }
+          done
           bash -n install-k8s.sh
           bash -n deploy/kubernetes/rauchtest.sh
           shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh
