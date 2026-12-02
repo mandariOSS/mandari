@@ -22,6 +22,14 @@
 # der Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-02
+version = "0.14.3"
+titel = "Das Hauptdokument eines Vorgangs steht zuerst."
+text = """Auf den Seiten eines Vorgangs und an den Tagesordnungspunkten einer Sitzung kommt zuerst das \
+Hauptdokument, etwa der Antrag oder die Beschlussvorlage, danach die Anlagen in ihrer Folge: „Anlage 2“ steht vor \
+„Anlage 10“."""
+
+[[eintrag]]
 datum = 2026-12-01
 version = "0.14.2"
 titel = "Noch weniger falsche Orte auf der Karte."
