@@ -72,6 +72,7 @@ class MeetingPrepareView(WorkViewMixin, TemplateView):
         context["preparation"] = preparation
         context["prepared_items"] = [entry.as_template_dict() for entry in data.prepared_items]
         context["position_choices"] = AgendaItemPosition.POSITION_CHOICES
+        context["position_text_max"] = AgendaItemPosition.POSITION_TEXT_MAX
         context["outcome_choices"] = AgendaItemPosition.OUTCOME_CHOICES
         context["visibility_choices"] = AgendaItemNote.VISIBILITY_CHOICES
         context["stats"] = data.stats

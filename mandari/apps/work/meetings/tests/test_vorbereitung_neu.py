@@ -102,8 +102,9 @@ def test_positionen_vier_gleichrangig_und_alle_uebrigen_unter_andere() -> None:
     andere = [code for code, _label in werte["positionen_andere"]]
 
     assert haupt == ["for", "against", "abstain", "open"]
-    assert sorted(haupt + andere) == sorted(code for code, _ in AgendaItemPosition.POSITION_CHOICES)
-    assert [code for code, _label, _klasse in werte["positionen_alle"]] == haupt + andere
+    # „Andere …“ ist das Freitextfeld selbst (Code ``other``), die übrigen festen Positionen sind Vorschläge
+    assert sorted([*haupt, *andere, "other"]) == sorted(code for code, _ in AgendaItemPosition.POSITION_CHOICES)
+    assert [code for code, _label, _klasse in werte["positionen_alle"]] == [*haupt, *andere, "other"]
 
 
 def test_schalter_aus_zeigt_die_bisherige_seite_unveraendert(
@@ -143,9 +144,16 @@ def test_schalter_an_zeigt_die_neue_vorbereitung(
     # Leiste: vier gleichrangige Positionen in fester Reihenfolge, die übrigen unter „Andere …“
     leiste = re.findall(r'name="position-leiste" value="(\w+)"', html)
     assert leiste == ["for", "against", "abstain", "open"]
-    andere = re.search(r'<option value="">Andere …</option>(.*?)</select>', html, re.S)
+    # „Andere …“ ist ein Freitextfeld; die übrigen festen Positionen stehen als Vorschläge darunter
+    assert 'placeholder="Andere …" list="vb-andere-vorschlaege" maxlength="200"' in html
+    andere = re.search(r'<datalist id="vb-andere-vorschlaege">(.*?)</datalist>', html, re.S)
     assert andere
-    assert re.findall(r'<option value="(\w+)"', andere.group(1)) == ["defer", "refer", "amended", "info"]
+    assert re.findall(r'<option value="([^"]+)">', andere.group(1)) == [
+        "Vertagung",
+        "Verweisung",
+        "Mit Änderungsantrag",
+        "Kenntnisnahme",
+    ]
     # Funktionen der bisherigen Seite bleiben erreichbar (Auszug; vollständig im E2E-Test)
     for merkmal in (
         'id="reasoning-input"',

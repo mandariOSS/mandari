@@ -6,7 +6,7 @@ Läuft gegen eine frische SQLite-Instanz mit django.test.Client:
     python scripts/smoke_meetings_rework.py
 
 Prüft:
-- Begriffe (Verweisen / Kenntnisnahme / Mit Änderungsantrag im Rendering)
+- Begriffe (Verweisung / Vertagung / Kenntnisnahme / Mit Änderungsantrag im Rendering, #1674)
 - forms.py entfernt + keine Importe mehr
 - Private-Notiz-Rundlauf über den korrekten Endpoint (PrivateNoteAPIView)
 - Position mit reasoning + outcome (partielle, idempotente Saves)
@@ -236,11 +236,13 @@ def api_post(client, url, payload):
 
 
 # --- 1. Begriffe im Rendering -------------------------------------------------
-print("=== 1. Begriffe (Verweisen / Kenntnisnahme / Mit Änderungsantrag) ===")
+print("=== 1. Begriffe (Verweisung / Vertagung / Kenntnisnahme / Mit Änderungsantrag) ===")
 resp = c_admin.get(f"{BASE_A}/{meeting_1.id}/prepare/")
 html = resp.content.decode("utf-8")
 check("Prepare-Seite lädt", resp.status_code == 200, f"status={resp.status_code}")
-check("'Verweisen' im Rendering", "Verweisen" in html)
+check("'Verweisung' im Rendering", "Verweisung" in html)
+check("'Vertagung' im Rendering", "Vertagung" in html)
+check("'Verweisen'/'Vertagen' ersetzt (#1674)", "Verweisen" not in html and "Vertagen" not in html)
 check("'Kenntnisnahme' im Rendering", "Kenntnisnahme" in html)
 check("'Mit Änderungsantrag' im Rendering", "Mit Änderungsantrag" in html)
 check("'Überweisen' entfernt", "Überweisen" not in html)

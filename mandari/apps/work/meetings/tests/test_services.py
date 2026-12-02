@@ -173,6 +173,49 @@ def test_save_position_partial_update_and_derived_status(
 
 
 @pytest.mark.django_db
+def test_save_position_andere_als_freitext(org: Any, meeting: OParlMeeting, item: OParlAgendaItem, member: Any) -> None:
+    """„Andere …“: eigener Text zur Position ``other``, verschlüsselt; jede andere Position leert ihn."""
+    payload = services.save_position(
+        org, meeting, item, member, {"position": "other", "position_text": "  Zustimmung mit Maßgabe  "}
+    )
+
+    assert payload["position"] == "other"
+    assert payload["position_text"] == "Zustimmung mit Maßgabe"
+    assert payload["position_display"] == "Zustimmung mit Maßgabe"
+    position = AgendaItemPosition.objects.get(organization=org, agenda_item=item)
+    assert position.position_text_encrypted
+    assert b"Zustimmung" not in bytes(position.position_text_encrypted)
+    assert position.position_anzeige == "Zustimmung mit Maßgabe"
+
+    # Nur der Text ändert sich, die Position bleibt „Andere“
+    services.save_position(org, meeting, item, member, {"position_text": "Verweisung in den Bauausschuss"})
+    position.refresh_from_db()
+    assert position.position == "other"
+    assert decrypted(position, "position_text") == "Verweisung in den Bauausschuss"
+
+    # Eine feste Position verwirft den eigenen Text
+    payload = services.save_position(org, meeting, item, member, {"position": "refer"})
+    assert payload["position_text"] == ""
+    assert payload["position_display"] == "Verweisung"
+    position.refresh_from_db()
+    assert position.position_text_encrypted is None
+
+    # Ein Text ohne „Andere“ wird nicht gespeichert; „Andere“ ohne Text heißt „Andere“
+    services.save_position(org, meeting, item, member, {"position_text": "Ohne Wirkung"})
+    position.refresh_from_db()
+    assert position.position_text_encrypted is None
+    assert services.save_position(org, meeting, item, member, {"position": "other"})["position_display"] == "Andere"
+
+
+@pytest.mark.django_db
+def test_save_position_andere_zu_lang(org: Any, meeting: OParlMeeting, item: OParlAgendaItem, member: Any) -> None:
+    with pytest.raises(PreparationError) as excinfo:
+        services.save_position(org, meeting, item, member, {"position": "other", "position_text": "x" * 201})
+    assert excinfo.value.status == 400
+    assert not AgendaItemPosition.objects.filter(agenda_item=item).exists()
+
+
+@pytest.mark.django_db
 def test_save_position_rejects_invalid_values_without_side_effects(
     org: Any, meeting: OParlMeeting, item: OParlAgendaItem, member: Any
 ) -> None:

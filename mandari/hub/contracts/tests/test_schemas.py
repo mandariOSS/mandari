@@ -784,7 +784,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.document_attachment.rename": ["#/properties/filename"],
     # Sitzungsvorbereitung in Work (Issue #1590)
     "work.meeting_preparation.update_notes": ["#/properties/notes"],
-    "work.agenda_item_position.save": ["#/properties/reasoning"],
+    "work.agenda_item_position.save": ["#/properties/position_text", "#/properties/reasoning"],
     "work.agenda_private_note.save": ["#/properties/content"],
     "work.agenda_speech_note.save": [
         "#/properties/title",
@@ -1136,6 +1136,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/notes": 200000,
     },
     "work.agenda_item_position.save": {
+        "#/properties/position_text": 200,
         "#/properties/reasoning": 50000,
     },
     "work.agenda_private_note.save": {

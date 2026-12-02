@@ -23,7 +23,14 @@ import type { Magics, XDataContext } from 'alpinejs'
 import { csrfToken } from '../js/csrf'
 import { readJsonScript } from '../js/json-script'
 import { type BlattZustand, PdfBlatt } from './pdf-blatt'
-import { type PreparedFile, type PreparedItem, preparationApp, type SupplementaryDoc } from './prepare-meeting'
+import {
+  EIGENE_POSITION,
+  EIGENE_POSITION_MAX,
+  type PreparedFile,
+  type PreparedItem,
+  preparationApp,
+  type SupplementaryDoc,
+} from './prepare-meeting'
 
 // ---- Typen ---------------------------------------------------------------------------
 
@@ -99,8 +106,25 @@ const SPEICHER_REITER = 'mandari.vorbereitung.reiter'
 const REITER: Reiter[] = ['begruendung', 'notiz', 'diskussion', 'rede', 'aufgaben']
 /** Unter dieser Breite der Fläche (CSS: 60rem) gilt die Handy-Anordnung: ein TOP je Bildschirm */
 const SCHMAL = 960
-/** Weitere Positionen hinter „Andere …“ (vier gleichrangige Werte stehen als Knöpfe in der Leiste) */
-export const ANDERE_POSITIONEN = ['defer', 'refer', 'amended', 'info']
+/**
+ * Positionen hinter „Andere …“ (vier gleichrangige Werte stehen als Knöpfe in der Leiste): ein Freitextfeld mit den
+ * festen Werten als Vorschlägen; ein eigener Text wird zur Position „Andere“ (`other`)
+ */
+export const ANDERE_POSITIONEN = ['defer', 'refer', 'amended', 'info', EIGENE_POSITION]
+
+/**
+ * Eingabe im Feld „Andere …“ deuten: Bezeichnung einer festen Position (ohne Groß- und Kleinschreibung) ergibt deren
+ * Code, jeder andere Text die eigene Position. Leer ergibt `null`.
+ */
+export function andereDeuten(eingabe: string, labels: Record<string, string>): { code: string; text: string } | null {
+  const text = eingabe.trim().slice(0, EIGENE_POSITION_MAX)
+  if (!text) return null
+  const gesucht = text.toLocaleLowerCase('de')
+  for (const [code, label] of Object.entries(labels)) {
+    if (code !== EIGENE_POSITION && label.toLocaleLowerCase('de') === gesucht) return { code, text: '' }
+  }
+  return { code: EIGENE_POSITION, text }
+}
 /** Ungefähre Breite eines Unterlagen-Reiters für die Berechnung des Überlaufs */
 const REITER_BREITE = 168
 
@@ -257,6 +281,13 @@ export function vorbereitung() {
     },
     get istAndere(): boolean {
       return !!this.selectedItem && ANDERE_POSITIONEN.includes(this.selectedItem.position)
+    },
+    /**
+     * Inhalt des Felds „Andere …“: eigener Text bzw. Bezeichnung der gewählten festen Position. Bei verdecktem
+     * nichtöffentlichem TOP nur „Andere“ (``posText``), das Feld ist dann schreibgeschützt.
+     */
+    get andereText(): string {
+      return this.istAndere ? this.posText(this.selectedItem) : ''
     },
     /** Nur TOPs mit Vorlage zählen („2 von 9 Vorlagen mit Position“); ohne Vorlagen alle TOPs */
     get standText(): string {
@@ -636,8 +667,29 @@ export function vorbereitung() {
     },
 
     // ---------- Position ----------
-    setzeAndere(code: string): void {
-      if (code) this.setPosition(code)
+    /** Getippt, aber noch nicht übernommen (Fokus im Feld „Andere …“): vor TOP-Wechsel oder Verlassen speichern */
+    eingabenUebernehmen(): void {
+      const feld = document.activeElement
+      if (!(feld instanceof HTMLInputElement) || !feld.matches('[data-eigene-position]') || feld.readOnly) return
+      if (feld.value !== this.andereText) this.setzeAndere(feld.value)
+    },
+
+    /** Feld „Andere …“ übernommen: Vorschlag, eigener Text oder (geleert) zurück auf „Noch offen“ */
+    setzeAndere(eingabe: string): void {
+      const item = this.selectedItem
+      if (!item) return
+      const gedeutet = andereDeuten(eingabe, this.positionLabels)
+      if (!gedeutet) {
+        if (this.istAndere) this.setPosition('open')
+        return
+      }
+      if (gedeutet.code !== EIGENE_POSITION) {
+        this.setPosition(gedeutet.code)
+        return
+      }
+      item.position = EIGENE_POSITION
+      item.positionText = gedeutet.text
+      void this.savePositionFields(item, { position: EIGENE_POSITION, position_text: gedeutet.text })
     },
 
     endgueltigSetzen(): void {

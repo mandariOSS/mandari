@@ -165,13 +165,17 @@ def save_position(
     """
     Org-weite Position partiell und idempotent speichern (Debounce-Auto-Save).
 
-    Nur die übergebenen Felder position / is_final / reasoning / outcome werden geändert.
+    Nur die übergebenen Felder position / position_text / is_final / reasoning / outcome werden geändert. Der
+    Freitext ``position_text`` gilt nur für die Position „Andere“ (``other``) und fällt bei jeder anderen weg.
     Liefert das Antwort-Payload (ohne ``success``) und sendet den Echtzeit-Broadcast.
     """
     if "position" in payload and payload["position"] not in dict(AgendaItemPosition.POSITION_CHOICES):
         raise PreparationError("Ungültige Position")
     if "outcome" in payload and payload["outcome"] not in dict(AgendaItemPosition.OUTCOME_CHOICES):
         raise PreparationError("Ungültiges Ergebnis")
+    eigene_position = str(payload.get("position_text") or "").strip()
+    if len(eigene_position) > AgendaItemPosition.POSITION_TEXT_MAX:
+        raise PreparationError(f"Die eigene Position hat höchstens {AgendaItemPosition.POSITION_TEXT_MAX} Zeichen.")
 
     # Zeile sperren: Gleichzeitige Teil-Saves (z. B. Position und Begründung, auch von zwei Mitgliedern) lesen sonst
     # beide den alten Stand und das spätere save() setzt das jeweils andere Feld zurück (#854).
@@ -183,6 +187,10 @@ def save_position(
     )
     if "position" in payload:
         position.position = payload["position"]
+    if "position_text" in payload:
+        set_encrypted(position, "position_text", eigene_position)
+    if position.position != "other":
+        set_encrypted(position, "position_text", "")
     if "is_final" in payload:
         position.is_final = _truthy(payload["is_final"])
     if "reasoning" in payload:

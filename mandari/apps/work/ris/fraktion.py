@@ -76,7 +76,7 @@ def positionen(organization: Any, agenda_item_ids: Iterable[uuid.UUID]) -> dict[
         ergebnis[zeile.agenda_item_id] = Position(
             agenda_item_id=zeile.agenda_item_id,
             code=zeile.position,
-            label=zeile.get_position_display(),
+            label=zeile.position_anzeige,
             endgueltig=zeile.is_final,
             ergebnis=zeile.get_outcome_display() if zeile.outcome else "",
             begruendung=str(cast(Any, zeile).get_reasoning_decrypted() or "").strip(),

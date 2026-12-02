@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 NEUE_VORLAGE = "work/meetings/vorbereitung/seite.html"
 #: Vier gleichrangige Positionen in der Leiste (in dieser Reihenfolge); alle übrigen stehen unter „Andere …“
 HAUPT_POSITIONEN = ("for", "against", "abstain", "open")
+#: „Andere …“ ist ein Freitextfeld; die übrigen festen Positionen stehen dort nur als Vorschläge
+EIGENE_POSITION = "other"
 #: Farbklasse des Positionspunkts (static/css/work-vorbereitung.css), immer zusammen mit dem Text
 POSITIONS_KLASSEN = {"for": "zustimmung", "against": "ablehnung", "abstain": "enthaltung", "open": "offen"}
 
@@ -52,7 +54,7 @@ def positionen_fuer_leiste() -> Positionen:
     andere = [code for code in labels if code not in HAUPT_POSITIONEN]
     return {
         "positionen_haupt": [(code, labels[code], POSITIONS_KLASSEN[code]) for code in HAUPT_POSITIONEN],
-        "positionen_andere": [(code, labels[code]) for code in andere],
+        "positionen_andere": [(code, labels[code]) for code in andere if code != EIGENE_POSITION],
         "positionen_alle": [
             (code, labels[code], POSITIONS_KLASSEN.get(code, "andere")) for code in (*HAUPT_POSITIONEN, *andere)
         ],

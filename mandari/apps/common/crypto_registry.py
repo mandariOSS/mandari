@@ -119,6 +119,7 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("work.FactionNotesState", "yjs_encrypted", paths=("item__meeting__organization",), batch_size=_LARGE),
     *_tenant("work.MeetingPreparation", "notes_encrypted", paths=_ORG),
     *_tenant("work.AgendaItemPosition", "reasoning_encrypted", paths=_ORG),
+    *_tenant("work.AgendaItemPosition", "position_text_encrypted", paths=_ORG),
     *_tenant("work.AgendaPrivateNote", "content_encrypted", paths=_ORG),
     *_tenant("work.AgendaSpeechNote", "content_encrypted", paths=_ORG),
     *_tenant("work.AgendaItemNote", "content_encrypted", paths=_ORG),

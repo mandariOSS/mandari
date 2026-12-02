@@ -223,6 +223,7 @@ class TestOberflaeche:
             "success": True,
             "position": "for",
             "position_display": "Zustimmung",
+            "position_text": "",
             "is_final": False,
             "reasoning": "Passt.",
             "outcome": "",

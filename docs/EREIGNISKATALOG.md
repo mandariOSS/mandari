@@ -7435,7 +7435,8 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
-| `position` | nein | Code: `open`, `for`, `against`, `abstain`, `defer`, `refer`, `amended`, `info` | Position der Organisation. |
+| `position` | nein | Code: `open`, `for`, `against`, `abstain`, `defer`, `refer`, `amended`, `info`, `other` | Position der Organisation. |
+| `position_text` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Eigene Position als Freitext, nur bei der Position other (Andere); bei jeder anderen Position wird er geleert. |
 | `is_final` | nein | Wahrheitswert | Die Position ist endgültig. |
 | `reasoning` | nein, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Begründung der Position. |
 | `outcome` | nein | Code: ``, `as_position`, `accepted`, `rejected`, `referred`, `deferred`, `noted` | Ergebnis der Beratung; leer, solange es keines gibt. |

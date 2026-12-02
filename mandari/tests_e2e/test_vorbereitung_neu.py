@@ -177,6 +177,29 @@ class TestVorbereitungNeu:
         _warte_auf_top(page, str(tops[1].id))
         expect(page.locator(".vb-leiste input[value='against']")).to_be_checked()
 
+        # „Andere …“ ist ein Freitextfeld: ein eigener Text wird zur Position „Andere“, ein Vorschlag (auch klein
+        # geschrieben) zur festen Position
+        andere = page.locator(".vb-leiste input[data-eigene-position]")
+        alles_gespeichert = (
+            "() => { const d = window.Alpine.$data(document.querySelector('[x-data^=\"vorbereitung\"]'));"
+            " return d.pendingSaves === 0 && Object.keys(d._timers).length === 0; }"
+        )
+        andere.fill("Zustimmung mit Maßgabe")
+        andere.press("Tab")
+        page.wait_for_function(alles_gespeichert, timeout=10000)
+        position.refresh_from_db()
+        assert position.position == "other"
+        assert position.get_position_text_decrypted() == "Zustimmung mit Maßgabe"
+        expect(page.locator(".vb-leiste input[value='against']")).not_to_be_checked()
+        expect(andere).to_have_value("Zustimmung mit Maßgabe")
+        andere.fill("vertagung")
+        andere.press("Tab")
+        page.wait_for_function(alles_gespeichert, timeout=10000)
+        expect(andere).to_have_value("Vertagung")
+        position.refresh_from_db()
+        assert position.position == "defer"
+        assert position.position_text_encrypted is None
+
         problems.assert_clean("Vorbereitung neu")
         befunde = axe()
         assert not befunde.failing, befunde.describe()
