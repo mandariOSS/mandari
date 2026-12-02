@@ -397,7 +397,7 @@ def unterlagen(item: FactionAgendaItem, membership: Membership) -> list[Unterlag
         )
     for paper in item.related_papers.all().order_by("-date"):
         # Hauptdokument, dann die Anlagen nacheinander (hub.ris.dokumentreihenfolge)
-        dateien = dokumentreihenfolge.ordnen(ris.files_of_paper(paper).defer("text_content", "raw_json"), paper)
+        dateien = dokumentreihenfolge.ordnen(ris.files_of_paper(paper, without_text=True), paper)
         haupt = _haupt_datei_kennung(paper)
         if not dateien:
             liste.append(Unterlage(f"v-{paper.pk}", "ris_vorlage", paper.reference or paper.name or "Vorlage", paper))

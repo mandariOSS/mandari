@@ -790,9 +790,10 @@ def consultations_of_paper(paper: OParlPaper) -> QuerySet[OParlConsultation]:
     return OParlConsultation.objects.filter(paper=paper).exclude(withdrawn_q())
 
 
-def files_of_paper(paper: OParlPaper) -> QuerySet[OParlFile]:
-    """Dateien (Anlagen) einer Vorlage."""
-    return OParlFile.objects.filter(paper=paper)
+def files_of_paper(paper: OParlPaper, *, without_text: bool = False) -> QuerySet[OParlFile]:
+    """Dateien (Anlagen) einer Vorlage; ``without_text``: ohne Volltext und Rohdaten (Listen mit Name, Art, Größe)."""
+    found = OParlFile.objects.filter(paper=paper)
+    return found.defer("text_content", "raw_json") if without_text else found
 
 
 def files_without_text() -> QuerySet[OParlFile]:
@@ -832,9 +833,13 @@ def with_text_start(files: Iterable[OParlFile]) -> list[OParlFile]:
     return liste
 
 
-def files_of_papers(paper_ids: Iterable[object]) -> QuerySet[OParlFile]:
-    """Dateien mehrerer Vorlagen in einer Abfrage (Seite einer Fraktionssitzung, Issue #1071)."""
-    return OParlFile.objects.filter(paper_id__in=list(paper_ids))
+def files_of_papers(paper_ids: Iterable[object], *, without_text: bool = False) -> QuerySet[OParlFile]:
+    """
+    Dateien mehrerer Vorlagen in einer Abfrage (Seite einer Fraktionssitzung, Issue #1071); ``without_text``: ohne
+    Volltext und Rohdaten.
+    """
+    found = OParlFile.objects.filter(paper_id__in=list(paper_ids))
+    return found.defer("text_content", "raw_json") if without_text else found
 
 
 def visible_files_of_papers(paper_ids: Iterable[object]) -> QuerySet[OParlFile]:
@@ -2278,6 +2283,33 @@ def preparation_meetings(
 def meetings_between(bodies: Bodies, start: datetime, end: datetime) -> QuerySet[OParlMeeting]:
     """Sitzungen der Kommunen in einem Zeitfenster (beide Grenzen eingeschlossen), mit Gremien, etwa für den Kalender."""
     return meetings(bodies).filter(start__gte=start, start__lte=end).prefetch_related("organizations")
+
+
+def calendar_meetings(
+    bodies: Bodies, start: datetime, end: datetime, committees: Iterable[object] = ()
+) -> tuple[QuerySet[OParlMeeting], QuerySet[OParlMeeting] | None]:
+    """
+    Sitzungen der Kommunen im Zeitfenster für den Kalender, nach Beginn: (Sitzungen der Gremien ``committees``,
+    übrige Sitzungen), jede Art eine eigene Abfrage. Ohne Gremien alle Sitzungen und ``None``.
+
+    Zu einem Gremium gehört eine Sitzung, die ihm zugeordnet ist oder (ohne Zuordnung) seine Adresse an erster oder
+    zweiter Stelle im Rohdatensatz nennt, so wie ``OParlMeeting.get_display_name`` die Gremien liest.
+    """
+    alle = meetings_between(bodies, start, end).order_by("start", "pk")
+    ids = list(committees)
+    if not ids:
+        return alle, None
+    bedingung = Q(organizations__in=ids)
+    adressen = list(organization_external_ids(ids))
+    if adressen:
+        bedingung |= Q(raw_json__organization__0__in=adressen) | Q(raw_json__organization__1__in=adressen)
+    eigene = alle.filter(bedingung).distinct()
+    return eigene, alle.exclude(pk__in=eigene.values("pk"))
+
+
+def organization_labels_by_external_id(external_ids: Iterable[str]) -> QuerySet[OParlOrganization]:
+    """Gremien zu OParl-Kennungen nur mit Kennung, Adresse, Name und Kurzname (Beschriftung), ohne Rohdaten."""
+    return organizations_by_external_id(external_ids).only("id", "external_id", "name", "short_name")
 
 
 def committee_choices(bodies: Bodies) -> list[dict[str, Any]]:

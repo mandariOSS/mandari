@@ -9,20 +9,22 @@ Diese Fitnessfunktion hält darüber hinaus fest, dass Work das Tabellenschema d
   ``if TYPE_CHECKING:``. Fremdschlüssel nennen ihr Ziel als Text (``"insight_core.OParlMeeting"``).
 - **Keine eigenen Regeln für Zurückgenommenes:** Was mandari Session zurückgenommen hat, lässt die Fassade aus
   (kein ``withdrawn_q`` in Work).
-- **Keine eigenen Abfragen auf Ergebnissen der Fassade:** Was die Fassade liefert, grenzt Work nicht weiter ein und
-  sortiert es nicht um (``filter``, ``exclude``, ``annotate``, ``values`` …, ``order_by``) und schreibt es nie
-  (``update``, ``delete``). Vorladen, begrenzen und zählen bleibt erlaubt (``select_related``, ``prefetch_related``,
-  ``count``, ``exists``, ``first``, Ausschnitt). Filter auf Tabellenfelder gehören als Funktion in die Fassade
-  (``hub/ris/selectors.py``, ``hub/ris/recherche.py``).
+- **Keine eigenen Abfragen auf Ergebnissen der Fassade:** Was die Fassade liefert, grenzt Work nicht weiter ein, lädt
+  es nicht anders (``only``, ``defer``) und sortiert es nicht um (``filter``, ``exclude``, ``annotate``, ``values`` …,
+  ``order_by``, ``get`` mit Feldern) und schreibt es nie (``update``, ``delete``). Vorladen, begrenzen und zählen bleibt
+  erlaubt (``select_related``, ``prefetch_related``, ``count``, ``exists``, ``first``, Ausschnitt). Filter auf
+  Tabellenfelder gehören als Funktion in die Fassade (``hub/ris/selectors.py``, ``hub/ris/recherche.py``).
 
-Die Prüfung liest den Syntaxbaum und folgt Ergebnissen der Fassade innerhalb einer Funktion über Zuweisungen
-(Näherung wie bei den Ratchets): Was über eine Funktion von Work weitergereicht wird, sieht sie nicht.
+Die Prüfung liest den Syntaxbaum und folgt Ergebnissen der Fassade innerhalb einer Funktion über Zuweisungen, auch über
+Weiterleitungen in Work: Funktionen, die nur das Ergebnis der Fassade zurückgeben, und Namen, die eine Funktion der
+Fassade übernehmen (``meetings_queryset = recherche.meetings_queryset``). Schleifen, Mehrfachzuweisungen und
+Bedingungen verfolgt sie nicht (Näherung wie bei den Ratchets).
 """
 
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
@@ -53,8 +55,19 @@ EINGRENZEN = frozenset(
         "update_or_create",
         "bulk_create",
         "bulk_update",
+        "only",
+        "defer",
+        "latest",
+        "earliest",
+        "union",
+        "intersection",
+        "difference",
     }
 )
+#: Aufrufe, die nur mit Feldangaben eine Abfrage formen (``get(pk=…)``, ``distinct("name")``); ohne sind sie erlaubt
+MIT_FELDERN = frozenset({"get", "distinct"})
+#: Alle Funktionen eines Moduls (Fassade) statt einer Auswahl (Weiterleitungen in Work)
+ALLE: frozenset[str] = frozenset({"*"})
 #: Verzeichnisse ohne Betriebscode
 OHNE = frozenset({"tests", "migrations", "__pycache__"})
 
@@ -114,29 +127,51 @@ def zurueckgenommen_selbst(baum: ast.AST) -> list[int]:
     ]
 
 
-def _fassade(baum: ast.AST) -> tuple[set[str], set[str]]:
-    """(Namen der Fassaden-Module, aus der Fassade importierte Funktionen)."""
-    module: set[str] = set()
+def modulname(pfad: Path) -> str:
+    """Punktname eines Moduls von Work (``apps.work.ris.selectors``, Paket ohne ``__init__``)."""
+    teile = ["apps", "work", *pfad.relative_to(WORK).with_suffix("").parts]
+    return ".".join(teile[:-1] if teile[-1] == "__init__" else teile)
+
+
+def _absolut(knoten: ast.ImportFrom, modul: str, paket: bool) -> str:
+    """Modul eines Imports, auch relativ (``from .. import selectors``)."""
+    if not knoten.level:
+        return knoten.module or ""
+    basis = modul.split(".") if paket else modul.split(".")[:-1]
+    basis = basis[: len(basis) - (knoten.level - 1)]
+    return ".".join([*basis, knoten.module] if knoten.module else basis)
+
+
+def _herkunft(
+    baum: ast.AST, modul: str = "", paket: bool = False, weiterleitungen: Mapping[str, frozenset[str]] = {}
+) -> tuple[dict[str, frozenset[str]], set[str]]:
+    """
+    (Namen von Modulen mit Funktionen, deren Ergebnis aus der Fassade stammt: alle (``ALLE``) oder eine Auswahl;
+    Namen solcher Funktionen, direkt importiert). Fassade und Weiterleitungen in Work (``weiterleitungen``).
+    """
+    quellen: dict[str, frozenset[str]] = dict.fromkeys(FASSADE, ALLE) | dict(weiterleitungen)
+    module: dict[str, frozenset[str]] = {}
     funktionen: set[str] = set()
     for knoten in ast.walk(baum):
         if isinstance(knoten, ast.ImportFrom):
+            herkunft = _absolut(knoten, modul, paket)
             for alias in knoten.names:
-                voll = f"{knoten.module}.{alias.name}"
-                if voll in FASSADE:
-                    module.add(alias.asname or alias.name)
-                elif knoten.module in FASSADE:
-                    funktionen.add(alias.asname or alias.name)
+                name = alias.asname or alias.name
+                if f"{herkunft}.{alias.name}" in quellen:
+                    module[name] = quellen[f"{herkunft}.{alias.name}"]
+                elif herkunft in quellen and (quellen[herkunft] is ALLE or alias.name in quellen[herkunft]):
+                    funktionen.add(name)
         elif isinstance(knoten, ast.Import):
             for alias in knoten.names:
-                if alias.name in FASSADE and alias.asname:
-                    module.add(alias.asname)
+                if alias.name in quellen and alias.asname:
+                    module[alias.asname] = quellen[alias.name]
     return module, funktionen
 
 
 class _Wurzel:
     """Woher ein Ausdruck stammt: aus einem Aufruf der Fassade oder aus einer lokalen Variable."""
 
-    def __init__(self, module: set[str], funktionen: set[str]) -> None:
+    def __init__(self, module: Mapping[str, frozenset[str]], funktionen: set[str]) -> None:
         self.module = module
         self.funktionen = funktionen
 
@@ -144,12 +179,10 @@ class _Wurzel:
         while True:
             if isinstance(ausdruck, ast.Call):
                 funktion = ausdruck.func
-                if (
-                    isinstance(funktion, ast.Attribute)
-                    and isinstance(funktion.value, ast.Name)
-                    and funktion.value.id in self.module
-                ):
-                    return "<fassade>"
+                if isinstance(funktion, ast.Attribute) and isinstance(funktion.value, ast.Name):
+                    auswahl = self.module.get(funktion.value.id)
+                    if auswahl is not None and (auswahl is ALLE or funktion.attr in auswahl):
+                        return "<fassade>"
                 if isinstance(funktion, ast.Name):
                     return "<fassade>" if funktion.id in self.funktionen else None
                 ausdruck = funktion
@@ -161,9 +194,52 @@ class _Wurzel:
                 return None
 
 
-def eigene_abfragen(baum: ast.AST) -> list[tuple[int, str]]:
-    """(Zeile, Aufruf), wo Work ein Ergebnis der Fassade eingrenzt, umsortiert oder schreibt."""
-    module, funktionen = _fassade(baum)
+def _weiterleitend(baum: ast.Module, wurzel: _Wurzel) -> set[str]:
+    """
+    Namen eines Moduls, die ein Ergebnis der Fassade weitergeben: Funktionen, deren ``return`` alle aus der Fassade
+    stammen, und Namen, die eine Funktion der Fassade übernehmen.
+    """
+    namen: set[str] = set()
+    for knoten in baum.body:
+        if isinstance(knoten, ast.Assign) and isinstance(knoten.value, ast.Attribute):
+            wert = knoten.value
+            if isinstance(wert.value, ast.Name):
+                auswahl = wurzel.module.get(wert.value.id)
+                if auswahl is not None and (auswahl is ALLE or wert.attr in auswahl):
+                    namen.update(ziel.id for ziel in knoten.targets if isinstance(ziel, ast.Name))
+        elif isinstance(knoten, ast.FunctionDef | ast.AsyncFunctionDef):
+            rueckgaben = [
+                r.value
+                for r in ast.walk(knoten)
+                if isinstance(r, ast.Return)
+                and r.value is not None
+                and not (isinstance(r.value, ast.Constant) and r.value.value is None)
+            ]
+            if rueckgaben and all(wurzel(wert) == "<fassade>" for wert in rueckgaben):
+                namen.add(knoten.name)
+    return namen
+
+
+def weiterleitungen(baeume: Mapping[str, tuple[ast.Module, bool]]) -> dict[str, frozenset[str]]:
+    """Weiterleitungen je Modul von Work (Punktname -> Namen), bis sich nichts mehr ändert (auch über mehrere Stufen)."""
+    gefunden: dict[str, frozenset[str]] = {}
+    while True:
+        neu: dict[str, frozenset[str]] = {}
+        for modul, (baum, paket) in baeume.items():
+            module, funktionen = _herkunft(baum, modul, paket, gefunden)
+            namen = _weiterleitend(baum, _Wurzel(module, funktionen))
+            if namen:
+                neu[modul] = frozenset(namen)
+        if neu == gefunden:
+            return gefunden
+        gefunden = neu
+
+
+def eigene_abfragen(
+    baum: ast.AST, modul: str = "", paket: bool = False, weiter: Mapping[str, frozenset[str]] = {}
+) -> list[tuple[int, str]]:
+    """(Zeile, Aufruf), wo Work ein Ergebnis der Fassade eingrenzt, anders lädt, umsortiert oder schreibt."""
+    module, funktionen = _herkunft(baum, modul, paket, weiter)
     if not module and not funktionen:
         return []
     wurzel = _Wurzel(module, funktionen)
@@ -188,20 +264,31 @@ def eigene_abfragen(baum: ast.AST) -> list[tuple[int, str]]:
         for knoten in ast.walk(funktion):
             if not (isinstance(knoten, ast.Call) and isinstance(knoten.func, ast.Attribute)):
                 continue
-            if knoten.func.attr not in EINGRENZEN:
+            aufruf = knoten.func.attr
+            if aufruf in MIT_FELDERN:
+                if not knoten.keywords and not (aufruf == "distinct" and knoten.args):
+                    continue  # ``dict.get(schlüssel)``, ``distinct()``
+            elif aufruf not in EINGRENZEN:
                 continue
-            if knoten.func.attr == "values" and not knoten.args and not knoten.keywords:
+            elif aufruf == "values" and not knoten.args and not knoten.keywords:
                 continue  # ``dict.values()``: Die Fassade liefert auch Zuordnungen
-
             herkunft = wurzel(knoten.func.value)
             if herkunft == "<fassade>" or herkunft in aus_fassade:
-                funde.append((knoten.lineno, knoten.func.attr))
+                funde.append((knoten.lineno, aufruf))
     return sorted(set(funde))
 
 
-def _baeume() -> Iterator[tuple[str, ast.AST]]:
+def _baeume() -> Iterator[tuple[str, ast.Module]]:
     for pfad in betriebscode():
         yield pfad.relative_to(WORK).as_posix(), ast.parse(pfad.read_text(encoding="utf-8"))
+
+
+def _work() -> dict[str, tuple[ast.Module, bool, str]]:
+    """Betriebscode von Work: Punktname -> (Syntaxbaum, Paket?, Pfad)."""
+    return {
+        modulname(pfad): (ast.parse(pfad.read_text(encoding="utf-8")), pfad.name == "__init__.py", pfad.as_posix())
+        for pfad in betriebscode()
+    }
 
 
 def test_work_importiert_keine_ris_modelle_zur_laufzeit() -> None:
@@ -215,8 +302,22 @@ def test_work_kennt_keine_eigene_regel_fuer_zurueckgenommenes() -> None:
 
 
 def test_work_grenzt_ergebnisse_der_fassade_nicht_selbst_ein() -> None:
-    funde = [f"{name}:{zeile} .{aufruf}()" for name, baum in _baeume() for zeile, aufruf in eigene_abfragen(baum)]
+    work = _work()
+    weiter = weiterleitungen({modul: (baum, paket) for modul, (baum, paket, _) in work.items()})
+    funde = [
+        f"{Path(pfad).relative_to(WORK).as_posix()}:{zeile} .{aufruf}()"
+        for modul, (baum, paket, pfad) in work.items()
+        for zeile, aufruf in eigene_abfragen(baum, modul, paket, weiter)
+    ]
     assert funde == [], "Filter auf Tabellenfelder gehören als Funktion in die Fassade"
+
+
+def test_weiterleitungen_in_work_werden_erkannt() -> None:
+    """Die Prüfung sieht auch Ergebnisse der Fassade, die über Module von Work kommen (Stichproben)."""
+    work = _work()
+    weiter = weiterleitungen({modul: (baum, paket) for modul, (baum, paket, _) in work.items()})
+    assert {"meetings_queryset", "orm_search", "persons_queryset"} <= weiter["apps.work.ris.selectors"]
+    assert {"meetings_between", "committee_choices"} <= weiter["apps.work.meetings.selectors"]
 
 
 # ---------------------------------------------------------------------------
@@ -288,6 +389,52 @@ def test_erkennt_modelle_zur_laufzeit(quelltext: str, zeilen: list[int]) -> None
 )
 def test_erkennt_eigene_abfragen(quelltext: str, funde: list[tuple[int, str]]) -> None:
     assert eigene_abfragen(ast.parse(quelltext)) == funde
+
+
+@pytest.mark.parametrize(
+    ("quelltext", "funde"),
+    [
+        (
+            "from hub.ris import selectors as ris\ndef f(p):\n    return ris.files_of_paper(p).defer('raw_json')",
+            [(3, "defer")],
+        ),
+        ("from hub.ris import selectors as ris\ndef f(b):\n    return ris.meetings(b).get(pk=1)", [(3, "get")]),
+        (
+            "from hub.ris import selectors as ris\ndef f(b):\n    return ris.meetings(b).distinct('name')",
+            [(3, "distinct")],
+        ),
+        # ``dict.get`` und ``distinct()`` ohne Felder sind erlaubt
+        ("from hub.ris import selectors as ris\ndef f(b):\n    return ris.agenda_overview(b).get(1)", []),
+        ("from hub.ris import selectors as ris\ndef f(b):\n    return ris.meetings(b).distinct()", []),
+    ],
+)
+def test_erkennt_weitere_aufrufe(quelltext: str, funde: list[tuple[int, str]]) -> None:
+    assert eigene_abfragen(ast.parse(quelltext)) == funde
+
+
+def test_folgt_weiterleitungen_in_work() -> None:
+    weiterleitend = ast.parse(
+        "from hub.ris import recherche, selectors as ris\n"
+        "listen = recherche.meetings_queryset\n"
+        "def zwischen(b, s, e):\n    return ris.meetings_between(b, s, e)\n"
+        "def leer(b):\n    if not b:\n        return None\n    return ris.meetings(b)\n"
+        "def eigenes(o):\n    return Note.objects.filter(o=o)\n"
+    )
+    aufrufer = ast.parse(
+        "from . import selectors\nfrom .selectors import zwischen\n"
+        "def f(b):\n    a = selectors.listen(b).filter(x=1)\n    c = zwischen(b, 1, 2).order_by('start')\n"
+        "    d = selectors.leer(b).exclude(y=2)\n    return selectors.eigenes(b).filter(z=3)\n"
+    )
+    weiter = weiterleitungen(
+        {"apps.work.ris.selectors": (weiterleitend, False), "apps.work.ris.views": (aufrufer, False)}
+    )
+
+    assert weiter == {"apps.work.ris.selectors": frozenset({"listen", "zwischen", "leer"})}
+    assert eigene_abfragen(aufrufer, "apps.work.ris.views", False, weiter) == [
+        (4, "filter"),
+        (5, "order_by"),
+        (6, "exclude"),
+    ]
 
 
 def test_erkennt_withdrawn_q() -> None:
