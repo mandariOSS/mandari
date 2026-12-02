@@ -31,6 +31,42 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-02
+version = "0.14.3"
+bereich = "sitzungen"
+titel = "Ihre Position zu einem Tagesordnungspunkt tippen Sie auch frei ein."
+text = """In der Sitzungsvorbereitung ist „Andere …“ ein Textfeld: Neben Zustimmung, Ablehnung, Enthaltung und Noch \
+offen tragen Sie eine eigene Position ein, etwa „Zustimmung mit Maßgabe“. Vertagung, Verweisung, Mit Änderungsantrag und \
+Kenntnisnahme schlägt das Feld beim Tippen vor. Ihre Position steht dann auch in der Tagesordnung, der Zusammenfassung \
+und der Fraktionssitzung."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = "0.14.3"
+bereich = "sitzungen"
+titel = "Das Hauptdokument einer Vorlage steht zuerst, die Anlagen der Reihe nach."
+text = """In der Sitzungsvorbereitung, auf den Vorgangsseiten und in der Fraktionssitzung kommt zuerst die Vorlage \
+selbst, etwa der Antrag oder die Beschlussvorlage, danach die Anlagen in ihrer Folge: „Anlage 2“ steht vor \
+„Anlage 10“."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = "0.14.3"
+bereich = "sitzungen"
+titel = "Unterlagen in der Sitzungsvorbereitung flackern nicht mehr."
+text = """Seiten, die knapp nicht auf die Fläche passten, etwa Lagepläne im Querformat, wurden immer wieder neu \
+gezeichnet und blitzten weiß auf. Jetzt steht jede Seite ruhig."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = "0.14.3"
+bereich = "dokumente"
+titel = "Der Import aus PDF hält sich genauer an das Original."
+text = """Titel- und Kapitelblätter bleiben eigene Seiten, statt dass der Text späterer Seiten auf sie rutscht. \
+Gestaltete PDFs behalten Farben und Hintergründe, und Zeilen brechen wie im Original um, auch wenn mandari eine \
+Schrift durch eine ähnliche ersetzt."""
+
+[[eintrag]]
 datum = 2026-12-01
 version = "0.14.2"
 bereich = "ueberall"
