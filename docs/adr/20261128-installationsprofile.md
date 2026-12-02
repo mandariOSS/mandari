@@ -1,6 +1,7 @@
 # Installationsprofile: Module schaltbar, Kriterien für eigene Dienste
 
-- Status: vorgeschlagen (Entwurf). Stufe 1 ist im Code: Schalter, Katalog, Prüfung je Profil in der CI.
+- Status: vorgeschlagen (Entwurf). Stufe 1 ist im Code: Schalter, Katalog, Prüfung je Profil in der CI. Die
+  Kandidaten sind bewertet (Abschnitt 5, Stand 03.12.2026).
 - Datum: 2026-11-28
 - Issue: #1594 (Teil von #495)
 - Hängt ab von: [A1 Schichtenmodell](20260929-schichtenmodell.md),
@@ -76,6 +77,20 @@ Tabellen hat und der Bestand im Vertrag `module-unabhaengig` für dieses Modul l
 das A11 voraus (eigene App `apps/portal`). Bis dahin prüft die CI beim Bürgerportal Adressen, Zeitpläne,
 Abonnements und Probeseiten, nicht die geladenen Einstiege.
 
+**Arbeitsliste:** `manage.py installationsprofil_stufe2` zählt je Modul mit eigenen Apps, was das Abschalten ohne
+Tabellen verhindert: Fremdschlüssel von außerhalb, Migrationen von außerhalb, die von einer Migration des Moduls
+abhängen, und Importe von außerhalb aus dem Bestand der import-linter-Verträge. Stand 03.12.2026:
+
+| Modul | Fremdschlüssel | Migrationen | Importe | Größte Brocken |
+|---|---:|---:|---:|---|
+| Session | 3 | 2 | 23 | Anträge in Work (`work.Motion.session_application`, Einreichung, Rückmeldung der Verwaltung), Ladungen der Verwaltung in Work, Beschluss-Abos und Beschlussverfolgung im Bürgerportal, Verbindung Work ↔ Session-Mandant |
+| Work | 1 | 1 | 8 | Kontaktanfragen im Bürgerportal mit Support-Ticket (`insight_core.ContactRequest.linked_ticket`), Anträge in Session-Diensten, Kontoseiten (`apps.accounts.views`), öffentliche Fraktionsprotokolle |
+| Bürgerportal | – | – | – | noch keine eigene App (A11) |
+
+Work kommt Stufe 2 damit am nächsten: ein Fremdschlüssel, eine Migration und acht Importe. Die Reihenfolge der
+Arbeit folgt dieser Liste; jeder Schritt verkleinert den Bestand in `module-unabhaengig` (Ratchet) und wird hier
+mit neuem Stand fortgeschrieben.
+
 ### 4. Kriterien für einen eigenen Dienst
 
 Ein Teil von mandari wird ein eigener Dienst (eigener Container mit eigenem Prozess, eigener Rolle und eigenem
@@ -94,17 +109,30 @@ D1 bis D4 sagen, ob ein Schnitt möglich ist, D5, ob er sich lohnt, D6, ob er be
 Teil im Monolithen, auch wenn D1 bis D4 erfüllt sind. Getrennte Prozessrollen (Worker je Warteschlange, eigener
 Server für die Texterkennung) sind der erste Schritt und oft genug.
 
-### 5. Kandidaten
+### 5. Kandidaten und Bewertung
 
-Zu prüfen und zu bewerten (Issue #1594, je Kandidat eine Zeile mit D1 bis D6):
+Stand 03.12.2026 (`dev`, Release 0.14.3). „ja“ heißt erfüllt und belegt, „teilweise“ nennt, was fehlt, „nein“ ist
+nicht erfüllt. Belege: Kennzahlen aus `docs/DATENDREHSCHEIBE.md`, Abschnitt 5 (K1, K2a, K5, K5b, K7), die Dienste
+je Rolle in `docs/MONITORING.md` und die genannten ADRs und Issues.
 
-- Ingestor: schon eigener Prozess und eigenes Image; schreibt den RIS-Bestand direkt (Schema-Vertrag), nicht über
-  Befehle (D3, D4 offen).
-- Suchindex: eigenes Ziel (Elasticsearch), gefüllt über das Abonnement `suchindex` (D3, D4 nahe).
-- Dokumentkette mit Texterkennung (#919): eigene Warteschlangen und Worker, eigener Server möglich (D1, D6 nahe).
-- Bürgerportal (#491): erst A11, dann Bezug der Daten nur über die offene Schnittstelle (D3, D4 offen).
-- Externe Sitzungsdienste (Live-Übertragung, externer Protokolldienst): laufen außerhalb und sprechen über
-  Schnittstelle und Befehle.
+| Kandidat | D1 Last | D2 Ausfall | D3 Daten | D4 Feed und Befehle | D5 Nutzen | D6 Betrieb | Ergebnis |
+|---|---|---|---|---|---|---|---|
+| **Ingestor** | ja: eigener Takt je Quelle, nachts Vollabgleiche, Spitzen durch Dateiabrufe und Texterkennung (bis 1 GB) | teilweise: Ohne ihn kommt nur kein neuer Bestand; er schreibt aber die Tabellen der Anwendung über den Schema-Vertrag und muss während jeder Migration stehen | nein: schreibt den RIS-Bestand (`insight_core`) und das Journal direkt über SQLAlchemy ([Schema-Vertrag](20260909-schema-contract-django-ingestor.md)) | nein: liest Quellen und Einstellungen aus den Tabellen der Anwendung, kein Befehl | ja: als eigener Prozess mit eigenem Speicherlimit treffen Abrufe und ihre Speicherspitzen die Webprozesse nicht | ja: eigenes Image und eigener Container, `/health` und `/metrics` an 9090, Lebenszeichen in Redis, Betriebsmonitor und Alarm | **bleibt eigener Dienst** (ist es seit Beginn). Offen bis zu einem sauberen Schnitt: D3 und D4, also Schreiben über die Adapter und Befehle der Drehscheibe statt direkt in die Tabellen (Epic #476); bis dahin hält der Schema-Vertrag die Kopplung prüfbar |
+| **Suchindex** | teilweise: Indexlast folgt dem Abruf, läuft aber schon in der Warteschlange `index` des Workers | ja: ohne Elasticsearch sucht die Anwendung in der Datenbank, das Abonnement `suchindex` holt ab seinem Cursor nach | teilweise: eigenes Ziel (Elasticsearch); vier Schreibwege (K2a = 4), nach dem Umschalten auf `SEARCH_INDEX_SUBSCRIPTION=aktiv` nur noch einer | teilweise: Abonnement auf die `ris.*`-Ereignisse, liest die Dokumente aber über die Modelle des RIS-Bestands | nein: kein Engpass gemessen; die Indexierung im Worker kostet die Webprozesse nichts | ja als Worker-Rolle (Warteschlange `index`, Metriken des Workers) | **kein eigener Dienst.** Die Rolle im Worker genügt. Wieder prüfen, wenn K2a bei 1 ist und das Abonnement nur über die Fassade liest |
+| **Dokumentkette mit Texterkennung** (#919) | ja: Tesseract braucht bis 3 GB und bis 30 Minuten je Datei, unabhängig von Webanfragen | ja: Aufträge bleiben im Journal, der Text kommt später; Abruf und Seiten laufen weiter | teilweise: liest Ablage und Objektspeicher, schreibt den erkannten Text aber über den Auftrag `file.extract_text` in den RIS-Bestand | ja: Aufträge über das Journal, Ergebnis als Ereignis `ris.file.text_extracted` | ja: seit dem eigenen Container `worker-heavy` (#932) warten Mails und Suchindex nicht mehr auf die Texterkennung; die Erkennung läuft auch auf einem eigenen Server (DEPLOYMENT.md, „Mehrere Server“) | ja: Container `worker-heavy`, Metriken je Warteschlange, Rückfall auf den Hauptworker | **eigene Prozessrolle im selben Image, kein eigener Code-Dienst.** Der Nutzen von D5 ist mit der Rolle erreicht; ein eigener Dienst brächte nur mehr Betrieb |
+| **Bürgerportal** (#491) | ja: öffentliche Last, Suchmaschinen und Spitzen an Sitzungstagen, getrennt von Work und Session | nein: derselbe Prozess und dieselbe Datenbank wie Work und Session | nein: 39 direkte Zugriffe auf den RIS-Bestand im Code des Portals (K5b), Beschluss-Abos mit Fremdschlüssel auf Tagesordnungspunkte in Session | nein: liest über Modelle und die Fassade, nicht über Feed und Schnittstelle | offen: zu messen ist die Antwortzeit von Work und Session während Spitzen des Portals | teilweise: `MODUL_PORTAL` schaltet es ab, eigener Host über `PORTAL_HOSTS`, aber kein eigener Container | **nicht jetzt.** Erst A11 (eigene App `apps/portal`), K5b auf 0, Bezug nur über Fassade und offene Schnittstelle; dann D5 messen. Bis dahin trägt Skalierung der Webprozesse (`APP_PROCESSES`, mehrere web-Server) die Last |
+| **Externe Sitzungsdienste** (Live-Übertragung, externer Protokolldienst) | ja: Statusabfragen und Leseaufträge rund um Sitzungen | ja: ohne sie fehlt nur die Funktion (Schalter `LIVE_UEBERTRAGUNG_AKTIV`, Protokolldienst je Mandant) | ja: eigene Tabellen bzw. eigener Speicher beim Dienst | ja: Live über eigene Aufträge, der Protokolldienst nur über Schnittstelle und Befehle mit Idempotenzschlüssel | ja: Lesungen laufender Übertragungen warten nicht auf OCR oder Mails (`worker-live`, #915) | ja: Container `worker-live` bzw. eigener Dienst außerhalb, eigene Freigabeliste der Hosts | **bleiben außerhalb bzw. eigene Rolle.** Neue externe Dienste binden wir nach diesem Muster an: Schnittstelle und Befehle hinein, eigene Rolle für Abrufe |
+
+**Ergebnis:** Ein neuer eigener Dienst ist derzeit nicht belegt. Der Ingestor bleibt der einzige eigene Dienst mit
+eigenem Code; Texterkennung und Live-Übertragungen sind eigene Prozessrollen im selben Image. Die nächsten Schritte
+liegen bei D3 und D4 (Ingestor über die Drehscheibe, Bürgerportal nach A11), nicht in neuen Containern.
+
+**Messplan für D5** (vor jedem künftigen Schnitt, festgehalten im Issue des Schnitts):
+
+1. Antwortzeit p95 der Webprozesse (`mandari_http_request_duration_seconds`) je Modul während der Spitzen des
+   Kandidaten, gegen eine ruhige Woche.
+2. Wiederanlaufzeit nach Ausfall des Kandidaten (Ausfallprobe in Staging, D2), Rückstand bis null (K8).
+3. Speicher und CPU je Rolle aus den Metriken der Container (`docs/MONITORING.md`, „Dienste je Rolle“).
 
 ## Alternativen
 
@@ -138,10 +166,14 @@ Zu prüfen und zu bewerten (Issue #1594, je Kandidat eine Zeile mit D1 bis D6):
   Bürgerportal.
 - Systemprüfung `module.E001` (unbekanntes Modul) und `module.E002` (Adresse eines abgeschalteten Moduls).
 - `mandari/apps/common/tests/test_module.py`: Schalter, Katalog, Filter der Register, Vorlagenfilter.
+- `manage.py installationsprofil_stufe2` (Arbeitsliste für Stufe 2, Abschnitt 3) mit
+  `mandari/apps/common/tests/test_installationsprofil_stufe2.py`.
 - import-linter `module-unabhaengig`: Bestand darf nur kürzer werden.
 
 ## Bezug
 
-- `apps/common/module.py`, `mandari/routing.py`, `apps/common/management/commands/installationsprofil_pruefen.py`
+- `apps/common/module.py`, `mandari/routing.py`, `apps/common/management/commands/installationsprofil_pruefen.py`,
+  `apps/common/management/commands/installationsprofil_stufe2.py`
+- `docs/MONITORING.md`, „Dienste je Rolle: Gesundheit, Metriken, Rückfall“ (D6 je Rolle)
 - `DEPLOYMENT.md`, „Installationsprofile: Module abschalten“
 - `docs/DATENDREHSCHEIBE.md`, Abschnitt 5 (Architektur-Kennzahlen)

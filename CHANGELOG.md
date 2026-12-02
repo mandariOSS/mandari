@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Installationsprofile, Stufe 2 vorbereitet (#1594): `manage.py installationsprofil_stufe2` listet je Modul, was ein Abschalten ohne Tabellen verhindert (Fremdschlüssel, Migrationen und Importe von außerhalb); Stand: Session 3/2/23, Work 1/1/8, Bürgerportal wartet auf die eigene App. Die ADR „Installationsprofile“ bewertet die Kandidaten für eigene Dienste (Ingestor, Suchindex, Dokumentkette, Bürgerportal, externe Sitzungsdienste) nach D1 bis D6: Kein neuer eigener Dienst ist derzeit belegt; Texterkennung und Live-Übertragungen bleiben Prozessrollen im selben Image, der Ingestor der einzige eigene Dienst. `docs/MONITORING.md` hat eine Übersicht aller Dienste je Rolle mit Gesundheitsprüfung, Metriken und Rückfall; das Prometheus-Beispiel fragt auch `worker-live` ab.
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit
