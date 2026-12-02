@@ -54,7 +54,8 @@ chain() { dc exec -T backup cat /pitr/wal/aktuell; }
 # WAL-G im Container mit der Umgebung des Skripts; $1 = Cluster-Ordner (leer = oberster)
 walg() { dc exec -T backup bash -c '. /usr/local/bin/mandari-backup; walg "$@"' walg "$@"; }
 base_names() { backup pitr-plan | sed -nE 's/.*Basissicherung fertig .*\((base_[0-9A-F]{24})\)$/\1/p'; }
-local_segments() { dc exec -T backup sh -c "find /pitr/wal -path '/pitr/wal/k*' -type f -name '*.gz' | wc -l"; }
+# Segmente im Puffer, die noch nicht versendet sind (das zuletzt versendete bleibt liegen)
+local_segments() { dc exec -T backup bash -c '. /usr/local/bin/mandari-backup; pitr_s3_backlog' | cut -d' ' -f1; }
 utc() { date -u -d "@$1" '+%Y-%m-%d %H:%M:%S'; }
 
 wait_for() {
@@ -345,8 +346,10 @@ watchdog || fail "nach dem Nachholen meldet der Watchdog weiter ein Problem"
 zurueck "Zeitpunkt aus dem Ausfall, nur S3" --wal ablage
 
 step "Watchdog: Archiv steht, alte Basissicherung"
-# Zeitpläne anhalten: Der minütliche Versand würde die Statusdatei sofort erneuern
+# Zeitpläne anhalten: Der minütliche Versand würde die Statusdatei sofort erneuern; ein schon
+# gestarteter Versand läuft noch zu Ende
 dc exec -T backup pkill -STOP -x crond
+wait_for 60 "kein Versand läuft" sh -c "! docker exec $PROJECT pgrep -f 'mandari-backup pitr-versand'"
 sudo touch -d "40 minutes ago" "$T/status/pitr_wal_last_success"
 out=$(watchdog) && fail "der Watchdog muss das stehende Archiv melden"
 grep -q "PITR: Das WAL-Archiv steht: .* nach S3" <<< "$out" || fail "Meldung zum stehenden Archiv fehlt: $out"
@@ -412,11 +415,21 @@ sudo rm -f "$T/status/pitr_kette_unterbrochen"
 # Ein Zeitpunkt im alten Cluster ist weiter erreichbar
 ZIEL=$ALT_ZIEL VORHER=$ALT_VORHER NACHHER=$ALT_NACHHER
 zurueck "Zeitpunkt im alten Cluster" --wal ablage
-# Mit Fenster null braucht niemand mehr den alten Cluster: Er verschwindet ganz
+# Ein Ordner, den dieser Server nicht kennt (etwa ein anderer Server unter demselben Präfix)
+echo "fremd" > "$T/fremd.txt"
+dc cp "$T/fremd.txt" backup:/tmp/fremd.txt
+walg "" st put /tmp/fremd.txt db-1/notiz.txt
+# Mit Fenster null braucht niemand mehr den alten Cluster: Er verschwindet ganz, der fremde bleibt
 dc exec -T -e BACKUP_PITR_KEEP_DAYS=0 backup mandari-backup pitr-basis
 walg "" st ls | tee "$T/ls.txt"
 grep -q "$CLUSTER/" "$T/ls.txt" && fail "der alte Cluster wurde nicht entfernt"
 grep -q "$NEU_CLUSTER/" "$T/ls.txt" || fail "der neue Cluster fehlt"
+grep -q "db-1/" "$T/ls.txt" || fail "das Aufräumen darf einen fremden Ordner nicht anfassen"
+rc=0
+backup pitr-s3-entfernen "$NEU_CLUSTER" --wirklich || rc=$?
+[ "$rc" = 1 ] || fail "der laufende Cluster darf sich nicht entfernen lassen (Code $rc)"
+backup pitr-s3-entfernen db-1 --wirklich
+walg "" st ls | grep -q "db-1/" && fail "pitr-s3-entfernen hat den fremden Ordner nicht entfernt"
 markierungen
 backup pitr-wal
 zurueck "Zeitpunkt im neuen Cluster, nur S3" --wal ablage

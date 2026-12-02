@@ -165,6 +165,7 @@ docker exec mandari-backup mandari-backup pitr --zeitpunkt "2026-11-10 16:54"   
 
 # nur mit BACKUP_PITR_ZIEL=s3
 docker exec mandari-backup mandari-backup pitr-s3-pruefen    # Werte, Schlüssel, Schreiben und Lesen im Bucket
+docker exec mandari-backup mandari-backup pitr-s3-entfernen db-<kennung> --wirklich   # fremden/alten Cluster-Ordner löschen
 ```
 
 Lange Läufe im Hintergrund starten, damit sie das Ende der SSH-Sitzung
@@ -509,20 +510,24 @@ direkt in einen eigenen Bucket; auf dem Server bleibt nur ein Puffer.
 - **Empfang wie bisher.** `pg_receivewal` empfängt das WAL über den Slot in den Puffer `pitr/wal/` (Ketten,
   angefangenes Segment, Neustart und Prüfungen unverändert).
 - **Versand je Segment.** Jede Minute schiebt `mandari-backup pitr-versand` jedes fertige Segment in der
-  Reihenfolge seiner Namen mit `wal-g wal-push` in den Bucket und löscht es danach im Puffer. Beim ersten
+  Reihenfolge seiner Namen mit `wal-g wal-push` in den Bucket und löscht es danach im Puffer; nur das zuletzt
+  versendete bleibt liegen, damit `pg_receivewal` nach einem Neustart dahinter fortsetzt. Beim ersten
   Fehler hört der Lauf auf; der Rest bleibt im Puffer und folgt beim nächsten Lauf, also ohne Lücke. Der
   Versand hat eine eigene Sperre und läuft auch, während die tägliche Sicherung, die Prüfung oder der
   Wiederherstellungstest laufen. `BACKUP_PITR_WAL_CRON` schließt weiterhin alle 15 Minuten das angefangene
   Segment ab und prüft Empfang und Slot.
 - **Basissicherung ohne Zwischenablage.** Nachts streamt `wal-g backup-push` die Datenbank über das
   Replikationsprotokoll (`BASE_BACKUP`, dieselbe Rolle wie der Empfang) komprimiert und verschlüsselt in den
-  Bucket. Danach wird das letzte Segment abgeschlossen und versendet; erst dann gilt die Basissicherung als
-  fertig. Das Datenbank-Image bleibt unverändert, es braucht weder `archive_command` noch einen Neustart und
-  kein eingehängtes Datenverzeichnis.
+  Bucket. Danach wird das letzte Segment abgeschlossen und versendet; erst dann meldet der Lauf Erfolg. Das
+  Datenbank-Image bleibt unverändert, es braucht weder `archive_command` noch einen Neustart und kein
+  eingehängtes Datenverzeichnis. WAL-G beginnt die Sicherung immer mit einem sofortigen Checkpoint;
+  `BACKUP_PITR_CHECKPOINT` wirkt nur mit restic.
 - **Ein Ordner je Datenbank-Cluster.** Unter `BACKUP_PITR_S3_PREFIX` liegt je Cluster ein Ordner
   `db-<systemkennung>` mit `basebackups_005/` und `wal_005/`. Nach einem Neuaufbau oder Versionssprung beginnen
   die Namen der Segmente von vorn; im eigenen Ordner überschreiben sie nichts (zusätzlich verweigert WAL-G das
-  Überschreiben eines vorhandenen Segments mit anderem Inhalt).
+  Überschreiben eines vorhandenen Segments mit anderem Inhalt). **Ein Präfix gehört genau einem laufenden
+  Server.** Das Aufräumen fasst nur Cluster an, die der Server aus seinen lokalen Ketten kennt; Ordner, die er
+  nicht kennt, bleiben unberührt, bis `mandari-backup pitr-s3-entfernen db-<kennung> --wirklich` sie entfernt.
 - **Wiederherstellung.** `mandari-backup pitr --zeitpunkt …` wählt die jüngste Basissicherung vor dem Zeitpunkt
   über alle Cluster, holt sie mit `wal-g backup-fetch` und lässt die Wegwerf-Instanz das WAL mit
   `wal-g wal-fetch` (lädt voraus) selbst holen; Dateien aus dem lokalen Puffer gehen vor, ein angefangenes
@@ -593,12 +598,15 @@ die Datenbank, sonst stimmt die Sortierung der Indizes nicht.
    Basissicherung Einstellungen wie `data_directory` liest), dann `BACKUP_PITR=1` und `docker compose up -d`.
    Die erste Basissicherung entsteht von selbst.
 
-Wechsel von `restic` zu `s3`: Das lokale Archiv der laufenden Kette wird ab dann in den Bucket versendet und im
-Puffer gelöscht; die erste Basissicherung in S3 entsteht nach dem Neustart des Containers von selbst. Die
-Stände `<BACKUP_HOSTNAME>-pitr` in den restic-Repositorys räumt danach
-niemand mehr auf. Solange das Fenster sie braucht, holt
-`docker exec -e BACKUP_PITR_ZIEL=restic mandari-backup mandari-backup pitr --zeitpunkt … --wal ablage` Zeitpunkte
-daraus zurück; danach von Hand entfernen:
+Wechsel von `restic` zu `s3`: Der Versand nähme sonst das ganze lokale Archiv mit, also das WAL des Fensters,
+das ohne Basissicherung in S3 nutzlos ist. Deshalb vorher `mandari-backup pitr-wal` (letzte Übertragung in die
+Repositorys), dann `BACKUP_PITR=0`, `docker compose up -d`, den Slot löschen (siehe
+[Störungen](#störungen)) und `pitr/wal/` leeren; danach mit `BACKUP_PITR_ZIEL=s3` und `BACKUP_PITR=1` wie oben
+einschalten. Es beginnt eine neue Kette, die erste Basissicherung in S3 entsteht von selbst. Zeitpunkte
+zwischen der letzten Übertragung in die Repositorys und dem Ende dieser Basissicherung sind nicht erreichbar.
+Ältere holt `docker exec -e BACKUP_PITR_ZIEL=restic mandari-backup mandari-backup pitr --zeitpunkt … --wal ablage`
+aus den Repositorys zurück, solange das Fenster sie braucht. Die Stände `<BACKUP_HOSTNAME>-pitr` dort räumt
+danach niemand mehr auf: von Hand entfernen mit
 `mandari-backup restic N forget --host <BACKUP_HOSTNAME>-pitr --prune`.
 
 **Platzbedarf und Kosten.** Mit `D` = Größe der Datenbank, `W` = WAL je Tag (unkomprimiert), `N` = Fenster in
@@ -639,6 +647,17 @@ was im Puffer wartet; ohne erfolgreichen Versand seit `BACKUP_PITR_WAL_MAX_AGE_M
   der Empfang, und der Slot hält WAL bis zur Schutzgrenze zurück (siehe oben).
 - **Anbieter lehnt Uploads mit Prüfsummen ab** (Fehler zu `x-amz-checksum` oder `XAmzContentSHA256Mismatch`):
   `BACKUP_PITR_S3_PRUEFSUMMEN=when_required`.
+- **Versand hängt an einem Segment, das es im Bucket schon mit anderem Inhalt gibt** (WAL-G verweigert das
+  Überschreiben): Die Datenbank hat einen schon versendeten Abschnitt des WAL neu geschrieben, etwa nach dem
+  Zurückrollen eines Snapshots der virtuellen Maschine. `pitr-neue-kette` hilft hier nicht, weil der Ordner des
+  Clusters derselbe bleibt: einen neuen Pfad in `BACKUP_PITR_S3_PREFIX` eintragen, `docker compose up -d`,
+  `mandari-backup pitr-neue-kette`; der alte Pfad bleibt für Zeitpunkte davor (mit `-e BACKUP_PITR_S3_PREFIX=…`
+  am Aufruf von `pitr`) und wird nach dem Fenster gelöscht.
+- **Server verloren, neuer Server mit demselben Präfix:** Er stellt aus dem Ordner des alten Clusters wieder
+  her ([Serververlust](#runbook-zurück-auf-einen-zeitpunkt)) und legt nach dem Einschalten einen eigenen an.
+  Den alten kennt er nicht aus einer lokalen Kette, das Aufräumen lässt ihn deshalb liegen: nach dem Fenster
+  mit `mandari-backup pitr-s3-entfernen db-<alte kennung> --wirklich` entfernen. Den alten Server vorher
+  sicher abschalten; zwei laufende Server unter einem Präfix stören sich beim Aufräumen.
 - **Schlüssel verloren:** Die Stände im Bucket sind unbrauchbar. Neuen Schlüssel erzeugen, einen neuen Pfad
   in `BACKUP_PITR_S3_PREFIX` eintragen, `docker compose up -d` und mit `mandari-backup pitr-neue-kette` neu
   beginnen; den alten Pfad danach im Bucket löschen. Bis die erste Basissicherung fertig ist, ist kein

@@ -178,6 +178,18 @@ if pg sh -c 'PGPASSWORD="$PITR_PASSWORD" PGCONNECT_TIMEOUT=10 psql -X -Atq \
 else
     problem "Replikationsanmeldung als $ROLE über das Netz scheitert (Rolle, Passwort oder pg_hba.conf)"
 fi
+# Mit Ablage in S3 meldet sich WAL-G vor der Basissicherung zusätzlich normal an der Datenbank
+# postgres an und liest Einstellungen; das deckt die Standardzeile "host all all all" des Images
+# shellcheck disable=SC2016  # läuft in der Shell des Containers
+if pg sh -c 'PGPASSWORD="$PITR_PASSWORD" PGCONNECT_TIMEOUT=10 psql -X -Atq \
+        "host=$(hostname -i | cut -d" " -f1) user=$PITR_ROLE dbname=postgres" \
+        -c "show data_directory" >/dev/null' 2>/dev/null; then
+    note "Anmeldung als $ROLE an der Datenbank postgres (für WAL-G): gelingt"
+elif [ "$(env_value BACKUP_PITR_ZIEL)" = s3 ]; then
+    problem "Anmeldung als $ROLE an der Datenbank postgres scheitert; WAL-G braucht sie (pg_hba.conf: host postgres $ROLE samenet scram-sha-256)"
+else
+    note "Anmeldung als $ROLE an der Datenbank postgres scheitert (nur für BACKUP_PITR_ZIEL=s3 nötig)"
+fi
 
 if [ "$problems" -gt 0 ]; then
     echo "Die Datenbank ist für BACKUP_PITR=1 noch nicht bereit ($problems Punkte)." >&2
