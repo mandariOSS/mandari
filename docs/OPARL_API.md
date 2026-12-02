@@ -481,10 +481,10 @@ leitet weiter.
 
 - Einträge gibt es für Objekte mit eigener Adresse (die Objekttypen der Tabelle „Endpunkte“).
   Eine erfasste Abstimmung erscheint als `upsert` ihres Tagesordnungspunkts.
-- Die Rücknahme einer Abstimmung nennt derzeit keinen Tagesordnungspunkt und ergibt deshalb keinen
-  Eintrag – auch nicht beim Grund `datenschutz`. Wer `mandari:vote` bzw. `mandari:rollCall` speichert,
-  erfährt so nicht, dass Einzelstimmen aus seinen Kopien zu entfernen sind; er ruft den
-  Tagesordnungspunkt bei seiner nächsten Änderung neu ab.
+- Wird das Ergebnis eines öffentlichen Tagesordnungspunkts zurückgenommen, erscheint der Punkt als `upsert` (#538):
+  Wer `mandari:vote` bzw. `mandari:rollCall` speichert, ruft ihn neu ab und entfernt Abstimmung und Einzelstimmen,
+  die er nicht mehr enthält. Endet die Veröffentlichung des Punkts selbst, steht nur seine Rücknahme im Feed.
+  Rücknahmen von Ergebnissen, die vor Version 0.15 erfasst wurden, ergeben keinen Eintrag.
 - Eingebettete Objekte: Ändert sich ein Tagesordnungspunkt, eine Beratung oder eine Datei, nennt der
   Feed nach kommParl auch das einbettende Objekt (oben). Die ältere Form nennt nur das geänderte Objekt; wer sie
   nutzt und Sitzungen oder Vorlagen samt Einbettungen speichert, ruft das einbettende Objekt

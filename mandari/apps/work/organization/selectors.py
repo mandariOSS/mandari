@@ -14,6 +14,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models import Count, Q, QuerySet
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -30,7 +31,6 @@ from apps.tenants.models import (
     UserInvitation,
 )
 from hub.ris import selectors as ris
-from insight_core.models import OParlBody, OParlOrganization, OParlPerson, withdrawn_q
 
 from .models import DATA_EXPORT_STALE_AFTER, DataExport, MemberAbsence, MemberChangeRequest
 
@@ -46,6 +46,7 @@ if TYPE_CHECKING:
         MotionType,
         OrganizationLetterhead,
     )
+    from insight_core.models import OParlBody, OParlOrganization, OParlPerson
 
 REVIEW_PERMISSIONS = ("members.edit", "organization.manage_roles")
 
@@ -426,62 +427,50 @@ def team_members(organization: Organization, search_query: str) -> QuerySet[Memb
 
 def active_committees(bodies: QuerySet[OParlBody], today: date) -> QuerySet[OParlOrganization]:
     """Gremien ohne Enddatum oder mit Enddatum in der Zukunft; von mandari Session zurückgenommene gibt es nicht."""
-    return ris.active_organizations(bodies, on=today).exclude(withdrawn_q()).order_by("name")
+    return ris.active_committees(bodies, on=today)
 
 
 def inactive_committees(bodies: QuerySet[OParlBody], today: date) -> QuerySet[OParlOrganization]:
     """Gremien, deren Enddatum überschritten ist; von mandari Session zurückgenommene gibt es nicht."""
-    return ris.organizations(bodies).filter(end_date__lt=today).exclude(withdrawn_q()).order_by("name")
+    return ris.inactive_committees(bodies, on=today)
 
 
 def committees_by_ids(bodies: QuerySet[OParlBody], committee_ids: list[str]) -> QuerySet[OParlOrganization]:
-    """Gremien der Körperschaften zu einer ID-Liste (fremde IDs fallen weg)."""
-    return ris.organizations(bodies).filter(id__in=committee_ids)
+    """Gremien der Körperschaften zu einer ID-Liste (fremde und ungültige IDs fallen weg)."""
+    return ris.organizations_in_bodies_by_ids(bodies, committee_ids)
 
 
 def all_ris_organizations(organization: Organization) -> QuerySet[OParlOrganization]:
     """Alle OParl-Gremien der verknüpften Kommune(n)."""
-    return ris.organizations(organization_bodies(organization)).order_by("name")
+    return ris.organizations_by_name(organization_bodies(organization))
 
 
 def find_matching_persons(user: User, bodies: QuerySet[OParlBody]) -> list[OParlPerson]:
-    """Findet OParl-Personen anhand des Benutzernamens (max. 5 Vorschläge)."""
-    first = user.first_name.strip() if user.first_name else ""
-    last = user.last_name.strip() if user.last_name else ""
-    if not first and not last:
-        return []
-
-    query = Q()
-    if first and last:
-        query &= (
-            Q(given_name__iexact=first, family_name__iexact=last)
-            | Q(name__icontains=f"{first} {last}")
-            | Q(name__icontains=f"{last}, {first}")
-        )
-    elif last:
-        query &= Q(family_name__iexact=last) | Q(name__icontains=last)
-    # Ohne Personen, die mandari Session aus der Veröffentlichung zurückgenommen hat (wie die RIS-Ansicht)
-    return list(ris.persons(bodies).filter(query).exclude(withdrawn_q())[:5])
+    """
+    Findet OParl-Personen anhand des Benutzernamens (max. 5 Vorschläge), ohne Personen, die mandari Session aus der
+    Veröffentlichung zurückgenommen hat (wie die RIS-Ansicht).
+    """
+    return ris.persons_named(bodies, given_name=user.first_name or "", family_name=user.last_name or "", limit=5)
 
 
 def suggested_committees(
     oparl_person: OParlPerson, bodies: QuerySet[OParlBody], today: date
 ) -> list[OParlOrganization]:
-    """Aktive Gremienmitgliedschaften einer OParl-Person innerhalb der Körperschaften."""
-    memberships = (
-        ris.memberships_of_person(oparl_person, bodies=bodies)
-        .filter(Q(end_date__isnull=True) | Q(end_date__gte=today))
-        # Zurückgenommene Mitgliedschaften und Gremien schlägt die Mitgliederverwaltung nicht vor
-        .exclude(withdrawn_q())
-        .exclude(withdrawn_q("organization"))
-        .select_related("organization")
-    )
-    return [m.organization for m in memberships if m.organization.is_active]
+    """
+    Aktive Gremienmitgliedschaften einer OParl-Person innerhalb der Körperschaften; zurückgenommene Mitgliedschaften
+    und Gremien schlägt die Mitgliederverwaltung nicht vor.
+    """
+    return [
+        gremium for gremium in ris.current_committees_of_person(oparl_person, bodies, on=today) if gremium.is_active
+    ]
 
 
 def get_oparl_person_or_404(bodies: QuerySet[OParlBody], person_id: Any) -> OParlPerson:
     """RIS-Person innerhalb der Körperschaften oder 404; von mandari Session zurückgenommene gibt es hier nicht."""
-    return get_object_or_404(ris.persons(bodies).exclude(withdrawn_q()), id=person_id)
+    person = ris.not_withdrawn_person(bodies, person_id)
+    if person is None:
+        raise Http404
+    return person
 
 
 def committee_context(organization: Organization, member: Membership) -> dict[str, Any]:
