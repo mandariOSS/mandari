@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Werte für den Rauchtest (deploy/kubernetes/rauchtest.sh, Issue #963): zusätzlich zu values-minimal.yaml die
+# optionalen Bausteine mitprüfen, die eine kleine Installation sonst nicht startet.
+gotenberg:
+  enabled: true
+proxy:
+  fileAccel: true
+backup:
+  # Nicht von selbst während des Tests: der Rauchtest stößt die Sicherung als Job an
+  schedule: "0 3 1 1 *"

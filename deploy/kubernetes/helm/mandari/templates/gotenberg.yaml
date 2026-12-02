@@ -1,0 +1,88 @@
+{{- if .Values.gotenberg.enabled }}
+{{- /*
+PDF der Dokumente über Gotenberg (headless Chromium, Issue #1584), wie das Compose-Profil pdf. Anwendung und
+Worker erreichen ihn über GOTENBERG_URL (mandari.appOnlyEnv); die Netzwerkrichtlinie lässt nur Pods dieser
+Installation zu. Er lädt nichts von außen: --chromium-allow-list erlaubt nur die mitgeschickten Dateien.
+*/ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mandari.fullname" . }}-gotenberg
+  labels:
+    {{- include "mandari.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gotenberg
+spec:
+  type: ClusterIP
+  ports:
+    - port: 3000
+      targetPort: http
+      name: http
+  selector:
+    {{- include "mandari.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: gotenberg
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mandari.fullname" . }}-gotenberg
+  labels:
+    {{- include "mandari.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gotenberg
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "mandari.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: gotenberg
+  template:
+    metadata:
+      labels:
+        {{- include "mandari.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: gotenberg
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Das Image bringt den Benutzer gotenberg (UID 1001) mit eigenem Heimatverzeichnis für Chromium mit
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+      containers:
+        - name: gotenberg
+          image: {{ .Values.gotenberg.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          command:
+            - gotenberg
+            - --api-timeout=90s
+            - --chromium-allow-list=^file:///tmp/.*
+            - --log-level=warn
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.gotenberg.resources | nindent 12 }}
+{{- end }}

@@ -1,0 +1,76 @@
+{{- if .Values.proxy.enabled }}
+{{- /*
+Webserver vor der Anwendung (Container "proxy" im Pod der Anwendung): dieselben Regeln wie der Dienst caddy
+in docker-compose.yml (Caddyfile im Wurzelverzeichnis), ohne TLS und ohne Website-Weiche. TLS endet am
+Ingress, die Website hat einen eigenen Host (website.host). apps/common/tests/test_caddy_routen.py gleicht
+Scanner-Sperre und Header mit dem Caddyfile ab.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mandari.fullname" . }}-proxy
+  labels:
+    {{- include "mandari.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+data:
+  Caddyfile: |
+    {
+    	admin off
+    	auto_https off
+    	persist_config off
+    	servers {
+    		# Davor steht der Ingress-Controller: X-Forwarded-For und -Proto von Adressen im Cluster übernehmen
+    		trusted_proxies static private_ranges
+    	}
+    }
+
+    :{{ .Values.proxy.port }} {
+    	encode gzip zstd
+
+    	header {
+    		X-Content-Type-Options "nosniff"
+    		X-Frame-Options "SAMEORIGIN"
+    		Referrer-Policy "strict-origin-when-cross-origin"
+    		# "?" = nur setzen, wenn die Anwendung keine eigene CSP schickt (z. B. die Sandbox-CSP bei Anlagen)
+    		?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' wss:; frame-ancestors 'self';"
+    		-Server
+    		-X-Powered-By
+    	}
+    	header ?Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+    	{{- if .Values.ingress.tls.enabled }}
+    	header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    	{{- end }}
+
+    	# Offensichtliche Scanner-Anfragen gar nicht erst weiterreichen (Issue #344): Jede belegte sonst einen
+    	# Anwendungsprozess. Dieselbe Liste wie im Caddyfile.
+    	@scanner {
+    		path */.env* */.git/* */.git */.svn/* */.hg/* */.aws/* */.ssh/* */.DS_Store
+    		path *.php *.asp *.aspx *.jsp *.cgi *.swp *.bak
+    		path /wp-* */wp-admin* */wp-content/* */wp-includes/* /wordpress* /xmlrpc*
+    		path /actuator* /cgi-bin/* /phpmyadmin* /vendor/phpunit/* /server-status /boaform/* /HNAP1*
+    	}
+    	handle @scanner {
+    		respond 404
+    	}
+
+    	handle {
+    		reverse_proxy 127.0.0.1:8000 {
+    			{{- if .Values.proxy.fileAccel }}
+    			# Dokumente aus der Ablage (docs/FILE_CACHE.md, „Auslieferung über den Webserver“): Django prüft
+    			# Zugriff und Sperre und antwortet mit X-Accel-Redirect, Caddy liefert die Bytes (Range, ETag). Nur
+    			# Antworten von Django lösen das aus, nie Anfragen von außen.
+    			@dokument header X-Accel-Redirect /_mandari/dateien/*
+    			handle_response @dokument {
+    				root * /app/files
+    				copy_response_headers {
+    					include Content-Type Content-Disposition X-Content-Type-Options Content-Security-Policy Cache-Control X-Robots-Tag X-Mandari-Cache X-Request-ID
+    				}
+    				rewrite * {rp.header.X-Accel-Redirect}
+    				uri strip_prefix /_mandari/dateien
+    				file_server
+    			}
+    			{{- end }}
+    		}
+    	}
+    }
+{{- end }}

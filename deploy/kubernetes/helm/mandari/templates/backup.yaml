@@ -1,0 +1,106 @@
+{{- if .Values.backup.enabled }}
+{{- /*
+Tägliche Sicherung der Datenbank (Issue #963): pg_dump im Format custom in das Volume <release>-backup, ältere
+Sicherungen als backup.keepDays werden gelöscht. Von Hand anstoßen:
+  kubectl -n <namespace> create job --from=cronjob/<release>-backup sicherung-jetzt
+Zurückspielen: deploy/kubernetes/README.md, „Sicherung“.
+*/ -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "mandari.fullname" . }}-backup
+  labels:
+    {{- include "mandari.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+  annotations:
+    # Sicherungen überleben das Deinstallieren
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.backup.storage.className }}
+  storageClassName: {{ .Values.backup.storage.className | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.storage.size }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "mandari.fullname" . }}-backup
+  labels:
+    {{- include "mandari.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            {{- include "mandari.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "mandari.serviceAccountName" . }}
+          {{- with .Values.image.pullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: backup
+              image: {{ default .Values.postgres.image .Values.backup.image | quote }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  stempel=$(date -u +%Y-%m-%dT%H%MZ)
+                  sichern() {
+                    ziel="/backup/$1-$stempel.dump"
+                    # Erst vollständig schreiben, dann umbenennen: Ein abgebrochener Lauf hinterlässt nur *.teil
+                    pg_dump --format=custom --no-owner --no-privileges --file="$ziel.teil" "$2"
+                    mv "$ziel.teil" "$ziel"
+                    echo "gesichert: $ziel ($(du -h "$ziel" | cut -f1))"
+                  }
+                  sichern mandari "$DATABASE_URL"
+                  {{- if .Values.website.enabled }}
+                  sichern website "$WEBSITE_DATABASE_URL"
+                  {{- end }}
+                  find /backup -maxdepth 1 -name '*.dump' -mtime +{{ .Values.backup.keepDays | int }} -print -delete
+                  find /backup -maxdepth 1 -name '*.teil' -mmin +60 -delete
+                  echo "Sicherungen im Volume:"
+                  ls -lh /backup
+              env:
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "mandari.secretName" . }}
+                      key: database-url
+                {{- if .Values.website.enabled }}
+                - name: WEBSITE_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "mandari.secretName" . }}
+                      key: website-database-url
+                {{- end }}
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: {{ include "mandari.fullname" . }}-backup
+{{- end }}

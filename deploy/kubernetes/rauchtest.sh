@@ -8,10 +8,12 @@
 # jeweils:
 #   - alle Pods der Installation bereit, kein Container neu gestartet
 #   - /health/ready/ der Anwendung grün (über den Service, mit --ingress-port auch über den Ingress)
+#   - der Webserver vor der Anwendung sperrt Scanner-Pfade und setzt die Sicherheits-Header
 #   - der Worker meldet alle nötigen Rollen (/health/worker/?pruefung=lebenszeichen)
 #   - der Ingestor-Daemon läuft (/health auf seinem Metrik-Port)
 #   - das Admin-Konto aus dem Migrations-Job existiert
 #   - manage.py doctor ohne Fehler
+#   - Gotenberg erreichbar, die Sicherung der Datenbank läuft durch (rauchtest-werte.yaml)
 #
 # Gedacht für einen frischen Cluster mit einem Knoten (k3d oder k3s; Ingress: Traefik), in der
 # CI im Job „Kubernetes-Rauchtest“ (pr-check.yml). Nicht gegen einen Cluster im Betrieb starten:
@@ -80,12 +82,13 @@ export ADMIN_EMAIL ADMIN_PASSWORD
 
 installieren() {
     schritt "install-k8s.sh ($1)"
-    "$WURZEL/install-k8s.sh" --unattended --minimal --tag "$TAG" --domain "$DOMAIN" --namespace "$NAMESPACE"
+    "$WURZEL/install-k8s.sh" --unattended --minimal --tag "$TAG" --domain "$DOMAIN" --namespace "$NAMESPACE" \
+        --values "$HIER/rauchtest-werte.yaml"
 }
 
-# Pods der Installation ohne die Migrations-Jobs (die enden mit „Completed“)
+# Pods der Installation ohne Migrations- und Sicherungs-Jobs (die enden mit „Completed“)
 pods() {
-    kubectl -n "$NAMESPACE" get pods -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component!=migrate" "$@"
+    kubectl -n "$NAMESPACE" get pods -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component notin (migrate,backup)" "$@"
 }
 
 pruefen() {
@@ -122,6 +125,15 @@ pruefen() {
     echo "/health/ready/:"
     curl -fsS -H "Host: $DOMAIN" http://127.0.0.1:18080/health/ready/ || { kill "$weiterleitung"; fehler "/health/ready/ nicht grün"; }
     echo ""
+    # Webserver vor der Anwendung (proxy.enabled): Scanner-Pfade enden dort mit 404, Header wie in Compose
+    local code kopf
+    code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" http://127.0.0.1:18080/wp-login.php)
+    echo "/wp-login.php: $code"
+    [ "$code" = "404" ] || { kill "$weiterleitung"; fehler "Scanner-Pfad nicht gesperrt (HTTP $code)"; }
+    kopf=$(curl -sS -D - -o /dev/null -H "Host: $DOMAIN" http://127.0.0.1:18080/accounts/login/ | tr -d '\r')
+    echo "$kopf" | grep -iE '^(permissions-policy|x-content-type-options|content-security-policy):' || true
+    echo "$kopf" | grep -qi '^permissions-policy: ' || { kill "$weiterleitung"; fehler "Permissions-Policy fehlt"; }
+    echo "$kopf" | grep -qi '^server: ' && { kill "$weiterleitung"; fehler "Server-Kopf nicht entfernt"; }
     # Der Worker meldet sich beim Start; ein paar Sekunden Zeit für das erste Lebenszeichen
     local worker_ok=false
     for versuch in $(seq 1 24); do
@@ -145,11 +157,12 @@ pruefen() {
         done
         curl -fsS -H "Host: $DOMAIN" "http://127.0.0.1:$INGRESS_PORT/health/ready/" || fehler "Ingress liefert /health/ready/ nicht"
         echo ""
-        # Scanner-Pfade beantwortet der Proxy vor der Anwendung mit 404 (wie Caddy in Compose)
-        local code
-        code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "http://127.0.0.1:$INGRESS_PORT/wp-login.php")
-        echo "/wp-login.php: $code"
     fi
+
+    schritt "Gotenberg ($1)"
+    kubectl -n "$NAMESPACE" exec "deploy/$RELEASE" -c mandari -- python -c \
+        "import os, urllib.request; print(urllib.request.urlopen(os.environ['GOTENBERG_URL'] + '/health', timeout=10).status)" \
+        || fehler "Gotenberg aus der Anwendung nicht erreichbar"
 
     schritt "Ingestor-Daemon ($1)"
     kubectl -n "$NAMESPACE" exec "deploy/$RELEASE-ingestor" -c ingestor -- python -c \
@@ -182,5 +195,12 @@ if [ "$UPGRADE" = true ]; then
     [ "$stand" = "2 deployed" ] || fehler "Nach dem Upgrade erwartet: Revision 2 im Zustand deployed, ist: $stand"
     pruefen "Upgrade"
 fi
+
+schritt "Sicherung der Datenbank"
+kubectl -n "$NAMESPACE" create job --from="cronjob/$RELEASE-backup" rauchtest-sicherung
+kubectl -n "$NAMESPACE" wait --for=condition=complete job/rauchtest-sicherung --timeout=300s \
+    || fehler "Die Sicherung ist nicht durchgelaufen."
+kubectl -n "$NAMESPACE" logs job/rauchtest-sicherung | tee /dev/stderr | grep -q "^gesichert: /backup/mandari-" \
+    || fehler "Keine Sicherungsdatei geschrieben."
 
 schritt "Rauchtest bestanden"

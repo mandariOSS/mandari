@@ -225,6 +225,20 @@ Umgebung, die Anwendung, Ingestor und Migrations-Job gemeinsam brauchen.
   value: {{ .Values.liveStreams.enabled | toString | quote }}
 {{- end -}}
 
+{{/*
+Umgebung nur für Anwendung und Worker: Webserver und Dienste, die nur sie nutzen.
+*/}}
+{{- define "mandari.appOnlyEnv" -}}
+# Dokumente liefert der Webserver im Pod aus (proxy.fileAccel, docs/FILE_CACHE.md)
+- name: FILE_ACCEL_REDIRECT
+  value: {{ and .Values.proxy.enabled .Values.proxy.fileAccel | toString | quote }}
+{{- if .Values.gotenberg.enabled }}
+# PDF der Dokumente über Gotenberg (Issue #1584)
+- name: GOTENBERG_URL
+  value: {{ printf "http://%s-gotenberg:3000" (include "mandari.fullname" .) | quote }}
+{{- end }}
+{{- end -}}
+
 {{- define "mandari.appImage" -}}
 {{ .Values.image.registry }}/{{ .Values.image.repository }}/mandari:{{ .Values.image.tag }}
 {{- end -}}
@@ -249,6 +263,7 @@ Parameter: root (Kontext des Charts), ocrMemoryLimitMb.
 {{- define "mandari.appEnvMit" -}}
 {{- $root := .root -}}
 {{ include "mandari.commonEnv" $root }}
+{{ include "mandari.appOnlyEnv" $root }}
 # Adressraum je Tesseract-Unterprozess (Import, Aufträge in ocr)
 - name: OCR_MEMORY_LIMIT_MB
   value: {{ .ocrMemoryLimitMb | toString | quote }}

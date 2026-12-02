@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Kubernetes: Rauchtest mit k3d in der CI (#963). Jede Nacht und in jedem Pull Request, der Helm-Chart oder `install-k8s.sh` ändert, installiert der Job „Kubernetes-Rauchtest“ mandari mit `./install-k8s.sh --unattended --minimal --tag dev` in einen frischen k3s-Cluster, aktualisiert die Installation ein zweites Mal (Migrations-Hooks) und prüft jeweils: alle Pods bereit ohne Neustarts, `/health/ready/` über Service und Ingress (Traefik), Lebenszeichen des Workers, Ingestor-Daemon, Admin-Konto, Scanner-Sperre und Header, Gotenberg, `manage.py doctor` und eine Sicherung der Datenbank (`deploy/kubernetes/rauchtest.sh`). `deploy/kubernetes/dienste_abgleichen.py` gleicht in der PR-Prüfung die Dienste aus `docker-compose.yml` und die Warteschlangen der Worker mit dem Chart ab.
+- Helm-Chart 1.2.0, Gleichstand mit Compose (#963): Webserver (Caddy) im Pod der Anwendung mit denselben Regeln wie das `Caddyfile` (Scanner-Sperre, `Permissions-Policy`, Ersatz-CSP, HSTS bei TLS, Kompression, mit `proxy.fileAccel` die Auslieferung der Dokumente per X-Accel), unabhängig vom Ingress-Controller (`proxy.enabled`, Standard an); Grundeinstellungen der Datenbank wie in Compose (`postgres.settings`: `shared_buffers`, `work_mem`, `max_connections`, `temp_file_limit` …; das erste Upgrade startet die Datenbank neu); Gotenberg für PDF wie das Compose-Profil `pdf` (`gotenberg.enabled`); tägliche Sicherung der Datenbank als CronJob in ein eigenes Volume (`backup.*`, Standard an, 7 Tage); `worker.heavy.concurrency` (`ocr=1` wie Compose). `install-k8s.sh --values <datei>` übernimmt eigene Werte.
+
+### Behoben
+- Kubernetes: `./install-k8s.sh` scheiterte direkt nach `git clone` mit „Permission denied“, weil das Skript im Repository nicht ausführbar war (#963). Die PR-Prüfung achtet jetzt darauf.
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit

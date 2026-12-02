@@ -35,7 +35,15 @@ Chart und wartet, bis die Anwendung läuft. Ohne Rückfragen:
 ```
 
 Weitere Schalter: `--minimal` (ohne Elasticsearch), `--with-website`, `--website-host`,
-`--ingress-class`, `--dry-run` (zeigt nur die Manifeste), `--storage-class`, `--uninstall`.
+`--ingress-class`, `--values <datei>` (eigene Werte, mehrfach möglich; Schalter wie `--domain` gehen vor),
+`--dry-run` (zeigt nur die Manifeste), `--storage-class`, `--uninstall`.
+
+**Geprüft:** Jede Nacht und in jedem Pull Request, der Chart oder Installer ändert, installiert die CI
+mandari mit `./install-k8s.sh --unattended --minimal --tag dev` in einen frischen k3d-Cluster (k3s mit
+Traefik), aktualisiert die Installation ein zweites Mal und prüft Pods, Neustarts, `/health/ready/`,
+Worker, Ingestor, Webserver, Sicherung und `manage.py doctor` (`deploy/kubernetes/rauchtest.sh`, Job
+„Kubernetes-Rauchtest“). Der statische Teil (`helm lint`, `helm template`, kubeconform, Gleichstand von
+Roh-Manifesten und Compose-Diensten mit dem Chart) läuft bei jeder Änderung an Chart, Compose oder Dockerfiles.
 
 ## Mit Helm direkt
 
@@ -86,6 +94,11 @@ PR-Prüfung vergleicht sie mit dem Chart). Für Updates ist Helm deutlich bequem
 | `postgres.enabled` | `true` | Auf `false` bei verwalteter Datenbank, dann `externalDatabase.url` setzen |
 | `redis.enabled` | `true` | Analog mit `externalRedis.url` |
 | `elasticsearch.enabled` | `true` | Aus: Suche läuft über die Datenbank, spart etwa 2 GB Arbeitsspeicher |
+| `postgres.settings` | wie Compose | Grundeinstellungen der mitgelieferten Datenbank (`shared_buffers`, `work_mem`, `max_connections`, `temp_file_limit` …), je Eintrag `-c name=wert`; ausgelegt auf 1 GB, Anpassung wie in [DEPLOYMENT.md](../../DEPLOYMENT.md#-postgresql-grundeinstellungen). Eine Änderung startet die Datenbank neu |
+| `proxy.enabled` | `true` | Webserver (Caddy) im Pod der Anwendung wie der Dienst `caddy` in Compose: sperrt Scanner-Pfade (`/.env`, `*.php`, `/wp-*` …) mit 404, setzt Sicherheits-Header (`Permissions-Policy`, Ersatz-CSP, HSTS bei TLS), komprimiert. Unabhängig vom Ingress-Controller |
+| `proxy.fileAccel` | `false` | Dokumente aus der Ablage liefert der Webserver aus (`FILE_ACCEL_REDIRECT`, [`docs/FILE_CACHE.md`](../../docs/FILE_CACHE.md)) |
+| `gotenberg.enabled` | `false` | PDF der Dokumente über Gotenberg wie das Compose-Profil `pdf` (`GOTENBERG_URL`, DEPLOYMENT.md, „PDF der Dokumente über Chromium“) |
+| `backup.enabled`, `backup.schedule`, `backup.keepDays` | `true`, `15 2 * * *`, `7` | Tägliche Sicherung der Datenbank (siehe „Sicherung“) |
 | `website.enabled` | `false` | Marketing-Website (Wagtail) mitinstallieren |
 | `website.host` | `""` | Eigener Hostname der Website; leer = nur clusterintern erreichbar |
 | `ingress.className` | `""` | Leer = Standard-Ingress-Klasse des Clusters (k3s: `traefik`) |
@@ -173,24 +186,11 @@ helm upgrade mandari deploy/kubernetes/helm/mandari -n mandari \
 # --reset-then-reuse-values (Helm ≥ 3.14) übernimmt neue Standardwerte des Charts und behält eigene Werte.
 ```
 
-**Datenbank sichern.**
-
-```bash
-kubectl -n mandari exec statefulset/mandari-postgres -- \
-  pg_dump -U mandari mandari | gzip > mandari-$(date +%F).sql.gz
-```
-
-**Dateien sichern.** Die PersistentVolumeClaims `mandari-media` und `mandari-files` über die
-Sicherungslösung des Clusters einbeziehen (z. B. Velero) oder aus einem Pod heraus kopieren:
-
-```bash
-kubectl -n mandari cp mandari-<pod>:/app/media ./media-backup
-```
-
 **Logs.**
 
 ```bash
-kubectl -n mandari logs -f deploy/mandari
+kubectl -n mandari logs -f deploy/mandari -c mandari
+kubectl -n mandari logs -f deploy/mandari -c proxy       # Webserver vor der Anwendung
 kubectl -n mandari logs -f deploy/mandari-ingestor
 kubectl -n mandari logs -f deploy/mandari-worker
 kubectl -n mandari logs -f deploy/mandari-worker-heavy
@@ -206,6 +206,12 @@ kubectl -n mandari exec -it deploy/mandari -- python manage.py createsuperuser
 kubectl -n mandari exec -it deploy/mandari-ingestor -- python -m src.main sync --all --full
 ```
 
+**Abgleich mit Compose.** `python deploy/kubernetes/dienste_abgleichen.py` prüft, dass jeder Dienst aus
+`docker-compose.yml` im Chart eine Entsprechung hat und die Worker dieselben Warteschlangen bedienen. Bewusst
+ohne Entsprechung: PgBouncer (in Compose nur für die Webanwendung auf einem Server). Im Cluster bringt eine
+verwaltete Datenbank meist einen eigenen Pooler mit; sonst einen eigenen PgBouncer betreiben und
+`externalDatabase.url` darauf zeigen lassen.
+
 **Skalieren.** Mehr Repliken der Anwendung brauchen eine Speicherklasse mit `ReadWriteMany`
 (NFS, CephFS, Longhorn, EFS). Der Ingestor bleibt bewusst bei einer Instanz, damit Quellen
 nicht doppelt abgefragt werden. Die Worker binden `media` und `files` ein wie die Anwendung: Mit
@@ -214,6 +220,45 @@ Worker auf demselben Knoten laufen, sonst bleibt ein Pod mit „Multi-Attach“ 
 `worker.affinity` (und `app.affinity`) auf denselben Knoten legen, etwa per `podAffinity` zur
 Anwendung (Beispiel in `values.yaml`), oder `ReadWriteMany` verwenden – Voraussetzung auch für
 `worker.replicas` > 1 auf verschiedenen Knoten.
+
+### Sicherung
+
+**Datenbank.** Der CronJob `mandari-backup` sichert die Datenbank jede Nacht mit `pg_dump` (Format custom)
+in das Volume `mandari-backup` und löscht Sicherungen, die älter als `backup.keepDays` sind; mit Website
+auch deren Datenbank. Das gilt auch für eine externe Datenbank (`externalDatabase.url`); dort muss
+`backup.image` mindestens die Version des Servers haben. Von Hand anstoßen und ansehen:
+
+```bash
+kubectl -n mandari create job --from=cronjob/mandari-backup sicherung-jetzt
+kubectl -n mandari logs job/sicherung-jetzt
+```
+
+Das Volume liegt im Cluster. Es schützt vor Fehlern in der Anwendung, nicht vor dem Verlust des Knotens:
+Es gehört in die Sicherung des Clusters (z. B. Velero) oder wird regelmäßig nach außen kopiert.
+
+Zurückspielen: Anwendung, Worker und Ingestor anhalten, damit niemand schreibt, dann in einem Pod mit dem
+Volume `mandari-backup` unter `/backup` (etwa ein Job nach dem Muster des CronJobs mit `command: ["sleep",
+"3600"]`) die Sicherung einspielen:
+
+```bash
+kubectl -n mandari scale deploy -l app.kubernetes.io/instance=mandari --replicas=0
+# im Pod mit dem Volume (Passwort im Secret, Eintrag postgres-password):
+pg_restore --clean --if-exists --no-owner \
+  -d "postgresql://mandari:<passwort>@mandari-postgres:5432/mandari" /backup/mandari-<zeitpunkt>.dump
+# danach die Repliken aus den Werten des Charts wiederherstellen:
+helm upgrade mandari deploy/kubernetes/helm/mandari -n mandari --reset-then-reuse-values
+```
+
+**Dateien.** Die PersistentVolumeClaims `mandari-media` (Logos, Uploads) und `mandari-files`
+(RIS-Dokumente, lassen sich neu abrufen) über die Sicherungslösung des Clusters einbeziehen (z. B.
+Velero) oder aus einem Pod heraus kopieren:
+
+```bash
+kubectl -n mandari cp mandari-<pod>:/app/media ./media-backup -c mandari
+```
+
+**Schlüssel.** Ohne das Secret `mandari-secrets` sind verschlüsselte Daten auch aus einer Sicherung nicht
+lesbar (siehe „Zugangsdaten sichern“).
 
 ### Ereignistechnik einschalten
 

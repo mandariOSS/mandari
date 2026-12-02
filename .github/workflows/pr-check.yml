@@ -1840,9 +1840,13 @@ jobs:
                 | pruefen "$werte ${modus:-(Installation)}"
             done
           done
-          # Website und Admin-Konto: zusätzliche Container im Migrations-Job
+          # Website und Admin-Konto: zusätzliche Container im Migrations-Job; Gotenberg und Auslieferung über den Proxy
           helm template mandari "$chart" -n mandari --set website.enabled=true --set website.host=www.example.org \
-            --set adminUser.email=admin@example.org --set adminUser.password=x --is-upgrade | pruefen "Website, Upgrade"
+            --set adminUser.email=admin@example.org --set adminUser.password=x --is-upgrade \
+            --set gotenberg.enabled=true --set proxy.fileAccel=true | pruefen "Website, Gotenberg, Upgrade"
+          # Ohne Proxy und ohne Sicherung: der Service zeigt direkt auf die Anwendung
+          helm template mandari "$chart" -n mandari --set proxy.enabled=false --set backup.enabled=false \
+            | pruefen "ohne Proxy und Sicherung"
 
       - name: Roh-Manifeste entsprechen dem Chart
         run: |
@@ -1852,6 +1856,9 @@ jobs:
           kubectl kustomize deploy/kubernetes/manifests \
             | kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" -
           kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" deploy/kubernetes/manifests/job-migrate.yaml
+
+      - name: Compose-Dienste und Worker-Warteschlangen im Chart
+        run: python3 deploy/kubernetes/dienste_abgleichen.py
 
       - name: Installer und Rauchtest (ausführbar, Syntax, ShellCheck-Fehler)
         run: |
