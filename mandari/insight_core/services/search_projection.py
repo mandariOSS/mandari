@@ -267,6 +267,23 @@ def file_text_spans(spans: Iterable[tuple[uuid.UUID, int, int]]) -> dict[tuple[u
     return ergebnis
 
 
+def public_agenda_items(meeting_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[tuple[str, str]]]:
+    """
+    Öffentliche Tagesordnungspunkte je Sitzung als ``(Nummer, Name)`` in ihrer Reihenfolge (Abschnitte der
+    Vektorsuche, Issue #1694). Nichtöffentliche und gelöschte Punkte fehlen.
+    """
+    ergebnis: dict[uuid.UUID, list[tuple[str, str]]] = {}
+    zeilen = (
+        OParlAgendaItem.objects.filter(meeting_id__in=list(meeting_ids), public=True, deleted=False)
+        .order_by("meeting_id", "order", "number")
+        .values_list("meeting_id", "number", "name")
+    )
+    for meeting_id, nummer, name in zeilen:
+        if name:
+            ergebnis.setdefault(meeting_id, []).append((str(nummer or "").strip(), str(name).strip()))
+    return ergebnis
+
+
 def full_build_ids(index: str, body_ids: Iterable[uuid.UUID] = ()) -> Iterator[uuid.UUID]:
     """Kennungen aller Objekte eines Index für einen Vollbau, auf Kommunen begrenzt (leer = alle), nach Kennung."""
     yield from _bestand(index, body_ids).order_by("pk").values_list("pk", flat=True).iterator(chunk_size=_CHUNK * 10)

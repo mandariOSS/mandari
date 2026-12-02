@@ -250,3 +250,43 @@ def test_keine_ausschnitte_aus_zurueckgenommenen_oder_mit_angaben_zu_personen(ko
     normal.deletion_reason = REASON_WITHDRAWN
     normal.save()
     assert file_text_spans([(offen.pk, 0, 20)]) == {}
+
+
+def test_sitzung_mit_oeffentlicher_tagesordnung_in_abschnitten() -> None:
+    sitzung = uuid.uuid4()
+    dokument = {
+        "body_id": str(KOMMUNE),
+        "name": "Rat",
+        "start": "2026-03-04T17:00:00+01:00",
+        "organization_names": ["Rat"],
+        "tagesordnung": [
+            (str(n), f"Ausbau des Radwegs an der Schule Nummer {n} und sichere Querungen") for n in range(30)
+        ],
+    }
+
+    q = projektion.quelle("meetings", sitzung, dokument)
+
+    assert q.teile[0] == (0, 0, 0, "Sitzung: Rat am 04.03.2026 (Rat)")
+    assert len(q.teile) > 2
+    assert all(t[3].startswith("Sitzung: Rat am 04.03.2026 (Rat)\n\nTagesordnung: TOP") for t in q.teile[1:])
+    assert "TOP 29 Ausbau" in q.teile[-1][3]
+
+
+@pytest.mark.django_db
+def test_nur_oeffentliche_tagesordnungspunkte(kommune: Any) -> None:
+    from insight_core.models import OParlAgendaItem, OParlMeeting
+    from insight_core.services.search_projection import public_agenda_items
+
+    body = kommune("Beispielstadt")
+    sitzung = OParlMeeting.objects.create(external_id=f"https://ris.example/meeting/{uuid.uuid4()}", body=body)
+    for nummer, name, oeffentlich in (("2", "Radweg", True), ("1", "Eröffnung", True), ("3", "Personalie", False)):
+        OParlAgendaItem.objects.create(
+            external_id=f"https://ris.example/item/{uuid.uuid4()}",
+            meeting=sitzung,
+            number=nummer,
+            order=int(nummer),
+            name=name,
+            public=oeffentlich,
+        )
+
+    assert public_agenda_items([sitzung.pk]) == {sitzung.pk: [("1", "Eröffnung"), ("2", "Radweg")]}

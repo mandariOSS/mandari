@@ -137,7 +137,9 @@ mit dem täglichen Zuwachs nur Schritt, wenn er nicht auch die Dokumente überni
 Rund 1.200 Zeichen (höchstens 1.600), an Absätzen und Satzenden, 200 Zeichen Überlappung, Trennstriche verbunden
 (`insight_search.vektor.abschnitte`, ohne Django, auch in der Messung). Jeder Abschnitt bekommt eine Kopfzeile (Art,
 Aktenzeichen, Titel, Dokument). Der Text der Texterkennung geht vollständig ein (bis zur Grenze der Texterkennung,
-5 Mio. Zeichen). Vorgang und Sitzung sind je ein Abschnitt. Personen und Gremien bekommen keine.
+5 Mio. Zeichen). Ein Vorgang ist ein Abschnitt, eine Sitzung einer plus ihre öffentlichen Tagesordnungspunkte in
+Abschnitten mit der Kopfzeile der Sitzung (Änderungen an Punkten gleichen die Sitzung ab). Personen und Gremien
+bekommen keine.
 
 ### 4. Woher die Vektoren kommen
 

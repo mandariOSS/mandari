@@ -157,3 +157,26 @@ def test_zeitplan_holt_nach_nur_wenn_eingeschaltet(monkeypatch: pytest.MonkeyPat
     with override_settings(VEKTORSUCHE="aktiv"):
         assert schedules.vektorindex_nachholen.func() == 7
     assert aufrufe == [schedules.JE_LAUF]
+
+
+class _Ereignis:
+    def __init__(self, art: str, nutzlast: dict[str, Any], sichtbarkeit: str = "oeffentlich") -> None:
+        self.aggregate_type = art
+        self.payload = nutzlast
+        self.visibility = sichtbarkeit
+        self.type = "ris.agendaitem.changed" if art == "AgendaItem" else "ris.paper.changed"
+
+
+def test_tagesordnungspunkte_gleichen_ihre_sitzung_ab(ziele: Any, ablauf: dict[str, list[Any]], bereit: None) -> None:
+    neu, alt = uuid.uuid4(), uuid.uuid4()
+    ereignisse = [
+        _Ereignis("AgendaItem", {"agenda_item": str(uuid.uuid4()), "meeting": str(neu), "previous_meeting": str(alt)}),
+        _Ereignis("AgendaItem", {"meeting": "keine-kennung"}),
+        _Ereignis("Paper", {"meeting": str(uuid.uuid4())}),
+    ]
+
+    assert abonnement.sitzungen_der_tagesordnung(ereignisse) == {neu, alt}  # type: ignore[arg-type]
+    abonnement.vektorindex(ereignisse, _Zustellung())  # type: ignore[arg-type]
+
+    [(index, kennungen)] = ablauf["abgleichen"]
+    assert index == "meetings" and set(kennungen) == {neu, alt}

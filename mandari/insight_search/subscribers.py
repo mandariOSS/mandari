@@ -10,6 +10,9 @@ schweigen (Issue #527); steht das Abonnement dann noch auf ``schatten``, hält d
 auf ``aktiv`` steht. Ein neues Abonnement beginnt am Ende des Journals; den Bestand davor liefert der
 Vollbau (``manage.py suchindex_schatten aufbauen`` bzw. ``reindex_elasticsearch`` mit ``aktiv``), ältere
 Ereignisse holt ``manage.py events_dispatch --replay suchindex --from-seq N`` nach.
+
+``vektorindex`` (``insight_search.vektor.abonnement``, Vektorsuche, Issue #1694) wird nur mit
+``VEKTORSUCHE=aktiv`` registriert; den Bestand davor liefert ``manage.py vektorindex aufbauen``.
 """
 
 from __future__ import annotations

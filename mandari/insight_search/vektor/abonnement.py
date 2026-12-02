@@ -26,6 +26,7 @@ beginnt am Ende des Journals; den Bestand davor liefert ``manage.py vektorindex 
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import Final
 
 from apps.events import Delivery, TargetUnavailableError
@@ -45,11 +46,28 @@ QUEUE: Final = "index"
 INDEXE: Final = ("papers", "meetings", "files")
 
 
+def sitzungen_der_tagesordnung(events: list[Event]) -> set[uuid.UUID]:
+    """Sitzungen, deren Tagesordnung sich ändert (auch die frühere Sitzung eines verschobenen Punkts)."""
+    sitzungen: set[uuid.UUID] = set()
+    for ereignis in events:
+        if ereignis.aggregate_type != "AgendaItem" or not suchindex.relevant(ereignis):
+            continue
+        nutzlast = ereignis.payload if isinstance(ereignis.payload, dict) else {}
+        for feld in ("meeting", "previous_meeting"):
+            try:
+                sitzungen.add(uuid.UUID(str(nutzlast[feld])))
+            except (KeyError, TypeError, ValueError):
+                continue
+    return sitzungen
+
+
 def vektorindex(events: list[Event], delivery: Delivery) -> None:
     """Handler des Abonnements ``vektorindex`` (idempotent: Prüfsummen und Kennungen je Objekt und Nummer)."""
     ziele, _ = suchindex.affected(events)
     delivery.alive()
     je_index = {index: [ziel.id for ziel in ziele if ziel.index == index] for index in INDEXE}
+    # Tagesordnungspunkte stehen in den Abschnitten ihrer Sitzung
+    je_index["meetings"] = list(dict.fromkeys([*je_index["meetings"], *sitzungen_der_tagesordnung(events)]))
     if not any(je_index.values()):
         return
     if not speicher.verfuegbar():

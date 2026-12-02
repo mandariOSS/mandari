@@ -7,7 +7,8 @@ nicht in den Index gehört (gelöscht, zurückgenommen, Datei ohne erkannten Tex
 Privatpersonen im Vorgang), bekommt auch keine Abschnitte, und vorhandene werden gelöscht.
 
 * **Vorgang:** ein Abschnitt aus Art, Aktenzeichen, Titel und beratenden Gremien.
-* **Sitzung:** ein Abschnitt aus Name, Datum, Gremien und Ort.
+* **Sitzung:** ein Abschnitt aus Name, Datum, Gremien und Ort, dazu die öffentlichen Tagesordnungspunkte in
+  Abschnitten mit dieser Kopfzeile.
 * **Datei:** der Text der Texterkennung vollständig in Abschnitten (``abschnitte.zerlege``), jeder mit einer Kopfzeile
   (Aktenzeichen und Titel des Vorgangs bzw. Sitzung, Name der Datei). ``anfang``/``ende`` zeigen in den Text der Datei
   im Bestand, damit Fundstellen und KI-Antworten den Abschnitt ohne zweite Kopie lesen können.
@@ -127,13 +128,22 @@ def quelle(index: str, kennung: uuid.UUID, dokument: Mapping[str, Any] | None, r
             teile.append(f"({gremien})")
         if dokument.get("location_name"):
             teile.append(f"Ort: {dokument['location_name']}")
+        kopf = abschnitte.bereinige(" ".join(teile))
+        # Jeder Punkt ein Absatz: Abschnitte enden zwischen zwei Punkten
+        tagesordnung = "\n\n".join(
+            f"TOP {nummer} {name}" if nummer else name for nummer, name in dokument.get("tagesordnung") or []
+        )
         return Quelle(
             art=art,
             objekt_id=kennung,
             body_id=body_id,
             sitzung_id=kennung,
             datum=datum,
-            teile=[(0, 0, 0, abschnitte.bereinige(" ".join(teile)))],
+            teile=[(0, 0, 0, kopf)]
+            + [
+                (teil.nummer + 1, 0, 0, abschnitte.einbettungstext(kopf, "Tagesordnung: " + teil.text))
+                for teil in abschnitte.zerlege(tagesordnung)
+            ],
         )
     # Dateien: Ohne Text (auch wenn der Vorgang Angaben zu Privatpersonen nennt) keine Abschnitte
     if not rohtext or not dokument.get("text_content"):
@@ -319,10 +329,14 @@ def quellen(
     index: str, kennungen: Iterable[uuid.UUID]
 ) -> Iterator[tuple[uuid.UUID, dict[str, Any] | None, str | None]]:
     """``(Kennung, Suchdokument oder None, Rohtext)`` aus dem Bestand (Rohtext nur bei Dateien)."""
-    from insight_core.services.search_projection import iter_documents, iter_files_with_text
+    from insight_core.services.search_projection import iter_documents, iter_files_with_text, public_agenda_items
 
     if index == "files":
         yield from iter_files_with_text(kennungen)
         return
+    kennungen = list(kennungen)
+    tagesordnungen = public_agenda_items(kennungen) if index == "meetings" else {}
     for kennung, dokument in iter_documents(index, kennungen):
+        if dokument is not None and kennung in tagesordnungen:
+            dokument = {**dokument, "tagesordnung": tagesordnungen[kennung]}
         yield kennung, dokument, None
