@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Spiegel auf openCoDE (#947): `main`, die Versionszweige `release/*` und die Release-Tags gehen bei jedem Push auf `main` und jedem Release automatisch nach <https://gitlab.opencode.de/mandari/mandari>, der Plattform der öffentlichen Verwaltung für offenen Quellcode (Workflow `opencode-spiegel.yml`). Der Spiegel wird nur vorgespult, nie überschrieben; weicht er ab, schlägt der Workflow fehl. Issues und Beiträge bleiben auf GitHub.
+
 ### Behoben
 - Betrieb, `deploy/scripts/deploy.sh`: Nach bestandener Prüfung spielt das Skript die Migrationen ein, die `safemigrate` vor dem Umschalten zurückhält (`Safe.after_deploy` und alles, was davon abhängt), und prüft mit `migrate --check`, dass keine offen bleibt; nachholen von Hand mit dem neuen Modus `deploy.sh migrate`. Bisher blieben sie liegen: Beim Update auf 0.14 fehlte deshalb `common.0017` (hängt an `common.0016`, dem Rückbau der Protokollierung), und jeder Zugriff auf die KI-Einstellungen endete mit Fehler 500 (Work-Dokumente anlegen und öffnen, KI-Credits, Fragen im Bürgerportal; #1675). Wer mit `deploy.sh` auf 0.14 umgestellt hat: einmal `manage.py migrate` ausführen (DEPLOYMENT.md). Jede Migration wartet außerdem höchstens `MIGRATE_LOCK_TIMEOUT` (Standard 10 s, Einstellung `DB_MIGRATE_LOCK_TIMEOUT`, nur auf der Direktverbindung) auf eine Tabellensperre und wird bis zu dreimal wiederholt, statt etwa hinter der nächtlichen Sicherung unbegrenzt zu warten und dabei alle Abfragen auf dieselbe Tabelle aufzuhalten.
 
