@@ -27,7 +27,6 @@ from collections.abc import Mapping
 from typing import Any, Final
 from urllib.parse import quote, urlencode
 
-import httpx
 from django.core.cache import cache
 from joserfc import jwt
 from joserfc.errors import JoseError
@@ -42,9 +41,28 @@ ALGORITHMEN: Final = ("RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES2
 SPIELRAUM: Final = 60
 #: So lange liegen Discovery und Schlüssel im Cache (Sekunden)
 CACHE_DAUER: Final = 3600
+#: So lange gilt ein Fehlschlag der Discovery, bevor sie neu abgerufen wird (Sekunden)
+FEHLER_CACHE_DAUER: Final = 60
+FEHLGESCHLAGEN: Final = "fehlgeschlagen"
 #: Werte von ``amr`` (RFC 8176), die eine Anmeldung mit mehreren Faktoren belegen
 AMR_MFA: Final = frozenset({"mfa"})
 
+#: Fehlercodes der Rückleitung (RFC 6749, OpenID Connect Core), die ins Prüfprotokoll dürfen; sonst „unbekannt“
+FEHLERCODES: Final = frozenset(
+    {
+        "access_denied",
+        "invalid_request",
+        "unauthorized_client",
+        "unsupported_response_type",
+        "invalid_scope",
+        "server_error",
+        "temporarily_unavailable",
+        "interaction_required",
+        "login_required",
+        "account_selection_required",
+        "consent_required",
+    }
+)
 FEHLER_DISCOVERY: Final = "Der Anmeldedienst ist nicht erreichbar oder falsch eingerichtet."
 FEHLER_TOKEN: Final = "Die Anmeldung beim Anmeldedienst konnte nicht abgeschlossen werden."
 FEHLER_ID_TOKEN: Final = "Die Antwort des Anmeldedienstes ist ungültig."
@@ -61,7 +79,14 @@ def discovery(dienst: SessionAnmeldedienst) -> dict[str, Any]:
     daten = cache.get(schluessel)
     if isinstance(daten, dict):
         return daten
-    daten = netz.json_holen(f"{aussteller}/.well-known/openid-configuration")
+    if daten == FEHLGESCHLAGEN:
+        # Kurz gemerkter Fehlschlag: Jeder Aufruf der Anmeldeseite löste sonst einen Abruf aus
+        raise AnmeldeError(FEHLER_DISCOVERY, protokoll="Discovery: kürzlich nicht erreichbar")
+    try:
+        daten = netz.json_holen(f"{aussteller}/.well-known/openid-configuration")
+    except AnmeldeError:
+        cache.set(schluessel, FEHLGESCHLAGEN, FEHLER_CACHE_DAUER)
+        raise
     if str(daten.get("issuer", "")).rstrip("/") != aussteller:
         raise AnmeldeError(FEHLER_DISCOVERY, protokoll="Discovery: anderer Aussteller")
     for feld in ("authorization_endpoint", "token_endpoint", "jwks_uri"):
@@ -69,6 +94,11 @@ def discovery(dienst: SessionAnmeldedienst) -> dict[str, Any]:
             raise AnmeldeError(FEHLER_DISCOVERY, protokoll=f"Discovery: {feld} fehlt oder nicht zulässig")
     cache.set(schluessel, daten, CACHE_DAUER)
     return dict(daten)
+
+
+def discovery_vergessen(dienst: SessionAnmeldedienst) -> None:
+    """Discovery und gemerkten Fehlschlag verwerfen (beim Speichern der Einrichtung)."""
+    cache.delete(_cache_schluessel("discovery", dienst.oidc_issuer.rstrip("/")))
 
 
 def _schluessel(dienst: SessionAnmeldedienst, *, neu: bool = False) -> KeySet:
@@ -124,18 +154,12 @@ def _token(
         kopf["Authorization"] = "Basic " + base64.b64encode(paar.encode()).decode()
     else:
         felder.update(client_id=dienst.oidc_client_id, client_secret=geheim)
-    adresse = str(meta["token_endpoint"])
-    argumente = netz.client_argumente(adresse)
-    argumente["headers"] = {**argumente["headers"], **kopf}
     try:
-        with httpx.Client(**argumente) as client:
-            antwort = client.post(adresse, content=urlencode(felder).encode())
-    except Exception as exc:  # Netz oder Abweisung der Adresse (safe_fetch)
-        raise AnmeldeError(FEHLER_TOKEN, protokoll=f"Token-Endpunkt: {type(exc).__name__}") from None
-    if antwort.status_code != 200 or len(antwort.content) > netz.MAX_ANTWORT:
-        raise AnmeldeError(FEHLER_TOKEN, protokoll=f"Token-Endpunkt: Status {antwort.status_code}")
+        roh = netz.holen(str(meta["token_endpoint"]), methode="POST", kopf=kopf, inhalt=urlencode(felder).encode())
+    except netz.NetzError as exc:
+        raise AnmeldeError(FEHLER_TOKEN, protokoll=f"Token-Endpunkt: {exc}") from None
     try:
-        daten = json.loads(antwort.content)
+        daten = json.loads(roh)
     except ValueError:
         raise AnmeldeError(FEHLER_TOKEN, protokoll="Token-Endpunkt: kein JSON") from None
     if not isinstance(daten, dict):
@@ -156,8 +180,10 @@ def rueckweg(
     ) != aussteller:
         raise AnmeldeError(FEHLER_TOKEN, protokoll="iss der Rückleitung passt nicht")
     if parameter.get("error"):
+        code = str(parameter["error"])
         raise AnmeldeError(
-            "Der Anmeldedienst hat die Anmeldung abgelehnt.", protokoll=f"Fehler {str(parameter['error'])[:60]}"
+            "Der Anmeldedienst hat die Anmeldung abgelehnt.",
+            protokoll=f"Fehler {code if code in FEHLERCODES else 'unbekannt'}",
         )
     code = str(parameter.get("code", ""))
     if not code:
@@ -206,20 +232,11 @@ def _id_token_pruefen(dienst: SessionAnmeldedienst, id_token: str, *, aussteller
 def _userinfo(meta: Mapping[str, Any], access_token: str, claims: Mapping[str, Any]) -> dict[str, Any]:
     """Angaben von ``userinfo``, nur bei gleichem ``sub``; ohne Endpunkt oder Token nichts."""
     adresse = str(meta.get("userinfo_endpoint", ""))
-    if not adresse or not access_token or not netz.zulaessig(adresse):
-        return {}
-    argumente = netz.client_argumente(adresse)
-    argumente["headers"] = {**argumente["headers"], "Authorization": f"Bearer {access_token}"}
-    try:
-        with httpx.Client(**argumente) as client:
-            antwort = client.get(adresse)
-    except Exception:
-        return {}
-    if antwort.status_code != 200 or len(antwort.content) > netz.MAX_ANTWORT:
+    if not adresse or not access_token:
         return {}
     try:
-        daten = json.loads(antwort.content)
-    except ValueError:
+        daten = json.loads(netz.holen(adresse, kopf={"Authorization": f"Bearer {access_token}"}))
+    except (netz.NetzError, ValueError):
         return {}
     if not isinstance(daten, dict) or str(daten.get("sub", "")) != str(claims.get("sub", "")):
         return {}
@@ -239,6 +256,8 @@ def _angaben(dienst: SessionAnmeldedienst, claims: Mapping[str, Any], aussteller
     acr = str(claims.get("acr", "") or "")
     erlaubte = {str(wert) for wert in dienst.mfa_values}
     bestaetigt = claims.get("email_verified")
+    if isinstance(bestaetigt, str):
+        bestaetigt = {"true": True, "false": False}.get(bestaetigt.strip().lower())
     return Angaben(
         issuer=aussteller,
         subject=str(claims["sub"]),

@@ -17,7 +17,6 @@ Gescheiterte Anmeldungen zeigen eine feste Meldung und stehen mit kurzem Grund i
 from __future__ import annotations
 
 import time
-from datetime import timedelta
 from typing import Any, cast
 from urllib.parse import urlencode
 
@@ -26,7 +25,6 @@ from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.cache import never_cache
@@ -41,7 +39,7 @@ from ..befehle import ausfuehren
 from ..models import SessionAnmeldedienst, SessionRole, SessionTenant
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from . import ANMELDUNG, VORGANG, VORGANG_DAUER, Angaben, AnmeldeError, einstellungen, konten, netz
+from . import ANMELDUNG, AUSSTEHEND, VORGANG, VORGANG_DAUER, Angaben, AnmeldeError, einstellungen, konten, netz
 
 FEHLERSEITE = "session/sso/fehler.html"
 NICHT_EINGESCHALTET = "Die Anmeldung über den Anmeldedienst ist für diesen Mandanten nicht eingeschaltet."
@@ -78,11 +76,20 @@ def _weiter(request: HttpRequest, tenant: SessionTenant, roh: str) -> str:
 
 
 def _fehler(
-    request: HttpRequest, tenant: SessionTenant, dienst: SessionAnmeldedienst | None, fehler: Any
+    request: HttpRequest,
+    tenant: SessionTenant,
+    dienst: SessionAnmeldedienst | None,
+    fehler: Any,
+    *,
+    protokollieren: bool = True,
 ) -> HttpResponse:
+    """
+    Feste Meldung für die Person; ins Prüfprotokoll nur Fehlversuche zu einer begonnenen Anmeldung (sonst könnte jeder
+    das Protokoll mit Aufrufen ohne Vorgang füllen).
+    """
     from .. import audit
 
-    if dienst is not None:
+    if dienst is not None and protokollieren:
         audit.log_event(
             "login_failed",
             dienst,
@@ -145,7 +152,7 @@ class OidcRueckwegView(View):
             or vorgang.get("mandant") != str(tenant.pk)
             or int(time.time()) - int(vorgang.get("zeit", 0)) > VORGANG_DAUER
         ):
-            return _fehler(request, tenant, dienst, AnmeldeError(ABGELAUFEN, protokoll="OIDC: kein gültiger Vorgang"))
+            return _fehler(request, tenant, dienst, AnmeldeError(ABGELAUFEN), protokollieren=False)
         try:
             angaben = oidc.rueckweg(dienst, vorgang, request.GET, adressen(tenant)["redirect_uri"])
             return _abschliessen(request, tenant, dienst, angaben, str(vorgang.get("weiter", "")))
@@ -165,6 +172,11 @@ class SamlAcsView(View):
         orte = adressen(tenant)
         try:
             vorgang = saml.vorgang_einloesen(request, dienst)
+        except AnmeldeError as fehler:
+            antwort = _fehler(request, tenant, dienst, fehler, protokollieren=False)
+            antwort.delete_cookie(saml.COOKIE, path=f"/session/{tenant.slug}/anmeldedienst/")
+            return antwort
+        try:
             angaben = saml.antwort_pruefen(
                 dienst,
                 str(request.POST.get("SAMLResponse", "")),
@@ -200,27 +212,48 @@ class SamlMetadatenView(View):
 def _abschliessen(
     request: HttpRequest, tenant: SessionTenant, dienst: SessionAnmeldedienst, angaben: Angaben, weiter: str
 ) -> HttpResponse:
-    """Konto und Zugang (``konten.anmelden``), dann die Anmeldung bei mandari wie nach Passwort und zweitem Faktor."""
-    from django.contrib.auth import login
+    """
+    Konto und Zugang (``konten.anmelden``), dann die Anmeldung bei mandari.
 
+    Hat das Konto einen zweiten Faktor bei mandari, fragt mandari ihn ab (``accounts:login_2fa``), außer die
+    Mehr-Faktor-Anmeldung des Anmeldedienstes erfüllt alle Gründe (Sicherheitsprüfung #95). Ohne Faktor, aber mit
+    Pflicht, verlangt die Middleware nach der Anmeldung die Einrichtung.
+    """
+    from django.contrib.auth import login, logout
+
+    from apps.accounts import anmeldeschritt
+    from apps.accounts.oidc.access import has_second_factor
     from apps.accounts.services import SessionService
+    from apps.accounts.two_factor_policy import two_factor_reasons
 
     ergebnis = konten.anmelden(dienst, angaben)
-    if ergebnis.verknuepft:
-        # Bisher mit Passwort angemeldet: Diese Sitzungen enden, ab jetzt gilt nur der Anmeldedienst
-        SessionService.revoke_all_sessions(ergebnis.user, request=request)
+    ziel = _weiter(request, tenant, weiter)
+    jetzt = int(time.time())
+    anmeldung = {
+        "mandant": str(tenant.pk),
+        "zeit": jetzt,
+        # Fester Zeitpunkt, serverseitig durchgesetzt (SessionTenantMiddleware): Die Sitzung verlängert sich sonst mit
+        # jeder Anfrage, und eine Sperre beim Anmeldedienst wirkte nie
+        "bis": jetzt + int(dienst.max_session_hours) * 3600,
+        "mfa": ergebnis.mfa,
+    }
+    user = ergebnis.user
+    if request.user.is_authenticated and request.user.pk != user.pk:
+        logout(request)
     cast(Any, request).anmeldegrund = f"Anmeldedienst {dienst.display_name}"[:120]
-    # Wie apps.accounts.views.complete_login (ohne Import der Ansichten der Plattform): anmelden, Gerät erfassen
-    login(request, ergebnis.user, backend="django.contrib.auth.backends.ModelBackend")
-    request.session[ANMELDUNG] = {"mandant": str(tenant.pk), "zeit": int(time.time()), "mfa": ergebnis.mfa}
-    # Fester Zeitpunkt statt Sekunden: Die Sitzung verlängert sich sonst mit jeder Anfrage (SESSION_SAVE_EVERY_REQUEST),
-    # und eine Sperre im Anmeldedienst wirkte nie
-    request.session.set_expiry(timezone.now() + timedelta(hours=int(dienst.max_session_hours)))
-    if request.session.session_key:
-        SessionService.create_session(ergebnis.user, request, request.session.session_key)
+    if has_second_factor(user) and (not ergebnis.mfa or two_factor_reasons(user, {ANMELDUNG: anmeldung})):
+        request.session[AUSSTEHEND] = {**anmeldung, "user": str(user.pk)}
+        anmeldeschritt.beginnen(request, user, ziel)
+        return HttpResponseRedirect(reverse("accounts:login_2fa"))
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    request.session[ANMELDUNG] = anmeldung
+    # Endet mit dem Browser (gemeinsam genutzte Rechner); die Höchstdauer gilt zusätzlich
+    request.session.set_expiry(0)
     # Zwei-Faktor-Pflicht für diese Anmeldung neu bewerten (apps.accounts.middleware)
     request.session.pop(POLICY_CACHE_SESSION_KEY, None)
-    return HttpResponseRedirect(_weiter(request, tenant, weiter))
+    if request.session.session_key:
+        SessionService.create_session(user, request, request.session.session_key)
+    return HttpResponseRedirect(ziel)
 
 
 # ---------------------------------------------------------------------------
@@ -284,6 +317,9 @@ class AnmeldedienstEinstellungenView(SessionViewMixin, TemplateView):
                 "verknuepft": dienst.tenant.sso_konten.count() if dienst is not None else 0,
                 "domains_text": "\n".join(dienst.allowed_domains) if dienst is not None else "",
                 "mfa_text": "\n".join(dienst.mfa_values) if dienst is not None else "",
+                "unbestaetigt": sorted(konten.domains_aus(dienst.allowed_domains) - konten.wirksame_domains(dienst))
+                if dienst is not None
+                else [],
             }
         )
         return context

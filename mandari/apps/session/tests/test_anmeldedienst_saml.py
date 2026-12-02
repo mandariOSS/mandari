@@ -128,6 +128,7 @@ def dienst(tenant: SessionTenant, idp: dict[str, Any]) -> SessionAnmeldedienst:
         email_attribute="email",
         groups_attribute="groups",
         allowed_domains=[DOMAIN],
+        confirmed_domains=[DOMAIN],
         group_roles=[{"gruppe": "ris-sachbearbeitung", "rolle": str(rollen["clerk"].pk)}],
         mfa_values=[KONTEXT_MFA],
     )

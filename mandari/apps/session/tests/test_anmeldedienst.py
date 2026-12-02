@@ -4,12 +4,13 @@ Anmeldedienst je Session-Mandant (Issue #95): OpenID Connect gegen einen nachgeb
 
 - Erster Login legt Konto und Zugang an (nur erlaubte Domain), Rollen aus Gruppen; der nächste Login findet das Konto
   über die Verknüpfung, auch bei geänderter Adresse, und gleicht die Rollen ab (von Hand vergebene bleiben).
-- Kontoübernahme: Ein vorhandenes Konto wird nur verknüpft, wenn es nirgends sonst Zugang und keine Verwaltungsrolle
-  hat; dann verliert es sein Passwort, seine übrigen Sitzungen enden.
+- Kontoübernahme: Ein vorhandenes Konto wird nie verknüpft; neue Konten nur mit vom Betrieb bestätigter Domain; Konten
+  eines Anmeldedienstes melden sich nicht mit Passwort an und werden nie per Adresse woanders übernommen.
 - Prüfungen des ID-Tokens und Replay: state, nonce, Aussteller, Empfänger, Ablauf, Signatur, Verfahren; ein Vorgang
   gilt nur einmal.
 - Ohne Rolle, mit deaktiviertem Zugang oder gesperrtem Konto kein Zugang, und es bleibt nichts zurück.
-- Zweiter Faktor: bleibt Pflicht, außer der Mandant erkennt die Mehr-Faktor-Anmeldung an und der Dienst belegt sie.
+- Zweiter Faktor: bleibt Pflicht, außer der Mandant erkennt die Mehr-Faktor-Anmeldung an und der Dienst belegt sie;
+  ein eingerichteter Faktor wird bei der Anmeldung über den Dienst abgefragt. Höchstdauer der Anmeldung.
 - „Passwort vergessen“ nur, wenn der Anmeldedienst abgeschaltet ist; Knopf auf der Anmeldeseite; Einstellungsseite
   speichert über den Befehl, mit Regeln für Adressen und Vollständigkeit.
 """
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 import urllib.parse
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.core import mail
@@ -27,8 +28,8 @@ from django.test import Client, override_settings
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.accounts.tests.test_login_2fa import enable_2fa
-from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
+from apps.accounts.tests.test_login_2fa import current_code, enable_2fa
+from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAnmeldedienst,
     SessionAuditLog,
@@ -45,6 +46,10 @@ from .sso_hilfen import AUSSTELLER, CLIENT_ID, CLIENT_SECRET, FalscherAnbieter, 
 pytestmark = pytest.mark.django_db
 
 DOMAIN = "stadt-musterstadt.de"
+
+
+def _nutzer(**felder: Any) -> User:
+    return cast(User, cast(Any, UserFactory)(**felder))
 
 
 @pytest.fixture(autouse=True)
@@ -75,6 +80,7 @@ def dienst(tenant: SessionTenant, rollen: dict[str, SessionRole]) -> SessionAnme
         oidc_issuer=AUSSTELLER,
         oidc_client_id=CLIENT_ID,
         allowed_domains=[DOMAIN],
+        confirmed_domains=[DOMAIN],
         group_roles=[
             {"gruppe": "ris-sachbearbeitung", "rolle": str(rollen["clerk"].pk)},
             {"gruppe": "ris-admins", "rolle": str(rollen["admin"].pk)},
@@ -131,9 +137,10 @@ class TestErsterLogin:
         konto = SessionSsoKonto.objects.get(user=user)
         assert (konto.issuer, konto.subject) == (AUSSTELLER, "person-42")
         assert client.session[ANMELDUNG]["mandant"] == str(tenant.pk) and client.session[ANMELDUNG]["mfa"] is False
-        assert client.session.get_expiry_age() <= dienst.max_session_hours * 3600
-        # Fester Zeitpunkt: Weitere Anfragen verlängern die Anmeldung nicht
-        assert not isinstance(client.session.get("_session_expiry"), int)
+        assert client.session[ANMELDUNG]["bis"] - client.session[ANMELDUNG]["zeit"] == dienst.max_session_hours * 3600
+        # Endet mit dem Browser
+        assert client.session.get_expire_at_browser_close()
+        assert user.email_verified is True
         assert SessionAuditLog.objects.filter(tenant=tenant, action="create").exists()
         assert SessionAuditLog.objects.filter(tenant=tenant, action="login").exists()
 
@@ -195,53 +202,58 @@ class TestErsterLogin:
 
 
 class TestVorhandenesKonto:
-    def _konto(self, **felder: Any) -> User:
-        user = UserFactory(email=f"paula.probe@{DOMAIN}", **felder)
+    @pytest.mark.parametrize("schreibweise", ["paula.probe@{d}", "Paula.Probe@{d}"])
+    def test_wird_nie_verknuepft(
+        self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any, rollen: Any, schreibweise: str
+    ) -> None:
+        user = _nutzer(email=schreibweise.format(d=DOMAIN))
         user.set_password("altes-passwort-123")
         user.save()
-        return user
-
-    def test_nur_hier_ohne_verwaltung_wird_verknuepft(
-        self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any, rollen: dict[str, SessionRole]
-    ) -> None:
-        user = self._konto()
-        zugang = SessionUser.objects.create(user=user, tenant=tenant)
-        zugang.roles.add(rollen["recorder"])
-        andere = Client()
-        andere.force_login(user)
+        SessionUser.objects.create(user=user, tenant=tenant).roles.add(rollen["recorder"])
         client = Client()
-        assert _anmelden(client, anbieter, tenant).status_code == 302
-        user.refresh_from_db()
-        assert _angemeldet(client) == user and not user.has_usable_password()
-        assert SessionSsoKonto.objects.get(user=user).subject == "person-42"
-        # Die Sitzung mit Passwort gilt nicht mehr
-        assert _angemeldet(andere) is None
-
-    @pytest.mark.parametrize("fall", ["anderer-mandant", "work", "verwaltung", "plattform", "gesperrt"])
-    def test_sonst_keine_uebernahme(
-        self,
-        tenant: SessionTenant,
-        dienst: SessionAnmeldedienst,
-        anbieter: Any,
-        rollen: dict[str, SessionRole],
-        fall: str,
-    ) -> None:
-        user = self._konto(is_staff=fall == "plattform", is_active=fall != "gesperrt")
-        if fall == "anderer-mandant":
-            SessionUser.objects.create(
-                user=user, tenant=SessionTenant.objects.create(name="Nachbarort", slug="nachbar")
-            )
-        elif fall == "work":
-            MembershipFactory(user=user, organization=OrganizationFactory(name="Fraktion X", slug="fraktion-x"))
-        elif fall == "verwaltung":
-            SessionUser.objects.create(user=user, tenant=tenant).roles.add(rollen["admin"])
-        client = Client()
-        assert _anmelden(client, anbieter, tenant).status_code == 403
+        antwort = _anmelden(client, anbieter, tenant)
+        assert antwort.status_code == 403 and "schon ein Konto" in antwort.content.decode()
         user.refresh_from_db()
         assert _angemeldet(client) is None and not SessionSsoKonto.objects.exists()
         assert user.has_usable_password()
 
-    def test_zweite_kennung_fuer_dasselbe_konto_abgelehnt(
+    def test_domain_nur_mit_bestaetigung_des_betriebs(
+        self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
+    ) -> None:
+        dienst.confirmed_domains = []
+        dienst.save()
+        assert _anmelden(Client(), anbieter, tenant).status_code == 403
+        assert not User.objects.filter(email=f"paula.probe@{DOMAIN}").exists()
+
+    def test_ohne_email_verified_unbestaetigt(
+        self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
+    ) -> None:
+        anbieter.angaben.pop("email_verified")
+        assert _anmelden(Client(), anbieter, tenant).status_code == 302
+        assert User.objects.get(email=f"paula.probe@{DOMAIN}").email_verified is False
+
+    def test_konto_des_dienstes_ohne_passwort_und_ohne_uebernahme(
+        self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
+    ) -> None:
+        from apps.accounts.adoption import can_adopt_by_email
+
+        _anmelden(Client(), anbieter, tenant)
+        user = User.objects.get(email=f"paula.probe@{DOMAIN}")
+        # Selbst wenn das Konto ein Passwort bekommt (Link einer Gast-Einladung): kein Login damit
+        user.set_password("neues-passwort-123")
+        user.save()
+        antwort = Client().post("/accounts/login/", {"email": user.email, "password": "neues-passwort-123"})
+        assert antwort.status_code == 200 and "Login Musterstadt" in antwort.content.decode()
+        assert not can_adopt_by_email(user)
+        # Dienst aus: wieder normal
+        dienst.enabled = False
+        dienst.save()
+        client = Client()
+        client.post("/accounts/login/", {"email": user.email, "password": "neues-passwort-123"})
+        assert _angemeldet(client) == user
+        assert not can_adopt_by_email(user)
+
+    def test_zweite_kennung_fuer_dieselbe_adresse_abgelehnt(
         self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
     ) -> None:
         _anmelden(Client(), anbieter, tenant)
@@ -366,6 +378,32 @@ class TestZweiterFaktor:
         antwort = self._dashboard(client, tenant)
         assert antwort.status_code != 302 or "/accounts/" not in antwort["Location"]
 
+    def test_eingerichteter_faktor_wird_abgefragt(
+        self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
+    ) -> None:
+        _anmelden(Client(), anbieter, tenant)
+        user = User.objects.get(email=f"paula.probe@{DOMAIN}")
+        geheim = enable_2fa(user)
+        client = Client()
+        antwort = _anmelden(client, anbieter, tenant)
+        assert antwort.status_code == 302 and antwort["Location"] == "/accounts/login/zwei-faktor/"
+        assert _angemeldet(client) is None
+        antwort = client.post("/accounts/login/zwei-faktor/", {"code": current_code(geheim)})
+        assert antwort.status_code == 302 and antwort["Location"] == f"/session/{tenant.slug}/meetings/"
+        assert _angemeldet(client) == user and client.session[ANMELDUNG]["mandant"] == str(tenant.pk)
+
+    def test_faktor_entfaellt_nur_mit_ausnahme_ohne_weitere_gruende(
+        self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
+    ) -> None:
+        dienst.mfa_from_idp = True
+        dienst.save()
+        anbieter.angaben["amr"] = ["mfa"]
+        _anmelden(Client(), anbieter, tenant)
+        enable_2fa(User.objects.get(email=f"paula.probe@{DOMAIN}"))
+        client = Client()
+        antwort = _anmelden(client, anbieter, tenant)
+        assert antwort["Location"] == f"/session/{tenant.slug}/meetings/" and _angemeldet(client) is not None
+
     def test_andere_gruende_bleiben(
         self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any, rollen: dict[str, SessionRole]
     ) -> None:
@@ -377,10 +415,33 @@ class TestZweiterFaktor:
         client = Client()
         _anmelden(client, anbieter, tenant)
         user = _angemeldet(client)
+        assert user is not None
         nachbar = SessionTenant.objects.create(name="Nachbarort", slug="nachbar", require_2fa=True)
         SessionUser.objects.create(user=user, tenant=nachbar)
         assert two_factor_reasons(user, client.session) == ["Verwaltung Nachbarort"]
         assert len(two_factor_reasons(user)) == 2
+
+
+def test_hoechstdauer_meldet_ab(tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any) -> None:
+    client = Client()
+    _anmelden(client, anbieter, tenant)
+    sitzung = client.session
+    sitzung[ANMELDUNG] = {**sitzung[ANMELDUNG], "bis": 1000}
+    sitzung.save()
+    antwort = client.get(f"/session/{tenant.slug}/")
+    assert antwort.status_code == 302 and _angemeldet(client) is None
+
+
+def test_fehler_ohne_vorgang_nicht_im_protokoll(tenant: SessionTenant, dienst: SessionAnmeldedienst) -> None:
+    antwort = Client().get(f"/session/{tenant.slug}/anmeldedienst/rueckweg/", {"code": "x", "state": "y"})
+    assert antwort.status_code == 403
+    assert not SessionAuditLog.objects.filter(tenant=tenant, action="login_failed").exists()
+
+
+def test_fehlercode_nur_aus_der_liste(tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any) -> None:
+    assert _anmelden(Client(), anbieter, tenant, code="", error="<script>frei gewählt</script>").status_code == 403
+    eintrag = SessionAuditLog.objects.get(tenant=tenant, action="login_failed")
+    assert "frei" not in str(eintrag.changes) and "unbekannt" in str(eintrag.changes)
 
 
 class TestPasswortUndAnmeldeseite:
@@ -398,14 +459,15 @@ class TestPasswortUndAnmeldeseite:
     def test_knopf_auf_der_anmeldeseite(self, tenant: SessionTenant, dienst: SessionAnmeldedienst) -> None:
         seite = Client().get("/accounts/login/", {"next": f"/session/{tenant.slug}/meetings/"}).content.decode()
         ziel = urllib.parse.quote(f"/session/{tenant.slug}/meetings/", safe="")
-        assert "Mit Login Musterstadt anmelden" in seite and f"/session/{tenant.slug}/anmelden/?next={ziel}" in seite
+        assert "Mit Login Musterstadt (Stadt Musterstadt) anmelden" in seite
+        assert f"/session/{tenant.slug}/anmelden/?next={ziel}" in seite
         assert "Login Musterstadt" not in Client().get("/accounts/login/", {"next": "/work/"}).content.decode()
 
 
 class TestEinstellungen:
     @pytest.fixture
     def verwaltung(self, tenant: SessionTenant, rollen: dict[str, SessionRole]) -> Client:
-        user = UserFactory(email="verwaltung@example.org")
+        user = _nutzer(email="verwaltung@example.org")
         enable_2fa(user)
         SessionUser.objects.create(user=user, tenant=tenant).roles.add(rollen["admin"])
         client = Client()
@@ -437,8 +499,8 @@ class TestEinstellungen:
         assert dienst.enabled and dienst.max_session_hours == 8 and dienst.allowed_domains == [DOMAIN]
         assert dienst.group_roles == [{"gruppe": "ris-sachbearbeitung", "rolle": str(rollen["clerk"].pk)}]
         assert CLIENT_SECRET not in str(dienst.oidc_client_secret_encrypted)
-        seite = verwaltung.get(f"/session/{tenant.slug}/settings/anmeldedienst/").content.decode()
-        assert CLIENT_SECRET not in seite and "Hinterlegt" in seite
+        inhalt = verwaltung.get(f"/session/{tenant.slug}/settings/anmeldedienst/").content.decode()
+        assert CLIENT_SECRET not in inhalt and "Hinterlegt" in inhalt
         eintrag = SessionAuditLog.objects.filter(tenant=tenant, action="update").latest("created_at")
         assert CLIENT_SECRET not in str(eintrag.changes)
 
@@ -469,8 +531,34 @@ class TestEinstellungen:
         assert teil in antwort.content.decode()
         assert not SessionAnmeldedienst.objects.filter(tenant=tenant, enabled=True).exists()
 
+    def test_nur_administratoren(self, tenant: SessionTenant, rollen: dict[str, SessionRole], anbieter: Any) -> None:
+        rolle = SessionRole.objects.create(tenant=tenant, name="Einstellungen", can_manage_settings=True)
+        user = _nutzer(email="einstellungen@example.org")
+        enable_2fa(user)
+        SessionUser.objects.create(user=user, tenant=tenant).roles.add(rolle)
+        client = Client()
+        client.force_login(user)
+        assert client.get(f"/session/{tenant.slug}/settings/anmeldedienst/").status_code == 200
+        antwort = client.post(
+            f"/session/{tenant.slug}/settings/anmeldedienst/",
+            {**self._formular(rollen), "group_roles": "ris-admins = Administrator"},
+            follow=True,
+        )
+        assert "nur Administratorinnen und Administratoren" in antwort.content.decode()
+        assert not SessionAnmeldedienst.objects.filter(tenant=tenant).exists()
+
+    def test_neuer_aussteller_braucht_neues_secret(
+        self, tenant: SessionTenant, rollen: dict[str, SessionRole], verwaltung: Client, anbieter: Any
+    ) -> None:
+        verwaltung.post(f"/session/{tenant.slug}/settings/anmeldedienst/", self._formular(rollen))
+        anders = self._formular(rollen, oidc_issuer="https://idp.example.org/realms/andere", oidc_client_secret="")
+        antwort = verwaltung.post(f"/session/{tenant.slug}/settings/anmeldedienst/", anders, follow=True)
+        assert "Client-Secret" in antwort.content.decode()
+        dienst = SessionAnmeldedienst.objects.get(tenant=tenant)
+        assert dienst.oidc_issuer == AUSSTELLER and dienst.oidc_client_secret_encrypted
+
     def test_ohne_recht(self, tenant: SessionTenant, rollen: dict[str, SessionRole]) -> None:
-        user = UserFactory(email="sb@example.org")
+        user = _nutzer(email="sb@example.org")
         SessionUser.objects.create(user=user, tenant=tenant).roles.add(rollen["clerk"])
         client = Client()
         client.force_login(user)

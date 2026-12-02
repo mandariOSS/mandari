@@ -12,6 +12,8 @@ This ensures data isolation between tenants and prevents Django admins
 from accessing personal information.
 """
 
+from typing import Any
+
 from django import forms
 from django.contrib import admin, messages
 from django.db import models, transaction
@@ -30,6 +32,7 @@ from apps.common.admin_mixins import ImmutableAdminMixin, confirm_before_change,
 from . import audit
 from .models import (
     SessionAgendaItem,
+    SessionAnmeldedienst,
     SessionAPIToken,
     SessionApplication,
     SessionAuditLog,
@@ -1500,3 +1503,58 @@ class SessionTenantGroupAdmin(ModelAdmin):
             return super().delete_view(request, object_id, extra_context)
         finally:
             audit.clear_current_request()
+
+
+@admin.register(SessionAnmeldedienst)
+class SessionAnmeldedienstAdmin(ModelAdmin):
+    """
+    Anmeldedienst je Mandant (Single Sign-on, Issue #95). Einrichten tut der Mandant selbst in Session; hier bestätigt
+    nur der Betrieb, welche E-Mail-Domains nachweislich zur Verwaltung gehören. Erst bestätigte Domains öffnen den
+    ersten Login über den Anmeldedienst (sonst könnte ein Mandant Konten für fremde Adressen anlegen).
+    """
+
+    list_display = ("tenant", "enabled", "protocol", "display_name", "allowed_domains", "confirmed_domains")
+    list_filter = ("enabled", "protocol")
+    search_fields = ("tenant__name", "tenant__slug")
+    fields = (
+        "tenant",
+        "enabled",
+        "protocol",
+        "display_name",
+        "oidc_issuer",
+        "saml_idp_entity_id",
+        "allowed_domains",
+        "confirmed_domains",
+        "updated_at",
+    )
+    readonly_fields = (
+        "tenant",
+        "enabled",
+        "protocol",
+        "display_name",
+        "oidc_issuer",
+        "saml_idp_entity_id",
+        "allowed_domains",
+        "updated_at",
+    )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
+        obj.confirmed_domains = sorted(
+            {str(d).strip().lower().lstrip("@").rstrip(".") for d in (obj.confirmed_domains or []) if str(d).strip()}
+        )
+        super().save_model(request, obj, form, change)
+        audit.log_event(
+            "update",
+            obj,
+            tenant=obj.tenant,
+            user=None,
+            request=request,
+            changes={"bestaetigte_domains": obj.confirmed_domains, "durch": "Betrieb"},
+            actor_from_request=False,
+        )

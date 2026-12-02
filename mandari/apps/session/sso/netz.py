@@ -107,22 +107,32 @@ def client_argumente(adresse: str) -> dict[str, Any]:
     return safe_fetch.guarded_client_kwargs(strict=True, **basis)
 
 
-def holen(adresse: str, *, accept: str = "application/json") -> bytes:
-    """GET auf eine geprüfte Adresse; Inhalt höchstens ``MAX_ANTWORT`` Bytes, sonst ``NetzError``."""
+def holen(
+    adresse: str,
+    *,
+    accept: str = "application/json",
+    methode: str = "GET",
+    kopf: dict[str, str] | None = None,
+    inhalt: bytes | None = None,
+) -> bytes:
+    """
+    Abruf einer geprüften Adresse; Antwort höchstens ``MAX_ANTWORT`` Bytes (beim Lesen abgebrochen), sonst
+    ``NetzError``. Nur Status 200 gilt.
+    """
     if not zulaessig(adresse):
         raise NetzError("Adresse nicht zulässig")
     argumente = client_argumente(adresse)
-    argumente["headers"] = {**argumente["headers"], "Accept": accept}
+    argumente["headers"] = {**argumente["headers"], "Accept": accept, **(kopf or {})}
     try:
-        with httpx.Client(**argumente) as client, client.stream("GET", adresse) as antwort:
+        with httpx.Client(**argumente) as client, client.stream(methode, adresse, content=inhalt) as antwort:
             if antwort.status_code != 200:
                 raise NetzError(f"Status {antwort.status_code}")
-            inhalt = bytearray()
+            puffer = bytearray()
             for teil in antwort.iter_bytes():
-                inhalt.extend(teil)
-                if len(inhalt) > MAX_ANTWORT:
+                puffer.extend(teil)
+                if len(puffer) > MAX_ANTWORT:
                     raise NetzError("Antwort zu groß")
-            return bytes(inhalt)
+            return bytes(puffer)
     except httpx.HTTPError as exc:
         raise NetzError(type(exc).__name__) from None
     except Exception as exc:  # Abweisung durch die Prüfung der Adresse (safe_fetch)

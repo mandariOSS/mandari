@@ -10,7 +10,7 @@ freigegebene_hosts, verknuepft, domains_text, mfa_text).
         {% csrf_token %}
         {% idempotenzschluessel %}
         <c-rahmen.abschnitt titel="Anmeldung" titel_id="anmeldung-titel">
-            <c-rahmen.satz eng>Eingeschaltet erscheint auf der Anmeldeseite ein Knopf zum Anmeldedienst. Wer sich darüber angemeldet hat, meldet sich nur noch dort an: Wer beim Anmeldedienst gesperrt ist, kommt nicht mehr hinein. Verwaltungskonten mit Passwort und zweitem Faktor bleiben als Notzugang bestehen.</c-rahmen.satz>
+            <c-rahmen.satz eng>Eingeschaltet erscheint auf der Anmeldeseite ein Knopf zum Anmeldedienst. Konten, die er anlegt, melden sich nur dort an: Wer beim Anmeldedienst gesperrt ist, kommt nicht mehr hinein. Vorhandene Konten (etwa der Verwaltung) melden sich weiter mit Passwort und zweitem Faktor an und bleiben so Notzugang. Speichern dürfen nur Administratorinnen und Administratoren.</c-rahmen.satz>
             <div class="mt-3 space-y-3">
                 <c-form.checkbox name="enabled" id="sso-ein" label="Anmeldung über den Anmeldedienst eingeschaltet" checked="{% if dienst.enabled %}1{% endif %}" dicht />
                 <c-form.select name="protocol" id="sso-verfahren" label="Verfahren" dicht>
@@ -45,9 +45,9 @@ freigegebene_hosts, verknuepft, domains_text, mfa_text).
         </c-rahmen.abschnitt>
 
         <c-rahmen.abschnitt titel="Konten und Rollen" titel_id="konten-titel">
-            <c-rahmen.satz eng>Konten entstehen beim ersten Login, nur mit erlaubter E-Mail-Domain. Ein vorhandenes Konto mit derselben Adresse wird nur verbunden, wenn es keine anderen Zugänge und keine Verwaltungsrechte hat. Rollen kommen bei jeder Anmeldung aus den Gruppen; ohne Rolle kein Zugang.</c-rahmen.satz>
+            <c-rahmen.satz eng>Konten entstehen beim ersten Login, nur mit einer erlaubten E-Mail-Domain, die der Betrieb von mandari als Domain Ihrer Verwaltung bestätigt hat. Gibt es zur Adresse schon ein Konto, meldet es sich weiter wie bisher an. Rollen kommen bei jeder Anmeldung aus den Gruppen; ohne Rolle kein Zugang.</c-rahmen.satz>
             <div class="mt-3 space-y-3">
-                <c-form.textarea name="allowed_domains" id="sso-domains" label="Erlaubte E-Mail-Domains" rows="2" value="{{ domains_text }}" dicht help="Eine je Zeile, z. B. stadt-musterstadt.de" />
+                <c-form.textarea name="allowed_domains" id="sso-domains" label="Erlaubte E-Mail-Domains" rows="2" value="{{ domains_text }}" dicht help="Eine je Zeile, z. B. stadt-musterstadt.de. {% if unbestaetigt %}Noch nicht vom Betrieb bestätigt: {{ unbestaetigt|join:', ' }}.{% elif dienst.allowed_domains %}Alle vom Betrieb bestätigt.{% endif %}" />
                 <c-form.checkbox name="create_accounts" id="sso-anlegen" label="Konten beim ersten Login anlegen" checked="{% if not dienst or dienst.create_accounts %}1{% endif %}" dicht />
                 <c-form.field name="email_attribute" id="sso-email" label="Angabe für die E-Mail-Adresse" value="{{ dienst.email_attribute|default:'email' }}" maxlength="200" dicht />
                 <c-form.field name="groups_attribute" id="sso-gruppen-angabe" label="Angabe für die Gruppen" value="{{ dienst.groups_attribute|default:'groups' }}" maxlength="200" dicht />

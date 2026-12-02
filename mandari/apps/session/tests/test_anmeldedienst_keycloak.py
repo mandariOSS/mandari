@@ -54,6 +54,7 @@ def _mandant(slug: str, protokoll: str, **felder: Any) -> SessionTenant:
         protocol=protokoll,
         display_name="Keycloak der Verwaltung",
         allowed_domains=[DOMAIN],
+        confirmed_domains=[DOMAIN],
         group_roles=[{"gruppe": "ris-sachbearbeitung", "rolle": str(rollen["clerk"].pk)}],
         **felder,
     )

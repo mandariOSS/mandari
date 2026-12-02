@@ -13,28 +13,40 @@ mandari, wahlweise über **OpenID Connect** oder **SAML 2.0**.
    „Mit *Name des Anmeldedienstes* anmelden“. Direkt geht es über `https://<installation>/session/<kurzname>/anmelden/`.
 2. Der Identitätsdienst meldet die Person an, gegebenenfalls mit mehreren Faktoren, und schickt sie zurück.
 3. mandari findet ihr Konto über die Kennung beim Identitätsdienst (`sub` bzw. NameID). Beim ersten Login entsteht das
-   Konto (nur mit erlaubter E-Mail-Domain), und Rollen kommen aus den Gruppen.
+   Konto (nur mit einer Domain, die der Betrieb bestätigt hat), und Rollen kommen aus den Gruppen.
+4. Hat das Konto einen zweiten Faktor bei mandari, fragt mandari ihn danach ab (siehe unten).
 
-Wer sich so angemeldet hat, meldet sich **nur noch über den Identitätsdienst** an: Das Konto hat kein Passwort bei
-mandari. Wird die Person dort gesperrt, kommt sie nicht mehr hinein. Eine Anmeldung gilt höchstens so lange, wie
-eingestellt (Standard 10 Stunden); danach fragt mandari erneut den Identitätsdienst.
+Konten, die der Anmeldedienst anlegt, melden sich **nur über den Identitätsdienst** an: Sie haben kein Passwort, und
+selbst ein später gesetztes Passwort gilt nicht, solange der Anmeldedienst eingeschaltet ist. Wird die Person dort
+gesperrt, kommt sie nicht mehr hinein. Eine Anmeldung endet mit dem Browser und spätestens nach der eingestellten
+Dauer (Standard 10 Stunden); danach fragt mandari erneut den Identitätsdienst.
 
 ## Einrichten
 
-Session › Einstellungen › Datenschutz und Zugänge › **Anmeldedienst (SSO)**, Recht „Einstellungen verwalten“. Rechts auf
-der Seite stehen die Adressen, die der Identitätsdienst braucht.
+Session › Einstellungen › Datenschutz und Zugänge › **Anmeldedienst (SSO)**. Ansehen darf die Seite, wer „Einstellungen
+verwalten“ hat; speichern dürfen nur Administratorinnen und Administratoren des Mandanten, weil die Einrichtung
+festlegt, wer sich mit welchen Rollen anmeldet. Rechts auf der Seite stehen die Adressen, die der Identitätsdienst
+braucht.
 
 | Angabe | Bedeutung |
 |---|---|
 | Verfahren | OpenID Connect oder SAML 2.0 |
 | Name auf dem Anmeldeknopf | etwa „Anmeldung der Stadtverwaltung“ |
-| Erlaubte E-Mail-Domains | nur Adressen dieser Domains bekommen beim ersten Login ein Konto, eine je Zeile |
+| Erlaubte E-Mail-Domains | nur Adressen dieser Domains bekommen beim ersten Login ein Konto, eine je Zeile; sie gelten erst, wenn der Betrieb sie bestätigt hat |
 | Konten beim ersten Login anlegen | aus: Nur wer schon ein passendes Konto hat, kommt hinein |
 | Rollen aus Gruppen | je Zeile `Gruppe = Rolle`, Gruppen genau wie beim Identitätsdienst geschrieben |
 | Rolle ohne passende Gruppe | leer: Wer keiner zugeordneten Gruppe angehört, kommt nicht hinein |
 | Höchstdauer einer Anmeldung | 1 bis 24 Stunden |
 
 Eingeschaltet wird nur vollständig: mit Zugangsdaten, mindestens einer erlaubten Domain und einer Rolle.
+
+**Bestätigung der Domains durch den Betrieb:** Der Betrieb von mandari prüft, dass eine Domain zur Verwaltung gehört,
+und trägt sie im Admin unter „Anmeldedienste (Single Sign-on)“ als bestätigt ein. Sonst könnte ein Mandant über seinen
+Identitätsdienst Konten für Adressen anlegen, die ihm nicht gehören. Die Seite in Session zeigt, welche Domains noch auf
+die Bestätigung warten.
+
+Wechseln Aussteller oder Client-ID, verlangt mandari das Client-Secret neu; das bisherige ginge sonst an den neuen
+Aussteller.
 
 ### OpenID Connect (Entra ID, Keycloak)
 
@@ -68,7 +80,9 @@ Verschlüsselte Assertions und eine Abmeldung über den Identitätsdienst (Singl
 ## Zweiter Faktor
 
 Gilt im Mandanten die Pflicht zum zweiten Faktor (für alle oder für Verwaltungsrollen), bleibt sie auch bei der
-Anmeldung über den Identitätsdienst: Die Person richtet dann zusätzlich einen zweiten Faktor bei mandari ein.
+Anmeldung über den Identitätsdienst: Die Person richtet dann zusätzlich einen zweiten Faktor bei mandari ein, und
+mandari fragt ihn nach dem Identitätsdienst bei jeder Anmeldung ab (Code oder Sicherheitsschlüssel), wie bei der
+Anmeldung mit Passwort.
 
 Sie entfällt nur, wenn die Kommune „Mehr-Faktor-Anmeldung des Anmeldedienstes anerkennen“ einschaltet **und** der
 Identitätsdienst die Anmeldung mit mehreren Faktoren belegt:
@@ -83,13 +97,14 @@ Mandanten) bleiben bestehen.
 
 ## Vorhandene Konten
 
-Gibt es zur E-Mail-Adresse schon ein Konto, verbindet mandari es beim ersten Login nur, wenn es **keinen Zugang außerhalb
-dieses Mandanten** hat (kein anderer Mandant, keine Organisation in Work, keine Leitstelle, keine Plattform-Administration)
-und hier **keine Verwaltungsrolle** hat. Dann verliert es sein Passwort, und seine übrigen Sitzungen enden. Alle anderen
-Konten melden sich weiter mit Passwort und zweitem Faktor an. So bleibt die Verwaltung des Mandanten als **Notzugang**
-erreichbar, auch wenn der Identitätsdienst ausfällt.
+Gibt es zur E-Mail-Adresse schon ein Konto bei mandari, verbindet der Anmeldedienst es **nicht**: Es meldet sich weiter
+mit Passwort und zweitem Faktor an. Ein Konto kann Zugänge außerhalb des Mandanten haben (andere Mandanten, Work); hinge
+es am Identitätsdienst eines Mandanten, könnte dieser darüber an diese Zugänge kommen. So bleibt die Verwaltung des
+Mandanten außerdem als **Notzugang** erreichbar, wenn der Identitätsdienst ausfällt.
 
-Schaltet die Kommune den Anmeldedienst ab, setzen verbundene Konten über „Passwort vergessen“ ein Passwort.
+Konten, die der Anmeldedienst angelegt hat, übernimmt mandari nie allein über ihre Adresse in andere Bereiche
+(Einladungen, neue Mandanten). Schaltet die Kommune den Anmeldedienst ab, setzen diese Konten über „Passwort vergessen“
+ein Passwort.
 
 ## Rollen
 
@@ -104,8 +119,10 @@ Anmeldedienst nicht wieder.
   Betrieb frei (`SSO_ERLAUBTE_HOSTS`).
 - Kein Replay: `state`, `nonce` und PKCE gelten genau einmal (OIDC); bei SAML nur die Antwort auf die eigene Anfrage,
   gebunden an den Browser, jede Assertion genau einmal.
-- Prüfprotokoll des Mandanten: Anmeldungen über den Anmeldedienst (mit Grund), gescheiterte Versuche mit kurzem Grund,
-  neue Zugänge und Änderungen an Rollen, Änderungen an der Einrichtung (ohne Client-Secret).
+- Prüfprotokoll des Mandanten: Anmeldungen über den Anmeldedienst (mit Grund), gescheiterte Versuche zu einer begonnenen
+  Anmeldung mit kurzem Grund (Fehlercodes des Identitätsdienstes nur aus einer festen Liste), neue Zugänge und
+  Änderungen an Rollen, Änderungen an der Einrichtung (ohne Client-Secret) und die Bestätigung von Domains.
+- pysaml2 protokolliert nur kritische Fehler (sonst stünden NameIDs und Assertions im Log).
 - Das Client-Secret ist mit dem Schlüssel des Mandanten verschlüsselt und erscheint nie wieder.
 
 ## Betrieb

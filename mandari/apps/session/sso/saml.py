@@ -210,11 +210,15 @@ def antwort_pruefen(
         raise AnmeldeError(UNGUELTIG, protokoll="SAML: keine Assertion")
     if antwort.in_response_to != anfrage:
         raise AnmeldeError(UNGUELTIG, protokoll="SAML: InResponseTo passt nicht")
-    aussteller = str(antwort.issuer() or "")
-    if aussteller != dienst.saml_idp_entity_id:
+    # Aussteller der signierten Assertion (nicht der unsignierten Hülle) und der Antwort
+    aussteller = str(getattr(getattr(antwort.assertion, "issuer", None), "text", "") or "").strip()
+    if aussteller != dienst.saml_idp_entity_id or str(antwort.issuer() or "") != dienst.saml_idp_entity_id:
         raise AnmeldeError(UNGUELTIG, protokoll="SAML: anderer Aussteller")
     name_id = antwort.name_id
-    if str(getattr(name_id, "format", "") or "") == FLUECHTIG or not str(name_id.text or "").strip():
+    kennung = str(name_id.text or "").strip()
+    if len(kennung) > 255:
+        raise AnmeldeError(UNGUELTIG, protokoll="SAML: NameID zu lang")
+    if str(getattr(name_id, "format", "") or "") == FLUECHTIG or not kennung:
         raise AnmeldeError(
             "Der Anmeldedienst nennt keine dauerhafte Kennung (NameID). Bitte die Einrichtung prüfen.",
             protokoll="SAML: NameID transient",
@@ -249,7 +253,7 @@ def _angaben(dienst: SessionAnmeldedienst, antwort: Any, aussteller: str) -> Ang
     erlaubte = {str(wert) for wert in dienst.mfa_values}
     return Angaben(
         issuer=aussteller,
-        subject=str(name_id.text).strip()[:255],
+        subject=str(name_id.text).strip(),
         email=email.strip(),
         email_verified=None,
         vorname=next(iter(_werte(identitaet, *_VORNAME)), "")[:150],

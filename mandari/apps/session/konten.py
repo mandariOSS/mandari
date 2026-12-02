@@ -115,7 +115,27 @@ def anmeldedienste(next_url: str) -> list[tuple[str, str]]:
     if tenant is None or dienst is None:
         return []
     adresse = reverse("session:sso_anmelden", kwargs={"tenant_slug": tenant.slug})
-    return [(dienst.display_name, f"{adresse}?{urlencode({'next': next_url})}")]
+    # Der Name stammt vom Mandanten; der Name des Mandanten daneben zeigt, wem der Knopf gehört
+    return [(f"{dienst.display_name} ({tenant.name})", f"{adresse}?{urlencode({'next': next_url})}")]
+
+
+def anmeldedienst(user: Any) -> str:
+    """Name des eingeschalteten Anmeldedienstes, über den sich das Konto anmelden muss (Issue #95), sonst leer."""
+    from .models import SessionSsoKonto
+
+    konto = (
+        SessionSsoKonto.objects.filter(user=user, tenant__is_active=True, tenant__anmeldedienst__enabled=True)
+        .select_related("tenant__anmeldedienst")
+        .first()
+    )
+    return str(konto.tenant.anmeldedienst.display_name) if konto is not None else ""
+
+
+def fremdverwaltet(user: Any) -> bool:
+    """Hat der Anmeldedienst eines Mandanten das Konto angelegt (Issue #95)?"""
+    from .models import SessionSsoKonto
+
+    return SessionSsoKonto.objects.filter(user=user).exists()
 
 
 def passwort_setzen_erlaubt(user: Any) -> bool:
@@ -140,5 +160,7 @@ def anmelden() -> None:
             anmeldeereignis=anmeldeereignis,
             anmeldedienste=anmeldedienste,
             passwort_setzen_erlaubt=passwort_setzen_erlaubt,
+            anmeldedienst=anmeldedienst,
+            fremdverwaltet=fremdverwaltet,
         )
     )

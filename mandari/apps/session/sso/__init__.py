@@ -34,13 +34,16 @@ Grundsätze (Sicherheitsprüfung #95):
 from __future__ import annotations
 
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Any, Final
 
 #: Laufende Anmeldung in der Sitzung (OIDC): Mandant, state, nonce, PKCE, Ziel, Zeit
 VORGANG: Final = "sso_vorgang"
-#: Abgeschlossene Anmeldung in der Sitzung: Mandant, Zeit, Mehr-Faktor beim Anmeldedienst
+#: Abgeschlossene Anmeldung in der Sitzung: Mandant, Zeit, Ende (``bis``), Mehr-Faktor beim Anmeldedienst
 ANMELDUNG: Final = "sso_anmeldung"
+#: Anmeldung, die noch auf den zweiten Faktor von mandari wartet (``accounts:login_2fa``); wird beim Login übernommen
+AUSSTEHEND: Final = "sso_anmeldung_ausstehend"
 #: So lange gilt eine begonnene Anmeldung (Sekunden)
 VORGANG_DAUER: Final = 600
 
@@ -90,13 +93,40 @@ def zweiter_faktor_erfuellt(sitzung: Any) -> str:
         return ""
     from ..models import SessionAnmeldedienst
 
+    try:
+        mandant = uuid.UUID(str(anmeldung.get("mandant", "")))
+    except ValueError:
+        return ""
     dienst = (
-        SessionAnmeldedienst.objects.filter(
-            tenant_id=str(anmeldung.get("mandant", "")), enabled=True, mfa_from_idp=True, tenant__is_active=True
-        )
+        SessionAnmeldedienst.objects.filter(tenant_id=mandant, enabled=True, mfa_from_idp=True, tenant__is_active=True)
         .only("max_session_hours", "tenant_id")
         .first()
     )
     if dienst is None or time.time() - float(anmeldung.get("zeit", 0)) > dienst.max_session_hours * 3600:
         return ""
     return str(dienst.tenant_id)
+
+
+def anmeldung_uebernehmen(sender: Any, request: Any = None, user: Any = None, **kwargs: Any) -> None:
+    """
+    Signal ``user_logged_in``: Nach dem zweiten Schritt (``accounts:login_2fa``) die wartende Anmeldung über den
+    Anmeldedienst übernehmen, nur für dasselbe Konto und nur innerhalb der Dauer eines Vorgangs.
+    """
+    sitzung = getattr(request, "session", None)
+    if sitzung is None or user is None:
+        return
+    ausstehend = sitzung.pop(AUSSTEHEND, None)
+    if not isinstance(ausstehend, dict) or ausstehend.get("user") != str(user.pk):
+        return
+    if time.time() - float(ausstehend.get("zeit", 0)) > VORGANG_DAUER:
+        return
+    sitzung[ANMELDUNG] = {schluessel: ausstehend.get(schluessel) for schluessel in ("mandant", "zeit", "bis", "mfa")}
+
+
+def abgelaufen(sitzung: Any) -> bool:
+    """Ist die Höchstdauer der Anmeldung über den Anmeldedienst in dieser Sitzung überschritten?"""
+    try:
+        anmeldung = sitzung.get(ANMELDUNG)
+    except Exception:
+        return False
+    return isinstance(anmeldung, dict) and time.time() > float(anmeldung.get("bis") or 0)

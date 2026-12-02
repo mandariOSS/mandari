@@ -5,10 +5,12 @@ Konten zum Anmeldedienst (Issue #95): finden, beim ersten Login anlegen oder ver
 Ablauf von :func:`anmelden` in einer Transaktion; scheitert ein Schritt, bleibt nichts zurück:
 
 1. **Verknüpfung** (``SessionSsoKonto``: Mandant, Aussteller, Kennung) vorhanden: deren Konto, wenn es aktiv ist.
-2. Sonst **erster Login**: Die E-Mail-Adresse muss eine erlaubte Domain haben und darf nicht als unbestätigt
-   gemeldet sein (``email_verified`` falsch). Gibt es noch kein Konto mit der Adresse, entsteht eines (wenn der Mandant
-   es erlaubt), ohne Passwort. Gibt es eines, wird es nur verknüpft, wenn es nirgends sonst Zugang hat
-   (:func:`verknuepfbar`); dann verliert es sein Passwort, und seine übrigen Sitzungen enden (die Ansicht).
+2. Sonst **erster Login**: Die E-Mail-Adresse muss eine Domain haben, die der Mandant erlaubt **und** der Betrieb
+   bestätigt hat (:func:`domain_erlaubt`), und darf nicht als unbestätigt gemeldet sein. Gibt es noch kein Konto mit
+   der Adresse, entsteht eines (wenn der Mandant es erlaubt), ohne Passwort; als bestätigt gilt die Adresse nur, wenn
+   der Anmeldedienst ``email_verified`` mit ``true`` nennt. Ein **vorhandenes Konto wird nie verknüpft**: Sein Zugang
+   hinge sonst an einem Identitätsdienst, den der Mandant steuert (Sicherheitsprüfung #95). Es meldet sich weiter mit
+   Passwort und zweitem Faktor an.
 3. **Rollen:** Rollen des Mandanten zu den genannten Gruppen, ohne passende Gruppe die Standardrolle. Rollen, die der
    Anmeldedienst beim letzten Mal vergeben hat und die jetzt nicht mehr passen, nimmt er weg; von Hand vergebene
    bleiben. Ohne Rolle gibt es keinen Zugang. Ein Zugang, den die Verwaltung in mandari deaktiviert hat, bleibt zu.
@@ -33,21 +35,11 @@ UNBESTAETIGT: Final = "Der Anmeldedienst nennt Ihre E-Mail-Adresse als nicht bes
 DOMAIN: Final = "Mit dieser E-Mail-Adresse ist die Anmeldung über den Anmeldedienst hier nicht vorgesehen."
 KEIN_KONTO: Final = "Für Sie gibt es hier noch keinen Zugang. Bitte wenden Sie sich an die Verwaltung."
 KONTO_VORHANDEN: Final = (
-    "Zu Ihrer E-Mail-Adresse gibt es schon ein Konto mit weiteren Zugängen oder Verwaltungsrechten. Es lässt sich "
-    "nicht automatisch mit dem Anmeldedienst verbinden; bitte melden Sie sich wie bisher an oder wenden Sie sich an "
-    "die Verwaltung."
+    "Zu Ihrer E-Mail-Adresse gibt es schon ein Konto bei mandari. Bitte melden Sie sich wie bisher mit E-Mail-Adresse "
+    "und Passwort an."
 )
 DEAKTIVIERT: Final = "Ihr Zugang zu diesem Mandanten ist deaktiviert. Bitte wenden Sie sich an die Verwaltung."
 KEINE_ROLLE: Final = "Ihnen ist im Anmeldedienst keine Gruppe mit Zugang zu diesem Mandanten zugeordnet."
-
-#: Rechte einer Rolle, mit denen ein vorhandenes Konto nie automatisch verknüpft wird (Notzugang der Verwaltung)
-VERWALTUNG: Final = (
-    "is_admin",
-    "can_manage_users",
-    "can_manage_settings",
-    "can_view_audit_log",
-    "can_export_audit_log",
-)
 
 
 @dataclass
@@ -56,16 +48,22 @@ class Ergebnis:
     session_user: SessionUser
     #: Konto beim ersten Login angelegt
     neu: bool = False
-    #: Vorhandenes Konto erstmals verknüpft (Passwort und übrige Sitzungen enden)
-    verknuepft: bool = False
     #: Der zweite Faktor gilt für diesen Mandanten als erfüllt (Einstellung und Nachweis des Anmeldedienstes)
     mfa: bool = False
     rollen: list[str] = field(default_factory=list)
 
 
+def domains_aus(werte: Any) -> set[str]:
+    return {str(domain).strip().lower().lstrip("@") for domain in (werte or []) if str(domain).strip()}
+
+
+def wirksame_domains(dienst: SessionAnmeldedienst) -> set[str]:
+    """Domains, die der Mandant erlaubt und der Betrieb bestätigt hat."""
+    return domains_aus(dienst.allowed_domains) & domains_aus(dienst.confirmed_domains)
+
+
 def domain_erlaubt(dienst: SessionAnmeldedienst, email: str) -> bool:
-    domains = {str(domain).strip().lower().lstrip("@") for domain in dienst.allowed_domains if str(domain).strip()}
-    return bool(domains) and email.rpartition("@")[2].lower() in domains
+    return email.rpartition("@")[2].lower() in wirksame_domains(dienst)
 
 
 def rollen_aus_gruppen(dienst: SessionAnmeldedienst, gruppen: tuple[str, ...]) -> list[SessionRole]:
@@ -83,38 +81,6 @@ def rollen_aus_gruppen(dienst: SessionAnmeldedienst, gruppen: tuple[str, ...]) -
     return rollen
 
 
-def verknuepfbar(user: Any, dienst: SessionAnmeldedienst) -> bool:
-    """
-    Darf ein vorhandenes Konto beim ersten Login automatisch verknüpft werden? Nur, wenn ein fremder Anmeldedienst
-    darüber nichts außerhalb dieses Mandanten erreicht: aktiv, keine Plattform-Administration, kein Zugang zu einem
-    anderen Mandanten, einer Leitstelle oder einem anderen Modul, keine andere Verknüpfung und keine Verwaltungsrolle
-    hier (die behält ihre Anmeldung mit Passwort).
-    """
-    from apps.accounts import anbindungen
-
-    from ..models import SessionTenantGroupMembership
-
-    if not user.is_active or user.is_staff or user.is_superuser:
-        return False
-    if SessionUser.objects.filter(user=user).exclude(tenant=dienst.tenant).exists():
-        return False
-    if SessionTenantGroupMembership.objects.filter(user=user).exists():
-        return False
-    if SessionSsoKonto.objects.filter(user=user).exists():
-        return False
-    # Work (Organisationen, auch Gastzugänge und deaktivierte Mitgliedschaften) meldet keine Anbindung an
-    from apps.tenants.models import Membership
-
-    if Membership.objects.filter(user=user).exists():
-        return False
-    if any(a.zugang(user) for a in anbindungen.angemeldet() if a.name != "session" and a.zugang is not None):
-        return False
-    hier = SessionUser.objects.filter(user=user, tenant=dienst.tenant).first()
-    if hier is None:
-        return True
-    return not any(getattr(rolle, recht, False) for rolle in hier.roles.all() for recht in VERWALTUNG)
-
-
 def anmelden(dienst: SessionAnmeldedienst, angaben: Angaben) -> Ergebnis:
     """Konto und Zugang zu den Angaben des Anmeldedienstes (siehe Moduldokumentation)."""
     from apps.accounts.models import User
@@ -126,7 +92,7 @@ def anmelden(dienst: SessionAnmeldedienst, angaben: Angaben) -> Ergebnis:
             .filter(tenant=dienst.tenant, issuer=angaben.issuer, subject=angaben.subject)
             .first()
         )
-        neu = verknuepft = False
+        neu = False
         if konto is not None:
             user = konto.user
             if not user.is_active:
@@ -139,33 +105,30 @@ def anmelden(dienst: SessionAnmeldedienst, angaben: Angaben) -> Ergebnis:
                 raise AnmeldeError(UNBESTAETIGT, protokoll="E-Mail-Adresse unbestätigt")
             if not domain_erlaubt(dienst, email):
                 raise AnmeldeError(DOMAIN, protokoll="Domain nicht erlaubt")
-            vorhanden = User.objects.filter(email__iexact=email).first()
-            if vorhanden is not None:
-                if not verknuepfbar(vorhanden, dienst):
-                    raise AnmeldeError(KONTO_VORHANDEN, protokoll="vorhandenes Konto nicht verknüpfbar")
-                user, verknuepft = vorhanden, True
-            else:
-                if not dienst.create_accounts:
-                    raise AnmeldeError(KEIN_KONTO, protokoll="Konten anlegen ausgeschaltet")
-                user = User.objects.create_user(  # type: ignore[no-untyped-call]
-                    email, None, first_name=angaben.vorname, last_name=angaben.nachname, email_verified=True
-                )
-                neu = True
+            # Gleiche Adresse, auch in anderer Schreibweise (zusätzlich nach Kleinschreibung verglichen: Die Datenbank
+            # vergleicht über UPPER, dort passt etwa „ı“ zu „i“)
+            if User.objects.filter(email__iexact=email).exists() or User.objects.filter(email=email.lower()).exists():
+                raise AnmeldeError(KONTO_VORHANDEN, protokoll="Konto mit dieser Adresse vorhanden")
+            if not dienst.create_accounts:
+                raise AnmeldeError(KEIN_KONTO, protokoll="Konten anlegen ausgeschaltet")
+            user = User.objects.create_user(  # type: ignore[no-untyped-call]
+                email,
+                None,
+                first_name=angaben.vorname,
+                last_name=angaben.nachname,
+                email_verified=angaben.email_verified is True,
+            )
+            neu = True
             konto = SessionSsoKonto.objects.create(
                 tenant=dienst.tenant, issuer=angaben.issuer, subject=angaben.subject, user=user
             )
         session_user, rollen = _zugang(dienst, konto, angaben, neu_angelegt=neu)
         konto.last_login_at = timezone.now()
         konto.save(update_fields=["roles", "last_login_at"])
-        if verknuepft:
-            # Ab jetzt nur noch über den Anmeldedienst: Wer dort gesperrt wird, kommt nicht mehr hinein
-            user.set_unusable_password()
-            user.save(update_fields=["password"])
     return Ergebnis(
         user=user,
         session_user=session_user,
         neu=neu,
-        verknuepft=verknuepft,
         mfa=bool(dienst.mfa_from_idp and angaben.mfa),
         rollen=[rolle.name for rolle in rollen],
     )

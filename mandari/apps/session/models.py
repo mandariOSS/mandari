@@ -6482,8 +6482,9 @@ class SessionAnmeldedienst(EncryptionMixin, models.Model):
     Anmeldung über den Identitätsdienst der Verwaltung (Entra ID, Keycloak, ADFS, kommunale IdPs), je Mandant.
 
     Eingeschaltet meldet sich, wer im Mandanten arbeitet, beim Anmeldedienst an. Beim ersten Login entsteht das Konto
-    (nur mit erlaubter E-Mail-Domain), Rollen kommen aus Gruppen, und Konten, die so angemeldet sind, melden sich
-    nur noch dort an: Wer im Anmeldedienst gesperrt ist, kommt nicht mehr hinein. Regeln in ``apps.session.sso``.
+    (nur mit einer Domain, die der Mandant erlaubt und der Betrieb bestätigt hat), Rollen kommen aus Gruppen, und Konten,
+    die so entstehen, melden sich nur noch dort an: Wer im Anmeldedienst gesperrt ist, kommt nicht mehr hinein. Regeln in
+    ``apps.session.sso``.
     """
 
     OIDC = "oidc"
@@ -6512,6 +6513,13 @@ class SessionAnmeldedienst(EncryptionMixin, models.Model):
     email_attribute = models.CharField(max_length=200, default="email", verbose_name="Angabe für die E-Mail-Adresse")
     groups_attribute = models.CharField(max_length=200, default="groups", verbose_name="Angabe für die Gruppen")
     allowed_domains = models.JSONField(default=list, blank=True, verbose_name="Erlaubte E-Mail-Domains")
+    #: Vom Betrieb bestätigt, dass die Domain zur Verwaltung gehört (Admin); nur bestätigte Domains gelten
+    confirmed_domains = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name="Vom Betrieb bestätigte Domains",
+        help_text="Nur Domains, die nachweislich zu dieser Verwaltung gehören. Eine Domain gilt erst, wenn sie hier steht.",
+    )
     create_accounts = models.BooleanField(default=True, verbose_name="Konten beim ersten Login anlegen")
     #: [{"gruppe": "<Name im Anmeldedienst>", "rolle": "<Kennung der SessionRole>"}, …]
     group_roles = models.JSONField(default=list, blank=True, verbose_name="Rollen aus Gruppen")

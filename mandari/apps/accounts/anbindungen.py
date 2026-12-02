@@ -18,6 +18,10 @@ Plattform fragt alle angemeldeten Anbindungen:
   Anmeldeseite, je ``(Beschriftung, Adresse)`` (Issue #95).
 - ``passwort_setzen_erlaubt``: Ein Konto ohne Passwort darf eines über „Passwort vergessen“ setzen (etwa, nachdem ein
   Mandant seinen Anmeldedienst abgeschaltet hat, Issue #95). Konten ohne Passwort bekommen sonst keinen Link.
+- ``anmeldedienst``: Name des eingeschalteten Anmeldedienstes, über den sich das Konto anmelden muss; dann gilt kein
+  Passwort (``forms.LoginForm``, Issue #95).
+- ``fremdverwaltet``: Das Konto hat ein Anmeldedienst angelegt; es wird nie allein über seine Adresse in andere
+  Bereiche übernommen (``adoption``, Issue #95).
 - ``anmeldeereignis``: Ein Anmeldeereignis in den Protokollen des Moduls festhalten; ``True``, wenn es dort steht.
   Sonst schreibt ``apps.accounts.security_audit`` es ins Sicherheitsprotokoll der Plattform.
 
@@ -46,6 +50,8 @@ class Anbindung:
     #: ``next`` → ``[(Beschriftung, Adresse), …]``
     anmeldedienste: Callable[[str], list[tuple[str, str]]] | None = None
     passwort_setzen_erlaubt: Callable[[Any], bool] | None = None
+    anmeldedienst: Callable[[Any], str] | None = None
+    fremdverwaltet: Callable[[Any], bool] | None = None
 
 
 #: Angemeldete Anbindungen je Modul, in der Reihenfolge der Anmeldung
@@ -92,6 +98,20 @@ def anmeldedienste(next_url: str) -> list[tuple[str, str]]:
         if anbindung.anmeldedienste is not None:
             knoepfe.extend(anbindung.anmeldedienste(next_url))
     return knoepfe
+
+
+def anmeldedienst(user: Any) -> str:
+    """Anmeldedienst, über den sich das Konto anmelden muss (leer: Anmeldung mit Passwort möglich)."""
+    for anbindung in _anbindungen.values():
+        name = anbindung.anmeldedienst(user) if anbindung.anmeldedienst is not None else ""
+        if name:
+            return name
+    return ""
+
+
+def fremdverwaltet(user: Any) -> bool:
+    """Hat ein Anmeldedienst das Konto angelegt?"""
+    return any(a.fremdverwaltet(user) for a in _anbindungen.values() if a.fremdverwaltet is not None)
 
 
 def passwort_setzen_erlaubt(user: Any) -> bool:

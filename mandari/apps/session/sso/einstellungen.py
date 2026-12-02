@@ -11,7 +11,9 @@ Regeln beim Speichern:
   und eine Rolle (aus einer Gruppe oder als Standardrolle). Beim Einschalten von OpenID Connect wird die Discovery
   einmal abgerufen.
 - **Rollen** nur aus diesem Mandanten.
-- **Client-Secret** verschlüsselt mit dem Schlüssel des Mandanten; ohne Angabe bleibt das gespeicherte.
+- **Client-Secret** verschlüsselt mit dem Schlüssel des Mandanten; ohne Angabe bleibt das gespeicherte, außer
+  Aussteller oder Client-ID ändern sich: Dann gilt es nicht mehr (es ginge sonst an einen anderen Token-Endpunkt).
+- **Bestätigte Domains** setzt nur der Betrieb (Admin von mandari), nie der Mandant: Erst sie öffnen den ersten Login.
 
 Ergebnis ist die Liste der geänderten Felder fürs Prüfprotokoll, nie Werte von Geheimnissen.
 """
@@ -128,6 +130,14 @@ def speichern(tenant: SessionTenant, inhalt: Mapping[str, Any]) -> tuple[Session
     dienst.mfa_values = [str(wert).strip()[:300] for wert in inhalt.get("mfa_values") or [] if str(wert).strip()][:10]
     dienst.max_session_hours = int(inhalt.get("max_session_hours") or dienst.max_session_hours or 10)
     geheim_neu = str(inhalt.get("oidc_client_secret") or "").strip()
+    if not geheim_neu and (
+        dienst.oidc_issuer != vorher["oidc_issuer"] or dienst.oidc_client_id != vorher["oidc_client_id"]
+    ):
+        # Ein anderer Aussteller bekäme sonst beim nächsten Login das bisherige Secret
+        geheim_entfernt = bool(dienst.oidc_client_secret_encrypted)
+        dienst.oidc_client_secret_encrypted = None
+    else:
+        geheim_entfernt = False
     _saml_metadaten(dienst, str(inhalt.get("saml_metadata") or "").strip())
     if dienst.enabled:
         _vollstaendig(dienst, geheim_neu)
@@ -136,6 +146,7 @@ def speichern(tenant: SessionTenant, inhalt: Mapping[str, Any]) -> tuple[Session
     if geheim_neu:
         dienst.set_oidc_client_secret_encrypted(geheim_neu)  # type: ignore[attr-defined]
         dienst.save(update_fields=["oidc_client_secret_encrypted", "updated_at"])
+    if geheim_neu or geheim_entfernt:
         geaendert.append("oidc_client_secret")
     return dienst, geaendert
 
@@ -175,6 +186,7 @@ def _vollstaendig(dienst: SessionAnmeldedienst, geheim_neu: str) -> None:
             raise ValidationError(UNVOLLSTAENDIG_OIDC)
         from . import oidc
 
+        oidc.discovery_vergessen(dienst)
         try:
             oidc.discovery(dienst)
         except AnmeldeError:
