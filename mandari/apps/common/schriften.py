@@ -311,6 +311,48 @@ def fuer_xhtml2pdf(wert: str | None) -> str:
     return _XHTML2PDF[aufloesen(wert).art]
 
 
+_BREITEN: dict[str, dict[str, tuple[int, bytes]]] | None = None
+_CODES: dict[int, int] = {}
+
+
+def _breiten() -> dict[str, dict[str, tuple[int, bytes]]]:
+    """Breitentabelle (``schriften_breiten.json``, erzeugt von scripts/schriften_bauen.py), einmal geladen."""
+    global _BREITEN
+    if _BREITEN is None:
+        import base64
+        import json
+        from pathlib import Path
+
+        daten = json.loads((Path(__file__).with_name("schriften_breiten.json")).read_text(encoding="utf-8"))
+        nummer = 0
+        for anfang, ende in daten["bereiche"]:
+            for code in range(anfang, ende + 1):
+                _CODES[code] = nummer
+                nummer += 1
+        _BREITEN = {
+            schluessel: {name: (s["geviert"], base64.b64decode(s["vorschub"])) for name, s in schnitte.items()}
+            for schluessel, schnitte in daten["schriften"].items()
+        }
+    return _BREITEN
+
+
+def vorschub(schluessel: str, fett: bool, kursiv: bool, zeichen: str) -> float | None:
+    """
+    Vorschub eines Zeichens in der Schrift des Satzes, als Anteil der Schriftgröße (``0.5`` = halbes Geviert).
+    ``None``, wenn die Schrift oder das Zeichen fehlt.
+    """
+    schnitte = _breiten().get(schluessel)
+    nummer = _CODES.get(ord(zeichen)) if len(zeichen) == 1 else None
+    if schnitte is None or nummer is None:
+        return None
+    eintrag = schnitte.get(f"{700 if fett else 400}{'k' if kursiv else ''}") or schnitte.get("400")
+    if eintrag is None:
+        return None
+    geviert, werte = eintrag
+    wert = int.from_bytes(werte[2 * nummer : 2 * nummer + 2], "little")
+    return wert / geviert if wert else None
+
+
 def groesse_zulaessig(punkt: float) -> bool:
     return GROESSE_MIN <= punkt <= GROESSE_MAX
 

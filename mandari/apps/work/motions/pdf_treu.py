@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import bisect
 import ctypes
+import functools
 import html
 import io
 import logging
@@ -114,6 +115,8 @@ class Lauf:
     wortabstand: float = 0.0
     #: Zeichenabstand in pt: gleicht Zeilen aus, die das Original mit gerundeten Zeichenbreiten gesetzt hat
     zeichenabstand: float = 0.0
+    #: Weiterer Zeichenabstand in pt, wenn der Satz die Schrift ersetzt: so breit wie im Original (``_ersatz_ausgleichen``)
+    ersatz: float = 0.0
     #: Schriftname im PDF
     quelle: str = ""
 
@@ -297,20 +300,25 @@ class NichtGeeignetError(Exception):
 # --- Lesen ---------------------------------------------------------------------------------------------------------
 
 
+def _grundname(name: str) -> str:
+    """Familie aus dem PostScript-Namen: „AAAAAA+Arial-BoldMT“ → „Arial“, „SourceSansPro-Regular“ → „Source Sans Pro“."""
+    basis = re.sub(
+        r"[-,](bold|italic|oblique|regular|roman|black|light|semibold|medium|boldmt|italicmt|bolditalicmt)\b.*$",
+        "",
+        name.split("+")[-1],
+        flags=re.IGNORECASE,
+    )
+    basis = re.sub(r"(PSMT|MT|PS)$", "", basis)
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", basis).strip()
+
+
 def _schrift_aus_name(name: str) -> tuple[str, bool, bool]:
     """PostScript-Name → (Schlüssel der Satzschrift, fett, kursiv)."""
     roh = name.split("+")[-1]
     klein = roh.lower()
     fett = any(teil in klein for teil in ("bold", "black", "heavy", "semibold", "demi"))
     kursiv = "italic" in klein or "oblique" in klein
-    basis = re.sub(
-        r"[-,](bold|italic|oblique|regular|roman|black|light|semibold|medium|boldmt|italicmt|bolditalicmt)\b.*$",
-        "",
-        roh,
-        flags=re.IGNORECASE,
-    )
-    basis = re.sub(r"(PSMT|MT|PS)$", "", basis)
-    basis = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", basis).strip()
+    basis = _grundname(name)
     kandidaten = [basis, basis.replace(" ", ""), roh]
     for kandidat in kandidaten:
         schrift = schriften.finden(kandidat)
@@ -528,7 +536,9 @@ def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
     """
     markiert: dict[tuple[int, str], list[bool]] = {}
     for bereich in bereiche:
-        if bereich.art != "pfad" or bereich.unten - bereich.oben > 1.6 or bereich.x1 - bereich.x0 < 4:
+        # Bis 2,5 pt hoch: Der Kasten einer gezogenen Linie schließt ihre Strichstärke ein (Verweise im Wahlprogramm:
+        # 2 pt). Höheres ist eine Fläche, kein Strich unter dem Text
+        if bereich.art != "pfad" or bereich.unten - bereich.oben > 2.5 or bereich.x1 - bereich.x0 < 4:
             continue
         mitte = (bereich.oben + bereich.unten) / 2
         for zeile in zeilen:
@@ -854,7 +864,10 @@ def _klassifizieren(
         innen = [
             z
             for z in fluss
-            if gruppe.oben - 1 <= z.grund <= gruppe.unten + 1 and gruppe.x0 - 2 <= z.x0 <= gruppe.x1 + 2
+            if gruppe.oben - 1 <= z.grund <= gruppe.unten + 1
+            and gruppe.x0 - 2 <= z.x0 <= gruppe.x1 + 2
+            # Eine Linie, flacher als die Zeile (ein Strich unter einem Verweis), enthält sie nicht
+            and gruppe.unten - gruppe.oben >= (z.unten - z.oben) * 0.6
         ]
         neben = [z for z in fluss if z not in innen and z.unten > gruppe.oben + 1 and z.oben < gruppe.unten - 1]
         darueber = [z for z in fluss if z.grund < gruppe.oben and z not in innen]
@@ -1573,8 +1586,9 @@ def _lauf_html(lauf: Lauf, basis_schrift: str, basis_groesse: float, text: str) 
         stile.append(f"margin-left: {_pt(lauf.luecke)}")
     if abs(lauf.wortabstand) >= 0.005:
         stile.append(f"word-spacing: {round(lauf.wortabstand, 3):g}pt")
-    if abs(lauf.zeichenabstand) >= 0.005:
-        stile.append(f"letter-spacing: {round(lauf.zeichenabstand, 3):g}pt")
+    abstand = max(-0.999, min(0.999, lauf.zeichenabstand + lauf.ersatz))
+    if abs(abstand) >= 0.005:
+        stile.append(f"letter-spacing: {round(abstand, 3):g}pt")
     if stile:
         inhalt = f'<span style="{_stil(stile)}">{inhalt}</span>'
     if lauf.unterstrichen:
@@ -1769,6 +1783,56 @@ def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
             lauf.wortabstand = round(wert, 3)
 
 
+def _ersatz_ausgleichen(zeile: Zeile) -> None:
+    """
+    Nennt das PDF eine Schrift, die der Satz nicht hat (Cronos Pro, gesetzt in Arimo), sind die Zeichen im Browser
+    anders breit: Zeilen brächen anders um, Text liefe über die Seite und läge auf dem Hintergrund der nächsten
+    (Koalitionsvertrag: 85 statt 69 Seiten). Je Lauf gleicht ein Zeichenabstand die Breite des Originals aus; Umbrüche
+    und Seiten bleiben, nur die Buchstaben sehen anders aus. Bei metrisch gleichen Schriften (Arimo für Arial) bleibt
+    der Ausgleich unter 0,01 pt und entfällt.
+    """
+    pos = 0
+    for lauf in zeile.laeufe:
+        zeichen = zeile.zeichen[pos : pos + len(lauf.text)]
+        pos += len(lauf.text)
+        if not _ersetzt(lauf.quelle):
+            continue
+        original = im_satz = 0.0
+        anzahl = 0
+        for k, (z, x0, x1) in enumerate(zeichen):
+            if x1 - x0 < 0.01:
+                continue  # von PDFium ergänztes Leerzeichen, zweites Zeichen einer Ligatur
+            # Ligatur („fi“, „ff“): Das erste Zeichen trägt die Breite beider, das zweite keine
+            teil = [z] + [c for c, a, b in zeichen[k + 1 : k + 3] if b - a < 0.01 and c.strip()][:1]
+            vorschuebe = [schriften.vorschub(lauf.schrift, lauf.fett, lauf.kursiv, c) for c in teil]
+            if any(v is None for v in vorschuebe):
+                anzahl = 0
+                break
+            original += x1 - x0
+            im_satz += sum(v for v in vorschuebe if v is not None) * lauf.groesse
+            anzahl += len(teil)
+        if anzahl >= 3 and abs(wert := (original - im_satz) / anzahl) >= 0.01:
+            lauf.ersatz = round(wert, 3)
+
+
+@functools.cache
+def _ersetzt(quelle: str) -> bool:
+    """
+    Setzt der Satz die Schrift ``quelle`` des PDFs mit einer anderen (unbekannte Schrift in Arimo, Garamond in Noto
+    Serif)? Nicht, wenn er sie selbst hat oder ihr metrisches Gegenstück (Arimo für Arial, Carlito für Calibri).
+    """
+    if not quelle:
+        return False
+    schrift = schriften.schrift(_schrift_aus_name(quelle)[0])
+    if schrift is None:
+        return True
+    # Metrisch gleich sind nur die Namen einer Schrift mit Office-Gegenstück (Helvetica wie Arial wie Arimo); Georgia
+    # setzt Noto Serif anders breit
+    gleich = (schrift.name, schrift.office_name, *schrift.ersetzt) if schrift.office_name else (schrift.name,)
+    grund = _grundname(quelle).replace(" ", "").casefold()
+    return grund not in {n.replace(" ", "").casefold() for n in gleich}
+
+
 def _zeichenabstand(zeile: Zeile, ab: int, nur_im_wort: bool = False) -> None:
     """
     Breite der Zeile wie im Original: Manche Programme (Word im Kompatibilitätsmodus) runden jede Zeichenbreite auf
@@ -1897,6 +1961,8 @@ def _absatz_html(
     groesse = haupt.groesse
     schluessel = haupt.schrift
     grund, zeilenhoehe = _satzlage(absatz, zeilenhoehen)
+    for zeile in absatz.zeilen:
+        _ersatz_ausgleichen(zeile)
     stile: list[str] = []
     # Senkrechte Lage: Abstand so, dass die erste Grundlinie genau an der Stelle des Originals steht
     oben_kasten = grund - _grundlinie_im_kasten(zeilenhoehe, schluessel, groesse)
@@ -2515,28 +2581,226 @@ def _grafik_rendern(pdf: Any, bereich: Bereich) -> bytes:
     return puffer.getvalue()
 
 
+def _weg(
+    raw: Any, typ: int, kasten: tuple[float, float, float, float], weg_zeilen: list[Zeile], weg_bereiche: list[Bereich]
+) -> bool:
+    """Gehört ein Objekt (``kasten``: links, oben, rechts, unten auf der Seite) zum Fließtext oder einer Grafik im Fluss?"""
+    links_x, oben, r, unten = kasten
+    mx, my = (links_x + r) / 2, (oben + unten) / 2
+    if typ == raw.FPDF_PAGEOBJ_TEXT:
+        for zeile in weg_zeilen:
+            if zeile.oben - 1.5 <= my <= zeile.unten + 1.5 and zeile.x0 - 2 <= mx <= zeile.x1 + 2:
+                return True
+    for bereich in weg_bereiche:
+        im_bereich = bereich.x0 - 1 <= mx <= bereich.x1 + 1 and bereich.oben - 1 <= my <= bereich.unten + 1
+        if im_bereich and (typ != raw.FPDF_PAGEOBJ_TEXT or bereich.rolle == "fluss"):
+            return True
+    return False
+
+
+#: Ein Objekt der Seite in der Reihenfolge des Inhaltsstroms: Art (FPDF_PAGEOBJ_*), weg, Objekte eines Formulars
+_Objekt = tuple[int, bool, list[Any] | None]
+
+
+def _objekte(
+    raw: Any,
+    behaelter: Any,
+    formular: bool,
+    hoehe: float,
+    matrix: tuple[float, ...],
+    weg_zeilen: list[Zeile],
+    weg_bereiche: list[Bereich],
+) -> list[_Objekt]:
+    """
+    Objekte einer Seite oder eines Formulars in der Reihenfolge des Inhaltsstroms, je mit der Entscheidung, ob es
+    wegfällt. PDFium nennt die Lage von Objekten in einem Formular in dessen Koordinaten: ``matrix`` bildet sie auf
+    die Seite ab.
+    """
+    anzahl = raw.FPDFFormObj_CountObjects(behaelter) if formular else raw.FPDFPage_CountObjects(behaelter)
+    objekte: list[_Objekt] = []
+    for i in range(anzahl):
+        obj = raw.FPDFFormObj_GetObject(behaelter, i) if formular else raw.FPDFPage_GetObject(behaelter, i)
+        typ = raw.FPDFPageObj_GetType(obj)
+        if typ == raw.FPDF_PAGEOBJ_FORM:
+            m = raw.FS_MATRIX()
+            raw.FPDFPageObj_GetMatrix(obj, m)
+            a, b, c, d, e, f = matrix
+            # Formular in Formular: erst die eigene Matrix, dann die des Behälters
+            innen = (
+                m.a * a + m.b * c,
+                m.a * b + m.b * d,
+                m.c * a + m.d * c,
+                m.c * b + m.d * d,
+                m.e * a + m.f * c + e,
+                m.e * b + m.f * d + f,
+            )
+            kinder = _objekte(raw, obj, True, hoehe, innen, weg_zeilen, weg_bereiche)
+            objekte.append((typ, False, kinder))
+            continue
+        werte = [ctypes.c_float() for _ in range(4)]
+        raw.FPDFPageObj_GetBounds(obj, *(ctypes.byref(w) for w in werte))
+        links_x, unten_y, rechts_x, oben_y = (w.value for w in werte)
+        a, b, c, d, e, f = matrix
+        ecken = [(x, y) for x in (links_x, rechts_x) for y in (unten_y, oben_y)]
+        xs = [a * x + c * y + e for x, y in ecken]
+        ys = [b * x + d * y + f for x, y in ecken]
+        kasten = (min(xs), hoehe - max(ys), max(xs), hoehe - min(ys))
+        objekte.append((typ, _weg(raw, typ, kasten, weg_zeilen, weg_bereiche), None))
+    return objekte
+
+
+class _NichtZuordenbarError(Exception):
+    """Die Befehle des Inhaltsstroms passen nicht zu den Objekten, die PDFium liest."""
+
+
+#: Befehle, aus denen PDFium je ein Objekt macht
+_TEXT_BEFEHLE = {b"Tj", b"TJ", b"'", b'"'}
+_PFAD_BEFEHLE = {b"S", b"s", b"f", b"F", b"f*", b"B", b"B*", b"b", b"b*"}
+
+
+def _befehle_filtern(
+    raw: Any, befehle: list[Any], objekte: list[_Objekt], ressourcen: Any, schreiber: Any, zaehler: list[int]
+) -> list[Any]:
+    """
+    Befehle eines Inhaltsstroms ohne die der wegfallenden Objekte. Text: der Befehl entfällt (bei ``'`` und ``"``
+    bleibt der Zeilenwechsel), Pfad: gemalt wird nicht mehr (``n``, ein Beschnitt davor bleibt), Bild und Schattierung:
+    der Befehl entfällt. Ein Formular mit wegfallenden Objekten wird für diese Seite kopiert und gefiltert.
+    """
+    from pypdf.generic import ContentStream, NameObject
+
+    rest = iter(objekte)
+
+    def naechstes(art: int) -> _Objekt:
+        obj = next(rest, None)
+        if obj is None or obj[0] != art:
+            raise _NichtZuordenbarError
+        return obj
+
+    xobjekte = ressourcen.get("/XObject") if ressourcen is not None else None
+    xobjekte = xobjekte.get_object() if xobjekte is not None else None
+    neu: list[Any] = []
+    for operanden, befehl in befehle:
+        if befehl in _TEXT_BEFEHLE:
+            if naechstes(raw.FPDF_PAGEOBJ_TEXT)[1]:
+                if befehl == b"'":
+                    neu.append(([], b"T*"))
+                elif befehl == b'"':
+                    neu += [([operanden[0]], b"Tw"), ([operanden[1]], b"Tc"), ([], b"T*")]
+                continue
+        elif befehl in _PFAD_BEFEHLE:
+            if naechstes(raw.FPDF_PAGEOBJ_PATH)[1]:
+                neu.append(([], b"n"))
+                continue
+        elif befehl == b"sh":
+            if naechstes(raw.FPDF_PAGEOBJ_SHADING)[1]:
+                continue
+        elif befehl == b"INLINE IMAGE":
+            if naechstes(raw.FPDF_PAGEOBJ_IMAGE)[1]:
+                continue
+        elif befehl == b"Do":
+            if xobjekte is None or operanden[0] not in xobjekte:
+                raise _NichtZuordenbarError
+            xobjekt = xobjekte[operanden[0]].get_object()
+            art = xobjekt.get("/Subtype")
+            if art == "/Image":
+                if naechstes(raw.FPDF_PAGEOBJ_IMAGE)[1]:
+                    continue
+            elif art == "/Form":
+                _, _, kinder = naechstes(raw.FPDF_PAGEOBJ_FORM)
+                if kinder is not None and _irgendwas_weg(kinder):
+                    innen = ContentStream(xobjekt, schreiber)
+                    eigene = xobjekt.get("/Resources")
+                    innen.operations = _befehle_filtern(
+                        raw,
+                        innen.operations,
+                        kinder,
+                        eigene.get_object() if eigene is not None else ressourcen,
+                        schreiber,
+                        zaehler,
+                    )
+                    kopie = xobjekt.clone(schreiber)
+                    kopie.set_data(innen.get_data())
+                    zaehler[0] += 1
+                    name = NameObject(f"/MdHg{zaehler[0]}")
+                    xobjekte[name] = schreiber._add_object(kopie)
+                    neu.append(([name], b"Do"))
+                    continue
+            else:
+                raise _NichtZuordenbarError
+        neu.append((operanden, befehl))
+    if next(rest, None) is not None:
+        raise _NichtZuordenbarError
+    return neu
+
+
+def _irgendwas_weg(objekte: list[_Objekt]) -> bool:
+    return any(weg or (kinder is not None and _irgendwas_weg(kinder)) for _, weg, kinder in objekte)
+
+
+def _hintergrund(
+    raw: Any,
+    pdf: Any,
+    daten: bytes,
+    hoehe: float,
+    weg_zeilen_je_seite: dict[int, list[Zeile]],
+    weg_bereiche_je_seite: dict[int, list[Bereich]],
+) -> bytes | None:
+    """
+    Die Originalseiten ohne Fließtext und Grafiken im Fluss. Gestrichen werden nur die Befehle dieser Objekte im
+    Inhaltsstrom; alles andere bleibt Byte für Byte. Baut PDFium den Inhalt einer Seite neu auf, verliert es manche
+    Farbräume (ICC-Farben aus InDesign: Das hellgraue Titelblatt des Koalitionsvertrags wurde schwarz). ``None``, wenn
+    sich Befehle und Objekte nicht eindeutig zuordnen lassen.
+    """
+    from pypdf import PdfWriter
+    from pypdf.generic import ContentStream
+
+    try:
+        schreiber = PdfWriter(clone_from=io.BytesIO(daten))
+        zaehler = [0]
+        for nr, seite in enumerate(schreiber.pages):
+            weg_zeilen = weg_zeilen_je_seite.get(nr, [])
+            weg_bereiche = weg_bereiche_je_seite.get(nr, [])
+            if not weg_zeilen and not weg_bereiche:
+                continue
+            # Die Seite von PDFium festhalten: Gibt Python sie frei, schließt PDFium sie, und der Griff zählt null Objekte
+            seite_pdfium = pdf[nr]
+            objekte = _objekte(raw, seite_pdfium.raw, False, hoehe, (1, 0, 0, 1, 0, 0), weg_zeilen, weg_bereiche)
+            if not _irgendwas_weg(objekte):
+                continue
+            inhalt = seite.get_contents()
+            if inhalt is None:
+                raise _NichtZuordenbarError
+            if not isinstance(inhalt, ContentStream):
+                inhalt = ContentStream(inhalt, schreiber)
+            ressourcen = seite.get("/Resources")
+            inhalt.operations = _befehle_filtern(
+                raw,
+                inhalt.operations,
+                objekte,
+                ressourcen.get_object() if ressourcen is not None else None,
+                schreiber,
+                zaehler,
+            )
+            seite.replace_contents(inhalt)
+        puffer = io.BytesIO()
+        schreiber.write(puffer)
+        return puffer.getvalue()
+    except _NichtZuordenbarError:
+        logger.info("Hintergrund: Inhaltsstrom und Objekte passen nicht zusammen, PDFium baut die Seiten neu auf")
+        return None
+    except Exception:
+        logger.warning("Hintergrund über den Inhaltsstrom fehlgeschlagen, PDFium baut die Seiten neu auf", exc_info=True)
+        return None
+
+
 def _entfernen(raw: Any, seite: Any, hoehe: float, weg_zeilen: list[Zeile], weg_bereiche: list[Bereich]) -> None:
-    """Fließtext und Grafiken im Fluss aus einer Seite des Hintergrunds entfernen."""
+    """Fließtext und Grafiken im Fluss aus einer Seite des Hintergrunds entfernen (PDFium baut die Seite neu auf)."""
     zu_entfernen = []
     for obj in seite.get_objects(max_depth=4):
         if obj.type == raw.FPDF_PAGEOBJ_FORM:
             continue
         links_x, b, r, t = obj.get_bounds()
-        oben, unten = hoehe - t, hoehe - b
-        mx, my = (links_x + r) / 2, (oben + unten) / 2
-        weg = False
-        if obj.type == raw.FPDF_PAGEOBJ_TEXT:
-            for zeile in weg_zeilen:
-                if zeile.oben - 1.5 <= my <= zeile.unten + 1.5 and zeile.x0 - 2 <= mx <= zeile.x1 + 2:
-                    weg = True
-                    break
-        if not weg:
-            for bereich in weg_bereiche:
-                im_bereich = bereich.x0 - 1 <= mx <= bereich.x1 + 1 and bereich.oben - 1 <= my <= bereich.unten + 1
-                if im_bereich and (obj.type != raw.FPDF_PAGEOBJ_TEXT or bereich.rolle == "fluss"):
-                    weg = True
-                    break
-        if weg:
+        if _weg(raw, obj.type, (links_x, hoehe - t, r, hoehe - b), weg_zeilen, weg_bereiche):
             zu_entfernen.append(obj)
     for obj in zu_entfernen:
         eltern = obj.container if hasattr(obj, "container") else None
@@ -2809,17 +3073,20 @@ def uebernehmen(daten: bytes) -> Ergebnis:
                         bereich.seite, bereich.x0, bereich.oben, bereich.x1, bereich.unten, "pfad", "unterstreichung"
                     )
                 )
-        hintergrund = pdfium.PdfDocument(daten)
-        try:
-            for nr in range(seiten):
-                _entfernen(
-                    raw, hintergrund[nr], hoehe, weg_zeilen_je_seite.get(nr, []), weg_bereiche_je_seite.get(nr, [])
-                )
-            puffer = io.BytesIO()
-            hintergrund.save(puffer)
-            hintergrund_pdf = puffer.getvalue()
-        finally:
-            hintergrund.close()
+        hintergrund_pdf = _hintergrund(raw, pdf, daten, hoehe, weg_zeilen_je_seite, weg_bereiche_je_seite)
+        if hintergrund_pdf is None:
+            # Rückfall: PDFium entfernt die Objekte und baut den Inhalt neu auf (verliert manche Farbräume)
+            hintergrund = pdfium.PdfDocument(daten)
+            try:
+                for nr in range(seiten):
+                    _entfernen(
+                        raw, hintergrund[nr], hoehe, weg_zeilen_je_seite.get(nr, []), weg_bereiche_je_seite.get(nr, [])
+                    )
+                puffer = io.BytesIO()
+                hintergrund.save(puffer)
+                hintergrund_pdf = puffer.getvalue()
+            finally:
+                hintergrund.close()
 
         hinweise = []
         if unbekannt:
