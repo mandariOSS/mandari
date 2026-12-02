@@ -112,6 +112,17 @@ class ToolContext:
         if detail and url not in self.detail_urls:
             self.detail_urls.append(url)
 
+    def werkzeuge(self) -> list[dict[str, Any]]:
+        """
+        Werkzeuge dieses Kontexts für das Modell: im Bürgerportal und im MCP-Server ``TOOLS``. Work ergänzt eigene
+        (``ZUSATZWERKZEUGE``, Issue #1488), etwa die Vorgänge der eigenen Fraktion.
+        """
+        return TOOLS
+
+    def zusatzwerkzeug(self, name: str) -> Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]] | None:
+        """Ausführung eines Werkzeugs, das nur dieser Kontext anbietet (``werkzeuge``); sonst ``None``."""
+        return None
+
 
 def context_for(body_id: object, *, now: datetime, link_base: str = "") -> ToolContext | None:
     """
@@ -190,6 +201,19 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 TOOL_NAMES = frozenset(tool["function"]["name"] for tool in TOOLS)
+
+#: Werkzeuge, die nur ein Kontext mit dem nötigen Wissen anbietet (``ToolContext.werkzeuge``): Die Vorgänge der eigenen
+#: Fraktion kennt nur Work, weil nur dort feststeht, welche Fraktion fragt (Issue #1488, Schritt 4).
+FRAKTIONSVORGAENGE = "vorgaenge_der_fraktion"
+ZUSATZWERKZEUGE: dict[str, dict[str, Any]] = {
+    FRAKTIONSVORGAENGE: _function(
+        FRAKTIONSVORGAENGE,
+        "Öffentliche Anträge und Anfragen unserer Fraktion aus dem Ratsinformationssystem, optional zu einem Thema "
+        "(Stichworte), neueste zuerst, mit Stand.",
+        {"thema": {"type": "string"}},
+        [],
+    ),
+}
 
 
 # =============================================================================
@@ -553,6 +577,27 @@ def vorgaenge_suchen(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any
     )
 
 
+def vorgaenge_der_fraktion(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    """
+    Öffentliche Vorgänge, die die Fraktionen des Kontexts beantragt haben (``fraktionen``: Kennungen der Fraktionen
+    im RIS, antragstellende Fraktionen nach Issue #1138), optional zu einem Thema. Nur öffentliche Ratsdaten.
+    """
+    fraktionen = tuple(getattr(ctx, "fraktionen", ()) or ())
+    if not fraktionen:
+        raise ToolError("Für Ihre Organisation ist keine Fraktion im Ratsinformationssystem hinterlegt.")
+    thema = _text_arg(args, "thema")
+    auswahl = ris.public_papers_of_originators(ctx.bodies, fraktionen, thema, limit=MAX_PAPERS)
+    staende = _status_texts(ctx, [paper.pk for paper in auswahl])
+    return _compact(
+        {
+            "thema": thema or None,
+            "anzahl": len(auswahl),
+            "vorgaenge": [_paper_entry(ctx, paper, staende.get(paper.pk)) for paper in auswahl],
+            "hinweis": None if auswahl else "Keine Anträge oder Anfragen Ihrer Fraktion zu diesem Thema gefunden.",
+        }
+    )
+
+
 def vorgang(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
     paper = ris.public_paper(ctx.bodies, _id_arg(args))
     if paper is None:
@@ -853,7 +898,7 @@ def run_tool(name: str, arguments: str | Mapping[str, Any] | None, ctx: ToolCont
 
 def _ausfuehren(name: str, arguments: str | Mapping[str, Any] | None, ctx: ToolContext) -> str:
     ctx.calls.append(name)
-    handler = HANDLERS.get(name)
+    handler = HANDLERS.get(name) or ctx.zusatzwerkzeug(name)
     if handler is None:
         return dump({"fehler": "Unbekanntes Werkzeug."})
     if isinstance(arguments, str):

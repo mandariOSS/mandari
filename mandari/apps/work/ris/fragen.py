@@ -278,6 +278,7 @@ def beantworten(
         now=now,
         org_slug=organization.slug,
         site_url=str(getattr(settings, "SITE_URL", "") or "").rstrip("/"),
+        fraktionen=belege.fraktionen_der_organisation(organization),
     )
     try:
         ergebnis = process_chat_message(
@@ -287,7 +288,7 @@ def beantworten(
             now=now,
             endpunkt=gewaehlt,
             tool_context=ctx,
-            system_prompt=systemprompt(now, ctx.body_name, organization.slug, zweck),
+            system_prompt=systemprompt(now, ctx.body_name, organization.slug, zweck) + ctx.prompt_zusatz(),
         )
     except Exception as exc:  # Anbieter nicht konfiguriert oder Fehler: fester Hinweis, Details nur im Log
         # Auch ein Fehlschlag zählt für die Grenze je Person, mit dem Verbrauch der Runden davor

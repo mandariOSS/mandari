@@ -126,6 +126,14 @@ Assistenten gilt die gewählte Kommune. `kommunen` gibt es nur im MCP-Server.
 | `personen` | Personen mit laufenden Mitgliedschaften (ohne E-Mail, Telefon, Geschlecht, Foto) | `name` |
 | `dokumente_suchen` | Dokumente mit kurzem Ausschnitt (höchstens 300 Zeichen) | `text` |
 | `dokument_abschnitt` | die zur Frage passenden Abschnitte eines Dokuments (höchstens 3 × 1.000 Zeichen) | `id`, `frage` |
+| `vorgaenge_der_fraktion` | nur in Work: öffentliche Anträge und Anfragen der eigenen Fraktion (antragstellende Fraktion nach #1138), neueste zuerst, mit Stand | `thema?` |
+
+`vorgaenge_der_fraktion` steht nicht in `TOOLS`: Ein Werkzeugkontext bietet es nur an, wenn er die Fraktion kennt
+(`ToolContext.werkzeuge`, `zusatzwerkzeug`). Das tut nur Work (`belege.BelegToolContext`, Issue #1488, Schritt 4):
+Fraktion sind die Gremien des RIS, die die Organisation vertritt (`Organization.oparl_organizations`, im Admin oder
+über die Bereitstellung gepflegt); gesucht wird über `hub.ris.selectors.public_papers_of_originators`. Ohne
+hinterlegte Fraktion fehlt das Werkzeug, ein Aufruf auf Zuruf ergibt „Unbekanntes Werkzeug“. Bürgerportal und
+MCP-Server bieten es nie an.
 
 Kennungen nehmen die Werkzeuge als UUID oder als Insight-Link entgegen. Ergebnisse sind knappes JSON, Listen als
 Zeilen; zu lange Ergebnisse kürzt `dump` am Ende der längsten Liste und nennt die Zahl der weggelassenen Einträge.

@@ -33,6 +33,13 @@
 [[eintrag]]
 datum = 2026-12-02
 version = ""
+bereich = "recherche"
+titel = "Antwortentwürfe kennen die öffentlichen Anträge Ihrer Fraktion."
+text = """Ist Ihre Fraktion im Ratsinformationssystem hinterlegt, findet die KI bei Antwortentwürfen, Fragen an die Ratsdaten und in der Schreibhilfe auch die Anträge und Anfragen, die Ihre Fraktion zu einem Thema gestellt hat, und nennt sie als Fundstelle. Dafür gehen weiter nur öffentliche Ratsdaten an den KI-Dienst."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
 bereich = "dokumente"
 titel = "Die Schreibhilfe sucht Fakten aus den Ratsdaten, mit Fundstellen."
 text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten, zeigt, wozu die Ratsdaten nichts liefern, und lässt sich mit Quellenverzeichnis an der Schreibmarke einfügen. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""

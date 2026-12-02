@@ -29,7 +29,8 @@ import contextlib
 import json
 import logging
 import re
-from collections.abc import Iterator
+import uuid
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -40,6 +41,7 @@ from django.utils import timezone
 from django.utils.html import escape
 from django.utils.safestring import SafeString, mark_safe
 
+from insight_ai.services import chat_tools
 from insight_ai.services.chat_tools import UUID_RE, Source, ToolContext
 from insight_ai.services.zusammenfassung_pruefung import Quelle, fremde_zahl, fremdes_datum
 
@@ -92,15 +94,51 @@ class WorkToolContext(ToolContext):
         return reverse(adresse, kwargs={"org_slug": self.org_slug, kennung: pk})
 
 
+#: Zusatz im Systemprompt, wenn die Vorgänge der eigenen Fraktion abrufbar sind (Issue #1488, Schritt 4)
+FRAKTION_HINWEIS: Final = (
+    "\n\nEIGENE FRAKTION: vorgaenge_der_fraktion liefert öffentliche Anträge und Anfragen der Fraktion, für die Sie "
+    "schreiben, aus dem Ratsinformationssystem. Nutzen Sie es, wenn nach früheren Initiativen der Fraktion gefragt "
+    "ist oder sie zum Thema passen. Eine Haltung der Fraktion leiten Sie daraus nicht ab."
+)
+
+
+def fraktionen_der_organisation(organization: Any) -> tuple[uuid.UUID, ...]:
+    """
+    Gremien des RIS, die die Organisation vertritt (``Organization.oparl_organizations``, gepflegt im Admin oder über
+    die Bereitstellung): Als antragstellende Fraktion (Issue #1138) sind das die Vorgänge „unserer Fraktion“.
+    """
+    if organization is None or getattr(organization, "pk", None) is None:
+        return ()
+    return tuple(organization.oparl_organizations.values_list("pk", flat=True))
+
+
 @dataclass
 class BelegToolContext(WorkToolContext):
     """
     Werkzeugkontext mit Links auf die Seiten in Work und, je Link, der öffentlichen Seite im Bürgerportal: Die
     Fraktion prüft in Work, in kopiertem oder eingefügtem Text stehen Adressen, die alle öffnen können.
+
+    Mit ``fraktionen`` (Kennungen der eigenen Fraktion im RIS) bietet er zusätzlich das Werkzeug
+    ``vorgaenge_der_fraktion`` an: öffentliche Anträge und Anfragen der eigenen Fraktion, keine internen Inhalte.
     """
 
     site_url: str = ""
     oeffentlich: dict[str, str] = field(default_factory=dict)
+    fraktionen: tuple[uuid.UUID, ...] = ()
+
+    def werkzeuge(self) -> list[dict[str, Any]]:
+        if not self.fraktionen:
+            return chat_tools.TOOLS
+        return [*chat_tools.TOOLS, chat_tools.ZUSATZWERKZEUGE[chat_tools.FRAKTIONSVORGAENGE]]
+
+    def zusatzwerkzeug(self, name: str) -> Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]] | None:
+        if name == chat_tools.FRAKTIONSVORGAENGE and self.fraktionen:
+            return chat_tools.vorgaenge_der_fraktion
+        return None
+
+    def prompt_zusatz(self) -> str:
+        """Ergänzung des Systemprompts für die Werkzeuge, die nur dieser Kontext anbietet."""
+        return FRAKTION_HINWEIS if self.fraktionen else ""
 
     def link(self, name: str, pk: object) -> str:
         ziel = super().link(name, pk)
