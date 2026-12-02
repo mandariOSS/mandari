@@ -163,6 +163,7 @@ Entscheidung.
 - `hub/api/tests/test_befehle.py`: Für jeden freigegebenen Befehl gibt es die Operation mit `x-mandari-command`, sie
   verlangt Anmeldung; Anmeldung, Idempotenz und Fehler der Operation.
 - `hub/api/tests/test_befehle_ein_weg.py`, je freigegebenem Befehl mit dem ersten Beispiel des Vertrags: Aufruf aus der
-  Oberfläche, über HTTP mit der Browser-Sitzung und über HTTP mit einem Access-Token erreichen denselben Handler mit
-  demselben Befehl und derselben Quittung, und der Handler liegt im Paket des Eigentümers. Dazu statisch: Kein Code
-  außerhalb des eigenen Moduls verweist auf eine Fachfunktion; Fachfunktionen ruft nur der Dispatcher.
+  Oberfläche, über HTTP mit der Browser-Sitzung und über HTTP mit einem Access-Token gelangen bis zu demselben Handler
+  mit demselben Befehl und derselben Quittung (was der Handler dann entscheidet, prüfen die Tests der Module). Dazu
+  statisch: Kein Code außerhalb des eigenen Moduls verweist auf eine Fachfunktion; Fachfunktionen ruft nur der
+  Dispatcher. Dass der Handler im Paket des Eigentümers liegt, erzwingt die Registrierung (`Dispatcher.register`).

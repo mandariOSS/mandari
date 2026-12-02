@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -352,7 +351,6 @@ class TestBefehlsparitaet:
         assert mit_endpunkt <= befehle, f"Endpunkt nennt unbekannte Befehle: {sorted(mit_endpunkt - befehle)}"
         fehlend = befehle - mit_endpunkt
         assert not fehlend, f"Befehle ohne Endpunkt (Endpunkt mit {COMMAND_EXTENSION} anbieten): {sorted(fehlend)}"
-        assert not (Path(__file__).resolve().parent.parent / "openapi" / "befehle_ohne_endpunkt.json").exists()
 
     def test_jeder_registrierte_handler_hat_eine_operation(self, beschreibung: dict[str, Any]) -> None:
         """
@@ -372,8 +370,8 @@ class TestBefehlsparitaet:
             elif befehl_pfad(freigabe.area, name, version) not in beschreibung["paths"]:
                 fehlend.append(f"{name} v{version}")
         assert not fehlend, f"Handler ohne Operation (mit Exposure registrieren): {sorted(fehlend)}"
-        ohne_freigabe = sorted(name for name, version in dispatcher.handlers if not dispatcher.exposure(name, version))
-        assert ohne_freigabe == ["session.minutes_draft.propose"]
+        ohne_freigabe = sorted(befehl for befehl in dispatcher.handlers if not dispatcher.exposure(*befehl))
+        assert ohne_freigabe == [("session.minutes_draft.propose", 1)]
 
     def test_jeder_befehl_des_registers_hat_einen_handler(self) -> None:
         """Kein Vertrag eines Befehls ohne Handler in der vollständigen Installation (sonst 501 auf jedem Weg)."""

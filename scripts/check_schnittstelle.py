@@ -56,11 +56,11 @@ def commands_with_endpoint(document: dict[str, Any]) -> set[str]:
     return found
 
 
-def exceptions(text: str, path: Path = SCOPE_EXCEPTIONS, key: str = "operationen") -> list[str]:
-    data = json.loads(text)
-    entries = data.get(key)
+def exceptions(text: str) -> list[str]:
+    """Operationen der Liste ohne Scopes (``operationen_ohne_scope.json``)."""
+    entries = json.loads(text).get("operationen")
     if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
-        raise SystemExit(f"{path.relative_to(ROOT)}: '{key}' muss eine Liste von Namen sein")
+        raise SystemExit(f"{SCOPE_EXCEPTIONS.relative_to(ROOT)}: 'operationen' muss eine Liste von Namen sein")
     return entries
 
 
@@ -85,9 +85,9 @@ def scope_ratchet_problems(listed: list[str], base: list[str] | None) -> list[st
     ]
 
 
-def base_exceptions(ref: str, path: Path = SCOPE_EXCEPTIONS, key: str = "operationen") -> list[str] | None:
-    """Ausnahmeliste im Stand ``ref``; ``None``, wenn es sie dort nicht gibt."""
-    relative = path.relative_to(ROOT).as_posix()
+def base_exceptions(ref: str) -> list[str] | None:
+    """Liste ohne Scopes im Stand ``ref``; ``None``, wenn es sie dort nicht gibt."""
+    relative = SCOPE_EXCEPTIONS.relative_to(ROOT).as_posix()
     result = subprocess.run(  # noqa: S603 – fester Befehl, ref aus der CI
         ["git", "show", f"{ref}:{relative}"],  # noqa: S607
         cwd=ROOT,
@@ -99,7 +99,7 @@ def base_exceptions(ref: str, path: Path = SCOPE_EXCEPTIONS, key: str = "operati
     if result.returncode != 0:
         print(f"Hinweis: {relative} gibt es in {ref} nicht, der Vergleich entfällt.")
         return None
-    return exceptions(result.stdout, path, key)
+    return exceptions(result.stdout)
 
 
 def main(argv: list[str] | None = None) -> int:
