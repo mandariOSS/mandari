@@ -328,7 +328,9 @@ class TestUebernahmeZuruecknehmen:
     ) -> None:
         # An der früheren Veröffentlichung gilt keine Übernahme: Die Daten sind von dort weggezogen
         seite = reverse("work:meeting_prepare", kwargs={"org_slug": org.slug, "meeting_id": uebernahme["alt"].pk})
-        assert 'data-testid="ris-uebernahme"' not in client_for(vorstand.user).get(seite).content.decode()
+        antwort = client_for(vorstand.user).get(seite)
+        assert antwort.status_code == 200
+        assert 'data-testid="ris-uebernahme"' not in antwort.content.decode()
 
     def test_schnittstelle_mit_browser_sitzung(self, org: Any, vorstand: Any, uebernahme: dict[str, Any]) -> None:
         antwort = _api(vorstand.user, org, ris_befehle.ZURUECKNEHMEN, {"reassignment": str(uebernahme["eintrag"].pk)})
