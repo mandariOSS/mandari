@@ -7,6 +7,10 @@
  * entfernte Seiten geben ihren Canvas wieder frei (lange Haushaltspläne). Die aktuelle Seite (oberes
  * Drittel der Fläche) wird gemeldet – die Anmerkungen zu einer Seite nutzen sie.
  *
+ * Maß für „Seitenbreite“ ist die Außenbreite der Fläche abzüglich einer stets freigehaltenen Bildlaufleiste: Mit der
+ * Innenbreite schaltete eine Seite, die gerade so hoch wie die Fläche ist (Lagepläne im Querformat), die Leiste im
+ * Wechsel ein und aus, und jeder Wechsel baute die Seiten neu auf (Flackern, weißes Blatt, #1680).
+ *
  * Kein Alpine-Zustand: Die Instanz hängt außerhalb der Reaktivität an der Komponente `vorbereitung`.
  */
 
@@ -39,6 +43,20 @@ const MAX_BREITE = 1240
 /** Höchstens so viele Seiten behalten ihren Canvas */
 const BEHALTEN = 6
 
+/**
+ * Breite einer senkrechten Bildlaufleiste (eigenes Format in input.css, unter Windows 8 px; eingeblendete Leisten am
+ * Handy und unter macOS 0). Jedes Mal gemessen: Die Art der Leiste kann sich während der Sitzung ändern (macOS mit
+ * angeschlossener Maus).
+ */
+function leiste(): number {
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:absolute;top:0;left:0;width:100px;height:100px;overflow:scroll;visibility:hidden'
+  document.body.appendChild(probe)
+  const breite = Math.max(0, probe.offsetWidth - probe.clientWidth)
+  probe.remove()
+  return breite
+}
+
 export class PdfBlatt {
   private pdfjs: PdfJsModul | null = null
   private ladeauftrag: PDFDocumentLoadingTask | null = null
@@ -51,6 +69,7 @@ export class PdfBlatt {
   private beobachter: IntersectionObserver | null = null
   private readonly groesse: ResizeObserver | null = null
   private breiteZuletzt = 0
+  private leisteZuletzt = 0
   /** Jede Öffnung bekommt eine Nummer; späte Antworten älterer Öffnungen werden verworfen */
   private lauf = 0
   private scrollPlan = 0
@@ -65,6 +84,8 @@ export class PdfBlatt {
     flaeche.appendChild(this.inhalt)
     flaeche.addEventListener('scroll', () => this.planeSeitenmeldung(), { passive: true })
     if (typeof ResizeObserver !== 'undefined') {
+      // Meldet auch eine Leiste, die erscheint oder verschwindet; neu aufgebaut wird nur bei anderer Breite der Fläche
+      // (anderes Fenster, andere Art der Leiste), nicht schon, weil die Leiste zu sehen ist
       this.groesse = new ResizeObserver(() => this.planeNeuaufbau())
       this.groesse.observe(flaeche)
     }
@@ -159,8 +180,12 @@ export class PdfBlatt {
   private berechneSkala(): void {
     const erste = this.seiten[0]
     if (!erste) return
-    const verfuegbar = Math.max(240, this.flaeche.clientWidth - 2 * RAND)
-    this.breiteZuletzt = this.flaeche.clientWidth
+    // Breite ohne die Bildlaufleiste, die immer freigehalten wird: Die Seite passt mit Leiste genau (kein waagerechter
+    // Überlauf), gleich, ob die Leiste gerade zu sehen ist
+    this.leisteZuletzt = leiste()
+    const breite = this.flaeche.offsetWidth - this.leisteZuletzt
+    const verfuegbar = Math.max(240, breite - 2 * RAND)
+    this.breiteZuletzt = breite
     this.skala = (Math.min(verfuegbar, MAX_BREITE) / erste.breite) * this.faktor
     // Textebene von pdf.js rechnet mit dieser Variable (Schriftgröße und Abmessungen je Seite)
     this.inhalt.style.setProperty('--total-scale-factor', String(this.skala))
@@ -310,9 +335,15 @@ export class PdfBlatt {
     }
   }
 
+  /**
+   * Neu aufbauen bei anderer Breite der Fläche (ab 8 px) oder anderer Art der Leiste (jede Änderung, auch unter
+   * 8 px). Dass die Leiste gerade erscheint oder verschwindet, ändert beides nicht: Sie ist immer freigehalten.
+   */
   private planeNeuaufbau(): void {
     if (!this.seiten.length) return
-    if (Math.abs(this.flaeche.clientWidth - this.breiteZuletzt) < 8) return
+    const jetzt = leiste()
+    const breite = this.flaeche.offsetWidth - jetzt
+    if (Math.abs(breite - this.breiteZuletzt) < 8 && jetzt === this.leisteZuletzt) return
     window.clearTimeout(this.resizePlan)
     this.resizePlan = window.setTimeout(() => this.aufbauen(true), 150)
   }
