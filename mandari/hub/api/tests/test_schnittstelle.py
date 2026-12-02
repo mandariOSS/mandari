@@ -65,6 +65,15 @@ def _ref(name: str) -> dict[str, Any]:
     return {"$ref": f"#/components/schemas/{name}"}
 
 
+def _aufloesen(document: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
+    """Ein Verweis ``#/components/<abschnitt>/<name>`` auf seinen Inhalt; alles andere unverändert."""
+    if "$ref" not in node:
+        return node
+    section, name = node["$ref"].removeprefix("#/components/").split("/")
+    inhalt: dict[str, Any] = document["components"][section][name]
+    return inhalt
+
+
 # =============================================================================
 # Einstieg, Beschreibung, Dokumentation
 # =============================================================================
@@ -239,8 +248,19 @@ class TestBeschreibung:
         assert len(ids) == len(set(ids))
         for _method, path, operation in operations(beschreibung):
             im_pfad = {teil[1:-1] for teil in path.split("/") if teil.startswith("{")}
-            parameter = {p["name"] for p in operation.get("parameters", []) if p.get("in") == "path"}
+            angaben = [_aufloesen(beschreibung, p) for p in operation.get("parameters", [])]
+            parameter = {p["name"] for p in angaben if p.get("in") == "path"}
             assert im_pfad == parameter, path
+
+    def test_gemeinsame_teile_der_befehle_nur_als_verweis(self, beschreibung: dict[str, Any]) -> None:
+        # Kopfzeilen, Mandant, Quittung und Fehler stehen einmal in ``components``; je Befehl nur Verweise. Nur der
+        # Bereich „Befehle“: Andere Endpunkte, die einen Befehl annehmen (Session-API v1, kommParl), beschreiben
+        # sich selbst.
+        befehle = [op for _, path, op in operations(beschreibung) if "/befehle/" in path]
+        assert befehle
+        for operation in befehle:
+            assert all(set(p) == {"$ref"} for p in operation["parameters"]), operation["operationId"]
+            assert all(set(r) == {"$ref"} for r in operation["responses"].values()), operation["operationId"]
 
     def test_unabhaengig_vom_host(self) -> None:
         # Unter den Einstellungen dieses Tests neu bauen: Die Fixture ``beschreibung`` gilt für das Modul und
