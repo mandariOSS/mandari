@@ -222,10 +222,9 @@ jobs:
               - '!mandari/Dockerfile'
               - '!mandari/docker-entrypoint.sh'
             # Eine OpenAPI-Beschreibung aller Bereiche (Issue #1205): Ob die eingecheckte Datei zum Code passt,
-            # prüft der Job "Test"; hier zählt nur, was die Datei, die Befehle und die Ausnahmeliste ändert
+            # prüft der Job "Test"; hier zählt nur, was die Datei, die Befehle und die Liste ohne Scopes ändert
             schnittstelle:
               - 'docs/schnittstelle/**'
-              - 'mandari/hub/api/openapi/befehle_ohne_endpunkt.json'
               - 'mandari/hub/api/openapi/operationen_ohne_scope.json'
               - 'mandari/hub/contracts/schemas/**'
               - 'scripts/check_schnittstelle.py'
@@ -1508,7 +1507,7 @@ jobs:
   # ===========================================================================
   # docs/schnittstelle/openapi.json entsteht aus dem Code (manage.py schnittstelle_beschreibung); dass die Datei
   # aktuell ist, prüft der Job "Test" (hub/api/tests/test_schnittstelle.py). Dieser Job prüft die Datei selbst:
-  # gültiges OpenAPI 3.1, jeder registrierte Befehl mit Endpunkt (Ausnahmeliste darf nur kürzer werden) und keine
+  # gültiges OpenAPI 3.1, jeder registrierte Befehl mit Endpunkt (ohne Ausnahmen, #1588) und keine
   # brechende Änderung gegenüber dem Basisstand des Pull Requests bzw. der Merge-Queue (oasdiff). Gibt es die Datei
   # im Basisstand noch nicht oder keinen Basisstand (Wochenlauf, push auf main), entfällt der Vergleich.
   schnittstelle:
@@ -1557,7 +1556,7 @@ jobs:
           pip install "openapi-spec-validator==0.9.0"
           openapi-spec-validator docs/schnittstelle/openapi.json
 
-      - name: Befehlsparität (Ausnahmeliste darf nur kürzer werden)
+      - name: Befehlsparität ohne Ausnahmen, Operationen ohne Scope nur weniger
         env:
           BASIS: ${{ steps.basis.outputs.ref }}
         run: |

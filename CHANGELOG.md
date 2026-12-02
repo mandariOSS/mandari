@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Geändert
+- Entwicklung, Befehlsschicht (#1588): Ein Test prüft für jeden der 411 freigegebenen Befehle mit dem Beispiel aus seinem Vertrag, dass der Aufruf aus der Oberfläche, über die Schnittstelle mit der Browser-Sitzung und mit einem Access-Token denselben Handler des Eigentümers erreicht, mit demselben Inhalt, Mandanten und Auslöser und derselben Quittung (`hub/api/tests/test_befehle_ein_weg.py`). Dazu statisch: Fachfunktionen ruft nur der Dispatcher, kein anderer Code verweist auf sie. Die Befehlsparität im CI-Job „Schnittstelle“ kommt ohne Ausnahmeliste aus (`befehle_ohne_endpunkt.json` entfällt), und jede Version eines Befehls mit Handler braucht ihre Operation. Die Entscheidung „API-first ohne Ausnahme“ nimmt die Abgrenzung „was kein Befehl ist“ in die Entscheidung auf (dazu Lesen mit Nachweis und der Rückweg des Protokolldienstes) und hält den Stand fest: K9 von 204 auf 0, Befehlsschicht fertig.
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit
