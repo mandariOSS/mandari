@@ -7,6 +7,7 @@ ohne JavaScript die ganze Seite mit ausgefülltem Formular. Logik und Grenzen: `
 als Dokument ist der Befehl ``work.document.create_from_inquiry`` (``apps/work/befehle/ris.py``, Issue #1590).
 """
 
+from datetime import date
 from typing import Any
 
 from django.contrib import messages
@@ -19,7 +20,7 @@ from apps.work.befehle import ausfuehren
 from apps.work.befehle.ris import AUS_ANFRAGE, inhalt_aus_anfrage
 from apps.work.rahmen import neues_design
 
-from .. import anfrage_dokument, anfragen, fragen, wissensbasis
+from .. import anfrage_dokument, anfragen, auswertung, fragen, wissensbasis
 from ._mixins import RISBodiesMixin
 
 
@@ -104,3 +105,31 @@ class RISAnfrageDokumentView(WorkViewMixin, View):
         else:
             messages.info(request, anfrage_dokument.SCHON_ANGELEGT)
         return redirect("work:document_editor", org_slug=organization.slug, motion_id=ergebnis.quittung.reference)
+
+
+class RISAnfrageAuswertungView(WorkViewMixin, TemplateView):
+    """Auswertung der Antwortentwürfe je Monat (Issue #1488, Schritt 6); nur im neuen Rahmen."""
+
+    template_name = "work/ris/anfrage_auswertung.html"
+    permission_required = "ris.view"
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        ansicht: Any = self
+        if not neues_design(ansicht.organization):
+            return redirect("work:ris_search", org_slug=ansicht.organization.slug)
+        context: dict[str, Any] = ansicht.get_context_data(**kwargs)
+        context["active_nav"] = "ris"
+        gewaehlt = _monat(request.GET.get("monat", ""))
+        context["uebersicht"] = auswertung.uebersicht(ansicht.organization, gewaehlt=gewaehlt)
+        return self.response_class(
+            request=request, template=[self.template_name], context=context, using=self.template_engine
+        )
+
+
+def _monat(wert: str) -> date | None:
+    """Monat aus ``?monat=JJJJ-MM``; alles andere gilt als „alle Monate“."""
+    try:
+        jahr, monat = (int(teil) for teil in str(wert).split("-", 1))
+        return date(jahr, monat, 1)
+    except (TypeError, ValueError):
+        return None

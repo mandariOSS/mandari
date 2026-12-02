@@ -56,7 +56,7 @@ from apps.work.notifications.models import (
 from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
 
 # Verknüpfungen mit dem RIS-Bestand (Issue #547)
-from apps.work.ris.models import RisAnker, RisNeuzuordnung
+from apps.work.ris.models import AnfrageStatistik, RisAnker, RisNeuzuordnung
 
 # Support
 from apps.work.support.models import (
@@ -131,6 +131,7 @@ __all__ = [
     "MemberAbsence",
     "DataExport",
     # RIS-Verknüpfungen
+    "AnfrageStatistik",
     "RisAnker",
     "RisNeuzuordnung",
     # Ende-zu-Ende-Verschlüsselung

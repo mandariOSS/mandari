@@ -12,6 +12,7 @@ from ._mixins import (
     RISBodiesMixin,
 )
 from .anfragen import (
+    RISAnfrageAuswertungView,
     RISAnfrageDokumentView,
     RISAnfrageView,
 )
@@ -54,6 +55,7 @@ from .search import (
 )
 
 __all__ = [
+    "RISAnfrageAuswertungView",
     "RISAnfrageDokumentView",
     "RISAnfrageView",
     "RISBodiesMixin",

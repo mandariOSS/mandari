@@ -1,0 +1,75 @@
+{% extends "work/base_work.html" %}
+{% comment %}
+Auswertung der Antwortentwürfe (Issue #1488, Schritt 6): je Monat die Zahl der Entwürfe nach Art, die häufigsten
+Themen und die offenen Punkte, ohne Bezug zu Personen (apps.work.ris.auswertung). Kontext: uebersicht (Uebersicht mit
+monate, themen, offene_punkte, gewaehlt), monat_param (gewählter Monat als JJJJ-MM oder leer).
+Ein Monat in der Tabelle führt auf ?monat=JJJJ-MM: Themen und offene Punkte dann nur dieses Monats.
+{% endcomment %}
+
+{% block page_title %}Auswertung der Anfragen{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}
+<c-rahmen.kopfband titel="Auswertung der Anfragen" dicht data-testid="auswertung-kopf"
+    text="Themen und offene Punkte Ihrer Antwortentwürfe der letzten zwölf Monate. Gespeichert sind nur Zahlen, Schlagworte und offene Punkte, nie die Anfrage, der Entwurf oder wer ihn erstellt hat.">
+    <c-slot name="aktionen"><c-ui.button href="{% url 'work:ris_anfrage' org_slug=organization.slug %}" variant="secondary" size="sm" icon="message-square-reply">Anfrage beantworten</c-ui.button></c-slot>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block work_content %}
+{% if not uebersicht.monate %}
+<c-rahmen.abschnitt titel="Noch keine Antwortentwürfe" class="max-w-2xl" data-testid="auswertung-leer">
+    <c-rahmen.satz eng>Sobald Ihre Organisation Antwortentwürfe erstellt, stehen hier je Monat Zahl, Themen und offene Punkte.</c-rahmen.satz>
+</c-rahmen.abschnitt>
+{% else %}
+<div class="grid gap-x-12 gap-y-8 xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] xl:items-start">
+    <c-rahmen.abschnitt titel="Entwürfe je Monat" titel_id="monate-titel" zusatz="{{ uebersicht.anzahl }} insgesamt" data-testid="auswertung-monate">
+        <table class="mt-2 w-full">
+            <thead>
+                <tr class="border-b border-gray-300 dark:border-gray-700">
+                    <c-ui.th dicht>Monat</c-ui.th>
+                    <c-ui.th dicht class="text-right">Bürgeranfragen</c-ui.th>
+                    <c-ui.th dicht class="text-right">Presseanfragen</c-ui.th>
+                    <c-ui.th dicht class="text-right">mit offenen Punkten</c-ui.th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200 dark:divide-gray-800 text-sm tabular-nums">
+                {% for m in uebersicht.monate %}
+                <tr{% if uebersicht.gewaehlt == m.monat %} class="bg-band-grau"{% endif %}>
+                    <td class="px-3 py-2"><a href="?monat={{ m.monat|date:'Y-m' }}" class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4"{% if uebersicht.gewaehlt == m.monat %} aria-current="true"{% endif %}>{{ m.monat|date:"F Y" }}</a></td>
+                    <td class="px-3 py-2 text-right">{{ m.buerger }}</td>
+                    <td class="px-3 py-2 text-right">{{ m.presse }}</td>
+                    <td class="px-3 py-2 text-right">{{ m.mit_offenen_punkten }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if uebersicht.gewaehlt %}<p class="mt-2 text-sm"><c-ui.textlink href="?">Alle zwölf Monate</c-ui.textlink></p>{% endif %}
+    </c-rahmen.abschnitt>
+
+    <div class="min-w-0 space-y-8">
+        <c-rahmen.abschnitt titel="Häufigste Themen" titel_id="themen-titel" zusatz="{% if uebersicht.gewaehlt %}{{ uebersicht.gewaehlt|date:'F Y' }}{% else %}zwölf Monate{% endif %}" data-testid="auswertung-themen">
+            {% if uebersicht.themen %}
+            <ol class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 text-sm">
+                {% for thema, zahl in uebersicht.themen %}
+                <li class="flex items-baseline justify-between gap-4 py-1.5"><span class="min-w-0 wrap-break-word">{{ thema }}</span><span class="tabular-nums text-gray-600 dark:text-gray-400">{{ zahl }}</span></li>
+                {% endfor %}
+            </ol>
+            {% else %}
+            <c-form.hinweis>Keine Schlagworte erfasst.</c-form.hinweis>
+            {% endif %}
+        </c-rahmen.abschnitt>
+        <c-rahmen.abschnitt titel="Dazu lag in den Ratsdaten nichts vor" titel_id="offen-titel" zusatz="{% if uebersicht.gewaehlt %}{{ uebersicht.gewaehlt|date:'F Y' }}{% else %}{{ uebersicht.monate.0.monat|date:'F Y' }}{% endif %}" data-testid="auswertung-offen">
+            {% if uebersicht.offene_punkte %}
+            <ul class="mt-2 space-y-1.5 text-sm list-disc pl-5">
+                {% for punkt in uebersicht.offene_punkte %}<li>{{ punkt }}</li>{% endfor %}
+            </ul>
+            <c-form.hinweis>Offene Punkte zeigen, wozu Anfragen kommen, die die Ratsdaten nicht beantworten. Ohne Hausnummern und ohne Sätze mit Namen gespeichert.</c-form.hinweis>
+            {% else %}
+            <c-form.hinweis>In diesem Monat blieben keine Punkte offen.</c-form.hinweis>
+            {% endif %}
+        </c-rahmen.abschnitt>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

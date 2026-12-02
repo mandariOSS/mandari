@@ -200,6 +200,7 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "ris_overview": ("recherche", "uebersicht", None),
     "ris_search": ("recherche", "suche", None),
     "ris_anfrage": ("recherche", "anfrage", None),
+    "ris_anfrage_auswertung": ("recherche", "anfrage", "Auswertung"),
     "ris_papers": ("recherche", "vorgaenge", None),
     "ris_paper_detail": ("recherche", "vorgaenge", None),
     "ris_decisions": ("recherche", "beschluesse", None),
