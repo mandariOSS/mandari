@@ -195,15 +195,17 @@ def test_hoechstens_so_viele_befehle_zugleich_wie_eingestellt(monkeypatch: pytes
     ]
     for faden in faeden:
         faden.start()
-    ende = time.monotonic() + 5
-    while stand["gestartet"] < 2 and time.monotonic() < ende:
-        time.sleep(0.01)
-    time.sleep(0.2)  # Gelegenheit für einen dritten Start, den es nicht geben darf
-    assert stand["laufend"] == 2
-
-    freigabe.set()
-    for faden in faeden:
-        faden.join(10)
+    try:
+        ende = time.monotonic() + 5
+        while stand["gestartet"] < 2 and time.monotonic() < ende:
+            time.sleep(0.01)
+        time.sleep(0.2)  # Gelegenheit für einen dritten Start, den es nicht geben darf
+        assert stand["laufend"] == 2
+    finally:
+        # Auch wenn die Prüfung oben scheitert: Fäden freigeben, damit keiner den nächsten Test stört
+        freigabe.set()
+        for faden in faeden:
+            faden.join(10)
     assert stand == {"laufend": 0, "hoechstens": 2, "gestartet": 4}
 
 
