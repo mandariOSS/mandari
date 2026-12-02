@@ -141,7 +141,7 @@ def _unterlagen_alle(items: list[FactionAgendaItem], membership: Membership) -> 
     papier_ids = {paper.pk for liste in papiere.values() for paper in liste}
     dateien: dict[Any, list[Any]] = {}
     if papier_ids:
-        for datei in ris.files_of_papers(papier_ids).defer("text_content", "raw_json"):
+        for datei in ris.files_of_papers(papier_ids, without_text=True):
             dateien.setdefault(datei.paper_id, []).append(datei)
     motion_durch = FactionAgendaItem.related_motions.through.objects.filter(factionagendaitem_id__in=ids)
     motion_zuordnung = list(motion_durch.values_list("factionagendaitem_id", "motion_id"))

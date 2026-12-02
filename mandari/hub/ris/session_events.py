@@ -854,7 +854,12 @@ class SessionEvents:
         if vote_public_before and not vote_public_after:
             # TOP nicht mehr veröffentlicht oder Ergebnis zurückgenommen (offen bzw. ohne Abstimmung)
             reason = retraction.REASON_WITHDRAWN if public else retraction.REASON_NOT_PUBLIC
-            drafts.extend(retraction.drafts("Voting", voting, reason))
+            # Bleibt der Punkt öffentlich (Ergebnis zurückgenommen), nennt die Rücknahme ihn und seine Sitzung (Issue
+            # #538): Der Änderungsfeed meldet den Punkt geändert, und wer Einzelstimmen gespeichert hat, entfernt sie.
+            # Endet die Veröffentlichung des Punkts, meldet seine eigene Rücknahme das schon; ein Verweis hier ergäbe
+            # im Feed hinter seinem ``delete`` ein ``upsert`` desselben Punkts.
+            traeger = {"agenda_item": item, "meeting": self.ref("meeting", after.meeting_id)} if public else None
+            drafts.extend(retraction.drafts("Voting", voting, reason, embedded_in=traeger))
         if result_new in VOTED_RESULTS and (vote_changed or (vote_public_after and not vote_public_before)):
             payload = {
                 "voting": str(voting),
