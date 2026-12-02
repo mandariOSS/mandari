@@ -137,10 +137,17 @@ solange Megolm-Sicherung und Tresor für sie weiterlaufen.
 - **Identität je Mitgliedschaft.** Eine Person hat in jeder Organisation eine eigene Krypto-Identität mit eigener
   Kennung `@<Mitgliedschaft>:e2e.mandari`. Das hält Mandanten getrennt (A7), macht Austritt zu einem Löschen aller
   Schlüssel der Mitgliedschaft und lässt jede Organisation selbst schalten. Wer in zwei Organisationen ist, richtet
-  zwei Identitäten ein.
-- **Gruppe = Organisation.** Ein Megolm-Raum je Organisation (`!kommentare-<Organisation>:e2e.mandari`). Mitglieder
-  des Raums sind die aktiven Mitgliedschaften, die Aufgaben sehen dürfen (`tasks.view`) und eine eingerichtete
-  Identität haben; der Browser zeigt sie als „Wer mitlesen kann“.
+  zwei Identitäten ein. Das ist eine bewusste Entscheidung (Projektleitung, 03.12.2026). Später möglich ist **eine
+  Identität je Konto** für alle Organisationen der Person: eine Passphrase, ein Satz Geräte, eine Bestätigung je
+  Person. Dafür bräuchte der Schlüsseldienst einen Bereich außerhalb der Organisationen (das Konto), und Abfragen
+  von Geräten müssten trotzdem auf die gemeinsamen Gruppen beschränkt bleiben, damit eine Organisation nicht sieht, in
+  welchen anderen eine Person ist. Neu bewertet wird, sobald Mehrfachmitgliedschaften häufig werden.
+- **Gruppe = Organisation.** Ein Megolm-Raum je Organisation (`!kommentare-<Organisation>:e2e.mandari`) für alle
+  Ende-zu-Ende verschlüsselten Inhaltsarten. Mitglieder des Raums sind die aktiven Mitgliedschaften (keine Gäste) mit
+  einem der Rechte der Inhaltsarten (Aufgaben anzeigen, Anträge anzeigen, Sitzungen vorbereiten) und einer
+  eingerichteten Identität; der Browser zeigt sie als „Wer mitlesen kann“. Gäste und Mitglieder anderer
+  Organisationen, mit denen ein Dokument geteilt ist, gehören nicht dazu: Sie lesen verschlüsselte Kommentare nicht und
+  kommentieren wie bisher, ihre Beiträge sind als „nicht Ende-zu-Ende verschlüsselt“ gekennzeichnet.
 - **Geräte.** Jedes Gerät (Browser-Profil) erzeugt seine Schlüssel selbst und lädt nur öffentliche Schlüssel hoch.
   Das erste Gerät erzeugt die Cross-Signing-Schlüssel; jedes weitere Gerät signiert sich mit dem
   Selbst-Signierschlüssel aus dem Tresor. Schlüssel werden nur an Geräte verteilt, die ihre Eigentümerin signiert hat
@@ -252,10 +259,24 @@ unmittelbar mit der Anfrage sendet); die erste KI-Funktion für verschlüsselte 
 
 ### Was verschlüsselt wird
 
-1. **Jetzt:** Kommentare an Aufgaben (`TaskActivity`, Typ `comment`), schaltbar je Organisation, Standard aus.
-2. **Danach nach Abwägung**, jeweils eigenes Issue: Kommentare an Anträgen (ohne KI-Vorschläge, Textstellen bleiben
-   Kennungen), Notizen der Sitzungsvorbereitung, ein Nachrichtenbereich der Organisation, falls er kommt. Kommentare
-   an Vorlagen mit der Sichtbarkeit „beratende Gremien“ verlassen die Organisation und brauchen eine eigene Gruppe.
+Schaltbar je Organisation, Standard aus. Reihenfolge nach Nutzen und Aufwand (Stand 03.12.2026):
+
+1. **Kommentare an Aufgaben** (`TaskActivity`, Typ `comment`), umgesetzt in 0.15.
+2. **Kommentare an Dokumenten (Anträgen)** (`MotionComment`) mit Antworten und der Notiz zu einem
+   Änderungsvorschlag, 0.15. Der Vorschlag selbst bleibt lesbar: Er ändert den Dokumenttext, und der ist
+   Sache der serverseitigen Verschlüsselung (#1695). Markierte Textstellen bleiben ebenso Dokumenttext.
+3. **Diskussion der Sitzungsvorbereitung**: Kommentare an Vorlagen (`PaperComment`) und die Notizen der
+   Organisation im selben Thread (`AgendaItemNote`), 0.15. „Alle beratenden Gremien“ verlässt die Organisation und
+   bleibt für Ende-zu-Ende-Inhalte gesperrt, bis es eine Gruppe über Organisationen hinweg gibt.
+4. **Private Notizen zu Tagesordnungspunkten** (`AgendaPrivateNote`): nur für die eigene Person, also nur die eigenen
+   Geräte als Gruppe; hoher Nutzen, wenig Aufwand. Nächster Zug.
+5. **Redebeiträge** (`AgendaSpeechNote`) und **Begründungen der Positionen** (`AgendaItemPosition`): Positionen
+   fließen in Zusammenfassung, Fraktionssitzung und Exporte, die der Server erzeugt; verschlüsselt ginge das nur im
+   Browser. Nach Abwägung je Ausgabe.
+6. **Notizen der laufenden Fraktionssitzung** (`FactionNotesState`) und **Dokumente selbst**: gemeinsames Bearbeiten
+   in Echtzeit (Yjs) braucht verschlüsselte Aktualisierungen statt eines Zustands auf dem Server, Protokoll und PDF
+   entstehen heute auf dem Server. Größter Umbau, eigenes Epic.
+7. Ein Nachrichtenbereich der Organisation, falls er kommt, von Anfang an Ende-zu-Ende.
 
 ## Folgen
 
