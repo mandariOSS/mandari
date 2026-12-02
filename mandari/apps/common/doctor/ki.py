@@ -12,11 +12,11 @@ Die Zeile der KI-Einstellungen wird nur gelesen, nicht angelegt.
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Any, Final
 
 import httpx
 
-from .kern import Befund, Kontext, fehler, ok, pruefung, uebersprungen, warnung
+from .kern import Befund, Kontext, Status, fehler, ok, pruefung, uebersprungen, warnung
 
 _WO: Final = "KI-Einstellungen im Admin; erlaubte Hosts: KI_ERLAUBTE_HOSTS in der .env (docs/KI.md)."
 _PRUEFEN: Final = (
@@ -41,23 +41,16 @@ def _modellliste(basis: str, schluessel: str, zeitgrenze: float) -> tuple[int, l
     return 200, [str(e.get("id")) for e in eintraege if isinstance(e, dict) and e.get("id")]
 
 
-@pruefung("ki", "KI-Anbieter", rang=70)
-def pruefe_ki(kontext: Kontext) -> Befund:
+def _hauptanbieter(ki: Any, kontext: Kontext) -> Befund | None:
+    """Befund des OpenAI-kompatiblen Endpunkts (Work, Bürgerportal); ``None``, wenn keiner eingerichtet ist."""
     from apps.common import ki_anbieter
-    from apps.common.models import AISettings
 
-    try:
-        ki = AISettings.objects.filter(pk=1).first() or AISettings()
-    except Exception as exc:  # noqa: BLE001 - etwa fehlende Tabelle vor der ersten Migration
-        return fehler(f"KI-Einstellungen nicht lesbar ({type(exc).__name__})", "Datenbank erreichbar und migriert?")
     if not (ki.provider or ki.api_key_encrypted):
-        return uebersprungen("kein Anbieter eingerichtet: Die KI-Funktionen sind aus", _WO)
+        return None
     endpunkt = ki_anbieter.endpunkt_der_einstellungen(ki)
     if isinstance(endpunkt, str):
         # Feste Gründe aus ki_anbieter (fehlender Schlüssel, Host nicht freigegeben …), nie ein Wert
         return fehler(f"eingerichtet, aber nicht nutzbar: {endpunkt}", _WO)
-
-    einzelheiten: list[str] = []
     try:
         status, modelle = _modellliste(endpunkt.base_url, endpunkt.api_key, kontext.zeitgrenze)
     except httpx.TimeoutException:
@@ -67,33 +60,58 @@ def pruefe_ki(kontext: Kontext) -> Befund:
     if status in (401, 403):
         return fehler(f"{endpunkt.host}: Schlüssel abgelehnt (HTTP {status})", _WO)
     if status != 200:
-        befund = warnung(
+        return warnung(
             f"{endpunkt.host}: Modellliste nicht abrufbar (HTTP {status}), Erreichbarkeit unklar",
             f"Nicht jeder Anbieter bietet /models an. {_PRUEFEN}",
         )
-    else:
-        fehlend = [
-            f"Modell {modell} ({zweck}) steht nicht in der Liste des Anbieters"
-            for modell, zweck in ki_anbieter._zu_pruefende_modelle(ki)
-            if modell not in modelle
-        ]
-        einzelheiten.extend(fehlend)
-        if fehlend:
-            befund = warnung(
-                f"{endpunkt.host}: Schlüssel angenommen, {len(fehlend)} Modell(e) unbekannt",
-                f"Modellnamen in den KI-Einstellungen prüfen. {_PRUEFEN}",
-                einzelheiten,
-            )
-        else:
-            befund = ok(f"{endpunkt.host}: Schlüssel angenommen, alle eingetragenen Modelle angeboten")
+    fehlend = [
+        f"Modell {modell} ({zweck}) steht nicht in der Liste des Anbieters"
+        for modell, zweck in ki_anbieter.zu_pruefende_modelle(ki)
+        if modell not in modelle
+    ]
+    if fehlend:
+        return warnung(
+            f"{endpunkt.host}: Schlüssel angenommen, {len(fehlend)} Modell(e) unbekannt",
+            f"Modellnamen in den KI-Einstellungen prüfen. {_PRUEFEN}",
+            fehlend,
+        )
+    return ok(f"{endpunkt.host}: Schlüssel angenommen, alle eingetragenen Modelle angeboten")
 
+
+#: Reihenfolge der Schwere, um Teilbefunde zusammenzufassen
+_SCHWERE: Final = {Status.OK: 0, Status.UEBERSPRUNGEN: 0, Status.WARNUNG: 1, Status.FEHLER: 2}
+
+
+@pruefung("ki", "KI-Anbieter", rang=70)
+def pruefe_ki(kontext: Kontext) -> Befund:
+    from django.conf import settings
+
+    from apps.common import ki_anbieter
+    from apps.common.models import AISettings
+
+    if getattr(settings, "DEMO_INSTANCE", False):
+        return uebersprungen("öffentliche Demo: KI immer aus")
+    try:
+        ki = AISettings.objects.filter(pk=1).first() or AISettings()
+    except Exception as exc:  # noqa: BLE001 - etwa fehlende Tabelle vor der ersten Migration
+        return fehler(f"KI-Einstellungen nicht lesbar ({type(exc).__name__})", "Datenbank erreichbar und migriert?")
+    haupt = _hauptanbieter(ki, kontext)
     claude = ki_anbieter.claude_der_einstellungen(ki)
+    if haupt is None and claude is None:
+        return uebersprungen("kein Anbieter eingerichtet: Die KI-Funktionen sind aus", _WO)
+
+    status = haupt.status if haupt is not None else Status.OK
+    meldung = haupt.meldung if haupt is not None else "kein Anbieter für Work, KI-Assistent und KI-Verortung"
+    hinweise = [haupt.hinweis] if haupt is not None and haupt.hinweis else []
+    zeilen = list(haupt.einzelheiten) if haupt is not None else []
     if isinstance(claude, str):
-        return warnung(befund.meldung, f"Zusammenfassungen (Claude): {claude}", [*befund.einzelheiten])
-    if claude is not None:
+        zeilen.append(f"Zusammenfassungen (Claude): {claude}")
+        status = max(status, Status.WARNUNG, key=_SCHWERE.__getitem__)
+    elif claude is not None:
         ergebnis = ki_anbieter.pruefe_claude(claude, zeitgrenze=kontext.zeitgrenze)
-        zeile = f"Zusammenfassungen (Claude), Modell {ergebnis.modell}: {ergebnis.meldung}"
+        zeilen.append(f"Zusammenfassungen (Claude), Modell {ergebnis.modell}: {ergebnis.meldung}")
         if not ergebnis.ok:
-            return warnung(befund.meldung, _WO, [*befund.einzelheiten, zeile])
-        return type(befund)(befund.status, befund.meldung, befund.hinweis, (*befund.einzelheiten, zeile))
-    return befund
+            status = max(status, Status.WARNUNG, key=_SCHWERE.__getitem__)
+    if status is not Status.OK and _WO not in " ".join(hinweise):
+        hinweise.append(_WO)
+    return Befund(status, meldung, " ".join(hinweise), tuple(zeilen))

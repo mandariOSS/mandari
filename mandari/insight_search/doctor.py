@@ -8,10 +8,12 @@ Zugangsdaten tragen.
 
 from __future__ import annotations
 
+import base64
 import json
 import urllib.error
 import urllib.request
 from typing import Final
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from django.conf import settings
 
@@ -28,9 +30,17 @@ def pruefe_suchindex(kontext: Kontext) -> Befund:
     url = str(getattr(settings, "ELASTICSEARCH_URL", "") or "").strip().rstrip("/")
     if not url:
         return uebersprungen("nicht eingestellt (ELASTICSEARCH_URL leer): Die Suche läuft über die Datenbank")
+    # Zugangsdaten in der Adresse (http://nutzer:passwort@host) nimmt urllib nicht an: als Basic-Auth senden
+    teile = urlsplit(url)
+    kopf: dict[str, str] = {}
+    if teile.username is not None:
+        zugang = f"{unquote(teile.username)}:{unquote(teile.password or '')}".encode()
+        kopf["Authorization"] = "Basic " + base64.b64encode(zugang).decode()
+        url = urlunsplit(teile._replace(netloc=teile.netloc.rsplit("@", 1)[1]))
     try:
         # Feste Adresse aus den Einstellungen, kein Wert aus einer Anfrage
-        with urllib.request.urlopen(f"{url}/_cluster/health", timeout=kontext.zeitgrenze) as antwort:  # noqa: S310
+        anfrage = urllib.request.Request(f"{url}/_cluster/health", headers=kopf)  # noqa: S310
+        with urllib.request.urlopen(anfrage, timeout=kontext.zeitgrenze) as antwort:  # noqa: S310
             daten = json.loads(antwort.read(65536).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         hinweis = "Zugang zum Suchindex prüfen." if exc.code in (401, 403) else _WO

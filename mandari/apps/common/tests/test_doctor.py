@@ -52,6 +52,7 @@ from apps.common.models import SiteSettings
 from apps.common.tests import test_umgebung_compose as compose
 from apps.events import presence
 from insight_core import doctor as ablage
+from insight_core.services import dienste as geodienste
 from insight_core.services import object_storage
 
 REPO = Path(__file__).resolve().parents[4]
@@ -76,6 +77,25 @@ SMTP_PASSWORT = "GEHEIM-smtp-passwort-systemeinstellungen-4711"
 SMTP_BENUTZER = "GEHEIM-smtp-benutzer@mail.invalid"
 KURZ = "kurzGEHEIM"  # kürzer als kern.MINDESTLAENGE: Nur feste Meldungstexte halten es draußen
 TEILE = ("GEHEIM", "4711")
+
+
+@pytest.fixture(autouse=True)
+def kein_netz(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keine Prüfung fragt in diesen Tests Dienste außer Haus an (Suchindex, KI, Texterkennung, Geodienste)."""
+    import httpx
+
+    from apps.common.doctor import ki as ki_pruefung
+
+    def gesperrt(*args: Any, **kwargs: Any) -> Any:
+        raise httpx.ConnectError("im Test kein Netz")
+
+    def urlopen_gesperrt(*args: Any, **kwargs: Any) -> Any:
+        raise ConnectionRefusedError("im Test kein Netz")
+
+    monkeypatch.setattr(ablage, "_abruf", gesperrt)
+    monkeypatch.setattr(ki_pruefung, "_modellliste", gesperrt)
+    monkeypatch.setattr("insight_search.doctor.urllib.request.urlopen", urlopen_gesperrt)
+    monkeypatch.setattr(geodienste, "warten", lambda url, dienst, max_wait=None: True)
 
 
 def _ohne_geheimnis(text: str) -> None:
@@ -966,7 +986,6 @@ def alles_voller_geheimnisse(
 
     from apps.common.doctor import ki as ki_pruefung
     from apps.common.models import AISettings
-    from insight_search import doctor as suchindex
     from insight_sync import doctor as ingestor
 
     settings.ELASTICSEARCH_URL = f"http://es:{GEHEIM['OBJ_SECRET']}@es.invalid:9200"
@@ -974,7 +993,7 @@ def alles_voller_geheimnisse(
     def suchindex_kaputt(url: str, timeout: float) -> Any:
         raise urllib.error.URLError(f"keine Verbindung zu {url}")
 
-    monkeypatch.setattr(suchindex.urllib.request, "urlopen", suchindex_kaputt)
+    monkeypatch.setattr("insight_search.doctor.urllib.request.urlopen", suchindex_kaputt)
     monkeypatch.setattr(ingestor, "ingestor_activity", lambda: None)
     settings.KI_ERLAUBTE_HOSTS = ["ki.invalid", "ocr.invalid"]
     ki = AISettings(
@@ -993,7 +1012,7 @@ def alles_voller_geheimnisse(
 
     monkeypatch.setattr(ki_pruefung, "_modellliste", ki_kaputt)
     settings.TEXT_EXTRACTION_RUNNER = "ingestor"
-    monkeypatch.setattr(ablage.shutil, "which", lambda programm: None)
+    monkeypatch.setattr("insight_core.doctor.shutil.which", lambda programm: None)
     settings.MISTRAL_API_KEY = GEHEIM["MISTRAL_API_KEY"]
     settings.MISTRAL_BASE_URL = "https://ocr.invalid/v1"
 
@@ -1001,7 +1020,7 @@ def alles_voller_geheimnisse(
         raise httpx.ConnectError(f"{kopf} an {url}")
 
     monkeypatch.setattr(ablage, "_abruf", abruf_kaputt)
-    monkeypatch.setattr(ablage.dienste, "warten", lambda url, dienst, max_wait=None: True)
+    monkeypatch.setattr(geodienste, "warten", lambda url, dienst, max_wait=None: True)
     mailserver.fehler_bei["login"] = smtplib.SMTPAuthenticationError(
         535, f"5.7.8 {SMTP_BENUTZER}:{SMTP_PASSWORT} rejected".encode()
     )

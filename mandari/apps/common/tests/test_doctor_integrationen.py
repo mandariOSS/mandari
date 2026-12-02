@@ -11,6 +11,7 @@ Fehlermeldung eines ersetzten Dienstes trägt ein Geheimnis; keines darf im Befu
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import subprocess
@@ -26,6 +27,7 @@ from django.urls import reverse
 from apps.common.doctor import Kontext, Pruefung, Status, ok, schalter
 from apps.common.doctor import ki as ki_pruefung
 from insight_core import doctor as ablage
+from insight_core.services import dienste
 from insight_search import doctor as suchindex
 from insight_sync import doctor as ingestor
 
@@ -53,16 +55,16 @@ class _Antwort(io.BytesIO):
         self.close()
 
 
-def _cluster(monkeypatch: pytest.MonkeyPatch, ergebnis: Any) -> list[str]:
-    aufrufe: list[str] = []
+def _cluster(monkeypatch: pytest.MonkeyPatch, ergebnis: Any) -> list[tuple[str, str]]:
+    aufrufe: list[tuple[str, str]] = []
 
-    def urlopen(url: str, timeout: float) -> _Antwort:
-        aufrufe.append(url)
+    def urlopen(anfrage: Any, timeout: float) -> _Antwort:
+        aufrufe.append((anfrage.full_url, anfrage.get_header("Authorization") or ""))
         if isinstance(ergebnis, BaseException):
             raise ergebnis
         return _Antwort(json.dumps(ergebnis).encode())
 
-    monkeypatch.setattr(suchindex.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr("insight_search.doctor.urllib.request.urlopen", urlopen)
     return aufrufe
 
 
@@ -82,7 +84,9 @@ def test_suchindex_meldet_den_zustand_des_clusters(
     aufrufe = _cluster(monkeypatch, {"status": zustand, "number_of_nodes": 1})
     befund = suchindex.pruefe_suchindex(KONTEXT)
     assert befund.status is status
-    assert aufrufe == [f"http://nutzer:{GEHEIM}@es.invalid:9200/_cluster/health"]
+    # Zugangsdaten aus der Adresse gehen als Basic-Auth mit, die Adresse selbst ohne sie
+    zugang = base64.b64encode(f"nutzer:{GEHEIM}".encode()).decode()
+    assert aufrufe == [("http://es.invalid:9200/_cluster/health", f"Basic {zugang}")]
     _ohne_geheimnis(*_texte(befund))
 
 
@@ -172,9 +176,12 @@ def test_schalter_ab_werk_ohne_widerspruch(schalter_aus: Any) -> None:
         ({"SEARCH_INDEX_SUBSCRIPTION": "aktiv"}, Status.FEHLER),
         ({"SEARCH_INDEX_SUBSCRIPTION": "aktiv", "INGESTOR_EVENTS_ENABLED": True}, Status.OK),
         ({"OPARL_CHANGES_ENABLED": True}, Status.WARNUNG),
-        ({"WORK_NOTIFICATION_SUBSCRIPTION": "aktiv"}, Status.FEHLER),
-        ({"RIS_SESSION_PROJECTOR": "schatten"}, Status.WARNUNG),
+        # Den Feed der Session-Schnittstelle speisen auch die Ereignisse von Session
+        ({"OPARL_CHANGES_ENABLED": True, "SESSION_EVENTS": "schatten"}, Status.OK),
+        # Der RIS-Projektor wirkt auch mit Ereignissen je Mandant (dokumentierter Weg): kein Fehlalarm
+        ({"RIS_SESSION_PROJECTOR": "schatten"}, Status.OK),
         ({"INGESTOR_EVENTS_ENABLED": True, "EVENTS_WORKER_REQUIRED": "false"}, Status.WARNUNG),
+        ({"INGESTOR_EVENTS_ENABLED": True, "EVENTS_WORKER_REQUIRED": "0"}, Status.WARNUNG),
     ],
 )
 def test_schalter_widersprueche(schalter_aus: Any, einstellungen: dict[str, Any], status: Status) -> None:
@@ -187,11 +194,11 @@ def test_schalter_widersprueche(schalter_aus: Any, einstellungen: dict[str, Any]
 
 
 def test_schalter_als_system_check_fuer_deploy(schalter_aus: Any) -> None:
-    schalter_aus.WORK_NOTIFICATION_SUBSCRIPTION = "aktiv"
+    schalter_aus.SEARCH_INDEX_SUBSCRIPTION = "aktiv"
     meldungen = checks.run_checks(include_deployment_checks=True, tags=[checks.Tags.compatibility])
     eigene = [m for m in meldungen if m.id == "mandari.W964"]
     assert len(eigene) == 1 and eigene[0].level == checks.WARNING
-    assert "TASKS_BACKEND=journal" in eigene[0].msg
+    assert "INGESTOR_EVENTS_ENABLED" in eigene[0].msg
     # Ohne --deploy läuft die Prüfung nicht: Der Start bleibt unberührt
     assert not [m for m in checks.run_checks(tags=[checks.Tags.compatibility]) if m.id == "mandari.W964"]
 
@@ -251,6 +258,33 @@ def test_ki_modellliste(
     _ohne_geheimnis(*_texte(befund))
 
 
+@pytest.mark.django_db
+def test_ki_in_der_demo_uebersprungen(settings: Any) -> None:
+    settings.DEMO_INSTANCE = True
+    assert ki_pruefung.pruefe_ki(KONTEXT).status is Status.UEBERSPRUNGEN
+
+
+@pytest.mark.django_db
+def test_ki_nur_claude_fuer_zusammenfassungen_wird_geprueft(monkeypatch: pytest.MonkeyPatch, settings: Any) -> None:
+    from apps.common import ki_anbieter
+
+    settings.DEMO_INSTANCE = False
+    endpunkt = object()
+    geprueft: list[object] = []
+    monkeypatch.setattr(ki_anbieter, "claude_der_einstellungen", lambda ki: endpunkt)
+
+    def pruefe_claude(claude: object, zeitgrenze: float) -> Any:
+        geprueft.append(claude)
+        return ki_anbieter.Pruefergebnis(
+            ok=False, art="schluessel", meldung="Schlüssel abgelehnt (HTTP 401)", modell="m"
+        )
+
+    monkeypatch.setattr(ki_anbieter, "pruefe_claude", pruefe_claude)
+    befund = ki_pruefung.pruefe_ki(KONTEXT)
+    assert geprueft == [endpunkt]
+    assert befund.status is Status.WARNUNG and "Claude" in befund.einzelheiten[0]
+
+
 def test_ki_host_nicht_freigegeben_ist_ein_fehler(ki_eingerichtet: Any, settings: Any) -> None:
     settings.KI_ERLAUBTE_HOSTS = []
     befund = ki_pruefung.pruefe_ki(KONTEXT)
@@ -275,22 +309,25 @@ def test_texterkennung_ohne_programme(
     settings: Any, monkeypatch: pytest.MonkeyPatch, runner: str, status: Status
 ) -> None:
     settings.TEXT_EXTRACTION_RUNNER = runner
-    monkeypatch.setattr(ablage.shutil, "which", lambda programm: None)
+    monkeypatch.setattr("insight_core.doctor.shutil.which", lambda programm: None)
     befund = ablage.pruefe_texterkennung(KONTEXT)
     assert befund.status is status and "tesseract und pdftoppm fehlt" in befund.meldung
 
 
-@pytest.mark.parametrize(("sprachen", "status"), [("eng\ndeu\nosd\n", Status.OK), ("eng\nosd\n", Status.FEHLER)])
+@pytest.mark.parametrize(
+    ("sprachen", "status"),
+    [("eng\ndeu\nosd\n", Status.OK), ("eng\nosd\n", Status.FEHLER), ("deu\neng\n", Status.OK)],
+)
 def test_texterkennung_braucht_das_deutsche_sprachpaket(
     monkeypatch: pytest.MonkeyPatch, sprachen: str, status: Status
 ) -> None:
-    monkeypatch.setattr(ablage.shutil, "which", lambda programm: f"/usr/bin/{programm}")
+    monkeypatch.setattr("insight_core.doctor.shutil.which", lambda programm: f"/usr/bin/{programm}")
 
     def tesseract(befehl: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
         assert befehl == ["tesseract", "--list-langs"]
         return subprocess.CompletedProcess(befehl, 0, stdout=f'List of available languages in "/x" (3):\n{sprachen}')
 
-    monkeypatch.setattr(ablage.subprocess, "run", tesseract)
+    monkeypatch.setattr("insight_core.doctor.subprocess.run", tesseract)
     assert ablage.pruefe_texterkennung(KONTEXT).status is status
 
 
@@ -355,7 +392,11 @@ def test_geodienste_mit_kennung_und_im_takt(
     getaktet: list[str] = []
     abgerufen: list[tuple[str, dict[str, str]]] = []
     antworten = iter(codes)
-    monkeypatch.setattr(ablage.dienste, "warten", lambda url, dienst, max_wait=None: getaktet.append(dienst) or True)
+    def warten(url: str, dienst: str, max_wait: float | None = None) -> bool:
+        getaktet.append(dienst)
+        return True
+
+    monkeypatch.setattr(dienste, "warten", warten)
 
     def abruf(url: str, kopf: dict[str, str], zeitgrenze: float) -> httpx.Response:
         abgerufen.append((url, kopf))
@@ -364,17 +405,39 @@ def test_geodienste_mit_kennung_und_im_takt(
     monkeypatch.setattr(ablage, "_abruf", abruf)
     befund = ablage.pruefe_geodienste(KONTEXT)
     assert befund.status is status and len(befund.einzelheiten) == 3
-    assert getaktet == [ablage.dienste.PHOTON, ablage.dienste.KACHELN, ablage.dienste.NOMINATIM]
+    assert getaktet == [dienste.PHOTON, dienste.KACHELN, dienste.NOMINATIM]
     assert abgerufen[0][0] == "https://photon.beispiel.example/api/?q=Rathaus&limit=1"
-    assert all(kopf == {"User-Agent": ablage.dienste.USER_AGENT} for _, kopf in abgerufen)
+    assert all(kopf == {"User-Agent": dienste.USER_AGENT} for _, kopf in abgerufen)
 
 
 def test_geodienste_ohne_freien_takt_fragen_nicht_an(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     settings.GEOREF_ENABLED = False
-    monkeypatch.setattr(ablage.dienste, "warten", lambda url, dienst, max_wait=None: False)
+    monkeypatch.setattr(dienste, "warten", lambda url, dienst, max_wait=None: False)
     monkeypatch.setattr(ablage, "_abruf", lambda *args: pytest.fail("ohne freien Takt keine Anfrage"))
     befund = ablage.pruefe_geodienste(KONTEXT)
-    assert befund.status is Status.OK and all("nicht geprüft" in zeile for zeile in befund.einzelheiten)
+    assert befund.status is Status.UEBERSPRUNGEN and all("nicht geprüft" in zeile for zeile in befund.einzelheiten)
+
+
+def test_geodienste_bleiben_ohne_netz_unter_der_zeitgrenze(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stille Firewall: Jede Probe bekommt nur ihren Anteil, der Lauf meldet eine Warnung statt „keine Antwort“."""
+    settings.GEOREF_ENABLED = True
+    settings.PHOTON_API_URL = "https://photon.beispiel.example/api/"
+    budgets: list[float] = []
+    def warten(url: str, dienst: str, max_wait: float = 0.0) -> bool:
+        budgets.append(max_wait)
+        return True
+
+    monkeypatch.setattr(dienste, "warten", warten)
+
+    def haengt(url: str, kopf: dict[str, str], zeitgrenze: float) -> httpx.Response:
+        budgets.append(zeitgrenze)
+        raise httpx.ConnectTimeout("keine Antwort")
+
+    monkeypatch.setattr(ablage, "_abruf", haengt)
+    befund = ablage.pruefe_geodienste(Kontext(zeitgrenze=10.0))
+    assert befund.status is Status.WARNUNG
+    # Je Probe Warten und Abruf zusammen höchstens ein Viertel der Zeitgrenze (drei Proben plus Reserve)
+    assert sum(budgets) <= 10.0 * 3 / 4 + 1e-9
 
 
 # ---------------------------------------------------------------------------------------------- Admin

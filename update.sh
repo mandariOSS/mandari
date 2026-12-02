@@ -919,7 +919,7 @@ verify_installation
 echo ""
 log "Konfiguration und Integrationen prüfen (manage.py doctor)"
 if ! docker exec -i "$APP_CONTAINER" python manage.py doctor --zeitgrenze 15 --env-datei - < "$SCRIPT_DIR/.env" 2>&1 | tee -a "$UPDATE_LOG"; then
-    warn "  doctor meldet Fehler (oben, jeweils mit Hinweis); das Update bleibt bestehen."
+    warn "  doctor meldet Fehler oder lief nicht (oben, jeweils mit Hinweis); das Update bleibt bestehen."
 fi
 
 # =============================================================================

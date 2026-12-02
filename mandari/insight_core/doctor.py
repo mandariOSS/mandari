@@ -102,7 +102,12 @@ def pruefe_texterkennung(kontext: Kontext) -> Befund:
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return warnung(f"tesseract antwortet nicht ({type(exc).__name__})", "Installation von Tesseract prüfen.")
-    sprachen = {zeile.strip() for zeile in (ausgabe.stdout or "").splitlines()[1:] if zeile.strip()}
+    # Kopfzeile „List of available languages …“ gezielt auslassen (manche Versionen schreiben sie nach stderr)
+    sprachen = {
+        zeile.strip()
+        for zeile in (ausgabe.stdout or "").splitlines()
+        if zeile.strip() and not zeile.startswith("List of available")
+    }
     if SPRACHE not in sprachen:
         return fehler(
             f"Sprachpaket {SPRACHE} fehlt: Die Erkennung bricht ab",
@@ -159,12 +164,16 @@ def pruefe_texterkennung_extern(kontext: Kontext) -> Befund:
 _NOMINATIM_STATUS: Final = "https://nominatim.openstreetmap.org/status?format=json"
 
 
-def _geoprobe(name: str, dienst: str, url: str, kontext: Kontext) -> tuple[bool, str]:
-    """Eine Anfrage mit unserer Kennung im Takt je Host; ``(erreichbar, Zeile)``. Die Zeile nennt nur Name und Art."""
-    if not dienste.warten(url, dienst, max_wait=min(2.0, kontext.zeitgrenze / 4)):
-        return True, f"{name}: nicht geprüft, der Takt je Host ließ gerade keine Anfrage zu"
+def _geoprobe(name: str, dienst: str, url: str, budget: float) -> tuple[bool | None, str]:
+    """
+    Eine Anfrage mit unserer Kennung im Takt je Host, Warten und Abruf zusammen höchstens ``budget`` Sekunden.
+    ``(erreichbar, Zeile)``, ``None`` = nicht geprüft. Die Zeile nennt nur Name und Art.
+    """
+    warten = min(1.0, budget / 4)
+    if not dienste.warten(url, dienst, max_wait=warten):
+        return None, f"{name}: nicht geprüft, der Takt je Host ließ gerade keine Anfrage zu"
     try:
-        antwort = _abruf(url, dienste.headers(), kontext.zeitgrenze / 2)
+        antwort = _abruf(url, dienste.headers(), budget - warten)
     except httpx.HTTPError as exc:
         return False, f"{name}: nicht erreichbar ({type(exc).__name__})"
     if antwort.status_code != 200:
@@ -186,13 +195,23 @@ def pruefe_geodienste(kontext: Kontext) -> Befund:
     if getattr(settings, "GEOREF_ENABLED", False) and photon:
         trenner = "&" if "?" in photon else "?"
         proben.insert(0, ("Photon (Verortung)", dienste.PHOTON, f"{photon}{trenner}q=Rathaus&limit=1"))
-    ergebnisse = [_geoprobe(name, dienst, url, kontext) for name, dienst, url in proben]
+    # Nacheinander, jede mit ihrem Anteil an der Zeitgrenze: Ohne Netz nach außen (stille Firewall) bleibt der Lauf so
+    # unter der Grenze und meldet eine Warnung statt „keine Antwort“
+    budget = kontext.zeitgrenze / (len(proben) + 1)
+    ergebnisse = [_geoprobe(name, dienst, url, budget) for name, dienst, url in proben]
     zeilen = [zeile for _, zeile in ergebnisse]
-    gestoert = sum(1 for erreichbar, _ in ergebnisse if not erreichbar)
+    gestoert = sum(1 for erreichbar, _ in ergebnisse if erreichbar is False)
+    geprueft = sum(1 for erreichbar, _ in ergebnisse if erreichbar is not None)
+    if not geprueft:
+        return Befund(
+            Status.UEBERSPRUNGEN, "nicht geprüft: Der Takt je Host ließ gerade keine Anfrage zu", "", tuple(zeilen)
+        )
     if gestoert:
         return warnung(
             f"{gestoert} von {len(proben)} Diensten nicht erreichbar: Karten oder Verortung eingeschränkt",
             "Ausgehende Verbindungen (HTTPS) erlaubt? Eigene Photon-Instanz: PHOTON_API_URL (docs/INSIGHT.md).",
             zeilen,
         )
-    return Befund(Status.OK, f"alle {len(proben)} Dienste erreichbar", "", tuple(zeilen))
+    nicht_geprueft = len(proben) - geprueft
+    zusatz = f", {nicht_geprueft} nicht geprüft (Takt je Host)" if nicht_geprueft else ""
+    return Befund(Status.OK, f"{geprueft} von {len(proben)} Diensten erreichbar{zusatz}", "", tuple(zeilen))

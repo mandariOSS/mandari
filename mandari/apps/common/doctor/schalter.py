@@ -2,11 +2,13 @@
 """
 Widersprüche zwischen den Umschaltern der Datendrehscheibe (Issue #964).
 
-Viele Schalter wirken nur zusammen: Ein Abonnement ohne Ereignisse der Erzeuger bekommt nichts zu tun, eines,
-das Aufträge einreiht, braucht das Journal als Backend der Aufträge. Solche Kombinationen starten ohne Fehler und
-fallen erst auf, wenn eine Funktion fehlt. ``widersprueche()`` liest nur Einstellungen (kein Netz, keine
-Datenbank) und dient zugleich als System-Check für ``manage.py check --deploy`` (``schalter_pruefen``, je
-Widerspruch eine Warnung ``mandari.W964``).
+Viele Schalter wirken nur zusammen: Ein Abonnement ohne Ereignisse der Erzeuger bekommt nichts zu tun, der
+Änderungsfeed bleibt ohne Ereignisse leer, und ohne verlangten Worker fällt ein fehlender nicht auf. Solche
+Kombinationen starten ohne Fehler und fallen erst auf, wenn eine Funktion fehlt. Was die Anwendung gar nicht starten
+lässt (etwa ``WORK_NOTIFICATION_SUBSCRIPTION`` ohne ``TASKS_BACKEND=journal``), prüft schon ``settings.py``.
+
+``widersprueche()`` liest nur Einstellungen (kein Netz, keine Datenbank) und dient zugleich als System-Check für
+``manage.py check --deploy`` (``schalter_pruefen``, je Widerspruch eine Warnung ``mandari.W964``).
 
 Meldungen nennen nur Namen und die festen Werte der Schalter (``aus``, ``schatten``, ``aktiv``), nie andere Werte.
 """
@@ -66,32 +68,14 @@ def widersprueche() -> list[Widerspruch]:
                     "(DEPLOYMENT.md, „Worker: Ereignisse, Aufträge und Zeitpläne“).",
                 )
             )
-    if _an("OPARL_CHANGES_ENABLED") and not erzeuger:
+    # Den Feed der Session-Schnittstelle speisen auch die Ereignisse von Session (docs/OPARL_API.md)
+    if _an("OPARL_CHANGES_ENABLED") and not erzeuger and _stufe("SESSION_EVENTS") == "aus":
         funde.append(
             Widerspruch(
                 Status.WARNUNG,
-                "OPARL_CHANGES_ENABLED ist an, aber INGESTOR_EVENTS_ENABLED aus: Der Änderungsfeed bleibt leer",
+                "OPARL_CHANGES_ENABLED ist an, aber INGESTOR_EVENTS_ENABLED und SESSION_EVENTS sind aus: Der "
+                "Änderungsfeed bleibt leer",
                 "Reihenfolge: Worker, Erzeuger, dann Feed (docs/OPARL_API.md, „Betrieb“).",
-            )
-        )
-    benachrichtigungen = _stufe("WORK_NOTIFICATION_SUBSCRIPTION")
-    if benachrichtigungen != "aus" and not _journal():
-        funde.append(
-            Widerspruch(
-                Status.FEHLER,
-                f"WORK_NOTIFICATION_SUBSCRIPTION={benachrichtigungen} braucht TASKS_BACKEND=journal",
-                "TASKS_BACKEND=journal setzen, sobald der Worker läuft, oder das Abonnement auf aus stellen "
-                "(DEPLOYMENT.md, „Benachrichtigungen als Abonnement“).",
-            )
-        )
-    projektor = _stufe("RIS_SESSION_PROJECTOR")
-    if projektor != "aus" and _stufe("SESSION_EVENTS") == "aus":
-        funde.append(
-            Widerspruch(
-                Status.WARNUNG,
-                f"RIS_SESSION_PROJECTOR={projektor}, aber SESSION_EVENTS ist aus: Er wirkt nur für Mandanten, die "
-                "ihre Ereignisse selbst einschalten",
-                "SESSION_EVENTS setzen oder das Feld „Ereignisse an die Datendrehscheibe“ am Session-Mandanten.",
             )
         )
     braucht_worker = (
@@ -100,7 +84,8 @@ def widersprueche() -> list[Widerspruch]:
         or _journal()
         or any(_stufe(name) != "aus" for name in (*_AUS_DEN_ERZEUGERN, "WORK_NOTIFICATION_SUBSCRIPTION"))
     )
-    if braucht_worker and str(getattr(settings, "EVENTS_WORKER_REQUIRED", "") or "").strip().lower() == "false":
+    kein_worker = str(getattr(settings, "EVENTS_WORKER_REQUIRED", "") or "").strip().lower() in ("false", "0", "no")
+    if braucht_worker and kein_worker:
         funde.append(
             Widerspruch(
                 Status.WARNUNG,
