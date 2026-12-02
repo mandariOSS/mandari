@@ -352,7 +352,7 @@ class ConnectedApplicationsView(LoginRequiredMixin, View):
 
     def get(self, request: HttpRequest) -> HttpResponse:
         context = {
-            "applications": selectors.connected_applications(request.user),
+            "applications": selectors.connected_applications(request.user, with_uses=True),
             # Rückweg zur Konto- oder Profilseite, von der die Person kam (wie bei den Sicherheitsschlüsseln)
             "next": safe_next_url(request, request.GET.get("next")),
         }

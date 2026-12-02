@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Work in der gemeinsamen Schnittstelle (Issue #1591): wirken ``work:lesen`` und ``work:schreiben`` an allen Operationen?
+
+- Jeder Befehl von Work ist für die Schnittstelle freigegeben und verlangt genau ``work:schreiben``, in der Beschreibung
+  wie zur Laufzeit: Ein Token nur mit ``work:lesen`` (oder einem Scope eines anderen Bereichs) bekommt an jedem Befehl
+  403 ``insufficient_scope``, bevor der Inhalt gelesen wird.
+- Die Abfragen (``apps.work.abfragen``) verlangen ``work:lesen`` im Namen einer Person (``work:schreiben`` allein nicht):
+  Organisationen der Person mit Rollen und Rechten, Aufgaben, die sie sehen darf, nie aus nichtöffentlichen TOPs.
+  Eine Anwendung einer Fraktion gilt nur für diese Organisation.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from django.core.cache import cache
+from django.test import Client
+from django.utils import timezone
+
+from apps.accounts.oidc import bindings, catalog
+from apps.accounts.oidc.models import OAuthApplication, OAuthTokenUse
+from apps.accounts.tests import oidc_hilfen as h
+from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.tests.factories import OrganizationFactory
+from apps.work import abfragen, befehle
+from apps.work.befehle import aufgaben as aufgaben_befehle
+from apps.work.faction.models import FactionAgendaItem, FactionMeeting
+from apps.work.tasks.models import Task
+from hub.api.openapi import build_description
+from hub.commands import get_dispatcher
+
+from .befehlshilfen import api
+
+pytestmark = pytest.mark.django_db
+
+RECHTE = ["dashboard.view", "tasks.view", "tasks.create", "faction.view_public", "faction.view_non_public"]
+
+
+@pytest.fixture(autouse=True)
+def _umgebung() -> Iterator[None]:
+    cache.clear()
+    with h.eingeschaltet():
+        yield
+    cache.clear()
+
+
+@pytest.fixture
+def mitglied(org: Any, make_member: Any) -> Any:
+    member = make_member(org, RECHTE, email="mitglied@example.org")
+    member.is_sworn_in = True
+    member.save(update_fields=["is_sworn_in"])
+    return member
+
+
+@pytest.fixture
+def andere(org: Any, make_member: Any) -> Any:
+    return make_member(org, RECHTE, email="andere@example.org")
+
+
+def _token(user: Any, *scopes: str, owner: str = "") -> str:
+    app = h.anwendung(name="Fraktions-App", scopes=["openid", *scopes])[0]
+    if owner:
+        OAuthApplication.objects.filter(pk=app.pk).update(owner=owner)
+    return h.access_token(app, user, scope=" ".join(["openid", *scopes]))
+
+
+def _get(token: str | None, pfad: str, **parameter: Any) -> Any:
+    kopf = {"Authorization": f"Bearer {token}"} if token else {}
+    return Client().get(f"/api/mandari/v1/work/{pfad}", parameter, headers=kopf)
+
+
+def _work_befehle() -> list[tuple[str, int]]:
+    dispatcher = get_dispatcher()
+    return sorted(
+        key for key in dispatcher.handlers if (exposure := dispatcher.exposure(*key)) and exposure.area == "work"
+    )
+
+
+class TestBefehle:
+    def test_jeder_befehl_von_work_verlangt_work_schreiben(self) -> None:
+        namen = _work_befehle()
+        assert len(namen) > 100
+        for name, version in namen:
+            assert get_dispatcher().exposure(name, version) == befehle.FREIGABE, name
+        assert befehle.FREIGABE.scopes == (catalog.WORK_SCHREIBEN,)
+
+    def test_beschreibung_nennt_work_schreiben_an_jedem_befehl(self) -> None:
+        pfade = build_description()["paths"]
+        work = {pfad: eintrag for pfad, eintrag in pfade.items() if pfad.startswith("/api/mandari/v1/work/{")}
+        befehlspfade = [pfad for pfad in work if "/befehle/" in pfad]
+        assert len(befehlspfade) == len(_work_befehle())
+        for pfad in befehlspfade:
+            scopes = [scope for anforderung in work[pfad]["post"]["security"] for scope in [*anforderung.values()][0]]
+            assert scopes == [catalog.WORK_SCHREIBEN], pfad
+
+    @pytest.mark.parametrize("scope", [catalog.WORK_LESEN, catalog.SESSION_LESEN, catalog.RATSDATEN_LESEN])
+    def test_ohne_work_schreiben_lehnt_jeder_befehl_ab(self, org: Any, mitglied: Any, scope: str) -> None:
+        token = _token(mitglied.user, scope)
+        client = Client()
+        for name, version in _work_befehle():
+            antwort = client.post(
+                f"/api/mandari/v1/work/{org.slug}/befehle/{name}/v{version}",
+                data=json.dumps({}),
+                content_type="application/json",
+                headers={"Authorization": f"Bearer {token}", "Idempotency-Key": "8d0f5a2e-1c3b-4e7a-9f60-2b1d0c4e8a77"},
+            )
+            assert antwort.status_code == 403, name
+            assert 'error="insufficient_scope"' in antwort["WWW-Authenticate"], name
+
+    def test_mit_work_schreiben_handelt_die_anwendung_im_namen_der_person(self, org: Any, mitglied: Any) -> None:
+        enable_2fa(mitglied.user)
+        aufgabe = Task.objects.create(organization=org, title="Antrag lesen", created_by=mitglied)
+        token = _token(mitglied.user, catalog.WORK_SCHREIBEN)
+        antwort = api(None, org, aufgaben_befehle.ERLEDIGEN, {"task": str(aufgabe.pk)}, Authorization=f"Bearer {token}")
+        assert antwort.status_code == 201, antwort.content
+        aufgabe.refresh_from_db()
+        assert aufgabe.is_completed
+
+    def test_work_schreiben_ohne_zweiten_faktor_wirkt_nicht(self, org: Any, mitglied: Any) -> None:
+        aufgabe = Task.objects.create(organization=org, title="Antrag lesen", created_by=mitglied)
+        token = _token(mitglied.user, catalog.WORK_SCHREIBEN)
+        antwort = api(None, org, aufgaben_befehle.ERLEDIGEN, {"task": str(aufgabe.pk)}, Authorization=f"Bearer {token}")
+        assert antwort.status_code == 403
+        assert not Task.objects.get(pk=aufgabe.pk).is_completed
+
+
+class TestOrganisationen:
+    def test_ohne_token_401(self) -> None:
+        antwort = _get(None, "")
+        assert antwort.status_code == 401
+        assert antwort["Content-Type"].startswith("application/problem+json")
+        assert "Bearer" in antwort["WWW-Authenticate"]
+
+    def test_ungueltiges_token_401(self) -> None:
+        antwort = _get("mandari_at_unbekannt", "")
+        assert antwort.status_code == 401
+        assert 'error="invalid_token"' in antwort["WWW-Authenticate"]
+
+    def test_ohne_scope_403(self, mitglied: Any) -> None:
+        antwort = _get(_token(mitglied.user, catalog.SESSION_LESEN), "")
+        assert antwort.status_code == 403
+        assert 'error="insufficient_scope"' in antwort["WWW-Authenticate"]
+
+    def test_dienst_403(self) -> None:
+        app = h.anwendung(
+            name="Dienst", ablauf=OAuthApplication.GRANT_CLIENT_CREDENTIALS, scopes=[catalog.RATSDATEN_LESEN]
+        )[0]
+        token = h.access_token(app, None, scope=catalog.RATSDATEN_LESEN)
+        assert _get(token, "").status_code == 403
+
+    def test_organisationen_mit_rollen_und_rechten(self, org: Any, mitglied: Any) -> None:
+        anderswo = OrganizationFactory(name="Andere Fraktion", slug="andere")
+        inaktiv = OrganizationFactory(name="Alte Fraktion", slug="alt", is_active=False)
+        for weitere in (anderswo, inaktiv):
+            mitglied.__class__.objects.create(user=mitglied.user, organization=weitere)
+        daten = _get(_token(mitglied.user, catalog.WORK_LESEN), "").json()["data"]
+        assert [eintrag["kurzname"] for eintrag in daten] == ["andere", "fraktion-test"]
+        eigene = daten[1]
+        assert set(RECHTE) <= set(eigene["rechte"])
+        assert eigene["rollen"] and not eigene["gast"]
+        assert eigene["befehle"].endswith("/api/mandari/v1/work/fraktion-test/befehle/")
+        assert eigene["aufgaben"].endswith("/api/mandari/v1/work/fraktion-test/aufgaben/")
+
+    def test_anwendung_einer_fraktion_sieht_nur_ihre_organisation(self, org: Any, mitglied: Any) -> None:
+        anderswo = OrganizationFactory(name="Andere Fraktion", slug="andere")
+        mitglied.__class__.objects.create(user=mitglied.user, organization=anderswo)
+        owner = bindings.compose(bindings.ORGANIZATION, str(anderswo.pk))
+        daten = _get(_token(mitglied.user, catalog.WORK_LESEN, owner=owner), "").json()["data"]
+        assert [eintrag["kurzname"] for eintrag in daten] == ["andere"]
+
+    def test_work_schreiben_allein_genuegt_nicht_zum_lesen(self, mitglied: Any) -> None:
+        enable_2fa(mitglied.user)
+        assert _get(_token(mitglied.user, catalog.WORK_SCHREIBEN), "").status_code == 403
+        assert _get(_token(mitglied.user, catalog.WORK_LESEN, catalog.WORK_SCHREIBEN), "").status_code == 200
+
+
+class TestAufgaben:
+    @pytest.fixture
+    def sitzung(self, org: Any, mitglied: Any) -> FactionMeeting:
+        return FactionMeeting.objects.create(
+            organization=org, title="Fraktionssitzung", start=timezone.now(), status="ongoing", created_by=mitglied
+        )
+
+    def test_sichtbare_aufgaben_ohne_nichtoeffentliches(
+        self, org: Any, mitglied: Any, andere: Any, sitzung: FactionMeeting
+    ) -> None:
+        noe = FactionAgendaItem.objects.create(meeting=sitzung, number="N1", title="Vergabe", visibility="internal")
+        Task.objects.create(organization=org, title="Eigene", created_by=mitglied)
+        Task.objects.create(organization=org, title="Für alle", created_by=andere, visibility="organization")
+        Task.objects.create(organization=org, title="Privat von anderen", created_by=andere)
+        Task.objects.create(
+            organization=org,
+            title="Aus dem NÖ-Teil",
+            created_by=mitglied,
+            related_faction_meeting=sitzung,
+            related_faction_agenda_item=noe,
+        )
+        Task.objects.create(organization=org, title="Erledigt", created_by=mitglied, is_completed=True)
+        token = _token(mitglied.user, catalog.WORK_LESEN)
+
+        antwort = _get(token, f"{org.slug}/aufgaben/")
+        assert antwort.status_code == 200, antwort.content
+        titel = {eintrag["titel"]: eintrag for eintrag in antwort.json()["data"]}
+        assert set(titel) == {"Eigene", "Für alle"}
+        assert titel["Eigene"]["meine"] and not titel["Für alle"]["meine"]
+        assert antwort.json()["meta"]["total"] == 2
+
+        meine = _get(token, f"{org.slug}/aufgaben/", meine="true", erledigte="true").json()["data"]
+        assert {eintrag["titel"] for eintrag in meine} == {"Eigene", "Erledigt"}
+
+    def test_seiten_nach_grenze_der_anwendung(self, org: Any, mitglied: Any) -> None:
+        for nummer in range(3):
+            Task.objects.create(organization=org, title=f"Aufgabe {nummer}", created_by=mitglied)
+        app = h.anwendung(name="Fraktions-App", scopes=["openid", catalog.WORK_LESEN])[0]
+        OAuthApplication.objects.filter(pk=app.pk).update(max_page_size=2)
+        token = h.access_token(app, mitglied.user, scope=f"openid {catalog.WORK_LESEN}")
+        antwort = _get(token, f"{org.slug}/aufgaben/", limit=50).json()
+        assert len(antwort["data"]) == 2 and antwort["meta"] == {"total": 3, "limit": 2, "offset": 0}
+
+    def test_ohne_recht_403(self, org: Any, make_member: Any) -> None:
+        ohne = make_member(org, ["dashboard.view"], email="ohne@example.org")
+        antwort = _get(_token(ohne.user, catalog.WORK_LESEN), f"{org.slug}/aufgaben/")
+        assert antwort.status_code == 403 and antwort.json()["detail"] == abfragen.KEIN_RECHT
+
+    def test_ohne_mitgliedschaft_403(self, org: Any, make_member: Any) -> None:
+        fremd = make_member(OrganizationFactory(name="Fremd", slug="fremd"), RECHTE, email="fremd@example.org")
+        antwort = _get(_token(fremd.user, catalog.WORK_LESEN), f"{org.slug}/aufgaben/")
+        assert antwort.status_code == 403 and antwort.json()["detail"] == abfragen.KEIN_ZUGANG
+
+    def test_unbekannte_organisation_404(self, mitglied: Any) -> None:
+        assert _get(_token(mitglied.user, catalog.WORK_LESEN), "gibt-es-nicht/aufgaben/").status_code == 404
+
+    def test_anwendung_einer_anderen_fraktion_403(self, org: Any, mitglied: Any) -> None:
+        owner = bindings.compose(bindings.ORGANIZATION, str(OrganizationFactory(slug="andere").pk))
+        antwort = _get(_token(mitglied.user, catalog.WORK_LESEN, owner=owner), f"{org.slug}/aufgaben/")
+        assert antwort.status_code == 403 and antwort.json()["detail"] == abfragen.FREMDE_ORGANISATION
+
+    def test_im_pruefprotokoll_je_token(self, org: Any, mitglied: Any) -> None:
+        _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/aufgaben/")
+        eintrag = OAuthTokenUse.objects.get()
+        assert (eintrag.method, eintrag.path, eintrag.status) == (
+            "GET",
+            f"/api/mandari/v1/work/{org.slug}/aufgaben/",
+            200,
+        )
+        assert eintrag.user_id == mitglied.user.pk
+
+
+def test_beschreibung_der_abfragen() -> None:
+    pfade = build_description()["paths"]
+    for pfad in ("/api/mandari/v1/work/", "/api/mandari/v1/work/{organisation}/aufgaben/"):
+        assert pfade[pfad]["get"]["security"] == [{"mandariOidc": [catalog.WORK_LESEN]}], pfad

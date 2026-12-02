@@ -430,3 +430,60 @@ class OAuthDeviceGrant(AbstractDeviceGrant):  # type: ignore[misc]  # Bibliothek
     class Meta(AbstractDeviceGrant.Meta):  # type: ignore[misc]
         verbose_name = "OIDC-Gerätefreigabe"
         verbose_name_plural = "OIDC-Gerätefreigaben"
+
+
+class OAuthTokenUse(models.Model):
+    """
+    Prüfprotokoll je Token: ein Aufruf der Schnittstelle mit einem Access-Token (Issue #1591, :mod:`.usage`).
+
+    Ohne Fremdschlüssel auf das Token, damit der Eintrag die Löschung abgelaufener Tokens überdauert; ``chain`` fasst
+    alle Tokens einer Anmeldung zusammen. Nie im Eintrag: das Token, Abfrageparameter, Inhalte.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    created = models.DateTimeField(auto_now_add=True, verbose_name="Zeitpunkt")
+    token_id = models.BigIntegerField(verbose_name="Token (Kennung)")
+    chain = models.UUIDField(
+        null=True,
+        blank=True,
+        verbose_name="Kette",
+        help_text="Alle Tokens einer Anmeldung (Familie der Refresh-Tokens).",
+    )
+    application = models.ForeignKey(
+        settings.OAUTH2_PROVIDER_APPLICATION_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name="Anwendung",
+    )
+    client_id = models.CharField(max_length=100, verbose_name="Client-ID")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name="Person",
+        help_text="Leer bei Diensten ohne Person.",
+    )
+    method = models.CharField(max_length=10, verbose_name="Methode")
+    path = models.CharField(max_length=400, verbose_name="Pfad")
+    status = models.PositiveSmallIntegerField(verbose_name="Antwortstatus")
+    scopes = models.CharField(max_length=500, blank=True, verbose_name="Wirksame Scopes")
+    ip_address = models.GenericIPAddressField(null=True, blank=True, verbose_name="IP-Adresse")
+
+    class Meta:
+        verbose_name = "Zugriff mit Access-Token"
+        verbose_name_plural = "Prüfprotokoll je Token"
+        ordering = ["-created"]
+        indexes = [
+            models.Index(fields=["created"], name="oidc_nutzung_zeit"),
+            models.Index(fields=["application", "created"], name="oidc_nutzung_anwendung"),
+            models.Index(fields=["user", "application", "created"], name="oidc_nutzung_person"),
+            models.Index(fields=["token_id"], name="oidc_nutzung_token"),
+            models.Index(fields=["chain"], name="oidc_nutzung_kette"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.client_id} {self.method} {self.path} → {self.status}"

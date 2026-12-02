@@ -32,6 +32,13 @@
 
 [[eintrag]]
 datum = 2026-12-02
+version = ""
+bereich = "person"
+titel = "Sie sehen, was eine verbundene Anwendung in Ihrem Namen abgerufen hat."
+text = """Unter „Verbundene Anwendungen“ in Ihrem Personenmenü und auf Ihrer Profilseite „Sicherheit“ steht bei jeder Anwendung, wann sie zuletzt auf mandari zugegriffen hat. Auf der Seite „Verbundene Anwendungen“ sehen Sie dazu ihre letzten Abrufe. Passt etwas nicht, widerrufen Sie den Zugang dort mit einem Klick."""
+
+[[eintrag]]
+datum = 2026-12-02
 version = "0.14.3"
 bereich = "sitzungen"
 titel = "Ihre Position zu einem Tagesordnungspunkt tippen Sie auch frei ein."

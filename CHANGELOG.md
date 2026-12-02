@@ -6,6 +6,11 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Schnittstelle, eigene Anwendungen (Teil von #1591): Prüfprotokoll je Token. Jeder Aufruf mit einem Access-Token des OpenID-Connect-Anbieters steht mit Zeit, Anwendung, Person, Kennung des Tokens, Kette (alle Tokens einer Anmeldung, Familie der Refresh-Tokens), Methode, Pfad ohne Abfrageparameter, Status und Adresse im neuen Protokoll `OAuthTokenUse` (Migration `accounts.0014`), auch abgewiesene Aufrufe, nicht aber 429 über der Grenze der Anwendung; nie das Token. Die Person sieht unter „Verbundene Anwendungen“, wann eine Anwendung zuletzt zugegriffen und was sie abgerufen hat, der registrierende Bereich (Kommune, Fraktion) die letzten Zugriffe je Anwendung mit Person, der Betrieb alles im Admin (nur lesend). Frist `OIDC_TOKEN_USE_RETENTION_DAYS` (Standard 90 Tage), täglicher Zeitplan `befehl:oidc_zugriffe_aufraeumen`.
+- Schnittstelle, Abfragen von Work (Teil von #1591): `GET /api/mandari/v1/work/` nennt die Organisationen der Person mit Rollen, Rechten und den Adressen von Befehlen und Aufgaben, `GET /api/mandari/v1/work/<organisation>/aufgaben/` die Aufgaben, die sie sehen darf (`meine`, `erledigte`, Seiten nach der Grenze der Anwendung), nie aus nichtöffentlichen Tagesordnungspunkten. Scope `work:lesen` (`work:schreiben` öffnet weiter nur die Befehle), Anwendungen einer Fraktion nur für ihre Organisation. Damit wirkt `work:lesen`; ein Test sichert, dass jeder der Befehle von Work `work:schreiben` verlangt, in der Beschreibung wie zur Laufzeit.
+- Beispiel einer eigenen Anwendung unter `beispiele/eigene-anwendung/` (Teil von #1591): eine Fraktions-App nur mit der Standardbibliothek von Python (Anmeldung mit PKCE, Organisationen und Aufgaben lesen, Aufgabe per Befehl abhaken, Abmelden mit Widerruf). Die CI prüft sie im Job „Schnittstelle“ gegen `docs/schnittstelle/openapi.json` und lässt sie im Job „Test“ gegen einen Server mit mandari laufen. Entwicklerdoku `docs/schnittstelle/eigene-anwendungen.md` um Work, Prüfprotokoll und Beispiel ergänzt.
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit

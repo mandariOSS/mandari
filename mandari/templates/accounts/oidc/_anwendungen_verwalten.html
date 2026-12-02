@@ -43,7 +43,24 @@ c-rahmen.satz, c-form.* statt eigener Klassen.
                         <dd>{% if app.rate_limit_per_minute %}<span class="tabular-nums">{{ app.rate_limit_per_minute }}</span> Anfragen je Minute{% else %}ohne Grenze je Minute{% endif %}, <span class="tabular-nums">{{ app.max_page_size }}</span> Einträge je Seite</dd>
                         <dt>Angelegt</dt>
                         <dd class="tabular-nums">{{ app.created|date:"d.m.Y" }}</dd>
+                        <dt>Zuletzt genutzt</dt>
+                        <dd class="tabular-nums">{% if eintrag.recent_uses %}{{ eintrag.recent_uses.0.created|date:"d.m.Y H:i" }} Uhr{% else %}noch nie{% endif %}</dd>
                     </c-ui.angaben>
+                    {% if eintrag.recent_uses %}
+                    <details class="mt-3 text-sm" data-testid="anwendung-zugriffe">
+                        <summary class="cursor-pointer font-medium text-gray-700 dark:text-gray-300">Letzte Zugriffe <span class="tabular-nums">({{ eintrag.recent_uses|length }})</span><span class="sr-only">: {{ app.name }}</span></summary>
+                        <ul class="mt-2 divide-y divide-gray-100 text-[0.8125rem] text-gray-600 dark:divide-gray-800 dark:text-gray-400">
+                            {% for zugriff in eintrag.recent_uses %}
+                            <li class="flex flex-wrap gap-x-3 py-1">
+                                <span class="tabular-nums">{{ zugriff.created|date:"d.m.Y H:i:s" }}</span>
+                                <span>{% if zugriff.user %}{{ zugriff.user.get_display_name }}{% else %}Konto gelöscht{% endif %}</span>
+                                <code class="font-mono break-all">{{ zugriff.method }} {{ zugriff.path }}</code>
+                                <span class="tabular-nums">{{ zugriff.status }}</span>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </details>
+                    {% endif %}
                 </div>
                 <div class="flex flex-wrap gap-2">
                     {% if eintrag.confidential %}

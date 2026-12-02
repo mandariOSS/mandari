@@ -229,6 +229,8 @@ jobs:
               - 'mandari/hub/api/openapi/operationen_ohne_scope.json'
               - 'mandari/hub/contracts/schemas/**'
               - 'scripts/check_schnittstelle.py'
+              # Beispiel einer eigenen Anwendung (Issue #1591): wird gegen die Beschreibung geprüft
+              - 'beispiele/**'
             # Beide OParl-Ausgaben samt allem, woraus sie ihre Objekte bauen (Modelle, Sichtbarkeit,
             # Demo-Daten der Testinstanz, Prüfskript)
             oparl:
@@ -1566,6 +1568,11 @@ jobs:
           else
             python scripts/check_schnittstelle.py
           fi
+
+      # Das Beispiel einer eigenen Anwendung nutzt nur Operationen, die die Beschreibung nennt, mit den Scopes, die
+      # es anfordert (Issue #1591); nur Standardbibliothek, ohne Django
+      - name: Beispiel einer eigenen Anwendung gegen die Beschreibung
+        run: python -m unittest discover -s beispiele/eigene-anwendung -t beispiele/eigene-anwendung -v
 
       # Drittanbieter-Action auf den Commit gepinnt. review: false – die Beschreibungen verlassen die CI nicht;
       # github-token leer – kein Kommentar im Pull Request, die Befunde stehen im Protokoll.
