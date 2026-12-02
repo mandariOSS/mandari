@@ -316,20 +316,14 @@ def test_abstimmung_erscheint_als_aenderung_ihres_tagesordnungspunkts(kommune: O
     assert seite["cursor"] == seite["data"][0]["cursor"]
 
 
-@pytest.mark.parametrize("grund", ["zurueckgenommen", "datenschutz"])
-def test_ruecknahme_einer_abstimmung_aendert_ihren_tagesordnungspunkt(kommune: OParlBody, grund: str) -> None:
+def test_ruecknahme_einer_abstimmung_aendert_ihren_tagesordnungspunkt(kommune: OParlBody) -> None:
     """
-    Die Rücknahme nennt den Punkt (Issue #538, Folgepunkt aus #705): Er erscheint geändert, auch beim Grund
-    ``datenschutz``, damit Abnehmer Abstimmung und Einzelstimmen (``mandari:vote``, ``mandari:rollCall``) neu lesen.
+    Die Rücknahme eines Ergebnisses nennt den Punkt (Issue #538, Folgepunkt aus #705): Er erscheint geändert, damit
+    Abnehmer Abstimmung und Einzelstimmen (``mandari:vote``, ``mandari:rollCall``) neu lesen.
     """
     top = uuid.uuid4()
-    ereignis(
-        "ris.object.depublished",
-        kommune.pk,
-        uuid.uuid4(),
-        nutzlast={"object_type": "Voting", "object": str(uuid.uuid4()), "reason": grund, "agenda_item": str(top)},
-        operation="redact" if grund == "datenschutz" else "delete",
-    )
+    nutzlast = {"object_type": "Voting", "object": str(uuid.uuid4()), "reason": "zurueckgenommen"}
+    ereignis("ris.object.depublished", kommune.pk, uuid.uuid4(), nutzlast={**nutzlast, "agenda_item": str(top)})
 
     seite = _feed(kommune)
 
