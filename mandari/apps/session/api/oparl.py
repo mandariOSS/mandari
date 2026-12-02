@@ -140,10 +140,14 @@ def _mapping(tenant):
     Basis der Installation (Issue #733, ADR docs/adr/20260929-kanonisches-modell.md); die Basis liest die
     Abbildung erst, wenn sie Kennungen braucht (Änderungsfeed, Snapshot).
     """
+    from apps.session import hub_events
     from apps.session.api import nichtoeffentlich
 
     # Profil Nichtöffentliches (#565): nur wenn angeboten, nennt das System das Profil und die nichtöffentliche Ausgabe
     nonpublic = nichtoeffentlich.enabled()
+    # Session meldet ihre Änderungen selbst (``SESSION_EVENTS``): Nur dann ist der Feed vollständig, und ``modified``
+    # ändert sich nur mit einer öffentlich gemeldeten Änderung (Issue #1229)
+    events = hub_events.enabled(tenant)
     return SessionMapping(
         tenant,
         oparl_system_url(tenant),
@@ -151,8 +155,9 @@ def _mapping(tenant):
         changes=changes.enabled(),
         id_base=partial(oparl_id_base, tenant),
         conforms_to=kommparl.conforms_to(
-            feed_offered=changes.enabled(), submission_offered=provider_enabled(), nonpublic=nonpublic
+            feed_offered=changes.enabled() and events, submission_offered=provider_enabled(), nonpublic=nonpublic
         ),
+        public_modified=events,
         # Profil Einreichung (Issue #1228): nur mit eingeschaltetem OpenID-Connect-Anbieter, nur in dieser Ausgabe
         submission=provider_enabled(),
         nonpublic_system=nichtoeffentlich.system_url(tenant) if nonpublic else None,
@@ -397,7 +402,7 @@ def _location_response(mapping, pk):
     """
     meeting = pub.visible_meetings(mapping.tenant).filter(pk=pk).first()
     if meeting is not None:
-        gone = mapping.tombstone("location", pk, meeting.created_at, meeting.updated_at)
+        gone = mapping.tombstone("location", pk, meeting.created_at, mapping.modified_at(meeting))
         # Nur Termin einer nichtöffentlichen Sitzung (Issue #757): kein Ort
         return json_response((mapping.location(meeting) if meeting.is_public else None) or gone)
     tombstone = SessionOParlTombstone.objects.filter(tenant=mapping.tenant, oparl_type="meeting", object_id=pk).first()

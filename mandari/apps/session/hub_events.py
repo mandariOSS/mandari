@@ -54,6 +54,7 @@ from typing import Any, Final
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Max, Q
+from django.utils import timezone
 
 from apps.session import oparl_publication
 from apps.session.models import (
@@ -95,6 +96,19 @@ from hub.ris.session_events import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Objekte der Schnittstelle mit ``public_modified_at`` je Art ihrer Adresse (ohne die Körperschaft, den Mandanten)
+STAMPED: Final[dict[str, type[Any]]] = {
+    "legislativeterm": SessionLegislativeTerm,
+    "organization": SessionOrganization,
+    "person": SessionPerson,
+    "membership": SessionOrganizationMembership,
+    "meeting": SessionMeeting,
+    "agendaitem": SessionAgendaItem,
+    "paper": SessionPaper,
+    "consultation": SessionConsultation,
+    "file": SessionFile,
+}
 
 AUS: Final = "aus"
 SCHATTEN: Final = "schatten"
@@ -515,31 +529,51 @@ class Tracker:
         return self.reader.load(kind, self._scopes[kind] | Q(pk__in=list(self._before[kind])))
 
     def flush(self) -> int:
-        """Zustand danach lesen, Ereignisse bilden und schreiben (in der laufenden Transaktion)."""
+        """
+        Zustand danach lesen, Ereignisse bilden und schreiben (in der laufenden Transaktion); danach den Zeitpunkt der
+        öffentlichen Änderung an den Objekten festhalten, die der Änderungsfeed nennt (``_stamp``).
+        """
         written = 0
 
         def write() -> None:
             nonlocal written
             events = self.events
             drafts: list[Draft] = []
+            #: Beobachtete Objekte je Art der Schnittstelle (vorher und nachher), für ``_stamp``
+            watched: dict[str, set[uuid.UUID]] = {kind: set() for kind in STAMPED}
             if self._body_watched:
                 drafts.extend(events.record_drafts(self._body, self.reader.body()))
             for kind in Reader.RECORDS:
-                drafts.extend(events.records_drafts(self._before[kind], self._after(kind)))
+                after_records = self._after(kind)
+                watched[kind] |= set(self._before[kind]) | set(after_records)
+                drafts.extend(events.records_drafts(self._before[kind], after_records))
             after_meetings = self.reader.meetings(set(self._meetings))
+            watched["meeting"] |= set(self._meetings)
             for key, before in self._meetings.items():
                 drafts.extend(events.meeting_drafts(before, after_meetings.get(key)))
+            watched["paper"] |= set(self._papers)
             drafts.extend(events.papers_drafts(self._papers, self.reader.papers(set(self._papers))))
-            drafts.extend(events.agenda_drafts(self._before["item"], self._after("item")))
-            drafts.extend(events.consultation_drafts(self._before["consultation"], self._after("consultation")))
-            drafts.extend(events.file_drafts(self._before["file"], self._after("file")))
+            for kind, label in (("item", "agendaitem"), ("consultation", "consultation"), ("file", "file")):
+                after = self._after(kind)
+                watched[label] |= set(self._before[kind]) | set(after)
+                if kind == "item":
+                    drafts.extend(events.agenda_drafts(self._before[kind], after))
+                elif kind == "consultation":
+                    drafts.extend(events.consultation_drafts(self._before[kind], after))
+                else:
+                    drafts.extend(events.file_drafts(self._before[kind], after))
             after_protocols = self.reader.protocols(set(self._protocols))
             for key, before_protocol in self._protocols.items():
                 found = after_protocols.get(key)
                 after_protocol, full = found if found is not None else (None, False)
+                # Die öffentliche Fassung der Niederschrift ist eine Datei der Sitzung (eigene Meldung)
+                watched["file"] |= {
+                    state.file_id for state in (before_protocol, after_protocol) if state and state.file_id
+                }
                 drafts.extend(events.protocol_drafts(before_protocol, after_protocol, meeting_full=full))
             drafts.extend(self._explicit)
             written = events.publish(drafts)
+            self._stamp(drafts, watched)
             for event_type, broadcast, payload in self._course:
                 live.sitzung_melden(
                     event_type,
@@ -552,6 +586,25 @@ class Tracker:
 
         self._guard("Schreiben", write)
         return written
+
+    def _stamp(self, drafts: list[Draft], watched: dict[str, set[uuid.UUID]]) -> None:
+        """
+        ``public_modified_at`` (``modified`` der Schnittstelle) der Objekte, die der Änderungsfeed zu diesen Ereignissen
+        nennt (``SessionEvents.announced``), auf jetzt setzen, in derselben Transaktion (Issue #1229). Eine Änderung,
+        die die Öffentlichkeit nicht erfährt, lässt ``modified`` stehen; das Profil Änderungsfeed verlangt für jede
+        Änderung von ``modified`` einen Eintrag. ``updated_at`` zieht mit: Die Zeitfilter der Listen
+        (``modified_since``) vergleichen ``updated_at`` und finden das Objekt so nie zu spät.
+        """
+        announced = self.events.announced(drafts)
+        if not announced:
+            return
+        now = timezone.now()
+        if self.events.body_id in announced:
+            SessionTenant.objects.filter(pk=self.tenant_id).update(public_modified_at=now, updated_at=now)
+        for kind, keys in watched.items():
+            hits = [key for key in keys if self.events.ref(kind, key) in announced]
+            if hits:
+                STAMPED[kind].objects.filter(pk__in=hits).update(public_modified_at=now, updated_at=now)
 
 
 #: Laufende Erfassung (je Thread bzw. Kontext): Innere ``track`` schließen sich ihr an

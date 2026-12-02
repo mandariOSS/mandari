@@ -648,6 +648,11 @@ class SessionTenant(models.Model):
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_tenants"
@@ -1861,6 +1866,11 @@ class SessionOrganization(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_organizations"
@@ -1995,6 +2005,11 @@ class SessionPerson(EncryptionMixin, models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_persons"
@@ -2118,6 +2133,11 @@ class SessionOrganizationMembership(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_organization_memberships"
@@ -2311,6 +2331,11 @@ class SessionMeeting(EncryptionMixin, models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_meetings"
@@ -2913,6 +2938,11 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_agenda_items"
@@ -3338,6 +3368,11 @@ class SessionPaper(EncryptionMixin, models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_papers"
@@ -3721,6 +3756,11 @@ class SessionLegislativeTerm(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_legislative_terms"
@@ -3926,6 +3966,11 @@ class SessionConsultation(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_consultations"
@@ -4752,6 +4797,11 @@ class SessionFile(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    #: Letzte Änderung, die die OParl-Schnittstelle öffentlich gemeldet hat (``hub_events``, Issue #1229): ihr
+    #: ``modified``, solange Session Ereignisse schreibt. Leer: ``updated_at``.
+    public_modified_at = models.DateTimeField(
+        "Öffentlich geändert am", null=True, blank=True, editable=False
+    )
 
     class Meta:
         db_table = "session_files"

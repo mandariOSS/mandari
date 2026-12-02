@@ -1412,3 +1412,40 @@ class SessionEvents:
             )
             written += 1
         return written
+
+    @staticmethod
+    def announced(drafts: Iterable[Draft]) -> set[uuid.UUID]:
+        """
+        Kanonische Kennungen der Objekte, die der Änderungsfeed zu diesen Entwürfen als geändert nennt
+        (``hub.api.changes``): das Objekt jedes öffentlichen Ereignisses ``ris.*``, bei einer Abstimmung der
+        Tagesordnungspunkt, der sie ausgibt (``CARRIERS``), bei der veröffentlichten Niederschrift auch ihre Datei
+        (``PAYLOAD_COMPANIONS``). Nur deren ``modified`` darf sich mit der Änderung ändern: Das Profil Änderungsfeed
+        verlangt für jede Änderung von ``modified`` einen Eintrag (Issue #1229, ``apps.session.hub_events``).
+        """
+        from hub.api import changes
+
+        found: set[uuid.UUID] = set()
+        for draft in drafts:
+            if draft.visibility != Visibility.OEFFENTLICH or not draft.type.startswith(changes.TYPE_PREFIX):
+                continue
+            payload = draft.payload if isinstance(draft.payload, dict) else {}
+            if draft.aggregate_type in changes.KINDS:
+                found.add(draft.aggregate_id)
+            elif draft.aggregate_type in changes.CARRIERS:
+                carrier = _as_uuid(payload.get(changes.CARRIERS[draft.aggregate_type][1]))
+                if carrier is not None:
+                    found.add(carrier)
+            for name, _kind in changes.PAYLOAD_COMPANIONS.get(draft.type, ()):
+                companion = _as_uuid(payload.get(name))
+                if companion is not None:
+                    found.add(companion)
+        return found
+
+
+def _as_uuid(value: Any) -> uuid.UUID | None:
+    if not value:
+        return None
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None

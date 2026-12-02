@@ -256,10 +256,6 @@ class SessionUris:
         return f"{self.obj('meeting', meeting_pk)}kommparl/invitation-receipt/"
 
 
-def _timestamps(obj: Any) -> Objekt:
-    return {"created": iso(obj.created_at), "modified": iso(obj.updated_at)}
-
-
 class SessionMapping:
     """Abbildung der Objekte eines Mandanten; je Objekttyp eine Methode, Ergebnis ist ein OParl-Objekt."""
 
@@ -275,6 +271,7 @@ class SessionMapping:
         submission: bool = False,
         nonpublic_system: str | None = None,
         sicht: SessionSicht | None = None,
+        public_modified: bool = False,
     ) -> None:
         self.tenant = tenant
         #: Adressen aus ``base``, kanonische Kennungen aus ``id_base`` (``SessionUris``)
@@ -290,10 +287,28 @@ class SessionMapping:
         self.nonpublic_system = nonpublic_system
         #: Nichtöffentliche Ausgabe (#565): was über das Öffentliche hinaus abgebildet wird; ``None``: nur Öffentliches
         self.sicht = sicht
+        #: ``modified`` aus dem Zeitpunkt der letzten öffentlich gemeldeten Änderung (``public_modified_at``, Issue
+        #: #1229), nur in der öffentlichen Ausgabe eines Mandanten, der Ereignisse schreibt (``hub_events``)
+        self.public_modified = public_modified and sicht is None
         #: Nur in der Sicht: Kennungen nichtöffentlicher Objekte, auf die ein nicht gekennzeichnetes, öffentliches Objekt
         #: dieser Abbildung verweist (etwa ein öffentlicher TOP auf die Beratung einer nichtöffentlichen Vorlage). Das
         #: Prüfprotokoll nennt sie zusätzlich zu den gekennzeichneten Objekten.
         self.nonpublic_refs: list[str] = []
+
+    # -- Zeitstempel ---------------------------------------------------------------------------------------------
+
+    def modified_at(self, obj: Any) -> Any:
+        """
+        Zeitpunkt für ``modified``: Schreibt der Mandant Ereignisse (``public_modified``), der der letzten Änderung, die
+        der Änderungsfeed nennt (``public_modified_at``, gesetzt von ``apps.session.hub_events``); eine Änderung, die
+        nicht öffentlich ist, verschiebt ``modified`` so nicht (Profil Änderungsfeed, Issue #1229). Ohne diesen
+        Zeitpunkt (Altbestand, ohne Ereignisse, nichtöffentliche Sicht): ``updated_at``.
+        """
+        stamp = getattr(obj, "public_modified_at", None) if self.public_modified else None
+        return stamp or obj.updated_at
+
+    def _timestamps(self, obj: Any) -> Objekt:
+        return {"created": iso(obj.created_at), "modified": iso(self.modified_at(obj))}
 
     # -- Sichtbarkeit: öffentlich oder in der nichtöffentlichen Sicht ----------------------------------------------
 
@@ -362,7 +377,7 @@ class SessionMapping:
                 "website": tenant.website,
                 "vendor": "https://mandari.de",
                 "product": "https://github.com/mandariOSS/mandari",
-                **_timestamps(tenant),
+                **self._timestamps(tenant),
                 **self._marks(self._public_url("system"), non_public=False),
             }
         )
@@ -392,7 +407,7 @@ class SessionMapping:
                 "consultation": self.uris.list("consultations"),
                 "file": self.uris.list("files"),
                 "legislativeTermList": self.uris.list("legislativeterms"),
-                **_timestamps(tenant),
+                **self._timestamps(tenant),
                 # Änderungsfeed und Snapshot nach den Profilen von kommParl; die älteren Formen sind abgekündigt
                 "kommparl:changes": self.uris.kommparl_changes() if self.changes else None,
                 "kommparl:snapshot": self.uris.kommparl_snapshot() if self.changes else None,
@@ -422,7 +437,7 @@ class SessionMapping:
                 "name": term.name,
                 "startDate": iso_date(term.start_date),
                 "endDate": iso_date(term.end_date),
-                **_timestamps(term),
+                **self._timestamps(term),
                 **self._public_mark("legislativeterm", term.id),
             }
         )
@@ -443,7 +458,7 @@ class SessionMapping:
                 "endDate": iso_date(org.end_date),
                 "subOrganizationOf": self.uris.obj("organization", org.parent_id) if org.parent_id else None,
                 "membership": [self.uris.obj("membership", m.id) for m in org.memberships.all()],
-                **_timestamps(org),
+                **self._timestamps(org),
                 **self._public_mark("organization", org.id),
             }
         )
@@ -467,7 +482,7 @@ class SessionMapping:
                 "email": as_list(person.published_email),
                 # OParl 1.1 bettet Memberships in Person ein
                 "membership": [self.membership(m) for m in person.memberships.all()],
-                **_timestamps(person),
+                **self._timestamps(person),
                 **self._public_mark("person", person.id),
             }
         )
@@ -483,7 +498,7 @@ class SessionMapping:
                 "votingRight": membership.has_voting_rights,
                 "startDate": iso_date(membership.start_date),
                 "endDate": iso_date(membership.end_date),
-                **_timestamps(membership),
+                **self._timestamps(membership),
                 **self._public_mark("membership", membership.id),
             }
         )
@@ -527,7 +542,7 @@ class SessionMapping:
                 "auxiliaryFile": [self.file(f) for f in files],
                 # OParl 1.1 bettet Tagesordnungspunkte in Meeting ein (nur der öffentliche Teil, in der Sicht mehr)
                 "agendaItem": [self.agenda_item(item) for item in items],
-                **_timestamps(meeting),
+                **self._timestamps(meeting),
                 **self._marks(self._meeting_public_url(meeting), non_public=not meeting.is_public),
                 # Abgekündigt: Der Ort steht als Location-Objekt in ``location`` (docs/SESSION_OPARL_API.md)
                 "mandari:locationName": meeting.location or None,
@@ -568,7 +583,7 @@ class SessionMapping:
                     self.uris.obj("organization", org_id) for org_id in meeting.participating_organization_ids
                 ],
                 "agendaItem": [],
-                **_timestamps(meeting),
+                **self._timestamps(meeting),
                 "mandari:nonPublic": True,
                 **self._marks(self._meeting_public_url(meeting), non_public=True),
                 # Geladene melden sich auch zu nichtöffentlichen Sitzungen zurück (Profil Einreichung)
@@ -601,7 +616,7 @@ class SessionMapping:
                 **fields,
                 "bodies": [self.uris.body()],
                 "meetings": [self.uris.obj("meeting", meeting.id)],
-                **_timestamps(meeting),
+                **self._timestamps(meeting),
                 **self._marks(
                     self._public_url("location", meeting.id) if meeting.is_public else None,
                     non_public=not meeting.is_public,
@@ -665,7 +680,7 @@ class SessionMapping:
                     if self.sicht is not None and self.sicht.agenda_item(item)
                     else None
                 ),
-                **_timestamps(item),
+                **self._timestamps(item),
                 **self._marks(
                     self._public_url("agendaitem", item.id) if public else None,
                     non_public=not public,
@@ -799,7 +814,7 @@ class SessionMapping:
                 "underDirectionOf": [self.uris.obj("organization", paper.main_organization_id)]
                 if paper.main_organization_id
                 else None,
-                **_timestamps(paper),
+                **self._timestamps(paper),
                 **self._marks(
                     self._public_url("paper", paper.id) if published else None,
                     non_public=not published,
@@ -835,7 +850,7 @@ class SessionMapping:
                 "agendaItem": self.uris.obj("agendaitem", item.id) if item_visible else None,
                 "authoritative": None if non_public else consultation.authoritative,
                 "role": None if non_public else consultation.get_role_display(),
-                **_timestamps(consultation),
+                **self._timestamps(consultation),
                 **self._marks(
                     self._public_url("consultation", consultation.id) if published else None,
                     non_public=not published or station_non_public,
@@ -882,7 +897,7 @@ class SessionMapping:
                 # Höchstens bis zur Obergrenze der Texterkennung (``with_limited_text``)
                 "text": file_text(file_obj) if include_text else None,
                 **refs,
-                **_timestamps(file_obj),
+                **self._timestamps(file_obj),
                 **self._marks(
                     self._public_url("file", file_obj.id) if public else None,
                     non_public=not public,
