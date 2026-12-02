@@ -133,11 +133,15 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
         ("for", "Zustimmung"),
         ("against", "Ablehnung"),
         ("abstain", "Enthaltung"),
-        ("defer", "Vertagen"),
-        ("refer", "Verweisen"),
+        ("defer", "Vertagung"),
+        ("refer", "Verweisung"),
         ("amended", "Mit Änderungsantrag"),
         ("info", "Kenntnisnahme"),
+        # Eigene Position als Freitext („Andere …“), Text in ``position_text_encrypted``
+        ("other", "Andere"),
     ]
+    #: Höchstlänge der eigenen Position bei „Andere“
+    POSITION_TEXT_MAX = 200
 
     OUTCOME_CHOICES = [
         ("", "— noch kein Ergebnis —"),
@@ -178,6 +182,11 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
     )
 
     position = models.CharField(max_length=20, choices=POSITION_CHOICES, default="open", verbose_name="Position")
+    # Eigene Position bei „Andere“ (org-sichtbar, verschlüsselt wie die Begründung); leer bei allen anderen Werten
+    position_text_encrypted = EncryptedTextField(
+        verbose_name="Eigene Position",
+        help_text="Freitext der Position „Andere“, z. B. „Zustimmung mit Maßgabe“",
+    )
     is_final = models.BooleanField(
         default=False, verbose_name="Endgültig", help_text="Position als endgültig markieren"
     )
@@ -227,6 +236,13 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
     def reasoning(self):
         """Entschlüsselte Begründung für Templates."""
         return self.get_reasoning_decrypted()
+
+    @property
+    def position_anzeige(self) -> str:
+        """Position als Text: bei „Andere“ der eigene Text (ohne Text „Andere“), sonst die Bezeichnung."""
+        if self.position == "other":
+            return self.get_position_text_decrypted() or str(self.get_position_display())
+        return str(self.get_position_display())
 
     @classmethod
     def get_cross_positions_for_items(cls, organization, agenda_items):
@@ -298,7 +314,7 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
                 else "",
                 "meeting_id": str(meeting.id) if meeting else None,
                 "position": pos.position,
-                "position_display": pos.get_position_display(),
+                "position_display": pos.position_anzeige,
                 "outcome": pos.outcome,
                 "outcome_display": pos.get_outcome_display() if pos.outcome else "",
                 "reasoning": pos.get_reasoning_decrypted(),

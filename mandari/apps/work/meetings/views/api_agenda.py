@@ -31,8 +31,8 @@ class AgendaPositionAPIView(WorkViewMixin, View):
     API: Org-weite Position zu einem TOP (Position, Begründung, Ergebnis).
 
     POST unterstützt partielle, idempotente Saves (Debounce-Auto-Save):
-    nur die übergebenen Felder position / is_final / reasoning / outcome
-    werden geändert (Befehl ``work.agenda_item_position.save``).
+    nur die übergebenen Felder position / position_text / is_final / reasoning /
+    outcome werden geändert (Befehl ``work.agenda_item_position.save``).
 
     GET liefert die eigene Position plus die Positionen derselben
     Organisation aus anderen Gremien/Sitzungen zur selben Vorlage

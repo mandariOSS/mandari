@@ -140,6 +140,7 @@ def serialize_position(position: AgendaItemPosition | None) -> dict[str, Any]:
         return {
             "position": "open",
             "position_display": "Noch offen",
+            "position_text": "",
             "is_final": False,
             "reasoning": "",
             "outcome": "",
@@ -147,7 +148,8 @@ def serialize_position(position: AgendaItemPosition | None) -> dict[str, Any]:
         }
     return {
         "position": position.position,
-        "position_display": position.get_position_display(),
+        "position_display": position.position_anzeige,
+        "position_text": decrypted(position, "position_text"),
         "is_final": position.is_final,
         "reasoning": decrypted(position, "reasoning"),
         "outcome": position.outcome,
@@ -405,6 +407,8 @@ def serialize_prepared_item(
         "withdrawnHint": hinweis.text if hinweis else "",
         # Position (org-weit)
         "position": position.position if position else "open",
+        # Eigene Position bei „Andere“ (Freitext)
+        "positionText": decrypted(position, "position_text") if position else "",
         "isFinal": position.is_final if position else False,
         "reasoning": decrypted(position, "reasoning") if position else "",
         "outcome": position.outcome if position else "",

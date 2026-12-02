@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Geändert
+- Work, Sitzungsvorbereitung: „Andere …“ ist ein Freitextfeld (#1674). Neben Zustimmung, Ablehnung, Enthaltung und Noch offen lässt sich eine eigene Position eintippen, etwa „Zustimmung mit Maßgabe“; Vertagung, Verweisung, Mit Änderungsantrag und Kenntnisnahme stehen im Feld als Vorschläge (auch klein geschrieben erkannt). Ein eigener Text wird zur neuen Position „Andere“ (`other`, höchstens 200 Zeichen, verschlüsselt wie die Begründung) und erscheint in Tagesordnung, Beratungsverlauf, Zusammenfassung, Fraktionssitzung, Ratsdaten und Datenauskunft; jede andere Position verwirft ihn, ein geleertes Feld setzt die Position auf „Noch offen“ zurück. Die bisherige Ansicht hat dafür einen Knopf „Andere“ mit Textfeld. „Vertagen“ und „Verweisen“ heißen jetzt „Vertagung“ und „Verweisung“, passend zu Zustimmung, Ablehnung und Enthaltung. Befehl `work.agenda_item_position.save` v1: Code `other` und Feld `position_text` (additiv). Migration `work.0099`.
+
 ## [0.14.2] – 2026-12-01
 
 ### Behoben

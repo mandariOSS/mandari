@@ -195,7 +195,7 @@ VERMERKE: tuple[Vermerk, ...] = (
         "Fraktionsposition gesetzt",
         "organization",
         "updated_at",
-        lambda o: f"{o.agenda_item}: {o.get_position_display()}",
+        lambda o: f"{o.agenda_item}: {o.position_anzeige}",
         select=("agenda_item",),
     ),
     # Dokumente

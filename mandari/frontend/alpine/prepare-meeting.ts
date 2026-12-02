@@ -75,6 +75,8 @@ export interface PreparedItem {
   /** Erklärung, wenn die Arbeitsdaten nach einer Neuveröffentlichung nicht sicher zu diesem TOP gehören (Issue #547) */
   withdrawnHint: string
   position: string
+  /** Eigene Position bei „Andere“ (`other`), sonst leer */
+  positionText: string
   isFinal: boolean
   reasoning: string
   outcome: string
@@ -169,6 +171,7 @@ interface RealtimeMessage {
   agenda_item_id?: string
   position?: {
     position?: string
+    position_text?: string
     is_final?: boolean
     outcome?: string
     reasoning?: string
@@ -188,6 +191,10 @@ export interface SicherungsAngebot {
 }
 
 const CONFIG_ID = 'prepare-config'
+
+/** Position „Andere“: eigener Text in `positionText` (`AgendaItemPosition.POSITION_TEXT_MAX`, 200 Zeichen) */
+export const EIGENE_POSITION = 'other'
+export const EIGENE_POSITION_MAX = 200
 
 const POSITION_DOTS: Record<string, string> = {
   for: 'bg-green-500',
@@ -213,6 +220,7 @@ const POSITION_CHIPS: Record<string, string> = {
 /** Bezeichnung der Positionsfelder in Speichermeldungen („Begründung zu TOP 2 nicht gespeichert …“) */
 const POSITIONSFELDER: Record<string, string> = {
   position: 'Position',
+  position_text: 'Eigene Position',
   reasoning: 'Begründung',
   outcome: 'Ergebnis',
   is_final: 'Endgültig-Markierung',
@@ -223,6 +231,7 @@ const SITZUNGSNOTIZEN = 'sitzung'
 
 type GesicherteEigenschaft =
   | 'position'
+  | 'positionText'
   | 'reasoning'
   | 'outcome'
   | 'isFinal'
@@ -235,6 +244,7 @@ type GesicherteEigenschaft =
 /** Gesicherte Felder („Bereich.Feld“ wie gesendet) mit ihrem Platz am TOP und ihrer Bezeichnung */
 const GESICHERTE_FELDER: Record<string, { eigenschaft: GesicherteEigenschaft; name: string }> = {
   'position.position': { eigenschaft: 'position', name: 'Position' },
+  'position.position_text': { eigenschaft: 'positionText', name: 'Eigene Position' },
   'position.reasoning': { eigenschaft: 'reasoning', name: 'Begründung' },
   'position.outcome': { eigenschaft: 'outcome', name: 'Ergebnis' },
   'position.is_final': { eigenschaft: 'isFinal', name: 'Endgültig-Markierung' },
@@ -799,6 +809,12 @@ export const preparationApp = defineComponent(() => {
     posLabel(code: string): string {
       return this.positionLabels[code] || code
     },
+    /** Position eines TOPs als Text: bei „Andere“ der eigene Text */
+    posText(item: PreparedItem | null | undefined): string {
+      if (!item) return ''
+      if (item.position === EIGENE_POSITION && item.positionText) return item.positionText
+      return this.posLabel(item.position)
+    },
     posDot(code: string): string {
       return POSITION_DOTS[code] || 'bg-gray-400'
     },
@@ -809,6 +825,8 @@ export const preparationApp = defineComponent(() => {
     setPosition(code: string): void {
       if (!this.selectedItem) return
       this.selectedItem.position = code
+      // Der eigene Text gilt nur für „Andere“; der Server leert ihn bei jeder anderen Position
+      if (code !== EIGENE_POSITION) this.selectedItem.positionText = ''
       void this.savePositionFields(this.selectedItem, { position: code })
     },
     saveOutcome(): void {
@@ -1174,19 +1192,24 @@ export const preparationApp = defineComponent(() => {
         if (msg.agenda_item_id === item.id && msg.position) {
           // Eigene TOP-Position von anderem Org-Mitglied aktualisiert
           const p = msg.position
+          const active = document.activeElement
           // Neuer Stand des Servers: Grundlage weiterer Eingaben (Konflikte erkennt die Sicherung im Browser)
           const stand: Record<string, unknown> = {}
           if (p.position) stand.position = p.position
+          if ('position_text' in p) stand.position_text = p.position_text || ''
           if ('is_final' in p) stand.is_final = !!p.is_final
           if ('outcome' in p) stand.outcome = p.outcome || ''
           if ('reasoning' in p) stand.reasoning = p.reasoning || ''
           sicherung.serverstandSetzen({ top: item.id, bereich: 'position' }, stand)
           if (p.position) item.position = p.position
+          // Eigene Position nicht überschreiben, während hier getippt wird
+          if ('position_text' in p && !active?.hasAttribute('data-eigene-position')) {
+            item.positionText = p.position_text || ''
+          }
           if ('is_final' in p) item.isFinal = !!p.is_final
           if ('outcome' in p) item.outcome = p.outcome || ''
           // Begründung nicht überschreiben, während hier getippt wird
-          const active = document.activeElement
-          if ('reasoning' in p && (!active || active.id !== 'reasoning-input')) {
+          if ('reasoning' in p && active?.id !== 'reasoning-input') {
             item.reasoning = p.reasoning || ''
           }
         } else {

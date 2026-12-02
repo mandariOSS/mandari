@@ -538,7 +538,7 @@ def beratungsverlauf(item: FactionAgendaItem, organization: Organization) -> lis
         eintraege.append(
             VerlaufEintrag(
                 wo=wo,
-                position=eigene.get_position_display(),
+                position=eigene.position_anzeige,
                 punkt=POSITION_PUNKT.get(eigene.position, "andere"),
                 ergebnis=eigene.get_outcome_display() if eigene.outcome else "",
                 endgueltig=eigene.is_final,
