@@ -20,15 +20,22 @@ from typing import Any, cast
 import httpx
 import pytest
 from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.session.commands import token_actor_ref
-from apps.session.models import SessionAPIToken, SessionApplication, SessionTenant
+from apps.session.models import SessionAPIToken, SessionApplication, SessionFile, SessionTenant
 from apps.work.befehle import einreichung
 from apps.work.motions import administration_feedback, ris_submission, verwaltung_entfernt
-from apps.work.motions.models import AdministrationConnection, Motion, MotionAdministrationEvent, RemoteSubmission
+from apps.work.motions.models import (
+    AdministrationConnection,
+    Motion,
+    MotionAdministrationEvent,
+    MotionDocument,
+    RemoteSubmission,
+)
 from hub.commands import Command, CommandError, InProcessClient, dispatch
 from hub.commands.tests.hilfen import DjangoTransport
 from insight_core.services import safe_fetch
@@ -214,6 +221,9 @@ def test_zu_grosse_antwort_bricht_ab(monkeypatch: pytest.MonkeyPatch, token: Any
 def test_einreichen_bei_der_anderen_installation(
     antrag: Motion, autorin: Any, token: tuple[SessionAPIToken, str], gegenstelle: list[httpx.Request]
 ) -> None:
+    MotionDocument.objects.create(
+        motion=antrag, file=SimpleUploadedFile("Plan.pdf", b"%PDF-1.4 Plan"), filename="Plan.pdf", file_size=13
+    )
     gegenstelle.clear()
 
     eingereicht = _einreichen(antrag, autorin)
@@ -233,6 +243,10 @@ def test_einreichen_bei_der_anderen_installation(
     ]
     assert all(r.headers["Authorization"] == f"Bearer {token[1]}" for r in gegenstelle)
     assert gegenstelle[0].headers["Idempotency-Key"].strip('"').startswith(f"work.motion.{antrag.pk}.")
+    # Der Anhang ging als multipart/form-data mit und liegt bei der Verwaltung nichtöffentlich am Antrag
+    assert gegenstelle[0].headers["Content-Type"].startswith("multipart/form-data")
+    (anlage,) = SessionFile.objects.filter(application=dort, is_application_pdf=False)
+    assert (anlage.name, anlage.is_public) == ("Plan.pdf", False)
     feedback = administration_feedback.feedback_for(antrag)
     assert feedback is not None and feedback.application_reference == dort.reference
 
