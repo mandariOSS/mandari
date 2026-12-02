@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Iterator
+from datetime import timedelta
 from typing import Any, cast
 
 import pytest
@@ -490,7 +491,7 @@ class TestZugaenge:
 
         neu = client.session["session_api_token_once"]
         assert [str(m) for m in get_messages(seite.wsgi_request)] == [
-            "Zugang „Fraktion A“ erneuert. Das bisherige Token gilt nicht mehr; das neue wird nur jetzt angezeigt."
+            "Zugang „Fraktion A“ erneuert. Der bisherige Token gilt nicht mehr; der neue wird nur jetzt angezeigt."
         ]
         erneuert = SessionAPIToken.objects.get(pk=zugang.pk)
         assert erneuert.token == SessionAPIToken.hash_token(neu["token"]) != SessionAPIToken.hash_token(alt)
@@ -519,6 +520,44 @@ class TestZugaenge:
         assert SessionAPIToken.objects.get(pk=zugang.pk).token == SessionAPIToken.hash_token(TOKEN)
         assert vergeben.status_code == 409 and vergeben.json()["detail"] == e.TOKEN_VERGEBEN
         assert anderer.is_active
+
+    def test_abgelaufenen_zugang_nicht_erneuern(self, tenant: SessionTenant, verwaltung: User) -> None:
+        zugang, roh = SessionAPIToken.create_token(tenant=tenant, name="Fraktion E")
+        SessionAPIToken.objects.filter(pk=zugang.pk).update(expires_at=timezone.now() - timedelta(days=1))
+
+        antwort = _api(_client(verwaltung), tenant, e.ZUGANG_ERNEUERN, {"api_token": str(zugang.pk), "token": TOKEN})
+
+        assert antwort.status_code == 409
+        assert antwort.json()["detail"] == e.ZUGANG_ABGELAUFEN
+        assert SessionAPIToken.objects.get(pk=zugang.pk).token == SessionAPIToken.hash_token(roh)
+
+    def test_frei_gewordener_hash_einer_verbindung_bleibt_vergeben(
+        self, tenant: SessionTenant, verwaltung: User
+    ) -> None:
+        """Nach dem Erneuern behält die Verbindung in Work den alten Hash; ein Zugang damit hinge sich an sie."""
+        from apps.common.tests.factories import MembershipFactory, OrganizationFactory, RoleFactory
+        from apps.work.motions.ris_submission import connect_with_token
+
+        zugang, alt = SessionAPIToken.create_token(tenant=tenant, name="Fraktion F", can_submit_applications=True)
+        fraktion = OrganizationFactory()  # type: ignore[no-untyped-call]
+        rolle = RoleFactory(organization=fraktion, permissions=["faction.manage"])  # type: ignore[no-untyped-call]
+        connect_with_token(fraktion, alt, MembershipFactory(organization=fraktion, roles=[rolle]))  # type: ignore[no-untyped-call]
+        client = _client(verwaltung)
+        assert _api(client, tenant, e.ZUGANG_ERNEUERN, {"api_token": str(zugang.pk), "token": TOKEN}).status_code == 201
+
+        wieder = _api(client, tenant, e.ZUGANG_ANLEGEN, {"name": "Kopie", "token": alt})
+
+        assert wieder.status_code == 409 and wieder.json()["detail"] == e.TOKEN_VERGEBEN
+
+    def test_zugang_eines_anderen_mandanten_nicht_erneuern(
+        self, tenant: SessionTenant, fremd: SessionTenant, verwaltung: User
+    ) -> None:
+        fremder, roh = SessionAPIToken.create_token(tenant=fremd, name="Fremd")
+
+        antwort = _api(_client(verwaltung), tenant, e.ZUGANG_ERNEUERN, {"api_token": str(fremder.pk), "token": TOKEN})
+
+        assert antwort.status_code == 404
+        assert SessionAPIToken.objects.get(pk=fremder.pk).token == SessionAPIToken.hash_token(roh)
 
     def test_zurueckgezogenen_zugang_nicht_erneuern(self, tenant: SessionTenant, verwaltung: User) -> None:
         zugang, roh = SessionAPIToken.create_token(tenant=tenant, name="Fraktion D")
@@ -583,6 +622,7 @@ class TestZugaenge:
                 for befehl, inhalt in (
                     (e.ZWEI_FAKTOR, {"required": False}),
                     (e.ZUGANG_ANLEGEN, {"name": "Fraktion", "token": TOKEN}),
+                    (e.ZUGANG_ERNEUERN, {"api_token": str(uuid.uuid4()), "token": TOKEN}),
                     (e.LOESCHLAUF, {"dry_run": True}),
                 )
             ]

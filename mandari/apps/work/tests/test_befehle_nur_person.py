@@ -23,6 +23,7 @@ from .befehlshilfen import api, mit_token
 ERWARTET = {
     # Session
     "session.api_token.create",
+    "session.api_token.renew",
     "session.api_token.revoke",
     "session.delegation.create",
     "session.delegation.revoke",

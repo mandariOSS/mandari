@@ -168,6 +168,7 @@ BEFEHLE = [
     "session.privacy_settings.save",
     "session.privacy_purge.run",
     "session.api_token.create",
+    "session.api_token.renew",
     "session.api_token.revoke",
     "session.invitation.create",
     "session.invitation.resend",

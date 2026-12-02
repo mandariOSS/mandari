@@ -11,6 +11,7 @@ einmal. Erneuern behält den Zugang: Einreichungen bleiben ihm zugeordnet, die F
 from datetime import datetime
 
 from django.contrib import messages
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -49,13 +50,11 @@ class APITokenListView(SessionViewMixin, TemplateView):
         }
         for token in tokens:
             token.connection = connections.get(token.token)
-            token.application_count = (
-                SessionApplication.objects.filter(
-                    tenant=self.session_tenant, submitting_organization=token.connection.organization
-                ).count()
-                if token.connection
-                else 0
-            )
+            # Eingänge mit diesem Zugang (bleiben nach dem Erneuern) und die der verbundenen Fraktion
+            herkunft = Q(submitted_via_token=token)
+            if token.connection:
+                herkunft |= Q(submitting_organization=token.connection.organization)
+            token.application_count = SessionApplication.objects.filter(herkunft, tenant=self.session_tenant).count()
         context["tokens"] = tokens
         context["new_token"] = self.request.session.pop(SESSION_KEY_NEW_TOKEN, None)
         context["now"] = timezone.now()
@@ -104,7 +103,7 @@ class APITokenRenewView(SessionViewMixin, View):
             request.session[SESSION_KEY_NEW_TOKEN] = {"name": token.name, "token": raw}
             messages.success(
                 request,
-                f"Zugang „{token.name}“ erneuert. Das bisherige Token gilt nicht mehr; das neue wird nur jetzt angezeigt.",
+                f"Zugang „{token.name}“ erneuert. Der bisherige Token gilt nicht mehr; der neue wird nur jetzt angezeigt.",
             )
         else:
             messages.error(request, ergebnis.meldung)

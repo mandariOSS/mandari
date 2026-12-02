@@ -215,6 +215,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.privacy_settings.save": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.privacy_purge.run": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.api_token.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.api_token.renew": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.api_token.revoke": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.invitation.create": (COMMAND, "apps.session", frozenset({PB})),
     "session.invitation.resend": (COMMAND, "apps.session", frozenset({PB})),

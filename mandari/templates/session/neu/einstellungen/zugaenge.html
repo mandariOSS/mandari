@@ -54,11 +54,13 @@ Kontext APITokenListView.
                         </div>
                         {% if token.is_active %}
                         <div class="flex flex-wrap gap-2">
-                            <form method="post" action="{% url 'session:settings_api_tokens_renew' tenant_slug=tenant_slug token_id=token.id %}" data-confirm="Neues Token für „{{ token.name }}“ erzeugen? Das bisherige gilt sofort nicht mehr; die Fraktion trägt das neue in Work ein. Ihre Einreichungen bleiben dem Zugang zugeordnet.">
+                            {% if token.is_valid %}
+                            <form method="post" action="{% url 'session:settings_api_tokens_renew' tenant_slug=tenant_slug token_id=token.id %}" data-confirm="Neuen Token für „{{ token.name }}“ erzeugen? Der bisherige gilt sofort nicht mehr; die Fraktion trägt den neuen in Work ein. Ihre Einreichungen bleiben dem Zugang zugeordnet.">
                                 {% csrf_token %}
                                 {% idempotenzschluessel %}
                                 <c-ui.button type="submit" variant="secondary" size="sm">Erneuern<span class="sr-only">: {{ token.name }}</span></c-ui.button>
                             </form>
+                            {% endif %}
                             <form method="post" action="{% url 'session:settings_api_tokens_revoke' tenant_slug=tenant_slug token_id=token.id %}" data-confirm="Zugang „{{ token.name }}“ zurückziehen? Die Fraktion kann dann keine Anträge mehr einreichen.">
                                 {% csrf_token %}
                                 {% idempotenzschluessel %}

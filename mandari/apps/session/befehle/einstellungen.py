@@ -30,7 +30,7 @@ from hub.commands import CommandError, HandlerResult
 from hub.commands.channel import current_channel
 
 from ..models import SessionAPIToken, SessionTenant
-from ..services import oparl_access, portal_publication, privacy_service
+from ..services import application_service, oparl_access, portal_publication, privacy_service
 from . import MANDANT_UNBEKANNT, Kontext, befehl
 
 ERINNERUNGEN: Final = "session.reminder_settings.save"
@@ -52,6 +52,7 @@ UNVERAENDERT: Final = "unveraendert"
 VEROEFFENTLICHT: Final = "published"
 ZUGANG_UNBEKANNT: Final = "Der Einreichungs-Zugang ist nicht bekannt."
 ZUGANG_ZURUECKGEZOGEN: Final = "Ein zurückgezogener Zugang lässt sich nicht erneuern. Bitte einen neuen Zugang anlegen."
+ZUGANG_ABGELAUFEN: Final = "Der Zugang ist abgelaufen und lässt sich nicht erneuern. Bitte einen neuen Zugang anlegen."
 NAME_FEHLT: Final = "Bitte einen Namen angeben, z. B. den Namen der Fraktion."
 TOKEN_VERGEBEN: Final = "Dieses Token ist schon vergeben. Bitte ein neues erzeugen."
 #: Datenschutz: Felder des Vertrags -> Namen im Prüfprotokoll
@@ -268,7 +269,7 @@ def zugang_anlegen(kontext: Kontext) -> HandlerResult:
     if not name:
         raise CommandError.rule(NAME_FEHLT, "name")
     roh = str(inhalt["token"])
-    if SessionAPIToken.objects.filter(token=SessionAPIToken.hash_token(roh)).exists():
+    if application_service.token_hash_in_use(SessionAPIToken.hash_token(roh)):
         raise CommandError.of(409, "token-vergeben", TOKEN_VERGEBEN)
     zugang = SessionAPIToken.create_with_token(
         kontext.tenant,
@@ -306,9 +307,12 @@ def zugang_erneuern(kontext: Kontext) -> HandlerResult:
     zugang = kontext.hole(SessionAPIToken, kontext.inhalt["api_token"], meldung=ZUGANG_UNBEKANNT, sperren=True)
     if not zugang.is_active:
         raise CommandError.of(409, "zugang-zurueckgezogen", ZUGANG_ZURUECKGEZOGEN)
+    if not zugang.is_valid():
+        # Ein neues Token gälte sofort nicht: Der Ablauf bleibt beim Erneuern
+        raise CommandError.of(409, "zugang-abgelaufen", ZUGANG_ABGELAUFEN)
     roh = str(kontext.inhalt["token"])
     neu = SessionAPIToken.hash_token(roh)
-    if SessionAPIToken.objects.filter(token=neu).exists():
+    if application_service.token_hash_in_use(neu):
         raise CommandError.of(409, "token-vergeben", TOKEN_VERGEBEN)
     zugang.token = neu
     zugang.token_prefix = roh[:8]
@@ -325,7 +329,7 @@ def _ablauf(tag: object) -> datetime | None:
 
 
 def _protokoll_zugang(kontext: Kontext, aktion: str, zugang: SessionAPIToken, **angaben: Any) -> None:
-    """Anlegen und Zurückziehen im Prüfprotokoll: Name und Rechte, nie das Token selbst."""
+    """Anlegen, Erneuern und Zurückziehen im Prüfprotokoll: Name und Rechte, nie das Token selbst."""
     from .. import audit
 
     audit.log_event(
