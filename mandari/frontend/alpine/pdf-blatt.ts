@@ -69,6 +69,7 @@ export class PdfBlatt {
   private beobachter: IntersectionObserver | null = null
   private readonly groesse: ResizeObserver | null = null
   private breiteZuletzt = 0
+  private leisteZuletzt = 0
   /** Jede Öffnung bekommt eine Nummer; späte Antworten älterer Öffnungen werden verworfen */
   private lauf = 0
   private scrollPlan = 0
@@ -83,7 +84,7 @@ export class PdfBlatt {
     flaeche.appendChild(this.inhalt)
     flaeche.addEventListener('scroll', () => this.planeSeitenmeldung(), { passive: true })
     if (typeof ResizeObserver !== 'undefined') {
-      // Meldet auch eine Leiste, die erscheint oder verschwindet; neu aufgebaut wird nur, wenn sich `breite()` ändert
+      // Meldet auch eine Leiste, die erscheint oder verschwindet; neu aufgebaut wird nur bei anderer Breite der Fläche
       // (anderes Fenster, andere Art der Leiste), nicht schon, weil die Leiste zu sehen ist
       this.groesse = new ResizeObserver(() => this.planeNeuaufbau())
       this.groesse.observe(flaeche)
@@ -179,7 +180,10 @@ export class PdfBlatt {
   private berechneSkala(): void {
     const erste = this.seiten[0]
     if (!erste) return
-    const breite = this.breite()
+    // Breite ohne die Bildlaufleiste, die immer freigehalten wird: Die Seite passt mit Leiste genau (kein waagerechter
+    // Überlauf), gleich, ob die Leiste gerade zu sehen ist
+    this.leisteZuletzt = leiste()
+    const breite = this.flaeche.offsetWidth - this.leisteZuletzt
     const verfuegbar = Math.max(240, breite - 2 * RAND)
     this.breiteZuletzt = breite
     this.skala = (Math.min(verfuegbar, MAX_BREITE) / erste.breite) * this.faktor
@@ -332,16 +336,14 @@ export class PdfBlatt {
   }
 
   /**
-   * Breite der Fläche ohne die Bildlaufleiste, die immer freigehalten wird: gleich, ob die Leiste gerade zu sehen ist.
-   * Die Seite passt so mit Leiste genau (kein waagerechter Überlauf), und ihr Erscheinen löst keinen Neuaufbau aus.
+   * Neu aufbauen bei anderer Breite der Fläche (ab 8 px) oder anderer Art der Leiste (jede Änderung, auch unter
+   * 8 px). Dass die Leiste gerade erscheint oder verschwindet, ändert beides nicht: Sie ist immer freigehalten.
    */
-  private breite(): number {
-    return this.flaeche.offsetWidth - leiste()
-  }
-
   private planeNeuaufbau(): void {
     if (!this.seiten.length) return
-    if (Math.abs(this.breite() - this.breiteZuletzt) < 8) return
+    const jetzt = leiste()
+    const breite = this.flaeche.offsetWidth - jetzt
+    if (Math.abs(breite - this.breiteZuletzt) < 8 && jetzt === this.leisteZuletzt) return
     window.clearTimeout(this.resizePlan)
     this.resizePlan = window.setTimeout(() => this.aufbauen(true), 150)
   }
