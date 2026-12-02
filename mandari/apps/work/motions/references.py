@@ -33,7 +33,6 @@ from django.db.models import QuerySet
 from django.urls import reverse
 
 from hub.ris import selectors as ris
-from insight_core.models import withdrawn_q
 
 if TYPE_CHECKING:
     from apps.tenants.models import Membership, Organization
@@ -138,7 +137,7 @@ def search_papers(organization: Organization, query: str) -> list[Any]:
     query = query.strip()
     if len(query) < MIN_QUERY_LENGTH:
         return []
-    return list(ris.search_papers(_bodies(organization), query).exclude(withdrawn_q())[:RESULT_LIMIT])
+    return list(ris.search_papers(_bodies(organization), query, include_withdrawn=False)[:RESULT_LIMIT])
 
 
 def search_meetings(organization: Organization, query: str) -> list[Any]:
@@ -146,7 +145,7 @@ def search_meetings(organization: Organization, query: str) -> list[Any]:
     query = query.strip()
     if len(query) < MIN_QUERY_LENGTH:
         return []
-    found = ris.search_meetings(_bodies(organization), query, on=_parse_german_date(query)).exclude(withdrawn_q())
+    found = ris.search_meetings(_bodies(organization), query, on=_parse_german_date(query), include_withdrawn=False)
     return list(found[:RESULT_LIMIT])
 
 
