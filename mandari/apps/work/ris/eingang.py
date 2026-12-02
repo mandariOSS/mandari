@@ -128,7 +128,9 @@ class Bericht:
 
 
 def _empfaenger(nachricht: EmailMessage) -> list[str]:
-    kopf = [str(nachricht.get_all(name) or "") for name in ("Delivered-To", "X-Original-To", "To", "Cc")]
+    kopf = [
+        str(wert) for name in ("Delivered-To", "X-Original-To", "To", "Cc") for wert in nachricht.get_all(name) or []
+    ]
     return [adresse for _name, adresse in getaddresses(kopf) if adresse]
 
 

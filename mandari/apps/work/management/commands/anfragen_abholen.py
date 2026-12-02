@@ -22,7 +22,7 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         geloescht = eingang.aufraeumen()
         if not eingang.konfiguriert():
-            self.stdout.write("Kein Eingang für Anfragen eingerichtet (WORK_ANFRAGEN_*).")
+            self.stdout.write(f"Kein Eingang für Anfragen eingerichtet (WORK_ANFRAGEN_*); gelöscht (alt): {geloescht}")
             return
         bericht = eingang.abholen()
         gruende = ", ".join(f"{grund}: {zahl}" for grund, zahl in sorted(bericht.abgelehnt.items())) or "keine"

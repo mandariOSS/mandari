@@ -20,9 +20,11 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.ki_anbieter import KiEndpunkt
 from apps.work.befehle import ris as ris_befehle
-from apps.work.ris import eingang
+from apps.work.ris import eingang, fragen
 from apps.work.ris.models import AnfrageEingang, EingegangeneAnfrage
+from insight_ai.tests.musterstadt import FakeSuche, baue_musterstadt
 
 pytestmark = pytest.mark.django_db
 
@@ -38,9 +40,23 @@ def _postfach(settings: Any) -> None:
 
 
 @pytest.fixture
-def neu(org: Any) -> Any:
+def neu(org: Any, settings: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Organisation im neuen Rahmen mit freigegebener KI: Ohne sie zeigt „Anfrage beantworten“ kein Formular."""
+    settings.KI_ERLAUBTE_HOSTS = ["ki.example.org"]
+    endpunkt = KiEndpunkt(
+        anbieter="eigener",
+        anzeigename="Test",
+        verarbeitungsort="EU",
+        base_url="https://ki.example.org/v1",
+        api_key="test",
+        modell="modell",
+    )
+    monkeypatch.setattr(fragen, "endpunkt", lambda organization, stufe="mittel": endpunkt)
+    monkeypatch.setattr("insight_core.services.search_service.get_search_service", lambda: FakeSuche())
+    org.body = baue_musterstadt().body
     org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
+    org.ai_enabled = True
+    org.save(update_fields=["body", "work_new_design", "ai_enabled"])
     return org
 
 
@@ -158,7 +174,9 @@ def test_uebernehmen_nur_fuer_die_weiterleitende_person_und_ohne_kontaktdaten(
     assert "Was wurde zum Radweg" not in fremd and "Frage zum Radweg" not in fremd
 
 
-def test_verwerfen_und_aufraeumen(neu: Any, mitglied: Any, briefkasten: Any, make_member: Any, client_for: Any) -> None:
+def test_verwerfen_und_aufraeumen(
+    neu: Any, mitglied: Any, briefkasten: Any, make_member: Any, client_for: Any, settings: Any
+) -> None:
     eingang.abholen(
         verbindung=Postfach(
             mail(eingang.adresse(briefkasten)), mail(eingang.adresse(briefkasten), nachricht_id="<9@x>")
@@ -174,6 +192,8 @@ def test_verwerfen_und_aufraeumen(neu: Any, mitglied: Any, briefkasten: Any, mak
     assert not EingegangeneAnfrage.objects.filter(pk=erste.pk).exists()
 
     EingegangeneAnfrage.objects.filter(pk=zweite.pk).update(eingegangen_am=timezone.now() - timedelta(days=31))
+    # Ohne Postfach räumt der Zeitplan nur auf (und geht nicht ins Netz)
+    settings.WORK_ANFRAGEN_IMAP_HOST = ""
     ausgabe = StringIO()
     call_command("anfragen_abholen", stdout=ausgabe)
     assert "gelöscht (alt): 1" in ausgabe.getvalue()
