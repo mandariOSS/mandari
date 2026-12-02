@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import bisect
 import ctypes
+import functools
 import html
 import io
 import logging
@@ -81,6 +82,9 @@ LEERZEICHEN: dict[str, float] = {
     "ubuntu": 0.226,
 }
 
+#: Zeile eines Inhaltsverzeichnisses: Füllzeichen (Punkte, Auslassungspunkte, Unterstriche) bis zur Seitenzahl am Ende
+_VERZEICHNIS_RE = re.compile(r"[.…·_]{3,}\s*\d{1,4}$")
+
 #: Listenzeichen nach der Symbolersetzung (``_SYMBOL_ERSATZ``); „o“ (Courier New) setzt Word in der zweiten Ebene
 _LISTENZEICHEN_RE = re.compile(
     r"^(?:\d{1,3}(?:\.\d{1,3})*\.?|\(?[a-zA-Z]\)|[ivxIVX]{1,5}\.|[•·▪■◦●○‣o❖➢✓\-–—*\uf0b7\uf0a7\uf02d\uf076\uf0d8])$"
@@ -107,12 +111,15 @@ class Lauf:
     x0: float
     x1: float
     unterstrichen: bool = False
+    durchgestrichen: bool = False
     #: Zusätzlicher Abstand vor dem Lauf in pt (große Lücke in der Zeile, etwa Unterschriften nebeneinander)
     luecke: float = 0.0
     #: Wortabstand in pt einer Blocksatzzeile: negativ gestaucht wie im Original, positiv gesperrt (Umbruch wie Word)
     wortabstand: float = 0.0
     #: Zeichenabstand in pt: gleicht Zeilen aus, die das Original mit gerundeten Zeichenbreiten gesetzt hat
     zeichenabstand: float = 0.0
+    #: Weiterer Zeichenabstand in pt, wenn der Satz die Schrift ersetzt: so breit wie im Original (``_ersatz_ausgleichen``)
+    ersatz: float = 0.0
     #: Schriftname im PDF
     quelle: str = ""
 
@@ -125,6 +132,7 @@ class Lauf:
             and self.kursiv == other.kursiv
             and self.farbe == other.farbe
             and self.unterstrichen == other.unterstrichen
+            and self.durchgestrichen == other.durchgestrichen
             and self.quelle == other.quelle
         )
 
@@ -141,6 +149,8 @@ class Zeile:
     rolle: str = "fluss"  # fluss | hintergrund | grafik | seitenzahl
     #: Endet mit einem manuellen Zeilenumbruch (im Blocksatz nicht bis zum Rand gedehnt)
     harter_umbruch: bool = False
+    #: Endet mitten im Wort: Das Wort passte allein nicht in die Zelle, Word brach es zwischen zwei Buchstaben um
+    wortumbruch: bool = False
     #: Zeichen mit linker und rechter Kante, parallel zu ``text`` (Listenzeichen, Lücken, natürliche Breite)
     zeichen: list[tuple[str, float, float]] = field(default_factory=list)
 
@@ -284,6 +294,9 @@ class Ergebnis:
     hinweise: list[str] = field(default_factory=list)
     #: Das Original setzt mit Unterschneidung (LibreOffice, InDesign); Word setzt standardmäßig ohne
     unterschneidung: bool = False
+    #: Das Original lässt eine einzelne Zeile eines Absatzes am Seitenende oder -anfang stehen (Word ohne
+    #: Absatzkontrolle); der Satz nimmt sonst eine zweite Zeile mit, und die ganze Folgeseite rückt eine Zeile tiefer
+    einzelzeilen: bool = False
 
 
 class NichtGeeignetError(Exception):
@@ -293,20 +306,25 @@ class NichtGeeignetError(Exception):
 # --- Lesen ---------------------------------------------------------------------------------------------------------
 
 
+def _grundname(name: str) -> str:
+    """Familie aus dem PostScript-Namen: „AAAAAA+Arial-BoldMT“ → „Arial“, „SourceSansPro-Regular“ → „Source Sans Pro“."""
+    basis = re.sub(
+        r"[-,](bold|italic|oblique|regular|roman|black|light|semibold|medium|boldmt|italicmt|bolditalicmt)\b.*$",
+        "",
+        name.split("+")[-1],
+        flags=re.IGNORECASE,
+    )
+    basis = re.sub(r"(PSMT|MT|PS)$", "", basis)
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", basis).strip()
+
+
 def _schrift_aus_name(name: str) -> tuple[str, bool, bool]:
     """PostScript-Name → (Schlüssel der Satzschrift, fett, kursiv)."""
     roh = name.split("+")[-1]
     klein = roh.lower()
     fett = any(teil in klein for teil in ("bold", "black", "heavy", "semibold", "demi"))
     kursiv = "italic" in klein or "oblique" in klein
-    basis = re.sub(
-        r"[-,](bold|italic|oblique|regular|roman|black|light|semibold|medium|boldmt|italicmt|bolditalicmt)\b.*$",
-        "",
-        roh,
-        flags=re.IGNORECASE,
-    )
-    basis = re.sub(r"(PSMT|MT|PS)$", "", basis)
-    basis = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", basis).strip()
+    basis = _grundname(name)
     kandidaten = [basis, basis.replace(" ", ""), roh]
     for kandidat in kandidaten:
         schrift = schriften.finden(kandidat)
@@ -517,18 +535,26 @@ def _fett_aus_breiten(zeilen: list[Zeile]) -> None:
 
 def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
     """
-    Dünne waagerechte Linien knapp unter der Grundlinie werden zur Unterstreichung genau der Zeichen darüber. Eine
-    Linie zählt nur, wenn sie überwiegend unter Text liegt: Tabellenlinien laufen auch unter Lücken zwischen Zellen.
+    Dünne waagerechte Linien knapp unter der Grundlinie werden zur Unterstreichung genau der Zeichen darüber, Linien
+    durch die Mitte der Kleinbuchstaben zur Durchstreichung. Eine Linie zählt nur, wenn sie überwiegend unter oder in
+    Text liegt: Tabellenlinien laufen auch unter Lücken zwischen Zellen. In einer Tabelle wäre eine Durchstreichung
+    sonst eine Rahmenlinie mitten durch die Zeile (Niederschrift S. 88: „Thomas Wermers“).
     """
-    markiert: dict[int, list[bool]] = {}
+    markiert: dict[tuple[int, str], list[bool]] = {}
     for bereich in bereiche:
-        if bereich.art != "pfad" or bereich.unten - bereich.oben > 1.6 or bereich.x1 - bereich.x0 < 4:
+        # Bis 2,5 pt hoch: Der Kasten einer gezogenen Linie schließt ihre Strichstärke ein (Verweise im Wahlprogramm:
+        # 2 pt). Höheres ist eine Fläche, kein Strich unter dem Text
+        if bereich.art != "pfad" or bereich.unten - bereich.oben > 2.5 or bereich.x1 - bereich.x0 < 4:
             continue
         mitte = (bereich.oben + bereich.unten) / 2
         for zeile in zeilen:
             if zeile.seite != bereich.seite:
                 continue
-            if not (zeile.grund - 0.5 <= mitte <= zeile.grund + max(3.5, zeile.groesse * 0.3)):
+            if zeile.grund - 0.5 <= mitte <= zeile.grund + max(3.5, zeile.groesse * 0.3):
+                art = "unter"
+            elif zeile.grund - zeile.groesse * 0.45 <= mitte <= zeile.grund - zeile.groesse * 0.15:
+                art = "durch"
+            else:
                 continue
             unter = [
                 i
@@ -546,23 +572,26 @@ def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
             )
             if not buendig or bedeckt < (bereich.x1 - bereich.x0) * 0.6:
                 continue
-            flags = markiert.setdefault(id(zeile), [False] * len(zeile.zeichen))
+            flags = markiert.setdefault((id(zeile), art), [False] * len(zeile.zeichen))
             for i in unter:
                 flags[i] = True
             bereich.rolle = "unterstreichung"
             break
     for zeile in zeilen:
-        markierung = markiert.get(id(zeile))
-        if markierung is None:
+        unter_flags = markiert.get((id(zeile), "unter"))
+        durch_flags = markiert.get((id(zeile), "durch"))
+        if unter_flags is None and durch_flags is None:
             continue
-        flags = markierung
+        aus = [False] * len(zeile.zeichen)
+        markierung: list[tuple[bool, bool]] = list(zip(unter_flags or aus, durch_flags or aus, strict=True))
         neu: list[Lauf] = []
         pos = 0
         for lauf in zeile.laeufe:
             stueck_anfang = 0
             for k in range(1, len(lauf.text) + 1):
                 ende_erreicht = k == len(lauf.text)
-                if ende_erreicht or flags[pos + k] != flags[pos + stueck_anfang]:
+                if ende_erreicht or markierung[pos + k] != markierung[pos + stueck_anfang]:
+                    unterstrichen, durchgestrichen = markierung[pos + stueck_anfang]
                     teil = Lauf(
                         lauf.text[stueck_anfang:k],
                         lauf.schrift,
@@ -572,7 +601,9 @@ def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
                         lauf.farbe,
                         lauf.x0,
                         lauf.x1,
-                        flags[pos + stueck_anfang] or lauf.unterstrichen,
+                        unterstrichen or lauf.unterstrichen,
+                        durchgestrichen or lauf.durchgestrichen,
+                        quelle=lauf.quelle,
                     )
                     if neu and neu[-1].gleich_formatiert(teil):
                         neu[-1].text += teil.text
@@ -644,6 +675,8 @@ def _seitenzahl_vorlage(treffer: list[Zeile], seiten: int) -> dict[str, Any] | N
         "schrift": lauf.schrift,
         "groesse_pt": lauf.groesse,
         "fett": lauf.fett,
+        # Weiß in einem dunklen Kasten (Koalitionsvertrag): in Schwarz wäre die Zahl auf dem Kasten kaum zu sehen
+        "farbe": lauf.farbe,
         "ab_seite": min(z.seite for z in treffer) + 1,
     }
     for zeile in treffer:
@@ -803,14 +836,37 @@ def _klassifizieren(
     nach_seite: dict[int, list[Zeile]] = {}
     for zeile in zeilen:
         nach_seite.setdefault(zeile.seite, []).append(zeile)
-    # Zeilen neben anderen Zeilen auf fast gleicher Höhe (zweispaltige Köpfe): die am linken Rand bleibt im Fluss
-    for seiten_zeilen in nach_seite.values():
-        for a in seiten_zeilen:
-            for b in seiten_zeilen:
-                if a is b or a.rolle != "fluss" or b.rolle != "fluss":
-                    continue
-                if abs(a.grund - b.grund) < min(a.groesse, b.groesse) * 0.6 and b.x0 > a.x1 + 8:
+
+    # Zeilen neben anderen Zeilen auf fast gleicher Höhe (zweispaltige Köpfe): die am linken Rand bleibt im Fluss.
+    # Stehen beide in derselben Grafik (Zellen einer Tabelle mit Rahmen, deren Text Word auf versetzte Grundlinien
+    # setzt: „wöchentlic“ 0,75 pt über „14-täglich“), entscheidet erst die Grafik: Wird sie Inhalt, gehören beide in
+    # ihre Zellen, sonst gilt die Regel danach.
+    def grafik_der(zeile: Zeile) -> int | None:
+        return next(
+            (
+                i
+                for i, g in enumerate(gruppen)
+                if g.seite == zeile.seite
+                and g.oben - 1 <= zeile.grund <= g.unten + 1
+                and g.x0 - 2 <= zeile.x0 <= g.x1 + 2
+            ),
+            None,
+        )
+
+    def nebeneinander(paare: list[tuple[Zeile, Zeile]]) -> list[tuple[Zeile, Zeile]]:
+        spaeter = []
+        for a, b in paare:
+            if a.rolle != "fluss" or b.rolle != "fluss":
+                continue
+            if abs(a.grund - b.grund) < min(a.groesse, b.groesse) * 0.6 and b.x0 > a.x1 + 8:
+                grafik = grafik_der(a)
+                if grafik is not None and grafik == grafik_der(b):
+                    spaeter.append((a, b))
+                else:
                     b.rolle = "hintergrund"
+        return spaeter
+
+    in_grafik = nebeneinander([(a, b) for z in nach_seite.values() for a in z for b in z if a is not b])
     # Grafiken: im Fluss, wenn oberhalb Fließtext derselben Seite steht und kein Fließtext daneben
     for gruppe in gruppen:
         seiten_zeilen = nach_seite.get(gruppe.seite, [])
@@ -818,7 +874,10 @@ def _klassifizieren(
         innen = [
             z
             for z in fluss
-            if gruppe.oben - 1 <= z.grund <= gruppe.unten + 1 and gruppe.x0 - 2 <= z.x0 <= gruppe.x1 + 2
+            if gruppe.oben - 1 <= z.grund <= gruppe.unten + 1
+            and gruppe.x0 - 2 <= z.x0 <= gruppe.x1 + 2
+            # Eine Linie, flacher als die Zeile (ein Strich unter einem Verweis), enthält sie nicht
+            and gruppe.unten - gruppe.oben >= (z.unten - z.oben) * 0.6
         ]
         neben = [z for z in fluss if z not in innen and z.unten > gruppe.oben + 1 and z.oben < gruppe.unten - 1]
         darueber = [z for z in fluss if z.grund < gruppe.oben and z not in innen]
@@ -853,6 +912,7 @@ def _klassifizieren(
             for zeile in innen:
                 if gruppe.unten - gruppe.oben > zeile.unten - zeile.oben + 4:
                     zeile.rolle = "hintergrund"
+    nebeneinander(in_grafik)
 
 
 # --- Absätze -------------------------------------------------------------------------------------------------------
@@ -904,6 +964,7 @@ def _teilzeile(zeile: Zeile, von: int, bis: int) -> Zeile:
                 lauf.x0,
                 lauf.x1,
                 lauf.unterstrichen,
+                lauf.durchgestrichen,
                 quelle=lauf.quelle,
             )
             laeufe.append(teil)
@@ -1278,8 +1339,10 @@ def _rahmentabelle(
         j = reihe(zeile.grund)
         leer = max(_leer(zeile) * 2.5, 5.0)
         sichtbar = [(x0, x1) for z, x0, x1 in zeile.zeichen if z.strip()]
-        for (_, ende), (anfang, ende2) in pairwise(sichtbar):
-            a, b = spalte(ende), spalte((anfang + ende2) / 2)
+        for (anfang1, ende), (anfang, ende2) in pairwise(sichtbar):
+            # Spalte je Zeichen wie beim Verteilen unten (Mitte): „Stel|lvertretung“ blieb sonst geteilt, wenn das
+            # erste „l“ über die Grenze reichte
+            a, b = spalte((anfang1 + ende) / 2), spalte((anfang + ende2) / 2)
             if a != b and anfang - ende <= leer:
                 for i in range(min(a, b), max(a, b)):
                     if _linie_an(linien, False, xs[i + 1], ys[j], ys[j + 1]) is None:
@@ -1343,6 +1406,17 @@ def _rahmentabelle(
             zelle.zeilen.append(_teilzeile(zeile, von, bis))
     for zelle in zellen:
         zelle.zeilen.sort(key=lambda z: (z.grund, z.x0))
+        # Ein Wort, das allein nicht in die Zelle passt, bricht Word zwischen zwei Buchstaben um („wöchentlic“ | „h“):
+        # Schon der nächste Buchstabe passte nicht mehr bis zum rechten Innenrand (so breit wie der linke)
+        rand = xs[zelle.spalte + zelle.spalten]
+        for zeile, naechste in pairwise(zelle.zeilen):
+            if (
+                len(_woerter(zeile)) == 1
+                and zeile.text.rstrip()[-1:].isalpha()
+                and naechste.text[:1].islower()
+                and zeile.x1 + naechste.zeichen[0][2] - naechste.zeichen[0][1] > rand - (zeile.x0 - xs[zelle.spalte])
+            ):
+                zeile.wortumbruch = True
     zellen.sort(key=lambda z: (z.reihe, z.spalte))
     tabelle = Rahmentabelle(bereich.seite, xs, ys, zellen, linien)
     _, oben, _, staerken = _rahmen_geometrie(tabelle)
@@ -1395,8 +1469,16 @@ def _gehoert_dazu(absatz: Absatz, zeile: Zeile, links: float, rechts: float) -> 
     vorige = absatz.zeilen[-1]
     if _listenzeichen(zeile) is not None:
         return False
+    # Eintrag eines Inhaltsverzeichnisses: Füllzeichen bis zur Seitenzahl am Zeilenende. Jeder Eintrag ist ein Absatz;
+    # verbunden wurde das Verzeichnis des Wahlprogramms zu einem Block im Blocksatz
+    if _VERZEICHNIS_RE.search(vorige.text):
+        return False
     haupt_alt, haupt_neu = vorige.haupt(), zeile.haupt()
     if abs(haupt_alt.groesse - haupt_neu.groesse) > 0.6 or haupt_alt.schrift != haupt_neu.schrift:
+        return False
+    if zeile.seite > vorige.seite + 1:
+        # Dazwischen liegt eine Seite ohne Fließtext (Bild, Kapitelblatt): Sie bleibt eine eigene Seite
+        # (``_seitenumbrueche``), das geht nur zwischen zwei Absätzen
         return False
     if zeile.seite != vorige.seite:
         # Fortsetzung auf der nächsten Seite: gleicher Einzug wie die Folgezeilen
@@ -1419,10 +1501,13 @@ def _gehoert_dazu(absatz: Absatz, zeile: Zeile, links: float, rechts: float) -> 
                     return False
             elif zeile.x0 > vorige.x0 + 40 or zeile.x0 < links - 3:
                 return False
-    # Hätte das erste Wort der Zeile noch in die vorige gepasst, endete diese von Hand: Absatzende nach einem
-    # Satzende, sonst ein manueller Zeilenumbruch im selben Absatz
+    # Hätte das erste Wort der Zeile (oder sein Stück bis zu einem Bindestrich: „Ja-Stimmen:“) noch in die vorige
+    # gepasst, endete diese von Hand: Absatzende nach einem Satzende, sonst ein manueller Zeilenumbruch im selben Absatz
     woerter = _woerter(zeile)
-    wortbreite = woerter[0][3] - woerter[0][2] if woerter else 0.0
+    wortbreite = 0.0
+    if woerter:
+        anfang, ende, x0, _ = woerter[0]
+        wortbreite = zeile.zeichen[_umbruchstelle(zeile, anfang, ende) - 1][2] - x0
     if vorige.x1 + _leer(vorige) + wortbreite <= rechts - 0.3:
         # Satzende auch vor schließender Klammer oder schließendem Anführungszeichen: „… aufgeführt.)“, „… . )“
         rest = vorige.text.rstrip(SCHLIESSEND + " \t")
@@ -1515,16 +1600,19 @@ def _lauf_html(lauf: Lauf, basis_schrift: str, basis_groesse: float, text: str) 
         stile.append("line-height: 0")
     if lauf.farbe:
         stile.append(f"color: {lauf.farbe}")
-    if lauf.luecke > 0.05:
+    if abs(lauf.luecke) >= 0.05:
         stile.append(f"margin-left: {_pt(lauf.luecke)}")
     if abs(lauf.wortabstand) >= 0.005:
         stile.append(f"word-spacing: {round(lauf.wortabstand, 3):g}pt")
-    if abs(lauf.zeichenabstand) >= 0.005:
-        stile.append(f"letter-spacing: {round(lauf.zeichenabstand, 3):g}pt")
+    abstand = max(-0.999, min(0.999, lauf.zeichenabstand + lauf.ersatz))
+    if abs(abstand) >= 0.005:
+        stile.append(f"letter-spacing: {round(abstand, 3):g}pt")
     if stile:
         inhalt = f'<span style="{_stil(stile)}">{inhalt}</span>'
     if lauf.unterstrichen:
         inhalt = f"<u>{inhalt}</u>"
+    if lauf.durchgestrichen:
+        inhalt = f"<s>{inhalt}</s>"
     if lauf.kursiv:
         inhalt = f"<em>{inhalt}</em>"
     if lauf.fett:
@@ -1547,8 +1635,20 @@ def _uebergang(text: str, naechste: str) -> str:
 
 
 def _im_browser(zeile: Zeile, von: int, bis: int) -> float:
-    """Breite der Zeichen ``von`` bis ``bis`` (ohne) im Browser: Vorschübe der Schrift und je Zeichen der Zeichenabstand."""
+    """
+    Breite der Zeichen ``von`` bis ``bis`` (ohne) im Browser: Vorschübe der Schrift und je Zeichen der Zeichenabstand.
+    Ersetzt der Satz die Schrift, zählen die Vorschübe der Ersatzschrift samt Ausgleich (``_ersatz_ausgleichen``): Die
+    Vorschübe des Originals überschätzten eine Zeile mit enger Laufweite (InDesign) um einige Punkt.
+    """
     abstand = zeile.laeufe[0].zeichenabstand if zeile.laeufe else 0.0
+    if any(lauf.ersatz for lauf in zeile.laeufe):
+        laeufe = [lauf for lauf in zeile.laeufe for _ in lauf.text]
+        summe = 0.0
+        for i in range(von, bis):
+            lauf, (z, x0, x1) = laeufe[i], zeile.zeichen[i]
+            vorschub = schriften.vorschub(lauf.schrift, lauf.fett, lauf.kursiv, z) if lauf.ersatz else None
+            summe += (vorschub * lauf.groesse + lauf.ersatz if vorschub is not None else x1 - x0) + abstand
+        return summe
     return sum(z[2] - z[1] for z in zeile.zeichen[von:bis]) + abstand * (bis - von)
 
 
@@ -1558,32 +1658,46 @@ def _anschluss(zeile: Zeile, naechste: Zeile, leer: float, browser: bool = False
     die dabei hinzukämen. Nach einer Silbentrennung entfallen Leerzeichen und Trennstrich. ``browser``: in den Maßen
     des Browsers (Vorschübe und Zeichenabstand), sonst wie im Original gesetzt.
 
-    Chromium bricht auch nach einem Schrägstrich vor einem Buchstaben um („Die PARTEI/“ | „ÖDP“), Word nicht. Das
-    erste Wort reicht deshalb nur bis zum ersten solchen Schrägstrich: Schon dieses Stück darf nicht mehr passen.
+    Das erste Wort reicht nur bis zur ersten Stelle, an der Chromium umbrechen darf (``_umbruchstelle``): Schon
+    dieses Stück darf nicht mehr passen.
     """
     woerter = _woerter(naechste)
     if not woerter or not zeile.zeichen:
         return math.inf, 0
     anfang, wort_ende, links, _ = woerter[0]
     zeichen = naechste.zeichen
-    wort_ende = next(
-        (k + 1 for k in range(anfang, wort_ende - 1) if zeichen[k][0] == "/" and zeichen[k + 1][0].isalpha()),
-        wort_ende,
-    )
+    wort_ende = _umbruchstelle(naechste, anfang, wort_ende, schraegstrich=True)
     ende = len(zeile.zeichen)
     if browser:
         wort = _im_browser(naechste, anfang, wort_ende)
         strich = _im_browser(zeile, ende - 1, ende)
-        leer += zeile.laeufe[-1].zeichenabstand if zeile.laeufe else 0.0
+        # Auch das Leerzeichen trägt den Zeichenabstand, bei ersetzter Schrift auch den Ausgleich
+        leer += zeile.laeufe[-1].zeichenabstand + zeile.laeufe[-1].ersatz if zeile.laeufe else 0.0
     else:
         wort = zeichen[wort_ende - 1][2] - links
         strich = zeile.zeichen[-1][2] - zeile.zeichen[-1][1]
     uebergang = _uebergang(zeile.text, naechste.text)
     if uebergang == "trennung":
         return wort - strich, 0
-    if uebergang == "verbindung":
+    if uebergang == "verbindung" or zeile.wortumbruch:
         return wort, 0
     return leer + wort, 1
+
+
+def _umbruchstelle(zeile: Zeile, anfang: int, ende: int, schraegstrich: bool = False) -> int:
+    """
+    Ende des ersten Stücks des Worts ``anfang`` bis ``ende``, nach dem umbrochen werden darf: nach einem Bindestrich
+    zwischen Buchstaben („Ja-“ | „Stimmen:“, Word und Chromium), mit ``schraegstrich`` auch nach einem Schrägstrich vor
+    einem Buchstaben („Die PARTEI/“ | „ÖDP“, nur Chromium). Ohne solche Stelle das Wortende.
+    """
+    zeichen = zeile.zeichen
+    for k in range(anfang, ende - 1):
+        z, danach = zeichen[k][0], zeichen[k + 1][0]
+        if z == "-" and k > anfang and zeichen[k - 1][0].isalpha() and danach.isalpha():
+            return k + 1
+        if schraegstrich and z == "/" and danach.isalpha():
+            return k + 1
+    return ende
 
 
 def _zeilen_text(absatz: Absatz) -> list[tuple[Lauf, str]]:
@@ -1597,6 +1711,9 @@ def _zeilen_text(absatz: Absatz) -> list[tuple[Lauf, str]]:
                 uebergang = _uebergang(letzter_text, zeile.text)
                 if absatz.zeilen[i - 1].harter_umbruch:
                     teile[-1] = (letzter_lauf, letzter_text + "\n")
+                elif absatz.zeilen[i - 1].wortumbruch:
+                    # Das Wort bleibt ganz; der Browser bricht an derselben Stelle um
+                    teile[-1] = (letzter_lauf, letzter_text + "\u200b")
                 elif uebergang == "trennung":
                     # Silbentrennung am Zeilenende: Wort zusammenführen, Trennstelle als weiches Trennzeichen
                     teile[-1] = (letzter_lauf, letzter_text[:-1] + "\u00ad")
@@ -1667,7 +1784,10 @@ def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
         abstand = zeile.laeufe[0].zeichenabstand if zeile.laeufe else 0.0
         breite = rechts - woerter[0][2]
         abstaende = len(woerter) - 1
-        natuerlich = sum(_im_browser(zeile, w[0], w[1]) for w in woerter) + abstaende * (leer + abstand)
+        # Wörter in den Maßen des Browsers (``_im_browser``); die Leerzeichen in der Schrift des Satzes, mit dem
+        # Ausgleich einer ersetzten Schrift (``_ersatz_ausgleichen``)
+        ersatz = next((lauf.ersatz for lauf in zeile.laeufe if lauf.ersatz), 0.0)
+        natuerlich = sum(_im_browser(zeile, w[0], w[1]) for w in woerter) + abstaende * (leer + abstand + ersatz)
         zusatz, mehr_abstaende = _anschluss(zeile, zeilen[nr + 1], leer, browser=True)
         # Auch knapp passende Zeilen etwas stauchen: Rundungen im Browser kosten sonst das letzte Wort
         noetig = (natuerlich - breite + 0.3) / abstaende
@@ -1695,6 +1815,84 @@ def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
             continue
         for lauf in zeile.laeufe:
             lauf.wortabstand = round(wert, 3)
+
+
+def _ersatz_ausgleichen(zeile: Zeile, nur_im_wort: bool = False) -> None:
+    """
+    Nennt das PDF eine Schrift, die der Satz nicht hat (Cronos Pro, gesetzt in Arimo), sind die Zeichen im Browser
+    anders breit: Zeilen brächen anders um, Text liefe über die Seite und läge auf dem Hintergrund der nächsten
+    (Koalitionsvertrag: 85 statt 69 Seiten). Ein Zeichenabstand gleicht die Breite der Zeile aus; Umbrüche und Seiten
+    bleiben, nur die Buchstaben sehen anders aus.
+
+    Gemessen wird über Stücke ohne große Lücke (Tabulator), Leerzeichen eingeschlossen: Auch sie sind in der Ersatzschrift
+    anders breit, und PDFs ohne eigene Leerzeichen kennen nur den Abstand zwischen den Wörtern. Im Blocksatz zählen nur
+    die Wörter (``nur_im_wort``); die Leerzeichen dehnt der Satz. Ligaturen („fi“) liegen im Stück und zählen mit beiden
+    Zeichen. Bei metrisch gleichen Schriften (Arimo für Arial) bleibt nichts zu tun.
+
+    Nur Stücke aus ersetzten Läufen (und von PDFium ergänzten Leerzeichen) zählen, und nur diese Läufe bekommen den
+    Ausgleich: Ein Aufzählungszeichen aus „Symbol“ vor Text in Arial ändert an der Zeile nichts (Beschlussvorlage).
+    """
+    if not any(_ersetzt(lauf.quelle) for lauf in zeile.laeufe):
+        return
+    laeufe = [lauf for lauf in zeile.laeufe for _ in lauf.text]
+    eigen = {id(lauf) for lauf in zeile.laeufe if not _ersetzt(lauf.quelle) and lauf.quelle and lauf.text.strip()}
+    zeichen = zeile.zeichen
+    grenze = max(2 * _leer(zeile), 4.0)
+    original = im_satz = 0.0
+    anzahl = 0
+    k = 0
+    while k < len(zeichen):
+        if not zeichen[k][0].strip():
+            k += 1
+            continue
+        anfang = ende = k
+        k += 1
+        while k < len(zeichen):
+            z, x0, _ = zeichen[k]
+            if not z.strip():
+                if nur_im_wort:
+                    break
+            elif x0 - zeichen[ende][2] > grenze:
+                break
+            else:
+                ende = k
+            k += 1
+        if any(id(laeufe[i]) in eigen for i in range(anfang, ende + 1)):
+            continue
+        original += zeichen[ende][2] - zeichen[anfang][1]
+        for i in range(anfang, ende + 1):
+            lauf = laeufe[i]
+            vorschub = schriften.vorschub(lauf.schrift, lauf.fett, lauf.kursiv, zeichen[i][0])
+            if vorschub is None:
+                return
+            im_satz += vorschub * lauf.groesse
+        # Sichtbar ist ein Stück aus n Zeichen Vorschübe plus n - 1 Zeichenabstände breit (der letzte folgt ihm)
+        anzahl += ende - anfang
+    # Einen Zeichenabstand aus der Pixelrundung (``_zeichenabstand``) setzt der Browser schon; ausgeglichen wird nur,
+    # was darüber hinaus fehlt
+    schon = zeile.laeufe[0].zeichenabstand if zeile.laeufe else 0.0
+    if anzahl >= 5 and abs(wert := (original - im_satz) / anzahl - schon) >= 0.01:
+        for lauf in zeile.laeufe:
+            if id(lauf) not in eigen:
+                lauf.ersatz = round(wert, 3)
+
+
+@functools.cache
+def _ersetzt(quelle: str) -> bool:
+    """
+    Setzt der Satz die Schrift ``quelle`` des PDFs mit einer anderen (unbekannte Schrift in Arimo, Garamond in Noto
+    Serif)? Nicht, wenn er sie selbst hat oder ihr metrisches Gegenstück (Arimo für Arial, Carlito für Calibri).
+    """
+    if not quelle:
+        return False
+    schrift = schriften.schrift(_schrift_aus_name(quelle)[0])
+    if schrift is None:
+        return True
+    # Metrisch gleich sind nur die Namen einer Schrift mit Office-Gegenstück (Helvetica wie Arial wie Arimo); Georgia
+    # setzt Noto Serif anders breit
+    gleich = (schrift.name, schrift.office_name, *schrift.ersetzt) if schrift.office_name else (schrift.name,)
+    grund = _grundname(quelle).replace(" ", "").casefold()
+    return grund not in {n.replace(" ", "").casefold() for n in gleich}
 
 
 def _zeichenabstand(zeile: Zeile, ab: int, nur_im_wort: bool = False) -> None:
@@ -1878,6 +2076,8 @@ def _absatz_html(
                 # bräche ihr letztes Wort um.
                 gedehnt = (nr < letzte and not zeile.harter_umbruch) or zeile.x1 > kante - 0.3
                 _zeichenabstand(zeile, text_ab if nr == 0 else 0, nur_im_wort=gedehnt)
+        for nr, zeile in enumerate(absatz.zeilen):
+            _ersatz_ausgleichen(zeile, nur_im_wort=nr < len(absatz.zeilen) - 1 and not zeile.harter_umbruch)
         _wortabstaende(absatz, kante, text_ab)
     else:
         if ausrichtung == "left":
@@ -1886,6 +2086,7 @@ def _absatz_html(
         for nr, zeile in enumerate(absatz.zeilen):
             if pixel:
                 _zeichenabstand(zeile, text_ab if nr == 0 else 0)
+            _ersatz_ausgleichen(zeile)
             tab = _luecken_setzen(
                 zeile, text_ab if nr == 0 else 0, rechts, tab_frei=marker is None and tabweite is None
             )
@@ -1894,9 +2095,12 @@ def _absatz_html(
     teile = _zeilen_text(absatz)
     if marker is not None:
         zeichen, text_x = marker
-        einzug = text_x - links
-        tab = text_x - erste.x0
-        stile.append(f"padding-left: {_pt(einzug)}")
+        # Die Folgezeilen stehen am hängenden Einzug, der Text der ersten Zeile am Tabstopp. Word rundet ihn im
+        # Kompatibilitätsmodus auf ein Pixel (Niederschrift S. 105: 106,62 statt 107,37 pt). Der Tabulator springt an
+        # den Einzug (Chromium misst Tabstopps vom Rand des Inhalts), ein Abstand vor dem Text schiebt ihn zurück.
+        einzug_x = folge_x if folge_x is not None and abs(folge_x - text_x) < 1.5 else text_x
+        tab = einzug_x - erste.x0
+        stile.append(f"padding-left: {_pt(einzug_x - links)}")
         stile.append(f"text-indent: {_pt(-tab)}")
         stile.append(f"tab-size: {_pt(tab)}")
         # Das Listenzeichen und die Lücke als Tabulator
@@ -1908,7 +2112,13 @@ def _absatz_html(
             if len(teile) > 1:
                 teile[1] = (teile[1][0], teile[1][1].lstrip())
         else:
-            teile[0] = (erster_lauf, zeichen + "\t" + rest.lstrip())
+            teile[0] = (erster_lauf, zeichen + "\t")
+            teile.insert(1, (erster_lauf, rest.lstrip()))
+        # Erster Lauf mit Text nach dem Listenzeichen (ein Leerzeichen dazwischen kann ein eigener Lauf sein)
+        k = next((k for k in range(1, len(teile)) if teile[k][1]), None)
+        if abs(text_x - einzug_x) >= 0.05 and k is not None:
+            lauf, text = teile[k]
+            teile[k] = (replace(lauf, luecke=text_x - einzug_x), text)
     else:
         einzug_x = folge_x if folge_x is not None else erste.x0
         # Rechtsbündig oder mittig: Die Lage jeder Zeile folgt aus der Ausrichtung, ein Einzug der ersten Zeile schöbe
@@ -1917,6 +2127,8 @@ def _absatz_html(
         if ausrichtung in ("right", "center"):
             einzug_x = links
             erstzeile = 0.0
+            if (rand := _ausgerichtet_bis(absatz, ausrichtung, links, rechts)) is not None:
+                stile.append(f"padding-right: {_pt(rand)}" if rand > 0 else f"margin-right: {_pt(rand)}")
         einzug = einzug_x - links
         if einzug >= 0.05:
             stile.append(f"padding-left: {_pt(einzug)}")
@@ -2292,8 +2504,9 @@ def _kanten_markieren(absaetze: list[Absatz]) -> None:
 def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
     zeilen = absatz.zeilen
     mitte = (links + rechts) / 2
-    # Am Einzug anderer Absätze bleibt eine Zeile linksbündig (``_kanten_markieren``)
-    if not absatz.an_kante:
+    # Am Einzug anderer Absätze bleibt eine Zeile linksbündig (``_kanten_markieren``), ebenso ein Listenpunkt, dessen
+    # Zeilen zufällig um die Mitte liegen (Wahlprogramm: „● Europäische Bürger*innen-Initiativen …“ stand mittig)
+    if not absatz.an_kante and _listenzeichen(zeilen[0]) is None:
         if all(abs(z.x1 - rechts) < 2.5 for z in zeilen) and any(z.x0 > links + 20 for z in zeilen):
             return "right"
         if all(abs((z.x0 + z.x1) / 2 - mitte) < 3 for z in zeilen) and all(z.x0 > links + 10 for z in zeilen):
@@ -2326,6 +2539,27 @@ def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
             absatz.rand_rechts = zeilen[0].x1
             return "justify"
     return "left"
+
+
+def _ausgerichtet_bis(absatz: Absatz, ausrichtung: str, links: float, rechts: float) -> float | None:
+    """
+    Abstand rechts (positiv: Innenabstand, negativ: Außenabstand), damit ein mittiger Absatz um die Mitte seiner Zeilen
+    im Original steht und ein rechtsbündiger an deren Ende. Die rechte Kante des Satzspiegels ist das Ende der längsten
+    Zeile, Word richtet aber am echten Rand oder in einer Zelle an seinen Innenrändern aus: Die Titel der Niederschrift
+    standen 0,7 pt, „Nr.“ im Tabellenkopf 2,8 pt neben dem Original. ``None``, wenn nichts zu verschieben ist oder eine
+    Zeile im schmaleren Kasten umbrechen könnte.
+    """
+    enden = [(z.x0, max((b for c, _, b in z.zeichen if c.strip()), default=z.x1)) for z in absatz.zeilen]
+    if ausrichtung == "center":
+        mitte = statistics.median((x0 + x1) / 2 for x0, x1 in enden)
+        kante = 2 * mitte - links
+        # Jede Zeile braucht im Kasten links bis ``kante`` ihre Breite und etwas Luft für die Rundung im Browser
+        if kante - links < max(x1 - x0 for x0, x1 in enden) + 1.0:
+            return None
+    else:
+        kante = max(x1 for _, x1 in enden)
+    rand = rechts - kante
+    return rand if abs(rand) >= 0.05 else None
 
 
 def _gedehnt(zeile: Zeile) -> bool:
@@ -2411,28 +2645,261 @@ def _grafik_rendern(pdf: Any, bereich: Bereich) -> bytes:
     return puffer.getvalue()
 
 
+def _weg(
+    raw: Any, typ: int, kasten: tuple[float, float, float, float], weg_zeilen: list[Zeile], weg_bereiche: list[Bereich]
+) -> bool:
+    """Gehört ein Objekt (``kasten``: links, oben, rechts, unten auf der Seite) zum Fließtext oder einer Grafik im Fluss?"""
+    links_x, oben, r, unten = kasten
+    mx, my = (links_x + r) / 2, (oben + unten) / 2
+    if typ == raw.FPDF_PAGEOBJ_TEXT:
+        for zeile in weg_zeilen:
+            if zeile.oben - 1.5 <= my <= zeile.unten + 1.5 and zeile.x0 - 2 <= mx <= zeile.x1 + 2:
+                return True
+    for bereich in weg_bereiche:
+        im_bereich = bereich.x0 - 1 <= mx <= bereich.x1 + 1 and bereich.oben - 1 <= my <= bereich.unten + 1
+        if im_bereich and (typ != raw.FPDF_PAGEOBJ_TEXT or bereich.rolle == "fluss"):
+            return True
+    return False
+
+
+#: Ein Objekt der Seite in der Reihenfolge des Inhaltsstroms: Art (FPDF_PAGEOBJ_*), weg, Objekte eines Formulars
+_Objekt = tuple[int, bool, list[Any] | None]
+
+
+def _objekte(
+    raw: Any,
+    behaelter: Any,
+    formular: bool,
+    hoehe: float,
+    matrix: tuple[float, ...],
+    weg_zeilen: list[Zeile],
+    weg_bereiche: list[Bereich],
+) -> list[_Objekt]:
+    """
+    Objekte einer Seite oder eines Formulars in der Reihenfolge des Inhaltsstroms, je mit der Entscheidung, ob es
+    wegfällt. PDFium nennt die Lage von Objekten in einem Formular in dessen Koordinaten: ``matrix`` bildet sie auf
+    die Seite ab.
+    """
+    anzahl = raw.FPDFFormObj_CountObjects(behaelter) if formular else raw.FPDFPage_CountObjects(behaelter)
+    objekte: list[_Objekt] = []
+    for i in range(anzahl):
+        obj = raw.FPDFFormObj_GetObject(behaelter, i) if formular else raw.FPDFPage_GetObject(behaelter, i)
+        typ = raw.FPDFPageObj_GetType(obj)
+        if typ == raw.FPDF_PAGEOBJ_FORM:
+            m = raw.FS_MATRIX()
+            raw.FPDFPageObj_GetMatrix(obj, m)
+            a, b, c, d, e, f = matrix
+            # Formular in Formular: erst die eigene Matrix, dann die des Behälters
+            innen = (
+                m.a * a + m.b * c,
+                m.a * b + m.b * d,
+                m.c * a + m.d * c,
+                m.c * b + m.d * d,
+                m.e * a + m.f * c + e,
+                m.e * b + m.f * d + f,
+            )
+            kinder = _objekte(raw, obj, True, hoehe, innen, weg_zeilen, weg_bereiche)
+            objekte.append((typ, False, kinder))
+            continue
+        werte = [ctypes.c_float() for _ in range(4)]
+        raw.FPDFPageObj_GetBounds(obj, *(ctypes.byref(w) for w in werte))
+        links_x, unten_y, rechts_x, oben_y = (w.value for w in werte)
+        a, b, c, d, e, f = matrix
+        ecken = [(x, y) for x in (links_x, rechts_x) for y in (unten_y, oben_y)]
+        xs = [a * x + c * y + e for x, y in ecken]
+        ys = [b * x + d * y + f for x, y in ecken]
+        kasten = (min(xs), hoehe - max(ys), max(xs), hoehe - min(ys))
+        objekte.append((typ, _weg(raw, typ, kasten, weg_zeilen, weg_bereiche), None))
+    return objekte
+
+
+class _NichtZuordenbarError(Exception):
+    """Die Befehle des Inhaltsstroms passen nicht zu den Objekten, die PDFium liest."""
+
+
+#: Befehle, aus denen PDFium je ein Objekt macht
+_TEXT_BEFEHLE = {b"Tj", b"TJ", b"'", b'"'}
+_PFAD_BEFEHLE = {b"S", b"s", b"f", b"F", b"f*", b"B", b"B*", b"b", b"b*"}
+
+
+def _befehle_filtern(
+    raw: Any, befehle: list[Any], objekte: list[_Objekt], ressourcen: Any, schreiber: Any, zaehler: list[int]
+) -> list[Any]:
+    """
+    Befehle eines Inhaltsstroms ohne die der wegfallenden Objekte. Text: der Befehl entfällt (bei ``'`` und ``"``
+    bleibt der Zeilenwechsel), Pfad: gemalt wird nicht mehr (``n``, ein Beschnitt davor bleibt), Bild und Schattierung:
+    der Befehl entfällt. Ein Formular mit wegfallenden Objekten wird für diese Seite kopiert und gefiltert.
+
+    Ein Textbefehl rückt die Textposition um seine Breite weiter. Folgt im selben Textblock ein Text, der bleibt, ohne
+    dass die Position dazwischen neu gesetzt wird, bleibt der Befehl stehen, aber unsichtbar (Darstellungsart 3):
+    Sonst rückte der verbliebene Text nach links.
+    """
+    from pypdf.generic import ContentStream, NameObject, NumberObject
+
+    position = 0
+
+    def naechstes(art: int) -> _Objekt:
+        nonlocal position
+        if position >= len(objekte) or objekte[position][0] != art:
+            raise _NichtZuordenbarError
+        position += 1
+        return objekte[position - 1]
+
+    def folgender_text_bleibt(ab: int) -> bool:
+        """
+        Bleibt ein späterer Text im selben Block ohne neue Position (Td, Tm, T*)? Er setzt nach dem Vorschub aller
+        Textbefehle davor an, auch wenn mehrere hintereinander wegfallen.
+        """
+        naechster = position
+        for _, folgender in befehle[ab:]:
+            if folgender in (b"Tj", b"TJ"):
+                if naechster < len(objekte) and not objekte[naechster][1]:
+                    return True
+                naechster += 1
+            elif folgender in (b"ET", b"Td", b"TD", b"Tm", b"T*", b"'", b'"'):
+                return False
+        return False
+
+    xobjekte = ressourcen.get("/XObject") if ressourcen is not None else None
+    xobjekte = xobjekte.get_object() if xobjekte is not None else None
+    neu: list[Any] = []
+    # Darstellungsart des Texts (Tr) samt Stapel für q/Q, damit ein unsichtbar gesetzter Befehl sie wiederherstellt
+    darstellung: Any = NumberObject(0)
+    gesichert: list[Any] = []
+    for nummer, (operanden, befehl) in enumerate(befehle):
+        if befehl == b"Tr" and operanden:
+            darstellung = operanden[0]
+        elif befehl == b"q":
+            gesichert.append(darstellung)
+        elif befehl == b"Q" and gesichert:
+            darstellung = gesichert.pop()
+        if befehl in _TEXT_BEFEHLE:
+            if naechstes(raw.FPDF_PAGEOBJ_TEXT)[1]:
+                if folgender_text_bleibt(nummer + 1):
+                    neu += [([NumberObject(3)], b"Tr"), (operanden, befehl), ([darstellung], b"Tr")]
+                elif befehl == b"'":
+                    neu.append(([], b"T*"))
+                elif befehl == b'"':
+                    neu += [([operanden[0]], b"Tw"), ([operanden[1]], b"Tc"), ([], b"T*")]
+                continue
+        elif befehl in _PFAD_BEFEHLE:
+            if naechstes(raw.FPDF_PAGEOBJ_PATH)[1]:
+                neu.append(([], b"n"))
+                continue
+        elif befehl == b"sh":
+            if naechstes(raw.FPDF_PAGEOBJ_SHADING)[1]:
+                continue
+        elif befehl == b"INLINE IMAGE":
+            if naechstes(raw.FPDF_PAGEOBJ_IMAGE)[1]:
+                continue
+        elif befehl == b"Do":
+            if xobjekte is None or operanden[0] not in xobjekte:
+                raise _NichtZuordenbarError
+            xobjekt = xobjekte[operanden[0]].get_object()
+            art = xobjekt.get("/Subtype")
+            if art == "/Image":
+                if naechstes(raw.FPDF_PAGEOBJ_IMAGE)[1]:
+                    continue
+            elif art == "/Form":
+                _, _, kinder = naechstes(raw.FPDF_PAGEOBJ_FORM)
+                if kinder is not None and _irgendwas_weg(kinder):
+                    innen = ContentStream(xobjekt, schreiber)
+                    eigene = xobjekt.get("/Resources")
+                    innen.operations = _befehle_filtern(
+                        raw,
+                        innen.operations,
+                        kinder,
+                        eigene.get_object() if eigene is not None else ressourcen,
+                        schreiber,
+                        zaehler,
+                    )
+                    # Eine echte Kopie: ``clone`` gibt ein Objekt desselben Schreibers sonst unverändert zurück, und
+                    # andere Seiten mit demselben Formular verlören ihren Text
+                    kopie = xobjekt.clone(schreiber, force_duplicate=True)
+                    kopie.set_data(innen.get_data())
+                    zaehler[0] += 1
+                    name = NameObject(f"/MdHg{zaehler[0]}")
+                    xobjekte[name] = schreiber._add_object(kopie)
+                    neu.append(([name], b"Do"))
+                    continue
+            else:
+                raise _NichtZuordenbarError
+        neu.append((operanden, befehl))
+    if position != len(objekte):
+        raise _NichtZuordenbarError
+    return neu
+
+
+def _irgendwas_weg(objekte: list[_Objekt]) -> bool:
+    return any(weg or (kinder is not None and _irgendwas_weg(kinder)) for _, weg, kinder in objekte)
+
+
+def _hintergrund(
+    raw: Any,
+    pdf: Any,
+    daten: bytes,
+    hoehe: float,
+    weg_zeilen_je_seite: dict[int, list[Zeile]],
+    weg_bereiche_je_seite: dict[int, list[Bereich]],
+) -> bytes | None:
+    """
+    Die Originalseiten ohne Fließtext und Grafiken im Fluss. Gestrichen werden nur die Befehle dieser Objekte im
+    Inhaltsstrom; alles andere bleibt Byte für Byte. Baut PDFium den Inhalt einer Seite neu auf, verliert es manche
+    Farbräume (ICC-Farben aus InDesign: Das hellgraue Titelblatt des Koalitionsvertrags wurde schwarz). ``None``, wenn
+    sich Befehle und Objekte nicht eindeutig zuordnen lassen.
+    """
+    from pypdf import PdfWriter
+    from pypdf.generic import ContentStream
+
+    try:
+        schreiber = PdfWriter(clone_from=io.BytesIO(daten))
+        zaehler = [0]
+        for nr, seite in enumerate(schreiber.pages):
+            weg_zeilen = weg_zeilen_je_seite.get(nr, [])
+            weg_bereiche = weg_bereiche_je_seite.get(nr, [])
+            if not weg_zeilen and not weg_bereiche:
+                continue
+            # Die Seite von PDFium festhalten: Gibt Python sie frei, schließt PDFium sie, und der Griff zählt null Objekte
+            seite_pdfium = pdf[nr]
+            objekte = _objekte(raw, seite_pdfium.raw, False, hoehe, (1, 0, 0, 1, 0, 0), weg_zeilen, weg_bereiche)
+            if not _irgendwas_weg(objekte):
+                continue
+            inhalt = seite.get_contents()
+            if inhalt is None:
+                raise _NichtZuordenbarError
+            if not isinstance(inhalt, ContentStream):
+                inhalt = ContentStream(inhalt, schreiber)
+            ressourcen = seite.get("/Resources")
+            inhalt.operations = _befehle_filtern(
+                raw,
+                inhalt.operations,
+                objekte,
+                ressourcen.get_object() if ressourcen is not None else None,
+                schreiber,
+                zaehler,
+            )
+            seite.replace_contents(inhalt)
+        puffer = io.BytesIO()
+        schreiber.write(puffer)
+        return puffer.getvalue()
+    except _NichtZuordenbarError:
+        logger.info("Hintergrund: Inhaltsstrom und Objekte passen nicht zusammen, PDFium baut die Seiten neu auf")
+        return None
+    except Exception:
+        logger.warning(
+            "Hintergrund über den Inhaltsstrom fehlgeschlagen, PDFium baut die Seiten neu auf", exc_info=True
+        )
+        return None
+
+
 def _entfernen(raw: Any, seite: Any, hoehe: float, weg_zeilen: list[Zeile], weg_bereiche: list[Bereich]) -> None:
-    """Fließtext und Grafiken im Fluss aus einer Seite des Hintergrunds entfernen."""
+    """Fließtext und Grafiken im Fluss aus einer Seite des Hintergrunds entfernen (PDFium baut die Seite neu auf)."""
     zu_entfernen = []
     for obj in seite.get_objects(max_depth=4):
         if obj.type == raw.FPDF_PAGEOBJ_FORM:
             continue
         links_x, b, r, t = obj.get_bounds()
-        oben, unten = hoehe - t, hoehe - b
-        mx, my = (links_x + r) / 2, (oben + unten) / 2
-        weg = False
-        if obj.type == raw.FPDF_PAGEOBJ_TEXT:
-            for zeile in weg_zeilen:
-                if zeile.oben - 1.5 <= my <= zeile.unten + 1.5 and zeile.x0 - 2 <= mx <= zeile.x1 + 2:
-                    weg = True
-                    break
-        if not weg:
-            for bereich in weg_bereiche:
-                im_bereich = bereich.x0 - 1 <= mx <= bereich.x1 + 1 and bereich.oben - 1 <= my <= bereich.unten + 1
-                if im_bereich and (obj.type != raw.FPDF_PAGEOBJ_TEXT or bereich.rolle == "fluss"):
-                    weg = True
-                    break
-        if weg:
+        if _weg(raw, obj.type, (links_x, hoehe - t, r, hoehe - b), weg_zeilen, weg_bereiche):
             zu_entfernen.append(obj)
     for obj in zu_entfernen:
         eltern = obj.container if hasattr(obj, "container") else None
@@ -2611,6 +3078,12 @@ def uebernehmen(daten: bytes) -> Ergebnis:
             for lauf in zeile.laeufe:
                 zaehler[(lauf.schrift, round(lauf.groesse, 2))] += len(lauf.text)
         (basis_schrift, basis_groesse), _ = zaehler.most_common(1)[0]
+        # Schrift des Originals, die den meisten Text setzt (PostScript-Name)
+        quellen: Counter[str] = Counter()
+        for zeile in fluss:
+            for lauf in zeile.laeufe:
+                quellen[lauf.quelle] += len(lauf.text.strip())
+        basis_quelle = quellen.most_common(1)[0][0] if quellen else ""
         # Zeilenhöhe je Schrift und Größe aus mehrzeiligen Absätzen (für einzeilige Absätze)
         hoehen: dict[tuple[str, float], list[float]] = {}
         for absatz in absaetze:
@@ -2629,8 +3102,9 @@ def uebernehmen(daten: bytes) -> Ergebnis:
         # behalten den Unterschied
         oben_erste, oben_folge, _ = _satzspiegel(absaetze, zeilenhoehen, seiten, hoehe)
         for absatz in absaetze:
-            if vorher is not None and _erzwungener_umbruch(vorher, absatz, unten_grenze, zeilenhoehen):
-                teile.append('<div data-page-break="true"></div>')
+            teile += ['<div data-page-break="true"></div>'] * _seitenumbrueche(
+                vorher, absatz, unten_grenze, zeilenhoehen
+            )
             seite_neu = vorher is None or _letzte_seite(vorher) != _erste_seite(absatz)
             seitenanfang = (oben_erste if _erste_seite(absatz) == 0 else oben_folge) if seite_neu else None
             if absatz.art == "grafik":
@@ -2674,6 +3148,11 @@ def uebernehmen(daten: bytes) -> Ergebnis:
         raender = {
             "oben": oben_erste / PT_JE_MM,
             "oben_folge": oben_folge / PT_JE_MM,
+            **(
+                {"oben_fortsetzung": fortsetzung / PT_JE_MM}
+                if (fortsetzung := _fortsetzung_oben(absaetze, zeilenhoehen, oben_folge)) is not None
+                else {}
+            ),
             "unten": (hoehe - unten_max) / PT_JE_MM,
             "unten_folge": (hoehe - unten_max) / PT_JE_MM,
             "links": links / PT_JE_MM,
@@ -2704,17 +3183,20 @@ def uebernehmen(daten: bytes) -> Ergebnis:
                         bereich.seite, bereich.x0, bereich.oben, bereich.x1, bereich.unten, "pfad", "unterstreichung"
                     )
                 )
-        hintergrund = pdfium.PdfDocument(daten)
-        try:
-            for nr in range(seiten):
-                _entfernen(
-                    raw, hintergrund[nr], hoehe, weg_zeilen_je_seite.get(nr, []), weg_bereiche_je_seite.get(nr, [])
-                )
-            puffer = io.BytesIO()
-            hintergrund.save(puffer)
-            hintergrund_pdf = puffer.getvalue()
-        finally:
-            hintergrund.close()
+        hintergrund_pdf = _hintergrund(raw, pdf, daten, hoehe, weg_zeilen_je_seite, weg_bereiche_je_seite)
+        if hintergrund_pdf is None:
+            # Rückfall: PDFium entfernt die Objekte und baut den Inhalt neu auf (verliert manche Farbräume)
+            hintergrund = pdfium.PdfDocument(daten)
+            try:
+                for nr in range(seiten):
+                    _entfernen(
+                        raw, hintergrund[nr], hoehe, weg_zeilen_je_seite.get(nr, []), weg_bereiche_je_seite.get(nr, [])
+                    )
+                puffer = io.BytesIO()
+                hintergrund.save(puffer)
+                hintergrund_pdf = puffer.getvalue()
+            finally:
+                hintergrund.close()
 
         hinweise = []
         if unbekannt:
@@ -2732,7 +3214,11 @@ def uebernehmen(daten: bytes) -> Ergebnis:
             seitenbreite_mm=round(breite / PT_JE_MM, 2),
             seitenhoehe_mm=round(hoehe / PT_JE_MM, 2),
             hinweise=hinweise,
-            unterschneidung=not pixel and _mit_unterschneidung(fluss),
+            # Unterschneidet das Original, dann mit den Paaren seiner Schrift. Ersetzt der Satz sie, unterschnitte der
+            # Browser mit den Paaren der Ersatzschrift, und der Ausgleich der Breite (``_ersatz_ausgleichen``) stimmte
+            # nicht mehr: Er enthält die Unterschneidung des Originals schon
+            unterschneidung=not pixel and _mit_unterschneidung(fluss) and not _ersetzt(basis_quelle),
+            einzelzeilen=_einzelzeilen(absaetze),
         )
     finally:
         pdf.close()
@@ -2755,11 +3241,34 @@ def _pixelgerundet(zeilen: list[Zeile]) -> bool:
     return schritte > 100 and treffer / schritte > 0.8
 
 
+def _einzelzeilen(absaetze: list[Absatz]) -> bool:
+    """
+    Steht im Original eine einzelne Zeile eines geteilten Absatzes allein am Ende oder Anfang einer Seite? Eine Zeile
+    in anderer Schrift als die übrigen zählt nicht: Das ist eine Überschrift, die nur mit dem Absatz verbunden wurde
+    (Koalitionsvertrag: „Konkrete Projekte“ in Cronos fett oben auf der Seite).
+    """
+    for absatz in absaetze:
+        if absatz.art != "text" or len(absatz.zeilen) < 2:
+            continue
+        je_seite = Counter(z.seite for z in absatz.zeilen)
+        if len(je_seite) < 2:
+            continue
+        for seite, anzahl in je_seite.items():
+            if anzahl != 1:
+                continue
+            allein = next(z for z in absatz.zeilen if z.seite == seite)
+            uebrige = {(z.haupt().quelle, z.haupt().fett) for z in absatz.zeilen if z is not allein}
+            if uebrige == {(allein.haupt().quelle, allein.haupt().fett)}:
+                return True
+    return False
+
+
 def _mit_unterschneidung(zeilen: list[Zeile]) -> bool:
     """
     Setzt das Original mit Unterschneidung? Ohne sie folgt jedes Zeichen eines Worts genau auf das Ende des vorigen;
-    mit ihr rücken Paare wie „To“ oder „09“ zusammen. Ab einem kleinen Anteil verschobener Paare gilt das Dokument als
-    unterschnitten.
+    mit ihr rücken Paare wie „To“ oder „Ve“ zusammen. Ab einem kleinen Anteil verschobener Paare gilt das Dokument als
+    unterschnitten. Word schreibt Lagen gerundet (bis etwa 0,17 pt neben dem Ende des vorigen Zeichens): Das ist keine
+    Unterschneidung. Als solche gesetzt rückte „Münster, 25.11.2026“ im Antrag aus Word 1,1 pt nach rechts („r,“).
     """
     paare = verschoben = 0
     for zeile in zeilen:
@@ -2768,9 +3277,9 @@ def _mit_unterschneidung(zeilen: list[Zeile]) -> bool:
             if not a[0].strip() or not b[0].strip():
                 continue
             paare += 1
-            if abs(b[1] - a[2]) > 0.05:
+            if abs(b[1] - a[2]) > 0.18:
                 verschoben += 1
-    return paare > 50 and verschoben / paare > 0.02
+    return paare > 50 and verschoben / paare > 0.002
 
 
 def _erste_seite(absatz: Absatz) -> int:
@@ -2800,6 +3309,25 @@ def _untere_grenze(absaetze: list[Absatz], zeilenhoehen: dict[tuple[str, float],
                 oben = zeile.grund - _grundlinie_im_kasten(hoehe, haupt.schrift, haupt.groesse)
                 tiefste = max(tiefste, oben + hoehe)
     return tiefste
+
+
+def _seitenumbrueche(
+    vorher: Absatz | None, absatz: Absatz, unten_grenze: float, zeilenhoehen: dict[tuple[str, float], float]
+) -> int:
+    """
+    Seitenumbrüche vor ``absatz``. Seiten ohne Fließtext (Titel- und Kapitelblätter, deren Bild und Text im Hintergrund
+    stehen) bleiben eigene Seiten: je eine Seite vor dem ersten Absatz und zwischen zwei Absätzen ein Umbruch je
+    übersprungener Seite. Ohne sie rückte der Text späterer Seiten auf diese Blätter, über ihren Hintergrund
+    (Wahlprogramm: das Inhaltsverzeichnis von Seite 3 auf dem Titelblatt). Die Satz-Kette zählt den ersten Umbruch als
+    erledigt, wenn der Fluss ohnehin eine neue Seite beginnt. Sonst ein Umbruch nur, wo das Original ihn erzwang.
+    """
+    erste = _erste_seite(absatz)
+    if vorher is None:
+        return erste
+    sprung = erste - _letzte_seite(vorher)
+    if sprung >= 2:
+        return sprung
+    return 1 if _erzwungener_umbruch(vorher, absatz, unten_grenze, zeilenhoehen) else 0
 
 
 def _erzwungener_umbruch(
@@ -2873,3 +3401,28 @@ def _satzspiegel(
     folge = [v for k, v in oben_je_seite.items() if k > 0]
     oben_folge = min(folge) if folge else oben_erste
     return oben_erste, oben_folge, unten_max + 0.2
+
+
+def _fortsetzung_oben(
+    absaetze: list[Absatz], zeilenhoehen: dict[tuple[str, float], float], oben_folge: float
+) -> float | None:
+    """
+    Oberkante der Absätze, die auf einer Folgeseite weiterlaufen. Die Satz-Kette setzt ihre erste Zeile dort genau an
+    den Satzspiegel; ein Absatz, der eine Seite beginnt, rückt dagegen mit Innenabstand an seine Stelle. Liegt sein
+    Kasten höher als die Fortsetzungen (ein Kopf 1 pt darüber), stünden ohne eigene Oberkante alle fortgesetzten Seiten
+    1 pt zu hoch (Wahlprogramm). ``None``, wenn es keine gibt oder sie mehr als 3 pt unter dem Satzspiegel liegt.
+    """
+    oben_je_seite: dict[int, float] = {}
+    fortsetzung: dict[int, float] = {}
+    for absatz in absaetze:
+        if absatz.art != "text":
+            continue
+        for nr, (seite, oben, _) in enumerate(_kaesten(absatz, zeilenhoehen)):
+            oben_je_seite[seite] = min(oben, oben_je_seite.get(seite, oben))
+            if nr > 0 and seite > 0:
+                fortsetzung.setdefault(seite, oben)
+    werte = [v for k, v in fortsetzung.items() if oben_je_seite.get(k) == v]
+    if not werte:
+        return None
+    oben = min(werte)
+    return oben if oben_folge + 0.05 < oben <= oben_folge + 3 else None

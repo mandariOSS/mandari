@@ -133,6 +133,9 @@ def _treu_uebernehmen(konfig: dict[str, Any], satz: dict[str, Any]) -> None:
     raender = satz.get("raender") or {}
     alt = konfig["raender"]
     konfig["raender"] = {schluessel: _mm(raender.get(schluessel), float(alt[schluessel])) for schluessel in alt}
+    if raender.get("oben_fortsetzung") is not None:
+        # Oberkante fortgesetzter Absätze auf Folgeseiten (frontend/satz/vertrag.ts)
+        konfig["raender"]["oben_fortsetzung"] = _mm(raender["oben_fortsetzung"], konfig["raender"]["oben_folge"])
     schrift = schriften.schrift(str(satz.get("schrift") or "")) or schriften.aufloesen(None)
     groesse = _mm(satz.get("groesse_pt"), STANDARD_GROESSE_PT, hoechstens=schriften.GROESSE_MAX)
     konfig["schrift"].update(
@@ -152,6 +155,8 @@ def _treu_uebernehmen(konfig: dict[str, Any], satz: dict[str, Any]) -> None:
             konfig["schriften"].append({"schluessel": zahl_schrift.schluessel, "name": zahl_schrift.name})
     konfig["treu"] = True
     konfig["treu_unterschneidung"] = bool(satz.get("unterschneidung"))
+    # Einzelne Zeilen am Seitenrand wie im Original (Word ohne Absatzkontrolle), frontend/satz/umbruch.ts
+    konfig["treu_einzelzeilen"] = bool(satz.get("einzelzeilen"))
 
 
 def _seitenzahl(roh: Any) -> dict[str, Any] | None:
@@ -174,6 +179,8 @@ def _seitenzahl(roh: Any) -> dict[str, Any] | None:
         "schluessel": schrift.schluessel,
         "groesse_pt": max(schriften.GROESSE_MIN, _mm(roh.get("groesse_pt"), 10.0, hoechstens=schriften.GROESSE_MAX)),
         "fett": bool(roh.get("fett")),
+        # Nur eine Hexfarbe (landet als Attribut im SVG der Seite); ohne Angabe die Textfarbe
+        "farbe": farbe if _FARBE_RE.fullmatch(farbe := str(roh.get("farbe") or "")) else "",
         "ab_seite": int(_mm(roh.get("ab_seite"), 1.0, hoechstens=10_000)),
     }
 

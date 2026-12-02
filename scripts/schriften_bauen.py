@@ -19,6 +19,10 @@ Je Schnitt:
 Schriften mit reserviertem Namen (OFL) werden nicht verändert: Ihre Originaldateien (TrueType) werden byte-gleich
 übernommen (``unveraendert`` im Schriftsatz).
 
+Zuletzt entsteht aus den ausgelieferten Dateien ``mandari/apps/common/schriften_breiten.json``: der Vorschub jedes
+Zeichens der Untermenge je Schnitt. Der PDF-Import gleicht damit Schriften aus, die er ersetzt (``--nur-breiten``
+schreibt nur diese Tabelle neu).
+
 Benötigt ``fonttools`` und ``brotli`` (nicht Teil der Laufzeit). Die Quellen sind fremde Dateien: Sie landen in einem
 eigenen Ordner und werden nur von fontTools gelesen. Am Ende stehen die Urheberangaben aus den Schriftdateien,
 damit REUSE.toml sie korrekt nennt.
@@ -39,6 +43,7 @@ QUELLE_URL = "https://raw.githubusercontent.com/google/fonts/{stand}/{verzeichni
 
 WURZEL = Path(__file__).resolve().parent.parent
 ZIEL = WURZEL / "mandari" / "static" / "vendor" / "schriften"
+BREITEN = WURZEL / "mandari" / "apps" / "common" / "schriften_breiten.json"
 
 #: Unicode-Bereiche der Untermenge
 BEREICHE: tuple[tuple[int, int], ...] = (
@@ -168,13 +173,46 @@ def _css(modul) -> str:
     return "\n".join(zeilen) + "\n"
 
 
+def _breiten(modul) -> str:
+    """
+    Vorschübe je Schnitt in Einheiten des Gevierts, in der Reihenfolge von ``_unicodes()`` als Base64 von 16-Bit-Werten
+    (0: Zeichen fehlt). Gelesen werden die ausgelieferten Dateien, also genau die Schriften, mit denen der Browser setzt.
+    """
+    import base64
+    import json
+    import struct
+
+    from fontTools.ttLib import TTFont
+
+    codes = _unicodes()
+    tabelle: dict[str, object] = {"bereiche": [list(b) for b in BEREICHE], "schriften": {}}
+    for schrift in modul.SCHRIFTEN:
+        schnitte = {}
+        for schnitt in schrift.schnitte:
+            font = TTFont(WURZEL / "mandari" / "static" / schrift.datei(schnitt))
+            karte = font.getBestCmap()
+            metriken = font["hmtx"].metrics
+            werte = [metriken[karte[c]][0] if c in karte else 0 for c in codes]
+            schnitte[f"{schnitt.gewicht}{'k' if schnitt.kursiv else ''}"] = {
+                "geviert": font["head"].unitsPerEm,
+                "vorschub": base64.b64encode(struct.pack(f"<{len(werte)}H", *werte)).decode("ascii"),
+            }
+        tabelle["schriften"][schrift.schluessel] = schnitte
+    return json.dumps(tabelle, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--nur", help="nur diese Schlüssel (Komma-getrennt)")
     parser.add_argument("--quellen", type=Path, help="Ordner für die geladenen Quelldateien (Standard: temporär)")
+    parser.add_argument("--nur-breiten", action="store_true", help="nur die Breitentabelle neu schreiben")
     args = parser.parse_args()
 
     modul = _schriften_modul()
+    if args.nur_breiten:
+        BREITEN.write_text(_breiten(modul), encoding="utf-8", newline="\n")
+        print(BREITEN.relative_to(WURZEL))
+        return 0
     nur = {s.strip() for s in args.nur.split(",") if s.strip()} if args.nur else None
     if nur is not None:
         unbekannt = sorted(nur - {s.schluessel for s in modul.SCHRIFTEN})
@@ -198,6 +236,7 @@ def main() -> int:
             urheber.setdefault(schrift.schluessel, set()).add(angabe)
             print(f"{ziel.relative_to(WURZEL)}  {ziel.stat().st_size // 1024} KB")
     (ZIEL / "schriften.css").write_text(_css(modul), encoding="utf-8", newline="\n")
+    BREITEN.write_text(_breiten(modul), encoding="utf-8", newline="\n")
     print("\nUrheberangaben aus den Schriftdateien (für REUSE.toml):")
     for schluessel, angaben in urheber.items():
         for angabe in sorted(angaben):
