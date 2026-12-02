@@ -195,6 +195,10 @@ Der Betriebsstatus ist öffentlich einsehbar: <https://status.mandari.de>.
 | [`mandariOSS/docs`](https://github.com/mandariOSS/docs) | Dokumentation unter docs.mandari.de |
 | [`mandariOSS/marketing-website`](https://github.com/mandariOSS/marketing-website) | Website mandari.de (Wagtail) |
 
+Dieses Repository wird auf [openCoDE](https://opencode.de), der Plattform der öffentlichen Verwaltung für offenen
+Quellcode, gespiegelt: <https://gitlab.opencode.de/mandari/mandari>. Der Spiegel bekommt `main`, die Versionszweige und
+die Release-Tags bei jedem Push auf `main` und jedem Release. Issues und Beiträge bitte hier auf GitHub.
+
 ## Schnittstellen
 
 | Schnittstelle | Pfad | Zugriff |
