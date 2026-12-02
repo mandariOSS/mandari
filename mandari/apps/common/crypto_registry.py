@@ -155,6 +155,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("work.UmfrageGast", "name_encrypted", paths=("umfrage__organization",)),
     # Schlagworte der Auswertung der Anfragen (Issue #1488, Schritt 6)
     *_tenant("work.AnfrageStatistik", "themen_encrypted", "themen_offen_encrypted", paths=_ORG),
+    # Weitergeleitete Anfrage für „Anfrage beantworten“ (Issue #1488, Schritt 5), höchstens 30 Tage
+    *_tenant("work.EingegangeneAnfrage", "betreff_encrypted", "text_encrypted", paths=_ORG),
     # --- Session (Verwaltungs-RIS) ---------------------------------------------------------------
     *_tenant(
         "session.SessionPerson",

@@ -13,17 +13,19 @@ import uuid
 from datetime import timedelta
 from email.message import EmailMessage
 from io import StringIO
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
 from django.core.management import call_command
+from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.ki_anbieter import KiEndpunkt
 from apps.work.befehle import ris as ris_befehle
+from apps.work.organization.export_service import dsgvo_export_service
 from apps.work.ris import anfragen, eingang, fragen
 from apps.work.ris.models import AnfrageEingang, EingegangeneAnfrage
 from insight_ai.tests.musterstadt import FakeSuche, baue_musterstadt
@@ -288,6 +290,33 @@ def test_verwerfen_und_aufraeumen(
     call_command("anfragen_abholen", stdout=ausgabe)
     assert "gelöscht (alt): 1" in ausgabe.getvalue()
     assert not EingegangeneAnfrage.objects.exists()
+
+
+def test_datenauskunft_zeigt_nur_eigene_weitergeleitete_anfragen(
+    neu: Any, mitglied: Any, briefkasten: Any, make_member: Any
+) -> None:
+    eingang.abholen(verbindung=Postfach(mail(eingang.adresse(briefkasten))))
+    andere = make_member(neu, ["ris.view"], email="andere@example.org")
+
+    def auskunft(person: Any) -> dict[str, Any]:
+        daten = dsgvo_export_service.collect_user_data(user=person.user, membership=person, organization=neu)
+        json.dumps(daten, default=str)
+        return cast("dict[str, Any]", daten)
+
+    [eintrag] = auskunft(mitglied)["account_extras"]["forwarded_inquiries"]
+    assert eintrag["subject"] and "Was wurde zum Radweg" in eintrag["text"] and eintrag["received_at"]
+    assert auskunft(andere)["account_extras"]["forwarded_inquiries"] == []
+
+    html = render_to_string(
+        "work/profile/export/dsgvo_export.html",
+        {
+            "data": dsgvo_export_service.pdf_data(auskunft(mitglied)),
+            "user": mitglied.user,
+            "organization": neu,
+            "export_date": timezone.now(),
+        },
+    )
+    assert "Weitergeleitete Anfragen" in html and "Was wurde zum Radweg" in html
 
 
 def test_eingang_ein_aus_und_erneuern_nur_mit_verwaltungsrecht(

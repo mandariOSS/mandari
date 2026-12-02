@@ -60,6 +60,8 @@ PERSOENLICH = {
     "E2ESicherung.membership",
     "E2ESignierschluessel.membership",
     "E2ETresor.membership",
+    # Weitergeleitete Anfrage (Issue #1488, Schritt 5): sieht nur die Person, die sie weitergeleitet hat
+    "EingegangeneAnfrage.weitergeleitet_von",
     # Zugang eines Kalenderprogramms (CalDAV, Issue #1489): gehört nur der Person und endet mit ihr
     "KalenderGeraet.membership",
     "MemberAbsence.membership",
