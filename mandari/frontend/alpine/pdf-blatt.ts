@@ -7,9 +7,9 @@
  * entfernte Seiten geben ihren Canvas wieder frei (lange Haushaltspläne). Die aktuelle Seite (oberes
  * Drittel der Fläche) wird gemeldet – die Anmerkungen zu einer Seite nutzen sie.
  *
- * Maß für „Seitenbreite“ ist die Außenbreite der Fläche samt Bildlaufleiste: Mit der Innenbreite schaltete eine
- * Seite, die gerade so hoch wie die Fläche ist (Lagepläne im Querformat), die Leiste im Wechsel ein und aus, und
- * jeder Wechsel baute die Seiten neu auf (Flackern, weißes Blatt, #1680).
+ * Maß für „Seitenbreite“ ist die Außenbreite der Fläche abzüglich einer stets freigehaltenen Bildlaufleiste: Mit der
+ * Innenbreite schaltete eine Seite, die gerade so hoch wie die Fläche ist (Lagepläne im Querformat), die Leiste im
+ * Wechsel ein und aus, und jeder Wechsel baute die Seiten neu auf (Flackern, weißes Blatt, #1680).
  *
  * Kein Alpine-Zustand: Die Instanz hängt außerhalb der Reaktivität an der Komponente `vorbereitung`.
  */
@@ -42,6 +42,23 @@ const RAND = 24
 const MAX_BREITE = 1240
 /** Höchstens so viele Seiten behalten ihren Canvas */
 const BEHALTEN = 6
+
+let leistenbreite: number | null = null
+
+/**
+ * Breite einer senkrechten Bildlaufleiste (eigenes Format in input.css, unter Windows 8 px; eingeblendete Leisten am
+ * Handy und unter macOS 0), einmal gemessen.
+ */
+function leiste(): number {
+  if (leistenbreite === null) {
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:absolute;top:0;left:0;width:100px;height:100px;overflow:scroll;visibility:hidden'
+    document.body.appendChild(probe)
+    leistenbreite = Math.max(0, probe.offsetWidth - probe.clientWidth)
+    probe.remove()
+  }
+  return leistenbreite
+}
 
 export class PdfBlatt {
   private pdfjs: PdfJsModul | null = null
@@ -317,11 +334,11 @@ export class PdfBlatt {
   }
 
   /**
-   * Breite der Fläche samt Bildlaufleiste. Die Leiste (bis etwa 17 px) liegt innerhalb des Rands `RAND`, die Seite
-   * passt also mit und ohne Leiste, und ihr Erscheinen löst keinen Neuaufbau aus.
+   * Breite der Fläche ohne die Bildlaufleiste, die immer freigehalten wird: gleich, ob die Leiste gerade zu sehen ist.
+   * Die Seite passt so mit Leiste genau (kein waagerechter Überlauf), und ihr Erscheinen löst keinen Neuaufbau aus.
    */
   private breite(): number {
-    return this.flaeche.offsetWidth
+    return this.flaeche.offsetWidth - leiste()
   }
 
   private planeNeuaufbau(): void {
