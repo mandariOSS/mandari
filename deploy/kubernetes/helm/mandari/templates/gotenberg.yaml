@@ -44,6 +44,8 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      # Braucht keinen Zugang zur Kubernetes-API
+      automountServiceAccountToken: false
       # Das Image bringt den Benutzer gotenberg (UID 1001) mit eigenem Heimatverzeichnis für Chromium mit
       securityContext:
         runAsNonRoot: true
@@ -59,6 +61,9 @@ spec:
             - gotenberg
             - --api-timeout=90s
             - --chromium-allow-list=^file:///tmp/.*
+            # Kein Abruf fremder Adressen über den Dienst: weder Rückruf (webhook) noch downloadFrom
+            - --webhook-disable
+            - --api-disable-download-from
             - --log-level=warn
           ports:
             - name: http

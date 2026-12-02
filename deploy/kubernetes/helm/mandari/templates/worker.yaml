@@ -165,7 +165,7 @@ spec:
 {{ include "mandari.workerDeployment" (dict "root" . "name" "worker" "replicas" .Values.worker.replicas "maxMemoryMb" .Values.worker.maxMemoryMb "resources" .Values.worker.resources "args" $args) }}
 {{- if $heavy.enabled }}
 ---
-{{ include "mandari.workerDeployment" (dict "root" . "name" "worker-heavy" "replicas" $heavy.replicas "maxMemoryMb" $heavy.maxMemoryMb "resources" $heavy.resources "args" (concat (list "--roles" "tasks" "--queues" $heavy.queues) (ternary (list "--concurrency" $heavy.concurrency) list (not (empty $heavy.concurrency))) $heavy.extraArgs) "ocrMemoryLimitMb" $heavy.ocrMemoryLimitMb) }}
+{{ include "mandari.workerDeployment" (dict "root" . "name" "worker-heavy" "replicas" $heavy.replicas "maxMemoryMb" $heavy.maxMemoryMb "resources" $heavy.resources "args" (concat (list "--roles" "tasks" "--queues" $heavy.queues) (ternary (list "--concurrency" $heavy.concurrency) list (and (not (empty $heavy.concurrency)) (has (first (splitList "=" (toString $heavy.concurrency))) (splitList "," $heavy.queues)))) $heavy.extraArgs) "ocrMemoryLimitMb" $heavy.ocrMemoryLimitMb) }}
 {{- end }}
 {{- if $live.enabled }}
 ---

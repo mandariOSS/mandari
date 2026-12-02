@@ -19,8 +19,9 @@ data:
     	auto_https off
     	persist_config off
     	servers {
-    		# Davor steht der Ingress-Controller: X-Forwarded-For und -Proto von Adressen im Cluster übernehmen
-    		trusted_proxies static private_ranges
+    		# Davor steht der Ingress-Controller: X-Forwarded-For und -Proto nur von diesen Adressen übernehmen
+    		# (proxy.trustedProxies), sonst ersetzt Caddy sie durch die Adresse des Ingress und http
+    		trusted_proxies static {{ .Values.proxy.trustedProxies }}
     	}
     }
 

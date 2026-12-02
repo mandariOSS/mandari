@@ -102,34 +102,56 @@ metadata:
 data:
   sichern.sh: |
     #!/bin/sh
-    # Eine Sicherung jetzt: pg_dump (Format custom), dann ältere als BACKUP_KEEP_DAYS löschen
-    set -eu
+    # Eine Sicherung jetzt: pg_dump (Format custom), dann Sicherungen älter als BACKUP_KEEP_DAYS Tage löschen.
+    # Aufgeräumt wird auch nach einem Fehler, damit ein volles Volume nicht voll bleibt. Exit 1, wenn ein Dump
+    # scheiterte; nur ein gelungener Lauf erneuert /tmp/letzte-sicherung (Bereitschaft des Pods).
+    set -u
     stempel=$(date -u +%Y-%m-%dT%H%MZ)
+    status=0
     sichern() {
       ziel="/backup/$1-$stempel.dump"
       # Erst vollständig schreiben, dann umbenennen: Ein abgebrochener Lauf hinterlässt nur *.teil
-      pg_dump --format=custom --no-owner --no-privileges --file="$ziel.teil" "$2"
-      mv "$ziel.teil" "$ziel"
-      echo "gesichert: $ziel ($(du -h "$ziel" | cut -f1))"
+      if pg_dump --format=custom --no-owner --no-privileges --file="$ziel.teil" "$2" && mv "$ziel.teil" "$ziel"; then
+        echo "gesichert: $ziel ($(du -h "$ziel" | cut -f1))"
+      else
+        echo "FEHLER: Sicherung $1 gescheitert" >&2
+        rm -f "$ziel.teil"
+        status=1
+      fi
     }
     sichern mandari "$DATABASE_URL"
-    if [ -n "${WEBSITE_DATABASE_URL:-}" ]; then
+    # Ohne eigene Website-Datenbank zeigt die Adresse auf die Hauptdatenbank: nicht doppelt sichern
+    if [ -n "${WEBSITE_DATABASE_URL:-}" ] && [ "$WEBSITE_DATABASE_URL" != "$DATABASE_URL" ]; then
       sichern website "$WEBSITE_DATABASE_URL"
     fi
-    find /backup -maxdepth 1 -name '*.dump' -mtime +"$BACKUP_KEEP_DAYS" -print -delete
+    find /backup -maxdepth 1 -name '*.dump' -mmin +$((BACKUP_KEEP_DAYS * 1440)) -print -delete
     find /backup -maxdepth 1 -name '*.teil' -mmin +60 -delete
+    [ "$status" -eq 0 ] && date -u +%s > /tmp/letzte-sicherung
+    exit "$status"
   zeitplan.sh: |
     #!/bin/sh
     # Einmal am Tag um BACKUP_TIME (UTC, HH:MM) sichern; ein Fehler wird gemeldet, die Schleife läuft weiter
+    case "$BACKUP_TIME" in
+      [0-2][0-9]:[0-5][0-9]) ;;
+      *) echo "FEHLER: backup.time muss HH:MM sein, ist: $BACKUP_TIME" >&2; exit 1 ;;
+    esac
+    # Bereitschaft misst ab dem Start, bis die erste Sicherung gelingt
+    date -u +%s > /tmp/letzte-sicherung
+    # Beim Beenden eine laufende Sicherung zu Ende laufen lassen, sonst sofort enden (sh als PID 1)
+    lauf=""
+    trap 'if [ -n "$lauf" ]; then wait "$lauf"; fi; exit 0' TERM INT
     echo "Sicherung täglich um $BACKUP_TIME UTC, Aufbewahrung $BACKUP_KEEP_DAYS Tage"
     zuletzt=""
     while true; do
       if [ "$(date -u +%H:%M)" = "$BACKUP_TIME" ] && [ "$zuletzt" != "$(date -u +%F)" ]; then
         zuletzt=$(date -u +%F)
-        sh /skripte/sichern.sh || echo "FEHLER: Sicherung vom $zuletzt gescheitert" >&2
-        date -u +%s > /tmp/letzte-sicherung
+        sh /skripte/sichern.sh &
+        lauf=$!
+        wait "$lauf" || echo "FEHLER: Sicherung vom $zuletzt gescheitert" >&2
+        lauf=""
       fi
-      sleep 20
+      sleep 20 &
+      wait $!
     done
 ---
 apiVersion: v1
@@ -150,8 +172,9 @@ data:
     	auto_https off
     	persist_config off
     	servers {
-    		# Davor steht der Ingress-Controller: X-Forwarded-For und -Proto von Adressen im Cluster übernehmen
-    		trusted_proxies static private_ranges
+    		# Davor steht der Ingress-Controller: X-Forwarded-For und -Proto nur von diesen Adressen übernehmen
+    		# (proxy.trustedProxies), sonst ersetzt Caddy sie durch die Adresse des Ingress und http
+    		trusted_proxies static private_ranges 100.64.0.0/10
     	}
     }
 
@@ -389,7 +412,7 @@ spec:
       annotations:
         # Neustart, wenn sich Zugangsdaten oder die Regeln des Webservers ändern
         checksum/secret: ohne-helm
-        checksum/proxy: f93164f5b860f4b4d41d3110e64c54a26b40cbd4a066578dcd66caa1d1cca953
+        checksum/proxy: 8ea901e6a4518ef35fcfe1c662f986d9d7fa34a057ba4bcee507cf400df42dab
     spec:
       serviceAccountName: mandari
       securityContext:
@@ -766,14 +789,15 @@ spec:
         app.kubernetes.io/component: backup
       annotations:
         checksum/secret: ohne-helm
+        checksum/skripte: 67f26bbcaca51044c5578ceb33d94825fae9de07827db7d3c3fd22353cd2b00c-false
     spec:
       serviceAccountName: mandari
       securityContext:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
-      # Beim Beenden darf eine laufende Sicherung nicht abbrechen; pg_dump einer kleinen Datenbank dauert Sekunden
-      terminationGracePeriodSeconds: 120
+      # Beim Beenden darf eine laufende Sicherung zu Ende laufen (trap in zeitplan.sh); ohne Sicherung endet er sofort
+      terminationGracePeriodSeconds: 600
       containers:
         - name: backup
           image: "postgres:16-alpine"
@@ -800,6 +824,13 @@ spec:
             - name: skripte
               mountPath: /skripte
               readOnly: true
+          # Nicht bereit, wenn die letzte gelungene Sicherung älter als 26 Stunden ist (sichtbar in kubectl get pods
+          # und für kube-state-metrics); neu gestartet wird deshalb nicht
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "test $(( $(date -u +%s) - $(cat /tmp/letzte-sicherung) )) -lt 93600"]
+            periodSeconds: 300
+            timeoutSeconds: 10
           resources:
             limits:
               memory: 512Mi

@@ -197,7 +197,7 @@ worker:
     replicas: 1
     queues: "ocr,ai"
     # Eine Erkennung zugleich wie in docker-compose.yml: das Speicherlimit ist auf einen Tesseract-Unterprozess
-    # ausgelegt (mehr Plätze siehe oben)
+    # ausgelegt (mehr Plätze siehe oben). Wirkt nur, wenn queues die Warteschlange vor dem = enthält
     concurrency: "ocr=1"
     # Runner bis 800 MB plus ein Tesseract-Unterprozess bis ocrMemoryLimitMb unter dem Limit (3Gi)
     maxMemoryMb: 800
@@ -280,6 +280,8 @@ postgres:
   # Viertel von resources.limits.memory und effective_cache_size auf drei Viertel anheben (DEPLOYMENT.md,
   # „PostgreSQL: Grundeinstellungen“). max_connections muss die Pools aller Pods tragen (DEPLOYMENT.md,
   # „Datenbankverbindungen: Budget“). Eine Änderung startet die Datenbank neu. Eintrag entfernen: Wert auf null setzen.
+  # Die Argumente gehen ALTER SYSTEM (postgresql.auto.conf) vor: Wer dort Werte gesetzt hat, prüft sie vor dem Upgrade
+  # (SELECT name, setting, source FROM pg_settings WHERE source <> 'default') und übernimmt sie hierher.
   settings:
     shared_buffers: 256MB
     effective_cache_size: 768MB
@@ -359,10 +361,13 @@ gotenberg:
 # schützt es nicht vor dem Verlust des Knotens. Medien und Dokumente: deploy/kubernetes/README.md, „Sicherung“.
 backup:
   enabled: true
-  # Uhrzeit der täglichen Sicherung in UTC (HH:MM)
+  # Uhrzeit der täglichen Sicherung in UTC, genau HH:MM (zweistellig)
   time: "02:15"
+  # Älter als so viele Tage gelten Sicherungen als veraltet und werden gelöscht (mindestens 1). Der Pod meldet sich
+  # nicht bereit, wenn die letzte gelungene Sicherung älter als 26 Stunden ist.
   keepDays: 7
-  # pg_dump muss mindestens die Version des Servers haben; leer = postgres.image
+  # pg_dump muss mindestens die Version des Servers haben; leer = postgres.image. Mit externer Datenbank passend zu
+  # deren Version setzen (etwa postgres:17-alpine), oder die Sicherung dem Anbieter überlassen (enabled: false).
   image: ""
   storage:
     size: 20Gi
@@ -417,6 +422,11 @@ proxy:
   enabled: true
   image: caddy:2-alpine
   port: 8080
+  # Adressen des Ingress-Controllers, deren X-Forwarded-For und X-Forwarded-Proto gelten (Caddy trusted_proxies,
+  # durch Leerzeichen getrennt). private_ranges = 10/8, 172.16/12, 192.168/16, 127/8, fd00::/8; dazu 100.64.0.0/10
+  # (Pod-Netze etwa bei EKS). Liegt der Ingress außerhalb, erscheinen alle Anfragen mit seiner Adresse (Drosselung,
+  # Anmeldesperren, ADMIN_ALLOWED_NETWORKS) und als http: dann sein Pod- oder Knotennetz hier eintragen.
+  trustedProxies: "private_ranges 100.64.0.0/10"
   # Dokumente aus der Ablage liefert der Proxy aus (FILE_ACCEL_REDIRECT, docs/FILE_CACHE.md, „Auslieferung über
   # den Webserver“): Django prüft Zugriff und antwortet mit X-Accel-Redirect, Caddy liest /app/files nur lesend.
   fileAccel: false

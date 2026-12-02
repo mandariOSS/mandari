@@ -356,6 +356,7 @@ build_helm_args() {
         --set "persistence.files.className=$STORAGE_CLASS"
         --set "ingestor.data.className=$STORAGE_CLASS"
         --set "website.media.className=$STORAGE_CLASS"
+        --set "backup.storage.className=$STORAGE_CLASS"
     )
     # Das Passwort steht nicht in den Argumenten von Helm (dort läse es jedes lokale Konto in der Prozessliste),
     # sondern in einer Datei, die nur das eigene Konto lesen darf und beim Ende des Skripts gelöscht wird. Helm
