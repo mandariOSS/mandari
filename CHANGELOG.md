@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ### Behoben
 - Betrieb, Worker: Höchstens zwei Verwaltungsbefehle (Zeitpläne `befehl:…`) laufen gleichzeitig als eigener Prozess, weitere warten bis zu 15 Minuten auf einen freien Platz; die Wartezeit geht von ihrer Zeitgrenze ab (#1690). Jeder Befehl lädt Django ganz (rund 220 MB). Am 02.12.2026 starteten um 07:15 Uhr vier zugleich, der Worker überschritt seine Speichergrenze von 1 GB, der Kernel beendete ihn, und die vier Läufe endeten als gescheitert. Einstellbar mit `EVENTS_BEFEHLE_PARALLEL` (Standard 2).
+- Änderungsfeed: Die Rücknahme einer Abstimmung meldet ihren Tagesordnungspunkt geändert (#538, Folgepunkt aus #705). Bisher nannte das Ereignis `ris.object.depublished` mit `object_type` `Voting` keinen Punkt und ergab deshalb keinen Eintrag, auch beim Grund `datenschutz`: Wer Abstimmung und Einzelstimmen (`mandari:vote`, `mandari:rollCall`) gespeichert hatte, erfuhr nicht, dass sie zu entfernen sind. Session nennt jetzt Tagesordnungspunkt und Sitzung in der Rücknahme (Felder `agenda_item` und `meeting` des Vertrags, unverändert v1), wie schon bei Tagesordnungspunkten und Dateien. Der Feed nach kommParl und in der älteren Form führt den Punkt als `upsert`, nach kommParl auch seine Sitzung; der Feed des Protokolldienstes ordnet die Rücknahme dem Punkt zu. Rücknahmen, die vorher erfasst wurden, bleiben ohne Eintrag.
 
 ## [0.14.3] – 2026-12-02
 

@@ -830,10 +830,14 @@ class SessionEvents:
             return []
         voting = self.voting_id(before.id)
         result_old = before.decision.get("result", PENDING)
+        # Die Rücknahme einer Abstimmung nennt ihren Tagesordnungspunkt und dessen Sitzung, in die sie eingebettet war
+        # (Issue #538): Der Änderungsfeed meldet dann den Punkt geändert, und wer Einzelstimmen gespeichert hat,
+        # entfernt sie. Zurückgenommen wird nur eine öffentlich bekannte Abstimmung, ihr Punkt war also öffentlich.
+        traeger = {"agenda_item": self.ref("agendaitem", before.id), "meeting": self.ref("meeting", before.meeting_id)}
         if after is None:
             # Der gelöschte TOP meldet seine Rücknahme selbst; eine öffentlich bekannte Abstimmung geht mit ihm
             if before.published and result_old in VOTED_RESULTS:
-                return retraction.drafts("Voting", voting, retraction.REASON_DELETED_AT_SOURCE)
+                return retraction.drafts("Voting", voting, retraction.REASON_DELETED_AT_SOURCE, embedded_in=traeger)
             return []
         old = before.decision
         new = after.decision
@@ -854,7 +858,7 @@ class SessionEvents:
         if vote_public_before and not vote_public_after:
             # TOP nicht mehr veröffentlicht oder Ergebnis zurückgenommen (offen bzw. ohne Abstimmung)
             reason = retraction.REASON_WITHDRAWN if public else retraction.REASON_NOT_PUBLIC
-            drafts.extend(retraction.drafts("Voting", voting, reason))
+            drafts.extend(retraction.drafts("Voting", voting, reason, embedded_in=traeger))
         if result_new in VOTED_RESULTS and (vote_changed or (vote_public_after and not vote_public_before)):
             payload = {
                 "voting": str(voting),
