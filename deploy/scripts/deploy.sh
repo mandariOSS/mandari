@@ -5,6 +5,7 @@
 #   sh deploy/scripts/deploy.sh apply    <tag>   Sicherung, Migration, Umschalten, Pruefung, bei Fehlschlag Rueckfall
 #   sh deploy/scripts/deploy.sh verify           nur die Pruefung (Anwendung + Worker) gegen den laufenden Stand
 #   sh deploy/scripts/deploy.sh rollback <tag>   von Hand auf einen frueheren Stand
+#   sh deploy/scripts/deploy.sh migrate          zurueckgehaltene Migrationen gegen den laufenden Stand nachholen
 #
 # Nicht interaktiv, fuer Cron/CI/Betrieb. Alles Installationsspezifische kommt aus der
 # Umgebung, damit auch handgepflegte Installationen mit eigenen Dienstnamen es nutzen:
@@ -30,16 +31,26 @@
 #   VERIFY_*         siehe deploy/scripts/verify_deploy.py
 #   NOTIFY_EMAIL     Empfaenger fuer Rueckfall-Meldungen (ueber den App-Container, Django send_mail)
 #   DEPLOY_LOG       Protokoll je Deploy                                       (Standard $MANDARI_DIR/deploy-log.tsv)
+#   MIGRATE_LOCK_TIMEOUT  so lange wartet eine Migration hoechstens auf eine    (Standard 10s, leer = unbegrenzt)
+#                    Tabellensperre (PostgreSQL lock_timeout, nur ueber die Direktverbindung DB_DIRECT_URL
+#                    bzw. ohne PgBouncer); danach rollt sie zurueck und das Skript versucht es erneut
+#   MIGRATE_RETRIES  Versuche je Migrationsschritt                             (Standard 3)
+#   MIGRATE_RETRY_SECONDS  Pause zwischen den Versuchen                        (Standard 15)
 #
-# Migrationen: Das Skript nutzt django-safemigrate (safemigrate), das nur Migrationen
-# einspielt, die mit dem alten Code vertraeglich sind. Ein Rueckfall rollt Code zurueck,
-# keine Migrationen; deshalb muessen Migrationen abwaertskompatibel sein.
+# Migrationen: Das Skript nutzt django-safemigrate (safemigrate), das vor dem Umschalten nur
+# Migrationen einspielt, die mit dem alten Code vertraeglich sind. Ein Rueckfall rollt Code zurueck,
+# keine Migrationen; deshalb muessen Migrationen abwaertskompatibel sein. Was safemigrate
+# zurueckhaelt (Safe.after_deploy und alles, was davon abhaengt), spielt das Skript nach
+# bestandener Pruefung mit "migrate" ein, wie update.sh und der Helm-Hook migrate-post; danach
+# darf keine Migration offen sein. Ohne diesen Schritt fehlten in 0.14 die Spalten aus
+# common.0017, die nur wegen ihrer Abhaengigkeit von common.0016 (after_deploy) zurueckgehalten
+# wurden, und jeder Zugriff auf die KI-Einstellungen endete mit 500 (Betriebskalender Nr. 508, #1675).
 set -eu
 # Alles, was das Skript anlegt (Datenbank-Sicherungen, die Zwischenkopie der .env), ist nur für das eigene Konto
 # lesbar: Die Sicherung enthält die ganze Datenbank, die .env alle Schlüssel.
 umask 077
 
-MODE="${1:?plan|apply|verify|rollback|prune}"
+MODE="${1:?plan|apply|verify|rollback|migrate|prune}"
 NEW_TAG="${2:-}"
 MANDARI_DIR="${MANDARI_DIR:-/opt/mandari}"
 COMPOSE_FILES="${COMPOSE_FILES:-docker-compose.yml}"
@@ -53,6 +64,9 @@ BACKUP_KEEP="${BACKUP_KEEP:-5}"
 BACKUP_MAX_AGE_DAYS="${BACKUP_MAX_AGE_DAYS:-30}"
 NOTIFY_EMAIL="${NOTIFY_EMAIL:-}"
 DEPLOY_LOG="${DEPLOY_LOG:-$MANDARI_DIR/deploy-log.tsv}"
+MIGRATE_LOCK_TIMEOUT="${MIGRATE_LOCK_TIMEOUT-10s}"
+MIGRATE_RETRIES="${MIGRATE_RETRIES:-3}"
+MIGRATE_RETRY_SECONDS="${MIGRATE_RETRY_SECONDS:-15}"
 HIER=$(cd "$(dirname "$0")" && pwd)
 VERIFY_PY="$HIER/verify_deploy.py"
 
@@ -93,13 +107,40 @@ alte_sicherungen_loeschen() {
 
 run_manage() {
   # Einmalcontainer mit dem NEUEN Image, ohne Abhaengigkeiten hochzufahren
+  # DB_MIGRATE_LOCK_TIMEOUT wirkt nur bei migrate und safemigrate (mandari/settings.py)
   logdatei="$1"; shift
-  if ! IMAGE_TAG="$NEW_TAG" $DC run --rm --no-deps -T "$APP_SERVICE" python manage.py "$@" < /dev/null > "$logdatei" 2>&1; then
+  if ! IMAGE_TAG="$NEW_TAG" $DC run --rm --no-deps -T -e DB_MIGRATE_LOCK_TIMEOUT="$MIGRATE_LOCK_TIMEOUT" "$APP_SERVICE" python manage.py "$@" < /dev/null > "$logdatei" 2>&1; then
     grep -vE '^\{"ts"' "$logdatei" | tail -30
     echo "FEHLER: manage.py $*"
     return 1
   fi
   grep -vE '^\{"ts"' "$logdatei" | tail -30 || true
+}
+
+migrieren() {
+  # Migrationsschritt mit Wiederholung: Scheitert eine Migration an der Sperrgrenze (etwa hinter der
+  # naechtlichen Sicherung, die Lesesperren auf allen Tabellen haelt), ist sie zurueckgerollt und
+  # laeuft beim naechsten Versuch erneut
+  logdatei="$1"; shift
+  versuch=1
+  until run_manage "$logdatei" "$@"; do
+    if [ "$versuch" -ge "$MIGRATE_RETRIES" ]; then
+      return 1
+    fi
+    echo "Versuch $versuch von $MIGRATE_RETRIES gescheitert, neuer Versuch in $MIGRATE_RETRY_SECONDS s"
+    versuch=$((versuch + 1))
+    sleep "$MIGRATE_RETRY_SECONDS"
+  done
+}
+
+nachmigrieren() {
+  # Nach bestandener Pruefung: zurueckgehaltene Migrationen (Safe.after_deploy und was davon
+  # abhaengt) einspielen. Erst jetzt, weil ein Rueckfall auf den alten Stand danach nicht mehr
+  # sicher waere. Danach darf keine Migration offen sein (migrate --check).
+  echo "--- migrate (nach dem Umschalten)"
+  migrieren /tmp/deploy_migrate_nach.log migrate --noinput || return 1
+  echo "--- migrate --check"
+  run_manage /tmp/deploy_migrate_check.log migrate --check
 }
 
 verify() {
@@ -313,6 +354,13 @@ case "$MODE" in
     log "Pruefung bestanden ($OLD_TAG)"
     ;;
 
+  migrate)
+    # Gegen den laufenden Stand: Einmalcontainer mit dessen Image
+    NEW_TAG="$OLD_TAG"
+    nachmigrieren || { log "FEHLER: Migrationen offen ($OLD_TAG)"; exit 1; }
+    log "Migrationen eingespielt, keine offen ($OLD_TAG)"
+    ;;
+
   rollback)
     [ -n "$NEW_TAG" ] || { echo "Tag fehlt"; exit 1; }
     log "Rueckfall $OLD_TAG -> $NEW_TAG"
@@ -353,7 +401,7 @@ case "$MODE" in
     # shellcheck disable=SC2086
     $DC stop $WORKER_SERVICES < /dev/null
     echo "--- safemigrate"
-    if ! run_manage /tmp/deploy_migrate.log safemigrate --noinput; then
+    if ! migrieren /tmp/deploy_migrate.log safemigrate --noinput; then
       echo "Migration fehlgeschlagen – Code bleibt auf $OLD_TAG"
       # shellcheck disable=SC2086
       $DC up -d --no-deps $WORKER_SERVICES < /dev/null
@@ -373,6 +421,14 @@ case "$MODE" in
     verify || GRUND="die Anwendungspruefung"
     worker_pruefen || GRUND="${GRUND:+$GRUND und }die Worker-Pruefung"
     if [ -z "$GRUND" ]; then
+      if ! nachmigrieren; then
+        # Der neue Stand bleibt: Ein Rueckfall loeste nichts, die zurueckgehaltenen Migrationen
+        # gehoeren zu ihm. Bis sie eingespielt sind, kann er an fehlenden Spalten scheitern.
+        protokoll "$OLD_TAG" "$NEW_TAG" "migration-nachher-offen" "$UNTERBRECHUNG" "$(( $(date +%s) - START ))"
+        log "FEHLER: Migrationen nach dem Umschalten offen, $NEW_TAG laeuft. Nachholen: sh $0 migrate (Log /tmp/deploy_migrate_nach.log)"
+        notify "[deploy] Migrationen offen ($NEW_TAG)" "Deploy $NEW_TAG ist umgeschaltet und geprueft, aber zurueckgehaltene Migrationen sind nicht eingespielt. Bitte sofort nachholen: sh $0 migrate. Log: /tmp/deploy_migrate_nach.log"
+        exit 1
+      fi
       protokoll "$OLD_TAG" "$NEW_TAG" "ok" "$UNTERBRECHUNG" "$(( $(date +%s) - START ))"
       log "Deploy $NEW_TAG bestanden. Rueckfall: sh $0 rollback $OLD_TAG  (Sicherung $BACKUP)"
     else
@@ -387,5 +443,5 @@ case "$MODE" in
     fi
     ;;
 
-  *) echo "Modus plan|apply|verify|rollback"; exit 1 ;;
+  *) echo "Modus plan|apply|verify|rollback|migrate|prune"; exit 1 ;;
 esac
