@@ -35,7 +35,7 @@ from django.utils import timezone
 from mandari_dokumente import MAX_TEXT_CHARS
 from mandari_oparl.extensions import IMPLEMENTATION_LABELS
 
-from hub.ris import vorlagennummer
+from hub.ris import dokumentreihenfolge, vorlagennummer
 from hub.ris.canonical import implementation_extension, roll_call_extension, vote_extension
 from insight_core.models import (
     OParlAgendaItem,
@@ -911,7 +911,8 @@ def files_of_meeting(meeting: OParlMeeting, *, ohne: Iterable[object] = ()) -> l
 def files_of_agenda_items(agenda_items: Iterable[OParlAgendaItem]) -> dict[uuid.UUID, list[OParlFile]]:
     """
     Dateien direkt an den Tagesordnungspunkten (OParl ``auxiliaryFile``/``resolutionFile`` am Punkt, Issue #1528),
-    je Punkt nach Name, in einer Abfrage für alle Punkte einer Sitzung. Ohne gelöschte und zurückgenommene Dateien und
+    je Punkt Hauptdokument, dann Anlagen nacheinander (``dokumentreihenfolge``), in einer Abfrage für alle Punkte
+    einer Sitzung. Ohne gelöschte und zurückgenommene Dateien und
     ohne Dateien zurückgenommener Punkte und Sitzungen, ohne Volltext und Rohdaten. Punkte ohne Dateien fehlen.
     Sitzungsseiten von Insight und Work.
     """
@@ -929,7 +930,7 @@ def files_of_agenda_items(agenda_items: Iterable[OParlAgendaItem]) -> dict[uuid.
     ergebnis: dict[uuid.UUID, list[OParlFile]] = {}
     for datei in dateien:
         ergebnis.setdefault(datei.agenda_item_id, []).append(datei)  # type: ignore[arg-type]
-    return ergebnis
+    return {punkt: dokumentreihenfolge.ordnen(liste) for punkt, liste in ergebnis.items()}
 
 
 def organization_count(meeting: OParlMeeting) -> int | None:

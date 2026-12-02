@@ -26,6 +26,7 @@ from django.utils import timezone
 from apps.session.models import SessionAgendaItem, SessionOrganization, SessionTenant
 from apps.session.services.resolution_service import DECIDED_ITEMS_ORDERING, DECIDED_RESULTS
 from apps.tenants.models import Organization
+from hub.ris import dokumentreihenfolge
 from hub.ris import selectors as ris
 from insight_core.models import (
     OParlAgendaItem,
@@ -386,9 +387,9 @@ def _raw_file(data: dict[str, Any], *, is_main: bool) -> dict[str, Any]:
     }
 
 
-def paper_files(paper: OParlPaper) -> tuple[QuerySet[OParlFile] | list[dict[str, Any]], bool]:
+def paper_files(paper: OParlPaper) -> tuple[list[OParlFile] | list[dict[str, Any]], bool]:
     """
-    Dateien eines Vorgangs.
+    Dateien eines Vorgangs: Hauptdokument, dann die Anlagen nacheinander (``hub.ris.dokumentreihenfolge``).
 
     Bevorzugt die Datenbank-Relation; ist sie leer, werden ``mainFile`` und
     ``auxiliaryFile`` aus ``raw_json`` gelesen. Zweiter Rückgabewert: ``True``,
@@ -396,7 +397,8 @@ def paper_files(paper: OParlPaper) -> tuple[QuerySet[OParlFile] | list[dict[str,
     """
     if paper.files.exists():
         # Zurückgenommene Dateien fallen weg; ``raw_json`` nennt sie womöglich noch und gilt deshalb nicht als Ersatz
-        return paper.files.exclude(withdrawn_q()).defer("text_content", "raw_json"), False
+        dateien = paper.files.exclude(withdrawn_q()).defer("text_content", "raw_json")
+        return dokumentreihenfolge.ordnen(dateien, paper), False
     raw_json = paper.raw_json or {}
     raw_files: list[dict[str, Any]] = []
     main_file = raw_json.get("mainFile")
