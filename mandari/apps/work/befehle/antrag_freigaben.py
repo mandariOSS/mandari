@@ -227,7 +227,11 @@ def auswahl_verschieben(kontext: Kontext) -> HandlerResult:
     for motion in dokumente:
         if motion.folder_move_denied(ziel):
             continue
-        if motion.can_edit(kontext.membership) and not motion.guest_folder_move_denied(ziel, kontext.membership):
+        if (
+            motion.can_edit(kontext.membership)
+            and not motion.guest_folder_move_denied(ziel, kontext.membership)
+            and not motion.ki_folder_move_denied(ziel, kontext.membership)
+        ):
             motion.folder = ziel
             motion.save(update_fields=["folder", "updated_at"])
             kontext.protokoll("update", motion, beschreibung=DOKUMENT, ordner=str(ziel.pk) if ziel else "")

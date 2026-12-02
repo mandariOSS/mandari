@@ -129,36 +129,43 @@ class BelegToolContext(WorkToolContext):
     Mit ``fraktionen`` (Kennungen der eigenen Fraktion im RIS) bietet er zusätzlich das Werkzeug
     ``vorgaenge_der_fraktion`` an: öffentliche Anträge und Anfragen der eigenen Fraktion, keine internen Inhalte.
     Mit ``eigene_quellen`` (nur wenn ``wissensbasis.verfuegbar``) dazu ``eigene_quellen``: Abschnitte aus Ordnern, die
-    ``organisation`` ausdrücklich als Quelle für Entwürfe freigegeben hat (Schritt 4).
+    ``organisation`` ausdrücklich als Quelle für Entwürfe freigegeben hat und die ``mitgliedschaft`` sieht (Schritt 4).
     """
 
     site_url: str = ""
     oeffentlich: dict[str, str] = field(default_factory=dict)
     fraktionen: tuple[uuid.UUID, ...] = ()
     organisation: Any = None
+    #: fragende Person: Die Wissensbasis zeigt nur Dokumente, die sie selbst öffnen darf
+    mitgliedschaft: Any = None
     eigene_quellen: bool = False
+    #: gelesene eigene Quellen dieser Anfrage (``wissensbasis.bestand``), beim ersten Aufruf gefüllt
+    wissen: Any = None
 
     def werkzeuge(self) -> list[dict[str, Any]]:
         werkzeuge = list(chat_tools.TOOLS)
         if self.fraktionen:
             werkzeuge.append(chat_tools.ZUSATZWERKZEUGE[chat_tools.FRAKTIONSVORGAENGE])
-        if self.eigene_quellen and self.organisation is not None:
+        if self._wissensbasis():
             werkzeuge.append(wissensbasis.BESCHREIBUNG)
         return werkzeuge
 
     def zusatzwerkzeug(self, name: str) -> Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]] | None:
         if name == chat_tools.FRAKTIONSVORGAENGE and self.fraktionen:
             return chat_tools.vorgaenge_der_fraktion
-        if name == wissensbasis.WERKZEUG and self.eigene_quellen and self.organisation is not None:
+        if name == wissensbasis.WERKZEUG and self._wissensbasis():
             return wissensbasis.eigene_quellen
         return None
 
     def prompt_zusatz(self) -> str:
         """Ergänzung des Systemprompts für die Werkzeuge, die nur dieser Kontext anbietet."""
         zusatz = FRAKTION_HINWEIS if self.fraktionen else ""
-        if self.eigene_quellen and self.organisation is not None:
+        if self._wissensbasis():
             zusatz += wissensbasis.HINWEIS
         return zusatz
+
+    def _wissensbasis(self) -> bool:
+        return self.eigene_quellen and self.organisation is not None and self.mitgliedschaft is not None
 
     def link(self, name: str, pk: object) -> str:
         ziel = super().link(name, pk)
@@ -388,8 +395,9 @@ def gelieferte_quellen(ctx: ToolContext) -> dict[str, Source]:
 
     ``ctx.sources`` allein reicht nicht: Die Werkzeuge merken jeden Eintrag vor, bevor ein zu langes Ergebnis gekürzt
     wird (``chat_tools.dump``, etwa die Gremienliste). Ein vorgemerkter, aber weggekürzter Eintrag ist keine
-    Fundstelle; das Modell hat ihn nie gesehen. Die Adressen enden auf die Kennung und einen Schrägstrich, eine
-    Adresse ist deshalb nie der Anfang einer anderen.
+    Fundstelle; das Modell hat ihn nie gesehen. Keine Adresse ist der Anfang einer anderen: Die der Ratsdaten enden auf
+    die Kennung und einen Schrägstrich, die der eigenen Quellen nennen Abschnitt und dessen eine Seite
+    (``wissensbasis.adresse``).
     """
     return {url: eintrag for url, eintrag in ctx.sources.items() if any(url in roh for roh in ctx.ergebnisse)}
 

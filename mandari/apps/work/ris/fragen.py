@@ -13,9 +13,9 @@ Dieselbe Funktion recherchiert für die Schreibhilfe im Editor (``SCHREIBHILFE``
 
 Grenzen:
 
-* **Nur öffentliche Ratsdaten** gehen an den KI-Dienst: die Frage und, was die Werkzeuge aus dem öffentlichen
-  Bestand der Kommune liefern. Inhalte der Fraktion (Notizen, Positionen, Anträge) nie; der Bezug aus der Suche fließt
-  nicht ein.
+* **Öffentliche Ratsdaten** gehen an den KI-Dienst: die Frage und, was die Werkzeuge aus dem öffentlichen Bestand
+  der Kommune liefern. Inhalte der Fraktion nur aus Ordnern, die sie als Quelle für Entwürfe freigegeben hat
+  (``wissensbasis``, Schritt 4 von #1488); Notizen und Positionen nie, der Bezug aus der Suche fließt nicht ein.
 * **Je Organisation abschaltbar:** ``Organization.ai_enabled`` schaltet das Feld ab (wie beim KI-Assistenten im
   Editor); in der Demo-Instanz ist es aus, ohne eingerichteten Endpunkt auch.
 * **Endpunkt der Organisation (Issue #950):** derselbe wie bei Schreibhilfe und Co-Editor, aufgelöst nur über
@@ -73,7 +73,7 @@ WORK_PROMPT: Final = (
     "DATEN: Die Werkzeuge liefern nur öffentliche Ratsdaten der Kommune: Termine (sitzungen_im_zeitraum, für "
     "Tagesordnungen einzelner Tage mit tagesordnung=true), Tagesordnungen (sitzung), Vorlagen und Beschlüsse "
     "(vorgaenge_suchen, vorgang), Gremien, Personen, Dokumentausschnitte (dokumente_suchen; dokument_abschnitt nur, "
-    "wenn ein Ausschnitt nicht reicht). Interne Inhalte der Fraktion kennen Sie nicht. Rufen Sie nur auf, was Sie für "
+    "wenn ein Ausschnitt nicht reicht). Inhalte der Fraktion kennen Sie nur, soweit ein Werkzeug sie liefert. Rufen Sie nur auf, was Sie für "
     "die Antwort brauchen.\n\n"
     "ANTWORT:\n"
     "- Sie-Form, Deutsch, sachlich, neutral, knapp.\n"
@@ -93,7 +93,7 @@ SCHREIBHILFE_PROMPT: Final = (
     "Dokument selbst kennen Sie nicht; Sie bekommen nur die Frage.\n\n"
     "HEUTE: {wochentag}, {datum}, {uhrzeit} Uhr (Europe/Berlin). Diese Woche: Montag, {wochenbeginn}, bis Sonntag, "
     "{wochenende}. Daten als TT.MM.JJJJ.\n\n"
-    "DATEN: Die Werkzeuge liefern nur öffentliche Ratsdaten: Vorlagen und Beschlüsse (vorgaenge_suchen, vorgang), "
+    "DATEN: Die Werkzeuge liefern öffentliche Ratsdaten: Vorlagen und Beschlüsse (vorgaenge_suchen, vorgang), "
     "Sitzungen und Tagesordnungen (sitzungen_im_zeitraum, sitzung), Dokumentausschnitte (dokumente_suchen; "
     "dokument_abschnitt nur, wenn ein Ausschnitt nicht reicht), Gremien, Personen. Rufen Sie nur auf, was Sie "
     "brauchen.\n\n"
@@ -280,7 +280,8 @@ def beantworten(
         site_url=str(getattr(settings, "SITE_URL", "") or "").rstrip("/"),
         fraktionen=belege.fraktionen_der_organisation(organization),
         organisation=organization,
-        eigene_quellen=wissensbasis.verfuegbar(organization),
+        mitgliedschaft=membership,
+        eigene_quellen=wissensbasis.verfuegbar(organization, membership),
     )
     try:
         ergebnis = process_chat_message(

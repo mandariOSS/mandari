@@ -126,15 +126,35 @@ def ablage(org: Any, make_member: Any) -> dict[str, Any]:
             org, autor, "Alt Radverkehr", "<p>Geheimer Radverkehr alt</p>", programm, status="withdrawn"
         ),
         "intern_dok": dokument(org, autor, "Intern Radverkehr", "<p>Geheimer Radverkehr intern</p>", intern),
+        "absprache": dokument(
+            org,
+            autor,
+            "Absprache Radverkehr",
+            "<p>Geheimer Radverkehr Absprache</p>",
+            programm,
+            status="internal_review",
+        ),
+        "wasserzeichen": dokument(
+            org, autor, "Markiert Radverkehr", "<p>Geheimer Radverkehr markiert</p>", programm, draft_mark=True
+        ),
+        "geteilt": dokument(
+            org, autor, "Geteilt Radverkehr", "<p>Geheimer Radverkehr geteilt</p>", programm, visibility="shared"
+        ),
         "nichtoeffentlich": dokument(
             org, autor, "Grundstück Radverkehr", "<p>Geheimer Radverkehr nö</p>", unter_geheim, visibility="private"
         ),
     }
 
 
-def test_nur_freigegebene_ordner_und_dokumente_der_ganzen_organisation(org: Any, ablage: dict[str, Any]) -> None:
+def test_nur_freigegebene_ordner_und_beschlossene_dokumente_der_ganzen_organisation(
+    org: Any, ablage: dict[str, Any], make_member: Any
+) -> None:
     assert wissensbasis.freigegebene_ordner(org) == {ablage["programm"].pk, ablage["presse"].pk}
-    assert {d.title for d in wissensbasis.dokumente(org)} == {"Wahlprogramm 2025", "Pressemitteilung Radverkehr"}
+    titel = {d.title for d in wissensbasis.dokumente(org, ablage["autor"])}
+    assert titel == {"Wahlprogramm 2025", "Pressemitteilung Radverkehr"}
+    # Wer Dokumente nicht ansehen darf, bekommt auch über die Wissensbasis keine
+    nur_ris = make_member(org, ["ris.view"], email="nur-ris@example.org")
+    assert not list(wissensbasis.dokumente(org, nur_ris))
 
 
 def test_abschnitte_mit_seite() -> None:
@@ -147,11 +167,33 @@ def test_abschnitte_mit_seite() -> None:
     ]
 
 
+def test_abschnitte_ohne_bilder_ohne_kontakt_und_mit_langen_absaetzen() -> None:
+    bild = '<img src="data:image/png;base64,' + "A" * 5000 + '">'
+    langer = " ".join(["Wort"] * 600) + " Radverkehr am Ende"
+    teile = wissensbasis.abschnitte(
+        f"<p>{bild}Radverkehr an der Musterstraße</p><p>{langer}</p><p>Pressekontakt: presse@example.org</p>"
+    )
+    text = "\n".join(a.text for a in teile)
+    assert "base64" not in text and "AAAA" not in text and "Radverkehr an der Musterstraße" in text
+    # Ein langer Absatz wird geteilt, nicht gekürzt: auch sein Ende ist durchsuchbar
+    assert "Radverkehr am Ende" in text and all(len(a.text) <= 2 * wissensbasis.ABSCHNITT_ZEICHEN for a in teile)
+    assert "presse@example.org" not in text and wissensbasis.ENTFERNT in text
+
+
+def test_buergerportal_und_mcp_kennen_die_wissensbasis_nicht(stadt: Musterstadt) -> None:
+    from insight_ai.services import chat_tools
+
+    ctx = chat_tools.context_for(stadt.body.pk, now=JETZT)
+    assert ctx is not None and ctx.zusatzwerkzeug(wissensbasis.WERKZEUG) is None
+    assert wissensbasis.WERKZEUG not in chat_tools.HANDLERS and wissensbasis.WERKZEUG not in chat_tools.TOOL_NAMES
+
+
 def test_zulassung_durch_betrieb_oder_eigenen_schluessel(org: Any, stadt: Musterstadt, ablage: dict[str, Any]) -> None:
-    assert not wissensbasis.zugelassen(org) and not wissensbasis.verfuegbar(org)
+    autor = ablage["autor"]
+    assert not wissensbasis.zugelassen(org) and not wissensbasis.verfuegbar(org, autor)
     org.set_ai_api_key("eigener-schluessel")
     org.save()
-    assert wissensbasis.verfuegbar(org)
+    assert wissensbasis.verfuegbar(org, autor)
     org.ai_enabled = False
     org.save(update_fields=["ai_enabled"])
     assert not wissensbasis.zugelassen(org)
@@ -229,6 +271,25 @@ def test_ordner_freigeben_ueber_den_dialog(
     fremd = client_for(andere.user).post(adresse, {"name": "Intern", "ki_quelle_angezeigt": "1", "ki_quelle": "on"})
     ablage["intern"].refresh_from_db()
     assert fremd.status_code == 403 and not ablage["intern"].ki_quelle
+
+
+def test_verschieben_in_eine_quelle_braucht_das_freigaberecht(
+    org: Any, ablage: dict[str, Any], make_member: Any, client_for: Any
+) -> None:
+    """Wer ein fremdes Dokument nur bearbeiten darf, schiebt es nicht in einen freigegebenen Ordner (an die KI)."""
+    from apps.work.motions.models import KI_FOLDER_MOVE_DENIED
+
+    mitarbeit = make_member(org, ["motions.view", "motions.edit"], email="mitarbeit@example.org")
+    fremd = ablage["intern_dok"]
+    fremd.contributors.add(mitarbeit)
+    assert fremd.can_edit(mitarbeit) and not fremd.can_share(mitarbeit)
+    assert fremd.ki_folder_move_denied(ablage["presse"], mitarbeit) == KI_FOLDER_MOVE_DENIED
+    assert fremd.ki_folder_move_denied(ablage["intern"], mitarbeit) == ""
+    # Wer das Dokument verwaltet und freigeben darf, verschiebt es
+    teilen = make_member(
+        org, ["motions.view", "motions.edit", "motions.edit_all", "motions.share"], email="teilen@example.org"
+    )
+    assert fremd.can_share(teilen) and fremd.ki_folder_move_denied(ablage["presse"], teilen) == ""
 
 
 def test_befehl_lehnt_nichtoeffentliches_ab(org: Any, ablage: dict[str, Any], make_member: Any) -> None:

@@ -586,7 +586,9 @@ def vorgaenge_der_fraktion(ctx: ToolContext, args: Mapping[str, Any]) -> dict[st
     if not fraktionen:
         raise ToolError("Für Ihre Organisation ist keine Fraktion im Ratsinformationssystem hinterlegt.")
     thema = _text_arg(args, "thema")
-    auswahl = ris.public_papers_of_originators(ctx.bodies, fraktionen, thema, limit=MAX_PAPERS)
+    # Die Datenbank verlangt jedes Wort: Füllwörter („und“, „zum“) und kurze Wörter fallen deshalb weg
+    woerter = " ".join(wort for wort in thema.split() if len(wort) >= 3 and wort.lower() not in STOPWORDS)
+    auswahl = ris.public_papers_of_originators(ctx.bodies, fraktionen, woerter, limit=MAX_PAPERS)
     staende = _status_texts(ctx, [paper.pk for paper in auswahl])
     return _compact(
         {

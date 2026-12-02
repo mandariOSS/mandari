@@ -13,9 +13,12 @@ Was hineinfällt, ist eng gefasst:
 
 * **Nur freigegebene Ordner und ihre Unterordner**, nie der Bereich „Nichtöffentliche Vorgänge“ und nichts darunter,
   auch wenn ein Ordner später dorthin wandert (geprüft bei jedem Aufruf).
-* **Nur Dokumente, die die ganze Organisation sehen darf** (Sichtbarkeit „Organisation“), keine privaten oder nur
-  geteilten, keine Entwürfe (die sieht nur die Person, die sie schreibt), nichts Gelöschtes, Archiviertes oder
-  Zurückgezogenes. Stand ist immer der aktuelle Inhalt: Eine neue Fassung ersetzt die ältere.
+* **Nur Dokumente, die die ganze Organisation sehen darf** (Sichtbarkeit „Organisation“) und die die fragende Person
+  selbst öffnen darf (``Motion.visible_to``, also nur mit „Dokumente ansehen“), keine privaten oder nur geteilten.
+* **Nur beschlossene Fassungen:** Status freigegeben, eingereicht, bei der Verwaltung, auf der Tagesordnung,
+  beschlossen, erledigt oder abgelehnt, ohne Wasserzeichen „Entwurf“. Entwürfe, Dokumente in interner oder externer
+  Absprache, Gelöschtes, Archiviertes und Zurückgezogenes nie. Stand ist immer der aktuelle Inhalt: Eine neue Fassung
+  ersetzt die ältere.
 * **Nur der Text des Dokuments**, keine Notizen, Positionen, Kommentare oder Anhänge.
 * **Nur mit einem zugelassenen KI-Endpunkt** (``zugelassen``): Mit dem Endpunkt der Plattform nur, wenn der Betrieb
   „Eigene Quellen der Organisationen zulassen“ eingeschaltet hat (KI-Einstellungen, Issue #950); eine Organisation mit
@@ -29,12 +32,13 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from html import unescape
 from typing import TYPE_CHECKING, Any, Final
 
 from django.urls import reverse
+from django.utils import timezone
 
 from insight_ai.services.chat_tools import STOPWORDS, ToolContext, ToolError
 
@@ -50,8 +54,12 @@ MAX_DOKUMENTE: Final = 200
 MAX_TREFFER: Final = 4
 MAX_JE_DOKUMENT: Final = 2
 ABSCHNITT_ZEICHEN: Final = 900
-#: Status, deren Dokumente nie zitiert werden (Entwürfe sieht nur, wer sie schreibt)
-AUSGESCHLOSSEN: Final = ("draft", "deleted", "archived", "withdrawn")
+#: Status beschlossener Fassungen: nur sie gelten als Haltung der Fraktion (Entwürfe und Absprachen nie)
+ZITIERBAR: Final = ("approved", "submitted", "at_admin", "on_agenda", "adopted", "completed", "rejected")
+#: So viel Text (HTML) liest eine Suche höchstens, über alle Dokumente zusammen
+MAX_ZEICHEN_GESAMT: Final = 5_000_000
+#: Ersatz für Kontaktdaten in Abschnitten (Pressekontakt unter Pressemitteilungen)
+ENTFERNT: Final = "[Kontakt entfernt]"
 
 BESCHREIBUNG: Final[dict[str, Any]] = {
     "type": "function",
@@ -74,16 +82,19 @@ HINWEIS: Final = (
     "ergänzen]. Vermischen Sie eigene Quellen nicht mit Beschlüssen des Rates."
 )
 
-_BLOCK_ENDE: Final = re.compile(r"</(?:p|h[1-6]|li|blockquote|tr|div)>|<br\s*/?>", re.IGNORECASE)
-_MARKE: Final = re.compile(r"<[^>]{1,2000}>")
-_SEITENUMBRUCH: Final = re.compile(r"<div[^>]*data-page-break[^>]*>\s*</div>", re.IGNORECASE)
+#: Marken, nach denen eine neue Zeile beginnt
+_ZEILENENDE: Final = frozenset(
+    {"/p", "/h1", "/h2", "/h3", "/h4", "/h5", "/h6", "/li", "/blockquote", "/tr", "/div", "br"}
+)
+_SEITENUMBRUCH: Final = re.compile(r"<div[^>]{0,200}data-page-break[^>]{0,200}>\s*</div>", re.IGNORECASE)
 _WORT: Final = re.compile(r"[a-zäöüß0-9]{3,}")
 
 
 def zugelassen(organization: Any) -> bool:
     """
     Dürfen Inhalte dieser Organisation an ihren KI-Endpunkt? Mit eigenem Schlüssel entscheidet sie selbst (sie hat den
-    Anbieter gewählt); mit dem Endpunkt der Plattform nur, wenn der Betrieb eigene Quellen zugelassen hat.
+    Anbieter gewählt); mit dem Endpunkt der Plattform nur, wenn die KI in Work an ist und der Betrieb eigene Quellen
+    zugelassen hat.
     """
     if organization is None or not getattr(organization, "ai_enabled", False):
         return False
@@ -91,7 +102,8 @@ def zugelassen(organization: Any) -> bool:
         return True
     from apps.common.models import AISettings
 
-    return bool(AISettings.get_settings().work_eigene_quellen)
+    ki = AISettings.get_settings()
+    return bool(ki.enabled and ki.work_eigene_quellen)
 
 
 def freigegebene_ordner(organization: Any) -> set[uuid.UUID]:
@@ -126,28 +138,40 @@ def freigegebene_ordner(organization: Any) -> set[uuid.UUID]:
     return ergebnis
 
 
-def verfuegbar(organization: Any) -> bool:
-    """Bietet die Recherche das Werkzeug an? Zugelassen und mindestens ein Ordner freigegeben."""
+def verfuegbar(organization: Any, membership: Any) -> bool:
+    """
+    Bietet die Recherche der Person das Werkzeug an? Zugelassen, die Person darf Dokumente ansehen, und mindestens ein
+    Ordner ist freigegeben.
+    """
+    if membership is None or getattr(membership, "is_guest", False) or not membership.has_permission("motions.view"):
+        return False
     return zugelassen(organization) and bool(freigegebene_ordner(organization))
 
 
-def dokumente(organization: Any) -> list[Motion]:
-    """Dokumente, die zitiert werden dürfen (siehe Moduldoku), die zuletzt geänderten zuerst."""
+def dokumente(organization: Any, membership: Any) -> Iterator[Motion]:
+    """
+    Dokumente, die zitiert werden dürfen (siehe Moduldoku) und die die Person selbst sieht, die zuletzt geänderten
+    zuerst. Gelesen wird nur, was die Suche braucht, Stück für Stück, höchstens ``MAX_DOKUMENTE``.
+    """
     from apps.work.motions.models import Motion
 
     ordner = freigegebene_ordner(organization)
-    if not ordner:
-        return []
-    return list(
-        Motion.objects.filter(
+    if not ordner or membership is None:
+        return iter(())
+    auswahl = (
+        Motion.visible_to(membership)
+        .filter(
             organization=organization,
             folder_id__in=ordner,
             visibility="organization",
+            status__in=ZITIERBAR,
             deleted_at__isnull=True,
         )
-        .exclude(status__in=AUSGESCHLOSSEN)
+        .exclude(draft_mark=True)
+        .only("id", "title", "updated_at", "content_encrypted", "organization_id")
         .order_by("-updated_at")[:MAX_DOKUMENTE]
     )
+    return auswahl.iterator(chunk_size=20)
 
 
 @dataclass(frozen=True)
@@ -160,26 +184,63 @@ class Abschnitt:
 
 
 def _klartext(html: str) -> str:
-    """Text einer Seite: Blöcke als Zeilen, ohne Marken, Leerraum verdichtet."""
-    text = _MARKE.sub(" ", _BLOCK_ENDE.sub("\n", html))
-    zeilen = (" ".join(unescape(zeile).split()) for zeile in text.split("\n"))
+    """
+    Text einer Seite: Blöcke als Zeilen, ohne Marken (auch eingebettete Bilder mit langen ``data:``-Adressen fallen
+    ganz weg), Leerraum verdichtet. Ein Durchlauf von vorn nach hinten, linear in der Länge.
+    """
+    teile: list[str] = []
+    position = 0
+    while True:
+        start = html.find("<", position)
+        if start == -1:
+            teile.append(html[position:])
+            break
+        ende = html.find(">", start + 1)
+        if ende == -1:
+            teile.append(html[position:])
+            break
+        teile.append(html[position:start])
+        name = html[start + 1 : min(ende, start + 12)].split(maxsplit=1)
+        teile.append("\n" if name and name[0].lower().rstrip("/") in _ZEILENENDE else " ")
+        position = ende + 1
+    zeilen = (" ".join(unescape(zeile).split()) for zeile in "".join(teile).split("\n"))
     return "\n".join(zeile for zeile in zeilen if zeile)
 
 
+def _stuecke(zeile: str) -> list[str]:
+    """Eine lange Zeile in Stücke von höchstens ``ABSCHNITT_ZEICHEN`` Zeichen, an Wortgrenzen."""
+    stuecke: list[str] = []
+    while len(zeile) > ABSCHNITT_ZEICHEN:
+        schnitt = zeile.rfind(" ", 0, ABSCHNITT_ZEICHEN)
+        schnitt = schnitt if schnitt > ABSCHNITT_ZEICHEN // 2 else ABSCHNITT_ZEICHEN
+        stuecke.append(zeile[:schnitt].strip())
+        zeile = zeile[schnitt:].strip()
+    return [*stuecke, zeile] if zeile else stuecke
+
+
+def _ohne_kontakt(text: str) -> str:
+    """Kontaktdaten (Muster der Filter des Bürgerportals) durch einen Platzhalter ersetzen."""
+    from insight_ai.services.chat_filters import PII_PATTERNS
+
+    for muster, _art in PII_PATTERNS:
+        text = muster.sub(ENTFERNT, text)
+    return text
+
+
 def abschnitte(html: str) -> list[Abschnitt]:
-    """Abschnitte von höchstens etwa ``ABSCHNITT_ZEICHEN`` Zeichen je Seite, getrennt an Zeilen."""
+    """Abschnitte von höchstens etwa ``ABSCHNITT_ZEICHEN`` Zeichen je Seite, getrennt an Zeilen, ohne Kontaktdaten."""
     ergebnis: list[Abschnitt] = []
     for seite, inhalt in enumerate(_SEITENUMBRUCH.split(html or ""), start=1):
         puffer: list[str] = []
         laenge = 0
-        for zeile in _klartext(inhalt).split("\n"):
+        for zeile in (stueck for langes in _klartext(inhalt).split("\n") for stueck in _stuecke(langes)):
             if puffer and laenge + len(zeile) > ABSCHNITT_ZEICHEN:
-                ergebnis.append(Abschnitt(seite, len(ergebnis) + 1, "\n".join(puffer)))
+                ergebnis.append(Abschnitt(seite, len(ergebnis) + 1, _ohne_kontakt("\n".join(puffer))))
                 puffer, laenge = [], 0
-            puffer.append(zeile[: ABSCHNITT_ZEICHEN * 2])
+            puffer.append(zeile)
             laenge += len(zeile)
         if puffer:
-            ergebnis.append(Abschnitt(seite, len(ergebnis) + 1, "\n".join(puffer)))
+            ergebnis.append(Abschnitt(seite, len(ergebnis) + 1, _ohne_kontakt("\n".join(puffer))))
     return ergebnis
 
 
@@ -195,23 +256,50 @@ class Treffer:
     punkte: int
 
 
-def suchen(organization: Any, suchtext: str) -> list[Treffer]:
-    """Die passendsten Abschnitte der freigegebenen Dokumente: je Suchwort ein Punkt pro Vorkommen, mehr Wörter zuerst."""
+@dataclass(frozen=True)
+class Bestand:
+    """Gelesene Dokumente einer Anfrage mit ihren Abschnitten; ``gekuerzt``: nicht alle Dokumente wurden gelesen."""
+
+    dokumente: tuple[tuple[Motion, tuple[Abschnitt, ...]], ...]
+    gekuerzt: bool
+
+
+def bestand(organization: Any, membership: Any) -> Bestand:
+    """Dokumente lesen und zerlegen, höchstens ``MAX_DOKUMENTE`` und ``MAX_ZEICHEN_GESAMT``."""
+    gelesen: list[tuple[Motion, tuple[Abschnitt, ...]]] = []
+    zeichen = 0
+    gekuerzt = False
+    for anzahl, dokument in enumerate(dokumente(organization, membership), start=1):
+        dokument.organization = organization  # Schlüssel der Organisation ohne weitere Abfrage
+        inhalt = str(dokument.get_content_decrypted() or "")
+        zeichen += len(inhalt)
+        if zeichen > MAX_ZEICHEN_GESAMT:
+            gekuerzt = True
+            break
+        gelesen.append((dokument, tuple(abschnitte(inhalt))))
+        gekuerzt = anzahl >= MAX_DOKUMENTE
+    return Bestand(tuple(gelesen), gekuerzt)
+
+
+def suchen(gelesen: Bestand, suchtext: str) -> list[Treffer]:
+    """
+    Die passendsten Abschnitte: Ein Abschnitt braucht selbst ein Suchwort; mehr verschiedene Suchwörter zählen mehr
+    als viele Vorkommen eines Worts, ein Suchwort im Titel des Dokuments gibt etwas dazu.
+    """
     woerter = suchwoerter(suchtext)
     if not woerter:
         return []
     treffer: list[Treffer] = []
-    for dokument in dokumente(organization):
-        inhalt = str(dokument.get_content_decrypted() or "")
+    for dokument, teile in gelesen.dokumente:
         kopf = dokument.title.lower()
+        bonus = 30 * sum(1 for wort in woerter if wort in kopf)
         bewertet = []
-        for abschnitt in abschnitte(inhalt):
+        for abschnitt in teile:
             klein = abschnitt.text.lower()
-            gefunden = [wort for wort in woerter if wort in klein or wort in kopf]
+            gefunden = [wort for wort in woerter if wort in klein]
             if not gefunden:
                 continue
-            # Mehr verschiedene Suchwörter zählen mehr als viele Vorkommen eines Worts
-            punkte = len(gefunden) * 100 + sum(klein.count(wort) for wort in woerter)
+            punkte = len(gefunden) * 100 + bonus + sum(klein.count(wort) for wort in gefunden)
             bewertet.append(Treffer(dokument, abschnitt, punkte))
         bewertet.sort(key=lambda t: -t.punkte)
         treffer.extend(bewertet[:MAX_JE_DOKUMENT])
@@ -229,30 +317,44 @@ def adresse(org_slug: str, dokument: Motion, abschnitt: Abschnitt) -> str:
 
 
 def eigene_quellen(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
-    """Werkzeug: passende Abschnitte aus den freigegebenen Dokumenten der Organisation des Kontexts."""
+    """
+    Werkzeug: passende Abschnitte aus den freigegebenen Dokumenten der Organisation des Kontexts, die die fragende
+    Person sieht. Die Dokumente werden je Anfrage einmal gelesen (``ctx.wissen``), weitere Aufrufe suchen darin.
+    """
     organisation = getattr(ctx, "organisation", None)
-    if organisation is None:
+    mitglied = getattr(ctx, "mitgliedschaft", None)
+    if organisation is None or mitglied is None:
         raise ToolError("Für Ihre Organisation sind keine eigenen Quellen freigegeben.")
     suchtext = str(args.get("suchtext") or args.get("text") or "").strip()[:200]
     if not suchtext:
         raise ToolError("Bitte Stichworte angeben.")
+    gelesen = getattr(ctx, "wissen", None)
+    if gelesen is None:
+        gelesen = bestand(organisation, mitglied)
+        ctx.wissen = gelesen  # type: ignore[attr-defined]
     eintraege = []
-    for treffer in suchen(organisation, suchtext):
+    for treffer in suchen(gelesen, suchtext):
         link = adresse(str(getattr(ctx, "org_slug", "")), treffer.dokument, treffer.abschnitt)
-        titel = f"{treffer.dokument.title}, S. {treffer.abschnitt.seite}"
+        # Titel gekürzt, damit die Seite in der Fundstelle (höchstens 100 Zeichen) stehen bleibt
+        titel = f"{treffer.dokument.title[:80]}, S. {treffer.abschnitt.seite}"
         ctx.note(link, titel, ART, detail=True)
         eintraege.append(
             {
                 "titel": treffer.dokument.title[:200],
                 "seite": treffer.abschnitt.seite,
-                "stand": treffer.dokument.updated_at.date().strftime("%d.%m.%Y"),
+                "stand": timezone.localtime(treffer.dokument.updated_at).strftime("%d.%m.%Y"),
                 "text": treffer.abschnitt.text,
                 "link": link,
             }
         )
+    hinweise = []
+    if not eintraege:
+        hinweise.append("In den freigegebenen Dokumenten steht dazu nichts.")
+    if gelesen.gekuerzt:
+        hinweise.append("Durchsucht wurden nur die zuletzt geänderten Dokumente der freigegebenen Ordner.")
     return {
         "suchtext": suchtext,
         "anzahl": len(eintraege),
         "abschnitte": eintraege,
-        **({} if eintraege else {"hinweis": "In den freigegebenen Dokumenten steht dazu nichts."}),
+        **({"hinweis": " ".join(hinweise)} if hinweise else {}),
     }

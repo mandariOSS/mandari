@@ -253,7 +253,11 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["can_create_folder"] = self.membership.has_permission("motions.create")
         context["folder_color_choices"] = DocumentFolder.COLOR_CHOICES
         # Schalter „Als Quelle für Entwürfe freigeben“ nur mit zugelassenem KI-Endpunkt (Wissensbasis, #1488)
-        context["ki_quellen_moeglich"] = wissensbasis.zugelassen(self.organization)
+        context["ki_quellen_zugelassen"] = wissensbasis.zugelassen(self.organization)
+        # Ohne Zulassung bleibt der Schalter, solange ein Ordner freigegeben ist: Die Freigabe lässt sich zurücknehmen
+        context["ki_quellen_moeglich"] = context["ki_quellen_zugelassen"] or any(
+            eintrag["folder"].ki_quelle for eintrag in context["folder_entries"]
+        )
 
         # Aktive Filter (ohne ordner/page) für Ordner-Links erhalten
         preserved = self.request.GET.copy()

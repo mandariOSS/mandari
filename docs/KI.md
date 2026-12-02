@@ -223,18 +223,30 @@ den KI-Dienst, deshalb eng gefasst:
   gilt für alle Unterordner. „Nichtöffentliche Vorgänge“ und alles darunter lassen sich nicht freigeben und werden
   auch dann nie gelesen, wenn ein freigegebener Ordner später dorthin wandert. Ein Symbol in der Ordnerliste zeigt
   freigegebene Ordner.
-- **Nur Dokumente der ganzen Organisation.** Gelesen werden Dokumente mit Sichtbarkeit „Organisation“, ohne
-  Entwürfe (die sieht nur, wer sie schreibt), ohne gelöschte, archivierte und zurückgezogene, je Suche die 200 zuletzt
-  geänderten. Nur der Text des Dokuments im aktuellen Stand; eine neue Fassung ersetzt die ältere. Nie Notizen,
-  Positionen, Kommentare oder Anhänge.
-- **Zugelassener Endpunkt.** Mit dem Endpunkt der Plattform nur, wenn der Betrieb in den KI-Einstellungen „Eigene
-  Quellen der Organisationen zulassen“ (`AISettings.work_eigene_quellen`, Voreinstellung aus) eingeschaltet hat. Eine
-  Organisation mit eigenem Schlüssel hat den Anbieter selbst gewählt und entscheidet mit der Freigabe ihrer Ordner.
-  Ohne Zulassung erscheint der Schalter nicht, und das Werkzeug fehlt.
+- **Nur beschlossene Dokumente der ganzen Organisation, die die fragende Person sieht.** Gelesen werden Dokumente
+  mit Sichtbarkeit „Organisation“, die die Person selbst öffnen darf (`Motion.visible_to`, also nur mit „Dokumente
+  ansehen“; ohne dieses Recht fehlt das Werkzeug), im Status freigegeben, eingereicht, bei der Verwaltung, auf der
+  Tagesordnung, beschlossen, erledigt oder abgelehnt und ohne Wasserzeichen „Entwurf“. Entwürfe, Absprachen,
+  Gelöschtes, Archiviertes und Zurückgezogenes nie. Je Anfrage höchstens die 200 zuletzt geänderten Dokumente und
+  5 MB Text; ist es mehr, sagt das Ergebnis es dem Modell. Nur der Text des Dokuments im aktuellen Stand; eine neue
+  Fassung ersetzt die ältere. Nie Notizen, Positionen, Kommentare, Anhänge oder eingebettete Bilder; Kontaktdaten
+  (Muster der Filter des Bürgerportals, etwa der Pressekontakt) ersetzt ein Platzhalter.
+- **Verschieben ist eine Freigabe.** In einen freigegebenen Ordner (auch über einen übergeordneten) verschiebt ein
+  Dokument der ganzen Organisation nur, wer es freigeben darf (`Motion.ki_folder_move_denied`), wie bei Ordnern für
+  Gäste.
+- **Zugelassener Endpunkt.** Mit dem Endpunkt der Plattform nur, wenn die KI in Work an ist und der Betrieb in den
+  KI-Einstellungen „Eigene Quellen der Organisationen zulassen“ (`AISettings.work_eigene_quellen`, Voreinstellung aus)
+  eingeschaltet hat. Eine Organisation mit eigenem Schlüssel hat den Anbieter selbst gewählt und entscheidet mit der
+  Freigabe ihrer Ordner. Ohne Zulassung fehlt das Werkzeug, und der Schalter erscheint nur, solange noch ein Ordner
+  freigegeben ist (mit dem Hinweis, dass die Freigabe derzeit nicht wirkt), damit sie sich zurücknehmen lässt.
+- **Hinweise auf den Seiten.** Ist die Wissensbasis für die Person verfügbar, sagen das Fragefeld, „Anfrage
+  beantworten“ und der Schalter der Schreibhilfe, dass auch Abschnitte aus freigegebenen Ordnern an den KI-Dienst
+  gehen; sonst bleibt es bei „keine Inhalte Ihrer Fraktion“.
 - **Werkzeug `eigene_quellen`.** Es zerlegt die Dokumente in Abschnitte von etwa 900 Zeichen je Seite (Seiten nach den
   Seitenumbrüchen im Editor), sucht nach den Stichworten der Frage (Wortstämme wie bei `dokument_abschnitt`) und gibt
-  höchstens vier Abschnitte zurück, zwei je Dokument, mit Titel, Seite, Stand und Link in Work. Es entsteht kein Index:
-  Die Dokumente werden je Suche im Speicher entschlüsselt.
+  höchstens vier Abschnitte zurück, zwei je Dokument, mit Titel, Seite, Stand und Link in Work. Ein Abschnitt braucht
+  selbst ein Suchwort; ein Suchwort im Titel gibt nur etwas dazu. Es entsteht kein Index: Die Dokumente werden je
+  Anfrage einmal im Speicher entschlüsselt und zerlegt (`ctx.wissen`), weitere Aufrufe suchen darin.
 - **Fundstelle „Eigene Quelle“.** Im Text hat die Fußnote einen Rahmen statt einer Fläche, im Verzeichnis steht
   „Eigene Quelle“ mit Seite; im kopierten oder eingefügten Text und im übernommenen Dokument steht sie mit „(eigene
   Quelle)“ und ohne Link. Der Systemprompt verlangt, Aussagen daraus als Haltung der Fraktion zu kennzeichnen und

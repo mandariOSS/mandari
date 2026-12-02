@@ -48,7 +48,7 @@ Kontext: folder_color_choices, folder_entries, ki_quellen_moeglich (Schalter „
                 <div class="mb-4" data-testid="ordner-ki-quelle">
                     <input type="hidden" name="ki_quelle_angezeigt" value="1">
                     <c-form.checkbox name="ki_quelle" id="ordner-ki-quelle" modell="folderModal.kiQuelle" dicht label="Als Quelle für Entwürfe freigeben" />
-                    <c-form.hinweis einzug>Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und allen Unterordnern dürfen an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder die Schreibhilfe danach suchen. Entwürfe, private und zurückgezogene Dokumente nie.</c-form.hinweis>
+                    <c-form.hinweis einzug>Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und allen Unterordnern dürfen an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder die Schreibhilfe danach suchen. Zitiert werden nur freigegebene oder eingereichte Fassungen; Entwürfe, Dokumente in Absprache, private und zurückgezogene nie.{% if not ki_quellen_zugelassen %} Derzeit ohne Wirkung: Ihre KI ist für eigene Quellen nicht zugelassen.{% endif %}</c-form.hinweis>
                 </div>
             </template>
             {% endif %}
