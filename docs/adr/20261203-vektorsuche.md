@@ -93,8 +93,9 @@ unteren Zehntel bei 0,48; eine Mindestähnlichkeit von 0,45 kostete einen Pflich
 Die Wortsuche v2 findet die Pflichtfälle praktisch nie (sie verlangt alle Wörter). Die Rangfusion behält beides:
 bei den Pflichtfällen so gut wie die Bedeutung allein, beim wörtlichen Satz so gut wie die Wörter. Eine einfache
 Fusion mit einer Wortsuche, die jedes Wort einzeln zählt (BM25 mit ODER), verwässerte im ersten Lauf die Bedeutung
-(0,68 statt 0,84): Sie gehört deshalb zur genauen Abfrage v2, nicht zu einer zweiten, lockeren Wortsuche. Gewicht
-(0,5 bis 1,0) und Mindestähnlichkeit (bis 0,55) änderten nichts Messbares. Die Vorzeichen-Bits taugen nur für Modelle
+(0,68 statt 0,84): Sie gehört deshalb zur genauen Abfrage v2, nicht zu einer zweiten, lockeren Wortsuche. Das Gewicht
+der Bedeutung (0,5 bis 1,0) änderte nichts Messbares; die Mindestähnlichkeit hängt am Modell (siehe bge-m3
+oben). Die Vorzeichen-Bits taugen nur für Modelle
 mit ausgeglichenen Vorzeichen: e5 nicht (Recall 0,38).
 
 ## Entscheidung
