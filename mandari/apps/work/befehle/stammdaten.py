@@ -6,8 +6,8 @@ Stammdaten der Organisation als Befehle (Issue #1590): Einstellungen › Allgeme
   Schnittstelle als Teil ``attachment`` einer Anfrage mit ``multipart/form-data``); ``remove_logo`` entfernt es.
 - ``work.organization.update_contact``: Kontaktdaten (E-Mail, Telefon, Website, Adresse).
 - ``work.organization.assign_parties``: stillgelegt. Die Parteizugehörigkeit legt allein die Plattform fest
-  (mandari-Admin, Bereitstellung aus dem ERP); der Befehl lehnt jeden Aufruf mit 403 ab. Das Schema ``v1`` bleibt
-  für das Journal bestehen.
+  (mandari-Admin, Bereitstellung aus dem ERP); der Befehl lehnt jeden Aufruf, der die Rechteprüfung besteht, mit 403
+  ab. Das Schema ``v1`` bleibt für das Journal bestehen.
 - ``work.organization.update_security``: Zwei-Faktor-Pflicht für alle Mitglieder (Anmeldesicherheit, Issue #1230).
 
 Rechte wie auf der Seite: Sie zu öffnen braucht „Organisation ansehen“, jede Änderung „Organisationseinstellungen
@@ -91,7 +91,7 @@ def parteien(kontext: Kontext) -> HandlerResult:
 
     Über die Parteien tauschen Organisationen künftig Dokumente aus; wer sich selbst einer Partei zuordnen könnte,
     käme an deren Austausch. Die Zuordnung pflegt deshalb nur die Plattform (mandari-Admin, Bereitstellung aus dem
-    ERP). Jeder Aufruf endet mit 403, auch für die Verwaltung der Organisation.
+    ERP). Wer die Rechteprüfung des Befehls besteht, erhält immer 403, auch die Verwaltung der Organisation.
     """
     raise verweigert(PARTEIEN_ZENTRAL)
 

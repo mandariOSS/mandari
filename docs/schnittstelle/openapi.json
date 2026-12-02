@@ -27256,7 +27256,7 @@
       "post": {
         "operationId": "befehl_work_organization_assign_parties_v1",
         "summary": "Parteizugehörigkeit festlegen",
-        "description": "Stillgelegt: Die Parteizugehörigkeit einer Organisation legt allein die Plattform fest (mandari-Admin, Bereitstellung aus dem ERP). Jeder Aufruf endet mit 403 und dem Satz „Die Parteizugehörigkeit legt der mandari-Support fest.“, auch für die Verwaltung der Organisation. Das Schema bleibt für ältere Einträge im Journal bestehen. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Stillgelegt: Die Parteizugehörigkeit einer Organisation legt allein die Plattform fest (mandari-Admin, Bereitstellung aus dem ERP). Wer die Organisation ansehen darf, erhält immer 403 mit dem Satz „Die Parteizugehörigkeit legt der mandari-Support fest.“, auch die Verwaltung der Organisation; alle anderen Aufrufer scheitern vorher mit den üblichen Antworten zu Zugang und Recht. Das Schema bleibt für ältere Einträge im Journal bestehen. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.organization.assign_parties",
         "security": [
           {
@@ -68335,7 +68335,7 @@
       },
       "befehl.work.organization.assign_parties.v1": {
         "title": "Parteizugehörigkeit festlegen",
-        "description": "Stillgelegt: Die Parteizugehörigkeit einer Organisation legt allein die Plattform fest (mandari-Admin, Bereitstellung aus dem ERP). Jeder Aufruf endet mit 403 und dem Satz „Die Parteizugehörigkeit legt der mandari-Support fest.“, auch für die Verwaltung der Organisation. Das Schema bleibt für ältere Einträge im Journal bestehen. Handler: apps.work.",
+        "description": "Stillgelegt: Die Parteizugehörigkeit einer Organisation legt allein die Plattform fest (mandari-Admin, Bereitstellung aus dem ERP). Wer die Organisation ansehen darf, erhält immer 403 mit dem Satz „Die Parteizugehörigkeit legt der mandari-Support fest.“, auch die Verwaltung der Organisation; alle anderen Aufrufer scheitern vorher mit den üblichen Antworten zu Zugang und Recht. Das Schema bleibt für ältere Einträge im Journal bestehen. Handler: apps.work.",
         "deprecated": true,
         "x-kind": "command",
         "x-owner": "apps.work",
