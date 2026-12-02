@@ -14,6 +14,7 @@ interne Adressen und große Antworten, Wartezeiten der Gegenstelle, Tokenwechsel
 
 from __future__ import annotations
 
+import gzip
 from datetime import timedelta
 from typing import Any, cast
 
@@ -203,6 +204,36 @@ def test_rueckmeldeadresse_nur_als_pfad_der_installation(monkeypatch: pytest.Mon
     assert _fehler(verwaltung_entfernt.pruefen, ADRESSE, token[1]) == "antwort"
 
 
+def test_adresse_in_einer_schreibweise() -> None:
+    assert verwaltung_entfernt.adresse_pruefen("https://RIS.Musterstadt.example:443/") == ADRESSE
+    assert verwaltung_entfernt.adresse_pruefen("https://ris.musterstadt.example:8443/ris") == f"{ADRESSE}:8443/ris"
+
+
+@pytest.mark.parametrize(
+    ("kodierung", "inhalt"),
+    [
+        # Mehrfach gepackt: wenige hundert Bytes, entpackt Hunderte Megabyte
+        ("gzip, gzip", gzip.compress(gzip.compress(b"\0" * (50 * 1024 * 1024)))),
+        # Einfach gepackt, entpackt über der Grenze
+        ("gzip", gzip.compress(b"\0" * (verwaltung_entfernt.MAX_ANTWORT * 4))),
+    ],
+)
+def test_gepackte_antworten_bleiben_in_der_grenze(
+    monkeypatch: pytest.MonkeyPatch, token: Any, kodierung: str, inhalt: bytes
+) -> None:
+    monkeypatch.setattr(
+        verwaltung_entfernt,
+        "transport",
+        lambda: verwaltung_entfernt._Begrenzt(
+            httpx.MockTransport(
+                lambda request: httpx.Response(200, headers={"Content-Encoding": kodierung}, content=inhalt)
+            )
+        ),
+    )
+    assert len(inhalt) < verwaltung_entfernt.MAX_ANTWORT
+    assert _fehler(verwaltung_entfernt.pruefen, ADRESSE, token[1]) == "nicht_erreichbar"
+
+
 def test_zu_grosse_antwort_bricht_ab(monkeypatch: pytest.MonkeyPatch, token: Any) -> None:
     gross = b"x" * (verwaltung_entfernt.MAX_ANTWORT + 1)
     monkeypatch.setattr(
@@ -278,6 +309,8 @@ def test_festhalten_nur_mit_abrufbarem_antrag(antrag: Motion, autorin: Any, verw
             actor_ref=token_actor_ref(fremd),
         )
     )
+    # Selbst vorgemerkt: Den Antrag des anderen Tokens sieht die Verbindung bei der Verwaltung nicht
+    ris_submission.remember_remote_submitter(antrag.organization_id, quittung.aggregate_id, autorin.pk)
     befehl = Command(
         name=einreichung.FESTHALTEN,
         body=einreichung.inhalt(antrag, quittung.aggregate_id, einreichung.ENTFERNT),
@@ -289,6 +322,33 @@ def test_festhalten_nur_mit_abrufbarem_antrag(antrag: Motion, autorin: Any, verw
         InProcessClient().send(befehl)
     assert fehler.value.problem.status == 404
     assert not RemoteSubmission.objects.exists()
+
+
+def test_festhalten_nur_durch_die_einreichende_person(org: Any, antrag: Motion, autorin: Any, make_member: Any) -> None:
+    """Wie in derselben Installation: Ein anderes Mitglied hängt den Antrag nicht an ein Dokument."""
+    receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    kollegin = make_member(org, EDITOR, email="kollegin@example.org")
+    # Sie darf das Dokument bearbeiten (federführend), hat den Antrag aber nicht eingereicht
+    Motion.objects.filter(pk=antrag.pk).update(responsible=kollegin)
+    befehl = Command(
+        name=einreichung.FESTHALTEN,
+        body=einreichung.inhalt(antrag, receipt.aggregate_id, einreichung.ENTFERNT),
+        idempotency_key="festhalten-2",
+        tenant_ref=f"org:{org.pk}",
+        actor_ref=f"user:{kollegin.user_id}",
+    )
+    with pytest.raises(CommandError) as fehler:
+        InProcessClient().send(befehl)
+    assert fehler.value.problem.status == 404
+
+    befehl = Command(
+        name=einreichung.FESTHALTEN,
+        body=einreichung.inhalt(antrag, receipt.aggregate_id, einreichung.ENTFERNT),
+        idempotency_key="festhalten-3",
+        tenant_ref=f"org:{org.pk}",
+        actor_ref=f"user:{autorin.user_id}",
+    )
+    assert InProcessClient().send(befehl).data["recorded"] is True
 
 
 def test_einreichen_ueber_die_seite_meldet_die_eingangsnummer(antrag: Motion, autorin: Any) -> None:
@@ -364,6 +424,78 @@ def test_tokenwechsel_und_gestoerte_verbindung(
     verbindung = ris_submission.get_connection(org)
     assert verbindung is not None and verbindung.get_remote_token() == neu
     assert ris_submission.connection_state(verbindung) == (True, "")
+
+
+def test_kaputter_stand_der_gegenstelle(antrag: Motion, autorin: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Falsche Typen, lange Kennungen und Zeiten ohne Zone: gespeichert wird nur die bereinigte Form."""
+    eingereicht = _einreichen(antrag, autorin)
+    kaputt = {
+        "id": str(eingereicht.application_id),
+        "status": "received",
+        "reference": "A" * 500,
+        "paper": "kein Objekt",
+        "stations": [
+            {"order": "1", "public": True, "key": "x" * 500, "meeting": "<script>", "start": "2026-12-01T10:00:00"},
+            "keine Station",
+        ],
+        "decision": {"result": "unbekannt"},
+    }
+    monkeypatch.setattr(
+        verwaltung_entfernt, "transport", lambda: httpx.MockTransport(lambda request: httpx.Response(200, json=kaputt))
+    )
+
+    administration_feedback.sync_remote(eingereicht)
+
+    eingereicht.refresh_from_db()
+    gespeichert = eingereicht.feedback
+    assert len(gespeichert["reference"]) == 100 and gespeichert["paper"]["reference"] is None
+    (station,) = gespeichert["stations"]
+    assert (station["order"], station["key"], station["meeting"]) == (0, "", None)
+    assert station["start"].endswith("+00:00") and gespeichert["decision"] is None
+    assert all(len(e.key) <= 200 for e in MotionAdministrationEvent.objects.filter(motion=antrag))
+    feedback = administration_feedback.feedback_for(antrag)
+    assert feedback is not None and feedback.stations[0].start is not None
+
+
+def test_ohne_aenderung_kein_neuer_stand(antrag: Motion, autorin: Any) -> None:
+    eingereicht = _einreichen(antrag, autorin)
+    administration_feedback.sync_remote(eingereicht)
+    eingereicht.refresh_from_db()
+    stand_vorher = eingereicht.feedback_at
+
+    administration_feedback.sync_remote(eingereicht)
+
+    eingereicht.refresh_from_db()
+    assert eingereicht.feedback_at == stand_vorher and eingereicht.next_sync_at is not None
+
+
+def test_gestoerte_gegenstelle_haelt_den_lauf_nicht_auf(
+    org: Any, antrag: Motion, autorin: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    erste = _einreichen(antrag, autorin)
+    zweites = Motion.objects.create(
+        organization=org, author=autorin, title="Zweiter Antrag", visibility="organization", status="approved"
+    )
+    cast(Any, zweites).set_content_encrypted(INHALT)
+    zweites.save()
+    zweite = _einreichen(zweites, autorin)
+    RemoteSubmission.objects.update(next_sync_at=None)
+    anfragen: list[httpx.Request] = []
+
+    def nicht_erreichbar(request: httpx.Request) -> httpx.Response:
+        anfragen.append(request)
+        return httpx.Response(503, headers={"Retry-After": "3600"})
+
+    monkeypatch.setattr(verwaltung_entfernt, "transport", lambda: httpx.MockTransport(nicht_erreichbar))
+
+    assert administration_feedback.sync_remote_due() == 1
+
+    assert len(anfragen) == 1
+    for eingereicht in (erste, zweite):
+        eingereicht.refresh_from_db()
+        assert eingereicht.sync_error == "ueberlastet"
+        assert eingereicht.next_sync_at is not None
+        assert eingereicht.next_sync_at > timezone.now() + timedelta(minutes=50)
 
 
 def test_trennen_entfernt_den_token(org: Any, verbunden: AdministrationConnection) -> None:

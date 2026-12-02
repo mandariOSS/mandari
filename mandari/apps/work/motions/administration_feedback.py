@@ -28,8 +28,9 @@ Benachrichtigungen entstehen genau wie bei derselben Installation. Zugeordnet wi
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
@@ -93,78 +94,175 @@ def remote_submission_for(motion: Motion) -> RemoteSubmission | None:
         return None
 
 
+#: Kennungen der Gegenstelle, die in Schlüsseln der Ereignisse landen (``MotionAdministrationEvent.key``, 200 Zeichen)
+_KENNUNG = re.compile(r"[A-Za-z0-9:._-]{1,80}")
+#: Ergebnisse eines Beschlusses (``FeedbackDecision`` der Session-API v1)
+_ERGEBNISSE = frozenset(OUTCOME_STATUS)
+
+
+def remote_feedback_clean(data: Any) -> dict[str, Any]:
+    """
+    Rückmeldestand einer anderen Installation in der Form der Session-API v1, nur mit bekannten Feldern und begrenzten
+    Längen (Issue #542). Was nicht passt, fällt weg oder wird leer; gespeichert wird nur diese Form.
+    """
+    data = data if isinstance(data, dict) else {}
+    paper = data.get("paper") if isinstance(data.get("paper"), dict) else {}
+    stations = [_station_clean(item) for item in _liste(data.get("stations")) if isinstance(item, dict)]
+    decision = data.get("decision")
+    return {
+        "id": _text(data.get("id"), 36),
+        "tenant_name": _text(data.get("tenant_name"), 200),
+        "reference": _text(data.get("reference"), 100),
+        "status": _text(data.get("status"), 40),
+        "status_label": _text(data.get("status_label"), 100),
+        "submitted_at": _zeit_text(data.get("submitted_at")),
+        "received_at": _zeit_text(data.get("received_at")),
+        "paper": {
+            "converted": paper.get("converted") is True,
+            "public": paper.get("public") is True,
+            "reference": _text(paper.get("reference"), 50) or None,
+            "reference_label": _text(paper.get("reference_label"), 50),
+        },
+        "stations": stations[:100],
+        "decision": _decision_clean(decision) if isinstance(decision, dict) else None,
+    }
+
+
+def _station_clean(item: dict[str, Any]) -> dict[str, Any]:
+    order = item.get("order")
+    order = order if isinstance(order, int) and not isinstance(order, bool) and 0 <= order < 10_000 else 0
+    if item.get("public") is not True:
+        return {"order": order, "public": False}
+    return {
+        "key": _kennung(item.get("key")),
+        "order": order,
+        "public": True,
+        "meeting": _kennung(item.get("meeting")) or None,
+        "organization": _text(item.get("organization"), 200),
+        "role": _text(item.get("role"), 40),
+        "role_label": _text(item.get("role_label"), 100),
+        "decisive": item.get("decisive") is True,
+        "meeting_name": _text(item.get("meeting_name"), 300) or None,
+        "start": _zeit_text(item.get("start")),
+        "cancelled": item.get("cancelled") is True,
+        "agenda_number": _text(item.get("agenda_number"), 20) or None,
+        "removed_from_agenda": item.get("removed_from_agenda") is True,
+        "result": _text(item.get("result"), 20) or None,
+        "result_label": _text(item.get("result_label"), 100) or None,
+        "resolution_number": _text(item.get("resolution_number"), 50) or None,
+    }
+
+
+def _decision_clean(item: dict[str, Any]) -> dict[str, Any] | None:
+    result = item.get("result")
+    if result not in _ERGEBNISSE:
+        return None
+    return {
+        "station": _kennung(item.get("station")),
+        "result": result,
+        "result_label": _text(item.get("result_label"), 100),
+        "organization": _text(item.get("organization"), 200),
+        "decided_on": _text(item.get("decided_on"), 10) if _date(item.get("decided_on")) else None,
+        "resolution_number": _text(item.get("resolution_number"), 50) or None,
+    }
+
+
+def _liste(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _text(value: Any, laenge: int) -> str:
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return ""
+    return str(value).strip()[:laenge]
+
+
+def _kennung(value: Any) -> str:
+    text = value if isinstance(value, str) else ""
+    return text if _KENNUNG.fullmatch(text) else ""
+
+
+def _zeit_text(value: Any) -> str | None:
+    zeitpunkt = _datetime(value)
+    return zeitpunkt.isoformat() if zeitpunkt else None
+
+
 def feedback_from_dict(data: dict[str, Any]) -> Feedback:
     """
-    ``Feedback`` aus der Form der Session-API v1 (Issue #542). Nichtöffentliche Stationen tragen nur ihre Reihenfolge;
-    Kennungen fehlen dort, öffentliche Stationen nennen ``key`` und ``meeting`` für Ereignisse ohne Doppel.
+    ``Feedback`` aus der Form der Session-API v1 (Issue #542), über :func:`remote_feedback_clean`. Nichtöffentliche
+    Stationen tragen nur ihre Reihenfolge; öffentliche nennen ``key`` und ``meeting`` für Ereignisse ohne Doppel.
     """
-    paper = data.get("paper") or {}
-    stations = tuple(_station_from_dict(item) for item in data.get("stations") or () if isinstance(item, dict))
-    decision = data.get("decision")
+    data = remote_feedback_clean(data)
+    paper = data["paper"]
+    stations = tuple(_station_from_dict(item) for item in data["stations"])
+    decision = data["decision"]
     return Feedback(
-        application_id=str(data.get("id") or ""),
-        application_reference=str(data.get("reference") or ""),
-        application_status=str(data.get("status") or ""),
-        application_status_label=str(data.get("status_label") or ""),
-        submitted_at=_datetime(data.get("submitted_at")),
-        received_at=_datetime(data.get("received_at")),
-        tenant_name=str(data.get("tenant_name") or ""),
-        reference_label=str(paper.get("reference_label") or "Drucksache"),
-        converted=bool(paper.get("converted")),
-        paper_public=bool(paper.get("public")),
-        paper_reference=str(paper.get("reference") or ""),
+        application_id=data["id"],
+        application_reference=data["reference"],
+        application_status=data["status"],
+        application_status_label=data["status_label"],
+        submitted_at=_datetime(data["submitted_at"]),
+        received_at=_datetime(data["received_at"]),
+        tenant_name=data["tenant_name"],
+        reference_label=paper["reference_label"] or "Drucksache",
+        converted=paper["converted"],
+        paper_public=paper["public"],
+        paper_reference=paper["reference"] or "",
         stations=stations,
-        decision=_decision_from_dict(decision) if isinstance(decision, dict) and decision.get("result") else None,
+        decision=_decision_from_dict(decision) if decision else None,
     )
 
 
 def _station_from_dict(item: dict[str, Any]) -> Station:
-    order = int(item.get("order") or 0)
-    if not item.get("public"):
+    order = item["order"]
+    if not item["public"]:
         return Station(key=f"nichtoeffentlich:{order}", order=order, public=False)
     return Station(
-        key=str(item.get("key") or f"station:{order}"),
+        key=item["key"] or f"station:{order}",
         order=order,
         public=True,
-        organization=str(item.get("organization") or ""),
-        role=str(item.get("role") or ""),
-        role_label=str(item.get("role_label") or ""),
-        decisive=bool(item.get("decisive")),
-        meeting_key=str(item.get("meeting") or ("termin" if item.get("meeting_name") else "")),
-        meeting_name=str(item.get("meeting_name") or ""),
-        start=_datetime(item.get("start")),
-        cancelled=bool(item.get("cancelled")),
-        agenda_number=str(item.get("agenda_number") or ""),
-        removed_from_agenda=bool(item.get("removed_from_agenda")),
-        result=str(item.get("result") or ""),
-        result_label=str(item.get("result_label") or ""),
-        resolution_number=str(item.get("resolution_number") or ""),
+        organization=item["organization"],
+        role=item["role"],
+        role_label=item["role_label"],
+        decisive=item["decisive"],
+        meeting_key=item["meeting"] or ("termin" if item["meeting_name"] else ""),
+        meeting_name=item["meeting_name"] or "",
+        start=_datetime(item["start"]),
+        cancelled=item["cancelled"],
+        agenda_number=item["agenda_number"] or "",
+        removed_from_agenda=item["removed_from_agenda"],
+        result=item["result"] or "",
+        result_label=item["result_label"] or "",
+        resolution_number=item["resolution_number"] or "",
     )
 
 
 def _decision_from_dict(item: dict[str, Any]) -> Decision:
-    decided_on = _datetime(item.get("decided_on"))
     return Decision(
-        station_key=str(item.get("station") or ""),
-        result=str(item.get("result") or ""),
-        result_label=str(item.get("result_label") or ""),
-        organization=str(item.get("organization") or ""),
-        decided_on=decided_on.date() if decided_on else _date(item.get("decided_on")),
-        resolution_number=str(item.get("resolution_number") or ""),
+        station_key=item["station"],
+        result=item["result"],
+        result_label=item["result_label"],
+        organization=item["organization"],
+        decided_on=_date(item["decided_on"]),
+        resolution_number=item["resolution_number"] or "",
     )
 
 
 def _datetime(value: Any) -> datetime | None:
-    if not isinstance(value, str) or "T" not in value:
+    """Zeitpunkt aus ISO 8601 mit Uhrzeit; ohne Zeitzone gilt UTC (Anzeige in Ortszeit braucht eine)."""
+    if not isinstance(value, str) or "T" not in value or len(value) > 40:
         return None
     try:
-        return parse_datetime(value)
+        zeitpunkt = parse_datetime(value)
     except ValueError:
         return None
+    if zeitpunkt is not None and timezone.is_naive(zeitpunkt):
+        zeitpunkt = timezone.make_aware(zeitpunkt, UTC)
+    return zeitpunkt
 
 
 def _date(value: Any) -> date | None:
-    if not isinstance(value, str):
+    if not isinstance(value, str) or len(value) > 10:
         return None
     try:
         return parse_date(value)
@@ -312,6 +410,11 @@ def sync_remote(remote: RemoteSubmission) -> list[Event]:
     Störungen der Verbindung (Token abgelehnt) erscheinen in den Einstellungen der Organisation; eine Wartezeit der
     Gegenstelle (``Retry-After``) verschiebt den nächsten Abruf. Liefert die neu gemeldeten Ereignisse.
     """
+    return _sync_remote(remote)[0]
+
+
+def _sync_remote(remote: RemoteSubmission) -> tuple[list[Event], Any]:
+    """Wie :func:`sync_remote`, dazu der ``VerwaltungError`` eines gescheiterten Abrufs (sonst ``None``)."""
     from . import ris_submission, verwaltung_entfernt
 
     motion = Motion.objects.select_related("organization", "author__user", "responsible__user").get(pk=remote.motion_id)
@@ -319,17 +422,21 @@ def sync_remote(remote: RemoteSubmission) -> list[Event]:
     if connection is None or not connection.is_remote or connection.remote_url != remote.remote_url:
         # Verbindung getrennt oder auf eine andere Verwaltung umgestellt: nichts abrufen, nichts preisgeben
         _remote_state(remote, error="getrennt", wait=SYNC_INTERVAL * 4)
-        return []
+        return [], None
     try:
-        data = verwaltung_entfernt.rueckmeldung_holen(connection, remote.application_id)
+        data = remote_feedback_clean(verwaltung_entfernt.rueckmeldung_holen(connection, remote.application_id))
     except verwaltung_entfernt.VerwaltungError as fehler:
         if fehler.code in verwaltung_entfernt.DAUERHAFT:
             ris_submission.record_remote_error(connection, fehler.code)
         wait = timedelta(seconds=fehler.retry_after) if fehler.retry_after else SYNC_INTERVAL
         _remote_state(remote, error=fehler.code, wait=max(wait, SYNC_INTERVAL))
-        return []
+        return [], fehler
     ris_submission.record_remote_reachable(connection)
 
+    if data == remote.feedback and not remote.sync_error:
+        # Unverändert: nur den nächsten Abruf festhalten (keine weiteren Schreibvorgänge je Abruf)
+        RemoteSubmission.objects.filter(pk=remote.pk).update(next_sync_at=timezone.now() + SYNC_INTERVAL)
+        return [], None
     feedback = feedback_from_dict(data)
     with transaction.atomic():
         locked = Motion.objects.select_for_update().get(pk=motion.pk)
@@ -338,46 +445,59 @@ def sync_remote(remote: RemoteSubmission) -> list[Event]:
             feedback_at=timezone.now(),
             next_sync_at=timezone.now() + SYNC_INTERVAL,
             sync_error="",
-            reference=str(data.get("reference") or remote.reference)[:100],
+            reference=data["reference"] or remote.reference,
         )
         _apply_status(locked, feedback)
         silent = not MotionAdministrationEvent.objects.filter(motion=locked).exists()
         new_events = _record_events(locked, feedback)
     if silent:
-        return new_events
+        return new_events, None
     for event in _collapse(new_events):
         _notify(motion, event.title, event.message)
-    return new_events
+    return new_events, None
 
 
 def _remote_state(remote: RemoteSubmission, *, error: str, wait: timedelta) -> None:
     RemoteSubmission.objects.filter(pk=remote.pk).update(sync_error=error, next_sync_at=timezone.now() + wait)
 
 
-#: Sperre gegen parallele Läufe des Zeitplans (länger als ein Lauf mit Zeitgrenzen dauern kann)
+#: Sperre gegen parallele Läufe des Zeitplans; länger als ein Lauf dauern kann (``SYNC_BATCH`` mal Gesamtfrist)
 SYNC_LOCK = "work:verwaltung-rueckmeldung:sperre"
-SYNC_LOCK_SECONDS = 30 * 60
+SYNC_LOCK_SECONDS = 60 * 60
+#: Codes, nach denen der Lauf die übrigen Einreichungen derselben Organisation auslässt
+_VERBINDUNG_GESTOERT = frozenset({"nicht_erreichbar", "ueberlastet", "anmeldung", "kein_recht", "demo"})
 
 
 def sync_remote_due(limit: int = SYNC_BATCH) -> int:
     """
-    Alle fälligen Einreichungen abrufen (Zeitplan); eine gestörte Einreichung hält die anderen nicht auf. Läuft schon
-    ein Lauf, tut ein zweiter nichts (Cache-Sperre).
+    Alle fälligen Einreichungen abrufen (Zeitplan); eine gestörte Einreichung hält die anderen nicht auf. Ist eine
+    Gegenstelle nicht erreichbar oder lehnt sie ab, lässt der Lauf die übrigen Einreichungen derselben Organisation aus
+    und verschiebt sie mit derselben Wartezeit. Läuft schon ein Lauf, tut ein zweiter nichts (Cache-Sperre).
     """
     from django.core.cache import cache
 
     if not cache.add(SYNC_LOCK, 1, timeout=SYNC_LOCK_SECONDS):
         return 0
     count = 0
+    gestoert: dict[Any, tuple[str, timedelta]] = {}
     try:
-        for remote in list(remote_due()[:limit]):
+        for remote in list(remote_due().select_related("motion")[:limit]):
+            organisation = remote.motion.organization_id
+            if organisation in gestoert:
+                code, wait = gestoert[organisation]
+                _remote_state(remote, error=code, wait=wait)
+                continue
             try:
-                sync_remote(remote)
+                _events, fehler = _sync_remote(remote)
             except Exception:  # noqa: BLE001 – ein Fehler je Einreichung stoppt den Lauf nicht
                 logger.exception(
                     "Rückmeldung aus einer anderen Installation für Dokument %s gescheitert", remote.motion_id
                 )
                 _remote_state(remote, error="fehler", wait=SYNC_INTERVAL)
+                fehler = None
+            if fehler is not None and fehler.code in _VERBINDUNG_GESTOERT:
+                wait = timedelta(seconds=fehler.retry_after) if fehler.retry_after else SYNC_INTERVAL
+                gestoert[organisation] = (fehler.code, max(wait, SYNC_INTERVAL))
             count += 1
     finally:
         cache.delete(SYNC_LOCK)

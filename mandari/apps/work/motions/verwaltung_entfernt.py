@@ -16,9 +16,11 @@ Token über die Session-API v1.
 
 **Schutz** bei jedem Aufruf: nur ``https`` (``http`` nur mit ``VERWALTUNG_HTTP_ERLAUBT``, für Entwicklung und Tests),
 keine Adressen im eigenen oder einem internen Netz (``insight_core.services.safe_fetch``, streng: Name auflösen,
-prüfen und nur mit der geprüften Adresse verbinden), keine Weiterleitungen, kurze Zeitgrenzen und höchstens
-``MAX_ANTWORT`` Bytes je Antwort. Die Adresse des Rückmeldestands muss zur Adresse der Installation gehören. In der
-Demo-Instanz (``DEMO_INSTANCE``) sind Verbindungen zu anderen Installationen abgeschaltet.
+prüfen und nur mit der geprüften Adresse verbinden), keine Weiterleitungen, Verbindungsaufbau höchstens 5 s und jeder
+Aufruf insgesamt höchstens ``GESAMTFRIST`` Sekunden, Antworten höchstens ``MAX_ANTWORT`` Bytes, auch entpackt
+(``insight_core.services.redirects.read_limited``: nur gzip und deflate, nie mehrfach kodiert). Die Adresse des
+Rückmeldestands muss zur Adresse der Installation gehören. In der Demo-Instanz (``DEMO_INSTANCE``) sind Verbindungen zu
+anderen Installationen abgeschaltet.
 
 Fehler sind ``VerwaltungError`` mit festem Code und festem Satz, nie mit Inhalten der Gegenstelle; ``retry_after``
 nennt eine Wartezeit der Gegenstelle (``Retry-After``).
@@ -27,8 +29,9 @@ nennt eine Wartezeit der Gegenstelle (``Retry-After``).
 from __future__ import annotations
 
 import re
+import time
 import uuid
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -43,9 +46,13 @@ from hub.commands import HttpClient
 #: Pfad des Wegs zwischen Installationen bei der Gegenstelle
 PFAD_BEFEHLE: Final = "/api/v1/befehle/"
 TIMEOUT: Final = httpx.Timeout(10.0, connect=5.0)
+#: Längste Dauer eines Aufrufs, vom Senden bis zur gelesenen Antwort (auch bei einer tröpfelnden Gegenstelle)
+GESAMTFRIST: Final = 15.0
 #: Größte Antwort, die gelesen wird (Quittung, Verbindung, Rückmeldestand)
 MAX_ANTWORT: Final = 1024 * 1024
 MAX_ADRESSE: Final = 300
+#: Länge der gespeicherten Adresse des Rückmeldestands (``AdministrationConnection.remote_feedback_url``)
+MAX_RUECKMELDEADRESSE: Final = 500
 USER_AGENT: Final = "mandari-work (Einreichung)"
 #: Längste Wartezeit der Gegenstelle, die übernommen wird (ein Tag)
 MAX_WARTEN: Final = 24 * 60 * 60
@@ -124,38 +131,51 @@ def adresse_pruefen(roh: str) -> str:
     if teile.scheme != "https" and not _http_erlaubt():
         raise VerwaltungError("nur_https")
     try:
+        port = teile.port
+    except ValueError:
+        raise VerwaltungError("adresse") from None
+    try:
         safe_fetch.check_url_strict(adresse)
     except safe_fetch.BlockedDestinationError:
         raise VerwaltungError("internes_netz") from None
-    return f"{teile.scheme}://{teile.netloc}{teile.path}"
+    # Eine Schreibweise je Installation: Host klein, ohne Standardport (Vergleich der Verbindung mit Einreichungen)
+    host = teile.hostname.lower()
+    host = f"[{host}]" if ":" in host else host
+    standard = 443 if teile.scheme == "https" else 80
+    netloc = host if port in (None, standard) else f"{host}:{port}"
+    return f"{teile.scheme}://{netloc}{teile.path}"
 
 
 class _Begrenzt(httpx.BaseTransport):
-    """Liest Antworten höchstens ``MAX_ANTWORT`` Bytes weit; darüber bricht der Aufruf ab."""
+    """
+    Liest jede Antwort höchstens ``MAX_ANTWORT`` Bytes weit, entpackt mitgezählt, und höchstens ``GESAMTFRIST``
+    Sekunden lang; darüber bricht der Aufruf mit einem Fehler von httpx ab. Die Antwort geht entpackt weiter.
+    """
 
     def __init__(self, innen: httpx.BaseTransport) -> None:
         self.innen = innen
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
+        from insight_core.services import redirects
+
+        frist = time.monotonic() + GESAMTFRIST
+        # Nur Kodierungen, die ``read_limited`` begrenzt entpackt
+        request.headers["Accept-Encoding"] = redirects.ACCEPT_ENCODING
         antwort = self.innen.handle_request(request)
-        teile: list[bytes] = []
-        gelesen = 0
+        antwort.request = request
         try:
-            for teil in _bytes(antwort.stream):
-                gelesen += len(teil)
-                if gelesen > MAX_ANTWORT:
-                    raise httpx.ReadError("Antwort zu groß", request=request)
-                teile.append(teil)
+            inhalt = redirects.read_limited(antwort, MAX_ANTWORT, deadline=frist)
         finally:
             antwort.close()
-        return httpx.Response(antwort.status_code, headers=antwort.headers, content=b"".join(teile), request=request)
+        kopf = [
+            (name, wert)
+            for name, wert in antwort.headers.multi_items()
+            if name.lower() not in {"content-encoding", "content-length", "transfer-encoding"}
+        ]
+        return httpx.Response(antwort.status_code, headers=kopf, content=inhalt, request=request)
 
     def close(self) -> None:
         self.innen.close()
-
-
-def _bytes(stream: Any) -> Iterator[bytes]:
-    yield from stream
 
 
 def transport() -> httpx.BaseTransport:
@@ -245,7 +265,7 @@ def pruefen(adresse: str, token: str) -> Gegenstelle:
         or not isinstance(kurzname, str)
         or not isinstance(rueckmeldung, str)
         or "{id}" not in rueckmeldung
-        or len(rueckmeldung) > 500
+        or len(rueckmeldung) > 2000
         or not isinstance(befehle, list)
         or "submission.submit" not in befehle
     ):
@@ -265,7 +285,11 @@ def _rueckmeldeadresse(adresse: str, angabe: str) -> str:
     teile, basis = urlsplit(angabe), urlsplit(adresse)
     if not teile.path.startswith("/") or "{id}" not in teile.path or teile.query or teile.fragment:
         raise VerwaltungError("antwort")
-    return f"{basis.scheme}://{basis.netloc}{teile.path}"
+    url = f"{basis.scheme}://{basis.netloc}{teile.path}"
+    # Unter derselben Installation (auch mit Pfad) und so lang, wie die Verbindung es speichert
+    if len(url) > MAX_RUECKMELDEADRESSE:
+        raise VerwaltungError("antwort")
+    return _zieladresse(adresse, url)
 
 
 def client(connection: Any) -> HttpClient:
@@ -288,6 +312,11 @@ def rueckmeldung_holen(connection: Any, antrag: Any) -> dict[str, Any]:
     status, daten, kopf = _abruf(connection.remote_url, url, connection.get_remote_token())
     if status != 200:
         raise _fehler(status, kopf)
-    if not isinstance(daten, dict) or str(daten.get("id")) != kennung or not isinstance(daten.get("stations"), list):
+    if (
+        not isinstance(daten, dict)
+        or str(daten.get("id")) != kennung
+        or not isinstance(daten.get("status"), str)
+        or not isinstance(daten.get("stations"), list)
+    ):
         raise VerwaltungError("antwort")
     return daten

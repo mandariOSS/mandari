@@ -32,11 +32,13 @@ import html
 import logging
 import re
 from contextlib import ExitStack
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
+
+from apps.common.encryption import TenantEncryption
 
 from .models import StatusTransitionError
 
@@ -236,6 +238,8 @@ def connect_remote(organization, raw_token: str, membership, address: str):
     hashed = _token_hash(raw_token)
     _token_in_use(organization, hashed)
     now = timezone.now()
+    # Vorher verschlüsseln: Verbindung und Token entstehen in einem Schritt
+    token_encrypted = TenantEncryption(organization).encrypt(raw_token)
     connection, _ = AdministrationConnection.objects.update_or_create(
         organization=organization,
         defaults={
@@ -247,6 +251,7 @@ def connect_remote(organization, raw_token: str, membership, address: str):
             "remote_tenant": gegenstelle.mandant,
             "remote_tenant_name": gegenstelle.name,
             "remote_feedback_url": gegenstelle.rueckmeldung,
+            "token_encrypted": token_encrypted,
             "remote_error": "",
             "remote_error_at": None,
             "remote_checked_at": now,
@@ -255,8 +260,6 @@ def connect_remote(organization, raw_token: str, membership, address: str):
             "is_active": True,
         },
     )
-    connection.set_remote_token(raw_token)
-    connection.save(update_fields=["token_encrypted"])
     return connection
 
 
@@ -268,11 +271,18 @@ def record_remote_error(connection, code: str) -> None:
     connection.remote_error = code
 
 
+#: So oft hält Work höchstens fest, dass die Gegenstelle erreichbar war (ohne Störung)
+REACHABLE_EVERY = timedelta(hours=1)
+
+
 def record_remote_reachable(connection) -> None:
-    """Gegenstelle erreicht: Störung aufheben (Betriebsdaten)."""
+    """Gegenstelle erreicht: Störung aufheben (Betriebsdaten); ohne Störung höchstens einmal je Stunde schreiben."""
     from .models import AdministrationConnection
 
     now = timezone.now()
+    checked = connection.remote_checked_at
+    if not connection.remote_error and checked is not None and now - checked < REACHABLE_EVERY:
+        return
     AdministrationConnection.objects.filter(pk=connection.pk).update(
         remote_error="", remote_error_at=None, remote_checked_at=now
     )
@@ -527,8 +537,11 @@ def _open_attachments(motion, stack: ExitStack) -> tuple[list[dict], dict, list,
     return items, files, documents, skipped
 
 
-def problem_message(problem) -> str:
-    """Meldung für Nutzer:innen zu einem Problem des Befehls (feste Texte, Felder mit ihrer Bezeichnung)."""
+def problem_message(problem, *, remote: bool = False) -> str:
+    """
+    Meldung für Nutzer:innen zu einem Problem des Befehls (feste Texte, Felder mit ihrer Bezeichnung). Bei einer
+    anderen Installation (``remote``) nie mit Texten der Gegenstelle (Issue #542).
+    """
     if problem.kind == "validierung" and problem.errors:
         labels: list[str] = []
         for item in problem.errors:
@@ -542,8 +555,16 @@ def problem_message(problem) -> str:
     if problem.kind == "anlagen-nicht-abgelegt":
         return ATTACHMENTS_FAILED
     if problem.kind in {"keine-berechtigung", "mandant-unbekannt"}:
+        if remote:
+            from .verwaltung_entfernt import MELDUNGEN
+
+            return MELDUNGEN["anmeldung"] if problem.status == 401 else MELDUNGEN["kein_recht"]
         # Feste Texte des Handlers in mandari Session, ohne Inhalte
         return str(problem.detail)
+    if remote and problem.status in (502, 503):
+        from .verwaltung_entfernt import MELDUNGEN
+
+        return MELDUNGEN["nicht_erreichbar"]
     return SUBMIT_FAILED
 
 
@@ -664,11 +685,15 @@ def send_submission(motion, membership, data: dict, *, skipped: list[str] | None
         except CommandError as exc:
             if remote:
                 _remote_problem(connection, exc.problem)
-            raise SubmissionError(problem_message(exc.problem)) from None
+            raise SubmissionError(problem_message(exc.problem, remote=remote)) from None
         if remote:
             record_remote_reachable(connection)
+            remember_remote_submitter(motion.organization_id, receipt.aggregate_id, membership.pk)
 
-    for entry in receipt.data.get("attachments_rejected") or ():
+    abgelehnt = receipt.data.get("attachments_rejected")
+    for entry in abgelehnt if isinstance(abgelehnt, list) else ():
+        if not isinstance(entry, dict):
+            continue
         index = entry.get("index")
         name = documents[index].filename if isinstance(index, int) and 0 <= index < len(documents) else "Anhang"
         not_transferred.append(f"{name} ({ATTACHMENT_REASONS.get(entry.get('reason'), 'nicht angenommen')})")
@@ -687,6 +712,32 @@ def _remote_client(connection) -> Any:
         return verwaltung_entfernt.client(connection)
     except verwaltung_entfernt.VerwaltungError as fehler:
         raise SubmissionError(fehler.meldung) from None
+
+
+#: Vormerkung „diese Person hat diesen Antrag eben bei der anderen Installation eingereicht“ (Issue #542)
+REMOTE_SUBMITTER_TTL = 7 * 24 * 60 * 60
+
+
+def _submitter_key(organization_id: Any, application_id: Any) -> str:
+    return f"work:entfernt:einreichung:{organization_id}:{application_id}"
+
+
+def remember_remote_submitter(organization_id: Any, application_id: Any, membership_id: Any) -> None:
+    """
+    Wer bei einer anderen Installation eingereicht hat, merkt sich Work für das Festhalten (``via: entfernt``): Die
+    Gegenstelle kennt die Personen dieser Installation nicht. Wie in derselben Installation hält nur diese Person den
+    Antrag fest; eine Wiederholung der Einreichung (dieselbe Quittung) merkt ihn erneut vor.
+    """
+    from django.core.cache import cache
+
+    cache.set(_submitter_key(organization_id, application_id), str(membership_id), REMOTE_SUBMITTER_TTL)
+
+
+def remote_submitter(organization_id: Any, application_id: Any) -> str | None:
+    from django.core.cache import cache
+
+    value = cache.get(_submitter_key(organization_id, application_id))
+    return str(value) if value else None
 
 
 def _remote_problem(connection, problem) -> None:
@@ -732,9 +783,10 @@ def record_remote_receipt(motion, membership, connection, feedback: dict) -> boo
     mit dem Token der Verbindung abgerufene Rückmeldestand des Antrags; dass er abrufbar ist, belegt die Einreichung.
     ``False``, wenn das Dokument schon mit diesem Antrag verknüpft ist (eine Wiederholung).
     """
-    from .administration_feedback import record_submission_key, send_receipt
+    from .administration_feedback import record_submission_key, remote_feedback_clean, send_receipt
     from .models import Motion, RemoteSubmission
 
+    feedback = remote_feedback_clean(feedback)
     locked = Motion.objects.select_for_update().get(pk=motion.pk)
     application_id = str(feedback["id"])
     existing = RemoteSubmission.objects.filter(motion=locked).first()
@@ -749,9 +801,9 @@ def record_remote_receipt(motion, membership, connection, feedback: dict) -> boo
         motion=locked,
         remote_url=connection.remote_url,
         application_id=application_id,
-        reference=str(feedback.get("reference") or "")[:100],
-        tenant_name=str(feedback.get("tenant_name") or connection.remote_tenant_name)[:200],
-        submitted_at=_datetime(feedback.get("submitted_at")) or timezone.now(),
+        reference=feedback["reference"],
+        tenant_name=feedback["tenant_name"] or connection.remote_tenant_name,
+        submitted_at=_datetime(feedback["submitted_at"]) or timezone.now(),
         feedback=feedback,
         feedback_at=timezone.now(),
     )
@@ -807,7 +859,7 @@ def record_receipt(motion, membership, connection, application) -> bool:
     locked = Motion.objects.select_for_update().get(pk=motion.pk)
     if locked.session_application_id == application.pk:
         return False  # Eine gleichzeitige Wiederholung hat die Quittung schon festgehalten
-    if locked.session_application_id:
+    if locked.session_application_id or _remote_submission(locked) is not None:
         raise SubmissionError("Dieses Dokument wurde bereits eingereicht.")
     if Motion.objects.filter(session_application=application).exists():
         raise SubmissionError("Dieser Antrag ist schon mit einem anderen Dokument verknüpft.")

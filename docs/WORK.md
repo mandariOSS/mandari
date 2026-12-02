@@ -227,22 +227,32 @@ hat dann die Betriebsart `entfernt` (`AdministrationConnection.mode`); Work prü
   Installationen“), mit demselben aus dem Dokument abgeleiteten `Idempotency-Key`. Ohne `submitting_organization`:
   Dort gehört die Einreichung zum Token. Ein Zielgremium wählt die Seite nicht aus, weil Work die Gremien der
   Gegenstelle nicht kennt.
-- **Festhalten:** `work.document.record_submission` mit `via: entfernt` ruft den Rückmeldestand des Antrags mit dem
-  Token ab (Session-API v1) und legt `RemoteSubmission` an: Kennung dort, Eingangsnummer, Name der Verwaltung, Stand.
-  Ist die Gegenstelle gerade nicht erreichbar, ergibt das 503; die Wiederholung hält dieselbe Einreichung fest.
+- **Festhalten:** `work.document.record_submission` mit `via: entfernt` hält nur einen Antrag fest, den dieselbe
+  Person eben über die Verbindung eingereicht hat (Vormerkung im Cache, 7 Tage; eine Wiederholung der Einreichung merkt
+  ihn erneut vor), und nur, wenn der Token ihn bei der Verwaltung sieht. Dazu ruft er vor der Sperre des Dokuments den
+  Rückmeldestand ab (Session-API v1) und legt `RemoteSubmission` an: Kennung dort, Eingangsnummer, Name der
+  Verwaltung, bereinigter Stand. Ist die Gegenstelle gerade nicht erreichbar, ergibt das 503; die Wiederholung hält
+  dieselbe Einreichung fest.
 - **Rückmeldestand:** Der Zeitplan `apps.work.schedules.verwaltung_rueckmeldungen_abrufen` holt alle 15 Minuten den
   Stand offener Einreichungen (`administration_feedback.sync_remote`), mit Sperre gegen parallele Läufe und unter
-  Beachtung von `Retry-After`. Status, Ereignisse und Benachrichtigungen entstehen wie in derselben Installation; die
+  Beachtung von `Retry-After`. Ist eine Gegenstelle gestört, lässt der Lauf die übrigen Einreichungen derselben
+  Organisation aus. Gespeichert wird nur eine bereinigte Form mit bekannten Feldern und begrenzten Längen
+  (`remote_feedback_clean`), und nur, wenn sich der Stand geändert hat. Status, Ereignisse und Benachrichtigungen entstehen wie in derselben Installation; die
   Seiten zeigen Eingangsnummer, Drucksachennummer, Stationen und Beschluss genauso. Abgeschlossene Anträge (Beschluss,
   zurückgenommen, abgelehnt) ruft er nicht mehr ab.
 - **Schutz:** nur `https` (`VERWALTUNG_HTTP_ERLAUBT` nur für Entwicklung), keine Adressen im eigenen oder einem
   internen Netz (Auflösen, Prüfen und Binden über `insight_core.services.safe_fetch`, streng), keine Weiterleitungen,
-  Zeitgrenze 10 s, Antworten höchstens 1 MB. Von der Adresse des Rückmeldestands nimmt Work nur den Pfad. In der
-  Demo-Instanz sind Verbindungen zu anderen Installationen abgeschaltet.
+  Verbindungsaufbau 5 s, jeder Aufruf insgesamt höchstens 15 s, Antworten höchstens 1 MB auch entpackt (nur gzip und
+  deflate, nie mehrfach kodiert; `insight_core.services.redirects.read_limited`). Von der Adresse des Rückmeldestands
+  nimmt Work nur den Pfad; die Adresse der Installation steht in einer Schreibweise (Host klein, ohne Standardport).
+  Texte der Gegenstelle zeigt Work nie an. In der Demo-Instanz sind Verbindungen zu anderen Installationen
+  abgeschaltet.
 - **Störungen:** Lehnt die Gegenstelle den Token ab (401, 403), gilt die Verbindung als gestört; die Einstellungen
   zeigen es, und Einreichen geht erst nach einem neuen Token wieder. Kurze Ausfälle zeigt die Seite als Hinweis.
-  Nach einem Tokenwechsel ruft Work den Stand früherer Einreichungen nur ab, wenn der neue Token sie bei der
-  Verwaltung sehen darf (dort gehört eine Einreichung zum Token, mit dem sie einging).
+  Bei der Verwaltung gehört eine Einreichung zum Zugang, mit dem sie einging. Für einen Tokenwechsel erneuert die
+  Verwaltung deshalb den Zugang (Einstellungen › Einreichungs-Zugänge › Erneuern, `session.api_token.renew`): Die
+  Fraktion trägt nur das neue Token ein und sieht den Stand früherer Einreichungen weiter. Mit einem ganz neuen Zugang
+  bleibt der Stand früherer Einreichungen beim letzten abgerufenen.
 - Dateien: `apps/work/motions/verwaltung_entfernt.py`, `apps/session/api/verbund.py`; Tests
   `apps/work/motions/tests/test_verwaltung_entfernt.py` (getrennte Installationen über HTTP),
   `apps/session/tests/test_einreichung_verbund.py`.
