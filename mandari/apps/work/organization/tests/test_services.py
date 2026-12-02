@@ -15,6 +15,7 @@ import pytest
 from django.contrib.messages import constants as message_levels
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import PermissionFactory
 from apps.tenants.models import CouncilParty, Membership, Role, UserInvitation
 from apps.work.notifications.models import Notification
@@ -303,7 +304,11 @@ def test_change_request_flow_with_escalation_guard(org: Any, admin: Any, editor:
     rejected = services.reject_change_request(org, editor, second.id, "Nein")
     assert rejected.status == "rejected"
     assert rejected.decision_comment == "Nein"
-    assert Notification.objects.filter(recipient=member, message__contains="Kommentar: Nein").exists()
+    assert Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(recipient=member), "message", lambda w: ("Kommentar: Nein") in (w or "")
+        )
+    ).exists()
 
     third = services.submit_change_request(org, member, "permission_request", "Bitte", ["motions.share"])
     services.withdraw_change_request(org, member, third.id)

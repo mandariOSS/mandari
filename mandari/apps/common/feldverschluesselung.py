@@ -389,6 +389,56 @@ def treffer_im_speicher(queryset: models.QuerySet[Any], suchtext: str, *felder: 
     ]
 
 
+#: Lookups, die :func:`filtern` nach dem Entschlüsseln prüft
+_VERGLEICHE: dict[str, Any] = {
+    "exact": lambda w, x: w == x,
+    "iexact": lambda w, x: (w or "").casefold() == (x or "").casefold(),
+    "contains": lambda w, x: x in (w or ""),
+    "icontains": lambda w, x: (x or "").casefold() in (w or "").casefold(),
+    "startswith": lambda w, x: (w or "").startswith(x),
+    "istartswith": lambda w, x: (w or "").casefold().startswith((x or "").casefold()),
+    "endswith": lambda w, x: (w or "").endswith(x),
+    "in": lambda w, x: w in x,
+}
+
+
+def filtern(quelle: Any, **lookups: Any) -> models.QuerySet[Any]:
+    """
+    ``filter(**lookups)``, auch für verschlüsselte Felder: Bedingungen auf ihnen (``exact``, ``contains``,
+    ``startswith``, ``in`` …, ohne Weg über Fremdschlüssel) prüft die Funktion nach dem Entschlüsseln, alle anderen
+    die Datenbank. Gedacht für Tests, Demodaten und kleine, schon eingegrenzte Mengen.
+    """
+    queryset = quelle.all() if hasattr(quelle, "all") else quelle._default_manager.all()
+    modell = queryset.model
+    datenbank: dict[str, Any] = {}
+    speicher: list[tuple[str, Any, Any]] = []
+    for schluessel, wert in lookups.items():
+        name, _, art = schluessel.partition("__")
+        try:
+            feld = modell._meta.get_field(name)
+        except Exception:  # noqa: BLE001 - kein Feld dieses Modells: der Datenbank überlassen
+            feld = None
+        if isinstance(feld, VERSCHLUESSELTE_FELDKLASSEN) and (art or "exact") in _VERGLEICHE:
+            speicher.append((name, _VERGLEICHE[art or "exact"], wert))
+        else:
+            datenbank[schluessel] = wert
+    queryset = queryset.filter(**datenbank)
+    if not speicher:
+        return queryset
+    namen = [name for name, _vergleich, _wert in speicher]
+    treffer = [
+        zeile[0]
+        for zeile in queryset.order_by().values_list("pk", *namen)
+        if all(vergleich(zeile[i + 1], wert) for i, (_n, vergleich, wert) in enumerate(speicher))
+    ]
+    return queryset.filter(pk__in=treffer)
+
+
+def pks_wo(queryset: models.QuerySet[Any], feld: str, bedingung: Any) -> list[Any]:
+    """Kennungen der Zeilen, deren entschlüsseltes ``feld`` die ``bedingung`` erfüllt."""
+    return [pk for pk, wert in queryset.order_by().values_list("pk", feld) if bedingung(wert)]
+
+
 def fuer_massenschreiben(objekte: Any, felder: Any) -> None:
     """
     Verschlüsselte Felder vor ``bulk_update()`` verschlüsseln (``bulk_update`` ruft ``pre_save`` nicht auf). Danach

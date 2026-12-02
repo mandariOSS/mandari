@@ -107,6 +107,7 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
 from apps.common.encryption import TenantEncryption  # noqa: E402
 from apps.tenants.models import Membership, Organization, Permission, Role  # noqa: E402
@@ -751,7 +752,11 @@ resp = chair.post(
 )
 check(
     "Urlaubszeitraum gespeichert",
-    FactionMeetingException.objects.filter(schedule=schedule, reason="Sommerpause").exists(),
+    FactionMeetingException.objects.filter(
+        pk__in=pks_wo(
+            FactionMeetingException.objects.filter(schedule=schedule), "reason", lambda w: w == ("Sommerpause")
+        )
+    ).exists(),
 )
 
 # Ausfallregel 2: RIS-Regel — nach Ratssitzung entfällt die nächste Fraktionssitzung

@@ -261,3 +261,13 @@ def test_pruefprotokoll_nennt_keinen_klartext(aufgabe: Task) -> None:
     aenderungen = build_changes(vorher, aufgabe)
     assert aenderungen["description"] == {"alt": MASKED, "neu": MASKED}
     assert aenderungen["title"]["neu"] == "Neuer Titel"
+
+
+def test_filtern_prueft_verschluesselte_bedingungen_nach_dem_laden(org: Any, aufgabe: Task) -> None:
+    from apps.common.feldverschluesselung import filtern, pks_wo
+
+    Task.objects.create(organization=org, title="Andere", description="nichts")
+    assert list(filtern(Task.objects, description="Geheime Beschreibung")) == [aufgabe]
+    assert list(filtern(Task.objects.filter(organization=org), description__icontains="geheime")) == [aufgabe]
+    assert not filtern(Task.objects, description__startswith="nichts", title="Haushalt").exists()
+    assert pks_wo(Task.objects.all(), "description", lambda w: w.endswith("Beschreibung")) == [aufgabe.pk]
