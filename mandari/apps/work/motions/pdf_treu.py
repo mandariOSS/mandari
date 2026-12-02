@@ -583,15 +583,15 @@ def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
         if unter_flags is None and durch_flags is None:
             continue
         aus = [False] * len(zeile.zeichen)
-        flags = list(zip(unter_flags or aus, durch_flags or aus, strict=True))
+        markierung: list[tuple[bool, bool]] = list(zip(unter_flags or aus, durch_flags or aus, strict=True))
         neu: list[Lauf] = []
         pos = 0
         for lauf in zeile.laeufe:
             stueck_anfang = 0
             for k in range(1, len(lauf.text) + 1):
                 ende_erreicht = k == len(lauf.text)
-                if ende_erreicht or flags[pos + k] != flags[pos + stueck_anfang]:
-                    unterstrichen, durchgestrichen = flags[pos + stueck_anfang]
+                if ende_erreicht or markierung[pos + k] != markierung[pos + stueck_anfang]:
+                    unterstrichen, durchgestrichen = markierung[pos + stueck_anfang]
                     teil = Lauf(
                         lauf.text[stueck_anfang:k],
                         lauf.schrift,
@@ -2496,8 +2496,9 @@ def _kanten_markieren(absaetze: list[Absatz]) -> None:
 def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
     zeilen = absatz.zeilen
     mitte = (links + rechts) / 2
-    # Am Einzug anderer Absätze bleibt eine Zeile linksbündig (``_kanten_markieren``)
-    if not absatz.an_kante:
+    # Am Einzug anderer Absätze bleibt eine Zeile linksbündig (``_kanten_markieren``), ebenso ein Listenpunkt, dessen
+    # Zeilen zufällig um die Mitte liegen (Wahlprogramm: „● Europäische Bürger*innen-Initiativen …“ stand mittig)
+    if not absatz.an_kante and _listenzeichen(zeilen[0]) is None:
         if all(abs(z.x1 - rechts) < 2.5 for z in zeilen) and any(z.x0 > links + 20 for z in zeilen):
             return "right"
         if all(abs((z.x0 + z.x1) / 2 - mitte) < 3 for z in zeilen) and all(z.x0 > links + 10 for z in zeilen):
