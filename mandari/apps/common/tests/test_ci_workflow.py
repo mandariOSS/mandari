@@ -510,11 +510,11 @@ def test_reuse_workflow_prueft_blockierend() -> None:
             "mandari/hub/contracts/schemas/ris.paper.changed/v1.json",
             {"qualitaet", "vertrag", "test", "smoke", "oparl", "schnittstelle"},
         ),
-        # Eingecheckte OpenAPI-Beschreibung, Prüfskript und Ausnahmeliste: Job "Schnittstelle" (Issue #1205)
+        # Eingecheckte OpenAPI-Beschreibung, Prüfskript und Liste ohne Scopes: Job "Schnittstelle" (Issue #1205)
         ("docs/schnittstelle/openapi.json", {"qualitaet", "test", "schnittstelle"}),
         ("scripts/check_schnittstelle.py", {"qualitaet", "test", "schnittstelle", "codeql_python"}),
         (
-            "mandari/hub/api/openapi/befehle_ohne_endpunkt.json",
+            "mandari/hub/api/openapi/operationen_ohne_scope.json",
             {"qualitaet", "test", "smoke", "oparl", "schnittstelle"},
         ),
         ("scripts/check_event_contracts.py", {"qualitaet", "vertrag", "test", "codeql_python"}),
