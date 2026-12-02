@@ -100,6 +100,26 @@ _RESPONSES: Final[dict[str, Any]] = {
     "500": _problem("Interner Fehler; mit demselben Idempotency-Key wiederholen"),
 }
 
+#: Gemeinsame Teile aller Operationen (Kopfzeilen, Mandant, Quittung, Fehler) stehen einmal in ``components``;
+#: jede Operation verweist nur darauf, statt sie auszuschreiben
+RECEIPT_RESPONSE: Final = "befehl.quittung"
+IDEMPOTENCY_PARAMETER: Final = "befehl.idempotency-key"
+CORRELATION_PARAMETER: Final = "befehl.correlation-id"
+
+
+def _ref(section: str, name: str) -> dict[str, str]:
+    return {"$ref": f"#/components/{section}/{name}"}
+
+
+def error_response_name(code: str) -> str:
+    """Name einer gemeinsamen Fehlerantwort in ``components.responses``."""
+    return f"befehl.fehler.{code}"
+
+
+def tenant_parameter_name(area: str) -> str:
+    """Name des Pfadparameters ``mandant`` eines Mandantenbereichs in ``components.parameters``."""
+    return f"befehl.mandant.{area}"
+
 
 def component_name(name: str, version: int) -> str:
     """Name des Schemas eines Befehls in ``components.schemas``."""
@@ -174,6 +194,14 @@ def description() -> Description:
     registry = get_dispatcher().registry
     paths: dict[str, Any] = {}
     schemas: dict[str, Any] = {RECEIPT: dict(RECEIPT_SCHEMA)}
+    parameters: dict[str, Any] = {IDEMPOTENCY_PARAMETER: dict(_IDEMPOTENCY), CORRELATION_PARAMETER: dict(_CORRELATION)}
+    responses: dict[str, Any] = {
+        RECEIPT_RESPONSE: {
+            "description": "Quittung",
+            "content": {"application/json": {"schema": _ref("schemas", RECEIPT)}},
+        },
+        **{error_response_name(code): response for code, response in _RESPONSES.items()},
+    }
     scopes: set[str] = set()
     for (name, version), exposure in get_dispatcher().exposures.items():
         tenants = tenant_area(exposure.area)
@@ -181,6 +209,13 @@ def description() -> Description:
             raise ImproperlyConfigured(f"{name} v{version}: Mandantenbereich {exposure.area!r} ist nicht angemeldet")
         contract = registry.get(name, version)
         schemas[component_name(name, version)] = request_schema(contract.schema)
+        parameters[tenant_parameter_name(tenants.key)] = {
+            "name": "mandant",
+            "in": "path",
+            "required": True,
+            "description": tenants.description,
+            "schema": {"type": "string"},
+        }
         scopes.update(exposure.scopes)
         paths[command_path(exposure.area, name, version)] = {
             "post": {
@@ -195,23 +230,14 @@ def description() -> Description:
                 COMMAND_EXTENSION: name,
                 "security": [{SECURITY_SCHEME: [scope]} for scope in exposure.scopes],
                 "parameters": [
-                    {
-                        "name": "mandant",
-                        "in": "path",
-                        "required": True,
-                        "description": tenants.description,
-                        "schema": {"type": "string"},
-                    },
-                    dict(_IDEMPOTENCY),
-                    dict(_CORRELATION),
+                    _ref("parameters", tenant_parameter_name(tenants.key)),
+                    _ref("parameters", IDEMPOTENCY_PARAMETER),
+                    _ref("parameters", CORRELATION_PARAMETER),
                 ],
                 "requestBody": request_body(contract.schema, component_name(name, version)),
                 "responses": {
-                    "201": {
-                        "description": "Quittung",
-                        "content": {"application/json": {"schema": {"$ref": f"#/components/schemas/{RECEIPT}"}}},
-                    },
-                    **_RESPONSES,
+                    "201": _ref("responses", RECEIPT_RESPONSE),
+                    **{code: _ref("responses", error_response_name(code)) for code in _RESPONSES},
                 },
             }
         }
@@ -233,7 +259,8 @@ def description() -> Description:
             },
         }
     }
-    return {"paths": paths, "components": {"schemas": schemas, "securitySchemes": security}}
+    components = {"schemas": schemas, "parameters": parameters, "responses": responses, "securitySchemes": security}
+    return {"paths": paths, "components": components}
 
 
 AREA: Final = Area(
