@@ -45,7 +45,7 @@ from django.utils import timezone
 from apps.common.db_connections import is_pool_exhausted
 from insight_ai.services.chat_tools import context_for
 
-from . import belege
+from . import belege, wissensbasis
 from .belege import WORK_SEITEN, WorkToolContext
 
 if TYPE_CHECKING:
@@ -279,6 +279,8 @@ def beantworten(
         org_slug=organization.slug,
         site_url=str(getattr(settings, "SITE_URL", "") or "").rstrip("/"),
         fraktionen=belege.fraktionen_der_organisation(organization),
+        organisation=organization,
+        eigene_quellen=wissensbasis.verfuegbar(organization),
     )
     try:
         ergebnis = process_chat_message(

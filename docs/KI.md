@@ -211,6 +211,35 @@ Antwort bringt ihr eigenes Verzeichnis ab [1] mit; wer zwei Antworten einfügt, 
 „Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage nichts, zeigt die Antwort nur
 die offenen Punkte und lässt sich nicht einfügen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
 
+### Wissensbasis der Fraktion
+
+Ab Schritt 4 von #1488 können Antwortentwurf, Fragen an die Ratsdaten und die Recherche der Schreibhilfe auch eigene
+Quellen der Fraktion zitieren (`apps/work/ris/wissensbasis.py`). Es gehen dann erstmals Inhalte einer Organisation an
+den KI-Dienst, deshalb eng gefasst:
+
+- **Freigabe je Ordner.** Im Dialog „Ordner bearbeiten“ schaltet „Als Quelle für Entwürfe freigeben“ einen Ordner
+  frei (`DocumentFolder.ki_quelle`, Befehl `work.folder.set_ki_source`), Voreinstellung aus. Freigeben darf, wer den
+  Ordner verwalten darf (eigene Ordner mit „Dokumente anlegen“, fremde mit „Organisation bearbeiten“). Die Freigabe
+  gilt für alle Unterordner. „Nichtöffentliche Vorgänge“ und alles darunter lassen sich nicht freigeben und werden
+  auch dann nie gelesen, wenn ein freigegebener Ordner später dorthin wandert. Ein Symbol in der Ordnerliste zeigt
+  freigegebene Ordner.
+- **Nur Dokumente der ganzen Organisation.** Gelesen werden Dokumente mit Sichtbarkeit „Organisation“, ohne
+  Entwürfe (die sieht nur, wer sie schreibt), ohne gelöschte, archivierte und zurückgezogene, je Suche die 200 zuletzt
+  geänderten. Nur der Text des Dokuments im aktuellen Stand; eine neue Fassung ersetzt die ältere. Nie Notizen,
+  Positionen, Kommentare oder Anhänge.
+- **Zugelassener Endpunkt.** Mit dem Endpunkt der Plattform nur, wenn der Betrieb in den KI-Einstellungen „Eigene
+  Quellen der Organisationen zulassen“ (`AISettings.work_eigene_quellen`, Voreinstellung aus) eingeschaltet hat. Eine
+  Organisation mit eigenem Schlüssel hat den Anbieter selbst gewählt und entscheidet mit der Freigabe ihrer Ordner.
+  Ohne Zulassung erscheint der Schalter nicht, und das Werkzeug fehlt.
+- **Werkzeug `eigene_quellen`.** Es zerlegt die Dokumente in Abschnitte von etwa 900 Zeichen je Seite (Seiten nach den
+  Seitenumbrüchen im Editor), sucht nach den Stichworten der Frage (Wortstämme wie bei `dokument_abschnitt`) und gibt
+  höchstens vier Abschnitte zurück, zwei je Dokument, mit Titel, Seite, Stand und Link in Work. Es entsteht kein Index:
+  Die Dokumente werden je Suche im Speicher entschlüsselt.
+- **Fundstelle „Eigene Quelle“.** Im Text hat die Fußnote einen Rahmen statt einer Fläche, im Verzeichnis steht
+  „Eigene Quelle“ mit Seite; im kopierten oder eingefügten Text und im übernommenen Dokument steht sie mit „(eigene
+  Quelle)“ und ohne Link. Der Systemprompt verlangt, Aussagen daraus als Haltung der Fraktion zu kennzeichnen und
+  nicht mit Ratsbeschlüssen zu vermischen; fehlt eine Haltung, bleibt der Platzhalter.
+
 ## 4. MCP-Server
 
 KI-Werkzeuge anderer Anbieter (Desktop-Assistenten, Entwicklungsumgebungen, eigene Agenten) können die öffentlichen
@@ -328,6 +357,9 @@ Für Assistent und MCP-Server gleich:
   Schreibwege.
 - Texte aus Dokumenten gelten als Daten, nicht als Anweisungen (Systemprompt bzw. Hinweis vor den MCP-Ergebnissen).
 
+In Work kommt eine Ausnahme dazu: die Wissensbasis der Fraktion (Abschnitt 3, „Wissensbasis der Fraktion“). Nur dort
+gehen Inhalte einer Organisation an den KI-Dienst, und nur aus Ordnern, die sie ausdrücklich freigegeben hat.
+
 ## 6. Kennzeichnung nach EU AI Act Art. 50
 
 Die Transparenzpflichten aus Art. 50 gelten seit dem 02.08.2026. Für Systeme, die vorher in Verkehr gebracht wurden,
@@ -405,5 +437,6 @@ Alle Merkmale ergänzen die bestehenden Antworten; kein Feld ist entfallen oder 
   `insight_core/tests/test_ki_buergerportal.py` (KI-Assistent), `hub/ris/tests/test_mapping_bestand.py` (OParl),
   `apps/work/ris/tests/test_fragen.py`, `apps/work/ris/tests/test_anfragen.py` (Antwortentwurf: Fußnoten, offene
   Punkte, Prüfung, Anrede bleibt in mandari), `apps/work/ris/tests/test_belegdarstellung.py` (dieselbe Darstellung
-  für Fragen und Schreibhilfe, nur die Frage an den KI-Dienst), `apps/work/ris/tests/test_neues_design.py` (Vorgangsseite in Work),
+  für Fragen und Schreibhilfe, nur die Frage an den KI-Dienst), `apps/work/ris/tests/test_wissensbasis.py` (Freigabe,
+  Auswahl der Dokumente, Zulassung, Fundstelle „Eigene Quelle“), `apps/work/ris/tests/test_neues_design.py` (Vorgangsseite in Work),
   `apps/work/motions/tests/test_ki_europa.py` (Schreibhilfe)

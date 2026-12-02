@@ -45,6 +45,8 @@ from insight_ai.services import chat_tools
 from insight_ai.services.chat_tools import UUID_RE, Source, ToolContext
 from insight_ai.services.zusammenfassung_pruefung import Quelle, fremde_zahl, fremdes_datum
 
+from . import wissensbasis
+
 logger = logging.getLogger(__name__)
 
 #: Seiten der Werkzeuge → Adressname in Work und Name der Kennung
@@ -65,7 +67,13 @@ OHNE_FUNDSTELLE: Final = "Dieser Absatz nennt Zahlen oder Daten ohne Fundstelle.
 PRUEFUNG_GESCHEITERT: Final = "Dieser Absatz konnte nicht automatisch geprüft werden."
 
 #: Art einer Fundstelle für das Verzeichnis (``Source.type`` aus den Werkzeugen)
-QUELLENARTEN: Final = {"paper": "Vorgang", "meeting": "Sitzung", "organization": "Gremium", "person": "Person"}
+QUELLENARTEN: Final = {
+    "paper": "Vorgang",
+    "meeting": "Sitzung",
+    "organization": "Gremium",
+    "person": "Person",
+    wissensbasis.ART: "Eigene Quelle",
+}
 
 #: Regeln für Fundstellen und offene Punkte in den Prompts von Frage und Schreibhilfe (der Antwortentwurf hat eigene)
 BELEG_REGELN: Final = (
@@ -120,25 +128,37 @@ class BelegToolContext(WorkToolContext):
 
     Mit ``fraktionen`` (Kennungen der eigenen Fraktion im RIS) bietet er zusätzlich das Werkzeug
     ``vorgaenge_der_fraktion`` an: öffentliche Anträge und Anfragen der eigenen Fraktion, keine internen Inhalte.
+    Mit ``eigene_quellen`` (nur wenn ``wissensbasis.verfuegbar``) dazu ``eigene_quellen``: Abschnitte aus Ordnern, die
+    ``organisation`` ausdrücklich als Quelle für Entwürfe freigegeben hat (Schritt 4).
     """
 
     site_url: str = ""
     oeffentlich: dict[str, str] = field(default_factory=dict)
     fraktionen: tuple[uuid.UUID, ...] = ()
+    organisation: Any = None
+    eigene_quellen: bool = False
 
     def werkzeuge(self) -> list[dict[str, Any]]:
-        if not self.fraktionen:
-            return chat_tools.TOOLS
-        return [*chat_tools.TOOLS, chat_tools.ZUSATZWERKZEUGE[chat_tools.FRAKTIONSVORGAENGE]]
+        werkzeuge = list(chat_tools.TOOLS)
+        if self.fraktionen:
+            werkzeuge.append(chat_tools.ZUSATZWERKZEUGE[chat_tools.FRAKTIONSVORGAENGE])
+        if self.eigene_quellen and self.organisation is not None:
+            werkzeuge.append(wissensbasis.BESCHREIBUNG)
+        return werkzeuge
 
     def zusatzwerkzeug(self, name: str) -> Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]] | None:
         if name == chat_tools.FRAKTIONSVORGAENGE and self.fraktionen:
             return chat_tools.vorgaenge_der_fraktion
+        if name == wissensbasis.WERKZEUG and self.eigene_quellen and self.organisation is not None:
+            return wissensbasis.eigene_quellen
         return None
 
     def prompt_zusatz(self) -> str:
         """Ergänzung des Systemprompts für die Werkzeuge, die nur dieser Kontext anbietet."""
-        return FRAKTION_HINWEIS if self.fraktionen else ""
+        zusatz = FRAKTION_HINWEIS if self.fraktionen else ""
+        if self.eigene_quellen and self.organisation is not None:
+            zusatz += wissensbasis.HINWEIS
+        return zusatz
 
     def link(self, name: str, pk: object) -> str:
         ziel = super().link(name, pk)
@@ -157,8 +177,15 @@ class Fundstelle:
     art: str
     #: Seite in Work (zum Prüfen)
     url: str
-    #: Seite im Bürgerportal (für kopierten oder eingefügten Text), leer ohne ``SITE_URL``
+    #: Seite im Bürgerportal (für kopierten oder eingefügten Text), leer ohne ``SITE_URL`` und bei eigenen Quellen
     oeffentlich: str = ""
+    #: Aus den eigenen Quellen der Fraktion (``wissensbasis``), nicht aus den Ratsdaten
+    eigen: bool = False
+
+    @property
+    def verzeichnis_titel(self) -> str:
+        """Titel im kopierten Verzeichnis; eigene Quellen sind dort als solche erkennbar (ohne Link)."""
+        return f"{self.titel} (eigene Quelle)" if self.eigen else self.titel
 
 
 @dataclass(frozen=True)
@@ -273,7 +300,7 @@ class Belegt:
             return []
         zeilen = ["Quellen"]
         for fundstelle in self.fundstellen:
-            zeilen.append(f"[{fundstelle.nummer}] {fundstelle.titel}")
+            zeilen.append(f"[{fundstelle.nummer}] {fundstelle.verzeichnis_titel}")
             if fundstelle.oeffentlich:
                 zeilen.append(f"    {fundstelle.oeffentlich}")
         return zeilen
@@ -304,7 +331,7 @@ class Belegt:
         if self.fundstellen:
             teile.append("<p><strong>Quellen</strong></p>")
             for fundstelle in self.fundstellen:
-                eintrag = f"[{fundstelle.nummer}] {escape(fundstelle.titel)}"
+                eintrag = f"[{fundstelle.nummer}] {escape(fundstelle.verzeichnis_titel)}"
                 if fundstelle.oeffentlich:
                     ziel = escape(fundstelle.oeffentlich)
                     eintrag += f'<br><a href="{ziel}" target="_blank" rel="noopener noreferrer">{ziel}</a>'
@@ -471,10 +498,12 @@ def _hinweise(text: str, *, belegt: bool, fremd: int, quelle: Quelle, ueberschri
     return tuple(hinweise)
 
 
-def _fussnote(nummer: int, titel: str, url: str) -> str:
-    hinweis = escape(f"Fundstelle {nummer}: {titel} (öffnet in neuem Fenster)")
+def _fussnote(nummer: int, titel: str, url: str, *, eigen: bool = False) -> str:
+    art = "Eigene Quelle" if eigen else "Fundstelle"
+    hinweis = escape(f"{art} {nummer}: {titel} (öffnet in neuem Fenster)")
+    klasse = ' class="wf-beleg-eigen"' if eigen else ""
     return (
-        f'<sup><a href="{escape(url)}" target="_blank" rel="noopener noreferrer" title="{escape(titel)}" '
+        f'<sup{klasse}><a href="{escape(url)}" target="_blank" rel="noopener noreferrer" title="{escape(titel)}" '
         f'aria-label="{hinweis}">{nummer}</a></sup>'
     )
 
@@ -519,7 +548,7 @@ def _absatz(
             text.append(zeichen)
             belegt.append(zeichen)
             rest += 1
-        html.append(_fussnote(nummer, quellen[ziel]["title"], ziel))
+        html.append(_fussnote(nummer, quellen[ziel]["title"], ziel, eigen=quellen[ziel]["type"] == wissensbasis.ART))
     schluss = zeile[rest:]
     html.append(_auszeichnen(escape(schluss)))
     text.append(schlicht(schluss))
@@ -613,6 +642,7 @@ def aufbereiten(ziel: Belegt, antwort: str, ctx: BelegToolContext, *, anfrage: s
             art=QUELLENARTEN.get(eintrag["type"], "Eintrag"),
             url=url,
             oeffentlich=ctx.oeffentlich.get(url, ""),
+            eigen=eintrag["type"] == wissensbasis.ART,
         )
 
     ziel.fundstellen = [fundstelle(url, nummer) for url, nummer in nummern.items()]

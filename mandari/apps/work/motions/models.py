@@ -377,6 +377,15 @@ class DocumentFolder(models.Model):
         verbose_name="Nur für vereidigte Mitglieder",
     )
 
+    # Wissensbasis der Fraktion (Issue #1488, Schritt 4): Abschnitte der Dokumente in diesem Ordner und darunter dürfen
+    # in KI-Entwürfe einfließen (apps.work.ris.wissensbasis). Voreinstellung aus; Datenbank-Standardwert für den Rückfall.
+    ki_quelle = models.BooleanField(
+        default=False,
+        db_default=False,
+        editable=False,
+        verbose_name="Als Quelle für Entwürfe freigegeben",
+    )
+
     created_by = models.ForeignKey(
         "tenants.Membership",
         on_delete=models.SET_NULL,

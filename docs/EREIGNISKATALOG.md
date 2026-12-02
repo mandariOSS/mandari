@@ -375,6 +375,7 @@ die diese Person nennen, im Journal geleert.
 | `work.file_annotation.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Anmerkung an einer Datei löschen |
 | `work.folder.create` | Befehl | 1 | `apps.work` | intern | Ordner anlegen |
 | `work.folder.delete` | Befehl | 1 | `apps.work` | intern | Ordner löschen |
+| `work.folder.set_ki_source` | Befehl | 1 | `apps.work` | intern | Ordner als Quelle für Entwürfe freigeben |
 | `work.folder.update` | Befehl | 1 | `apps.work` | intern | Ordner ändern |
 | `work.foldershare.delete` | Befehl | 1 | `apps.work` | intern | Ordner-Freigabe entziehen |
 | `work.foldershare.save` | Befehl | 1 | `apps.work` | intern | Ordner für einen Gast freigeben |
@@ -10900,6 +10901,29 @@ Beispiel 1:
 ```json
 {
   "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.folder.set_ki_source v1
+
+**Ordner als Quelle für Entwürfe freigeben.** Gibt einen Ordner als Quelle für KI-Entwürfe frei oder nimmt die Freigabe zurück (Wissensbasis der Fraktion). Freigegeben dürfen Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und darunter an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder Schreibhilfe danach suchen; nie Entwürfe, private oder zurückgezogene Dokumente. Wirksam nur mit einem KI-Endpunkt, der für Inhalte der Organisation zugelassen ist. „Nichtöffentliche Vorgänge“ und Ordner darunter lassen sich nicht freigeben (422). Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.folder.set_ki_source/v1.json`](../mandari/hub/contracts/schemas/work.folder.set_ki_source/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `folder` | ja | Zeichenkette (uuid) | Kennung des Ordners. |
+| `source` | ja | Wahrheitswert | true gibt den Ordner frei, false nimmt die Freigabe zurück. |
+
+Beispiel 1:
+
+```json
+{
+  "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "source": true
 }
 ```
 

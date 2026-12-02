@@ -1,6 +1,6 @@
 {% comment %}
 Ordner-Modal (Neu / Bearbeiten / Löschen). Alpine-Scope: documentManager (folderModal).
-Kontext: folder_color_choices, folder_entries
+Kontext: folder_color_choices, folder_entries, ki_quellen_moeglich (Schalter „Als Quelle für Entwürfe freigeben“, #1488)
 {% endcomment %}
 <div x-show="folderModal.open" x-cloak
      class="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -43,6 +43,15 @@ Kontext: folder_color_choices, folder_entries
                 {% endfor %}
             </select>
             <p class="text-[11px] text-gray-400 -mt-3 mb-4">Maximal 4 Ebenen. Namen müssen je Ebene eindeutig sein.</p>
+            {% if ki_quellen_moeglich %}
+            <template x-if="folderModal.mode === 'edit'">
+                <div class="mb-4" data-testid="ordner-ki-quelle">
+                    <input type="hidden" name="ki_quelle_angezeigt" value="1">
+                    <c-form.checkbox name="ki_quelle" id="ordner-ki-quelle" modell="folderModal.kiQuelle" dicht label="Als Quelle für Entwürfe freigeben" />
+                    <c-form.hinweis einzug>Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und allen Unterordnern dürfen an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder die Schreibhilfe danach suchen. Entwürfe, private und zurückgezogene Dokumente nie.</c-form.hinweis>
+                </div>
+            </template>
+            {% endif %}
 
             <div class="flex items-center gap-2">
                 <c-ui.button type="submit" x-text="folderModal.mode === 'create' ? 'Ordner anlegen' : 'Speichern'">Speichern</c-ui.button>

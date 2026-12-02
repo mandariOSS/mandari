@@ -48,7 +48,7 @@ Kontext: folder_entries, current_folder, root_document_count, filter_query, can_
                 </a>
                 {% if entry.can_manage %}
                 <button type="button" title="Ordner bearbeiten"
-                        @click.stop="openFolderEdit('{{ entry.folder.id }}', '{{ entry.folder.name|escapejs }}', '{{ entry.folder.color }}', '{{ entry.folder.parent_id|default_if_none:'' }}', '{% if entry.folder.parent %}{{ entry.folder.parent.name|escapejs }}{% else %}Alle Dokumente{% endif %}')"
+                        @click.stop="openFolderEdit('{{ entry.folder.id }}', '{{ entry.folder.name|escapejs }}', '{{ entry.folder.color }}', '{{ entry.folder.parent_id|default_if_none:'' }}', '{% if entry.folder.parent %}{{ entry.folder.parent.name|escapejs }}{% else %}Alle Dokumente{% endif %}', {% if entry.folder.ki_quelle %}true{% else %}false{% endif %})"
                         class="p-1 mr-1 rounded-sm opacity-0 group-hover/folder:opacity-100 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-400 shrink-0">
                     <i data-lucide="more-horizontal" class="w-3.5 h-3.5"></i>
                 </button>

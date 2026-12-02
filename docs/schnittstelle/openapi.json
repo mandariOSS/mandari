@@ -24341,6 +24341,83 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.folder.set_ki_source/v1": {
+      "post": {
+        "operationId": "befehl_work_folder_set_ki_source_v1",
+        "summary": "Ordner als Quelle für Entwürfe freigeben",
+        "description": "Gibt einen Ordner als Quelle für KI-Entwürfe frei oder nimmt die Freigabe zurück (Wissensbasis der Fraktion). Freigegeben dürfen Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und darunter an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder Schreibhilfe danach suchen; nie Entwürfe, private oder zurückgezogene Dokumente. Wirksam nur mit einem KI-Endpunkt, der für Inhalte der Organisation zugelassen ist. „Nichtöffentliche Vorgänge“ und Ordner darunter lassen sich nicht freigeben (422). Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.folder.set_ki_source",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.folder.set_ki_source.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.folder.update/v1": {
       "post": {
         "operationId": "befehl_work_folder_update_v1",
@@ -66835,6 +66912,38 @@
         "examples": [
           {
             "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.folder.set_ki_source.v1": {
+        "title": "Ordner als Quelle für Entwürfe freigeben",
+        "description": "Gibt einen Ordner als Quelle für KI-Entwürfe frei oder nimmt die Freigabe zurück (Wissensbasis der Fraktion). Freigegeben dürfen Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und darunter an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder Schreibhilfe danach suchen; nie Entwürfe, private oder zurückgezogene Dokumente. Wirksam nur mit einem KI-Endpunkt, der für Inhalte der Organisation zugelassen ist. „Nichtöffentliche Vorgänge“ und Ordner darunter lassen sich nicht freigeben (422). Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "source"
+        ],
+        "properties": {
+          "folder": {
+            "title": "Ordner",
+            "description": "Kennung des Ordners.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "title": "Als Quelle freigegeben",
+            "description": "true gibt den Ordner frei, false nimmt die Freigabe zurück.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "source": true
           }
         ]
       },

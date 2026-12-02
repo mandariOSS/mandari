@@ -1,7 +1,8 @@
 {% comment %}
 Ordner anlegen, bearbeiten oder löschen (Issue #951) im gemeinsamen Dialog c-ui.alpine-modal statt eigener Überlagerung.
 Felder und Ziele wie bisher (documentManager.folderModal): name, color, parent; Löschen mit Rückfrage, Inhalte wandern
-in den übergeordneten Ordner. Kontext: folder_color_choices, folder_entries.
+in den übergeordneten Ordner. Kontext: folder_color_choices, folder_entries, ki_quellen_moeglich (Schalter „Als Quelle
+für Entwürfe freigeben“ beim Bearbeiten, Wissensbasis #1488; wirksam über den Befehl work.folder.set_ki_source).
 {% endcomment %}
 <c-ui.alpine-modal show="folderModal.open" size="sm" labelledby="ordner-dialog-titel">
     <div class="p-5">
@@ -37,6 +38,15 @@ in den übergeordneten Ordner. Kontext: folder_color_choices, folder_entries.
                 </select>
                 <p id="ordner-ziel-hilfe" class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Höchstens vier Ebenen. Namen sind je Ebene eindeutig.</p>
             </div>
+            {% if ki_quellen_moeglich %}
+            <template x-if="folderModal.mode === 'edit'">
+                <div data-testid="ordner-ki-quelle">
+                    <input type="hidden" name="ki_quelle_angezeigt" value="1">
+                    <c-form.checkbox name="ki_quelle" id="ordner-ki-quelle" modell="folderModal.kiQuelle" dicht label="Als Quelle für Entwürfe freigeben" />
+                    <c-form.hinweis einzug>Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und allen Unterordnern dürfen an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder die Schreibhilfe danach suchen. Entwürfe, private und zurückgezogene Dokumente nie.</c-form.hinweis>
+                </div>
+            </template>
+            {% endif %}
             <div class="flex items-center gap-2 pt-1">
                 <c-ui.button type="submit" size="sm" x-text="folderModal.mode === 'create' ? 'Ordner anlegen' : 'Speichern'">Speichern</c-ui.button>
                 <c-ui.button variant="ghost" size="sm" @click="folderModal.open = false">Abbrechen</c-ui.button>
