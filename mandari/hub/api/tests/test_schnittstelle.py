@@ -253,8 +253,10 @@ class TestBeschreibung:
             assert im_pfad == parameter, path
 
     def test_gemeinsame_teile_der_befehle_nur_als_verweis(self, beschreibung: dict[str, Any]) -> None:
-        # Kopfzeilen, Mandant, Quittung und Fehler stehen einmal in ``components``; je Befehl nur Verweise
-        befehle = [op for _, _, op in operations(beschreibung) if COMMAND_EXTENSION in op]
+        # Kopfzeilen, Mandant, Quittung und Fehler stehen einmal in ``components``; je Befehl nur Verweise. Nur der
+        # Bereich „Befehle“: Andere Endpunkte, die einen Befehl annehmen (Session-API v1, kommParl), beschreiben
+        # sich selbst.
+        befehle = [op for _, path, op in operations(beschreibung) if "/befehle/" in path]
         assert befehle
         for operation in befehle:
             assert all(set(p) == {"$ref"} for p in operation["parameters"]), operation["operationId"]
