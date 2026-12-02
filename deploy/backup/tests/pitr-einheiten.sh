@@ -345,8 +345,9 @@ S3_FAIL=""
 cp "$TMP/s3-db-111.json" "$TMP/s3-db-111.gut"
 printf '[{"backup_name":"kaputt","wal_file_name":"x"},{"backup_name":"base_000000010000000000000040","wal_file_name":"000000010000000000000040"}]' \
     > "$TMP/s3-db-111.json"
-pitr_s3_base_list >/dev/null 2>&1
-eq "unlesbarer Eintrag: Liste scheitert" "$?" 1
+pitr_s3_base_list db-111 >/dev/null 2>&1
+eq "unlesbarer Eintrag, streng gelesen: Liste scheitert" "$?" 1
+eq "unlesbarer Eintrag, sonst: nur der lesbare bleibt" "$(pitr_s3_base_list 2>/dev/null | grep -c base_000000010000000000000040)" 1
 mv "$TMP/s3-db-111.gut" "$TMP/s3-db-111.json"
 
 echo "--- Aufräumen in S3"
@@ -355,6 +356,8 @@ mkdir -p "$PITR_WAL_DIR/k1" "$PITR_WAL_DIR/k2"
 echo k2 > "$PITR_WAL_DIR/aktuell"
 echo "111 16777216" > "$PITR_WAL_DIR/k1/.kennung"
 echo "222 16777216" > "$PITR_WAL_DIR/k2/.kennung"
+# Die ältere Kette ist längst beendet: Nur der Ordner im Bucket hält sie noch
+touch -d "10 days ago" "$PITR_WAL_DIR/k1/.kennung"
 eq "bekannte Cluster aus den lokalen Ketten" "$(pitr_s3_known_clusters | tr '\n' ' ')" "db-111 db-222 "
 : > "$TMP/walg"
 pitr_s3_retention >/dev/null
@@ -377,18 +380,38 @@ eq "älterer Cluster ohne behaltene Basissicherung: ganz entfernt" \
     "$(grep -c '^db-111 delete everything FORCE --confirm$' "$TMP/walg") $(grep -c '^db-222 delete everything' "$TMP/walg")" "1 0"
 eq "fremder Ordner auch mit Fenster null unberührt" "$(grep -c '^db-999 delete' "$TMP/walg")" 0
 eq "Kette des entfernten Clusters lokal aufgeräumt" "$([ -d "$PITR_WAL_DIR/k1" ] && echo da || echo weg)" weg
-# Der laufende Cluster wird nie ganz gelöscht, auch ohne behaltene Basissicherung
+# Der laufende Cluster wird nie ganz gelöscht, auch ohne behaltene Basissicherung: db-111 läuft
+# (k2), db-222 (bekannt über k3) hält die neueste Basissicherung, in db-111 bleibt keine
 echo "111 16777216" > "$PITR_WAL_DIR/k2/.kennung"
+mkdir -p "$PITR_WAL_DIR/k3"
+echo "222 16777216" > "$PITR_WAL_DIR/k3/.kennung"
 : > "$TMP/walg"
 pitr_s3_retention >/dev/null
-eq "laufender Cluster bleibt" "$(grep -c '^db-111 delete everything' "$TMP/walg")" 0
-# Ohne irgendeine behaltene Basissicherung wird nichts ganz gelöscht
+eq "laufender Cluster bleibt, auch ohne behaltene Basissicherung" \
+    "$(grep -c '^db-111 delete everything' "$TMP/walg") $(grep -c '^db-111 delete garbage' "$TMP/walg")" "0 0"
+# Ohne irgendeine behaltene Basissicherung wird nichts ganz gelöscht, auch keine bekannten Cluster
 echo '[]' > "$TMP/s3-db-111.json"
 echo '[]' > "$TMP/s3-db-222.json"
+mkdir -p "$PITR_WAL_DIR/k1"
+echo "111 16777216" > "$PITR_WAL_DIR/k1/.kennung"
 echo "333 16777216" > "$PITR_WAL_DIR/k2/.kennung"
+eq "db-111 und db-222 sind bekannt" "$(pitr_s3_known_clusters | tr '\n' ' ')" "db-111 db-222 db-333 "
 : > "$TMP/walg"
 pitr_s3_retention >/dev/null
 eq "keine behaltene Basissicherung irgendwo: nichts ganz gelöscht" "$(grep -c 'delete everything' "$TMP/walg")" 0
+# Ein unlesbarer Eintrag in einem bekannten Cluster bricht das Aufräumen ab, in einem fremden nicht
+printf '[{"backup_name":"base_000000010000000000000040","wal_file_name":"000000010000000000000040"}]' \
+    > "$TMP/s3-db-111.json"
+: > "$TMP/walg"
+pitr_s3_retention >/dev/null 2>&1
+eq "unlesbarer Eintrag in bekanntem Cluster: Aufräumen scheitert, löscht nichts" \
+    "$? $(grep -c ' delete' "$TMP/walg")" "1 0"
+echo '[]' > "$TMP/s3-db-111.json"
+printf '[{"backup_name":"base_000000010000000000000002","wal_file_name":"000000010000000000000002"}]' \
+    > "$TMP/s3-db-999.json"
+eq "unlesbarer Eintrag in fremdem Cluster: Liste ohne ihn" "$(pitr_s3_base_list 2>/dev/null | grep -c .)" 0
+pitr_s3_retention >/dev/null 2>&1
+eq "unlesbarer Eintrag in fremdem Cluster: Aufräumen läuft" "$?" 0
 # shellcheck disable=SC2034  # gilt für die eingebundenen Funktionen
 PITR_KEEP_DAYS=7
 

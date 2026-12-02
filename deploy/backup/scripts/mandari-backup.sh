@@ -570,6 +570,8 @@ pitr_walg_vars() {
     echo "WALG_PREVENT_WAL_OVERWRITE=true"
     # 1 schaltet beim wal-push die Suche nach weiteren .ready-Dateien ab (gibt es im Puffer nicht)
     echo "WALG_UPLOAD_CONCURRENCY=${PITR_WALG_UPLOAD_CONCURRENCY:-1}"
+    # 1 = ohne Vorausladen (nur für einzelne Abrufe; die Wegwerf-Instanz lädt voraus)
+    if [ -n "${PITR_WALG_DOWNLOAD_CONCURRENCY:-}" ]; then echo "WALG_DOWNLOAD_CONCURRENCY=$PITR_WALG_DOWNLOAD_CONCURRENCY"; fi
 }
 
 walg() {
@@ -585,7 +587,7 @@ walg() {
         # shellcheck disable=SC2030  # nur für wal-g in dieser Subshell
         export PGHOST PGPORT="${PGPORT:-5432}" PGUSER="$PITR_REPL_USER" \
             PGPASSWORD="${BACKUP_PITR_REPL_PASSWORD:-}" PGDATABASE=postgres
-        exec timeout "$limit" wal-g "$@"
+        exec timeout -k 30 "$limit" wal-g "$@"
     )
 }
 
@@ -611,11 +613,11 @@ pitr_s3_clusters() {
 }
 
 # Basissicherungen in der Ablage, je Zeile wie pitr_base_list: Name, Ende (Sekunden seit
-# 1970), Cluster, erstes nötiges WAL-Segment, Packung (walg), Name. Lässt sich ein Eintrag
-# nicht lesen, scheitert die ganze Liste: Das Aufräumen soll nie mit einer unvollständigen
-# Liste rechnen.
+# 1970), Cluster, erstes nötiges WAL-Segment, Packung (walg), Name. Einträge, die sich nicht
+# lesen lassen, fehlen mit einem Hinweis. Für die Cluster in $1 (eine Zeile je Cluster) ist
+# das ein Fehler: Das Aufräumen soll nie mit einer unvollständigen Liste rechnen.
 pitr_s3_base_list() {
-    local clusters cluster json err lines total
+    local strict="${1:-}" clusters cluster json err lines total
     clusters=$(pitr_s3_clusters) || return 1
     err=$(mktemp)
     for cluster in $clusters; do
@@ -624,23 +626,29 @@ pitr_s3_base_list() {
             rm -f "$err"
             return 1
         fi
-        # Zeiten im Format RFC 3339, mit Bruchteilen und Abstand zu UTC
-        if ! lines=$(jq -r --arg c "$cluster" '
+        # Zeiten im Format RFC 3339, mit Bruchteilen und Abstand zu UTC; ein unlesbarer Eintrag
+        # fällt einzeln heraus
+        lines=$(jq -r --arg c "$cluster" '
             def epoch: (.[0:19] + "Z" | fromdateiso8601)
                 - ((capture("(?<s>[+-])(?<h>[0-9]{2}):(?<m>[0-9]{2})$") // null) as $o
                    | if $o == null then 0
                      else (($o.h | tonumber) * 3600 + ($o.m | tonumber) * 60) * (if $o.s == "+" then 1 else -1 end)
                      end);
             (if type == "array" then . else [] end)[]
-            | select((.backup_name // "") | test("^base_[0-9A-F]{24}$"))
-            | select((.wal_file_name // "") | test("^[0-9A-F]{24}$"))
-            | [ .backup_name, ((.finish_time // .time) | epoch | floor | tostring), $c, .wal_file_name, "walg", .backup_name ]
-            | join(" ")' <<< "${json:-[]}" 2> "$err") ||
-            ! total=$(jq 'if type == "array" then length else 0 end' <<< "${json:-[]}" 2> "$err") ||
-            [ "$(grep -c . <<< "$lines")" != "$total" ]; then
-            echo "    Die Liste der Basissicherungen von $cluster ist nicht vollständig lesbar $(head -c 200 "$err")" >&2
-            rm -f "$err"
-            return 1
+            | try (
+                select((.backup_name // "") | test("^base_[0-9A-F]{24}$"))
+                | select((.wal_file_name // "") | test("^[0-9A-F]{24}$"))
+                | [ .backup_name, ((.finish_time // .time) | epoch | floor | tostring), $c, .wal_file_name, "walg", .backup_name ]
+                | join(" ")
+              ) catch empty' <<< "${json:-[]}" 2> "$err")
+        total=$(jq 'if type == "array" then length else 0 end' <<< "${json:-[]}" 2>/dev/null)
+        if [ "$(grep -c . <<< "$lines")" != "${total:-x}" ]; then
+            if grep -qx "$cluster" <<< "$strict"; then
+                echo "    Die Liste der Basissicherungen von $cluster ist nicht vollständig lesbar $(head -c 200 "$err")" >&2
+                rm -f "$err"
+                return 1
+            fi
+            echo "    Hinweis: In $cluster sind nicht alle Basissicherungen lesbar; sie fehlen in der Liste" >&2
         fi
         if [ -n "$lines" ]; then echo "$lines"; fi
     done
@@ -819,11 +827,11 @@ pitr_s3_retention() {
         log "FEHLER: Aufräumen: Ablage nicht lesbar"
         return 1
     fi
-    if ! list=$(pitr_s3_base_list); then
+    known=$(pitr_s3_known_clusters)
+    if ! list=$(pitr_s3_base_list "$known"); then
         log "FEHLER: Aufräumen: Basissicherungen nicht lesbar"
         return 1
     fi
-    known=$(pitr_s3_known_clusters)
     list=$(awk 'NR == FNR { if ($1 != "") known[$1] = 1; next } ($3 in known)' <(echo "$known") - <<< "$list")
     plan=$(pitr_plan "$window" <<< "$list")
     while read -r verdict id _ cluster seg _; do
@@ -1572,16 +1580,20 @@ pitr_wait_instance() {
 # Dateien (Puffer, angefangenes Segment) nur mit Quelle $4 = lokal oder auto, alles andere holt
 # restore_command bei Bedarf mit wal-g wal-fetch (mit Vorausladen) direkt aus dem Bucket.
 pitr_s3_restore_prepare() {
-    local cluster="$1" id="$2" first="$3" source="$4" dir line
+    local cluster="$1" id="$2" first="$3" source="$4" dir line rc=0
     # Erst den Schlüssel an einem kleinen Objekt prüfen: das erste WAL-Segment der Basissicherung
-    if ! PITR_WALG_OUT=$(PITR_WALG_TIMEOUT=120 walg "$cluster" wal-fetch "$first" "$PITR_RESTORE_DIR/probe-segment" 2>&1) ||
-        [ ! -s "$PITR_RESTORE_DIR/probe-segment" ]; then
+    # (ohne Vorausladen). Fehlt es in S3 (74), kann es noch im lokalen Puffer liegen.
+    PITR_WALG_OUT=$(PITR_WALG_TIMEOUT=120 PITR_WALG_DOWNLOAD_CONCURRENCY=1 \
+        walg "$cluster" wal-fetch "$first" "$PITR_RESTORE_DIR/probe-segment" 2>&1) || rc=$?
+    if [ "$rc" -eq 74 ] && [ "$source" != ablage ]; then
+        log "  Das erste WAL-Segment $first liegt nicht in S3 – es muss aus dem lokalen Puffer kommen"
+    elif [ "$rc" -ne 0 ] || [ ! -s "$PITR_RESTORE_DIR/probe-segment" ]; then
         pitr_walg_tail 5
         PITR_ERROR="Das erste WAL-Segment $first der Basissicherung $id ließ sich nicht aus S3 holen und"
         PITR_ERROR="$PITR_ERROR entschlüsseln (passt secrets/pitr_schluessel?): $(pitr_walg_error)"
         return 1
     fi
-    rm -f "$PITR_RESTORE_DIR/probe-segment"
+    rm -rf "$PITR_RESTORE_DIR/probe-segment" "$PITR_RESTORE_DIR/.wal-g"
     log "  wal-g backup-fetch $id aus $(pitr_s3_url "$cluster")"
     if ! PITR_WALG_OUT=$(PITR_WALG_TIMEOUT="$PITR_RESTORE_TIMEOUT" walg "$cluster" backup-fetch "$PITR_RESTORE_DIR/pgdata" "$id" 2>&1); then
         pitr_walg_tail
@@ -1628,7 +1640,7 @@ fi
 . "\$d/walg.env"
 versuch=1
 while :; do
-    timeout 300 wal-g wal-fetch "\$1" "\$2" >> "\$d/wal-fetch.log" 2>&1
+    timeout -k 30 300 wal-g wal-fetch "\$1" "\$2" >> "\$d/wal-fetch.log" 2>&1
     rc=\$?
     [ "\$rc" -eq 0 ] && exit 0
     # 74: nicht in der Ablage, das Archiv endet hier
