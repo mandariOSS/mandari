@@ -27,6 +27,8 @@ TEILWEISE = (
     "Übernahme zurückgenommen. Einzelne Datensätze bleiben an dieser Sitzung, weil an der früheren Veröffentlichung "
     "schon ein Gegenstück steht."
 )
+#: Wert von ``zurueck`` im Formular der Sitzungsvorbereitung: nach dem Zurücknehmen dorthin zurück
+VORBEREITUNG = "vorbereitung"
 
 
 class RISMeetingsView(RISBodiesMixin, WorkViewMixin, TemplateView):
@@ -131,4 +133,7 @@ class RISUebernahmeView(WorkViewMixin, View):
             messages.warning(request, TEILWEISE)
         else:
             messages.success(request, ZURUECKGENOMMEN)
-        return redirect("work:ris_meeting_detail", org_slug=ansicht.organization.slug, meeting_id=kwargs["meeting_id"])
+        # Aus der Sitzungsvorbereitung zurück dorthin, sonst zur Sitzungsseite der Recherche
+        zur_vorbereitung = request.POST.getlist("zurueck") == [VORBEREITUNG]
+        ziel = "work:meeting_prepare" if zur_vorbereitung else "work:ris_meeting_detail"
+        return redirect(ziel, org_slug=ansicht.organization.slug, meeting_id=kwargs["meeting_id"])

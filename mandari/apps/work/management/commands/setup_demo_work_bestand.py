@@ -38,7 +38,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from datetime import time as dt_time
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
@@ -86,7 +86,9 @@ from apps.work.notifications.models import Notification, NotificationPreference,
 from apps.work.organization.models import MemberAbsence
 from apps.work.tasks.models import Task, TaskActivity, TaskChecklistItem, TaskComment, TaskLabel
 from hub.ris import selectors as ris
-from insight_core.models import OParlAgendaItem, OParlMeeting, OParlPaper
+
+if TYPE_CHECKING:
+    from insight_core.models import OParlAgendaItem, OParlMeeting, OParlPaper
 
 FRAKTION = "fraktion-bunte-liste"
 #: Personen der Basisdemo mit eigenem Demo-Konto in Work (Schlüssel aus DEMO_USERS)

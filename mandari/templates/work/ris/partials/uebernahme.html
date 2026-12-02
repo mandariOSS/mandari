@@ -1,7 +1,9 @@
 {% comment %}
 Übernahme der Work-Daten aus einer früheren Veröffentlichung dieser Sitzung (Issue #868), auf der Sitzungsseite der
-Recherche. Kontext: uebernahme (apps.work.ris.models.RisNeuzuordnung oder None), darf_zuruecknehmen (Recht
-organization.edit), meeting und organization. Das Formular löst den Befehl work.risreassignment.revert aus.
+Recherche und in der Sitzungsvorbereitung (bisheriges Erscheinungsbild). Kontext: uebernahme
+(apps.work.ris.models.RisNeuzuordnung oder None), darf_zuruecknehmen (Recht organization.edit), meeting und
+organization; zurueck="vorbereitung" führt nach dem Zurücknehmen auf die Vorbereitung zurück. Das Formular löst den
+Befehl work.risreassignment.revert aus.
 {% endcomment %}
 {% load befehle %}
 {% if uebernahme %}
@@ -12,6 +14,7 @@ organization.edit), meeting und organization. Das Formular löst den Befehl work
         {% csrf_token %}
         {% idempotenzschluessel %}
         <input type="hidden" name="uebernahme" value="{{ uebernahme.pk }}">
+        {% if zurueck %}<input type="hidden" name="zurueck" value="{{ zurueck }}">{% endif %}
         <c-ui.button size="sm" variant="secondary" type="submit">Übernahme zurücknehmen</c-ui.button>
     </form>
     {% endif %}

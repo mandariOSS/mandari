@@ -171,10 +171,7 @@ class DashboardView(WorkViewMixin, TemplateView):
             orgs_by_external_id = {}
             if unresolved_refs:
                 orgs_by_external_id = {
-                    org.external_id: org
-                    for org in ris.organizations_by_external_id(unresolved_refs).only(
-                        "id", "external_id", "name", "short_name"
-                    )
+                    org.external_id: org for org in ris.organization_labels_by_external_id(unresolved_refs)
                 }
 
             ris_count = 0
