@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
@@ -318,7 +318,7 @@ def test_einmalschluessel_abholen_verbraucht_dann_ersatz(aktiv: Any, anna: Any, 
 
 
 def test_keine_schluessel_fremder_organisationen(aktiv: Any, anna: Any, make_member: Any) -> None:
-    andere = OrganizationFactory()
+    andere: Any = cast(Any, OrganizationFactory)()
     dienste.setze_aktiv(andere, True)
     fremd = make_member(andere, RECHTE, email="fremd@example.org")
     einrichten(fremd, andere)
@@ -430,7 +430,7 @@ def test_sicherung_und_tresor(aktiv: Any, anna: Any) -> None:
     # Passwort vorher setzen: Ein Passwortwechsel beendet die Sitzungen des Kontos
     anna.user.set_password(PASSWORT)
     anna.user.save(update_fields=["password"])
-    auth = {"public_key": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo", "signatures": {}}
+    auth: dict[str, Any] = {"public_key": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo", "signatures": {}}
     erste = api(
         anna.user,
         aktiv,

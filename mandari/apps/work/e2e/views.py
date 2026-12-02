@@ -28,6 +28,13 @@ def _json(daten: Any, status: int = 200) -> JsonResponse:
     return antwort
 
 
+def _kontext(ansicht: Any) -> tuple[Any, Any]:
+    """Organisation und Mitgliedschaft der Anfrage (``WorkViewMixin`` hat sie vor der View gesetzt)."""
+    if ansicht.organization is None or ansicht.membership is None:
+        raise Http404("Keine Organisation")
+    return ansicht.organization, ansicht.membership
+
+
 class _E2EAbfrage(WorkViewMixin, View):
     """Grundlage: angemeldet, Mitglied, „Aufgaben anzeigen“ (wie die Gruppe)."""
 
@@ -39,7 +46,7 @@ class E2EStatusView(_E2EAbfrage):
     """Schalter der Organisation, eigene Kennung, eigene Geräte, Tresor und Sicherung vorhanden?"""
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        membership = self.membership
+        organization, membership = _kontext(self)
         geraete = [
             {
                 "device_id": g.device_id,
@@ -52,10 +59,10 @@ class E2EStatusView(_E2EAbfrage):
         sicherung = dienste.sicherung_lesen(membership)
         return _json(
             {
-                "aktiv": dienste.ist_aktiv(self.organization),
-                "organisation": str(self.organization.pk),
+                "aktiv": dienste.ist_aktiv(organization),
+                "organisation": str(organization.pk),
                 "kennung": matrix_kennung(membership.pk),
-                "raum": raum_kennung(self.organization.pk),
+                "raum": raum_kennung(organization.pk),
                 "geraete": geraete,
                 "tresor": dienste.tresor_lesen(membership) is not None,
                 "sicherung": sicherung["version"] if sicherung else None,
@@ -151,12 +158,14 @@ class E2ESeiteView(WorkViewMixin, TemplateView):
     permission_required = dienste.RECHT
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs)
+        oben: Any = super()
+        context: dict[str, Any] = oben.get_context_data(**kwargs)
+        organization, membership = _kontext(self)
         context.update(
             {
                 "page_title": "Ende-zu-Ende-Verschlüsselung",
-                "e2e_aktiv": dienste.ist_aktiv(self.organization),
-                "darf_einstellen": self.membership.has_permission("organization.edit"),
+                "e2e_aktiv": dienste.ist_aktiv(organization),
+                "darf_einstellen": membership.has_permission("organization.edit"),
             }
         )
         return context
@@ -171,4 +180,5 @@ class E2ESeiteView(WorkViewMixin, TemplateView):
             messages.success(request, "Gespeichert.")
         else:
             messages.error(request, ergebnis.meldung)
-        return redirect("work:e2e", org_slug=self.organization.slug)
+        organization, _membership = _kontext(self)
+        return redirect("work:e2e", org_slug=organization.slug)

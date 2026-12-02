@@ -640,7 +640,9 @@ def add_comment(task: Task, membership: Membership, content: str) -> TaskActivit
     return activity
 
 
-def add_encrypted_comment(task: Task, membership: Membership, kommentar_id: uuid.UUID, inhalt: dict) -> TaskActivity:
+def add_encrypted_comment(
+    task: Task, membership: Membership, kommentar_id: uuid.UUID, inhalt: dict[str, Any]
+) -> TaskActivity:
     """
     Ende-zu-Ende verschlüsselten Kommentar anlegen (Issue #1697): ``inhalt`` ist Megolm-Chiffrat, die Kennung erzeugt
     der Browser (sie steht auch im verschlüsselten Text und bindet ihn an diese Stelle). Benachrichtigt wie ein
