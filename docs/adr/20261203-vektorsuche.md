@@ -78,10 +78,17 @@ erwarteter Vorgang unter den ersten zehn.
 | Verfahren | bedeutung Treffer@10 | bedeutung MRR | wörtlich Treffer@10 | wörtlich MRR | Einheiten/s (4 vCPU) | Bits 400: Recall |
 |---|---|---|---|---|---|---|
 | Wörter (v2, heute) | 0,03 | 0,03 | 0,98 | 0,97 | – | – |
+| **bge-m3**, Bedeutung | **0,87** | **0,69** | 0,92 | 0,71 | 0,95 | 0,997 |
+| **bge-m3, hybrid** | **0,87** | **0,69** | **0,98** | **0,97** | | |
+| Qwen3-Embedding-0.6B, Bedeutung | 0,85 | 0,65 | 0,78 | 0,63 | 1,1 | 1,00 |
+| Qwen3-Embedding-0.6B, hybrid | 0,85 | 0,64 | 0,98 | 0,96 | | |
 | granite-278m, Bedeutung | 0,85 | 0,66 | 0,96 | 0,89 | 15,3 | 0,99 |
 | granite-278m, hybrid | 0,85 | 0,65 | 0,98 | 0,96 | | |
 | e5-small, Bedeutung (erster Lauf) | 0,84 | 0,57 | – | – | 8,0 | 0,38 |
-<!-- bge-m3 und qwen3: nachtragen -->
+
+Weitere Werte: bge-m3 braucht 271 Token je Abschnitt (Qwen3 384), 57 ms je Anfrage und 3,8 GB Speicher mit PyTorch
+auf dem Prozessor. Die Ähnlichkeit (Kosinus) des erwarteten Vorgangs liegt bei bge-m3 im Median bei 0,56, im
+unteren Zehntel bei 0,48; eine Mindestähnlichkeit von 0,45 kostete einen Pflichtfall, 0,5 schon vier.
 
 Die Wortsuche v2 findet die Pflichtfälle praktisch nie (sie verlangt alle Wörter). Die Rangfusion behält beides:
 bei den Pflichtfällen so gut wie die Bedeutung allein, beim wörtlichen Satz so gut wie die Wörter. Eine einfache
@@ -112,7 +119,18 @@ legt Erweiterung, Spalten und Index nur an, wenn pgvector da ist; ohne bleibt di
 
 ### 2. Einbettungsmodell bge-m3
 
-<!-- Begründung mit Zahlen nachtragen -->
+bge-m3 findet die meisten Pflichtfälle (0,87) und am weitesten vorn (MRR 0,69), kennt deutsche Verwaltungssprache,
+liest bis 8.192 Token und steht unter MIT-Lizenz. Den Ausschlag gibt der Betrieb: Dasselbe Modell bietet der
+KI-Anbieter der Plattform an (Hetzner Inference, 0,01 € je Million Token), läuft aber auch im eigenen Betrieb
+(text-embeddings-inference). Öffentliche Dokumente bettet der Anbieter in Stunden ein, Suchanfragen und alles
+Nichtöffentliche der eigene Dienst, und beide Vektoren passen zueinander (`vektorindex pruefen` vergleicht sie).
+Qwen3 ist bei wörtlichen Anfragen schwächer und braucht 40 % mehr Token, granite ist schneller, aber bei keinem
+Anbieter zu haben. Die Vorzeichen-Bits taugen für bge-m3 (Recall 0,997).
+
+Auf dem Prozessor schafft bge-m3 rund einen Abschnitt je Sekunde (4 vCPU): Die Erstbefüllung von einigen Millionen
+Abschnitten dauerte so Monate. Sie läuft deshalb über den Anbieter (rund 270 Token je Abschnitt, bei 5 Mio.
+Abschnitten etwa 1,4 Mrd. Token oder 14 € netto); der eigene Dienst bettet Anfragen ein (unter 0,1 s) und hält
+mit dem täglichen Zuwachs nur Schritt, wenn er nicht auch die Dokumente übernimmt.
 
 ### 3. Abschnitte
 
@@ -134,7 +152,8 @@ Aktenzeichen, Titel, Dokument). Der Text der Texterkennung geht vollständig ein
 
 Die Treffer nach Bedeutung (je Vorgang bzw. Sitzung der beste Abschnitt) gehen in die vorhandene Rangfusion der
 gruppierten Suche ein wie ein weiterer Index (Reciprocal Rank Fusion, k = 60, Gewicht `SUCHE_HYBRID_GEWICHT` = 1,0
-neben Vorgängen 1,0, Dateien 0,9, Sitzungen 0,6). Ein Vorgang, den nur die Bedeutung findet, zeigt den passenden
+neben Vorgängen 1,0, Dateien 0,9, Sitzungen 0,6). Ein Abschnitt zählt bis zum Kosinus-Abstand 0,6 (Ähnlichkeit 0,4,
+unter dem unteren Zehntel der erwarteten Treffer). Ein Vorgang, den nur die Bedeutung findet, zeigt den passenden
 Abschnitt als Ausschnitt. Filter ohne Gegenstück in den Abschnitten (Gremium, Art) und „Neueste“ bleiben bei Wörtern.
 Schalter `SUCHE_HYBRID`; dieselbe Funktion dient Bürgerportal, Recherche in Work und KI-Assistent.
 

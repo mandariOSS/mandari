@@ -31,8 +31,9 @@ logger = logging.getLogger(__name__)
 
 #: Höchstens so viele Abschnitte je Anfrage; daraus entstehen meist 20 bis 60 Gruppen
 ABSCHNITTE: Final = 150
-#: Kosinus-Abstand, bis zu dem ein Abschnitt als Treffer zählt (bge-m3: ähnliche Texte liegen unter 0,45)
-MAX_ABSTAND: Final = 0.55
+#: Kosinus-Abstand, bis zu dem ein Abschnitt als Treffer zählt: Ähnlichkeit ab 0,4. Gemessen mit bge-m3 (ADR): Die
+#: erwarteten Treffer liegen im unteren Zehntel bei 0,48; eine Grenze bei 0,45 kostete schon einen Pflichtfall
+MAX_ABSTAND: Final = 0.6
 #: „Ähnliche Vorgänge“ je Vorgang im Cache (Sekunden)
 AEHNLICHE_CACHE: Final = 24 * 3600
 

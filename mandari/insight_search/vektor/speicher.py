@@ -6,7 +6,7 @@ Die Spalte ``suche_abschnitt.vektor`` ist ``halfvec(VEKTOR_DIMENSIONEN)`` (2 Byt
 gespeicherte Spalte ``bits`` mit den **Vorzeichen-Bits** (``binary_quantize``, 128 Byte bei 1024 Dimensionen) und darauf
 ein HNSW-Index. Gesucht wird über die Bits (Hamming), nachsortiert über den vollen Vektor: Der Index bleibt klein
 genug für den Arbeitsspeicher, die Nachsortierung von ``KANDIDATEN`` Abschnitten holt die Genauigkeit zurück (Messung in
-der ADR: Recall@10 0,99 bei echten Einbettungen). Weil die Bits im Tabellenblock stehen, kann PostgreSQL für eine
+der ADR: Recall@10 0,997 mit bge-m3). Weil die Bits im Tabellenblock stehen, kann PostgreSQL für eine
 kleine Kommune auch ohne Index alle ihre Abschnitte exakt vergleichen, ohne die Vektoren zu lesen. Sichtbarkeit und
 Kommune filtern in derselben Abfrage (``hnsw.iterative_scan``): Ein Abschnitt, den die Anfrage nicht sehen darf, kommt
 nie aus der Datenbank.
