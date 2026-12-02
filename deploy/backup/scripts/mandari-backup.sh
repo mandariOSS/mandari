@@ -23,6 +23,11 @@
 #   mandari-backup pitr-plan [--jetzt S] [N]  Aufbewahrung anzeigen, ohne zu löschen
 #   mandari-backup pitr-neue-kette        WAL-Empfang mit neuer Kette und neuem Slot beginnen
 #   mandari-backup pitr-empfang           WAL-Empfänger (startet der Container selbst)
+#   mandari-backup pitr-versand           nur mit BACKUP_PITR_ZIEL=s3: fertige WAL-Segmente nach S3
+#   mandari-backup pitr-s3-pruefen        nur mit BACKUP_PITR_ZIEL=s3: Zugang, Schlüssel, Schreiben, Lesen
+#
+# Ablage für PITR (BACKUP_PITR_ZIEL): restic (Standard, dieselben Repositorys wie die
+# tägliche Sicherung) oder s3 (eigener Bucket über WAL-G, lokal nur ein kleiner Puffer).
 #
 # Konfiguration über Umgebungsvariablen (siehe deploy/backup/.env.example).
 # Statusdateien in /status werden vom Host-Skript backup-watchdog.sh ausgewertet.
@@ -62,6 +67,10 @@ PITR_RESTORE_TIMEOUT=21600
 PITR_LOCK_FILE=/run/mandari-backup-pitr.lock
 PITR_RECEIVE_LOCK_FILE=/run/mandari-backup-pitr-empfang.lock
 PITR_P=(-h "$PITR_RESTORE_DIR/run" -p "$PITR_PORT")
+# Ablage im S3 (BACKUP_PITR_ZIEL=s3): WAL-G, Schlüssel aus dem eingehängten Verzeichnis secrets/
+PITR_ZIEL="${BACKUP_PITR_ZIEL:-restic}"
+PITR_S3_KEY_FILE="${BACKUP_PITR_S3_SCHLUESSEL_DATEI:-/run/secrets/backup/pitr_schluessel}"
+PITR_SHIP_LOCK_FILE=/run/mandari-backup-pitr-versand.lock
 # Namen von WAL-Segmenten und Ketten werden als Zeichenketten verglichen
 export LC_COLLATE=C
 
@@ -337,7 +346,12 @@ cmd_restore_test() {
 #                      .kennung = Systemkennung und Segmentgröße der Datenbank,
 #                      .basis   = zu dieser Kette gibt es eine Basissicherung
 # /pitr/wal/aktuell    Name der laufenden Kette
-# /pitr/basis/         Zwischenablage der Basissicherung bis zur Übertragung
+# /pitr/basis/         Zwischenablage der Basissicherung bis zur Übertragung (nur restic)
+# Mit BACKUP_PITR_ZIEL=s3 ist /pitr/wal nur ein Puffer: pitr-versand schiebt jedes fertige
+# Segment mit WAL-G in den Bucket und löscht es danach lokal (.versendet = zuletzt
+# versendetes Segment der Kette). Die Basissicherung streamt WAL-G über das
+# Replikationsprotokoll direkt in den Bucket. Je Datenbank-Cluster (Systemkennung) ein
+# eigener Ordner db-<systemkennung> unter BACKUP_PITR_S3_PREFIX.
 # Eine neue Kette beginnt, wenn sich das WAL nicht lückenlos fortsetzen lässt:
 # anderer Datenbank-Cluster, Slot fehlt oder hat WAL verloren, pitr-neue-kette.
 # In den Repositorys liegen die Stände unter dem Namen <BACKUP_HOSTNAME>-pitr;
@@ -386,7 +400,8 @@ pitr_prepare_chain() {
         reason="angefordert mit pitr-neue-kette"
     elif [ "$(cat "$PITR_WAL_DIR/$chain/.kennung" 2>/dev/null)" != "$ident" ]; then
         reason="anderer Datenbank-Cluster"
-    elif [ -z "$state" ] && compgen -G "$PITR_WAL_DIR/$chain/*.gz*" >/dev/null; then
+    elif [ -z "$state" ] && { [ -e "$PITR_WAL_DIR/$chain/.versendet" ] ||
+        compgen -G "$PITR_WAL_DIR/$chain/*.gz*" >/dev/null; }; then
         reason="der Replikations-Slot $PITR_SLOT fehlt"
     elif [[ "$state" == *" lost "* ]]; then
         reason="der Replikations-Slot $PITR_SLOT hat WAL verloren"
@@ -507,15 +522,382 @@ pitr_check_receiver() {
     rm -f "$STATUS_DIR/pitr_empfang_failed"
 }
 
-# WAL-Archiv in alle Repositorys übertragen. Der Aufrufer hält die Sperre.
+# -----------------------------------------------------------------------------
+# Ablage im S3 (BACKUP_PITR_ZIEL=s3) mit WAL-G
+# -----------------------------------------------------------------------------
+# WAL-G legt je Datenbank-Cluster einen Ordner db-<systemkennung> an: Nach einem neuen
+# Cluster (Versionssprung, Neuaufbau) beginnen die Namen der WAL-Segmente von vorn und
+# dürfen die alten nicht überschreiben. Jedes Objekt ist komprimiert und mit libsodium
+# (XChaCha20-Poly1305) verschlüsselt und authentifiziert: Ein verändertes oder beschädigtes
+# Objekt lässt sich nicht entschlüsseln. Bei der Übertragung prüft das S3-Protokoll
+# zusätzlich Prüfsummen (BACKUP_PITR_S3_PRUEFSUMMEN).
+
+pitr_s3() { [ "$PITR_ZIEL" = s3 ]; }
+
+# Ordner des Datenbank-Clusters einer Kette ($1 = Verzeichnis der Kette)
+pitr_s3_cluster() {
+    local ident
+    ident=$(cut -d' ' -f1 "$1/.kennung" 2>/dev/null)
+    [[ "$ident" =~ ^[0-9]+$ ]] || return 1
+    echo "db-$ident"
+}
+
+pitr_s3_url() { echo "${BACKUP_PITR_S3_PREFIX%/}${1:+/$1}"; }
+
+# Umgebung für WAL-G, je Zeile NAME=WERT: Ablage des Clusters $1 (leer = oberster Ordner),
+# Zugang, Schlüssel ($2, Standard die eingehängte Datei), Kompression. Die Anmeldung an der
+# Datenbank (nur backup-push braucht sie) ist die Replikationsrolle.
+pitr_walg_vars() {
+    echo "WALG_S3_PREFIX=$(pitr_s3_url "$1")"
+    echo "AWS_ACCESS_KEY_ID=${BACKUP_PITR_S3_ACCESS_KEY:-}"
+    echo "AWS_SECRET_ACCESS_KEY=${BACKUP_PITR_S3_SECRET_KEY:-}"
+    echo "AWS_S3_FORCE_PATH_STYLE=${BACKUP_PITR_S3_PATH_STYLE:-true}"
+    echo "AWS_REQUEST_CHECKSUM_CALCULATION=${BACKUP_PITR_S3_PRUEFSUMMEN:-when_supported}"
+    echo "AWS_RESPONSE_CHECKSUM_VALIDATION=${BACKUP_PITR_S3_PRUEFSUMMEN:-when_supported}"
+    if [ -n "${BACKUP_PITR_S3_ENDPOINT:-}" ]; then echo "AWS_ENDPOINT=$BACKUP_PITR_S3_ENDPOINT"; fi
+    if [ -n "${BACKUP_PITR_S3_REGION:-}" ]; then echo "AWS_REGION=$BACKUP_PITR_S3_REGION"; fi
+    echo "WALG_LIBSODIUM_KEY_PATH=${2:-$PITR_S3_KEY_FILE}"
+    echo "WALG_LIBSODIUM_KEY_TRANSFORM=hex"
+    echo "WALG_COMPRESSION_METHOD=${BACKUP_PITR_S3_KOMPRESSION:-zstd}"
+    echo "WALG_PREVENT_WAL_OVERWRITE=true"
+    # 1 schaltet beim wal-push die Suche nach weiteren .ready-Dateien ab (gibt es im Puffer nicht)
+    echo "WALG_UPLOAD_CONCURRENCY=${PITR_WALG_UPLOAD_CONCURRENCY:-1}"
+}
+
+walg() {
+    local cluster="$1" vars
+    shift
+    mapfile -t vars < <(pitr_walg_vars "$cluster")
+    env "${vars[@]}" PGHOST="$PGHOST" PGPORT="${PGPORT:-5432}" PGUSER="$PITR_REPL_USER" \
+        PGPASSWORD="${BACKUP_PITR_REPL_PASSWORD:-}" PGDATABASE=postgres wal-g "$@"
+}
+
+# Letzte Fehlermeldung von WAL-G aus PITR_WALG_OUT (die Ausgabe des letzten Aufrufs)
+pitr_walg_error() {
+    local line
+    line=$(grep -E 'ERROR|FATAL|[Ee]rror' <<< "${PITR_WALG_OUT:-}" | tail -n 1)
+    [ -n "$line" ] || line=$(tail -n 1 <<< "${PITR_WALG_OUT:-}")
+    echo "${line:0:300}"
+}
+
+pitr_walg_tail() { tail -n "${1:-15}" <<< "${PITR_WALG_OUT:-}" | sed 's/^/    wal-g: /'; }
+
+# Datenbank-Cluster in der Ablage
+pitr_s3_clusters() {
+    PITR_WALG_OUT=$(walg "" st ls 2>&1) || return 1
+    sed -nE 's#^dir[[:space:]].*[[:space:]](db-[0-9]+)/?[[:space:]]*$#\1#p' <<< "$PITR_WALG_OUT" | sort -u
+}
+
+# Basissicherungen in der Ablage, je Zeile wie pitr_base_list: Name, Ende (Sekunden seit
+# 1970), Cluster, erstes nötiges WAL-Segment, Packung (walg), Name
+pitr_s3_base_list() {
+    local clusters cluster json err
+    clusters=$(pitr_s3_clusters) || return 1
+    err=$(mktemp)
+    for cluster in $clusters; do
+        if ! json=$(walg "$cluster" backup-list --json --detail 2> "$err"); then
+            PITR_WALG_OUT=$(cat "$err")
+            rm -f "$err"
+            return 1
+        fi
+        # Zeiten im Format RFC 3339, mit Bruchteilen und Abstand zu UTC
+        jq -r --arg c "$cluster" '
+            def epoch: (.[0:19] + "Z" | fromdateiso8601)
+                - ((capture("(?<s>[+-])(?<h>[0-9]{2}):(?<m>[0-9]{2})$") // null) as $o
+                   | if $o == null then 0
+                     else (($o.h | tonumber) * 3600 + ($o.m | tonumber) * 60) * (if $o.s == "+" then 1 else -1 end)
+                     end);
+            (if type == "array" then . else [] end)[]
+            | select((.backup_name // "") | test("^base_[0-9A-F]{24}$"))
+            | select((.wal_file_name // "") | test("^[0-9A-F]{24}$"))
+            | [ .backup_name, ((.finish_time // .time) | epoch | floor | tostring), $c, .wal_file_name, "walg", .backup_name ]
+            | join(" ")' <<< "${json:-[]}" 2>/dev/null
+    done
+    rm -f "$err"
+}
+
+# Lokal wartende WAL-Dateien: "N Segmente (M MB)"
+pitr_s3_backlog() {
+    local count size
+    count=$(find "$PITR_WAL_DIR" -path "$PITR_WAL_DIR/k*" -type f -name '*.gz' 2>/dev/null | wc -l)
+    size=$(du -sm "$PITR_WAL_DIR" 2>/dev/null | cut -f1)
+    echo "$count Segmente (${size:-0} MB im Puffer)"
+}
+
+# Versandsperre: wartet höchstens $1 Sekunden (0 = gar nicht). Eigener Deskriptor 6: Die
+# Übertragung nach S3 läuft unabhängig von den restic-Läufen, auch während der Sicherung.
+pitr_ship_lock() {
+    local waited=0
+    exec 6>"$PITR_SHIP_LOCK_FILE"
+    until flock -n 6; do
+        if [ "$waited" -ge "$1" ]; then
+            exec 6>&-
+            return 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+# Fertige Segmente und Timeline-Dateien aller Ketten in der Reihenfolge ihrer Namen nach S3
+# schieben und lokal löschen. Beim ersten Fehler ist Schluss: Was danach kommt, bleibt im
+# Puffer und folgt beim nächsten Lauf. Ergebnis in PITR_SHIP_COUNT und
+# PITR_SHIP_ERROR. Der Aufrufer hält die Versandsperre.
+pitr_s3_push_all() {
+    local dir cluster file name tmp="$PITR_WAL_DIR/.versand"
+    PITR_SHIP_COUNT=0 PITR_SHIP_ERROR=""
+    if ! { rm -rf "$tmp" && mkdir -p "$tmp" && chmod 700 "$tmp"; }; then
+        PITR_SHIP_ERROR="Arbeitsverzeichnis $tmp nicht anlegbar"
+        return 1
+    fi
+    for dir in "$PITR_WAL_DIR"/k*/; do
+        dir="${dir%/}"
+        [ -d "$dir" ] || continue
+        cluster=$(pitr_s3_cluster "$dir") || continue
+        for file in "$dir"/*; do
+            [ -f "$file" ] || continue
+            name=$(basename "$file")
+            name="${name%.gz}"
+            # Nur vollständige Segmente (24 Zeichen) und Timeline-Dateien; *.partial bleibt
+            [[ "$name" =~ ^[0-9A-F]{24}$ || "$name" =~ ^[0-9A-F]{8}\.history$ ]] || continue
+            if [[ "$file" == *.gz ]]; then
+                if ! gzip -dc "$file" > "$tmp/$name"; then
+                    PITR_SHIP_ERROR="WAL-Datei $name lässt sich nicht entpacken"
+                    rm -rf "$tmp"
+                    return 1
+                fi
+            elif ! cp "$file" "$tmp/$name"; then
+                PITR_SHIP_ERROR="WAL-Datei $name nicht lesbar"
+                rm -rf "$tmp"
+                return 1
+            fi
+            if ! PITR_WALG_OUT=$(walg "$cluster" wal-push "$tmp/$name" 2>&1); then
+                PITR_SHIP_ERROR="wal-g wal-push $name: $(pitr_walg_error)"
+                rm -rf "$tmp"
+                return 1
+            fi
+            rm -f "$tmp/$name" "$file"
+            if [[ "$name" != *.history ]]; then echo "$name" > "$dir/.versendet"; fi
+            PITR_SHIP_COUNT=$((PITR_SHIP_COUNT + 1))
+        done
+    done
+    rm -rf "$tmp"
+}
+
+# Versand nach S3 mit Statusdateien; mit $1 = leise nur Fehler ins Protokoll.
+# Der Aufrufer hält die Versandsperre.
+pitr_s3_ship() {
+    local quiet="${1:-}" last
+    if pitr_s3_push_all; then
+        last=$(cat "$PITR_WAL_DIR/$(pitr_chain)/.versendet" 2>/dev/null)
+        echo "$(now_utc) WAL in S3 bis Segment ${last:-(noch keines)} der Kette $(pitr_chain), lokal wartet nichts" \
+            > "$STATUS_DIR/pitr_wal_last_success"
+        rm -f "$STATUS_DIR/pitr_wal_last_error"
+        if [ -z "$quiet" ]; then
+            log "[s3] $PITR_SHIP_COUNT WAL-Dateien übertragen, in S3 bis Segment ${last:-(noch keines)}"
+        fi
+        return 0
+    fi
+    echo "$(now_utc) WAL-Übertragung nach S3 fehlgeschlagen: $PITR_SHIP_ERROR. Lokal warten $(pitr_s3_backlog)" \
+        > "$STATUS_DIR/pitr_wal_last_error"
+    log "FEHLER: WAL-Übertragung nach S3: $PITR_SHIP_ERROR"
+    pitr_walg_tail 5
+    return 1
+}
+
+# Lokale Ketten aufräumen, die nicht mehr laufen: Alles ist versendet, und das angefangene
+# Segment vom Ende der Kette ist älter als das Fenster.
+pitr_s3_prune_local() {
+    local current dir name
+    current=$(pitr_chain)
+    for dir in "$PITR_WAL_DIR"/k*/; do
+        dir="${dir%/}"
+        [ -d "$dir" ] || continue
+        name=$(basename "$dir")
+        [ "$name" != "$current" ] || continue
+        if compgen -G "$dir/*.gz" >/dev/null; then continue; fi
+        if [ -n "$(find "$dir" -type f -mtime "-$PITR_KEEP_DAYS" 2>/dev/null | head -n 1)" ]; then continue; fi
+        log "  Lokale WAL-Kette $name ist versendet und älter als das Fenster – entfernt"
+        rm -rf "$dir"
+    done
+}
+
+# Aufbewahrung in S3: dieselbe Rechnung wie für restic (pitr_plan), je Cluster umgesetzt.
+# Behalten wird alles ab der ältesten behaltenen Basissicherung eines Clusters; WAL-G löscht
+# davor Basissicherungen und WAL zusammen (delete before) und räumt Reste abgebrochener
+# Läufe sowie WAL vor der ältesten Basissicherung weg (delete garbage). Ein älterer Cluster,
+# von dem nichts mehr gebraucht wird, verschwindet ganz – aber nur, wenn ein anderer
+# Cluster eine behaltene Basissicherung hat, und nie der laufende.
+pitr_s3_retention() {
+    local window clusters list plan verdict id cluster seg current any=0 failed=()
+    local -A oldest_id=() oldest_seg=() drop=()
+    window=$(( $(date +%s) - PITR_KEEP_DAYS * 86400 ))
+    if ! clusters=$(pitr_s3_clusters); then
+        log "FEHLER: Aufräumen: Ablage nicht lesbar: $(pitr_walg_error)"
+        return 1
+    fi
+    if ! list=$(pitr_s3_base_list); then
+        log "FEHLER: Aufräumen: Basissicherungen nicht lesbar: $(pitr_walg_error)"
+        return 1
+    fi
+    plan=$(pitr_plan "$window" <<< "$list")
+    while read -r verdict id _ cluster seg _; do
+        [ -n "$verdict" ] || continue
+        if [ "$verdict" = loeschen ]; then
+            drop[$cluster]=1
+            continue
+        fi
+        any=1
+        if [ -z "${oldest_seg[$cluster]:-}" ] || [[ "$seg" < "${oldest_seg[$cluster]}" ]]; then
+            oldest_id[$cluster]="$id"
+            oldest_seg[$cluster]="$seg"
+        fi
+    done <<< "$plan"
+    current=$(pitr_s3_cluster "$PITR_WAL_DIR/$(pitr_chain)" 2>/dev/null)
+    for cluster in $clusters; do
+        # Schutz vor einem Löschen im obersten Ordner
+        [[ "$cluster" =~ ^db-[0-9]+$ ]] || continue
+        if [ -n "${oldest_id[$cluster]:-}" ]; then
+            if [ -n "${drop[$cluster]:-}" ]; then
+                log "[s3] $cluster: Basissicherungen vor ${oldest_id[$cluster]} (Fenster $PITR_KEEP_DAYS Tage) samt WAL entfernen"
+                PITR_WALG_OUT=$(walg "$cluster" delete before "${oldest_id[$cluster]}" --confirm 2>&1) ||
+                    failed+=("$cluster (delete before: $(pitr_walg_error))")
+            fi
+            PITR_WALG_OUT=$(walg "$cluster" delete garbage --confirm 2>&1) ||
+                failed+=("$cluster (delete garbage: $(pitr_walg_error))")
+        elif [ "$any" -eq 1 ] && [ -n "$current" ] && [ "$cluster" != "$current" ]; then
+            log "[s3] $cluster: älterer Datenbank-Cluster ohne behaltene Basissicherung – entfernt"
+            PITR_WALG_OUT=$(walg "$cluster" delete everything FORCE --confirm 2>&1) ||
+                failed+=("$cluster (delete everything: $(pitr_walg_error))")
+        fi
+    done
+    pitr_s3_prune_local
+    if [ ${#failed[@]} -gt 0 ]; then
+        log "FEHLER: Aufräumen ${failed[*]}"
+        return 1
+    fi
+}
+
+# Basissicherung mit WAL-G: BASE_BACKUP über das Replikationsprotokoll, gestreamt in den
+# Bucket, ohne Zwischenablage auf dem Server. Das WAL der Laufzeit kommt aus dem Archiv;
+# pitr_ship_wal danach schließt das letzte Segment ab und überträgt es.
+pitr_s3_base_backup() {
+    local chain="$1" started="$2" cluster name failed=() PITR_WALG_UPLOAD_CONCURRENCY=4
+    if ! cluster=$(pitr_s3_cluster "$PITR_WAL_DIR/$chain"); then
+        pitr_base_error "Die WAL-Kette $chain hat keine Kennung"
+        return 1
+    fi
+    if [ "$(pitr_segsize "$PITR_WAL_DIR/$chain")" != 16777216 ]; then
+        pitr_base_error "Die Ablage in S3 unterstützt nur WAL-Segmente von 16 MB"
+        return 1
+    fi
+    log "  wal-g backup-push über das Replikationsprotokoll nach $(pitr_s3_url "$cluster") (Kette $chain)"
+    if ! PITR_WALG_OUT=$(walg "$cluster" backup-push 2>&1); then
+        pitr_walg_tail
+        pitr_base_error "wal-g backup-push fehlgeschlagen: $(pitr_walg_error)"
+        return 1
+    fi
+    name=$(grep -oE 'base_[0-9A-F]{24}' <<< "$PITR_WALG_OUT" | tail -n 1)
+    if [ "$(pitr_chain)" != "$chain" ]; then
+        # Ohne lückenloses WAL ist sie nicht einspielbar: wieder entfernen
+        if [ -n "$name" ]; then walg "$cluster" delete target "$name" --confirm >/dev/null 2>&1; fi
+        pitr_base_error "Die WAL-Kette wechselte während der Basissicherung – sie wird verworfen"
+        return 1
+    fi
+    log "  Basissicherung ${name:-?} in S3"
+    : > "$PITR_WAL_DIR/$chain/.basis"
+    pitr_ship_wal || failed+=("WAL-Übertragung")
+    pitr_retention || failed+=("Aufräumen")
+    if [ ${#failed[@]} -gt 0 ]; then
+        pitr_base_error "Basissicherung ${name:-?} unvollständig: ${failed[*]}"
+        return 1
+    fi
+    echo "$(now_utc) Basissicherung ${name:-?} in S3 ($cluster), Kette $chain, Dauer $(( $(date +%s) - started )) s" \
+        > "$STATUS_DIR/pitr_basis_last_success"
+    rm -f "$STATUS_DIR/pitr_basis_last_error"
+    log "=== Basissicherung erfolgreich nach $(( $(date +%s) - started )) s"
+}
+
+# Nur mit BACKUP_PITR_ZIEL=s3, jede Minute: fertige Segmente nach S3. Läuft schon ein
+# Versand, endet der Aufruf still.
+cmd_pitr_versand() {
+    pitr_require_enabled
+    if ! pitr_s3; then
+        log "pitr-versand gilt nur für BACKUP_PITR_ZIEL=s3."
+        exit 64
+    fi
+    pitr_ship_lock 0 || return 0
+    pitr_s3_ship leise
+}
+
+# Einrichtung prüfen: Werte, Schlüssel, Schreib- und Lesezugriff, vorhandene Stände
+cmd_pitr_s3_pruefen() {
+    local problems=0 clusters list
+    problem() {
+        log "  FEHLT: $*"
+        problems=$((problems + 1))
+    }
+    if ! pitr_s3; then
+        log "pitr-s3-pruefen gilt nur für BACKUP_PITR_ZIEL=s3."
+        exit 64
+    fi
+    log "=== Ablage in S3: $(pitr_s3_url "")${BACKUP_PITR_S3_ENDPOINT:+ über $BACKUP_PITR_S3_ENDPOINT}"
+    [[ "${BACKUP_PITR_S3_PREFIX:-}" =~ ^s3://[a-z0-9][a-z0-9.-]+[a-z0-9](/.*)?$ ]] ||
+        problem "BACKUP_PITR_S3_PREFIX erwartet s3://<bucket>/<pfad>"
+    [ -n "${BACKUP_PITR_S3_ACCESS_KEY:-}" ] || problem "BACKUP_PITR_S3_ACCESS_KEY"
+    [ -n "${BACKUP_PITR_S3_SECRET_KEY:-}" ] || problem "BACKUP_PITR_S3_SECRET_KEY"
+    if [ ! -r "$PITR_S3_KEY_FILE" ]; then
+        problem "Schlüsseldatei $PITR_S3_KEY_FILE (secrets/pitr_schluessel, erzeugen: openssl rand -hex 32)"
+    elif ! tr -d '[:space:]' < "$PITR_S3_KEY_FILE" | grep -Eq '^[0-9a-fA-F]{64}$'; then
+        problem "Die Schlüsseldatei enthält keinen Schlüssel aus 64 Hex-Zeichen (openssl rand -hex 32)"
+    fi
+    case "${BACKUP_PITR_S3_KOMPRESSION:-zstd}" in
+        zstd | lz4 | lzma) ;;
+        *) problem "BACKUP_PITR_S3_KOMPRESSION erwartet zstd, lz4 oder lzma" ;;
+    esac
+    if [ "$problems" -gt 0 ]; then
+        log "Die Ablage ist noch nicht eingerichtet ($problems Punkte)."
+        return 1
+    fi
+    if PITR_WALG_OUT=$(walg "" st check write 2>&1); then
+        log "  Schreiben: gelingt"
+    else
+        pitr_walg_tail 5
+        problem "Schreiben in den Bucket scheitert: $(pitr_walg_error)"
+    fi
+    if PITR_WALG_OUT=$(walg "" st check read 2>&1); then
+        log "  Lesen: gelingt"
+    else
+        pitr_walg_tail 5
+        problem "Lesen aus dem Bucket scheitert: $(pitr_walg_error)"
+    fi
+    if clusters=$(pitr_s3_clusters) && list=$(pitr_s3_base_list); then
+        log "  Datenbank-Cluster in der Ablage: ${clusters:-keine}; Basissicherungen: $(grep -c . <<< "$list")"
+    else
+        problem "Die Ablage lässt sich nicht auflisten: $(pitr_walg_error)"
+    fi
+    if [ "$problems" -gt 0 ]; then
+        log "Die Ablage ist nicht bereit ($problems Punkte)."
+        return 1
+    fi
+    log "Die Ablage ist bereit."
+}
+
+# WAL-Archiv übertragen: nach S3 oder in alle Repositorys. Mit restic hält der Aufrufer die
+# Sperre; für S3 nimmt die Funktion die Versandsperre selbst.
 pitr_ship_wal() {
-    local chain dir seg waited=0 n rlabel failed=()
+    local chain dir seg waited=0 n rlabel rc=0 failed=()
     chain=$(pitr_chain)
     dir="$PITR_WAL_DIR/$chain"
     if [ -z "$chain" ] || [ ! -d "$dir" ]; then
         echo "$(now_utc) Keine WAL-Kette unter $PITR_WAL_DIR – läuft der WAL-Empfang?" \
             > "$STATUS_DIR/pitr_wal_last_error"
         log "FEHLER: keine WAL-Kette unter $PITR_WAL_DIR"
+        return 1
+    fi
+    if pitr_s3 && ! pitr_ship_lock 600; then
+        echo "$(now_utc) Der Versand nach S3 hängt seit zehn Minuten (Sperre besetzt)" > "$STATUS_DIR/pitr_wal_last_error"
+        log "FEHLER: Der Versand nach S3 hängt (Sperre besetzt)"
         return 1
     fi
     # Angefangenes Segment abschließen, damit außer Haus höchstens der Takt fehlt.
@@ -525,6 +907,11 @@ pitr_ship_wal() {
         sleep 1
         waited=$((waited + 1))
     done
+    if pitr_s3; then
+        pitr_s3_ship || rc=1
+        exec 6>&-
+        return "$rc"
+    fi
     for n in $(repo_numbers); do
         rlabel=$(repo_label "$n")
         if repo "$n" backup "$PITR_WAL_DIR" --host "$PITR_HOST_TAG" --tag pitr-wal --quiet \
@@ -549,6 +936,11 @@ cmd_pitr_wal() {
     pitr_require_enabled
     local rc=0
     pitr_check_receiver || rc=1
+    if pitr_s3; then
+        # S3 hängt nicht an den restic-Läufen: Die Übertragung läuft auch während der Sicherung
+        pitr_ship_wal || rc=1
+        return "$rc"
+    fi
     exec 9>"$LOCK_FILE"
     if ! flock -n 9; then
         log "Ein anderer Backup-Vorgang läuft – das WAL folgt beim nächsten Takt."
@@ -593,6 +985,10 @@ pitr_base_backup() {
     if [ "$(pitr_psql -c "select count(*) from pg_tablespace where spcname not in ('pg_default', 'pg_global')")" != 0 ]; then
         pitr_base_error "Zusätzliche Tablespaces werden nicht unterstützt"
         return 1
+    fi
+    if pitr_s3; then
+        pitr_s3_base_backup "$chain" "$started"
+        return
     fi
 
     label=$(date -u +%Y%m%dT%H%M%SZ)
@@ -658,6 +1054,10 @@ cmd_pitr_basis() {
 # Kette, erstes nötiges WAL-Segment, Packung, Pfad im Stand
 pitr_base_list() {
     local json
+    if pitr_s3; then
+        pitr_s3_base_list
+        return
+    fi
     json=$(repo "$1" --retry-lock 10m snapshots --host "$PITR_HOST_TAG" --tag pitr-basis --json) || return 1
     jq -r '(. // [])[] | . as $s | ($s.tags // []) as $t
         | [ $s.id,
@@ -729,6 +1129,10 @@ pitr_prune_local_wal() {
 # Sicherung frei (forget --prune im nächsten Lauf).
 pitr_retention() {
     local window n rlabel list verdict id chain seg oldest="" complete=1 forget failed=()
+    if pitr_s3; then
+        pitr_s3_retention
+        return
+    fi
     window=$(( $(date +%s) - PITR_KEEP_DAYS * 86400 ))
     for n in $(repo_numbers); do
         rlabel=$(repo_label "$n")
@@ -787,17 +1191,38 @@ cmd_pitr_plan() {
     done
     window=$(( now - PITR_KEEP_DAYS * 86400 ))
     log "Aufbewahrung $PITR_KEEP_DAYS Tage: erreichbar bleibt jeder Zeitpunkt ab $(pitr_utc "$window")"
-    for n in $(repo_numbers); do
+    for n in $(pitr_targets); do
         if [ -n "$only" ] && [ "$only" != "$n" ]; then continue; fi
-        rlabel=$(repo_label "$n")
+        rlabel=$(pitr_target_label "$n")
         log "=== $rlabel"
-        list=$(pitr_base_list "$n") || return 1
+        if ! list=$(pitr_base_list "$n"); then
+            log "FEHLER: Basissicherungen nicht lesbar${PITR_WALG_OUT:+: $(pitr_walg_error)}"
+            return 1
+        fi
         while read -r verdict id ended chain seg _; do
             [ -n "$verdict" ] || continue
-            printf '  %-8s Basissicherung fertig %s, Kette %s, WAL ab %s (%s)\n' \
-                "$verdict" "$(pitr_utc "$ended")" "$chain" "$seg" "${id:0:8}"
+            printf '  %-8s Basissicherung fertig %s, %s %s, WAL ab %s (%s)\n' \
+                "$verdict" "$(pitr_utc "$ended")" "$(pitr_chain_word)" "$chain" "$seg" "$(pitr_short_id "$id")"
         done <<< "$(pitr_plan "$window" <<< "$list")"
     done
+}
+
+# Ziele der Wiederherstellung auf einen Zeitpunkt: die Repositorys oder die Ablage in S3
+pitr_targets() {
+    if pitr_s3; then echo s3; else repo_numbers; fi
+}
+pitr_target_label() {
+    if pitr_s3; then echo S3; else repo_label "$1"; fi
+}
+# Mit restic gehört eine Basissicherung zu einer Kette, in S3 zu einem Cluster-Ordner
+pitr_chain_word() {
+    if pitr_s3; then echo Cluster; else echo Kette; fi
+}
+pitr_short_id() {
+    if pitr_s3; then echo "$1"; else echo "${1:0:8}"; fi
+}
+pitr_where() {
+    if pitr_s3; then echo "Ablage S3"; else echo "Repository $(repo_label "$1")"; fi
 }
 
 # Erste Lücke in der Folge vollständiger Segmente eines Verzeichnisses: gibt das
@@ -832,6 +1257,10 @@ cmd_pitr_status() {
     else
         log "Slot $PITR_SLOT: Datenbank $PGHOST nicht erreichbar"
     fi
+    if pitr_s3; then
+        pitr_s3_status "$chain"
+        return
+    fi
     for dir in "$PITR_WAL_DIR"/k*/; do
         [ -d "$dir" ] || continue
         name=$(basename "$dir")
@@ -857,6 +1286,38 @@ cmd_pitr_status() {
         latest=$(repo "$n" snapshots --host "$PITR_HOST_TAG" --tag pitr-wal --latest 1 --json |
             jq -r '(. // []) | (.[-1].time // "keiner")')
         echo "  Neuester WAL-Stand: $latest"
+    done
+}
+
+# pitr-status mit Ablage in S3: Puffer je Kette, Basissicherungen je Cluster, WAL in der Ablage
+pitr_s3_status() {
+    local chain="$1" dir name waiting clusters cluster json
+    log "Ablage: $(pitr_s3_url "")${BACKUP_PITR_S3_ENDPOINT:+ über $BACKUP_PITR_S3_ENDPOINT}," \
+        "Kompression ${BACKUP_PITR_S3_KOMPRESSION:-zstd}, verschlüsselt mit libsodium"
+    for dir in "$PITR_WAL_DIR"/k*/; do
+        [ -d "$dir" ] || continue
+        dir="${dir%/}"
+        name=$(basename "$dir")
+        waiting=$(find "$dir" -maxdepth 1 -type f -name '*.gz' | wc -l)
+        if [ "$name" = "$chain" ]; then name="$name (läuft)"; fi
+        log "Kette $name ($(pitr_s3_cluster "$dir" || echo 'ohne Kennung')): $waiting Segmente warten auf den Versand," \
+            "zuletzt versendet: $(cat "$dir/.versendet" 2>/dev/null || echo keines)"
+    done
+    if ! clusters=$(pitr_s3_clusters); then
+        log "FEHLER: Die Ablage ist nicht lesbar: $(pitr_walg_error)"
+        return 1
+    fi
+    for cluster in $clusters; do
+        log "=== $cluster"
+        if ! json=$(walg "$cluster" backup-list --json --detail 2>/dev/null); then
+            log "  Basissicherungen nicht lesbar"
+            continue
+        fi
+        jq -r '(if type == "array" then . else [] end)[]
+            | "  Basissicherung fertig \(.finish_time // .time), WAL ab \(.wal_file_name),"
+              + " \((((.compressed_size // 0) / 1048576) | floor)) MB in der Ablage (\(.backup_name))"' \
+            <<< "${json:-[]}" 2>/dev/null
+        walg "$cluster" wal-show 2>/dev/null | sed 's/^/  /'
     done
 }
 
@@ -960,7 +1421,7 @@ pitr_start_instance() {
     options="$options -c lc_messages=C -c timezone=UTC -c log_timezone=UTC -c fsync=off"
     # Ohne die Sperrdateien dieses Skripts: Die Instanz kann es überleben (--behalten)
     su-exec postgres pg_ctl -D "$PITR_RESTORE_DIR/pgdata" -l "$PITR_RESTORE_DIR/postgres.log" -W \
-        -o "$options" start >/dev/null 7>&- 9>&-
+        -o "$options" start >/dev/null 6>&- 7>&- 9>&-
 }
 
 # Wartet, bis die Wegwerf-Instanz Verbindungen annimmt (0), sich beendet hat (1)
@@ -982,22 +1443,101 @@ pitr_wait_instance() {
     return 2
 }
 
+# Basissicherung $2 des Clusters $1 aus S3 holen und das WAL bereitstellen: lokal liegende
+# Dateien (Puffer, angefangenes Segment) nur mit Quelle $4 = lokal oder auto, alles andere holt
+# restore_command bei Bedarf mit wal-g wal-fetch (mit Vorausladen) direkt aus dem Bucket.
+pitr_s3_restore_prepare() {
+    local cluster="$1" id="$2" first="$3" source="$4" dir line
+    log "  wal-g backup-fetch $id aus $(pitr_s3_url "$cluster")"
+    if ! PITR_WALG_OUT=$(walg "$cluster" backup-fetch "$PITR_RESTORE_DIR/pgdata" "$id" 2>&1); then
+        pitr_walg_tail
+        PITR_ERROR="Die Basissicherung $id ließ sich nicht aus S3 holen: $(pitr_walg_error)"
+        return 1
+    fi
+    mkdir -p "$PITR_RESTORE_DIR/pgdata/pg_wal" && chmod 700 "$PITR_RESTORE_DIR/pgdata" || return 1
+    if [ "$source" != ablage ]; then
+        for dir in "$PITR_WAL_DIR"/k*/; do
+            dir="${dir%/}"
+            [ "$(pitr_s3_cluster "$dir" 2>/dev/null)" = "$cluster" ] || continue
+            log "  Puffer der Kette $(basename "$dir") einbeziehen"
+            pitr_stage_wal "$dir" "$first" cp || return 1
+        done
+    fi
+    # restore_command läuft als Benutzer postgres und liest den Schlüssel nicht unter
+    # /run/secrets: eine Kopie im Verzeichnis der Wegwerf-Instanz (700), gelöscht mit ihr
+    if ! install -m 600 "$PITR_S3_KEY_FILE" "$PITR_RESTORE_DIR/schluessel"; then
+        PITR_ERROR="Schlüsseldatei $PITR_S3_KEY_FILE nicht lesbar"
+        return 1
+    fi
+    while IFS= read -r line; do
+        printf "export %s='%s'\n" "${line%%=*}" "$(printf '%s' "${line#*=}" | sed "s/'/'\\\\''/g")"
+    done < <(pitr_walg_vars "$cluster" "$PITR_RESTORE_DIR/schluessel") > "$PITR_RESTORE_DIR/walg.env"
+    chmod 600 "$PITR_RESTORE_DIR/walg.env"
+    cat > "$PITR_RESTORE_DIR/wal-holen.sh" <<EOF
+#!/bin/sh
+# restore_command der Wegwerf-Instanz: Segment \$1 nach \$2. Zuerst vollständige Dateien
+# aus dem lokalen Puffer, dann aus S3; ein angefangenes Segment des Empfängers zuletzt.
+d="$PITR_RESTORE_DIR"
+if [ -f "\$d/wal/\$1.gz" ]; then
+    exec gzip -dc "\$d/wal/\$1.gz" > "\$2"
+fi
+. "\$d/walg.env"
+versuch=1
+while :; do
+    wal-g wal-fetch "\$1" "\$2" >> "\$d/wal-fetch.log" 2>&1
+    rc=\$?
+    [ "\$rc" -eq 0 ] && exit 0
+    # 74: nicht in der Ablage, das Archiv endet hier
+    [ "\$rc" -eq 74 ] && break
+    rm -f "\$2"
+    if [ "\$versuch" -ge 5 ]; then
+        echo "\$1 (wal-g endete mit Code \$rc)" >> "\$d/wal-fetch.fehler"
+        exit 1
+    fi
+    versuch=\$((versuch + 1))
+    sleep 3
+done
+if [ -f "\$d/wal/\$1" ]; then
+    exec cp "\$d/wal/\$1" "\$2"
+fi
+exit 1
+EOF
+}
+
 pitr_restore_build() {
-    local n="$1" target="$2" source="$3" base id ended chain seg packing path ext=tar.gz src gap rc
-    local untar=(tar -x -f -)
+    local n="$1" target="$2" source="$3" base id ended chain seg packing path ext=tar.gz
     if ! base=$(pitr_pick_base "$n" "$target"); then
-        PITR_ERROR="Im Repository $(repo_label "$n") gibt es keine Basissicherung, die vor dem Zeitpunkt fertig war"
+        PITR_ERROR="In der Ablage $(pitr_target_label "$n") gibt es keine Basissicherung, die vor dem Zeitpunkt fertig war"
+        if [ -n "${PITR_WALG_OUT:-}" ] && pitr_s3; then PITR_ERROR="$PITR_ERROR (wal-g: $(pitr_walg_error))"; fi
         return 1
     fi
     read -r id ended chain seg packing path <<< "$base"
-    if [ "$packing" = tar ]; then ext=tar; else untar+=(-z); fi
-    PITR_BASE="$(basename "$path") (fertig $(pitr_utc "$ended"), Kette $chain)"
+    if [ "$packing" = tar ]; then ext=tar; fi
+    if pitr_s3; then
+        PITR_BASE="$id (fertig $(pitr_utc "$ended"), Cluster $chain)"
+    else
+        PITR_BASE="$(basename "$path") (fertig $(pitr_utc "$ended"), Kette $chain)"
+    fi
     log "  Basissicherung $PITR_BASE"
 
     rm -rf "$PITR_RESTORE_DIR"
     mkdir -p "$PITR_RESTORE_DIR/pgdata" "$PITR_RESTORE_DIR/run" "$PITR_RESTORE_DIR/wal" || return 1
     # Der Stand enthält alle Daten: nur für root und den Benutzer der Instanz
     chmod 700 "$PITR_RESTORE_DIR" "$PITR_RESTORE_DIR/pgdata"
+    if pitr_s3; then
+        pitr_s3_restore_prepare "$chain" "$id" "$seg" "$source" || return 1
+    else
+        pitr_restic_restore_prepare "$n" "$id" "$chain" "$seg" "$path" "$ext" "$source" || return 1
+    fi
+    chmod 755 "$PITR_RESTORE_DIR/wal-holen.sh"
+    pitr_recover "$target"
+}
+
+# Basissicherung und WAL aus dem Repository $1 (restic) bereitstellen
+pitr_restic_restore_prepare() {
+    local n="$1" id="$2" chain="$3" seg="$4" path="$5" ext="$6" source="$7" src gap
+    local untar=(tar -x -f -)
+    if [ "$ext" != tar ]; then untar+=(-z); fi
     if ! repo "$n" --retry-lock 10m dump "$id" "$path/base.$ext" | "${untar[@]}" -C "$PITR_RESTORE_DIR/pgdata"; then
         PITR_ERROR="Die Basissicherung ließ sich nicht aus dem Repository holen oder entpacken"
         return 1
@@ -1050,7 +1590,12 @@ if [ -f "$PITR_RESTORE_DIR/wal/\$1" ]; then
 fi
 exit 1
 EOF
-    chmod 755 "$PITR_RESTORE_DIR/wal-holen.sh"
+}
+
+# Wegwerf-Instanz aus dem vorbereiteten Verzeichnis starten und bis zum Zeitpunkt $1
+# (leer = Ende des Archivs) einspielen
+pitr_recover() {
+    local target="$1" rc
     echo "local all all trust" > "$PITR_RESTORE_DIR/pg_hba.conf"
     {
         echo "# mandari-backup pitr"
@@ -1070,6 +1615,12 @@ EOF
     pitr_start_instance
     rc=0
     pitr_wait_instance || rc=$?
+    # Ein Fehler beim Holen aus S3 (nicht: Segment fehlt) darf nicht als Ende des Archivs gelten
+    if [ -s "$PITR_RESTORE_DIR/wal-fetch.fehler" ]; then
+        tail -n 10 "$PITR_RESTORE_DIR/wal-fetch.log" 2>/dev/null | sed 's/^/    wal-g: /'
+        PITR_ERROR="WAL ließ sich nicht aus S3 holen: $(head -n 1 "$PITR_RESTORE_DIR/wal-fetch.fehler")"
+        return 1
+    fi
     if [ -n "$target" ]; then
         if [ "$rc" -eq 0 ] && grep -q "recovery stopping" "$PITR_RESTORE_DIR/postgres.log"; then
             PITR_REACHED=ja
@@ -1110,8 +1661,13 @@ EOF
 # PITR_LAST_XACT, PITR_BASE; im Fehlerfall PITR_ERROR. Die laufende Datenbank wird
 # nicht berührt.
 pitr_restore() {
-    PITR_ERROR="" PITR_REACHED=ende PITR_LAST_XACT="" PITR_BASE=""
-    if [ -z "$(repo_url "$1")" ]; then
+    PITR_ERROR="" PITR_REACHED=ende PITR_LAST_XACT="" PITR_BASE="" PITR_WALG_OUT=""
+    if pitr_s3; then
+        if [ -z "${BACKUP_PITR_S3_PREFIX:-}" ] || [ ! -r "$PITR_S3_KEY_FILE" ]; then
+            PITR_ERROR="Die Ablage in S3 ist nicht eingerichtet (BACKUP_PITR_S3_PREFIX, secrets/pitr_schluessel)"
+            return 1
+        fi
+    elif [ -z "$(repo_url "$1")" ]; then
         PITR_ERROR="Das Repository $1 ist nicht eingerichtet"
         return 1
     fi
@@ -1185,8 +1741,10 @@ cmd_pitr() {
         exit 64
     fi
     started=$(date +%s)
+    # In S3 gibt es genau eine Ablage; --repo gilt nur für restic
+    if pitr_s3; then n=s3; fi
     if [ "$when" = ende ]; then
-        log "=== Zurück auf das Ende des WAL-Archivs – Repository $(repo_label "$n")"
+        log "=== Zurück auf das Ende des WAL-Archivs – $(pitr_where "$n")"
     else
         if ! target=$(pitr_parse_time "$when"); then
             log "FEHLER: Zeitpunkt \"$when\" nicht lesbar. Erwartet: JJJJ-MM-TT HH:MM[:SS] in der Zeitzone" \
@@ -1198,7 +1756,7 @@ cmd_pitr() {
             exit 64
         fi
         log "=== Zurück auf $(date -d "@$target" '+%Y-%m-%d %H:%M:%S %Z') ($(pitr_utc "$target"))" \
-            "– Repository $(repo_label "$n")"
+            "– $(pitr_where "$n")"
     fi
     if ! pitr_restore "$n" "$target" "$source"; then
         log "FEHLER: $PITR_ERROR"
@@ -1226,11 +1784,12 @@ cmd_pitr() {
 }
 
 # Zeitpunkt-Probe: zwei Markierungen in der laufenden Datenbank, dazwischen der
-# Zielzeitpunkt. Basissicherung und WAL kommen aus dem Repository $1; im Ergebnis muss
-# die erste Markierung da sein und die zweite fehlen. Der Aufrufer hält die Sperre.
+# Zielzeitpunkt. Basissicherung und WAL kommen aus dem Repository $1 bzw. aus S3; im
+# Ergebnis muss die erste Markierung da sein und die zweite fehlen. Der Aufrufer hält die Sperre.
 pitr_probe() {
     local n="$1" chain dir id target seg waited=0 first second
     PITR_ERROR="" PITR_PROBE_RESULT=""
+    if pitr_s3; then n=s3; fi
     log "  Zeitpunkt-Probe: zwei Markierungen, Wiederherstellung auf einen Zeitpunkt dazwischen"
     chain=$(pitr_chain)
     dir="$PITR_WAL_DIR/$chain"
@@ -1257,7 +1816,8 @@ pitr_probe() {
         PITR_ERROR="zweite Markierung nicht schreibbar"
         return 1
     fi
-    while [ ! -e "$dir/$seg.gz" ]; do
+    # Mit S3 kann der minütliche Versand das Segment schon übertragen und lokal gelöscht haben
+    while [ ! -e "$dir/$seg.gz" ] && ! { pitr_s3 && ! [[ "$(cat "$dir/.versendet" 2>/dev/null)" < "$seg" ]]; }; do
         if [ "$waited" -ge 120 ]; then
             PITR_ERROR="das Segment $seg mit der zweiten Markierung kam nicht im WAL-Archiv an"
             return 1
@@ -1282,7 +1842,8 @@ pitr_probe() {
         PITR_ERROR="$PITR_ERROR zweite ${second:-?}-mal vorhanden (erwartet 1 und 0)"
         return 1
     fi
-    PITR_PROBE_RESULT="Zeitpunkt-Probe bestanden (Ziel $(pitr_utc "$target"): erste Markierung da, zweite nicht)"
+    PITR_PROBE_RESULT="Zeitpunkt-Probe bestanden (Ziel $(pitr_utc "$target"): erste Markierung da, zweite nicht"
+    PITR_PROBE_RESULT="$PITR_PROBE_RESULT$(if pitr_s3; then echo ", aus S3"; fi))"
     log "  $PITR_PROBE_RESULT"
 }
 
@@ -1296,7 +1857,7 @@ cmd_snapshots() {
 }
 
 usage() {
-    sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '4,/^# Konfiguration über/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
 }
 
 # Eingebunden statt aufgerufen (tests/pitr-einheiten.sh): nur die Funktionen bereitstellen
@@ -1320,6 +1881,8 @@ case "${1:-}" in
     pitr-plan) shift; cmd_pitr_plan "$@" ;;
     pitr-neue-kette) cmd_pitr_new_chain ;;
     pitr-empfang) cmd_pitr_receive ;;
+    pitr-versand) cmd_pitr_versand ;;
+    pitr-s3-pruefen) cmd_pitr_s3_pruefen ;;
     restic)
         shift
         [ $# -ge 1 ] || { usage; exit 64; }
