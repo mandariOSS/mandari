@@ -1617,8 +1617,24 @@ def _uebergang(text: str, naechste: str) -> str:
 
 
 def _im_browser(zeile: Zeile, von: int, bis: int) -> float:
-    """Breite der Zeichen ``von`` bis ``bis`` (ohne) im Browser: Vorschübe der Schrift und je Zeichen der Zeichenabstand."""
+    """
+    Breite der Zeichen ``von`` bis ``bis`` (ohne) im Browser: Vorschübe der Schrift und je Zeichen der Zeichenabstand.
+    Ersetzt der Satz die Schrift, zählen die Vorschübe der Ersatzschrift samt Ausgleich (``_ersatz_ausgleichen``): Die
+    Vorschübe des Originals überschätzten eine Zeile mit enger Laufweite (InDesign) um einige Punkt.
+    """
     abstand = zeile.laeufe[0].zeichenabstand if zeile.laeufe else 0.0
+    ersatz = zeile.laeufe[0].ersatz if zeile.laeufe else 0.0
+    if ersatz:
+        laeufe = [lauf for lauf in zeile.laeufe for _ in lauf.text]
+        summe = 0.0
+        for i in range(von, bis):
+            lauf = laeufe[i]
+            vorschub = schriften.vorschub(lauf.schrift, lauf.fett, lauf.kursiv, zeile.zeichen[i][0])
+            if vorschub is None:
+                break
+            summe += vorschub * lauf.groesse
+        else:
+            return summe + (abstand + ersatz) * (bis - von)
     return sum(z[2] - z[1] for z in zeile.zeichen[von:bis]) + abstand * (bis - von)
 
 
@@ -1641,7 +1657,8 @@ def _anschluss(zeile: Zeile, naechste: Zeile, leer: float, browser: bool = False
     if browser:
         wort = _im_browser(naechste, anfang, wort_ende)
         strich = _im_browser(zeile, ende - 1, ende)
-        leer += zeile.laeufe[-1].zeichenabstand if zeile.laeufe else 0.0
+        # Auch das Leerzeichen trägt den Zeichenabstand, bei ersetzter Schrift auch den Ausgleich
+        leer += zeile.laeufe[-1].zeichenabstand + zeile.laeufe[-1].ersatz if zeile.laeufe else 0.0
     else:
         wort = zeichen[wort_ende - 1][2] - links
         strich = zeile.zeichen[-1][2] - zeile.zeichen[-1][1]
@@ -1753,7 +1770,10 @@ def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
         abstand = zeile.laeufe[0].zeichenabstand if zeile.laeufe else 0.0
         breite = rechts - woerter[0][2]
         abstaende = len(woerter) - 1
-        natuerlich = sum(_im_browser(zeile, w[0], w[1]) for w in woerter) + abstaende * (leer + abstand)
+        # Wörter in den Maßen des Browsers (``_im_browser``); die Leerzeichen in der Schrift des Satzes, mit dem
+        # Ausgleich einer ersetzten Schrift (``_ersatz_ausgleichen``)
+        ersatz = zeile.laeufe[0].ersatz if zeile.laeufe else 0.0
+        natuerlich = sum(_im_browser(zeile, w[0], w[1]) for w in woerter) + abstaende * (leer + abstand + ersatz)
         zusatz, mehr_abstaende = _anschluss(zeile, zeilen[nr + 1], leer, browser=True)
         # Auch knapp passende Zeilen etwas stauchen: Rundungen im Browser kosten sonst das letzte Wort
         noetig = (natuerlich - breite + 0.3) / abstaende
@@ -1783,35 +1803,53 @@ def _wortabstaende(absatz: Absatz, rechts: float, text_ab: int) -> None:
             lauf.wortabstand = round(wert, 3)
 
 
-def _ersatz_ausgleichen(zeile: Zeile) -> None:
+def _ersatz_ausgleichen(zeile: Zeile, nur_im_wort: bool = False) -> None:
     """
     Nennt das PDF eine Schrift, die der Satz nicht hat (Cronos Pro, gesetzt in Arimo), sind die Zeichen im Browser
     anders breit: Zeilen brächen anders um, Text liefe über die Seite und läge auf dem Hintergrund der nächsten
-    (Koalitionsvertrag: 85 statt 69 Seiten). Je Lauf gleicht ein Zeichenabstand die Breite des Originals aus; Umbrüche
-    und Seiten bleiben, nur die Buchstaben sehen anders aus. Bei metrisch gleichen Schriften (Arimo für Arial) bleibt
-    der Ausgleich unter 0,01 pt und entfällt.
+    (Koalitionsvertrag: 85 statt 69 Seiten). Ein Zeichenabstand gleicht die Breite der Zeile aus; Umbrüche und Seiten
+    bleiben, nur die Buchstaben sehen anders aus.
+
+    Gemessen wird über Stücke ohne große Lücke (Tabulator), Leerzeichen eingeschlossen: Auch sie sind in der Ersatzschrift
+    anders breit, und PDFs ohne eigene Leerzeichen kennen nur den Abstand zwischen den Wörtern. Im Blocksatz zählen nur
+    die Wörter (``nur_im_wort``); die Leerzeichen dehnt der Satz. Ligaturen („fi“) liegen im Stück und zählen mit beiden
+    Zeichen. Bei metrisch gleichen Schriften (Arimo für Arial) bleibt nichts zu tun.
     """
-    pos = 0
-    for lauf in zeile.laeufe:
-        zeichen = zeile.zeichen[pos : pos + len(lauf.text)]
-        pos += len(lauf.text)
-        if not _ersetzt(lauf.quelle):
+    if not any(_ersetzt(lauf.quelle) for lauf in zeile.laeufe):
+        return
+    laeufe = [lauf for lauf in zeile.laeufe for _ in lauf.text]
+    zeichen = zeile.zeichen
+    grenze = max(2 * _leer(zeile), 4.0)
+    original = im_satz = 0.0
+    anzahl = 0
+    k = 0
+    while k < len(zeichen):
+        if not zeichen[k][0].strip():
+            k += 1
             continue
-        original = im_satz = 0.0
-        anzahl = 0
-        for k, (z, x0, x1) in enumerate(zeichen):
-            if x1 - x0 < 0.01:
-                continue  # von PDFium ergänztes Leerzeichen, zweites Zeichen einer Ligatur
-            # Ligatur („fi“, „ff“): Das erste Zeichen trägt die Breite beider, das zweite keine
-            teil = [z] + [c for c, a, b in zeichen[k + 1 : k + 3] if b - a < 0.01 and c.strip()][:1]
-            vorschuebe = [schriften.vorschub(lauf.schrift, lauf.fett, lauf.kursiv, c) for c in teil]
-            if any(v is None for v in vorschuebe):
-                anzahl = 0
+        anfang = ende = k
+        k += 1
+        while k < len(zeichen):
+            z, x0, _ = zeichen[k]
+            if not z.strip():
+                if nur_im_wort:
+                    break
+            elif x0 - zeichen[ende][2] > grenze:
                 break
-            original += x1 - x0
-            im_satz += sum(v for v in vorschuebe if v is not None) * lauf.groesse
-            anzahl += len(teil)
-        if anzahl >= 3 and abs(wert := (original - im_satz) / anzahl) >= 0.01:
+            else:
+                ende = k
+            k += 1
+        original += zeichen[ende][2] - zeichen[anfang][1]
+        for i in range(anfang, ende + 1):
+            lauf = laeufe[i]
+            vorschub = schriften.vorschub(lauf.schrift, lauf.fett, lauf.kursiv, zeichen[i][0])
+            if vorschub is None:
+                return
+            im_satz += vorschub * lauf.groesse
+        # Sichtbar ist ein Stück aus n Zeichen Vorschübe plus n - 1 Zeichenabstände breit (der letzte folgt ihm)
+        anzahl += ende - anfang
+    if anzahl >= 5 and abs(wert := (original - im_satz) / anzahl) >= 0.01:
+        for lauf in zeile.laeufe:
             lauf.ersatz = round(wert, 3)
 
 
@@ -1961,8 +1999,6 @@ def _absatz_html(
     groesse = haupt.groesse
     schluessel = haupt.schrift
     grund, zeilenhoehe = _satzlage(absatz, zeilenhoehen)
-    for zeile in absatz.zeilen:
-        _ersatz_ausgleichen(zeile)
     stile: list[str] = []
     # Senkrechte Lage: Abstand so, dass die erste Grundlinie genau an der Stelle des Originals steht
     oben_kasten = grund - _grundlinie_im_kasten(zeilenhoehe, schluessel, groesse)
@@ -2016,6 +2052,8 @@ def _absatz_html(
                 # bräche ihr letztes Wort um.
                 gedehnt = (nr < letzte and not zeile.harter_umbruch) or zeile.x1 > kante - 0.3
                 _zeichenabstand(zeile, text_ab if nr == 0 else 0, nur_im_wort=gedehnt)
+        for nr, zeile in enumerate(absatz.zeilen):
+            _ersatz_ausgleichen(zeile, nur_im_wort=nr < len(absatz.zeilen) - 1 and not zeile.harter_umbruch)
         _wortabstaende(absatz, kante, text_ab)
     else:
         if ausrichtung == "left":
@@ -2024,6 +2062,7 @@ def _absatz_html(
         for nr, zeile in enumerate(absatz.zeilen):
             if pixel:
                 _zeichenabstand(zeile, text_ab if nr == 0 else 0)
+            _ersatz_ausgleichen(zeile)
             tab = _luecken_setzen(
                 zeile, text_ab if nr == 0 else 0, rechts, tab_frei=marker is None and tabweite is None
             )
@@ -2979,6 +3018,12 @@ def uebernehmen(daten: bytes) -> Ergebnis:
             for lauf in zeile.laeufe:
                 zaehler[(lauf.schrift, round(lauf.groesse, 2))] += len(lauf.text)
         (basis_schrift, basis_groesse), _ = zaehler.most_common(1)[0]
+        # Schrift des Originals, die den meisten Text setzt (PostScript-Name)
+        quellen: Counter[str] = Counter()
+        for zeile in fluss:
+            for lauf in zeile.laeufe:
+                quellen[lauf.quelle] += len(lauf.text.strip())
+        basis_quelle = quellen.most_common(1)[0][0] if quellen else ""
         # Zeilenhöhe je Schrift und Größe aus mehrzeiligen Absätzen (für einzeilige Absätze)
         hoehen: dict[tuple[str, float], list[float]] = {}
         for absatz in absaetze:
@@ -3109,7 +3154,10 @@ def uebernehmen(daten: bytes) -> Ergebnis:
             seitenbreite_mm=round(breite / PT_JE_MM, 2),
             seitenhoehe_mm=round(hoehe / PT_JE_MM, 2),
             hinweise=hinweise,
-            unterschneidung=not pixel and _mit_unterschneidung(fluss),
+            # Unterschneidet das Original, dann mit den Paaren seiner Schrift. Ersetzt der Satz sie, unterschnitte der
+            # Browser mit den Paaren der Ersatzschrift, und der Ausgleich der Breite (``_ersatz_ausgleichen``) stimmte
+            # nicht mehr: Er enthält die Unterschneidung des Originals schon
+            unterschneidung=not pixel and _mit_unterschneidung(fluss) and not _ersetzt(basis_quelle),
         )
     finally:
         pdf.close()
