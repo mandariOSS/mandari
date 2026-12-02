@@ -181,8 +181,8 @@ Organisation und senden nur die Eingabe und öffentliche Ratsdaten an den KI-Die
    Aussagen gegen die Quellen prüfen“. Im Dokument trägt der Text keine maschinenlesbare Kennzeichnung mehr (wie
    Text aus der Schreibhilfe im Editor): Ab der Übernahme bearbeitet und verantwortet ihn die Fraktion.
 
-Gespeichert wird der Verbrauch und für die Auswertung (unten) je Monat Zahl, Schlagworte und offene Punkte, nie
-Anfrage oder Entwurf, solange niemand den Entwurf als Dokument übernimmt; dann liegen beide verschlüsselt im Inhalt
+Gespeichert wird der Verbrauch und für die Auswertung (unten) je Monat Zahlen und Schlagworte, nie Anfrage oder
+Entwurf, solange niemand den Entwurf als Dokument übernimmt; dann liegen beide verschlüsselt im Inhalt
 des Dokuments. Versendet wird nichts.
 
 ### Eine Darstellung für Antworten aus den Ratsdaten
@@ -216,15 +216,15 @@ die offenen Punkte und lässt sich nicht einfügen. Endpunkt, Grenzen, Kontingen
 
 Schritt 6 von #1488 (`apps/work/ris/auswertung.py`, Seite „Auswertung“ neben „Anfrage beantworten“, Recht
 `ris.view`): Je Organisation, Monat und Art der Anfrage zählt eine Zeile (`AnfrageStatistik`) die Antwortentwürfe,
-die mit offenen Punkten, die Schlagworte und die offenen Punkte selbst. Die Schlagworte nennt das Modell in einer
-letzten Zeile `THEMEN:` (ein bis drei Sachbegriffe); sie wird vor dem Aufbereiten aus der Antwort gelöst und steht nie
-im Brief.
+die mit offenen Punkten und die Schlagworte, getrennt nach allen Entwürfen und denen mit offenen Punkten (wozu die
+Ratsdaten nicht reichten). Die Schlagworte nennt das Modell in einer letzten Zeile `THEMEN:` (ein bis drei Wörter);
+sie wird vor dem Aufbereiten aus der Antwort gelöst und steht nie im Brief.
 
-Ohne Bezug zu Personen: Die Zeile kennt weder Anfrage noch Entwurf, Anrede, Person oder Zeitpunkt, nur den Monat.
-Schlagworte sind kurze Sachbegriffe ohne Ziffern; was die Filter des Bürgerportals als Kontaktdaten erkennen und was
-eine Anrede mit Namen enthält („Herr Müller“), fällt vor dem Speichern weg, ebenso Hausnummern in offenen Punkten
-(`ortsschutz`). Je Monat bleiben höchstens 100 offene Punkte; Zeilen älter als 13 Monate löscht die nächste
-Erfassung. Die Erfassung kann einen Entwurf nie verhindern.
+Ohne Bezug zu Personen: Die Zeile kennt weder Anfrage noch Entwurf, Anrede, Person, Zeitpunkt noch die offenen Punkte
+als Sätze, nur den Monat. Ein Schlagwort ist ein einzelnes Wort aus Buchstaben (Bindestrich erlaubt); was die Filter
+des Bürgerportals als Kontaktdaten erkennen und was einer Anrede mit Namen gleicht, fällt weg. Die Seite zeigt ein
+Schlagwort erst ab zwei Entwürfen. Zeilen älter als 13 Monate löschen jede Erfassung und der Zeitplan
+`befehl:anfragen_abholen`. Die Erfassung kann einen Entwurf nie verhindern.
 
 ### Wissensbasis der Fraktion
 

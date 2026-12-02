@@ -3,14 +3,15 @@
 Auswertung der Antwortentwürfe (Issue #1488, Schritt 6): Themen und offene Punkte je Monat, ohne Bezug zu Personen.
 
 Nach jedem Antwortentwurf (``apps.work.ris.anfragen.entwerfen``) zählt ``erfassen`` in der Zeile der Organisation für
-Monat und Art (Bürger- oder Presseanfrage): einen Entwurf mehr, die Schlagworte aus der Zeile ``THEMEN:`` des Modells
-und die offenen Punkte. Gespeichert wird nie die Anfrage, der Entwurf, die Anrede, wer den Entwurf erstellt hat oder
-wann genau (``AnfrageStatistik``).
+Monat und Art (Bürger- oder Presseanfrage): einen Entwurf mehr, ob er offene Punkte hatte, und die Schlagworte aus der
+Zeile ``THEMEN:`` des Modells, bei offenen Punkten auch als „Thema mit offenen Punkten“. Gespeichert wird nie die
+Anfrage, der Entwurf, die Anrede, die offenen Punkte als Sätze, wer den Entwurf erstellt hat oder wann genau
+(``AnfrageStatistik``).
 
-Schlagworte und offene Punkte stammen aus dem Text des Modells und damit mittelbar aus der Anfrage. Vor dem
-Speichern fallen deshalb weg: alles, was die Filter des Bürgerportals als Kontaktdaten erkennen, Hausnummern
-(``ortsschutz``), Anreden mit Namen („Herr Müller“) und Schlagworte, die keine kurzen Sachbegriffe sind. Zeilen älter
-als ``AUFBEWAHRUNG_MONATE`` löscht die nächste Erfassung.
+Schlagworte stammen aus dem Text des Modells und damit mittelbar aus der Anfrage. Gespeichert wird deshalb je
+Schlagwort nur ein Wort aus Buchstaben (Bindestrich erlaubt), ohne Kontaktdaten und ohne Anrede; die Seite zeigt ein
+Schlagwort erst, wenn es in mindestens ``MIN_ANZEIGE`` Entwürfen vorkommt. Zeilen älter als ``AUFBEWAHRUNG_MONATE``
+löschen ``aufraeumen`` (bei jeder Erfassung und im Zeitplan ``befehl:anfragen_abholen``).
 
 Die Erfassung darf einen Entwurf nie verhindern: Scheitert sie, steht das im Log, und der Entwurf kommt trotzdem.
 """
@@ -30,26 +31,42 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 MAX_THEMEN: Final = 3
-MAX_THEMA_ZEICHEN: Final = 40
-MAX_OFFEN_JE_MONAT: Final = 100
-MAX_OFFEN_ZEICHEN: Final = 200
+#: Ein Schlagwort erscheint auf der Seite erst ab so vielen Entwürfen
+MIN_ANZEIGE: Final = 2
 AUFBEWAHRUNG_MONATE: Final = 13
 
-#: Zeile des Modells mit den Schlagworten (am Ende der Antwort)
-THEMEN_ZEILE: Final = re.compile(r"^\s*(?:#{1,6}\s*)?\**\s*THEMEN\s*\**\s*:\s*\**\s*(.*?)\s*\**\s*$", re.MULTILINE)
-#: Anrede mit Namen: „Herr Müller“, „Frau Dr. Schulz“, „Familie Meier“
-_ANREDE: Final = re.compile(r"\b(?:Herrn?|Frau|Familie|Fam\.)\s+(?:Dr\.\s*|Prof\.\s*)?[A-ZÄÖÜ]", re.UNICODE)
-#: Ein Schlagwort: Buchstaben, Bindestrich, Leerzeichen; keine Ziffern, keine Satzzeichen
-_SCHLAGWORT: Final = re.compile(r"^[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß\- ]{1,39}$")
+#: Zeile des Modells mit den Schlagworten (am Ende der Antwort, Groß- und Kleinschreibung gleich)
+THEMEN_ZEILE: Final = re.compile(
+    # Nur Leerzeichen und Tabulatoren, nie ein Zeilenumbruch: Sonst rutschte die erste Zeile einer Liste darunter hinein
+    r"^[ \t]*(?:#{1,6}[ \t]*)?\**[ \t]*THEMEN[ \t]*\**[ \t]*:[ \t]*\**[ \t]*(.*?)[ \t]*\**[ \t]*$",
+    re.MULTILINE | re.IGNORECASE,
+)
+#: Anrede mit Namen: „Herr Müller“, „Hr. Müller“, „Frau Dr. Schulz“, „Familie Meier“
+_ANREDE: Final = re.compile(r"\b(?:Herrn?|Hr\.|Frau|Fr\.|Familie|Fam\.)\s*(?:Dr\.\s*|Prof\.\s*)?[A-ZÄÖÜ]", re.UNICODE)
+#: Ein Schlagwort: ein Wort aus Buchstaben, Bindestrich erlaubt („Radverkehr“, „Kita-Plätze“); keine Namen mit
+#: Vor- und Nachnamen, keine Ziffern, keine Satzzeichen
+_SCHLAGWORT: Final = re.compile(r"^[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß\-]{2,29}$")
 
 
 def themen_lesen(antwort: str) -> tuple[str, list[str]]:
-    """Zeile ``THEMEN:`` aus der Antwort des Modells lösen: (Antwort ohne die Zeile, Schlagworte wie geliefert)."""
-    treffer = THEMEN_ZEILE.search(antwort or "")
-    if treffer is None:
+    """
+    Zeile ``THEMEN:`` aus der Antwort des Modells lösen (die letzte, falls mehrere): (Antwort ohne die Zeile,
+    Schlagworte wie geliefert). Folgen ihr Listenpunkte statt Kommas, gehören sie dazu.
+    """
+    treffer = list(THEMEN_ZEILE.finditer(antwort or ""))
+    if not treffer:
         return antwort, []
-    ohne = (antwort[: treffer.start()] + antwort[treffer.end() :]).strip()
-    return ohne, [teil.strip() for teil in re.split(r"[,;]", treffer.group(1)) if teil.strip()]
+    letzter = treffer[-1]
+    teile = [letzter.group(1)]
+    ende = letzter.end()
+    for zeile in antwort[ende:].split("\n")[1:]:
+        punkt = re.match(r"^\s*[-*•–]\s+(.*)$", zeile)
+        if not punkt:
+            break
+        teile.append(punkt.group(1))
+        ende += len(zeile) + 1
+    ohne = re.sub(r"\n{3,}", "\n\n", antwort[: letzter.start()] + antwort[ende:]).strip()
+    return ohne, [stueck.strip() for teil in teile for stueck in re.split(r"[,;]", teil) if stueck.strip()]
 
 
 def _unbedenklich(text: str) -> bool:
@@ -60,7 +77,7 @@ def _unbedenklich(text: str) -> bool:
 
 
 def themen_bereinigen(themen: list[str]) -> list[str]:
-    """Höchstens drei kurze Sachbegriffe, einheitlich geschrieben (erster Buchstabe groß); alles andere fällt weg."""
+    """Höchstens drei Sachbegriffe aus je einem Wort, einheitlich geschrieben (erster Buchstabe groß); sonst nichts."""
     ergebnis: list[str] = []
     for thema in themen:
         wort = " ".join(thema.strip(" .-–").split())
@@ -70,18 +87,6 @@ def themen_bereinigen(themen: list[str]) -> list[str]:
         if wort.lower() not in {vorhanden.lower() for vorhanden in ergebnis}:
             ergebnis.append(wort)
     return ergebnis[:MAX_THEMEN]
-
-
-def offen_bereinigen(punkte: list[str]) -> list[str]:
-    """Offene Punkte ohne Hausnummern und ohne Sätze mit Hinweis auf eine Person, gekürzt."""
-    from insight_core.services.ortsschutz import hausnummern_auslassen
-
-    ergebnis = []
-    for punkt in punkte:
-        satz = " ".join(hausnummern_auslassen(str(punkt)).split())[:MAX_OFFEN_ZEICHEN]
-        if satz and _unbedenklich(satz):
-            ergebnis.append(satz)
-    return ergebnis
 
 
 def _monat(now: datetime) -> date:
@@ -94,15 +99,21 @@ def _monat_davor(monat: date, anzahl: int) -> date:
     return date(index // 12, index % 12 + 1, 1)
 
 
-def erfassen(organization: Any, art: str, themen: list[str], offen: list[str], *, now: datetime | None = None) -> None:
-    """Einen Entwurf in der Zeile des Monats zählen; scheitert nie nach außen."""
+def erfassen(organization: Any, art: str, themen: list[str], offen: bool, *, now: datetime | None = None) -> None:
+    """Einen Entwurf (``offen``: mit offenen Punkten) in der Zeile des Monats zählen; scheitert nie nach außen."""
     try:
-        _erfassen(organization, art, themen_bereinigen(themen), offen_bereinigen(offen), now or timezone.now())
+        _erfassen(organization, art, themen_bereinigen(themen), bool(offen), now or timezone.now())
     except Exception:
         logger.exception("Auswertung der Anfragen: Erfassung gescheitert")
 
 
-def _erfassen(organization: Any, art: str, themen: list[str], offen: list[str], now: datetime) -> None:
+def _zaehlen(bisher: Any, neu: list[str]) -> dict[str, int]:
+    zaehler = Counter({str(k): int(v) for k, v in (bisher or {}).items()})
+    zaehler.update(neu)
+    return dict(zaehler)
+
+
+def _erfassen(organization: Any, art: str, themen: list[str], offen: bool, now: datetime) -> None:
     from .models import AnfrageStatistik
 
     monat = _monat(now)
@@ -111,16 +122,21 @@ def _erfassen(organization: Any, art: str, themen: list[str], offen: list[str], 
             organization=organization, monat=monat, art=art
         )
         zeile.anzahl += 1
+        zeile.themen = _zaehlen(zeile.themen, themen)
         if offen:
             zeile.mit_offenen_punkten += 1
-        zaehler = Counter({str(k): int(v) for k, v in (zeile.themen or {}).items()})
-        zaehler.update(themen)
-        zeile.themen = dict(zaehler)
-        zeile.offene_punkte = [*(zeile.offene_punkte or []), *offen][-MAX_OFFEN_JE_MONAT:]
+            zeile.themen_offen = _zaehlen(zeile.themen_offen, themen)
         zeile.save()
-    AnfrageStatistik.objects.filter(
-        organization=organization, monat__lt=_monat_davor(monat, AUFBEWAHRUNG_MONATE - 1)
-    ).delete()
+    aufraeumen(now)
+
+
+def aufraeumen(now: datetime | None = None) -> int:
+    """Zeilen aller Organisationen löschen, die älter als ``AUFBEWAHRUNG_MONATE`` sind; liefert ihre Zahl."""
+    from .models import AnfrageStatistik
+
+    grenze = _monat_davor(_monat(now or timezone.now()), AUFBEWAHRUNG_MONATE - 1)
+    geloescht, _arten = AnfrageStatistik.objects.filter(monat__lt=grenze).delete()
+    return geloescht
 
 
 # --- Lesen -------------------------------------------------------------------------------------------
@@ -140,11 +156,14 @@ class Monat:
 
 @dataclass
 class Uebersicht:
-    """Auswertung der letzten zwölf Monate: Zahlen je Monat, häufigste Themen, offene Punkte des gewählten Monats."""
+    """
+    Auswertung der letzten zwölf Monate: Zahlen je Monat, häufigste Themen und Themen mit offenen Punkten (alle Monate
+    oder nur ``gewaehlt``), jeweils nur Schlagworte ab ``MIN_ANZEIGE`` Entwürfen.
+    """
 
     monate: list[Monat]
     themen: list[tuple[str, int]]
-    offene_punkte: list[str]
+    themen_offen: list[tuple[str, int]]
     gewaehlt: date | None
 
     @property
@@ -165,18 +184,21 @@ def uebersicht(organization: Any, *, gewaehlt: date | None = None, now: datetime
         eintrag["presse" if zeile.art == "presse" else "buerger"] += zeile.anzahl
         eintrag["offen"] += zeile.mit_offenen_punkten
     themen: Counter[str] = Counter()
-    offene_punkte: list[str] = []
+    themen_offen: Counter[str] = Counter()
     for zeile in zeilen:
         if gewaehlt is None or zeile.monat == gewaehlt:
             themen.update({str(k): int(v) for k, v in (zeile.themen or {}).items()})
-        if zeile.monat == (gewaehlt or bis):
-            offene_punkte.extend(zeile.offene_punkte or [])
+            themen_offen.update({str(k): int(v) for k, v in (zeile.themen_offen or {}).items()})
+
+    def haeufig(zaehler: Counter[str]) -> list[tuple[str, int]]:
+        return [(thema, zahl) for thema, zahl in zaehler.most_common(15) if zahl >= MIN_ANZEIGE]
+
     return Uebersicht(
         monate=[
             Monat(monat, werte["buerger"], werte["presse"], werte["offen"])
             for monat, werte in sorted(monate.items(), reverse=True)
         ],
-        themen=themen.most_common(15),
-        offene_punkte=offene_punkte[-30:][::-1],
+        themen=haeufig(themen),
+        themen_offen=haeufig(themen_offen),
         gewaehlt=gewaehlt,
     )

@@ -25,7 +25,10 @@ class Migration(migrations.Migration):
                     models.PositiveIntegerField(default=0, verbose_name="Entwürfe mit offenen Punkten"),
                 ),
                 ("themen", models.JSONField(blank=True, default=dict, verbose_name="Themen")),
-                ("offene_punkte", models.JSONField(blank=True, default=list, verbose_name="Offene Punkte")),
+                (
+                    "themen_offen",
+                    models.JSONField(blank=True, default=dict, verbose_name="Themen mit offenen Punkten"),
+                ),
                 (
                     "organization",
                     models.ForeignKey(

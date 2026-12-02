@@ -70,7 +70,7 @@ datum = 2026-12-02
 version = ""
 bereich = "recherche"
 titel = "Die Auswertung zeigt, wozu Anfragen kommen und was offen bleibt."
-text = """Unter „Anfrage beantworten“ führt „Auswertung“ zu den Zahlen Ihrer Antwortentwürfe der letzten zwölf Monate: Bürger- und Presseanfragen je Monat, die häufigsten Themen und die Punkte, zu denen die Ratsdaten nichts hergaben. Gespeichert sind dafür nur Zahlen, Schlagworte und offene Punkte, nie die Anfrage, der Entwurf oder wer ihn erstellt hat."""
+text = """Unter „Anfrage beantworten“ führt „Auswertung“ zu den Zahlen Ihrer Antwortentwürfe der letzten zwölf Monate: Bürger- und Presseanfragen je Monat, die häufigsten Themen und die Themen, zu denen die Ratsdaten nicht reichten. Gespeichert sind dafür nur Zahlen und einzelne Schlagworte, nie die Anfrage, der Entwurf oder wer ihn erstellt hat."""
 
 [[eintrag]]
 datum = 2026-12-02

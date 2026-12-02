@@ -123,12 +123,12 @@ class RisNeuzuordnung(models.Model):
 class AnfrageStatistik(models.Model):
     """
     Auswertung der Antwortentwürfe (Issue #1488, Schritt 6): je Organisation, Monat und Art der Anfrage die Zahl der
-    Entwürfe, die Schlagworte und die offenen Punkte, ohne Bezug zu einzelnen Personen.
+    Entwürfe, wie viele davon offene Punkte hatten, und Schlagworte, ohne Bezug zu einzelnen Personen.
 
-    Bewusst ohne Anfrage, Entwurf, Anrede, Person oder Zeitpunkt: Eine Zeile sammelt alle Entwürfe eines Monats. Die
-    Schlagworte nennt das Modell (Zeile ``THEMEN:``), die offenen Punkte stehen ohnehin neben dem Entwurf; beide laufen
-    vor dem Speichern durch die Filter gegen personenbezogene Angaben (``apps.work.ris.auswertung``). Zeilen älter als
-    13 Monate löscht die nächste Erfassung.
+    Bewusst ohne Anfrage, Entwurf, Anrede, Person, Zeitpunkt und ohne die offenen Punkte selbst (Sätze aus einer Anfrage
+    können Namen tragen): Eine Zeile sammelt alle Entwürfe eines Monats. Die Schlagworte nennt das Modell (Zeile
+    ``THEMEN:``), je ein Wort, gefiltert (``apps.work.ris.auswertung``). Zeilen älter als 13 Monate löscht jede
+    Erfassung und der Zeitplan ``befehl:anfragen_abholen``.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -141,8 +141,8 @@ class AnfrageStatistik(models.Model):
     mit_offenen_punkten = models.PositiveIntegerField("Entwürfe mit offenen Punkten", default=0)
     #: Schlagwort → Zahl der Entwürfe
     themen = models.JSONField("Themen", default=dict, blank=True)
-    #: offene Punkte als Sätze, gefiltert, höchstens ``auswertung.MAX_OFFEN_JE_MONAT``
-    offene_punkte = models.JSONField("Offene Punkte", default=list, blank=True)
+    #: Schlagwort → Zahl der Entwürfe mit offenen Punkten (wozu die Ratsdaten nicht reichten)
+    themen_offen = models.JSONField("Themen mit offenen Punkten", default=dict, blank=True)
 
     class Meta:
         verbose_name = "Auswertung der Anfragen"

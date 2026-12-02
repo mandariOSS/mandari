@@ -1,9 +1,9 @@
 {% extends "work/base_work.html" %}
 {% comment %}
 Auswertung der Antwortentwürfe (Issue #1488, Schritt 6): je Monat die Zahl der Entwürfe nach Art, die häufigsten
-Themen und die offenen Punkte, ohne Bezug zu Personen (apps.work.ris.auswertung). Kontext: uebersicht (Uebersicht mit
-monate, themen, offene_punkte, gewaehlt), monat_param (gewählter Monat als JJJJ-MM oder leer).
-Ein Monat in der Tabelle führt auf ?monat=JJJJ-MM: Themen und offene Punkte dann nur dieses Monats.
+Themen und die Themen, bei denen offene Punkte blieben, ohne Bezug zu Personen (apps.work.ris.auswertung). Kontext:
+uebersicht (Uebersicht mit monate, themen, themen_offen, gewaehlt). Ein Monat in der Tabelle führt auf ?monat=JJJJ-MM:
+Themen dann nur dieses Monats. Schlagworte erscheinen erst ab zwei Entwürfen.
 {% endcomment %}
 
 {% block page_title %}Auswertung der Anfragen{% endblock %}
@@ -11,7 +11,7 @@ Ein Monat in der Tabelle führt auf ?monat=JJJJ-MM: Themen und offene Punkte dan
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Auswertung der Anfragen" dicht data-testid="auswertung-kopf"
-    text="Themen und offene Punkte Ihrer Antwortentwürfe der letzten zwölf Monate. Gespeichert sind nur Zahlen, Schlagworte und offene Punkte, nie die Anfrage, der Entwurf oder wer ihn erstellt hat.">
+    text="Zahlen und Themen Ihrer Antwortentwürfe der letzten zwölf Monate. Gespeichert sind nur Zahlen und einzelne Schlagworte, nie die Anfrage, der Entwurf, die offenen Punkte oder wer ihn erstellt hat.">
     <c-slot name="aktionen"><c-ui.button href="{% url 'work:ris_anfrage' org_slug=organization.slug %}" variant="secondary" size="sm" icon="message-square-reply">Anfrage beantworten</c-ui.button></c-slot>
 </c-rahmen.kopfband>
 {% endblock %}
@@ -48,27 +48,16 @@ Ein Monat in der Tabelle führt auf ?monat=JJJJ-MM: Themen und offene Punkte dan
     </c-rahmen.abschnitt>
 
     <div class="min-w-0 space-y-8">
-        <c-rahmen.abschnitt titel="Häufigste Themen" titel_id="themen-titel" zusatz="{% if uebersicht.gewaehlt %}{{ uebersicht.gewaehlt|date:'F Y' }}{% else %}zwölf Monate{% endif %}" data-testid="auswertung-themen">
-            {% if uebersicht.themen %}
-            <ol class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 text-sm">
-                {% for thema, zahl in uebersicht.themen %}
-                <li class="flex items-baseline justify-between gap-4 py-1.5"><span class="min-w-0 wrap-break-word">{{ thema }}</span><span class="tabular-nums text-gray-600 dark:text-gray-400">{{ zahl }}</span></li>
-                {% endfor %}
-            </ol>
-            {% else %}
-            <c-form.hinweis>Keine Schlagworte erfasst.</c-form.hinweis>
-            {% endif %}
+        {% with zeitraum=uebersicht.gewaehlt|date:'F Y'|default:'zwölf Monate' %}
+        <c-rahmen.abschnitt titel="Häufigste Themen" titel_id="themen-titel" zusatz="{{ zeitraum }}" data-testid="auswertung-themen">
+            {% include "work/ris/partials/auswertung_themen.html" with themen=uebersicht.themen %}
         </c-rahmen.abschnitt>
-        <c-rahmen.abschnitt titel="Dazu lag in den Ratsdaten nichts vor" titel_id="offen-titel" zusatz="{% if uebersicht.gewaehlt %}{{ uebersicht.gewaehlt|date:'F Y' }}{% else %}{{ uebersicht.monate.0.monat|date:'F Y' }}{% endif %}" data-testid="auswertung-offen">
-            {% if uebersicht.offene_punkte %}
-            <ul class="mt-2 space-y-1.5 text-sm list-disc pl-5">
-                {% for punkt in uebersicht.offene_punkte %}<li>{{ punkt }}</li>{% endfor %}
-            </ul>
-            <c-form.hinweis>Offene Punkte zeigen, wozu Anfragen kommen, die die Ratsdaten nicht beantworten. Ohne Hausnummern und ohne Sätze mit Namen gespeichert.</c-form.hinweis>
-            {% else %}
-            <c-form.hinweis>In diesem Monat blieben keine Punkte offen.</c-form.hinweis>
-            {% endif %}
+        <c-rahmen.abschnitt titel="Dazu reichten die Ratsdaten nicht" titel_id="offen-titel" zusatz="{{ zeitraum }}" data-testid="auswertung-offen">
+            <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">Themen der Entwürfe, bei denen offene Punkte blieben: Hier fehlen Beschlüsse oder Unterlagen in den Ratsdaten.</p>
+            {% include "work/ris/partials/auswertung_themen.html" with themen=uebersicht.themen_offen %}
         </c-rahmen.abschnitt>
+        {% endwith %}
+        <c-form.hinweis>Ein Schlagwort erscheint erst, wenn es in mindestens zwei Entwürfen vorkommt.</c-form.hinweis>
     </div>
 </div>
 {% endif %}

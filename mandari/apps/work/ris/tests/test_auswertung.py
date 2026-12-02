@@ -8,7 +8,7 @@ Der Anbieter folgt einem Drehbuch (``SkriptAnbieter``); es geht kein Aufruf ins 
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -72,45 +72,56 @@ def entwurf_mit_themen(messages: list[dict[str, Any]]) -> str:
     )
 
 
-def test_themen_und_offene_punkte_ohne_personenbezug() -> None:
+def test_themen_ohne_personenbezug() -> None:
     ohne, themen = auswertung.themen_lesen("Brief.\n\nOFFEN: nichts\n\n**THEMEN:** Radverkehr, Schulbau\n")
     assert ohne == "Brief.\n\nOFFEN: nichts" and themen == ["Radverkehr", "Schulbau"]
+    # Klein geschrieben und als Liste darunter: gehört dazu und verschwindet aus dem Brief
+    ohne, themen = auswertung.themen_lesen("Brief.\n\nThemen:\n- Radverkehr\n- Haushalt\n\nOFFEN: nichts")
+    assert "Themen" not in ohne and "OFFEN: nichts" in ohne and themen == ["Radverkehr", "Haushalt"]
+    # Nur einzelne Wörter: Namen mit Vor- und Nachnamen, Anreden, Anschriften und Kontaktdaten fallen weg
     assert auswertung.themen_bereinigen(
-        ["radverkehr", "Herr Petersen", "Musterstraße 12", "Radverkehr", "x", "info@example.org", "Haushalt", "Kita"]
-    ) == ["Radverkehr", "Haushalt", "Kita"]
-    assert auswertung.offen_bereinigen(
         [
-            "Zu den Kosten an der Musterstraße 12 liegt nichts vor.",
-            "Ob Frau Dr. Schulz einen Zuschuss bekommt, steht nicht in den Ratsdaten.",
-            "Antwort an max@example.org fehlt.",
+            "radverkehr",
+            "Herr Petersen",
+            "Max Mustermann",
+            "Hr.Müller",
+            "Musterstraße 12",
+            "Radverkehr",
+            "x",
+            "info@example.org",
+            "Haushalt",
+            "Kita-Plätze",
         ]
-    ) == ["Zu den Kosten an der Musterstraße [Hausnummer ausgelassen] liegt nichts vor."]
+    ) == ["Radverkehr", "Haushalt", "Kita-Plätze"]
 
 
 def test_erfassen_je_monat_und_art_und_alte_zeilen_entfallen(org: Any) -> None:
+    from apps.common.tests.factories import OrganizationFactory
+
     november = datetime(2026, 11, 20, 10, 0, tzinfo=BERLIN)
-    # Eine Zeile von vor 13 Monaten: Die nächste Erfassung räumt sie weg
-    AnfrageStatistik.objects.create(organization=org, monat=date(2025, 10, 1), art="buerger", anzahl=1)
-    auswertung.erfassen(org, "buerger", ["Radverkehr"], ["Kosten offen."], now=november)
-    auswertung.erfassen(org, "buerger", ["Radverkehr", "Haushalt"], [], now=november)
-    auswertung.erfassen(org, "presse", ["Haushalt"], [], now=november)
+    # Zeilen von vor 13 Monaten, auch einer anderen Organisation: Jede Erfassung räumt sie weg
+    andere = cast(Any, OrganizationFactory)(name="Fraktion B", slug="fraktion-b")
+    for organisation in (org, andere):
+        AnfrageStatistik.objects.create(organization=organisation, monat=date(2025, 10, 1), art="buerger", anzahl=1)
+    auswertung.erfassen(org, "buerger", ["Radverkehr"], True, now=november)
+    auswertung.erfassen(org, "buerger", ["Radverkehr", "Haushalt"], False, now=november)
+    auswertung.erfassen(org, "presse", ["Haushalt"], True, now=november)
 
     zeile = AnfrageStatistik.objects.get(organization=org, monat=date(2026, 11, 1), art="buerger")
     assert (zeile.anzahl, zeile.mit_offenen_punkten) == (2, 1)
-    assert zeile.themen == {"Radverkehr": 2, "Haushalt": 1} and zeile.offene_punkte == ["Kosten offen."]
-    # Älter als 13 Monate: weg; die Zeilen kennen keine Person und keinen Zeitpunkt
+    assert zeile.themen == {"Radverkehr": 2, "Haushalt": 1} and zeile.themen_offen == {"Radverkehr": 1}
+    # Älter als 13 Monate: weg; die Zeilen kennen keine Person, keinen Zeitpunkt und keine Sätze
     assert not AnfrageStatistik.objects.filter(monat=date(2025, 10, 1)).exists()
     felder = {feld.name for feld in AnfrageStatistik._meta.get_fields()}
-    assert felder == {"id", "organization", "monat", "art", "anzahl", "mit_offenen_punkten", "themen", "offene_punkte"}
+    assert felder == {"id", "organization", "monat", "art", "anzahl", "mit_offenen_punkten", "themen", "themen_offen"}
 
     uebersicht = auswertung.uebersicht(org, now=november)
     assert [(m.monat, m.buerger, m.presse, m.mit_offenen_punkten) for m in uebersicht.monate] == [
-        (date(2026, 11, 1), 2, 1, 1)
+        (date(2026, 11, 1), 2, 1, 2)
     ]
-    assert uebersicht.themen == [("Haushalt", 2), ("Radverkehr", 2)] or uebersicht.themen == [
-        ("Radverkehr", 2),
-        ("Haushalt", 2),
-    ]
+    # Ein Schlagwort erst ab zwei Entwürfen
+    assert dict(uebersicht.themen) == {"Radverkehr": 2, "Haushalt": 2}
+    assert uebersicht.themen_offen == []
 
 
 def test_entwurf_erfasst_themen_und_der_brief_bleibt_ohne(
@@ -126,23 +137,22 @@ def test_entwurf_erfasst_themen_und_der_brief_bleibt_ohne(
     assert len(entwurf.offen) == 2
     [zeile] = AnfrageStatistik.objects.filter(organization=org)
     assert (zeile.art, zeile.anzahl, zeile.mit_offenen_punkten) == ("presse", 1, 1)
-    assert zeile.themen == {"Radverkehr": 1, "Haushalt": 1}
-    assert zeile.offene_punkte == [
-        "Zu den Kosten des Radwegs an der Musterstraße [Hausnummer ausgelassen] liegt nichts vor."
-    ]
+    assert zeile.themen == zeile.themen_offen == {"Radverkehr": 1, "Haushalt": 1}
 
 
 def test_seite_der_auswertung(org: Any, stadt: Musterstadt, make_member: Any, client_for: Any) -> None:
-    auswertung.erfassen(org, "buerger", ["Radverkehr"], ["Zu den Kosten liegt nichts vor."])
+    auswertung.erfassen(org, "buerger", ["Radverkehr"], True)
+    auswertung.erfassen(org, "buerger", ["Radverkehr", "Schulbau"], True)
     mitglied = make_member(org, ["ris.view"], email="seite@example.org")
     adresse = reverse("work:ris_anfrage_auswertung", kwargs={"org_slug": org.slug})
 
     html = client_for(mitglied.user).get(adresse).content.decode()
-    assert 'data-testid="auswertung-monate"' in html and "Radverkehr" in html
-    assert "Zu den Kosten liegt nichts vor." in html
-    # Monat ohne Einträge: Themen leer, die Tabelle bleibt
+    assert 'data-testid="auswertung-monate"' in html
+    offen = html[html.index('data-testid="auswertung-offen"') :]
+    assert "Radverkehr" in offen and "Schulbau" not in html  # Schulbau nur einmal: nicht gezeigt
+    # Monat ohne Einträge: keine Schlagworte, die Tabelle bleibt
     leer = client_for(mitglied.user).get(adresse, {"monat": "2020-01"}).content.decode()
-    assert "Keine Schlagworte erfasst." in leer
+    assert "Noch kein Schlagwort aus mindestens zwei Entwürfen." in leer
     # Weg von „Anfrage beantworten“ und zurück
     anfrage = client_for(mitglied.user).get(reverse("work:ris_anfrage", kwargs={"org_slug": org.slug})).content.decode()
     assert f'href="{adresse}"' in anfrage
