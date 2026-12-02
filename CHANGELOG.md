@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Behoben
+- Work, Sitzungsvorbereitung: Unterlagen flackern nicht mehr (#1680). War eine Seite bei Seitenbreite knapp höher als die Fläche (etwa ein Lageplan im Querformat), erschien die Bildlaufleiste, die Seite wurde schmaler neu gezeichnet, passte wieder, die Leiste verschwand, und das immer weiter, mit leerem weißem Blatt dazwischen. Die Blattansicht misst die Breite jetzt samt Bildlaufleiste (`PdfBlatt.breite`, Beobachter auf das Außenmaß); die Leiste liegt innerhalb des Seitenrands.
+
 ## [0.14.2] – 2026-12-01
 
 ### Behoben

@@ -7,6 +7,10 @@
  * entfernte Seiten geben ihren Canvas wieder frei (lange Haushaltspläne). Die aktuelle Seite (oberes
  * Drittel der Fläche) wird gemeldet – die Anmerkungen zu einer Seite nutzen sie.
  *
+ * Maß für „Seitenbreite“ ist die Außenbreite der Fläche samt Bildlaufleiste: Mit der Innenbreite schaltete eine
+ * Seite, die gerade so hoch wie die Fläche ist (Lagepläne im Querformat), die Leiste im Wechsel ein und aus, und
+ * jeder Wechsel baute die Seiten neu auf (Flackern, weißes Blatt, #1680).
+ *
  * Kein Alpine-Zustand: Die Instanz hängt außerhalb der Reaktivität an der Komponente `vorbereitung`.
  */
 
@@ -66,7 +70,8 @@ export class PdfBlatt {
     flaeche.addEventListener('scroll', () => this.planeSeitenmeldung(), { passive: true })
     if (typeof ResizeObserver !== 'undefined') {
       this.groesse = new ResizeObserver(() => this.planeNeuaufbau())
-      this.groesse.observe(flaeche)
+      // Außenmaß: Eine Bildlaufleiste, die erscheint oder verschwindet, ändert es nicht
+      this.groesse.observe(flaeche, { box: 'border-box' })
     }
   }
 
@@ -159,8 +164,9 @@ export class PdfBlatt {
   private berechneSkala(): void {
     const erste = this.seiten[0]
     if (!erste) return
-    const verfuegbar = Math.max(240, this.flaeche.clientWidth - 2 * RAND)
-    this.breiteZuletzt = this.flaeche.clientWidth
+    const breite = this.breite()
+    const verfuegbar = Math.max(240, breite - 2 * RAND)
+    this.breiteZuletzt = breite
     this.skala = (Math.min(verfuegbar, MAX_BREITE) / erste.breite) * this.faktor
     // Textebene von pdf.js rechnet mit dieser Variable (Schriftgröße und Abmessungen je Seite)
     this.inhalt.style.setProperty('--total-scale-factor', String(this.skala))
@@ -310,9 +316,17 @@ export class PdfBlatt {
     }
   }
 
+  /**
+   * Breite der Fläche samt Bildlaufleiste. Die Leiste (bis etwa 17 px) liegt innerhalb des Rands `RAND`, die Seite
+   * passt also mit und ohne Leiste, und ihr Erscheinen löst keinen Neuaufbau aus.
+   */
+  private breite(): number {
+    return this.flaeche.offsetWidth
+  }
+
   private planeNeuaufbau(): void {
     if (!this.seiten.length) return
-    if (Math.abs(this.flaeche.clientWidth - this.breiteZuletzt) < 8) return
+    if (Math.abs(this.breite() - this.breiteZuletzt) < 8) return
     window.clearTimeout(this.resizePlan)
     this.resizePlan = window.setTimeout(() => this.aufbauen(true), 150)
   }
