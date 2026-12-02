@@ -24,6 +24,7 @@ import re
 import shlex
 import ssl
 from collections.abc import Callable, Iterator
+from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -166,7 +167,8 @@ class TestVerbindungspruefung:
     @pytest.mark.parametrize(
         ("status", "art", "hinweis"),
         [
-            (401, "schluessel", "Schlüssel abgelehnt"),
+            # Hetzner antwortet auf einen unbekannten Modellnamen mit 401
+            (401, "schluessel", "Schlüssel abgelehnt (HTTP 401) oder Modellname beim Anbieter unbekannt"),
             (403, "schluessel", "Schlüssel abgelehnt"),
             (404, "nicht_gefunden", "Modellname und Basis-URL prüfen"),
             (400, "abgelehnt", "unbekannten Modells"),
@@ -306,7 +308,7 @@ class TestBefehlListe:
     def test_ohne_einrichtung(self) -> None:
         ausgabe = _befehl()
         assert "KI_ERLAUBTE_HOSTS: leer, jeder KI-Aufruf ist gesperrt" in ausgabe
-        for anbieter in ("stackit", "ionos", "scaleway", "ovh", "deutschlandgpt", "nebius"):
+        for anbieter in ("hetzner", "stackit", "ionos", "scaleway", "ovh", "deutschlandgpt", "nebius"):
             zeile = next(z for z in ausgabe.splitlines() if z.strip().startswith(anbieter + " "))
             assert zeile.rstrip().endswith("nicht freigegeben"), zeile
         assert re.search(r"Anbieter:\s+nicht eingerichtet", ausgabe)
@@ -501,6 +503,71 @@ class TestBefehlEinrichten:
         )
         ki = _gespeichert()
         assert (ki.provider, ki.modell_hoch, ki.modell_mittel, ki.modell_niedrig) == ("stackit", "", "", "klein")
+
+    def test_stufen_der_vorlage_hetzner(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Ein Schritt: Vorlage, Modelle und Listenpreise aller Stufen; ohne --modell das Modell der Stufe „mittel“."""
+        monkeypatch.setenv(VARIABLE, ZWEITER)
+        with override_settings(KI_ERLAUBTE_HOSTS=["inference.hetzner.com"]):
+            ausgabe = _befehl(
+                "einrichten",
+                *("--vorlage", "hetzner", "--stufen-der-vorlage", "--schluessel-aus-umgebung", VARIABLE),
+                *("--work", "--buergerportal"),
+            )
+            ki = _gespeichert()
+            assert (ki.provider, ki.base_url, ki.model_name) == ("hetzner", "", "zai-org/GLM-5.3-Flash")
+            assert (ki.modell_hoch, ki.modell_mittel, ki.modell_niedrig) == (
+                "zai-org/GLM-5.3",
+                "zai-org/GLM-5.3-Flash",
+                "Aleph-Alpha/Kolibri-1",
+            )
+            preise = [
+                getattr(ki, f"preis_{stufe}_{art}")
+                for stufe in ("hoch", "mittel", "niedrig")
+                for art in ("eingabe", "ausgabe")
+            ]
+            assert preise == [Decimal(w) for w in ("0.63", "2.52", "0.10", "0.40", "0.07", "0.28")]
+            assert re.search(r"Stufe hoch \(Work\): +zai-org/GLM-5\.3\n", ausgabe)
+            assert "Preise der Stufen:" in ausgabe and "hoch 0.63/2.52, mittel 0.10/0.40, niedrig 0.07/0.28" in ausgabe
+            assert ZWEITER not in ausgabe and "Anbieter gewechselt" not in ausgabe
+            endpunkt = ki_anbieter.endpunkt_fuer_work(stufe="niedrig")
+            assert endpunkt is not None and endpunkt.preis == ki_anbieter.Preis(Decimal("0.07"), Decimal("0.28"))
+            # Wiederholt ändert nichts
+            assert "Keine Änderung" in _befehl("einrichten", "--vorlage", "hetzner", "--stufen-der-vorlage")
+
+    def test_stufen_der_vorlage_ohne_vorlage(self) -> None:
+        """Ohne --vorlage gilt die eingerichtete; das Modell für Work (auch Bürgerportal) bleibt dann stehen."""
+        _ki(provider="scaleway", model_name="gpt-oss-120b", preis_hoch_eingabe=Decimal("9"))
+        with override_settings(KI_ERLAUBTE_HOSTS=["api.scaleway.ai"]):
+            ausgabe = _befehl("einrichten", "--stufen-der-vorlage")
+        ki = _gespeichert()
+        assert (ki.model_name, ki.modell_hoch, ki.modell_niedrig) == ("gpt-oss-120b", "glm-5.3", "gpt-oss-120b")
+        assert (ki.preis_hoch_eingabe, ki.preis_hoch_ausgabe) == (Decimal("1.80"), Decimal("5.50"))
+        assert "model_name" not in ausgabe and "Anbieter gewechselt" not in ausgabe
+
+    def test_hinweis_auf_preise_nach_anbieterwechsel(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Ohne --stufen-der-vorlage leert ein Hostwechsel die Stufenmodelle, die Preise bleiben: Hinweis."""
+        _ki(provider="nebius")
+        monkeypatch.setenv(VARIABLE, ZWEITER)
+        ausgabe = _befehl("einrichten", "--vorlage", "stackit", "--modell", "m", "--schluessel-aus-umgebung", VARIABLE)
+        assert "Anbieter gewechselt: Die Preise der Stufen" in ausgabe and "„Work: Modellstufen“" in ausgabe
+        with override_settings(KI_ERLAUBTE_HOSTS=["inference.hetzner.com"]):
+            ausgabe = _befehl(
+                "einrichten", "--vorlage", "hetzner", "--modell", "m", "--schluessel-aus-umgebung", VARIABLE
+            )
+            assert "--stufen-der-vorlage“ übernimmt die Listenpreise der Vorlage hetzner" in ausgabe
+            # Gleicher Host: kein Hinweis
+            assert "Anbieter gewechselt" not in _befehl("einrichten", "--vorlage", "hetzner", "--modell", "n")
+
+    def test_stufen_der_vorlage_abgelehnt(self) -> None:
+        _ki()
+        with pytest.raises(CommandError, match="schlägt keine Stufen vor; Vorlagen mit Stufen: hetzner, scaleway"):
+            _befehl("einrichten", "--stufen-der-vorlage")
+        with pytest.raises(CommandError, match="--modell-hoch nicht zusätzlich angeben"):
+            _befehl("einrichten", "--vorlage", "hetzner", "--stufen-der-vorlage", "--modell-hoch", "x")
+        with pytest.raises(CommandError, match="braucht eine Vorlage, nicht den eigenen Endpunkt"):
+            _befehl("einrichten", "--basis-url", STACKIT, "--stufen-der-vorlage")
+        ki = _gespeichert()
+        assert (ki.provider, ki.modell_hoch, ki.preis_hoch_eingabe) == ("nebius", "", Decimal("1.80"))
 
     def test_gleicher_host_behaelt_modelle_und_schluessel(self) -> None:
         _ki(insight_model="portal-modell")
