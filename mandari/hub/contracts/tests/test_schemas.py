@@ -765,6 +765,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     ],
     "work.factionagendaitem.update_notes": [
         "#/properties/html",
+        "#/properties/state",
     ],
     "work.factionagendaitem.assign_tasks": [
         "#/properties/title",
@@ -1117,6 +1118,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     },
     "work.factionagendaitem.update_notes": {
         "#/properties/html": 200000,
+        "#/properties/state": 4000000,
     },
     "work.factionagendaitem.assign_tasks": {
         "#/properties/title": 200,
