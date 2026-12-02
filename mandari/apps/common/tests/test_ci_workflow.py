@@ -133,7 +133,7 @@ def test_jobs_fragen_nur_vorhandene_bereiche_ab() -> None:
 
 #: Ausgaben mit eigener Regel außerhalb der Schleife über die Bereiche: die CodeQL-Sprachliste und der
 #: Kubernetes-Rauchtest (Issue #963), der weder dem Sicherheitsnetz noch der Merge-Queue folgt
-_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest"}
+_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "compose_installation"}
 
 
 def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
@@ -143,7 +143,13 @@ def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
     assert schleife == ausgaben, "Ausgaben von changes und Schleife im Ergebnis-Schritt laufen auseinander"
     assert schleife <= filter_, f"Bereiche ohne Filter: {sorted(schleife - filter_)}"
     # Übrige Filter: das Sicherheitsnetz, die CodeQL-Sprachen, die zur Sprachliste werden, und der Rauchtest
-    assert filter_ - schleife == {"sicherheitsnetz", "codeql_python", "codeql_js", "kubernetes_rauchtest"}
+    assert filter_ - schleife == {
+        "sicherheitsnetz",
+        "codeql_python",
+        "codeql_js",
+        "kubernetes_rauchtest",
+        "compose_installation",
+    }
 
 
 def test_pull_requests_ohne_workflow_weiten_pfadfilter() -> None:
@@ -279,6 +285,32 @@ def test_kubernetes_rauchtest_nach_eigener_regel(
     """Issue #963: Der Rauchtest mit k3d (rund 15 Minuten) läuft nachts und bei Änderungen am Chart."""
     werte = _ergebnis_schritt_ausfuehren(tmp_path, ereignis, filter_json, zielzweig=zielzweig)
     assert werte["kubernetes_rauchtest"] == erwartet
+
+
+@pytest.mark.parametrize(
+    ("ereignis", "filter_json", "zielzweig", "erwartet"),
+    [
+        ("workflow_dispatch", "{}", "", "true"),
+        ("pull_request", '{"compose_installation": "true"}', "dev", "true"),
+        ("pull_request", '{"sicherheitsnetz": "true"}', "dev", "false"),
+        ("pull_request", '{"verweise": "true"}', "main", "true"),
+        ("merge_group", '{"compose_installation": "true"}', "", "false"),
+    ],
+)
+def test_compose_installation_nach_eigener_regel(
+    tmp_path: Path, ereignis: str, filter_json: str, zielzweig: str, erwartet: str
+) -> None:
+    """Issue #962: Die frische Installation mit install.sh läuft nachts und bei Änderungen an Installer und Compose."""
+    werte = _ergebnis_schritt_ausfuehren(tmp_path, ereignis, filter_json, zielzweig=zielzweig)
+    assert werte["compose_installation"] == erwartet
+
+
+def test_compose_installation_nutzt_install_und_update() -> None:
+    job = _jobs()["compose-installation"]
+    assert job["if"] == "needs.changes.outputs.compose_installation == 'true'"
+    assert "deploy/scripts/installation_rauchtest.sh" in " ".join(s.get("run", "") for s in job["steps"])
+    skript = (REPO / "deploy" / "scripts" / "installation_rauchtest.sh").read_text(encoding="utf-8")
+    assert "./install.sh --unattended" in skript and "./update.sh" in skript and "manage.py doctor" in skript
 
 
 def test_kubernetes_rauchtest_nutzt_das_skript_und_den_installer() -> None:
@@ -523,6 +555,8 @@ def test_reuse_workflow_prueft_blockierend() -> None:
         # Chart und Installer: statische Prüfung und Rauchtest mit k3d (Issue #963)
         ("deploy/kubernetes/helm/mandari/values.yaml", {"qualitaet", "test", "kubernetes", "kubernetes_rauchtest"}),
         ("install-k8s.sh", {"qualitaet", "test", "kubernetes", "kubernetes_rauchtest"}),
+        # Installer und Caddyfile: frische Installation mit Compose (Issue #962)
+        ("install.sh", {"qualitaet", "test", "compose_installation"}),
         # Backup-Stack: Rundlauf mit Zeitpunkt-Probe (Issue #1303)
         ("deploy/backup/scripts/mandari-backup.sh", {"qualitaet", "test", "sicherung"}),
         ("deploy/backup/Dockerfile", {"qualitaet", "kubernetes", "sicherung"}),

@@ -117,6 +117,7 @@ jobs:
       docker: ${{ steps.ergebnis.outputs.docker }}
       kubernetes: ${{ steps.ergebnis.outputs.kubernetes }}
       kubernetes_rauchtest: ${{ steps.ergebnis.outputs.kubernetes_rauchtest }}
+      compose_installation: ${{ steps.ergebnis.outputs.compose_installation }}
       sicherung: ${{ steps.ergebnis.outputs.sicherung }}
       codeql: ${{ steps.ergebnis.outputs.codeql }}
     steps:
@@ -336,6 +337,15 @@ jobs:
             kubernetes_rauchtest:
               - 'deploy/kubernetes/**'
               - 'install-k8s.sh'
+            # Frische Installation mit Docker Compose (Issue #962): Installer, Update, Compose, Caddy und der Test selbst
+            compose_installation:
+              - 'install.sh'
+              - 'update.sh'
+              - 'docker-compose.yml'
+              - 'Caddyfile'
+              - '.env.example'
+              - 'scripts/init-website-db.sh'
+              - 'deploy/scripts/installation_rauchtest.sh'
             # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303)
             sicherung:
               - 'deploy/backup/**'
@@ -465,6 +475,16 @@ jobs:
           esac
           echo "kubernetes_rauchtest=$rauchtest" >> "$GITHUB_OUTPUT"
           echo "| kubernetes_rauchtest | $rauchtest |" >> "$GITHUB_STEP_SUMMARY"
+
+          # Frische Installation mit Docker Compose (Issue #962, rund 15 Minuten): dieselbe Regel wie beim Rauchtest
+          case "$EREIGNIS" in
+            workflow_dispatch|schedule) installation=true ;;
+            pull_request)
+              if [ "$ZIELZWEIG" = "main" ]; then installation=true; else installation=$(wert compose_installation); fi ;;
+            *) installation=false ;;
+          esac
+          echo "compose_installation=$installation" >> "$GITHUB_OUTPUT"
+          echo "| compose_installation | $installation |" >> "$GITHUB_STEP_SUMMARY"
           echo "| CodeQL-Sprachen | \`$sprachen\` |" >> "$GITHUB_STEP_SUMMARY"
 
   # ===========================================================================
@@ -1868,6 +1888,7 @@ jobs:
           done
           bash -n install-k8s.sh
           bash -n deploy/kubernetes/rauchtest.sh
+          bash -n deploy/scripts/installation_rauchtest.sh
           shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh
 
   # ===========================================================================
@@ -1924,6 +1945,28 @@ jobs:
 
       - name: Rauchtest
         run: deploy/kubernetes/rauchtest.sh --tag dev --domain mandari.localhost --ingress-port 8081
+
+  # ===========================================================================
+  # Frische Installation mit Docker Compose (Issue #962)
+  # ===========================================================================
+  # ./install.sh --unattended --tag dev auf dem leeren Runner (DOMAIN=localhost), danach ./update.sh auf denselben
+  # Stand; jeweils alle Dienste gesund, Seiten über Caddy, Scanner-Sperre, Admin-Konto, manage.py doctor mit Abgleich
+  # der .env (deploy/scripts/installation_rauchtest.sh). Die Images sind die veröffentlichten (Tag dev): Der Test prüft
+  # Installer, Update, Compose und Caddyfile, nicht den Code dieses Standes.
+  compose-installation:
+    name: Compose-Installation (install.sh, update.sh)
+    needs: changes
+    if: needs.changes.outputs.compose_installation == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Installation und Update
+        run: deploy/scripts/installation_rauchtest.sh --tag dev
 
   # ===========================================================================
   # Sicherung: Wiederherstellung auf einen Zeitpunkt im Rundlauf (Issue #1303)
@@ -2023,6 +2066,7 @@ jobs:
       - docker-build
       - kubernetes
       - kubernetes-rauchtest
+      - compose-installation
       - sicherung
       - codeql
     runs-on: ubuntu-latest
