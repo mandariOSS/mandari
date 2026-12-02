@@ -31,9 +31,9 @@ from apps.work.befehle import aufgaben as aufgaben_befehle
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionProtocolEntry
 from apps.work.tasks import services as aufgaben_services
 from apps.work.tasks.models import Task
-from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
 from hub.api.openapi import build_description
 from hub.commands import get_dispatcher
+from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
 
 from .befehlshilfen import api
 
