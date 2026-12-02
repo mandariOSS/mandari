@@ -41,7 +41,9 @@ MAX_KENNUNGEN = 5
 
 def transparente_felder() -> list[EncryptedField]:
     return [
-        e for e in ENCRYPTED_FIELDS if e.kind in (KeyKind.TENANT, KeyKind.PERSON) and e.form is not Speicherform.BINAER
+        e
+        for e in ENCRYPTED_FIELDS
+        if e.kind in (KeyKind.TENANT, KeyKind.PERSON) and e.form in (Speicherform.TEXT, Speicherform.JSON)
     ]
 
 

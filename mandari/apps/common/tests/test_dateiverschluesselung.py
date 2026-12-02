@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Verschlüsselte Dateien einer Organisation (Issue #1695, Schritt 3): Umschlag je Datei.
+
+Im Speicher liegt nur Geheimtext, die Anwendung liest Klartext (auch Altbestand), der Bestand lässt sich hin und zurück
+umstellen, und der Schlüsselwechsel lässt die Dateien lesbar, ohne sie neu zu schreiben.
+"""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import override_settings
+
+from apps.common.dateiverschluesselung import MAGIE
+from apps.common.feldverschluesselung import cache_leeren
+from apps.common.key_rotation import KeyRotation
+from apps.common.tests import factories
+from apps.work.files import attachment_response
+from apps.work.tasks.models import Task, TaskAttachment
+
+pytestmark = pytest.mark.django_db
+
+fabrik: Any = factories
+INHALT = b"%PDF-1.7 geheimer Inhalt der Anlage"
+
+
+@pytest.fixture(autouse=True)
+def _speicher(settings: Any, tmp_path: Path) -> None:
+    settings.MEDIA_ROOT = str(tmp_path)
+
+
+@pytest.fixture
+def anhang() -> TaskAttachment:
+    org = fabrik.OrganizationFactory()
+    aufgabe = Task.objects.create(organization=org, title="Haushalt")
+    return TaskAttachment.objects.create(
+        task=aufgabe,
+        file=SimpleUploadedFile("anlage.pdf", INHALT, content_type="application/pdf"),
+        filename="anlage.pdf",
+        mime_type="application/pdf",
+        file_size=len(INHALT),
+    )
+
+
+def _roh(anhang: TaskAttachment) -> bytes:
+    with anhang.file.storage.open(anhang.file.name, "rb") as datei:
+        return bytes(datei.read())
+
+
+def test_im_speicher_liegt_nur_geheimtext(anhang: TaskAttachment) -> None:
+    geladen = TaskAttachment.objects.get(pk=anhang.pk)
+    roh = _roh(geladen)
+    assert roh.startswith(MAGIE)
+    assert b"geheimer" not in roh
+    assert geladen.file_schluessel  # eingepackter Datenschlüssel in der Datenbank
+
+
+def test_lesen_liefert_klartext(anhang: TaskAttachment) -> None:
+    geladen = TaskAttachment.objects.get(pk=anhang.pk)
+    with geladen.file.open("rb") as datei:
+        assert datei.read() == INHALT
+    assert TaskAttachment.objects.get(pk=anhang.pk).file.read() == INHALT
+    antwort = attachment_response(TaskAttachment.objects.get(pk=anhang.pk).file, "anlage.pdf")
+    assert b"".join(antwort.streaming_content) == INHALT
+
+
+def test_altbestand_im_klartext_bleibt_lesbar(anhang: TaskAttachment) -> None:
+    storage = anhang.file.storage
+    name = storage.save("tasks/attachments/alt.pdf", ContentFile(INHALT))
+    TaskAttachment.objects.filter(pk=anhang.pk).update(file=name, file_schluessel=None)
+    assert TaskAttachment.objects.get(pk=anhang.pk).file.read() == INHALT
+
+
+def test_bestand_hin_und_zurueck(anhang: TaskAttachment) -> None:
+    storage = anhang.file.storage
+    alt = storage.save("tasks/attachments/alt.pdf", ContentFile(INHALT))
+    TaskAttachment.objects.filter(pk=anhang.pk).update(file=alt, file_schluessel=None)
+
+    ausgabe = io.StringIO()
+    call_command("dateien_verschluesseln", "--dry-run", "--feld", "work.TaskAttachment.file", stdout=ausgabe)
+    assert "1 Klartext" in ausgabe.getvalue() and storage.exists(alt)
+
+    call_command("dateien_verschluesseln", "--feld", "work.TaskAttachment.file", stdout=io.StringIO())
+    geladen = TaskAttachment.objects.get(pk=anhang.pk)
+    assert geladen.file.name != alt and not storage.exists(alt)
+    assert _roh(geladen).startswith(MAGIE)
+    assert geladen.file.read() == INHALT
+
+    with pytest.raises(CommandError):
+        call_command("dateien_verschluesseln", "--rueckwaerts", stdout=io.StringIO())
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        call_command(
+            "dateien_verschluesseln", "--rueckwaerts", "--feld", "work.TaskAttachment.file", stdout=io.StringIO()
+        )
+    zurueck = TaskAttachment.objects.get(pk=anhang.pk)
+    assert _roh(zurueck) == INHALT and not zurueck.file_schluessel
+    assert zurueck.file.read() == INHALT
+
+
+def test_geteilte_datei_wird_nicht_geloescht(anhang: TaskAttachment) -> None:
+    storage = anhang.file.storage
+    alt = storage.save("tasks/attachments/geteilt.pdf", ContentFile(INHALT))
+    zweiter = TaskAttachment.objects.create(
+        task=anhang.task, file="", filename="b.pdf", mime_type="application/pdf", file_size=len(INHALT)
+    )
+    TaskAttachment.objects.filter(pk__in=[anhang.pk, zweiter.pk]).update(file=alt, file_schluessel=None)
+    call_command("dateien_verschluesseln", "--feld", "work.TaskAttachment.file", stdout=io.StringIO())
+    assert not storage.exists(alt)  # gelöscht erst mit dem letzten Verweis, nicht beim ersten
+    for pk in (anhang.pk, zweiter.pk):
+        assert TaskAttachment.objects.get(pk=pk).file.read() == INHALT
+
+
+def test_schluesselwechsel_laesst_dateien_lesbar(anhang: TaskAttachment) -> None:
+    roh_vorher = _roh(TaskAttachment.objects.get(pk=anhang.pk))
+    KeyRotation().run()
+    cache_leeren()
+    KeyRotation().run(finalize=True)
+    cache_leeren()
+    geladen = TaskAttachment.objects.get(pk=anhang.pk)
+    assert _roh(geladen) == roh_vorher  # die Datei selbst bleibt
+    assert geladen.file.read() == INHALT

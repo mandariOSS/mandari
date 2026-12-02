@@ -15,6 +15,7 @@ from typing import Any
 
 from django.db import models
 
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.common.formatting import member_name
 from apps.work.files import AttachmentDisplayMixin, task_attachment_path
@@ -485,12 +486,17 @@ class TaskChecklistItem(models.Model):
         return f"{check} {self.title}"
 
 
-class TaskAttachment(AttachmentDisplayMixin, models.Model):
+class TaskAttachment(Mandantenbezug, AttachmentDisplayMixin, models.Model):
     """Datei-Anhang einer Aufgabe."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "task__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="attachments", verbose_name="Aufgabe")
-    file = models.FileField(upload_to=task_attachment_path, verbose_name="Datei")
+    file = VerschluesseltesDateifeld(upload_to=task_attachment_path, verbose_name="Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
     filename = models.CharField(max_length=255, verbose_name="Dateiname")
     mime_type = models.CharField(max_length=100, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")

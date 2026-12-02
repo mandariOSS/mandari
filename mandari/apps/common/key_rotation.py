@@ -384,7 +384,10 @@ class KeyRotation:
         for entry in ENCRYPTED_FIELDS:
             report = FieldReport(entry)
             model = _model(entry.model)
-            if entry.kind is KeyKind.TENANT and entry.form is not Speicherform.BINAER:
+            if entry.form is Speicherform.DATEI:
+                # Die Datei selbst wechselt nicht; ihr eingepackter Datenschlüssel ist ein eigener Eintrag
+                pass
+            elif entry.kind is KeyKind.TENANT and entry.form is not Speicherform.BINAER:
                 paths = _tenant_paths(entry)
                 extra = [path for path, _target in paths if path != SELF]
                 for rows in _batches(model, entry.field, extra, size=entry.batch_size, roh=True):
@@ -547,6 +550,8 @@ class KeyRotation:
             where = models.Q()
             for path in matching:
                 where |= models.Q(**{path: pk})
+            if entry.form is Speicherform.DATEI:
+                continue  # Datei bleibt; der Datenschlüssel ist ein eigener Binäreintrag
             if entry.form is not Speicherform.BINAER:
                 done, failed = self._reencrypt_text(entry, model, where, label, pk, keys)
                 rewritten += done

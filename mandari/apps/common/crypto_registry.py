@@ -47,6 +47,10 @@ class Speicherform(StrEnum):
     TEXT = "text"
     #: JSON-Spalte mit einem JSON-String ``"enc:v1:…"`` (``VerschluesseltesJSONFeld``)
     JSON = "json"
+    #: Datei mit Umschlag (``VerschluesseltesDateifeld``, Issue #1695 Schritt 3): Inhalt im Datei-/Objektspeicher mit
+    #: einem Datenschlüssel je Datei; der eingepackte Datenschlüssel steht als eigenes Binärfeld ``<feld>_schluessel``
+    #: im Verzeichnis. Der Schlüsselwechsel arbeitet mit diesem, die Datei bleibt unverändert.
+    DATEI = "datei"
 
 
 KIND_LABELS: dict[KeyKind, str] = {
@@ -265,6 +269,25 @@ ENCRYPTED_FIELDS += (
     *_person("work.MemberAbsence", "reason"),
     *_person("work.MemberChangeRequest", "reason", "decision_comment"),
     *_person("work.MemberChangeRequest", "request_data", form=Speicherform.JSON),
+)
+
+
+def _datei(model: str, field: str, *, paths: tuple[str, ...]) -> tuple[EncryptedField, ...]:
+    """Verschlüsselte Datei und ihr eingepackter Datenschlüssel (``apps/common/dateiverschluesselung.py``)."""
+    return (
+        EncryptedField(model, field, KeyKind.TENANT, paths, form=Speicherform.DATEI),
+        EncryptedField(model, f"{field}_schluessel", KeyKind.TENANT, paths),
+    )
+
+
+# --- Dateien einer Organisation (Issue #1695, Schritt 3) ---------------------------------------------------------
+ENCRYPTED_FIELDS += (
+    *_datei("work.TaskAttachment", "file", paths=("task__organization",)),
+    *_datei("work.FactionAgendaItemAttachment", "file", paths=("agenda_item__meeting__organization",)),
+    *_datei("work.AgendaSupplementaryDocument", "file", paths=_ORG),
+    *_datei("work.SupportTicketAttachment", "file", paths=("ticket__organization",)),
+    *_datei("work.MotionDocument", "file", paths=("motion__organization",)),
+    *_datei("work.OrganizationLetterhead", "pdf_file", paths=_ORG),
 )
 
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung

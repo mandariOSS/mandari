@@ -29,6 +29,7 @@ from apps.common.crypto_registry import (
     KeyKind,
     Speicherform,
 )
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import EncryptedTextField
 from apps.common.feldverschluesselung import VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 from apps.common.key_rotation import tenant_target
@@ -116,6 +117,7 @@ def test_eintraege_passen_zu_den_modellen() -> None:
         Speicherform.BINAER: models.BinaryField,
         Speicherform.TEXT: VerschluesseltesTextfeld,
         Speicherform.JSON: VerschluesseltesJSONFeld,
+        Speicherform.DATEI: VerschluesseltesDateifeld,
     }
     for entry in ENCRYPTED_FIELDS:
         feld = apps.get_model(entry.model)._meta.get_field(entry.field)
@@ -125,6 +127,9 @@ def test_eintraege_passen_zu_den_modellen() -> None:
             assert entry.kind in (KeyKind.TENANT, KeyKind.PERSON), f"{entry.label}: Text-/JSON-Form mit Mandant/Person"
             # Personenschlüssel genau dann, wenn das Feld seinen Inhaber nennt (person=…)
             assert (getattr(feld, "person", None) is not None) == (entry.kind is KeyKind.PERSON), entry.label
+        if entry.form is Speicherform.DATEI:
+            assert entry.kind is KeyKind.TENANT, f"{entry.label}: Dateiform nur mit dem Mandantenschlüssel"
+            assert f"{entry.label}_schluessel" in REGISTERED, f"{entry.label}: Datenschlüssel fehlt im Verzeichnis"
     for label in UNENCRYPTED_BINARY_FIELDS:
         model_label, field_name = label.rsplit(".", 1)
         assert isinstance(apps.get_model(model_label)._meta.get_field(field_name), models.BinaryField), label
