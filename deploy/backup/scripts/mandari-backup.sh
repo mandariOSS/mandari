@@ -344,7 +344,7 @@ cmd_restore_test() {
 # =============================================================================
 # /pitr/wal/<kette>/   WAL-Segmente von pg_receivewal (gzip), je Kette lückenlos;
 #                      .kennung = Systemkennung und Segmentgröße der Datenbank,
-#                      .basis   = zu dieser Kette gibt es eine Basissicherung
+#                      .basis   = zu dieser Kette gibt es eine Basissicherung (in S3: .basis-s3)
 # /pitr/wal/aktuell    Name der laufenden Kette
 # /pitr/basis/         Zwischenablage der Basissicherung bis zur Übertragung (nur restic)
 # Mit BACKUP_PITR_ZIEL=s3 ist /pitr/wal nur ein Puffer: pitr-versand schiebt jedes fertige
@@ -452,7 +452,7 @@ cmd_pitr_receive() {
                 --directory="$PITR_WAL_DIR/$chain" --slot="$PITR_SLOT" --compress=6 --synchronous \
                 --no-loop --no-password --status-interval=10 8>&- &
             child=$!
-            if [ ! -e "$PITR_WAL_DIR/$chain/.basis" ] && [ "$requested" != "$chain" ]; then
+            if [ ! -e "$PITR_WAL_DIR/$chain/$(pitr_basis_mark)" ] && [ "$requested" != "$chain" ]; then
                 requested="$chain"
                 log "Die WAL-Kette $chain hat noch keine Basissicherung – sie entsteht jetzt"
                 (sleep 5; exec "$0" pitr-basis) 8>&- &
@@ -533,6 +533,12 @@ pitr_check_receiver() {
 # zusätzlich Prüfsummen (BACKUP_PITR_S3_PRUEFSUMMEN).
 
 pitr_s3() { [ "$PITR_ZIEL" = s3 ]; }
+
+# Markierung "zu dieser Kette gibt es eine Basissicherung" je Ablage: Nach einem Wechsel
+# von restic zu S3 entsteht so sofort die erste Basissicherung im Bucket
+pitr_basis_mark() {
+    if pitr_s3; then echo .basis-s3; else echo .basis; fi
+}
 
 # Ordner des Datenbank-Clusters einer Kette ($1 = Verzeichnis der Kette)
 pitr_s3_cluster() {
@@ -805,7 +811,7 @@ pitr_s3_base_backup() {
         return 1
     fi
     log "  Basissicherung ${name:-?} in S3"
-    : > "$PITR_WAL_DIR/$chain/.basis"
+    : > "$PITR_WAL_DIR/$chain/$(pitr_basis_mark)"
     pitr_ship_wal || failed+=("WAL-Übertragung")
     pitr_retention || failed+=("Aufräumen")
     if [ ${#failed[@]} -gt 0 ]; then
