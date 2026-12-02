@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 ## [Unreleased]
 
 ### Geändert
+- Dokumente einer Vorlage überall in derselben Reihenfolge (#1677): zuerst das Hauptdokument (Antrag, Beschluss-, Berichts- oder Mitteilungsvorlage; OParl `mainFile`, sonst das Dokument, dessen Name nicht nach Anlage aussieht), dann die Anlagen nacheinander nach ihrer Nummer im Namen („Anlage 1“, „Anlage 2“, …, „Anlage 10“), danach in der Reihenfolge der Quelle und zuletzt nach Namen in natürlicher Reihenfolge. Bisher stand etwa in der Sitzungsvorbereitung die Beschlussvorlage hinter ihren Anlagen, und Namenslisten setzten „Anlage 10“ vor „Anlage 2“. Gilt für die Reiter der Sitzungsvorbereitung (Dateien direkt am TOP weiter vor denen der Vorlage, jede Gruppe in dieser Reihenfolge), die Vorgangsseiten in Work und im Bürgerportal, die Vorgangslisten, die Fraktionssitzung und die Dateien an Tagesordnungspunkten der Sitzungsseiten; eine Regel in `hub.ris.dokumentreihenfolge`.
 - Schnittstelle, Beschreibung der Befehle mit Verweisen (#1588): Mandant, `Idempotency-Key`, `X-Correlation-ID`, die Quittung und die elf Fehlerantworten stehen einmal unter `components.parameters` bzw. `components.responses`; jede Befehls-Operation verweist nur noch darauf, statt sie auszuschreiben. `docs/schnittstelle/openapi.json` schrumpft dadurch von 124.234 auf 71.402 Zeilen (4,2 auf 2,5 MB), ein Befehl von rund 200 auf rund 80 Zeilen. Inhaltlich ändert sich nichts: Mit aufgelösten Verweisen ist die Beschreibung gleich der bisherigen.
 
 ### Behoben

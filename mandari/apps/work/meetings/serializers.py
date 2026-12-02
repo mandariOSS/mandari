@@ -19,6 +19,7 @@ from django.utils.html import strip_tags
 
 from apps.common.formatting import member_name
 from apps.work.sanitize import sanitize_editor_html
+from hub.ris import dokumentreihenfolge
 
 if TYPE_CHECKING:
     from apps.tenants.models import Membership, Organization
@@ -363,7 +364,8 @@ def _serialize_ris_file(f: OParlFile, annotation_counts: dict[Any, int]) -> dict
 
 def _ris_files_of(entry: PreparedItem, withdrawn_items: Collection[Any] = ()) -> list[OParlFile]:
     """
-    RIS-Dateien eines TOPs: direkt am Punkt, dann die der Vorlagen; jede Datei einmal. Ein zurückgenommener TOP zeigt
+    RIS-Dateien eines TOPs: direkt am Punkt, dann die der Vorlagen, jede Gruppe Hauptdokument vor den Anlagen der
+    Reihe nach (``hub.ris.dokumentreihenfolge``); jede Datei einmal. Ein zurückgenommener TOP zeigt
     keine (auch nicht über die Vorlage), gelöschte und zurückgenommene Dateien fehlen, ebenso Dateien der Vorlagen,
     die an einem zurückgenommenen TOP hängen (``withdrawn_items``): Die Seite gäbe sonst ihre Originaladresse aus.
     """
@@ -371,7 +373,8 @@ def _ris_files_of(entry: PreparedItem, withdrawn_items: Collection[Any] = ()) ->
         return []
     seen: set[Any] = set()
     files: list[OParlFile] = []
-    for f in [*entry.files, *(f for p in entry.papers for f in p.files.all())]:
+    vorlagen = [f for p in entry.papers for f in dokumentreihenfolge.ordnen(p.files.all(), p)]
+    for f in [*dokumentreihenfolge.ordnen(entry.files), *vorlagen]:
         if f.id in seen or f.deleted or (f.agenda_item_id and f.agenda_item_id in withdrawn_items):
             continue
         seen.add(f.id)

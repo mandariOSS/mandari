@@ -17,8 +17,8 @@ from django.views.decorators.http import require_http_methods
 from django.views.generic import DetailView, ListView
 
 from apps.common.mixins import HTMXMixin
+from hub.ris import dokumentreihenfolge, vorlagennummer
 from hub.ris import selectors as ris_selectors
-from hub.ris import vorlagennummer
 from hub.ris.original import seite_im_ris
 
 from ..models import OParlBody, OParlPaper, VorgangUrheber
@@ -193,11 +193,15 @@ class PaperDetailView(DetailView):
         # Alle Dateien – ohne zurückgenommene Anlagen aus Session und ohne Dokumente, die die Kommune
         # entfernt hat oder die dort nicht mehr abrufbar sind (Löschabgleich, #787). Ohne Volltext geladen: Die
         # Dokumentzeile zeigt nur seinen Anfang, je Datei und Seite begrenzt (``with_text_start``)
-        files = [
-            f
-            for f in paper.files.defer("text_content", "raw_json")
-            if not f.withdrawn_by_publisher and not file_reconcile.is_blocked(f)
-        ]
+        # Reihenfolge: Hauptdokument, dann die Anlagen nacheinander (hub.ris.dokumentreihenfolge)
+        files = dokumentreihenfolge.ordnen(
+            (
+                f
+                for f in paper.files.defer("text_content", "raw_json")
+                if not f.withdrawn_by_publisher and not file_reconcile.is_blocked(f)
+            ),
+            paper,
+        )
         context["files"] = ris_selectors.with_text_start(files)
         # Antragstellende Fraktionen (Issue #1138); Titel ohne Absender und Kürzel im Kopf (Issue #1272)
         context["urheber"] = urheber_je_vorgang([paper.pk]).get(paper.pk, [])
