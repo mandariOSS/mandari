@@ -125,6 +125,8 @@ class OParlBody(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -181,6 +183,8 @@ class OParlMeeting(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -224,6 +228,8 @@ class OParlPaper(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -286,6 +292,8 @@ class OParlPerson(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -328,6 +336,8 @@ class OParlOrganization(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -385,6 +395,8 @@ class OParlAgendaItem(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -487,6 +499,8 @@ class OParlFile(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -528,6 +542,8 @@ class OParlLocation(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -571,6 +587,8 @@ class OParlConsultation(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -612,6 +630,8 @@ class OParlMembership(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -650,6 +670,8 @@ class OParlLegislativeTerm(Base):
     # OParl timestamps
     oparl_created: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     oparl_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Letzte Änderung mit Ereignis (``modified`` ohne Zeitstempel der Quelle, Issue #1229)
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Raw OParl data
     raw_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)

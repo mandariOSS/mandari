@@ -508,9 +508,9 @@ leitet weiter.
   und Prüfsumme einer Datei (auch ihre Sperre im Löschabgleich) melden die Datei, die KI-Zusammenfassung und die
   Antragsteller einer Vorlage die Vorlage. Eine Datei an einem nichtöffentlichen Tagesordnungspunkt gibt der Aggregator
   aus (an Vorlage und Sitzung); ihre Änderung nennt der Feed, den Punkt nicht.
-- `modified` ändert sich nur mit einem Eintrag. Nennt die Quelle keinen Zeitpunkt, schreibt der Abgleich bei jeder
-  Änderung einen eigenen; Arbeiten an der Zeile ohne Änderung der Ausgabe (Status der Texterkennung, Verortung)
-  verschieben `modified` nicht mehr. Für Zeilen, die der Abgleich seitdem nicht geschrieben hat, hält
+- `modified` ändert sich nur mit einem Eintrag. Nennt die Quelle keinen Zeitpunkt, gilt der, zu dem der Abgleich die
+  Zeile zuletzt mit einem Ereignis geschrieben hat (`public_modified_at`); Arbeiten an der Zeile ohne Änderung der
+  Ausgabe (Status der Texterkennung, Verortung) verschieben `modified` nicht mehr. Für Zeilen, die der Abgleich seitdem nicht geschrieben hat, hält
   `manage.py modified_festschreiben --ausfuehren` das bisherige `modified` einmal fest (Abschnitt „Betrieb“).
 - Noch offen für das Profil Änderungsfeed, deshalb nennt `kommparl:conformsTo` es noch nicht: In der
   Session-Schnittstelle ändert sich `modified` auch bei Änderungen, die nicht öffentlich sind.
@@ -723,8 +723,9 @@ Djangos `SECRET_KEY_FALLBACKS` gelten weiter.
 
 **`modified` ohne Zeitstempel der Quelle (ab 0.15, #1229):** Nennt die Quelle für ein Objekt keinen `modified`, gab der
 Aggregator bisher `updated_at` aus, das auch Arbeiten ohne Änderung der Ausgabe stempeln (Texterkennung, Verortung,
-Löschabgleich). Seit 0.15 schreibt der Abgleich einen eigenen Zeitpunkt, sobald er die Zeile mit einem Ereignis
-schreibt, und hält ihn sonst fest. Nach dem Update einmal `manage.py modified_festschreiben` (Probelauf, zählt je
+Löschabgleich). Seit 0.15 gilt `public_modified_at`: Der Abgleich setzt es, sobald er die Zeile mit einem Ereignis
+schreibt, und hält es sonst fest; `oparl_modified` bleibt der Zeitstempel der Quelle. Ingestor und Anwendung gehören
+zusammen auf 0.15 (die Migration `insight_core.0079` legt die Spalte an, bevor der Ingestor sie schreibt). Nach dem Update einmal `manage.py modified_festschreiben` (Probelauf, zählt je
 Tabelle) und `manage.py modified_festschreiben --ausfuehren` (stapelweise, `--stapel`, `--pause`) ausführen: Das
 schreibt das bisherige `modified` der übrigen Zeilen fest, ohne die Ausgabe zu ändern; idempotent.
 

@@ -95,8 +95,9 @@ from insight_core.services.vorgang_urheber import urheber_je_vorgang
 #: für Gremien, die die Quelle nennt, aber nicht ausgibt; ``mandari:freshness`` am Body, ``equivalent`` ohne leere
 #: Einträge, Issue #1441;
 #: 8: der Body nennt die externen Listen ``membership``, ``agendaItem``, ``consultation``, ``file`` und
-#: ``legislativeTermList``, Issue #1441)
-VERSION: Final = 8
+#: ``legislativeTermList``, Issue #1441;
+#: 9: ``modified`` ohne Zeitstempel der Quelle aus der letzten Änderung mit Ereignis, Issue #1229)
+VERSION: Final = 9
 
 #: Einbettungen dieser Abbildung: eingebetteter Typ -> Typen, die ihn intern ausgeben (OParl 1.1, Kapitel „Schema“).
 #: Der Änderungsfeed nennt danach auch das einbettende Objekt (``hub.api.changes``, Issue #1229); ein Test prüft die
@@ -608,10 +609,16 @@ class RefContext:
 
 
 def _timestamps(obj: Any) -> Objekt:
-    """``created``/``modified`` aus den Zeitstempeln der Quelle, ersatzweise aus den eigenen."""
+    """
+    ``created``/``modified`` aus den Zeitstempeln der Quelle, ersatzweise aus den eigenen. Für ``modified`` ist das der
+    Zeitpunkt, zu dem der Abgleich die Zeile zuletzt mit einem Ereignis geschrieben hat (``public_modified_at``, Issue
+    #1229), nicht ``updated_at``: Das stempeln auch Arbeiten ohne Änderung der Ausgabe (Texterkennung, Verortung), und
+    das Profil Änderungsfeed verlangt für jede Änderung von ``modified`` einen Eintrag. ``updated_at`` gilt nur noch für
+    Zeilen, die der Abgleich seitdem nicht geschrieben hat (``manage.py modified_festschreiben``).
+    """
     return {
         "created": iso(obj.oparl_created or obj.created_at),
-        "modified": iso(obj.oparl_modified or obj.updated_at),
+        "modified": iso(obj.oparl_modified or getattr(obj, "public_modified_at", None) or obj.updated_at),
     }
 
 

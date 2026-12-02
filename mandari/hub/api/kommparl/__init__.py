@@ -64,8 +64,9 @@ OPARL_ERROR: Final = "https://schema.oparl.org/1.1/Error"
 #: Personen und Mitgliedschaften (#860, mit ``SESSION_EVENTS``); Angaben, die mandari selbst ergänzt (Text, Seitenzahl,
 #: Größe, Prüfsumme, Sperre einer Datei, Zusammenfassung und Antragsteller einer Vorlage), melden öffentliche
 #: Ereignisse (``hub.ris.anreicherung``, Ingestor ``enriched_events``); Dateien an nichtöffentlichen Tagesordnungspunkten
-#: öffentlich ohne den Punkt; ``modified`` des Bestands ohne Zeitstempel der Quelle schreibt der Abgleich selbst und hält
-#: es ohne Ereignis fest. Offen bleibt diese Muss-Anforderung des Abschnitts „Vollständigkeit und Reihenfolge“:
+#: öffentlich ohne den Punkt; ``modified`` des Bestands ohne Zeitstempel der Quelle ist die letzte Änderung mit
+#: Ereignis (``public_modified_at``, vom Abgleich gesetzt und ohne Ereignis festgehalten). Offen bleibt diese
+#: Muss-Anforderung des Abschnitts „Vollständigkeit und Reihenfolge“:
 #:
 #: - Session stempelt ``modified`` auch bei Änderungen, die nicht öffentlich sind und kein Ereignis ergeben.
 #:

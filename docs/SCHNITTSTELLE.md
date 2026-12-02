@@ -47,8 +47,8 @@ erfüllt sind (`PROFILES_FULFILLED`). Seit #1229 nennt der Feed auch das einbett
 Änderung des Bestands ergibt ein öffentliches Ereignis: auch Angaben, die mandari selbst ergänzt (erkannter Text,
 Seitenzahl, Größe und Prüfsumme einer Datei, Zusammenfassung und Antragsteller einer Vorlage; `hub.ris.anreicherung`,
 `ris.file.changed` mit `enriched`), und Dateien an nichtöffentlichen Tagesordnungspunkten (öffentliches Ereignis ohne
-den Punkt). `modified` des Bestands ändert sich nur mit einem Ereignis; ohne Zeitstempel der Quelle schreibt der
-Abgleich einen eigenen (`manage.py modified_festschreiben` für Altbestand). Offen bleibt unter #1229: Die
+den Punkt). `modified` des Bestands ändert sich nur mit einem Ereignis; ohne Zeitstempel der Quelle gilt die letzte
+Änderung mit Ereignis (`public_modified_at`, `manage.py modified_festschreiben` für Altbestand). Offen bleibt unter #1229: Die
 Session-Schnittstelle ändert `modified` auch bei Änderungen, die nicht öffentlich sind. Das Profil Snapshot setzt das Profil Änderungsfeed voraus.
 
 Die Fassung verlangt unter anderem jeden Zeitpunkt als `yyyy-mm-ddThh:mm:ss±hh:mm` (Kapitel „JSON-Ausgabe“). Beide

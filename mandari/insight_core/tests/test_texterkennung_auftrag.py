@@ -303,6 +303,12 @@ def test_auftrag_erkennt_aus_der_ablage(body: OParlBody, settings: Any) -> None:
     }
     # Wiederholt zugestellt: erledigte Datei wird nicht noch einmal beansprucht
     assert erkennung.erkennen(str(datei.pk)) == erkennung.NICHT_ZU_TUN
+    # Neu erkannt mit demselben Ergebnis: Die Ausgabe ändert sich nicht, also keine weitere Meldung (Last)
+    bisher = ergaenzt.count()
+    OParlFile.objects.filter(pk=datei.pk).update(text_extraction_status="pending")
+    with mock.patch.object(erkennung, "extract_text", return_value=ergebnis):
+        assert erkennung.erkennen(str(datei.pk)) == erkennung.ERLEDIGT
+    assert ergaenzt.count() == bisher
 
 
 @pytest.mark.django_db

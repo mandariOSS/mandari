@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from apps.events.models import Event
 from hub.ris import anreicherung
+from hub.ris.mapping import bestand as bestand_mapping
 from insight_core.models import OParlBody, OParlFile, OParlPaper, OParlSource, VorgangUrheber
 from insight_core.services import file_reconcile, summary_store, vorgang_urheber
 from insight_core.services.urheber_erkennung import Ergebnis, Fraktion
@@ -152,15 +153,42 @@ def test_modified_festschreiben(bestand: dict[str, Any]) -> None:
     datei, vorlage = bestand["datei"], bestand["vorlage"]
     stempel = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
     quelle = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
-    OParlFile.objects.filter(pk=datei.pk).update(oparl_modified=None, updated_at=stempel)
-    OParlPaper.objects.filter(pk=vorlage.pk).update(oparl_modified=quelle, updated_at=stempel)
+    OParlFile.objects.filter(pk=datei.pk).update(oparl_modified=None, public_modified_at=None, updated_at=stempel)
+    OParlPaper.objects.filter(pk=vorlage.pk).update(oparl_modified=quelle, public_modified_at=None, updated_at=stempel)
 
     ausgabe = StringIO()
     call_command("modified_festschreiben", stdout=ausgabe)
-    assert "oparl_files: 1 Zeilen ohne oparl_modified" in ausgabe.getvalue()
-    assert OParlFile.objects.get(pk=datei.pk).oparl_modified is None, "Probelauf ändert nichts"
+    assert "oparl_files: 1 Zeilen ohne Zeitstempel" in ausgabe.getvalue()
+    # Mit Zeitstempel der Quelle zählt die Vorlage nicht
+    assert "oparl_papers: 0 Zeilen ohne Zeitstempel" in ausgabe.getvalue()
+    assert OParlFile.objects.get(pk=datei.pk).public_modified_at is None, "Probelauf ändert nichts"
 
     call_command("modified_festschreiben", "--ausfuehren", "--stapel", "1", "--pause", "0", stdout=StringIO())
-    assert OParlFile.objects.get(pk=datei.pk).oparl_modified == stempel
-    # Der Zeitstempel der Quelle bleibt
-    assert OParlPaper.objects.get(pk=vorlage.pk).oparl_modified == quelle
+    geschrieben = OParlFile.objects.get(pk=datei.pk)
+    assert (geschrieben.public_modified_at, geschrieben.oparl_modified) == (stempel, None)
+    assert OParlPaper.objects.get(pk=vorlage.pk).public_modified_at is None
+    # Die Ausgabe nennt dasselbe modified wie vorher; spätere Arbeiten an der Zeile verschieben es nicht mehr
+    assert bestand_mapping._timestamps(geschrieben)["modified"] == "2026-11-01T12:00:00+00:00"
+    OParlFile.objects.filter(pk=datei.pk).update(updated_at=stempel + timedelta(days=1))
+    assert bestand_mapping._timestamps(OParlFile.objects.get(pk=datei.pk))["modified"] == "2026-11-01T12:00:00+00:00"
+    assert bestand_mapping._timestamps(OParlPaper.objects.get(pk=vorlage.pk))["modified"] == "2026-10-01T12:00:00+00:00"
+
+
+def test_suchindex_uebergeht_meldungen_eigener_angaben(bestand: dict[str, Any]) -> None:
+    """Zusammenfassung und Antragsteller stehen in keinem Dokument des Suchindex: kein Neubau (Last)."""
+    from insight_search import abonnement
+
+    vorlage = bestand["vorlage"]
+
+    def meldung(*felder: str) -> Event:
+        return Event(
+            type="ris.paper.changed",
+            aggregate_type="Paper",
+            aggregate_id=vorlage.pk,
+            visibility="oeffentlich",
+            payload={"paper": str(vorlage.pk), "changed": list(felder)},
+        )
+
+    assert not abonnement.relevant(meldung(*anreicherung.SUMMARY_FIELDS))
+    assert not abonnement.relevant(meldung(*anreicherung.ORIGINATOR_FIELDS))
+    assert abonnement.relevant(meldung("name", "mandari_summary"))

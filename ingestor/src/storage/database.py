@@ -282,34 +282,30 @@ FILE_FIELDS: Final[dict[type, tuple[str, ...]]] = {
 
 def _stamp_update(model: type, update_set: dict[str, Any], *, keep: bool) -> dict[str, Any]:
     """
-    ``oparl_modified`` und ``updated_at`` im ``update_set`` eines Upserts: Ändert er nichts, was ein Empfänger erfahren
-    würde (``ris_events.unchanged``), bleiben beide stehen (Issue #1229).
+    ``oparl_modified``, ``public_modified_at`` und ``updated_at`` im ``update_set`` eines Upserts (Issue #1229).
 
-    Die Schnittstelle gibt ``modified`` aus diesen Spalten aus. Manche Quellen stempeln ``modified`` bei jedem Abruf
-    neu, und ohne eigene Angabe der Quelle zählt ``updated_at``; jeder Vollabgleich verschöbe ``modified`` sonst ohne
-    Ereignis. Das Profil Änderungsfeed von kommParl verlangt für jede Änderung von ``modified`` einen Eintrag. Ob der
-    Abgleich ein Objekt neu schreiben muss, vergleicht er mit dem ``modified`` der Quelle in ``raw_json``
-    (``batch_check_entities_exist``), nicht mit der Spalte. Ohne Zeitstempel der Quelle schreibt der Abgleich seinen
-    eigenen (``_own_modified``).
+    Die Schnittstelle gibt ``modified`` aus ``oparl_modified`` aus (Zeitstempel der Quelle), ohne ihn aus
+    ``public_modified_at``: dem Zeitpunkt, zu dem der Abgleich die Zeile zuletzt mit einem Ereignis geschrieben hat.
+    Das Profil Änderungsfeed von kommParl verlangt für jede Änderung von ``modified`` einen Eintrag.
+
+    - Ändert der Upsert nichts, was ein Empfänger erfahren würde (``ris_events.unchanged``, ``keep``), bleiben
+      ``oparl_modified`` und ``updated_at`` stehen: Manche Quellen stempeln ``modified`` bei jedem Abruf neu. Eine
+      Zeile ohne ``public_modified_at`` (Altbestand) hält das ``modified`` fest, das die Schnittstelle bisher ausgab
+      (``updated_at``).
+    - Sonst ist ``public_modified_at`` jetzt.
+
+    ``updated_at`` stempeln auch Arbeiten an der Zeile, die nichts an der Ausgabe ändern (Status der Texterkennung,
+    Verortung, Löschabgleich); deshalb zählt es für ``modified`` nicht mehr. ``oparl_modified`` bleibt der Zeitstempel
+    der Quelle: Der Abgleich vergleicht damit (gestrichene Beratungen, Löschabgleich). Ob er ein Objekt neu schreiben
+    muss, vergleicht er mit dem ``modified`` der Quelle in ``raw_json`` (``batch_check_entities_exist``).
     """
     if keep:
-        # Eine Zeile ohne Zeitstempel der Quelle hält das ``modified`` fest, das die Schnittstelle bisher ausgab
-        # (``updated_at``): Spätere Arbeiten an der Zeile (Texterkennung, Verortung) stempeln ``updated_at`` neu.
-        update_set["oparl_modified"] = func.coalesce(model.oparl_modified, model.updated_at)  # type: ignore[attr-defined]
+        update_set["oparl_modified"] = model.oparl_modified  # type: ignore[attr-defined]
+        update_set["public_modified_at"] = func.coalesce(model.public_modified_at, model.updated_at)  # type: ignore[attr-defined]
         update_set["updated_at"] = model.updated_at  # type: ignore[attr-defined]
+    else:
+        update_set["public_modified_at"] = func.now()
     return update_set
-
-
-def _own_modified(modified: datetime | None) -> Any:
-    """
-    ``oparl_modified`` einer geschriebenen Zeile: der Zeitpunkt der Quelle, ohne ihn der des Schreibens (Issue #1229).
-
-    Die Schnittstelle gibt ``modified`` aus ``oparl_modified`` aus, ersatzweise aus ``updated_at``. Das stempeln aber
-    auch Arbeiten an der Zeile, die nichts an der Ausgabe ändern und kein Ereignis schreiben (Status der
-    Texterkennung, Verortung, Löschabgleich). Mit einem eigenen Zeitpunkt in ``oparl_modified`` ändert sich
-    ``modified`` nur noch, wenn der Abgleich die Zeile mit einem Ereignis schreibt (``_stamp_update``).
-    """
-    return modified if modified is not None else func.now()
 
 
 #: Abgelöste Kennung eines Tagesordnungspunkts in ``raw_json`` (Umstellung der Kennungen aus Sitzungsseiten,
@@ -1664,7 +1660,7 @@ class DatabaseStorage:
         await session.execute(
             update(model)
             .where(model.id == row_id)  # type: ignore[attr-defined]
-            .values(oparl_modified=_own_modified(modified), updated_at=func.now())
+            .values(oparl_modified=modified, public_modified_at=func.now(), updated_at=func.now())
         )
 
     async def _prior(self, session: AsyncSession, model: type, external_id: str) -> ris_events.Prior | None:
@@ -1827,7 +1823,8 @@ class DatabaseStorage:
                 agenda_item_list_url=body.agenda_item_list_url,
                 file_list_url=body.file_list_url,
                 oparl_created=body.oparl_created,
-                oparl_modified=_own_modified(body.oparl_modified),
+                oparl_modified=body.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=body.raw_json,
                 # Nur beim Anlegen; update_set lässt die Spalte aus (ENRICHMENT_FIELDS)
                 is_listed=lists_new_bodies(sync_config),
@@ -2147,7 +2144,8 @@ class DatabaseStorage:
                 location_name=meeting.location_name,
                 location_address=meeting.location_address,
                 oparl_created=meeting.oparl_created,
-                oparl_modified=_own_modified(meeting.oparl_modified),
+                oparl_modified=meeting.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=meeting.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -2330,7 +2328,8 @@ class DatabaseStorage:
                 paper_type=paper.paper_type,
                 date=paper.date,
                 oparl_created=paper.oparl_created,
-                oparl_modified=_own_modified(paper.oparl_modified),
+                oparl_modified=paper.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=paper.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -2615,7 +2614,8 @@ class DatabaseStorage:
                 email=person.email,
                 phone=person.phone,
                 oparl_created=person.oparl_created,
-                oparl_modified=_own_modified(person.oparl_modified),
+                oparl_modified=person.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=person.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -2679,7 +2679,8 @@ class DatabaseStorage:
                 end_date=org.end_date,
                 website=org.website,
                 oparl_created=org.oparl_created,
-                oparl_modified=_own_modified(org.oparl_modified),
+                oparl_modified=org.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=org.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -2961,7 +2962,8 @@ class DatabaseStorage:
                 result=item.result,
                 resolution_text=item.resolution_text,
                 oparl_created=item.oparl_created,
-                oparl_modified=_own_modified(item.oparl_modified),
+                oparl_modified=item.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=item.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -3063,7 +3065,8 @@ class DatabaseStorage:
                 download_url=file.download_url,
                 file_date=file.date,
                 oparl_created=file.oparl_created,
-                oparl_modified=_own_modified(file.oparl_modified),
+                oparl_modified=file.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=file.raw_json,
                 text_extraction_status="pending",
                 created_at=func.now(),
@@ -3110,6 +3113,11 @@ class DatabaseStorage:
                 ),
             )
             _stamp_update(OParlFile, update_set, keep=keep)
+            if keep:
+                # Größe und Format ergänzt die Ablage der Anwendung (mit Ereignis); ein Abgleich ohne Änderung der
+                # Quelle setzt sie nicht ohne Ereignis zurück (Issue #1229)
+                update_set["size"] = OParlFile.size
+                update_set["mime_type"] = OParlFile.mime_type
 
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
@@ -3370,7 +3378,8 @@ class DatabaseStorage:
                 locality=location.locality,
                 geojson=location.geojson,
                 oparl_created=location.oparl_created,
-                oparl_modified=_own_modified(location.oparl_modified),
+                oparl_modified=location.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=location.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -3436,7 +3445,8 @@ class DatabaseStorage:
                 role=consultation.role,
                 authoritative=consultation.authoritative,
                 oparl_created=consultation.oparl_created,
-                oparl_modified=_own_modified(consultation.oparl_modified),
+                oparl_modified=consultation.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=consultation.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -4006,7 +4016,8 @@ class DatabaseStorage:
                 start_date=membership.start_date,
                 end_date=membership.end_date,
                 oparl_created=membership.oparl_created,
-                oparl_modified=_own_modified(membership.oparl_modified),
+                oparl_modified=membership.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=membership.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -4081,7 +4092,8 @@ class DatabaseStorage:
                 start_date=term.start_date,
                 end_date=term.end_date,
                 oparl_created=term.oparl_created,
-                oparl_modified=_own_modified(term.oparl_modified),
+                oparl_modified=term.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=term.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -4434,7 +4446,7 @@ class DatabaseStorage:
                 "text_extraction_started_at": None,
                 # ``modified`` einer Zeile ohne Zeitstempel der Quelle bleibt, was die Schnittstelle bisher ausgab
                 # (``_stamp_update``): Der Status der Erkennung ändert die Ausgabe nicht (Issue #1229)
-                "oparl_modified": func.coalesce(OParlFile.oparl_modified, OParlFile.updated_at),
+                "public_modified_at": func.coalesce(OParlFile.public_modified_at, OParlFile.updated_at),
                 "updated_at": func.now(),
             }
             if undo_attempt:
@@ -4455,9 +4467,28 @@ class DatabaseStorage:
             if status == "completed":
                 values["text_extracted_at"] = datetime.now(UTC)
 
+            # Was die Schnittstelle bisher ausgab: gemeldet wird nur eine Änderung (Issue #1229)
+            vorher = (
+                await session.execute(
+                    select(
+                        OParlFile.text_content, OParlFile.page_count, OParlFile.sha256_hash, OParlFile.deleted
+                    ).where(OParlFile.id == file_id)
+                )
+            ).first()
             stmt = update(OParlFile).where(OParlFile.id == file_id).values(**values).returning(OParlFile.body_id)
             body_id = (await session.execute(stmt)).scalar_one_or_none()
-            enriched = text_content is not None or page_count is not None or sha256_hash is not None
+            enriched = (
+                vorher is not None
+                and not vorher.deleted
+                and any(
+                    neu is not None and neu != alt
+                    for neu, alt in (
+                        (values.get("text_content"), vorher.text_content),
+                        (page_count, vorher.page_count),
+                        (sha256_hash, vorher.sha256_hash),
+                    )
+                )
+            )
             if (enriched or (status == "completed" and text_content)) and await self._events_for(session, body_id):
                 drafts = ris_events.enriched_events(file_id) if enriched else []
                 if status == "completed" and text_content:
