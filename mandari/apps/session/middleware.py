@@ -39,7 +39,7 @@ class SessionTenantMiddleware(MiddlewareMixin):
         if user is not None and user.is_authenticated and hasattr(request, "session"):
             from django.contrib.auth import logout
 
-            from apps.session.sso import abgelaufen
+            from apps.accounts.anmeldeschritt import abgelaufen
 
             if abgelaufen(request.session):
                 logout(request)

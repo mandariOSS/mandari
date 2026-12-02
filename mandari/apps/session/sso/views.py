@@ -42,6 +42,8 @@ from ..rahmen import neues_design
 from . import ANMELDUNG, AUSSTEHEND, VORGANG, VORGANG_DAUER, Angaben, AnmeldeError, einstellungen, konten, netz
 
 FEHLERSEITE = "session/sso/fehler.html"
+#: Einträge für gescheiterte Anmeldungen im Prüfprotokoll je Mandant und Minute
+FEHLVERSUCHE_JE_MINUTE = 30
 NICHT_EINGESCHALTET = "Die Anmeldung über den Anmeldedienst ist für diesen Mandanten nicht eingeschaltet."
 ABGELAUFEN = "Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte erneut."
 
@@ -87,8 +89,17 @@ def _fehler(
     Feste Meldung für die Person; ins Prüfprotokoll nur Fehlversuche zu einer begonnenen Anmeldung (sonst könnte jeder
     das Protokoll mit Aufrufen ohne Vorgang füllen).
     """
+    from django.core.cache import cache
+
     from .. import audit
 
+    # Höchstens ``FEHLVERSUCHE_JE_MINUTE`` Einträge je Mandant und Minute: Einen Vorgang beginnen kann jeder
+    zaehler = f"sso:fehlversuche:{tenant.pk}:{int(time.time() // 60)}"
+    if protokollieren and not cache.add(zaehler, 1, 120):
+        try:
+            protokollieren = int(cache.incr(zaehler)) <= FEHLVERSUCHE_JE_MINUTE
+        except ValueError:
+            protokollieren = True
     if dienst is not None and protokollieren:
         audit.log_event(
             "login_failed",
@@ -243,10 +254,12 @@ def _abschliessen(
     cast(Any, request).anmeldegrund = f"Anmeldedienst {dienst.display_name}"[:120]
     if has_second_factor(user) and (not ergebnis.mfa or two_factor_reasons(user, {ANMELDUNG: anmeldung})):
         request.session[AUSSTEHEND] = {**anmeldung, "user": str(user.pk)}
+        request.session[anmeldeschritt.ANMELDEGRUND] = cast(Any, request).anmeldegrund
         anmeldeschritt.beginnen(request, user, ziel)
         return HttpResponseRedirect(reverse("accounts:login_2fa"))
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session[ANMELDUNG] = anmeldung
+    request.session[anmeldeschritt.ANMELDUNG_BIS] = anmeldung["bis"]
     # Endet mit dem Browser (gemeinsam genutzte Rechner); die Höchstdauer gilt zusätzlich
     request.session.set_expiry(0)
     # Zwei-Faktor-Pflicht für diese Anmeldung neu bewerten (apps.accounts.middleware)

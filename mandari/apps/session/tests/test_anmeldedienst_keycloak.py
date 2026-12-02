@@ -37,6 +37,19 @@ pytestmark = [
 ]
 
 
+class _Browser(httpx.Client):
+    """
+    Spielt den Browser über http auf localhost: Keycloak (SameSite=None) und mandari ohne DEBUG setzen ihre Cookies mit
+    Secure, die ein Client über http sonst nicht zurückschickt.
+    """
+
+    def send(self, request: httpx.Request, **kwargs: Any) -> httpx.Response:
+        antwort = super().send(request, **kwargs)
+        for cookie in self.cookies.jar:
+            cookie.secure = False
+        return antwort
+
+
 @pytest.fixture
 def mandari(live_server: Any) -> Iterator[str]:
     assert live_server.url == "http://localhost:8081", "pytest --liveserver localhost:8081"
@@ -66,13 +79,14 @@ def _mandant(slug: str, protokoll: str, **felder: Any) -> SessionTenant:
 
 def _formular(seite: str, form_id: str = "") -> tuple[str, dict[str, str]]:
     """Ziel und versteckte Felder eines Formulars der Seite."""
+    # Keycloak schreibt das Formular der SAML-Antwort in Großbuchstaben (<FORM ACTION=…>, <INPUT NAME=… VALUE=…>)
     muster = rf'<form[^>]*id="{form_id}"[^>]*>' if form_id else r"<form[^>]*>"
-    treffer = re.search(muster, seite, re.S)
+    treffer = re.search(muster, seite, re.S | re.I)
     assert treffer, seite[:500]
-    ziel = html.unescape(re.search(r'action="([^"]+)"', treffer.group(0)).group(1))  # type: ignore[union-attr]
+    ziel = html.unescape(re.search(r'action="([^"]+)"', treffer.group(0), re.I).group(1))  # type: ignore[union-attr]
     felder = {
         html.unescape(name): html.unescape(wert)
-        for name, wert in re.findall(r'<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"', seite[treffer.start() :])
+        for name, wert in re.findall(r'<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"', seite[treffer.start() :], re.I)
     }
     return ziel, felder
 
@@ -112,7 +126,7 @@ def _sperren(benutzer: str) -> None:
 def test_openid_connect(mandari: str) -> None:
     tenant = _mandant("musterstadt", SessionAnmeldedienst.OIDC, oidc_issuer=REALM, oidc_client_id="mandari-session")
     start = f"{mandari}/session/{tenant.slug}/anmelden/?next=/session/{tenant.slug}/"
-    with httpx.Client(timeout=20) as browser:
+    with _Browser(timeout=20) as browser:
         antwort = _keycloak_anmelden(browser, start, "paula", "rauchtest-paula")
         assert antwort.status_code == 302 and antwort.headers["location"].startswith(mandari), antwort.text[:300]
         zurueck = browser.get(antwort.headers["location"])
@@ -123,14 +137,14 @@ def test_openid_connect(mandari: str) -> None:
     assert SessionSsoKonto.objects.get(user=zugang.user).issuer == REALM
 
     # Ohne passende Gruppe kein Zugang
-    with httpx.Client(timeout=20) as browser:
+    with _Browser(timeout=20) as browser:
         antwort = _keycloak_anmelden(browser, start, "karl", "rauchtest-karl")
         assert browser.get(antwort.headers["location"]).status_code == 403
     assert not SessionSsoKonto.objects.filter(user__email=f"karl.kantine@{DOMAIN}").exists()
 
     # Im Keycloak gesperrt: keine Anmeldung mehr (Keycloak leitet nicht zurück)
     _sperren("paula")
-    with httpx.Client(timeout=20) as browser:
+    with _Browser(timeout=20) as browser:
         antwort = _keycloak_anmelden(browser, start, "paula", "rauchtest-paula")
         assert antwort.status_code == 200 and "location" not in antwort.headers
         assert not _angemeldet(browser, mandari, tenant.slug)
@@ -149,7 +163,7 @@ def test_saml(mandari: str) -> None:
     einstellungen._saml_metadaten(dienst, "")
     dienst.save()
     start = f"{mandari}/session/{tenant.slug}/anmelden/?next=/session/{tenant.slug}/"
-    with httpx.Client(timeout=20) as browser:
+    with _Browser(timeout=20) as browser:
         antwort = _keycloak_anmelden(browser, start, "sara", "rauchtest-sara")
         assert antwort.status_code == 200, antwort.text[:300]
         ziel, felder = _formular(antwort.text)

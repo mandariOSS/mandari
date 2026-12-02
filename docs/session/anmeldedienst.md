@@ -33,7 +33,7 @@ braucht.
 | Verfahren | OpenID Connect oder SAML 2.0 |
 | Name auf dem Anmeldeknopf | etwa „Anmeldung der Stadtverwaltung“ |
 | Erlaubte E-Mail-Domains | nur Adressen dieser Domains bekommen beim ersten Login ein Konto, eine je Zeile; sie gelten erst, wenn der Betrieb sie bestätigt hat |
-| Konten beim ersten Login anlegen | aus: Nur wer schon ein passendes Konto hat, kommt hinein |
+| Konten beim ersten Login anlegen | aus: Nur wer sich schon einmal über den Anmeldedienst angemeldet hat, kommt hinein |
 | Rollen aus Gruppen | je Zeile `Gruppe = Rolle`, Gruppen genau wie beim Identitätsdienst geschrieben |
 | Rolle ohne passende Gruppe | leer: Wer keiner zugeordneten Gruppe angehört, kommt nicht hinein |
 | Höchstdauer einer Anmeldung | 1 bis 24 Stunden |

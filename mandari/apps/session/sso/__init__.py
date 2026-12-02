@@ -120,13 +120,7 @@ def anmeldung_uebernehmen(sender: Any, request: Any = None, user: Any = None, **
         return
     if time.time() - float(ausstehend.get("zeit", 0)) > VORGANG_DAUER:
         return
+    from apps.accounts.anmeldeschritt import ANMELDUNG_BIS
+
     sitzung[ANMELDUNG] = {schluessel: ausstehend.get(schluessel) for schluessel in ("mandant", "zeit", "bis", "mfa")}
-
-
-def abgelaufen(sitzung: Any) -> bool:
-    """Ist die Höchstdauer der Anmeldung über den Anmeldedienst in dieser Sitzung überschritten?"""
-    try:
-        anmeldung = sitzung.get(ANMELDUNG)
-    except Exception:
-        return False
-    return isinstance(anmeldung, dict) and time.time() > float(anmeldung.get("bis") or 0)
+    sitzung[ANMELDUNG_BIS] = ausstehend.get("bis")

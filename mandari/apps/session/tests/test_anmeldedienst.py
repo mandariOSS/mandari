@@ -391,6 +391,9 @@ class TestZweiterFaktor:
         antwort = client.post("/accounts/login/zwei-faktor/", {"code": current_code(geheim)})
         assert antwort.status_code == 302 and antwort["Location"] == f"/session/{tenant.slug}/meetings/"
         assert _angemeldet(client) == user and client.session[ANMELDUNG]["mandant"] == str(tenant.pk)
+        assert client.session["anmeldung_bis"] == client.session[ANMELDUNG]["bis"]
+        eintrag = SessionAuditLog.objects.filter(tenant=tenant, action="login").latest("created_at")
+        assert "Anmeldedienst" in str(eintrag.changes)
 
     def test_faktor_entfaellt_nur_mit_ausnahme_ohne_weitere_gruende(
         self, tenant: SessionTenant, dienst: SessionAnmeldedienst, anbieter: Any
@@ -426,7 +429,8 @@ def test_hoechstdauer_meldet_ab(tenant: SessionTenant, dienst: SessionAnmeldedie
     client = Client()
     _anmelden(client, anbieter, tenant)
     sitzung = client.session
-    sitzung[ANMELDUNG] = {**sitzung[ANMELDUNG], "bis": 1000}
+    assert sitzung["anmeldung_bis"] == sitzung[ANMELDUNG]["bis"]
+    sitzung["anmeldung_bis"] = 1000
     sitzung.save()
     antwort = client.get(f"/session/{tenant.slug}/")
     assert antwort.status_code == 302 and _angemeldet(client) is None

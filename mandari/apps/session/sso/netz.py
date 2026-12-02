@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import time
 from typing import Any, Final
 from urllib.parse import urlsplit
 
@@ -28,6 +29,9 @@ from django.core.exceptions import ValidationError
 TIMEOUT: Final = httpx.Timeout(10.0, connect=5.0)
 USER_AGENT: Final = "mandari-session (Anmeldedienst)"
 MAX_ANTWORT: Final = 1024 * 1024
+#: Höchstdauer eines Abrufs insgesamt (Sekunden); ``TIMEOUT`` gilt je Lesevorgang, ein tröpfelnder Dienst hielte sonst
+#: einen Worker lange fest
+GESAMTFRIST: Final = 20.0
 MAX_ADRESSE: Final = 500
 
 UNGUELTIG: Final = "Bitte eine vollständige Adresse angeben, z. B. https://login.example.org/realms/verwaltung."
@@ -123,6 +127,7 @@ def holen(
         raise NetzError("Adresse nicht zulässig")
     argumente = client_argumente(adresse)
     argumente["headers"] = {**argumente["headers"], "Accept": accept, **(kopf or {})}
+    beginn = time.monotonic()
     try:
         with httpx.Client(**argumente) as client, client.stream(methode, adresse, content=inhalt) as antwort:
             if antwort.status_code != 200:
@@ -132,6 +137,8 @@ def holen(
                 puffer.extend(teil)
                 if len(puffer) > MAX_ANTWORT:
                     raise NetzError("Antwort zu groß")
+                if time.monotonic() - beginn > GESAMTFRIST:
+                    raise NetzError("Antwort zu langsam")
             return bytes(puffer)
     except httpx.HTTPError as exc:
         raise NetzError(type(exc).__name__) from None
