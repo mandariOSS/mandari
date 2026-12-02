@@ -370,11 +370,10 @@ def lesbare_eintraege(membership: Membership, meeting: FactionMeeting) -> Any:
 
 
 def _haupt_datei_kennung(paper: Any) -> str:
-    raw = paper.raw_json if isinstance(getattr(paper, "raw_json", None), dict) else {}
-    main = raw.get("mainFile")
-    if isinstance(main, dict):
-        return str(main.get("id") or "")
-    return str(main or "")
+    """Kennung des Hauptdokuments laut Quelle (OParl ``mainFile``), sonst leer."""
+    from hub.ris import dokumentreihenfolge
+
+    return dokumentreihenfolge.quellreihenfolge(paper)[0]
 
 
 def unterlagen(item: FactionAgendaItem, membership: Membership) -> list[Unterlage]:
@@ -382,6 +381,7 @@ def unterlagen(item: FactionAgendaItem, membership: Membership) -> list[Unterlag
     Unterlagen eines TOPs in der Reihenfolge der Reiter: beim Genehmigungs-TOP zuerst das Protokoll der vorigen
     Sitzung (Niederschrift in der Fassung, die das Mitglied lesen darf), dann Vorlagen, eigene Dokumente, Anlagen, Links.
     """
+    from hub.ris import dokumentreihenfolge
     from hub.ris import selectors as ris
 
     from . import services as faction_services
@@ -396,9 +396,9 @@ def unterlagen(item: FactionAgendaItem, membership: Membership) -> list[Unterlag
             Unterlage(f"p-{vorige.pk}", "protokoll", protokoll, vorige, fassung=fassung, oeffentlich_lesbar=oeffentlich)
         )
     for paper in item.related_papers.all().order_by("-date"):
-        dateien = list(ris.files_of_paper(paper).defer("text_content", "raw_json"))
+        # Hauptdokument, dann die Anlagen nacheinander (hub.ris.dokumentreihenfolge)
+        dateien = dokumentreihenfolge.ordnen(ris.files_of_paper(paper).defer("text_content", "raw_json"), paper)
         haupt = _haupt_datei_kennung(paper)
-        dateien.sort(key=lambda f: (0 if haupt and f.external_id == haupt else 1, (f.name or f.file_name or "")))
         if not dateien:
             liste.append(Unterlage(f"v-{paper.pk}", "ris_vorlage", paper.reference or paper.name or "Vorlage", paper))
             continue

@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from hub.ris import dokumentreihenfolge
 from hub.ris import selectors as ris
 
 #: So viele Anlagen nennt die aufgeklappte Kurzliste; für weitere führt ein Link zum Vorgang
@@ -43,47 +44,11 @@ class Dokumentzeile:
         return max(0, len(self.anlagen) - ANLAGEN_IN_DER_LISTE)
 
 
-def _kennung(wert: Any) -> str:
-    """Kennung einer Datei in den Rohdaten des Vorgangs: Objekt mit ``id`` oder die Adresse selbst."""
-    if isinstance(wert, dict):
-        return str(wert.get("id") or "")
-    return wert if isinstance(wert, str) else ""
-
-
-def _reihenfolge(vorgang: Any) -> tuple[str, list[str]]:
-    """
-    Kennung des Hauptdokuments und der Anlagen laut Quelle (OParl ``mainFile``, ``auxiliaryFile``).
-
-    Sind die Rohdaten nicht geladen (``defer``), bleibt es bei der Reihenfolge nach Namen, statt sie je Zeile
-    nachzuladen.
-    """
-    zurueckgestellt = getattr(vorgang, "get_deferred_fields", None)
-    if zurueckgestellt is not None and "raw_json" in zurueckgestellt():
-        return "", []
-    roh = getattr(vorgang, "raw_json", None)
-    if not isinstance(roh, dict):
-        return "", []
-    anlagen = roh.get("auxiliaryFile")
-    return _kennung(roh.get("mainFile")), [_kennung(a) for a in anlagen] if isinstance(anlagen, list) else []
-
-
 def dokumentzeile(vorgang: Any, dateien: Iterable[Any]) -> Dokumentzeile | None:
-    """Ordnet die Dateien eines Vorgangs: Hauptdokument vorn, Anlagen wie in der Quelle, sonst nach Namen."""
-    liste = list(dateien)
+    """Ordnet die Dateien eines Vorgangs: Hauptdokument vorn, dann die Anlagen nacheinander (``ordnen``)."""
+    liste = dokumentreihenfolge.ordnen(dateien, vorgang)
     if not liste:
         return None
-    haupt, anlagen = _reihenfolge(vorgang)
-    rang = {kennung: nummer for nummer, kennung in enumerate(anlagen) if kennung}
-
-    def schluessel(datei: Any) -> tuple[int, int, str]:
-        kennung = datei.external_id or ""
-        return (
-            0 if haupt and kennung == haupt else 1,
-            rang.get(kennung, len(rang)),
-            (datei.name or datei.file_name or "").casefold(),
-        )
-
-    liste.sort(key=schluessel)
     return Dokumentzeile(liste[0], liste[1:])
 
 
