@@ -53,7 +53,7 @@ c-rahmen.satz, c-form.* statt eigener Klassen.
                             {% for zugriff in eintrag.recent_uses %}
                             <li class="flex flex-wrap gap-x-3 py-1">
                                 <span class="tabular-nums">{{ zugriff.created|date:"d.m.Y H:i:s" }}</span>
-                                <span>{% if zugriff.user %}{{ zugriff.user.get_display_name }}{% else %}Konto gelöscht{% endif %}</span>
+                                <span>{{ zugriff.person_fuer_bereich }}</span>
                                 <code class="font-mono break-all">{{ zugriff.method }} {{ zugriff.path }}</code>
                                 <span class="tabular-nums">{{ zugriff.status }}</span>
                             </li>

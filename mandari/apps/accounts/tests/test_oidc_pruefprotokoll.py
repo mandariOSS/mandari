@@ -96,9 +96,22 @@ class TestErfassung:
 
     def test_ohne_middleware_kein_eintrag(self, person: User) -> None:
         """Außerhalb einer Anfrage (Befehl, Test) notiert ``note`` nichts."""
+        from apps.accounts.oidc.models import OAuthAccessToken
+
         app, _secret = h.anwendung()
         h.access_token(app, person)
-        usage.note(app)
+        usage.note(OAuthAccessToken.objects.get(application=app))
+        assert not OAuthTokenUse.objects.exists()
+
+    def test_header_in_anderer_schreibweise(self, kommune: SessionTenant, person: User) -> None:
+        """Ressourcen nehmen ``Bearer`` mit mehreren Leerzeichen an; protokolliert wird es trotzdem."""
+        token = h.access_token(h.anwendung()[0], person)
+        antwort = Client().get(MEETINGS, headers={"Authorization": f"Bearer  {token}"})
+        assert antwort.status_code == 200 and OAuthTokenUse.objects.count() == 1
+
+    def test_userinfo_nie_mit_token_in_der_adresse(self, person: User) -> None:
+        token = h.access_token(h.anwendung()[0], person, scope="openid")
+        assert Client().get("/oauth/userinfo/", {"access_token": token}).status_code == 400
         assert not OAuthTokenUse.objects.exists()
 
     def test_userinfo_und_kette_einer_anmeldung(self, person: User) -> None:
@@ -178,7 +191,7 @@ class TestAnzeige:
             name="Rats-App der Stadt",
             confidential=True,
             redirect_uris=[h.REDIRECT_URI],
-            scopes=[catalog.OPENID, catalog.RATSDATEN_LESEN],
+            scopes=[catalog.OPENID, catalog.PROFILE, catalog.RATSDATEN_LESEN],
         )
         app = neu.application
         User.objects.filter(pk=person.pk).update(first_name="Paula", last_name="Probe")
@@ -188,4 +201,7 @@ class TestAnzeige:
 
         anzeige = _display(app)
         assert [eintrag.path for eintrag in anzeige.recent_uses] == [MEETINGS]
-        assert anzeige.recent_uses[0].user.get_display_name() == "Paula Probe"
+        # Ohne Freigabe des Namens (Scope profile) nennt die Seite des Bereichs keinen Namen
+        assert anzeige.recent_uses[0].person_fuer_bereich == "Person ohne Freigabe des Namens"
+        _abruf(h.access_token(app, User.objects.get(pk=person.pk), scope=f"profile {catalog.RATSDATEN_LESEN}"))
+        assert _display(app).recent_uses[0].person_fuer_bereich == "Paula Probe"

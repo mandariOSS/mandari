@@ -11,6 +11,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - Schnittstelle, Abfragen von Work (Teil von #1591): `GET /api/mandari/v1/work/` nennt die Organisationen der Person mit Rollen, Rechten und den Adressen von Befehlen und Aufgaben, `GET /api/mandari/v1/work/<organisation>/aufgaben/` die Aufgaben, die sie sehen darf (`meine`, `erledigte`, Seiten nach der Grenze der Anwendung), nie aus nichtöffentlichen Tagesordnungspunkten. Scope `work:lesen` (`work:schreiben` öffnet weiter nur die Befehle), Anwendungen einer Fraktion nur für ihre Organisation. Damit wirkt `work:lesen`; ein Test sichert, dass jeder der Befehle von Work `work:schreiben` verlangt, in der Beschreibung wie zur Laufzeit.
 - Beispiel einer eigenen Anwendung unter `beispiele/eigene-anwendung/` (Teil von #1591): eine Fraktions-App nur mit der Standardbibliothek von Python (Anmeldung mit PKCE, Organisationen und Aufgaben lesen, Aufgabe per Befehl abhaken, Abmelden mit Widerruf). Die CI prüft sie im Job „Schnittstelle“ gegen `docs/schnittstelle/openapi.json` und lässt sie im Job „Test“ gegen einen Server mit mandari laufen. Entwicklerdoku `docs/schnittstelle/eigene-anwendungen.md` um Work, Prüfprotokoll und Beispiel ergänzt.
 
+### Behoben
+- Work, Aufgaben: Die Sammelübernahme aus einem Fraktionsprotokoll verknüpft jede Aufgabe wie die Einzelübernahme mit dem TOP ihres Protokolleintrags (Teil von #1591). So gelten auch für sie die Regeln für Nichtöffentliches.
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit

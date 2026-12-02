@@ -17,7 +17,9 @@ Die Redirect-URI der Anwendung ist ``APP_URL`` + ``/rueckweg``. Mehr im README.
 
 Was sie zeigt, wie es die Anleitung verlangt (``docs/schnittstelle/eigene-anwendungen.md``):
 
-- PKCE mit S256, ``state`` und ``nonce``; ``iss`` in der Rückleitung (RFC 9207) und im ID-Token wird geprüft.
+- PKCE mit S256, ``state`` und ``nonce``; ``iss`` in der Rückleitung (RFC 9207, Pflicht, wenn die Discovery
+  ``authorization_response_iss_parameter_supported`` nennt) und im ID-Token wird geprüft. Nach der Anmeldung bekommt
+  der Browser eine neue Sitzungskennung; Sitzungen entstehen erst mit dem Start der Anmeldung und verfallen.
 - Access- und Refresh-Token nur im Speicher des Servers, nie im Browser; Erneuern nie parallel (eine Sperre je Sitzung).
 - Schreiben nur über Befehle, jeder mit eigenem ``Idempotency-Key``; bei 401 einmal erneuern, bei 429 ``Retry-After``
   beachten, bei 403 nicht wiederholen.
@@ -53,13 +55,16 @@ from typing import Any, Final
 OPERATIONEN: Final = {
     "organisationen": ("get", "/api/mandari/v1/work/", "work:lesen"),
     "aufgaben": ("get", "/api/mandari/v1/work/{organisation}/aufgaben/", "work:lesen"),
-    "erledigen": ("post", "/api/mandari/v1/work/{mandant}/befehle/work.task.toggle_completion/v1", "work:schreiben"),
+    # change_status statt toggle_completion: Ein zweiter Klick öffnet die Aufgabe nicht wieder
+    "erledigen": ("post", "/api/mandari/v1/work/{mandant}/befehle/work.task.change_status/v1", "work:schreiben"),
 }
 #: Scopes ohne Schreiben; mit ``MANDARI_SCOPES`` erweiterbar (etwa um ``work:schreiben``)
 STANDARD_SCOPES: Final = "openid profile work:lesen"
 #: So viele Sekunden vor dem Ablauf wird ein Access-Token erneuert
 ERNEUERN_VOR: Final = 30
 SITZUNGS_COOKIE: Final = "fraktions_app"
+#: So lange lebt eine Sitzung der App höchstens (Sekunden)
+SITZUNG_HOECHSTENS: Final = 12 * 3600
 
 
 class Fehler(Exception):  # noqa: N818 – Name des Beispiels, deutsch wie die übrige App
@@ -111,6 +116,7 @@ class Sitzung:
     refresh_token: str = ""
     laeuft_ab: float = 0.0
     name: str = ""
+    angelegt: float = field(default_factory=time.time)
     sperre: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -166,6 +172,8 @@ class Mandari:
             except ValueError:
                 problem = {}
             return fehler.code, problem, dict(fehler.headers)
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            raise Fehler(502, "mandari ist gerade nicht erreichbar.") from None
 
     def discovery(self) -> dict[str, Any]:
         if self._discovery is None:
@@ -210,7 +218,8 @@ class Mandari:
         if not erwartet or not secrets.compare_digest(parameter.get("state", ""), erwartet):
             raise Fehler(400, "Die Rückleitung passt nicht zu dieser Anmeldung (state).")
         issuer = str(self.discovery()["issuer"])
-        if "iss" in parameter and parameter["iss"] != issuer:
+        iss_pflicht = bool(self.discovery().get("authorization_response_iss_parameter_supported"))
+        if ("iss" in parameter or iss_pflicht) and parameter.get("iss") != issuer:
             raise Fehler(400, "Die Rückleitung kommt von einem anderen Aussteller (iss).")
         if "error" in parameter:
             raise Fehler(403, parameter.get("error_description") or parameter["error"])
@@ -310,7 +319,8 @@ class Mandari:
     def erledigen(self, sitzung: Sitzung, organisation: str, aufgabe: str) -> dict[str, Any]:
         methode, url = self._adresse("erledigen", mandant=organisation)
         # Ein neuer Schlüssel je Absicht; eine Wiederholung nach einem Netzfehler nähme denselben
-        return self.aufruf(sitzung, methode, url, inhalt={"task": aufgabe}, schluessel=str(uuid.uuid4()))
+        inhalt = {"task": aufgabe, "status": "done"}
+        return self.aufruf(sitzung, methode, url, inhalt=inhalt, schluessel=str(uuid.uuid4()))
 
 
 # --- Oberfläche ---------------------------------------------------------------------------------------------------
@@ -336,13 +346,27 @@ class App:
         self.sitzungen: dict[str, Sitzung] = {}
         self._sperre = threading.Lock()
 
-    def sitzung(self, kennung: str) -> tuple[str, Sitzung]:
+    def sitzung(self, kennung: str, *, anlegen: bool = False) -> tuple[str, Sitzung]:
+        """Sitzung zur Kennung; eine neue wird nur mit ``anlegen`` gespeichert (Start der Anmeldung)."""
         with self._sperre:
+            jetzt = time.time()
+            for alt in [k for k, s in self.sitzungen.items() if jetzt - s.angelegt > SITZUNG_HOECHSTENS]:
+                del self.sitzungen[alt]
             if kennung and kennung in self.sitzungen:
                 return kennung, self.sitzungen[kennung]
+            if not anlegen:
+                return "", Sitzung()
             neu = secrets.token_urlsafe(32)
             self.sitzungen[neu] = Sitzung()
             return neu, self.sitzungen[neu]
+
+    def neue_kennung(self, kennung: str) -> str:
+        """Nach der Anmeldung: dieselbe Sitzung unter neuer Kennung (gegen untergeschobene Sitzungskennungen)."""
+        with self._sperre:
+            sitzung = self.sitzungen.pop(kennung)
+            neu = secrets.token_urlsafe(32)
+            self.sitzungen[neu] = sitzung
+            return neu
 
     def startseite(self, sitzung: Sitzung, meldung: str = "") -> str:
         hinweis = f'<p class="fehler" role="alert">{_e(meldung)}</p>' if meldung else ""
@@ -384,15 +408,16 @@ class App:
 class Anfrage(BaseHTTPRequestHandler):
     app: App  # gesetzt von ``server``
 
-    def _sitzung(self) -> tuple[str, Sitzung]:
+    def _sitzung(self, *, anlegen: bool = False) -> tuple[str, Sitzung]:
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
         kennung = cookie[SITZUNGS_COOKIE].value if SITZUNGS_COOKIE in cookie else ""
-        return self.app.sitzung(kennung)
+        return self.app.sitzung(kennung, anlegen=anlegen)
 
     def _antwort(self, kennung: str, status: int, inhalt: str = "", ziel: str = "") -> None:
         self.send_response(status)
         sicher = "; Secure" if self.app.e.app_url.startswith("https://") else ""
-        self.send_header("Set-Cookie", f"{SITZUNGS_COOKIE}={kennung}; HttpOnly; SameSite=Lax; Path=/{sicher}")
+        if kennung:
+            self.send_header("Set-Cookie", f"{SITZUNGS_COOKIE}={kennung}; HttpOnly; SameSite=Lax; Path=/{sicher}")
         self.send_header("Cache-Control", "no-store")
         if ziel:
             self.send_header("Location", ziel)
@@ -403,15 +428,15 @@ class Anfrage(BaseHTTPRequestHandler):
         self.wfile.write(daten)
 
     def do_GET(self) -> None:  # noqa: N802 – Name aus http.server
-        kennung, sitzung = self._sitzung()
         teile = urllib.parse.urlsplit(self.path)
+        kennung, sitzung = self._sitzung(anlegen=teile.path == "/anmelden")
         try:
             if teile.path == "/anmelden":
                 return self._antwort(kennung, HTTPStatus.FOUND, ziel=self.app.mandari.anmeldeadresse(sitzung))
             if teile.path == "/rueckweg":
                 parameter = dict(urllib.parse.parse_qsl(teile.query))
                 self.app.mandari.rueckweg(sitzung, parameter)
-                return self._antwort(kennung, HTTPStatus.FOUND, ziel="/")
+                return self._antwort(self.app.neue_kennung(kennung), HTTPStatus.FOUND, ziel="/")
             if teile.path == "/":
                 return self._antwort(kennung, HTTPStatus.OK, self.app.startseite(sitzung))
             return self._antwort(kennung, HTTPStatus.NOT_FOUND, SEITE.format(inhalt="<p>Nicht gefunden.</p>"))

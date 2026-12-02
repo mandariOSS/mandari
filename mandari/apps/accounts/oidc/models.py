@@ -449,11 +449,14 @@ class OAuthTokenUse(models.Model):
         verbose_name="Kette",
         help_text="Alle Tokens einer Anmeldung (Familie der Refresh-Tokens).",
     )
+    # Ohne Bindung in der Datenbank: Das Löschen einer Anwendung muss nicht alle ihre Einträge anfassen; ``client_id``
+    # nennt sie weiter
     application = models.ForeignKey(
         settings.OAUTH2_PROVIDER_APPLICATION_MODEL,
         null=True,
         blank=True,
-        on_delete=models.SET_NULL,
+        on_delete=models.DO_NOTHING,
+        db_constraint=False,
         related_name="+",
         verbose_name="Anwendung",
     )
@@ -487,3 +490,15 @@ class OAuthTokenUse(models.Model):
 
     def __str__(self) -> str:
         return f"{self.client_id} {self.method} {self.path} → {self.status}"
+
+    @property
+    def person_fuer_bereich(self) -> str:
+        """
+        Wie die Seite „Anwendungen“ eines Bereichs die Person nennt: mit Namen nur, wenn die Person der Anwendung ihren
+        Namen freigegeben hat (Scope ``profile``), sonst ohne. Jedes Konto kann sich bei einer Anwendung anmelden.
+        """
+        if self.user_id is None:
+            return "Dienst oder gelöschtes Konto"
+        if "profile" in self.scopes.split() and self.user is not None:
+            return str(self.user.get_display_name())
+        return "Person ohne Freigabe des Namens"

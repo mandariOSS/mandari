@@ -275,7 +275,8 @@ class OAuthTokenUseAdmin(ImmutableAdminMixin, ModelAdmin):
     """
 
     list_display = ("created", "client_id", "user", "method", "path", "status", "token_id")
-    list_filter = ("status", "method", "created")
+    # Ohne Filter nach Status oder Methode: Diese Filter läsen bei jedem Aufruf alle Werte der ganzen Tabelle
+    list_filter = ("created",)
     search_fields = ("client_id", "=token_id", "=chain", "path", "ip_address")
     date_hierarchy = "created"
     readonly_fields = (

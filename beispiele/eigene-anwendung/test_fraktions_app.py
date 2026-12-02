@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import json
 import threading
 import time
@@ -59,9 +60,9 @@ class GegenDieBeschreibung(unittest.TestCase):
         self.assertNotIn("work:schreiben", app.STANDARD_SCOPES.split(), "Schreiben nur auf Wunsch")
 
     def test_felder_des_befehls(self) -> None:
-        vertrag = json.loads((VERTRAEGE / "work.task.toggle_completion" / "v1.json").read_text(encoding="utf-8"))
-        self.assertEqual(vertrag["required"], ["task"])
-        self.assertIn("task", vertrag["properties"])
+        vertrag = json.loads((VERTRAEGE / "work.task.change_status" / "v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(vertrag["required"]), ["status", "task"])
+        self.assertIn("done", vertrag["properties"]["status"]["enum"])
 
     def test_felder_der_antworten(self) -> None:
         schemas = self.beschreibung["components"]["schemas"]
@@ -217,8 +218,8 @@ class Ablauf(unittest.TestCase):
 
         self.mandari.erledigen(sitzung, "fraktion", "a1")
         pfad, schluessel, inhalt = Installation.zustand["befehle"][0]
-        self.assertEqual(pfad, "/api/mandari/v1/work/fraktion/befehle/work.task.toggle_completion/v1")
-        self.assertEqual(inhalt, {"task": "a1"})
+        self.assertEqual(pfad, "/api/mandari/v1/work/fraktion/befehle/work.task.change_status/v1")
+        self.assertEqual(inhalt, {"task": "a1", "status": "done"})
         self.assertEqual(len(str(schluessel)), 36)
 
         self.mandari.abmelden(sitzung)
@@ -246,6 +247,59 @@ class Ablauf(unittest.TestCase):
         sitzung = self._anmelden()
         lesend = app.Einstellungen(**{**self.einstellungen.__dict__, "scopes": app.STANDARD_SCOPES})
         self.assertNotIn('action="/erledigen"', app.App(lesend, self.mandari).startseite(sitzung))
+
+
+class Oberflaeche(Ablauf):
+    """Die Seiten der App: Sitzung erst mit dem Start, neue Kennung nach der Anmeldung, Formulare nur mit CSRF-Token."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.app_server = app.server(self.einstellungen, ("127.0.0.1", 0))
+        threading.Thread(target=self.app_server.serve_forever, daemon=True).start()
+        self.basis = f"http://127.0.0.1:{self.app_server.server_address[1]}"
+
+    def tearDown(self) -> None:
+        self.app_server.shutdown()
+        self.app_server.server_close()
+        super().tearDown()
+
+    def _abruf(self, pfad: str, *, cookie: str = "", daten: bytes | None = None) -> tuple[int, dict[str, str], str]:
+        verbindung = http.client.HTTPConnection("127.0.0.1", self.app_server.server_address[1], timeout=10)
+        kopf = {"Cookie": f"{app.SITZUNGS_COOKIE}={cookie}"} if cookie else {}
+        if daten is not None:
+            kopf["Content-Type"] = "application/x-www-form-urlencoded"
+        verbindung.request("POST" if daten is not None else "GET", pfad, body=daten, headers=kopf)
+        antwort = verbindung.getresponse()
+        inhalt = antwort.read().decode()
+        verbindung.close()
+        return antwort.status, dict(antwort.getheaders()), inhalt
+
+    @staticmethod
+    def _kennung(kopf: dict[str, str]) -> str:
+        wert = kopf.get("Set-Cookie", "")
+        return wert.split(";", 1)[0].split("=", 1)[1] if wert else ""
+
+    def test_sitzung_csrf_und_neue_kennung(self) -> None:
+        status, kopf, seite = self._abruf("/")
+        self.assertEqual((status, self._kennung(kopf)), (200, ""))
+        self.assertIn("Mit mandari anmelden", seite)
+        self.assertEqual(self.app_server.RequestHandlerClass.app.sitzungen, {})  # type: ignore[attr-defined]
+
+        status, kopf, _ = self._abruf("/anmelden")
+        vorher = self._kennung(kopf)
+        parameter = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(kopf["Location"]).query))
+        Installation.zustand.update(challenge=parameter["code_challenge"], nonce=parameter["nonce"])
+        ziel = f"/rueckweg?code=code-1&state={parameter['state']}"
+        status, kopf, _ = self._abruf(ziel, cookie=vorher)
+        nachher = self._kennung(kopf)
+        self.assertEqual(status, 302)
+        self.assertTrue(nachher and nachher != vorher)
+        self.assertIn("Mit mandari anmelden", self._abruf("/", cookie=vorher)[2])
+        self.assertIn("Paula Probe", self._abruf("/", cookie=nachher)[2])
+
+        status, _, _ = self._abruf("/erledigen", cookie=nachher, daten=b"organisation=fraktion&aufgabe=a1")
+        self.assertEqual(status, 403)
+        self.assertEqual(Installation.zustand["befehle"], [])
 
 
 class IdToken(unittest.TestCase):

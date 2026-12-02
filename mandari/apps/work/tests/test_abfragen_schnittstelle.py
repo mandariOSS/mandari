@@ -28,8 +28,10 @@ from apps.accounts.tests.test_login_2fa import enable_2fa
 from apps.common.tests.factories import OrganizationFactory
 from apps.work import abfragen, befehle
 from apps.work.befehle import aufgaben as aufgaben_befehle
-from apps.work.faction.models import FactionAgendaItem, FactionMeeting
+from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionProtocolEntry
+from apps.work.tasks import services as aufgaben_services
 from apps.work.tasks.models import Task
+from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
 from hub.api.openapi import build_description
 from hub.commands import get_dispatcher
 
@@ -211,6 +213,54 @@ class TestAufgaben:
 
         meine = _get(token, f"{org.slug}/aufgaben/", meine="true", erledigte="true").json()["data"]
         assert {eintrag["titel"] for eintrag in meine} == {"Eigene", "Erledigt"}
+
+    def test_kein_nichtoeffentliches_aus_rat_und_protokoll(
+        self, org: Any, mitglied: Any, sitzung: FactionMeeting
+    ) -> None:
+        quelle = OParlSource.objects.create(name="RIS", url="https://ris.example.org/system")
+        body = OParlBody.objects.create(external_id="https://ris.example.org/body", source=quelle, name="Stadt")
+        rat = OParlMeeting.objects.create(external_id="https://ris.example.org/m/1", body=body, name="Rat")
+        noe_rat = OParlAgendaItem.objects.create(
+            external_id="https://ris.example.org/a/1", meeting=rat, number="N1", name="Grundstück", public=False
+        )
+        noe_top = FactionAgendaItem.objects.create(meeting=sitzung, number="N1", title="Vergabe", visibility="internal")
+        offen_top = FactionAgendaItem.objects.create(meeting=sitzung, number="1", title="Haushalt", visibility="public")
+        aus_noe = FactionProtocolEntry.objects.create(
+            meeting=sitzung, agenda_item=noe_top, entry_type="action", created_by=mitglied, order=1
+        )
+        ohne_top = FactionProtocolEntry.objects.create(
+            meeting=sitzung, entry_type="action", created_by=mitglied, order=2
+        )
+        offen = FactionProtocolEntry.objects.create(
+            meeting=sitzung, agenda_item=offen_top, entry_type="action", created_by=mitglied, order=3
+        )
+        Task.objects.create(organization=org, title="Aus dem Rat", created_by=mitglied, related_agenda_item=noe_rat)
+        for titel, eintrag in (("Angebot prüfen", aus_noe), ("Personalfrage", ohne_top), ("Pressemitteilung", offen)):
+            Task.objects.create(organization=org, title=titel, created_by=mitglied, related_protocol_entry=eintrag)
+        daten = _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/aufgaben/").json()["data"]
+        assert [eintrag["titel"] for eintrag in daten] == ["Pressemitteilung"]
+
+    def test_sammeluebernahme_setzt_den_top(self, org: Any, mitglied: Any, sitzung: FactionMeeting) -> None:
+        noe_top = FactionAgendaItem.objects.create(meeting=sitzung, number="N1", title="Vergabe", visibility="internal")
+        eintrag = FactionProtocolEntry.objects.create(
+            meeting=sitzung, agenda_item=noe_top, entry_type="action", created_by=mitglied, order=1
+        )
+        aufgaben_services.import_protocol_entries(org, mitglied, [eintrag.pk])
+        assert Task.objects.get(related_protocol_entry=eintrag).related_faction_agenda_item == noe_top
+
+    @pytest.mark.parametrize("stand", ["gast", "inaktiv", "auslauf"])
+    def test_gast_inaktiv_und_auslauf(self, org: Any, mitglied: Any, stand: str) -> None:
+        Task.objects.create(organization=org, title="Für alle", created_by=mitglied, visibility="organization")
+        felder = {
+            "gast": {"is_guest": True},
+            "inaktiv": {"is_active": False},
+            "auslauf": {"is_active": False, "deletion_scheduled_at": timezone.now()},
+        }[stand]
+        type(mitglied).objects.filter(pk=mitglied.pk).update(**felder)
+        token = _token(mitglied.user, catalog.WORK_LESEN)
+        assert _get(token, f"{org.slug}/aufgaben/").status_code == 403
+        organisationen = _get(token, "").json()["data"]
+        assert organisationen == [] if stand != "gast" else organisationen[0]["rechte"] == []
 
     def test_seiten_nach_grenze_der_anwendung(self, org: Any, mitglied: Any) -> None:
         for nummer in range(3):

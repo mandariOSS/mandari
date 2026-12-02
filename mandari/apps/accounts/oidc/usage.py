@@ -7,8 +7,8 @@ einem Token getan hat: Zeitpunkt, Anwendung, Person, Token, Kette, Methode, Pfad
 
 So entsteht ein Eintrag:
 
-1. :class:`TokenUseMiddleware` legt für jede Anfrage mit ``Authorization: Bearer mandari_at_…`` einen leeren
-   Merkzettel an (``contextvars``, je Anfrage).
+1. :class:`TokenUseMiddleware` legt für jede Anfrage einen leeren Merkzettel an (``contextvars``, je Anfrage). Er
+   kostet nur ein ``ContextVar.set``; so entgeht dem Protokoll kein Token, gleich wie es im Header steht.
 2. Wer ein Token prüft, notiert es mit :func:`note`: :func:`.access.authenticate` für alle Ressourcen der
    Schnittstelle, der Validator für ``/oauth/userinfo/``. Ungültige Tokens werden nie notiert; sie haben keine Kennung.
 3. Nach der Antwort schreibt die Middleware genau einen Eintrag mit dem Status der Antwort, auch bei 403 und 404 (die
@@ -43,8 +43,6 @@ logger = logging.getLogger(__name__)
 MAX_PATH_LENGTH: Final = 400
 #: Standardfrist in Tagen (``OIDC_TOKEN_USE_RETENTION_DAYS``)
 DEFAULT_RETENTION_DAYS: Final = 90
-#: Präfix der Access-Tokens im Header (``access.ACCESS_TOKEN_PREFIX``), ohne Import zur Ladezeit der Einstellungen
-_BEARER_PREFIX: Final = "bearer mandari_at_"
 #: Antworten mit diesem Status werden nicht protokolliert (Grenze der Anwendung, siehe Moduldokumentation)
 _NOT_RECORDED: Final = frozenset({429})
 
@@ -114,11 +112,6 @@ def _chain_of(token: Any) -> Any:
     return None
 
 
-def _wants_slip(request: HttpRequest) -> bool:
-    header = str(request.META.get("HTTP_AUTHORIZATION", ""))
-    return header[: len(_BEARER_PREFIX)].lower() == _BEARER_PREFIX
-
-
 class TokenUseMiddleware:
     """Schreibt nach der Antwort einen Eintrag, wenn die Anfrage ein gültiges Access-Token trug (siehe oben)."""
 
@@ -126,8 +119,6 @@ class TokenUseMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
-        if not _wants_slip(request):
-            return self.get_response(request)
         slip = _Slip()
         marker = _CURRENT.set(slip)
         try:

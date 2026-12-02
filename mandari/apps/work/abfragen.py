@@ -8,8 +8,9 @@ Scope ``work:schreiben``). Gelesen wird hier, unter demselben Präfix:
 - ``GET /api/mandari/v1/work/``: die Organisationen, in denen die Person aktives Mitglied ist, mit ihren Rollen und
   Rechten. Eine Anwendung braucht das, um zu wissen, für welche Organisation sie Befehle schicken kann und welche.
 - ``GET /api/mandari/v1/work/{organisation}/aufgaben/``: die Aufgaben der Organisation, die die Person sehen darf
-  (``tasks.selectors.visible_tasks``, mit ``meine=true`` nur eigene, zugewiesene und geteilte), ohne Aufgaben aus
-  nichtöffentlichen Tagesordnungspunkten: Nichtöffentliches gehört nie zu ``work:lesen``.
+  (``tasks.selectors.visible_tasks``, mit ``meine=true`` nur eigene, zugewiesene und geteilte), ohne Nichtöffentliches
+  (:data:`NICHTOEFFENTLICH`): Aufgaben aus nichtöffentlichen TOPs einer Fraktions- oder Ratssitzung und aus
+  Protokolleinträgen eines nichtöffentlichen TOPs oder ohne TOP. Nichtöffentliches gehört nie zu ``work:lesen``.
 
 Anmeldung nur mit einem Access-Token des OpenID-Connect-Anbieters im Namen einer Person mit dem Scope ``work:lesen``;
 eine Anwendung, die auch schreibt, fordert beide Scopes an (``work:schreiben`` öffnet nur die Befehle). Reihenfolge der Prüfungen und
@@ -27,6 +28,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, Final, cast
 from uuid import UUID
 
+from django.db.models import Exists, OuterRef, Q
 from django.http import HttpRequest
 from ninja import Field, NinjaAPI, Query, Router, Schema
 from ninja.security.base import AuthBase
@@ -45,6 +47,17 @@ SCOPES: Final = (catalog.WORK_LESEN,)
 RECHT_AUFGABEN: Final = "tasks.view"
 DEFAULT_LIMIT: Final = 50
 MAX_LIMIT: Final = 200
+
+#: Aufgaben, die zum Nichtöffentlichen gehören (auch für Vereidigte nie über die Schnittstelle)
+NICHTOEFFENTLICH: Final = (
+    Q(related_faction_agenda_item__visibility="internal")
+    | Q(related_faction_agenda_item__parent__visibility="internal")
+    | Q(related_agenda_item__public=False)
+    | Q(related_protocol_entry__agenda_item__visibility="internal")
+    | Q(related_protocol_entry__agenda_item__parent__visibility="internal")
+    # Protokolleinträge ohne TOP stehen in der Niederschrift nur Vereidigten offen
+    | Q(related_protocol_entry__isnull=False, related_protocol_entry__agenda_item__isnull=True)
+)
 
 #: Feste Meldungen (nie mit Werten aus der Anfrage)
 UNAUTHENTICATED: Final = "Anmeldung erforderlich: Access-Token im Namen einer Person (Authorization: Bearer)."
@@ -110,7 +123,7 @@ def _mitgliedschaften(zugriff: oidc_access.OAuthAccess) -> Any:
     return (
         Membership.objects.filter(user=zugriff.user, user__is_active=True, is_active=True, organization__is_active=True)
         .select_related("organization")
-        .prefetch_related("roles")
+        .prefetch_related("roles__permissions", "individual_permissions", "denied_permissions")
         .order_by("organization__name")
     )
 
@@ -247,16 +260,12 @@ def aufgaben(
     zugriff = _zugriff(request)
     mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_AUFGABEN)
     org = mitgliedschaft.organization
-    sichtbar = selectors.visible_tasks(org, mitgliedschaft)
     # Nichtöffentliches gehört nie zu work:lesen, auch nicht für Vereidigte
-    sichtbar = sichtbar.exclude(selectors.noe_top_q())
-    eigene_ids = set(
-        selectors.own_tasks(mitgliedschaft, base=sichtbar.model.objects.filter(organization=org)).values_list(
-            "pk", flat=True
-        )
-    )
+    sichtbar = selectors.visible_tasks(org, mitgliedschaft).exclude(NICHTOEFFENTLICH)
+    eigene = selectors.own_tasks(mitgliedschaft, base=sichtbar.model.objects.filter(organization=org))
+    sichtbar = sichtbar.annotate(ist_meine=Exists(eigene.filter(pk=OuterRef("pk"))))
     if meine:
-        sichtbar = sichtbar.filter(pk__in=eigene_ids)
+        sichtbar = sichtbar.filter(ist_meine=True)
     if not erledigte:
         sichtbar = sichtbar.filter(is_completed=False)
     limit = zugriff.page_size(limit)
@@ -267,7 +276,7 @@ def aufgaben(
         ]
     )
     return {
-        "data": [_aufgabe(aufgabe, aufgabe.pk in eigene_ids) for aufgabe in zeilen],
+        "data": [_aufgabe(aufgabe, bool(aufgabe.ist_meine)) for aufgabe in zeilen],
         "meta": {"total": total, "limit": limit, "offset": offset},
     }
 
