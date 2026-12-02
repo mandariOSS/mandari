@@ -65,10 +65,13 @@ export interface Entschluesselt {
 /** Fehler mit einem Satz für die Oberfläche */
 export class E2EHinweis extends Error {
   art: string
+  /** Bei `neue-mitleser`: wer seit dem letzten Senden von diesem Gerät neu mitlesen kann */
+  mitglieder: Mitglied[]
 
-  constructor(art: string, meldung: string) {
+  constructor(art: string, meldung: string, mitglieder: Mitglied[] = []) {
     super(meldung)
     this.art = art
+    this.mitglieder = mitglieder
   }
 }
 
@@ -157,6 +160,8 @@ export class E2EMaschine {
     if (!maschine) {
       maschine = E2EMaschine.oeffnen(org)
       maschinen.set(org, maschine)
+      // Ein Fehlschlag bleibt nicht hängen: Der nächste Aufruf versucht es neu
+      maschine.catch(() => maschinen.delete(org))
     }
     return maschine
   }
@@ -189,9 +194,17 @@ export class E2EMaschine {
     return maschine
   }
 
-  /** Nacheinander ausführen: Bibliothek und Schlüsseldienst sehen nie zwei Abläufe gleichzeitig. */
+  /**
+   * Nacheinander ausführen: Bibliothek und Schlüsseldienst sehen nie zwei Abläufe gleichzeitig, auch nicht aus zwei
+   * Tabs desselben Browsers (sie teilen den Speicher der Bibliothek; Web Locks, wo vorhanden). Abläufe dürfen
+   * `nacheinander` nicht selbst aufrufen.
+   */
   private nacheinander<T>(ablauf: () => Promise<T>): Promise<T> {
-    const ergebnis = this.kette.then(ablauf, ablauf)
+    const sperren = navigator.locks
+    const gesperrt = sperren
+      ? () => sperren.request(`mandari-e2e-${this.status.kennung}`, ablauf) as Promise<T>
+      : ablauf
+    const ergebnis = this.kette.then(gesperrt, gesperrt)
     this.kette = ergebnis.catch(() => undefined)
     return ergebnis
   }
@@ -278,12 +291,20 @@ export class E2EMaschine {
   }
 
   private async synchronisierenJetzt(): Promise<void> {
+    // Der Schlüsseldienst liefert höchstens 200 Nachrichten je Abruf: abholen, bis das Postfach leer ist
+    for (let runde = 0; runde < 20; runde++) {
+      if ((await this.einmalAbholen()) < 200) break
+    }
+    await this.ausgehend()
+  }
+
+  private async einmalAbholen(): Promise<number> {
     const k = this.k
     const parameter = new URLSearchParams({ device: this.geraet, seit: String(this.lokal.stand || 0) })
     const stand = await abfrage<{
       to_device: unknown[]
       bis: number
-      device_lists: { changed: string[] }
+      device_lists: { changed: string[]; left: string[] }
       stand: number
       one_time_key_counts: Record<string, number>
       unused_fallback_key_types: string[]
@@ -293,7 +314,7 @@ export class E2EMaschine {
       JSON.stringify(stand.to_device),
       new k.DeviceLists(
         stand.device_lists.changed.map((kennung) => new k.UserId(kennung)),
-        [],
+        stand.device_lists.left.map((kennung) => new k.UserId(kennung)),
       ),
       new Map(Object.entries(stand.one_time_key_counts)),
       new Set(stand.unused_fallback_key_types),
@@ -303,7 +324,7 @@ export class E2EMaschine {
     }
     this.lokal.stand = stand.stand
     lokalSchreiben(this.status.kennung, this.lokal)
-    await this.ausgehend()
+    return stand.to_device.length
   }
 
   /** Neue Megolm-Sitzungen in die Schlüsselsicherung (eingepackt mit dem öffentlichen Sicherungsschlüssel). */
@@ -352,19 +373,24 @@ export class E2EMaschine {
    * Erstes Gerät: Identität (Cross-Signing), Schlüsselsicherung und Tresor anlegen. Liefert die
    * Wiederherstellungs-Passphrase, die die Oberfläche genau einmal zeigt.
    */
-  static async einrichten(org: string, gemeinsam: boolean): Promise<string> {
+  static async einrichten(org: string, gemeinsam: boolean, passwort = ''): Promise<string> {
     const status = await E2EMaschine.status(org)
     if (!status.aktiv)
       throw new E2EHinweis('aus', 'Die Organisation hat die Ende-zu-Ende-Verschlüsselung nicht eingeschaltet.')
     const k = await krypto()
     const maschine = await E2EMaschine.neuesGeraet(org, status, gemeinsam)
-    const { m, lokal } = maschine
+    const { m } = maschine
     try {
       await maschine.ausgehend()
       // Identität: Haupt-, Selbst- und Nutzer-Signierschlüssel; das Gerät signiert sich damit selbst
       const start = await m.bootstrapCrossSigning(true)
       if (start.uploadKeysRequest) await maschine.sende(start.uploadKeysRequest)
-      await befehl(org, 'work.e2e_identity.upload', { signing_keys: start.uploadSigningKeysRequest.body })
+      // Bestehende Schlüssel ersetzt der Schlüsseldienst nur mit dem Passwort des Kontos
+      const mitPasswort = passwort ? { password: passwort } : {}
+      await befehl(org, 'work.e2e_identity.upload', {
+        signing_keys: start.uploadSigningKeysRequest.body,
+        ...mitPasswort,
+      })
       await maschine.sende(start.uploadSignaturesRequest)
       // Schlüsselsicherung mit neuem Schlüsselpaar
       const sicherungsschluessel = k.BackupDecryptionKey.createRandomKey()
@@ -375,6 +401,7 @@ export class E2EMaschine {
       const daten = await befehl(org, 'work.e2e_backup.create', {
         algorithm: MEGOLM_SICHERUNG,
         auth_data: JSON.stringify(authData),
+        ...mitPasswort,
       })
       const version = String(daten.version)
       await m.saveBackupDecryptionKey(sicherungsschluessel, version)
@@ -388,8 +415,9 @@ export class E2EMaschine {
         status.organisation,
         status.kennung,
       )
-      await befehl(org, 'work.e2e_vault.store', { vault: JSON.stringify(tresor) })
+      await befehl(org, 'work.e2e_vault.store', { vault: JSON.stringify(tresor), ...mitPasswort })
       await maschine.sichern()
+      maschine.mitleserMerken(await maschine.mitglieder())
       maschinen.set(org, Promise.resolve(maschine))
       return passphrase
     } catch (fehler) {
@@ -425,6 +453,7 @@ export class E2EMaschine {
       const eigenes = await m.getDevice(maschine.ich, new k.DeviceId(lokal.geraet))
       if (eigenes) await maschine.sende(await eigenes.verify())
       await maschine.sicherungLaden(teil)
+      maschine.mitleserMerken(await maschine.mitglieder())
       maschinen.set(org, Promise.resolve(maschine))
       return maschine
     } catch (fehler) {
@@ -545,7 +574,7 @@ export class E2EMaschine {
     return neu.filter((m) => m.kennung !== this.status.kennung)
   }
 
-  private mitleserMerken(gruppe: Mitglied[]): void {
+  mitleserMerken(gruppe: Mitglied[]): void {
     this.lokal.mitglieder = gruppe.filter((m) => m.eingerichtet).map((m) => m.kennung)
     lokalSchreiben(this.status.kennung, this.lokal)
   }
@@ -558,7 +587,7 @@ export class E2EMaschine {
    * Kommentar verschlüsseln. Der Klartext enthält Aufgabe und Kennung des Kommentars, damit der Server ihn nicht
    * unbemerkt an eine andere Stelle setzen oder verdoppeln kann. Liefert den Megolm-Inhalt als JSON-Text.
    */
-  verschluesseln(text: string, aufgabe: string, kommentar: string): Promise<string> {
+  verschluesseln(text: string, aufgabe: string, kommentar: string, bestaetigt: string[] = []): Promise<string> {
     return this.nacheinander(async () => {
       const k = this.k
       if (text.length > MAX_TEXT) throw new E2EHinweis('laenge', 'Der Kommentar ist zu lang.')
@@ -588,6 +617,15 @@ export class E2EMaschine {
           `Die Identität von ${geaendert.join(', ')} hat sich geändert. Bitte auf der Seite „Ende-zu-Ende-Verschlüsselung“ zur Kenntnis nehmen.`,
         )
       }
+      // Wer seit dem letzten Senden neu mitliest, bekommt Schlüssel erst nach ausdrücklicher Bestätigung
+      const neu = this.neueMitleser(gruppe).filter((m) => !bestaetigt.includes(m.kennung))
+      if (neu.length > 0) {
+        throw new E2EHinweis(
+          'neue-mitleser',
+          `Neu in der Gruppe und künftig mitlesend: ${neu.map((m) => m.name).join(', ')}.`,
+          neu,
+        )
+      }
       const fehlend = await this.m.getMissingSessions(empfaenger())
       if (fehlend) await this.sende(fehlend)
       const einstellungen = new k.EncryptionSettings()
@@ -601,8 +639,13 @@ export class E2EMaschine {
         KOMMENTAR_ART,
         JSON.stringify({ text, aufgabe, kommentar }),
       )
-      await this.sichern()
       this.mitleserMerken(gruppe)
+      try {
+        await this.sichern()
+      } catch (fehler) {
+        // Die Sicherung holt das nächste Senden nach; der Kommentar geht trotzdem
+        console.warn('Ende-zu-Ende-Verschlüsselung: Schlüsselsicherung gescheitert', fehler)
+      }
       return inhalt
     })
   }

@@ -9,6 +9,7 @@ from typing import Any
 from django import template
 
 from apps.work.e2e.dienste import ereignis_fuer
+from apps.work.e2e.models import matrix_kennung
 
 register = template.Library()
 
@@ -21,6 +22,10 @@ def e2e_ereignis(aktivitaet: Any, organization_id: Any) -> str:
 
 
 @register.filter
-def e2e_absender(aktivitaet: Any) -> str:
-    """Kennung des Absenders, den der Browser mit dem Ergebnis der Entschlüsselung vergleicht."""
-    return str((getattr(aktivitaet, "e2e_inhalt", None) or {}).get("absender", ""))
+def e2e_autor(aktivitaet: Any) -> str:
+    """
+    Kennung der Mitgliedschaft, die als Autor angezeigt wird (aus ``actor``, nicht aus dem Chiffrat). Der Browser
+    vergleicht sie mit dem Absender, den die Bibliothek beim Entschlüsseln bestätigt; leer bei ehemaligen Mitgliedern.
+    """
+    actor_id = getattr(aktivitaet, "actor_id", None)
+    return matrix_kennung(actor_id) if actor_id else ""

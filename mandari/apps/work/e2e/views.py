@@ -79,12 +79,12 @@ class E2ESyncView(_E2EAbfrage):
         except ValueError:
             seit = 0
         ereignisse, bis = dienste.nachrichten_abholen(geraet)
-        geaendert, stand = dienste.aenderungen_seit(self.organization, seit)
+        geaendert, stand, ausgeschieden = dienste.aenderungen_seit(self.organization, seit)
         return _json(
             {
                 "to_device": ereignisse,
                 "bis": bis,
-                "device_lists": {"changed": geaendert, "left": []},
+                "device_lists": {"changed": geaendert, "left": ausgeschieden},
                 "stand": stand,
                 "one_time_key_counts": dienste.einmalschluessel_zaehlen(geraet),
                 "unused_fallback_key_types": dienste.freie_ersatzschluessel(geraet),

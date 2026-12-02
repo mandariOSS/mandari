@@ -375,6 +375,7 @@ IM_EXPORT: dict[str, str] = {
     "MemberAbsence.membership": "absences",
     "Termin.created_by": "termine.created",
     "TerminTeilnahme.membership": "termine.invitations",
+    "E2EGeraet.membership": "e2e_geraete",
     "Terminumfrage.created_by": "termine.polls_created",
     "UmfrageTeilnahme.membership": "termine.polls_asked",
     "VorschlagAntwort.membership": "termine.polls_asked",
@@ -391,6 +392,18 @@ IM_EXPORT: dict[str, str] = {
 
 #: Bewusst nicht exportierte Verweise mit Begründung
 NICHT_IM_EXPORT: dict[str, str] = {
+    "E2ESignierschluessel.membership": (
+        "Öffentliche Cross-Signing-Schlüssel der Ende-zu-Ende-Verschlüsselung (Issue #1697); sie sagen über die "
+        "Person nichts aus, ihre Geräte stehen unter e2e_geraete."
+    ),
+    "E2ESicherung.membership": (
+        "Schlüsselsicherung der Ende-zu-Ende-Verschlüsselung, im Browser verschlüsselt; lesbar nur mit der "
+        "Wiederherstellungs-Passphrase der Person, nicht für den Server."
+    ),
+    "E2ETresor.membership": (
+        "Tresor der Ende-zu-Ende-Verschlüsselung, im Browser mit der Wiederherstellungs-Passphrase verschlüsselt; "
+        "der Server kann ihn nicht lesen."
+    ),
     "TaskComment.author": (
         "Altmodell: Aufgabenkommentare liegen seit Migration 0027 als Aufgaben-Aktivität (Typ Kommentar) "
         "vor und stehen von dort mit Inhalt bei den Aufgaben."
@@ -440,6 +453,7 @@ class DsgvoExportService:
             "meetings": self._collect_meeting_data(membership, organization),
             "absences": self._collect_absences(membership, organization),
             "termine": self._collect_termine(membership, organization),
+            "e2e_geraete": self._collect_e2e_geraete(membership),
             "change_requests": self._collect_change_requests(membership, organization),
             "notifications": self._collect_notifications(membership),
             "support": self._collect_support(membership, organization),
@@ -1157,6 +1171,24 @@ class DsgvoExportService:
                 "created_at": _dt(a.created_at),
             }
             for a in absences
+        ]
+
+    # -------------------------------------------------------------------------
+    # Geräte der Ende-zu-Ende-Verschlüsselung (Issue #1697)
+    # -------------------------------------------------------------------------
+
+    def _collect_e2e_geraete(self, membership) -> list[dict]:
+        """Eingerichtete Geräte: Bezeichnung, Kennung, eingerichtet und zuletzt gesehen (ohne Schlüssel)."""
+        from apps.work.e2e.models import E2EGeraet
+
+        return [
+            {
+                "device": geraet.bezeichnung or geraet.device_id,
+                "device_id": geraet.device_id,
+                "created_at": _dt(geraet.angelegt_am),
+                "last_seen_at": _dt(geraet.zuletzt_am),
+            }
+            for geraet in E2EGeraet.objects.filter(membership=membership).order_by("angelegt_am")
         ]
 
     # -------------------------------------------------------------------------

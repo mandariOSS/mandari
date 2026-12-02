@@ -30,6 +30,7 @@ from datetime import date
 from typing import Any, Final, cast
 
 from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
 from django.utils.datastructures import MultiValueDict
 
 from hub.commands import CommandError, HandlerResult
@@ -313,7 +314,12 @@ def verschluesselt_kommentieren(kontext: Kontext) -> HandlerResult:
     kennung = uuid.UUID(str(kontext.inhalt["comment"]))
     if TaskActivity.objects.filter(pk=kennung).exists():
         raise CommandError.of(409, "schon-vorhanden", KOMMENTAR_VORHANDEN)
-    kommentar = services.add_encrypted_comment(task, kontext.membership, kennung, inhalt)
+    try:
+        with transaction.atomic():
+            kommentar = services.add_encrypted_comment(task, kontext.membership, kennung, inhalt)
+    except IntegrityError:
+        # Gleichzeitig mit derselben Kennung angelegt
+        raise CommandError.of(409, "schon-vorhanden", KOMMENTAR_VORHANDEN) from None
     kontext.protokoll("create", kommentar, beschreibung="Verschlüsselter Kommentar zu einer Aufgabe")
     return kontext.quittung(task, comment=str(kommentar.pk))
 

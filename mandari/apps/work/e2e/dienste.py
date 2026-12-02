@@ -74,6 +74,19 @@ MAX_ABHOLEN: Final = 200
 MAX_SITZUNG: Final = 16_384
 MAX_SITZUNGEN_JE_AUFRUF: Final = 500
 MAX_TRESOR: Final = 16_384
+#: Wartende Nachrichten je Gerät; darüber nimmt der Server keine weiteren an (sonst ließe sich ein Postfach fluten)
+MAX_WARTEND: Final = 1_000
+#: Summe aller Nachrichten eines Aufrufs nach dem Verteilen auf die Geräte (Zeichen)
+MAX_VERTEILT: Final = 4_000_000
+#: Gesicherte Sitzungen je Sicherung
+MAX_SITZUNGEN_GESAMT: Final = 50_000
+#: Ein Schlüssel samt aller Signaturen (Geräte, Hauptschlüssel mit Bestätigungen der Mitglieder)
+MAX_SIGNIERT: Final = 32_000
+#: Signaturschlüssel je Unterzeichner an einem Schlüssel (Gerät, Selbst-Signierschlüssel, Nutzer-Signierschlüssel …)
+MAX_SIGNATUREN_JE_UNTERZEICHNER: Final = 8
+#: Nicht abgeholte Nachrichten und Einträge der Schlüsseländerungen verfallen nach so vielen Tagen
+AUFBEWAHRUNG_NACHRICHTEN_TAGE: Final = 30
+AUFBEWAHRUNG_AENDERUNGEN_TAGE: Final = 90
 MAX_KOMMENTAR: Final = 65_536
 #: Gerätekennung: wie Matrix großgeschrieben und kurz, damit sie nie Freitext ist
 GERAET_RE: Final = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -89,6 +102,9 @@ ZU_VIELE_GERAETE: Final = "Zu viele Geräte; bitte zuerst ein altes Gerät entfe
 FREMDE_KENNUNG: Final = "Die Angaben nennen eine andere Identität oder ein anderes Gerät."
 EMPFAENGER_UNBEKANNT: Final = "Mindestens ein Empfänger nimmt nicht an der Ende-zu-Ende-Verschlüsselung teil."
 SICHERUNG_UNBEKANNT: Final = "Die Version der Schlüsselsicherung ist nicht (mehr) aktuell."
+POSTFACH_VOLL: Final = "Ein Gerät hat zu viele nicht abgeholte Nachrichten; bitte später erneut versuchen."
+PASSWORT_NOETIG: Final = "Zum Ersetzen Ihrer bestehenden Schlüssel bestätigen Sie bitte mit Ihrem Passwort."
+PASSWORT_FALSCH: Final = "Das Passwort stimmt nicht."
 
 
 class E2EError(Exception):
@@ -142,8 +158,17 @@ def teilnehmer_nach_kennung(organization: Any) -> dict[str, Any]:
     return {matrix_kennung(m.pk): m for m in teilnehmer(organization)}
 
 
+def hat_identitaet(membership: Any) -> bool:
+    """Hat die Mitgliedschaft schon eine Identität (Cross-Signing-Hauptschlüssel)?"""
+    return E2ESignierschluessel.objects.filter(membership=membership, art="master").exists()
+
+
 def pruefe_teilnahme(organization: Any, membership: Any, *, auch_wenn_aus: bool = False) -> None:
-    """Organisation eingeschaltet (außer ``auch_wenn_aus``) und Mitgliedschaft in der Gruppe, sonst 409."""
+    """
+    Organisation eingeschaltet und Mitgliedschaft in der Gruppe, sonst 409. ``auch_wenn_aus``: Wer schon eine
+    Identität hat, darf auch nach dem Ausschalten Schlüssel austauschen und wiederherstellen, damit früher
+    verschlüsselte Kommentare lesbar bleiben; neu einrichten und neu kommentieren geht nur eingeschaltet.
+    """
     if not auch_wenn_aus and not ist_aktiv(organization):
         raise E2EError(NICHT_AKTIV, 409, "nicht-eingeschaltet")
     if not darf_teilnehmen(membership):
@@ -192,6 +217,28 @@ def _schluessel_id(wert: Any) -> str:
     return wert
 
 
+def sperre(membership: Any) -> None:
+    """Mitgliedschaft bis zum Ende der Transaktion sperren: Geräte und Sicherungen entstehen nacheinander."""
+    from apps.tenants.models import Membership
+
+    Membership.objects.select_for_update().filter(pk=membership.pk).first()
+
+
+def pruefe_passwort(membership: Any, passwort: str | None) -> None:
+    """Bestehende Schlüssel ersetzt nur, wer das Passwort des Kontos kennt (wie eine erneute Anmeldung)."""
+    if not passwort:
+        raise E2EError(PASSWORT_NOETIG, 403, "passwort-noetig")
+    if not membership.user.check_password(passwort):
+        raise E2EError(PASSWORT_FALSCH, 403, "passwort-falsch")
+
+
+def sicherheitshinweis(membership: Any, titel: str, text: str) -> None:
+    """Hinweis auf der Sicherheitsseite des Kontos und per Mail (neues Gerät, neue Identität)."""
+    from apps.accounts import security_notifications
+
+    security_notifications.notify(membership.user, security_notifications.DEVICE_ADDED, titel, text, mail=True)
+
+
 def eigenes_geraet(membership: Any, device_id: str, *, sperren: bool = False) -> E2EGeraet:
     abfrage = E2EGeraet.objects.filter(membership=membership, device_id=pruefe_geraet_id(device_id))
     if sperren:
@@ -202,9 +249,20 @@ def eigenes_geraet(membership: Any, device_id: str, *, sperren: bool = False) ->
     return geraet
 
 
-def aenderung_melden(organization: Any, kennung: str) -> None:
-    """Schlüssel einer Identität haben sich geändert: Die übrigen Geräte fragen neu ab (``device_lists.changed``)."""
-    E2EAenderung.objects.create(organization=organization, kennung=kennung, art="changed")
+def aenderung_melden(organization: Any, kennung: str, art: str = "changed") -> None:
+    """
+    Schlüssel einer Identität haben sich geändert: Die übrigen Geräte fragen neu ab (``device_lists``). Die Zeile des
+    Schalters bleibt dabei bis zum Commit gesperrt: So werden die Nummern in der Reihenfolge festgeschrieben, in der
+    sie vergeben wurden, und ein Gerät, das bis zu einer Nummer abgefragt hat, verpasst keine kleinere.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    E2ERaum.objects.select_for_update().get_or_create(organization=organization)
+    E2EAenderung.objects.create(organization=organization, kennung=kennung, art=art)
+    grenze = timezone.now() - timedelta(days=AUFBEWAHRUNG_AENDERUNGEN_TAGE)
+    E2EAenderung.objects.filter(organization=organization, angelegt_am__lt=grenze).delete()
 
 
 def _signaturen_zusammenfuehren(ziel: dict[str, Any], neu: Mapping[str, Any], unterzeichner: str) -> None:
@@ -217,7 +275,14 @@ def _signaturen_zusammenfuehren(ziel: dict[str, Any], neu: Mapping[str, Any], un
         _schluessel_id(key_id)
         if not isinstance(signatur, str) or len(signatur) > 200:
             raise E2EError(UNGUELTIG)
-    ziel.setdefault("signatures", {}).setdefault(unterzeichner, {}).update(eigene)
+    # Zusammenführen: Ein Gerät signiert sich selbst, der Selbst-Signierschlüssel derselben Identität signiert es dazu.
+    # Je Unterzeichner höchstens MAX_SIGNATUREN_JE_UNTERZEICHNER Schlüssel, damit niemand fremde Schlüssel aufbläht.
+    zusammen = {**(ziel.setdefault("signatures", {}).get(unterzeichner) or {}), **eigene}
+    if len(zusammen) > MAX_SIGNATUREN_JE_UNTERZEICHNER:
+        raise E2EError(ZU_GROSS)
+    ziel["signatures"][unterzeichner] = zusammen
+    if _groesse(ziel) > MAX_SIGNIERT:
+        raise E2EError(ZU_GROSS)
 
 
 # =============================================================================
@@ -235,7 +300,9 @@ def schluessel_hochladen(
     """
     kennung = matrix_kennung(membership.pk)
     pruefe_geraet_id(device_id)
+    sperre(membership)
     geraet = E2EGeraet.objects.select_for_update().filter(membership=membership, device_id=device_id).first()
+    neu = geraet is None
     device_keys = nutzlast.get("device_keys")
     if device_keys is not None:
         device_keys = _objekt(device_keys)
@@ -258,6 +325,14 @@ def schluessel_hochladen(
         geraet.bezeichnung = (bezeichnung or geraet.bezeichnung or "")[:100]
         geraet.save()
         aenderung_melden(organization, kennung)
+        if neu:
+            sicherheitshinweis(
+                membership,
+                "Neues Gerät für verschlüsselte Kommentare",
+                f"In {organization.name} liest ab jetzt ein weiteres Gerät Ihre Ende-zu-Ende verschlüsselten Kommentare "
+                f"({geraet.bezeichnung or geraet.device_id}). Waren Sie das nicht, entfernen Sie es auf der Seite "
+                "„Ende-zu-Ende-Verschlüsselung“ und ändern Sie Ihr Passwort.",
+            )
     if geraet is None:
         raise E2EError(GERAET_UNBEKANNT, 404, "nicht-gefunden")
 
@@ -369,9 +444,18 @@ def einmalschluessel_abholen(organization: Any, anfrage: Mapping[str, Any]) -> d
 
 
 @transaction.atomic
-def signierschluessel_hochladen(organization: Any, membership: Any, nutzlast: Mapping[str, Any]) -> None:
-    """``keys/device_signing/upload``: öffentliche Cross-Signing-Schlüssel der eigenen Identität (ersetzen)."""
+def signierschluessel_hochladen(
+    organization: Any, membership: Any, nutzlast: Mapping[str, Any], passwort: str | None = None
+) -> None:
+    """
+    ``keys/device_signing/upload``: öffentliche Cross-Signing-Schlüssel der eigenen Identität. Eine bestehende
+    Identität ersetzt nur, wer das Passwort bestätigt; die Person erfährt es per Mail.
+    """
     kennung = matrix_kennung(membership.pk)
+    sperre(membership)
+    ersetzt = hat_identitaet(membership)
+    if ersetzt:
+        pruefe_passwort(membership, passwort)
     for art, feld in (
         ("master", "master_key"),
         ("self_signing", "self_signing_key"),
@@ -389,6 +473,13 @@ def signierschluessel_hochladen(organization: Any, membership: Any, nutzlast: Ma
             membership=membership, art=art, defaults={"organization": organization, "schluessel": schluessel}
         )
     aenderung_melden(organization, kennung)
+    if ersetzt:
+        sicherheitshinweis(
+            membership,
+            "Neue Identität für verschlüsselte Kommentare",
+            f"Für {organization.name} haben Sie eine neue Identität angelegt. Mitglieder, die Sie bestätigt hatten, "
+            "bestätigen Sie neu. Waren Sie das nicht, ändern Sie sofort Ihr Passwort.",
+        )
 
 
 @transaction.atomic
@@ -443,7 +534,12 @@ def schluessel_abfragen(organization: Any, membership: Any, kennungen: Iterable[
         "user_signing_keys": {},
         "failures": {},
     }
-    gesucht = [gruppe[k] for k in dict.fromkeys(kennungen) if k in gruppe]
+    angefragt = list(dict.fromkeys(kennungen))
+    gesucht = [gruppe[k] for k in angefragt if k in gruppe]
+    # Wer nicht (mehr) zur Gruppe gehört, hat für diese Abfrage keine Geräte (die Bibliothek vergisst sie)
+    for kennung in angefragt:
+        if kennung not in gruppe and mitgliedschaft_aus(kennung) is not None:
+            antwort["device_keys"][kennung] = {}
     for geraet in E2EGeraet.objects.filter(organization=organization, membership__in=gesucht):
         if not geraet.schluessel:
             continue
@@ -456,7 +552,12 @@ def schluessel_abfragen(organization: Any, membership: Any, kennungen: Iterable[
     for signier in E2ESignierschluessel.objects.filter(organization=organization, membership__in=gesucht):
         kennung = matrix_kennung(signier.membership_id)
         if signier.art == "master":
-            antwort["master_keys"][kennung] = signier.schluessel
+            # Signaturen der Eigentümerin selbst bleiben; wer sie bestätigt hat, sieht nur, wer bestätigt hat
+            schluessel = dict(signier.schluessel)
+            schluessel["signatures"] = {
+                k: v for k, v in (schluessel.get("signatures") or {}).items() if k in {kennung, eigene}
+            }
+            antwort["master_keys"][kennung] = schluessel
         elif signier.art == "self_signing":
             antwort["self_signing_keys"][kennung] = signier.schluessel
         elif kennung == eigene:
@@ -498,6 +599,8 @@ def nachrichten_senden(organization: Any, membership: Any, typ: str, nachrichten
     absender = matrix_kennung(membership.pk)
     gruppe = teilnehmer_nach_kennung(organization)
     neue: list[E2EGeraeteNachricht] = []
+    verteilt = 0
+    wartend: dict[Any, int] = {}
     for kennung, geraete in _objekt(nachrichten).items():
         mitglied = gruppe.get(kennung)
         if mitglied is None:
@@ -509,7 +612,16 @@ def nachrichten_senden(organization: Any, membership: Any, typ: str, nachrichten
             ziele = E2EGeraet.objects.filter(membership=mitglied)
             if device_id != "*":
                 ziele = ziele.filter(device_id=pruefe_geraet_id(device_id))
+            groesse = _groesse(inhalt)
             for geraet in ziele:
+                if geraet.pk not in wartend:
+                    wartend[geraet.pk] = geraet.nachrichten.count()
+                wartend[geraet.pk] += 1
+                verteilt += groesse
+                if wartend[geraet.pk] > MAX_WARTEND:
+                    raise E2EError(POSTFACH_VOLL, 409, "postfach-voll")
+                if verteilt > MAX_VERTEILT:
+                    raise E2EError(ZU_GROSS)
                 neue.append(
                     E2EGeraeteNachricht(
                         organization=organization, empfaenger=geraet, absender=absender, typ=typ, inhalt=inhalt
@@ -522,7 +634,16 @@ def nachrichten_senden(organization: Any, membership: Any, typ: str, nachrichten
 
 
 def nachrichten_abholen(geraet: E2EGeraet) -> tuple[list[dict[str, Any]], int]:
-    """Wartende Nachrichten des Geräts (höchstens ``MAX_ABHOLEN``) und die höchste Nummer darunter."""
+    """
+    Wartende Nachrichten des Geräts (höchstens ``MAX_ABHOLEN``) und die höchste Nummer darunter. Was länger als
+    ``AUFBEWAHRUNG_NACHRICHTEN_TAGE`` liegt, verfällt (das Gerät stellt dann aus der Sicherung wieder her).
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    grenze = timezone.now() - timedelta(days=AUFBEWAHRUNG_NACHRICHTEN_TAGE)
+    geraet.nachrichten.filter(angelegt_am__lt=grenze).delete()
     nachrichten = list(geraet.nachrichten.order_by("id")[:MAX_ABHOLEN])
     ereignisse = [{"type": n.typ, "sender": n.absender, "content": n.inhalt} for n in nachrichten]
     return ereignisse, (nachrichten[-1].id if nachrichten else 0)
@@ -536,17 +657,18 @@ def nachrichten_bestaetigen(membership: Any, device_id: str, bis: int) -> int:
     return geloescht
 
 
-def aenderungen_seit(organization: Any, seit: int | None) -> tuple[list[str], int]:
-    """Identitäten mit geänderten Schlüsseln seit ``seit`` und der jetzige Stand; ohne ``seit`` nur der Stand."""
+def aenderungen_seit(organization: Any, seit: int | None) -> tuple[list[str], int, list[str]]:
+    """
+    Identitäten mit geänderten Schlüsseln seit ``seit``, der jetzige Stand und die seither ausgeschiedenen; ohne
+    ``seit`` nur der Stand.
+    """
     stand = E2EAenderung.objects.filter(organization=organization).aggregate(m=Max("id"))["m"] or 0
     if not seit:
-        return [], stand
-    geaendert = (
-        E2EAenderung.objects.filter(organization=organization, id__gt=seit, id__lte=stand)
-        .values_list("kennung", flat=True)
-        .distinct()
-    )
-    return sorted(set(geaendert)), stand
+        return [], stand, []
+    eintraege = E2EAenderung.objects.filter(organization=organization, id__gt=seit, id__lte=stand)
+    geaendert = set(eintraege.filter(art="changed").values_list("kennung", flat=True))
+    ausgeschieden = set(eintraege.filter(art="left").values_list("kennung", flat=True))
+    return sorted(geaendert), stand, sorted(ausgeschieden - geaendert)
 
 
 # =============================================================================
@@ -559,8 +681,20 @@ def aktuelle_sicherung(membership: Any) -> E2ESicherung | None:
 
 
 @transaction.atomic
-def sicherung_anlegen(organization: Any, membership: Any, algorithmus: str, auth_data: Mapping[str, Any]) -> int:
-    """Neue Version der Sicherung; frühere Versionen samt Sitzungen entfallen (es gilt immer nur die neueste)."""
+def sicherung_anlegen(
+    organization: Any,
+    membership: Any,
+    algorithmus: str,
+    auth_data: Mapping[str, Any],
+    passwort: str | None = None,
+) -> int:
+    """
+    Neue Version der Sicherung; frühere Versionen samt Sitzungen entfallen (es gilt immer nur die neueste). Eine
+    bestehende Sicherung ersetzt nur, wer das Passwort bestätigt.
+    """
+    sperre(membership)
+    if E2ESicherung.objects.filter(membership=membership).exists():
+        pruefe_passwort(membership, passwort)
     if algorithmus != SICHERUNG_VERFAHREN:
         raise E2EError(UNGUELTIG)
     auth = _objekt(auth_data)
@@ -585,6 +719,7 @@ def sicherung_speichern(membership: Any, version: int, raeume: Mapping[str, Any]
     if sicherung is None or sicherung != aktuelle_sicherung(membership):
         raise E2EError(SICHERUNG_UNBEKANNT, 409, "sicherung-veraltet")
     anzahl = 0
+    bestand = sicherung.sitzungen.count()
     for raum, eintrag in _objekt(raeume).items():
         if not isinstance(raum, str) or len(raum) > 255:
             raise E2EError(UNGUELTIG)
@@ -597,6 +732,9 @@ def sicherung_speichern(membership: Any, version: int, raeume: Mapping[str, Any]
                 raise E2EError(UNGUELTIG)
             vorhanden = sicherung.sitzungen.filter(raum=raum, sitzung=sitzung).first()
             if vorhanden is None:
+                bestand += 1
+                if bestand > MAX_SITZUNGEN_GESAMT:
+                    raise E2EError(ZU_GROSS)
                 E2ESicherungsSitzung.objects.create(sicherung=sicherung, raum=raum, sitzung=sitzung, daten=daten)
             elif int(daten.get("first_message_index", 0)) < int(vorhanden.daten.get("first_message_index", 0)):
                 vorhanden.daten = daten
@@ -634,8 +772,16 @@ TRESOR_FELDER: Final = {"v": int, "kdf": str, "salt": str, "iv": str, "ciphertex
 
 
 @transaction.atomic
-def tresor_speichern(organization: Any, membership: Any, tresor: Mapping[str, Any]) -> None:
-    """Verschlüsselten Tresor ablegen (ersetzt den bisherigen); geprüft wird nur das Format."""
+def tresor_speichern(
+    organization: Any, membership: Any, tresor: Mapping[str, Any], passwort: str | None = None
+) -> None:
+    """
+    Verschlüsselten Tresor ablegen; geprüft wird nur das Format. Einen bestehenden Tresor ersetzt nur, wer das Passwort
+    bestätigt.
+    """
+    sperre(membership)
+    if E2ETresor.objects.filter(membership=membership).exists():
+        pruefe_passwort(membership, passwort)
     for feld, typ in TRESOR_FELDER.items():
         if not isinstance(tresor.get(feld), typ):
             raise E2EError(UNGUELTIG)
@@ -699,7 +845,8 @@ def mitgliedschaft_deaktiviert(membership: Any) -> None:
     """
     if E2EGeraet.objects.filter(membership=membership).exists():
         E2EGeraet.objects.filter(membership=membership).delete()
-        aenderung_melden(membership.organization, matrix_kennung(membership.pk))
+    if E2ESignierschluessel.objects.filter(membership=membership).exists():
+        aenderung_melden(membership.organization, matrix_kennung(membership.pk), art="left")
 
 
 __all__ = ["E2EError", "mitgliedschaft_aus"]

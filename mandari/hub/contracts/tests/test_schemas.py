@@ -716,11 +716,15 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.task.comment": ["#/properties/content"],
     "work.e2e_device.upload_keys": ["#/properties/keys"],
     "work.e2e_key.claim": ["#/properties/request"],
-    "work.e2e_identity.upload": ["#/properties/signing_keys", "#/properties/signatures"],
+    "work.e2e_identity.upload": [
+        "#/properties/signing_keys",
+        "#/properties/signatures",
+        "#/properties/password",
+    ],
     "work.e2e_to_device.send": ["#/properties/messages"],
-    "work.e2e_backup.create": ["#/properties/auth_data"],
+    "work.e2e_backup.create": ["#/properties/auth_data", "#/properties/password"],
     "work.e2e_backup.store_keys": ["#/properties/rooms"],
-    "work.e2e_vault.store": ["#/properties/vault"],
+    "work.e2e_vault.store": ["#/properties/vault", "#/properties/password"],
     "work.task.add_encrypted_comment": ["#/properties/ciphertext"],
     "work.task.import": [
         "#/properties/filename",
@@ -1067,18 +1071,21 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.e2e_identity.upload": {
         "#/properties/signing_keys": 20000,
         "#/properties/signatures": 200000,
+        "#/properties/password": 1000,
     },
     "work.e2e_to_device.send": {
         "#/properties/messages": 1000000,
     },
     "work.e2e_backup.create": {
         "#/properties/auth_data": 4000,
+        "#/properties/password": 1000,
     },
     "work.e2e_backup.store_keys": {
         "#/properties/rooms": 2000000,
     },
     "work.e2e_vault.store": {
         "#/properties/vault": 16384,
+        "#/properties/password": 1000,
     },
     "work.task.add_encrypted_comment": {
         "#/properties/ciphertext": 65536,

@@ -19,8 +19,7 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
     </p>
 
     {% if darf_einstellen %}
-    <section aria-labelledby="e2e-org-h" class="space-y-2">
-        <h2 id="e2e-org-h" class="text-base font-semibold text-gray-900 dark:text-white">Organisation</h2>
+    <c-rahmen.abschnitt titel="Organisation" titel_id="e2e-org-h" class="space-y-2">
         <form method="post" class="flex flex-wrap items-center gap-x-3 gap-y-2">
             {% csrf_token %}{% idempotenzschluessel %}
             {% if e2e_aktiv %}
@@ -33,7 +32,7 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
             <c-ui.button type="submit" size="sm" icon="lock">Einschalten</c-ui.button>
             {% endif %}
         </form>
-    </section>
+    </c-rahmen.abschnitt>
     {% endif %}
 
     <p x-show="laden" class="text-gray-500">Wird geladen …</p>
@@ -41,8 +40,7 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
     <p x-show="meldung" x-cloak role="status" class="text-green-700 dark:text-green-400" x-text="meldung"></p>
 
     {# Passphrase genau einmal nach dem Einrichten #}
-    <section x-show="passphrase" x-cloak aria-labelledby="e2e-pass-h" class="space-y-3">
-        <h2 id="e2e-pass-h" class="text-base font-semibold text-gray-900 dark:text-white">Ihre Wiederherstellungs-Passphrase</h2>
+    <c-rahmen.abschnitt titel="Ihre Wiederherstellungs-Passphrase" titel_id="e2e-pass-h" x-show="passphrase" x-cloak class="space-y-3">
         <p class="max-w-prose">Mit ihr richten Sie weitere Geräte ein und lesen frühere Kommentare nach einem Gerätewechsel. mandari zeigt sie nur jetzt und kann sie nicht wiederherstellen. Bewahren Sie sie in einem Passwortverwalter oder ausgedruckt auf.</p>
         <p class="font-mono text-base tracking-wide text-gray-900 dark:text-white select-all" x-text="passphraseAnzeige" data-e2e-passphrase></p>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -50,11 +48,10 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
             <label class="inline-flex items-center gap-2"><input type="checkbox" x-model="aufbewahrt" class="rounded border-gray-300"> Ich habe die Passphrase sicher aufbewahrt.</label>
             <c-ui.button size="sm" ::disabled="!aufbewahrt" @click="fertig()">Fertig</c-ui.button>
         </div>
-    </section>
+    </c-rahmen.abschnitt>
 
     {# Dieses Gerät noch nicht eingerichtet #}
-    <section x-show="!laden && !eingerichtet && !passphrase" x-cloak aria-labelledby="e2e-geraet-h" class="space-y-3">
-        <h2 id="e2e-geraet-h" class="text-base font-semibold text-gray-900 dark:text-white">Dieses Gerät</h2>
+    <c-rahmen.abschnitt titel="Dieses Gerät" titel_id="e2e-geraet-h" x-show="!laden && !eingerichtet && !passphrase" x-cloak class="space-y-3">
         <template x-if="!aktiv">
             <p>Die Organisation hat die Ende-zu-Ende-Verschlüsselung nicht eingeschaltet.</p>
         </template>
@@ -65,10 +62,15 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
                 <input id="e2e-passphrase" type="text" x-model="eingabe" autocomplete="off" spellcheck="false" required
                        class="w-full max-w-md px-3 py-1.5 font-mono border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900" placeholder="ABCD EFGH …">
                 <label class="flex items-center gap-2"><input type="checkbox" x-model="gemeinsam" class="rounded border-gray-300"> Gemeinsam genutztes Gerät: Schlüssel beim Abmelden löschen</label>
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <c-ui.button type="submit" size="sm" ::disabled="arbeitet">Wiederherstellen</c-ui.button>
-                    <c-ui.button variant="ghost" size="sm" @click="einrichtenStarten()" ::disabled="arbeitet">Passphrase verloren: neu einrichten</c-ui.button>
-                </div>
+                <c-ui.button type="submit" size="sm" ::disabled="arbeitet">Wiederherstellen</c-ui.button>
+                <details class="pt-2">
+                    <summary class="cursor-pointer">Passphrase verloren?</summary>
+                    <p class="mt-2 max-w-prose">Sie können eine neue Identität anlegen. Kommentare, die vorher verschlüsselt wurden, lesen Sie dann auf neuen Geräten nicht mehr. Bestätigen Sie mit dem Passwort Ihres Kontos.</p>
+                    <label for="e2e-passwort" class="block mt-2 font-medium">Passwort Ihres Kontos</label>
+                    <input id="e2e-passwort" type="password" x-model="passwort" autocomplete="current-password"
+                           class="w-full max-w-md px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900">
+                    <c-ui.button variant="secondary" size="sm" class="mt-2" @click="einrichtenStarten()" ::disabled="arbeitet">Neu einrichten</c-ui.button>
+                </details>
             </form>
         </template>
         <template x-if="aktiv && !tresor">
@@ -78,15 +80,14 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
                 <c-ui.button size="sm" icon="lock" @click="einrichtenStarten()" ::disabled="arbeitet">Einrichten</c-ui.button>
             </div>
         </template>
-    </section>
+    </c-rahmen.abschnitt>
 
     <template x-if="eingerichtet && !passphrase">
         <div class="space-y-8">
-            <section aria-labelledby="e2e-nummer-h" class="space-y-2">
-                <h2 id="e2e-nummer-h" class="text-base font-semibold text-gray-900 dark:text-white">Ihre Sicherheitsnummer</h2>
+            <c-rahmen.abschnitt titel="Ihre Sicherheitsnummer" titel_id="e2e-nummer-h" class="space-y-2">
                 <p class="max-w-prose">Vergleichen Sie sie persönlich oder am Telefon mit anderen Mitgliedern. Stimmt sie überein, bestätigen diese Ihre Identität.</p>
                 <p class="font-mono text-gray-900 dark:text-white" x-text="nummer" data-e2e-nummer></p>
-            </section>
+            </c-rahmen.abschnitt>
 
             {% include "work/e2e/_geraete.html" %}
             {% include "work/e2e/_mitglieder.html" %}

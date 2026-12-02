@@ -42,14 +42,38 @@ Was im Code steht. Entscheidung, Bedrohungsmodell und Abwägung MLS gegen Olm/Me
 | `work.task.add_encrypted_comment` | Aufgaben anzeigen, Zugriff auf die Aufgabe | verschlüsselter Kommentar, Kennung vom Browser |
 | `work.organization.configure_encryption` | Organisationseinstellungen bearbeiten | Schalter |
 
-Außer Gerät entfernen und Empfang bestätigen verlangen alle die eingeschaltete Verschlüsselung (sonst 409).
+Neu einrichten und neu kommentieren geht nur bei eingeschalteter Verschlüsselung (sonst 409). Wer schon eine
+Identität hat, tauscht auch danach Schlüssel aus und stellt wieder her, damit frühere Kommentare lesbar bleiben.
 Prüfprotokoll und Quittungen nennen nur Kennungen und Anzahlen; die Quittung von `work.e2e_key.claim` enthält die
 abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erhält.
+
+## Schutzregeln des Servers
+
+- **Ersetzen nur mit Passwort:** Eine bestehende Identität, Sicherung oder einen bestehenden Tresor ersetzt nur, wer
+  das Passwort des Kontos mitschickt (`password`, sonst 403). Ein neues Gerät und eine neue Identität meldet der
+  Server als Sicherheitshinweis auf der Kontoseite und per Mail.
+- **Grenzen:** höchstens 20 Geräte je Identität, 1.000 wartende Nachrichten je Gerät (409 `postfach-voll`), 4 Mio.
+  Zeichen je Aufruf nach dem Verteilen auf die Geräte, 50.000 gesicherte Sitzungen, 32.000 Zeichen je Schlüssel samt
+  Signaturen (höchstens 8 Schlüssel je Unterzeichner). Nicht abgeholte Nachrichten verfallen nach 30 Tagen, Einträge der
+  Schlüsseländerungen nach 90.
+- **Reihenfolge:** Schlüsseländerungen sperren die Zeile des Schalters bis zum Commit, damit kein Gerät eine Änderung
+  überspringt; Geräte und Sicherungen entstehen unter Sperre der Mitgliedschaft.
+- **Sichtbarkeit:** Die Bestätigung einer fremden Identität sieht nur, wer bestätigt hat. Wer nicht
+  zur Gruppe gehört, hat in Abfragen keine Geräte; Deaktivierte meldet der Abruf als ausgeschieden.
+
+## Browser
+
+- Der Klartext ist `{"aufgabe", "kommentar", "text"}`; ein Kommentar an fremder Stelle oder mit einem Absender, den
+  die Bibliothek nicht bestätigt (`MismatchedSender`, oder anders als das angezeigte Mitglied), wird nicht angezeigt.
+- Wer seit dem letzten Senden von diesem Gerät neu mitlesen kann, bestätigt die Person vor dem Senden
+  („Trotzdem senden“); bis dahin gehen keine Schlüssel an Neue.
+- Abläufe laufen nacheinander, auch über Tabs hinweg (Web Locks); der Abruf holt, bis das Postfach leer ist.
 
 ## Folgen für andere Funktionen
 
 - Benachrichtigungen und Mails zu verschlüsselten Kommentaren nennen keinen Text.
-- Der Datenexport der Person enthält statt des Texts den Hinweis „Ende-zu-Ende verschlüsselt“.
+- Der Datenexport der Person enthält statt des Texts den Hinweis „Ende-zu-Ende verschlüsselt“ und unter
+  `e2e_geraete` die eingerichteten Geräte (ohne Schlüssel).
 - Server-Suche und KI erreichen diese Inhalte nicht; KI nur mit Klartext aus dem Browser für eine Anfrage
   (`E2EMaschine.klartextFuerKi`, noch ohne Aufrufer).
 

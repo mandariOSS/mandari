@@ -58,8 +58,15 @@ def fachfehler() -> Iterator[None]:
 
 
 def _teilnahme(kontext: Kontext) -> None:
+    """Teilnahme an der Gruppe; wer schon eine Identität hat, auch bei ausgeschalteter Verschlüsselung."""
     with fachfehler():
-        dienste.pruefe_teilnahme(kontext.organization, kontext.membership)
+        dienste.pruefe_teilnahme(
+            kontext.organization, kontext.membership, auch_wenn_aus=dienste.hat_identitaet(kontext.membership)
+        )
+
+
+def _passwort(kontext: Kontext) -> str | None:
+    return str(kontext.inhalt["password"]) if kontext.inhalt.get("password") else None
 
 
 @befehl(SCHLUESSEL_HOCHLADEN, recht=RECHT, nur_person=NUR_PERSON)
@@ -110,7 +117,10 @@ def identitaet_hochladen(kontext: Kontext) -> HandlerResult:
     with fachfehler():
         if kontext.inhalt.get("signing_keys"):
             dienste.signierschluessel_hochladen(
-                kontext.organization, kontext.membership, dienste.json_aus(kontext.inhalt["signing_keys"], 20_000)
+                kontext.organization,
+                kontext.membership,
+                dienste.json_aus(kontext.inhalt["signing_keys"], 20_000),
+                _passwort(kontext),
             )
             kontext.protokoll("update", kontext.membership, beschreibung="Identität (Ende-zu-Ende)", identitaet=True)
         if kontext.inhalt.get("signatures"):
@@ -154,6 +164,7 @@ def sicherung_anlegen(kontext: Kontext) -> HandlerResult:
             kontext.membership,
             kontext.inhalt["algorithm"],
             dienste.json_aus(kontext.inhalt["auth_data"], 4_000),
+            _passwort(kontext),
         )
     kontext.protokoll("create", kontext.membership, beschreibung="Schlüsselsicherung (Ende-zu-Ende)", version=version)
     return kontext.quittung(kontext.membership, version=str(version))
@@ -176,7 +187,10 @@ def tresor_speichern(kontext: Kontext) -> HandlerResult:
     _teilnahme(kontext)
     with fachfehler():
         dienste.tresor_speichern(
-            kontext.organization, kontext.membership, dienste.json_aus(kontext.inhalt["vault"], dienste.MAX_TRESOR)
+            kontext.organization,
+            kontext.membership,
+            dienste.json_aus(kontext.inhalt["vault"], dienste.MAX_TRESOR),
+            _passwort(kontext),
         )
     kontext.protokoll("update", kontext.membership, beschreibung="Tresor (Ende-zu-Ende)", tresor=True)
     return kontext.quittung(kontext.membership, user_id=matrix_kennung(kontext.membership.pk))

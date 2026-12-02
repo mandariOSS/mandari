@@ -25,8 +25,12 @@ function meldungAus(fehler: unknown): string {
   return 'Das hat nicht geklappt. Bitte später erneut versuchen.'
 }
 
-/** Code des Schutzstatus „Echtheit nicht gesichert“ (aus der Schlüsselsicherung wiederhergestellt) */
+/** Codes des Schutzstatus der Bibliothek (`ShieldStateCode`) */
 const NICHT_GESICHERT = 0
+const GERAET_UNBEKANNT = 1
+const GERAET_UNSIGNIERT = 2
+const BESTAETIGUNG_VERLETZT = 4
+const FALSCHER_ABSENDER = 5
 
 export const e2eKommentar = defineComponent(() => ({
   zustand: 'laden' as 'laden' | 'ok' | 'fehler',
@@ -46,15 +50,17 @@ export const e2eKommentar = defineComponent(() => ({
         return
       }
       const ergebnis = await maschine.entschluesseln(ereignis, daten.aufgabe || '', daten.kommentar || '')
-      if (ergebnis.absender !== daten.autor) {
+      // Absender, den die Bibliothek bestätigt, gegen das angezeigte Mitglied (aus der Aufgabe, nicht aus dem Chiffrat)
+      if (ergebnis.code === FALSCHER_ABSENDER || (daten.autor && ergebnis.absender !== daten.autor)) {
         this.zustand = 'fehler'
-        this.hinweis =
-          'Der Absender stimmt nicht mit dem angezeigten Mitglied überein. Der Kommentar wird nicht angezeigt.'
+        this.hinweis = 'Der Absender lässt sich nicht bestätigen. Der Kommentar wird nicht angezeigt.'
         return
       }
       this.text = ergebnis.text
       if (ergebnis.code === NICHT_GESICHERT) this.vermerk = 'Aus der Schlüsselsicherung, Echtheit nicht gesichert'
-      else if (ergebnis.farbe === 0) this.vermerk = 'Absender nicht bestätigt'
+      else if (ergebnis.code === BESTAETIGUNG_VERLETZT) this.vermerk = 'Bestätigte Identität des Absenders geändert'
+      else if (ergebnis.code === GERAET_UNBEKANNT || ergebnis.code === GERAET_UNSIGNIERT)
+        this.vermerk = 'Gerät des Absenders unbekannt oder entfernt'
       this.zustand = 'ok'
     } catch (fehler) {
       this.zustand = 'fehler'
@@ -68,9 +74,19 @@ export const e2eKommentarFormular = defineComponent(() => ({
   sendet: false,
   fehler: '',
   einrichten: false,
+  /** Neu in der Gruppe seit dem letzten Senden; erst nach Bestätigung bekommen sie Schlüssel */
+  neue: [] as { kennung: string; name: string }[],
+  bestaetigt: [] as string[],
+
+  neueBestaetigen(): void {
+    this.bestaetigt = [...this.bestaetigt, ...this.neue.map((m) => m.kennung)]
+    this.neue = []
+    void this.senden()
+  },
 
   async senden(): Promise<void> {
-    const daten = this.$el.dataset
+    // Das Formular selbst, auch wenn der Aufruf von einem Knopf darin kommt („Trotzdem senden“)
+    const daten = (this.$root as HTMLElement).dataset
     const text = this.text.trim()
     if (!text || this.sendet) return
     this.sendet = true
@@ -84,14 +100,23 @@ export const e2eKommentarFormular = defineComponent(() => ({
         return
       }
       const kommentar = crypto.randomUUID()
-      const chiffrat = await maschine.verschluesseln(text, daten.aufgabe || '', kommentar)
+      const chiffrat = await maschine.verschluesseln(text, daten.aufgabe || '', kommentar, this.bestaetigt)
       await window.htmx.ajax('post', daten.url || '', {
         target: '#panel-activity',
         swap: 'innerHTML',
         values: { action: 'add_encrypted_comment', comment: kommentar, ciphertext: chiffrat },
       })
+      // Gespeichert ist er erst, wenn er im Verlauf steht; sonst bleibt der Text im Feld
+      if (!document.querySelector(`[data-kommentar="${kommentar}"]`)) {
+        this.fehler = 'Der Kommentar wurde nicht gespeichert. Bitte erneut senden.'
+        return
+      }
       this.text = ''
+      this.bestaetigt = []
     } catch (fehler) {
+      const art = (fehler as { art?: string }).art
+      if (art === 'neue-mitleser')
+        this.neue = (fehler as { mitglieder: { kennung: string; name: string }[] }).mitglieder
       this.fehler = meldungAus(fehler)
     } finally {
       this.sendet = false
@@ -124,6 +149,8 @@ export const e2eEinrichtung = defineComponent(() => ({
   nummer: '',
   passphrase: '',
   passphraseAnzeige: '',
+  /** Passwort des Kontos, nur zum Ersetzen bestehender Schlüssel („Passphrase verloren“) */
+  passwort: '',
   aufbewahrt: false,
   eingabe: '',
   gemeinsam: false,
@@ -185,10 +212,15 @@ export const e2eEinrichtung = defineComponent(() => ({
       )
     )
       return
+    if (this.tresor && !this.passwort) {
+      this.fehler = 'Bitte bestätigen Sie das Neueinrichten mit dem Passwort Ihres Kontos.'
+      return
+    }
     await this.arbeiten(async () => {
       const { E2EMaschine } = await maschinenmodul()
       const { passphraseAnzeigen } = await import('../e2e/tresor')
-      this.passphrase = await E2EMaschine.einrichten(this.org, this.gemeinsam)
+      this.passphrase = await E2EMaschine.einrichten(this.org, this.gemeinsam, this.tresor ? this.passwort : '')
+      this.passwort = ''
       this.passphraseAnzeige = passphraseAnzeigen(this.passphrase)
       this.aufbewahrt = false
     })

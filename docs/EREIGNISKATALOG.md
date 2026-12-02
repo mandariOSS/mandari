@@ -9099,7 +9099,7 @@ Beispiel 1:
 
 ### work.e2e_backup.create v1
 
-**Schlüsselsicherung anlegen (Ende-zu-Ende).** Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+**Schlüsselsicherung anlegen (Ende-zu-Ende).** Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -9110,6 +9110,7 @@ Beispiel 1:
 |---|---|---|---|
 | `algorithm` | ja | Code: `m.megolm_backup.v1.curve25519-aes-sha2` | Verfahren der Sicherung. |
 | `auth_data` | ja, Inhalt | Zeichenkette (höchstens 4000 Zeichen) | JSON-Text mit public_key und signatures des öffentlichen Sicherungsschlüssels. |
+| `password` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden. |
 
 Beispiel 1:
 
@@ -9191,7 +9192,7 @@ Beispiel 1:
 
 ### work.e2e_identity.upload v1
 
-**Identität hochladen (Ende-zu-Ende).** Lädt die öffentlichen Cross-Signing-Schlüssel der eigenen Identität (keys/device_signing/upload) und Signaturen der eigenen Identität an eigenen Geräten oder am Hauptschlüssel eines anderen Mitglieds der Gruppe (keys/signatures/upload) hoch. Mindestens eines der beiden Felder. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+**Identität hochladen (Ende-zu-Ende).** Lädt die öffentlichen Cross-Signing-Schlüssel der eigenen Identität (keys/device_signing/upload) und Signaturen der eigenen Identität an eigenen Geräten oder am Hauptschlüssel eines anderen Mitglieds der Gruppe (keys/signatures/upload) hoch. Mindestens eines der beiden Felder. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -9202,6 +9203,7 @@ Beispiel 1:
 |---|---|---|---|
 | `signing_keys` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | JSON-Text mit master_key, self_signing_key und user_signing_key. |
 | `signatures` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | JSON-Text {Identität: {Gerät oder Schlüssel: signiertes Objekt}}. |
+| `password` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden. |
 
 Beispiel 1:
 
@@ -9280,7 +9282,7 @@ Beispiel 1:
 
 ### work.e2e_vault.store v1
 
-**Tresor speichern (Ende-zu-Ende).** Legt den im Browser verschlüsselten Tresor der eigenen Identität ab (private Cross-Signing-Schlüssel und Sicherungsschlüssel, AES-256-GCM mit einem Schlüssel aus der Wiederherstellungs-Passphrase). Der Server kennt die Passphrase nie. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+**Tresor speichern (Ende-zu-Ende).** Legt den im Browser verschlüsselten Tresor der eigenen Identität ab (private Cross-Signing-Schlüssel und Sicherungsschlüssel, AES-256-GCM mit einem Schlüssel aus der Wiederherstellungs-Passphrase). Der Server kennt die Passphrase nie. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -9290,6 +9292,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `vault` | ja, Inhalt | Zeichenkette (höchstens 16384 Zeichen) | JSON-Text mit v, kdf, salt, iv und ciphertext. |
+| `password` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden. |
 
 Beispiel 1:
 

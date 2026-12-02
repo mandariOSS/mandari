@@ -36,7 +36,9 @@ PASSWORT = "E2e-Mitglied-Passwort-123456"
 
 
 def _mitglied(org: Any, make_member: Any, vorname: str) -> Any:
-    mitglied = make_member(org, ["dashboard.view", "tasks.view", "tasks.create"], email=f"{vorname.lower()}@example.org")
+    mitglied = make_member(
+        org, ["dashboard.view", "tasks.view", "tasks.create"], email=f"{vorname.lower()}@example.org"
+    )
     mitglied.user.first_name, mitglied.user.last_name = vorname, "Beispiel"
     mitglied.user.set_password(PASSWORT)
     mitglied.user.save(update_fields=["first_name", "last_name", "password"])
@@ -69,10 +71,16 @@ def _aufgabe_oeffnen(page: Any, live_server: Any, org: Any, aufgabe: Task) -> No
     page.locator("[data-e2e-formular]").wait_for(timeout=15000)
 
 
-def _kommentieren(page: Any, text: str) -> None:
+def _kommentieren(page: Any, text: str, *, neue_bestaetigen: str = "") -> None:
+    """Kommentar senden; ``neue_bestaetigen``: erwartete Rückfrage zu neuen Mitlesern (Name), dann bestätigen."""
     formular = page.locator("[data-e2e-formular]")
     formular.get_by_role("textbox").fill(text)
     formular.get_by_role("button", name="Kommentar verschlüsselt senden").click()
+    if neue_bestaetigen:
+        expect(formular.get_by_role("alert")).to_contain_text(
+            f"Neu in der Gruppe und künftig mitlesend: {neue_bestaetigen}", timeout=60000
+        )
+        formular.get_by_role("button", name="Trotzdem senden").click()
     # Gesendet ist der Kommentar, wenn das Feld wieder leer ist; eine Meldung der Oberfläche beendet den Test sofort
     page.wait_for_function(
         "(f) => { const el = document.querySelector(f); const d = window.Alpine.$data(el);"
@@ -118,7 +126,8 @@ def test_verschluesselte_kommentare_ende_zu_ende(
 
     # 2. Anna kommentiert, Ben liest
     _aufgabe_oeffnen(page, live_server, org, aufgabe)
-    _kommentieren(page, GEHEIM)
+    # Ben kam nach Annas Einrichtung dazu: Anna bestätigt ausdrücklich, dass er künftig mitliest
+    _kommentieren(page, GEHEIM, neue_bestaetigen="Ben Beispiel")
     expect(page.locator("[data-e2e-kommentar]").first).to_contain_text(GEHEIM, timeout=30000)
     kommentar = TaskActivity.objects.get(task=aufgabe, activity_type="comment")
     assert kommentar.content == "" and kommentar.e2e_inhalt

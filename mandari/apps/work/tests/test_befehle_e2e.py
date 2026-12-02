@@ -38,6 +38,7 @@ from .befehlshilfen import angemeldet, api, mit_token
 pytestmark = pytest.mark.django_db
 
 RECHTE = ["tasks.view", "tasks.create", "tasks.edit"]
+PASSWORT = "Konto-Passwort-fuer-Tests-123"
 CHIFFRAT = {
     "algorithm": dienste.MEGOLM,
     "ciphertext": "AwgAEnACgAkLmt6qF84IK++J7UDH2Za1YVchHyprqTqsg",
@@ -326,7 +327,9 @@ def test_keine_schluessel_fremder_organisationen(aktiv: Any, anna: Any, make_mem
     daten = api(anna.user, aktiv, "work.e2e_key.claim", {"request": json.dumps(anfrage)}).json()["data"]
     assert daten["one_time_keys"] == {}
     abfrage = angemeldet(anna.user).get(f"/work/{aktiv.slug}/e2e/schluessel/", {"user": matrix_kennung(fremd.pk)})
-    assert abfrage.json()["device_keys"] == {}
+    # Wer nicht zur Gruppe gehört, hat für diese Abfrage keine Geräte (ohne Auskunft über die andere Organisation)
+    assert abfrage.json()["device_keys"] == {matrix_kennung(fremd.pk): {}}
+    assert abfrage.json()["master_keys"] == {}
     nachricht = {matrix_kennung(fremd.pk): {"*": {"algorithm": "m.olm.v1.curve25519-aes-sha2", "ciphertext": {}}}}
     antwort = api(
         anna.user,
@@ -424,6 +427,9 @@ def test_geraet_entfernen_meldet_aenderung(aktiv: Any, anna: Any, ben: Any) -> N
 
 
 def test_sicherung_und_tresor(aktiv: Any, anna: Any) -> None:
+    # Passwort vorher setzen: Ein Passwortwechsel beendet die Sitzungen des Kontos
+    anna.user.set_password(PASSWORT)
+    anna.user.save(update_fields=["password"])
     auth = {"public_key": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo", "signatures": {}}
     erste = api(
         anna.user,
@@ -445,12 +451,19 @@ def test_sicherung_und_tresor(aktiv: Any, anna: Any) -> None:
     client = angemeldet(anna.user)
     assert client.get(f"/work/{aktiv.slug}/e2e/sicherung/").json()["auth_data"] == auth
     assert client.get(f"/work/{aktiv.slug}/e2e/sicherung/sitzungen/", {"version": erste}).json() == {"rooms": raeume}
-    # Neue Version: die alte gilt nicht mehr
-    api(
+    # Ersetzen nur mit Passwort; danach gilt die alte Version nicht mehr
+    ohne = api(
         anna.user,
         aktiv,
         "work.e2e_backup.create",
         {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": json.dumps(auth)},
+    )
+    assert ohne.status_code == 403
+    api(
+        anna.user,
+        aktiv,
+        "work.e2e_backup.create",
+        {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": json.dumps(auth), "password": PASSWORT},
     )
     veraltet = api(anna.user, aktiv, "work.e2e_backup.store_keys", {"version": int(erste), "rooms": json.dumps(raeume)})
     assert veraltet.status_code == 409
@@ -459,7 +472,16 @@ def test_sicherung_und_tresor(aktiv: Any, anna: Any) -> None:
     tresor = {"v": 1, "kdf": "HKDF-SHA-256", "salt": "c2FsdA==", "iv": "aXY=", "ciphertext": "Y2hpZmZyYXQ="}
     assert api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor)}).status_code == 201
     assert client.get(f"/work/{aktiv.slug}/e2e/tresor/").json() == {"vault": tresor}
-    assert api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps({"klartext": "x"})}).status_code == 422
+    # Ersetzen nur mit Passwort
+    assert api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor)}).status_code == 403
+    falsch = api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor), "password": "falsch"})
+    assert falsch.status_code == 403
+    mit = api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor), "password": PASSWORT})
+    assert mit.status_code == 201
+    kaputt = api(
+        anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps({"klartext": "x"}), "password": PASSWORT}
+    )
+    assert kaputt.status_code == 422
     eintraege = json.dumps(list(FactionAuditLog.objects.filter(organization=aktiv).values_list("changes", flat=True)))
     assert "Y2hpZmZyYXQ=" not in eintraege and auth["public_key"] not in eintraege
 
@@ -477,6 +499,77 @@ def test_status_und_mitglieder(aktiv: Any, anna: Any, ben: Any, make_member: Any
     assert {m["kennung"] for m in mitglieder["mitglieder"]} == {matrix_kennung(anna.pk), matrix_kennung(ben.pk)}
 
 
+def _identitaet(mitglied: Any, org: Any, haupt: str = "HAUPT", **kopf: Any) -> Any:
+    signier = {
+        "master_key": {"user_id": matrix_kennung(mitglied.pk), "usage": ["master"], "keys": {f"ed25519:{haupt}": haupt}}
+    }
+    return api(mitglied.user, org, "work.e2e_identity.upload", {"signing_keys": json.dumps(signier), **kopf})
+
+
+def test_identitaet_ersetzen_nur_mit_passwort_und_hinweis(aktiv: Any, anna: Any) -> None:
+    from apps.accounts.models import SecurityNotification
+
+    assert _identitaet(anna, aktiv).status_code == 201
+    assert _identitaet(anna, aktiv, "NEU").status_code == 403
+    anna.user.set_password(PASSWORT)
+    anna.user.save(update_fields=["password"])
+    assert _identitaet(anna, aktiv, "NEU", password=PASSWORT).status_code == 201
+    assert SecurityNotification.objects.filter(user=anna.user, title__contains="Neue Identität").exists()
+
+
+def test_neues_geraet_meldet_sich_beim_konto(aktiv: Any, anna: Any) -> None:
+    from apps.accounts.models import SecurityNotification
+
+    einrichten(anna, aktiv)
+    assert SecurityNotification.objects.filter(user=anna.user, title__contains="Neues Gerät").count() == 1
+    einrichten(anna, aktiv)  # dasselbe Gerät erneut: kein weiterer Hinweis
+    assert SecurityNotification.objects.filter(user=anna.user, title__contains="Neues Gerät").count() == 1
+
+
+def test_ausgeschaltet_bleiben_bestehende_identitaeten_handlungsfaehig(aktiv: Any, anna: Any, ben: Any) -> None:
+    _identitaet(anna, aktiv)
+    dienste.setze_aktiv(aktiv, False)
+    # Wer schon eine Identität hat, richtet weitere Geräte ein und tauscht Schlüssel aus
+    assert einrichten(anna, aktiv).status_code == 201
+    # Neu einrichten und neu kommentieren nur eingeschaltet
+    assert _identitaet(ben, aktiv).status_code == 409
+    assert einrichten(ben, aktiv, device_id="GERAETBBBB").status_code == 409
+
+
+def test_postfach_eines_geraets_ist_begrenzt(aktiv: Any, anna: Any, ben: Any, monkeypatch: Any) -> None:
+    monkeypatch.setattr(dienste, "MAX_WARTEND", 2)
+    einrichten(ben, aktiv, device_id="GERAETBBBB")
+    einrichten(anna, aktiv)
+    nachricht = json.dumps({matrix_kennung(ben.pk): {"*": {"algorithm": "m.olm.v1.curve25519-aes-sha2"}}})
+    for _ in range(2):
+        antwort = api(
+            anna.user, aktiv, "work.e2e_to_device.send", {"event_type": "m.room.encrypted", "messages": nachricht}
+        )
+        assert antwort.status_code == 201
+    voll = api(anna.user, aktiv, "work.e2e_to_device.send", {"event_type": "m.room.encrypted", "messages": nachricht})
+    assert voll.status_code == 409
+    assert E2EGeraeteNachricht.objects.count() == 2
+
+
+def test_bestaetigungen_sieht_nur_wer_bestaetigt_hat(aktiv: Any, anna: Any, ben: Any, make_member: Any) -> None:
+    cara = make_member(aktiv, RECHTE, email="cara@example.org")
+    _identitaet(anna, aktiv)
+    haupt = {"user_id": matrix_kennung(anna.pk), "usage": ["master"], "keys": {"ed25519:HAUPT": "HAUPT"}}
+    signiert = {**haupt, "signatures": {matrix_kennung(ben.pk): {"ed25519:BENNUTZER": "c2ln"}}}
+    api(
+        ben.user,
+        aktiv,
+        "work.e2e_identity.upload",
+        {"signatures": json.dumps({matrix_kennung(anna.pk): {"HAUPT": signiert}})},
+    )
+    fuer_cara = (
+        angemeldet(cara.user).get(f"/work/{aktiv.slug}/e2e/schluessel/", {"user": matrix_kennung(anna.pk)}).json()
+    )
+    assert matrix_kennung(ben.pk) not in fuer_cara["master_keys"][matrix_kennung(anna.pk)]["signatures"]
+    fuer_ben = angemeldet(ben.user).get(f"/work/{aktiv.slug}/e2e/schluessel/", {"user": matrix_kennung(anna.pk)}).json()
+    assert matrix_kennung(ben.pk) in fuer_ben["master_keys"][matrix_kennung(anna.pk)]["signatures"]
+
+
 # =============================================================================
 # Austritt
 # =============================================================================
@@ -486,9 +579,15 @@ def test_deaktivierung_entfernt_geraete_und_schliesst_aus(aktiv: Any, anna: Any,
     einrichten(anna, aktiv)
     tresor = {"v": 1, "kdf": "HKDF-SHA-256", "salt": "c2FsdA==", "iv": "aXY=", "ciphertext": "Y2hpZmZyYXQ="}
     api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor)})
+    _identitaet(anna, aktiv)
+    stand = dienste.aenderungen_seit(aktiv, None)[1]
     anna.is_active = False
     anna.save()
     assert not E2EGeraet.objects.filter(membership=anna).exists()
+    # Die übrigen Geräte erfahren, dass Anna ausgeschieden ist, und bekommen keine Geräte mehr für sie
+    assert dienste.aenderungen_seit(aktiv, stand)[2] == [matrix_kennung(anna.pk)]
+    abfrage = angemeldet(ben.user).get(f"/work/{aktiv.slug}/e2e/schluessel/", {"user": matrix_kennung(anna.pk)})
+    assert abfrage.json()["device_keys"] == {matrix_kennung(anna.pk): {}}
     # Der Tresor bleibt für eine Reaktivierung
     assert E2ETresor.objects.filter(membership=anna).exists()
     mitglieder = angemeldet(ben.user).get(f"/work/{aktiv.slug}/e2e/mitglieder/").json()["mitglieder"]
@@ -510,3 +609,15 @@ def test_entfernen_loescht_alles(aktiv: Any, anna: Any) -> None:
     anna.delete()
     assert not E2EGeraet.objects.exists()
     assert not E2ETresor.objects.exists()
+
+
+def test_cross_signing_behaelt_die_selbstsignatur_des_geraets(aktiv: Any, anna: Any) -> None:
+    einrichten(anna, aktiv)
+    kennung = matrix_kennung(anna.pk)
+    signiert = {**geraeteschluessel(anna, "GERAETAAAA"), "signatures": {kennung: {"ed25519:SELBST": "c2ln"}}}
+    antwort = api(
+        anna.user, aktiv, "work.e2e_identity.upload", {"signatures": json.dumps({kennung: {"GERAETAAAA": signiert}})}
+    )
+    assert antwort.status_code == 201, antwort.content
+    signaturen = E2EGeraet.objects.get(membership=anna).schluessel["signatures"][kennung]
+    assert set(signaturen) == {"ed25519:GERAETAAAA", "ed25519:SELBST"}
