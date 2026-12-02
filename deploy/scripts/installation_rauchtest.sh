@@ -62,17 +62,23 @@ export ADMIN_PASSWORD
 pruefen() {
     schritt "Dienste ($1)"
     docker compose ps
-    local dienst status gesund ungesund=""
-    for dienst in $(docker compose ps --services); do
-        status=$(docker inspect --format '{{.State.Status}}' "$(docker compose ps -q "$dienst")")
-        gesund=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}ohne{{end}}' \
-            "$(docker compose ps -q "$dienst")")
+    local dienst status gesund container ungesund=""
+    # Alle Dienste der Konfiguration (ohne Profile wie pgbouncer und pdf), auch solche ohne Container
+    for dienst in $(docker compose config --services); do
+        container=$(docker compose ps -a -q "$dienst")
+        if [ -z "$container" ]; then
+            echo "  $dienst: kein Container"
+            ungesund="$ungesund $dienst"
+            continue
+        fi
+        status=$(docker inspect --format '{{.State.Status}}' "$container")
+        gesund=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}ohne{{end}}' "$container")
         # Gesundheitsprüfungen brauchen nach einem Neustart einige Sekunden
         local versuch
         for versuch in $(seq 1 36); do
             [ "$gesund" = "starting" ] || break
             sleep 5
-            gesund=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q "$dienst")")
+            gesund=$(docker inspect --format '{{.State.Health.Status}}' "$container")
         done
         echo "  $dienst: $status, $gesund"
         if [ "$status" != "running" ] || { [ "$gesund" != "healthy" ] && [ "$gesund" != "ohne" ]; }; then
