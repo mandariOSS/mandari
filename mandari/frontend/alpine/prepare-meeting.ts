@@ -562,10 +562,14 @@ export const preparationApp = defineComponent(() => {
       this.queue(prefix + '-' + item.id, () => fn(item), delay)
     },
 
+    /** Felder, die erst beim Verlassen speichern (neue Ansicht: „Andere …“), vor Wechsel oder Verlassen übernehmen */
+    eingabenUebernehmen(): void {},
+
     // Anstehende Debounce-Saves beim TOP-Wechsel NICHT verwerfen, sondern
     // sofort ausfuehren — die Callbacks halten ihre TOP-Referenz, sodass die
     // Eingabe am korrekten (alten) TOP gespeichert wird.
     flushTimers(): void {
+      this.eingabenUebernehmen()
       for (const key of Object.keys(this._timers)) {
         window.clearTimeout(this._timers[key])
         delete this._timers[key]
@@ -809,10 +813,10 @@ export const preparationApp = defineComponent(() => {
     posLabel(code: string): string {
       return this.positionLabels[code] || code
     },
-    /** Position eines TOPs als Text: bei „Andere“ der eigene Text */
+    /** Position eines TOPs als Text: bei „Andere“ der eigene Text, außer bei verdecktem Nichtöffentlichem (#1201) */
     posText(item: PreparedItem | null | undefined): string {
       if (!item) return ''
-      if (item.position === EIGENE_POSITION && item.positionText) return item.positionText
+      if (item.position === EIGENE_POSITION && item.positionText && !this.noeVerdeckt(item)) return item.positionText
       return this.posLabel(item.position)
     },
     posDot(code: string): string {
@@ -825,9 +829,12 @@ export const preparationApp = defineComponent(() => {
     setPosition(code: string): void {
       if (!this.selectedItem) return
       this.selectedItem.position = code
-      // Der eigene Text gilt nur für „Andere“; der Server leert ihn bei jeder anderen Position
+      // Der eigene Text gilt nur für „Andere“; der Server leert ihn bei jeder anderen Position. Zurück zu „Andere“
+      // (bisherige Ansicht) geht der stehende Text mit, damit Anzeige und Server übereinstimmen.
       if (code !== EIGENE_POSITION) this.selectedItem.positionText = ''
-      void this.savePositionFields(this.selectedItem, { position: code })
+      const felder: Record<string, unknown> = { position: code }
+      if (code === EIGENE_POSITION) felder.position_text = this.selectedItem.positionText || ''
+      void this.savePositionFields(this.selectedItem, felder)
     },
     saveOutcome(): void {
       if (!this.selectedItem) return
@@ -1202,8 +1209,9 @@ export const preparationApp = defineComponent(() => {
           if ('reasoning' in p) stand.reasoning = p.reasoning || ''
           sicherung.serverstandSetzen({ top: item.id, bereich: 'position' }, stand)
           if (p.position) item.position = p.position
-          // Eigene Position nicht überschreiben, während hier getippt wird
-          if ('position_text' in p && !active?.hasAttribute('data-eigene-position')) {
+          // Eigene Position nicht überschreiben, während hier getippt wird (bisherige Ansicht; die neue schützt das
+          // Feld selbst, solange es den Fokus hat)
+          if ('position_text' in p && active?.id !== 'position-text-input') {
             item.positionText = p.position_text || ''
           }
           if ('is_final' in p) item.isFinal = !!p.is_final

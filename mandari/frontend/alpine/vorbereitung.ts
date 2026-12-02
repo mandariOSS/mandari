@@ -282,7 +282,10 @@ export function vorbereitung() {
     get istAndere(): boolean {
       return !!this.selectedItem && ANDERE_POSITIONEN.includes(this.selectedItem.position)
     },
-    /** Inhalt des Felds „Andere …“: eigener Text bzw. Bezeichnung der gewählten festen Position */
+    /**
+     * Inhalt des Felds „Andere …“: eigener Text bzw. Bezeichnung der gewählten festen Position. Bei verdecktem
+     * nichtöffentlichem TOP nur „Andere“ (``posText``), das Feld ist dann schreibgeschützt.
+     */
     get andereText(): string {
       return this.istAndere ? this.posText(this.selectedItem) : ''
     },
@@ -664,6 +667,13 @@ export function vorbereitung() {
     },
 
     // ---------- Position ----------
+    /** Getippt, aber noch nicht übernommen (Fokus im Feld „Andere …“): vor TOP-Wechsel oder Verlassen speichern */
+    eingabenUebernehmen(): void {
+      const feld = document.activeElement
+      if (!(feld instanceof HTMLInputElement) || !feld.matches('[data-eigene-position]') || feld.readOnly) return
+      if (feld.value !== this.andereText) this.setzeAndere(feld.value)
+    },
+
     /** Feld „Andere …“ übernommen: Vorschlag, eigener Text oder (geleert) zurück auf „Noch offen“ */
     setzeAndere(eingabe: string): void {
       const item = this.selectedItem

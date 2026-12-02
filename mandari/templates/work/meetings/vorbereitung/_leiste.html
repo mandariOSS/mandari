@@ -16,9 +16,11 @@ der sichtbare Text (am Handy nur die Nummer) im Namen steht (WCAG 2.5.3).
                 </label>
                 {% endfor %}
             </div>
-            <input type="text" class="wf-eingabe vb-andere" :class="istAndere && 'gewaehlt'" aria-label="Andere Position (eigener Text oder Vorschlag)"
+            <input type="text" class="wf-eingabe vb-andere" :class="{ gewaehlt: istAndere, 'fs-noe': noeVerdeckt(selectedItem) }" aria-label="Andere Position (eigener Text oder Vorschlag)"
                    placeholder="Andere …" list="vb-andere-vorschlaege" maxlength="{{ position_text_max }}" autocomplete="off"
-                   :value="andereText" :title="andereText" @change="setzeAndere($event.target.value); $event.target.value = andereText" data-eigene-position>
+                   x-effect="if (document.activeElement !== $el) $el.value = andereText" :title="andereText"
+                   :readonly="noeVerdeckt(selectedItem)"
+                   @change="setzeAndere($event.target.value); $event.target.value = andereText" @focusout="$el.value = andereText" data-eigene-position>
             <datalist id="vb-andere-vorschlaege">
                 {% for code, label in positionen_andere %}<option value="{{ label }}"></option>{% endfor %}
             </datalist>
