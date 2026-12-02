@@ -1,0 +1,16 @@
+{% comment %}
+Absätze einer Antwort aus den Ratsdaten mit Fußnoten (Issue #1488, Schritt 3), gleich bei Antwortentwurf, Frage an die
+Ratsdaten und Recherche der Schreibhilfe. Kontext: beleg (apps.work.ris.belege.Belegt). Nur der Inhalt: Der Aufrufer
+setzt den Behälter mit ``data-ai-generated`` und der Klasse .wf-beleg-text (Fußnoten, Platzhalter, Listen).
+Ein Absatz mit Befund trägt .wf-pruefen (Strich am Rand), der Grund steht darunter.
+{% endcomment %}
+{% for block in beleg.bloecke %}{% if block.liste %}
+<ul class="wf-beleg-liste">
+    {% for absatz in block.absaetze %}<li{% if absatz.hinweise %} class="wf-pruefen"{% endif %}>{{ absatz.html }}{% for grund in absatz.hinweise %}<p class="wf-pruefen-grund">Bitte prüfen: {{ grund }}</p>{% endfor %}</li>{% endfor %}
+</ul>
+{% else %}{% for absatz in block.absaetze %}
+<div{% if absatz.hinweise %} class="wf-pruefen"{% endif %}>
+    <p>{% if absatz.ueberschrift %}<strong>{{ absatz.html }}</strong>{% else %}{{ absatz.html }}{% endif %}</p>
+    {% for grund in absatz.hinweise %}<p class="wf-pruefen-grund">Bitte prüfen: {{ grund }}</p>{% endfor %}
+</div>
+{% endfor %}{% endif %}{% endfor %}
