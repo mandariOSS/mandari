@@ -504,12 +504,16 @@ leitet weiter.
   dem Abgleich, der es in den Bestand übernimmt; dessen Ereignis nennt es. So steht die Änderung unter `id`, sobald
   der Eintrag im Feed steht. Ein künftiger Erzeuger, der den Bestand aus den Ereignissen von Session fortschreibt
   (RIS-Projektor, Issue #537), muss seine Ereignisse ebenfalls unter der Quelle schreiben.
-- Noch offen für das Profil Änderungsfeed, deshalb nennt `kommparl:conformsTo` es noch nicht: Ergänzt die
-  Texterkennung `File.text`, gibt es keinen Eintrag (das Ereignis ist `intern`). Ereignisse zu Dateien an
-  nichtöffentlichen Tagesordnungspunkten gehen nur an nichtöffentliche Empfänger, der Aggregator gibt diese Dateien
-  aber aus. Angaben, die mandari selbst ergänzt (etwa `mandari:summary` und die Antragsteller einer Vorlage),
-  ändern sich ohne Ereignis. In der Session-Schnittstelle ändert sich `modified` auch bei Änderungen, die nicht
-  öffentlich sind.
+- Angaben, die mandari selbst ergänzt, ändern sich nur mit einem Eintrag (#1229): erkannter Text, Seitenzahl, Größe
+  und Prüfsumme einer Datei (auch ihre Sperre im Löschabgleich) melden die Datei, die KI-Zusammenfassung und die
+  Antragsteller einer Vorlage die Vorlage. Eine Datei an einem nichtöffentlichen Tagesordnungspunkt gibt der Aggregator
+  aus (an Vorlage und Sitzung); ihre Änderung nennt der Feed, den Punkt nicht.
+- `modified` ändert sich nur mit einem Eintrag. Nennt die Quelle keinen Zeitpunkt, schreibt der Abgleich bei jeder
+  Änderung einen eigenen; Arbeiten an der Zeile ohne Änderung der Ausgabe (Status der Texterkennung, Verortung)
+  verschieben `modified` nicht mehr. Für Zeilen, die der Abgleich seitdem nicht geschrieben hat, hält
+  `manage.py modified_festschreiben --ausfuehren` das bisherige `modified` einmal fest (Abschnitt „Betrieb“).
+- Noch offen für das Profil Änderungsfeed, deshalb nennt `kommparl:conformsTo` es noch nicht: In der
+  Session-Schnittstelle ändert sich `modified` auch bei Änderungen, die nicht öffentlich sind.
 
 ### Snapshot: Einstieg mit Cursor-Übergabe
 
@@ -716,6 +720,13 @@ hält fest, was es gelöscht hat (`apps.events.pruning`) – nur daran erkennt d
 Zeilen fehlen können. Der Schlüssel der Cursor ist aus `SECRET_KEY` abgeleitet: Nach einem Wechsel des
 Schlüssels sind ausgegebene Cursor ungültig (`410`), und Abnehmer steigen über den Snapshot wieder ein; Schlüssel in
 Djangos `SECRET_KEY_FALLBACKS` gelten weiter.
+
+**`modified` ohne Zeitstempel der Quelle (ab 0.15, #1229):** Nennt die Quelle für ein Objekt keinen `modified`, gab der
+Aggregator bisher `updated_at` aus, das auch Arbeiten ohne Änderung der Ausgabe stempeln (Texterkennung, Verortung,
+Löschabgleich). Seit 0.15 schreibt der Abgleich einen eigenen Zeitpunkt, sobald er die Zeile mit einem Ereignis
+schreibt, und hält ihn sonst fest. Nach dem Update einmal `manage.py modified_festschreiben` (Probelauf, zählt je
+Tabelle) und `manage.py modified_festschreiben --ausfuehren` (stapelweise, `--stapel`, `--pause`) ausführen: Das
+schreibt das bisherige `modified` der übrigen Zeilen fest, ohne die Ausgabe zu ändern; idempotent.
 
 **Snapshot im Betrieb:** Ein Snapshot liest den ganzen öffentlichen Bestand einer Kommune. Er wird in
 eine temporäre Datei geschrieben (Platz im temporären Verzeichnis des Containers: bei großen Kommunen

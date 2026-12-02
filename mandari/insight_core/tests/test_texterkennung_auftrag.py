@@ -296,12 +296,18 @@ def test_auftrag_erkennt_aus_der_ablage(body: OParlBody, settings: Any) -> None:
         "sha256": datei.sha256_hash,
     }
     assert (ereignis.visibility, ereignis.tenant_ref) == ("intern", f"source:{body.source_id}")
+    # Text und Seitenzahl gibt die Schnittstelle aus: öffentlich gemeldet, nur mit der Kennung (Issue #1229)
+    ergaenzt = Event.objects.filter(type="ris.file.changed", payload__change="enriched")
+    assert {(e.visibility, e.tenant_ref, e.aggregate_id) for e in ergaenzt} == {
+        ("oeffentlich", f"source:{body.source_id}", datei.pk)
+    }
     # Wiederholt zugestellt: erledigte Datei wird nicht noch einmal beansprucht
     assert erkennung.erkennen(str(datei.pk)) == erkennung.NICHT_ZU_TUN
 
 
 @pytest.mark.django_db
-def test_ohne_text_kein_ereignis(body: OParlBody, settings: Any) -> None:
+def test_ohne_text_kein_text_ereignis(body: OParlBody, settings: Any) -> None:
+    """Ohne Text kein ``ris.file.text_extracted``; die Seitenzahl gibt die Schnittstelle aber aus (Issue #1229)."""
     settings.INGESTOR_EVENTS_ENABLED = True
     datei = _datei(body)
     with mock.patch.object(erkennung, "extract_text", return_value=ExtractionResult("", "none", 1)):
@@ -312,7 +318,7 @@ def test_ohne_text_kein_ereignis(body: OParlBody, settings: Any) -> None:
         "none",
         None,
     )
-    assert not Event.objects.exists()
+    assert set(Event.objects.values_list("type", "payload__change")) == {("ris.file.changed", "enriched")}
 
 
 @pytest.mark.django_db
@@ -351,7 +357,7 @@ def test_scheitert_nur_das_ereignis_bleibt_das_ergebnis(body: OParlBody, setting
         assert erkennung.erkennen(str(datei.pk)) == erkennung.ERLEDIGT
     datei.refresh_from_db()
     assert (datei.text_extraction_status, datei.text_content) == ("completed", "Beschluss")
-    assert not Event.objects.exists()
+    assert not Event.objects.filter(type="ris.file.text_extracted").exists()
 
 
 @pytest.mark.django_db

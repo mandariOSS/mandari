@@ -108,7 +108,7 @@ from insight_core.services.text_extraction_job import (
     waiting_tasks,
 )
 
-from . import abruf
+from . import abruf, anreicherung
 
 if TYPE_CHECKING:
     from mandari_dokumente import ExtractionResult
@@ -826,7 +826,12 @@ def _sha256(datei: OParlFile, pfad: Path) -> str:
         for stueck in iter(lambda: quelle.read(1024 * 1024), b""):
             digest.update(stueck)
     berechnet = digest.hexdigest()
-    OParlFile.objects.filter(Q(sha256_hash__isnull=True) | Q(sha256_hash=""), pk=datei.pk).update(sha256_hash=berechnet)
+    with transaction.atomic():
+        if OParlFile.objects.filter(Q(sha256_hash__isnull=True) | Q(sha256_hash=""), pk=datei.pk).update(
+            sha256_hash=berechnet
+        ):
+            # ``mandari:sha256`` der Ausgabe ändert sich (Issue #1229)
+            anreicherung.files([datei.pk])
     return berechnet
 
 
@@ -834,7 +839,9 @@ def _speichern(datei: OParlFile, ergebnis: ExtractionResult, sha256: str) -> boo
     """
     Ergebnis bedingt speichern: nur, wenn ``sha256`` noch der Inhalt der Datei ist, sie noch beansprucht und nicht
     ausgeschlossen ist. Mit Text meldet ``ris.file.text_extracted`` das Ergebnis in derselben Transaktion; scheitert nur
-    das Ereignis, gilt das Ergebnis trotzdem (eigener Sicherungspunkt). Der Suchindex folgt nach dem Commit
+    das Ereignis, gilt das Ergebnis trotzdem (eigener Sicherungspunkt). Text und Seitenzahl gibt die Schnittstelle aus:
+    Das meldet öffentlich ``ris.file.changed`` mit ``enriched`` (``hub.ris.anreicherung``, Issue #1229), auch ohne
+    Text. Der Suchindex folgt nach dem Commit
     (Signal ``index_file``). Liefert eine Neuerkennung keinen Text, bleibt der bisherige stehen. Gespeichert werden
     höchstens ``mandari_dokumente.MAX_TEXT_CHARS`` Zeichen (``limit_text``, mit Vermerk), auch wenn das Ergebnis nicht
     aus der Bibliothek kommt.
@@ -877,6 +884,7 @@ def _speichern(datei: OParlFile, ergebnis: ExtractionResult, sha256: str) -> boo
             raw=False,
             using=router.db_for_write(OParlFile),
         )
+        anreicherung.files([datei.pk])
         if ergebnis.text:
             try:
                 with transaction.atomic():
