@@ -124,6 +124,7 @@ def _unterlagen_alle(items: list[FactionAgendaItem], membership: Membership) -> 
     Unterlagen aller TOPs wie :func:`apps.work.faction.sitzung.unterlagen` (gleiche Reihenfolge und Sichtbarkeit), aber
     mit einer festen Zahl an Abfragen statt mehrerer je TOP: Vorlagen, Dateien, Dokumente und Anlagen gesammelt.
     """
+    from hub.ris import dokumentreihenfolge
     from hub.ris import selectors as ris
 
     from . import services as faction_services
@@ -166,9 +167,8 @@ def _unterlagen_alle(items: list[FactionAgendaItem], membership: Membership) -> 
                 liste.append(sitzung.Unterlage(f"p-{vorige.pk}", "protokoll", titel, vorige, fassung=fassung))
         mit_datum = sorted((p for p in papiere[item.pk] if p.date), key=lambda p: p.date, reverse=True)
         for paper in [*mit_datum, *(p for p in papiere[item.pk] if not p.date)]:
-            eigene = list(dateien.get(paper.pk, []))
+            eigene = dokumentreihenfolge.ordnen(dateien.get(paper.pk, []), paper)
             haupt = sitzung._haupt_datei_kennung(paper)
-            eigene.sort(key=lambda f: (0 if haupt and f.external_id == haupt else 1, (f.name or f.file_name or "")))
             if not eigene:
                 name = paper.reference or paper.name or "Vorlage"
                 liste.append(sitzung.Unterlage(f"v-{paper.pk}", "ris_vorlage", name, paper))
