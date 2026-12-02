@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# =============================================================================
+# Rauchtest der Kubernetes-Installation (Issue #963)
+# =============================================================================
+# Installiert mandari mit install-k8s.sh in den aktuellen kubectl-Kontext, aktualisiert die
+# Installation danach ein zweites Mal (Migrations-Hooks pre- und post-upgrade) und prüft
+# jeweils:
+#   - alle Pods der Installation bereit, kein Container neu gestartet
+#   - /health/ready/ der Anwendung grün (über den Service, mit --ingress-port auch über den Ingress)
+#   - der Worker meldet alle nötigen Rollen (/health/worker/?pruefung=lebenszeichen)
+#   - der Ingestor-Daemon läuft (/health auf seinem Metrik-Port)
+#   - das Admin-Konto aus dem Migrations-Job existiert
+#   - manage.py doctor ohne Fehler
+#
+# Gedacht für einen frischen Cluster mit einem Knoten (k3d oder k3s; Ingress: Traefik), in der
+# CI im Job „Kubernetes-Rauchtest“ (pr-check.yml). Nicht gegen einen Cluster im Betrieb starten:
+# Das Skript legt den Namespace an und lässt ihn am Ende stehen.
+#
+#   deploy/kubernetes/rauchtest.sh [--tag dev] [--domain mandari.localhost] [--namespace mandari]
+#                                  [--ingress-port 8081] [--ohne-upgrade]
+#
+# Bei einem Fehler zeigt das Skript Pods, Ereignisse und die letzten Logzeilen aller Container.
+# =============================================================================
+
+set -euo pipefail
+
+HIER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WURZEL="$(cd "$HIER/../.." && pwd)"
+
+TAG="${TAG:-dev}"
+DOMAIN="${DOMAIN:-mandari.localhost}"
+NAMESPACE="${NAMESPACE:-mandari}"
+RELEASE="mandari"
+INGRESS_PORT=""
+UPGRADE=true
+# Zeitgrenzen in Sekunden
+BEREIT_FRIST="${BEREIT_FRIST:-600}"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --tag) TAG="${2:?--tag braucht einen Wert}"; shift ;;
+        --domain) DOMAIN="${2:?--domain braucht einen Wert}"; shift ;;
+        --namespace) NAMESPACE="${2:?--namespace braucht einen Wert}"; shift ;;
+        --ingress-port) INGRESS_PORT="${2:?--ingress-port braucht einen Wert}"; shift ;;
+        --ohne-upgrade) UPGRADE=false ;;
+        -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Unbekanntes Argument: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+schritt() { echo ""; echo "=== $*"; }
+fehler() { echo "FEHLER: $*" >&2; exit 1; }
+
+diagnose() {
+    local status=$?
+    [ "$status" -eq 0 ] && return
+    echo ""
+    echo "################ Diagnose (Exit $status) ################"
+    kubectl -n "$NAMESPACE" get pods,jobs,pvc -o wide || true
+    echo ""
+    kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp | tail -60 || true
+    local pod
+    for pod in $(kubectl -n "$NAMESPACE" get pods -o name 2>/dev/null); do
+        echo ""
+        echo "---------------- $pod"
+        kubectl -n "$NAMESPACE" describe "$pod" | sed -n '/^Init Containers:/,/^Conditions:/p' | grep -E '^  [a-z]|State|Reason|Exit Code|Restart Count' || true
+        kubectl -n "$NAMESPACE" logs "$pod" --all-containers --prefix --tail=80 || true
+        kubectl -n "$NAMESPACE" logs "$pod" --all-containers --prefix --previous --tail=40 2>/dev/null || true
+    done
+    exit "$status"
+}
+trap diagnose EXIT
+
+# Admin-Konto für den Rauchtest: zufälliges Passwort, nur in dieser Umgebung
+ADMIN_EMAIL="rauchtest@example.org"
+ADMIN_PASSWORD="$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | head -c 24)"
+export ADMIN_EMAIL ADMIN_PASSWORD
+
+installieren() {
+    schritt "install-k8s.sh ($1)"
+    "$WURZEL/install-k8s.sh" --unattended --minimal --tag "$TAG" --domain "$DOMAIN" --namespace "$NAMESPACE"
+}
+
+# Pods der Installation ohne die Migrations-Jobs (die enden mit „Completed“)
+pods() {
+    kubectl -n "$NAMESPACE" get pods -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component!=migrate" "$@"
+}
+
+pruefen() {
+    schritt "Pods bereit ($1)"
+    # Nach einem Upgrade laufen alte Pods noch kurz aus: erst das Ausrollen abwarten
+    local objekt
+    for objekt in $(kubectl -n "$NAMESPACE" get deploy,statefulset -l "app.kubernetes.io/instance=$RELEASE" -o name); do
+        kubectl -n "$NAMESPACE" rollout status "$objekt" --timeout="${BEREIT_FRIST}s"
+    done
+    pods -o wide
+    # Je Pod die Bereitschaft seiner Container; auslaufende Pods eines Upgrades zählen nicht
+    local nicht_bereit
+    nicht_bereit=$(pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.deletionTimestamp}{" "}{range .status.containerStatuses[*]}{.ready}{" "}{end}{"\n"}{end}' \
+        | awk '$2 !~ /^[0-9]/ && /false/ { print $1 }')
+    [ -z "$nicht_bereit" ] || fehler "Nicht bereit: $nicht_bereit"
+
+    schritt "Keine Neustarts ($1)"
+    local neustarts
+    neustarts=$(pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .status.containerStatuses[*]}{.restartCount}{" "}{end}{"\n"}{end}' \
+        | awk '{ for (i = 2; i <= NF; i++) if ($i > 0) print $1 }' | sort -u)
+    [ -z "$neustarts" ] || fehler "Container neu gestartet in: $neustarts"
+    echo "keine"
+
+    schritt "Gesundheitsprüfungen ($1)"
+    # Über den Service (wie der Ingress) mit dem Host der Installation
+    local weiterleitung
+    kubectl -n "$NAMESPACE" port-forward "svc/$RELEASE" 18080:80 >/dev/null 2>&1 &
+    weiterleitung=$!
+    local versuch
+    for versuch in $(seq 1 30); do
+        curl -fsS -o /dev/null -H "Host: $DOMAIN" http://127.0.0.1:18080/health/live/ 2>/dev/null && break
+        sleep 1
+    done
+    echo "/health/ready/:"
+    curl -fsS -H "Host: $DOMAIN" http://127.0.0.1:18080/health/ready/ || { kill "$weiterleitung"; fehler "/health/ready/ nicht grün"; }
+    echo ""
+    # Der Worker meldet sich beim Start; ein paar Sekunden Zeit für das erste Lebenszeichen
+    local worker_ok=false
+    for versuch in $(seq 1 24); do
+        if curl -fsS -o /dev/null -H "Host: $DOMAIN" "http://127.0.0.1:18080/health/worker/?pruefung=lebenszeichen"; then
+            worker_ok=true
+            break
+        fi
+        sleep 5
+    done
+    echo "/health/worker/?pruefung=lebenszeichen:"
+    curl -sS -H "Host: $DOMAIN" "http://127.0.0.1:18080/health/worker/?pruefung=lebenszeichen" || true
+    echo ""
+    kill "$weiterleitung" 2>/dev/null || true
+    [ "$worker_ok" = true ] || fehler "Der Worker bedient nicht alle nötigen Rollen."
+
+    if [ -n "$INGRESS_PORT" ]; then
+        echo "Über den Ingress (Port $INGRESS_PORT):"
+        for versuch in $(seq 1 30); do
+            curl -fsS -o /dev/null -H "Host: $DOMAIN" "http://127.0.0.1:$INGRESS_PORT/health/ready/" 2>/dev/null && break
+            sleep 2
+        done
+        curl -fsS -H "Host: $DOMAIN" "http://127.0.0.1:$INGRESS_PORT/health/ready/" || fehler "Ingress liefert /health/ready/ nicht"
+        echo ""
+        # Scanner-Pfade beantwortet der Proxy vor der Anwendung mit 404 (wie Caddy in Compose)
+        local code
+        code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "http://127.0.0.1:$INGRESS_PORT/wp-login.php")
+        echo "/wp-login.php: $code"
+    fi
+
+    schritt "Ingestor-Daemon ($1)"
+    kubectl -n "$NAMESPACE" exec "deploy/$RELEASE-ingestor" -c ingestor -- python -c \
+        "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9090/health', timeout=5).status)" \
+        || fehler "Ingestor antwortet nicht auf /health"
+
+    schritt "Admin-Konto ($1)"
+    kubectl -n "$NAMESPACE" exec "deploy/$RELEASE" -c mandari -- python manage.py shell -c \
+        "from django.contrib.auth import get_user_model; import sys; sys.exit(0 if get_user_model().objects.filter(email='$ADMIN_EMAIL', is_superuser=True).exists() else 1)" \
+        || fehler "Admin-Konto fehlt"
+    echo "vorhanden"
+
+    schritt "manage.py doctor ($1)"
+    kubectl -n "$NAMESPACE" exec "deploy/$RELEASE" -c mandari -- python manage.py doctor \
+        || fehler "manage.py doctor meldet Fehler"
+}
+
+kubectl cluster-info >/dev/null || fehler "Kein Cluster im aktuellen kubectl-Kontext."
+
+installieren "Installation"
+pruefen "Installation"
+
+if [ "$UPGRADE" = true ]; then
+    installieren "Upgrade"
+    schritt "Release nach dem Upgrade"
+    # Ein gescheiterter Hook (migrate-pre, migrate-post) ließe helm und damit install-k8s.sh scheitern
+    helm -n "$NAMESPACE" history "$RELEASE" --max 2
+    stand=$(helm -n "$NAMESPACE" status "$RELEASE" -o json \
+        | python3 -c 'import json, sys; d = json.load(sys.stdin); print(d["version"], d["info"]["status"])')
+    [ "$stand" = "2 deployed" ] || fehler "Nach dem Upgrade erwartet: Revision 2 im Zustand deployed, ist: $stand"
+    pruefen "Upgrade"
+fi
+
+schritt "Rauchtest bestanden"
