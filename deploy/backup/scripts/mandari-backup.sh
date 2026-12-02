@@ -65,7 +65,7 @@ PITR_CHECKPOINT="${BACKUP_PITR_CHECKPOINT:-spread}"
 PITR_SLOT_WARN_MB="${BACKUP_PITR_SLOT_WARN_MB:-512}"
 PITR_RECHECK_SECONDS="${BACKUP_PITR_RECHECK_SECONDS:-30}"
 PITR_PORT=55433
-PITR_RESTORE_TIMEOUT=21600
+PITR_RESTORE_TIMEOUT="${BACKUP_PITR_RESTORE_TIMEOUT:-21600}"
 PITR_LOCK_FILE=/run/mandari-backup-pitr.lock
 PITR_RECEIVE_LOCK_FILE=/run/mandari-backup-pitr-empfang.lock
 PITR_P=(-h "$PITR_RESTORE_DIR/run" -p "$PITR_PORT")
@@ -573,10 +573,11 @@ pitr_walg_vars() {
 }
 
 walg() {
-    local cluster="$1" line
+    local cluster="$1" line limit="${PITR_WALG_TIMEOUT:-900}"
     shift
     # In einer Subshell exportiert, nicht als Argumente: Zugangsdaten erscheinen so nicht
-    # in der Befehlszeile (ps, /proc/<pid>/cmdline)
+    # in der Befehlszeile (ps, /proc/<pid>/cmdline). Jeder Aufruf hat eine Zeitgrenze: Mit
+    # falschem Schlüssel oder hängender Ablage soll ein Fehler kommen, kein stiller Stillstand.
     (
         while IFS= read -r line; do
             export "${line?}"
@@ -584,7 +585,7 @@ walg() {
         # shellcheck disable=SC2030  # nur für wal-g in dieser Subshell
         export PGHOST PGPORT="${PGPORT:-5432}" PGUSER="$PITR_REPL_USER" \
             PGPASSWORD="${BACKUP_PITR_REPL_PASSWORD:-}" PGDATABASE=postgres
-        exec wal-g "$@"
+        exec timeout "$limit" wal-g "$@"
     )
 }
 
@@ -885,7 +886,7 @@ pitr_s3_base_backup() {
     # Mehrere Teile gleichzeitig hochladen gilt nur hier, nicht für den Versand des WAL.
     # WAL-G beginnt die Sicherung immer mit einem sofortigen Checkpoint (BACKUP_PITR_CHECKPOINT
     # wirkt nur mit restic).
-    if ! PITR_WALG_OUT=$(PITR_WALG_UPLOAD_CONCURRENCY=4 walg "$cluster" backup-push 2>&1); then
+    if ! PITR_WALG_OUT=$(PITR_WALG_UPLOAD_CONCURRENCY=4 PITR_WALG_TIMEOUT=21600 walg "$cluster" backup-push 2>&1); then
         pitr_walg_tail
         pitr_base_error "wal-g backup-push fehlgeschlagen: $(pitr_walg_error)"
         return 1
@@ -1572,8 +1573,17 @@ pitr_wait_instance() {
 # restore_command bei Bedarf mit wal-g wal-fetch (mit Vorausladen) direkt aus dem Bucket.
 pitr_s3_restore_prepare() {
     local cluster="$1" id="$2" first="$3" source="$4" dir line
+    # Erst den Schlüssel an einem kleinen Objekt prüfen: das erste WAL-Segment der Basissicherung
+    if ! PITR_WALG_OUT=$(PITR_WALG_TIMEOUT=120 walg "$cluster" wal-fetch "$first" "$PITR_RESTORE_DIR/probe-segment" 2>&1) ||
+        [ ! -s "$PITR_RESTORE_DIR/probe-segment" ]; then
+        pitr_walg_tail 5
+        PITR_ERROR="Das erste WAL-Segment $first der Basissicherung $id ließ sich nicht aus S3 holen und"
+        PITR_ERROR="$PITR_ERROR entschlüsseln (passt secrets/pitr_schluessel?): $(pitr_walg_error)"
+        return 1
+    fi
+    rm -f "$PITR_RESTORE_DIR/probe-segment"
     log "  wal-g backup-fetch $id aus $(pitr_s3_url "$cluster")"
-    if ! PITR_WALG_OUT=$(walg "$cluster" backup-fetch "$PITR_RESTORE_DIR/pgdata" "$id" 2>&1); then
+    if ! PITR_WALG_OUT=$(PITR_WALG_TIMEOUT="$PITR_RESTORE_TIMEOUT" walg "$cluster" backup-fetch "$PITR_RESTORE_DIR/pgdata" "$id" 2>&1); then
         pitr_walg_tail
         PITR_ERROR="Die Basissicherung $id ließ sich nicht aus S3 holen: $(pitr_walg_error)"
         return 1
@@ -1618,7 +1628,7 @@ fi
 . "\$d/walg.env"
 versuch=1
 while :; do
-    wal-g wal-fetch "\$1" "\$2" >> "\$d/wal-fetch.log" 2>&1
+    timeout 300 wal-g wal-fetch "\$1" "\$2" >> "\$d/wal-fetch.log" 2>&1
     rc=\$?
     [ "\$rc" -eq 0 ] && exit 0
     # 74: nicht in der Ablage, das Archiv endet hier

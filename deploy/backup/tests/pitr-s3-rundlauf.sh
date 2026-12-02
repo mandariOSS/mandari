@@ -176,6 +176,9 @@ services:
   backup:
     environment:
       BACKUP_PITR_RECHECK_SECONDS: "2"
+      # Hängt eine Wiederherstellung, soll der Lauf scheitern, nicht die Zeitgrenze des Jobs
+      BACKUP_PITR_RESTORE_TIMEOUT: "300"
+      WALG_S3_MAX_RETRIES: "3"
     volumes:
       - $T/repos:/repos
 EOF
