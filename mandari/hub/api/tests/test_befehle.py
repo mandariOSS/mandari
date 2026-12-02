@@ -356,7 +356,8 @@ def test_beschreibung_der_freigegebenen_befehle(dispatcher: Dispatcher) -> None:
     assert operation[COMMAND_EXTENSION] == "submission.submit"
     assert operation["operationId"] == "befehl_submission_submit_v1"
     assert operation["security"] == [{beschreibung.SECURITY_SCHEME: [SCOPE]}]
-    assert {p["name"] for p in operation["parameters"]} == {"mandant", "Idempotency-Key", "X-Correlation-ID"}
+    parameter = [teil["components"]["parameters"][p["$ref"].rsplit("/", 1)[1]] for p in operation["parameters"]]
+    assert {p["name"] for p in parameter} == {"mandant", "Idempotency-Key", "X-Correlation-ID"}
     referenz = operation["requestBody"]["content"]["application/json"]["schema"]["$ref"]
     schema = teil["components"]["schemas"][referenz.rsplit("/", 1)[1]]
     vertrag = dispatcher.registry.get("submission.submit", 1).schema
