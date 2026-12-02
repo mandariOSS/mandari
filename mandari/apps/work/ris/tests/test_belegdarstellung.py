@@ -10,6 +10,7 @@ folgt einem Drehbuch (``SkriptAnbieter``); es geht kein Aufruf ins Netz.
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -18,7 +19,7 @@ from django.urls import reverse
 
 from apps.common.ki_anbieter import KiEndpunkt
 from apps.work.motions.models import Motion, OrganizationAITokenUsage
-from apps.work.ris import fragen
+from apps.work.ris import belege, fragen
 from insight_ai.services import chat_service
 from insight_ai.tests.anbieter import SkriptAnbieter, letztes_ergebnis, werkzeuge
 from insight_ai.tests.musterstadt import JETZT, FakeSuche, Musterstadt, baue_musterstadt
@@ -171,3 +172,67 @@ def test_schreibhilfe_recherche_braucht_ratsdaten_recht_und_zeigt_hinweise(
     dokument_ohne = Motion.objects.create(organization=org, author=ohne, title="Radweg", visibility="organization")
     editor_ohne = reverse("work:document_editor", kwargs={"org_slug": org.slug, "motion_id": dokument_ohne.pk})
     assert 'data-testid="ki-ratsdaten-schalter"' not in client_for(ohne.user).get(editor_ohne).content.decode()
+
+
+def nur_offen(_messages: list[dict[str, Any]]) -> str:
+    return "OFFEN:\n- Zu den Kosten des Radwegs liegt in den Ratsdaten nichts vor.\n"
+
+
+def test_nur_offene_punkte_sind_eine_antwort(
+    org: Any, stadt: Musterstadt, make_member: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Geben die Ratsdaten nichts her, zeigt die Antwort die offenen Punkte statt „keine Antwort“."""
+    mitglied = make_member(org, ["ris.view", "motions.view", "motions.edit"], email="offen@example.org")
+    anbieter(monkeypatch, werkzeuge(("vorgang", {"id": str(stadt.vorlage.pk)})), nur_offen)
+    html = (
+        client_for(mitglied.user)
+        .post(
+            reverse("work:ris_frage", kwargs={"org_slug": org.slug}), {"frage": FRAGE}, headers={"HX-Request": "true"}
+        )
+        .content.decode()
+    )
+    assert 'data-testid="frage-nichts"' in html and 'data-testid="frage-offen"' in html
+    assert fragen.KEINE_ANTWORT not in html and "Belegprüfung" not in html
+
+    anbieter(monkeypatch, werkzeuge(("vorgang", {"id": str(stadt.vorlage.pk)})), nur_offen)
+    daten = (
+        client_for(mitglied.user)
+        .post(reverse("work:document_ai", kwargs={"org_slug": org.slug}), {"action": "ratsdaten", "instruction": FRAGE})
+        .json()
+    )
+    assert "Zu den Kosten des Radwegs" in daten["html"] and daten["einfuegen"] == "" and daten["text"] == ""
+
+
+def _kontext() -> belege.BelegToolContext:
+    sitzung = "/work/meine/ris/meetings/11111111-1111-4111-8111-111111111111/"
+    ctx = belege.BelegToolContext(body_id=uuid.uuid4(), body_name="Stadt Musterstadt", now=JETZT, org_slug="meine")
+    ctx.note(sitzung, "Rat (Mi 07.10.2026)", "meeting", detail=True)
+    ctx.ergebnisse.append(json.dumps({"sitzungen": [f"Mi 07.10.2026 17:00 | Rat | Rathaus | {sitzung}"]}))
+    return ctx
+
+
+def test_woche_ueberschriften_zeilenumbrueche_und_fettdruck() -> None:
+    """Befunde der Prüfung: Woche aus dem Prompt, Überschrift mit Datum, Umbrüche im Absatz, Fett über einen Link."""
+    sitzung = "/work/meine/ris/meetings/11111111-1111-4111-8111-111111111111/"
+    ctx = _kontext()
+    antwort = fragen.Antwort(frage="Was steht diese Woche an?")
+    # JETZT ist Dienstag, 06.10.2026: Die Woche läuft vom 05.10. bis 11.10.2026
+    belege.aufbereiten(
+        antwort,
+        "### Sitzungen am 07.10.2026\n"
+        f"**Der [Rat]({sitzung}) tagt** diese Woche (05.10.2026 bis 11.10.2026).\n"
+        "Ort: Rathaus\n\n"
+        "OFFEN: nichts\n",
+        ctx,
+        anfrage=antwort.frage,
+        now=JETZT,
+    )
+
+    ueberschrift, absatz = antwort.absaetze
+    assert ueberschrift.ueberschrift and not ueberschrift.hinweise and ueberschrift.stand == "ueberschrift"
+    assert not absatz.hinweise and absatz.stand == "belegt"
+    assert absatz.text == "Der Rat tagt diese Woche (05.10.2026 bis 11.10.2026).\nOrt: Rathaus"
+    assert "**" not in absatz.html and "**" not in absatz.text_belegt
+    assert "<br>Ort: Rathaus" in absatz.html
+    assert "<p>Der Rat [1] tagt diese Woche (05.10.2026 bis 11.10.2026).<br>Ort: Rathaus</p>" in antwort.editor_html()
+    assert antwort.belegpruefung == [("1 belegt", False), ("1 Fundstelle", False)]

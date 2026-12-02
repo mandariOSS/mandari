@@ -188,7 +188,9 @@ Modells gleich auf (`apps/work/ris/belege.py`, Issue #1488, Schritt 3) und zeige
   Prompts von Frage und Schreibhilfe verlangen sie (`belege.BELEG_REGELN`), der Antwortentwurf hatte sie schon.
 - Darüber die Zeile „Belegprüfung“: belegte Absätze, Absätze zum Prüfen (hervorgehoben) und Absätze ohne Fundstelle,
   dazu die Zahl der Fundstellen. Aufgeklappt steht, was das Programm prüft (Fundstellen, Zahlen und Daten wie oben,
-  Punkt 4) und was nicht (Aussagen ohne Zahl und Datum). Zwischenüberschriften zählen nicht mit.
+  Punkt 4; als Material zählen auch heute und die Woche, die der Systemprompt nennt) und was nicht (Aussagen ohne
+  Zahl und Datum). Zwischenüberschriften brauchen keine Fundstelle und zählen nicht mit, solange sie keine fremde
+  Angabe enthalten. Zeilenumbrüche innerhalb eines Absatzes bleiben erhalten.
 
 **Recherche der Schreibhilfe.** Im KI-Bereich des Editors schaltet „Aus den Ratsdaten antworten“ die Frage auf die
 Werkzeuge um (`MotionAIAssistantView`, Aktion `ratsdaten`; Rechte `motions.edit` und `ris.view`; Kommune ist die
@@ -196,8 +198,10 @@ primäre der Organisation). An den KI-Dienst geht nur die Frage mit eigenem Syst
 weder das Dokument noch die Markierung noch der bisherige Verlauf; der Editor sendet sie dafür nicht mit, und der
 Server liest sie bei dieser Aktion nicht. Die Antwort rendert der Server (`_ki_ratsdaten.html`); „Einfügen“ setzt sie
 an der Schreibmarke ein, mit Fußnoten als `[1]` und einem Quellenverzeichnis mit den Adressen der öffentlichen Seiten
-im Bürgerportal (`Belegt.editor_html`), nur im Modus „Bearbeiten“. „Kopieren“ legt denselben Text in die
-Zwischenablage. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
+im Bürgerportal (`Belegt.editor_html`, Platzhalter hervorgehoben), nur im Modus „Bearbeiten“. Jede eingefügte
+Antwort bringt ihr eigenes Verzeichnis ab [1] mit; wer zwei Antworten einfügt, gleicht die Nummern selbst an.
+„Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage nichts, zeigt die Antwort nur
+die offenen Punkte und lässt sich nicht einfügen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
 
 ## 4. MCP-Server
 

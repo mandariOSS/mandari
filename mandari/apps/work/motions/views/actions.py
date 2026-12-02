@@ -140,6 +140,8 @@ class MotionAIAssistantView(WorkViewMixin, View):
             {"antwort": antwort, "praefix": f"ki-{uuid.uuid4().hex[:8]}"},
             request=request,
         )
+        if not antwort.absaetze:  # nur offene Punkte: nichts einzufügen
+            return JsonResponse({**inhalt, "html": html, "einfuegen": "", "text": ""})
         return JsonResponse({**inhalt, "html": html, "einfuegen": antwort.editor_html(), "text": antwort.kopiertext()})
 
 

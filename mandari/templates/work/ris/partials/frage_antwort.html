@@ -1,7 +1,8 @@
 {% comment %}
 Antwort auf eine Frage an die Ratsdaten (Issue #853): als HTMX-Ausschnitt in #ki-antwort über den Suchtreffern bzw. auf
 der eigenen Seite work/ris/frage.html. Kontext: antwort (apps.work.ris.fragen.Antwort) mit frage, kommune, Absätzen,
-Fundstellen und offenen Punkten oder hinweis (fester Text, wenn keine Antwort möglich war).
+Fundstellen und offenen Punkten oder hinweis (fester Text, wenn keine Antwort möglich war). Ohne Absätze, nur mit offenen
+Punkten, steht statt der Antwort ein fester Satz (die Ratsdaten geben dazu nichts her).
 Dieselbe Darstellung wie der Antwortentwurf (Issue #1488, Schritt 3): darüber die Zeile „Belegprüfung“, Fundstellen als
 Fußnoten, ab lg rechts offene Punkte und Verzeichnis (partials/beleg_pruefung.html, beleg_text.html, beleg_rand.html).
 Kennzeichnung nach EU AI Act Art. 50 (Issue #938): sichtbar im Satz unter der Antwort, maschinenlesbar über
@@ -13,10 +14,14 @@ Kennzeichnung nach EU AI Act Art. 50 (Issue #938): sichtbar im Satz unter der An
         {% if antwort.hinweis %}
         <p class="mt-2 text-[0.95rem] text-gray-800 dark:text-gray-200">{{ antwort.hinweis }}</p>
         {% else %}
+        {% if antwort.absaetze %}
         {% include "work/ris/partials/beleg_pruefung.html" with beleg=antwort praefix="frage" %}
         <div data-ai-generated="true" class="wf-beleg-text mt-3 text-[0.95rem] leading-relaxed text-gray-900 dark:text-gray-100 wrap-break-word">
             {% include "work/ris/partials/beleg_text.html" with beleg=antwort %}
         </div>
+        {% else %}
+        <p class="mt-2 text-[0.95rem] text-gray-800 dark:text-gray-200" data-testid="frage-nichts">In den abgerufenen Ratsdaten liegt dazu nichts vor. Was offen bleibt, steht daneben.</p>
+        {% endif %}
         <p class="mt-3 text-[0.8125rem] text-gray-600 dark:text-gray-400">KI-Antwort aus den öffentlichen Ratsdaten{% if antwort.kommune %} von {{ antwort.kommune }}{% endif %}; maßgeblich sind die Fundstellen.</p>
         {% endif %}
     </div>

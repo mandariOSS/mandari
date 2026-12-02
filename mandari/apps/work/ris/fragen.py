@@ -300,6 +300,7 @@ def beantworten(
     text = str(ergebnis.get("response") or "").strip()
     if text and text != NO_ANSWER:
         belege.aufbereiten(antwort, text, ctx, anfrage=frage, now=now)
-    if not antwort.absaetze:
+    # Nur offene Punkte: Die Ratsdaten geben zur Frage nichts her. Das ist eine Antwort, kein Fehlschlag
+    if not antwort.absaetze and not antwort.offen:
         antwort.hinweis = KEINE_ANTWORT
     return antwort

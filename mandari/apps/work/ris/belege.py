@@ -31,7 +31,7 @@ import logging
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final
 
@@ -252,13 +252,17 @@ class Belegt:
         """
         from apps.work.sanitize import sanitize_editor_html
 
+        def absatz_html(absatz: Absatz) -> str:
+            # Platzhalter („[Position der Fraktion ergänzen]“) hervorgehoben wie im übernommenen Antwortentwurf
+            return _PLATZHALTER_TEXT.sub(r"<mark>[\1]</mark>", escape(absatz.text_belegt)).replace("\n", "<br>")
+
         teile: list[str] = []
         for block in self.bloecke:
             if block.liste:
-                punkte = "".join(f"<li><p>{escape(absatz.text_belegt)}</p></li>" for absatz in block.absaetze)
+                punkte = "".join(f"<li><p>{absatz_html(absatz)}</p></li>" for absatz in block.absaetze)
                 teile.append(f"<ul>{punkte}</ul>")
             else:
-                teile.extend(f"<p>{escape(absatz.text_belegt)}</p>" for absatz in block.absaetze)
+                teile.extend(f"<p>{absatz_html(absatz)}</p>" for absatz in block.absaetze)
         if self.fundstellen:
             teile.append("<p><strong>Quellen</strong></p>")
             for fundstelle in self.fundstellen:
@@ -284,6 +288,8 @@ _OFFEN: Final = re.compile(r"^\s*(?:#{1,6}\s*)?\**\s*OFFEN\s*\**\s*(?::\s*\**\s*
 _NICHTS: Final = re.compile(r"^(?:nichts|keine?|keine offenen punkte|entfällt|[-–—.]*)\.?$", re.IGNORECASE)
 #: Platzhalter, die der Mensch füllt: „[Position der Fraktion ergänzen]“ (kein Link, also ohne Klammer dahinter)
 _PLATZHALTER: Final = re.compile(r"\[([^\[\]\n]{3,120})\](?!\()")
+#: Dieselben Platzhalter im Text mit Fußnoten; „[12]“ ist eine Fußnote und kein Platzhalter
+_PLATZHALTER_TEXT: Final = re.compile(r"\[(?!\d+\])([^\[\]\n]{3,120})\]")
 _HOST: Final = re.compile(r"^https?://[^/\s]+")
 _SATZZEICHEN: Final = ".,;:!?"
 #: Einstellige Zahl, die für sich steht (kein Teil von „7,5“, „7.000“, „07.10.“, „V/7“, „V-7“ oder „3-5“), mit
@@ -304,6 +310,11 @@ def _auszeichnen(maskiert: str) -> str:
 def schlicht(text: str) -> str:
     """Text ohne Markdown-Fettdruck (für Kopierfassung und Prüfung)."""
     return FETT.sub(r"\1", text)
+
+
+def _ohne_sternchen(text: str) -> str:
+    """Übrig gebliebene Markdown-Sternchen entfernen, Leerraum an den Zeilen kürzen."""
+    return "\n".join(" ".join(zeile.replace("**", "").split()) for zeile in text.strip().split("\n"))
 
 
 def gelieferte_quellen(ctx: ToolContext) -> dict[str, Source]:
@@ -344,10 +355,14 @@ def _texte(daten: Any) -> Iterator[str]:
 def material(ergebnisse: list[str], anfrage: str, now: datetime) -> Quelle:
     """
     Material für die Prüfung: was das Modell gesehen hat (Ergebnisse der Werkzeuge als Text, ohne Kennungen in den
-    Links), dazu die Anfrage bzw. Frage und das heutige Datum. Was dort steht, darf die Antwort nennen.
+    Links), dazu die Anfrage bzw. Frage und die Daten, die der Systemprompt nennt (heute, Montag und Sonntag dieser
+    Woche, ``build_chat_system_prompt``). Was dort steht, darf die Antwort nennen.
     """
     lokal = timezone.localtime(now) if timezone.is_aware(now) else now
-    teile = [anfrage, lokal.strftime("%d.%m.%Y")]
+    heute = lokal.date()
+    wochenbeginn = heute - timedelta(days=heute.weekday())
+    tage = (heute, wochenbeginn, wochenbeginn + timedelta(days=6))
+    teile = [anfrage, *(tag.strftime("%d.%m.%Y") for tag in tage)]
     for roh in ergebnisse:
         try:
             teile.extend(_texte(json.loads(roh)))
@@ -392,8 +407,11 @@ def gepruefter_betreff(betreff: str, quelle: Quelle) -> str:
     return "" if fremd else betreff
 
 
-def _hinweise(text: str, *, belegt: bool, fremd: int, quelle: Quelle) -> tuple[str, ...]:
-    """Gründe, aus denen ein Absatz geprüft werden muss (leer: kein Befund)."""
+def _hinweise(text: str, *, belegt: bool, fremd: int, quelle: Quelle, ueberschrift: bool = False) -> tuple[str, ...]:
+    """
+    Gründe, aus denen ein Absatz geprüft werden muss (leer: kein Befund). Eine Zwischenüberschrift („Sitzungen am
+    02.12.2026“) braucht keine eigene Fundstelle; fremde Angaben markieren aber auch sie.
+    """
     hinweise: list[str] = []
     if fremd:
         hinweise.append(FREMDE_FUNDSTELLE)
@@ -410,7 +428,7 @@ def _hinweise(text: str, *, belegt: bool, fremd: int, quelle: Quelle) -> tuple[s
         hinweise.append(f"Das Datum {datum} steht nicht in den abgerufenen Ratsdaten.")
     if zahl:
         hinweise.append(f"Die Angabe {zahl} steht nicht in den abgerufenen Ratsdaten.")
-    if hat_angabe and not belegt and not (datum or zahl):
+    if hat_angabe and not belegt and not (datum or zahl) and not ueberschrift:
         hinweise.append(OHNE_FUNDSTELLE)
     return tuple(hinweise)
 
@@ -468,14 +486,18 @@ def _absatz(
     html.append(_auszeichnen(escape(schluss)))
     text.append(schlicht(schluss))
     belegt.append(schlicht(schluss))
-    klartext = "".join(text).strip()
+    # Fettdruck über einen Link hinweg („**Der [Rat](…) tagt**“) bleibt sonst als Sternchen stehen
+    klartext = _ohne_sternchen("".join(text))
     return Absatz(
-        # Alles maskiert; HTML ist nur die eigene Auszeichnung (Fett, Platzhalter, Fußnoten auf geprüfte Adressen)
-        html=mark_safe("".join(html).strip()),
+        # Alles maskiert; HTML ist nur die eigene Auszeichnung (Fett, Platzhalter, Fußnoten auf geprüfte Adressen,
+        # Zeilenumbrüche innerhalb eines Absatzes)
+        html=mark_safe(_ohne_sternchen("".join(html)).replace("\n", "<br>")),
         text=klartext,
-        text_belegt="".join(belegt).strip(),
+        text_belegt=_ohne_sternchen("".join(belegt)),
         liste=liste,
-        hinweise=_hinweise(klartext, belegt=bool(fundstellen), fremd=fremd, quelle=quelle),
+        hinweise=_hinweise(
+            klartext.replace("\n", " "), belegt=bool(fundstellen), fremd=fremd, quelle=quelle, ueberschrift=ueberschrift
+        ),
         belege=fundstellen,
         ueberschrift=ueberschrift,
     )
@@ -521,7 +543,7 @@ def aufbereiten(ziel: Belegt, antwort: str, ctx: BelegToolContext, *, anfrage: s
 
     def absatz_schliessen() -> None:
         if absatz:
-            als_absatz(" ".join(absatz))
+            als_absatz("\n".join(absatz))
             absatz.clear()
 
     for zeile in zeilen:
