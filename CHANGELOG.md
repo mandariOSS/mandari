@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Behoben
+- Session, Schnittstelle: Anlagen hochladen und ersetzen geht über die gemeinsame Schnittstelle mit Datei, geprüft mit der Browser-Sitzung und mit einem Access-Token (#1589). Der Befehl nimmt die Datei als Teil `attachment` einer Anfrage mit `multipart/form-data`; die Meldung ohne Datei sagt das jetzt, statt auf einen späteren Ausbau zu verweisen. Passt eine mitgeschickte Datei nicht zu Größe und SHA-256 im Inhalt, heißt es „passt nicht“ statt „fehlt“.
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit
