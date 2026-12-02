@@ -11814,7 +11814,7 @@ Beispiel 1:
 
 ### work.organization.assign_parties v1
 
-**Parteizugehörigkeit festlegen.** Ersetzt die Parteien der Organisation; die primäre Parteigruppe bleibt immer verknüpft. new_party wählt eine bestehende Partei über ihren Namen; neue Parteien legt der Support an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+**Parteizugehörigkeit festlegen.** Stillgelegt: Die Parteizugehörigkeit einer Organisation legt allein die Plattform fest (mandari-Admin, Bereitstellung aus dem ERP). Jeder Aufruf endet mit 403 und dem Satz „Die Parteizugehörigkeit legt der mandari-Support fest.“, auch für die Verwaltung der Organisation. Das Schema bleibt für ältere Einträge im Journal bestehen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`

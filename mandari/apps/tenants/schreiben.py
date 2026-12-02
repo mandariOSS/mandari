@@ -149,11 +149,6 @@ def organisation_speichern(organization: Organization, *, felder: list[str]) -> 
     cast(Any, organization).save(update_fields=felder)
 
 
-def parteien_zuordnen(organization: Organization, parties: Any) -> None:
-    """Parteizugehörigkeit der Organisation durch ``parties`` ersetzen."""
-    organization.parties.set(parties)
-
-
 def organisation_spalten_schreiben(organization_id: Any, **spalten: Any) -> int:
     """
     Genau die genannten Spalten der Organisation schreiben, ohne ``save()`` (keine Signale, kein neues
