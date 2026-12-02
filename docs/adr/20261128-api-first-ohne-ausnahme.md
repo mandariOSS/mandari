@@ -85,6 +85,10 @@ Dienst ihres Eigentümers (K9 zählt sie mit und steht bei null):
   (`apps.session.audit`). Ein Export, der Daten ändert (etwa Positionen als ausgezahlt kennzeichnet), ist dagegen ein
   Befehl (`session.allowance.export_sepa`); die Datei liest die Oberfläche danach.
 
+Ebenso kein eigener Befehl sind Zwischenablagen ohne fachliche Wirkung: Dateien, die eine Anwendung für das Profil
+Einreichung vorab hochlädt (`SessionSubmissionUpload`), wirken erst mit dem Befehl `submission.submit`, der sie einer
+Einreichung zuordnet. Der letzte Zugriff einer Person (`SessionUser.last_access`) ist ein Messwert wie oben.
+
 Diese Abgrenzung stand zuerst als Nachtrag vom 30.11.2026 unter dem ADR und ist seit dem 02.12.2026 Teil der
 Entscheidung.
 
