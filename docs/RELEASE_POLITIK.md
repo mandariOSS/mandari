@@ -45,7 +45,7 @@ entstehen die Patch-Versionen. Neue Pflegelinien entstehen nicht. Entwickelt wir
 `main` ist der Stand der Produktion.
 
 **Spiegel:** `main`, die Versionszweige und die Git-Tags gehen bei jedem Push auf `main` und jedem
-Release automatisch nach openCoDE (<https://gitlab.opencode.de/mandari/mandari>, Workflow
+Release automatisch nach openCode (<https://gitlab.opencode.de/mandari/mandari>, Workflow
 `.github/workflows/opencode-spiegel.yml`). Der Spiegel wird nur vorgespult, nie überschrieben;
 weicht er ab, schlägt der Workflow fehl.
 

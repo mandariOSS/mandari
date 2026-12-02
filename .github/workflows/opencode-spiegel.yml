@@ -1,5 +1,5 @@
 # =============================================================================
-# Spiegel auf openCoDE
+# Spiegel auf openCode
 # =============================================================================
 # Überträgt main, die Versionszweige release/* und die Git-Tags nach
 # https://gitlab.opencode.de/mandari/mandari, der Plattform der öffentlichen Verwaltung für offenen
@@ -9,13 +9,13 @@
 # holt ein Lauf alles Fehlende nach.
 #
 # Zugang: ein eigener Deploy-Key nur für das Spiegel-Projekt (Secret OPENCODE_SPIEGEL_SSH_KEY). Auf
-# openCoDE darf er auf main, release/* und Tags v* schreiben, alle drei sind dort geschützt.
+# openCode darf er auf main, release/* und Tags v* schreiben, alle drei sind dort geschützt.
 #
-# Gepusht wird ohne --force: Weicht ein Stand auf openCoDE ab (umgeschriebener Zweig, verschobener Tag),
-# wird der Lauf rot, statt den Spiegel zu überschreiben. Auf GitHub gelöschte Zweige bleiben auf openCoDE.
+# Gepusht wird ohne --force: Weicht ein Stand auf openCode ab (umgeschriebener Zweig, verschobener Tag),
+# wird der Lauf rot, statt den Spiegel zu überschreiben. Auf GitHub gelöschte Zweige bleiben auf openCode.
 # =============================================================================
 
-name: Spiegel openCoDE
+name: Spiegel openCode
 
 on:
   push:
@@ -33,7 +33,7 @@ concurrency:
 
 env:
   ZIEL: git@gitlab.opencode.de:mandari/mandari.git
-  # openCoDE veröffentlicht keine Fingerabdrücke; Schlüssel per ssh-keyscan am 02.12.2026
+  # openCode veröffentlicht keine Fingerabdrücke; Schlüssel per ssh-keyscan am 02.12.2026
   # (SHA256:a6Mr1O7cbsUcI8i+NDrcLlbDE2KUcMgtx+z/GPpwFV8). Ändert er sich, bricht der Lauf ab.
   HOST_SCHLUESSEL: gitlab.opencode.de ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJZv8TTjbbH1Sy+pq5ZiQdMJuNXWlFplsLycAjSiZH0/
 
@@ -55,7 +55,7 @@ jobs:
             clone --bare --quiet "https://github.com/${GITHUB_REPOSITORY}.git" spiegel.git
           git -C spiegel.git for-each-ref --format='%(refname)' 'refs/heads/main' 'refs/heads/release/' 'refs/tags/' | wc -l
 
-      - name: Nach openCoDE übertragen
+      - name: Nach openCode übertragen
         env:
           SCHLUESSEL: ${{ secrets.OPENCODE_SPIEGEL_SSH_KEY }}
           TAG: ${{ github.event.release.tag_name }}
@@ -85,7 +85,7 @@ jobs:
           fi
 
           {
-            echo "### Spiegel openCoDE"
+            echo "### Spiegel openCode"
             echo
             echo "Ziel: https://gitlab.opencode.de/mandari/mandari"
             echo
