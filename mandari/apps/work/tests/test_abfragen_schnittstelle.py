@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
@@ -25,7 +25,7 @@ from apps.accounts.oidc import bindings, catalog
 from apps.accounts.oidc.models import OAuthApplication, OAuthTokenUse
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
-from apps.common.tests.factories import OrganizationFactory
+from apps.common.tests.factories import OrganizationFactory as _OrganizationFactory
 from apps.work import abfragen, befehle
 from apps.work.befehle import aufgaben as aufgaben_befehle
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionProtocolEntry
@@ -38,6 +38,12 @@ from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlS
 from .befehlshilfen import api
 
 pytestmark = pytest.mark.django_db
+
+
+def OrganizationFactory(**felder: Any) -> Any:  # noqa: N802 – wie die Fabrik
+    """Organisation aus der Fabrik (ohne Typen)."""
+    return cast(Any, _OrganizationFactory)(**felder)
+
 
 RECHTE = ["dashboard.view", "tasks.view", "tasks.create", "faction.view_public", "faction.view_non_public"]
 
@@ -245,17 +251,18 @@ class TestAufgaben:
         eintrag = FactionProtocolEntry.objects.create(
             meeting=sitzung, agenda_item=noe_top, entry_type="action", created_by=mitglied, order=1
         )
-        aufgaben_services.import_protocol_entries(org, mitglied, [eintrag.pk])
+        aufgaben_services.import_protocol_entries(org, mitglied, [str(eintrag.pk)])
         assert Task.objects.get(related_protocol_entry=eintrag).related_faction_agenda_item == noe_top
 
     @pytest.mark.parametrize("stand", ["gast", "inaktiv", "auslauf"])
     def test_gast_inaktiv_und_auslauf(self, org: Any, mitglied: Any, stand: str) -> None:
         Task.objects.create(organization=org, title="Für alle", created_by=mitglied, visibility="organization")
-        felder = {
+        staende: dict[str, dict[str, Any]] = {
             "gast": {"is_guest": True},
             "inaktiv": {"is_active": False},
             "auslauf": {"is_active": False, "deletion_scheduled_at": timezone.now()},
-        }[stand]
+        }
+        felder = staende[stand]
         type(mitglied).objects.filter(pk=mitglied.pk).update(**felder)
         token = _token(mitglied.user, catalog.WORK_LESEN)
         assert _get(token, f"{org.slug}/aufgaben/").status_code == 403
