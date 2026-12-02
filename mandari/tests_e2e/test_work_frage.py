@@ -100,15 +100,19 @@ def test_frage_an_die_ratsdaten(
     page.get_by_label("Ihre Frage an die Ratsdaten").fill("Welche Sitzungen finden diese Woche statt?")
     page.get_by_role("button", name="Fragen", exact=True).click()
 
-    antwort = page.locator("#ki-antwort section")
-    expect(antwort).to_contain_text("maßgeblich sind die Quellen")
+    antwort = page.locator('#ki-antwort [data-testid="frage-antwort"]')
+    expect(antwort).to_contain_text("maßgeblich sind die Fundstellen")
     rat = f"/work/{frage['slug']}/ris/meetings/{frage['stadt'].rat_sitzung.pk}/"
-    expect(antwort.locator(f'a[href="{rat}"]').first).to_be_visible()
-    expect(antwort.get_by_role("heading", name="Quellen")).to_be_visible()
+    # Fundstellen als Fußnoten im Text und im Verzeichnis daneben (Issue #1488, Schritt 3)
+    expect(antwort.locator(f'sup a[href="{rat}"]').first).to_be_visible()
+    expect(antwort.get_by_role("heading", name="Fundstellen")).to_be_visible()
+    expect(antwort.locator('[data-testid="frage-belegpruefung"]')).to_contain_text("Belegprüfung")
     assert page.evaluate("() => document.documentElement.scrollWidth") <= breite
     if breite >= 1280:
         # Eine Fläche über die Breite des Inhalts, Quellen daneben: keine leere rechte Hälfte
-        rechts = page.evaluate("() => document.querySelector('#ki-antwort section').getBoundingClientRect().right")
+        rechts = page.evaluate(
+            "() => document.querySelector('[data-testid=\"frage-antwort\"]').getBoundingClientRect().right"
+        )
         assert (breite - rechts) / breite <= 0.25, f"Rechts mehr als ein Viertel frei bei {breite} px: {rechts}"
     # Die Antwort rückt nach dem Einschwingen ins Bild (show:#ki-antwort:top); axe zählt Bedienelemente unter der
     # klebenden Kopfzeile als verdeckt, also erst nach dem Austausch und dem Scrollen von oben prüfen

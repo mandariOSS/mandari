@@ -46,9 +46,23 @@ spec:
         - name: postgres
           image: {{ .Values.postgres.image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- $einstellungen := list }}
+          {{- range $name, $wert := .Values.postgres.settings }}
+          {{- if not (kindIs "invalid" $wert) }}
+          {{- $einstellungen = append $einstellungen (printf "%s=%v" $name $wert) }}
+          {{- end }}
+          {{- end }}
           {{- with .Values.postgres.sharedPreloadLibraries }}
-          # Der Einstiegspunkt des Images stellt "postgres" voran, wenn das erste Argument mit "-" beginnt
-          args: ["-c", {{ printf "shared_preload_libraries=%s" . | quote }}]
+          {{- $einstellungen = append $einstellungen (printf "shared_preload_libraries=%s" .) }}
+          {{- end }}
+          {{- with $einstellungen }}
+          # Grundeinstellungen wie in docker-compose.yml (postgres.settings, postgres.sharedPreloadLibraries). Der
+          # Einstiegspunkt des Images stellt "postgres" voran, wenn das erste Argument mit "-" beginnt
+          args:
+            {{- range . }}
+            - "-c"
+            - {{ . | quote }}
+            {{- end }}
           {{- end }}
           ports:
             - name: postgres
