@@ -608,7 +608,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-11-10 | `3a63808d` + #1304 | erste Erhebung | 55 | 4 | 7 | 32 | 6 | 0 | 126 | – | 0 | 13 | 54 | – | – |
 | 2026-11-28 | `c33c6126` + #1607 | Befehlsschicht, K9 neu | 56 | 4 | 7 | 34 | 6 | 0 | 124 | – | 0 | 13 | 54 | – | 204 |
 | 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
-| 2026-12-03 | `d4aadca0` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
+| 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
 
 ### 5.3 Zählregeln
 

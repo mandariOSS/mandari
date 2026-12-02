@@ -1,7 +1,7 @@
 # Installationsprofile: Module schaltbar, Kriterien für eigene Dienste
 
 - Status: vorgeschlagen (Entwurf). Stufe 1 ist im Code: Schalter, Katalog, Prüfung je Profil in der CI. Die
-  Kandidaten sind bewertet (Abschnitt 5, Stand 03.12.2026).
+  Kandidaten sind bewertet (Abschnitt 5, Stand 02.12.2026).
 - Datum: 2026-11-28
 - Issue: #1594 (Teil von #495)
 - Hängt ab von: [A1 Schichtenmodell](20260929-schichtenmodell.md),
@@ -79,7 +79,7 @@ Abonnements und Probeseiten, nicht die geladenen Einstiege.
 
 **Arbeitsliste:** `manage.py installationsprofil_stufe2` zählt je Modul mit eigenen Apps, was das Abschalten ohne
 Tabellen verhindert: Fremdschlüssel von außerhalb, Migrationen von außerhalb, die von einer Migration des Moduls
-abhängen, und Importe von außerhalb aus dem Bestand der import-linter-Verträge. Stand 03.12.2026:
+abhängen, und Importe von außerhalb aus dem Bestand der import-linter-Verträge. Stand 02.12.2026:
 
 | Modul | Fremdschlüssel | Migrationen | Importe | Größte Brocken |
 |---|---:|---:|---:|---|
@@ -112,7 +112,7 @@ Server für die Texterkennung) sind der erste Schritt und oft genug.
 
 ### 5. Kandidaten und Bewertung
 
-Stand 03.12.2026 (`dev`, Release 0.14.3). „ja“ heißt erfüllt und belegt, „teilweise“ nennt, was fehlt, „nein“ ist
+Stand 02.12.2026 (`dev`, Release 0.14.3). „ja“ heißt erfüllt und belegt, „teilweise“ nennt, was fehlt, „nein“ ist
 nicht erfüllt. Belege: Kennzahlen aus `docs/DATENDREHSCHEIBE.md`, Abschnitt 5 (K1, K2a, K5, K5b, K7), die Dienste
 je Rolle in `docs/MONITORING.md` und die genannten ADRs und Issues.
 

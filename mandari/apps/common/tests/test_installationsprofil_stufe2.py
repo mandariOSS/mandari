@@ -20,7 +20,7 @@ from apps.common.management.commands import installationsprofil_stufe2 as stufe2
 
 SESSION = ("apps.session",)
 WORK = ("apps.work",)
-#: Stand 03.12.2026 (ADR „Installationsprofile“, Abschnitt 3): sinkt ein Wert, hier und in der ADR nachziehen
+#: Stand 02.12.2026 (ADR „Installationsprofile“, Abschnitt 3): sinkt ein Wert, hier und in der ADR nachziehen
 OBERGRENZEN = {"session": {"fremdschluessel": 3, "migrationen": 2}, "work": {"fremdschluessel": 1, "migrationen": 1}}
 
 
