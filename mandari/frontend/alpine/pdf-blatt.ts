@@ -43,21 +43,18 @@ const MAX_BREITE = 1240
 /** Höchstens so viele Seiten behalten ihren Canvas */
 const BEHALTEN = 6
 
-let leistenbreite: number | null = null
-
 /**
  * Breite einer senkrechten Bildlaufleiste (eigenes Format in input.css, unter Windows 8 px; eingeblendete Leisten am
- * Handy und unter macOS 0), einmal gemessen.
+ * Handy und unter macOS 0). Jedes Mal gemessen: Die Art der Leiste kann sich während der Sitzung ändern (macOS mit
+ * angeschlossener Maus).
  */
 function leiste(): number {
-  if (leistenbreite === null) {
-    const probe = document.createElement('div')
-    probe.style.cssText = 'position:absolute;top:0;left:0;width:100px;height:100px;overflow:scroll;visibility:hidden'
-    document.body.appendChild(probe)
-    leistenbreite = Math.max(0, probe.offsetWidth - probe.clientWidth)
-    probe.remove()
-  }
-  return leistenbreite
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:absolute;top:0;left:0;width:100px;height:100px;overflow:scroll;visibility:hidden'
+  document.body.appendChild(probe)
+  const breite = Math.max(0, probe.offsetWidth - probe.clientWidth)
+  probe.remove()
+  return breite
 }
 
 export class PdfBlatt {
@@ -86,9 +83,10 @@ export class PdfBlatt {
     flaeche.appendChild(this.inhalt)
     flaeche.addEventListener('scroll', () => this.planeSeitenmeldung(), { passive: true })
     if (typeof ResizeObserver !== 'undefined') {
+      // Meldet auch eine Leiste, die erscheint oder verschwindet; neu aufgebaut wird nur, wenn sich `breite()` ändert
+      // (anderes Fenster, andere Art der Leiste), nicht schon, weil die Leiste zu sehen ist
       this.groesse = new ResizeObserver(() => this.planeNeuaufbau())
-      // Außenmaß: Eine Bildlaufleiste, die erscheint oder verschwindet, ändert es nicht
-      this.groesse.observe(flaeche, { box: 'border-box' })
+      this.groesse.observe(flaeche)
     }
   }
 
