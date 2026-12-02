@@ -1361,6 +1361,11 @@ def test_gestrichener_text_behaelt_seinen_vorschub() -> None:
         raw, _befehle(([], b"BT"), tj, td, rest, ([], b"ET")), [weg, bleibt], None, None, [0]
     )
     assert [b for _, b in mit_position] == [b"BT", b"Td", b"Tj", b"ET"]
+    # Zwei gestrichene Befehle vor dem bleibenden: Beide Vorschübe bleiben (unsichtbar)
+    zwei = pdf_treu._befehle_filtern(
+        raw, _befehle(([], b"BT"), tj, tj, rest, ([], b"ET")), [weg, weg, bleibt], None, None, [0]
+    )
+    assert [b for _, b in zwei] == [b"BT", b"Tr", b"Tj", b"Tr", b"Tr", b"Tj", b"Tr", b"Tj", b"ET"]
 
 
 def test_gefiltertes_formular_ist_eine_kopie() -> None:

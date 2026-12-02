@@ -2746,11 +2746,17 @@ def _befehle_filtern(
         return objekte[position - 1]
 
     def folgender_text_bleibt(ab: int) -> bool:
-        """Zeigt ein späterer Text im selben Block ohne neue Position (Td, Tm, T*) dessen Vorschub?"""
+        """
+        Bleibt ein späterer Text im selben Block ohne neue Position (Td, Tm, T*)? Er setzt nach dem Vorschub aller
+        Textbefehle davor an, auch wenn mehrere hintereinander wegfallen.
+        """
+        naechster = position
         for _, folgender in befehle[ab:]:
             if folgender in (b"Tj", b"TJ"):
-                return position < len(objekte) and not objekte[position][1]
-            if folgender in (b"ET", b"Td", b"TD", b"Tm", b"T*", b"'", b'"'):
+                if naechster < len(objekte) and not objekte[naechster][1]:
+                    return True
+                naechster += 1
+            elif folgender in (b"ET", b"Td", b"TD", b"Tm", b"T*", b"'", b'"'):
                 return False
         return False
 
