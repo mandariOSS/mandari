@@ -42,6 +42,13 @@ _HEX_FARBE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _WORT = re.compile(r"[^\W\d_]+")
 
 
+def suche_eigene() -> bool:
+    """True, wenn die Suche über eigene Inhalte eingeschaltet ist (``WORK_SUCHE=aktiv``, Issue #1698)."""
+    from django.conf import settings
+
+    return str(getattr(settings, "WORK_SUCHE", "aus")) == "aktiv"
+
+
 def neues_design(organization: Any) -> bool:
     """True, wenn die Organisation das neue Erscheinungsbild von Work eingeschaltet hat (Issue #852)."""
     return bool(organization is not None and getattr(organization, "work_new_design", False))
@@ -389,7 +396,9 @@ def navigation(organization: Any, membership: Any, url_name: str) -> dict[str, A
         neu = [_eintrag(ziel, slug, False) for ziel, recht in NEU if membership.has_permission(recht)]
 
     neu = [eintrag for eintrag in neu if eintrag["url"]]
-    suche_url = "" if ist_gast else _url(Ziel("suche", "Suche", "work:ris_search"), slug)
+    # Mit der Suche über eigene Inhalte (Issue #1698) öffnen Strg K und „/“ sie statt der Recherche
+    eigene = suche_eigene()
+    suche_url = "" if ist_gast else _url(Ziel("suche", "Suche", "work:suche" if eigene else "work:ris_search"), slug)
 
     return {
         "bereich": bereich,
@@ -406,6 +415,7 @@ def navigation(organization: Any, membership: Any, url_name: str) -> dict[str, A
         "ist_gast": ist_gast,
         "start_url": bereiche[0]["url"],
         "suche_url": suche_url,
+        "suche_eigene": eigene,
         "raum_kuerzel": raum_kuerzel(organization.name),
         "raum_farbe": raum_farbe(organization),
         "raum_art": raum_art(organization),
@@ -459,6 +469,8 @@ def rahmen_kontext(request: HttpRequest) -> dict[str, Any]:
     kontext: dict[str, Any] = {
         "work_neues_design": aktiv,
         "work_neuigkeiten_neu": neuigkeiten.ungesehen(getattr(request, "user", None)),
+        # Eintrag „Suche“ im bisherigen Rahmen (Issue #1698); der neue Rahmen nimmt suche_url
+        "work_suche_eigene": suche_eigene(),
     }
     if aktiv:
         match = getattr(request, "resolver_match", None)

@@ -269,6 +269,7 @@ die diese Person nennen, im Journal geleert.
 | `work.checklistitem.toggle` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste abhaken |
 | `work.comment.create` | Befehl | 1 | `apps.work` | intern | Kommentar anlegen |
 | `work.comment.resolve` | Befehl | 1 | `apps.work` | intern | Kommentar erledigen |
+| `work.content.changed` | Ereignis | 1 | `apps.work` | intern | Inhalt einer Organisation geändert |
 | `work.council_party.create` | Befehl | 1 | `apps.work` | personenbezogen | Ratsfraktion anlegen |
 | `work.council_party.delete` | Befehl | 1 | `apps.work` | personenbezogen | Ratsfraktion löschen |
 | `work.council_party.update` | Befehl | 1 | `apps.work` | personenbezogen | Ratsfraktion ändern |
@@ -1958,6 +1959,31 @@ Beispiel 2:
   "status": "converted",
   "previous_status": "accepted",
   "paper": "5b2d7c1e-8f3a-5e9b-a4c6-1d2e3f4a5b6c"
+}
+```
+
+### work.content.changed v1
+
+**Inhalt einer Organisation geändert.** Ein durchsuchbarer Inhalt einer Organisation in Work wurde angelegt, geändert (Operation upsert) oder gelöscht (Operation delete): Dokument, Datei, Aufgabe, Kommentar, Notiz, Position, interne Sitzung mit Tagesordnung, Protokoll und Beschlüssen, Termin. Auslöser für den verschlüsselten Suchindex der Organisation (Issue #1698); der Abnehmer liest den Inhalt selbst nach. Aggregat: das Objekt (z. B. Document, Task).
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.content.changed/v1.json`](../mandari/hub/contracts/schemas/work.content.changed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `organization` | ja | Zeichenkette (uuid) | Organisation, der der Inhalt gehört. |
+| `kind` | ja | Code: `dokument`, `datei`, `dokument_kommentar`, `aufgabe`, `aufgabe_kommentar`, `vorlagen_kommentar`, `vorbereitung`, `top_notiz`, `private_notiz`, `redebeitrag`, `position`, `fraktionssitzung`, `fraktions_top`, `protokoll`, `beschluss`, `termin`, `terminumfrage` | Art des Inhalts im Suchindex. |
+| `object` | ja | Zeichenkette (uuid) | Kennung des Objekts. |
+
+Beispiel 1:
+
+```json
+{
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "kind": "aufgabe",
+  "object": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 }
 ```
 

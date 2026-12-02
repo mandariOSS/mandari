@@ -56,6 +56,11 @@ class WorkConfig(AppConfig):
 
         verknuepfungen.register()
 
+        # Suche über die eigenen Inhalte: Änderungen als work.content.changed melden, nur mit WORK_SUCHE=aktiv (#1698)
+        from apps.work.suche import ereignisse as suche_ereignisse
+
+        suche_ereignisse.register()
+
         # Sichtschutz für Nichtöffentliches: jede Anmeldung beginnt verdeckt (Issue #1201)
         from apps.work import sichtschutz
 

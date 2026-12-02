@@ -46,6 +46,9 @@ from apps.work.organization.models import DataExport, MemberAbsence, MemberChang
 # Verknüpfungen mit dem RIS-Bestand (Issue #547)
 from apps.work.ris.models import RisAnker, RisNeuzuordnung
 
+# Suchindex der eigenen Inhalte, verschlüsselt (Issue #1698)
+from apps.work.suche.models import SuchEintrag, SuchSchnappschuss, SuchStand
+
 # Support
 from apps.work.support.models import (
     SupportTicket,
@@ -115,4 +118,8 @@ __all__ = [
     # RIS-Verknüpfungen
     "RisAnker",
     "RisNeuzuordnung",
+    # Suchindex
+    "SuchEintrag",
+    "SuchSchnappschuss",
+    "SuchStand",
 ]

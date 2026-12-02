@@ -132,6 +132,10 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     # Beschreibung eines eigenen Termins im Kalender (Issue #1489)
     *_tenant("work.Termin", "description_encrypted", paths=_ORG),
     *_tenant("work.Terminumfrage", "description_encrypted", paths=_ORG),
+    # Suchindex der eigenen Inhalte (Issue #1698): Suchteil und Text je Objekt
+    *_tenant("work.SuchEintrag", "such_encrypted", "text_encrypted", paths=_ORG, batch_size=_LARGE),
+    # Schnappschuss des ganzen Index, in Teilen bis 32 MB, jeder Teil für sich verschlüsselt
+    *_tenant("work.SuchSchnappschuss", "daten_encrypted", paths=_ORG, batch_size=1),
     # --- Session (Verwaltungs-RIS) ---------------------------------------------------------------
     *_tenant(
         "session.SessionPerson",

@@ -416,3 +416,72 @@ und niemand sie unbeabsichtigt wieder einschaltet.
 | Ein Befund nur in einer Breite oder Rolle | Schalter an lassen, wenn die Arbeit nicht behindert ist; Issue mit Bild aus der Demo |
 
 Weil der Schalter keine Daten verändert, braucht der Rückweg keine Datensicherung und keine Migration.
+
+## 4. Suche über die eigenen Inhalte
+
+Die Suche in Work (`/work/<org>/suche/`, im neuen Rahmen Strg K und „/“, im bisherigen der Eintrag „Suche“ in der
+Seitenleiste) findet die Inhalte der Organisation zusammen mit den Ratsdaten: Dokumente (Text im Editor), Dateien
+an Dokumenten mit dem Text der Texterkennung, Aufgaben samt Checkliste und Kommentaren, interne Sitzungen mit
+Tagesordnung, Protokolleinträgen und Beschlüssen, Notizen, private Notizen, Redebeiträge und Positionen der
+Sitzungsvorbereitung, Kommentare zu Dokumenten und Vorlagen, Termine und Terminumfragen (Issue #1698).
+Entscheidung, Sicherheit und Messung: [ADR Suche über eigene Inhalte](adr/20261203-work-suche-verschluesselt.md).
+
+### Was die Suche kann
+
+- **Wörter:** deutsche Grundformen („Radwege“ findet „Radweg“), Umlaute und ß gleichwertig („Buerger“ findet
+  „Bürger“), Wortanfänge und Teile zusammengesetzter Wörter („Radweg“ findet „Schulradwegekonzept“), ein Tippfehler,
+  genaue Wortfolgen in Anführungszeichen. Der Titel zählt mehr als der Text; wer alle Suchwörter enthält, steht vorn.
+- **Bedeutung:** kommunale Synonyme (`insight_search.synonyms`) und, wenn eine Einbettung eingerichtet ist
+  (`WORK_SUCHE_EINBETTUNG`, nur Modelle im eigenen Betrieb), thematisch ähnliche Inhalte. Beide Ranglisten werden
+  verschmolzen (Reciprocal Rank Fusion). Treffer nur über die Bedeutung tragen „ähnliches Thema“.
+- **Gruppen:** Reiter je Bereich mit Zahl; auf „Alles“ je Bereich die ersten fünf Treffer, darunter die ersten
+  Treffer der Ratsdaten (dieselbe Suche wie die Recherche) mit dem Weg zur Recherche.
+
+### Rechte
+
+Jeder Treffer wird bei jeder Anfrage mit den Abfragen der Ansicht geprüft, zu der er führt (`apps/work/suche/arten.py`),
+nie beim Indexieren. Was jemand nicht öffnen darf, erscheint nicht; Gelöschtes und Entzogenes (Freigabe, Rolle,
+Vereidigung, Sitzungsart) verschwindet sofort, auch bevor der Index nachgezogen ist. Nichtöffentliches erscheint mit
+Sichtschutz. Dokumente im Ordner „Nichtöffentliche Vorgänge“ zeigen keinen Ausschnitt, weil jedes Lesen ihres Inhalts
+protokolliert wird. Gäste haben keine Suche.
+
+### Speicherung
+
+Der Index liegt je Organisation in `work_sucheintrag` (je Objekt Suchteil und Text, beide mit dem Mandantenschlüssel
+verschlüsselt) und als Schnappschuss in `work_suchschnappschuss`. Lesbar sind nur Art, Kennung und Zeitpunkt einer
+Änderung. Entschlüsselt wird er nur im Arbeitsspeicher der Anwendung, die gerade sucht; nichts davon geht in Valkey, in
+den Dateicache oder auf die Platte. Schlüsselwechsel (`rotate_encryption`) und Sicherung erfassen ihn wie jedes
+verschlüsselte Feld (`apps/common/crypto_registry.py`).
+
+### Aktualisierung
+
+Jede Änderung an einem durchsuchbaren Inhalt meldet Work als Ereignis `work.content.changed` (Signale in
+`apps/work/suche/ereignisse.py`); das Abonnement `work.suche` schreibt die Einträge aus dem aktuellen Bestand neu,
+Löschungen hinterlassen einen Grabstein. Den Text hochgeladener Dateien erkennt der Auftrag `suchindex_dateien` in
+der Warteschlange `ocr` (`worker-heavy`). Ein Prozess lädt den Bestand einer Organisation beim ersten Suchen
+(Schnappschuss plus Änderungen danach) und danach bei jeder Suche nur, was sich geändert hat.
+
+### Einschalten und Betrieb
+
+| Einstellung | Bedeutung |
+|---|---|
+| `WORK_SUCHE` | `aus` (Standard): keine Ereignisse, kein Index, Strg K öffnet die Recherche. `aktiv`: Ereignisse, Abonnement, Seite |
+| `WORK_SUCHE_EINBETTUNG` | Pfad einer Funktion, die eine Einbettung nach `apps.work.suche.bedeutung.Einbettung` liefert; leer = ohne Vektoren |
+| `WORK_SUCHE_SPEICHER_MB` | Speicher je Anwendungsprozess für entschlüsselte Bestände (Standard 512) |
+| `WORK_SUCHE_LEERLAUF_MINUTEN` | ungenutzte Bestände verwirft der Prozess nach dieser Zeit (Standard 30) |
+| `WORK_SUCHE_OCR_SEITEN` | höchstens so viele Seiten einer Datei erkennen (Standard 50) |
+
+Nach dem Einschalten entsteht der Index einer Organisation bei ihrer ersten Suche (Auftrag `suchindex_aufbauen`,
+Hinweis auf der Seite, bis er fertig ist) oder vorab mit dem Verwaltungsbefehl:
+
+```bash
+python manage.py work_suchindex aufbauen                    # alle aktiven Organisationen
+python manage.py work_suchindex aufbauen --organisation <slug> --dateitext sofort
+python manage.py work_suchindex stand                       # Einträge, Grabsteine, letzter Aufbau je Organisation
+python manage.py work_suchindex aufraeumen                  # Grabsteine älter als zwei Tage
+python manage.py work_suchindex leeren --organisation <slug>
+```
+
+Ein Wechsel des Einbettungsmodells macht die gespeicherten Vektoren unbrauchbar; danach `work_suchindex aufbauen`.
+**Rückweg:** `WORK_SUCHE=aus` und Neustart (die Daten bleiben, die Recherche ist wieder die Suche); den Index entfernt
+`work_suchindex leeren`.
