@@ -306,6 +306,9 @@ WORK_ANFRAGEN_IMAP_PORT = int(os.environ.get("WORK_ANFRAGEN_IMAP_PORT", "993"))
 WORK_ANFRAGEN_IMAP_BENUTZER = os.environ.get("WORK_ANFRAGEN_IMAP_BENUTZER", "").strip()
 WORK_ANFRAGEN_IMAP_PASSWORT = os.environ.get("WORK_ANFRAGEN_IMAP_PASSWORT", "")
 WORK_ANFRAGEN_IMAP_ORDNER = os.environ.get("WORK_ANFRAGEN_IMAP_ORDNER", "INBOX").strip() or "INBOX"
+# Kennung (authserv-id) des eigenen Mailservers in ``Authentication-Results``: Angenommen wird nur, was er als echt
+# bestätigt (DMARC oder DKIM der Absenderdomain). Ohne Kennung gibt es keinen Eingang.
+WORK_ANFRAGEN_PRUEFER = os.environ.get("WORK_ANFRAGEN_PRUEFER", "").strip().lower()
 # Woher check_service_levels die Metriken der laufenden Instanz holt (leer = Fehlerquote nicht prüfen).
 # Der Abruf setzt den Host-Header auf den ersten Eintrag aus ALLOWED_HOSTS, damit Django die
 # Loopback-Adresse nicht mit 400 abweist.

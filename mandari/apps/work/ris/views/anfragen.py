@@ -64,6 +64,7 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
         uebernommen = eingang.zum_uebernehmen(ansicht.membership, request.GET.get("eingang", ""))
         if uebernommen is not None:
             context["eingang_id"], context["anfrage_text"] = uebernommen
+            context["eingang_zu_lang"] = len(context["anfrage_text"]) > anfragen.MAX_ANFRAGE
         return self.response_class(
             request=request, template=[anfragen.SEITE], context=context, using=self.template_engine
         )

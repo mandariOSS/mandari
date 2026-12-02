@@ -11,14 +11,18 @@ Grenzen:
 
 * **Kein KI-Aufruf beim Eingang.** Eine weitergeleitete Mail enthält fast immer Namen und Kontaktdaten. Sie geht erst an
   den KI-Dienst, wenn die Person sie geprüft und den Entwurf selbst angestoßen hat; die Filter gegen Kontaktdaten
-  gelten dann wie immer. Beim Übernehmen ersetzt Work erkannte Kontaktdaten schon durch einen Platzhalter und lässt
-  die Kopfzeilen der Weiterleitung weg; Namen erkennt es nicht, die entfernt die Person.
-* **Nur von Mitgliedern.** Angenommen wird nur, was von der Adresse eines aktiven Mitglieds (kein Gast) der
-  Organisation kommt, an die Kennung dieser Organisation geht und deren Eingang eingeschaltet ist. Alles andere fällt
-  weg, ohne Antwort. Höchstens ``MAX_JE_TAG`` Anfragen je Organisation und Tag.
-* **Nur die Person, die weitergeleitet hat**, sieht die Anfrage. Gespeichert werden Betreff und Text verschlüsselt,
-  nicht der ursprüngliche Absender und keine Anhänge. Nach dem Entwurf oder auf „Verwerfen“ ist die Anfrage gelöscht,
-  sonst nach ``AUFBEWAHRUNG_TAGE`` Tagen. Im Postfach löscht der Abruf jede gelesene Nachricht.
+  gelten dann wie immer.
+* **Gespeichert wird nur bereinigter Text.** Vor dem Verschlüsseln fallen Kopfzeilen der Weiterleitung, zitierte Zeilen
+  und alles ab dem Signaturtrenner weg; erkannte Kontaktdaten und Hausnummern ersetzt ein Platzhalter. Namen erkennt
+  Work nicht, die entfernt die Person vor dem Entwurf. Den ursprünglichen Absender und Anhänge speichert Work nicht.
+* **Nur echte Weiterleitungen von Mitgliedern.** Angenommen wird nur, was an die eingeschaltete Adresse der Organisation
+  geht, von der Adresse eines aktiven Mitglieds (kein Gast) kommt und laut Prüfung des eigenen Mailservers
+  (``Authentication-Results`` mit der Kennung ``WORK_ANFRAGEN_PRUEFER``) echt ist: DMARC bestanden oder eine gültige
+  DKIM-Signatur der Absenderdomain. Alles andere fällt weg, ohne Antwort. Höchstens ``MAX_JE_TAG`` Anfragen je
+  Organisation und ``MAX_JE_PERSON`` je Person und Tag, Nachrichten bis ``MAX_GROESSE`` Bytes.
+* **Nur die Person, die weitergeleitet hat**, sieht die Anfrage. Nach dem Entwurf oder auf „Verwerfen“ ist sie gelöscht,
+  sonst nach ``AUFBEWAHRUNG_TAGE`` Tagen. Im Postfach löscht der Abruf jede bearbeitete Nachricht; das Postfach muss
+  deshalb allein diesem Zweck dienen.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ import logging
 import re
 import secrets
 import ssl
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from email.message import EmailMessage
@@ -39,6 +44,7 @@ from html import unescape
 from typing import Any, Final
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.urls import reverse
@@ -48,36 +54,45 @@ logger = logging.getLogger(__name__)
 
 AUFBEWAHRUNG_TAGE: Final = 30
 MAX_JE_TAG: Final = 50
+MAX_JE_PERSON: Final = 20
 MAX_TEXT: Final = 20_000
 MAX_BETREFF: Final = 200
-#: Höchstens so viele Nachrichten je Abruf (der nächste Lauf holt den Rest)
+#: Größere Nachrichten (Anhänge) holt der Abruf gar nicht erst, er löscht sie ungelesen
+MAX_GROESSE: Final = 2_000_000
+#: Höchstens so viele Nachrichten und so viele Sekunden je Abruf (der nächste Lauf holt den Rest)
 MAX_JE_ABRUF: Final = 200
+ZEITBUDGET: Final = 180.0
+#: Nach so vielen gescheiterten Versuchen gilt eine Nachricht als unlesbar und wird gelöscht
+MAX_VERSUCHE: Final = 3
 ERSATZ: Final = "[entfernt]"
 
 #: Kopfzeilen einer weitergeleiteten Nachricht im Text (Thunderbird, Outlook, Apple Mail, Gmail; deutsch und englisch)
 _KOPFZEILE: Final = re.compile(
-    r"^\s*(?:>\s*)?(?:Von|From|An|To|Cc|Kopie|Gesendet|Sent|Datum|Date|Betreff|Subject|Antwort an|Reply-To)\s*:.*$",
+    r"^[ \t]*(?:Von|From|An|To|Cc|Kopie|Gesendet|Sent|Datum|Date|Betreff|Subject|Antwort an|Reply-To)[ \t]*:.*$",
     re.IGNORECASE | re.MULTILINE,
 )
 _WEITERLEITUNG: Final = re.compile(
-    r"^\s*-{2,}\s*(?:Weitergeleitete Nachricht|Forwarded message|Original-Nachricht|Original Message|Ursprüngliche "
-    r"Nachricht)\s*-{2,}\s*$",
+    r"^[ \t]*-{2,}[ \t]*(?:Weitergeleitete Nachricht|Forwarded message|Original-Nachricht|Original Message|"
+    r"Ursprüngliche Nachricht)[ \t]*-{2,}[ \t]*$",
     re.IGNORECASE | re.MULTILINE,
 )
 _BETREFF_VORSATZ: Final = re.compile(r"^\s*(?:(?:wg|fwd?|wtr|aw|re)\s*:\s*)+", re.IGNORECASE)
 _BLOCK_ENDE: Final = re.compile(r"</(?:p|div|h[1-6]|li|tr|blockquote)\s*>|<br\s*/?>", re.IGNORECASE)
+#: Marken; ohne ``<`` im Inneren, damit die Suche linear bleibt
+_MARKE: Final = re.compile(r"<[^<>]*>")
 
 
 # --- Adresse ----------------------------------------------------------------------------------------------
 
 
 def konfiguriert() -> bool:
-    """Gibt es einen Eingang (Adresse und Zugang zum Postfach)?"""
+    """Gibt es einen Eingang (Adresse, Zugang zum Postfach und Kennung der Prüfung des eigenen Mailservers)?"""
     return bool(
         "@" in str(getattr(settings, "WORK_ANFRAGEN_ADRESSE", ""))
         and getattr(settings, "WORK_ANFRAGEN_IMAP_HOST", "")
         and getattr(settings, "WORK_ANFRAGEN_IMAP_BENUTZER", "")
         and getattr(settings, "WORK_ANFRAGEN_IMAP_PASSWORT", "")
+        and getattr(settings, "WORK_ANFRAGEN_PRUEFER", "")
     )
 
 
@@ -87,7 +102,7 @@ def _basis() -> tuple[str, str]:
 
 
 def neue_kennung() -> str:
-    """Zufällige Kennung für die Adresse: 20 Kleinbuchstaben und Ziffern (rund 100 Bit)."""
+    """Zufällige Kennung für die Adresse: 20 Kleinbuchstaben und Ziffern (80 Bit)."""
     return secrets.token_hex(10)
 
 
@@ -139,6 +154,32 @@ def _absender(nachricht: EmailMessage) -> str:
     return absender[0][1].strip().lower() if absender else ""
 
 
+def echt(nachricht: EmailMessage, absender: str) -> bool:
+    """
+    Hat der eigene Mailserver die Nachricht als echt bestätigt? Gelesen werden nur ``Authentication-Results`` mit der
+    Kennung ``WORK_ANFRAGEN_PRUEFER`` (fremde Kopfzeilen dieses Namens kann jeder Absender mitschicken). Echt heißt:
+    ``dmarc=pass`` oder ``dkim=pass`` mit ``header.d`` der Absenderdomain bzw. einer ihrer übergeordneten Domains.
+    """
+    pruefer = str(getattr(settings, "WORK_ANFRAGEN_PRUEFER", "")).strip().lower()
+    domain = absender.rpartition("@")[2]
+    if not pruefer or not domain:
+        return False
+    for wert in nachricht.get_all("Authentication-Results") or []:
+        kennung, _semikolon, ergebnisse = " ".join(str(wert).split()).partition(";")
+        if kennung.strip().lower().split(" ")[0] != pruefer:
+            continue
+        for ergebnis in ergebnisse.split(";"):
+            teile = ergebnis.strip().lower()
+            if teile.startswith("dmarc=pass"):
+                return True
+            signiert = re.search(r"header\.d=([a-z0-9.-]+)", teile)
+            if teile.startswith("dkim=pass") and signiert:
+                d = signiert.group(1)
+                if domain == d or domain.endswith("." + d):
+                    return True
+    return False
+
+
 def _text(nachricht: EmailMessage) -> str:
     """Text der Nachricht: der Textteil, sonst der HTML-Teil ohne Marken; Anhänge nie."""
     teil = nachricht.get_body(preferencelist=("plain", "html"))
@@ -149,9 +190,31 @@ def _text(nachricht: EmailMessage) -> str:
     except (LookupError, UnicodeDecodeError):
         return ""
     if teil.get_content_subtype() == "html":
-        inhalt = unescape(re.sub(r"<[^>]*>", " ", _BLOCK_ENDE.sub("\n", inhalt[: MAX_TEXT * 10])))
+        inhalt = unescape(_MARKE.sub(" ", _BLOCK_ENDE.sub("\n", inhalt[: MAX_TEXT * 10])))
     zeilen = (" ".join(zeile.split()) for zeile in inhalt.replace("\r\n", "\n").split("\n"))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(zeilen)).strip()[:MAX_TEXT]
+
+
+def bereinigen(text: str) -> str:
+    """
+    Text, wie Work ihn speichert: ohne Kopfzeilen der Weiterleitung, ohne zitierte Zeilen, ohne alles ab dem
+    Signaturtrenner („-- “), mit Platzhaltern statt erkannter Kontaktdaten und Hausnummern.
+    """
+    from insight_ai.services.chat_filters import PII_PATTERNS
+    from insight_core.services.ortsschutz import hausnummern_auslassen
+
+    zeilen = []
+    for zeile in text.split("\n"):
+        if zeile.strip() in {"--", "-- "}:
+            break
+        if zeile.lstrip().startswith(">"):
+            continue
+        zeilen.append(zeile)
+    text = _WEITERLEITUNG.sub("", _KOPFZEILE.sub("", "\n".join(zeilen)))
+    for muster, _art in PII_PATTERNS:
+        text = muster.sub(ERSATZ, text)
+    text = hausnummern_auslassen(text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 def _mitglied(organization: Any, absender: str) -> Any:
@@ -169,6 +232,17 @@ def _mitglied(organization: Any, absender: str) -> Any:
     )
 
 
+def _unter_grenze(schluessel: str, grenze: int, now: datetime) -> bool:
+    """Tageszähler im Cache; unabhängig davon, ob Anfragen danach gelöscht werden."""
+    voll = f"work-eingang:{schluessel}:{now:%Y%m%d}"
+    cache.add(voll, 0, timeout=2 * 24 * 3600)
+    try:
+        return int(cache.incr(voll)) <= grenze
+    except ValueError:  # Eintrag inzwischen verfallen
+        cache.set(voll, 1, timeout=2 * 24 * 3600)
+        return True
+
+
 def verarbeiten(nachricht: EmailMessage, bericht: Bericht, *, now: datetime | None = None) -> None:
     """Eine Nachricht prüfen und als eingegangene Anfrage ablegen (oder verwerfen, mit Grund im Bericht)."""
     from .models import AnfrageEingang, EingegangeneAnfrage
@@ -179,28 +253,31 @@ def verarbeiten(nachricht: EmailMessage, bericht: Bericht, *, now: datetime | No
     if eingang is None or not eingang.aktiv:
         bericht.ablehnen("unbekannte Adresse")
         return
-    mitglied = _mitglied(eingang.organization, _absender(nachricht))
+    absender = _absender(nachricht)
+    mitglied = _mitglied(eingang.organization, absender)
     if mitglied is None:
         bericht.ablehnen("kein Mitglied")
         return
-    seit = now - timedelta(days=1)
-    if EingegangeneAnfrage.objects.filter(organization=eingang.organization, eingegangen_am__gte=seit).count() >= (
-        MAX_JE_TAG
+    if not echt(nachricht, absender):
+        bericht.ablehnen("nicht bestätigt")
+        return
+    if not _unter_grenze(f"org:{eingang.organization_id}", MAX_JE_TAG, now) or not _unter_grenze(
+        f"person:{mitglied.pk}", MAX_JE_PERSON, now
     ):
         bericht.ablehnen("zu viele")
         return
-    text = _text(nachricht)
+    text = bereinigen(_text(nachricht))
     if not text:
         bericht.ablehnen("ohne Text")
         return
-    kennung = str(nachricht.get("Message-ID") or "").strip() or f"{_absender(nachricht)}|{text[:500]}"
+    kennung = str(nachricht.get("Message-ID") or "").strip() or f"{absender}|{text[:500]}"
     anfrage = EingegangeneAnfrage(
         organization=eingang.organization,
         weitergeleitet_von=mitglied,
         nachricht=hashlib.sha256(kennung.encode("utf-8", "replace")).hexdigest(),
     )
     betreff = _BETREFF_VORSATZ.sub("", " ".join(str(nachricht.get("Subject") or "").split()))[:MAX_BETREFF]
-    anfrage.set_betreff_encrypted(betreff or "Ohne Betreff")
+    anfrage.set_betreff_encrypted(bereinigen(betreff) or "Ohne Betreff")
     anfrage.set_text_encrypted(text)
     try:
         with transaction.atomic():
@@ -209,10 +286,10 @@ def verarbeiten(nachricht: EmailMessage, bericht: Bericht, *, now: datetime | No
         bericht.ablehnen("schon vorhanden")
         return
     bericht.angenommen += 1
-    _benachrichtigen(anfrage, betreff)
+    _benachrichtigen(anfrage)
 
 
-def _benachrichtigen(anfrage: Any, betreff: str) -> None:
+def _benachrichtigen(anfrage: Any) -> None:
     """Hinweis an die Person, die weitergeleitet hat (in Work, ohne Mail: Sie hat die Mail selbst geschickt)."""
     from apps.work.notifications.models import NotificationType
     from apps.work.notifications.services import NotificationHub
@@ -243,10 +320,37 @@ def aufraeumen(now: datetime | None = None) -> int:
     return geloescht
 
 
+def _groesse(imap: Any, uid: bytes) -> int:
+    _status, teile = imap.uid("FETCH", uid, "(RFC822.SIZE)")
+    for teil in teile or []:
+        kopf = teil[0] if isinstance(teil, tuple) else teil
+        treffer = re.search(rb"RFC822\.SIZE (\d+)", kopf or b"")
+        if treffer:
+            return int(treffer.group(1))
+    return 0
+
+
+def _loeschen(imap: Any, uid: bytes) -> None:
+    imap.uid("STORE", uid, "+FLAGS", "(\\Deleted)")
+    imap.expunge()
+
+
+def _noch_einmal(roh: bytes) -> bool:
+    """Gescheiterte Nachricht später erneut versuchen? Nach ``MAX_VERSUCHE`` Versuchen nicht mehr."""
+    schluessel = f"work-eingang:versuch:{hashlib.sha256(roh).hexdigest()}"
+    cache.add(schluessel, 0, timeout=7 * 24 * 3600)
+    try:
+        return int(cache.incr(schluessel)) < MAX_VERSUCHE
+    except ValueError:
+        return True
+
+
 def abholen(*, verbindung: Any = None) -> Bericht:
     """
-    Neue Nachrichten aus dem Postfach holen, verarbeiten und dort löschen. ``verbindung``: eine bestehende
-    IMAP-Verbindung (Tests); sonst baut der Abruf eine über TLS mit Prüfung des Zertifikats auf.
+    Neue Nachrichten aus dem Postfach holen, verarbeiten und dort löschen, jede für sich (ein Abbruch verliert nichts
+    und wiederholt nichts Erledigtes). Zu große Nachrichten werden ungelesen gelöscht; scheitert die Verarbeitung,
+    bleibt die Nachricht für den nächsten Lauf liegen, nach ``MAX_VERSUCHE`` Versuchen wird sie gelöscht.
+    ``verbindung``: eine bestehende IMAP-Verbindung (Tests); sonst über TLS mit Prüfung des Zertifikats.
     """
     bericht = Bericht()
     if verbindung is None and not konfiguriert():
@@ -257,13 +361,19 @@ def abholen(*, verbindung: Any = None) -> Bericht:
         ssl_context=ssl.create_default_context(),
         timeout=60,
     )
+    beginn = time.monotonic()
     try:
         if verbindung is None:
             imap.login(settings.WORK_ANFRAGEN_IMAP_BENUTZER, settings.WORK_ANFRAGEN_IMAP_PASSWORT)
         imap.select(settings.WORK_ANFRAGEN_IMAP_ORDNER)
-        _status, daten = imap.uid("SEARCH", None, "ALL")
-        uids = (daten[0] or b"").split()[:MAX_JE_ABRUF]
-        for uid in uids:
+        _status, daten = imap.uid("SEARCH", None, "UNDELETED")
+        for uid in (daten[0] or b"").split()[:MAX_JE_ABRUF]:
+            if time.monotonic() - beginn > ZEITBUDGET:
+                break
+            if _groesse(imap, uid) > MAX_GROESSE:
+                bericht.ablehnen("zu groß")
+                _loeschen(imap, uid)
+                continue
             _status, teile = imap.uid("FETCH", uid, "(RFC822)")
             roh = next((teil[1] for teil in teile if isinstance(teil, tuple) and len(teil) > 1), None)
             if roh:
@@ -271,10 +381,12 @@ def abholen(*, verbindung: Any = None) -> Bericht:
                     verarbeiten(email.message_from_bytes(roh, policy=email.policy.default), bericht)  # type: ignore[arg-type]
                 except Exception:
                     logger.exception("Eingang für Anfragen: Nachricht nicht verarbeitet")
-                    bericht.ablehnen("Fehler")
-            # Gelesen ist gelesen: Im Postfach bleibt nichts liegen, auch keine abgelehnte Nachricht
-            imap.uid("STORE", uid, "+FLAGS", "(\\Deleted)")
-        imap.expunge()
+                    if _noch_einmal(roh):
+                        bericht.ablehnen("später erneut")
+                        continue
+                    bericht.ablehnen("unlesbar")
+            # Bearbeitet ist bearbeitet: Im Postfach bleibt nichts liegen, auch keine abgelehnte Nachricht
+            _loeschen(imap, uid)
     finally:
         if verbindung is None:
             try:
@@ -307,12 +419,7 @@ def offene(membership: Any) -> list[Eintrag]:
 
 
 def zum_uebernehmen(membership: Any, kennung: str) -> tuple[str, str] | None:
-    """
-    Text einer eigenen weitergeleiteten Anfrage für das Formular, ohne Kopfzeilen der Weiterleitung und mit
-    Platzhaltern statt erkannter Kontaktdaten: (Kennung, Text). Fremde und unbekannte Kennungen: ``None``.
-    """
-    from insight_ai.services.chat_filters import PII_PATTERNS
-
+    """Text einer eigenen weitergeleiteten Anfrage für das Formular: (Kennung, Text). Fremde, Unbekannte: ``None``."""
     from .models import EingegangeneAnfrage
 
     try:
@@ -321,8 +428,4 @@ def zum_uebernehmen(membership: Any, kennung: str) -> tuple[str, str] | None:
         )
     except (EingegangeneAnfrage.DoesNotExist, ValueError, ValidationError):
         return None
-    text = _WEITERLEITUNG.sub("", _KOPFZEILE.sub("", anfrage.get_text_decrypted() or ""))
-    for muster, _art in PII_PATTERNS:
-        text = muster.sub(ERSATZ, text)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
-    return str(anfrage.pk), text
+    return str(anfrage.pk), anfrage.get_text_decrypted() or ""

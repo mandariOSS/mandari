@@ -217,6 +217,26 @@ Adressen der öffentlichen Seiten im Bürgerportal (`Belegt.editor_html`, Platzh
 gleicht die Nummern selbst an. „Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage
 nichts, zeigt die Antwort nur die offenen Punkte und lässt sich nicht übernehmen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
 
+### Eingang per Weiterleitung
+
+Schritt 5 von #1488 (`apps/work/ris/eingang.py`): Eine Organisation bekommt eine Adresse `<lokal>+<kennung>@<domain>`
+zu `WORK_ANFRAGEN_ADRESSE` (Einstellung und Betrieb: `DEPLOYMENT.md`). Ein- und ausschalten und eine neue Kennung
+vergeben darf, wer die Organisationseinstellungen bearbeiten darf (Befehl `work.inquiryinbox.update`, auf der Seite
+„Anfrage beantworten“). Mitglieder leiten Anfragen aus ihrem Mailprogramm dorthin weiter; der Zeitplan
+`befehl:anfragen_abholen` holt sie ab.
+
+- **Kein KI-Aufruf beim Eingang.** Eine weitergeleitete Mail enthält fast immer Namen und Kontaktdaten. Gespeichert
+  wird nur bereinigter Text (`EingegangeneAnfrage`, verschlüsselt): ohne Kopfzeilen der Weiterleitung, zitierte Zeilen
+  und Signatur, Kontaktdaten und Hausnummern durch Platzhalter ersetzt; kein ursprünglicher Absender, keine Anhänge.
+  Namen erkennt Work nicht, die entfernt die Person, bevor sie mit „Entwurf erstellen“ den Text an den KI-Dienst
+  schickt, mit allen Filtern wie sonst.
+- **Nur echte Weiterleitungen von Mitgliedern, nur für sie.** Angenommen wird nur, was von der Anmeldeadresse eines
+  aktiven Mitglieds (kein Gast) an die eingeschaltete Adresse der Organisation geht und laut `Authentication-Results`
+  des eigenen Mailservers echt ist (DMARC oder DKIM der Absenderdomain), höchstens 50 je Organisation und 20 je Person
+  und Tag; sehen kann die Anfrage nur, wer sie weitergeleitet hat (Hinweis in Work, keine Mail).
+- **Löschen.** Nach dem Entwurf, mit „Verwerfen“ (Befehl `work.inquiry.dismiss`) oder spätestens nach 30 Tagen; im
+  Postfach löscht der Abruf jede Nachricht, auch abgelehnte.
+
 ### Auswertung der Anfragen
 
 Schritt 6 von #1488 (`apps/work/ris/auswertung.py`, Seite „Auswertung“ neben „Anfrage beantworten“, Recht

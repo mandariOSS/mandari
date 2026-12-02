@@ -87,6 +87,13 @@ text = """Unter „Verbundene Anwendungen“ in Ihrem Personenmenü und auf Ihre
 datum = 2026-12-02
 version = ""
 bereich = "recherche"
+titel = "Anfragen per Mail weiterleiten und hier beantworten."
+text = """Hat Ihre Organisation den Eingang eingeschaltet, leiten Sie eine Bürger- oder Presseanfrage aus Ihrem Mailprogramm an die Adresse unter „Anfrage beantworten“ weiter. Nach einigen Minuten steht sie dort für Sie bereit und lässt sich ins Formular übernehmen; Kontaktdaten sind dann schon ersetzt. Eine KI liest die Anfrage erst, wenn Sie den Entwurf erstellen."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "recherche"
 titel = "Die Auswertung zeigt, wozu Anfragen kommen und was offen bleibt."
 text = """Unter „Anfrage beantworten“ führt „Auswertung“ zu den Zahlen Ihrer Antwortentwürfe der letzten zwölf Monate: Bürger- und Presseanfragen je Monat, die häufigsten Themen und die Themen, zu denen die Ratsdaten nicht reichten. Gespeichert sind dafür nur Zahlen und einzelne Schlagworte, nie die Anfrage, der Entwurf oder wer ihn erstellt hat."""
 

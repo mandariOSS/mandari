@@ -32,7 +32,7 @@ alles andere 32–36 px (Maße der Arbeitsflächen).
           data-lade-meldung="Der Entwurf wird erstellt, das dauert bis zu anderthalb Minuten.">
         {% csrf_token %}
         {% if eingang_id %}<input type="hidden" name="eingang" value="{{ eingang_id }}">
-        <p class="text-sm text-gray-800 dark:text-gray-200" data-testid="anfrage-aus-eingang">Aus Ihrer weitergeleiteten Anfrage übernommen. Erkannte Kontaktdaten stehen als [entfernt] im Text; entfernen Sie Namen, Anschrift und Signatur, bevor Sie den Entwurf erstellen. Nach dem Entwurf löscht mandari die weitergeleitete Anfrage.</p>{% endif %}
+        <p class="text-sm text-gray-800 dark:text-gray-200" data-testid="anfrage-aus-eingang">Aus Ihrer weitergeleiteten Anfrage übernommen. Erkannte Kontaktdaten stehen als [entfernt] im Text; entfernen Sie Namen, Anschrift und Signatur, bevor Sie den Entwurf erstellen. Nach dem Entwurf löscht mandari die weitergeleitete Anfrage.{% if eingang_zu_lang %} Der Text ist länger als 2.000 Zeichen: Kürzen Sie ihn auf das Anliegen.{% endif %}</p>{% endif %}
         <c-form.textarea name="anfrage" id="anfrage-text" label="Text der Anfrage" rows="8" maxlength="{{ max_anfrage }}" :value="anfrage_text" dicht required
             placeholder="Fügen Sie das Anliegen ein, zum Beispiel: Was wurde zum Radweg an der Musterstraße beschlossen, und wann wird gebaut?"
             help="Nur das Anliegen, ohne Namen, Anschrift und Kontaktdaten. Höchstens 2.000 Zeichen." />

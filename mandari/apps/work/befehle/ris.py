@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Final
 
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from hub.commands import CommandError, HandlerResult
@@ -37,6 +38,7 @@ EINGANG_VERWERFEN: Final = "work.inquiry.dismiss"
 
 KEIN_EINGANG: Final = "Für diese Installation ist kein Eingang für Anfragen eingerichtet."
 ANFRAGE_UNBEKANNT: Final = "Die Anfrage ist nicht bekannt."
+EINGANG_GLEICHZEITIG: Final = "Der Eingang wurde gerade eingerichtet. Bitte laden Sie die Seite neu."
 
 UEBERNAHME_UNBEKANNT: Final = "Die Übernahme ist nicht bekannt."
 KEIN_UMZUG: Final = "Bei dieser Zuordnung sind keine Daten umgezogen; es gibt nichts zurückzunehmen."
@@ -110,7 +112,12 @@ def eingang_einstellen(kontext: Kontext) -> HandlerResult:
         if kontext.inhalt.get("renew"):
             vorhanden.kennung = eingang.neue_kennung()
         aktion = "update"
-    vorhanden.save()
+    try:
+        with transaction.atomic():
+            vorhanden.save()
+    except IntegrityError as fehler:
+        # Zwei erste Anlagen zur selben Zeit: Die andere war schneller
+        raise CommandError.of(409, "schon-angelegt", EINGANG_GLEICHZEITIG) from fehler
     kontext.protokoll(aktion, vorhanden, beschreibung="Eingang für Anfragen", aktiv=aktiv)
     return kontext.quittung(vorhanden, active=aktiv, address=eingang.adresse(vorhanden))
 

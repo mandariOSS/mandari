@@ -13,7 +13,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand
 
-from apps.work.ris import eingang
+from apps.work.ris import auswertung, eingang
 
 
 class Command(BaseCommand):
@@ -21,6 +21,7 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         geloescht = eingang.aufraeumen()
+        auswertung.aufraeumen()
         if not eingang.konfiguriert():
             self.stdout.write(f"Kein Eingang für Anfragen eingerichtet (WORK_ANFRAGEN_*); gelöscht (alt): {geloescht}")
             return
