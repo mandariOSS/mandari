@@ -152,17 +152,72 @@ def _laden(art: str, ref: str) -> tuple[bytes | None, bytes | None]:
     return schluessel[0], schluessel[1]
 
 
+class Transaktionsspeicher:
+    """
+    Zwischenspeicher für Werte, die innerhalb einer offenen Transaktion gelesen wurden.
+
+    Ein dort gelesener Schlüssel kann gerade erst entstanden sein; rollt die Transaktion oder ein Sicherungspunkt
+    zurück, gäbe es ihn nie. Ein Eintrag gilt deshalb nur, solange der Stapel der ``atomic``-Blöcke, unter dem er
+    gelesen wurde, noch offen ist (dieselben Blockobjekte als Anfang des aktuellen Stapels). Nach Ende oder Rollback
+    des Blocks wird neu gelesen; andere Anfragen sehen den Eintrag nie. Je Datenbankverbindung (also je Thread).
+    """
+
+    ATTRIBUT = "_mandari_transaktionsspeicher"
+
+    def __init__(self, alias: str = "default") -> None:
+        self.alias = alias
+
+    def _verbindung(self) -> Any:
+        from django.db import connections
+
+        return connections[self.alias]
+
+    def holen(self, schluessel: Any) -> Any:
+        verbindung = self._verbindung()
+        eintrag = getattr(verbindung, self.ATTRIBUT, {}).get(schluessel)
+        if eintrag is None:
+            return None
+        stapel, wert = eintrag
+        aktuell = list(verbindung.atomic_blocks)
+        if len(stapel) <= len(aktuell) and all(a is b for a, b in zip(stapel, aktuell, strict=False)):
+            return wert
+        return None
+
+    def ablegen(self, schluessel: Any, wert: Any) -> None:
+        verbindung = self._verbindung()
+        speicher = verbindung.__dict__.setdefault(self.ATTRIBUT, {})
+        speicher[schluessel] = (tuple(verbindung.atomic_blocks), wert)
+
+    def verwerfen(self, schluessel: Any) -> None:
+        getattr(self._verbindung(), self.ATTRIBUT, {}).pop(schluessel, None)
+
+
+_transaktion = Transaktionsspeicher()
+
+
 def mandantenschluessel(art: str, ref: str, *, neu_laden: bool = False) -> tuple[bytes | None, bytes | None]:
-    """(aktueller, vorheriger) Mandantenschlüssel, höchstens ``CACHE_SEKUNDEN`` aus dem Prozessspeicher."""
+    """
+    (aktueller, vorheriger) Mandantenschlüssel: außerhalb von Transaktionen höchstens ``CACHE_SEKUNDEN`` aus dem
+    Prozessspeicher, innerhalb einer Transaktion aus dem :class:`Transaktionsspeicher` (nie in den Prozessspeicher, der
+    Schlüssel könnte zurückgerollt werden).
+    """
     jetzt = time.monotonic()
-    with _sperre:
-        eintrag = _cache.get((art, ref))
-    if eintrag is not None and not neu_laden and jetzt - eintrag[0] < CACHE_SEKUNDEN:
-        return eintrag[1], eintrag[2]
+    if not neu_laden:
+        with _sperre:
+            eintrag = _cache.get((art, ref))
+        if eintrag is not None and jetzt - eintrag[0] < CACHE_SEKUNDEN:
+            return eintrag[1], eintrag[2]
+        if connection.in_atomic_block:
+            lokal = _transaktion.holen((art, ref))
+            if lokal is not None:
+                return lokal  # type: ignore[no-any-return]
+    if neu_laden:
+        with _sperre:
+            _cache.pop((art, ref), None)  # veralteter Eintrag (Schlüsselwechsel in einem anderen Prozess)
     aktuell, vorher = _laden(art, ref)
-    if not connection.in_atomic_block:
-        # In einer offenen Transaktion kann der gelesene Schlüssel gerade erst entstanden sein; rollt sie zurück, gäbe
-        # es ihn nie. Andere Anfragen dürfen ihn dann nicht aus dem Zwischenspeicher bekommen.
+    if connection.in_atomic_block:
+        _transaktion.ablegen((art, ref), (aktuell, vorher))
+    else:
         with _sperre:
             _cache[(art, ref)] = (jetzt, aktuell, vorher)
     return aktuell, vorher
@@ -182,6 +237,7 @@ def _schreibschluessel(mandant: models.Model) -> bytes:
         aktuell = TenantEncryption(mandant).key
         with _sperre:
             _cache.pop((art, ref), None)
+        _transaktion.verwerfen((art, ref))
     return aktuell
 
 

@@ -271,3 +271,31 @@ def test_filtern_prueft_verschluesselte_bedingungen_nach_dem_laden(org: Any, auf
     assert list(filtern(Task.objects.filter(organization=org), description__icontains="geheime")) == [aufgabe]
     assert not filtern(Task.objects, description__startswith="nichts", title="Haushalt").exists()
     assert pks_wo(Task.objects.all(), "description", lambda w: w.endswith("Beschreibung")) == [aufgabe.pk]
+
+
+def test_in_transaktionen_einmal_geladen(org: Any, django_assert_max_num_queries: Any) -> None:
+    """Innerhalb einer Transaktion wird der Mandantenschlüssel einmal gelesen, nicht je Wert."""
+    for nummer in range(10):
+        Task.objects.create(organization=org, title=f"t{nummer}", description=f"Beschreibung {nummer}")
+    cache_leeren()
+    with transaction.atomic(), django_assert_max_num_queries(2):
+        assert len([t.description for t in Task.objects.filter(organization=org)]) == 10
+
+
+def test_zurueckgerollter_schluessel_wird_nicht_weiterverwendet() -> None:
+    """Entsteht ein Mandantenschlüssel in einem Sicherungspunkt, der zurückrollt, liest der Rest neu."""
+    neue = fabrik.OrganizationFactory()
+    type(neue).objects.filter(pk=neue.pk).update(encryption_key=None)
+    neue.refresh_from_db()
+    cache_leeren()
+    with transaction.atomic():
+        try:
+            with transaction.atomic():
+                Task.objects.create(organization=neue, title="x", description="im Sicherungspunkt")
+                raise RuntimeError("zurück")
+        except RuntimeError:
+            pass
+        neue.refresh_from_db()
+        assert not neue.encryption_key
+        aufgabe = Task.objects.create(organization=neue, title="y", description="danach")
+    assert Task.objects.get(pk=aufgabe.pk).description == "danach"
