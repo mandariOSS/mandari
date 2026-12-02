@@ -235,9 +235,9 @@ def direkte_aufrufe(pfad: Path, fachfunktionen: dict[str, frozenset[str]]) -> li
                     treffer.append((knoten.lineno, ziel))
     for knoten in ast.walk(baum):
         if isinstance(knoten, (ast.Name, ast.Attribute)) and isinstance(knoten.ctx, ast.Load):
-            ziel = _punktname(knoten, bindungen)
-            if ziel and _ist_fachfunktion(ziel, fachfunktionen):
-                treffer.append((knoten.lineno, ziel))
+            verweis = _punktname(knoten, bindungen)
+            if verweis and _ist_fachfunktion(verweis, fachfunktionen):
+                treffer.append((knoten.lineno, verweis))
     datei = pfad.relative_to(WURZEL).as_posix()
     return [f"{datei}:{zeile} {ziel}" for zeile, ziel in sorted(set(treffer)) if ziel.rsplit(".", 1)[0] != modul]
 
