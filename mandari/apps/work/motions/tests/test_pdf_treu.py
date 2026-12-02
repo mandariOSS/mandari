@@ -1224,7 +1224,9 @@ def test_ersetzte_schrift_wird_so_breit_wie_im_original() -> None:
     zeile.laeufe[0].quelle = "CronosPro-Regular"
     pdf_treu._ersatz_ausgleichen(zeile)
     original = zeile.zeichen[-1][2] - zeile.zeichen[0][1]
-    im_satz = sum(schriften.vorschub("arimo", False, False, z) * 11.25 for z in text)
+    vorschuebe = [schriften.vorschub("arimo", False, False, z) for z in text]
+    assert all(v is not None for v in vorschuebe)
+    im_satz = sum((v or 0.0) * 11.25 for v in vorschuebe)
     assert zeile.laeufe[0].ersatz == pytest.approx((original - im_satz) / (len(text) - 1), abs=0.001)
     assert pdf_treu._im_browser(zeile, 0, len(text)) - zeile.laeufe[0].ersatz == pytest.approx(original, abs=0.02)
     # Eigene Schrift (Arimo für Arial): nichts auszugleichen
@@ -1262,9 +1264,12 @@ def _icc_pdf() -> bytes:
     profil.set_data(ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes())
     profil[NameObject("/N")] = NumberObject(3)
     farbraum = ArrayObject([NameObject("/ICCBased"), schreiber._add_object(profil)])
-    seite["/Resources"][NameObject("/ColorSpace")] = DictionaryObject({NameObject("/CS0"): farbraum})
+    ressourcen = seite["/Resources"].get_object()
+    assert isinstance(ressourcen, DictionaryObject)
+    ressourcen[NameObject("/ColorSpace")] = DictionaryObject({NameObject("/CS0"): farbraum})
     flaeche = b"q /CS0 cs 0.939 0.939 0.939 scn 0 0 595 300 re f Q\n"
     inhalt = seite.get_contents()
+    assert inhalt is not None
     neu = DecodedStreamObject()
     neu.set_data(flaeche + inhalt.get_data())
     seite[NameObject("/Contents")] = schreiber._add_object(neu)
@@ -1303,7 +1308,7 @@ def test_satz_reicht_fortsetzung_einzelzeilen_und_zahlfarbe_weiter(org: Any) -> 
     assert konfig["treu_einzelzeilen"] is True
     assert konfig["briefpapier"]["seitenzahl"]["farbe"] == "#ffffff"
     # Nur Hexfarben: Alles andere landete als Attribut im SVG der Seite
-    briefpapier.satz["seitenzahl"]["farbe"] = 'red" onload="x'
+    briefpapier.satz = {"raender": {}, "seitenzahl": {"text": "{n}", "farbe": 'red" onload="x'}}
     assert satz_konfig(briefpapier)["briefpapier"]["seitenzahl"]["farbe"] == ""
     # Ohne Angaben wie bisher
     briefpapier.satz = {"raender": {}}
