@@ -134,5 +134,6 @@ class RISUebernahmeView(WorkViewMixin, View):
         else:
             messages.success(request, ZURUECKGENOMMEN)
         # Aus der Sitzungsvorbereitung zurück dorthin, sonst zur Sitzungsseite der Recherche
-        ziel = "work:meeting_prepare" if request.POST.get("zurueck") == VORBEREITUNG else "work:ris_meeting_detail"
+        zur_vorbereitung = request.POST.getlist("zurueck") == [VORBEREITUNG]
+        ziel = "work:meeting_prepare" if zur_vorbereitung else "work:ris_meeting_detail"
         return redirect(ziel, org_slug=ansicht.organization.slug, meeting_id=kwargs["meeting_id"])
