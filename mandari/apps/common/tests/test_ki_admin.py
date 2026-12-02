@@ -32,7 +32,7 @@ STACKIT_HOST = "api.openai-compat.model-serving.eu01.onstackit.cloud"
 IONOS_HOST = "openai.inference.de-txl.ionos.com"
 IONOS = f"https://{IONOS_HOST}/v1"
 ENTFALLEN = ("anthropic", "openai", "mistral")
-VORLAGEN = {"stackit", "ionos", "scaleway", "ovh", "deutschlandgpt", "nebius", "eigener"}
+VORLAGEN = {"hetzner", "stackit", "ionos", "scaleway", "ovh", "deutschlandgpt", "nebius", "eigener"}
 SCHLUESSEL = "admin-testschluessel-geheim-0123456789"
 WECHSEL = "Bei einem Anbieterwechsel bitte den Schlüssel des neuen Anbieters eintragen."
 

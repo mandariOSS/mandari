@@ -6,8 +6,15 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- KI-Anbieter: Vorlage „Hetzner Inference API“ (Hetzner Online GmbH, `inference.hetzner.com`, OpenAI-kompatibel; #1689). Laut Anbieter laufen die Modelle in eigenen Rechenzentren von Hetzner, verarbeitet wird nur in der EU, Anfragen und Antworten speichert Hetzner nicht. Wie jede Vorlage wirkt sie erst, wenn der Host in `KI_ERLAUBTE_HOSTS` steht. Jede Anfrage dorthin trägt `reasoning_effort: low`, weil die GLM-Modelle ohne Angabe auf der höchsten Stufe denken und die Antwortlänge aufbrauchen. Vorlagen können jetzt Modelle und Listenpreise für die Modellstufen in Work vorschlagen (Hetzner: GLM 5.3 für „hoch“, GLM 5.3 Flash für „mittel“, Kolibri 1 von Aleph Alpha für „niedrig“; Scaleway: die bisherigen Standardwerte). `manage.py ki_anbieter einrichten --vorlage hetzner --stufen-der-vorlage` übernimmt Modelle und Preise aller drei Stufen in einem Schritt; mit `--vorlage` und ohne `--modell` gilt das Modell der Stufe „mittel“ auch für Work. Die Übersicht des Befehls nennt die Preise der Stufen, und nach einem Anbieterwechsel ohne `--stufen-der-vorlage` weist der Befehl darauf hin, dass die Preise der Stufen noch für den bisherigen Anbieter gelten.
+
 ### Geändert
+- KI-Verbindungsprüfung: Bei HTTP 401 heißt es jetzt „Schlüssel abgelehnt (HTTP 401) oder Modellname beim Anbieter unbekannt“, weil manche Anbieter (etwa Hetzner) so auch auf einen unbekannten Modellnamen antworten (#1689).
 - Entwicklung, Befehlsschicht (#1588): Ein Test prüft für jeden der 411 freigegebenen Befehle mit dem Beispiel aus seinem Vertrag, dass der Aufruf aus der Oberfläche, über die Schnittstelle mit der Browser-Sitzung und mit einem Access-Token bis zu demselben Handler gelangt, mit demselben Inhalt, Mandanten und Auslöser und derselben Quittung (`hub/api/tests/test_befehle_ein_weg.py`). Dazu statisch über alle Pakete: Fachfunktionen ruft nur der Dispatcher, kein anderer Code verweist auf sie, auch nicht über Punktketten oder Sternimporte. Die Befehlsparität im CI-Job „Schnittstelle“ kommt ohne Ausnahmeliste aus (`befehle_ohne_endpunkt.json` entfällt), und jede Version eines Befehls mit Handler braucht ihre Operation. Die Entscheidung „API-first ohne Ausnahme“ nimmt die Abgrenzung „was kein Befehl ist“ in die Entscheidung auf (dazu Lesen mit Nachweis und der Rückweg des Protokolldienstes) und hält den Stand fest: K9 von 204 auf 0, Befehlsschicht fertig.
+
+### Behoben
+- Betrieb, Worker: Höchstens zwei Verwaltungsbefehle (Zeitpläne `befehl:…`) laufen gleichzeitig als eigener Prozess, weitere warten bis zu 15 Minuten auf einen freien Platz; die Wartezeit geht von ihrer Zeitgrenze ab (#1690). Jeder Befehl lädt Django ganz (rund 220 MB). Am 02.12.2026 starteten um 07:15 Uhr vier zugleich, der Worker überschritt seine Speichergrenze von 1 GB, der Kernel beendete ihn, und die vier Läufe endeten als gescheitert. Einstellbar mit `EVENTS_BEFEHLE_PARALLEL` (Standard 2).
 
 ## [0.14.3] – 2026-12-02
 
