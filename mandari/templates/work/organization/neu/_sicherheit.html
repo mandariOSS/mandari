@@ -21,6 +21,11 @@ Kontext: organization, can_edit, rollen_zweiter_faktor, can_manage_roles.
         {% endif %}
     </c-rahmen.abschnitt>
 
+    <c-rahmen.abschnitt titel="Ende-zu-Ende-Verschlüsselung" titel_id="e2e-titel">
+        <c-rahmen.satz eng>Kommentare an Aufgaben nur auf den Geräten der Mitglieder lesbar, nicht auf dem Server.</c-rahmen.satz>
+        <c-ui.button href="{% url 'work:e2e' org_slug=organization.slug %}" variant="secondary" size="sm" icon="lock" class="mt-3">Einstellen und einrichten</c-ui.button>
+    </c-rahmen.abschnitt>
+
     {% if rollen_zweiter_faktor %}
     <c-rahmen.abschnitt titel="Rollen" titel_id="rollen-zweiter-faktor-titel">
         <c-rahmen.satz eng>Was für jede Rolle gilt.{% if can_manage_roles %} Ob eine Rolle den zweiten Faktor verlangt, stellen Sie in der Rolle ein.{% endif %}</c-rahmen.satz>

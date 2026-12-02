@@ -1,0 +1,282 @@
+/**
+ * Oberfläche der Ende-zu-Ende-Verschlüsselung (Issue #1697):
+ *
+ * - `e2eKommentar`: ein verschlüsselter Kommentar im Verlauf einer Aufgabe. Entschlüsselt im Browser und zeigt den
+ *   Text nur als Text (`x-text`, nie als HTML). Prüft, dass er an diese Stelle gehört und vom genannten Mitglied stammt.
+ * - `e2eKommentarFormular`: das Eingabefeld im Panel, wenn die Organisation verschlüsselt. Verschlüsselt vor dem
+ *   Senden; der Server erhält nur Chiffrat (Panel-Aktion `add_encrypted_comment`).
+ * - `e2eEinrichtung`: die Seite „Ende-zu-Ende-Verschlüsselung“ (einrichten, wiederherstellen, Geräte, Bestätigung).
+ *
+ * Die Bibliothek (WebAssembly) lädt erst, wenn eine dieser Komponenten sie braucht (`import()` von `../e2e/maschine`).
+ */
+
+import { defineComponent } from '../js/alpine/component'
+
+type Maschinenmodul = typeof import('../e2e/maschine')
+
+let modul: Promise<Maschinenmodul> | null = null
+function maschinenmodul(): Promise<Maschinenmodul> {
+  if (!modul) modul = import('../e2e/maschine')
+  return modul
+}
+
+function meldungAus(fehler: unknown): string {
+  if (fehler instanceof Error && fehler.message) return fehler.message
+  return 'Das hat nicht geklappt. Bitte später erneut versuchen.'
+}
+
+/** Code des Schutzstatus „Echtheit nicht gesichert“ (aus der Schlüsselsicherung wiederhergestellt) */
+const NICHT_GESICHERT = 0
+
+export const e2eKommentar = defineComponent(() => ({
+  zustand: 'laden' as 'laden' | 'ok' | 'fehler',
+  text: '',
+  hinweis: '',
+  vermerk: '',
+
+  async init(): Promise<void> {
+    const daten = this.$el.dataset
+    try {
+      const ereignis = JSON.parse(daten.ereignis || '{}') as Record<string, unknown>
+      const { E2EMaschine } = await maschinenmodul()
+      const maschine = await E2EMaschine.fuer(daten.org || '')
+      if (!maschine) {
+        this.zustand = 'fehler'
+        this.hinweis = 'Verschlüsselt. Richten Sie dieses Gerät ein, um den Kommentar zu lesen.'
+        return
+      }
+      const ergebnis = await maschine.entschluesseln(ereignis, daten.aufgabe || '', daten.kommentar || '')
+      if (ergebnis.absender !== daten.autor) {
+        this.zustand = 'fehler'
+        this.hinweis =
+          'Der Absender stimmt nicht mit dem angezeigten Mitglied überein. Der Kommentar wird nicht angezeigt.'
+        return
+      }
+      this.text = ergebnis.text
+      if (ergebnis.code === NICHT_GESICHERT) this.vermerk = 'Aus der Schlüsselsicherung, Echtheit nicht gesichert'
+      else if (ergebnis.farbe === 0) this.vermerk = 'Absender nicht bestätigt'
+      this.zustand = 'ok'
+    } catch (fehler) {
+      this.zustand = 'fehler'
+      this.hinweis = meldungAus(fehler)
+    }
+  },
+}))
+
+export const e2eKommentarFormular = defineComponent(() => ({
+  text: '',
+  sendet: false,
+  fehler: '',
+  einrichten: false,
+
+  async senden(): Promise<void> {
+    const daten = this.$el.dataset
+    const text = this.text.trim()
+    if (!text || this.sendet) return
+    this.sendet = true
+    this.fehler = ''
+    try {
+      const { E2EMaschine } = await maschinenmodul()
+      const maschine = await E2EMaschine.fuer(daten.org || '')
+      if (!maschine) {
+        this.einrichten = true
+        this.fehler = 'Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung noch nicht eingerichtet.'
+        return
+      }
+      const kommentar = crypto.randomUUID()
+      const chiffrat = await maschine.verschluesseln(text, daten.aufgabe || '', kommentar)
+      await window.htmx.ajax('post', daten.url || '', {
+        target: '#panel-activity',
+        swap: 'innerHTML',
+        values: { action: 'add_encrypted_comment', comment: kommentar, ciphertext: chiffrat },
+      })
+      this.text = ''
+    } catch (fehler) {
+      this.fehler = meldungAus(fehler)
+    } finally {
+      this.sendet = false
+    }
+  },
+}))
+
+interface MitgliedZeile {
+  kennung: string
+  name: string
+  eingerichtet: boolean
+  ich: boolean
+  neu: boolean
+  nummer: string
+  bestaetigt: boolean
+  geaendert: boolean
+  verletzt: boolean
+}
+
+export const e2eEinrichtung = defineComponent(() => ({
+  laden: true,
+  arbeitet: false,
+  aktiv: false,
+  eingerichtet: false,
+  tresor: false,
+  kennung: '',
+  geraet: '',
+  geraete: [] as { device_id: string; bezeichnung: string; angelegt_am: string }[],
+  mitglieder: [] as MitgliedZeile[],
+  nummer: '',
+  passphrase: '',
+  passphraseAnzeige: '',
+  aufbewahrt: false,
+  eingabe: '',
+  gemeinsam: false,
+  meldung: '',
+  fehler: '',
+
+  org: '',
+
+  async init(): Promise<void> {
+    this.org = this.$el.dataset.org || ''
+    await this.neuLaden()
+  },
+
+  async neuLaden(): Promise<void> {
+    this.laden = true
+    this.fehler = ''
+    try {
+      const { E2EMaschine } = await maschinenmodul()
+      const status = await E2EMaschine.status(this.org)
+      this.aktiv = status.aktiv
+      this.tresor = status.tresor
+      this.kennung = status.kennung
+      this.geraete = status.geraete
+      const maschine = await E2EMaschine.fuer(this.org, true)
+      this.eingerichtet = !!maschine
+      this.geraet = maschine?.geraet || ''
+      if (maschine) {
+        this.nummer = await maschine.eigeneSicherheitsnummer()
+        const gruppe = await maschine.gruppeLaden()
+        const neu = new Set(maschine.neueMitleser(gruppe).map((m) => m.kennung))
+        const zeilen: MitgliedZeile[] = []
+        for (const mitglied of gruppe) {
+          const ich = mitglied.kennung === status.kennung
+          const stand = mitglied.eingerichtet && !ich ? await maschine.identitaet(mitglied.kennung) : null
+          zeilen.push({
+            ...mitglied,
+            ich,
+            neu: neu.has(mitglied.kennung),
+            nummer: ich ? this.nummer : stand?.nummer || '',
+            bestaetigt: stand?.bestaetigt || false,
+            geaendert: stand?.geaendert || false,
+            verletzt: stand?.verletzt || false,
+          })
+        }
+        this.mitglieder = zeilen
+      }
+    } catch (fehler) {
+      this.fehler = meldungAus(fehler)
+    } finally {
+      this.laden = false
+    }
+  },
+
+  async einrichtenStarten(): Promise<void> {
+    if (
+      this.tresor &&
+      !window.confirm(
+        'Sie legen eine neue Identität an. Kommentare, die vorher verschlüsselt wurden, sind danach auf neuen Geräten nicht mehr lesbar. Fortfahren?',
+      )
+    )
+      return
+    await this.arbeiten(async () => {
+      const { E2EMaschine } = await maschinenmodul()
+      const { passphraseAnzeigen } = await import('../e2e/tresor')
+      this.passphrase = await E2EMaschine.einrichten(this.org, this.gemeinsam)
+      this.passphraseAnzeige = passphraseAnzeigen(this.passphrase)
+      this.aufbewahrt = false
+    })
+  },
+
+  async passphraseKopieren(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.passphraseAnzeige)
+      this.meldung = 'Passphrase kopiert.'
+    } catch {
+      this.meldung = 'Kopieren ist hier nicht möglich. Bitte abschreiben.'
+    }
+  },
+
+  async fertig(): Promise<void> {
+    this.passphrase = ''
+    this.passphraseAnzeige = ''
+    await this.neuLaden()
+  },
+
+  async wiederherstellen(): Promise<void> {
+    await this.arbeiten(async () => {
+      const { passphraseLesen } = await import('../e2e/tresor')
+      const passphrase = passphraseLesen(this.eingabe)
+      if (!passphrase) throw new Error('Die Passphrase hat 32 Zeichen (Buchstaben und Ziffern).')
+      const { E2EMaschine } = await maschinenmodul()
+      await E2EMaschine.wiederherstellen(this.org, passphrase, this.gemeinsam)
+      this.eingabe = ''
+      this.meldung = 'Dieses Gerät ist eingerichtet. Frühere Kommentare sind wieder lesbar.'
+      await this.neuLaden()
+    })
+  },
+
+  async bestaetigen(kennung: string): Promise<void> {
+    await this.mitMaschine((m) => m.bestaetigen(kennung), 'Bestätigt.')
+  },
+
+  async quittieren(kennung: string): Promise<void> {
+    await this.mitMaschine((m) => m.quittieren(kennung), 'Zur Kenntnis genommen.')
+  },
+
+  async zurueckziehen(kennung: string): Promise<void> {
+    await this.mitMaschine((m) => m.zurueckziehen(kennung), 'Bestätigung zurückgezogen.')
+  },
+
+  async entfernen(deviceId: string): Promise<void> {
+    const eigenes = deviceId === this.geraet
+    const frage = eigenes
+      ? 'Dieses Gerät entfernen? Seine Schlüssel werden gelöscht; lesen können Sie danach nur nach einer Wiederherstellung.'
+      : 'Dieses Gerät entfernen? Es erhält danach keine Schlüssel mehr.'
+    if (!window.confirm(frage)) return
+    await this.arbeiten(async () => {
+      const { E2EMaschine } = await maschinenmodul()
+      const maschine = await E2EMaschine.fuer(this.org)
+      if (maschine) await maschine.geraetEntfernen(deviceId)
+      else {
+        const { befehl } = await import('../e2e/schnittstelle')
+        await befehl(this.org, 'work.e2e_device.delete', { device_id: deviceId })
+      }
+      this.meldung = 'Gerät entfernt.'
+      await this.neuLaden()
+    })
+  },
+
+  async mitMaschine(
+    ablauf: (m: NonNullable<Awaited<ReturnType<Maschinenmodul['E2EMaschine']['fuer']>>>) => Promise<void>,
+    erfolg: string,
+  ): Promise<void> {
+    await this.arbeiten(async () => {
+      const { E2EMaschine } = await maschinenmodul()
+      const maschine = await E2EMaschine.fuer(this.org)
+      if (!maschine) throw new Error('Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung nicht eingerichtet.')
+      await ablauf(maschine)
+      this.meldung = erfolg
+      await this.neuLaden()
+    })
+  },
+
+  async arbeiten(ablauf: () => Promise<void>): Promise<void> {
+    this.arbeitet = true
+    this.fehler = ''
+    this.meldung = ''
+    try {
+      await ablauf()
+    } catch (fehler) {
+      this.fehler = meldungAus(fehler)
+    } finally {
+      this.arbeitet = false
+    }
+  },
+}))

@@ -23,6 +23,8 @@ NO_ACCESS_TASK = "[Aufgabe, auf die kein Zugriff mehr besteht]"
 NO_ACCESS_DOCUMENT = "[Dokument, auf das kein Zugriff mehr besteht]"
 NO_ACCESS_ITEM = "[nichtöffentlicher Tagesordnungspunkt]"
 NO_ACCESS_MEETING = "[Sitzung, die nicht mehr sichtbar ist]"
+#: Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): lesbar nur im Browser der Mitglieder
+E2E_HINWEIS = "[Ende-zu-Ende verschlüsselt, lesbar nur in mandari auf den eigenen Geräten]"
 
 
 # =============================================================================
@@ -595,7 +597,9 @@ class DsgvoExportService:
         ).order_by("created_at")
         comments_by_task: dict[Any, list[dict]] = {}
         for c in own_comments:
-            comments_by_task.setdefault(c.task_id, []).append({"content": c.content, "created_at": _dt(c.created_at)})
+            # Ende-zu-Ende verschlüsselt (Issue #1697): Der Server kennt den Text nicht, die Auskunft nennt das
+            inhalt = E2E_HINWEIS if c.e2e_inhalt else c.content
+            comments_by_task.setdefault(c.task_id, []).append({"content": inhalt, "created_at": _dt(c.created_at)})
 
         shared_ids = set(
             # Freigaben gelten nur für geteilte Aufgaben; Zeilen aus einer früheren Freigabe zählen nicht, weder für

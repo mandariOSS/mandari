@@ -67,6 +67,16 @@ text = """Die Antwort auf eine Frage unter der Suche sieht jetzt aus wie ein Ant
 
 [[eintrag]]
 datum = 2026-12-02
+version = ""
+bereich = "aufgaben"
+titel = "Kommentare an Aufgaben lassen sich Ende-zu-Ende verschlüsseln."
+text = """Schaltet Ihre Verwaltung die Verschlüsselung ein, lesen Kommentare an Aufgaben nur die Mitglieder \
+auf ihren Geräten, nicht der Server. Richten Sie sie einmal auf der Seite „Ende-zu-Ende-Verschlüsselung“ ein \
+und bewahren Sie die Wiederherstellungs-Passphrase gut auf: Mit ihr lesen Sie frühere Kommentare auch auf einem \
+neuen Gerät. Titel, Beschreibung und wer wann kommentiert hat, bleiben sichtbar."""
+
+[[eintrag]]
+datum = 2026-12-02
 version = "0.14.3"
 bereich = "sitzungen"
 titel = "Ihre Position zu einem Tagesordnungspunkt tippen Sie auch frei ein."

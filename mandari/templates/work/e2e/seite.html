@@ -1,0 +1,96 @@
+{% extends "work/base_work.html" %}
+{% load befehle %}
+{% comment %}
+Ende-zu-Ende-Verschlüsselung (Issue #1697): einrichten, wiederherstellen, Geräte und wer mitlesen kann. Die Angaben
+entstehen im Browser (Alpine e2eEinrichtung, frontend/alpine/e2e.ts); der Server kennt keine Schlüssel. Den Schalter
+der Organisation sendet ein gewöhnliches Formular (Befehl work.organization.configure_encryption).
+Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
+{% endcomment %}
+
+{% block page_title %}Ende-zu-Ende-Verschlüsselung{% endblock %}
+{% block header_title %}Ende-zu-Ende-Verschlüsselung{% endblock %}
+
+{% block work_content %}
+<div class="max-w-3xl space-y-8 text-sm text-gray-700 dark:text-gray-300" x-data="e2eEinrichtung" data-org="{{ organization.slug }}" data-e2e-seite>
+    <p class="max-w-prose leading-relaxed">
+        Kommentare an Aufgaben sind dann nur auf den Geräten der Mitglieder lesbar, nicht auf dem Server und nicht für
+        den Betrieb von mandari. Titel und Beschreibung der Aufgabe, wer wann kommentiert hat und die Mitgliederliste
+        bleiben für den Server sichtbar.
+    </p>
+
+    {% if darf_einstellen %}
+    <section aria-labelledby="e2e-org-h" class="space-y-2">
+        <h2 id="e2e-org-h" class="text-base font-semibold text-gray-900 dark:text-white">Organisation</h2>
+        <form method="post" class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {% csrf_token %}{% idempotenzschluessel %}
+            {% if e2e_aktiv %}
+            <p>Eingeschaltet: Kommentare an Aufgaben nimmt mandari nur noch verschlüsselt an.</p>
+            <input type="hidden" name="e2e_comments" value="0">
+            <c-ui.button type="submit" variant="secondary" size="sm">Ausschalten</c-ui.button>
+            {% else %}
+            <p>Ausgeschaltet. Gespeicherte Kommentare bleiben, wie sie sind.</p>
+            <input type="hidden" name="e2e_comments" value="1">
+            <c-ui.button type="submit" size="sm" icon="lock">Einschalten</c-ui.button>
+            {% endif %}
+        </form>
+    </section>
+    {% endif %}
+
+    <p x-show="laden" class="text-gray-500">Wird geladen …</p>
+    <p x-show="fehler" x-cloak role="alert" class="text-red-600 dark:text-red-400" x-text="fehler"></p>
+    <p x-show="meldung" x-cloak role="status" class="text-green-700 dark:text-green-400" x-text="meldung"></p>
+
+    {# Passphrase genau einmal nach dem Einrichten #}
+    <section x-show="passphrase" x-cloak aria-labelledby="e2e-pass-h" class="space-y-3">
+        <h2 id="e2e-pass-h" class="text-base font-semibold text-gray-900 dark:text-white">Ihre Wiederherstellungs-Passphrase</h2>
+        <p class="max-w-prose">Mit ihr richten Sie weitere Geräte ein und lesen frühere Kommentare nach einem Gerätewechsel. mandari zeigt sie nur jetzt und kann sie nicht wiederherstellen. Bewahren Sie sie in einem Passwortverwalter oder ausgedruckt auf.</p>
+        <p class="font-mono text-base tracking-wide text-gray-900 dark:text-white select-all" x-text="passphraseAnzeige" data-e2e-passphrase></p>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <c-ui.button variant="secondary" size="sm" icon="copy" @click="passphraseKopieren()">Kopieren</c-ui.button>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" x-model="aufbewahrt" class="rounded border-gray-300"> Ich habe die Passphrase sicher aufbewahrt.</label>
+            <c-ui.button size="sm" ::disabled="!aufbewahrt" @click="fertig()">Fertig</c-ui.button>
+        </div>
+    </section>
+
+    {# Dieses Gerät noch nicht eingerichtet #}
+    <section x-show="!laden && !eingerichtet && !passphrase" x-cloak aria-labelledby="e2e-geraet-h" class="space-y-3">
+        <h2 id="e2e-geraet-h" class="text-base font-semibold text-gray-900 dark:text-white">Dieses Gerät</h2>
+        <template x-if="!aktiv">
+            <p>Die Organisation hat die Ende-zu-Ende-Verschlüsselung nicht eingeschaltet.</p>
+        </template>
+        <template x-if="aktiv && tresor">
+            <form class="space-y-3" @submit.prevent="wiederherstellen()">
+                <p class="max-w-prose">Sie haben die Verschlüsselung schon auf einem anderen Gerät eingerichtet. Geben Sie Ihre Wiederherstellungs-Passphrase ein.</p>
+                <label for="e2e-passphrase" class="block font-medium">Wiederherstellungs-Passphrase</label>
+                <input id="e2e-passphrase" type="text" x-model="eingabe" autocomplete="off" spellcheck="false" required
+                       class="w-full max-w-md px-3 py-1.5 font-mono border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900" placeholder="ABCD EFGH …">
+                <label class="flex items-center gap-2"><input type="checkbox" x-model="gemeinsam" class="rounded border-gray-300"> Gemeinsam genutztes Gerät: Schlüssel beim Abmelden löschen</label>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <c-ui.button type="submit" size="sm" ::disabled="arbeitet">Wiederherstellen</c-ui.button>
+                    <c-ui.button variant="ghost" size="sm" @click="einrichtenStarten()" ::disabled="arbeitet">Passphrase verloren: neu einrichten</c-ui.button>
+                </div>
+            </form>
+        </template>
+        <template x-if="aktiv && !tresor">
+            <div class="space-y-3">
+                <p class="max-w-prose">Richten Sie die Verschlüsselung für sich ein. Ihr Browser erzeugt die Schlüssel; Sie erhalten eine Wiederherstellungs-Passphrase für weitere Geräte.</p>
+                <label class="flex items-center gap-2"><input type="checkbox" x-model="gemeinsam" class="rounded border-gray-300"> Gemeinsam genutztes Gerät: Schlüssel beim Abmelden löschen</label>
+                <c-ui.button size="sm" icon="lock" @click="einrichtenStarten()" ::disabled="arbeitet">Einrichten</c-ui.button>
+            </div>
+        </template>
+    </section>
+
+    <template x-if="eingerichtet && !passphrase">
+        <div class="space-y-8">
+            <section aria-labelledby="e2e-nummer-h" class="space-y-2">
+                <h2 id="e2e-nummer-h" class="text-base font-semibold text-gray-900 dark:text-white">Ihre Sicherheitsnummer</h2>
+                <p class="max-w-prose">Vergleichen Sie sie persönlich oder am Telefon mit anderen Mitgliedern. Stimmt sie überein, bestätigen diese Ihre Identität.</p>
+                <p class="font-mono text-gray-900 dark:text-white" x-text="nummer" data-e2e-nummer></p>
+            </section>
+
+            {% include "work/e2e/_geraete.html" %}
+            {% include "work/e2e/_mitglieder.html" %}
+        </div>
+    </template>
+</div>
+{% endblock %}

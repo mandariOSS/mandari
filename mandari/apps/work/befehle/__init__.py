@@ -329,7 +329,7 @@ def register() -> None:
     # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung;
     # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; übrige Seiten
     # der Organisation und das Profil: stammdaten, rat_verwaltung, email_versand, schnittstelle, profil, datenschutz,
-    # aenderungsantraege; Issue #1590)
+    # aenderungsantraege; Issue #1590); Schlüsseldienst der Ende-zu-Ende-Verschlüsselung: e2e (Issue #1697)
     from . import (  # noqa: F401
         aenderungsantraege,
         antraege,
@@ -340,6 +340,7 @@ def register() -> None:
         datenschutz,
         dokument_einstellungen,
         dokumente,
+        e2e,
         einladungen,
         einreichung,
         email_versand,
