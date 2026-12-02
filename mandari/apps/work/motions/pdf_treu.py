@@ -107,6 +107,7 @@ class Lauf:
     x0: float
     x1: float
     unterstrichen: bool = False
+    durchgestrichen: bool = False
     #: Zusätzlicher Abstand vor dem Lauf in pt (große Lücke in der Zeile, etwa Unterschriften nebeneinander)
     luecke: float = 0.0
     #: Wortabstand in pt einer Blocksatzzeile: negativ gestaucht wie im Original, positiv gesperrt (Umbruch wie Word)
@@ -125,6 +126,7 @@ class Lauf:
             and self.kursiv == other.kursiv
             and self.farbe == other.farbe
             and self.unterstrichen == other.unterstrichen
+            and self.durchgestrichen == other.durchgestrichen
             and self.quelle == other.quelle
         )
 
@@ -141,6 +143,8 @@ class Zeile:
     rolle: str = "fluss"  # fluss | hintergrund | grafik | seitenzahl
     #: Endet mit einem manuellen Zeilenumbruch (im Blocksatz nicht bis zum Rand gedehnt)
     harter_umbruch: bool = False
+    #: Endet mitten im Wort: Das Wort passte allein nicht in die Zelle, Word brach es zwischen zwei Buchstaben um
+    wortumbruch: bool = False
     #: Zeichen mit linker und rechter Kante, parallel zu ``text`` (Listenzeichen, Lücken, natürliche Breite)
     zeichen: list[tuple[str, float, float]] = field(default_factory=list)
 
@@ -517,10 +521,12 @@ def _fett_aus_breiten(zeilen: list[Zeile]) -> None:
 
 def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
     """
-    Dünne waagerechte Linien knapp unter der Grundlinie werden zur Unterstreichung genau der Zeichen darüber. Eine
-    Linie zählt nur, wenn sie überwiegend unter Text liegt: Tabellenlinien laufen auch unter Lücken zwischen Zellen.
+    Dünne waagerechte Linien knapp unter der Grundlinie werden zur Unterstreichung genau der Zeichen darüber, Linien
+    durch die Mitte der Kleinbuchstaben zur Durchstreichung. Eine Linie zählt nur, wenn sie überwiegend unter oder in
+    Text liegt: Tabellenlinien laufen auch unter Lücken zwischen Zellen. In einer Tabelle wäre eine Durchstreichung
+    sonst eine Rahmenlinie mitten durch die Zeile (Niederschrift S. 88: „Thomas Wermers“).
     """
-    markiert: dict[int, list[bool]] = {}
+    markiert: dict[tuple[int, str], list[bool]] = {}
     for bereich in bereiche:
         if bereich.art != "pfad" or bereich.unten - bereich.oben > 1.6 or bereich.x1 - bereich.x0 < 4:
             continue
@@ -528,7 +534,11 @@ def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
         for zeile in zeilen:
             if zeile.seite != bereich.seite:
                 continue
-            if not (zeile.grund - 0.5 <= mitte <= zeile.grund + max(3.5, zeile.groesse * 0.3)):
+            if zeile.grund - 0.5 <= mitte <= zeile.grund + max(3.5, zeile.groesse * 0.3):
+                art = "unter"
+            elif zeile.grund - zeile.groesse * 0.45 <= mitte <= zeile.grund - zeile.groesse * 0.15:
+                art = "durch"
+            else:
                 continue
             unter = [
                 i
@@ -546,16 +556,18 @@ def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
             )
             if not buendig or bedeckt < (bereich.x1 - bereich.x0) * 0.6:
                 continue
-            flags = markiert.setdefault(id(zeile), [False] * len(zeile.zeichen))
+            flags = markiert.setdefault((id(zeile), art), [False] * len(zeile.zeichen))
             for i in unter:
                 flags[i] = True
             bereich.rolle = "unterstreichung"
             break
     for zeile in zeilen:
-        markierung = markiert.get(id(zeile))
-        if markierung is None:
+        unter_flags = markiert.get((id(zeile), "unter"))
+        durch_flags = markiert.get((id(zeile), "durch"))
+        if unter_flags is None and durch_flags is None:
             continue
-        flags = markierung
+        aus = [False] * len(zeile.zeichen)
+        flags = list(zip(unter_flags or aus, durch_flags or aus, strict=True))
         neu: list[Lauf] = []
         pos = 0
         for lauf in zeile.laeufe:
@@ -563,6 +575,7 @@ def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
             for k in range(1, len(lauf.text) + 1):
                 ende_erreicht = k == len(lauf.text)
                 if ende_erreicht or flags[pos + k] != flags[pos + stueck_anfang]:
+                    unterstrichen, durchgestrichen = flags[pos + stueck_anfang]
                     teil = Lauf(
                         lauf.text[stueck_anfang:k],
                         lauf.schrift,
@@ -572,7 +585,8 @@ def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
                         lauf.farbe,
                         lauf.x0,
                         lauf.x1,
-                        flags[pos + stueck_anfang] or lauf.unterstrichen,
+                        unterstrichen or lauf.unterstrichen,
+                        durchgestrichen or lauf.durchgestrichen,
                     )
                     if neu and neu[-1].gleich_formatiert(teil):
                         neu[-1].text += teil.text
@@ -803,14 +817,36 @@ def _klassifizieren(
     nach_seite: dict[int, list[Zeile]] = {}
     for zeile in zeilen:
         nach_seite.setdefault(zeile.seite, []).append(zeile)
-    # Zeilen neben anderen Zeilen auf fast gleicher Höhe (zweispaltige Köpfe): die am linken Rand bleibt im Fluss
-    for seiten_zeilen in nach_seite.values():
-        for a in seiten_zeilen:
-            for b in seiten_zeilen:
-                if a is b or a.rolle != "fluss" or b.rolle != "fluss":
-                    continue
-                if abs(a.grund - b.grund) < min(a.groesse, b.groesse) * 0.6 and b.x0 > a.x1 + 8:
+    # Zeilen neben anderen Zeilen auf fast gleicher Höhe (zweispaltige Köpfe): die am linken Rand bleibt im Fluss.
+    # Stehen beide in derselben Grafik (Zellen einer Tabelle mit Rahmen, deren Text Word auf versetzte Grundlinien
+    # setzt: „wöchentlic“ 0,75 pt über „14-täglich“), entscheidet erst die Grafik: Wird sie Inhalt, gehören beide in
+    # ihre Zellen, sonst gilt die Regel danach.
+    def grafik_der(zeile: Zeile) -> int | None:
+        return next(
+            (
+                i
+                for i, g in enumerate(gruppen)
+                if g.seite == zeile.seite
+                and g.oben - 1 <= zeile.grund <= g.unten + 1
+                and g.x0 - 2 <= zeile.x0 <= g.x1 + 2
+            ),
+            None,
+        )
+
+    def nebeneinander(paare: list[tuple[Zeile, Zeile]]) -> list[tuple[Zeile, Zeile]]:
+        spaeter = []
+        for a, b in paare:
+            if a.rolle != "fluss" or b.rolle != "fluss":
+                continue
+            if abs(a.grund - b.grund) < min(a.groesse, b.groesse) * 0.6 and b.x0 > a.x1 + 8:
+                grafik = grafik_der(a)
+                if grafik is not None and grafik == grafik_der(b):
+                    spaeter.append((a, b))
+                else:
                     b.rolle = "hintergrund"
+        return spaeter
+
+    in_grafik = nebeneinander([(a, b) for z in nach_seite.values() for a in z for b in z if a is not b])
     # Grafiken: im Fluss, wenn oberhalb Fließtext derselben Seite steht und kein Fließtext daneben
     for gruppe in gruppen:
         seiten_zeilen = nach_seite.get(gruppe.seite, [])
@@ -853,6 +889,7 @@ def _klassifizieren(
             for zeile in innen:
                 if gruppe.unten - gruppe.oben > zeile.unten - zeile.oben + 4:
                     zeile.rolle = "hintergrund"
+    nebeneinander(in_grafik)
 
 
 # --- Absätze -------------------------------------------------------------------------------------------------------
@@ -904,6 +941,7 @@ def _teilzeile(zeile: Zeile, von: int, bis: int) -> Zeile:
                 lauf.x0,
                 lauf.x1,
                 lauf.unterstrichen,
+                lauf.durchgestrichen,
                 quelle=lauf.quelle,
             )
             laeufe.append(teil)
@@ -1278,8 +1316,10 @@ def _rahmentabelle(
         j = reihe(zeile.grund)
         leer = max(_leer(zeile) * 2.5, 5.0)
         sichtbar = [(x0, x1) for z, x0, x1 in zeile.zeichen if z.strip()]
-        for (_, ende), (anfang, ende2) in pairwise(sichtbar):
-            a, b = spalte(ende), spalte((anfang + ende2) / 2)
+        for (anfang1, ende), (anfang, ende2) in pairwise(sichtbar):
+            # Spalte je Zeichen wie beim Verteilen unten (Mitte): „Stel|lvertretung“ blieb sonst geteilt, wenn das
+            # erste „l“ über die Grenze reichte
+            a, b = spalte((anfang1 + ende) / 2), spalte((anfang + ende2) / 2)
             if a != b and anfang - ende <= leer:
                 for i in range(min(a, b), max(a, b)):
                     if _linie_an(linien, False, xs[i + 1], ys[j], ys[j + 1]) is None:
@@ -1343,6 +1383,17 @@ def _rahmentabelle(
             zelle.zeilen.append(_teilzeile(zeile, von, bis))
     for zelle in zellen:
         zelle.zeilen.sort(key=lambda z: (z.grund, z.x0))
+        # Ein Wort, das allein nicht in die Zelle passt, bricht Word zwischen zwei Buchstaben um („wöchentlic“ | „h“):
+        # Schon der nächste Buchstabe passte nicht mehr bis zum rechten Innenrand (so breit wie der linke)
+        rand = xs[zelle.spalte + zelle.spalten]
+        for zeile, naechste in pairwise(zelle.zeilen):
+            if (
+                len(_woerter(zeile)) == 1
+                and zeile.text.rstrip()[-1:].isalpha()
+                and naechste.text[:1].islower()
+                and zeile.x1 + naechste.zeichen[0][2] - naechste.zeichen[0][1] > rand - (zeile.x0 - xs[zelle.spalte])
+            ):
+                zeile.wortumbruch = True
     zellen.sort(key=lambda z: (z.reihe, z.spalte))
     tabelle = Rahmentabelle(bereich.seite, xs, ys, zellen, linien)
     _, oben, _, staerken = _rahmen_geometrie(tabelle)
@@ -1419,10 +1470,13 @@ def _gehoert_dazu(absatz: Absatz, zeile: Zeile, links: float, rechts: float) -> 
                     return False
             elif zeile.x0 > vorige.x0 + 40 or zeile.x0 < links - 3:
                 return False
-    # Hätte das erste Wort der Zeile noch in die vorige gepasst, endete diese von Hand: Absatzende nach einem
-    # Satzende, sonst ein manueller Zeilenumbruch im selben Absatz
+    # Hätte das erste Wort der Zeile (oder sein Stück bis zu einem Bindestrich: „Ja-Stimmen:“) noch in die vorige
+    # gepasst, endete diese von Hand: Absatzende nach einem Satzende, sonst ein manueller Zeilenumbruch im selben Absatz
     woerter = _woerter(zeile)
-    wortbreite = woerter[0][3] - woerter[0][2] if woerter else 0.0
+    wortbreite = 0.0
+    if woerter:
+        anfang, ende, x0, _ = woerter[0]
+        wortbreite = zeile.zeichen[_umbruchstelle(zeile, anfang, ende) - 1][2] - x0
     if vorige.x1 + _leer(vorige) + wortbreite <= rechts - 0.3:
         # Satzende auch vor schließender Klammer oder schließendem Anführungszeichen: „… aufgeführt.)“, „… . )“
         rest = vorige.text.rstrip(SCHLIESSEND + " \t")
@@ -1515,7 +1569,7 @@ def _lauf_html(lauf: Lauf, basis_schrift: str, basis_groesse: float, text: str) 
         stile.append("line-height: 0")
     if lauf.farbe:
         stile.append(f"color: {lauf.farbe}")
-    if lauf.luecke > 0.05:
+    if abs(lauf.luecke) >= 0.05:
         stile.append(f"margin-left: {_pt(lauf.luecke)}")
     if abs(lauf.wortabstand) >= 0.005:
         stile.append(f"word-spacing: {round(lauf.wortabstand, 3):g}pt")
@@ -1525,6 +1579,8 @@ def _lauf_html(lauf: Lauf, basis_schrift: str, basis_groesse: float, text: str) 
         inhalt = f'<span style="{_stil(stile)}">{inhalt}</span>'
     if lauf.unterstrichen:
         inhalt = f"<u>{inhalt}</u>"
+    if lauf.durchgestrichen:
+        inhalt = f"<s>{inhalt}</s>"
     if lauf.kursiv:
         inhalt = f"<em>{inhalt}</em>"
     if lauf.fett:
@@ -1558,18 +1614,15 @@ def _anschluss(zeile: Zeile, naechste: Zeile, leer: float, browser: bool = False
     die dabei hinzukämen. Nach einer Silbentrennung entfallen Leerzeichen und Trennstrich. ``browser``: in den Maßen
     des Browsers (Vorschübe und Zeichenabstand), sonst wie im Original gesetzt.
 
-    Chromium bricht auch nach einem Schrägstrich vor einem Buchstaben um („Die PARTEI/“ | „ÖDP“), Word nicht. Das
-    erste Wort reicht deshalb nur bis zum ersten solchen Schrägstrich: Schon dieses Stück darf nicht mehr passen.
+    Das erste Wort reicht nur bis zur ersten Stelle, an der Chromium umbrechen darf (``_umbruchstelle``): Schon
+    dieses Stück darf nicht mehr passen.
     """
     woerter = _woerter(naechste)
     if not woerter or not zeile.zeichen:
         return math.inf, 0
     anfang, wort_ende, links, _ = woerter[0]
     zeichen = naechste.zeichen
-    wort_ende = next(
-        (k + 1 for k in range(anfang, wort_ende - 1) if zeichen[k][0] == "/" and zeichen[k + 1][0].isalpha()),
-        wort_ende,
-    )
+    wort_ende = _umbruchstelle(naechste, anfang, wort_ende, schraegstrich=True)
     ende = len(zeile.zeichen)
     if browser:
         wort = _im_browser(naechste, anfang, wort_ende)
@@ -1581,9 +1634,25 @@ def _anschluss(zeile: Zeile, naechste: Zeile, leer: float, browser: bool = False
     uebergang = _uebergang(zeile.text, naechste.text)
     if uebergang == "trennung":
         return wort - strich, 0
-    if uebergang == "verbindung":
+    if uebergang == "verbindung" or zeile.wortumbruch:
         return wort, 0
     return leer + wort, 1
+
+
+def _umbruchstelle(zeile: Zeile, anfang: int, ende: int, schraegstrich: bool = False) -> int:
+    """
+    Ende des ersten Stücks des Worts ``anfang`` bis ``ende``, nach dem umbrochen werden darf: nach einem Bindestrich
+    zwischen Buchstaben („Ja-“ | „Stimmen:“, Word und Chromium), mit ``schraegstrich`` auch nach einem Schrägstrich vor
+    einem Buchstaben („Die PARTEI/“ | „ÖDP“, nur Chromium). Ohne solche Stelle das Wortende.
+    """
+    zeichen = zeile.zeichen
+    for k in range(anfang, ende - 1):
+        z, danach = zeichen[k][0], zeichen[k + 1][0]
+        if z == "-" and k > anfang and zeichen[k - 1][0].isalpha() and danach.isalpha():
+            return k + 1
+        if schraegstrich and z == "/" and danach.isalpha():
+            return k + 1
+    return ende
 
 
 def _zeilen_text(absatz: Absatz) -> list[tuple[Lauf, str]]:
@@ -1597,6 +1666,9 @@ def _zeilen_text(absatz: Absatz) -> list[tuple[Lauf, str]]:
                 uebergang = _uebergang(letzter_text, zeile.text)
                 if absatz.zeilen[i - 1].harter_umbruch:
                     teile[-1] = (letzter_lauf, letzter_text + "\n")
+                elif absatz.zeilen[i - 1].wortumbruch:
+                    # Das Wort bleibt ganz; der Browser bricht an derselben Stelle um
+                    teile[-1] = (letzter_lauf, letzter_text + "\u200b")
                 elif uebergang == "trennung":
                     # Silbentrennung am Zeilenende: Wort zusammenführen, Trennstelle als weiches Trennzeichen
                     teile[-1] = (letzter_lauf, letzter_text[:-1] + "\u00ad")
@@ -1894,9 +1966,12 @@ def _absatz_html(
     teile = _zeilen_text(absatz)
     if marker is not None:
         zeichen, text_x = marker
-        einzug = text_x - links
-        tab = text_x - erste.x0
-        stile.append(f"padding-left: {_pt(einzug)}")
+        # Die Folgezeilen stehen am hängenden Einzug, der Text der ersten Zeile am Tabstopp. Word rundet ihn im
+        # Kompatibilitätsmodus auf ein Pixel (Niederschrift S. 105: 106,62 statt 107,37 pt). Der Tabulator springt an
+        # den Einzug (Chromium misst Tabstopps vom Rand des Inhalts), ein Abstand vor dem Text schiebt ihn zurück.
+        einzug_x = folge_x if folge_x is not None and abs(folge_x - text_x) < 1.5 else text_x
+        tab = einzug_x - erste.x0
+        stile.append(f"padding-left: {_pt(einzug_x - links)}")
         stile.append(f"text-indent: {_pt(-tab)}")
         stile.append(f"tab-size: {_pt(tab)}")
         # Das Listenzeichen und die Lücke als Tabulator
@@ -1908,7 +1983,13 @@ def _absatz_html(
             if len(teile) > 1:
                 teile[1] = (teile[1][0], teile[1][1].lstrip())
         else:
-            teile[0] = (erster_lauf, zeichen + "\t" + rest.lstrip())
+            teile[0] = (erster_lauf, zeichen + "\t")
+            teile.insert(1, (erster_lauf, rest.lstrip()))
+        # Erster Lauf mit Text nach dem Listenzeichen (ein Leerzeichen dazwischen kann ein eigener Lauf sein)
+        k = next((k for k in range(1, len(teile)) if teile[k][1]), None)
+        if abs(text_x - einzug_x) >= 0.05 and k is not None:
+            lauf, text = teile[k]
+            teile[k] = (replace(lauf, luecke=text_x - einzug_x), text)
     else:
         einzug_x = folge_x if folge_x is not None else erste.x0
         # Rechtsbündig oder mittig: Die Lage jeder Zeile folgt aus der Ausrichtung, ein Einzug der ersten Zeile schöbe
@@ -1917,6 +1998,8 @@ def _absatz_html(
         if ausrichtung in ("right", "center"):
             einzug_x = links
             erstzeile = 0.0
+            if (rand := _ausgerichtet_bis(absatz, ausrichtung, links, rechts)) is not None:
+                stile.append(f"padding-right: {_pt(rand)}" if rand > 0 else f"margin-right: {_pt(rand)}")
         einzug = einzug_x - links
         if einzug >= 0.05:
             stile.append(f"padding-left: {_pt(einzug)}")
@@ -2328,6 +2411,27 @@ def _ausrichtung(absatz: Absatz, links: float, rechts: float) -> str:
     return "left"
 
 
+def _ausgerichtet_bis(absatz: Absatz, ausrichtung: str, links: float, rechts: float) -> float | None:
+    """
+    Abstand rechts (positiv: Innenabstand, negativ: Außenabstand), damit ein mittiger Absatz um die Mitte seiner Zeilen
+    im Original steht und ein rechtsbündiger an deren Ende. Die rechte Kante des Satzspiegels ist das Ende der längsten
+    Zeile, Word richtet aber am echten Rand oder in einer Zelle an seinen Innenrändern aus: Die Titel der Niederschrift
+    standen 0,7 pt, „Nr.“ im Tabellenkopf 2,8 pt neben dem Original. ``None``, wenn nichts zu verschieben ist oder eine
+    Zeile im schmaleren Kasten umbrechen könnte.
+    """
+    enden = [(z.x0, max((b for c, _, b in z.zeichen if c.strip()), default=z.x1)) for z in absatz.zeilen]
+    if ausrichtung == "center":
+        mitte = statistics.median((x0 + x1) / 2 for x0, x1 in enden)
+        kante = 2 * mitte - links
+        # Jede Zeile braucht im Kasten links bis ``kante`` ihre Breite und etwas Luft für die Rundung im Browser
+        if kante - links < max(x1 - x0 for x0, x1 in enden) + 1.0:
+            return None
+    else:
+        kante = max(x1 for _, x1 in enden)
+    rand = rechts - kante
+    return rand if abs(rand) >= 0.05 else None
+
+
 def _gedehnt(zeile: Zeile) -> bool:
     """Die Wortabstände der Zeile sind deutlich breiter als ein Leerzeichen (Median, ein Tabulator zählt nicht)."""
     woerter = _woerter(zeile)
@@ -2629,8 +2733,9 @@ def uebernehmen(daten: bytes) -> Ergebnis:
         # behalten den Unterschied
         oben_erste, oben_folge, _ = _satzspiegel(absaetze, zeilenhoehen, seiten, hoehe)
         for absatz in absaetze:
-            if vorher is not None and _erzwungener_umbruch(vorher, absatz, unten_grenze, zeilenhoehen):
-                teile.append('<div data-page-break="true"></div>')
+            teile += ['<div data-page-break="true"></div>'] * _seitenumbrueche(
+                vorher, absatz, unten_grenze, zeilenhoehen
+            )
             seite_neu = vorher is None or _letzte_seite(vorher) != _erste_seite(absatz)
             seitenanfang = (oben_erste if _erste_seite(absatz) == 0 else oben_folge) if seite_neu else None
             if absatz.art == "grafik":
@@ -2758,8 +2863,9 @@ def _pixelgerundet(zeilen: list[Zeile]) -> bool:
 def _mit_unterschneidung(zeilen: list[Zeile]) -> bool:
     """
     Setzt das Original mit Unterschneidung? Ohne sie folgt jedes Zeichen eines Worts genau auf das Ende des vorigen;
-    mit ihr rücken Paare wie „To“ oder „09“ zusammen. Ab einem kleinen Anteil verschobener Paare gilt das Dokument als
-    unterschnitten.
+    mit ihr rücken Paare wie „To“ oder „Ve“ zusammen. Ab einem kleinen Anteil verschobener Paare gilt das Dokument als
+    unterschnitten. Word schreibt Lagen gerundet (bis etwa 0,17 pt neben dem Ende des vorigen Zeichens): Das ist keine
+    Unterschneidung. Als solche gesetzt rückte „Münster, 25.11.2026“ im Antrag aus Word 1,1 pt nach rechts („r,“).
     """
     paare = verschoben = 0
     for zeile in zeilen:
@@ -2768,9 +2874,9 @@ def _mit_unterschneidung(zeilen: list[Zeile]) -> bool:
             if not a[0].strip() or not b[0].strip():
                 continue
             paare += 1
-            if abs(b[1] - a[2]) > 0.05:
+            if abs(b[1] - a[2]) > 0.18:
                 verschoben += 1
-    return paare > 50 and verschoben / paare > 0.02
+    return paare > 50 and verschoben / paare > 0.002
 
 
 def _erste_seite(absatz: Absatz) -> int:
@@ -2800,6 +2906,25 @@ def _untere_grenze(absaetze: list[Absatz], zeilenhoehen: dict[tuple[str, float],
                 oben = zeile.grund - _grundlinie_im_kasten(hoehe, haupt.schrift, haupt.groesse)
                 tiefste = max(tiefste, oben + hoehe)
     return tiefste
+
+
+def _seitenumbrueche(
+    vorher: Absatz | None, absatz: Absatz, unten_grenze: float, zeilenhoehen: dict[tuple[str, float], float]
+) -> int:
+    """
+    Seitenumbrüche vor ``absatz``. Seiten ohne Fließtext (Titel- und Kapitelblätter, deren Bild und Text im Hintergrund
+    stehen) bleiben eigene Seiten: je eine Seite vor dem ersten Absatz und zwischen zwei Absätzen ein Umbruch je
+    übersprungener Seite. Ohne sie rückte der Text späterer Seiten auf diese Blätter, über ihren Hintergrund
+    (Wahlprogramm: das Inhaltsverzeichnis von Seite 3 auf dem Titelblatt). Die Satz-Kette zählt den ersten Umbruch als
+    erledigt, wenn der Fluss ohnehin eine neue Seite beginnt. Sonst ein Umbruch nur, wo das Original ihn erzwang.
+    """
+    erste = _erste_seite(absatz)
+    if vorher is None:
+        return erste
+    sprung = erste - _letzte_seite(vorher)
+    if sprung >= 2:
+        return sprung
+    return 1 if _erzwungener_umbruch(vorher, absatz, unten_grenze, zeilenhoehen) else 0
 
 
 def _erzwungener_umbruch(
