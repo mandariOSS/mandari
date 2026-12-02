@@ -13,6 +13,11 @@ vorher der Cron-Eintrag:
 - harte Zeitgrenze: Überschreitet der Befehl ``zeitgrenze``, wird der Prozess beendet. Einen Faden
   könnte Python nicht abbrechen.
 - Ausgabe wie bisher im Protokoll des Containers (stdout/stderr des Workers).
+- Höchstens ``EVENTS_BEFEHLE_PARALLEL`` Befehle (Standard 2) laufen je Worker-Prozess gleichzeitig: Jeder lädt
+  Django ganz (rund 220 MB). Vier zugleich (07:15 Uhr: ``check_source_health``, ``loeschabgleich``,
+  ``send_task_due_reminders``, ``build_meeting_packages``) sprengten am 02.12.2026 die Speichergrenze des
+  Workers (1 GB), der Kernel beendete ihn (Issue #1690). Weitere Aufträge warten auf einen freien Platz, höchstens
+  ``MAX_WARTEZEIT``; die Wartezeit geht von ihrer Zeitgrenze ab.
 
 Ein Fehlschlag (Exit-Code ungleich 0, Zeitgrenze) wird nicht wiederholt (``PermanentTaskError``):
 Der nächste Termin ist die Wiederholung, wie bei Cron. Er erscheint in ``mandari_tasks_dead``.
@@ -34,6 +39,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -56,10 +62,27 @@ STANDARD_ZEITGRENZE: Final = 1800
 #: Längste erlaubte Zeitgrenze; darunter liegt die Zeitgrenze des Runners für ``befehl_ausfuehren``
 #: (``TASKS["default"]["OPTIONS"]["tasks"]``, 3660 s), damit der Prozess vor dem Auftrag endet
 MAX_ZEITGRENZE: Final = 3600
+#: So lange wartet ein Befehl höchstens auf einen freien Platz, danach scheitert der Lauf (der nächste Termin
+#: wiederholt ihn, wie bei Cron)
+MAX_WARTEZEIT: Final = 900
+
+_plaetze_sperre = threading.Lock()
+_plaetze: threading.BoundedSemaphore | None = None
+_plaetze_anzahl = 0
 
 
 def schedule_name(befehl: str) -> str:
     return f"{PRAEFIX}{befehl}"
+
+
+def befehlsplaetze() -> threading.BoundedSemaphore:
+    """Plätze für gleichzeitige Befehlsprozesse in diesem Worker-Prozess (``EVENTS_BEFEHLE_PARALLEL``)."""
+    global _plaetze, _plaetze_anzahl
+    anzahl = max(1, int(getattr(settings, "EVENTS_BEFEHLE_PARALLEL", 2)))
+    with _plaetze_sperre:
+        if _plaetze is None or _plaetze_anzahl != anzahl:
+            _plaetze, _plaetze_anzahl = threading.BoundedSemaphore(anzahl), anzahl
+        return _plaetze
 
 
 @task
@@ -67,19 +90,33 @@ def befehl_ausfuehren(befehl: str, argumente: list[str], zeitgrenze: int = STAND
     """Startet ``manage.py <befehl> <argumente>`` als eigenen Prozess; liefert den Exit-Code (0)."""
     manage = Path(settings.BASE_DIR) / "manage.py"
     umgebung = {**os.environ, AUS_ZEITPLAN_ENV: "1"}
-    start = time.monotonic()
+    grenze = min(int(zeitgrenze), MAX_ZEITGRENZE)
+    plaetze = befehlsplaetze()
+    beginn = time.monotonic()
+    if not plaetze.acquire(blocking=False):
+        logger.info("Zeitplan %s: wartet auf einen freien Platz (%d zugleich)", schedule_name(befehl), _plaetze_anzahl)
+        if not plaetze.acquire(timeout=MAX_WARTEZEIT):
+            logger.error("Zeitplan %s: nach %d s kein freier Platz", schedule_name(befehl), MAX_WARTEZEIT)
+            raise PermanentTaskError(f"manage.py {befehl}: nach {MAX_WARTEZEIT} s kein freier Platz für Befehle")
     try:
-        ergebnis = subprocess.run(  # noqa: S603 – feste Befehlszeile aus dem Code, keine Eingaben
-            [sys.executable, str(manage), befehl, *argumente],
-            env=umgebung,
-            cwd=str(manage.parent),
-            stdin=subprocess.DEVNULL,
-            timeout=min(int(zeitgrenze), MAX_ZEITGRENZE),
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        logger.error("Zeitplan %s: nach %d s abgebrochen", schedule_name(befehl), zeitgrenze)
-        raise PermanentTaskError(f"manage.py {befehl}: Zeitgrenze {zeitgrenze} s überschritten") from None
+        gewartet = time.monotonic() - beginn
+        # Die Wartezeit geht von der Zeitgrenze ab, damit der Prozess vor der Zeitgrenze des Runners endet
+        rest = int(min(grenze, MAX_ZEITGRENZE - gewartet))
+        start = time.monotonic()
+        try:
+            ergebnis = subprocess.run(  # noqa: S603 – feste Befehlszeile aus dem Code, keine Eingaben
+                [sys.executable, str(manage), befehl, *argumente],
+                env=umgebung,
+                cwd=str(manage.parent),
+                stdin=subprocess.DEVNULL,
+                timeout=rest,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            logger.error("Zeitplan %s: nach %d s abgebrochen", schedule_name(befehl), rest)
+            raise PermanentTaskError(f"manage.py {befehl}: Zeitgrenze {rest} s überschritten") from None
+    finally:
+        plaetze.release()
     dauer = time.monotonic() - start
     if ergebnis.returncode != 0:
         logger.error("Zeitplan %s: Exit-Code %d nach %.1f s", schedule_name(befehl), ergebnis.returncode, dauer)
