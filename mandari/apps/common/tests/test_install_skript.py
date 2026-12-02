@@ -84,7 +84,22 @@ esac
 """
 
 #: Umgebung des Installers, die der Test selbst setzt (nie aus dem Rechner übernehmen)
-INSTALLER_UMGEBUNG = {"COMPOSE_PROJECT_NAME", "IMAGE_TAG", "DOMAIN", "ACME_EMAIL", "ADMIN_EMAIL", "ADMIN_PASSWORD"}
+INSTALLER_UMGEBUNG = {
+    "COMPOSE_PROJECT_NAME",
+    "IMAGE_TAG",
+    "DOMAIN",
+    "ACME_EMAIL",
+    "ADMIN_EMAIL",
+    "ADMIN_PASSWORD",
+    # Mailserver (unbeaufsichtigt aus der Umgebung): Werte des Entwicklers schlagen sonst durch
+    "EMAIL_HOST",
+    "EMAIL_PORT",
+    "EMAIL_HOST_USER",
+    "EMAIL_HOST_PASSWORD",
+    "EMAIL_USE_TLS",
+    "EMAIL_USE_SSL",
+    "DEFAULT_FROM_EMAIL",
+}
 
 
 def _bash() -> str | None:
@@ -423,6 +438,11 @@ def test_installer_aktiviert_quellen_nur_einzeln_und_begrenzt() -> None:
             },
         ),
         ({"EMAIL_HOST": "smtp.meine-kommune.de"}, {"EMAIL_PORT": "587", "EMAIL_USE_TLS": "true"}),
+        # Relay ohne Verschlüsselung: ausdrücklich gesetzte Werte gelten
+        (
+            {"EMAIL_HOST": "relay.intern", "EMAIL_PORT": "25", "EMAIL_USE_TLS": "false", "EMAIL_HOST_USER": "u$er"},
+            {"EMAIL_USE_TLS": "false", "EMAIL_USE_SSL": "false", "EMAIL_HOST_USER": "'u$er'"},
+        ),
         ({}, {"EMAIL_HOST": None}),
     ],
 )
@@ -437,3 +457,26 @@ def test_mailserver_aus_der_umgebung_in_die_env(
         assert _env_zeile(lauf.arbeit, name) == wert, name
     if not umgebung:
         assert "# EMAIL_HOST=smtp.example.com" in (lauf.arbeit / ".env").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("umgebung", "meldung"),
+    [
+        ({"EMAIL_PORT": "587 smtp"}, "EMAIL_PORT"),
+        ({"EMAIL_HOST_PASSWORD": "mit'hochkomma"}, "EMAIL_HOST_PASSWORD"),
+        ({"EMAIL_HOST_PASSWORD": "endet-auf\\"}, "EMAIL_HOST_PASSWORD"),
+    ],
+)
+def test_ungueltiger_mailserver_bricht_vor_jeder_aenderung_ab(
+    tmp_path: Path, umgebung: dict[str, str], meldung: str
+) -> None:
+    """Ein Port, den settings.py nicht lesen kann, oder ein Wert, den Compose nicht liest, käme sonst in die .env."""
+    lauf = _lauf(
+        tmp_path,
+        "--unattended",
+        umgebung={"DOMAIN": "localhost", **ADMIN, "EMAIL_HOST": "smtp.meine-kommune.de", **umgebung},
+    )
+
+    assert lauf.rc == 1, lauf.ausgabe
+    assert meldung in lauf.ausgabe and "nichts verändert" in lauf.ausgabe
+    assert not (lauf.arbeit / ".env").exists()

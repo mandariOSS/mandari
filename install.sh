@@ -504,19 +504,57 @@ configure_smtp() {
     echo ""
     log "Mailserver (optional)"
     echo "  Ohne Mailserver gehen keine Einladungen und keine Links zum Zurücksetzen des Passworts hinaus."
-    read -p "  SMTP-Server (leer = später einrichten): " EMAIL_HOST
+    read -r -p "  SMTP-Server (leer = später einrichten): " EMAIL_HOST
     [ -z "$EMAIL_HOST" ] && return 0
-    read -p "  Port [587]: " EMAIL_PORT
-    EMAIL_PORT="${EMAIL_PORT:-587}"
-    read -p "  Benutzername: " EMAIL_HOST_USER
-    read -sp "  Passwort: " EMAIL_HOST_PASSWORD
+    while true; do
+        read -r -p "  Port [587]: " EMAIL_PORT
+        EMAIL_PORT="${EMAIL_PORT:-587}"
+        smtp_port_gueltig "$EMAIL_PORT" && break
+        warn "Der Port ist eine Zahl von 1 bis 65535 (587 = STARTTLS, 465 = SSL)."
+    done
+    if [ "$EMAIL_PORT" != "465" ] && [ "$EMAIL_PORT" != "587" ]; then
+        read -r -p "  Verschlüsselung: STARTTLS (s), SSL (l) oder keine (k) [s]: " verschluesselung
+        case "${verschluesselung:-s}" in
+            [lL]) EMAIL_USE_TLS=false; EMAIL_USE_SSL=true ;;
+            [kK]) EMAIL_USE_TLS=false; EMAIL_USE_SSL=false ;;
+            *) EMAIL_USE_TLS=true; EMAIL_USE_SSL=false ;;
+        esac
+    fi
+    read -r -p "  Benutzername: " EMAIL_HOST_USER
+    # IFS= und -r: Leerzeichen am Rand und Backslashes gehören zum Passwort
+    IFS= read -r -s -p "  Passwort: " EMAIL_HOST_PASSWORD
     echo ""
-    if [[ "$EMAIL_HOST_PASSWORD" == *"'"* ]]; then
-        # Die .env schließt den Wert in einfache Anführungszeichen ein (kein Einsetzen von $…)
-        warn "Ein Passwort mit ' lässt sich nicht in die .env schreiben; bitte später im Admin eintragen."
+    if ! smtp_wert_schreibbar "$EMAIL_HOST_PASSWORD" || ! smtp_wert_schreibbar "$EMAIL_HOST_USER"; then
+        warn "Benutzername oder Passwort mit ' oder \\ am Ende lassen sich nicht in die .env schreiben;"
+        warn "bitte nach der Installation im Admin unter den Systemeinstellungen eintragen."
+        EMAIL_HOST_USER=""
         EMAIL_HOST_PASSWORD=""
     fi
-    read -p "  Absender (z. B. noreply@${DOMAIN}): " DEFAULT_FROM_EMAIL
+    local vorgabe="noreply@${DOMAIN}"
+    [ "$DOMAIN" = "localhost" ] && vorgabe=""
+    read -r -p "  Absender [${vorgabe:-leer}]: " DEFAULT_FROM_EMAIL
+    DEFAULT_FROM_EMAIL="${DEFAULT_FROM_EMAIL:-$vorgabe}"
+    return 0
+}
+
+# Port des Mailservers: Zahl von 1 bis 65535 (settings.py liest ihn mit int())
+smtp_port_gueltig() {
+    [[ "$1" =~ ^[0-9]{1,5}$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+# Wert in einfachen Anführungszeichen der .env: ohne ' und ohne \ am Ende (sonst liest Compose die Zeile nicht)
+smtp_wert_schreibbar() {
+    [[ "$1" != *"'"* ]] && [[ "$1" != *\\ ]]
+}
+
+# Unbeaufsichtigt: Angaben aus der Umgebung vor jeder Änderung prüfen
+smtp_aus_umgebung_pruefen() {
+    [ -z "${EMAIL_HOST:-}" ] && return 0
+    smtp_port_gueltig "${EMAIL_PORT:-587}" \
+        || error "EMAIL_PORT muss eine Zahl von 1 bis 65535 sein. Es wurde nichts verändert."
+    if ! smtp_wert_schreibbar "${EMAIL_HOST_PASSWORD:-}" || ! smtp_wert_schreibbar "${EMAIL_HOST_USER:-}"; then
+        error "EMAIL_HOST_USER und EMAIL_HOST_PASSWORD dürfen kein ' enthalten und nicht auf \\ enden (.env). Es wurde nichts verändert."
+    fi
     return 0
 }
 
@@ -535,16 +573,18 @@ smtp_env_lines() {
 EOF
         return 0
     fi
-    local port="${EMAIL_PORT:-587}" tls=true ssl=false
-    if [ "$port" = "465" ]; then
-        tls=false
-        ssl=true
+    # Verschlüsselung: ausdrücklich gesetzt (Rückfrage oder Umgebung), sonst nach dem Port (465 = SSL)
+    local port="${EMAIL_PORT:-587}" tls="${EMAIL_USE_TLS:-}" ssl="${EMAIL_USE_SSL:-}"
+    if [ -z "$tls" ] && [ -z "$ssl" ]; then
+        if [ "$port" = "465" ]; then tls=false; ssl=true; else tls=true; ssl=false; fi
     fi
+    tls="${tls:-false}"
+    ssl="${ssl:-false}"
     cat << EOF
 # Mailserver der Plattform (Systemeinstellungen im Admin haben Vorrang). Prüfen: manage.py doctor --nur smtp
 EMAIL_HOST=${EMAIL_HOST}
 EMAIL_PORT=${port}
-EMAIL_HOST_USER=${EMAIL_HOST_USER:-}
+EMAIL_HOST_USER='${EMAIL_HOST_USER:-}'
 EMAIL_HOST_PASSWORD='${EMAIL_HOST_PASSWORD:-}'
 EMAIL_USE_TLS=${tls}
 EMAIL_USE_SSL=${ssl}
@@ -902,7 +942,7 @@ configure_oparl_sources() {
     run_step "OParl-Quellen importieren" docker exec "$APP_CONTAINER" python manage.py import_oparl_sources
     local anzahl
     anzahl=$(docker exec "$APP_CONTAINER" python manage.py shell -c \
-        "from insight_core.models import OParlSource; print(OParlSource.objects.count())" 2>/dev/null | tail -n 1)
+        "from insight_core.models import OParlSource; print(OParlSource.objects.count())" 2>/dev/null | tail -n 1) || true
 
     echo ""
     log "OParl-Quellen konfigurieren"
@@ -973,7 +1013,7 @@ for part in selection.replace(' ', '').split(','):
     if '-' in part:
         try:
             start, end = part.split('-', 1)
-            for i in range(int(start), int(end) + 1):
+            for i in range(int(start), min(int(end), len(sources)) + 1):
                 indices.add(i)
         except ValueError:
             pass
@@ -1146,6 +1186,8 @@ Optionen:
                              ADMIN_EMAIL, ADMIN_PASSWORD, TZ, ...). Bricht mit Exit-Code 1 ab,
                              wenn in diesem Verzeichnis bereits eine Installation liegt oder
                              ADMIN_PASSWORD kürzer als 12 Zeichen ist. ACME_EMAIL ist optional.
+                             Mailserver optional: EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER,
+                             EMAIL_HOST_PASSWORD, EMAIL_USE_TLS/EMAIL_USE_SSL, DEFAULT_FROM_EMAIL.
   --reinstall-destroy-data   Nur mit --unattended: eine bestehende Installation verwerfen und
                              neu aufsetzen. LÖSCHT ALLE DATEN (Datenbank, Uploads, Dokument-Cache,
                              Suchindex, Zertifikate) und erzeugt neue Schlüssel. Interaktiv
@@ -1221,6 +1263,7 @@ main() {
         IMAGE_TAG="${IMAGE_TAG:-latest}"
         ADMIN_EMAIL="${ADMIN_EMAIL:-}"
         ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
+        smtp_aus_umgebung_pruefen
         log "Running in unattended mode"
     else
         configure_interactively
