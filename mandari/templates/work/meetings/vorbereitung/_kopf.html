@@ -1,4 +1,4 @@
-{% load hilfe_tags %}
+{% load befehle hilfe_tags %}
 {% comment %}
 Kopf der Vorbereitung: zurück zur Sitzung, Gremium und Termin, Speicherstand, Sitzungsnotizen, Zusammenfassung und
 ein Menü für Seltenes (Legende, Hilfe, Sitzungsdetails). Am Handy wandern Sitzungsnotizen und
@@ -66,4 +66,19 @@ Zusammenfassung ins Menü.
     {% if meeting.depublished %}Die Verwaltung hat diese Sitzung zurückgezogen.{% else %}Die Sitzung wurde im Ratsinformationssystem gelöscht.{% endif %}
     Vorbereitung, Notizen und Positionen bleiben erhalten.
 </p>
+{% endif %}
+{# Übernahme aus einer früheren Veröffentlichung der Sitzung (Issue #868), zurücknehmen wie in der Recherche #}
+{% if uebernahme %}
+<div class="vb-hinweis" role="status" data-testid="ris-uebernahme">
+    Das Ratsinformationssystem hat diese Sitzung unter neuer Kennung veröffentlicht. Work hat am {{ uebernahme.erfolgt_am|date:"d.m.Y" }} Vorbereitung, Redebeiträge, Aufgaben und Dokumente der Fraktion von der früheren Veröffentlichung übernommen.
+    {% if darf_zuruecknehmen %}
+    <form method="post" action="{% url 'work:ris_uebernahme_zuruecknehmen' org_slug=organization.slug meeting_id=meeting.id %}">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <input type="hidden" name="uebernahme" value="{{ uebernahme.pk }}">
+        <input type="hidden" name="zurueck" value="vorbereitung">
+        <button type="submit" class="wf-textlink">Übernahme zurücknehmen</button>
+    </form>
+    {% endif %}
+</div>
 {% endif %}

@@ -291,6 +291,45 @@ class TestUebernahmeZuruecknehmen:
             "weg": "oberflaeche",
         }
 
+    @pytest.mark.parametrize("neues_design", [False, True], ids=["bisher", "neu"])
+    def test_vorbereitung_nennt_uebernahme_und_fuehrt_zurueck(
+        self, org: Any, vorstand: Any, uebernahme: dict[str, Any], client_for: Any, neues_design: bool
+    ) -> None:
+        org.work_new_design = neues_design
+        org.save(update_fields=["work_new_design"])
+        client = client_for(vorstand.user)
+        seite = reverse("work:meeting_prepare", kwargs={"org_slug": org.slug, "meeting_id": uebernahme["neu"].pk})
+        html = client.get(seite).content.decode()
+        assert 'data-testid="ris-uebernahme"' in html and "Übernahme zurücknehmen" in html
+        assert 'name="zurueck" value="vorbereitung"' in html
+
+        adresse = reverse(
+            "work:ris_uebernahme_zuruecknehmen", kwargs={"org_slug": org.slug, "meeting_id": uebernahme["neu"].pk}
+        )
+        antwort = client.post(adresse, {"uebernahme": str(uebernahme["eintrag"].pk), "zurueck": "vorbereitung"})
+
+        assert antwort.status_code == 302 and antwort.url == seite
+        assert _zurueck(uebernahme)
+        assert 'data-testid="ris-uebernahme"' not in client.get(seite).content.decode()
+
+    @pytest.mark.parametrize("neues_design", [False, True], ids=["bisher", "neu"])
+    def test_vorbereitung_ohne_recht_ohne_knopf(
+        self, org: Any, uebernahme: dict[str, Any], make_member: Any, client_for: Any, neues_design: bool
+    ) -> None:
+        org.work_new_design = neues_design
+        org.save(update_fields=["work_new_design"])
+        vorbereitend = make_member(org, ["ris.view", "meetings.view", "meetings.prepare"])
+        seite = reverse("work:meeting_prepare", kwargs={"org_slug": org.slug, "meeting_id": uebernahme["neu"].pk})
+        html = client_for(vorbereitend.user).get(seite).content.decode()
+        assert 'data-testid="ris-uebernahme"' in html and "Übernahme zurücknehmen" not in html
+
+    def test_vorbereitung_einer_anderen_sitzung_ohne_hinweis(
+        self, org: Any, vorstand: Any, uebernahme: dict[str, Any], client_for: Any
+    ) -> None:
+        # An der früheren Veröffentlichung gilt keine Übernahme: Die Daten sind von dort weggezogen
+        seite = reverse("work:meeting_prepare", kwargs={"org_slug": org.slug, "meeting_id": uebernahme["alt"].pk})
+        assert 'data-testid="ris-uebernahme"' not in client_for(vorstand.user).get(seite).content.decode()
+
     def test_schnittstelle_mit_browser_sitzung(self, org: Any, vorstand: Any, uebernahme: dict[str, Any]) -> None:
         antwort = _api(vorstand.user, org, ris_befehle.ZURUECKNEHMEN, {"reassignment": str(uebernahme["eintrag"].pk)})
 
