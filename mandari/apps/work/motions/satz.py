@@ -133,6 +133,9 @@ def _treu_uebernehmen(konfig: dict[str, Any], satz: dict[str, Any]) -> None:
     raender = satz.get("raender") or {}
     alt = konfig["raender"]
     konfig["raender"] = {schluessel: _mm(raender.get(schluessel), float(alt[schluessel])) for schluessel in alt}
+    if raender.get("oben_fortsetzung") is not None:
+        # Oberkante fortgesetzter Absätze auf Folgeseiten (frontend/satz/vertrag.ts)
+        konfig["raender"]["oben_fortsetzung"] = _mm(raender["oben_fortsetzung"], konfig["raender"]["oben_folge"])
     schrift = schriften.schrift(str(satz.get("schrift") or "")) or schriften.aufloesen(None)
     groesse = _mm(satz.get("groesse_pt"), STANDARD_GROESSE_PT, hoechstens=schriften.GROESSE_MAX)
     konfig["schrift"].update(

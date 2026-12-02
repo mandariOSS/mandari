@@ -16,6 +16,12 @@
 export interface Raender {
   oben: number
   unten: number
+  /**
+   * Oberkante für die Fortsetzung eines Absatzes von der vorigen Seite (treu übernommenes PDF, #1600); ohne Angabe
+   * `oben`. Ein Absatz, der eine Seite beginnt, kann im Original höher stehen (Tabellenkopf) und rückt dann mit
+   * Innenabstand an seine Stelle; fortgesetzte Zeilen setzt der Satz dagegen genau hierhin.
+   */
+  fortsetzung?: number
 }
 
 export interface Seitengeometrie {
@@ -80,7 +86,16 @@ export interface Umbruch {
 /** Server-Konfiguration des Satzes (apps/work/motions/satz.py) */
 export interface SatzKonfig {
   seite: { breite_mm: number; hoehe_mm: number }
-  raender: { oben: number; unten: number; links: number; rechts: number; oben_folge: number; unten_folge: number }
+  raender: {
+    oben: number
+    unten: number
+    links: number
+    rechts: number
+    oben_folge: number
+    unten_folge: number
+    /** Oberkante fortgesetzter Absätze auf Folgeseiten (treu übernommenes PDF); ohne Angabe `oben_folge` */
+    oben_fortsetzung?: number
+  }
   schrift: { schluessel: string; stapel: string; groesse_pt: number; zeilenabstand: number }
   briefpapier: {
     art: '' | 'pdf' | 'generiert'
@@ -138,7 +153,11 @@ export function geometrieAus(konfig: SatzKonfig, luecke: number, ersteObenMin = 
     links: mmZuPx(r.links),
     rechts: mmZuPx(r.rechts),
     erste: { oben: Math.max(mmZuPx(r.oben), ersteObenMin), unten: mmZuPx(r.unten) },
-    folge: { oben: mmZuPx(r.oben_folge), unten: mmZuPx(r.unten_folge) },
+    folge: {
+      oben: mmZuPx(r.oben_folge),
+      unten: mmZuPx(r.unten_folge),
+      ...(r.oben_fortsetzung != null ? { fortsetzung: mmZuPx(r.oben_fortsetzung) } : {}),
+    },
     luecke,
   }
 }
@@ -151,6 +170,12 @@ export function seitenAnfang(g: Seitengeometrie, nr: number): number {
 /** Oberkante des Satzspiegels der Seite `nr` */
 export function satzOben(g: Seitengeometrie, nr: number): number {
   return seitenAnfang(g, nr) + (nr === 0 ? g.erste.oben : g.folge.oben)
+}
+
+/** Oberkante der Fortsetzung eines Absatzes, der auf der Seite `nr` weiterläuft */
+export function fortsetzungOben(g: Seitengeometrie, nr: number): number {
+  const raender = nr === 0 ? g.erste : g.folge
+  return seitenAnfang(g, nr) + (raender.fortsetzung ?? raender.oben)
 }
 
 /** Unterkante des Satzspiegels der Seite `nr` */

@@ -17,7 +17,7 @@
  */
 
 import type { Luecke, MessBlock, Seitengeometrie, Umbruch } from './vertrag'
-import { satzOben, satzUnten } from './vertrag'
+import { fortsetzungOben, satzOben, satzUnten } from './vertrag'
 
 /** Rundungsreserve: Kanten, die um weniger als das über den Satzspiegel ragen, gelten als passend */
 const TOLERANZ = 0.5
@@ -132,7 +132,7 @@ export function umbrechen(bloecke: MessBlock[], g: Seitengeometrie): Umbruch {
         break
       }
       seite += 1
-      const px = lueckePx(satzOben(g, seite) - (naechste.oben + versatz))
+      const px = lueckePx(fortsetzungOben(g, seite) - (naechste.oben + versatz))
       if (px > 0) {
         luecken.push({ art: 'zeile', pos: naechste.pos, px })
         versatz += px

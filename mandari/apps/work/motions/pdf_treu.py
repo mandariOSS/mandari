@@ -3043,6 +3043,11 @@ def uebernehmen(daten: bytes) -> Ergebnis:
         raender = {
             "oben": oben_erste / PT_JE_MM,
             "oben_folge": oben_folge / PT_JE_MM,
+            **(
+                {"oben_fortsetzung": fortsetzung / PT_JE_MM}
+                if (fortsetzung := _fortsetzung_oben(absaetze, zeilenhoehen, oben_folge)) is not None
+                else {}
+            ),
             "unten": (hoehe - unten_max) / PT_JE_MM,
             "unten_folge": (hoehe - unten_max) / PT_JE_MM,
             "links": links / PT_JE_MM,
@@ -3265,3 +3270,28 @@ def _satzspiegel(
     folge = [v for k, v in oben_je_seite.items() if k > 0]
     oben_folge = min(folge) if folge else oben_erste
     return oben_erste, oben_folge, unten_max + 0.2
+
+
+def _fortsetzung_oben(
+    absaetze: list[Absatz], zeilenhoehen: dict[tuple[str, float], float], oben_folge: float
+) -> float | None:
+    """
+    Oberkante der Absätze, die auf einer Folgeseite weiterlaufen. Die Satz-Kette setzt ihre erste Zeile dort genau an
+    den Satzspiegel; ein Absatz, der eine Seite beginnt, rückt dagegen mit Innenabstand an seine Stelle. Liegt sein
+    Kasten höher als die Fortsetzungen (ein Kopf 1 pt darüber), stünden ohne eigene Oberkante alle fortgesetzten Seiten
+    1 pt zu hoch (Wahlprogramm). ``None``, wenn es keine gibt oder sie mehr als 3 pt unter dem Satzspiegel liegt.
+    """
+    oben_je_seite: dict[int, float] = {}
+    fortsetzung: dict[int, float] = {}
+    for absatz in absaetze:
+        if absatz.art != "text":
+            continue
+        for nr, (seite, oben, _) in enumerate(_kaesten(absatz, zeilenhoehen)):
+            oben_je_seite[seite] = min(oben, oben_je_seite.get(seite, oben))
+            if nr > 0 and seite > 0:
+                fortsetzung.setdefault(seite, oben)
+    werte = [v for k, v in fortsetzung.items() if oben_je_seite.get(k) == v]
+    if not werte:
+        return None
+    oben = min(werte)
+    return oben if oben_folge + 0.05 < oben <= oben_folge + 3 else None

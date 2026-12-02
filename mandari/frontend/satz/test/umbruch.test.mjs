@@ -211,6 +211,22 @@ test('Lücken auf 1/64 Pixel: Auch nach vielen Seiten beginnt jede am Satzspiege
   }
 })
 
+test('Fortgesetzter Absatz beginnt an der eigenen Oberkante, ein neuer Block am Satzspiegel (#1600)', () => {
+  // Treu übernommenes PDF: Ein Kopf beginnt eine Seite 1,5 px höher als die Zeilen, die von der vorigen weiterlaufen
+  const treu = { ...g, folge: { oben: 100, unten: 100, fortsetzung: 101.5 } }
+  const lang = absatz(100, 50)
+  const r = umbrechen([lang], treu)
+  const naechste = lang.zeilen.find((z) => z.pos === r.luecken[0].pos)
+  assert.equal(naechste.oben + r.luecken[0].px, 1020 + 101.5)
+  // Ein Block, der nicht mehr passt, rückt an den Satzspiegel selbst
+  const block = absatz(890, 2)
+  const r2 = umbrechen([absatz(100, 39), block], treu)
+  assert.equal(block.oben + r2.luecken[0].px, 1020 + 100)
+  // Ohne Angabe wie bisher
+  const r3 = umbrechen([absatz(100, 50)], g)
+  assert.equal(r3.luecken[0].px, r.luecken[0].px - 1.5)
+})
+
 let fehler = 0
 for (const [stand, name, err] of ergebnisse) {
   console.log(`${stand}  ${name}`)
