@@ -22,6 +22,7 @@ from django.apps import apps as django_apps
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.session.models import SessionAgendaItem, SessionMeeting, SessionProtocol, SessionTenant
 from apps.session.services import portal_publication
 from apps.session.tests import test_drehscheibe_beschluesse as beschluesse
@@ -67,7 +68,7 @@ def _beschluss(welt: Welt, **werte: Any) -> SessionAgendaItem:
         resolution_number="B/2026/7",
         implementation_status="in_progress",
         implementation_deadline=date(2026, 12, 31),
-        implementation_note=INTERN,
+        implementation_note=verschluesseln(top.meeting.tenant, "session.SessionAgendaItem.implementation_note", INTERN),
         implementation_public_note=OEFFENTLICH,
         implementation_updated_at=timezone.now(),
         **werte,

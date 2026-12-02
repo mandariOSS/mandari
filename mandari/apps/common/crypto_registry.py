@@ -202,7 +202,7 @@ ENCRYPTED_FIELDS += (
     *_text("work.Motion", "summary", paths=_ORG),
     *_text("work.MotionComment", "selected_text", "vorschlag", "content", paths=("motion__organization",)),
     *_text("work.MotionApproval", "comment", paths=("motion__organization",)),
-    *_text("work.MotionShare", "message", paths=_ORG),
+    *_text("work.MotionShare", "message", paths=("motion__organization",)),
     *_text("work.MotionRevision", "change_summary", paths=("motion__organization",)),
     *_text(
         "work.MotionTemplate",

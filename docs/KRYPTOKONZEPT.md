@@ -287,6 +287,12 @@ Mandantenschlüssel; Feld (`app.Modell.feld`) und Mandant gehen als zusätzliche
 Geheimtext lässt sich also weder in ein anderes Feld noch zu einem anderen Mandanten kopieren. JSON-Felder speichern
 denselben Text als JSON-String. Werte ohne Kennzeichen sind Altbestand im Klartext und werden unverändert gelesen.
 
+Grenzen: Das Prüfprotokoll hat bis zur Umstellung alte und neue Werte dieser Felder im Klartext festgehalten; die
+Einträge bleiben (die Hash-Kette lässt sich nicht umschreiben) und laufen mit der Frist des Protokolls aus. Neue Einträge
+nennen nur, dass sich ein verschlüsseltes Feld geändert hat. Datenmigrationen (`RunPython`) mit historischen Modellen
+können diese Felder nicht schreiben (dort fehlt der Weg zum Mandanten); sie gehören in einen Befehl wie
+`inhalte_verschluesseln`. Fixtures (`loaddata`) mit Klartext in diesen Feldern werden abgewiesen.
+
 Für Entwickler: `VerschluesseltesTextfeld` (ersetzt `TextField` und, mit `einzeilig=True`, `CharField`) und
 `VerschluesseltesJSONFeld`; den Mandanten liefert `get_encryption_organization()` oder die Klasse `Mandantenbezug`
 mit `mandanten_pfad`. Eintrag im Verzeichnis mit `_text(…)`. `QuerySet.update()` und `bulk_update()` nehmen keinen
@@ -310,9 +316,12 @@ Ausgegeben werden nur Anzahlen und Datensatzkennungen. Vor dem Lauf gehört wie 
 Lesen versteht beides, deshalb ist ein Rückweg nur nötig, wenn ein Programmstand **vor** Schritt 2 wieder
 eingespielt werden soll:
 
-1. `FELDVERSCHLUESSELUNG=aus` in der Umgebung aller Dienste, neu starten. Ab jetzt wird Klartext geschrieben.
+1. `FELDVERSCHLUESSELUNG=aus` in der Umgebung **aller** Dienste (Anwendung, alle Worker, Migrationsjob, Cron), neu
+   starten. Ab jetzt wird Klartext geschrieben.
 2. `python manage.py inhalte_verschluesseln --rueckwaerts` (verweigert ohne Schritt 1).
-3. Älteren Stand einspielen. Die Schema-Migrationen (`work.0100`, `session.0072`, `tenants.0035`) ändern nur den
+3. `python manage.py inhalte_verschluesseln --dry-run`: „verschl.“ muss überall 0 sein. Sonst schreibt noch ein Dienst
+   mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
+4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0100`, `session.0072`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
 
 ### 1.3 Schnittstelle für Suche und KI

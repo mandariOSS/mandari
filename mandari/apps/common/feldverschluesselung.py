@@ -45,7 +45,7 @@ from cryptography.exceptions import InvalidTag
 from django.apps import apps
 from django.conf import settings
 from django.core import validators
-from django.db import models
+from django.db import connection, models
 from django.dispatch import Signal
 
 from apps.common.encryption import DecryptionError, TenantEncryption, aes_open, aes_seal, decrypt_key
@@ -160,8 +160,11 @@ def mandantenschluessel(art: str, ref: str, *, neu_laden: bool = False) -> tuple
     if eintrag is not None and not neu_laden and jetzt - eintrag[0] < CACHE_SEKUNDEN:
         return eintrag[1], eintrag[2]
     aktuell, vorher = _laden(art, ref)
-    with _sperre:
-        _cache[(art, ref)] = (jetzt, aktuell, vorher)
+    if not connection.in_atomic_block:
+        # In einer offenen Transaktion kann der gelesene Schlüssel gerade erst entstanden sein; rollt sie zurück, gäbe
+        # es ihn nie. Andere Anfragen dürfen ihn dann nicht aus dem Zwischenspeicher bekommen.
+        with _sperre:
+            _cache[(art, ref)] = (jetzt, aktuell, vorher)
     return aktuell, vorher
 
 
@@ -277,6 +280,17 @@ class _VerschluesseltMixin:
             raise ValueError(f"{self.feldname}: kein Mandant – get_encryption_organization() fehlt oder ist leer.")
         return mandant
 
+    def _schon_verschluesselt(self, wert: Any) -> bool:
+        """Ein gültiger Geheimtext dieses Felds (etwa nach ``fuer_massenschreiben``) wird nicht noch einmal verschlüsselt.
+        Eingetippter Text mit Kennzeichen lässt sich nicht öffnen und wird wie jeder Text verschlüsselt."""
+        if not ist_geheimtext(wert):
+            return False
+        try:
+            entschluesseln(self.feldname, wert)
+        except DecryptionError:
+            return False
+        return True
+
     def _klartext_abweisen(self, wert: Any) -> None:
         if _schreiben_aktiv():
             raise KlartextSchreibError(
@@ -322,6 +336,8 @@ class VerschluesseltesTextfeld(_VerschluesseltMixin, models.TextField):  # type:
             return wert
         if not _schreiben_aktiv() and not ist_geheimtext(wert):
             return wert
+        if self._schon_verschluesselt(wert):
+            return wert
         return verschluesseln(self._mandant(model_instance), self.feldname, str(wert))
 
     def get_db_prep_save(self, value: Any, connection: Any) -> Any:
@@ -346,6 +362,8 @@ class VerschluesseltesJSONFeld(_VerschluesseltMixin, models.JSONField):
         if wert is None or _ist_ausdruck(wert):
             return wert
         if not _schreiben_aktiv() and not ist_geheimtext(wert):
+            return wert
+        if self._schon_verschluesselt(wert):
             return wert
         klartext = json.dumps(wert, cls=self.encoder, ensure_ascii=False)
         return verschluesseln(self._mandant(model_instance), self.feldname, klartext)

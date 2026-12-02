@@ -65,7 +65,13 @@ class Command(BaseCommand):
                 raise CommandError(f"Kein transparent verschlüsseltes Feld: {', '.join(unbekannt)}")
             felder = [e for e in felder if e.label in options["feld"]]
         rueckwaerts = bool(options["rueckwaerts"])
-        if rueckwaerts and not options["dry_run"] and getattr(settings, "FELDVERSCHLUESSELUNG", True):
+        schreiben = getattr(settings, "FELDVERSCHLUESSELUNG", True)
+        if not rueckwaerts and not options["dry_run"] and not schreiben:
+            raise CommandError(
+                "FELDVERSCHLUESSELUNG=aus: Erst den Schalter wieder einschalten, sonst schreibt die Anwendung neben dem "
+                "verschlüsselten Bestand weiter Klartext."
+            )
+        if rueckwaerts and not options["dry_run"] and schreiben:
             raise CommandError(
                 "Rückweg nur mit FELDVERSCHLUESSELUNG=aus für alle Dienste: Sonst schreibt die Anwendung weiter "
                 "verschlüsselt. Ablauf: docs/KRYPTOKONZEPT.md, Abschnitt 1.2."

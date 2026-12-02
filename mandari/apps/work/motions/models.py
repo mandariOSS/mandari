@@ -1922,8 +1922,9 @@ class MotionShare(Mandantenbezug, models.Model):
     - Regional: Share with all organizations in same OParl Body
     """
 
-    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
-    mandanten_pfad = "organization"
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py): die Organisation des
+    #: Dokuments, nicht ``organization`` (Ziel der Freigabe, bei Freigaben an Personen, Rollen und Gruppen leer)
+    mandanten_pfad = "motion__organization"
 
     SCOPE_CHOICES = [
         ("user", "Einzelner Benutzer"),
