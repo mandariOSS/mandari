@@ -274,6 +274,12 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
   zeigt die Zeitpläne (Abschnitt „Geplante Aufgaben“); in der Crontab nur Aufgaben des Betriebssystems
 - [ ] Testmail aus den Systemeinstellungen: Message-ID endet auf die eigene Domain, nicht auf eine
   Container-ID (Abschnitt „Mailversand: Message-ID und EHLO“)
+- [ ] Mailserver eingerichtet (Systemeinstellungen im Admin oder `EMAIL_*`), `doctor --nur smtp` meldet „Anmeldung
+  angenommen“; ohne Mailserver gehen keine Einladungen und Passwort-Links hinaus
+- [ ] Absender: Systemeinstellungen oder `DEFAULT_FROM_EMAIL` mit einer Adresse der eigenen Domain (SPF, DKIM)
+- [ ] Objektspeicher nur, wenn gewollt: mit `OBJ_ENABLED=true` alle vier Zugangswerte, `doctor --nur objektspeicher`
+- [ ] KI nur, wenn gewollt: Host in `KI_ERLAUBTE_HOSTS`, Anbieter, Modell und Schlüssel in den KI-Einstellungen,
+  `doctor --nur ki` meldet die Modelle als angeboten ([docs/KI.md](docs/KI.md))
 
 ### Konfiguration prüfen: `manage.py doctor`
 
@@ -303,8 +309,21 @@ ebenso und zeigt, was dort ankommt.
 | `cache` | Redis erreichbar (Leseprobe); ohne Redis übersprungen |
 | `smtp` | Mailserver der Plattform (Systemeinstellungen, sonst `EMAIL_*`): Verbindung, Verschlüsselung und Anmeldung, ohne eine Mail zu senden; ohne Mailserver übersprungen |
 | `objektspeicher` | mit `OBJ_ENABLED=true`: alle vier Zugangswerte gesetzt (sonst bleibt der Objektspeicher stillschweigend aus) und der Bucket antwortet auf `HeadBucket` |
+| `suchindex` | Elasticsearch antwortet (`/_cluster/health`): grün und gelb (ein Knoten) sind ok, rot ein Fehler; ohne `ELASTICSEARCH_URL` übersprungen, mit `HEALTH_READY_OPTIONAL=elasticsearch` nur eine Warnung |
+| `ingestor` | Lebenszeichen des Ingestor-Daemons in Redis; ohne aktive Quelle übersprungen (es gibt nichts abzurufen), mit aktiven Quellen ohne Lebenszeichen ein Fehler |
 | `aufgaben` | das Backend der Aufträge lädt (`TASKS_BACKEND`), mit `journal` ist dessen Tabelle lesbar; `MAIL_QUEUE` ohne `journal` wirkt nicht |
 | `worker` | laufende Worker bedienen alle Rollen und Warteschlangen, die die Installation braucht (wie `/health/ready/`) |
+| `schalter` | keine Widersprüche zwischen den Schaltern der Datendrehscheibe: Abonnements ohne Ereignisse der Erzeuger (`SEARCH_INDEX_SUBSCRIPTION`, `GEOREF_SUBSCRIPTION`, `SUMMARY_SUBSCRIPTION`, `OPARL_CHANGES_ENABLED` ohne `INGESTOR_EVENTS_ENABLED`), `WORK_NOTIFICATION_SUBSCRIPTION` ohne `TASKS_BACKEND=journal`, `RIS_SESSION_PROJECTOR` ohne `SESSION_EVENTS`, `EVENTS_WORKER_REQUIRED=false` trotz Bedarf. Dieselbe Prüfung läuft in `manage.py check --deploy` (Warnung `mandari.W964`) |
+| `ki` | KI-Anbieter der KI-Einstellungen: Host freigegeben, Schlüssel lesbar, Modellliste (`GET …/models`, ohne Kosten) nimmt den Schlüssel an und enthält die eingetragenen Modelle; mit Claude für die Zusammenfassungen auch deren Models API. Ohne Anbieter übersprungen. Einen Testaufruf je Modell macht `manage.py ki_anbieter pruefen` |
+| `texterkennung` | `tesseract` und `pdftoppm` im Container, Sprachpaket `deu` installiert; fehlt etwas, ist das mit `TEXT_EXTRACTION_RUNNER=worker` ein Fehler, sonst eine Warnung |
+| `texterkennung-extern` | Mistral-kompatible Texterkennung: mit `MISTRAL_API_KEY` auch `MISTRAL_BASE_URL` gesetzt und deren Host in `KI_ERLAUBTE_HOSTS`, Modellliste nimmt den Schlüssel an; ohne Schlüssel übersprungen |
+| `geodienste` | nur mit Bürgerportal: Photon (mit `GEOREF_ENABLED`), Nominatim und die Kartenkacheln von OpenStreetMap antworten, abgefragt mit der Kennung von mandari und im Takt je Host; ein Ausfall ist eine Warnung |
+
+Dieselben Prüfungen zeigt der Admin unter **System › Integrationen** (nur für Superuser) auf Knopfdruck, mit
+Verweisen auf die Dokumentation und die Testknöpfe (Testmail in den Systemeinstellungen, Verbindungsprüfung in den
+KI-Einstellungen); der Abgleich mit der `.env` fehlt dort, weil die Datei nicht im Container liegt. `install.sh` und
+`update.sh` rufen den Befehl am Ende mit `--env-datei` auf und zeigen das Ergebnis; ein Fehler bricht weder die
+Installation noch das Update ab.
 
 ---
 

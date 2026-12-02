@@ -1,0 +1,106 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% comment %}
+Admin-Seite „Integrationen“ (apps/common/admin_integrationen.py, Issue #964): dieselben Prüfungen wie
+manage.py doctor. Erst das abgeschickte Formular prüft; Texte ohne Geheimnisse wie im Befehl.
+{% endcomment %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    {% comment %} Eigene Klassen: Unfold liefert nur die Tailwind-Klassen seiner Templates aus {% endcomment %}
+    <style nonce="{{ csp_nonce }}">
+        .int-status { display: inline-block; min-width: 6.5rem; padding: 0.1rem 0.5rem; border-radius: 0.25rem; font-weight: 600; font-size: 0.8rem; text-align: center; }
+        .int-status.ok { background: #dcfce7; color: #166534; }
+        .int-status.warnung { background: #fef3c7; color: #92400e; }
+        .int-status.fehler { background: #fee2e2; color: #991b1b; }
+        .int-status.uebersprungen { background: #e5e7eb; color: #374151; }
+        html.dark .int-status.ok { background: #14532d; color: #dcfce7; }
+        html.dark .int-status.warnung { background: #78350f; color: #fef3c7; }
+        html.dark .int-status.fehler { background: #7f1d1d; color: #fee2e2; }
+        html.dark .int-status.uebersprungen { background: #374151; color: #e5e7eb; }
+        .int-tabelle { width: 100%; border-collapse: collapse; }
+        .int-tabelle td { vertical-align: top; padding: 0.6rem 0.75rem; }
+        .int-tabelle tr + tr td { border-top: 1px solid rgba(127, 127, 127, 0.25); }
+        .int-titel { font-weight: 600; }
+        .int-liste { list-style: disc; margin: 0.25rem 0 0 1.25rem; }
+        .int-klein { margin-top: 0.25rem; font-size: 0.85rem; opacity: 0.8; }
+        .int-dauer { font-size: 0.85rem; opacity: 0.7; white-space: nowrap; }
+    </style>
+{% endblock %}
+
+{% block breadcrumbs %}
+    <div class="px-4">
+        <div class="container mb-6 mx-auto -my-3 lg:mb-12">
+            <ul class="flex flex-wrap">
+                {% url "admin:index" as index_url %}
+                {% include "unfold/helpers/breadcrumb_item.html" with link=index_url name="Start" %}
+                {% include "unfold/helpers/breadcrumb_item.html" with link="" name=title %}
+            </ul>
+        </div>
+    </div>
+{% endblock %}
+
+{% block content %}
+    <div class="flex flex-col gap-6 max-w-4xl">
+        <p>
+            Prüft Konfiguration und angebundene Dienste dieser Installation, ohne etwas zu ändern: Umgebung,
+            Datenbank, Cache, Mailversand, Objektspeicher, Suchindex, Ingestor, Worker, Schalter, KI-Anbieter,
+            Texterkennung und Geodienste. Einige Prüfungen fragen Dienste außerhalb an (Mailserver ohne Versand,
+            Modellliste des KI-Anbieters, Geodienste); deshalb startet der Lauf erst mit dem Knopf. Er dauert
+            höchstens {{ zeitgrenze|floatformat:0 }} Sekunden. Dieselben Prüfungen auf der Kommandozeile:
+            <code>python manage.py doctor</code>.
+        </p>
+
+        <form method="post">
+            {% csrf_token %}
+            {% component "unfold/components/button.html" with submit=1 %}Jetzt prüfen{% endcomponent %}
+        </form>
+
+        {% if zeilen %}
+            {% component "unfold/components/card.html" with title="Ergebnis" %}
+                <p class="mb-4">
+                    Gesamt: <span class="int-status {{ gesamt }}">{{ gesamt|capfirst }}</span>
+                </p>
+                <table class="int-tabelle">
+                    <tbody>
+                        {% for zeile in zeilen %}
+                            <tr>
+                                <td><span class="int-status {{ zeile.klasse }}">{{ zeile.etikett }}</span></td>
+                                <td class="int-titel">{{ zeile.ergebnis.titel }}</td>
+                                <td>
+                                    {{ zeile.ergebnis.meldung }}
+                                    {% if zeile.ergebnis.einzelheiten %}
+                                        <ul class="int-liste">
+                                            {% for einzelheit in zeile.ergebnis.einzelheiten %}<li>{{ einzelheit }}</li>{% endfor %}
+                                        </ul>
+                                    {% endif %}
+                                    {% if zeile.ergebnis.hinweis and zeile.klasse != "ok" %}
+                                        <p class="int-klein">Hinweis: {{ zeile.ergebnis.hinweis }}</p>
+                                    {% endif %}
+                                    <p class="int-klein">
+                                        <a href="{{ zeile.doku }}" target="_blank" rel="noopener">Dokumentation</a>
+                                        {% if zeile.test_url %}
+                                            · <a href="{{ zeile.test_url }}">{{ zeile.test_titel }}</a>
+                                        {% endif %}
+                                    </p>
+                                </td>
+                                <td class="int-dauer">{{ zeile.ergebnis.dauer_ms }} ms</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endcomponent %}
+        {% else %}
+            {% component "unfold/components/card.html" with title="Prüfungen" %}
+                <ul class="int-liste">
+                    {% for pruefung in pruefungen %}<li>{{ pruefung.titel }}</li>{% endfor %}
+                </ul>
+            {% endcomponent %}
+        {% endif %}
+
+        <p class="int-klein">
+            Weitere Hinweise: <a href="{{ doku }}" target="_blank" rel="noopener">docs.mandari.de, Betrieb</a>.
+        </p>
+    </div>
+{% endblock %}

@@ -201,8 +201,15 @@ def test_register_kennt_die_pruefungen_in_fester_reihenfolge() -> None:
         "cache",
         "smtp",
         "objektspeicher",
+        "suchindex",
+        "ingestor",
         "aufgaben",
         "worker",
+        "schalter",
+        "ki",
+        "texterkennung",
+        "texterkennung-extern",
+        "geodienste",
     ]
     with pytest.raises(ValueError, match="schon registriert"):
         kern.pruefung("datenbank", "Doppelt")(lambda kontext: ok("nein"))
@@ -951,6 +958,50 @@ def alles_voller_geheimnisse(
 
     monkeypatch.setattr(object_storage, "probe", objektspeicher_kaputt)
     _systemeinstellungen()
+
+    # Teil 2 (Suchindex, Ingestor, KI, Texterkennung, Geodienste): jeder Dienst scheitert mit Geheimnis im Text
+    import urllib.error
+
+    import httpx
+
+    from apps.common.doctor import ki as ki_pruefung
+    from apps.common.models import AISettings
+    from insight_search import doctor as suchindex
+    from insight_sync import doctor as ingestor
+
+    settings.ELASTICSEARCH_URL = f"http://es:{GEHEIM['OBJ_SECRET']}@es.invalid:9200"
+
+    def suchindex_kaputt(url: str, timeout: float) -> Any:
+        raise urllib.error.URLError(f"keine Verbindung zu {url}")
+
+    monkeypatch.setattr(suchindex.urllib.request, "urlopen", suchindex_kaputt)
+    monkeypatch.setattr(ingestor, "ingestor_activity", lambda: None)
+    settings.KI_ERLAUBTE_HOSTS = ["ki.invalid", "ocr.invalid"]
+    ki = AISettings(
+        pk=1,
+        provider="eigener",
+        base_url="https://ki.invalid/v1",
+        model_name="modell",
+        anzeigename="KI",
+        verarbeitungsort="EU",
+    )
+    ki.set_api_key(GEHEIM["MISTRAL_API_KEY"] + "-ki")
+    ki.save()
+
+    def ki_kaputt(basis: str, schluessel: str, zeitgrenze: float) -> Any:
+        raise httpx.ConnectError(f"Bearer {schluessel} an {basis} abgelehnt")
+
+    monkeypatch.setattr(ki_pruefung, "_modellliste", ki_kaputt)
+    settings.TEXT_EXTRACTION_RUNNER = "ingestor"
+    monkeypatch.setattr(ablage.shutil, "which", lambda programm: None)
+    settings.MISTRAL_API_KEY = GEHEIM["MISTRAL_API_KEY"]
+    settings.MISTRAL_BASE_URL = "https://ocr.invalid/v1"
+
+    def abruf_kaputt(url: str, kopf: dict[str, str], zeitgrenze: float) -> Any:
+        raise httpx.ConnectError(f"{kopf} an {url}")
+
+    monkeypatch.setattr(ablage, "_abruf", abruf_kaputt)
+    monkeypatch.setattr(ablage.dienste, "warten", lambda url, dienst, max_wait=None: True)
     mailserver.fehler_bei["login"] = smtplib.SMTPAuthenticationError(
         535, f"5.7.8 {SMTP_BENUTZER}:{SMTP_PASSWORT} rejected".encode()
     )
@@ -992,8 +1043,15 @@ def test_keine_ausgabe_nennt_ein_geheimnis(
         "cache": "fehler",
         "smtp": "fehler",
         "objektspeicher": "fehler",
+        "suchindex": "fehler",
+        "ingestor": "uebersprungen",
         "aufgaben": "ok",
         "worker": "fehler",
+        "schalter": "ok",
+        "ki": "fehler",
+        "texterkennung": "warnung",
+        "texterkennung-extern": "fehler",
+        "geodienste": "warnung",
     }
     aufgezeichnet = capsys.readouterr()
     text = "\n".join([*gesamt, caplog.text, aufgezeichnet.out, aufgezeichnet.err])

@@ -139,6 +139,21 @@ class SiteSettingsAdmin(SingletonAdminMixin, ModelAdmin):
 
     actions_detail = ["test_email"]
 
+    def get_urls(self):
+        from django.urls import path
+
+        from .admin_integrationen import integrationen_view
+
+        # Seite „Integrationen“ (Issue #964): die Prüfungen von manage.py doctor im Admin, nur für Superuser
+        eigene = [
+            path(
+                "integrationen/",
+                self.admin_site.admin_view(lambda request: integrationen_view(self, request)),
+                name="common_integrationen",
+            ),
+        ]
+        return eigene + super().get_urls()
+
     @action(description="Test-E-Mail senden", permissions=["change"])
     def test_email(self, request, object_id):
         """Send a test email to verify SMTP settings."""

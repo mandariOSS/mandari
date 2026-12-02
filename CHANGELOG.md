@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Betrieb, `manage.py doctor` prüft jetzt alle Integrationen (#964): Suchindex (Zustand des Clusters), Ingestor (Lebenszeichen, ohne aktive Quelle übersprungen), Widersprüche der Schalter der Datendrehscheibe (Abonnements ohne Ereignisse der Erzeuger, `WORK_NOTIFICATION_SUBSCRIPTION` ohne `TASKS_BACKEND=journal`, `RIS_SESSION_PROJECTOR` ohne `SESSION_EVENTS`, `EVENTS_WORKER_REQUIRED=false` trotz Bedarf), KI-Anbieter (Modellliste ohne Kosten, eingetragene Modelle angeboten), Texterkennung (Tesseract, pdftoppm, Sprachpaket `deu`), externe Texterkennung (Mistral: Basis-URL, Positivliste, Schlüssel) und Geodienste (Photon, Nominatim, Kartenkacheln mit unserer Kennung und im Takt je Host). Keine Ausgabe nennt ein Geheimnis. Die Widersprüche der Schalter meldet auch `manage.py check --deploy` (Warnung `mandari.W964`). Neue Admin-Seite **System › Integrationen** (nur Superuser) mit denselben Prüfungen auf Knopfdruck, Verweisen auf docs.mandari.de und auf die Testknöpfe für Mail und KI. `install.sh` und `update.sh` zeigen am Ende das Ergebnis samt Abgleich der `.env`; ein Fehler bricht nichts ab. `DEPLOYMENT.md`: Checkliste um Mailserver, Absender, Objektspeicher und KI ergänzt.
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit
