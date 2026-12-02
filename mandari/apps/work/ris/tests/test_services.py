@@ -276,10 +276,11 @@ def test_paper_files_falls_back_to_raw_json(body: OParlBody) -> None:
         },
     )
 
-    files, from_raw = selectors.paper_files(paper)
+    dateien, from_raw = selectors.paper_files(paper)
 
     assert from_raw is True
-    assert isinstance(files, list)
+    # Aus den Rohdaten kommen Wörterbücher, aus der Datenbank Dateien (beides Listen)
+    files = cast(list[dict[str, Any]], dateien)
     assert [f["name"] for f in files] == ["haupt.pdf", "Anlage 1"]
     assert files[0]["is_main"] is True and files[1]["is_main"] is False
 
