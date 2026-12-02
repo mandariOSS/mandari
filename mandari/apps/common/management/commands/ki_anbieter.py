@@ -9,6 +9,8 @@ KI-Anbieter auf der Kommandozeile (Issue #1046): Übersicht, Einrichten in einem
         --ort "<Verarbeitungsort>" --modell <modell> --schluessel-aus-umgebung <VARIABLE>
     python manage.py ki_anbieter einrichten --modell-hoch <modell> --modell-mittel <modell> \\
         --modell-niedrig <modell>                      # Modellstufen in Work (#1641), leer: wie --modell
+    python manage.py ki_anbieter einrichten --vorlage hetzner --stufen-der-vorlage \\
+        --schluessel-aus-umgebung KI_SCHLUESSEL       # Modelle und Listenpreise der Stufen aus der Vorlage
     python manage.py ki_anbieter pruefen               # Testaufruf je eingetragenem Modell
     python manage.py ki_anbieter zusammenfassung --claude --schluessel-aus-umgebung CLAUDE_SCHLUESSEL \
         [--modell claude-haiku-5-5] [--budget 100] [--batch|--ohne-batch] [--batch-tage 30]
@@ -88,6 +90,14 @@ def _ja(wert: bool) -> str:
     return "ja" if wert else "nein"
 
 
+def _betrag(wert: Any) -> str:
+    """Preis mit mindestens zwei und höchstens vier Nachkommastellen (1.8 → 1.80, 0.0298 → 0.0298)."""
+    text = f"{Decimal(wert or 0):.4f}"
+    while text.endswith("0") and len(text.split(".")[1]) > 2:
+        text = text[:-1]
+    return text
+
+
 def _anzeigbare_basis_url(url: str) -> str:
     """
     Gespeicherte Basis-URL für die Ausgabe; leer bleibt leer.
@@ -135,6 +145,14 @@ class Command(BaseCommand):
             einrichten.add_argument(
                 f"--modell-{stufe}", help=f"Modell der Stufe „{stufe}“ in Work ({aufgaben}); leer: wie --modell."
             )
+        einrichten.add_argument(
+            "--stufen-der-vorlage",
+            action="store_true",
+            help=(
+                "Modelle und Listenpreise aller Stufen aus der Vorlage übernehmen (statt --modell-hoch/-mittel/"
+                "-niedrig); ohne --modell gilt das Modell der Stufe „mittel“ für Work."
+            ),
+        )
         einrichten.add_argument(
             "--schluessel-aus-umgebung",
             metavar="VARIABLE",
@@ -261,6 +279,15 @@ class Command(BaseCommand):
             ("Modell (Bürgerportal)", ki.insight_model or "wie Work"),
             ("Ausweichmodell", ki.fallback_model or "–"),
             *((f"Stufe {stufe} (Work)", getattr(ki, f"modell_{stufe}") or "wie Work") for stufe, _ in _STUFEN),
+            (
+                "Preise der Stufen",
+                ", ".join(
+                    f"{stufe} {_betrag(getattr(ki, f'preis_{stufe}_eingabe'))}/"
+                    f"{_betrag(getattr(ki, f'preis_{stufe}_ausgabe'))}"
+                    for stufe, _ in _STUFEN
+                )
+                + " EUR je 1 Mio. Token (Eingabe/Ausgabe, netto)",
+            ),
             ("Schlüssel gesetzt", _ja(bool(ki.api_key_encrypted))),
             ("KI in Work", "an" if ki.enabled else "aus"),
             ("KI im Bürgerportal", "an" if ki.insight_enabled else "aus"),
@@ -309,10 +336,45 @@ class Command(BaseCommand):
             )
         return wert
 
+    def _stufen_der_vorlage(self, ki: AISettings, optionen: dict[str, Any]) -> dict[str, Any]:
+        """
+        Modelle und Preise der Stufen aus der Vorlage (``--stufen-der-vorlage``) als Formulardaten, sonst leer.
+
+        Die Vorlage ist die angegebene, ohne ``--vorlage`` die eingerichtete. Einzelne ``--modell-<stufe>`` dazu
+        gingen am Preis der Vorlage vorbei und sind deshalb ausgeschlossen.
+        """
+        if not optionen.get("stufen_der_vorlage"):
+            return {}
+        einzeln = [f"--modell-{stufe}" for stufe, _ in _STUFEN if optionen[f"modell_{stufe}"] is not None]
+        if einzeln:
+            raise CommandError(
+                f"--stufen-der-vorlage übernimmt alle Stufen; {', '.join(einzeln)} nicht zusätzlich angeben (oder "
+                "Modelle und Preise einzeln im Admin setzen)."
+            )
+        if optionen["basis_url"] is not None and optionen["vorlage"] in (None, EIGENER):
+            raise CommandError("--stufen-der-vorlage braucht eine Vorlage, nicht den eigenen Endpunkt.")
+        anbieter = optionen["vorlage"] or ki.provider or ""
+        vorlage = ANBIETER_VORLAGEN.get(anbieter)
+        if vorlage is None or not vorlage.stufen:
+            mit_stufen = ", ".join(name for name, eintrag in ANBIETER_VORLAGEN.items() if eintrag.stufen)
+            raise CommandError(
+                f"Die Vorlage {anbieter or '(keine)'} schlägt keine Stufen vor; Vorlagen mit Stufen: {mit_stufen}."
+            )
+        daten: dict[str, Any] = {}
+        for vorschlag in vorlage.stufen:
+            daten[f"modell_{vorschlag.stufe.value}"] = vorschlag.modell
+            daten[f"preis_{vorschlag.stufe.value}_eingabe"] = vorschlag.preis.eingabe
+            daten[f"preis_{vorschlag.stufe.value}_ausgabe"] = vorschlag.preis.ausgabe
+        return daten
+
     def _formulardaten(self, ki: AISettings, optionen: dict[str, Any]) -> dict[str, Any]:
         """Gespeicherte Einrichtung als Formulardaten, darüber die angegebenen Optionen."""
         felder = [name for name in AISettingsAdminForm.base_fields if name not in _SCHLUESSELFELDER]
         daten = {name: wert for name, wert in model_to_dict(ki, fields=felder).items() if wert is not None}
+        stufen = self._stufen_der_vorlage(ki, optionen)
+        if stufen and not (optionen["modell"] or "").strip():
+            # Ohne --modell: das Modell der Stufe „mittel“ (Standardstufe in Work) auch als Modell für Work
+            optionen = {**optionen, "modell": stufen["modell_mittel"]}
         if optionen["vorlage"] is not None or optionen["basis_url"] is not None:
             # Der Endpunkt wird ganz neu angegeben: Angaben des bisherigen Anbieters gelten nicht weiter
             if not (optionen["modell"] or "").strip():
@@ -337,6 +399,7 @@ class Command(BaseCommand):
         for feld, option in _MODELLE:
             if optionen[option] is not None:
                 daten[feld] = optionen[option].strip()
+        daten.update(stufen)
         if optionen["work"] is not None:
             daten["enabled"] = optionen["work"]
         if optionen["buergerportal"] is not None:
