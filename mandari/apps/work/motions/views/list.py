@@ -21,6 +21,7 @@ from django.views.generic import TemplateView, View
 logger = logging.getLogger("apps.work.motions")
 
 from apps.common.mixins import WorkViewMixin
+from apps.common.next_url import safe_next_url
 from apps.work.befehle import antrag_freigaben, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
 from apps.work.stats_text import documents_sentence, documents_sentence_links
@@ -332,7 +333,8 @@ class DocumentFolderUpdateView(WorkViewMixin, View):
             inhalt["parent"] = request.POST.get("parent", "").strip() or None
 
         list_url = reverse("work:documents", kwargs={"org_slug": self.organization.slug})
-        back_url = f"{list_url}?ordner={folder_id}"
+        # Die Kennung stammt aus der Adresse (<uuid:…>); das Ziel bleibt trotzdem nachweislich auf dem eigenen Host
+        back_url = safe_next_url(request, f"{list_url}?ordner={folder_id}", fallback=list_url)
         ergebnis = ausfuehren(request, antrag_freigaben.ORDNER_AENDERN, inhalt)
         if not ergebnis.ok:
             _ordner_unbekannt(ergebnis)
