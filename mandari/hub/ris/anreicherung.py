@@ -34,6 +34,8 @@ from collections.abc import Iterable, Sequence
 from typing import Any, Final
 
 from django.db import transaction
+from django.db.models import Model
+from django.utils import timezone
 
 from apps.events import CanonicalRef, publish, tenant_ref
 from apps.events.models import Visibility
@@ -79,10 +81,20 @@ def _ids(values: Iterable[Any]) -> list[uuid.UUID]:
     return list(found)
 
 
-def _publish(event_type: str, aggregate_type: str, rows: Sequence[tuple[uuid.UUID, Any, dict[str, Any]]]) -> int:
-    """Je Zeile (Kennung, Kommune, Nutzlast) ein öffentliches Ereignis mit der Quelle der Kommune als Mandant."""
+def _publish(
+    model: type[Model],
+    event_type: str,
+    aggregate_type: str,
+    rows: Sequence[tuple[uuid.UUID, Any, dict[str, Any]]],
+) -> int:
+    """
+    Je Zeile (Kennung, Kommune, Nutzlast) ein öffentliches Ereignis mit der Quelle der Kommune als Mandant. Nennt die
+    Quelle keinen Zeitstempel, rückt mit dem Ereignis auch ``modified`` der Ausgabe vor (``public_modified_at``): So
+    finden Abnehmer mit ``modified_since`` die Änderung, und ``modified`` ändert sich nur mit einem Eintrag.
+    """
     sources: dict[Any, uuid.UUID | None] = {}
     written = 0
+    gemeldet: list[uuid.UUID] = []
     try:
         with transaction.atomic():
             for object_id, body_id, payload in rows:
@@ -101,6 +113,10 @@ def _publish(event_type: str, aggregate_type: str, rows: Sequence[tuple[uuid.UUI
                     payload=payload,
                 )
                 written += 1
+                gemeldet.append(object_id)
+            if gemeldet:
+                manager: Any = model._default_manager
+                manager.filter(pk__in=gemeldet, oparl_modified__isnull=True).update(public_modified_at=timezone.now())
     except Exception as exc:  # noqa: BLE001 – die Änderung gilt, nur ihr Ereignis fehlt
         logger.error("Ergänzung des Bestands ohne Ereignis im Journal (%s, %s)", event_type, type(exc).__name__)
         return 0
@@ -116,7 +132,7 @@ def files(file_ids: Iterable[Any]) -> int:
     if not ids or not events_enabled():
         return 0
     rows = OParlFile.objects.filter(pk__in=ids, deleted=False).values_list("pk", "body_id")
-    return _publish(FILE_CHANGED, "File", [(pk, body_id, file_payload(pk)) for pk, body_id in rows])
+    return _publish(OParlFile, FILE_CHANGED, "File", [(pk, body_id, file_payload(pk)) for pk, body_id in rows])
 
 
 def papers(paper_ids: Iterable[Any], fields: Sequence[str]) -> int:
@@ -130,5 +146,8 @@ def papers(paper_ids: Iterable[Any], fields: Sequence[str]) -> int:
         return 0
     rows = OParlPaper.objects.filter(pk__in=ids, deleted=False).values_list("pk", "body_id")
     return _publish(
-        PAPER_CHANGED, "Paper", [(pk, body_id, {"paper": str(pk), "changed": names}) for pk, body_id in rows]
+        OParlPaper,
+        PAPER_CHANGED,
+        "Paper",
+        [(pk, body_id, {"paper": str(pk), "changed": names}) for pk, body_id in rows],
     )

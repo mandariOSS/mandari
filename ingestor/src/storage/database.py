@@ -4535,6 +4535,14 @@ class DatabaseStorage:
                 )
             )
             if (enriched or (status == "completed" and text_content)) and await self._events_for(session, body_id):
+                if enriched:
+                    # Mit dem Ereignis rückt ``modified`` einer Datei ohne Zeitstempel der Quelle vor (Issue #1229):
+                    # Abnehmer mit ``modified_since`` finden den ergänzten Text
+                    await session.execute(
+                        update(OParlFile)
+                        .where(OParlFile.id == file_id, OParlFile.oparl_modified.is_(None))
+                        .values(public_modified_at=func.now())
+                    )
                 drafts = ris_events.enriched_events(file_id) if enriched else []
                 if status == "completed" and text_content:
                     drafts += ris_events.text_extracted_events(file_id, method, len(text_content))

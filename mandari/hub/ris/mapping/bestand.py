@@ -1088,5 +1088,5 @@ class BestandMapping:
             self.uris.obj(kind, obj.id),
             kind,
             obj.oparl_created or obj.created_at,
-            obj.oparl_modified or obj.deleted_at or obj.updated_at,
+            obj.oparl_modified or obj.deleted_at or getattr(obj, "public_modified_at", None) or obj.updated_at,
         )

@@ -152,3 +152,19 @@ def test_der_feed_des_aggregators_nennt_datei_und_vorlage(bestand: dict[str, Any
 def test_unbekannte_kennungen_ergeben_nichts() -> None:
     assert anreicherung.files([uuid.uuid4()]) == 0
     assert anreicherung.papers([uuid.uuid4()], anreicherung.SUMMARY_FIELDS) == 0
+
+
+def test_modified_rueckt_mit_der_meldung_vor(bestand: dict[str, Any]) -> None:
+    """Ohne Zeitstempel der Quelle rückt ``modified`` (``public_modified_at``) mit dem Ereignis vor, sonst nicht."""
+    from datetime import UTC, datetime
+
+    datei, vorlage = bestand["datei"], bestand["vorlage"]
+    frueher = datetime(2026, 10, 1, tzinfo=UTC)
+    OParlFile.objects.filter(pk=datei.pk).update(oparl_modified=None, public_modified_at=frueher)
+    OParlPaper.objects.filter(pk=vorlage.pk).update(oparl_modified=frueher, public_modified_at=frueher)
+
+    anreicherung.files([datei.pk])
+    anreicherung.papers([vorlage.pk], anreicherung.SUMMARY_FIELDS)
+
+    assert OParlFile.objects.get(pk=datei.pk).public_modified_at > frueher
+    assert OParlPaper.objects.get(pk=vorlage.pk).public_modified_at == frueher
