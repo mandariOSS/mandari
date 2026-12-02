@@ -17,7 +17,8 @@ Datenbank verschwunden, aber nicht aus den Sicherungen:
 | Sicherung | Inhalt | Aufbewahrung |
 |---|---|---|
 | restic, täglich (`docs/BACKUP.md`) | `pg_dump` **aller** Datenbanken des PostgreSQL-Servers, Dateien, `.env` mit dem Hauptschlüssel | 30 Tage, zwei Standorte |
-| Zeitpunkt-Wiederherstellung (#1303, Hetzner Object Storage) | Basissicherung und WAL-Archiv des **ganzen** PostgreSQL-Servers | 7 Tage |
+| Zeitpunkt-Wiederherstellung (#1303; WAL heute per restic in dieselben Repositorys, im eigenen Betrieb künftig Hetzner Object Storage) | Basissicherung und WAL-Archiv des **ganzen** PostgreSQL-Servers | 7 Tage |
+| Sicherungen der VM (Proxmox: Snapshots, gegebenenfalls `vzdump`) | alle Datenträger der VM | bis zum Löschen des Snapshots |
 
 Sicherungen lassen sich nicht nachträglich bearbeiten; eine zurückgespielte Sicherung brächte gelöschte Personen
 zurück. Die Antwort ist **Crypto-Shredding:** Personenbezogene Angaben werden mit einem Schlüssel je Person
@@ -29,6 +30,7 @@ Das trägt nur, wenn der Schlüssel **nicht selbst in einer dieser Sicherungen w
 - Er darf nicht in der Hauptdatenbank liegen, auch nicht in einer weiteren Datenbank desselben PostgreSQL-Servers:
   Das WAL-Archiv umfasst den ganzen Server, `pg_dump` läuft über alle Datenbanken.
 - Er darf nicht unverschlüsselt in Dateien liegen, die restic sichert.
+- Er darf nicht auf einem Datenträger liegen, den eine Sicherung der VM länger als die Frist des Tresors festhält.
 - Die eigene Sicherung der Schlüssel braucht eine kurze, feste Frist; danach ist ein gelöschter Schlüssel überall
   weg.
 - Die Schlüssel dürfen trotzdem nicht verloren gehen: Ein verlorener Schlüssel einer **nicht** gelöschten Person
@@ -78,10 +80,16 @@ ENCRYPTION_MASTER_KEY (Umgebung)
 - **Nicht in der allgemeinen Sicherung:** Der Backup-Stack hängt das Volume des Tresors nicht ein und sein Dump
   umfasst nur den Haupt-Server. Die Zeitpunkt-Wiederherstellung (#1303) erfasst den Tresor nicht, weil er ein
   eigener Server ist.
-- **Eigene, kurze Sicherung:** alle 15 Minuten ein `pg_dump` (wenige Kilobyte) in ein eigenes restic-Repository mit
-  eigenem Passwort, `forget --keep-within 7d --prune`. Das Ziel darf keine Versionierung oder Papierkorb-Frist über
-  7 Tage hinaus haben (S3: Versionierung aus bzw. nicht aktuelle Versionen nach einem Tag löschen). Nach 7 Tagen
-  ist ein vernichteter Schlüssel damit in keiner Sicherung mehr.
+- **Nicht in Sicherungen der VM:** Das Volume des Tresors liegt auf einem eigenen Datenträger, der von
+  VM-Sicherungen ausgenommen ist (Proxmox: `backup=0`). Snapshots der VM erfassen alle Datenträger; sie werden
+  spätestens nach 7 Tagen gelöscht (heute ohnehin vor jedem neuen Bau). Storage-Box-Snapshots der Tresor-Ziele
+  bleiben aus.
+- **Eigene, kurze Sicherung an zwei Standorten:** alle 15 Minuten ein `pg_dump` (wenige Kilobyte) in zwei eigene
+  restic-Repositorys an getrennten Standorten (wie die Hauptsicherung), mit eigenem Passwort, das wie das
+  restic-Passwort der Hauptsicherung außerhalb des Servers verwahrt wird (Passwortverwalter, Notfallumschlag);
+  `forget --keep-within 7d --prune`. Die Ziele dürfen keine Versionierung oder Papierkorb-Frist über 7 Tage hinaus
+  haben (S3: Versionierung aus bzw. nicht aktuelle Versionen nach einem Tag löschen). Nach 7 Tagen ist ein
+  vernichteter Schlüssel damit in keiner Sicherung mehr.
 - **Vorrat gesicherter Schlüssel** gegen Datenverlust: Der Tresor erzeugt Schlüssel im Voraus. Nach jeder
   erfolgreichen Sicherung markiert der Sicherungslauf die darin enthaltenen als `gesichert`. Neue Personen bekommen
   einen gesicherten Schlüssel aus dem Vorrat. Geht der Tresor verloren, ist jeder vergebene Schlüssel in der letzten
@@ -89,8 +97,10 @@ ENCRYPTION_MASTER_KEY (Umgebung)
   gestört), wird sofort ein neuer Schlüssel erzeugt und die Störung gemeldet (`doctor`, Überwachung); Verfügbarkeit
   geht vor.
 - **Ohne Tresor** (Entwicklung, Tests, Selbstbetrieb ohne eigenen Server) zeigt die Datenbank `tresor` auf die
-  Hauptdatenbank. Alles funktioniert, aber eine Löschung wirkt in den Sicherungen erst nach deren Frist. `doctor`
-  meldet das als Hinweis; die Doku für den Selbstbetrieb nennt den Unterschied.
+  Hauptdatenbank. Alles funktioniert, aber eine Löschung wirkt in den Sicherungen erst nach deren Frist; die Doku
+  für den Selbstbetrieb nennt den Unterschied, `doctor` meldet ihn als Hinweis. **Im eigenen Betrieb ist der
+  Tresor Pflicht:** Mit `TRESOR_PFLICHT=an` ist ein Tresor auf der Hauptdatenbank ein Fehler (`doctor`, Prüfung
+  beim Start), kein Hinweis.
 
 ### 3. Löschen heißt Schlüssel vernichten
 
@@ -98,6 +108,10 @@ ENCRYPTION_MASTER_KEY (Umgebung)
   im Tresor und trägt die Kennung in das **Vernichtungsprotokoll des Tresors** ein (Kennung, Zeitpunkt, Anlass als
   Code; keine personenbezogenen Daten). In der Hauptdatenbank entsteht ein Eintrag im Sicherheitsprotokoll mit
   derselben Kennung.
+- **Erst sperren, dann vernichten:** Solange eine aufbewahrungspflichtige Zeile auf die Person zeigt (Belege des
+  Sitzungsgelds, Anwesenheit und Abstimmungen, Niederschriften), wird der Schlüssel nicht vernichtet, sondern die
+  Person gesperrt (Art. 18 DSGVO): Ihre Angaben erscheinen nur noch, wo die Aufbewahrung sie verlangt. Vernichtet
+  wird mit dem Ende der letzten Frist; die Löschfristen führt das Löschkonzept.
 - Danach liefern die Felder der Person einen Platzhalter; Namen erscheinen als „gelöschte Person“. Blind-Indizes der
   Person (Suche nach Namen, Anmeldung per E-Mail) werden in der laufenden Datenbank geleert.
 - **Nach einer Wiederherstellung** gleicht `manage.py tresor_abgleich` beide Seiten ab: Kennungen aus dem
@@ -112,22 +126,23 @@ ENCRYPTION_MASTER_KEY (Umgebung)
 
 | Daten | Schlüssel | Grund |
 |---|---|---|
-| Konto: Vor- und Nachname, Telefon, Profilbild, E-Mail (mit Blind-Index für die Anmeldung) | Person | Stammdaten der Person |
+| Konto: Vor- und Nachname, Telefon, E-Mail (mit Blind-Index für die Anmeldung), Profilbild (Datei mit Umschlag unter dem Personenschlüssel, #1695 Schritt 3) | Person | Stammdaten der Person |
 | Work: Abwesenheiten mit Grund, Änderungsanträge zu den eigenen Daten, private Notizen | Person | betreffen nur die Person |
 | Session: erfasste Personen (Name, Anrede, Kontakt, Anschrift, Bankverbindung, Einwilligungsnachweis) | Person | Stammdaten der Person |
 | Inhalte der Organisation, an denen die Person mitgewirkt hat (Dokumente, Kommentare, Aufgaben) | Mandant | gehören der Organisation; die Verknüpfung zur Person zeigt nach der Löschung „gelöschte Person“ |
-| Niederschriften, Beschlüsse, Anwesenheit und Abstimmungen in Session, Belege des Sitzungsgelds | Mandant, mit Sperre statt Löschung | Aufbewahrungspflichten (Kommunalrecht, Abgabenordnung); gelöscht wird nach Ablauf der Frist |
+| Namenskopien in Inhalten der Organisation (`member_name_snapshot`, `speaker_name_snapshot`, `actor_label`, Namen in Einladungen) | Person der genannten Person | sonst bliebe der Name nach der Löschung lesbar; nach der Vernichtung „gelöschte Person“ |
+| Niederschriften, Beschlüsse, Anwesenheit und Abstimmungen in Session, Belege des Sitzungsgelds (auch die Namen darin, etwa Vorsitz und Protokollführung) | Person; Vernichtung erst nach Ablauf der Aufbewahrungsfrist, bis dahin Sperre | Aufbewahrungspflichten (Kommunalrecht, Abgabenordnung) |
 | Öffentliche Angaben aus dem Ratsinformationssystem (Mandatsträger in OParl) | keiner | öffentlich bestimmt; eigene Regeln der Veröffentlichung |
 
-Was rechtlich bleiben muss, steht ohne Personenschlüssel und wird bis zum Fristende gesperrt (Art. 17 Abs. 3
-lit. b, Art. 18 DSGVO); die Löschfristen führt das Löschkonzept.
+Was rechtlich bleiben muss, bleibt bis zum Fristende lesbar und gesperrt (Art. 17 Abs. 3 lit. b, Art. 18 DSGVO);
+erst danach wird der Schlüssel vernichtet. Die Löschfristen führt das Löschkonzept.
 
 ## Folgen
 
 - Eine Löschung wirkt in allen Sicherungen nach höchstens **7 Tagen** (Frist der Tresor-Sicherung) statt 30.
-- Ein weiterer kleiner Dienst im Betrieb: `tresor-db` mit eigener Sicherung und Überwachung (Alter der letzten
-  Sicherung, Vorrat gesicherter Schlüssel). Wiederherstellung: erst Tresor, dann Hauptdatenbank, dann
-  `tresor_abgleich`.
+- Ein weiterer kleiner Dienst im Betrieb: `tresor-db` auf eigenem Datenträger, mit eigener Sicherung an zwei
+  Standorten und Überwachung (Alter der letzten Sicherung, Vorrat gesicherter Schlüssel). Wiederherstellung: erst
+  Tresor, dann Hauptdatenbank, dann `tresor_abgleich`.
 - **Verlust von Tresor und Tresor-Sicherungen bedeutet Verlust aller personenbezogenen Angaben**, wie der Verlust
   des Hauptschlüssels den aller verschlüsselten Inhalte. Die Wiederherstellung des Tresors wird mit der monatlichen
   Wiederherstellungsprobe geübt.

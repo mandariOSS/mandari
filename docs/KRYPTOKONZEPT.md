@@ -29,11 +29,12 @@ Rechte und Schalter), jeweils mit Grund. Inventar, Fahrplan und Prüfung stehen 
 | Zugangstoken (Einladungs-, Bestätigungs- und Feed-Links, API-Tokens) | **SHA-256-Hash, nicht umkehrbar** | Zufallswerte mit mindestens 122 Bit; zum Prüfen genügt der Hash, eine abgeflossene Datenbank enthält keine nutzbaren Links |
 | Zweiter Faktor (TOTP-Geheimnis, Backup-Codes) | **Feldverschlüsselung** | Ein Klartext-Geheimnis entwertet den zweiten Faktor |
 | Öffentliche Ratsinformationen (OParl-Bestand) | **keine** | Sind per Gesetz öffentlich; Verschlüsselung brächte keinen Schutz, aber Kosten bei Suche und Auslieferung |
-| Protokolle und Audit-Log | **keine Inhaltsverschlüsselung** | Enthalten bewusst keine personenbezogenen Inhalte; Schutz über Zugriffsrechte |
+| Protokolle der Anwendung | **keine Inhaltsverschlüsselung** | Enthalten bewusst keine personenbezogenen Inhalte; Schutz über Zugriffsrechte |
+| Prüfprotokolle einer Organisation bzw. eines Mandanten | **Feldverschlüsselung (geplant)** | Enthalten Akteur, Objektbeschreibung und Änderungen; stehen in der offenen Liste (Abschnitt 1.1) |
 
-Insgesamt sind **48 Felder** verschlüsselt:
+Insgesamt sind **49 Felder** verschlüsselt (Stand 02.12.2026):
 
-- **41 mit dem Mandantenschlüssel**: Work (20, u. a. Sitzungsvorbereitung, Fraktionsarbeit, Termine,
+- **42 mit dem Mandantenschlüssel**: Work (21, u. a. Sitzungsvorbereitung, Fraktionsarbeit, Termine,
   Anträge mit dem Zustand des gemeinsamen Editors), Verwaltungs-RIS (18, davon 3 für die Anbindung an einen
   Protokolldienst: dessen API-Schlüssel und Entwürfe der Niederschrift), SMTP-Passwort und
   KI-Schlüssel der Organisation (2) und die Mail-Warteschlange (1)
@@ -69,20 +70,21 @@ Test schlägt an, sobald ein Token-Feld in keiner der beiden Listen steht.
 Maßgeblich ist der Code; diese Übersicht ist der Stand vom 02.12.2026 und lässt sich jederzeit neu erzeugen:
 `python manage.py krypto_inventar` (Zähler) bzw. `python manage.py krypto_inventar --markdown` (Tabelle).
 
-**Was zählt.** Inhaltsfeld ist jedes Text-, Zeichen-, JSON- und Dateifeld ohne feste Auswahlwerte eines Modells
-der Apps `work`, `tenants` und `session` oder eines Modells mit Fremdschlüssel auf eine Organisation oder einen
-Session-Mandanten. Jedes steht an genau einer von drei Stellen:
+**Was zählt.** Inhaltsfeld ist jedes Text-, Zeichen-, JSON-, Datei- und IP-Adressfeld ohne feste Auswahlwerte eines
+Modells der Apps `work`, `tenants` und `session` oder eines Modells mit Fremdschlüssel auf ein Modell dieser Apps.
+Jedes steht an genau einer von drei Stellen:
 
 | Stelle | Datei | Bedeutung |
 |---|---|---|
 | verschlüsselt | `mandari/apps/common/crypto_registry.py` | Feld mit Schlüsselart; der Schlüsselwechsel arbeitet nur damit |
-| Klartext mit Grund | `mandari/apps/common/crypto_inventar.py` (`KLARTEXT_BEGRUENDET`) | technisch zwingende Metadaten (siehe Gründe unten) |
+| Klartext mit Grund | `mandari/apps/common/crypto_inventar.py` (`KLARTEXT_BEGRUENDET`) | technisch zwingende Metadaten (siehe Gründe unten); **wächst nur mit Freigabe der Projektleitung** (Label `klartext-freigabe`) |
 | noch offen | `mandari/apps/common/klartext_offen.json` | Inhalte, die noch verschlüsselt werden; **die Liste darf nur kürzer werden** |
 
 Nicht als Inhaltsfeld zählen Zeitstempel, Zahlen, Wahrheitswerte, Fremdschlüssel und Felder mit festen
 Auswahlwerten (Status, Art, Rolle); sie tragen keinen freien Inhalt. Modelle dieser Apps, die keine Daten
 einer Organisation sind (Landesprofile, Parteienverzeichnis, Rechtekatalog, Hilfeartikel der Plattform),
-stehen mit Grund in `PLATTFORMMODELLE`.
+stehen mit Grund in `PLATTFORMMODELLE`. Ein umbenanntes Feld oder Modell gilt als neu: Umbenennen heißt
+verschlüsseln.
 
 **Gründe für Klartext.** Kennung (Kurzname in Adressen, Nummer, amtlicher Schlüssel: zum Nachschlagen und für
 Eindeutigkeit), Prüfwert (Prüfsumme, Fingerabdruck, Hash oder Zufallswert eines Tokens), Darstellung (Farbe,
@@ -94,11 +96,11 @@ und der Kundenname (für Betrieb, Abrechnung und Unterstützung nötig).
 
 | Bereich | verschlüsselt | Klartext mit Grund | noch offen |
 |---|---|---|---|
-| Work | 21 | 36 | 104 |
+| Work | 21 | 33 | 108 |
 | Organisation | 2 | 11 | 29 |
-| Session | 18 | 58 | 125 |
-| Gemeinsam (Postausgang) | 1 | 5 | 0 |
-| **Summe** | **42** | **110** | **258** |
+| Session | 18 | 56 | 129 |
+| Gemeinsam (Postausgang, Kontaktanfragen, Beschluss-Abos) | 1 | 5 | 8 |
+| **Summe** | **42** | **105** | **274** |
 
 Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste) und abgeleitete Daten:
 
@@ -109,10 +111,11 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | Dokumente samt Fassungen und gemeinsamer Bearbeitung (Editor-Zustand) | verschlüsselt (`Motion`, `MotionRevision`, `FactionNotesState`); Titel, Zusammenfassung und Kommentare offen |
 | Postausgang (Mails mit Anhängen bis zum Versand) | verschlüsselt |
 | Ereignisjournal, Idempotenzschlüssel, Aufträge | enthalten keine Inhalte, nur Kennungen und Namen geänderter Felder (Vertrag A5) |
-| Zwischenspeicher (Redis/Valkey) | keine Inhalte, nur Zähler und Kennungen |
+| Zwischenspeicher (Redis/Valkey) | nur flüchtig, ohne Persistenz und ohne Sicherung: Zähler und Kennungen, Sitzungen (`cached_db`), der Channels-Layer überträgt Änderungen des gemeinsamen Editors |
 | Suchindex | Work hat keinen; die Suche über eigene Inhalte (#1698) legt nur einen mit dem Mandantenschlüssel verschlüsselten Index ab (Abschnitt 1.3) |
 | KI-Funktionen | bekommen Inhalte entschlüsselt nur im Speicher für die Anfrage; Verläufe werden nicht gespeichert, protokolliert werden nur Zähler |
 | Protokolle der Anwendung | ohne Inhalte (`docs/PROTOKOLLIERUNG.md`) |
+| Prüfprotokolle der Organisation (`FactionAuditLog`, `SessionAuditLog`) | Akteur, Objektbeschreibung, Änderungen, IP-Adresse und User-Agent noch im Klartext (offene Liste); die Hash-Kette bleibt prüfbar |
 
 <details>
 <summary>Tabelle je Modell (Stand 02.12.2026)</summary>
@@ -131,9 +134,9 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `DocumentFolder` | – | – | `name` |
 | `FactionAgendaItem` | `description_encrypted`, `decision_encrypted`, `notes_encrypted` | `number` (Kennung) | `title`, `reference_links`, `rejection_reason` |
 | `FactionAgendaItemAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
-| `FactionAttendance` | – | `invitation_error` (Technik), `rsvp_reminder_error` (Technik), `reminder_error` (Technik) | `member_name_snapshot`, `guest_name`, `confirmed_final_by_name_snapshot`, `response_message` |
+| `FactionAttendance` | – | – | `member_name_snapshot`, `guest_name`, `confirmed_final_by_name_snapshot`, `response_message`, `invitation_error`, `rsvp_reminder_error`, `reminder_error` |
 | `FactionAttendanceCertificate` | – | `token` (Prüfwert), `checksum` (Prüfwert) | – |
-| `FactionAuditLog` | – | `model_name` (Protokollkette), `prev_hash` (Protokollkette), `entry_hash` (Protokollkette) | `actor_label`, `user_agent`, `object_repr`, `changes` |
+| `FactionAuditLog` | – | `model_name` (Protokollkette), `prev_hash` (Protokollkette), `entry_hash` (Protokollkette) | `actor_label`, `ip_address`, `user_agent`, `object_repr`, `changes` |
 | `FactionDecision` | – | – | `decision_text`, `notes` |
 | `FactionMeeting` | `protocol_encrypted` | – | `title`, `description`, `cancellation_reason`, `chaired_by_name_snapshot`, `minute_taker_name_snapshot`, `location`, `video_link` |
 | `FactionMeetingException` | – | – | `reason`, `created_by_name` |
@@ -191,14 +194,14 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 **Session**
 | Modell | verschlüsselt | Klartext mit Grund | noch offen |
 |---|---|---|---|
-| `SessionAPIToken` | – | `token` (Prüfwert), `token_prefix` (Prüfwert), `allowed_ips` (Schalter) | `name`, `description` |
+| `SessionAPIToken` | – | `token` (Prüfwert), `token_prefix` (Prüfwert), `allowed_ips` (Schalter) | `name`, `description`, `last_used_ip` |
 | `SessionAgendaItem` | `resolution_text_encrypted`, `protocol_note_encrypted` | `number` (Kennung), `resolution_number` (Kennung) | `name`, `withdrawn_reason`, `resolution_text`, `protocol_note`, `implementation_recipient`, `implementation_note`, `implementation_public_note` |
 | `SessionAllowance` | – | `currency` (Schalter), `export_reference` (Kennung) | `notes` |
 | `SessionAllowanceRate` | – | `currency` (Schalter) | – |
 | `SessionApplication` | `additional_info_encrypted` | `reference` (Kennung), `content_digest` (Prüfwert) | `title`, `justification`, `resolution_proposal`, `financial_impact`, `submitter_name`, `submitter_email`, `submitter_phone`, `co_signers`, `processing_notes`, `urgency_reason` |
 | `SessionAttendance` | `response_reason_encrypted` | – | `interruptions`, `notes`, `excuse_reason` |
 | `SessionAttendanceDisruption` | – | – | `note` |
-| `SessionAuditLog` | – | `model_name` (Protokollkette), `prev_hash` (Protokollkette), `entry_hash` (Protokollkette) | `user_agent`, `object_repr`, `changes` |
+| `SessionAuditLog` | – | `model_name` (Protokollkette), `prev_hash` (Protokollkette), `entry_hash` (Protokollkette) | `ip_address`, `user_agent`, `object_repr`, `changes` |
 | `SessionBody` | – | `slug` (Kennung), `ags` (Kennung), `rgs` (Kennung) | `name`, `short_name`, `local_rules` |
 | `SessionCircularResolution` | – | `reference` (Kennung) | `title`, `resolution_text`, `result_note` |
 | `SessionCosignature` | – | – | `comment` |
@@ -211,7 +214,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `SessionFileVersion` | – | `mime_type` (Technik) | `name`, `note` |
 | `SessionInvitation` | – | `token` (Prüfwert) | `email` |
 | `SessionInvitationDispatch` | – | – | `subject`, `message` |
-| `SessionInvitationRecipient` | – | `error` (Technik), `response_nonce` (Prüfwert) | `name`, `email`, `membership_role` |
+| `SessionInvitationRecipient` | – | `response_nonce` (Prüfwert) | `name`, `email`, `membership_role`, `error` |
 | `SessionLegislativeTerm` | – | – | `name` |
 | `SessionMeeting` | `internal_notes_encrypted`, `remote_access_encrypted` | – | `name`, `location`, `room`, `street_address`, `postal_code`, `locality`, `format_reason`, `public_access_url`, `public_access_note`, `cancellation_reason`, `invitation_text` |
 | `SessionMeetingPackage` | – | `fingerprint` (Prüfwert), `contents` (Technik), `error` (Technik) | `pdf_file`, `zip_file` |
@@ -236,7 +239,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `SessionRoleAssignment` | – | – | `note` |
 | `SessionStandardAgendaItem` | – | – | `name` |
 | `SessionSubmissionUpload` | – | `client_id` (Technik), `mime_type` (Technik), `sha256` (Prüfwert), `used_for_key` (Technik) | `name`, `file` |
-| `SessionTenant` | – | `name` (Kundenname), `slug` (Kennung), `ags` (Kennung), `primary_color` (Darstellung), `secondary_color` (Darstellung), `settings` (Schalter), `dcat_contributor_id` (Kennung), `reminder_settings` (Schalter) | `short_name`, `description`, `logo`, `contact_email`, `contact_phone`, `website`, `address`, `oparl_license`, `reference_label`, `hybrid_basis_reference` |
+| `SessionTenant` | – | `name` (Kundenname), `slug` (Kennung), `ags` (Kennung), `primary_color` (Darstellung), `secondary_color` (Darstellung), `dcat_contributor_id` (Kennung), `reminder_settings` (Schalter) | `short_name`, `description`, `logo`, `contact_email`, `contact_phone`, `website`, `address`, `settings`, `oparl_license`, `reference_label`, `hybrid_basis_reference` |
 | `SessionTextBlock` | – | – | `title`, `content` |
 | `SessionUser` | – | `settings` (Schalter) | – |
 
@@ -244,6 +247,8 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | Modell | verschlüsselt | Klartext mit Grund | noch offen |
 |---|---|---|---|
 | `MailOutbox` | `payload_encrypted` | `kind` (Technik), `idempotency_key` (Technik), `task_id` (Technik), `route` (Technik), `error_code` (Technik) | – |
+| `ContactRequest` | – | – | `name`, `email`, `organization_name`, `message`, `admin_notes`, `ip_address`, `user_agent` |
+| `DecisionSubscription` | – | – | `email` |
 
 </details>
 
@@ -255,8 +260,8 @@ Trockenlauf und Zähler, nie Teil einer Schema-Migration. Ausgeführt wird sie i
 | Schritt | Inhalt | Rückweg |
 |---|---|---|
 | 1 | Inventar, CI-Prüfung gegen neue Klartextfelder (`test_crypto_inventar.py`, `scripts/check_klartext_ratchet.py`) | – |
-| 2 | Felder: Text- und JSON-Felder bleiben in ihrer Spalte, der Wert wird als Geheimtext mit Kennzeichen gespeichert. Lesen versteht Klartext und Geheimtext, Schreiben verschlüsselt. Suchen und Sortieren im Speicher je Organisation, Gleichheit über Blind-Index. Bestand per Befehl mit `--dry-run` und Zähler | derselbe Befehl mit `--rueckwaerts` schreibt Klartext zurück, bevor ein älterer Stand eingespielt wird |
-| 3 | Dateien: Umschlag je Datei (eigener Datenschlüssel, eingepackt mit dem Mandantenschlüssel), Auslieferung und Verarbeitung entschlüsseln im Speicher; Bestand per Befehl | Befehl entschlüsselt zurück |
+| 2 | Felder: Text- und JSON-Felder bleiben in ihrer Spalte, der Wert wird als Geheimtext mit Kennzeichen gespeichert. Zeichenfelder werden dafür Textspalten (der Geheimtext ist länger als `max_length`, das weiter für Formulare gilt); Eindeutigkeitsregeln, Indizes und `Meta.ordering` auf verschlüsselten Spalten entfallen bzw. werden durch Blind-Indizes ersetzt. Lesen versteht Klartext und Geheimtext, Schreiben verschlüsselt. Suchen und Sortieren im Speicher je Organisation, Gleichheit über Blind-Index. Bestand per Befehl mit `--dry-run` und Zähler | derselbe Befehl mit `--rueckwaerts` schreibt Klartext zurück, bevor ein älterer Stand eingespielt wird |
+| 3 | Dateien: Umschlag je Datei (eigener Datenschlüssel, eingepackt mit dem Mandanten- oder, etwa beim Profilbild, dem Personenschlüssel), Auslieferung und Verarbeitung entschlüsseln im Speicher; Bestand per Befehl | Befehl entschlüsselt zurück |
 | 4 | Personenbezogene Angaben zusätzlich mit einem Schlüssel je Person, Löschen vernichtet den Schlüssel (Issue #1696, [ADR](adr/20261202-personenschluessel-tresor.md)) | Personenschlüssel bleiben bis zur Löschung erhalten |
 
 Der Schlüsselwechsel (`rotate_encryption`, Abschnitt 5) deckt jedes neu verschlüsselte Feld ab, weil jedes im

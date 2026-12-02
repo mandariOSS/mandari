@@ -543,12 +543,16 @@ jobs:
         run: python scripts/check_view_writes_ratchet.py
 
       # Verschlüsselung aller Inhalte einer Organisation (Issue #1695): Die Liste der Inhaltsfelder, die noch im
-      # Klartext stehen (mandari/apps/common/klartext_offen.json), darf gegenüber dem Basisstand nur kürzer werden.
-      # Dass jedes Inhaltsfeld eingeordnet ist, prüft der Job "Test" (apps/common/tests/test_crypto_inventar.py).
-      - name: Klartext-Inhalte einer Organisation (Liste darf nur kürzer werden)
+      # Klartext stehen (mandari/apps/common/klartext_offen.json), darf gegenüber dem Basisstand nur kürzer werden,
+      # ebenso die begründeten Ausnahmen (KLARTEXT_BEGRUENDET); eine neue Ausnahme nur mit dem Label
+      # "klartext-freigabe". In der Merge-Queue gibt es keine Labels: Dort zählt die offene Liste, die Ausnahmen hat der
+      # Pull Request schon geprüft. Dass jedes Inhaltsfeld eingeordnet ist, prüft der Job "Test"
+      # (apps/common/tests/test_crypto_inventar.py).
+      - name: Klartext-Inhalte einer Organisation (Listen dürfen nur kürzer werden)
         if: ${{ !cancelled() }}
         env:
           BASIS: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          KLARTEXT_FREIGABE: ${{ github.event_name == 'merge_group' || contains(github.event.pull_request.labels.*.name, 'klartext-freigabe') }}
         run: |
           if [ -n "$BASIS" ]; then
             git fetch --no-tags --depth=1 origin "$BASIS"

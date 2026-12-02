@@ -6,8 +6,11 @@ Ratchet für Klartext-Inhalte einer Organisation (Issue #1695): Die offene Liste
 stehen. Ein neues Inhaltsfeld wird verschlüsselt angelegt, nie in diese Liste aufgenommen. Das Skript vergleicht die
 Liste mit dem Basisstand (``--basis``, etwa ``origin/dev``) und schlägt fehl, sobald ein Eintrag dazukommt.
 
-Neue Einträge in ``KLARTEXT_BEGRUENDET`` (``mandari/apps/common/crypto_inventar.py``) sind erlaubt, wenn es sich um
-technisch zwingende Metadaten handelt; das Skript nennt sie, damit die Prüfung im Review sie sieht.
+Auch ``KLARTEXT_BEGRUENDET`` (``mandari/apps/common/crypto_inventar.py``) darf nicht wachsen: Eine neue Ausnahme für
+technisch zwingende Metadaten braucht die Freigabe der Projektleitung. Die CI setzt dafür ``KLARTEXT_FREIGABE=true``,
+wenn der Pull Request das Label ``klartext-freigabe`` trägt; dann nennt das Skript die neuen Einträge nur.
+
+Ein umbenanntes Feld oder Modell gilt als neuer Eintrag: Umbenennen heißt verschlüsseln.
 
 Dass jedes Inhaltsfeld an einer der Stellen steht, prüft ``apps/common/tests/test_crypto_inventar.py`` mit Django.
 Dieses Skript braucht weder Django noch eine Datenbank.
@@ -20,6 +23,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -75,16 +79,24 @@ def main(argv: list[str] | None = None) -> int:
     neu = sorted(set(aktuell) - basis)
     erledigt = sorted(basis - set(aktuell))
 
+    neu_begruendet: list[str] = []
     inventar_basis = _git_show(args.basis, INVENTAR)
     if inventar_basis is not None:
         neu_begruendet = sorted(
             _begruendet((ROOT / INVENTAR).read_text(encoding="utf-8")) - _begruendet(inventar_basis)
         )
-        for label in neu_begruendet:
-            print(f"Hinweis: neu als Klartext begründet (im Review prüfen): {label}")
+    freigabe = os.environ.get("KLARTEXT_FREIGABE", "").strip().lower() == "true"
+    for label in neu_begruendet:
+        print(f"{'Hinweis' if freigabe else 'FEHLER'}: neue Klartext-Ausnahme {label}")
 
     if erledigt:
         print(f"{len(erledigt)} Felder gegenüber {args.basis} verschlüsselt oder entfallen.")
+    if neu_begruendet and not freigabe:
+        print(
+            "Neue Ausnahmen in KLARTEXT_BEGRUENDET brauchen die Freigabe der Projektleitung (Label klartext-freigabe). "
+            "Besser: das Feld verschlüsselt anlegen."
+        )
+        return 1
     if neu:
         print("FEHLER: Die Liste der Klartext-Inhalte darf nur kürzer werden. Neu aufgenommen:")
         for label in neu:

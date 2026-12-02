@@ -14,10 +14,14 @@ Mandantenmodells steht deshalb an genau einer von drei Stellen:
 ``apps/common/tests/test_crypto_inventar.py`` schlägt fehl, sobald ein neues Inhaltsfeld an keiner der drei
 Stellen steht, ein Eintrag nicht mehr zum Modell passt oder ein Feld der offenen Liste inzwischen
 verschlüsselt ist (dann aus der Liste streichen). Wer ein neues Inhaltsfeld anlegt, legt es verschlüsselt an.
+Ein umbenanntes Feld oder Modell gilt als neu: Umbenennen heißt verschlüsseln.
 
-**Inhaltsfeld** ist jedes Text-, Zeichen-, JSON- und Dateifeld ohne feste Auswahlwerte (``choices``) eines
-Modells der Apps ``work``, ``tenants`` und ``session`` oder eines Modells mit einem Fremdschlüssel auf eine
-Organisation oder einen Session-Mandanten. Felder mit festen Auswahlwerten (Status, Art, Rolle) enthalten
+Auch ``KLARTEXT_BEGRUENDET`` darf in einem Pull Request nicht wachsen; eine neue Ausnahme braucht die Freigabe der
+Projektleitung (Label ``klartext-freigabe`` am Pull Request, ``scripts/check_klartext_ratchet.py``).
+
+**Inhaltsfeld** ist jedes Text-, Zeichen-, JSON-, Datei- und IP-Adressfeld ohne feste Auswahlwerte (``choices``)
+eines Modells der Apps ``work``, ``tenants`` und ``session`` oder eines Modells mit einem Fremdschlüssel auf ein
+Modell dieser Apps. Felder mit festen Auswahlwerten (Status, Art, Rolle) enthalten
 keinen freien Inhalt. Modelle dieser Apps, die keine Daten einer Organisation sind, stehen mit Grund in
 ``PLATTFORMMODELLE``. Binärfelder prüft bereits ``test_crypto_registry.py``.
 
@@ -103,9 +107,6 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "work.DataExport.error_message": TECHNIK,
     "work.FactionAgendaItemAttachment.mime_type": TECHNIK,
     "work.FactionAgendaItem.number": KENNUNG,
-    "work.FactionAttendance.invitation_error": TECHNIK,
-    "work.FactionAttendance.rsvp_reminder_error": TECHNIK,
-    "work.FactionAttendance.reminder_error": TECHNIK,
     "work.FactionAttendanceCertificate.token": PRUEFWERT,
     "work.FactionAttendanceCertificate.checksum": PRUEFWERT,
     "work.FactionAuditLog.model_name": PROTOKOLL,
@@ -153,7 +154,6 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "session.SessionFileBlob.sha256": PRUEFWERT,
     "session.SessionFileVersion.mime_type": TECHNIK,
     "session.SessionInvitation.token": PRUEFWERT,
-    "session.SessionInvitationRecipient.error": TECHNIK,
     "session.SessionInvitationRecipient.response_nonce": PRUEFWERT,
     "session.SessionMeetingPackage.fingerprint": PRUEFWERT,
     "session.SessionMeetingPackage.contents": TECHNIK,
@@ -186,7 +186,6 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "session.SessionTenant.ags": KENNUNG,
     "session.SessionTenant.primary_color": DARSTELLUNG,
     "session.SessionTenant.secondary_color": DARSTELLUNG,
-    "session.SessionTenant.settings": SCHALTER,
     "session.SessionTenant.dcat_contributor_id": KENNUNG,
     "session.SessionTenant.reminder_settings": SCHALTER,
     "session.SessionUser.settings": SCHALTER,
@@ -198,16 +197,19 @@ INHALTSTYPEN: tuple[type[models.Field[Any, Any]], ...] = (
     models.TextField,
     models.JSONField,
     models.FileField,
+    models.GenericIPAddressField,
 )
 
 
 def _hat_mandantenbezug(model: type[models.Model]) -> bool:
+    """Modell der Mandanten-Apps oder mit Fremdschlüssel auf ein Modell dieser Apps (etwa den Mandanten selbst)."""
     if model._meta.app_label in MANDANTEN_APPS:
         return True
     return any(
         isinstance(feld, models.ForeignKey)
         and feld.related_model is not None
-        and feld.related_model._meta.label in MANDANTEN
+        and not isinstance(feld.related_model, str)
+        and feld.related_model._meta.app_label in MANDANTEN_APPS
         for feld in model._meta.concrete_fields
     )
 
