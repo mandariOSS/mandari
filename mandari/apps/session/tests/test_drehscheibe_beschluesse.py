@@ -235,7 +235,15 @@ class TestAbstimmung:
             ("ris.object.depublished", "oeffentlich", "delete"),
             ("ris.agendaitem.changed", "oeffentlich", "upsert"),
         ]
-        assert events[0].payload == {"object_type": "Voting", "object": abstimmung(top), "reason": "zurueckgenommen"}
+        # Der Punkt bleibt öffentlich: Die Rücknahme nennt ihn und seine Sitzung, damit der Änderungsfeed ihn als
+        # geändert meldet (Issue #538)
+        assert events[0].payload == {
+            "object_type": "Voting",
+            "object": abstimmung(top),
+            "reason": "zurueckgenommen",
+            "agenda_item": kennung("agendaitem", top.pk),
+            "meeting": kennung("meeting", top.meeting_id),
+        }
         assert events[1].payload["changed"] == ["result"]
 
     def test_nichtoeffentlicher_top_nur_nichtoeffentlich(self, welt: Welt) -> None:
