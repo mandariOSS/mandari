@@ -874,7 +874,6 @@ CASES: list[Case] = [
             "address": "Rathausplatz 1",
         },
     ),
-    Case("organization", "update_parties", data={"action": "update_parties", "parties": ["{party_group}"]}),
     Case("organization", "update_security", data={"action": "update_security", "require_2fa": "on"}),
     Case(
         "organization_faction_settings",

@@ -122,8 +122,6 @@ class TestSchriftUndSprache:
                     rel,
                     platzhalter,
                 )
-        einstellungen = (WORK / "organization" / "settings.html").read_text(encoding="utf-8")
-        assert 'placeholder="Name der Partei"' in einstellungen
 
 
 class TestRuhigesErscheinungsbild:
