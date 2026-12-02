@@ -33,6 +33,7 @@ from django.apps import apps
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db.migrations.loader import MigrationLoader
+from django.db.models import Model
 
 from apps.common import module
 
@@ -51,7 +52,7 @@ def fremdschluessel(pakete: tuple[str, ...]) -> list[str]:
             ziel = getattr(feld, "related_model", None)
             if not getattr(feld, "is_relation", False) or getattr(feld, "auto_created", False) or ziel is None:
                 continue
-            if isinstance(ziel, type) and _gehoert(ziel.__module__, pakete):
+            if isinstance(ziel, type) and issubclass(ziel, Model) and _gehoert(ziel.__module__, pakete):
                 funde.append(f"{modell._meta.label}.{feld.name} -> {ziel._meta.label}")
     return sorted(funde)
 
