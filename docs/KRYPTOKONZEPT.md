@@ -332,7 +332,7 @@ Sitzungsvorbereitung und Briefköpfe.
   `MANDARI-ENC1
  ‖ AES-256-GCM(Datenschlüssel, Inhalt)`, das Feld (`app.Modell.feld`) als zusätzliche
   authentifizierte Daten. Der Datenschlüssel steht, eingepackt mit dem Mandantenschlüssel, in der Spalte
-  `<feld>_schluessel` neben dem Dateifeld (Migration `work.0101`).
+  `<feld>_schluessel` neben dem Dateifeld (Migration `work.0102`).
 - Ein Wechsel des Mandantenschlüssels packt nur diese Spalte neu ein (sie steht im Verzeichnis wie jedes Binärfeld);
   die Dateien bleiben unverändert.
 - Lesen über das Feld (`open("rb")`, `read()`, `chunks()`, Auslieferung über `attachment_response`) liefert Klartext,
@@ -343,7 +343,7 @@ Bestand umstellen, nach dem Deploy im Anwendungscontainer: `python manage.py dat
 ohne `--dry-run`, dann erneut `--dry-run` („Klartext“ 0). Jede Datei wird unter einem neuen Namen geschrieben; der
 Datensatz wird nur umgestellt, wenn er noch auf die alte Datei zeigt. Die alte Datei wird erst gelöscht, wenn kein
 Datensatz sie mehr nennt. Rückweg wie bei den Feldern: `FELDVERSCHLUESSELUNG=aus` für alle Dienste, dann
-`dateien_verschluesseln --rueckwaerts`, Trockenlauf prüfen – **erst danach** die Migration `work.0101` zurücknehmen
+`dateien_verschluesseln --rueckwaerts`, Trockenlauf prüfen – **erst danach** die Migration `work.0102` zurücknehmen
 (sie löscht die Spalten mit den Datenschlüsseln). Eine Sicherung des Dateispeichers vor dem Lauf gehört dazu.
 
 Ob eine Datei verschlüsselt ist, entscheidet die Schlüsselspalte, nicht der Dateianfang: Ist ein Datenschlüssel

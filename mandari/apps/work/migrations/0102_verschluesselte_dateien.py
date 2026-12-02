@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("work", "0100_verschluesselte_inhaltsfelder"),
+        ("work", "0101_personenschluessel"),
     ]
 
     operations = [
