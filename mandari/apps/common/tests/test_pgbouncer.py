@@ -7,7 +7,8 @@ freie Serververbindung. Zwei Teile:
 
 - **Einstellungen:** ``DB_PGBOUNCER=true`` schaltet serverseitige Cursor ab und legt ``prepare_threshold = None``
   fest, der Pool der Anwendung bleibt. Ohne Schalter bleibt alles wie bisher. ``migrate``, ``safemigrate`` und
-  ``events_after_restore`` nehmen mit ``DB_DIRECT_URL`` die Direktverbindung.
+  ``events_after_restore`` nehmen mit ``DB_DIRECT_URL`` die Direktverbindung, ``migrate`` und ``safemigrate``
+  dort mit Sperrgrenze, wenn ``DB_MIGRATE_LOCK_TIMEOUT`` gesetzt ist (deploy.sh, Betriebskalender Nr. 508).
 - **Echter Lauf hinter PgBouncer** (nur mit ``MANDARI_TEST_PGBOUNCER=1``, in der CI im Job „Ereignistechnik hinter
   PgBouncer“): ``.iterator()`` außerhalb einer Transaktion und eine oft wiederholte Abfrage, während eine zweite
   Verbindung die zuletzt benutzte Serververbindung festhält, wie unter Last. Jeder ``.iterator()`` der Anwendung
@@ -31,7 +32,7 @@ import pytest
 POOLER = "postgres://u:p@pgbouncer:5432/db"
 DIREKT = "postgres://u:p@postgres:5432/db"
 #: Variablen, die die Prüfungen selbst setzen; der CI-Job setzt DB_PGBOUNCER für den echten Lauf
-_EIGENE = ("DB_PGBOUNCER", "DB_DIRECT_URL", "DB_POOL", "DB_POOL_MAX")
+_EIGENE = ("DB_PGBOUNCER", "DB_DIRECT_URL", "DB_POOL", "DB_POOL_MAX", "DB_MIGRATE_LOCK_TIMEOUT")
 
 
 def lade_einstellungen(umgebung: dict[str, str], argv: list[str] | None = None) -> Any:
@@ -52,7 +53,7 @@ def befehle_in_einmalcontainern(text: str) -> set[str]:
 
     Erkannt werden ``docker compose run``/``$DC run`` mit ``--no-deps`` in beliebiger Reihenfolge und mit weiteren
     Optionen, die Hüllfunktionen ``volume_container <name> <dienst> …`` (backup.sh) und ``run_manage <protokoll>
-    <befehl>`` (deploy.sh, immer der Dienst der Anwendung), Fortsetzungszeilen und Tabs. Nicht gemeint sind
+    <befehl>`` bzw. ``migrieren <protokoll> <befehl>`` (deploy.sh, immer der Dienst der Anwendung), Fortsetzungszeilen und Tabs. Nicht gemeint sind
     Kommentare, Texte in Anführungszeichen mit Leerzeichen (Hinweise wie ``warn "  docker compose run …"``,
     Beschriftungen von ``run_step``) und ``docker exec`` in laufenden Containern.
     """
@@ -65,7 +66,7 @@ def befehle_in_einmalcontainern(text: str) -> set[str]:
             continue
         # Paarweise von links: "$APP_SERVICE" bleibt, Hinweistexte (mit Leerzeichen) fallen weg
         zeile = re.sub(r"\"[^\"]*\"|'[^']*'", lambda m: '""' if re.search(r"\s", m.group(0)) else m.group(0), zeile)
-        befehle |= set(re.findall(r"\brun_manage \S+ (\w+)", zeile))
+        befehle |= set(re.findall(r"\b(?:run_manage|migrieren) \S+ (\w+)", zeile))
         einmal = (re.search(r"\brun\b", zeile) and "--no-deps" in zeile) or "volume_container " in zeile
         if einmal:
             for dienst, befehl in re.findall(r"(\S+) python manage\.py (\w+)", zeile):
@@ -161,6 +162,7 @@ class TestSchalter:
                 {"events_after_restore"},
             ),
             ("run_manage /tmp/plan.log migrate --plan", {"migrate"}),
+            ("migrieren /tmp/deploy_migrate.log safemigrate --noinput", {"safemigrate"}),
             # nicht gemeint: andere Dienste, laufende Container, Hinweise, Kommentare, die Hüllfunktion selbst
             ("docker compose run --rm --no-deps website python manage.py migrate", set()),
             ('docker exec "$APP_CONTAINER" python manage.py migrate --noinput', set()),
@@ -168,6 +170,7 @@ class TestSchalter:
             ("# docker compose run --rm --no-deps mandari python manage.py migrate", set()),
             ('$DC run --rm --no-deps -T "$APP_SERVICE" python manage.py "$@"', set()),
             ("run_manage() {", set()),
+            ('until run_manage "$logdatei" "$@"; do', set()),
         ],
     )
     def test_erkennung_der_einmalcontainer(self, zeilen: str, erwartet: set[str]) -> None:
@@ -192,6 +195,42 @@ class TestSchalter:
         # und damit PgBouncer läuft; es darf über den Pooler gehen
         assert befehle == {"safemigrate", "events_after_restore", "migrate", "check"}, "neu: direkt verbinden?"
         assert befehle - {"check"} <= set(einstellungen.DB_DIRECT_COMMANDS)
+
+    @pytest.mark.parametrize("befehl", ["migrate", "safemigrate"])
+    def test_sperrgrenze_fuer_migrationen(self, befehl: str) -> None:
+        """deploy.sh setzt DB_MIGRATE_LOCK_TIMEOUT: Eine Migration wartet nicht unbegrenzt auf eine Tabellensperre."""
+        s = lade_einstellungen(
+            {"DATABASE_URL": POOLER, "DB_PGBOUNCER": "true", "DB_DIRECT_URL": DIREKT, "DB_MIGRATE_LOCK_TIMEOUT": "10s"},
+            ["manage.py", befehl, "--noinput"],
+        )
+        db = s.DATABASES["default"]
+        assert db["HOST"] == "postgres"
+        assert db["OPTIONS"]["options"] == "-c lock_timeout=10s"
+
+    @pytest.mark.parametrize(
+        ("umgebung", "argv"),
+        [
+            # Über PgBouncer: Er lehnt den Startparameter options ab
+            ({"DATABASE_URL": POOLER, "DB_PGBOUNCER": "true"}, ["manage.py", "migrate"]),
+            # Andere Befehle, auch auf der Direktverbindung
+            ({"DATABASE_URL": DIREKT}, ["manage.py", "shell"]),
+            ({"DATABASE_URL": DIREKT}, ["manage.py", "events_after_restore", "--apply"]),
+            # Leer: unbegrenzt wie bisher
+            ({"DATABASE_URL": DIREKT, "DB_MIGRATE_LOCK_TIMEOUT": ""}, ["manage.py", "migrate"]),
+        ],
+    )
+    def test_sperrgrenze_nur_fuer_migrationen_direkt(self, umgebung: dict[str, str], argv: list[str]) -> None:
+        s = lade_einstellungen({"DB_MIGRATE_LOCK_TIMEOUT": "10s", **umgebung}, argv)
+        assert "options" not in s.DATABASES["default"].get("OPTIONS", {})
+
+    def test_sperrgrenze_ungueltig(self) -> None:
+        from django.core.exceptions import ImproperlyConfigured
+
+        with pytest.raises(ImproperlyConfigured, match="DB_MIGRATE_LOCK_TIMEOUT"):
+            lade_einstellungen(
+                {"DATABASE_URL": DIREKT, "DB_MIGRATE_LOCK_TIMEOUT": "10s -c statement_timeout=0"},
+                ["manage.py", "migrate"],
+            )
 
     def test_andere_befehle_ueber_den_pooler(self) -> None:
         s = lade_einstellungen(

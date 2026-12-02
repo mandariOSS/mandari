@@ -7,6 +7,10 @@ auf. Jetzt gilt: Jede Beendigung eines Worker-Containers mit Exit-Code ungleich 
 zum Rückfall wie eine fehlgeschlagene Seitenprüfung. Exit 0 ist planmäßig (die Worker enden nach jedem
 Durchlauf und werden neu gestartet).
 
+Nach bestandener Prüfung spielt das Skript die Migrationen ein, die ``safemigrate`` zurückgehalten hat
+(``Safe.after_deploy`` und alles, was davon abhängt), und prüft, dass keine offen bleibt. Ohne diesen Schritt
+fehlten in 0.14 die Spalten aus ``common.0017`` (Betriebskalender Nr. 508).
+
 Das Skript läuft gegen ein nachgebautes ``docker`` (protokolliert die Aufrufe, liefert vorgegebene
 Ereignisse und Zustände), damit die CI den Ablauf ohne Docker prüft.
 """
@@ -40,6 +44,10 @@ case "$1" in
         ;;
       config)
         [ "$2" = --services ] && printf '%s\\n' ${FAKE_SERVICES:-mandari ingestor postgres}
+        ;;
+      run)
+        if [ -n "${FAKE_MIGRATE_FEHLER:-}" ] && [[ "$*" == *"manage.py migrate --noinput"* ]]; then exit 1; fi
+        if [ -n "${FAKE_SAFEMIGRATE_FEHLER:-}" ] && [[ "$*" == *"manage.py safemigrate"* ]]; then exit 1; fi
         ;;
     esac
     ;;
@@ -94,7 +102,9 @@ def _lauf(tmp_path: Path, *args: str, vorhanden: bool = False, **fake: str) -> t
     log = tmp_path / "docker.log"
     log.touch()
 
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("WORKER_", "VERIFY_", "NOTIFY_", "FAKE_"))}
+    env = {
+        k: v for k, v in os.environ.items() if not k.startswith(("WORKER_", "VERIFY_", "NOTIFY_", "FAKE_", "MIGRATE_"))
+    }
     env.update(
         {
             "PATH": f"{bin_dir}{os.pathsep}{env['PATH']}",
@@ -102,6 +112,7 @@ def _lauf(tmp_path: Path, *args: str, vorhanden: bool = False, **fake: str) -> t
             "MANDARI_DIR": str(arbeit),
             "WORKER_SERVICES": "ingestor ocr-worker",
             "WORKER_CHECK_SECONDS": "1",
+            "MIGRATE_RETRY_SECONDS": "0",
         }
     )
     env.update(fake)
@@ -316,3 +327,73 @@ def test_sicherungen_und_zwischendateien_nur_fuer_das_eigene_konto(tmp_path: Pat
     assert {datei.stat().st_mode & 0o777 for datei in sicherungen} == {0o600}
     # Die Zwischenkopie der .env bleibt nicht liegen
     assert list(arbeit.glob(".env.neu*")) == []
+
+
+def test_zurueckgehaltene_migrationen_nach_bestandener_pruefung(tmp_path: Path) -> None:
+    """Betriebskalender Nr. 508: safemigrate vor dem Umschalten, migrate und migrate --check erst nach der Prüfung."""
+    rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "apply", "dev-neu")
+
+    assert rc == 0, ausgabe
+    assert _tag(arbeit) == "dev-neu"
+    vorher = _index(aufrufe, "manage.py safemigrate --noinput")
+    anwendung = _index(aufrufe, "up -d --no-deps --wait mandari")
+    pruefung = _index(aufrufe, "verify_deploy")
+    nachher = _index(aufrufe, "manage.py migrate --noinput")
+    kontrolle = _index(aufrufe, "manage.py migrate --check")
+    assert vorher < anwendung < pruefung < nachher < kontrolle
+    assert "\tok\t" in _deploy_log(arbeit)
+
+
+def test_sperrgrenze_geht_an_jeden_migrationslauf(tmp_path: Path) -> None:
+    rc, ausgabe, aufrufe, _ = _lauf(tmp_path, "apply", "dev-neu")
+
+    assert rc == 0, ausgabe
+    for teil in ("safemigrate --noinput", "migrate --noinput", "migrate --check"):
+        assert "-e DB_MIGRATE_LOCK_TIMEOUT=10s mandari python manage.py" in aufrufe[_index(aufrufe, teil)]
+
+    (tmp_path / "zwei").mkdir()
+    rc, ausgabe, aufrufe, _ = _lauf(tmp_path / "zwei", "apply", "dev-neu", MIGRATE_LOCK_TIMEOUT="")
+    assert rc == 0, ausgabe
+    assert "-e DB_MIGRATE_LOCK_TIMEOUT= mandari" in aufrufe[_index(aufrufe, "safemigrate")], "leer = unbegrenzt"
+
+
+def test_nach_rueckfall_keine_zurueckgehaltenen_migrationen(tmp_path: Path) -> None:
+    """Der alte Stand verträgt Safe.after_deploy-Migrationen nicht: nach einem Rückfall bleiben sie liegen."""
+    rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "apply", "dev-neu", FAKE_SEITEN_FEHLER="1")
+
+    assert rc == 1, ausgabe
+    assert _tag(arbeit) == "dev-alt"
+    assert not any("manage.py migrate --noinput" in z for z in aufrufe)
+
+
+def test_offene_migrationen_nach_dem_umschalten(tmp_path: Path) -> None:
+    """Scheitert das Nachholen auch nach den Wiederholungen, bleibt der neue Stand und das Skript meldet einen Fehler."""
+    rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "apply", "dev-neu", FAKE_MIGRATE_FEHLER="1")
+
+    assert rc == 1, ausgabe
+    assert _tag(arbeit) == "dev-neu", "kein Rückfall: die Migrationen gehören zum neuen Stand"
+    assert sum("manage.py migrate --noinput" in z for z in aufrufe) == 3, "drei Versuche"
+    assert "Versuch 2 von 3 gescheitert" in ausgabe
+    assert "migration-nachher-offen" in _deploy_log(arbeit)
+    assert "migrate (Log" in ausgabe or "deploy.sh migrate" in ausgabe
+
+
+def test_safemigrate_wird_wiederholt_und_laesst_den_alten_stand(tmp_path: Path) -> None:
+    rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "apply", "dev-neu", FAKE_SAFEMIGRATE_FEHLER="1", MIGRATE_RETRIES="2")
+
+    assert rc == 1, ausgabe
+    assert _tag(arbeit) == "dev-alt"
+    assert sum("manage.py safemigrate" in z for z in aufrufe) == 2
+    assert "migration-fehlgeschlagen" in _deploy_log(arbeit)
+
+
+def test_modus_migrate_holt_gegen_den_laufenden_stand_nach(tmp_path: Path) -> None:
+    rc, ausgabe, aufrufe, arbeit = _lauf(tmp_path, "migrate")
+
+    assert rc == 0, ausgabe
+    assert _tag(arbeit) == "dev-alt"
+    assert _index(aufrufe, "manage.py migrate --noinput") < _index(aufrufe, "manage.py migrate --check")
+    assert not any(
+        z.startswith(("compose -f docker-compose.yml up", "compose -f docker-compose.yml stop")) for z in aufrufe
+    )
+    assert "keine offen (dev-alt)" in ausgabe

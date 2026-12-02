@@ -140,6 +140,16 @@ das vorherige Image zurück** und meldet das per Mail. Jeder Lauf schreibt eine 
 (alt, neu, Ergebnis, Unterbrechung in Sekunden, Dauer), die Grundlage für die Kennzahl
 „Ausfallzeit je Deploy“ aus dem Verfügbarkeitskonzept.
 
+Nach bestandener Prüfung spielt das Skript mit `migrate` ein, was `safemigrate` vor dem Umschalten
+zurückgehalten hat: Migrationen mit `Safe.after_deploy` und alle, die von ihnen abhängen, auch solche, die der
+neue Code braucht. Danach prüft `migrate --check`, dass keine Migration offen ist. Scheitert das, bleibt der
+neue Stand (ein Rückfall löste nichts), das Skript endet mit Fehler, meldet es per Mail und schreibt
+`migration-nachher-offen` ins Protokoll; nachholen mit `deploy.sh migrate`. Jede Migration wartet höchstens
+`MIGRATE_LOCK_TIMEOUT` (Standard `10s`) auf eine Tabellensperre und rollt danach zurück, das Skript versucht
+es `MIGRATE_RETRIES`-mal (Standard 3). Ohne Grenze wartete etwa ein `DROP TABLE` hinter der nächtlichen
+Sicherung, und alle Abfragen auf dieselbe Tabelle warteten hinter ihm. Die Grenze wirkt nur über die
+Direktverbindung (`DB_DIRECT_URL`) bzw. ohne PgBouncer.
+
 ```bash
 # Umgebung einmalig in einer Datei ablegen (Dienstnamen, Compose-Dateien, Empfänger)
 set -a; . /opt/mandari/deploy.env; set +a
@@ -147,6 +157,7 @@ sh deploy/scripts/deploy.sh plan   v0.11.0   # Images ziehen, migrate --plan, ch
 sh deploy/scripts/deploy.sh apply  v0.11.0   # Sicherung, Migration, Umschalten, Prüfung, ggf. Rückfall
 sh deploy/scripts/deploy.sh verify           # nur die Prüfungen (Seiten + Worker) gegen den laufenden Stand
 sh deploy/scripts/deploy.sh rollback <tag>   # von Hand zurück auf ein früheres Tag
+sh deploy/scripts/deploy.sh migrate         # zurückgehaltene Migrationen gegen den laufenden Stand nachholen
 sh deploy/scripts/deploy.sh prune           # Vor-Deploy-Sicherungen auf Anzahl und Höchstalter kürzen
 ```
 
@@ -160,7 +171,8 @@ verschwinden so mit der Zeit auch aus diesen Sicherungen. Damit die Grenze auch 
 ```
 
 Alle Parameter (`MANDARI_DIR`, `COMPOSE_FILES`, `APP_SERVICE`, `WORKER_SERVICES`,
-`WORKER_CHECK_SECONDS`, `DB_SERVICE`, `BACKUP_DIR`, `BACKUP_KEEP`, `BACKUP_MAX_AGE_DAYS`, `NOTIFY_EMAIL`, `VERIFY_*`) stehen im Kopf
+`WORKER_CHECK_SECONDS`, `DB_SERVICE`, `BACKUP_DIR`, `BACKUP_KEEP`, `BACKUP_MAX_AGE_DAYS`, `NOTIFY_EMAIL`,
+`MIGRATE_LOCK_TIMEOUT`, `MIGRATE_RETRIES`, `MIGRATE_RETRY_SECONDS`, `VERIFY_*`) stehen im Kopf
 des Skripts.
 Migrationen müssen abwärtskompatibel sein: Der Rückfall rollt Code zurück, keine
 Migrationen (`django-safemigrate` spielt nur verträgliche Migrationen vor dem Umschalten ein).
@@ -345,9 +357,11 @@ ist das kein Fehler). Von Hand vor dem Update stoppen und entfernen (`docker com
 `docker compose rm -f minutes-orchestrator`; ohne den Dienst in der Compose-Datei `docker rm -f
 mandari-minutes-orchestrator`, Name nach `COMPOSE_PROJECT_NAME`) und ihn aus einer eigenen Compose-Datei und aus
 `WORKER_SERVICES` streichen. Liefe er weiter, bräche er nach dem Update ab, weil `common.0016` nach dem Umschalten
-seine Tabellen löscht (`Safe.after_deploy`). `update.sh` spielt sie mit den übrigen Migrationen ein; wer nur
-`deploy/scripts/deploy.sh` nutzt (es ruft `safemigrate`), führt danach einmal `docker exec mandari python manage.py
-migrate` aus.
+seine Tabellen löscht (`Safe.after_deploy`). `update.sh` spielt sie mit den übrigen Migrationen ein,
+`deploy/scripts/deploy.sh` nach bestandener Prüfung ebenso. Wer mit `deploy.sh` bis 0.14.2 auf 0.14 umgestellt
+hat, holt sie einmal nach (`docker exec mandari python manage.py migrate`): Das Skript spielte sie damals nicht
+ein, und `common.0017` (KI-Credits und Modellstufen), die von `common.0016` abhängt, fehlte mit ihnen; jeder
+Zugriff auf die KI-Einstellungen endete dann mit Fehler 500.
 
 ### Sicherung
 

@@ -488,6 +488,27 @@ DATABASES = {
     )
 }
 
+# Sperrgrenze für Migrationen (Betriebskalender Nr. 508): Ein DROP oder ALTER TABLE wartet sonst unbegrenzt auf
+# seine Sperre, etwa hinter der nächtlichen Sicherung (pg_dump hält Lesesperren auf allen Tabellen), und jede
+# weitere Abfrage auf dieselbe Tabelle wartet hinter ihm. Mit Grenze scheitert die Migration nach dieser Zeit und
+# rollt zurück; deploy.sh versucht es erneut und setzt den Wert (Vorgabe 10s). Nur für die Befehle mit
+# Direktverbindung und nur ohne PgBouncer, der den Startparameter ``options`` ablehnt.
+DB_MIGRATE_LOCK_TIMEOUT = os.environ.get("DB_MIGRATE_LOCK_TIMEOUT", "").strip()
+if (
+    DB_MIGRATE_LOCK_TIMEOUT
+    and not DB_PGBOUNCER
+    and len(sys.argv) > 1
+    and sys.argv[1] in ("migrate", "safemigrate")
+    and DATABASES["default"]["ENGINE"].endswith("postgresql")
+):
+    import re as _re
+
+    if not _re.fullmatch(r"\d+(ms|s|min)?", DB_MIGRATE_LOCK_TIMEOUT):
+        from django.core.exceptions import ImproperlyConfigured
+
+        raise ImproperlyConfigured(f"DB_MIGRATE_LOCK_TIMEOUT: ungültige Dauer {DB_MIGRATE_LOCK_TIMEOUT!r} (etwa 10s)")
+    DATABASES["default"].setdefault("OPTIONS", {})["options"] = f"-c lock_timeout={DB_MIGRATE_LOCK_TIMEOUT}"
+
 # Verbindungspool (Issue #257)
 #
 # Unter ASGI bearbeitet je ein Thread eine Anfrage und behält seine Verbindung
