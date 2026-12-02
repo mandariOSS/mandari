@@ -589,6 +589,13 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
 - **K5 in Work:** Mit #1590 lesen Recherche, Sitzungsvorbereitung, Mitgliederverwaltung und Start nur noch über die
   Fassade; die 43 Direktzugriffe in `apps/work` entfallen (K5 insgesamt 81, nicht Teil dieser Erhebung). Die neuen
   Abfragen stehen in `hub/ris/selectors.py` im Abschnitt „Work“.
+- **Work ohne Tabellenschema des RIS (2. Dezember, #1590):** Die verbleibenden 44 Zugriffe von K5 liegen alle in den
+  Session-Spiegeln (`insight_service`, `portal_publication`, `oparl_publication`, `insight_sync`); sie fallen mit dem
+  Umschalten des RIS-Projektors (#536, #537). Work darüber hinaus: kein Import aus `insight_core.models` zur Laufzeit,
+  kein `withdrawn_q`, keine eigenen Filter auf Ergebnissen der Fassade (vorher 73 Stellen, 41-mal `withdrawn_q`,
+  7 Importe). Die Abfragen der Recherche stehen in `hub/ris/recherche.py`, die übrigen im Abschnitt „Work“ von
+  `hub/ris/selectors.py`; die Fitnessfunktion `apps/work/tests/test_ris_nur_ueber_fassade.py` hält das fest. Keine
+  Kennzahl ändert sich dadurch.
 
 ### 5.2 Verlauf
 

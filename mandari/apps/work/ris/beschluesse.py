@@ -19,13 +19,15 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
 from django.db.models import QuerySet
 
 from hub.ris import selectors as ris
-from insight_core.models import OParlAgendaItem, OParlBody
+
+if TYPE_CHECKING:
+    from insight_core.models import OParlAgendaItem, OParlBody
 
 
 def aus_bestand() -> bool:

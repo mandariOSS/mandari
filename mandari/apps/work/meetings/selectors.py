@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
-from django.db.models import Count, F, Prefetch, Q, QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -23,13 +23,6 @@ from apps.work.organization import selectors as organization_selectors
 from apps.work.organization.selectors import MyCommittees
 from apps.work.ris.verknuepfungen import Hinweis, hinweise_fuer_tops
 from hub.ris import selectors as ris
-from insight_core.models import (
-    OParlAgendaItem,
-    OParlBody,
-    OParlFile,
-    OParlMeeting,
-    OParlPaper,
-)
 
 from .models import (
     AgendaItemNote,
@@ -46,6 +39,7 @@ from .serializers import decrypted
 if TYPE_CHECKING:
     from apps.tenants.models import Membership, Organization
     from apps.work.motions.models import Motion
+    from insight_core.models import OParlAgendaItem, OParlBody, OParlFile, OParlMeeting, OParlPaper
 
 MEETING_LIST_LIMIT = 100
 MEETING_LIST_HORIZON_DAYS = 180
@@ -172,65 +166,12 @@ def get_primary_paper_for_item(agenda_item: OParlAgendaItem | None) -> OParlPape
 
 def prefetch_papers_for_agenda_items(agenda_items: list[OParlAgendaItem]) -> dict[Any, list[OParlPaper]]:
     """
-    Vorlagen für eine Liste von TOPs über Consultations vorladen.
+    Vorlagen für eine Liste von TOPs über Consultations vorladen (``ris.preparation_papers_of_agenda_items``).
 
     Liefert ``{agenda_item.id: [OParlPaper, ...]}``; jede Vorlage trägt
     ``_prefetched_consultation_count`` (Anzahl Beratungen) für die Anzeige.
     """
-    if not agenda_items:
-        return {}
-
-    external_ids = [item.external_id for item in agenda_items if item.external_id]
-    if not external_ids:
-        return {}
-
-    # Über den Rückverweis der Beratung auf den TOP, als Rückfall über die Beratung, die der TOP nennt (eine Abfrage)
-    tops_of_named: dict[str, list[str]] = {}
-    for item in agenda_items:
-        if item.external_id and (ref := ris.agenda_item_consultation_reference(item)) is not None:
-            tops_of_named.setdefault(ref, []).append(item.external_id)
-    # Quelle je TOP: Der Rückfall gilt nur für Beratungen aus der Quelle des TOP, der sie nennt (eine Abfrage)
-    source_of_top: dict[str, Any] = {}
-    if tops_of_named:
-        source_of_top = ris.agenda_item_sources(external_ids)
-    consultations = (
-        ris.consultations_for_agenda_items(external_ids, tops_of_named)
-        .annotate(source_of_body=F("body__source_id"))
-        .select_related("paper")
-        # Dateien ohne Volltext und Rohdaten: Die Vorbereitung zeigt nur Namen, Art und Größe
-        .prefetch_related(
-            Prefetch("paper__files", queryset=ris.files_without_text()),
-            "paper__consultations",
-        )
-    )
-
-    paper_ids = {consultation.paper.id for consultation in consultations if consultation.paper}
-
-    paper_consultation_counts: dict[Any, int] = ris.consultation_counts(paper_ids)
-
-    papers_by_ext_id: dict[str, list[OParlPaper]] = {}
-    for consultation in consultations:
-        if not consultation.paper:
-            continue
-        if consultation.agenda_item_external_id:
-            ext_ids = [consultation.agenda_item_external_id]
-        else:
-            source = getattr(consultation, "source_of_body", None)
-            ext_ids = [
-                top
-                for top in tops_of_named.get(consultation.external_id, [])
-                if consultation.body_id is None or source == source_of_top.get(top)
-            ]
-        for ext_id in ext_ids:
-            bucket = papers_by_ext_id.setdefault(ext_id, [])
-            if consultation.paper not in bucket:
-                attach(
-                    consultation.paper,
-                    _prefetched_consultation_count=paper_consultation_counts.get(consultation.paper.id, 0),
-                )
-                bucket.append(consultation.paper)
-
-    return {item.id: papers_by_ext_id.get(item.external_id, []) if item.external_id else [] for item in agenda_items}
+    return ris.preparation_papers_of_agenda_items(agenda_items)
 
 
 # ---------------------------------------------------------------------------
@@ -249,21 +190,9 @@ def my_committees(membership: Membership | None, bodies: QuerySet[OParlBody]) ->
 
 def meetings_for_list(bodies: QuerySet[OParlBody], time_filter: str, now: datetime) -> list[OParlMeeting]:
     """Sitzungen der Körperschaften nach Zeitfilter (``upcoming``/``past``/alle), max. 100, 180-Tage-Fenster."""
-    meetings_qs = ris.meetings(bodies).prefetch_related("organizations")
-
-    if time_filter == "upcoming":
-        meetings_qs = meetings_qs.filter(start__gte=now - timedelta(hours=2)).order_by("start")
-    elif time_filter == "past":
-        meetings_qs = meetings_qs.filter(start__lt=now).order_by("-start")
-    else:
-        meetings_qs = meetings_qs.order_by("-start")
-
-    if time_filter == "upcoming":
-        meetings_qs = meetings_qs.filter(start__lte=now + timedelta(days=MEETING_LIST_HORIZON_DAYS))
-    elif time_filter == "past":
-        meetings_qs = meetings_qs.filter(start__gte=now - timedelta(days=MEETING_LIST_HORIZON_DAYS))
-
-    return list(meetings_qs[:MEETING_LIST_LIMIT])
+    return ris.preparation_meetings(
+        bodies, time_filter, now, horizon=timedelta(days=MEETING_LIST_HORIZON_DAYS), limit=MEETING_LIST_LIMIT
+    )
 
 
 def filter_meetings(
@@ -306,24 +235,13 @@ def annotate_meetings_for_list(meetings: list[OParlMeeting], organization: Organ
 
 
 def committee_choices(bodies: QuerySet[OParlBody]) -> list[dict[str, Any]]:
-    """
-    Alle Ausschüsse der Körperschaften für das Filter-Dropdown.
-
-    OParl kennt als ``organizationType`` nur „Gremium“; die Art steht in ``classification``. Ältere
-    Spiegelungen eines Session-Mandanten tragen noch dessen Schlüssel ``committee``.
-    """
-    rows = (
-        ris.organizations(bodies)
-        .filter(Q(organization_type__icontains="committee") | Q(classification__iexact="Ausschuss"))
-        .order_by("name")
-        .values("id", "name")
-    )
-    return cast("list[dict[str, Any]]", list(rows))
+    """Alle Ausschüsse der Körperschaften für das Filter-Dropdown (``id``, ``name``)."""
+    return ris.committee_choices(bodies)
 
 
 def meetings_between(bodies: QuerySet[OParlBody], start: datetime, end: datetime) -> QuerySet[OParlMeeting]:
     """Sitzungen der Körperschaften in einem Zeitfenster (Kalender)."""
-    return ris.meetings(bodies).filter(start__gte=start, start__lte=end).prefetch_related("organizations")
+    return ris.meetings_between(bodies, start, end)
 
 
 def get_preparation(organization: Organization, meeting: OParlMeeting) -> MeetingPreparation | None:

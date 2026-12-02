@@ -210,7 +210,7 @@ def neu_in_gremien(organization: Any, committee_ids: list[uuid.UUID] | None, *, 
         )
     else:
         bodies = organization.get_all_bodies()
-        sitzungen = ris.upcoming_meetings(bodies, since=beginn).filter(start__lte=jetzt + NEU_ZEITRAUM)
+        sitzungen = ris.upcoming_meetings(bodies, since=beginn, until=jetzt + NEU_ZEITRAUM)
     slug = organization.slug
     ergebnis = []
     for eintrag in ris.papers_on_agendas(sitzungen.prefetch_related("organizations"), limit=limit):
