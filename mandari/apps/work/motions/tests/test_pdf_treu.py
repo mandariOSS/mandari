@@ -1079,6 +1079,7 @@ def test_unterstreichung_aus_zwei_pt_strich_und_durchstreichung() -> None:
     """Striche bis 2,5 pt unter dem Text unterstreichen; durch die Mitte der Kleinbuchstaben streichen sie durch."""
     unter = _bei(_zeile("Aus Stoffströmen"), 129.0)
     durch = _bei(_zeile("Thomas Wermers"), 248.5)
+    durch.laeufe[0].quelle = "CronosPro-Regular"
     striche = [
         pdf_treu.Bereich(0, unter.x0, 129.5, unter.x1, 131.5, "pfad"),
         pdf_treu.Bereich(0, durch.x0, 245.5, durch.x1, 246.2, "pfad"),
@@ -1087,6 +1088,8 @@ def test_unterstreichung_aus_zwei_pt_strich_und_durchstreichung() -> None:
     assert all(b.rolle == "unterstreichung" for b in striche)
     assert unter.laeufe[0].unterstrichen and not unter.laeufe[0].durchgestrichen
     assert durch.laeufe[0].durchgestrichen and not durch.laeufe[0].unterstrichen
+    # Die Schrift des Originals bleibt (sonst fehlte der Ausgleich einer ersetzten Schrift)
+    assert durch.laeufe[0].quelle == "CronosPro-Regular"
     assert "<s>" in pdf_treu._lauf_html(durch.laeufe[0], "arimo", 11.25, "Thomas Wermers")
 
 
@@ -1229,6 +1232,12 @@ def test_ersetzte_schrift_wird_so_breit_wie_im_original() -> None:
     im_satz = sum((v or 0.0) * 11.25 for v in vorschuebe)
     assert zeile.laeufe[0].ersatz == pytest.approx((original - im_satz) / (len(text) - 1), abs=0.001)
     assert pdf_treu._im_browser(zeile, 0, len(text)) - zeile.laeufe[0].ersatz == pytest.approx(original, abs=0.02)
+    # Ein Zeichenabstand aus der Pixelrundung zählt schon: Der Ausgleich ergänzt nur den Rest
+    gerundet = _zeile(text, breite=4.2)
+    gerundet.laeufe[0].quelle = "CronosPro-Regular"
+    gerundet.laeufe[0].zeichenabstand = 0.1
+    pdf_treu._ersatz_ausgleichen(gerundet)
+    assert gerundet.laeufe[0].ersatz == pytest.approx(zeile.laeufe[0].ersatz - 0.1, abs=0.001)
     # Eigene Schrift (Arimo für Arial): nichts auszugleichen
     eigen = _zeile(text, breite=4.2)
     eigen.laeufe[0].quelle = "ArialMT"
@@ -1315,3 +1324,64 @@ def test_satz_reicht_fortsetzung_einzelzeilen_und_zahlfarbe_weiter(org: Any) -> 
     konfig = satz_konfig(briefpapier)
     assert "oben_fortsetzung" not in konfig["raender"]
     assert konfig["treu_einzelzeilen"] is False
+
+
+def test_kein_absatz_ueber_eine_seite_ohne_fliesstext() -> None:
+    """Seite 2 ist ein Bild: Der Text von Seite 1 und 3 sind zwei Absätze, damit die Seite dazwischen bleibt."""
+    zeilen = [
+        _bei(_zeile("Wir setzen auf Investitionen, die sich doppelt auszahlen und"), 780.0, 0),
+        _bei(_zeile("für die Umwelt und für den Haushalt gut sind."), 60.0, 2),
+    ]
+    assert len(pdf_treu._absaetze(zeilen, 56.5, 541.0, [])) == 2
+
+
+def _befehle(*paare: tuple[list[Any], bytes]) -> list[Any]:
+    return list(paare)
+
+
+def test_gestrichener_text_behaelt_seinen_vorschub() -> None:
+    """
+    Folgt im selben Textblock ein bleibender Text ohne neue Position, setzt er am Ende des gestrichenen an: Dieser
+    bleibt unsichtbar stehen. Mit neuer Position (Td) entfällt er.
+    """
+    from pypdf.generic import FloatObject, NumberObject, TextStringObject
+
+    raw = pdfium.raw
+    text = raw.FPDF_PAGEOBJ_TEXT
+    weg, bleibt = (text, True, None), (text, False, None)
+    tj = ([TextStringObject("Fließtext")], b"Tj")
+    rest = ([TextStringObject("Kopf")], b"Tj")
+    td = ([FloatObject(0), FloatObject(-14)], b"Td")
+    ohne_position = pdf_treu._befehle_filtern(
+        raw, _befehle(([], b"BT"), tj, rest, ([], b"ET")), [weg, bleibt], None, None, [0]
+    )
+    assert [b for _, b in ohne_position] == [b"BT", b"Tr", b"Tj", b"Tr", b"Tj", b"ET"]
+    assert ohne_position[1][0] == [NumberObject(3)] and ohne_position[3][0] == [NumberObject(0)]
+    mit_position = pdf_treu._befehle_filtern(
+        raw, _befehle(([], b"BT"), tj, td, rest, ([], b"ET")), [weg, bleibt], None, None, [0]
+    )
+    assert [b for _, b in mit_position] == [b"BT", b"Td", b"Tj", b"ET"]
+
+
+def test_gefiltertes_formular_ist_eine_kopie() -> None:
+    """Ein Formular, aus dem Text wegfällt, wird kopiert: Andere Seiten mit demselben Formular behalten ihren Text."""
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, StreamObject
+
+    raw = pdfium.raw
+    schreiber = PdfWriter()
+    formular = DecodedStreamObject()
+    formular.set_data(b"BT /F1 11 Tf 72 700 Td (Kopfzeile) Tj ET")
+    formular[NameObject("/Type")] = NameObject("/XObject")
+    formular[NameObject("/Subtype")] = NameObject("/Form")
+    verweis = schreiber._add_object(formular)
+    xobjekte = DictionaryObject({NameObject("/Fm0"): verweis})
+    ressourcen = DictionaryObject({NameObject("/XObject"): xobjekte})
+    objekte: list[pdf_treu._Objekt] = [(raw.FPDF_PAGEOBJ_FORM, False, [(raw.FPDF_PAGEOBJ_TEXT, True, None)])]
+    neu = pdf_treu._befehle_filtern(raw, [([NameObject("/Fm0")], b"Do")], objekte, ressourcen, schreiber, [0])
+    assert neu == [([NameObject("/MdHg1")], b"Do")]
+    original = verweis.get_object()
+    kopie = xobjekte["/MdHg1"].get_object()
+    assert isinstance(original, StreamObject) and isinstance(kopie, StreamObject)
+    assert b"Kopfzeile" in original.get_data()
+    assert b"Kopfzeile" not in kopie.get_data()

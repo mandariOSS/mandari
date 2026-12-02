@@ -603,6 +603,7 @@ def _unterstreichungen(zeilen: list[Zeile], bereiche: list[Bereich]) -> None:
                         lauf.x1,
                         unterstrichen or lauf.unterstrichen,
                         durchgestrichen or lauf.durchgestrichen,
+                        quelle=lauf.quelle,
                     )
                     if neu and neu[-1].gleich_formatiert(teil):
                         neu[-1].text += teil.text
@@ -1475,6 +1476,10 @@ def _gehoert_dazu(absatz: Absatz, zeile: Zeile, links: float, rechts: float) -> 
     haupt_alt, haupt_neu = vorige.haupt(), zeile.haupt()
     if abs(haupt_alt.groesse - haupt_neu.groesse) > 0.6 or haupt_alt.schrift != haupt_neu.schrift:
         return False
+    if zeile.seite > vorige.seite + 1:
+        # Dazwischen liegt eine Seite ohne Fließtext (Bild, Kapitelblatt): Sie bleibt eine eigene Seite
+        # (``_seitenumbrueche``), das geht nur zwischen zwei Absätzen
+        return False
     if zeile.seite != vorige.seite:
         # Fortsetzung auf der nächsten Seite: gleicher Einzug wie die Folgezeilen
         if not (_fortsetzung_x(absatz) is None or abs(zeile.x0 - (_fortsetzung_x(absatz) or zeile.x0)) < 3):
@@ -1863,7 +1868,10 @@ def _ersatz_ausgleichen(zeile: Zeile, nur_im_wort: bool = False) -> None:
             im_satz += vorschub * lauf.groesse
         # Sichtbar ist ein Stück aus n Zeichen Vorschübe plus n - 1 Zeichenabstände breit (der letzte folgt ihm)
         anzahl += ende - anfang
-    if anzahl >= 5 and abs(wert := (original - im_satz) / anzahl) >= 0.01:
+    # Einen Zeichenabstand aus der Pixelrundung (``_zeichenabstand``) setzt der Browser schon; ausgeglichen wird nur,
+    # was darüber hinaus fehlt
+    schon = zeile.laeufe[0].zeichenabstand if zeile.laeufe else 0.0
+    if anzahl >= 5 and abs(wert := (original - im_satz) / anzahl - schon) >= 0.01:
         for lauf in zeile.laeufe:
             if id(lauf) not in eigen:
                 lauf.ersatz = round(wert, 3)
@@ -2721,24 +2729,49 @@ def _befehle_filtern(
     Befehle eines Inhaltsstroms ohne die der wegfallenden Objekte. Text: der Befehl entfällt (bei ``'`` und ``"``
     bleibt der Zeilenwechsel), Pfad: gemalt wird nicht mehr (``n``, ein Beschnitt davor bleibt), Bild und Schattierung:
     der Befehl entfällt. Ein Formular mit wegfallenden Objekten wird für diese Seite kopiert und gefiltert.
-    """
-    from pypdf.generic import ContentStream, NameObject
 
-    rest = iter(objekte)
+    Ein Textbefehl rückt die Textposition um seine Breite weiter. Folgt im selben Textblock ein Text, der bleibt, ohne
+    dass die Position dazwischen neu gesetzt wird, bleibt der Befehl stehen, aber unsichtbar (Darstellungsart 3):
+    Sonst rückte der verbliebene Text nach links.
+    """
+    from pypdf.generic import ContentStream, NameObject, NumberObject
+
+    position = 0
 
     def naechstes(art: int) -> _Objekt:
-        obj = next(rest, None)
-        if obj is None or obj[0] != art:
+        nonlocal position
+        if position >= len(objekte) or objekte[position][0] != art:
             raise _NichtZuordenbarError
-        return obj
+        position += 1
+        return objekte[position - 1]
+
+    def folgender_text_bleibt(ab: int) -> bool:
+        """Zeigt ein späterer Text im selben Block ohne neue Position (Td, Tm, T*) dessen Vorschub?"""
+        for _, folgender in befehle[ab:]:
+            if folgender in (b"Tj", b"TJ"):
+                return position < len(objekte) and not objekte[position][1]
+            if folgender in (b"ET", b"Td", b"TD", b"Tm", b"T*", b"'", b'"'):
+                return False
+        return False
 
     xobjekte = ressourcen.get("/XObject") if ressourcen is not None else None
     xobjekte = xobjekte.get_object() if xobjekte is not None else None
     neu: list[Any] = []
-    for operanden, befehl in befehle:
+    # Darstellungsart des Texts (Tr) samt Stapel für q/Q, damit ein unsichtbar gesetzter Befehl sie wiederherstellt
+    darstellung: Any = NumberObject(0)
+    gesichert: list[Any] = []
+    for nummer, (operanden, befehl) in enumerate(befehle):
+        if befehl == b"Tr" and operanden:
+            darstellung = operanden[0]
+        elif befehl == b"q":
+            gesichert.append(darstellung)
+        elif befehl == b"Q" and gesichert:
+            darstellung = gesichert.pop()
         if befehl in _TEXT_BEFEHLE:
             if naechstes(raw.FPDF_PAGEOBJ_TEXT)[1]:
-                if befehl == b"'":
+                if folgender_text_bleibt(nummer + 1):
+                    neu += [([NumberObject(3)], b"Tr"), (operanden, befehl), ([darstellung], b"Tr")]
+                elif befehl == b"'":
                     neu.append(([], b"T*"))
                 elif befehl == b'"':
                     neu += [([operanden[0]], b"Tw"), ([operanden[1]], b"Tc"), ([], b"T*")]
@@ -2774,7 +2807,9 @@ def _befehle_filtern(
                         schreiber,
                         zaehler,
                     )
-                    kopie = xobjekt.clone(schreiber)
+                    # Eine echte Kopie: ``clone`` gibt ein Objekt desselben Schreibers sonst unverändert zurück, und
+                    # andere Seiten mit demselben Formular verlören ihren Text
+                    kopie = xobjekt.clone(schreiber, force_duplicate=True)
                     kopie.set_data(innen.get_data())
                     zaehler[0] += 1
                     name = NameObject(f"/MdHg{zaehler[0]}")
@@ -2784,7 +2819,7 @@ def _befehle_filtern(
             else:
                 raise _NichtZuordenbarError
         neu.append((operanden, befehl))
-    if next(rest, None) is not None:
+    if position != len(objekte):
         raise _NichtZuordenbarError
     return neu
 
