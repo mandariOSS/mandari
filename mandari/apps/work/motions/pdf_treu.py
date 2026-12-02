@@ -835,6 +835,7 @@ def _klassifizieren(
     nach_seite: dict[int, list[Zeile]] = {}
     for zeile in zeilen:
         nach_seite.setdefault(zeile.seite, []).append(zeile)
+
     # Zeilen neben anderen Zeilen auf fast gleicher Höhe (zweispaltige Köpfe): die am linken Rand bleibt im Fluss.
     # Stehen beide in derselben Grafik (Zellen einer Tabelle mit Rahmen, deren Text Word auf versetzte Grundlinien
     # setzt: „wöchentlic“ 0,75 pt über „14-täglich“), entscheidet erst die Grafik: Wird sie Inhalt, gehören beide in
@@ -2843,7 +2844,9 @@ def _hintergrund(
         logger.info("Hintergrund: Inhaltsstrom und Objekte passen nicht zusammen, PDFium baut die Seiten neu auf")
         return None
     except Exception:
-        logger.warning("Hintergrund über den Inhaltsstrom fehlgeschlagen, PDFium baut die Seiten neu auf", exc_info=True)
+        logger.warning(
+            "Hintergrund über den Inhaltsstrom fehlgeschlagen, PDFium baut die Seiten neu auf", exc_info=True
+        )
         return None
 
 
