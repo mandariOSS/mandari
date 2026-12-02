@@ -19,6 +19,7 @@ from __future__ import annotations
 import time
 from datetime import timedelta
 from typing import Any, cast
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -104,7 +105,7 @@ class AnmeldenView(View):
         weiter = _weiter(request, tenant, str(request.GET.get("next", "")))
         dienst = einstellungen.aktiv(tenant)
         if dienst is None:
-            return redirect(f"{reverse('accounts:login')}?next={weiter}")
+            return redirect(f"{reverse('accounts:login')}?{urlencode({'next': weiter})}")
         orte = adressen(tenant)
         try:
             if dienst.protocol == SessionAnmeldedienst.SAML:
