@@ -403,6 +403,8 @@ die diese Person nennen, im Journal geleert.
 | `work.guest.invite` | Befehl | 1 | `apps.work` | personenbezogen | Gast einladen |
 | `work.guest.resend_access` | Befehl | 1 | `apps.work` | personenbezogen | Zugang eines Gastes erneut senden |
 | `work.hint.postpone` | Befehl | 1 | `apps.work` | intern | Hinweis zurückstellen |
+| `work.inquiry.dismiss` | Befehl | 1 | `apps.work` | intern | Weitergeleitete Anfrage verwerfen |
+| `work.inquiryinbox.update` | Befehl | 1 | `apps.work` | intern | Eingang für Anfragen einstellen |
 | `work.invitation.accept` | Befehl | 1 | `apps.work` | personenbezogen | Einladung annehmen |
 | `work.invitation.cancel` | Befehl | 1 | `apps.work` | personenbezogen | Einladung zurückziehen |
 | `work.invitation.create` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied einladen |
@@ -11681,6 +11683,58 @@ Beispiel 1:
 ```json
 {
   "hint": "two_factor"
+}
+```
+
+### work.inquiry.dismiss v1
+
+**Weitergeleitete Anfrage verwerfen.** Löscht eine weitergeleitete Anfrage aus dem Eingang für „Anfrage beantworten“, etwa nach dem Entwurf. Nur die Person, die sie weitergeleitet hat; für alle anderen ist sie unbekannt (404). Recht in der Organisation: RIS-Daten anzeigen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.inquiry.dismiss/v1.json`](../mandari/hub/contracts/schemas/work.inquiry.dismiss/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `inquiry` | ja | Zeichenkette (uuid) | Kennung der weitergeleiteten Anfrage. |
+
+Beispiel 1:
+
+```json
+{
+  "inquiry": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.inquiryinbox.update v1
+
+**Eingang für Anfragen einstellen.** Schaltet den Eingang per Weiterleitung für „Anfrage beantworten“ ein oder aus. Beim ersten Einschalten entsteht eine Adresse mit zufälliger Kennung; renew ersetzt sie durch eine neue, die alte gilt dann nicht mehr. Angenommen werden nur Weiterleitungen von Adressen aktiver Mitglieder der Organisation; abgeholt wird per Zeitplan, ohne KI-Aufruf. Ohne eingerichteten Eingang der Installation 422. Die Quittung nennt die Adresse. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.inquiryinbox.update/v1.json`](../mandari/hub/contracts/schemas/work.inquiryinbox.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `active` | ja | Wahrheitswert | true nimmt Weiterleitungen an, false nicht. |
+| `renew` | nein | Wahrheitswert | true vergibt eine neue Kennung; die bisherige Adresse gilt nicht mehr. |
+
+Beispiel 1:
+
+```json
+{
+  "active": true
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "active": true,
+  "renew": true
 }
 ```
 

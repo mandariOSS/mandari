@@ -5,6 +5,10 @@ Befehle der RIS-Ansichten in Work (Issue #1590).
 - ``work.document.create_from_inquiry``: Antwortentwurf von „Anfrage beantworten“ als Dokument übernehmen
   (``apps/work/ris/anfrage_dokument.py``, Issue #1488). Rechte wie die Übernahme in der Oberfläche: RIS-Daten
   anzeigen, Anträge erstellen und anzeigen (der Editor verlangt das Leserecht).
+- ``work.inquiryinbox.update``: Eingang per Weiterleitung der Organisation einschalten, ausschalten oder die Adresse
+  erneuern (``apps/work/ris/eingang.py``, Issue #1488, Schritt 5). Recht „Organisationseinstellungen bearbeiten“.
+- ``work.inquiry.dismiss``: eine eigene weitergeleitete Anfrage löschen, auch nach dem Entwurf. Nur die Person, die
+  sie weitergeleitet hat; Recht „RIS-Daten anzeigen“.
 - ``work.risreassignment.revert``: Übernahme der Work-Daten nach einer Neuveröffentlichung im RIS zurücknehmen
   (``apps/work/ris/verknuepfungen.py``, Issues #547, #868). Recht „Organisationseinstellungen bearbeiten“: Die
   Rücknahme betrifft die Daten der ganzen Organisation, auch private Notizen und Redebeiträge anderer.
@@ -22,12 +26,17 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 from hub.ris import neuveroeffentlichung as ris_neu
 
-from ..ris import anfrage_dokument, verknuepfungen
-from ..ris.models import RisNeuzuordnung
+from ..ris import anfrage_dokument, eingang, verknuepfungen
+from ..ris.models import AnfrageEingang, EingegangeneAnfrage, RisNeuzuordnung
 from . import Kontext, befehl
 
 AUS_ANFRAGE: Final = "work.document.create_from_inquiry"
 ZURUECKNEHMEN: Final = "work.risreassignment.revert"
+EINGANG_EINSTELLEN: Final = "work.inquiryinbox.update"
+EINGANG_VERWERFEN: Final = "work.inquiry.dismiss"
+
+KEIN_EINGANG: Final = "Für diese Installation ist kein Eingang für Anfragen eingerichtet."
+ANFRAGE_UNBEKANNT: Final = "Die Anfrage ist nicht bekannt."
 
 UEBERNAHME_UNBEKANNT: Final = "Die Übernahme ist nicht bekannt."
 KEIN_UMZUG: Final = "Bei dieser Zuordnung sind keine Daten umgezogen; es gibt nichts zurückzunehmen."
@@ -84,3 +93,37 @@ def zuruecknehmen(kontext: Kontext) -> HandlerResult:
         offen=len(bericht.offen),
     )
     return kontext.quittung(eintrag, art=eintrag.art, datensaetze=bericht.datensaetze, offen=len(bericht.offen))
+
+
+@befehl(EINGANG_EINSTELLEN, recht="organization.edit")
+def eingang_einstellen(kontext: Kontext) -> HandlerResult:
+    """Eingang einschalten (beim ersten Mal mit neuer Adresse), ausschalten oder die Adresse erneuern."""
+    if not eingang.konfiguriert():
+        raise CommandError.rule(KEIN_EINGANG, "active")
+    vorhanden = AnfrageEingang.objects.select_for_update().filter(organization=kontext.organization).first()
+    aktiv = bool(kontext.inhalt["active"])
+    if vorhanden is None:
+        vorhanden = AnfrageEingang(organization=kontext.organization, kennung=eingang.neue_kennung(), aktiv=aktiv)
+        aktion = "create"
+    else:
+        vorhanden.aktiv = aktiv
+        if kontext.inhalt.get("renew"):
+            vorhanden.kennung = eingang.neue_kennung()
+        aktion = "update"
+    vorhanden.save()
+    kontext.protokoll(aktion, vorhanden, beschreibung="Eingang für Anfragen", aktiv=aktiv)
+    return kontext.quittung(vorhanden, active=aktiv, address=eingang.adresse(vorhanden))
+
+
+@befehl(EINGANG_VERWERFEN, recht="ris.view")
+def eingang_verwerfen(kontext: Kontext) -> HandlerResult:
+    """Eine eigene weitergeleitete Anfrage löschen; fremde gibt es für die Person nicht (404)."""
+    anfrage: EingegangeneAnfrage = kontext.hole(
+        EingegangeneAnfrage.objects.filter(weitergeleitet_von=kontext.membership),
+        kontext.inhalt["inquiry"],
+        meldung=ANFRAGE_UNBEKANNT,
+        sperren=True,
+    )
+    quittung = kontext.quittung(anfrage)
+    anfrage.delete()
+    return quittung

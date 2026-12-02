@@ -40,6 +40,8 @@ def registrieren(ziel: ScheduleRegistry | None = None) -> None:
     befehl_als_zeitplan("chat_nutzung_aufraeumen", crontab="35 4 * * *", zeitgrenze=1800, ziel=ziel)
     # Demo-Organisationen nach ihrer Laufzeit sperren, Daten bleiben (Issue #1406)
     befehl_als_zeitplan("demo_ablauf", crontab="5 * * * *", zeitgrenze=600, ziel=ziel)
+    # Weitergeleitete Anfragen abholen (Issue #1488, Schritt 5); ohne Postfach räumt er nur alte Anfragen auf
+    befehl_als_zeitplan("anfragen_abholen", crontab="*/5 * * * *", zeitgrenze=240, ziel=ziel)
 
     # Dokument-Cache (docs/FILE_CACHE.md): stündlich die neuesten fehlenden Dateien nachladen. Die
     # Zeitgrenze liegt unter dem Abstand, damit ein abgebrochener Lauf den nächsten nicht sperrt.

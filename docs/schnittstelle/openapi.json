@@ -26453,6 +26453,160 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.inquiry.dismiss/v1": {
+      "post": {
+        "operationId": "befehl_work_inquiry_dismiss_v1",
+        "summary": "Weitergeleitete Anfrage verwerfen",
+        "description": "Löscht eine weitergeleitete Anfrage aus dem Eingang für „Anfrage beantworten“, etwa nach dem Entwurf. Nur die Person, die sie weitergeleitet hat; für alle anderen ist sie unbekannt (404). Recht in der Organisation: RIS-Daten anzeigen. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.inquiry.dismiss",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.inquiry.dismiss.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.inquiryinbox.update/v1": {
+      "post": {
+        "operationId": "befehl_work_inquiryinbox_update_v1",
+        "summary": "Eingang für Anfragen einstellen",
+        "description": "Schaltet den Eingang per Weiterleitung für „Anfrage beantworten“ ein oder aus. Beim ersten Einschalten entsteht eine Adresse mit zufälliger Kennung; renew ersetzt sie durch eine neue, die alte gilt dann nicht mehr. Angenommen werden nur Weiterleitungen von Adressen aktiver Mitglieder der Organisation; abgeholt wird per Zeitplan, ohne KI-Aufruf. Ohne eingerichteten Eingang der Installation 422. Die Quittung nennt die Adresse. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.inquiryinbox.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.inquiryinbox.update.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.invitation.accept/v1": {
       "post": {
         "operationId": "befehl_work_invitation_accept_v1",
@@ -70373,6 +70527,64 @@
         "examples": [
           {
             "hint": "two_factor"
+          }
+        ]
+      },
+      "befehl.work.inquiry.dismiss.v1": {
+        "title": "Weitergeleitete Anfrage verwerfen",
+        "description": "Löscht eine weitergeleitete Anfrage aus dem Eingang für „Anfrage beantworten“, etwa nach dem Entwurf. Nur die Person, die sie weitergeleitet hat; für alle anderen ist sie unbekannt (404). Recht in der Organisation: RIS-Daten anzeigen. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "inquiry"
+        ],
+        "properties": {
+          "inquiry": {
+            "title": "Anfrage",
+            "description": "Kennung der weitergeleiteten Anfrage.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "inquiry": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.inquiryinbox.update.v1": {
+        "title": "Eingang für Anfragen einstellen",
+        "description": "Schaltet den Eingang per Weiterleitung für „Anfrage beantworten“ ein oder aus. Beim ersten Einschalten entsteht eine Adresse mit zufälliger Kennung; renew ersetzt sie durch eine neue, die alte gilt dann nicht mehr. Angenommen werden nur Weiterleitungen von Adressen aktiver Mitglieder der Organisation; abgeholt wird per Zeitplan, ohne KI-Aufruf. Ohne eingerichteten Eingang der Installation 422. Die Quittung nennt die Adresse. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "title": "Eingeschaltet",
+            "description": "true nimmt Weiterleitungen an, false nicht.",
+            "type": "boolean"
+          },
+          "renew": {
+            "title": "Adresse erneuern",
+            "description": "true vergibt eine neue Kennung; die bisherige Adresse gilt nicht mehr.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "active": true
+          },
+          {
+            "active": true,
+            "renew": true
           }
         ]
       },

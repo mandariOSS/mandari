@@ -16,10 +16,10 @@ from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren
-from apps.work.befehle.ris import AUS_ANFRAGE, inhalt_aus_anfrage
+from apps.work.befehle.ris import AUS_ANFRAGE, EINGANG_EINSTELLEN, EINGANG_VERWERFEN, inhalt_aus_anfrage
 from apps.work.rahmen import neues_design
 
-from .. import anfrage_dokument, anfragen, auswertung, fragen, wissensbasis
+from .. import anfrage_dokument, anfragen, auswertung, eingang, fragen, wissensbasis
 from ._mixins import RISBodiesMixin
 
 
@@ -46,14 +46,26 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
         context["anfrage_text"] = ""
         context["anrede"] = ""
         context["gewaehlte_kommune"] = ""
+        # Eingang per Weiterleitung (Schritt 5): Adresse der Organisation und die eigenen weitergeleiteten Anfragen
+        context["eingang_konfiguriert"] = eingang.konfiguriert()
+        context["eingang"] = eingang.eingang_der(ansicht.organization) if context["eingang_konfiguriert"] else None
+        context["eingang_adresse"] = eingang.adresse(context["eingang"]) if context["eingang"] else ""
+        context["eingang_verwalten"] = ansicht.membership.has_permission("organization.edit")
+        context["eingegangen"] = eingang.offene(ansicht.membership)
+        context["eingang_id"] = ""
         return context
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
         if not neues_design(ansicht.organization):
             return redirect("work:ris_search", org_slug=ansicht.organization.slug)
+        context = self._kontext(**kwargs)
+        # Weitergeleitete Anfrage übernehmen: Text ohne Kopfzeilen der Weiterleitung und ohne erkannte Kontaktdaten
+        uebernommen = eingang.zum_uebernehmen(ansicht.membership, request.GET.get("eingang", ""))
+        if uebernommen is not None:
+            context["eingang_id"], context["anfrage_text"] = uebernommen
         return self.response_class(
-            request=request, template=[anfragen.SEITE], context=self._kontext(**kwargs), using=self.template_engine
+            request=request, template=[anfragen.SEITE], context=context, using=self.template_engine
         )
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
@@ -71,6 +83,16 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
         context["art"] = art
         context["anrede"] = anrede
         context["gewaehlte_kommune"] = str(body.pk) if body is not None else ""
+        # Aus einer weitergeleiteten Anfrage entworfen: Sie hat ihren Zweck erfüllt und wird gelöscht (Schritt 5)
+        eingang_id = str(request.POST.get("eingang", "")).strip()
+        if eingang_id and not context["entwurf"].hinweis:
+            erledigt = ausfuehren(request, EINGANG_VERWERFEN, {"inquiry": eingang_id})
+            if erledigt.ok:
+                context["eingegangen"] = eingang.offene(ansicht.membership)
+            else:
+                context["eingang_id"] = eingang_id
+        elif eingang_id:
+            context["eingang_id"] = eingang_id
         # „Als Dokument übernehmen“ (Schritt 2): Der Entwurf geht signiert im Formular mit, gespeichert wird er nicht
         if anfrage_dokument.darf(ansicht.membership):
             context["siegel"] = anfrage_dokument.siegel(context["entwurf"], ansicht.organization, ansicht.membership)
@@ -123,3 +145,36 @@ class RISAnfrageAuswertungView(WorkViewMixin, TemplateView):
         return self.response_class(
             request=request, template=[self.template_name], context=context, using=self.template_engine
         )
+
+
+class RISAnfrageEingangView(WorkViewMixin, View):
+    """Eingang per Weiterleitung einschalten, ausschalten oder die Adresse erneuern (Befehl work.inquiryinbox.update)."""
+
+    permission_required = "organization.edit"
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        ansicht: Any = self
+        inhalt = {"active": request.POST.get("aktiv") == "1", "renew": request.POST.get("erneuern") == "1"}
+        ergebnis = ausfuehren(request, EINGANG_EINSTELLEN, inhalt)
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        elif inhalt["renew"]:
+            messages.success(request, "Neue Adresse vergeben. Die bisherige nimmt nichts mehr an.")
+        else:
+            messages.success(request, "Eingang eingeschaltet." if inhalt["active"] else "Eingang ausgeschaltet.")
+        return redirect("work:ris_anfrage", org_slug=ansicht.organization.slug)
+
+
+class RISAnfrageEingangVerwerfenView(WorkViewMixin, View):
+    """Eine eigene weitergeleitete Anfrage verwerfen (Befehl work.inquiry.dismiss)."""
+
+    permission_required = "ris.view"
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        ansicht: Any = self
+        ergebnis = ausfuehren(request, EINGANG_VERWERFEN, {"inquiry": str(request.POST.get("eingang", ""))})
+        if ergebnis.quittung is None:
+            messages.error(request, ergebnis.meldung)
+        else:
+            messages.success(request, "Weitergeleitete Anfrage gelöscht.")
+        return redirect("work:ris_anfrage", org_slug=ansicht.organization.slug)
