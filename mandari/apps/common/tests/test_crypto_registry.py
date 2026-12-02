@@ -122,7 +122,9 @@ def test_eintraege_passen_zu_den_modellen() -> None:
         assert isinstance(feld, klassen[entry.form]), f"{entry.label} passt nicht zur Speicherform {entry.form}"
         assert bool(entry.tenant_paths) == (entry.kind is KeyKind.TENANT), f"{entry.label}: Pfad nur bei Mandantendaten"
         if entry.form is not Speicherform.BINAER:
-            assert entry.kind is KeyKind.TENANT, f"{entry.label}: Text- und JSON-Form nur mit dem Mandantenschlüssel"
+            assert entry.kind in (KeyKind.TENANT, KeyKind.PERSON), f"{entry.label}: Text-/JSON-Form mit Mandant/Person"
+            # Personenschlüssel genau dann, wenn das Feld seinen Inhaber nennt (person=…)
+            assert (getattr(feld, "person", None) is not None) == (entry.kind is KeyKind.PERSON), entry.label
     for label in UNENCRYPTED_BINARY_FIELDS:
         model_label, field_name = label.rsplit(".", 1)
         assert isinstance(apps.get_model(model_label)._meta.get_field(field_name), models.BinaryField), label

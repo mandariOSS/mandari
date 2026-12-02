@@ -58,6 +58,10 @@ PRAEFIX = "enc:v1:"
 #: Art des Mandanten im Geheimtext → Modell
 ARTEN: dict[str, str] = {"o": "tenants.Organization", "s": "session.SessionTenant"}
 ART_VON_MODELL: dict[str, str] = {modell: art for art, modell in ARTEN.items()}
+#: Personenschlüssel aus dem Tresor (Issue #1696): ``enc:v1:p:<Schlüsselkennung>:…``
+ART_PERSON = "p"
+#: ``person=`` eines Felds, dessen Modell selbst den Personenschlüssel trägt
+SELBST = "self"
 
 #: So lange hält ein Prozess einen entpackten Mandantenschlüssel
 CACHE_SEKUNDEN = 60
@@ -90,7 +94,7 @@ class Geheimtext:
             daten = base64.urlsafe_b64decode(kodiert.encode("ascii"))
         except (ValueError, UnicodeEncodeError, binascii.Error):
             raise DecryptionError("Geheimtext beschädigt") from None
-        if art not in ARTEN or not ref:
+        if (art not in ARTEN and art != ART_PERSON) or not ref:
             raise DecryptionError("Geheimtext beschädigt")
         return cls(art, ref, daten)
 
@@ -265,10 +269,18 @@ def oeffnen(geheim: Geheimtext, feld: str, schluessel: tuple[bytes | None, ...])
 
 
 def entschluesseln(feld: str, gespeichert: str) -> str:
-    """Gespeicherten Wert lesen: Geheimtext entschlüsseln, Klartext (Altbestand) unverändert."""
+    """
+    Gespeicherten Wert lesen: Geheimtext entschlüsseln, Klartext (Altbestand) unverändert.
+
+    Ein Geheimtext unter einem **vernichteten** Personenschlüssel ergibt ``""`` (die Person ist gelöscht). Fehlt ein
+    Personenschlüssel ohne Vernichtung, ist das ein Fehler (``DecryptionError``), kein leerer Wert: Sonst überschriebe
+    das nächste Speichern einen Wert, dessen Schlüssel nur vorübergehend fehlt.
+    """
     geheim = Geheimtext.lesen(gespeichert)
     if geheim is None:
         return gespeichert
+    if geheim.art == ART_PERSON:
+        return _entschluesseln_person(feld, geheim)
     for neu_laden in (False, True):
         klartext = oeffnen(geheim, feld, mandantenschluessel(geheim.art, geheim.ref, neu_laden=neu_laden))
         if klartext is not None:
@@ -277,6 +289,101 @@ def entschluesseln(feld: str, gespeichert: str) -> str:
             except UnicodeDecodeError:
                 break
     raise DecryptionError(f"{feld}: Wert nicht lesbar (Schlüssel fehlt oder Daten verändert)")
+
+
+def _kennung(geheim: Geheimtext) -> uuid.UUID:
+    try:
+        return uuid.UUID(hex=geheim.ref)
+    except ValueError:
+        raise DecryptionError("Geheimtext beschädigt") from None
+
+
+class Unlesbar(str):
+    """
+    Platzhalter für einen Wert, dessen Personenschlüssel gerade nicht zu haben ist (Tresor nicht erreichbar, Schlüssel
+    fehlt ohne Vernichtung). Angezeigt wird er leer; beim Speichern schreibt das Feld den gespeicherten Geheimtext
+    unverändert zurück. So legt ein Ausfall des Tresors weder Anmeldung noch Listen lahm, und das nächste Speichern
+    überschreibt nichts.
+    """
+
+    roh: str
+
+    def __new__(cls, roh: str) -> Unlesbar:
+        objekt = super().__new__(cls, "")
+        objekt.roh = roh
+        return objekt
+
+
+def _entschluesseln_person(feld: str, geheim: Geheimtext) -> str:
+    from django.db import DatabaseError
+
+    from apps.tresor import dienst
+
+    kennung = _kennung(geheim)
+    try:
+        for neu_laden in (False, True):
+            schluessel = dienst.schluessel(kennung, neu_laden=neu_laden)
+            if schluessel is None:
+                continue
+            klartext = oeffnen(geheim, feld, (schluessel,))
+            if klartext is not None:
+                try:
+                    return klartext.decode("utf-8")
+                except UnicodeDecodeError:
+                    break
+        if dienst.ist_vernichtet(kennung):
+            return ""
+    except DatabaseError:
+        logger.error("Schlüsseltresor nicht erreichbar", extra={"feld": feld})
+        return Unlesbar(geheim.text())
+    logger.error("Personenschlüssel fehlt ohne Vernichtung", extra={"feld": feld, "schluessel": str(kennung)})
+    return Unlesbar(geheim.text())
+
+
+class PersonenschluesselFeld(models.UUIDField):  # type: ignore[type-arg]
+    """
+    Kennung des Personenschlüssels am Inhaber (Konto, Session-Person). ``save()`` schreibt sie nur beim Anlegen; bei
+    jedem späteren ``save()`` bleibt der Wert der Datenbank stehen (``SET spalte = spalte``). Eine veraltete Instanz
+    kann eine vergebene Kennung so weder mit ``NULL`` überschreiben noch eine vernichtete zurückschreiben. Geändert wird
+    sie nur gezielt: vergeben in :func:`personenschluessel_fuer`, geleert beim Vernichten.
+    """
+
+    def pre_save(self, model_instance: models.Model, add: bool) -> Any:
+        if add:
+            return super().pre_save(model_instance, add)
+        return models.F(self.attname)
+
+
+def personenschluessel_fuer(inhaber: models.Model) -> uuid.UUID:
+    """
+    Kennung des Personenschlüssels eines Inhabers (``accounts.User``, ``session.SessionPerson``); beim ersten Bedarf
+    aus dem Vorrat des Tresors vergeben. Ein gespeicherter Inhaber bekommt die Kennung atomar (nie überschreiben);
+    ein neuer bekommt sie ins Attribut und speichert sie mit (das Feld steht am Ende des Modells).
+    """
+    from apps.tresor import dienst
+
+    vorhanden = getattr(inhaber, "personenschluessel", None)
+    if vorhanden is not None:
+        return vorhanden  # type: ignore[no-any-return]
+    kennung = dienst.schluessel_vergeben()
+    if inhaber.pk is not None and not inhaber._state.adding:
+        manager = type(inhaber)._base_manager
+        if not manager.filter(pk=inhaber.pk, personenschluessel__isnull=True).update(personenschluessel=kennung):
+            kennung = manager.filter(pk=inhaber.pk).values_list("personenschluessel", flat=True).get()
+    inhaber.personenschluessel = kennung  # type: ignore[attr-defined]
+    return kennung
+
+
+def verschluesseln_person(kennung: uuid.UUID, feld: str, klartext: str) -> str:
+    """Klartext eines Felds mit dem Personenschlüssel ``kennung`` als Geheimtext mit Kennzeichen."""
+    from apps.tresor import dienst
+
+    schluessel = dienst.schluessel(kennung) or dienst.schluessel(kennung, neu_laden=True)
+    if schluessel is None:
+        raise ValueError(f"{feld}: Personenschlüssel {kennung} fehlt im Tresor (vernichtet?).")
+    ref = kennung.hex
+    daten = aes_seal(schluessel, klartext.encode("utf-8"), zusatzdaten(feld, ART_PERSON, ref))
+    return Geheimtext(ART_PERSON, ref, daten).text()
 
 
 def blind_index(mandant: models.Model, wert: str, *, zweck: str) -> str:
@@ -324,10 +431,29 @@ class _VerschluesseltMixin:
     model: type[models.Model]
     name: str
     attname: str
+    #: Weg zum Inhaber des Personenschlüssels (``SELBST`` für das Modell selbst); ``None``: Mandantenschlüssel
+    person: str | None = None
 
     @property
     def feldname(self) -> str:
         return f"{self.model._meta.label}.{self.name}"
+
+    def _inhaber(self, instance: models.Model) -> models.Model:
+        assert self.person is not None
+        ziel: Any = instance
+        if self.person != SELBST:
+            for teil in self.person.split("__"):
+                ziel = getattr(ziel, teil, None)
+                if ziel is None:
+                    raise ValueError(f"{self.feldname}: keine Person am Pfad '{self.person}'.")
+        return ziel  # type: ignore[no-any-return]
+
+    def verschluesseln_fuer(self, instance: models.Model, klartext: str) -> str:
+        """Klartext für dieses Feld der Instanz verschlüsseln: mit dem Personen- oder dem Mandantenschlüssel."""
+        if self.person is not None:
+            kennung = personenschluessel_fuer(self._inhaber(instance))
+            return verschluesseln_person(kennung, self.feldname, klartext)
+        return verschluesseln(self._mandant(instance), self.feldname, klartext)
 
     def _mandant(self, instance: models.Model) -> models.Model:
         hole = getattr(instance, "get_encryption_organization", None)
@@ -364,8 +490,9 @@ class VerschluesseltesTextfeld(_VerschluesseltMixin, models.TextField):  # type:
 
     description = "Text, verschlüsselt mit dem Mandantenschlüssel"
 
-    def __init__(self, *args: Any, einzeilig: bool = False, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, einzeilig: bool = False, person: str | None = None, **kwargs: Any) -> None:
         self.einzeilig = einzeilig
+        self.person = person
         super().__init__(*args, **kwargs)
         if self.max_length is not None:
             self.validators.append(validators.MaxLengthValidator(self.max_length))
@@ -374,6 +501,8 @@ class VerschluesseltesTextfeld(_VerschluesseltMixin, models.TextField):  # type:
         name, path, args, kwargs = super().deconstruct()
         if self.einzeilig:
             kwargs["einzeilig"] = True
+        if self.person is not None:
+            kwargs["person"] = self.person
         return name, path, args, kwargs
 
     def formfield(self, **kwargs: Any) -> Any:
@@ -388,13 +517,15 @@ class VerschluesseltesTextfeld(_VerschluesseltMixin, models.TextField):  # type:
 
     def pre_save(self, model_instance: models.Model, add: bool) -> Any:
         wert = super().pre_save(model_instance, add)
+        if isinstance(wert, Unlesbar):
+            return wert.roh  # Personenschlüssel gerade nicht zu haben: gespeicherten Geheimtext behalten
         if wert is None or wert == "" or _ist_ausdruck(wert):
             return wert
         if not _schreiben_aktiv() and not ist_geheimtext(wert):
             return wert
         if self._schon_verschluesselt(wert):
             return wert
-        return verschluesseln(self._mandant(model_instance), self.feldname, str(wert))
+        return self.verschluesseln_fuer(model_instance, str(wert))
 
     def get_db_prep_save(self, value: Any, connection: Any) -> Any:
         if isinstance(value, str) and value and not ist_geheimtext(value):
@@ -402,19 +533,42 @@ class VerschluesseltesTextfeld(_VerschluesseltMixin, models.TextField):  # type:
         return super().get_db_prep_save(value, connection)
 
 
+class UnlesbarJSON(dict[str, Any]):
+    """Wie :class:`Unlesbar`, für JSON-Felder: leer angezeigt, beim Speichern bleibt der Geheimtext."""
+
+    def __init__(self, roh: str) -> None:
+        super().__init__()
+        self.roh = roh
+
+
 class VerschluesseltesJSONFeld(_VerschluesseltMixin, models.JSONField):
     """JSON-Feld, dessen Inhalt als ein verschlüsselter JSON-Text (ein JSON-String) gespeichert wird."""
 
     description = "JSON, verschlüsselt mit dem Mandantenschlüssel"
 
+    def __init__(self, *args: Any, person: str | None = None, **kwargs: Any) -> None:
+        self.person = person
+        super().__init__(*args, **kwargs)
+
+    def deconstruct(self) -> Any:
+        name, path, args, kwargs = super().deconstruct()
+        if self.person is not None:
+            kwargs["person"] = self.person
+        return name, path, args, kwargs
+
     def from_db_value(self, value: Any, expression: Any, connection: Any) -> Any:
         python = super().from_db_value(value, expression, connection)
         if ist_geheimtext(python):
-            return json.loads(entschluesseln(self.feldname, python), cls=self.decoder)
+            klartext = entschluesseln(self.feldname, python)
+            if isinstance(klartext, Unlesbar):
+                return UnlesbarJSON(klartext.roh)
+            return json.loads(klartext, cls=self.decoder) if klartext else None
         return python
 
     def pre_save(self, model_instance: models.Model, add: bool) -> Any:
         wert = super().pre_save(model_instance, add)
+        if isinstance(wert, UnlesbarJSON):
+            return wert.roh  # Personenschlüssel gerade nicht zu haben: gespeicherten Geheimtext behalten
         if wert is None or _ist_ausdruck(wert):
             return wert
         if not _schreiben_aktiv() and not ist_geheimtext(wert):
@@ -422,7 +576,7 @@ class VerschluesseltesJSONFeld(_VerschluesseltMixin, models.JSONField):
         if self._schon_verschluesselt(wert):
             return wert
         klartext = json.dumps(wert, cls=self.encoder, ensure_ascii=False)
-        return verschluesseln(self._mandant(model_instance), self.feldname, klartext)
+        return self.verschluesseln_fuer(model_instance, klartext)
 
     def get_db_prep_save(self, value: Any, connection: Any) -> Any:
         if value is not None and not _ist_ausdruck(value) and not ist_geheimtext(value):

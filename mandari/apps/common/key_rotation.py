@@ -44,7 +44,7 @@ from django.apps import apps
 from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
-from django.db import models, transaction
+from django.db import models, router, transaction
 from django.db.models.functions import Cast
 
 from apps.common.crypto_registry import (
@@ -96,6 +96,8 @@ class Status(StrEnum):
     PLAINTEXT = "Klartext"
     UNREADABLE = "unlesbar"
     UNASSIGNED = "ohne Schlüsselart"
+    #: Feld mit Personenschlüssel, Wert aber noch mit dem Mandantenschlüssel (vor ``inhalte_verschluesseln``)
+    FOREIGN = "Mandantenschlüssel statt Personenschlüssel"
 
 
 class RotationError(Exception):
@@ -414,6 +416,16 @@ class KeyRotation:
                         report.add(status, row[0])
                         if tenant is not None:
                             per_tenant.setdefault(tenant, Counter())[status] += 1
+            elif entry.kind is KeyKind.PERSON:
+                # Personenschlüssel wechseln nicht mit Haupt- oder Mandantenschlüssel; eingepackt im Tresor sind sie
+                # Werte der Hauptschlüssel-Ebene (tresor.Personenschluessel.eingepackt). Gezählt werden nur Werte,
+                # die noch mit einem Mandantenschlüssel verschlüsselt sind: Sie hingen an einem Wechsel des
+                # Mandantenschlüssels und wären nach ``--finalize`` unlesbar.
+                for rows in _batches(model, entry.field, size=entry.batch_size, roh=True):
+                    for row in rows:
+                        wert = rohwert(entry, row[1])
+                        if wert is not None and wert.geheim is not None and wert.geheim.art in ARTEN:
+                            report.add(Status.FOREIGN, row[0])
             else:
                 for rows in _batches(model, entry.field, size=entry.batch_size):
                     for pk, value in rows:
@@ -431,6 +443,17 @@ class KeyRotation:
             if value is not None:
                 return (target, str(value))
         return None
+
+    @staticmethod
+    def check_person_fields(scan: ScanResult) -> None:
+        """Vor einem Wechsel der Mandantenschlüssel: Personenfelder ohne Werte unter dem Mandantenschlüssel."""
+        offen = [report for report in scan.fields if report.counts[Status.FOREIGN]]
+        if offen:
+            namen = ", ".join(f"{r.entry.label} ({r.counts[Status.FOREIGN]})" for r in offen)
+            raise RotationError(
+                f"Felder mit Personenschlüssel enthalten noch Werte unter dem Mandantenschlüssel: {namen}. "
+                "Erst manage.py inhalte_verschluesseln ausführen, dann die Mandantenschlüssel wechseln."
+            )
 
     def check_preconditions(self, scan: ScanResult) -> None:
         """Vor jeder Änderung: keine Werte ohne Schlüsselart, keine unlesbaren (außer ausdrücklich erlaubt)."""
@@ -455,11 +478,36 @@ class KeyRotation:
     # -- Stufe 1: Hauptschlüssel-Ebene ----------------------------------------------------------
 
     def rewrite_master_level(self) -> tuple[int, int]:
-        """Alles mit vorherigem Hauptschlüssel (und 2FA-Klartext) auf den aktuellen – in einer Transaktion."""
+        """
+        Alles mit vorherigem Hauptschlüssel (und 2FA-Klartext) auf den aktuellen – je Datenbank in einer Transaktion.
+
+        Werte in einer anderen Datenbank (Schlüsseltresor, Issue #1696) kommen zuletzt in einer eigenen Transaktion:
+        Scheitert die Hauptdatenbank, bleibt der Tresor unberührt; scheitert der Tresor, ist die Hauptdatenbank schon
+        umgestellt und der Tresor noch mit dem vorherigen Hauptschlüssel lesbar. Deshalb bleibt
+        ``ENCRYPTION_MASTER_KEY_PREVIOUS`` gesetzt, bis der Lauf vollständig durch ist.
+        """
         rewritten = skipped = 0
         touched: set[type[models.Model]] = set()
-        with transaction.atomic():
-            for entry in fields_of_kind(*MASTER_LEVEL):
+        nach_datenbank: dict[str, list[EncryptedField]] = {}
+        for entry in fields_of_kind(*MASTER_LEVEL):
+            nach_datenbank.setdefault(router.db_for_write(_model(entry.model)) or "default", []).append(entry)
+        reihenfolge = sorted(nach_datenbank, key=lambda alias: alias != "default")
+        for alias in reihenfolge:
+            done, failed = self._rewrite_master_entries(nach_datenbank[alias], alias, touched)
+            rewritten += done
+            skipped += failed
+        for model in touched:
+            cache_key = getattr(model, "CACHE_KEY", None)
+            if isinstance(cache_key, str):
+                cache.delete(cache_key)  # zwischengespeicherte Instanzen tragen noch den alten Geheimtext
+        return rewritten, skipped
+
+    def _rewrite_master_entries(
+        self, entries: list[EncryptedField], alias: str, touched: set[type[models.Model]]
+    ) -> tuple[int, int]:
+        rewritten = skipped = 0
+        with transaction.atomic(using=alias):
+            for entry in entries:
                 model = _model(entry.model)
                 for rows in _batches(model, entry.field, size=entry.batch_size):
                     for pk, value in rows:
@@ -474,10 +522,6 @@ class KeyRotation:
                         elif status in (Status.PREVIOUS, Status.PLAINTEXT) and plaintext is not None:
                             rewritten += _store(model, pk, entry.field, data, self._seal(entry.kind, plaintext))
                             touched.add(model)
-        for model in touched:
-            cache_key = getattr(model, "CACHE_KEY", None)
-            if isinstance(cache_key, str):
-                cache.delete(cache_key)  # zwischengespeicherte Instanzen tragen noch den alten Geheimtext
         return rewritten, skipped
 
     # -- Stufe 2 und 3: Mandantenschlüssel ------------------------------------------------------
@@ -639,7 +683,10 @@ class KeyRotation:
         ``master_only``: nur die Hauptschlüssel-Ebene. ``finalize``: statt neuer Mandantenschlüssel
         den begonnenen Wechsel abschließen.
         """
-        self.check_preconditions(self.scan())
+        scan = self.scan()
+        self.check_preconditions(scan)
+        if not master_only:
+            self.check_person_fields(scan)
         result = RotationResult()
         result.master_values_rewritten, result.skipped_unreadable = self.rewrite_master_level()
         if finalize:

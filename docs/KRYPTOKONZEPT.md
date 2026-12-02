@@ -425,8 +425,23 @@ ENCRYPTION_MASTER_KEY          (32 Byte, aus der Umgebung, nie in der Datenbank)
         │
         ├── verschlüsselt ──► plattformweite Zugangsdaten (Systemeinstellungen, KI-Anbieter)
         │
+        ├── verschlüsselt ──► Personenschlüssel je Person (nur im Schlüsseltresor, eigener Server)
+        │                           └──► personenbezogene Angaben (Telefon, Abwesenheitsgründe, …)
+        │
         └── abgeleitet ────► 2FA-Schlüssel ──► TOTP-Geheimnisse, Backup-Codes
 ```
+
+**Personenschlüssel (Issue #1696, [ADR](adr/20261202-personenschluessel-tresor.md)):** zufällig je Person (Konto
+oder in Session erfasste Person), eingepackt mit dem Hauptschlüssel, gespeichert **nur** im Schlüsseltresor
+(`apps/tresor`, eigene Datenbank `TRESOR_DATABASE_URL`). Die Hauptdatenbank kennt nur die Kennung (am Konto bzw. an
+der Person, `personenschluessel`, und im Geheimtext `enc:v1:p:<kennung>:…`). Löschen der Person vernichtet den
+Schlüssel (nach dem erfolgreichen Ende der Transaktion, protokolliert im Tresor und im Sicherheitsprotokoll); ab dann
+sind ihre Angaben auch in jeder Sicherung der Hauptdatenbank unlesbar. Bei Session-Personen vernichtet der Löschlauf
+nach Fristende den Schlüssel, der Name bleibt (Niederschriften, Beschlüsse). Erstes umgestelltes Bündel: Telefon des
+Kontos, Abwesenheitsgründe, Änderungsanträge zu den eigenen Daten, Einwilligungsnachweis der Session-Person
+(`KeyKind.PERSON` im Verzeichnis). Ein Wechsel des Hauptschlüssels packt die Personenschlüssel neu ein; die
+Personenschlüssel selbst wechseln nicht. Betrieb, Sicherung und Wiederherstellung: `docs/BACKUP.md`, Abschnitt
+„Schlüsseltresor“.
 
 Der 2FA-Schlüssel wird nicht gespeichert, sondern zweckgebunden aus dem Hauptschlüssel
 abgeleitet (SHA-256 mit festem Kontext) und mit Fernet genutzt (AES-128-CBC mit

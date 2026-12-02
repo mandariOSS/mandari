@@ -31,6 +31,8 @@ class KeyKind(StrEnum):
     MASTER = "hauptschluessel"
     #: zweiter Faktor, Fernet mit einem aus dem Hauptschlüssel abgeleiteten Schlüssel
     TWO_FACTOR = "zweiter_faktor"
+    #: Personenschlüssel aus dem Tresor (Issue #1696); wechselt nicht mit dem Mandantenschlüssel
+    PERSON = "person"
     #: angelegt, aber noch ohne Schreibpfad; der Wechsel bricht ab, sobald hier Werte stehen
     RESERVED = "vorgesehen"
 
@@ -52,6 +54,7 @@ KIND_LABELS: dict[KeyKind, str] = {
     KeyKind.TENANT_KEY: "Hauptschlüssel (Mandantenschlüssel)",
     KeyKind.MASTER: "Hauptschlüssel",
     KeyKind.TWO_FACTOR: "2FA-Schlüssel (aus dem Hauptschlüssel)",
+    KeyKind.PERSON: "Personenschlüssel (Tresor)",
     KeyKind.RESERVED: "noch nicht festgelegt",
 }
 
@@ -91,6 +94,11 @@ def _tenant(model: str, *fields: str, paths: tuple[str, ...], batch_size: int = 
     return tuple(EncryptedField(model, name, KeyKind.TENANT, paths, batch_size) for name in fields)
 
 
+def _person(model: str, *fields: str, form: Speicherform = Speicherform.TEXT) -> tuple[EncryptedField, ...]:
+    """Transparent verschlüsselte Felder mit dem Personenschlüssel (``person=`` am Feld nennt den Inhaber)."""
+    return tuple(EncryptedField(model, name, KeyKind.PERSON, (), 500, form) for name in fields)
+
+
 def _text(
     model: str, *fields: str, paths: tuple[str, ...], batch_size: int = 500, form: Speicherform = Speicherform.TEXT
 ) -> tuple[EncryptedField, ...]:
@@ -119,6 +127,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     EncryptedField("common.AISettings", "summary_api_key_encrypted", KeyKind.MASTER),
     # Postausgang des Mail-Dienstes (Issue #528): Mails der Plattform bis zum Versand
     EncryptedField("common.MailOutbox", "payload_platform_encrypted", KeyKind.MASTER, batch_size=_LARGE),
+    # Personenschlüssel im Tresor (Issue #1696), eingepackt mit dem Hauptschlüssel
+    EncryptedField("tresor.Personenschluessel", "eingepackt", KeyKind.MASTER),
     # --- Zweiter Faktor ------------------------------------------------------------------------
     EncryptedField("accounts.TwoFactorDevice", "secret_encrypted", KeyKind.TWO_FACTOR),
     EncryptedField("accounts.TwoFactorDevice", "backup_codes_encrypted", KeyKind.TWO_FACTOR),
@@ -217,9 +227,6 @@ ENCRYPTED_FIELDS += (
     *_text("work.FactionDecision", "decision_text", "notes", paths=("agenda_item__meeting__organization",)),
     *_text("work.FactionAttendance", "response_message", paths=("meeting__organization",)),
     *_text("work.FactionMeetingException", "reason", paths=("schedule__organization",)),
-    *_text("work.MemberAbsence", "reason", paths=_ORG),
-    *_text("work.MemberChangeRequest", "reason", "decision_comment", paths=_ORG),
-    *_text("work.MemberChangeRequest", "request_data", paths=_ORG, form=Speicherform.JSON),
     *_text("work.AgendaSupplementaryDocument", "description", paths=_ORG),
     *_text("work.SupportTicket", "on_hold_reason", paths=_ORG),
     *_text("work.Notification", "message", paths=("recipient__organization",)),
@@ -249,6 +256,15 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionCircularResolution", "resolution_text", "result_note", paths=_SESSION),
     *_text("session.SessionTextBlock", "content", paths=_SESSION),
     *_text("session.SessionInvitationDispatch", "message", paths=("meeting__tenant",)),
+)
+
+# --- Personenschlüssel (Issue #1696): Löschen der Person vernichtet den Schlüssel ------------------------------
+ENCRYPTED_FIELDS += (
+    *_person("accounts.User", "phone"),
+    *_person("session.SessionPerson", "contact_consent_evidence"),
+    *_person("work.MemberAbsence", "reason"),
+    *_person("work.MemberChangeRequest", "reason", "decision_comment"),
+    *_person("work.MemberChangeRequest", "request_data", form=Speicherform.JSON),
 )
 
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung

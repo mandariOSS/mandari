@@ -141,6 +141,15 @@ def _anonymize_person(person) -> list[str]:
 
     if SessionAttendanceDisruption.objects.filter(attendance__person=person).exclude(note="").update(note=""):
         cleared.append("Vermerke zu Störungen")
+    # Personenschlüssel vernichten (Issue #1696): Was mit ihm verschlüsselt war, ist dann auch in jeder Sicherung
+    # unlesbar. Der Name bleibt (historische Beschlüsse und Protokolle) und hängt nicht an diesem Schlüssel.
+    if person.personenschluessel is not None:
+        from apps.tresor import dienst as tresor
+        from apps.tresor.models import Vernichtung
+
+        tresor.vernichtung_vormerken(person.personenschluessel, Vernichtung.Anlass.LOESCHFRIST)
+        type(person).objects.filter(pk=person.pk).update(personenschluessel=None)
+        person.personenschluessel = None
     return cleared
 
 

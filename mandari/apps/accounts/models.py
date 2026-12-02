@@ -18,6 +18,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import SELBST, PersonenschluesselFeld, VerschluesseltesTextfeld
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 
 
@@ -100,7 +101,8 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     # Profile
     avatar = models.ImageField(upload_to="avatars/", blank=True, null=True, verbose_name="Profilbild")
-    phone = models.CharField(max_length=50, blank=True, verbose_name="Telefon")
+    # Mit dem Personenschlüssel verschlüsselt (Issue #1696): nach dem Löschen des Kontos auch in Sicherungen unlesbar
+    phone = VerschluesseltesTextfeld(max_length=50, blank=True, verbose_name="Telefon", einzeilig=True, person=SELBST)
 
     # Status
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
@@ -115,6 +117,11 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     # Settings
     settings = models.JSONField(default=dict, blank=True, verbose_name="Einstellungen")
+    #: Kennung des Personenschlüssels im Tresor (Issue #1696); der Schlüssel selbst liegt nie in dieser Datenbank.
+    #: Steht als letztes Feld: Ein verschlüsseltes Feld davor vergibt ihn beim ersten Speichern.
+    personenschluessel = PersonenschluesselFeld(
+        null=True, blank=True, unique=True, editable=False, verbose_name="Personenschlüssel (Kennung)"
+    )
 
     objects = UserManager()
 
