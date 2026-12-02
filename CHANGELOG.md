@@ -6,13 +6,14 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
-### Geändert
-- Installer (`install.sh`), Kommunenauswahl (#962): „Alle Quellen aktivieren“ und „Nur Großstädte“ entfallen. Beide schalteten auch Quellen ein, deren Betreiber automatisierte Abrufe sperren oder nur zu bestimmten Zeiten erlauben, „Alle“ fragte rund hundert Quellen auf einmal ab. Übrig bleiben „Einzelne Kommunen auswählen“ (höchstens zehn auf einmal, weitere im Admin) und „Überspringen“ als Vorgabe; der Text nennt die Zahl der Quellen aus der Datenbank statt einer festen, veralteten Zahl und weist auf Sperren und den gestaffelten Abruf hin (`INGESTOR_SYNC_POOL_SIZE`).
-
 ### Hinzugefügt
 - Installer (`install.sh`): Abfrage des Mailservers (#962), optional; ohne Eingabe wie bisher später im Admin. Server, Port (465 = SSL, sonst STARTTLS), Benutzer, Passwort und Absender landen in der `.env` (Passwort in einfachen Anführungszeichen, `$` wird nicht ersetzt). Unbeaufsichtigt gelten `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` und `DEFAULT_FROM_EMAIL` aus der Umgebung.
 
+### Geändert
+- Installer (`install.sh`), Kommunenauswahl (#962): „Alle Quellen aktivieren“ und „Nur Großstädte“ entfallen. Beide schalteten auch Quellen ein, deren Betreiber automatisierte Abrufe sperren oder nur zu bestimmten Zeiten erlauben, „Alle“ fragte rund hundert Quellen auf einmal ab. Übrig bleiben „Einzelne Kommunen auswählen“ (höchstens zehn auf einmal, weitere im Admin) und „Überspringen“ als Vorgabe; der Text nennt die Zahl der Quellen aus der Datenbank statt einer festen, veralteten Zahl und weist auf Sperren und den gestaffelten Abruf hin (`INGESTOR_SYNC_POOL_SIZE`).
+
 ### Behoben
+- Betrieb, Worker: Höchstens zwei Verwaltungsbefehle (Zeitpläne `befehl:…`) laufen gleichzeitig als eigener Prozess, weitere warten bis zu 15 Minuten auf einen freien Platz; die Wartezeit geht von ihrer Zeitgrenze ab (#1690). Jeder Befehl lädt Django ganz (rund 220 MB). Am 02.12.2026 starteten um 07:15 Uhr vier zugleich, der Worker überschritt seine Speichergrenze von 1 GB, der Kernel beendete ihn, und die vier Läufe endeten als gescheitert. Einstellbar mit `EVENTS_BEFEHLE_PARALLEL` (Standard 2).
 - `mandari/README.md` nannte noch das entfernte Modul `minutes` (#962).
 
 ## [0.14.3] – 2026-12-02
