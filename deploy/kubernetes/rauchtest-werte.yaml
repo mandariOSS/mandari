@@ -6,5 +6,4 @@ gotenberg:
 proxy:
   fileAccel: true
 backup:
-  # Nicht von selbst während des Tests: der Rauchtest stößt die Sicherung als Job an
-  schedule: "0 3 1 1 *"
+  keepDays: 1

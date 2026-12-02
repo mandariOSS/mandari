@@ -208,6 +208,13 @@ Umgebung, die Anwendung, Ingestor und Migrations-Job gemeinsam brauchen.
   value: {{ . | quote }}
 - name: ELASTICSEARCH_AUTO_INDEX
   value: "True"
+{{- else }}
+# Ohne Elasticsearch sucht die Anwendung in der Datenbank: Die Bereitschaft (/health/ready/) hängt nicht am
+# Suchindex, und Änderungen werden nicht indexiert (sonst scheiterte jeder Versuch an localhost:9200)
+- name: HEALTH_READY_OPTIONAL
+  value: "elasticsearch"
+- name: ELASTICSEARCH_AUTO_INDEX
+  value: "False"
 {{- end }}
 - name: OPARL_FILES_ROOT
   value: /app/files

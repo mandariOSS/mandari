@@ -352,15 +352,15 @@ gotenberg:
     limits:
       memory: 1Gi
 
-# Tägliche Sicherung der Datenbank (CronJob <release>-backup): pg_dump im Format custom in ein eigenes Volume,
-# ältere Sicherungen als keepDays werden gelöscht. Gilt für die mitgelieferte und für eine externe Datenbank
+# Tägliche Sicherung der Datenbank (Deployment <release>-backup mit Zeitschleife): pg_dump im Format custom in ein
+# eigenes Volume, ältere Sicherungen als keepDays werden gelöscht. Gilt für die mitgelieferte und für eine externe Datenbank
 # (externalDatabase.url), mit website.enabled auch für die Datenbank der Website. Das Volume liegt im Cluster:
 # Es gehört in die Sicherung des Clusters (etwa Velero) oder wird regelmäßig nach außen kopiert, sonst
 # schützt es nicht vor dem Verlust des Knotens. Medien und Dokumente: deploy/kubernetes/README.md, „Sicherung“.
 backup:
   enabled: true
-  # Cron-Ausdruck in der Zeitzone des Clusters (meist UTC)
-  schedule: "15 2 * * *"
+  # Uhrzeit der täglichen Sicherung in UTC (HH:MM)
+  time: "02:15"
   keepDays: 7
   # pg_dump muss mindestens die Version des Servers haben; leer = postgres.image
   image: ""

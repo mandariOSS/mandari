@@ -86,9 +86,9 @@ installieren() {
         --values "$HIER/rauchtest-werte.yaml"
 }
 
-# Pods der Installation ohne Migrations- und Sicherungs-Jobs (die enden mit „Completed“)
+# Pods der Installation ohne die Migrations-Jobs (die enden mit „Completed“)
 pods() {
-    kubectl -n "$NAMESPACE" get pods -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component notin (migrate,backup)" "$@"
+    kubectl -n "$NAMESPACE" get pods -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component!=migrate" "$@"
 }
 
 pruefen() {
@@ -197,10 +197,9 @@ if [ "$UPGRADE" = true ]; then
 fi
 
 schritt "Sicherung der Datenbank"
-kubectl -n "$NAMESPACE" create job --from="cronjob/$RELEASE-backup" rauchtest-sicherung
-kubectl -n "$NAMESPACE" wait --for=condition=complete job/rauchtest-sicherung --timeout=300s \
-    || fehler "Die Sicherung ist nicht durchgelaufen."
-kubectl -n "$NAMESPACE" logs job/rauchtest-sicherung | tee /dev/stderr | grep -q "^gesichert: /backup/mandari-" \
-    || fehler "Keine Sicherungsdatei geschrieben."
+sicherung=$(kubectl -n "$NAMESPACE" exec "deploy/$RELEASE-backup" -c backup -- sh /skripte/sichern.sh) \
+    || fehler "Die Sicherung ist gescheitert."
+echo "$sicherung"
+echo "$sicherung" | grep -q "^gesichert: /backup/mandari-" || fehler "Keine Sicherungsdatei geschrieben."
 
 schritt "Rauchtest bestanden"

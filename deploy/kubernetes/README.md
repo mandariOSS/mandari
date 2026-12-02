@@ -98,7 +98,7 @@ PR-Prüfung vergleicht sie mit dem Chart). Für Updates ist Helm deutlich bequem
 | `proxy.enabled` | `true` | Webserver (Caddy) im Pod der Anwendung wie der Dienst `caddy` in Compose: sperrt Scanner-Pfade (`/.env`, `*.php`, `/wp-*` …) mit 404, setzt Sicherheits-Header (`Permissions-Policy`, Ersatz-CSP, HSTS bei TLS), komprimiert. Unabhängig vom Ingress-Controller |
 | `proxy.fileAccel` | `false` | Dokumente aus der Ablage liefert der Webserver aus (`FILE_ACCEL_REDIRECT`, [`docs/FILE_CACHE.md`](../../docs/FILE_CACHE.md)) |
 | `gotenberg.enabled` | `false` | PDF der Dokumente über Gotenberg wie das Compose-Profil `pdf` (`GOTENBERG_URL`, DEPLOYMENT.md, „PDF der Dokumente über Chromium“) |
-| `backup.enabled`, `backup.schedule`, `backup.keepDays` | `true`, `15 2 * * *`, `7` | Tägliche Sicherung der Datenbank (siehe „Sicherung“) |
+| `backup.enabled`, `backup.time`, `backup.keepDays` | `true`, `02:15` (UTC), `7` | Tägliche Sicherung der Datenbank (siehe „Sicherung“) |
 | `website.enabled` | `false` | Marketing-Website (Wagtail) mitinstallieren |
 | `website.host` | `""` | Eigener Hostname der Website; leer = nur clusterintern erreichbar |
 | `ingress.className` | `""` | Leer = Standard-Ingress-Klasse des Clusters (k3s: `traefik`) |
@@ -223,28 +223,29 @@ Anwendung (Beispiel in `values.yaml`), oder `ReadWriteMany` verwenden – Voraus
 
 ### Sicherung
 
-**Datenbank.** Der CronJob `mandari-backup` sichert die Datenbank jede Nacht mit `pg_dump` (Format custom)
-in das Volume `mandari-backup` und löscht Sicherungen, die älter als `backup.keepDays` sind; mit Website
-auch deren Datenbank. Das gilt auch für eine externe Datenbank (`externalDatabase.url`); dort muss
-`backup.image` mindestens die Version des Servers haben. Von Hand anstoßen und ansehen:
+**Datenbank.** Das Deployment `mandari-backup` sichert die Datenbank jeden Tag um `backup.time` (UTC) mit
+`pg_dump` (Format custom) in das Volume `mandari-backup` und löscht Sicherungen, die älter als
+`backup.keepDays` sind; mit Website auch deren Datenbank. Das gilt auch für eine externe Datenbank
+(`externalDatabase.url`); dort muss `backup.image` mindestens die Version des Servers haben. Ein Deployment
+statt eines CronJobs, weil viele Speicherklassen ein Volume erst binden, wenn ein Pod es einhängt; sonst
+bliebe `helm install --wait` am ungebundenen Volume hängen. Von Hand sichern und ansehen:
 
 ```bash
-kubectl -n mandari create job --from=cronjob/mandari-backup sicherung-jetzt
-kubectl -n mandari logs job/sicherung-jetzt
+kubectl -n mandari exec deploy/mandari-backup -- sh /skripte/sichern.sh
+kubectl -n mandari exec deploy/mandari-backup -- ls -lh /backup
+kubectl -n mandari logs deploy/mandari-backup          # Protokoll der täglichen Läufe
 ```
 
 Das Volume liegt im Cluster. Es schützt vor Fehlern in der Anwendung, nicht vor dem Verlust des Knotens:
 Es gehört in die Sicherung des Clusters (z. B. Velero) oder wird regelmäßig nach außen kopiert.
 
-Zurückspielen: Anwendung, Worker und Ingestor anhalten, damit niemand schreibt, dann in einem Pod mit dem
-Volume `mandari-backup` unter `/backup` (etwa ein Job nach dem Muster des CronJobs mit `command: ["sleep",
-"3600"]`) die Sicherung einspielen:
+Zurückspielen: Anwendung, Worker und Ingestor anhalten, damit niemand schreibt; der Pod der Sicherung hat
+`pg_restore` und das Volume:
 
 ```bash
-kubectl -n mandari scale deploy -l app.kubernetes.io/instance=mandari --replicas=0
-# im Pod mit dem Volume (Passwort im Secret, Eintrag postgres-password):
-pg_restore --clean --if-exists --no-owner \
-  -d "postgresql://mandari:<passwort>@mandari-postgres:5432/mandari" /backup/mandari-<zeitpunkt>.dump
+kubectl -n mandari scale deploy mandari mandari-worker mandari-worker-heavy mandari-worker-live mandari-ingestor --replicas=0
+kubectl -n mandari exec -it deploy/mandari-backup -- sh -c \
+  'pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" /backup/mandari-<zeitpunkt>.dump'
 # danach die Repliken aus den Werten des Charts wiederherstellen:
 helm upgrade mandari deploy/kubernetes/helm/mandari -n mandari --reset-then-reuse-values
 ```

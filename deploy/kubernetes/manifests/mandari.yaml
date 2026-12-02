@@ -91,6 +91,50 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
+  name: mandari-backup
+  labels:
+    helm.sh/chart: mandari-1.2.0
+    app.kubernetes.io/name: mandari
+    app.kubernetes.io/instance: mandari
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: backup
+data:
+  sichern.sh: |
+    #!/bin/sh
+    # Eine Sicherung jetzt: pg_dump (Format custom), dann ältere als BACKUP_KEEP_DAYS löschen
+    set -eu
+    stempel=$(date -u +%Y-%m-%dT%H%MZ)
+    sichern() {
+      ziel="/backup/$1-$stempel.dump"
+      # Erst vollständig schreiben, dann umbenennen: Ein abgebrochener Lauf hinterlässt nur *.teil
+      pg_dump --format=custom --no-owner --no-privileges --file="$ziel.teil" "$2"
+      mv "$ziel.teil" "$ziel"
+      echo "gesichert: $ziel ($(du -h "$ziel" | cut -f1))"
+    }
+    sichern mandari "$DATABASE_URL"
+    if [ -n "${WEBSITE_DATABASE_URL:-}" ]; then
+      sichern website "$WEBSITE_DATABASE_URL"
+    fi
+    find /backup -maxdepth 1 -name '*.dump' -mtime +"$BACKUP_KEEP_DAYS" -print -delete
+    find /backup -maxdepth 1 -name '*.teil' -mmin +60 -delete
+  zeitplan.sh: |
+    #!/bin/sh
+    # Einmal am Tag um BACKUP_TIME (UTC, HH:MM) sichern; ein Fehler wird gemeldet, die Schleife läuft weiter
+    echo "Sicherung täglich um $BACKUP_TIME UTC, Aufbewahrung $BACKUP_KEEP_DAYS Tage"
+    zuletzt=""
+    while true; do
+      if [ "$(date -u +%H:%M)" = "$BACKUP_TIME" ] && [ "$zuletzt" != "$(date -u +%F)" ]; then
+        zuletzt=$(date -u +%F)
+        sh /skripte/sichern.sh || echo "FEHLER: Sicherung vom $zuletzt gescheitert" >&2
+        date -u +%s > /tmp/letzte-sicherung
+      fi
+      sleep 20
+    done
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
   name: mandari-proxy
   labels:
     helm.sh/chart: mandari-1.2.0
@@ -692,6 +736,83 @@ spec:
         - name: proxy-config
           configMap:
             name: mandari-proxy
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mandari-backup
+  labels:
+    helm.sh/chart: mandari-1.2.0
+    app.kubernetes.io/name: mandari
+    app.kubernetes.io/instance: mandari
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: backup
+spec:
+  replicas: 1
+  # Nie zwei zugleich am selben Volume
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mandari
+      app.kubernetes.io/instance: mandari
+      app.kubernetes.io/component: backup
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mandari
+        app.kubernetes.io/instance: mandari
+        app.kubernetes.io/component: backup
+      annotations:
+        checksum/secret: ohne-helm
+    spec:
+      serviceAccountName: mandari
+      securityContext:
+        fsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+      # Beim Beenden darf eine laufende Sicherung nicht abbrechen; pg_dump einer kleinen Datenbank dauert Sekunden
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: backup
+          image: "postgres:16-alpine"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+          command: ["sh", "/skripte/zeitplan.sh"]
+          env:
+            - name: BACKUP_TIME
+              value: "02:15"
+            - name: BACKUP_KEEP_DAYS
+              value: "7"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: mandari-secrets
+                  key: database-url
+          volumeMounts:
+            - name: backup
+              mountPath: /backup
+            - name: skripte
+              mountPath: /skripte
+              readOnly: true
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 128Mi
+      volumes:
+        - name: backup
+          persistentVolumeClaim:
+            claimName: mandari-backup
+        - name: skripte
+          configMap:
+            name: mandari-backup
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -2275,85 +2396,6 @@ spec:
         resources:
           requests:
             storage: 2Gi
----
-apiVersion: batch/v1
-kind: CronJob
-metadata:
-  name: mandari-backup
-  labels:
-    helm.sh/chart: mandari-1.2.0
-    app.kubernetes.io/name: mandari
-    app.kubernetes.io/instance: mandari
-    app.kubernetes.io/version: "latest"
-    app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/component: backup
-spec:
-  schedule: "15 2 * * *"
-  concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 3
-  failedJobsHistoryLimit: 3
-  jobTemplate:
-    spec:
-      backoffLimit: 1
-      template:
-        metadata:
-          labels:
-            app.kubernetes.io/name: mandari
-            app.kubernetes.io/instance: mandari
-            app.kubernetes.io/component: backup
-        spec:
-          restartPolicy: Never
-          serviceAccountName: mandari
-          securityContext:
-            fsGroup: 1000
-            runAsNonRoot: true
-            runAsUser: 1000
-          containers:
-            - name: backup
-              image: "postgres:16-alpine"
-              imagePullPolicy: IfNotPresent
-              securityContext:
-                allowPrivilegeEscalation: false
-                capabilities:
-                  drop:
-                  - ALL
-              command:
-                - sh
-                - -c
-                - |
-                  set -eu
-                  stempel=$(date -u +%Y-%m-%dT%H%MZ)
-                  sichern() {
-                    ziel="/backup/$1-$stempel.dump"
-                    # Erst vollständig schreiben, dann umbenennen: Ein abgebrochener Lauf hinterlässt nur *.teil
-                    pg_dump --format=custom --no-owner --no-privileges --file="$ziel.teil" "$2"
-                    mv "$ziel.teil" "$ziel"
-                    echo "gesichert: $ziel ($(du -h "$ziel" | cut -f1))"
-                  }
-                  sichern mandari "$DATABASE_URL"
-                  find /backup -maxdepth 1 -name '*.dump' -mtime +7 -print -delete
-                  find /backup -maxdepth 1 -name '*.teil' -mmin +60 -delete
-                  echo "Sicherungen im Volume:"
-                  ls -lh /backup
-              env:
-                - name: DATABASE_URL
-                  valueFrom:
-                    secretKeyRef:
-                      name: mandari-secrets
-                      key: database-url
-              volumeMounts:
-                - name: backup
-                  mountPath: /backup
-              resources:
-                limits:
-                  memory: 512Mi
-                requests:
-                  cpu: 50m
-                  memory: 128Mi
-          volumes:
-            - name: backup
-              persistentVolumeClaim:
-                claimName: mandari-backup
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

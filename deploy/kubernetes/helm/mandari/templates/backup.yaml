@@ -1,9 +1,14 @@
 {{- if .Values.backup.enabled }}
 {{- /*
 Tägliche Sicherung der Datenbank (Issue #963): pg_dump im Format custom in das Volume <release>-backup, ältere
-Sicherungen als backup.keepDays werden gelöscht. Von Hand anstoßen:
-  kubectl -n <namespace> create job --from=cronjob/<release>-backup sicherung-jetzt
-Zurückspielen: deploy/kubernetes/README.md, „Sicherung“.
+Sicherungen als backup.keepDays werden gelöscht.
+
+Ein kleines Deployment mit Zeitschleife statt eines CronJobs: Speicherklassen mit WaitForFirstConsumer (local-path in
+k3s, viele CSI-Treiber) binden ein Volume erst, wenn ein Pod es einhängt. Ein CronJob hängt es erst zur ersten
+Sicherung ein; bis dahin bliebe das Volume ungebunden, und "helm install --wait" (install-k8s.sh) bräche ab.
+
+Von Hand sichern:  kubectl -n <namespace> exec deploy/<release>-backup -- sh /skripte/sichern.sh
+Zurückspielen:     deploy/kubernetes/README.md, „Sicherung“.
 */ -}}
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -25,82 +30,116 @@ spec:
     requests:
       storage: {{ .Values.backup.storage.size }}
 ---
-apiVersion: batch/v1
-kind: CronJob
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mandari.fullname" . }}-backup
+  labels:
+    {{- include "mandari.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+data:
+  sichern.sh: |
+    #!/bin/sh
+    # Eine Sicherung jetzt: pg_dump (Format custom), dann ältere als BACKUP_KEEP_DAYS löschen
+    set -eu
+    stempel=$(date -u +%Y-%m-%dT%H%MZ)
+    sichern() {
+      ziel="/backup/$1-$stempel.dump"
+      # Erst vollständig schreiben, dann umbenennen: Ein abgebrochener Lauf hinterlässt nur *.teil
+      pg_dump --format=custom --no-owner --no-privileges --file="$ziel.teil" "$2"
+      mv "$ziel.teil" "$ziel"
+      echo "gesichert: $ziel ($(du -h "$ziel" | cut -f1))"
+    }
+    sichern mandari "$DATABASE_URL"
+    if [ -n "${WEBSITE_DATABASE_URL:-}" ]; then
+      sichern website "$WEBSITE_DATABASE_URL"
+    fi
+    find /backup -maxdepth 1 -name '*.dump' -mtime +"$BACKUP_KEEP_DAYS" -print -delete
+    find /backup -maxdepth 1 -name '*.teil' -mmin +60 -delete
+  zeitplan.sh: |
+    #!/bin/sh
+    # Einmal am Tag um BACKUP_TIME (UTC, HH:MM) sichern; ein Fehler wird gemeldet, die Schleife läuft weiter
+    echo "Sicherung täglich um $BACKUP_TIME UTC, Aufbewahrung $BACKUP_KEEP_DAYS Tage"
+    zuletzt=""
+    while true; do
+      if [ "$(date -u +%H:%M)" = "$BACKUP_TIME" ] && [ "$zuletzt" != "$(date -u +%F)" ]; then
+        zuletzt=$(date -u +%F)
+        sh /skripte/sichern.sh || echo "FEHLER: Sicherung vom $zuletzt gescheitert" >&2
+        date -u +%s > /tmp/letzte-sicherung
+      fi
+      sleep 20
+    done
+---
+apiVersion: apps/v1
+kind: Deployment
 metadata:
   name: {{ include "mandari.fullname" . }}-backup
   labels:
     {{- include "mandari.labels" . | nindent 4 }}
     app.kubernetes.io/component: backup
 spec:
-  schedule: {{ .Values.backup.schedule | quote }}
-  concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 3
-  failedJobsHistoryLimit: 3
-  jobTemplate:
+  replicas: 1
+  # Nie zwei zugleich am selben Volume
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "mandari.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: backup
+  template:
+    metadata:
+      labels:
+        {{- include "mandari.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: backup
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
     spec:
-      backoffLimit: 1
-      template:
-        metadata:
-          labels:
-            {{- include "mandari.selectorLabels" . | nindent 12 }}
-            app.kubernetes.io/component: backup
-        spec:
-          restartPolicy: Never
-          serviceAccountName: {{ include "mandari.serviceAccountName" . }}
-          {{- with .Values.image.pullSecrets }}
-          imagePullSecrets:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
+      serviceAccountName: {{ include "mandari.serviceAccountName" . }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # Beim Beenden darf eine laufende Sicherung nicht abbrechen; pg_dump einer kleinen Datenbank dauert Sekunden
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: backup
+          image: {{ default .Values.postgres.image .Values.backup.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
-            {{- toYaml .Values.podSecurityContext | nindent 12 }}
-          containers:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          command: ["sh", "/skripte/zeitplan.sh"]
+          env:
+            - name: BACKUP_TIME
+              value: {{ .Values.backup.time | quote }}
+            - name: BACKUP_KEEP_DAYS
+              value: {{ .Values.backup.keepDays | int | toString | quote }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mandari.secretName" . }}
+                  key: database-url
+            {{- if .Values.website.enabled }}
+            - name: WEBSITE_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mandari.secretName" . }}
+                  key: website-database-url
+            {{- end }}
+          volumeMounts:
             - name: backup
-              image: {{ default .Values.postgres.image .Values.backup.image | quote }}
-              imagePullPolicy: {{ .Values.image.pullPolicy }}
-              securityContext:
-                {{- toYaml .Values.securityContext | nindent 16 }}
-              command:
-                - sh
-                - -c
-                - |
-                  set -eu
-                  stempel=$(date -u +%Y-%m-%dT%H%MZ)
-                  sichern() {
-                    ziel="/backup/$1-$stempel.dump"
-                    # Erst vollständig schreiben, dann umbenennen: Ein abgebrochener Lauf hinterlässt nur *.teil
-                    pg_dump --format=custom --no-owner --no-privileges --file="$ziel.teil" "$2"
-                    mv "$ziel.teil" "$ziel"
-                    echo "gesichert: $ziel ($(du -h "$ziel" | cut -f1))"
-                  }
-                  sichern mandari "$DATABASE_URL"
-                  {{- if .Values.website.enabled }}
-                  sichern website "$WEBSITE_DATABASE_URL"
-                  {{- end }}
-                  find /backup -maxdepth 1 -name '*.dump' -mtime +{{ .Values.backup.keepDays | int }} -print -delete
-                  find /backup -maxdepth 1 -name '*.teil' -mmin +60 -delete
-                  echo "Sicherungen im Volume:"
-                  ls -lh /backup
-              env:
-                - name: DATABASE_URL
-                  valueFrom:
-                    secretKeyRef:
-                      name: {{ include "mandari.secretName" . }}
-                      key: database-url
-                {{- if .Values.website.enabled }}
-                - name: WEBSITE_DATABASE_URL
-                  valueFrom:
-                    secretKeyRef:
-                      name: {{ include "mandari.secretName" . }}
-                      key: website-database-url
-                {{- end }}
-              volumeMounts:
-                - name: backup
-                  mountPath: /backup
-              resources:
-                {{- toYaml .Values.backup.resources | nindent 16 }}
-          volumes:
-            - name: backup
-              persistentVolumeClaim:
-                claimName: {{ include "mandari.fullname" . }}-backup
+              mountPath: /backup
+            - name: skripte
+              mountPath: /skripte
+              readOnly: true
+          resources:
+            {{- toYaml .Values.backup.resources | nindent 12 }}
+      volumes:
+        - name: backup
+          persistentVolumeClaim:
+            claimName: {{ include "mandari.fullname" . }}-backup
+        - name: skripte
+          configMap:
+            name: {{ include "mandari.fullname" . }}-backup
 {{- end }}
