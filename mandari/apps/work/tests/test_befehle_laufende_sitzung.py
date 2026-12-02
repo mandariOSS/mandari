@@ -347,6 +347,31 @@ def test_handler_ist_die_fachfunktion_und_freigegeben(name: str) -> None:
 # =============================================================================
 
 
+def test_notizen_mit_zustand_des_editors(welt: Welt) -> None:
+    """Das Live-Mitschreiben speichert über denselben Befehl, mit dem Zustand des gemeinsamen Editors (Issue #1590)."""
+    import base64
+
+    from apps.work.faction.models import FactionNotesState
+
+    client = _client(welt.vorsitz.user)
+    zustand = b"yjs-zustand-" + bytes(range(32))
+
+    response = _api(
+        client,
+        welt.org,
+        ls.NOTIZEN,
+        {**_am_top(welt), "html": "<p>Live</p>", "state": base64.b64encode(zustand).decode()},
+    )
+
+    assert response.status_code == 201, response.content
+    item = FactionAgendaItem.objects.get(pk=welt.item.pk)
+    assert sitzung.notizen(item) == "<p>Live</p>"
+    gespeichert = FactionNotesState.objects.get(item=item)
+    gespeichert.item = item
+    assert gespeichert.get_state() == zustand
+    assert gespeichert.stand == response.json()["data"]["stand"] == sitzung.fingerabdruck("<p>Live</p>")
+
+
 class TestAblehnungen:
     def test_andere_organisation(self, welt: Welt, make_member: Any) -> None:
         from apps.common.tests.factories import OrganizationFactory
@@ -380,6 +405,16 @@ class TestAblehnungen:
         assert leer.json()["detail"] == ls.AUFGABE_FEHLT
         assert leer.json()["type"].endswith("/unzulaessig")
         assert not Task.objects.filter(organization=welt.org).exists()
+
+    def test_zustand_des_editors_muss_lesbar_sein(self, welt: Welt) -> None:
+        client = _client(welt.vorsitz.user)
+
+        response = _api(client, welt.org, ls.NOTIZEN, {**_am_top(welt), "html": "<p>A</p>", "state": "kein base64!"})
+
+        assert response.status_code == 422
+        assert response.json()["detail"] == ls.ZUSTAND_UNGUELTIG
+        assert response.json()["errors"][0]["pointer"] == "/state"
+        assert sitzung.notizen(FactionAgendaItem.objects.get(pk=welt.item.pk)) == ""
 
     def test_nichtoeffentlicher_top_nur_fuer_vereidigte(self, welt: Welt, make_member: Any) -> None:
         intern = FactionAgendaItem.objects.create(

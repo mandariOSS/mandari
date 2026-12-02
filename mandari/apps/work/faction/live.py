@@ -12,9 +12,9 @@ Rechte serverseitig, bei jeder Verbindung und spätestens alle ``ZUGRIFF_NEU_PRU
   ``faction.view_public``; nichtöffentliche TOPs (auch als Unterpunkt) nur für Vereidigte – auch lesend;
 - schreiben nur mit Protokollrecht (``sitzung.darf_protokollieren``): nicht mehr nach der Genehmigung.
 
-Gespeichert wird über :func:`apps.work.faction.sitzung.notizen_speichern`: der Yjs-Zustand verschlüsselt
-(``FactionNotesState``) und das HTML im bisherigen Notizenfeld, damit Protokoll, PDF, Versand und Fassungen
-unverändert bleiben. Speichert jemand ohne Verbindung (Rückfall auf das Formular, Protokollseite), verwirft der
+Gespeichert wird über den Befehl ``work.factionagendaitem.update_notes`` (Issue #1590, wie jede Änderung in Work) und
+damit über :func:`apps.work.faction.sitzung.notizen_speichern`: der Yjs-Zustand verschlüsselt (``FactionNotesState``)
+und das HTML im bisherigen Notizenfeld, damit Protokoll, PDF, Versand und Fassungen unverändert bleiben. Speichert jemand ohne Verbindung (Rückfall auf das Formular, Protokollseite), verwirft der
 Server den Zustand und die verbundenen Editoren bauen ihn aus den neuen Notizen auf (``neu_aufbauen``).
 
 Protokoll (JSON, Binärdaten base64 wie im Dokumenteditor):
@@ -229,7 +229,7 @@ class ProtokollNotizenConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc
         if fuellt and fuellt != self.kennung:
             logger.debug("Live-Notizen %s: Speichern von %s übersprungen, %s füllt", self.item_id, self.kennung, fuellt)
             return
-        ergebnis = await self._persistieren(zustand, html)
+        ergebnis = await self._persistieren(data, zustand, html)
         if ergebnis is None:
             logger.debug("Live-Notizen %s: Speichern von %s ohne Recht", self.item_id, self.kennung)
             return
@@ -251,7 +251,15 @@ class ProtokollNotizenConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc
             )
 
     @database_sync_to_async  # type: ignore[untyped-decorator]
-    def _persistieren(self, zustand: bytes, html: str) -> dict[str, Any] | None:
+    def _persistieren(self, daten: str, zustand: bytes, html: str) -> dict[str, Any] | None:
+        """
+        Notizen und Zustand über den Befehl ``work.factionagendaitem.update_notes`` speichern (Issue #1590): Rechte
+        (Protokollrecht, Nichtöffentliches, Genehmigung) prüft der Befehl bei jedem Speichern, nicht erst bei der
+        nächsten Rechteprüfung der Verbindung. ``None`` ohne Recht; ``abweichung``, wenn inzwischen jemand ohne
+        Verbindung gespeichert hat (409).
+        """
+        from apps.work import befehle
+        from apps.work.befehle.laufende_sitzung import NOTIZEN
         from apps.work.sanitize import safe_editor_html
 
         from . import sitzung
@@ -259,19 +267,27 @@ class ProtokollNotizenConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc
         if len(html) > sitzung.NOTIZEN_MAX_ZEICHEN:
             return None
         item = self._top()
-        # Genehmigung oder Statuswechsel gelten sofort, nicht erst bei der nächsten Rechteprüfung
-        if item is None or not sitzung.darf_protokollieren(self.membership, item.meeting):
+        if item is None or self.membership is None:
             return None
         vorher = sitzung.fingerabdruck(sitzung.notizen(item))
-        ergebnis = sitzung.notizen_speichern(item, html, basis=self.basis, membership=self.membership, yjs=zustand)
-        if not ergebnis.gespeichert:
-            return {"abweichung": True, "html": ergebnis.html}
-        um = timezone.localtime(ergebnis.geaendert_um).strftime("%H:%M") if ergebnis.geaendert_um else ""
+        inhalt: dict[str, Any] = {"item": str(item.pk), "meeting": str(item.meeting_id), "html": html, "state": daten}
+        if self.basis:
+            inhalt["base"] = self.basis
+        ergebnis = befehle.ausfuehren_fuer(self.membership.user, item.meeting.organization, NOTIZEN, inhalt)
+        if ergebnis.quittung is None:
+            if ergebnis.problem is not None and ergebnis.problem.status == 409:
+                return {"abweichung": True, "html": sitzung.notizen(self._top() or item)}
+            return None
+        item = self._top() or item
+        notizen = sitzung.notizen(item)
+        stand = str(ergebnis.quittung.data.get("stand") or sitzung.fingerabdruck(notizen))
+        geaendert_um = item.notes_updated_at
+        um = timezone.localtime(geaendert_um).strftime("%H:%M") if geaendert_um else ""
         return {
-            "stand": ergebnis.stand,
+            "stand": stand,
             "um": um,
-            "geaendert": ergebnis.stand != vorher,
-            "html": str(safe_editor_html(ergebnis.html)),
+            "geaendert": stand != vorher,
+            "html": str(safe_editor_html(notizen)),
         }
 
     # -- Gruppen-Nachrichten ---------------------------------------------------------------------------------

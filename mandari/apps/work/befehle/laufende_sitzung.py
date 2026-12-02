@@ -8,7 +8,8 @@ Sichtschutz für Nichtöffentliches (Issue #64) liegen hier, das Schreiben bei d
 (``sitzung``, ``tasks.services``, ``agenda``). Nichtöffentliche TOPs sind für Nicht-Vereidigte gesperrt (403).
 
 - **Protokoll am TOP** (wer protokollieren darf, auch die Schriftführung): ``work.factionagendaitem.update_notes``
-  (Notizen mit Erkennung gleichzeitiger Änderungen) und ``.assign_tasks`` (Aufgaben an Personen und Gruppen).
+  (Notizen mit Erkennung gleichzeitiger Änderungen, aus dem Formular und aus dem Live-Mitschreiben mit dem Zustand des
+  gemeinsamen Editors, :mod:`apps.work.faction.live`) und ``.assign_tasks`` (Aufgaben an Personen und Gruppen).
 - **Aufgabe abhaken:** ``work.factionagendaitem.toggle_task`` (mit dem Recht des Aufgabenboards an der Aufgabe).
 - **Anwesenheit und Rollen:** ``work.factionattendance.record`` (Status und Teilnahmeart, Mitglieder ohne
   Einladung) und ``work.factionmeeting.assign_roles`` (Sitzungsleitung und Schriftführung).
@@ -22,6 +23,8 @@ Beschluss, Datei, RIS-Vorlage, eigenes Dokument und Gäste nutzen die Befehle de
 
 from __future__ import annotations
 
+import base64
+import binascii
 from datetime import date
 from typing import Any, Final
 
@@ -45,6 +48,7 @@ NOTIZEN_KONFLIKT: Final = (
     "Die Notizen wurden inzwischen an anderer Stelle gespeichert. Beide Fassungen bleiben erhalten; bitte führen Sie "
     "sie zusammen."
 )
+ZUSTAND_UNGUELTIG: Final = "Der Zustand des Editors ist nicht lesbar."
 AUFGABE_FEHLT: Final = "Bitte beschreiben Sie die Aufgabe."
 NIEMAND: Final = "Die Auswahl enthält niemanden, der die Aufgabe bekommen kann."
 AUFGABE_GESPERRT: Final = "Keine Berechtigung für diese Aufgabe."
@@ -103,14 +107,21 @@ def _protokollieren(kontext: Kontext, meeting: Any) -> None:
 def notizen_speichern(kontext: Kontext) -> HandlerResult:
     """
     Notizen eines TOPs speichern, nur wenn niemand inzwischen gespeichert hat (``base``); sonst 409 mit dem aktuellen
-    Stand. Gleicher Text ist nie ein Konflikt (``sitzung.notizen_speichern``).
+    Stand. Gleicher Text ist nie ein Konflikt (``sitzung.notizen_speichern``). ``state``: Zustand des gemeinsamen
+    Editors aus dem Live-Mitschreiben (base64), gespeichert mit den Notizen.
     """
     from apps.work.faction import sitzung as live
 
+    zustand: bytes | None = None
+    if (roh := kontext.inhalt.get("state")) is not None:
+        try:
+            zustand = base64.b64decode(str(roh), validate=True)
+        except (ValueError, binascii.Error):
+            raise CommandError.rule(ZUSTAND_UNGUELTIG, "state") from None
     item = _top(kontext)
     _protokollieren(kontext, item.meeting)
     ergebnis = live.notizen_speichern(
-        item, kontext.inhalt["html"], basis=kontext.inhalt.get("base"), membership=kontext.membership
+        item, kontext.inhalt["html"], basis=kontext.inhalt.get("base"), membership=kontext.membership, yjs=zustand
     )
     if not ergebnis.gespeichert:
         raise CommandError.of(409, "konflikt", NOTIZEN_KONFLIKT, stand=ergebnis.stand)

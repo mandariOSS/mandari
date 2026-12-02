@@ -260,6 +260,27 @@ def test_zustand_verschluesselt_und_notizen_im_bisherigen_feld(vorsitz: Any, top
 
 
 @pytest.mark.django_db(transaction=True)
+def test_speichern_laeuft_ueber_den_befehl(vorsitz: Any, top: Any) -> None:
+    """Jede Änderung in Work ist ein Befehl (Issue #1590): auch das Speichern aus dem Live-Mitschreiben."""
+    from apps.events.models import IdempotencyKey
+    from apps.work.befehle.laufende_sitzung import NOTIZEN
+
+    async def lauf() -> None:
+        kommunikator, _, _ = await _verbinden(vorsitz.user, top)
+        await kommunikator.send_json_to({"type": "yjs_save", "data": _b64(ZUSTAND), "html": "<p>Befehl</p>"})
+        await _bis(kommunikator, "yjs_saved")
+        await kommunikator.disconnect()
+
+    asyncio.run(lauf())
+
+    eintrag = IdempotencyKey.objects.get(label=NOTIZEN)
+    assert eintrag.scope.startswith(f"org:{top.meeting.organization_id}")
+    assert str(vorsitz.user.pk) in eintrag.scope
+    top.refresh_from_db()
+    assert sitzung.notizen(top) == "<p>Befehl</p>"
+
+
+@pytest.mark.django_db(transaction=True)
 def test_nur_ein_editor_fuellt_den_leeren_zustand(vorsitz: Any, make_member: Any, org: Any, top: Any) -> None:
     sitzung.notizen_speichern(top, "<p>Vorhanden</p>", basis=None, membership=vorsitz)
     schrift = make_member(org, ["faction.view_public", "protocols.edit"], email="schrift@example.org")
