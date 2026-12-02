@@ -98,6 +98,30 @@ def test_letzte_verbindung_legt_sofort_eine_fassung_an(org: Any, autorin: Any, d
     assert MotionRevision.objects.filter(motion=dokument).count() == 2
 
 
+def test_letzte_verbindung_auch_nach_freigabe_und_ohne_schreibrecht(
+    org: Any, autorin: Any, dokument: Motion, make_member: Any
+) -> None:
+    """``final`` ändert keinen Inhalt: Zugriff genügt, auch wenn das Dokument inzwischen gesperrt ist."""
+    _api(autorin.user, org, {"document": str(dokument.pk), "content": "<p>Zur Freigabe</p>"})
+    _api(autorin.user, org, {"document": str(dokument.pk), "content": "<p>Freigegeben</p>"})
+    Motion.objects.filter(pk=dokument.pk).update(status="submitted")
+
+    assert _api(autorin.user, org, {"document": str(dokument.pk), "final": True}).status_code == 201
+    fassungen = MotionRevision.objects.filter(motion=dokument).order_by("created_at")
+    assert cast(Any, fassungen.last()).get_content_decrypted() == "<p>Freigegeben</p>"
+
+    lesend = make_member(org, ["motions.view", "motions.view_drafts"], email="lesend@example.org")
+    Motion.objects.filter(pk=dokument.pk).update(status="draft")
+    _api(autorin.user, org, {"document": str(dokument.pk), "content": "<p>Weiter</p>"})
+    assert _api(lesend.user, org, {"document": str(dokument.pk), "final": True}).status_code == 201
+    assert cast(Any, MotionRevision.objects.filter(motion=dokument).latest("created_at")).get_content_decrypted() == (
+        "<p>Weiter</p>"
+    )
+    # Inhalt sichert nur, wer bearbeiten darf
+    antwort = _api(lesend.user, org, {"document": str(dokument.pk), "content": "<p>X</p>", "final": True})
+    assert antwort.status_code == 403
+
+
 def test_fassung_nach_der_wartezeit(org: Any, autorin: Any, dokument: Motion) -> None:
     _api(autorin.user, org, {"document": str(dokument.pk), "content": "<p>Erste</p>"})
     frueher = timezone.now() - timedelta(seconds=dokument_live.LIVE_FASSUNG_ABSTAND + 1)
@@ -109,7 +133,7 @@ def test_fassung_nach_der_wartezeit(org: Any, autorin: Any, dokument: Motion) ->
 
 
 def test_nur_mit_stufe_bearbeiten(org: Any, dokument: Motion, make_member: Any) -> None:
-    lesend = make_member(org, ["motions.view"], email="lesend@example.org")
+    lesend = make_member(org, ["motions.view", "motions.view_drafts"], email="lesend@example.org")
 
     antwort = _api(lesend.user, org, {"document": str(dokument.pk), "state": _b64(ZUSTAND), "content": "<p>X</p>"})
 
@@ -169,7 +193,26 @@ def test_consumer_sichert_ueber_den_befehl(autorin: Any, dokument: Motion) -> No
     eintrag = IdempotencyKey.objects.get(label=dokument_live.LIVE_SICHERN)
     assert eintrag.scope == f"org:{dokument.organization_id} user:{autorin.user.pk}"
 
+    # Ein unveränderter Stand geht nicht noch einmal an den Befehl (der Browser sichert alle paar Sekunden)
+    assert async_to_sync(consumer._persist_yjs_state)(_b64(ZUSTAND), "<p>Live</p>") == stand
+    assert IdempotencyKey.objects.filter(label=dokument_live.LIVE_SICHERN).count() == 1
+
     # Letzte Verbindung schließt: Fassung über denselben Befehl
     MotionRevision.objects.filter(motion=dokument).delete()
     async_to_sync(consumer._create_disconnect_revision)()
     assert MotionRevision.objects.filter(motion=dokument).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_consumer_meldet_abgelehnte_sicherung(autorin: Any, dokument: Motion) -> None:
+    """Lehnt der Befehl ab (hier: inzwischen eingereicht), merkt sich die Verbindung das für yjs_save_rejected."""
+    consumer = DocumentCollaborationConsumer()
+    consumer.document_id = str(dokument.pk)
+    consumer.user = autorin.user
+    consumer.user_info = {"access_level": "edit"}
+    Motion.objects.filter(pk=dokument.pk).update(status="submitted")
+
+    assert async_to_sync(consumer._persist_yjs_state)(_b64(ZUSTAND), "<p>Zu spät</p>") is None
+
+    assert consumer.sicherung_abgelehnt
+    assert _text(dokument) == "<p>Alt</p>"

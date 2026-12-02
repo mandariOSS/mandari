@@ -45,8 +45,12 @@ def live_sichern(kontext: Kontext) -> HandlerResult:
     """
     Stand der Live-Bearbeitung sichern: Zustand des gemeinsamen Editors (``state``) und Text (``content``). Ohne
     Konfliktprüfung (der gemeinsame Editor führt zusammen) und ohne Neuladen; eine Fassung höchstens alle
-    ``LIVE_FASSUNG_ABSTAND`` Sekunden, mit ``final`` (letzte Verbindung schließt) sofort. Stufe Bearbeiten in der
-    Live-Bearbeitung (``get_collab_access_level``, mit Status-Sperre), unter der Zeilensperre geprüft.
+    ``LIVE_FASSUNG_ABSTAND`` Sekunden, mit ``final`` (letzte Verbindung schließt) sofort.
+
+    Zustand und Text sichert nur, wer in der Live-Bearbeitung die Stufe Bearbeiten hat (``get_collab_access_level``,
+    mit Status-Sperre): vor dem Bereinigen geprüft und noch einmal unter der Zeilensperre. ``final`` allein ändert
+    keinen Inhalt; dafür genügt Zugriff auf das Dokument, auch wenn es inzwischen gesperrt ist (Fassung zum Stand der
+    Freigabe oder Einreichung).
     """
     zustand: bytes | None = None
     if roh := kontext.inhalt.get("state"):
@@ -55,15 +59,18 @@ def live_sichern(kontext: Kontext) -> HandlerResult:
         except (ValueError, binascii.Error):
             raise CommandError.rule(ZUSTAND_UNGUELTIG, "state") from None
     text = kontext.inhalt.get("content")
-    # Bereinigt wird vor der Zeilensperre (Positivliste des Editors, apps/work/sanitize.py)
-    neu = sanitize_editor_html(str(text)) if text is not None else None
+    schreibt = zustand is not None or text is not None
     gefunden: Motion = kontext.hole(
         Motion.objects.defer(*Motion.YJS_FIELDS), kontext.inhalt["document"], meldung=DOKUMENT_UNBEKANNT
     )
-    # Frisch und gesperrt: Wird das Dokument gerade freigegeben oder eingereicht, wartet der Statuswechsel, und die
-    # Stufe gilt für diesen Stand (Status-Sperre, nur ``motions.edit_all`` schreibt dann weiter)
+    if not _darf(gefunden, kontext.membership, schreibt=schreibt):
+        raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
+    # Bereinigt wird vor der Zeilensperre (Positivliste des Editors, apps/work/sanitize.py)
+    neu = sanitize_editor_html(str(text)) if text is not None else None
+    # Frisch und gesperrt: Wird das Dokument inzwischen freigegeben oder eingereicht, wartet der Statuswechsel, und
+    # die Stufe gilt für diesen Stand (Status-Sperre, nur ``motions.edit_all`` schreibt dann weiter)
     motion = lock_for_save(gefunden)
-    if motion.get_collab_access_level(kontext.membership) != "edit":
+    if not _darf(motion, kontext.membership, schreibt=schreibt):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
     try:
         alt = motion.get_content_decrypted() or ""
@@ -83,6 +90,12 @@ def live_sichern(kontext: Kontext) -> HandlerResult:
     if geaendert or kontext.inhalt.get("final"):
         _live_fassung(motion, gespeichert, kontext.membership, sofort=bool(kontext.inhalt.get("final")))
     return kontext.quittung(motion, content_hash=content_fingerprint(gespeichert) if text is not None else None)
+
+
+def _darf(motion: Motion, membership: Any, *, schreibt: bool) -> bool:
+    """Schreiben: Stufe Bearbeiten in der Live-Bearbeitung; nur Fassung beim Verbindungsende: Zugriff genügt."""
+    stufe = motion.get_collab_access_level(membership)
+    return stufe == "edit" if schreibt else stufe is not None
 
 
 def _live_fassung(motion: Motion, inhalt: str, membership: Any, *, sofort: bool) -> None:

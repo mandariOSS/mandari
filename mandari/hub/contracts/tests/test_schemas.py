@@ -1105,8 +1105,8 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/change_summary": 500,
     },
     "work.document.save_live": {
-        "#/properties/state": 16000000,
-        "#/properties/content": 5000000,
+        "#/properties/state": 16777216,
+        "#/properties/content": 16777216,
     },
     "work.template.create": {
         "#/properties/content_template": 200000,

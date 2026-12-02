@@ -10,6 +10,7 @@ Protocol: JSON messages with base64-encoded binary Yjs data.
 
 import base64
 import binascii
+import hashlib
 import logging
 import re
 import time
@@ -156,6 +157,11 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         # ein spaetes yjs_save (Tab-Wechsel, beforeunload, destroy) darf den
         # inzwischen per POST gespeicherten Inhalt nicht mehr ueberschreiben (#184).
         self.veraltet = False
+        # Zuletzt gesicherter Stand (Fingerabdruck von Zustand und HTML, Fingerabdruck des Textes): Der Browser sichert
+        # alle paar Sekunden, auch ohne Änderung; ein unveränderter Stand geht nicht noch einmal an den Befehl.
+        self._gesichert: tuple[str, str] | None = None
+        # Der Befehl hat die letzte Sicherung abgelehnt (Recht, Größe): Der Browser bekommt yjs_save_rejected
+        self.sicherung_abgelehnt = False
         # Kennung des Editorfensters (#1018), leer bei älteren Clients
         self.fenster = ""
 
@@ -291,6 +297,9 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
                 # Fingerabdruck des gespeicherten Inhalts zurückmelden: Von diesem Stand
                 # geht der Client aus, wenn er später ohne Verbindung speichert (#184).
                 await self.send_json({"type": "yjs_saved", "content_hash": content_hash})
+            elif self.sicherung_abgelehnt:
+                # Nichts gesichert: Der Editor zeigt die Sicherung als offen statt „gespeichert“
+                await self.send_json({"type": "yjs_save_rejected", "reason": "abgelehnt"})
 
     def _schreibt(self) -> bool:
         return bool(self.user_info and self.user_info.get("access_level") == "edit")
@@ -495,19 +504,28 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         # Auch der Yjs-Binärzustand darf nur von Schreibberechtigten persistiert werden - sonst könnte ein Nutzer mit
         # view/comment den gemeinsamen Dokumentzustand überschreiben. Die Stufe der Verbindung entscheidet, ob es
         # etwas zu sichern gibt; ob die Person (noch) schreiben darf, prüft der Befehl.
+        self.sicherung_abgelehnt = False
         if not data_b64 and html is None:
             return None
         if not (self.user_info and self.user_info.get("access_level") == "edit"):
             return None
+        stand = hashlib.sha256(f"{data_b64 or ''}|{html if html is not None else '-'}".encode()).hexdigest()
+        if self._gesichert is not None and self._gesichert[0] == stand:
+            return self._gesichert[1] or None
         inhalt = {}
         if data_b64:
             inhalt["state"] = data_b64
         if html is not None:
             inhalt["content"] = html
         ergebnis = self._sichern(inhalt)
-        if ergebnis is None or ergebnis.quittung is None:
+        if ergebnis is None:
             return None
-        return ergebnis.quittung.data.get("content_hash")
+        if ergebnis.quittung is None:
+            self.sicherung_abgelehnt = True
+            return None
+        content_hash = ergebnis.quittung.data.get("content_hash")
+        self._gesichert = (stand, content_hash or "")
+        return content_hash
 
     def _sichern(self, inhalt):
         """``work.document.save_live`` für die Person der Verbindung; ``None``, wenn es das Dokument nicht mehr gibt."""
@@ -522,8 +540,14 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         ergebnis = befehle.ausfuehren_fuer(
             self.user, organisation, LIVE_SICHERN, {"document": str(self.document_id), **inhalt}
         )
-        if ergebnis.problem is not None and ergebnis.problem.status >= 500:
-            logger.warning(f"Failed to persist Yjs state for {self.document_id}: {ergebnis.problem.detail}")
+        if ergebnis.problem is not None:
+            # Abgelehnt (Recht, Status-Sperre, Größe) oder gescheitert: nie still, der Inhalt bleibt sonst ungesichert
+            logger.warning(
+                "Sicherung der Live-Bearbeitung von %s abgelehnt: %s %s",
+                self.document_id,
+                ergebnis.problem.status,
+                ergebnis.problem.kind,
+            )
         return ergebnis
 
     @database_sync_to_async

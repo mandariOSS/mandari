@@ -260,7 +260,11 @@ def _live_speichern(user: Any, motion: Motion) -> bool:
         await communicator.send_json_to(
             {"type": "yjs_save", "data": base64.b64encode(b"neuer-zustand").decode("ascii"), "html": NEU}
         )
-        bestaetigt = not await communicator.receive_nothing(timeout=1)
+        # Bestätigt ist nur yjs_saved; eine abgelehnte Sicherung meldet der Server mit yjs_save_rejected (Issue #1590)
+        if await communicator.receive_nothing(timeout=1):
+            bestaetigt = False
+        else:
+            bestaetigt = (await communicator.receive_json_from())["type"] == "yjs_saved"
         await communicator.disconnect()
         return bestaetigt
 

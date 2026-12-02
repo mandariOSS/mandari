@@ -8843,7 +8843,7 @@ Beispiel 2:
 
 ### work.document.save_live v1
 
-**Stand der Live-Bearbeitung sichern.** Sichert aus der Live-Bearbeitung im Editor (WebSocket, Issue #1590) den Zustand des gemeinsamen Editors und den Text eines Dokuments der Fraktion in Work. Anders als work.document.save ohne Konfliktprüfung (der gemeinsame Editor führt die Änderungen zusammen) und ohne Aufforderung zum Neuladen; eine Fassung des Textes entsteht höchstens alle zehn Minuten und mit final, wenn die letzte Verbindung zum Dokument schließt. Der Text wird auf die Positivliste des Editors bereinigt; ein leerer Text ändert ihn nicht. Nötig ist die Stufe Bearbeiten in der Live-Bearbeitung (mit Status-Sperre), geprüft unter der Zeilensperre des Dokuments. Recht in der Organisation: Dokumente ansehen; Gäste mit Freigabe zum Bearbeiten. Nur von der Person selbst aus der eigenen Oberfläche, nie über das Access-Token einer Anwendung (403); Anwendungen speichern mit work.document.save. Die Quittung nennt den Fingerabdruck des gespeicherten Textes. Handler: apps.work.
+**Stand der Live-Bearbeitung sichern.** Sichert aus der Live-Bearbeitung im Editor (WebSocket, Issue #1590) den Zustand des gemeinsamen Editors und den Text eines Dokuments der Fraktion in Work. Anders als work.document.save ohne Konfliktprüfung (der gemeinsame Editor führt die Änderungen zusammen) und ohne Aufforderung zum Neuladen; eine Fassung des Textes entsteht höchstens alle zehn Minuten und mit final, wenn die letzte Verbindung zum Dokument schließt. Der Text wird auf die Positivliste des Editors bereinigt; ein leerer Text ändert ihn nicht. Zustand und Text sichert nur, wer in der Live-Bearbeitung die Stufe Bearbeiten hat (mit Status-Sperre), geprüft auch unter der Zeilensperre des Dokuments; für final allein genügt Zugriff auf das Dokument. Recht in der Organisation: Dokumente ansehen; Gäste mit Freigabe zum Bearbeiten. Nur von der Person selbst aus der eigenen Oberfläche, nie über das Access-Token einer Anwendung (403); Anwendungen speichern mit work.document.save. Die Quittung nennt den Fingerabdruck des gespeicherten Textes. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8853,9 +8853,9 @@ Beispiel 2:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
-| `state` | nein, Inhalt | Zeichenkette (höchstens 16000000 Zeichen) | Zustand des gemeinsamen Editors (Yjs, base64); wird verschlüsselt gespeichert. Optional. |
-| `content` | nein, Inhalt | Zeichenkette (höchstens 5000000 Zeichen) | Text des Dokuments als HTML des Editors, wie ihn der gemeinsame Editor gerade zeigt. Optional. |
-| `final` | nein | Wahrheitswert | Die letzte Verbindung zum Dokument schließt: Fassung des gespeicherten Textes ohne die Wartezeit von zehn Minuten, wenn er sich seit der letzten Fassung geändert hat. |
+| `state` | nein, Inhalt | Zeichenkette (höchstens 16777216 Zeichen) | Zustand des gemeinsamen Editors (Yjs, base64); wird verschlüsselt gespeichert. Optional. Höchstens so groß wie eine Nachricht der Live-Bearbeitung (16 MiB). |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 16777216 Zeichen) | Text des Dokuments als HTML des Editors, wie ihn der gemeinsame Editor gerade zeigt, mit eingebetteten Bildern. Optional. Höchstens so groß wie eine Nachricht der Live-Bearbeitung (16 MiB). |
+| `final` | nein | Wahrheitswert | Die letzte Verbindung zum Dokument schließt: Fassung des gespeicherten Textes ohne die Wartezeit von zehn Minuten, wenn er sich seit der letzten Fassung geändert hat. Dafür genügt Zugriff auf das Dokument, auch wenn es inzwischen gesperrt ist. |
 
 Beispiel 1:
 
