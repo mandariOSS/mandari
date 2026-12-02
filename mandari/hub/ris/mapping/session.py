@@ -256,6 +256,22 @@ class SessionUris:
         return f"{self.obj('meeting', meeting_pk)}kommparl/invitation-receipt/"
 
 
+def public_modified(obj: Any) -> Any:
+    """
+    ``modified`` eines Session-Objekts in der öffentlichen Ausgabe (Issue #1229): ``updated_at``, außer die letzte
+    Änderung war eine erfasste, die die Öffentlichkeit nicht erfährt (interne Notiz, nichtöffentlicher Teil). Dann hat
+    ``apps.session.hub_events`` ``nonpublic_updated_at`` auf eben dieses ``updated_at`` und ``public_modified_at`` auf das
+    ``modified`` davor gesetzt, und es gilt weiter. Das Profil Änderungsfeed verlangt für jede Änderung von ``modified``
+    einen Eintrag. Jede spätere Änderung, ob mit Ereignis oder ohne (Verwaltung, Wartung), verschiebt ``updated_at`` und
+    zeigt sich wieder; so bleibt auch der Abgleich in den RIS-Bestand, der nach ``modified`` liest, vollständig.
+    """
+    hidden = getattr(obj, "nonpublic_updated_at", None)
+    stamp = getattr(obj, "public_modified_at", None)
+    if hidden is not None and stamp is not None and hidden == obj.updated_at:
+        return stamp
+    return obj.updated_at
+
+
 class SessionMapping:
     """Abbildung der Objekte eines Mandanten; je Objekttyp eine Methode, Ergebnis ist ein OParl-Objekt."""
 
@@ -287,8 +303,8 @@ class SessionMapping:
         self.nonpublic_system = nonpublic_system
         #: Nichtöffentliche Ausgabe (#565): was über das Öffentliche hinaus abgebildet wird; ``None``: nur Öffentliches
         self.sicht = sicht
-        #: ``modified`` aus dem Zeitpunkt der letzten öffentlich gemeldeten Änderung (``public_modified_at``, Issue
-        #: #1229), nur in der öffentlichen Ausgabe eines Mandanten, der Ereignisse schreibt (``hub_events``)
+        #: ``modified`` über Änderungen hinweg, die nicht öffentlich sind (``public_modified``, Issue #1229), nur in der
+        #: öffentlichen Ausgabe eines Mandanten, der Ereignisse schreibt (``hub_events``)
         self.public_modified = public_modified and sicht is None
         #: Nur in der Sicht: Kennungen nichtöffentlicher Objekte, auf die ein nicht gekennzeichnetes, öffentliches Objekt
         #: dieser Abbildung verweist (etwa ein öffentlicher TOP auf die Beratung einer nichtöffentlichen Vorlage). Das
@@ -299,13 +315,10 @@ class SessionMapping:
 
     def modified_at(self, obj: Any) -> Any:
         """
-        Zeitpunkt für ``modified``: Schreibt der Mandant Ereignisse (``public_modified``), der der letzten Änderung, die
-        der Änderungsfeed nennt (``public_modified_at``, gesetzt von ``apps.session.hub_events``); eine Änderung, die
-        nicht öffentlich ist, verschiebt ``modified`` so nicht (Profil Änderungsfeed, Issue #1229). Ohne diesen
-        Zeitpunkt (Altbestand, ohne Ereignisse, nichtöffentliche Sicht): ``updated_at``.
+        Zeitpunkt für ``modified``: schreibt der Mandant Ereignisse (``public_modified``), ``public_modified``, sonst
+        ``updated_at``.
         """
-        stamp = getattr(obj, "public_modified_at", None) if self.public_modified else None
-        return stamp or obj.updated_at
+        return public_modified(obj) if self.public_modified else obj.updated_at
 
     def _timestamps(self, obj: Any) -> Objekt:
         return {"created": iso(obj.created_at), "modified": iso(self.modified_at(obj))}

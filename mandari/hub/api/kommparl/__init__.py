@@ -57,7 +57,7 @@ OPARL_ERROR: Final = "https://schema.oparl.org/1.1/Error"
 
 #: Profile, deren Anforderungen beide OParl-Ausgaben vollständig erfüllen, wenn die Installation Änderungsfeed und
 #: Snapshot anbietet (``OPARL_CHANGES_ENABLED``); die Session-Schnittstelle nur, wenn der Mandant seine Änderungen
-#: selbst meldet (``SESSION_EVENTS``). Nur sie nennt ``kommparl:conformsTo`` (Kapitel 5: nur vollständig erfüllte
+#: selbst meldet (``SESSION_EVENTS`` aktiv). Nur sie nennt ``kommparl:conformsTo`` (Kapitel 5: nur vollständig erfüllte
 #: Kennungen). Erfüllt sind die Muss-Anforderungen des Abschnitts „Vollständigkeit und Reihenfolge“ (#1229):
 #:
 #: - Einträge für einbettende Objekte, auch die frühere Vorlage einer Datei.
@@ -69,8 +69,8 @@ OPARL_ERROR: Final = "https://schema.oparl.org/1.1/Error"
 #:   ``hub.ris.anreicherung`` und der Ingestor (``enriched_events``); Dateien an nichtöffentlichen Tagesordnungspunkten
 #:   öffentlich ohne den Punkt; nichtöffentlich gewordene Tagesordnungspunkte des Bestands mit ``deleted: true``.
 #: - ``modified`` ändert sich nur mit einem Eintrag: im Bestand ohne Zeitstempel der Quelle die letzte Änderung mit
-#:   Ereignis (``public_modified_at``, vom Abgleich gesetzt und ohne Ereignis festgehalten); Session gibt den Zeitpunkt
-#:   der letzten öffentlich gemeldeten Änderung aus (``public_modified_at``, ``SessionMapping.modified_at``).
+#:   Ereignis (``public_modified_at``, vom Abgleich gesetzt und ohne Ereignis festgehalten); in Session verschiebt eine
+#:   erfasste Änderung, die nicht öffentlich ist, ``modified`` nicht (``mapping.session.public_modified``).
 #:
 #: Das Profil Snapshot setzt das Profil Änderungsfeed voraus.
 PROFILES_FULFILLED: Final[tuple[str, ...]] = (PROFILE_CHANGES, PROFILE_SNAPSHOT)

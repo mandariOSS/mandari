@@ -13,12 +13,10 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, date, timedelta
-from io import StringIO
 from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
-from django.core.management import call_command
 from django.test import Client, override_settings
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
@@ -188,7 +186,7 @@ def test_aeltere_form_abgekuendigt(welt: dict[str, Any]) -> None:
 
 
 def test_profile_nur_wenn_session_ihre_aenderungen_meldet(welt: dict[str, Any], settings: Any) -> None:
-    """Ohne Ereignisse von Session fehlen ihre Änderungen im Feed, und ``modified`` folgt ``updated_at``."""
+    """Ohne Ereignisse von Session (oder nur im Schattenbetrieb) fehlen ihre Änderungen im Feed nicht sicher."""
     settings.SESSION_EVENTS = "aktiv"
     assert _json(BASIS)["kommparl:conformsTo"] == [
         kommparl.VERSION,
@@ -196,35 +194,46 @@ def test_profile_nur_wenn_session_ihre_aenderungen_meldet(welt: dict[str, Any], 
         kommparl.PROFILE_SNAPSHOT,
     ]
     tenant = welt["tenant"]
-    tenant.hub_events = "aus"
-    tenant.save(update_fields=["hub_events"])
-    cache.clear()
-    assert _json(BASIS)["kommparl:conformsTo"] == [kommparl.VERSION]
+    for modus in ("schatten", "aus"):
+        tenant.hub_events = modus
+        tenant.save(update_fields=["hub_events"])
+        cache.clear()
+        assert _json(BASIS)["kommparl:conformsTo"] == [kommparl.VERSION], modus
 
 
 def test_modified_nur_mit_oeffentlicher_aenderung(welt: dict[str, Any], settings: Any) -> None:
     """
-    Profil Änderungsfeed: Jede Änderung von ``modified`` hat einen Eintrag. Eine Änderung, die nicht öffentlich ist
-    (interne Bearbeitungsnotiz), lässt ``modified`` stehen; eine öffentliche ändert es und meldet die Vorlage.
+    Profil Änderungsfeed: Jede Änderung von ``modified`` hat einen Eintrag. Eine erfasste Änderung, die nicht öffentlich
+    ist (Sachverhalt, den die Schnittstelle nicht ausgibt), lässt ``modified`` stehen; eine öffentliche ändert es und meldet die Vorlage. Eine
+    Änderung ohne Erfassung (Verwaltung, Wartung) zeigt sich wie bisher über ``updated_at``: Der Abgleich in den
+    RIS-Bestand liest nach ``modified`` und verpasst sie so nicht.
     """
     settings.SESSION_EVENTS = "aktiv"
     tenant, vorlage = welt["tenant"], welt["paper"]
     frueher = timezone.now() - timedelta(days=3)
-    SessionPaper.objects.filter(pk=vorlage.pk).update(updated_at=frueher, public_modified_at=frueher)
+    SessionPaper.objects.filter(pk=vorlage.pk).update(updated_at=frueher)
     adresse = f"{BASIS}paper/{vorlage.pk}/"
     vorher = _json(adresse)["modified"]
+    assert vorher == frueher.astimezone(UTC).replace(microsecond=0).isoformat()
     kennung = canonical_id(adresse)
 
-    vorlage.refresh_from_db()
-    with hub_events.track(tenant) as tracked:
-        tracked.paper(vorlage)
-        vorlage.processing_notes = "Rückfrage beim Fachamt"
-        vorlage.save()
-    cache.clear()
+    # Erfasst, nicht öffentlich: modified bleibt, auch bei einer zweiten solchen Änderung
+    for notiz in ("Rückfrage beim Fachamt", "Antwort liegt vor"):
+        vorlage.refresh_from_db()
+        with hub_events.track(tenant) as tracked:
+            tracked.paper(vorlage)
+            vorlage.main_text = notiz
+            vorlage.save()
+        cache.clear()
+        assert SessionPaper.objects.get(pk=vorlage.pk).updated_at > frueher
+        assert _json(adresse)["modified"] == vorher
     assert not Event.objects.filter(aggregate_id=kennung, visibility="oeffentlich").exists()
-    assert SessionPaper.objects.get(pk=vorlage.pk).updated_at > frueher
-    assert _json(adresse)["modified"] == vorher
+    # Die Zeitfilter der Liste finden die Vorlage weiter (``updated_at`` ist nie älter als ``modified``)
+    liste = _json(f"{BASIS}papers/", modified_since=(frueher - timedelta(seconds=1)).isoformat())
+    assert adresse in [objekt["id"] for objekt in liste["data"]]
 
+    # Erfasst und öffentlich: gemeldet, modified ändert sich
+    vorlage.refresh_from_db()
     with hub_events.track(tenant) as tracked:
         tracked.paper(vorlage)
         vorlage.name = "Radweg Nord"
@@ -232,42 +241,31 @@ def test_modified_nur_mit_oeffentlicher_aenderung(welt: dict[str, Any], settings
     cache.clear()
     (gemeldet,) = Event.objects.filter(aggregate_id=kennung, visibility="oeffentlich")
     assert gemeldet.type == "ris.paper.changed"
-    nachher = _json(adresse)["modified"]
-    assert nachher != vorher
-    gestempelt = SessionPaper.objects.get(pk=vorlage.pk)
-    assert gestempelt.public_modified_at == gestempelt.updated_at
-    # Zeitfilter der Liste finden die Vorlage (``updated_at`` zieht mit)
-    seit = (gestempelt.public_modified_at - timedelta(seconds=1)).isoformat()
-    liste = _json(f"{BASIS}papers/", modified_since=seit)
-    assert adresse in [objekt["id"] for objekt in liste["data"]]
+    oeffentlich = _json(adresse)["modified"]
+    assert oeffentlich != vorher
+    assert SessionPaper.objects.get(pk=vorlage.pk).nonpublic_updated_at is None
 
-    # Ohne Ereignisse von Session wie bisher: ``updated_at``
-    tenant.hub_events = "aus"
-    tenant.save(update_fields=["hub_events"])
-    SessionPaper.objects.filter(pk=vorlage.pk).update(updated_at=frueher + timedelta(days=1))
+    # Ohne Erfassung (etwa im Admin): wie bisher updated_at
+    SessionPaper.objects.filter(pk=vorlage.pk).update(main_text="intern")
+    vorlage.refresh_from_db()
+    vorlage.main_text = "im Admin geändert"
+    vorlage.save()
     cache.clear()
     assert (
-        _json(adresse)["modified"] == (frueher + timedelta(days=1)).astimezone(UTC).replace(microsecond=0).isoformat()
+        _json(adresse)["modified"]
+        == SessionPaper.objects.get(pk=vorlage.pk).updated_at.astimezone(UTC).replace(microsecond=0).isoformat()
     )
 
-
-def test_modified_festschreiben(welt: dict[str, Any]) -> None:
-    """``session_modified_festschreiben``: ``public_modified_at`` = ``updated_at``, Probelauf ändert nichts."""
-    tenant, vorlage = welt["tenant"], welt["paper"]
-    frueher = timezone.now() - timedelta(days=3)
-    SessionPaper.objects.filter(pk=vorlage.pk).update(updated_at=frueher, public_modified_at=None)
-
-    ausgabe = StringIO()
-    call_command("session_modified_festschreiben", "--mandant", tenant.slug, stdout=ausgabe)
-    # Zwei Vorlagen (eine im Entwurf), beide noch ohne Zeitpunkt
-    assert "session_papers: 2 Zeilen" in ausgabe.getvalue()
-    assert SessionPaper.objects.get(pk=vorlage.pk).public_modified_at is None
-
-    call_command("session_modified_festschreiben", "--mandant", tenant.slug, "--ausfuehren", stdout=StringIO())
-    assert SessionPaper.objects.get(pk=vorlage.pk).public_modified_at == frueher
-    # Vorhandene bleiben, außer mit --alle
-    SessionPaper.objects.filter(pk=vorlage.pk).update(updated_at=frueher + timedelta(days=1))
-    call_command("session_modified_festschreiben", "--ausfuehren", stdout=StringIO())
-    assert SessionPaper.objects.get(pk=vorlage.pk).public_modified_at == frueher
-    call_command("session_modified_festschreiben", "--alle", "--ausfuehren", stdout=StringIO())
-    assert SessionPaper.objects.get(pk=vorlage.pk).public_modified_at == frueher + timedelta(days=1)
+    # Ohne Ereignisse von Session: immer updated_at
+    vorlage.refresh_from_db()
+    with hub_events.track(tenant) as tracked:
+        tracked.paper(vorlage)
+        vorlage.main_text = "noch eine Notiz"
+        vorlage.save()
+    tenant.hub_events = "aus"
+    tenant.save(update_fields=["hub_events"])
+    cache.clear()
+    assert (
+        _json(adresse)["modified"]
+        == SessionPaper.objects.get(pk=vorlage.pk).updated_at.astimezone(UTC).replace(microsecond=0).isoformat()
+    )

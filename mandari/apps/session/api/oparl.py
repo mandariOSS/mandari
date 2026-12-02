@@ -145,9 +145,11 @@ def _mapping(tenant):
 
     # Profil Nichtöffentliches (#565): nur wenn angeboten, nennt das System das Profil und die nichtöffentliche Ausgabe
     nonpublic = nichtoeffentlich.enabled()
-    # Session meldet ihre Änderungen selbst (``SESSION_EVENTS``): Nur dann ist der Feed vollständig, und ``modified``
-    # ändert sich nur mit einer öffentlich gemeldeten Änderung (Issue #1229)
+    # Session meldet ihre Änderungen selbst (``SESSION_EVENTS``): Dann ändert sich ``modified`` nicht mit Änderungen,
+    # die nicht öffentlich sind (Issue #1229). Die Profile nennt die Ausgabe nur im aktiven Betrieb; im Schattenbetrieb
+    # bleibt eine Änderung bestehen, auch wenn ihr Ereignis scheitert
     events = hub_events.enabled(tenant)
+    aktiv = hub_events.mode(tenant) == hub_events.AKTIV
     return SessionMapping(
         tenant,
         oparl_system_url(tenant),
@@ -155,7 +157,7 @@ def _mapping(tenant):
         changes=changes.enabled(),
         id_base=partial(oparl_id_base, tenant),
         conforms_to=kommparl.conforms_to(
-            feed_offered=changes.enabled() and events, submission_offered=provider_enabled(), nonpublic=nonpublic
+            feed_offered=changes.enabled() and aktiv, submission_offered=provider_enabled(), nonpublic=nonpublic
         ),
         public_modified=events,
         # Profil Einreichung (Issue #1228): nur mit eingeschaltetem OpenID-Connect-Anbieter, nur in dieser Ausgabe
