@@ -150,7 +150,7 @@ class Command(BaseCommand):
             action="store_true",
             help=(
                 "Modelle und Listenpreise aller Stufen aus der Vorlage übernehmen (statt --modell-hoch/-mittel/"
-                "-niedrig); ohne --modell gilt das Modell der Stufe „mittel“ für Work."
+                "-niedrig); mit --vorlage und ohne --modell gilt das Modell der Stufe „mittel“ für Work."
             ),
         )
         einrichten.add_argument(
@@ -367,13 +367,39 @@ class Command(BaseCommand):
             daten[f"preis_{vorschlag.stufe.value}_ausgabe"] = vorschlag.preis.ausgabe
         return daten
 
+    def _warne_preise_nach_wechsel(self, vorher: dict[str, Any], ki: AISettings, optionen: dict[str, Any]) -> None:
+        """
+        Hinweis nach einem Wechsel zu einem anderen Host ohne ``--stufen-der-vorlage``: Die Modelle der Stufen sind
+        geleert, ihre Preise (Grundlage der KI-Credits) stehen aber noch auf dem bisherigen Stand.
+        """
+        if optionen.get("stufen_der_vorlage"):
+            return
+        bisher = wirksamer_host(vorher.get("provider") or "", vorher.get("base_url") or "")
+        jetzt = wirksamer_host(ki.provider or "", ki.base_url or "")
+        if not jetzt or bisher == jetzt:
+            return
+        vorlage = ANBIETER_VORLAGEN.get(ki.provider or "")
+        weg = (
+            f"„ki_anbieter einrichten --stufen-der-vorlage“ übernimmt die Listenpreise der Vorlage {ki.provider}"
+            if vorlage is not None and vorlage.stufen
+            else "im Admin unter KI-Einstellungen › „Work: Modellstufen“ anpassen"
+        )
+        self.stdout.write(
+            self.style.WARNING(
+                "Anbieter gewechselt: Die Preise der Stufen (Grundlage der KI-Credits) gelten noch für den bisherigen "
+                f"Anbieter; {weg}."
+            )
+        )
+
     def _formulardaten(self, ki: AISettings, optionen: dict[str, Any]) -> dict[str, Any]:
         """Gespeicherte Einrichtung als Formulardaten, darüber die angegebenen Optionen."""
         felder = [name for name in AISettingsAdminForm.base_fields if name not in _SCHLUESSELFELDER]
         daten = {name: wert for name, wert in model_to_dict(ki, fields=felder).items() if wert is not None}
         stufen = self._stufen_der_vorlage(ki, optionen)
-        if stufen and not (optionen["modell"] or "").strip():
-            # Ohne --modell: das Modell der Stufe „mittel“ (Standardstufe in Work) auch als Modell für Work
+        neuer_endpunkt = optionen["vorlage"] is not None or optionen["basis_url"] is not None
+        if stufen and neuer_endpunkt and not (optionen["modell"] or "").strip():
+            # Beim Einrichten einer Vorlage ohne --modell: das Modell der Stufe „mittel“ (Standardstufe in Work) auch
+            # als Modell für Work. Ohne --vorlage bleibt es (es gilt auch fürs Bürgerportal).
             optionen = {**optionen, "modell": stufen["modell_mittel"]}
         if optionen["vorlage"] is not None or optionen["basis_url"] is not None:
             # Der Endpunkt wird ganz neu angegeben: Angaben des bisherigen Anbieters gelten nicht weiter
@@ -453,7 +479,9 @@ class Command(BaseCommand):
             if neuer_schluessel:
                 teile.append("Schlüssel neu gesetzt")
             self.stdout.write(self.style.SUCCESS(f"Gespeichert ({'; '.join(teile)})."))
-        self._zeige_einrichtung(AISettings.objects.get(pk=1))
+        gespeichert = AISettings.objects.get(pk=1)
+        self._warne_preise_nach_wechsel(vorher, gespeichert, optionen)
+        self._zeige_einrichtung(gespeichert)
         if optionen["pruefen"]:
             self._pruefen(optionen["zeitgrenze"])
         else:

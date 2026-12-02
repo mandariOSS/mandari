@@ -1585,8 +1585,9 @@ mit Host und Freigabe und die Einrichtung ohne Schlüssel, nur „Schlüssel ges
    die Modellstufen in Work (#1641) mit `--modell-hoch` (Antwortentwürfe, Stichpunkte ausformulieren),
    `--modell-mittel` (Fragen an die Ratsdaten, Text verbessern) und `--modell-niedrig` (Titel, Kurzfassungen);
    eine leere Stufe nimmt das Modell aus `--modell`. Vorlagen mit Vorschlägen für die Stufen (Hetzner, Scaleway)
-   setzen Modelle und Listenpreise aller drei Stufen in einem Schritt, ohne `--modell` gilt dann das Modell der
-   Stufe „mittel“ auch für Work; einzelne `--modell-<stufe>` sind dabei ausgeschlossen:
+   setzen Modelle und Listenpreise aller drei Stufen in einem Schritt. Mit `--vorlage` und ohne `--modell` gilt
+   dann das Modell der Stufe „mittel“ auch für Work; ohne `--vorlage` (eingerichtete Vorlage) bleibt das Modell für
+   Work stehen. Einzelne `--modell-<stufe>` sind dabei ausgeschlossen:
 
    ```bash
    docker exec -e KI_SCHLUESSEL mandari python manage.py ki_anbieter einrichten --vorlage hetzner \
@@ -1597,7 +1598,8 @@ mit Host und Freigabe und die Einrichtung ohne Schlüssel, nur „Schlüssel ges
    außerdem in der Console das Kostenlimit des Inference-Tokens anheben (Standard 10 € im Monat; danach lehnt
    Hetzner Anfragen ab) und das Ratenlimit (100 Anfragen je Minute, Modell und Token) im Blick behalten.
    Bei einem Wechsel zu einem anderen Host leert der Befehl
-   Bürgerportal-, Ausweich- und Stufenmodelle des bisherigen Anbieters. Er prüft mit dem
+   Bürgerportal-, Ausweich- und Stufenmodelle des bisherigen Anbieters. Die Preise der Stufen (Grundlage der
+   KI-Credits) bleiben dabei stehen, ohne `--stufen-der-vorlage` weist der Befehl darauf hin. Er prüft mit dem
    Formular des Admins und bricht ab, wenn der Host nicht in `KI_ERLAUBTE_HOSTS` steht oder die Variable leer
    ist; mit denselben Angaben wiederholt, ändert er nichts.
 3. Prüfen: `docker exec mandari python manage.py ki_anbieter pruefen` stellt je eingetragenem Modell einen

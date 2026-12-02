@@ -528,20 +528,35 @@ class TestBefehlEinrichten:
             assert preise == [Decimal(w) for w in ("0.63", "2.52", "0.10", "0.40", "0.07", "0.28")]
             assert re.search(r"Stufe hoch \(Work\): +zai-org/GLM-5\.3\n", ausgabe)
             assert "Preise der Stufen:" in ausgabe and "hoch 0.63/2.52, mittel 0.10/0.40, niedrig 0.07/0.28" in ausgabe
-            assert ZWEITER not in ausgabe
+            assert ZWEITER not in ausgabe and "Anbieter gewechselt" not in ausgabe
             endpunkt = ki_anbieter.endpunkt_fuer_work(stufe="niedrig")
             assert endpunkt is not None and endpunkt.preis == ki_anbieter.Preis(Decimal("0.07"), Decimal("0.28"))
             # Wiederholt ändert nichts
             assert "Keine Änderung" in _befehl("einrichten", "--vorlage", "hetzner", "--stufen-der-vorlage")
 
-    def test_stufen_der_vorlage_mit_ausdruecklichem_modell(self) -> None:
-        """Ohne --vorlage gilt die eingerichtete; --modell bleibt das angegebene."""
-        _ki(provider="scaleway", model_name="gpt-oss-120b")
+    def test_stufen_der_vorlage_ohne_vorlage(self) -> None:
+        """Ohne --vorlage gilt die eingerichtete; das Modell für Work (auch Bürgerportal) bleibt dann stehen."""
+        _ki(provider="scaleway", model_name="gpt-oss-120b", preis_hoch_eingabe=Decimal("9"))
         with override_settings(KI_ERLAUBTE_HOSTS=["api.scaleway.ai"]):
-            _befehl("einrichten", "--stufen-der-vorlage", "--modell", "gpt-oss-120b")
+            ausgabe = _befehl("einrichten", "--stufen-der-vorlage")
         ki = _gespeichert()
         assert (ki.model_name, ki.modell_hoch, ki.modell_niedrig) == ("gpt-oss-120b", "glm-5.3", "gpt-oss-120b")
         assert (ki.preis_hoch_eingabe, ki.preis_hoch_ausgabe) == (Decimal("1.80"), Decimal("5.50"))
+        assert "model_name" not in ausgabe and "Anbieter gewechselt" not in ausgabe
+
+    def test_hinweis_auf_preise_nach_anbieterwechsel(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Ohne --stufen-der-vorlage leert ein Hostwechsel die Stufenmodelle, die Preise bleiben: Hinweis."""
+        _ki(provider="nebius")
+        monkeypatch.setenv(VARIABLE, ZWEITER)
+        ausgabe = _befehl("einrichten", "--vorlage", "stackit", "--modell", "m", "--schluessel-aus-umgebung", VARIABLE)
+        assert "Anbieter gewechselt: Die Preise der Stufen" in ausgabe and "„Work: Modellstufen“" in ausgabe
+        with override_settings(KI_ERLAUBTE_HOSTS=["inference.hetzner.com"]):
+            ausgabe = _befehl(
+                "einrichten", "--vorlage", "hetzner", "--modell", "m", "--schluessel-aus-umgebung", VARIABLE
+            )
+            assert "--stufen-der-vorlage“ übernimmt die Listenpreise der Vorlage hetzner" in ausgabe
+            # Gleicher Host: kein Hinweis
+            assert "Anbieter gewechselt" not in _befehl("einrichten", "--vorlage", "hetzner", "--modell", "n")
 
     def test_stufen_der_vorlage_abgelehnt(self) -> None:
         _ki()
