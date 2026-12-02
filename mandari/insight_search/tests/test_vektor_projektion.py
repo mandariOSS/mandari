@@ -1,0 +1,252 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Abschnitte aus Suchdokumenten bauen, abgleichen und einbetten (Issue #1694)."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+from typing import Any
+
+import pytest
+from django.test import override_settings
+
+from insight_search.models import Abschnitt
+from insight_search.vektor import abschnitte, einbettung, projektion, speicher
+
+VORGANG = uuid.uuid4()
+KOMMUNE = uuid.uuid4()
+DATEI = uuid.uuid4()
+
+
+def _datei(text: str = "", **angaben: Any) -> dict[str, Any]:
+    return {
+        "id": str(DATEI),
+        "body_id": str(KOMMUNE),
+        "name": "Beschlussvorlage",
+        "text_content": text,
+        "paper_id": str(VORGANG),
+        "paper_name": "Sichere Schulwege für den Fahrradverkehr",
+        "paper_reference": "V/0001/2026",
+        "meeting_id": None,
+        "meeting_date": "2026-03-04T17:00:00+01:00",
+        **angaben,
+    }
+
+
+def _langer_text() -> str:
+    satz = "Die Verwaltung schlägt vor, die Schulwege mit Tempo 30 und breiteren Radwegen zu sichern."
+    return "\n\n".join(" ".join([satz] * 6) for _ in range(12))
+
+
+class _Dienst(einbettung.Einbettungsdienst):
+    """Einbettungsdienst ohne Netz: zählt die Texte, liefert Einheitsvektoren."""
+
+    texte: list[str]
+
+    def einbetten(self, texte: Sequence[str], *, timeout: float | None = None) -> list[list[float]]:
+        self.texte.extend(texte)
+        return [[1.0, 0.0] for _ in texte]
+
+
+@pytest.fixture
+def dienst() -> _Dienst:
+    d = _Dienst(name="test", base_url="http://einbettung.invalid/v1", modell="bge-m3")
+    object.__setattr__(d, "texte", [])
+    return d
+
+
+@pytest.fixture
+def vektoren(monkeypatch: pytest.MonkeyPatch) -> dict[int, Sequence[float]]:
+    """Statt pgvector: Vektoren merken und das Modell setzen wie ``speicher.setze_vektoren``."""
+    geschrieben: dict[int, Sequence[float]] = {}
+
+    def setzen(paare: Any, modell: str) -> int:
+        paare = list(paare)
+        for kennung, vektor in paare:
+            geschrieben[kennung] = vektor
+        Abschnitt.objects.filter(pk__in=[k for k, _ in paare]).update(modell=modell)
+        return len(paare)
+
+    monkeypatch.setattr(speicher, "setze_vektoren", setzen)
+    return geschrieben
+
+
+def test_vorgang_ein_abschnitt_aus_art_aktenzeichen_titel_und_gremien() -> None:
+    dokument = {
+        "body_id": str(KOMMUNE),
+        "name": "Sichere Schulwege für den Fahrradverkehr",
+        "reference": "V/0001/2026",
+        "paper_type": "Beschlussvorlage",
+        "date": "2026-02-01",
+        "organization_names": ["Ausschuss für Verkehr", "Rat"],
+    }
+
+    q = projektion.quelle("papers", VORGANG, dokument)
+
+    assert q.art == "vorgang" and q.vorgang_id == VORGANG and q.body_id == KOMMUNE
+    assert str(q.datum) == "2026-02-01"
+    assert q.teile == [
+        (
+            0,
+            0,
+            0,
+            "Beschlussvorlage V/0001/2026: Sichere Schulwege für den Fahrradverkehr "
+            "Beraten in: Ausschuss für Verkehr, Rat",
+        )
+    ]
+
+
+def test_datei_vollstaendig_mit_kopfzeile_und_lage_im_text() -> None:
+    text = _langer_text()
+
+    q = projektion.quelle("files", DATEI, _datei(text), text)
+
+    assert len(q.teile) > 3
+    assert q.vorgang_id == VORGANG and q.datum is not None and str(q.datum) == "2026-03-04"
+    nummer, anfang, ende, eingebettet = q.teile[0]
+    assert nummer == 0 and anfang == 0 and ende > anfang
+    assert eingebettet.startswith("V/0001/2026: Sichere Schulwege für den Fahrradverkehr – Beschlussvorlage\n\n")
+    assert q.teile[-1][2] == len(text)
+
+
+@pytest.mark.parametrize(
+    ("dokument", "rohtext"),
+    [
+        (None, None),
+        # Angaben zu Privatpersonen im Vorgang: Das Suchdokument trägt keinen Text, dann keine Abschnitte (Issue #1560)
+        (_datei(""), "Text der Datei"),
+        (_datei("Text"), None),
+    ],
+)
+def test_datei_ohne_text_im_suchdokument_ohne_abschnitte(dokument: dict[str, Any] | None, rohtext: str | None) -> None:
+    assert projektion.quelle("files", DATEI, dokument, rohtext).teile == []
+
+
+@pytest.mark.django_db
+def test_abgleich_neu_unveraendert_geaendert_geloescht(dienst: _Dienst, vektoren: dict[int, Any]) -> None:
+    text = _langer_text()
+
+    erste = projektion.aktualisieren("files", [(DATEI, _datei(text), text)], dienst)
+
+    anzahl = Abschnitt.objects.filter(objekt_id=DATEI).count()
+    assert anzahl == erste.geschrieben == erste.eingebettet == len(dienst.texte) > 3
+    assert not Abschnitt.objects.filter(modell="").exists()
+
+    # Unverändert: nichts neu eingebettet
+    dienst.texte.clear()
+    zweite = projektion.aktualisieren("files", [(DATEI, _datei(text), text)], dienst)
+    assert dienst.texte == [] and zweite.unveraendert == anzahl and zweite.eingebettet == 0
+
+    # Am Ende gekürzt und der letzte verbleibende Satz geändert: nur geänderte neu, überzählige gelöscht
+    kuerzer = text[: len(text) // 2] + " Neu: Fahrradstraße vor der Schule."
+    dritte = projektion.aktualisieren("files", [(DATEI, _datei(kuerzer), kuerzer)], dienst)
+    assert dritte.geloescht > 0
+    assert 0 < len(dienst.texte) < anzahl
+    assert Abschnitt.objects.filter(objekt_id=DATEI).count() == anzahl - dritte.geloescht
+
+    # Nicht mehr im Index (gelöscht, zurückgenommen, nicht mehr öffentlich): alles weg
+    vierte = projektion.aktualisieren("files", [(DATEI, None, None)], dienst)
+    assert vierte.geloescht == anzahl - dritte.geloescht
+    assert not Abschnitt.objects.filter(objekt_id=DATEI).exists()
+
+
+@pytest.mark.django_db
+def test_einbetten_in_stapeln_mit_lebenszeichen(dienst: _Dienst, vektoren: dict[int, Any]) -> None:
+    """Eine große Datei hat Tausende Abschnitte: je Stapel ein Aufruf des Dienstes und ein Lebenszeichen."""
+    offen = [(kennung, f"Abschnitt {kennung}") for kennung in range(1, 2 * projektion.EINBETTEN_AB + 6)]
+    zeichen: list[int] = []
+    bilanz = projektion.Bilanz()
+
+    projektion.einbetten(offen, dienst, bilanz, lambda: zeichen.append(1))
+
+    assert len(zeichen) == 3
+    assert len(dienst.texte) == len(offen) == len(vektoren)
+
+
+@pytest.mark.django_db
+def test_ohne_dienst_bleiben_abschnitte_ausstehend_und_folgen_neuen_angaben(vektoren: dict[int, Any]) -> None:
+    text = _langer_text()
+    projektion.aktualisieren("files", [(DATEI, _datei(text), text)], None)
+
+    assert Abschnitt.objects.filter(objekt_id=DATEI, modell="").count() > 3
+    assert vektoren == {}
+
+    # Datei an eine andere Sitzung: Angaben folgen, Prüfsumme (Text) bleibt
+    neu = projektion.aktualisieren("files", [(DATEI, _datei(text, meeting_date="2026-05-06"), text)], None)
+    assert neu.geschrieben == Abschnitt.objects.filter(objekt_id=DATEI).count()
+    assert {str(a.datum) for a in Abschnitt.objects.filter(objekt_id=DATEI)} == {"2026-05-06"}
+
+
+@pytest.mark.django_db
+@override_settings(VEKTOR_MODELL="anderes-modell")
+def test_neues_modell_bettet_alles_neu_ein(dienst: _Dienst, vektoren: dict[int, Any]) -> None:
+    text = _langer_text()
+    with override_settings(VEKTOR_MODELL="bge-m3"):
+        projektion.aktualisieren("files", [(DATEI, _datei(text), text)], dienst)
+    dienst.texte.clear()
+
+    projektion.aktualisieren("files", [(DATEI, _datei(text), text)], dienst)
+
+    assert len(dienst.texte) == Abschnitt.objects.filter(objekt_id=DATEI).count()
+    assert set(Abschnitt.objects.filter(objekt_id=DATEI).values_list("modell", flat=True)) == {"anderes-modell"}
+
+
+# --- Lage im Text und Ausschnitte aus dem Bestand -------------------------------------------------------
+
+
+def _vorgang_mit_datei(kommune: Any, text: str, **vorgang: Any) -> tuple[Any, Any]:
+    from insight_core.models import OParlFile, OParlPaper
+
+    body = kommune("Beispielstadt")
+    paper = OParlPaper.objects.create(
+        external_id=f"https://ris.example/paper/{uuid.uuid4()}",
+        body=body,
+        name=vorgang.pop("name", "Sichere Schulwege"),
+        **vorgang,
+    )
+    datei = OParlFile.objects.create(
+        external_id=f"https://ris.example/file/{uuid.uuid4()}",
+        body=body,
+        paper=paper,
+        name="Begründung",
+        text_content=text,
+        text_extraction_status="completed",
+    )
+    return paper, datei
+
+
+@pytest.mark.django_db
+def test_abschnitte_aus_dem_bestand_und_ausschnitte_an_ihrer_lage(kommune: Any) -> None:
+    from insight_core.services.search_projection import file_text_spans
+
+    text = "Kopf\x0c\n\n" + _langer_text()
+    _paper, datei = _vorgang_mit_datei(kommune, text)
+
+    [(kennung, dokument, rohtext)] = list(projektion.quellen("files", [datei.pk]))
+    q = projektion.quelle("files", kennung, dokument, rohtext)
+    spannen = [(datei.pk, anfang, ende) for _, anfang, ende, _ in q.teile]
+    ausschnitte = file_text_spans(spannen)
+
+    assert len(ausschnitte) == len(q.teile) > 3
+    for (_, anfang, ende), (_, _, _, eingebettet) in zip(spannen, q.teile, strict=True):
+        roh = ausschnitte[(datei.pk, anfang, ende)]
+        assert roh == text[anfang:ende]
+        assert eingebettet.endswith(abschnitte.bereinige(roh))
+
+
+@pytest.mark.django_db
+def test_keine_ausschnitte_aus_zurueckgenommenen_oder_mit_angaben_zu_personen(kommune: Any) -> None:
+    from insight_core.models import REASON_WITHDRAWN
+    from insight_core.services.search_projection import file_text_spans
+
+    paper, datei = _vorgang_mit_datei(kommune, "Antrag. Herr Beispiel, wohnhaft in der Musterstraße, beantragt …")
+    normal, offen = _vorgang_mit_datei(kommune, "Die Verwaltung prüft den Ausbau des Radwegs.")
+
+    ergebnis = file_text_spans([(datei.pk, 0, 40), (offen.pk, 0, 20)])
+
+    assert (datei.pk, 0, 40) not in ergebnis  # Angaben zu Privatpersonen im Ausschnitt
+    assert ergebnis[(offen.pk, 0, 20)] == "Die Verwaltung prüft"
+    normal.deleted = True
+    normal.deletion_reason = REASON_WITHDRAWN
+    normal.save()
+    assert file_text_spans([(offen.pk, 0, 20)]) == {}

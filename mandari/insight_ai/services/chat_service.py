@@ -47,7 +47,7 @@ from apps.common.db_connections import release_idle_thread_connections
 from insight_ai.providers import OpenAIKompatiblerProvider, get_insight_provider
 from insight_ai.providers.base import ToolCall, ToolChatProvider, ToolChatResponse
 from insight_ai.services import werkzeugtext
-from insight_ai.services.chat_tools import TOOL_NAMES, TOOLS, ToolContext, context_for, run_tool, select_sources
+from insight_ai.services.chat_tools import TOOL_NAMES, ToolContext, context_for, run_tool, select_sources, werkzeuge
 from insight_ai.services.prompts import build_chat_system_prompt
 
 if TYPE_CHECKING:
@@ -240,7 +240,7 @@ def process_chat_message(
     deadline = started + time_limit
 
     ctx = tool_context if tool_context is not None else (context_for(body_id, now=now) if body_id else None)
-    tools = TOOLS if ctx is not None else None
+    tools = werkzeuge() if ctx is not None else None
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt or build_chat_system_prompt(now, ctx.body_name if ctx else None)}

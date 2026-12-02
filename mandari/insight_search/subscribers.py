@@ -36,4 +36,22 @@ def register() -> bool:
     return True
 
 
+def register_vektorindex() -> bool:
+    """Registriert ``vektorindex`` (Issue #1694) mit ``VEKTORSUCHE=aktiv``; ``True``, wenn registriert."""
+    if settings.VEKTORSUCHE != "aktiv":
+        return False
+    from insight_search.vektor import abonnement as vektor
+
+    subscriber(
+        vektor.NAME,
+        types=vektor.TYPES,
+        batch=vektor.BATCH,
+        queue=vektor.QUEUE,
+        # Schreibt Abschnitte und ruft den Einbettungsdienst: keine Transaktion um den ganzen Batch
+        transactional=False,
+    )(vektor.vektorindex)
+    return True
+
+
 register()
+register_vektorindex()

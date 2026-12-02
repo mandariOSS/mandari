@@ -464,6 +464,7 @@ class ElasticsearchService:
         weights: Mapping[str, float] | None = None,
         kinds: set[str] | None = None,
         boost: RelationBoost | None = None,
+        hybrid: bool | None = None,
     ) -> dict[str, Any]:
         """Treffer nach Vorgang gruppiert (Konzept Insight-Suche, P0.5).
 
@@ -473,6 +474,9 @@ class ElasticsearchService:
         Gewichte der Rangfusion (Index mit 0 wird nur gezählt), ``kinds`` behält nur Gruppen dieser Arten
         (``paper``, ``meeting``, ``file``, ``person``, ``organization``) – so zählt ein Aufruf für alle Reiter.
         ``boost`` gewichtet nach dem Bezug einer Organisation (Work); die Treffermenge bleibt dieselbe.
+        ``hybrid`` mischt die Treffer nach Bedeutung dazu (Issue #1694); ``None`` folgt ``SUCHE_HYBRID``, ``True``
+        erzwingt es für Messungen (``suchqualitaet bedeutung``), soweit pgvector eingerichtet ist. Filter ohne
+        Gegenstück in den Abschnitten (Gremium, Art) und „Neueste“ bleiben bei Wörtern.
 
         Dateien mit Vorgang stehen unter ihm, auch wenn der Vorgang selbst nicht trifft; Unterlagen ohne
         Vorgang unter ihrer Sitzung. Die Reihenfolge entsteht per Rangfusion über die Indexe (Reciprocal Rank
@@ -517,7 +521,16 @@ class ElasticsearchService:
             ranked.hits_by_index[INDEX_FILES] = [
                 h for h in files if str((h.get("_source") or {}).get("paper_id")) in erlaubt
             ]
-        groups = self._groups(ranked, indexes, weights, sort)
+        if hybrid is None:
+            hybrid = getattr(settings, "SUCHE_HYBRID", "aus") == "aktiv"
+        mit_bedeutung = (
+            hybrid
+            and bool(query)
+            and sort == SORT_RELEVANCE
+            and not (organization_name or paper_type or file_paper_filter is not None)
+        )
+        bedeutung = self._bedeutung(query, body_id, body_ids, weights, date_from, date_to) if mit_bedeutung else []
+        groups = self._groups(ranked, indexes, weights, sort, bedeutung)
         if kinds is not None:
             groups = [group for group in groups if group["kind"] in kinds]
         page_groups = groups[(page - 1) * page_size : want]
@@ -535,8 +548,17 @@ class ElasticsearchService:
             }
         else:
             counts = self._group_counts(ranked)
+            nur_bedeutung = [g for g in groups if g.get("nur_bedeutung")]
+            if nur_bedeutung:
+                # Treffer nur nach Bedeutung zählt die Zahl der Wörter nicht mit: mindestens die gezeigten, „rund“
+                vorgaenge = sum(1 for g in groups if g["kind"] == "paper")
+                counts["vorgaenge"] = max(int(counts.get("vorgaenge") or 0), vorgaenge)
+                counts["approx"] = True
+        geladen = self._load_groups(page_groups, ranked.queries)
+        if bedeutung:
+            self._fundstellen(geladen, page_groups)
         return {
-            "groups": self._load_groups(page_groups, ranked.queries),
+            "groups": geladen,
             "counts": counts,
             "page": page,
             "page_size": page_size,
@@ -628,10 +650,62 @@ class ElasticsearchService:
         }
         return kind.get(index_name, index_name), str(hit["_id"])
 
+    @staticmethod
+    def _bedeutung(
+        query: str,
+        body_id: str | None,
+        body_ids: list[str] | None,
+        weights: Mapping[str, float],
+        date_from: str | None,
+        date_to: str | None,
+    ) -> list[Any]:
+        """Treffer nach Bedeutung (hybride Suche, Issue #1694); leer ohne pgvector oder Einbettungsdienst."""
+        from insight_search.vektor import suche as vektorsuche
+
+        if not vektorsuche.verfuegbar():
+            return []
+        # Eine leere Liste bleibt leer (etwa alle Kommunen pausiert): nie „alle Kommunen“
+        kommunen = body_ids if body_ids is not None else ([body_id] if body_id else None)
+        return vektorsuche.bedeutung(
+            query,
+            body_ids=kommunen,
+            arten=vektorsuche.arten_fuer(weights),
+            datum_von=date_from,
+            datum_bis=date_to,
+        )
+
+    @staticmethod
+    def _fundstellen(geladen: list[dict[str, Any]], page_groups: list[dict[str, Any]]) -> None:
+        """Ausschnitt des passenden Abschnitts an Gruppen, die die Bedeutung gefunden hat (eine Abfrage je Seite)."""
+        from insight_search.vektor import suche as vektorsuche
+
+        treffer = {(g["kind"], g["key"]): g["bedeutung"] for g in page_groups if g.get("bedeutung") is not None}
+        if not treffer:
+            return
+        auszuege = vektorsuche.auszuege(treffer.values())
+        for entry in geladen:
+            gefunden = treffer.get((entry["kind"], entry["key"]))
+            if gefunden is None:
+                continue
+            datei = entry.get("file") or {}
+            if gefunden.datei_id and str(datei.get("id")) == gefunden.datei_id:
+                entry["bedeutung_auszug"] = auszuege.get(gefunden.datei_id, "")
+            entry["nach_bedeutung"] = True
+
     def _groups(
-        self, ranked: RankedHits, indexes: list[str], weights: Mapping[str, float], sort: str
+        self,
+        ranked: RankedHits,
+        indexes: list[str],
+        weights: Mapping[str, float],
+        sort: str,
+        bedeutung: list[Any] | None = None,
     ) -> list[dict[str, Any]]:
-        """Gruppen in Listenreihenfolge: Rangfusion bzw. neuester Treffer; Mitglieder je Index nach Rang."""
+        """Gruppen in Listenreihenfolge: Rangfusion bzw. neuester Treffer; Mitglieder je Index nach Rang.
+
+        ``bedeutung`` (Treffer nach Bedeutung, hybride Suche) zählt in der Rangfusion wie ein weiterer Index mit dem
+        Gewicht ``SUCHE_HYBRID_GEWICHT``; eine Gruppe, die nur die Bedeutung findet, bekommt die Datei des passenden
+        Abschnitts als Fundstelle.
+        """
         groups: dict[tuple[str, str], dict[str, Any]] = {}
         for index_name in indexes:
             weight = float(weights.get(index_name, 0.0))
@@ -649,6 +723,18 @@ class ElasticsearchService:
                 datum = (hit.get("sort") or [None])[0]
                 if isinstance(datum, int | float) and (group["newest"] is None or datum > group["newest"]):
                     group["newest"] = float(datum)
+        gewicht = float(getattr(settings, "SUCHE_HYBRID_GEWICHT", 1.0))
+        for rank, treffer in enumerate(bedeutung or [], start=1):
+            schluessel = (treffer.kind, treffer.key)
+            neu = schluessel not in groups
+            group = groups.setdefault(
+                schluessel, {"kind": treffer.kind, "key": treffer.key, "score": 0.0, "newest": None, "members": {}}
+            )
+            group["score"] += gewicht / (RRF_K + rank)
+            group["bedeutung"] = treffer
+            group["nur_bedeutung"] = neu
+            if treffer.datei_id and not group["members"].get(INDEX_FILES):
+                group["members"][INDEX_FILES] = [treffer.datei_id]
         ordered = list(groups.values())
         if sort == SORT_NEWEST:
             ordered.sort(key=lambda g: (g["newest"] is None, -(g["newest"] or 0.0), -g["score"]))

@@ -117,6 +117,7 @@ jobs:
       docker: ${{ steps.ergebnis.outputs.docker }}
       kubernetes: ${{ steps.ergebnis.outputs.kubernetes }}
       sicherung: ${{ steps.ergebnis.outputs.sicherung }}
+      vektorsuche: ${{ steps.ergebnis.outputs.vektorsuche }}
       codeql: ${{ steps.ergebnis.outputs.codeql }}
     steps:
       # Pull Request und Merge-Queue: Die Queue vergleicht per git mit ihrem Basisstand (merge_group.base_sha),
@@ -333,6 +334,15 @@ jobs:
             # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303)
             sicherung:
               - 'deploy/backup/**'
+            # SQL der Vektorsuche gegen PostgreSQL mit pgvector (Image deploy/postgres, Issue #1694)
+            vektorsuche:
+              - 'deploy/postgres/**'
+              - 'mandari/insight_search/vektor/**'
+              - 'mandari/insight_search/migrations/**'
+              - 'mandari/insight_search/models.py'
+              - 'mandari/insight_search/tests/test_vektor_pgvector.py'
+              - 'mandari/insight_core/services/search_service.py'
+              - 'mandari/insight_core/services/search_projection.py'
             codeql_python:
               - '**/*.py'
             codeql_js:
@@ -428,7 +438,7 @@ jobs:
               wert "$1"
             fi
           }
-          for bereich in qualitaet verweise python vertrag templates frontend test migrationen journal ereignisse smoke oparl schnittstelle e2e ingestor audit docker kubernetes sicherung; do
+          for bereich in qualitaet verweise python vertrag templates frontend test migrationen journal ereignisse smoke oparl schnittstelle e2e ingestor audit docker kubernetes sicherung vektorsuche; do
             e=$(ergebnis "$bereich")
             echo "$bereich=$e" >> "$GITHUB_OUTPUT"
             echo "| $bereich | $e |" >> "$GITHUB_STEP_SUMMARY"
@@ -1872,6 +1882,57 @@ jobs:
         run: bash deploy/backup/tests/pitr-rundlauf.sh
 
   # ===========================================================================
+  # Vektorsuche gegen PostgreSQL mit pgvector (Issue #1694)
+  # ===========================================================================
+  # Die übrigen Jobs nutzen postgres:16-alpine ohne pgvector; dort bleiben die Tests der SQL-Schicht übersprungen.
+  # Hier läuft dieselbe Datenbank mit der Erweiterung aus deploy/postgres (gebaut wie in Produktion).
+  vektorsuche:
+    name: Vektorsuche mit pgvector
+    needs: changes
+    if: needs.changes.outputs.vektorsuche == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: PostgreSQL mit pgvector bauen und starten
+        run: |
+          set -euo pipefail
+          docker build -t mandari-postgres:ci deploy/postgres
+          docker run -d --name pg -p 5432:5432 --tmpfs /var/lib/postgresql/data:rw             -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test mandari-postgres:ci
+          for _ in $(seq 1 30); do docker exec pg pg_isready -U test >/dev/null 2>&1 && exit 0; sleep 2; done
+          docker logs pg | tail -20
+          exit 1
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libffi-dev shared-mime-info pkg-config
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - uses: astral-sh/setup-uv@v7
+      - name: Install dependencies
+        run: |
+          sh scripts/export_requirements.sh /tmp/requirements.lock
+          uv pip install -r /tmp/requirements.lock
+          uv pip install --no-deps shared/
+          uv pip install pytest pytest-django factory-boy
+
+      - name: Vektorsuche gegen pgvector
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test
+          SECRET_KEY: ci-only-secret-key-not-for-production-0123456789abcdefghijklmnopqrstuvwxyz
+          DEBUG: 'false'
+        run: cd mandari && pytest insight_search/tests/test_vektor_pgvector.py -q -rfEs -p no:cacheprovider
+
+  # ===========================================================================
   # CodeQL (erweitertes Setup, nur für die betroffenen Sprachen)
   # ===========================================================================
   # Ersetzt das Default-Setup von GitHub, das jede Sprache in jedem Pull Request analysiert.
@@ -1938,6 +1999,7 @@ jobs:
       - docker-build
       - kubernetes
       - sicherung
+      - vektorsuche
       - codeql
     runs-on: ubuntu-latest
     timeout-minutes: 5

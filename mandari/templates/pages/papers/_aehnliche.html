@@ -1,0 +1,16 @@
+{% comment %}
+Ähnliche Vorgänge (Issue #1694, insight_core/services/aehnliche_vorgaenge.py): inhaltlich verwandte Vorgänge derselben
+Kommune aus der Suche nach Bedeutung, ähnlichster zuerst. Titel ohne Hausnummer wie überall im Bürgerportal (#1269).
+Kontext: aehnliche_vorgaenge.
+{% endcomment %}
+<section aria-labelledby="aehnliche-titel" class="mt-12">
+    <h2 id="aehnliche-titel" class="abschnitt-titel">Ähnliche Vorgänge</h2>
+    <ul class="mt-3 space-y-3" data-testid="aehnliche-vorgaenge">
+        {% for vorgang in aehnliche_vorgaenge %}
+        <li class="wrap-break-word">
+            <a href="{% url 'insight_core:insight:paper_detail' vorgang.pk %}" class="font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">{{ vorgang.titel_oeffentlich|default:vorgang.reference|truncatechars:160 }}</a>
+            <p class="text-[0.9rem] text-gray-600 dark:text-gray-400">{{ vorgang.paper_type|default:"Vorgang" }}{% if vorgang.reference %} · {{ vorgang.reference }}{% endif %}{% if vorgang.date %} · {{ vorgang.date|date:"d.m.Y" }}{% endif %}</p>
+        </li>
+        {% endfor %}
+    </ul>
+</section>

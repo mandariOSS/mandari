@@ -270,7 +270,10 @@ services:
   # PostgreSQL Database
   # ===========================================================================
   postgres:
-    image: postgres:16-alpine
+    # Für die Vektorsuche (VEKTORSUCHE, DEPLOYMENT.md „Vektorsuche“) dasselbe PostgreSQL mit pgvector:
+    # POSTGRES_IMAGE=ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7 (deploy/postgres, ebenfalls Alpine, damit
+    # die Sortierung und alle Textindizes gleich bleiben). Der Wechsel startet nur die Datenbank neu.
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
     container_name: ${COMPOSE_PROJECT_NAME:-mandari}-postgres
     restart: unless-stopped
     # Grundeinstellungen statt Auslieferungswerte (Issue #258).
@@ -465,6 +468,42 @@ services:
       timeout: 10s
       retries: 5
       start_period: 60s
+
+  # ===========================================================================
+  # Einbettungen für die Vektorsuche (Profil "vektor", Issue #1694)
+  # ===========================================================================
+  # text-embeddings-inference mit bge-m3 auf dem Prozessor, OpenAI-kompatibel unter /v1/embeddings. Bettet die
+  # Suchanfragen ein (nie ein externer Dienst in der Anfrage) und alles, was nicht öffentlich ist. Einschalten:
+  # COMPOSE_PROFILES=vektor und VEKTOR_LOKAL_URL=http://einbettung:80/v1 in der .env (DEPLOYMENT.md „Vektorsuche“).
+  # Das Modell (2,3 GB) lädt der Dienst beim ersten Start von Hugging Face in das Volume; danach ohne Netz.
+  einbettung:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+    container_name: ${COMPOSE_PROJECT_NAME:-mandari}-einbettung
+    profiles: ["vektor"]
+    restart: unless-stopped
+    command:
+      - --model-id
+      - ${VEKTOR_LOKAL_MODELL:-BAAI/bge-m3}
+      - --revision
+      - ${VEKTOR_LOKAL_REVISION:-5617a9f61b028005a4858fdac845db406aefb181}
+      - --max-client-batch-size
+      - "64"
+      - --max-batch-tokens
+      - "16384"
+      - --auto-truncate
+    environment:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    volumes:
+      - einbettung_modelle:/data
+    networks:
+      - mandari
+    mem_limit: ${EINBETTUNG_MEM_LIMIT:-4g}
+    cpus: ${EINBETTUNG_CPUS:-2}
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    # Ohne Healthcheck: Das Image bringt kein curl mit; ob der Dienst antwortet, prüft
+    # manage.py vektorindex pruefen
 
   # ===========================================================================
   # Mandari (Django Backend)
@@ -823,6 +862,8 @@ volumes:
     name: mandari_redis_data
   elasticsearch_data:
     name: mandari_elasticsearch_data
+  einbettung_modelle:
+    name: mandari_einbettung_modelle
   mandari_media:
     name: mandari_media_data
   # Lokaler Dokument-Cache (PDFs) — kann pro Kommune auf eine Storage Box zeigen

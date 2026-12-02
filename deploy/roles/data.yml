@@ -30,6 +30,8 @@ services:
   # Gotenberg (PDF der Satz-Kette, #1584) läuft auf den web-Servern
   gotenberg:
     profiles: !override ["aus"]
+  einbettung:
+    profiles: !override ["aus"]
   pgbouncer:
     environment:
       # Wie bisher alle Datenbanken über den Pooler

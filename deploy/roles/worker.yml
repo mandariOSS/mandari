@@ -35,6 +35,10 @@ services:
   # Gotenberg (PDF der Satz-Kette, #1584) läuft auf den web-Servern; Worker erreichen ihn über GOTENBERG_URL
   gotenberg:
     profiles: !override ["aus"]
+  # Einbettungsdienst der Vektorsuche (#1694) läuft wie Gotenberg auf den web-Servern; Worker erreichen ihn über
+  # VEKTOR_LOKAL_URL
+  einbettung:
+    profiles: !override ["aus"]
   pgbouncer:
     profiles: !override ["aus"]
 
