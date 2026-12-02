@@ -116,6 +116,7 @@ jobs:
       audit: ${{ steps.ergebnis.outputs.audit }}
       docker: ${{ steps.ergebnis.outputs.docker }}
       kubernetes: ${{ steps.ergebnis.outputs.kubernetes }}
+      kubernetes_rauchtest: ${{ steps.ergebnis.outputs.kubernetes_rauchtest }}
       sicherung: ${{ steps.ergebnis.outputs.sicherung }}
       codeql: ${{ steps.ergebnis.outputs.codeql }}
     steps:
@@ -330,6 +331,11 @@ jobs:
               - 'install-k8s.sh'
               - 'docker-compose.yml'
               - '**/Dockerfile'
+            # Rauchtest mit k3d (Issue #963): nur Chart, Installer und der Test selbst. Er nutzt die
+            # veröffentlichten Images (Tag dev), Änderungen an Compose oder Dockerfiles prüft er nicht
+            kubernetes_rauchtest:
+              - 'deploy/kubernetes/**'
+              - 'install-k8s.sh'
             # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303)
             sicherung:
               - 'deploy/backup/**'
@@ -447,6 +453,18 @@ jobs:
             echo "::notice::CodeQL läuft noch über das Default-Setup von GitHub (Variable CODEQL_ERWEITERT nicht gesetzt)."
           fi
           echo "codeql=$sprachen" >> "$GITHUB_OUTPUT"
+
+          # Kubernetes-Rauchtest (Issue #963, rund 15 Minuten): im Nachtlauf, im Pull Request gegen main und in
+          # Pull Requests, die Chart oder Installer ändern; nicht im Sicherheitsnetz (etwa Dependabot) und nicht
+          # in der Merge-Queue, die denselben Chart-Stand schon im Pull Request geprüft hat
+          case "$EREIGNIS" in
+            workflow_dispatch|schedule) rauchtest=true ;;
+            pull_request)
+              if [ "$ZIELZWEIG" = "main" ]; then rauchtest=true; else rauchtest=$(wert kubernetes_rauchtest); fi ;;
+            *) rauchtest=false ;;
+          esac
+          echo "kubernetes_rauchtest=$rauchtest" >> "$GITHUB_OUTPUT"
+          echo "| kubernetes_rauchtest | $rauchtest |" >> "$GITHUB_STEP_SUMMARY"
           echo "| CodeQL-Sprachen | \`$sprachen\` |" >> "$GITHUB_STEP_SUMMARY"
 
   # ===========================================================================
@@ -1822,9 +1840,13 @@ jobs:
                 | pruefen "$werte ${modus:-(Installation)}"
             done
           done
-          # Website und Admin-Konto: zusätzliche Container im Migrations-Job
+          # Website und Admin-Konto: zusätzliche Container im Migrations-Job; Gotenberg und Auslieferung über den Proxy
           helm template mandari "$chart" -n mandari --set website.enabled=true --set website.host=www.example.org \
-            --set adminUser.email=admin@example.org --set adminUser.password=x --is-upgrade | pruefen "Website, Upgrade"
+            --set adminUser.email=admin@example.org --set adminUser.password=x --is-upgrade \
+            --set gotenberg.enabled=true --set proxy.fileAccel=true | pruefen "Website, Gotenberg, Upgrade"
+          # Ohne Proxy und ohne Sicherung: der Service zeigt direkt auf die Anwendung
+          helm template mandari "$chart" -n mandari --set proxy.enabled=false --set backup.enabled=false \
+            | pruefen "ohne Proxy und Sicherung"
 
       - name: Roh-Manifeste entsprechen dem Chart
         run: |
@@ -1835,10 +1857,73 @@ jobs:
             | kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" -
           kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" deploy/kubernetes/manifests/job-migrate.yaml
 
-      - name: Installer (Syntax, ShellCheck-Fehler)
+      - name: Compose-Dienste und Worker-Warteschlangen im Chart
+        run: python3 deploy/kubernetes/dienste_abgleichen.py
+
+      - name: Installer und Rauchtest (ausführbar, Syntax, ShellCheck-Fehler)
         run: |
+          # Die README ruft ./install-k8s.sh auf: ohne Ausführungsrecht im Repository „Permission denied“
+          for skript in install-k8s.sh deploy/kubernetes/rauchtest.sh; do
+            [ "$(git ls-files -s "$skript" | cut -c1-6)" = "100755" ] || { echo "::error::$skript ist nicht ausführbar (git update-index --chmod=+x)"; exit 1; }
+          done
           bash -n install-k8s.sh
-          shellcheck -S error install-k8s.sh
+          bash -n deploy/kubernetes/rauchtest.sh
+          shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh
+
+  # ===========================================================================
+  # Kubernetes-Rauchtest: echte Installation in k3d (Issue #963)
+  # ===========================================================================
+  # Ein Knoten mit k3s (Traefik als Ingress, local-path als Speicherklasse, NetworkPolicy wird
+  # durchgesetzt). deploy/kubernetes/rauchtest.sh installiert mit ./install-k8s.sh --unattended
+  # --minimal --tag dev, aktualisiert danach ein zweites Mal (Migrations-Hooks) und prüft jeweils:
+  # alle Pods bereit ohne Neustarts, /health/ready/ über Service und Ingress, Lebenszeichen des
+  # Workers, Ingestor-Daemon, Admin-Konto, manage.py doctor. Die Images sind die veröffentlichten
+  # (Tag dev), nicht aus diesem Stand gebaut: Der Test prüft Chart und Installer.
+  kubernetes-rauchtest:
+    name: Kubernetes-Rauchtest (k3d)
+    needs: changes
+    if: needs.changes.outputs.kubernetes_rauchtest == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HELM_VERSION: v4.2.4
+      HELM_SHA256: c306b46f719b0a4da32d0f78ee21bf90ce8d602f15b22ab753f0674d1670a7f3
+      K3D_VERSION: v5.9.0
+      K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+      K3S_IMAGE: rancher/k3s:v1.34.13-k3s1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Helm und k3d installieren (feste Versionen, Prüfsummen)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo helm.tgz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  helm.tgz" | sha256sum -c -
+          tar -xzf helm.tgz linux-amd64/helm && mv linux-amd64/helm bin/helm
+          curl -fsSLo bin/k3d "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64"
+          echo "${K3D_SHA256}  bin/k3d" | sha256sum -c -
+          chmod +x bin/k3d
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Cluster anlegen (k3d, ein Knoten, Ingress auf Port 8081)
+        run: |
+          set -euo pipefail
+          k3d cluster create mandari --image "$K3S_IMAGE" --port "8081:80@loadbalancer" --wait --timeout 180s
+          kubectl get nodes -o wide
+          # Traefik bringt k3s als Helm-Auftrag mit; der Installer erkennt dessen Ingress-Klasse
+          for i in $(seq 1 60); do
+            kubectl get ingressclass traefik >/dev/null 2>&1 && break
+            sleep 5
+          done
+          kubectl get ingressclass,storageclass
+
+      - name: Rauchtest
+        run: deploy/kubernetes/rauchtest.sh --tag dev --domain mandari.localhost --ingress-port 8081
 
   # ===========================================================================
   # Sicherung: Wiederherstellung auf einen Zeitpunkt im Rundlauf (Issue #1303)
@@ -1937,6 +2022,7 @@ jobs:
       - dependency-audit
       - docker-build
       - kubernetes
+      - kubernetes-rauchtest
       - sicherung
       - codeql
     runs-on: ubuntu-latest

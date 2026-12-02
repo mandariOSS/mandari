@@ -12,6 +12,7 @@
 #   ./install-k8s.sh --website-host www.example.de   # mit Marketing-Website unter eigenem Host
 #   ./install-k8s.sh --ingress-class traefik  # Ingress-Klasse vorgeben (sonst erkannt)
 #   ./install-k8s.sh --tag v0.11.0            # feste Version (https://github.com/mandariOSS/mandari/releases)
+#   ./install-k8s.sh --values eigene.yaml     # eigene Werte (mehrfach möglich; Schalter wie --domain gehen vor)
 #   ./install-k8s.sh --uninstall              # entfernen (Daten bleiben)
 #
 # Voraussetzungen: kubectl mit Zugriff auf den Cluster. Helm wird bei Bedarf
@@ -47,6 +48,8 @@ ACME_EMAIL="${ACME_EMAIL:-}"
 # Leer = erkennen (Standardklasse des Clusters, auf k3s traefik)
 INGRESS_CLASS="${INGRESS_CLASS:-}"
 WEBSITE_HOST="${WEBSITE_HOST:-}"
+# Eigene Werte-Dateien (--values), nach den Vorgaben des Installers angewendet
+EXTRA_VALUES=()
 UNATTENDED=false
 DRY_RUN=false
 MINIMAL=false
@@ -93,8 +96,10 @@ parse_args() {
             --ingress-class=*) INGRESS_CLASS="${1#--ingress-class=}" ;;
             --website-host)  WEBSITE_HOST="${2:?--website-host benötigt einen Wert}"; WITH_WEBSITE=true; shift ;;
             --website-host=*) WEBSITE_HOST="${1#--website-host=}"; WITH_WEBSITE=true ;;
+            --values|-f)     EXTRA_VALUES+=("${2:?--values benötigt eine Datei}"); shift ;;
+            --values=*)      EXTRA_VALUES+=("${1#--values=}") ;;
             -h|--help)
-                sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+                sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
                 exit 0 ;;
             *) error "Unbekanntes Argument: $1 (Hilfe: --help)" ;;
         esac
@@ -351,6 +356,7 @@ build_helm_args() {
         --set "persistence.files.className=$STORAGE_CLASS"
         --set "ingestor.data.className=$STORAGE_CLASS"
         --set "website.media.className=$STORAGE_CLASS"
+        --set "backup.storage.className=$STORAGE_CLASS"
     )
     # Das Passwort steht nicht in den Argumenten von Helm (dort läse es jedes lokale Konto in der Prozessliste),
     # sondern in einer Datei, die nur das eigene Konto lesen darf und beim Ende des Skripts gelöscht wird. Helm
@@ -370,6 +376,11 @@ build_helm_args() {
         HELM_ARGS+=(--set "ingress.tls.clusterIssuer=$CLUSTER_ISSUER")
     fi
     [ "${NO_INGRESS:-false}" = true ] && HELM_ARGS+=(--set ingress.enabled=false)
+    local datei
+    for datei in ${EXTRA_VALUES[@]+"${EXTRA_VALUES[@]}"}; do
+        [ -f "$datei" ] || error "Werte-Datei nicht gefunden: $datei"
+        HELM_ARGS+=(--values "$datei")
+    done
     # Ausdrücklich 0: Ein falscher Vergleich als letzter Befehl beendete das Skript sonst still (set -e)
     return 0
 }
