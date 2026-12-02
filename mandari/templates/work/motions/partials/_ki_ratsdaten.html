@@ -1,0 +1,17 @@
+{% comment %}
+Antwort der Schreibhilfe aus den Ratsdaten im KI-Bereich des Editors (Issue #1488, Schritt 3). Der Server rendert sie
+(MotionAIAssistantView, Aktion „ratsdaten“), der Editor setzt sie als Nachricht ein. Dieselbe Darstellung wie bei
+„Fragen an die Ratsdaten“ und dem Antwortentwurf, in einer schmalen Spalte untereinander: Zeile „Belegprüfung“, Text
+mit Fußnoten, offene Punkte, Fundstellen. Kontext: antwort (apps.work.ris.fragen.Antwort), praefix (je Nachricht
+eindeutig). Die Kennzeichnung ``data-ai-generated`` trägt die Nachricht im KI-Bereich (_editor_ai_panel.html).
+{% endcomment %}
+<div class="wf wf-beleg-schmal" data-testid="ki-ratsdaten">
+    {% include "work/ris/partials/beleg_pruefung.html" with beleg=antwort praefix=praefix %}
+    <div class="wf-beleg-text mt-2">
+        {% include "work/ris/partials/beleg_text.html" with beleg=antwort %}
+    </div>
+    <div class="mt-3 space-y-3">
+        {% include "work/ris/partials/beleg_rand.html" with beleg=antwort praefix=praefix offen_hinweis="Diese Teile Ihrer Frage beantworten die Ratsdaten nicht." %}
+    </div>
+    <p class="mt-3 text-xs text-gray-600 dark:text-gray-400">Aus den öffentlichen Ratsdaten{% if antwort.kommune %} von {{ antwort.kommune }}{% endif %}. Eingefügt wird der Text mit Quellenverzeichnis; die Adressen führen auf die öffentlichen Seiten.</p>
+</div>

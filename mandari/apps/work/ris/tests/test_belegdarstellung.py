@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Eine Darstellung für Antworten aus den Ratsdaten (Issue #1488, Schritt 3): „Fragen an die Ratsdaten“ und die Recherche
+der Schreibhilfe im Editor zeigen wie der Antwortentwurf Fußnoten, offene Punkte und die Zeile „Belegprüfung“.
+
+Die Schreibhilfe schickt dabei nur die Frage an den KI-Dienst, weder das Dokument noch die Markierung. Der Anbieter
+folgt einem Drehbuch (``SkriptAnbieter``); es geht kein Aufruf ins Netz.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+from urllib.parse import urlsplit
+
+import pytest
+from django.urls import reverse
+
+from apps.common.ki_anbieter import KiEndpunkt
+from apps.work.motions.models import Motion, OrganizationAITokenUsage
+from apps.work.ris import fragen
+from insight_ai.services import chat_service
+from insight_ai.tests.anbieter import SkriptAnbieter, letztes_ergebnis, werkzeuge
+from insight_ai.tests.musterstadt import JETZT, FakeSuche, Musterstadt, baue_musterstadt
+
+pytestmark = pytest.mark.django_db
+
+STACKIT = "https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1"
+ENDPUNKT = KiEndpunkt(
+    anbieter="stackit",
+    anzeigename="STACKIT AI Model Serving",
+    verarbeitungsort="Rechenzentren in Deutschland (EU)",
+    base_url=STACKIT,
+    api_key="org-testschluessel-geheim",
+    modell="eu-modell",
+)
+FRAGE = "Was wurde zum Radweg an der Musterstraße beschlossen und was kostet er?"
+
+
+@pytest.fixture(autouse=True)
+def _freigabe(settings: Any) -> None:
+    settings.KI_ERLAUBTE_HOSTS = [urlsplit(STACKIT).hostname]
+    settings.SITE_URL = "https://ratsdaten.example"
+
+
+@pytest.fixture
+def stadt(org: Any, monkeypatch: pytest.MonkeyPatch) -> Musterstadt:
+    monkeypatch.setattr("insight_core.services.search_service.get_search_service", lambda: FakeSuche())
+    stadt = baue_musterstadt()
+    org.body = stadt.body
+    org.work_new_design = True
+    org.ai_enabled = True
+    org.save(update_fields=["body", "work_new_design", "ai_enabled"])
+    return stadt
+
+
+def anbieter(monkeypatch: pytest.MonkeyPatch, *schritte: Any) -> SkriptAnbieter:
+    """Endpunkt der Organisation für Editor und Recherche fest, der Anbieter folgt dem Drehbuch."""
+    fake = SkriptAnbieter(list(schritte))
+    monkeypatch.setattr(fragen, "endpunkt", lambda organization, stufe="mittel": ENDPUNKT)
+    monkeypatch.setattr("apps.work.motions.services.endpunkt_fuer_work", lambda organization, stufe="mittel": ENDPUNKT)
+
+    def fuer_endpunkt(endpunkt: KiEndpunkt) -> SkriptAnbieter:
+        fake.endpunkte.append(endpunkt)
+        return fake
+
+    monkeypatch.setattr(chat_service, "OpenAIKompatiblerProvider", fuer_endpunkt)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: JETZT)
+    return fake
+
+
+def antwort_radweg(messages: list[dict[str, Any]]) -> str:
+    """Antwort wie von einem Modell: Fakt mit Fundstelle, eine erfundene Zahl, offene Punkte."""
+    vorgang = letztes_ergebnis(messages)
+    return (
+        f"Die Verwaltung hat die [Vorlage {vorgang['az']}]({vorgang['link']}) am {vorgang['datum']} eingebracht.\n\n"
+        "Der Radweg kostet 480.000 Euro.\n\n"
+        "OFFEN:\n"
+        "- Zu den Kosten des Radwegs liegt in den Ratsdaten nichts vor.\n"
+    )
+
+
+def radweg(stadt: Musterstadt) -> list[Any]:
+    return [werkzeuge(("vorgang", {"id": str(stadt.vorlage.pk)})), antwort_radweg]
+
+
+def test_frage_zeigt_offene_punkte_und_belegpruefung(
+    org: Any, stadt: Musterstadt, make_member: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    anbieter(monkeypatch, *radweg(stadt))
+    mitglied = make_member(org, ["ris.view"], email="frage@example.org")
+
+    html = (
+        client_for(mitglied.user)
+        .post(
+            reverse("work:ris_frage", kwargs={"org_slug": org.slug}), {"frage": FRAGE}, headers={"HX-Request": "true"}
+        )
+        .content.decode()
+    )
+
+    work_link = f"/work/{org.slug}/ris/papers/{stadt.vorlage.pk}/"
+    ki_text = html[html.index('data-ai-generated="true"') : html.index('data-testid="frage-offen"')]
+    assert f'<sup><a href="{work_link}" target="_blank"' in ki_text
+    # Offene Punkte stehen getrennt und nicht im KI-Text
+    offen = html[html.index('data-testid="frage-offen"') :]
+    assert "Zu den Kosten des Radwegs" in offen and "Kosten des Radwegs" not in ki_text
+    # Die erfundene Zahl markiert ihren Absatz, die Zeile „Belegprüfung“ zählt ihn
+    assert "Bitte prüfen: Die Angabe 480.000 steht nicht in den abgerufenen Ratsdaten." in ki_text
+    assert '<span class="wf-beleg-pruefung-teil wf-beleg-pruefung-warn">1 bitte prüfen</span>' in html
+    assert ">1 belegt</span>" in html and ">1 Fundstelle</span>" in html
+
+
+def test_schreibhilfe_recherchiert_nur_mit_der_frage(
+    org: Any, stadt: Musterstadt, make_member: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = anbieter(monkeypatch, *radweg(stadt))
+    mitglied = make_member(org, ["motions.view", "motions.edit", "ris.view"], email="schreibhilfe@example.org")
+
+    antwort = client_for(mitglied.user).post(
+        reverse("work:document_ai", kwargs={"org_slug": org.slug}),
+        {
+            "action": "ratsdaten",
+            "instruction": FRAGE,
+            "text": "<p>Geheimer Antragstext der Fraktion</p>",
+            "selected_text": "Geheime Markierung",
+            "history": json.dumps([{"role": "user", "content": "Geheimer Verlauf"}]),
+        },
+    )
+
+    assert antwort.status_code == 200, antwort.content
+    daten = antwort.json()
+    assert daten["success"] is True and daten["ai_generated"] is True and "quota" in daten
+    # Nur die Frage geht an den KI-Dienst: weder Dokument noch Markierung noch Verlauf
+    gesendet = json.dumps([a["messages"] for a in fake.aufrufe], ensure_ascii=False)
+    assert "Radweg an der Musterstraße beschlossen" in gesendet and "Schreibhilfe im Dokumenteditor" in gesendet
+    assert "Geheim" not in gesendet and org.name not in gesendet
+    assert fake.endpunkte == [ENDPUNKT]
+    # Dieselbe Darstellung wie Frage und Antwortentwurf, vom Server gerendert
+    html = daten["html"]
+    assert 'data-testid="ki-ratsdaten"' in html and "Belegprüfung" in html and "<sup><a href=" in html
+    assert "Zu den Kosten des Radwegs" in html and "1 bitte prüfen" in html
+    # Zum Einfügen: Fußnoten als [1], Quellenverzeichnis mit der öffentlichen Seite, nichts aus Work
+    oeffentlich = f"https://ratsdaten.example/insight/vorgaenge/{stadt.vorlage.pk}/"
+    assert "[1]" in daten["einfuegen"] and f'href="{oeffentlich}"' in daten["einfuegen"]
+    assert "/work/" not in daten["einfuegen"] and "<sup" not in daten["einfuegen"]
+    assert daten["text"].endswith(f"Quellen\n[1] Radweg an der Musterstraße\n    {oeffentlich}")
+    assert "/work/" not in daten["text"]
+    # Verbrauch zählt wie bei jeder Frage
+    assert OrganizationAITokenUsage.get_tokens_used(org, OrganizationAITokenUsage.PERIOD_MONTH) > 0
+
+
+def test_schreibhilfe_recherche_braucht_ratsdaten_recht_und_zeigt_hinweise(
+    org: Any, stadt: Musterstadt, make_member: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = anbieter(monkeypatch, *radweg(stadt))
+    ohne = make_member(org, ["motions.view", "motions.edit"], email="ohne-ris@example.org")
+    mit = make_member(org, ["motions.view", "motions.edit", "ris.view"], email="mit-ris@example.org")
+    adresse = reverse("work:document_ai", kwargs={"org_slug": org.slug})
+
+    abgelehnt = client_for(ohne.user).post(adresse, {"action": "ratsdaten", "instruction": FRAGE})
+    assert abgelehnt.status_code == 403
+
+    kurz = client_for(mit.user).post(adresse, {"action": "ratsdaten", "instruction": "Radweg?"}).json()
+    assert kurz["success"] is True and kurz["hinweis"] == fragen.ZU_KURZ and "html" not in kurz
+    assert fake.aufrufe == []
+
+    # Schalter im KI-Bereich nur mit dem Recht, Ratsdaten zu sehen
+    dokument = Motion.objects.create(organization=org, author=mit, title="Radweg", visibility="organization")
+    editor = reverse("work:document_editor", kwargs={"org_slug": org.slug, "motion_id": dokument.pk})
+    assert 'data-testid="ki-ratsdaten-schalter"' in client_for(mit.user).get(editor).content.decode()
+    dokument_ohne = Motion.objects.create(organization=org, author=ohne, title="Radweg", visibility="organization")
+    editor_ohne = reverse("work:document_editor", kwargs={"org_slug": org.slug, "motion_id": dokument_ohne.pk})
+    assert 'data-testid="ki-ratsdaten-schalter"' not in client_for(ohne.user).get(editor_ohne).content.decode()

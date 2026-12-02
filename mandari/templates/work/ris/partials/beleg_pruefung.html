@@ -1,0 +1,12 @@
+{% comment %}
+Zeile „Belegprüfung“ über einer Antwort aus den Ratsdaten (Issue #1488, Schritt 3), gleich bei Antwortentwurf, Frage an
+die Ratsdaten und Recherche der Schreibhilfe. Kontext: beleg (apps.work.ris.belege.Belegt), praefix (für data-testid),
+optional pruefsatz (Ergebnis in einem Satz) und anfrage_gilt (Zahlen aus der Anfrage zählen als Material).
+Zu: die Zählung je Absatz; aufgeklappt: was das Programm prüft und was nicht. Gestaltung: .wf-beleg-pruefung in
+static/css/work-flaeche.css; hervorgehoben ist, was der Mensch ansehen muss.
+{% endcomment %}
+<details class="wf-beleg-pruefung" data-testid="{{ praefix }}-belegpruefung">
+    <summary><span class="wf-beleg-pruefung-titel">Belegprüfung</span>{% for text, hervorheben in beleg.belegpruefung %}<span class="wf-beleg-pruefung-teil{% if hervorheben %} wf-beleg-pruefung-warn{% endif %}">{{ text }}</span>{% endfor %}</summary>
+    {% if pruefsatz %}<p>{{ pruefsatz }}</p>{% endif %}
+    <p>Geprüft ohne zweiten KI-Aufruf: Eine Fundstelle zählt nur, wenn die KI den Eintrag in dieser Antwort aus den Ratsdaten abgerufen hat. Zahlen und Daten müssen im abgerufenen Material stehen{% if anfrage_gilt %} oder in der Anfrage{% else %} oder in Ihrer Frage{% endif %}. Aussagen ohne Zahl und Datum prüft das Programm nicht; maßgeblich sind die Fundstellen.</p>
+</details>
