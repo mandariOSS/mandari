@@ -490,12 +490,7 @@ def _ziel_tagesordnungspunkt(item: FactionAgendaItem) -> Any:
     from hub.ris import selectors as ris
 
     for paper in item.related_papers.all().order_by("-date")[:3]:
-        beratungen = list(
-            ris.consultations_of_paper(paper)
-            .exclude(agenda_item_external_id__isnull=True)
-            .filter(ris.consultation_agenda_item_in_source())
-        )
-        beratungen = [b for b in beratungen if b.agenda_item_external_id]
+        beratungen = list(ris.consultations_of_paper_at_agenda_items(paper))
         if not beratungen:
             continue
         massgeblich = next((b for b in beratungen if b.authoritative), beratungen[-1])
@@ -1371,7 +1366,7 @@ def vorlagen_suchen(item: FactionAgendaItem, organization: Organization, text: s
             "art": p.paper_type or "",
             "datum": p.date.strftime("%d.%m.%Y") if p.date else "",
         }
-        for p in ris.search_papers(bodies, text).exclude(id__in=vorhanden)[:SUCHE_TREFFER]
+        for p in ris.search_papers(bodies, text, without=vorhanden)[:SUCHE_TREFFER]
     ]
 
 
