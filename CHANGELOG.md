@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.14.3] – 2026-12-02
+
 ### Sicherheit
 - Work: Eine Organisation legt ihre Parteizugehörigkeit nicht mehr selbst fest und sieht keine anderen Parteien der Plattform (#1685). Bisher konnte die Verwaltung einer Organisation unter Einstellungen › Organisation („Partei-Vernetzung“) aus der Liste aller Parteien der Plattform weitere Parteien ankreuzen oder per Name hinzufügen, auch über den Befehl `work.organization.assign_parties`. Über die Parteien tauschen Organisationen künftig Dokumente aus; die Zuordnung pflegt deshalb allein die Plattform: Partei und weitere Parteien im mandari-Admin, die Partei auch über die Bereitstellung aus dem ERP. Die Seite zeigt in beiden Erscheinungsbildern nur noch die eigenen weiteren Parteien, lesend im Abschnitt „Kommune und Partei“; Auswahl, Namensfeld und der Abschnitt „Partei-Vernetzung“ entfallen. `work.organization.assign_parties` v1 ist stillgelegt (`deprecated`): Wer die Organisation ansehen darf, erhält immer 403 „Die Parteizugehörigkeit legt der mandari-Support fest.“, auch die Verwaltung der Organisation (alle anderen scheitern vorher an Zugang oder Recht); das Schema bleibt für das Journal bestehen.
 
@@ -692,7 +694,8 @@ Release in Produktion. Selbst-Hoster lesen vor dem Update den Abschnitt „Brech
 Erste öffentliche Beta: Bürgerportal (Insight) mit OParl-Ingestor, mandari work für
 Fraktionen, mandari session für Verwaltungen.
 
-[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.14.2...dev
+[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.14.3...dev
+[0.14.3]: https://github.com/mandariOSS/mandari/compare/v0.14.2...v0.14.3
 [0.14.2]: https://github.com/mandariOSS/mandari/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/mandariOSS/mandari/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/mandariOSS/mandari/compare/v0.13.4...v0.14.0
