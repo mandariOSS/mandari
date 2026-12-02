@@ -343,7 +343,13 @@ Bestand umstellen, nach dem Deploy im Anwendungscontainer: `python manage.py dat
 ohne `--dry-run`, dann erneut `--dry-run` („Klartext“ 0). Jede Datei wird unter einem neuen Namen geschrieben; der
 Datensatz wird nur umgestellt, wenn er noch auf die alte Datei zeigt. Die alte Datei wird erst gelöscht, wenn kein
 Datensatz sie mehr nennt. Rückweg wie bei den Feldern: `FELDVERSCHLUESSELUNG=aus` für alle Dienste, dann
-`dateien_verschluesseln --rueckwaerts`, Trockenlauf prüfen. Eine Sicherung des Dateispeichers vor dem Lauf gehört dazu.
+`dateien_verschluesseln --rueckwaerts`, Trockenlauf prüfen – **erst danach** die Migration `work.0101` zurücknehmen
+(sie löscht die Spalten mit den Datenschlüsseln). Eine Sicherung des Dateispeichers vor dem Lauf gehört dazu.
+
+Ob eine Datei verschlüsselt ist, entscheidet die Schlüsselspalte, nicht der Dateianfang: Ist ein Datenschlüssel
+gesetzt, muss die Datei dazu passen, sonst wird sie nicht ausgeliefert (404) und der Befehl meldet sie als Fehler. Wer
+im Speicher eine Datei durch eigenen Klartext ersetzt, kann sie so nicht als echt ausliefern lassen. Grenze: Zum Lesen
+wird die Datei ganz in den Speicher geladen; ein abschnittsweises Format für sehr große Dateien folgt bei Bedarf.
 
 ### 1.3 Schnittstelle für Suche und KI
 

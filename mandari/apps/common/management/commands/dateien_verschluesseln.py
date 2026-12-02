@@ -32,6 +32,7 @@ from django.db import models
 
 from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, Speicherform
 from apps.common.dateiverschluesselung import (
+    MAGIE,
     VerschluesseltesDateifeld,
     inhalt_entschluesseln,
     inhalt_verschluesseln,
@@ -118,13 +119,17 @@ class Command(BaseCommand):
                 continue
             datei = getattr(instanz, entry.field)
             name = datei.name
+            # Verschlüsselt ist, was einen Datenschlüssel hat; der Dateianfang muss dazu passen
+            verschluesselt = bool(getattr(instanz, feld.schluessel_attname, None))
             try:
                 with datei.storage.open(name, "rb") as roh:
-                    daten = roh.read()
+                    daten = roh.read() if not trocken else roh.read(len(MAGIE))
             except (FileNotFoundError, OSError):
                 merken("fehlt", pk)
                 continue
-            verschluesselt = ist_verschluesselt(daten)
+            if verschluesselt != ist_verschluesselt(daten):
+                merken("fehler", pk)  # Datei passt nicht zur Schlüsselspalte (ersetzt oder beschädigt)
+                continue
             zaehler["geheim" if verschluesselt else "klartext"] += 1
             if trocken or verschluesselt != rueckwaerts:
                 continue
@@ -158,9 +163,15 @@ class Command(BaseCommand):
             neu_schluessel = feld.einpacken(instanz, datenschluessel)
         storage = getattr(instanz, feld.attname).storage
         neuer_name = storage.save(feld.generate_filename(instanz, os.path.basename(name)), ContentFile(neu_inhalt))
-        geaendert = model._base_manager.filter(pk=instanz.pk, **{feld.attname: name}).update(
-            **{feld.attname: neuer_name, schluessel_feld: neu_schluessel}
-        )
+        # Probe: Die neue Datei muss sich lesen lassen und den alten Inhalt ergeben, bevor etwas umgestellt wird
+        with storage.open(neuer_name, "rb") as probe:
+            gelesen = probe.read()
+        if gelesen != neu_inhalt:
+            storage.delete(neuer_name)
+            raise OSError("Probe der neuen Datei fehlgeschlagen")
+        geaendert = model._base_manager.filter(
+            pk=instanz.pk, **{feld.attname: name, f"{schluessel_feld}__isnull": not rueckwaerts}
+        ).update(**{feld.attname: neuer_name, schluessel_feld: neu_schluessel})
         if not geaendert:
             storage.delete(neuer_name)  # zwischenzeitlich geändert: die Anwendung gewinnt
             return

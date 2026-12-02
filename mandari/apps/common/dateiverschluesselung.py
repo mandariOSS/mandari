@@ -52,13 +52,24 @@ def inhalt_verschluesseln(datenschluessel: bytes, feld: str, daten: bytes) -> by
     return MAGIE + aes_seal(datenschluessel, daten, _zusatzdaten(feld))
 
 
+class DateiNichtLesbarError(OSError):
+    """
+    Verschlüsselte Datei nicht lesbar (Schlüssel fehlt oder passt nicht, Inhalt verändert oder ersetzt). Eine
+    ``OSError``: Auslieferung und Verarbeitung behandeln sie wie eine fehlende Datei (404 statt 500).
+    """
+
+
 def inhalt_entschluesseln(datenschluessel: bytes, feld: str, daten: bytes) -> bytes:
     from cryptography.exceptions import InvalidTag
 
+    if not ist_verschluesselt(daten):
+        raise DateiNichtLesbarError(f"{feld}: Datei ohne Kennzeichen, obwohl ein Datenschlüssel gesetzt ist")
     try:
-        return aes_open(datenschluessel, daten[len(MAGIE) :], _zusatzdaten(feld))
+        return aes_open(datenschluessel, memoryview(daten)[len(MAGIE) :].tobytes(), _zusatzdaten(feld))
     except (InvalidTag, ValueError):
-        raise DecryptionError(f"{feld}: Datei nicht lesbar (Schlüssel passt nicht oder Inhalt verändert)") from None
+        raise DateiNichtLesbarError(
+            f"{feld}: Datei nicht lesbar (Schlüssel passt nicht oder Inhalt verändert)"
+        ) from None
 
 
 class VerschluesselteDatei(FieldFile):
@@ -86,14 +97,21 @@ class VerschluesselteDatei(FieldFile):
     # --- Lesen -----------------------------------------------------------------------------------------------------
 
     def _klartext(self) -> File[bytes]:
+        """
+        Ob entschlüsselt wird, entscheidet die Schlüsselspalte, nicht der Dateianfang: Ist ein Datenschlüssel gesetzt,
+        muss die Datei verschlüsselt und unverändert sein. Wer im Speicher eine Datei durch Klartext ersetzt, bekommt
+        keine Auslieferung. Ohne Datenschlüssel ist die Datei Altbestand im Klartext.
+        """
         self._require_file()
         with self.storage.open(self.name, "rb") as roh:
             daten = roh.read()
-        if ist_verschluesselt(daten):
-            eingepackt = getattr(self.instance, self.field.schluessel_attname, None)
-            if not eingepackt:
-                raise DecryptionError(f"{self.field.feldname}: Datenschlüssel fehlt")
-            datenschluessel = self.field.auspacken(self.instance, bytes(eingepackt))
+        eingepackt = getattr(self.instance, self.field.schluessel_attname, None)
+        if eingepackt:
+            try:
+                datenschluessel = self.field.auspacken(self.instance, bytes(eingepackt))
+            except DecryptionError:
+                logger.error("Datenschlüssel einer Datei nicht lesbar", extra={"feld": self.field.feldname})
+                raise DateiNichtLesbarError(f"{self.field.feldname}: Datenschlüssel nicht lesbar") from None
             daten = inhalt_entschluesseln(datenschluessel, self.field.feldname, daten)
         return File(io.BytesIO(daten), name=self.name)
 

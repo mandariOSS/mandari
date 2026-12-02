@@ -127,3 +127,18 @@ def test_schluesselwechsel_laesst_dateien_lesbar(anhang: TaskAttachment) -> None
     geladen = TaskAttachment.objects.get(pk=anhang.pk)
     assert _roh(geladen) == roh_vorher  # die Datei selbst bleibt
     assert geladen.file.read() == INHALT
+
+
+def test_ersetzte_klartextdatei_wird_nicht_ausgeliefert(anhang: TaskAttachment) -> None:
+    """Wer im Speicher eine verschlüsselte Datei durch Klartext ersetzt, bekommt keine Auslieferung (404)."""
+    from django.http import Http404
+
+    geladen = TaskAttachment.objects.get(pk=anhang.pk)
+    pfad = Path(geladen.file.storage.path(geladen.file.name))
+    pfad.write_bytes(b"%PDF manipuliert")
+    with pytest.raises(Http404):
+        attachment_response(TaskAttachment.objects.get(pk=anhang.pk).file, "anlage.pdf")
+    ausgabe = io.StringIO()
+    with pytest.raises(CommandError):
+        call_command("dateien_verschluesseln", "--feld", "work.TaskAttachment.file", stdout=ausgabe)
+    assert "Fehler" in ausgabe.getvalue()
