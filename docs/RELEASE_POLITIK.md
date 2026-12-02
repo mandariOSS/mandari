@@ -44,6 +44,11 @@ Release-Workflow legt ihn beim Veröffentlichen an. Für die Übergangslinien 0.
 entstehen die Patch-Versionen. Neue Pflegelinien entstehen nicht. Entwickelt wird auf `dev`;
 `main` ist der Stand der Produktion.
 
+**Spiegel:** `main`, die Versionszweige und die Git-Tags gehen bei jedem Push auf `main` und jedem
+Release automatisch nach openCode (<https://gitlab.opencode.de/mandari/mandari>, Workflow
+`.github/workflows/opencode-spiegel.yml`). Der Spiegel wird nur vorgespult, nie überschrieben;
+weicht er ab, schlägt der Workflow fehl.
+
 **Vor 1.0** (heute): Die Regeln oben gelten bereits. Brechende Änderungen sind vor 1.0
 in einer MINOR-Version nur ausnahmsweise erlaubt: Sie stehen mindestens **vier Wochen**
 vorher im Changelog unter „Abgekündigt“, bekommen eine Migrationsanleitung und kommen
