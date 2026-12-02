@@ -586,6 +586,15 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
 - **K5b** kam mit #1593 dazu (Etappe 7, Bürgerportal herauslösen) und ist nicht Teil dieser Erhebung: 119
   Direktzugriffe vor, 39 nach dem ersten Schritt (Stand 28. November 2026). Seiten, Einstieg je Körperschaft und
   Kontext des Portals lesen seitdem nur über die Fassade.
+- **K5b null (3. Dezember, #1593):** Auch die Dienste und Befehle des Bürgerportals lesen nur über die Fassade
+  (Zahlen der Startseite und von `/api/stats/`, Liste der Entscheidungen, Beschluss-Feeds, Sitemaps, Indexierung,
+  IndexNow, Abos, Ratsfragen, Sitzungsort); die Abfragen stehen im Abschnitt „Bürgerportal: Dienste und Befehle“ von
+  `hub/ris/selectors.py`. Die Zählung erfasst seitdem auch die Wege, auf denen Django selbst über den Manager liest
+  (`get_object_or_404`/`get_list_or_404` mit einem RIS-Modell, Klassen mit `model = OParl…`); damit kamen 12 Stellen
+  in den Seiten dazu, die Detailseiten von Vorgang, Gremium und Person lesen jetzt über `get_object` aus der Fassade.
+  K5 ändert sich dadurch nicht: Außerhalb von `insight_core` gab es diese Wege nicht. Die Vorschaubilder der
+  Kommunen-Logos (`logo_vorschau.py`, Befehl `build_logo_thumbnails`) schreibt das Modell der Kommune selbst; sie
+  zählen wie `fetch_person_photos` zur Pflege des Bestands, nicht zum Portal.
 - **K5 in Work:** Mit #1590 lesen Recherche, Sitzungsvorbereitung, Mitgliederverwaltung und Start nur noch über die
   Fassade; die 43 Direktzugriffe in `apps/work` entfallen (K5 insgesamt 81, nicht Teil dieser Erhebung). Die neuen
   Abfragen stehen in `hub/ris/selectors.py` im Abschnitt „Work“.
@@ -678,7 +687,10 @@ Zeitplan im Worker ([Aufträge und Zeitpläne](adr/20260929-auftraege-und-zeitpl
 
 **K5: `OParl*.objects` außerhalb von `hub` und `insight_core`.** Summe des Ratchets für die Lese-Fassade
 `hub.ris.selectors` ([Kanonisches Modell](adr/20260929-kanonisches-modell.md), #522); je Datei steht der
-Stand in `scripts/ris_access_baseline.json`, Abschnitt `files`.
+Stand in `scripts/ris_access_baseline.json`, Abschnitt `files`. Gezählt werden Zugriffe auf die Manager der
+RIS-Modelle (`objects`, `_default_manager`, `_base_manager`, auch über umbenannte Importe) und seit dem
+3. Dezember 2026 (#1593) die Wege, auf denen Django darüber liest: `get_object_or_404`/`get_list_or_404` mit einem
+RIS-Modell und Klassen mit `model = OParl…`.
 
 **K5b: `OParl*.objects` im Code des Bürgerportals in `insight_core`.** K5 nimmt `insight_core` als Eigentümer
 des Bestands ganz aus. Das Bürgerportal liegt aber noch dort und soll wie ein Fachmodul nur über die Fassade

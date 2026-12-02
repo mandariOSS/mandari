@@ -17,6 +17,7 @@ from insight_core.models import (
     OParlAgendaItem,
     OParlBody,
     OParlConsultation,
+    OParlFile,
     OParlMembership,
     OParlPaper,
     OParlPerson,
@@ -221,3 +222,96 @@ def test_person_nur_mit_laufendem_amt(stadt: Musterstadt) -> None:
     assert ris.public_person([stadt.fremd], stadt.person.pk) is None
     assert ris.public_person([stadt.body], ohne_amt.pk) is None
     assert ris.public_person([stadt.body], "x") is None
+
+
+# --- Dienste und Befehle des Bürgerportals (zweiter Schritt, K5b null) -----------------------------------
+
+
+def test_einzelabfragen_und_kennungen(stadt: Musterstadt) -> None:
+    OParlBody.objects.filter(pk=stadt.fremd.pk).update(slug="nachbarort", is_listed=False)
+    weg = OParlPerson.objects.create(external_id=kennung("persons"), body=stadt.body, name="Gelöscht", deleted=True)
+
+    assert ris.person_by_id(weg.pk) == weg
+    assert ris.person_by_id("keine-kennung") is None
+    assert ris.body_by_slug("nachbarort") == stadt.fremd
+    assert ris.body_by_slug("") is None
+    assert list(ris.existing_persons_by_ids([stadt.person.pk, weg.pk, "x"])) == [stadt.person]
+    assert set(ris.existing_persons([stadt.body])) == {stadt.person}
+    assert stadt.geloeschte_sitzung not in ris.existing_meetings_by_ids(
+        [stadt.rat_sitzung.pk, stadt.geloeschte_sitzung.pk]
+    )
+    assert set(ris.papers_by_ids([stadt.vorlage.pk, str(stadt.fremde_vorlage.pk), "x"])) == {
+        stadt.vorlage,
+        stadt.fremde_vorlage,
+    }
+    OParlPaper.objects.filter(pk=stadt.vorlage.pk).update(summary="Kurz gesagt")
+    assert list(ris.papers_with_summary([stadt.vorlage.pk, stadt.grundstueck.pk])) == [stadt.vorlage]
+    assert ris.location_address("") is None
+    assert ris.current_legislative_term_start(stadt.body, date(2026, 10, 6)) is None
+    # Gelistete Kommunen mit Kurznamen
+    OParlBody.objects.filter(pk=stadt.body.pk).update(slug="musterstadt")
+    assert list(ris.listed_bodies_with_slug()) == [OParlBody.objects.get(pk=stadt.body.pk)]
+    assert ris.listed_body_ids() == sorted([stadt.body.pk])
+
+
+def test_zahlen_je_kommune_und_gesamt(stadt: Musterstadt) -> None:
+    sitzungen = ris.public_counts_by_body("meetings")
+    # Die gelöschte Sitzung zählt nicht, die abgesagte schon
+    assert sitzungen == {str(stadt.body.pk): 5, str(stadt.fremd.pk): 1}
+    assert ris.public_counts_by_body("persons") == {str(stadt.body.pk): 1}
+    with pytest.raises(ValueError):
+        ris.public_counts_by_body("dateien")
+
+    kommune = ris.body_totals(stadt.body)
+    assert kommune == {"organizations": 3, "persons": 1, "meetings": 5, "papers": 2, "files": 2}
+    # Nicht gelistete Kommunen zählen in der Summe nicht mit
+    OParlBody.objects.filter(pk=stadt.fremd.pk).update(is_listed=False)
+    assert ris.listed_totals() == {**kommune}
+
+
+def test_beschluesse_der_liste_und_der_feeds(stadt: Musterstadt) -> None:
+    september = ris.public_results_between(stadt.body, start=zeit(1, 0, monat=9), end=zeit(31, 23))
+    # Der nichtöffentliche Punkt mit Ergebnis fehlt
+    assert list(september) == [OParlAgendaItem.objects.get(meeting=stadt.vergangene_sitzung)]
+    assert list(september.filter(ris.consults_paper(paper_type_regex="beschluss"))) == list(september)
+    assert not september.filter(ris.consults_paper(paper_ids=[stadt.grundstueck.pk])).exists()
+    assert list(ris.meetings_of_agenda_items(september)) == [stadt.vergangene_sitzung]
+
+    feed = ris.public_results_for_feed(stadt.body, start=zeit(1, 0, monat=9), end=zeit(31, 23))
+    assert list(feed) == list(september)
+    beim_rat = ris.public_results_for_feed(
+        stadt.body, start=zeit(1, 0, monat=9), end=zeit(31, 23), organization=stadt.rat
+    )
+    assert list(beim_rat) == []
+
+    assert stadt.vergangene_sitzung.pk in {
+        zeile["oparlmeeting_id"] for zeile in ris.meeting_ids_of_organizations([stadt.ausschuss.pk])
+    }
+    assert ris.organization_ids_meeting_between(stadt.body, start=zeit(1, 0), end=zeit(8, 23)) == {
+        stadt.rat.pk,
+        stadt.ausschuss.pk,
+    }
+    assert (stadt.rat_sitzung.pk, stadt.rat.pk) in ris.organization_ids_of_meetings([stadt.rat_sitzung.pk])
+
+    zeilen = ris.paper_rows_of_agenda_items([stadt.top_radweg.external_id, "", stadt.top_eroeffnung.external_id])
+    assert list(zeilen) == [stadt.top_radweg.external_id]
+    assert [zeile["paper_id"] for zeile in zeilen[stadt.top_radweg.external_id]] == [stadt.vorlage.pk]
+    assert ris.paper_rows_of_agenda_items([]) == {}
+
+
+def test_mitgliedschaften_der_ratsfragen_und_der_indexierung(stadt: Musterstadt) -> None:
+    assert ris.visible_memberships(stadt.person).count() == 2
+    OParlMembership.objects.filter(person=stadt.person, organization=stadt.ausschuss).update(deleted=True)
+    assert ris.visible_memberships(stadt.person).count() == 1
+    assert ris.visible_memberships().filter(person=stadt.person).count() == 1
+
+    mit_amt = OParlPerson.objects.filter(pk=stadt.person.pk).filter(ris.has_current_membership(date(2026, 10, 6)))
+    assert list(mit_amt) == [stadt.person]
+    ohne_vorsitz = ris.has_current_membership(date(2026, 10, 6), exclude=Q(role="Vorsitz"))
+    assert not OParlPerson.objects.filter(pk=stadt.person.pk).filter(ohne_vorsitz).exists()
+
+
+def test_vorlagen_mit_ausgelesenem_text(stadt: Musterstadt) -> None:
+    assert not OParlPaper.objects.filter(ris.has_extracted_text()).exists()
+    OParlFile.objects.filter(pk=stadt.datei.pk).update(text_extraction_status="completed")
+    assert list(OParlPaper.objects.filter(ris.has_extracted_text())) == [stadt.vorlage]

@@ -37,12 +37,20 @@ def ratchet() -> ModuleType:
         ("from insight_core import models\nmodels.OParlFile.objects.all()", 1),
         ("from insight_core.models import OParlPaper as Vorlage\nVorlage.objects.all()", 1),
         ("def f():\n    from insight_core.models import OParlMeeting\n    return OParlMeeting.objects.first()", 1),
+        # Django liest über den Manager: Abkürzungen und generische Views mit ``model =`` (Issue #1593)
+        ("get_object_or_404(OParlPaper, pk=1)", 1),
+        ("shortcuts.get_list_or_404(models.OParlPerson, deleted=False)", 1),
+        ("from insight_core.models import OParlPaper as Vorlage\nget_object_or_404(Vorlage, pk=1)", 1),
+        ("class Seite(DetailView):\n    model = OParlPaper\n    template_name = 'x.html'", 1),
+        ("class Liste(ListView):\n    model = models.OParlMeeting\n    queryset = OParlMeeting.objects.all()", 2),
         # keine RIS-Modelle bzw. keine Manager
         ("SessionOParlTombstone.objects.all()", 0),
         ("OParlPaper.DoesNotExist", 0),
         ("paper.objects", 0),
         ("from apps.work.models import OParlPaper as Fremd\nOParlish = 1", 0),
         ("# OParlPaper.objects.all()\ntext = 'OParlPaper.objects'", 0),
+        ("get_object_or_404(PublicQuestion, pk=1)\nget_object_or_404(queryset)", 0),
+        ("class Seite(DetailView):\n    model = PublicQuestion\n\n\ndef f():\n    model = OParlPaper", 0),
     ],
 )
 def test_zaehlt_zugriffe_auf_ris_modelle(ratchet: ModuleType, quelltext: str, anzahl: int) -> None:
@@ -76,6 +84,9 @@ def test_umfang_der_zaehlung(ratchet: ModuleType, pfad: str, zaehlt: bool) -> No
         ("insight_core/templatetags/insight_listen.py", True),
         ("insight_core/portal.py", True),
         ("insight_core/services/portal_stats.py", True),
+        # Vorschaubilder der Logos schreibt das Modell der Kommune selbst (Pflege des Bestands)
+        ("insight_core/logo_vorschau.py", False),
+        ("insight_core/management/commands/build_logo_thumbnails.py", False),
         # Dateivorschau der Dokumentablage, RIS-Bestand und Geodaten gehören zur Drehscheibe
         ("insight_core/views/files.py", False),
         ("insight_core/models.py", False),
