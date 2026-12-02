@@ -42,7 +42,7 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
 
     def _get_motion(self):
         motion = get_object_or_404(
-            Motion.objects.select_related("document_type", "session_application__tenant"),
+            Motion.objects.select_related("document_type", "session_application__tenant", "remote_submission"),
             id=self.kwargs["motion_id"],
             organization=self.organization,
         )
@@ -76,12 +76,15 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
                 "can_submit_now": usable and allowed,
                 "block_reason": block_reason,
                 "can_manage_connection": self.membership.has_permission("faction.manage"),
-                "application": motion.session_application,
+                "application": motion.session_application or administration_feedback.remote_application(motion),
                 # Öffentlich zulässiger Rückmeldestand der Verwaltung (Issue #316)
                 "feedback": administration_feedback.feedback_for(motion),
                 "application_type_choices": APPLICATION_TYPE_CHOICES,
+                # Gremien einer Verwaltung in einer anderen Installation kennt Work nicht (Issue #542)
                 "target_organizations": (
-                    ApplicationService.get_target_organizations(connection.tenant) if connection else []
+                    ApplicationService.get_target_organizations(connection.tenant)
+                    if connection is not None and not connection.is_remote
+                    else []
                 ),
                 "email_submission": email_submission.latest_submission(motion),
                 "email_mode": not usable and bool(contacts),
@@ -163,17 +166,36 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
             except ris_submission.SubmissionError as exc:
                 errors.append(str(exc))
             else:
-                ergebnis = ausfuehren(request, einreichung.FESTHALTEN, einreichung.inhalt(motion, receipt.aggregate_id))
+                connection = ris_submission.get_connection(self.organization)
+                remote = connection is not None and connection.is_remote
+                via = einreichung.ENTFERNT if remote else einreichung.SESSION
+                ergebnis = ausfuehren(
+                    request, einreichung.FESTHALTEN, einreichung.inhalt(motion, receipt.aggregate_id, via)
+                )
                 if not ergebnis.ok:
                     errors.append(ergebnis.meldung)
                 else:
-                    self._submitted(request, receipt, skipped)
+                    if remote:
+                        self._submitted_remote(request, receipt, connection, skipped)
+                    else:
+                        self._submitted(request, receipt, skipped)
                     return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.id)
 
         for error in errors:
             messages.error(request, error)
         context = self.get_context_data(motion=motion, form=form)
         return self.render_to_response(context)
+
+    def _submitted_remote(self, request, receipt, connection, skipped):
+        """Meldungen nach der Einreichung bei einer anderen Installation (Issue #542): Eingangsnummer aus der Quittung."""
+        messages.success(
+            request, f"Antrag eingereicht. Eingangsnummer bei {connection.remote_tenant_name}: {receipt.reference}."
+        )
+        if skipped:
+            messages.warning(
+                request,
+                "Nicht übermittelt: " + "; ".join(skipped) + ". Bitte bei Bedarf direkt nachreichen.",
+            )
 
     def _submitted(self, request, receipt, skipped):
         """Meldungen nach der Einreichung: Eingangsnummer, Zahl der Anhänge, nicht übernommene Anhänge."""

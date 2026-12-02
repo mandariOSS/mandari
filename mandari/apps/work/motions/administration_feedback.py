@@ -16,23 +16,34 @@ Sicherheit: Die Zuordnung läuft ausschließlich über die gespeicherte Verknüp
 ``Motion.session_application``; zusätzlich muss die einreichende Organisation des Antrags die
 Organisation des Dokuments sein. Fehler werden protokolliert und nie an Session weitergereicht – die
 Verwaltung speichert ungestört.
+
+**Andere Installation** (Issue #542): Arbeitet die Verwaltung in einer anderen mandari-Installation, gibt es kein
+Signal. Der Zeitplan ``befehl:verwaltung_rueckmeldung_abrufen`` holt den Stand alle 15 Minuten mit dem Token der
+Verbindung (:func:`sync_remote`) und hält Wartezeiten der Gegenstelle ein. Der Stand kommt in der Form der
+Session-API v1 (``Feedback.as_dict``) und wird hier zum selben ``Feedback``; Status, Ereignisse und
+Benachrichtigungen entstehen genau wie bei derselben Installation. Zugeordnet wird nur über
+``RemoteSubmission`` des Dokuments und nur, solange die Organisation mit dieser Installation verbunden ist.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from django.db.models import Case, CharField, F, OuterRef, Q, QuerySet, Subquery, Value, When
+from django.db.models.fields.json import KT
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 
 from apps.session.services import application_feedback
-from apps.session.services.application_feedback import Feedback, Station
+from apps.session.services.application_feedback import Decision, Feedback, Station
 
-from .models import Motion, MotionAdministrationEvent, StatusTransitionError
+from .models import Motion, MotionAdministrationEvent, RemoteSubmission, StatusTransitionError
 
 if TYPE_CHECKING:
     from apps.session.models import SessionApplication
@@ -65,10 +76,100 @@ class Event:
 
 def feedback_for(motion: Motion) -> Feedback | None:
     """Aktueller, öffentlich zulässiger Rückmeldestand eines eingereichten Dokuments (oder None)."""
+    remote = remote_submission_for(motion)
+    if remote is not None:
+        return feedback_from_dict(remote.feedback) if remote.feedback else None
     application = motion.session_application
     if application is None or application.submitting_organization_id != motion.organization_id:
         return None
     return application_feedback.build(application)
+
+
+def remote_submission_for(motion: Motion) -> RemoteSubmission | None:
+    """Einreichung des Dokuments bei einer anderen Installation (Issue #542) oder ``None``."""
+    try:
+        return motion.remote_submission
+    except RemoteSubmission.DoesNotExist:
+        return None
+
+
+def feedback_from_dict(data: dict[str, Any]) -> Feedback:
+    """
+    ``Feedback`` aus der Form der Session-API v1 (Issue #542). Nichtöffentliche Stationen tragen nur ihre Reihenfolge;
+    Kennungen fehlen dort, öffentliche Stationen nennen ``key`` und ``meeting`` für Ereignisse ohne Doppel.
+    """
+    paper = data.get("paper") or {}
+    stations = tuple(_station_from_dict(item) for item in data.get("stations") or () if isinstance(item, dict))
+    decision = data.get("decision")
+    return Feedback(
+        application_id=str(data.get("id") or ""),
+        application_reference=str(data.get("reference") or ""),
+        application_status=str(data.get("status") or ""),
+        application_status_label=str(data.get("status_label") or ""),
+        submitted_at=_datetime(data.get("submitted_at")),
+        received_at=_datetime(data.get("received_at")),
+        tenant_name=str(data.get("tenant_name") or ""),
+        reference_label=str(paper.get("reference_label") or "Drucksache"),
+        converted=bool(paper.get("converted")),
+        paper_public=bool(paper.get("public")),
+        paper_reference=str(paper.get("reference") or ""),
+        stations=stations,
+        decision=_decision_from_dict(decision) if isinstance(decision, dict) and decision.get("result") else None,
+    )
+
+
+def _station_from_dict(item: dict[str, Any]) -> Station:
+    order = int(item.get("order") or 0)
+    if not item.get("public"):
+        return Station(key=f"nichtoeffentlich:{order}", order=order, public=False)
+    return Station(
+        key=str(item.get("key") or f"station:{order}"),
+        order=order,
+        public=True,
+        organization=str(item.get("organization") or ""),
+        role=str(item.get("role") or ""),
+        role_label=str(item.get("role_label") or ""),
+        decisive=bool(item.get("decisive")),
+        meeting_key=str(item.get("meeting") or ("termin" if item.get("meeting_name") else "")),
+        meeting_name=str(item.get("meeting_name") or ""),
+        start=_datetime(item.get("start")),
+        cancelled=bool(item.get("cancelled")),
+        agenda_number=str(item.get("agenda_number") or ""),
+        removed_from_agenda=bool(item.get("removed_from_agenda")),
+        result=str(item.get("result") or ""),
+        result_label=str(item.get("result_label") or ""),
+        resolution_number=str(item.get("resolution_number") or ""),
+    )
+
+
+def _decision_from_dict(item: dict[str, Any]) -> Decision:
+    decided_on = _datetime(item.get("decided_on"))
+    return Decision(
+        station_key=str(item.get("station") or ""),
+        result=str(item.get("result") or ""),
+        result_label=str(item.get("result_label") or ""),
+        organization=str(item.get("organization") or ""),
+        decided_on=decided_on.date() if decided_on else _date(item.get("decided_on")),
+        resolution_number=str(item.get("resolution_number") or ""),
+    )
+
+
+def _datetime(value: Any) -> datetime | None:
+    if not isinstance(value, str) or "T" not in value:
+        return None
+    try:
+        return parse_datetime(value)
+    except ValueError:
+        return None
+
+
+def _date(value: Any) -> date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return parse_date(value)
+    except ValueError:
+        return None
 
 
 def with_administration_reference(queryset: QuerySet[Motion]) -> QuerySet[Motion]:
@@ -96,7 +197,13 @@ def with_administration_reference(queryset: QuerySet[Motion]) -> QuerySet[Motion
         .annotate(published_reference=published_reference)
         .values("published_reference")[:1]
     )
-    return queryset.annotate(administration_reference=Subquery(first_paper, output_field=CharField()))
+    # Andere Installation (Issue #542): Nummer aus dem zuletzt abgerufenen Stand, nur bei veröffentlichter Vorlage
+    remote_reference = KT("remote_submission__feedback__paper__reference")
+    return queryset.annotate(
+        administration_reference=Coalesce(
+            Subquery(first_paper, output_field=CharField()), remote_reference, output_field=CharField()
+        )
+    )
 
 
 def target_status(feedback: Feedback) -> str:
@@ -173,6 +280,108 @@ def sync_application(application_id: Any) -> list[Event]:
     for event in _collapse(new_events):
         _notify(motion, event.title, event.message)
     return new_events
+
+
+# =============================================================================
+# Andere Installation: Abruf über die Session-API v1 (Issue #542)
+# =============================================================================
+
+#: Abstand der Abrufe ohne Wartezeit der Gegenstelle
+SYNC_INTERVAL = timedelta(minutes=15)
+#: So viele Einreichungen höchstens je Lauf
+SYNC_BATCH = 200
+#: Endgültige Antragsstände: Danach ändert sich nur noch der Beschluss nicht mehr
+FINAL_STATUSES = frozenset({"withdrawn", "rejected"})
+
+
+def remote_due(now: datetime | None = None) -> QuerySet[RemoteSubmission]:
+    """Einreichungen, deren Stand jetzt abzurufen ist: nicht abgeschlossen, Wartezeit vorbei."""
+    now = now or timezone.now()
+    return (
+        RemoteSubmission.objects.filter(Q(next_sync_at__isnull=True) | Q(next_sync_at__lte=now))
+        .exclude(feedback__status__in=sorted(FINAL_STATUSES))
+        .exclude(feedback__decision__result__isnull=False)
+        .order_by("feedback_at", "created_at")
+    )
+
+
+def sync_remote(remote: RemoteSubmission) -> list[Event]:
+    """
+    Rückmeldestand einer Einreichung bei einer anderen Installation abrufen und übernehmen (siehe Moduldokumentation).
+
+    Störungen der Verbindung (Token abgelehnt) erscheinen in den Einstellungen der Organisation; eine Wartezeit der
+    Gegenstelle (``Retry-After``) verschiebt den nächsten Abruf. Liefert die neu gemeldeten Ereignisse.
+    """
+    from . import ris_submission, verwaltung_entfernt
+
+    motion = Motion.objects.select_related("organization", "author__user", "responsible__user").get(pk=remote.motion_id)
+    connection = ris_submission.get_connection(motion.organization)
+    if connection is None or not connection.is_remote or connection.remote_url != remote.remote_url:
+        # Verbindung getrennt oder auf eine andere Verwaltung umgestellt: nichts abrufen, nichts preisgeben
+        _remote_state(remote, error="getrennt", wait=SYNC_INTERVAL * 4)
+        return []
+    try:
+        data = verwaltung_entfernt.rueckmeldung_holen(connection, remote.application_id)
+    except verwaltung_entfernt.VerwaltungError as fehler:
+        if fehler.code in verwaltung_entfernt.DAUERHAFT:
+            ris_submission.record_remote_error(connection, fehler.code)
+        wait = timedelta(seconds=fehler.retry_after) if fehler.retry_after else SYNC_INTERVAL
+        _remote_state(remote, error=fehler.code, wait=max(wait, SYNC_INTERVAL))
+        return []
+    ris_submission.record_remote_reachable(connection)
+
+    feedback = feedback_from_dict(data)
+    with transaction.atomic():
+        locked = Motion.objects.select_for_update().get(pk=motion.pk)
+        RemoteSubmission.objects.filter(pk=remote.pk).update(
+            feedback=data,
+            feedback_at=timezone.now(),
+            next_sync_at=timezone.now() + SYNC_INTERVAL,
+            sync_error="",
+            reference=str(data.get("reference") or remote.reference)[:100],
+        )
+        _apply_status(locked, feedback)
+        silent = not MotionAdministrationEvent.objects.filter(motion=locked).exists()
+        new_events = _record_events(locked, feedback)
+    if silent:
+        return new_events
+    for event in _collapse(new_events):
+        _notify(motion, event.title, event.message)
+    return new_events
+
+
+def _remote_state(remote: RemoteSubmission, *, error: str, wait: timedelta) -> None:
+    RemoteSubmission.objects.filter(pk=remote.pk).update(sync_error=error, next_sync_at=timezone.now() + wait)
+
+
+#: Sperre gegen parallele Läufe des Zeitplans (länger als ein Lauf mit Zeitgrenzen dauern kann)
+SYNC_LOCK = "work:verwaltung-rueckmeldung:sperre"
+SYNC_LOCK_SECONDS = 30 * 60
+
+
+def sync_remote_due(limit: int = SYNC_BATCH) -> int:
+    """
+    Alle fälligen Einreichungen abrufen (Zeitplan); eine gestörte Einreichung hält die anderen nicht auf. Läuft schon
+    ein Lauf, tut ein zweiter nichts (Cache-Sperre).
+    """
+    from django.core.cache import cache
+
+    if not cache.add(SYNC_LOCK, 1, timeout=SYNC_LOCK_SECONDS):
+        return 0
+    count = 0
+    try:
+        for remote in list(remote_due()[:limit]):
+            try:
+                sync_remote(remote)
+            except Exception:  # noqa: BLE001 – ein Fehler je Einreichung stoppt den Lauf nicht
+                logger.exception(
+                    "Rückmeldung aus einer anderen Installation für Dokument %s gescheitert", remote.motion_id
+                )
+                _remote_state(remote, error="fehler", wait=SYNC_INTERVAL)
+            count += 1
+    finally:
+        cache.delete(SYNC_LOCK)
+    return count
 
 
 def _apply_status(motion: Motion, feedback: Feedback) -> None:
@@ -343,8 +552,65 @@ def _notify(motion: Motion, title: str, message: str) -> None:
 
 def record_submission(motion: Motion, application: SessionApplication) -> None:
     """Einreichung als erstes Ereignis festhalten (danach meldet die Rückmeldung jede Änderung)."""
+    record_submission_key(motion, application.pk)
+
+
+def record_submission_key(motion: Motion, application_id: Any) -> None:
+    """Erstes Ereignis zur Kennung des Antrags, auch in einer anderen Installation (Issue #542)."""
     MotionAdministrationEvent.objects.get_or_create(
-        motion=motion, key=f"{application.pk}:antrag:submitted", defaults={"kind": "submitted"}
+        motion=motion, key=f"{application_id}:antrag:submitted", defaults={"kind": "submitted"}
+    )
+
+
+@dataclass(frozen=True)
+class RemoteTenant:
+    name: str
+    reference_label: str
+
+
+@dataclass(frozen=True)
+class RemoteApplication:
+    """
+    Antrag bei einer anderen Installation, wie ihn Seiten und Mails von ``SessionApplication`` lesen (Issue #542):
+    Eingangsnummer, Status, Eingang, Verwaltung. Inhalte des Antrags kennt Work selbst; die andere Installation liefert
+    sie nicht zurück.
+    """
+
+    pk: Any
+    reference: str
+    status: str
+    status_label: str
+    submitted_at: datetime | None
+    received_at: datetime | None
+    tenant: RemoteTenant
+    remote_url: str
+    target_organization: None = None
+    resolution_proposal: str = ""
+    justification: str = ""
+    financial_impact: str = ""
+
+    def get_status_display(self) -> str:
+        return self.status_label
+
+    def get_application_type_display(self) -> str:
+        return ""
+
+
+def remote_application(motion: Motion) -> RemoteApplication | None:
+    """``RemoteApplication`` aus der Einreichung des Dokuments bei einer anderen Installation, sonst ``None``."""
+    remote = remote_submission_for(motion)
+    if remote is None:
+        return None
+    feedback = feedback_from_dict(remote.feedback or {})
+    return RemoteApplication(
+        pk=remote.application_id,
+        reference=remote.reference or feedback.application_reference,
+        status=feedback.application_status or "submitted",
+        status_label=feedback.application_status_label or "Eingereicht",
+        submitted_at=remote.submitted_at,
+        received_at=feedback.received_at,
+        tenant=RemoteTenant(name=remote.tenant_name or feedback.tenant_name, reference_label=feedback.reference_label),
+        remote_url=remote.remote_url,
     )
 
 
@@ -361,7 +627,7 @@ def send_receipt(motion_id: Any, membership_id: Any) -> bool:
         membership = Membership.objects.select_related("user").get(
             pk=membership_id, organization_id=motion.organization_id
         )
-        application = motion.session_application
+        application = motion.session_application or remote_application(motion)
         if application is None or not membership.user.email:
             return False
         status_url = absolute_url(

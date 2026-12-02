@@ -106,6 +106,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     # Postausgang des Mail-Dienstes (Issue #528): Mails einer Organisation bis zum Versand, mit Anhängen
     *_tenant("common.MailOutbox", "payload_encrypted", paths=_ORG, batch_size=_LARGE),
     # --- Work ----------------------------------------------------------------------------------
+    # Einreichungs-Token einer Verwaltung in einer anderen Installation (Issue #542)
+    *_tenant("work.AdministrationConnection", "token_encrypted", paths=_ORG),
     *_tenant("work.FactionMeeting", "protocol_encrypted", paths=_ORG),
     *_tenant(
         "work.FactionAgendaItem",

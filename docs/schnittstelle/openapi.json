@@ -18015,7 +18015,7 @@
       "post": {
         "operationId": "befehl_work_document_record_submission_v1",
         "summary": "Einreichung am Dokument festhalten",
-        "description": "Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email); bei einer Verwaltung in einer anderen mandari-Installation mit via entfernt, festgehalten nur, wenn die Verbindung der Organisation den Rückmeldestand des Antrags abrufen kann (sonst 404, nicht erreichbar 503). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.document.record_submission",
         "security": [
           {
@@ -29474,7 +29474,7 @@
       "post": {
         "operationId": "befehl_work_submission_connection_connect_v1",
         "summary": "Mit der Verwaltung verbinden",
-        "description": "Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Gespeichert ist nur der Hash des Tokens; die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Arbeitet die Verwaltung in einer anderen mandari-Installation, nennt address deren Adresse (https, kein internes Netz): Dann prüft Work Adresse und Token dort und legt den Token mit dem Schlüssel der Organisation verschlüsselt ab, weil er bei jedem Aufruf mitgeht. Sonst ist nur der Hash des Tokens gespeichert. Die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant, wie tenant_ref bei einer anderen Installation). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.submission_connection.connect",
         "security": [
           {
@@ -63179,7 +63179,7 @@
       },
       "befehl.work.document.record_submission.v1": {
         "title": "Einreichung am Dokument festhalten",
-        "description": "Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.",
+        "description": "Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email); bei einer Verwaltung in einer anderen mandari-Installation mit via entfernt, festgehalten nur, wenn die Verbindung der Organisation den Rückmeldestand des Antrags abrufen kann (sonst 404, nicht erreichbar 503). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "intern",
@@ -63198,17 +63198,18 @@
           },
           "submission": {
             "title": "Einreichung",
-            "description": "Kennung des Antrags in Session bzw. der Einreichung per E-Mail.",
+            "description": "Kennung des Antrags in Session (auch in einer anderen Installation) bzw. der Einreichung per E-Mail.",
             "type": "string",
             "format": "uuid"
           },
           "via": {
             "title": "Weg",
-            "description": "Weg der Einreichung; ohne Angabe session.",
+            "description": "Weg der Einreichung; ohne Angabe session. entfernt: bei einer Verwaltung in einer anderen mandari-Installation (Issue #542).",
             "type": "string",
             "enum": [
               "session",
-              "email"
+              "email",
+              "entfernt"
             ]
           }
         },
@@ -69640,7 +69641,7 @@
       },
       "befehl.work.submission_connection.connect.v1": {
         "title": "Mit der Verwaltung verbinden",
-        "description": "Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Gespeichert ist nur der Hash des Tokens; die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+        "description": "Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Arbeitet die Verwaltung in einer anderen mandari-Installation, nennt address deren Adresse (https, kein internes Netz): Dann prüft Work Adresse und Token dort und legt den Token mit dem Schlüssel der Organisation verschlüsselt ab, weil er bei jedem Aufruf mitgeht. Sonst ist nur der Hash des Tokens gespeichert. Die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant, wie tenant_ref bei einer anderen Installation). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "intern",
@@ -69655,11 +69656,21 @@
             "description": "Einreichungs-Token der Verwaltung, 64 Zeichen.",
             "type": "string",
             "maxLength": 256
+          },
+          "address": {
+            "title": "Adresse der Installation",
+            "description": "Nur wenn die Verwaltung eine andere mandari-Installation nutzt: deren Adresse, z. B. https://ris.stadt.example (Issue #542).",
+            "type": "string",
+            "maxLength": 300
           }
         },
         "examples": [
           {
             "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+          },
+          {
+            "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a",
+            "address": "https://ris.musterstadt.example"
           }
         ]
       },

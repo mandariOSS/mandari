@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Work und Session in getrennten Installationen (#542): Arbeitet die Verwaltung mit mandari Session in einer anderen Installation, trägt die Fraktion unter Einstellungen › Verwaltung neben dem Einreichungs-Token deren Adresse ein. Work prüft beides dort und legt den Token mit dem Schlüssel der Organisation verschlüsselt ab. Eingereicht wird derselbe Befehl `submission.submit` wie in einer Installation, nur mit dem `HttpClient` und Pflicht-`Idempotency-Key` an den neuen Weg zwischen Installationen (`/api/v1/befehle/`, Anmeldung mit dem Einreichungs-Token, nur Einreichen und Zurücknehmen, Ratenlimit und IP-Regeln des Tokens). Den Rückmeldestand holt ein Zeitplan alle 15 Minuten über die Session-API v1 (mit `Retry-After`); Eingangsnummer, Drucksachennummer, Stationen, Beschluss und Benachrichtigungen erscheinen wie in derselben Installation. Schutz: nur https, keine internen Adressen (Auflösen, Prüfen, Binden), keine Weiterleitungen, Antworten höchstens 1 MB, in der Demo abgeschaltet; eine gestörte Verbindung zeigen die Einstellungen. Der Rückmeldestand der Session-API v1 nennt zusätzlich den Namen der Verwaltung und stabile Kennungen der Stationen, Sitzungen und der Station des Beschlusses. Migration `work/0100` (Felder der Verbindung mit Datenbank-Standardwerten, Verwaltung nullbar, neue Tabelle für Einreichungen bei einer anderen Installation).
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit

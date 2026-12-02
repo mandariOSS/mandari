@@ -32,6 +32,13 @@
 
 [[eintrag]]
 datum = 2026-12-02
+version = ""
+bereich = "einstellungen"
+titel = "Anträge reichen Sie auch bei einer Verwaltung mit eigener Installation ein."
+text = """Arbeitet Ihre Verwaltung mit mandari in einer eigenen Installation, tragen Sie unter Einstellungen › Verwaltung neben dem Einreichungs-Token auch deren Adresse ein. Danach reichen Sie aus dem Editor ein wie gewohnt und sehen Eingangsnummer, Drucksachennummer, Beratungstermine und Beschluss am Dokument. Ist die Verbindung gestört, steht das in den Einstellungen."""
+
+[[eintrag]]
+datum = 2026-12-02
 version = "0.14.3"
 bereich = "sitzungen"
 titel = "Ihre Position zu einem Tagesordnungspunkt tippen Sie auch frei ein."

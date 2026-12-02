@@ -75,9 +75,11 @@ def _abgelehnt(client: HttpClient, command: Command) -> Any:
     return fehler.value.problem
 
 
-def _verbindung(roh: str | None, **meta: str) -> Any:
+def _verbindung(roh: str | None, *, ip: str | None = None) -> Any:
     headers = {"Authorization": f"Bearer {roh}"} if roh else {}
-    return Client().get("/api/v1/befehle/", headers=headers, **meta)
+    if ip is None:
+        return Client().get("/api/v1/befehle/", headers=headers)
+    return Client(REMOTE_ADDR=ip).get("/api/v1/befehle/", headers=headers)
 
 
 # =============================================================================
@@ -111,9 +113,7 @@ def test_verbindung_ohne_gueltiges_token(tenant: SessionTenant, kopf: str | None
 
 
 def test_token_ohne_einreichungsrecht_deaktiviert_oder_mandant_aus(tenant: SessionTenant) -> None:
-    _, nur_lesen = SessionAPIToken.create_token(
-        tenant, "Lesen", can_read_meetings=True, can_submit_applications=False
-    )
+    _, nur_lesen = SessionAPIToken.create_token(tenant, "Lesen", can_read_meetings=True, can_submit_applications=False)
     assert _verbindung(nur_lesen).status_code == 403
 
     zugang, roh = SessionAPIToken.create_token(tenant, "Fraktion B", can_submit_applications=True)
@@ -132,7 +132,7 @@ def test_ip_beschraenkung_und_ratenlimit_des_tokens(tenant: SessionTenant) -> No
         tenant, "Fraktion B", can_submit_applications=True, allowed_ips="192.0.2.10", rate_limit_per_minute=2
     )
     assert _verbindung(roh).status_code == 403
-    assert _verbindung(roh, REMOTE_ADDR="192.0.2.10").status_code == 200
+    assert _verbindung(roh, ip="192.0.2.10").status_code == 200
 
     _, roh = SessionAPIToken.create_token(tenant, "Fraktion C", can_submit_applications=True, rate_limit_per_minute=1)
     assert _verbindung(roh).status_code == 200
@@ -159,7 +159,7 @@ def test_einreichen_quittung_und_wiederholung(tenant: SessionTenant, token: Any)
     wiederholt = client.send(_befehl(tenant))
 
     assert quittung == wiederholt
-    antrag = SessionApplication.objects.get(pk=quittung.aggregate_id)
+    antrag = SessionApplication.objects.get(pk=str(quittung.aggregate_id))
     assert quittung.reference == antrag.reference
     # Die Einreichung gehört zum Token; eine Organisation der anderen Installation kennt Session nicht
     assert (antrag.submitted_via_token_id, antrag.submitting_organization_id) == (token[0].pk, None)
@@ -201,7 +201,7 @@ def test_zuruecknehmen_mit_demselben_token(tenant: SessionTenant, token: Any) ->
 
     client.send(_befehl(tenant, key="ruecknahme-1", name="submission.withdraw", submission=str(quittung.aggregate_id)))
 
-    assert SessionApplication.objects.get(pk=quittung.aggregate_id).status == "withdrawn"
+    assert SessionApplication.objects.get(pk=str(quittung.aggregate_id)).status == "withdrawn"
 
 
 def test_unbekanntes_token(tenant: SessionTenant) -> None:

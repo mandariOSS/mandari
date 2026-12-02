@@ -18,6 +18,11 @@ Zwei Befehle, je beim Eigentümer (Issue #1590): ``submission.submit`` legt den 
 (``send_submission``, ohne offene Transaktion), danach hält ``work.document.record_submission`` die Quittung in Work
 fest (``apps/work/befehle/einreichung.py`` mit ``record_receipt``). Die Seite sendet den zweiten Befehl selbst
 (``ausfuehren``); ``submit_motion`` führt beide nacheinander aus, etwa für die Demo-Daten.
+
+Arbeitet die Verwaltung in einer anderen mandari-Installation (Issue #542, Betriebsart ``entfernt`` der Verbindung),
+geht ``submission.submit`` mit dem ``HttpClient`` dorthin (``verwaltung_entfernt``); festgehalten wird mit
+``via: entfernt`` (``record_remote_receipt``), den Rückmeldestand holt ein Zeitplan
+(``administration_feedback.sync_remote``).
 """
 
 from __future__ import annotations
@@ -169,6 +174,8 @@ def connection_state(connection) -> tuple[bool, str]:
     """(nutzbar?, Grund) — prüft Verbindung, Token und Verwaltung."""
     if connection is None:
         return False, "Es ist noch keine Verwaltung verbunden."
+    if connection.is_remote:
+        return _remote_state(connection)
     if not connection.tenant.is_active:
         return False, f"Die Verwaltung „{connection.tenant.name}“ ist derzeit deaktiviert."
     token = connection.get_token()
@@ -179,6 +186,97 @@ def connection_state(connection) -> tuple[bool, str]:
     if not token.can_submit_applications:
         return False, "Der Einreichungs-Token erlaubt keine Antragseinreichung."
     return True, ""
+
+
+def _remote_state(connection) -> tuple[bool, str]:
+    """Zustand einer Verbindung zu einer anderen Installation: dauerhafte Störungen sperren das Einreichen."""
+    from . import verwaltung_entfernt
+
+    if verwaltung_entfernt.abgeschaltet():
+        return False, verwaltung_entfernt.MELDUNGEN["demo"]
+    if not connection.token_encrypted or not connection.remote_tenant:
+        return False, "Für die Verwaltung ist kein Einreichungs-Token hinterlegt."
+    if connection.remote_error in verwaltung_entfernt.DAUERHAFT:
+        return False, verwaltung_entfernt.MELDUNGEN[connection.remote_error] + " Bitte einen neuen Token hinterlegen."
+    return True, ""
+
+
+def _token_hash(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode()).hexdigest()
+
+
+def _token_in_use(organization, hashed: str) -> None:
+    """Ein Token gehört genau einer Organisation: Die Verwaltung stellt je Fraktion einen eigenen aus."""
+    from .models import AdministrationConnection
+
+    if (
+        AdministrationConnection.objects.filter(token_hash=hashed, is_active=True)
+        .exclude(organization=organization)
+        .exists()
+    ):
+        raise SubmissionError(
+            "Dieser Token ist bereits mit einer anderen Organisation verbunden. Bitte bei der Verwaltung "
+            "einen eigenen Token anfordern."
+        )
+
+
+def connect_remote(organization, raw_token: str, membership, address: str):
+    """
+    Verbindung zu einer Verwaltung in einer anderen mandari-Installation (Issue #542): Adresse und Token dort prüfen
+    (``verwaltung_entfernt.pruefen``), Token verschlüsselt ablegen. Ersetzt eine bestehende Verbindung.
+    """
+    from . import verwaltung_entfernt
+    from .models import AdministrationConnection
+
+    raw_token = (raw_token or "").strip()
+    try:
+        gegenstelle = verwaltung_entfernt.pruefen(address, raw_token)
+    except verwaltung_entfernt.VerwaltungError as fehler:
+        raise SubmissionError(fehler.meldung) from None
+    hashed = _token_hash(raw_token)
+    _token_in_use(organization, hashed)
+    now = timezone.now()
+    connection, _ = AdministrationConnection.objects.update_or_create(
+        organization=organization,
+        defaults={
+            "mode": AdministrationConnection.ENTFERNT,
+            "tenant": None,
+            "token_hash": hashed,
+            "token_prefix": raw_token[:8],
+            "remote_url": gegenstelle.adresse,
+            "remote_tenant": gegenstelle.mandant,
+            "remote_tenant_name": gegenstelle.name,
+            "remote_feedback_url": gegenstelle.rueckmeldung,
+            "remote_error": "",
+            "remote_error_at": None,
+            "remote_checked_at": now,
+            "connected_by": membership,
+            "connected_at": now,
+            "is_active": True,
+        },
+    )
+    connection.set_remote_token(raw_token)
+    connection.save(update_fields=["token_encrypted"])
+    return connection
+
+
+def record_remote_error(connection, code: str) -> None:
+    """Störung der Verbindung zu einer anderen Installation festhalten (Betriebsdaten, erscheint in den Einstellungen)."""
+    from .models import AdministrationConnection
+
+    AdministrationConnection.objects.filter(pk=connection.pk).update(remote_error=code, remote_error_at=timezone.now())
+    connection.remote_error = code
+
+
+def record_remote_reachable(connection) -> None:
+    """Gegenstelle erreicht: Störung aufheben (Betriebsdaten)."""
+    from .models import AdministrationConnection
+
+    now = timezone.now()
+    AdministrationConnection.objects.filter(pk=connection.pk).update(
+        remote_error="", remote_error_at=None, remote_checked_at=now
+    )
+    connection.remote_error, connection.remote_checked_at = "", now
 
 
 def connect_with_token(organization, raw_token: str, membership):
@@ -200,26 +298,27 @@ def connect_with_token(organization, raw_token: str, membership):
         raise SubmissionError("Dieser Token erlaubt keine Antragseinreichung.")
     if not token.tenant.is_active:
         raise SubmissionError("Die zugehörige Verwaltung ist deaktiviert.")
-    # Ein Token gehört genau einer Organisation: Die Verwaltung stellt je Fraktion einen eigenen aus
-    if (
-        AdministrationConnection.objects.filter(token_hash=hashed, is_active=True)
-        .exclude(organization=organization)
-        .exists()
-    ):
-        raise SubmissionError(
-            "Dieser Token ist bereits mit einer anderen Organisation verbunden. Bitte bei der Verwaltung "
-            "einen eigenen Token anfordern."
-        )
+    _token_in_use(organization, hashed)
 
     connection, _ = AdministrationConnection.objects.update_or_create(
         organization=organization,
         defaults={
+            "mode": AdministrationConnection.LOKAL,
             "tenant": token.tenant,
             "token_hash": hashed,
             "token_prefix": token.token_prefix,
             "connected_by": membership,
             "connected_at": timezone.now(),
             "is_active": True,
+            # Eine frühere Verbindung zu einer anderen Installation endet hier
+            "remote_url": "",
+            "remote_tenant": "",
+            "remote_tenant_name": "",
+            "remote_feedback_url": "",
+            "token_encrypted": None,
+            "remote_error": "",
+            "remote_error_at": None,
+            "remote_checked_at": None,
         },
     )
     return connection
@@ -235,7 +334,7 @@ def can_submit(motion, membership) -> tuple[bool, str]:
     # Spät importiert: email_submission importiert dieses Modul
     from .email_submission import submission_block_reason
 
-    if motion.session_application_id:
+    if motion.session_application_id or _remote_submission(motion) is not None:
         return False, "Dieses Dokument wurde bereits eingereicht."
     # Nichtöffentliche Unterlagen verlassen Work nicht (Issue #873)
     if motion.is_sworn_in_only():
@@ -262,6 +361,16 @@ def build_prefill(motion) -> dict:
         "financial_impact": sections["financial_impact"],
         "structured": sections["structured"],
     }
+
+
+def _remote_submission(motion) -> Any:
+    """Einreichung bei einer anderen Installation (Issue #542) oder ``None``."""
+    from .models import RemoteSubmission
+
+    try:
+        return motion.remote_submission
+    except RemoteSubmission.DoesNotExist:
+        return None
 
 
 def attachment_preview(motion) -> tuple[list, list[tuple]]:
@@ -341,13 +450,19 @@ def idempotency_key(motion) -> str:
 
 def _already_linked(motion) -> bool:
     """Ist das Dokument inzwischen verknüpft (etwa durch einen zweiten Klick, der früher fertig war)?"""
-    from .models import Motion
+    from .models import Motion, RemoteSubmission
 
-    return Motion.objects.filter(pk=motion.pk, session_application__isnull=False).exists()
+    return (
+        Motion.objects.filter(pk=motion.pk, session_application__isnull=False).exists()
+        or RemoteSubmission.objects.filter(motion_id=motion.pk).exists()
+    )
 
 
-def _command_body(motion, membership, data: dict, attachments: list[dict]) -> dict:
-    """Inhalt des Befehls aus den geprüften Formularwerten; leere optionale Angaben bleiben weg."""
+def _command_body(motion, membership, data: dict, attachments: list[dict], *, remote: bool = False) -> dict:
+    """
+    Inhalt des Befehls aus den geprüften Formularwerten; leere optionale Angaben bleiben weg. Eine andere Installation
+    kennt die Organisation nicht (Issue #542): Dort gehört die Einreichung zum Token, ``submitting_organization`` fehlt.
+    """
     user = membership.user
     body: dict = {
         "application_type": data.get("application_type") or "motion",
@@ -355,11 +470,12 @@ def _command_body(motion, membership, data: dict, attachments: list[dict]) -> di
         "resolution_proposal": data.get("resolution_proposal") or "",
         "justification": data.get("justification") or "",
         "submitter": {"name": user.get_full_name() or user.email, "email": user.email},
-        "submitting_organization": str(motion.organization_id),
         "is_urgent": bool(data.get("is_urgent")),
         # Die Verwaltung erzeugt aus den Angaben die Antragsfassung als PDF (#584)
         "application_pdf": True,
     }
+    if not remote:
+        body["submitting_organization"] = str(motion.organization_id)
     for name in ("financial_impact", "urgency_reason"):
         if data.get(name):
             body[name] = data[name]
@@ -476,9 +592,11 @@ def submit_motion(motion, membership, data: dict, *, skipped: list[str] | None =
     """
     key = idempotency_key(motion)
     receipt = send_submission(motion, membership, data, skipped=skipped, key=key)
-    record_in_work(motion, membership, receipt.aggregate_id, key=key)
+    connection = get_connection(motion.organization)
+    via = "entfernt" if connection is not None and connection.is_remote else "session"
+    record_in_work(motion, membership, receipt.aggregate_id, key=key, via=via)
     motion.refresh_from_db()
-    return motion.session_application
+    return motion.session_application or _remote_submission(motion)
 
 
 def record_in_work(motion: Any, membership: Any, submission_id: Any, *, via: str = "session", key: str) -> None:
@@ -532,18 +650,23 @@ def send_submission(motion, membership, data: dict, *, skipped: list[str] | None
         # Große Anlagen brauchen Zeit; ist das Dokument inzwischen eingereicht, nicht noch einmal senden.
         if _already_linked(motion):
             raise SubmissionError("Dieses Dokument wurde bereits eingereicht.")
+        remote = connection.is_remote
         command = Command(
             name="submission.submit",
-            body=_command_body(motion, membership, data, items),
+            body=_command_body(motion, membership, data, items, remote=remote),
             idempotency_key=key,
-            tenant_ref=f"session:{connection.tenant_id}",
+            tenant_ref=connection.remote_tenant if remote else f"session:{connection.tenant_id}",
             actor_ref=f"user:{membership.user_id}",
             attachments=files,
         )
         try:
-            receipt = _client().send(command)
+            receipt = _remote_client(connection).send(command) if remote else _client().send(command)
         except CommandError as exc:
+            if remote:
+                _remote_problem(connection, exc.problem)
             raise SubmissionError(problem_message(exc.problem)) from None
+        if remote:
+            record_remote_reachable(connection)
 
     for entry in receipt.data.get("attachments_rejected") or ():
         index = entry.get("index")
@@ -554,6 +677,26 @@ def send_submission(motion, membership, data: dict, *, skipped: list[str] | None
         if skipped is not None:
             skipped.extend(not_transferred)
     return receipt
+
+
+def _remote_client(connection) -> Any:
+    """``HttpClient`` zur anderen Installation; eine gesperrte Adresse oder die Demo als ``SubmissionError``."""
+    from . import verwaltung_entfernt
+
+    try:
+        return verwaltung_entfernt.client(connection)
+    except verwaltung_entfernt.VerwaltungError as fehler:
+        raise SubmissionError(fehler.meldung) from None
+
+
+def _remote_problem(connection, problem) -> None:
+    """Anmeldung abgelehnt oder Token ohne Recht: Die Verbindung gilt als gestört (Einstellungen zeigen es)."""
+    if problem.status == 401:
+        record_remote_error(connection, "anmeldung")
+    elif problem.status == 403:
+        record_remote_error(connection, "kein_recht")
+    elif problem.status in (502, 503):
+        record_remote_error(connection, "nicht_erreichbar")
 
 
 def submitted_application(organization: Any, application_id: Any, user_id: Any) -> tuple[Any, Any]:
@@ -580,6 +723,76 @@ def application_for(receipt: Any) -> Any:
     from apps.session.models import SessionApplication
 
     return SessionApplication.objects.select_related("tenant").get(pk=receipt.aggregate_id)
+
+
+@transaction.atomic
+def record_remote_receipt(motion, membership, connection, feedback: dict) -> bool:
+    """
+    Einreichung bei einer anderen Installation festhalten (Issue #542, ``via: entfernt``): ``feedback`` ist der eben
+    mit dem Token der Verbindung abgerufene Rückmeldestand des Antrags; dass er abrufbar ist, belegt die Einreichung.
+    ``False``, wenn das Dokument schon mit diesem Antrag verknüpft ist (eine Wiederholung).
+    """
+    from .administration_feedback import record_submission_key, send_receipt
+    from .models import Motion, RemoteSubmission
+
+    locked = Motion.objects.select_for_update().get(pk=motion.pk)
+    application_id = str(feedback["id"])
+    existing = RemoteSubmission.objects.filter(motion=locked).first()
+    if existing is not None and str(existing.application_id) == application_id:
+        return False
+    if existing is not None or locked.session_application_id:
+        raise SubmissionError("Dieses Dokument wurde bereits eingereicht.")
+    if RemoteSubmission.objects.filter(remote_url=connection.remote_url, application_id=application_id).exists():
+        raise SubmissionError("Dieser Antrag ist schon mit einem anderen Dokument verknüpft.")
+
+    RemoteSubmission.objects.create(
+        motion=locked,
+        remote_url=connection.remote_url,
+        application_id=application_id,
+        reference=str(feedback.get("reference") or "")[:100],
+        tenant_name=str(feedback.get("tenant_name") or connection.remote_tenant_name)[:200],
+        submitted_at=_datetime(feedback.get("submitted_at")) or timezone.now(),
+        feedback=feedback,
+        feedback_at=timezone.now(),
+    )
+    _advance_submitted(locked)
+    record_submission_key(locked, application_id)
+
+    connection.last_used_at = timezone.now()
+    connection.save(update_fields=["last_used_at"])
+
+    motion_id, membership_id = locked.pk, membership.pk
+    transaction.on_commit(lambda: send_receipt(motion_id, membership_id), robust=True)
+    return True
+
+
+def _datetime(value: Any) -> Any:
+    from django.utils.dateparse import parse_datetime
+
+    if not isinstance(value, str):
+        return None
+    try:
+        return parse_datetime(value)
+    except ValueError:
+        return None
+
+
+def _advance_submitted(locked) -> None:
+    """Status über die definierten Übergänge auf „Eingereicht“ (Issue #316); wer mit Freigaberecht einreicht, gibt frei."""
+    from .administration_feedback import SUBMISSION_VIA
+
+    locked.administration_status = "submitted"
+    locked.save(update_fields=["administration_status", "updated_at"])
+    if locked.status == "submitted":
+        locked.submitted_at = timezone.now()
+        locked.save(update_fields=["submitted_at", "updated_at"])
+        return
+    try:
+        locked.advance_to("submitted", via=SUBMISSION_VIA)
+    except StatusTransitionError as exc:
+        # Rollt nur den Stand in Work zurück; die Verwaltung hat den Antrag (Quittung), eine Wiederholung mit
+        # demselben Schlüssel verknüpft ihn ohne zweiten Eingang.
+        raise SubmissionError(f"Im Status „{locked.get_status_display()}“ kann nicht eingereicht werden.") from exc
 
 
 @transaction.atomic

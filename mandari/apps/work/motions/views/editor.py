@@ -317,7 +317,8 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         # Digitale Einreichung bei der Verwaltung (Issue #40) und Rückmeldung (Issue #316)
         from .. import administration_feedback, email_submission
 
-        context["ris_application"] = motion.session_application
+        # Antrag in dieser oder einer anderen Installation (Issue #542), mit denselben Angaben für die Seite
+        context["ris_application"] = motion.session_application or administration_feedback.remote_application(motion)
         context["ris_feedback"] = administration_feedback.feedback_for(motion)
         # Einreichung per E-Mail (Issue #580); nie eingereichte Dokumente ohne Abfrage (submitted_at
         # setzt jede Einreichung, auch die per E-Mail)

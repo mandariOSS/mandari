@@ -194,7 +194,7 @@ an der Vorlage auf nichtöffentlich stellen. Einreichungen über die API v1 erha
 das Feld `application_pdf`, das Work setzt.
 
 Anhänge gehen nicht als Text im Befehl mit: Der Inhalt nennt je Anhang Name, Größe und SHA-256, die Dateien stehen in
-`Command.attachments` und gehen nur innerhalb einer Installation mit. Der Handler prüft Größe und Hash, Dateityp,
+`Command.attachments`; zu einer anderen Installation gehen sie als `multipart/form-data` mit. Der Handler prüft Größe und Hash, Dateityp,
 Größe und Virenprüfung; nicht Angenommenes meldet die Quittung als Stelle und Code, Work nennt dann den Namen.
 
 ### Dateien der Einreichung
@@ -214,12 +214,38 @@ Größe und Virenprüfung; nicht Angenommenes meldet die Quittung als Stelle und
   `apps/session/tests/test_befehl_einreichen.py` (Handler, API v1, abgekündigter Pfad),
   `apps/work/motions/tests/test_einreichung_befehl.py` (Weg aus Work, Wiederholung, Prüfung im Handler)
 
-### Getrennte Installationen
+### Getrennte Installationen (#542)
 
-Für getrennte Installationen (Fraktion in der Cloud, Verwaltung vor Ort) stellt die Session-API v1 Einreichen
-und Rückmeldestand bereit; Endpunkte, Token und Grenzen beschreibt die Schnittstellen-Doku (`docs/SCHNITTSTELLE.md`,
-Session-API v1). Innerhalb einer Installation sendet Work den Befehl über den `InProcessClient`; einen Work-seitigen
-Abruf aus einer anderen Installation gibt es nicht.
+Arbeitet die Verwaltung mit mandari Session in einer anderen Installation (Fraktion in der Cloud, Verwaltung vor Ort),
+trägt die Fraktion unter *Einstellungen › Verwaltung* zusätzlich die Adresse dieser Installation ein. Die Verbindung
+hat dann die Betriebsart `entfernt` (`AdministrationConnection.mode`); Work prüft Adresse und Token dort
+(`GET /api/v1/befehle/`) und legt den Token mit dem Mandantenschlüssel der Organisation verschlüsselt ab
+(`token_encrypted`), weil er bei jedem Aufruf mitgeht.
+
+- **Einreichen:** derselbe Befehl `submission.submit` wie in einer Installation, gesendet mit dem `HttpClient` an
+  `POST /api/v1/befehle/submission.submit/v1` der Gegenstelle (`docs/SCHNITTSTELLE.md`, „Befehle zwischen
+  Installationen“), mit demselben aus dem Dokument abgeleiteten `Idempotency-Key`. Ohne `submitting_organization`:
+  Dort gehört die Einreichung zum Token. Ein Zielgremium wählt die Seite nicht aus, weil Work die Gremien der
+  Gegenstelle nicht kennt.
+- **Festhalten:** `work.document.record_submission` mit `via: entfernt` ruft den Rückmeldestand des Antrags mit dem
+  Token ab (Session-API v1) und legt `RemoteSubmission` an: Kennung dort, Eingangsnummer, Name der Verwaltung, Stand.
+  Ist die Gegenstelle gerade nicht erreichbar, ergibt das 503; die Wiederholung hält dieselbe Einreichung fest.
+- **Rückmeldestand:** Der Zeitplan `apps.work.schedules.verwaltung_rueckmeldungen_abrufen` holt alle 15 Minuten den
+  Stand offener Einreichungen (`administration_feedback.sync_remote`), mit Sperre gegen parallele Läufe und unter
+  Beachtung von `Retry-After`. Status, Ereignisse und Benachrichtigungen entstehen wie in derselben Installation; die
+  Seiten zeigen Eingangsnummer, Drucksachennummer, Stationen und Beschluss genauso. Abgeschlossene Anträge (Beschluss,
+  zurückgenommen, abgelehnt) ruft er nicht mehr ab.
+- **Schutz:** nur `https` (`VERWALTUNG_HTTP_ERLAUBT` nur für Entwicklung), keine Adressen im eigenen oder einem
+  internen Netz (Auflösen, Prüfen und Binden über `insight_core.services.safe_fetch`, streng), keine Weiterleitungen,
+  Zeitgrenze 10 s, Antworten höchstens 1 MB. Von der Adresse des Rückmeldestands nimmt Work nur den Pfad. In der
+  Demo-Instanz sind Verbindungen zu anderen Installationen abgeschaltet.
+- **Störungen:** Lehnt die Gegenstelle den Token ab (401, 403), gilt die Verbindung als gestört; die Einstellungen
+  zeigen es, und Einreichen geht erst nach einem neuen Token wieder. Kurze Ausfälle zeigt die Seite als Hinweis.
+  Nach einem Tokenwechsel ruft Work den Stand früherer Einreichungen nur ab, wenn der neue Token sie bei der
+  Verwaltung sehen darf (dort gehört eine Einreichung zum Token, mit dem sie einging).
+- Dateien: `apps/work/motions/verwaltung_entfernt.py`, `apps/session/api/verbund.py`; Tests
+  `apps/work/motions/tests/test_verwaltung_entfernt.py` (getrennte Installationen über HTTP),
+  `apps/session/tests/test_einreichung_verbund.py`.
 
 ## 3. Neues Design in Work ausrollen
 

@@ -154,7 +154,14 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         motions = motions.distinct()
 
         # Select/prefetch related for tracker, chips and progress columns
-        related = ("author__user", "responsible__user", "document_type", "template", "session_application__tenant")
+        related = (
+            "author__user",
+            "responsible__user",
+            "document_type",
+            "template",
+            "session_application__tenant",
+            "remote_submission",
+        )
         prefetches = ("topics", "checklist_items", "approvals")
 
         # Hauptanträge paginieren, Änderungsanträge (parent_motion) unter

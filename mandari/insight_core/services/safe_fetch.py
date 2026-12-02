@@ -102,6 +102,12 @@ def check_url(url: str) -> None:
         raise BlockedDestinationError("Ziel liegt nicht im öffentlichen Netz")
 
 
+def check_url_strict(url: str) -> None:
+    """Wie ``check_url``, aber streng: ohne Ausnahme für den eigenen Host und private Netze."""
+    with _strict():
+        check_url(url)
+
+
 def _check_request(request: httpx.Request) -> None:
     try:
         check_url(str(request.url))

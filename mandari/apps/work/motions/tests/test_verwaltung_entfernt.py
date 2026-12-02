@@ -1,0 +1,370 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Work als Client einer Verwaltung in einer anderen mandari-Installation (Issue #542).
+
+Getrennte Installationen im Test: Work spricht die Gegenstelle nur über HTTP an. Der Transport stellt jede Anfrage über
+den Django-Testclient (``DjangoTransport``), also durch Adressen, Anmeldung und Views der Session-Seite
+(``/api/v1/befehle/``, Session-API v1). Work selbst liest dabei keine Session-Tabellen: Die Verbindung kennt keinen
+Session-Mandanten dieser Datenbank, die Einreichung gehört dort nur zum Token.
+
+Geprüft: Verbinden (Adresse und Token dort geprüft, Token verschlüsselt), Einreichen mit Quittung, Wiederholung mit
+demselben Schlüssel ohne zweiten Antrag, Rückmeldestand mit Ereignissen wie in derselben Installation, Schutz gegen
+interne Adressen und große Antworten, Wartezeiten der Gegenstelle, Tokenwechsel und gestörte Verbindung, Demo.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any, cast
+
+import httpx
+import pytest
+from django.core.cache import cache
+from django.test import Client
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.session.commands import token_actor_ref
+from apps.session.models import SessionAPIToken, SessionApplication, SessionTenant
+from apps.work.befehle import einreichung
+from apps.work.motions import administration_feedback, ris_submission, verwaltung_entfernt
+from apps.work.motions.models import AdministrationConnection, Motion, MotionAdministrationEvent, RemoteSubmission
+from hub.commands import Command, CommandError, InProcessClient, dispatch
+from hub.commands.tests.hilfen import DjangoTransport
+from insight_core.services import safe_fetch
+
+pytestmark = pytest.mark.django_db
+
+ADRESSE = "https://ris.musterstadt.example"
+RUECKMELDUNG = f"{ADRESSE}/api/v1/session/musterstadt/applications/{{id}}/feedback/"
+EDITOR = [
+    "dashboard.view",
+    "motions.view",
+    "motions.edit",
+    "motions.submit_to_ris",
+    "motions.approve",
+    "faction.manage",
+]
+INHALT = "<h2>Beschlussvorschlag</h2><p>Die Verwaltung plant einen Radweg.</p><h2>Begründung</h2><p>Sicherheit.</p>"
+
+
+@pytest.fixture(autouse=True)
+def gegenstelle(monkeypatch: pytest.MonkeyPatch, settings: Any, tmp_path: Any) -> list[httpx.Request]:
+    """Die andere Installation antwortet über den Django-Testclient; ihr Name löst öffentlich auf (ohne DNS)."""
+    settings.MEDIA_ROOT = tmp_path
+    settings.DEMO_INSTANCE = False
+    cache.clear()
+    anfragen: list[httpx.Request] = []
+
+    class Mitschnitt(DjangoTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            anfragen.append(request)
+            return super().handle_request(request)
+
+    monkeypatch.setattr(verwaltung_entfernt, "transport", lambda: verwaltung_entfernt._Begrenzt(Mitschnitt()))
+    monkeypatch.setattr(safe_fetch, "_resolve", lambda host: ["93.184.216.34"])
+    return anfragen
+
+
+@pytest.fixture
+def verwaltung() -> SessionTenant:
+    return SessionTenant.objects.create(name="Stadt Musterstadt", slug="musterstadt")
+
+
+@pytest.fixture
+def token(verwaltung: SessionTenant) -> tuple[SessionAPIToken, str]:
+    return cast(
+        tuple[SessionAPIToken, str],
+        SessionAPIToken.create_token(verwaltung, "Fraktion Test", can_submit_applications=True),
+    )
+
+
+@pytest.fixture
+def autorin(org: Any, make_member: Any) -> Any:
+    return make_member(org, EDITOR, email="autorin@example.org")
+
+
+@pytest.fixture
+def verbunden(org: Any, autorin: Any, token: tuple[SessionAPIToken, str]) -> AdministrationConnection:
+    return cast(AdministrationConnection, ris_submission.connect_remote(org, token[1], autorin, ADRESSE))
+
+
+@pytest.fixture
+def antrag(org: Any, autorin: Any, verbunden: Any) -> Motion:
+    motion = Motion.objects.create(
+        organization=org, author=autorin, title="Radweg Hauptstraße", visibility="organization", status="approved"
+    )
+    cast(Any, motion).set_content_encrypted(INHALT)
+    motion.save()
+    return motion
+
+
+def _einreichen(antrag: Motion, autorin: Any) -> Any:
+    return ris_submission.submit_motion(antrag, autorin, ris_submission.build_prefill(antrag))
+
+
+def _fehler(aufruf: Any, *args: Any) -> str:
+    with pytest.raises(verwaltung_entfernt.VerwaltungError) as fehler:
+        aufruf(*args)
+    return fehler.value.code
+
+
+# =============================================================================
+# Verbinden
+# =============================================================================
+
+
+def test_verbinden_prueft_dort_und_legt_den_token_verschluesselt_ab(
+    verbunden: AdministrationConnection, verwaltung: SessionTenant, token: tuple[SessionAPIToken, str]
+) -> None:
+    verbindung = AdministrationConnection.objects.get(pk=verbunden.pk)
+
+    assert verbindung.is_remote and verbindung.tenant_id is None
+    assert (verbindung.remote_url, verbindung.remote_tenant, verbindung.tenant_name) == (
+        ADRESSE,
+        f"session:{verwaltung.pk}",
+        "Stadt Musterstadt",
+    )
+    # Nur der Pfad der Gegenstelle, an die eingetragene Adresse gehängt
+    assert verbindung.remote_feedback_url == RUECKMELDUNG
+    assert token[1].encode() not in bytes(verbindung.token_encrypted or b"")
+    assert verbindung.get_remote_token() == token[1]
+    assert ris_submission.connection_state(verbindung) == (True, "")
+
+
+def test_verbinden_ueber_die_seite(org: Any, autorin: Any, token: tuple[SessionAPIToken, str]) -> None:
+    client = Client()
+    client.force_login(autorin.user)
+    seite = reverse("work:organization_ris_settings", kwargs={"org_slug": org.slug})
+
+    antwort = client.post(seite, {"action": "connect", "token": token[1], "address": f"{ADRESSE}/"})
+
+    assert antwort.status_code == 302
+    verbindung = AdministrationConnection.objects.get(organization=org)
+    assert verbindung.is_remote and verbindung.remote_url == ADRESSE
+    inhalt = client.get(seite).content.decode()
+    assert "Stadt Musterstadt" in inhalt and ADRESSE in inhalt
+
+
+@pytest.mark.parametrize(
+    ("adresse", "code"),
+    [
+        ("https://127.0.0.1", "internes_netz"),
+        ("https://10.0.0.5:8443", "internes_netz"),
+        ("https://[::1]", "internes_netz"),
+        ("http://ris.musterstadt.example", "nur_https"),
+        ("ftp://ris.musterstadt.example", "adresse"),
+        ("https://nutzer:geheim@ris.musterstadt.example", "adresse"),
+        ("https://ris.musterstadt.example/?x=1", "adresse"),
+        ("ris.musterstadt.example", "adresse"),
+    ],
+)
+def test_schutz_gegen_interne_und_ungueltige_adressen(adresse: str, code: str) -> None:
+    assert _fehler(verwaltung_entfernt.adresse_pruefen, adresse) == code
+
+
+def test_name_mit_interner_adresse_wird_abgelehnt(monkeypatch: pytest.MonkeyPatch, token: Any) -> None:
+    monkeypatch.setattr(safe_fetch, "_resolve", lambda host: ["10.1.2.3"])
+    assert _fehler(verwaltung_entfernt.pruefen, ADRESSE, token[1]) == "internes_netz"
+
+
+def test_falscher_token_und_demo(org: Any, autorin: Any, settings: Any) -> None:
+    with pytest.raises(ris_submission.SubmissionError, match="abgelehnt"):
+        ris_submission.connect_remote(org, "z" * 64, autorin, ADRESSE)
+    settings.DEMO_INSTANCE = True
+    with pytest.raises(ris_submission.SubmissionError, match="Demo"):
+        ris_submission.connect_remote(org, "z" * 64, autorin, ADRESSE)
+    assert not AdministrationConnection.objects.filter(organization=org).exists()
+
+
+def test_rueckmeldeadresse_nur_als_pfad_der_installation(monkeypatch: pytest.MonkeyPatch, token: Any) -> None:
+    """Nennt die Gegenstelle einen anderen Host, ruft Work trotzdem nur die eingetragene Installation ab."""
+    antwort: dict[str, Any] = {
+        "mandant": "session:00000000-0000-4000-8000-000000000001",
+        "name": "Stadt",
+        "kurzname": "stadt",
+        "befehle": ["submission.submit"],
+        "rueckmeldung": "https://anderswo.example/api/v1/session/stadt/applications/{id}/feedback/",
+    }
+    monkeypatch.setattr(
+        verwaltung_entfernt, "transport", lambda: httpx.MockTransport(lambda request: httpx.Response(200, json=antwort))
+    )
+    gegenstelle = verwaltung_entfernt.pruefen(ADRESSE, token[1])
+    assert gegenstelle.rueckmeldung == f"{ADRESSE}/api/v1/session/stadt/applications/{{id}}/feedback/"
+
+    antwort["rueckmeldung"] = f"{ADRESSE}/ohne-kennung/"
+    assert _fehler(verwaltung_entfernt.pruefen, ADRESSE, token[1]) == "antwort"
+
+
+def test_zu_grosse_antwort_bricht_ab(monkeypatch: pytest.MonkeyPatch, token: Any) -> None:
+    gross = b"x" * (verwaltung_entfernt.MAX_ANTWORT + 1)
+    monkeypatch.setattr(
+        verwaltung_entfernt,
+        "transport",
+        lambda: verwaltung_entfernt._Begrenzt(httpx.MockTransport(lambda request: httpx.Response(200, content=gross))),
+    )
+    assert _fehler(verwaltung_entfernt.pruefen, ADRESSE, token[1]) == "nicht_erreichbar"
+
+
+# =============================================================================
+# Einreichen
+# =============================================================================
+
+
+def test_einreichen_bei_der_anderen_installation(
+    antrag: Motion, autorin: Any, token: tuple[SessionAPIToken, str], gegenstelle: list[httpx.Request]
+) -> None:
+    gegenstelle.clear()
+
+    eingereicht = _einreichen(antrag, autorin)
+
+    assert isinstance(eingereicht, RemoteSubmission)
+    antrag.refresh_from_db()
+    assert antrag.status == "submitted" and antrag.session_application_id is None
+    dort = SessionApplication.objects.get(pk=eingereicht.application_id)
+    # Bei der Verwaltung gehört die Einreichung zum Token, nicht zu einer Organisation dieser Installation
+    assert (dort.submitted_via_token_id, dort.submitting_organization_id) == (token[0].pk, None)
+    assert eingereicht.reference == dort.reference and eingereicht.tenant_name == "Stadt Musterstadt"
+    assert MotionAdministrationEvent.objects.filter(motion=antrag, key=f"{dort.pk}:antrag:submitted").exists()
+    # Nur HTTP: Befehl an den Weg zwischen Installationen, dann der Rückmeldestand über die Session-API v1
+    assert [(r.method, r.url.path) for r in gegenstelle] == [
+        ("POST", "/api/v1/befehle/submission.submit/v1"),
+        ("GET", f"/api/v1/session/musterstadt/applications/{dort.pk}/feedback/"),
+    ]
+    assert all(r.headers["Authorization"] == f"Bearer {token[1]}" for r in gegenstelle)
+    assert gegenstelle[0].headers["Idempotency-Key"].strip('"').startswith(f"work.motion.{antrag.pk}.")
+    feedback = administration_feedback.feedback_for(antrag)
+    assert feedback is not None and feedback.application_reference == dort.reference
+
+
+def test_wiederholung_mit_demselben_schluessel_ohne_zweiten_antrag(antrag: Motion, autorin: Any) -> None:
+    daten = ris_submission.build_prefill(antrag)
+    erste = ris_submission.send_submission(antrag, autorin, daten)
+    zweite = ris_submission.send_submission(antrag, autorin, daten)
+
+    assert erste == zweite
+    assert SessionApplication.objects.count() == 1
+
+
+def test_festhalten_nur_mit_abrufbarem_antrag(antrag: Motion, autorin: Any, verwaltung: SessionTenant) -> None:
+    """``via: entfernt`` hält nur einen Antrag fest, den die Verbindung mit ihrem Token sieht."""
+    fremd, _roh = SessionAPIToken.create_token(verwaltung, "Andere Fraktion", can_submit_applications=True)
+    quittung = dispatch(
+        Command(
+            name="submission.submit",
+            body={
+                "application_type": "motion",
+                "title": "Fremder Antrag",
+                "resolution_proposal": "Etwas beschließen.",
+                "justification": "Weil.",
+                "submitter": {"name": "Andere", "email": "andere@example.org"},
+            },
+            idempotency_key="fremd-1",
+            tenant_ref=f"session:{verwaltung.pk}",
+            actor_ref=token_actor_ref(fremd),
+        )
+    )
+    befehl = Command(
+        name=einreichung.FESTHALTEN,
+        body=einreichung.inhalt(antrag, quittung.aggregate_id, einreichung.ENTFERNT),
+        idempotency_key="festhalten-1",
+        tenant_ref=f"org:{antrag.organization_id}",
+        actor_ref=f"user:{autorin.user_id}",
+    )
+    with pytest.raises(CommandError) as fehler:
+        InProcessClient().send(befehl)
+    assert fehler.value.problem.status == 404
+    assert not RemoteSubmission.objects.exists()
+
+
+def test_einreichen_ueber_die_seite_meldet_die_eingangsnummer(antrag: Motion, autorin: Any) -> None:
+    client = Client()
+    client.force_login(autorin.user)
+    seite = reverse("work:document_submit_ris", kwargs={"org_slug": antrag.organization.slug, "motion_id": antrag.pk})
+    formular = {
+        **{name: wert for name, wert in ris_submission.build_prefill(antrag).items() if isinstance(wert, str)},
+        "confirm": "on",
+    }
+
+    antwort = client.post(seite, formular, follow=True)
+
+    nummer = RemoteSubmission.objects.get(motion=antrag).reference
+    assert f"Eingangsnummer bei Stadt Musterstadt: {nummer}" in antwort.content.decode()
+
+
+# =============================================================================
+# Rückmeldestand
+# =============================================================================
+
+
+def test_rueckmeldung_wie_in_derselben_installation(antrag: Motion, autorin: Any) -> None:
+    eingereicht = _einreichen(antrag, autorin)
+    SessionApplication.objects.filter(pk=eingereicht.application_id).update(
+        status="received", received_at=timezone.now()
+    )
+
+    assert administration_feedback.sync_remote_due() == 1
+
+    eingereicht.refresh_from_db()
+    assert eingereicht.feedback["status"] == "received" and eingereicht.sync_error == ""
+    assert MotionAdministrationEvent.objects.filter(
+        motion=antrag, key=f"{eingereicht.application_id}:antrag:received"
+    ).exists()
+    antrag.refresh_from_db()
+    assert antrag.administration_status == "at_admin"
+    # Nicht fällig: kein zweiter Abruf vor Ablauf des Abstands
+    assert administration_feedback.sync_remote_due() == 0
+
+
+def test_wartezeit_der_gegenstelle(antrag: Motion, autorin: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    eingereicht = _einreichen(antrag, autorin)
+    monkeypatch.setattr(
+        verwaltung_entfernt,
+        "transport",
+        lambda: httpx.MockTransport(lambda request: httpx.Response(429, headers={"Retry-After": "7200"})),
+    )
+
+    administration_feedback.sync_remote(eingereicht)
+
+    eingereicht.refresh_from_db()
+    assert eingereicht.sync_error == "ueberlastet"
+    assert eingereicht.next_sync_at is not None
+    assert eingereicht.next_sync_at > timezone.now() + timedelta(seconds=7000)
+
+
+def test_tokenwechsel_und_gestoerte_verbindung(
+    org: Any, antrag: Motion, autorin: Any, verwaltung: SessionTenant, token: tuple[SessionAPIToken, str]
+) -> None:
+    eingereicht = _einreichen(antrag, autorin)
+    # Die Verwaltung zieht den Token zurück: Abruf scheitert, die Verbindung gilt als gestört
+    SessionAPIToken.objects.filter(pk=token[0].pk).update(is_active=False)
+    administration_feedback.sync_remote(eingereicht)
+    verbindung = ris_submission.get_connection(org)
+    assert verbindung is not None and verbindung.remote_error == "anmeldung"
+    nutzbar, grund = ris_submission.connection_state(verbindung)
+    assert not nutzbar and "abgelehnt" in grund
+
+    # Neuer Token: Die Verbindung ist wieder in Ordnung, der neue Token liegt verschlüsselt an seiner Stelle
+    _, neu = SessionAPIToken.create_token(verwaltung, "Fraktion Test neu", can_submit_applications=True)
+    ris_submission.connect_remote(org, neu, autorin, ADRESSE)
+    verbindung = ris_submission.get_connection(org)
+    assert verbindung is not None and verbindung.get_remote_token() == neu
+    assert ris_submission.connection_state(verbindung) == (True, "")
+
+
+def test_trennen_entfernt_den_token(org: Any, verbunden: AdministrationConnection) -> None:
+    from apps.work.organization import services
+
+    assert services.disconnect_ris(org)
+    verbindung = AdministrationConnection.objects.get(pk=verbunden.pk)
+    assert not verbindung.is_active and verbindung.token_encrypted is None
+
+
+def test_umgestellte_verbindung_ruft_nicht_ab(antrag: Motion, autorin: Any, org: Any) -> None:
+    eingereicht = _einreichen(antrag, autorin)
+    AdministrationConnection.objects.filter(organization=org).update(remote_url="https://anderswo.example")
+
+    assert administration_feedback.sync_remote(eingereicht) == []
+
+    eingereicht.refresh_from_db()
+    assert eingereicht.sync_error == "getrennt"

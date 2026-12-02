@@ -2398,8 +2398,17 @@ class AdministrationConnection(models.Model):
     """
     Verbindung einer Organisation zu einer Verwaltung (Session-Mandant) für die
     digitale Antragseinreichung (Issue #40). Die Verwaltung stellt einen
-    Einreichungs-Token (SessionAPIToken) aus; hier liegt nur dessen Hash.
+    Einreichungs-Token (SessionAPIToken) aus.
+
+    Betriebsart (Issue #542): ``lokal`` – die Verwaltung arbeitet in dieser Installation, hier liegt nur der Hash des
+    Tokens. ``entfernt`` – die Verwaltung arbeitet in einer anderen mandari-Installation (``remote_url``); das Token
+    liegt mit dem Mandantenschlüssel der Organisation verschlüsselt (``token_encrypted``), weil Work es bei jedem
+    Aufruf senden muss. ``tenant`` ist dann leer, ``remote_tenant`` nennt den Mandanten der Gegenstelle.
     """
+
+    LOKAL = "lokal"
+    ENTFERNT = "entfernt"
+    MODE_CHOICES = [(LOKAL, "Diese Installation"), (ENTFERNT, "Andere mandari-Installation")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.OneToOneField(
@@ -2411,6 +2420,8 @@ class AdministrationConnection(models.Model):
     tenant = models.ForeignKey(
         "session.SessionTenant",
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="work_connections",
         verbose_name="Verwaltung",
     )
@@ -2427,19 +2438,101 @@ class AdministrationConnection(models.Model):
     connected_at = models.DateTimeField(default=timezone.now, verbose_name="Verbunden am")
     last_used_at = models.DateTimeField(blank=True, null=True, verbose_name="Letzte Einreichung")
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
+    # -- Andere Installation (Issue #542) --------------------------------------------------------------------------
+    mode = models.CharField(
+        max_length=12, choices=MODE_CHOICES, default=LOKAL, db_default=LOKAL, verbose_name="Betriebsart"
+    )
+    remote_url = models.CharField(
+        max_length=300, blank=True, default="", db_default="", verbose_name="Adresse der Installation"
+    )
+    remote_tenant = models.CharField(
+        max_length=60, blank=True, default="", db_default="", verbose_name="Mandant der Gegenstelle"
+    )
+    remote_tenant_name = models.CharField(
+        max_length=200, blank=True, default="", db_default="", verbose_name="Name der Verwaltung"
+    )
+    remote_feedback_url = models.CharField(
+        max_length=500, blank=True, default="", db_default="", verbose_name="Adresse des Rückmeldestands"
+    )
+    token_encrypted = models.BinaryField(blank=True, null=True, verbose_name="Token (verschlüsselt)")
+    remote_error = models.CharField(max_length=40, blank=True, default="", db_default="", verbose_name="Letzte Störung")
+    remote_error_at = models.DateTimeField(blank=True, null=True, verbose_name="Störung seit")
+    remote_checked_at = models.DateTimeField(blank=True, null=True, verbose_name="Zuletzt erreicht")
 
     class Meta:
         verbose_name = "Verbindung zur Verwaltung"
         verbose_name_plural = "Verbindungen zur Verwaltung"
 
     def __str__(self):
-        return f"{self.organization} → {self.tenant}"
+        return f"{self.organization} → {self.tenant or self.remote_tenant_name}"
+
+    @property
+    def is_remote(self) -> bool:
+        return self.mode == self.ENTFERNT
+
+    @property
+    def tenant_name(self) -> str:
+        """Name der Verwaltung, in beiden Betriebsarten."""
+        if self.is_remote:
+            return self.remote_tenant_name
+        return self.tenant.name if self.tenant is not None else ""
+
+    def get_encryption_organization(self):
+        return self.organization
 
     def get_token(self):
-        """Zugehöriger SessionAPIToken (None, wenn von der Verwaltung gelöscht)."""
+        """Zugehöriger SessionAPIToken (None, wenn von der Verwaltung gelöscht oder in einer anderen Installation)."""
         from apps.session.models import SessionAPIToken
 
+        if self.is_remote:
+            return None
         return SessionAPIToken.objects.filter(token=self.token_hash, tenant_id=self.tenant_id).first()
+
+    def set_remote_token(self, raw_token: str) -> None:
+        """Token der anderen Installation verschlüsselt ablegen (Mandantenschlüssel der Organisation)."""
+        self.token_encrypted = TenantEncryption(self.organization).encrypt(raw_token)
+
+    def get_remote_token(self) -> str:
+        """Token der anderen Installation im Klartext; leer ohne Token."""
+        if not self.token_encrypted:
+            return ""
+        return TenantEncryption(self.organization).decrypt(bytes(self.token_encrypted))
+
+
+class RemoteSubmission(models.Model):
+    """
+    Einreichung bei einer Verwaltung in einer anderen mandari-Installation (Issue #542).
+
+    Gegenstück zu ``Motion.session_application`` in derselben Installation: die Kennung des Antrags dort, Eingangsnummer
+    und der zuletzt abgerufene, öffentlich zulässige Rückmeldestand (Form der Session-API v1). Den Stand holt der
+    Zeitplan ``befehl:verwaltung_rueckmeldung_abrufen`` mit dem Token der Verbindung; ``next_sync_at`` hält eine
+    Wartezeit der Gegenstelle (``Retry-After``) ein.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    motion = models.OneToOneField(
+        Motion, on_delete=models.CASCADE, related_name="remote_submission", verbose_name="Dokument"
+    )
+    remote_url = models.CharField(max_length=300, verbose_name="Adresse der Installation")
+    application_id = models.UUIDField(verbose_name="Antrag in der anderen Installation")
+    reference = models.CharField(max_length=100, blank=True, verbose_name="Eingangsnummer")
+    tenant_name = models.CharField(max_length=200, blank=True, verbose_name="Name der Verwaltung")
+    submitted_at = models.DateTimeField(null=True, blank=True, verbose_name="Eingereicht am")
+    feedback = models.JSONField(default=dict, blank=True, verbose_name="Rückmeldestand")
+    feedback_at = models.DateTimeField(null=True, blank=True, verbose_name="Stand abgerufen")
+    next_sync_at = models.DateTimeField(null=True, blank=True, verbose_name="Nächster Abruf frühestens")
+    sync_error = models.CharField(max_length=40, blank=True, verbose_name="Letzte Störung beim Abruf")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Einreichung bei einer anderen Installation"
+        verbose_name_plural = "Einreichungen bei anderen Installationen"
+        constraints = [
+            models.UniqueConstraint(fields=["remote_url", "application_id"], name="uniq_remote_submission_antrag"),
+        ]
+
+    def __str__(self):
+        return f"{self.reference or self.application_id} ({self.tenant_name})"
 
 
 class MotionAdministrationEvent(models.Model):

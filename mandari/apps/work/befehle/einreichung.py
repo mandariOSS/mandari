@@ -13,6 +13,10 @@ Quittung oder eine zugestellte Mail nie mit einem Fehler in Work verloren geht. 
   Festgehalten wird nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat.
 - ``via: email``: Status und erstes Rückmeldeereignis wie oben, die Person erhält eine Kopie; nur zu einer Einreichung
   dieser Person zu diesem Dokument, die mindestens eine Mail zugestellt hat.
+- ``via: entfernt`` (Issue #542): Die Verwaltung arbeitet in einer anderen mandari-Installation, eingereicht wurde dort
+  mit dem ``HttpClient``. Festgehalten wird nur ein Antrag, dessen Rückmeldestand die Verbindung der Organisation mit
+  ihrem Token abrufen kann; der Abruf läuft im Befehl (kurze Zeitgrenze) und liefert den ersten Stand. Ist die andere
+  Installation nicht erreichbar, ergibt das 503; die Wiederholung hält dieselbe Einreichung fest.
 
 Über die Schnittstelle reicht eine Anwendung mit ``submission.submit`` im Bereich der Verwaltung ein (Scope
 ``einreichung:schreiben``) und hält die Quittung danach mit diesem Befehl fest. Recht: „Anträge ans RIS übermitteln“
@@ -35,8 +39,10 @@ FESTHALTEN: Final = "work.document.record_submission"
 RECHT: Final = "motions.submit_to_ris"
 SESSION: Final = "session"
 EMAIL: Final = "email"
+ENTFERNT: Final = "entfernt"
 
 EINREICHUNG_UNBEKANNT: Final = "Die Einreichung ist nicht bekannt."
+KEINE_ANDERE_INSTALLATION: Final = "Die Organisation ist mit keiner Verwaltung in einer anderen Installation verbunden."
 
 
 def inhalt(motion: Motion, einreichung: Any, via: str = SESSION) -> dict[str, str]:
@@ -61,6 +67,27 @@ def _bei_der_verwaltung(kontext: Kontext, motion: Motion) -> bool:
         raise _abgelehnt(fehler) from None
 
 
+def _bei_anderer_installation(kontext: Kontext, motion: Motion) -> bool:
+    from ..motions import verwaltung_entfernt
+
+    verbindung = ris_submission.get_connection(kontext.organization)
+    if verbindung is None or not verbindung.is_remote:
+        raise CommandError.of(409, "einreichung-nicht-festgehalten", KEINE_ANDERE_INSTALLATION)
+    try:
+        stand = verwaltung_entfernt.rueckmeldung_holen(verbindung, kontext.inhalt["submission"])
+    except verwaltung_entfernt.VerwaltungError as fehler:
+        if fehler.code == "nicht_gefunden":
+            raise CommandError.of(404, "nicht-gefunden", EINREICHUNG_UNBEKANNT) from None
+        if fehler.code in verwaltung_entfernt.DAUERHAFT:
+            ris_submission.record_remote_error(verbindung, fehler.code)
+            raise CommandError.of(409, "einreichung-nicht-festgehalten", fehler.meldung) from None
+        raise CommandError.of(503, "verwaltung-nicht-erreichbar", fehler.meldung) from None
+    try:
+        return ris_submission.record_remote_receipt(motion, kontext.membership, verbindung, stand)
+    except ris_submission.SubmissionError as fehler:
+        raise _abgelehnt(fehler) from None
+
+
 def _per_email(kontext: Kontext, motion: Motion) -> bool:
     einreichung = email_submission.delivered_submission(motion, kontext.inhalt["submission"], kontext.membership)
     if einreichung is None:
@@ -73,7 +100,12 @@ def festhalten(kontext: Kontext) -> HandlerResult:
     """Einreichung am Dokument festhalten (siehe Moduldokumentation); die Quittung nennt den neuen Status."""
     motion = bearbeitbar(kontext, sperren=True)
     via = kontext.inhalt.get("via", SESSION)
-    neu = _per_email(kontext, motion) if via == EMAIL else _bei_der_verwaltung(kontext, motion)
+    if via == EMAIL:
+        neu = _per_email(kontext, motion)
+    elif via == ENTFERNT:
+        neu = _bei_anderer_installation(kontext, motion)
+    else:
+        neu = _bei_der_verwaltung(kontext, motion)
     motion.refresh_from_db(fields=["status", "session_application", "submitted_at", "updated_at"])
     if neu:
         kontext.protokoll("status", motion, beschreibung=DOKUMENT, status=motion.status, eingereicht=via)
