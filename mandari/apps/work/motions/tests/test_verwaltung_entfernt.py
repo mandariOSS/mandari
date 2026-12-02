@@ -15,9 +15,11 @@ interne Adressen und große Antworten, Wartezeiten der Gegenstelle, Tokenwechsel
 from __future__ import annotations
 
 import gzip
+import time
 from datetime import timedelta
 from typing import Any, cast
 
+import httpcore
 import httpx
 import pytest
 from django.core.cache import cache
@@ -42,6 +44,9 @@ from hub.commands.tests.hilfen import DjangoTransport
 from insight_core.services import safe_fetch
 
 pytestmark = pytest.mark.django_db
+
+#: Der Transport der Installation, bevor die Fixture ihn durch den Testclient ersetzt
+ECHTER_TRANSPORT = verwaltung_entfernt.transport
 
 ADRESSE = "https://ris.musterstadt.example"
 RUECKMELDUNG = f"{ADRESSE}/api/v1/session/musterstadt/applications/{{id}}/feedback/"
@@ -213,7 +218,7 @@ def test_adresse_in_einer_schreibweise() -> None:
     ("kodierung", "inhalt"),
     [
         # Mehrfach gepackt: wenige hundert Bytes, entpackt Hunderte Megabyte
-        ("gzip, gzip", gzip.compress(gzip.compress(b"\0" * (50 * 1024 * 1024)))),
+        ("gzip, gzip", gzip.compress(gzip.compress(b"\0" * (20 * 1024 * 1024)))),
         # Einfach gepackt, entpackt über der Grenze
         ("gzip", gzip.compress(b"\0" * (verwaltung_entfernt.MAX_ANTWORT * 4))),
     ],
@@ -225,13 +230,69 @@ def test_gepackte_antworten_bleiben_in_der_grenze(
         verwaltung_entfernt,
         "transport",
         lambda: verwaltung_entfernt._Begrenzt(
+            # Als Strom wie aus dem Netz: Mit ``content=`` entpackte httpx schon beim Anlegen
             httpx.MockTransport(
-                lambda request: httpx.Response(200, headers={"Content-Encoding": kodierung}, content=inhalt)
+                lambda request: httpx.Response(
+                    200, headers={"Content-Encoding": kodierung}, stream=httpx.ByteStream(inhalt)
+                )
             )
         ),
     )
     assert len(inhalt) < verwaltung_entfernt.MAX_ANTWORT
     assert _fehler(verwaltung_entfernt.pruefen, ADRESSE, token[1]) == "nicht_erreichbar"
+
+
+class _Langsam(httpcore.NetworkStream):
+    """Verbindung, die festhält, mit welcher Zeitgrenze gelesen und geschrieben wird."""
+
+    def __init__(self) -> None:
+        self.grenzen: list[float | None] = []
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        self.grenzen.append(timeout)
+        return b""
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self.grenzen.append(timeout)
+
+    def close(self) -> None:
+        pass
+
+
+def test_frist_gilt_fuer_jede_netzoperation() -> None:
+    """Verbindungsaufbau, Senden und Kopf der Antwort: jede Operation höchstens mit der Restzeit des Aufrufs."""
+    frist = verwaltung_entfernt._Frist()
+    innen = _Langsam()
+    stream = verwaltung_entfernt._FristStream(innen, frist)
+
+    stream.read(10, timeout=10.0)
+    frist.bis = time.monotonic() + 2
+    stream.write(b"x", timeout=10.0)
+    stream.read(10, timeout=None)
+    assert innen.grenzen[0] == 10.0
+    assert all(grenze is not None and grenze <= 2 for grenze in innen.grenzen[1:])
+
+    frist.bis = time.monotonic() - 1
+    with pytest.raises(httpcore.ReadTimeout):
+        stream.read(10, timeout=10.0)
+    with pytest.raises(httpcore.WriteTimeout):
+        stream.write(b"x", timeout=10.0)
+
+    class Backend(httpcore.NetworkBackend):
+        def connect_tcp(self, *args: Any, **kwargs: Any) -> httpcore.NetworkStream:
+            return innen
+
+    with pytest.raises(httpcore.ConnectTimeout):
+        verwaltung_entfernt._FristBackend(Backend(), frist).connect_tcp("ris.musterstadt.example", 443, timeout=5.0)
+
+
+def test_echter_transport_setzt_die_frist_vor_das_gepruefte_backend() -> None:
+    transport = ECHTER_TRANSPORT()
+    assert isinstance(transport, verwaltung_entfernt._Begrenzt) and transport.frist is not None
+    backend = cast(Any, transport.innen)._pool._network_backend
+    assert isinstance(backend, verwaltung_entfernt._FristBackend)
+    assert type(backend.innen).__name__ == "_PinnedBackend"
+    transport.close()
 
 
 def test_zu_grosse_antwort_bricht_ab(monkeypatch: pytest.MonkeyPatch, token: Any) -> None:

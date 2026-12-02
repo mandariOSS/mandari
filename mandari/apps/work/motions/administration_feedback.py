@@ -155,7 +155,7 @@ def _station_clean(item: dict[str, Any]) -> dict[str, Any]:
 
 def _decision_clean(item: dict[str, Any]) -> dict[str, Any] | None:
     result = item.get("result")
-    if result not in _ERGEBNISSE:
+    if not isinstance(result, str) or result not in _ERGEBNISSE:
         return None
     return {
         "station": _kennung(item.get("station")),

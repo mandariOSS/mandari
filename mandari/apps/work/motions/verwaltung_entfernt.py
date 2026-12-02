@@ -29,6 +29,7 @@ nennt eine Wartezeit der Gegenstelle (``Retry-After``).
 from __future__ import annotations
 
 import re
+import ssl
 import time
 import uuid
 from collections.abc import Mapping
@@ -38,6 +39,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any, Final
 from urllib.parse import urlsplit
 
+import httpcore
 import httpx
 from django.conf import settings
 
@@ -146,25 +148,103 @@ def adresse_pruefen(roh: str) -> str:
     return f"{teile.scheme}://{netloc}{teile.path}"
 
 
+class _Frist:
+    """Frist eines Aufrufs (``time.monotonic``); jede Netzoperation bekommt höchstens die Restzeit."""
+
+    def __init__(self) -> None:
+        self.bis: float | None = None
+
+    def rest(self, timeout: float | None, fehler: type[Exception]) -> float | None:
+        if self.bis is None:
+            return timeout
+        rest = self.bis - time.monotonic()
+        if rest <= 0:
+            raise fehler("Frist des Aufrufs abgelaufen")
+        return rest if timeout is None else min(timeout, rest)
+
+
+class _FristStream(httpcore.NetworkStream):
+    """Verbindung, deren Lesen, Schreiben und TLS-Aufbau die Frist des Aufrufs einhalten."""
+
+    def __init__(self, innen: httpcore.NetworkStream, frist: _Frist) -> None:
+        self.innen = innen
+        self.frist = frist
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        return self.innen.read(max_bytes, timeout=self.frist.rest(timeout, httpcore.ReadTimeout))
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self.innen.write(buffer, timeout=self.frist.rest(timeout, httpcore.WriteTimeout))
+
+    def close(self) -> None:
+        self.innen.close()
+
+    def start_tls(
+        self, ssl_context: ssl.SSLContext, server_hostname: str | None = None, timeout: float | None = None
+    ) -> httpcore.NetworkStream:
+        innen = self.innen.start_tls(
+            ssl_context, server_hostname, timeout=self.frist.rest(timeout, httpcore.ConnectTimeout)
+        )
+        return _FristStream(innen, self.frist)
+
+    def get_extra_info(self, info: str) -> Any:
+        return self.innen.get_extra_info(info)
+
+
+class _FristBackend(httpcore.NetworkBackend):
+    """Netz-Backend um das geprüfte (``safe_fetch``): Verbindungsaufbau und Verbindung mit der Frist des Aufrufs."""
+
+    def __init__(self, innen: httpcore.NetworkBackend, frist: _Frist) -> None:
+        self.innen = innen
+        self.frist = frist
+
+    def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Any = None,
+    ) -> httpcore.NetworkStream:
+        stream = self.innen.connect_tcp(
+            host,
+            port,
+            timeout=self.frist.rest(timeout, httpcore.ConnectTimeout),
+            local_address=local_address,
+            socket_options=socket_options,
+        )
+        return _FristStream(stream, self.frist)
+
+    def connect_unix_socket(self, path: str, timeout: float | None = None, socket_options: Any = None) -> Any:
+        raise httpcore.ConnectError("Keine Unix-Sockets")
+
+    def sleep(self, seconds: float) -> None:
+        self.innen.sleep(seconds)
+
+
 class _Begrenzt(httpx.BaseTransport):
     """
-    Liest jede Antwort höchstens ``MAX_ANTWORT`` Bytes weit, entpackt mitgezählt, und höchstens ``GESAMTFRIST``
-    Sekunden lang; darüber bricht der Aufruf mit einem Fehler von httpx ab. Die Antwort geht entpackt weiter.
+    Liest jede Antwort höchstens ``MAX_ANTWORT`` Bytes weit, entpackt mitgezählt; der ganze Aufruf (Verbindung, Senden,
+    Kopf und Rumpf der Antwort) dauert höchstens ``GESAMTFRIST`` Sekunden. Darüber bricht er mit einem Fehler von httpx
+    ab. Die Antwort geht entpackt weiter.
     """
 
-    def __init__(self, innen: httpx.BaseTransport) -> None:
+    def __init__(self, innen: httpx.BaseTransport, frist: _Frist | None = None) -> None:
         self.innen = innen
+        self.frist = frist
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         from insight_core.services import redirects
 
-        frist = time.monotonic() + GESAMTFRIST
+        bis = time.monotonic() + GESAMTFRIST
+        if self.frist is not None:
+            self.frist.bis = bis
         # Nur Kodierungen, die ``read_limited`` begrenzt entpackt
         request.headers["Accept-Encoding"] = redirects.ACCEPT_ENCODING
         antwort = self.innen.handle_request(request)
         antwort.request = request
         try:
-            inhalt = redirects.read_limited(antwort, MAX_ANTWORT, deadline=frist)
+            inhalt = redirects.read_limited(antwort, MAX_ANTWORT, deadline=bis)
         finally:
             antwort.close()
         kopf = [
@@ -179,10 +259,17 @@ class _Begrenzt(httpx.BaseTransport):
 
 
 def transport() -> httpx.BaseTransport:
-    """Transport für alle Aufrufe: streng geprüfte Ziele, begrenzte Antworten. Tests ersetzen diese Funktion."""
+    """
+    Transport für alle Aufrufe: streng geprüfte Ziele (``safe_fetch.StrictPinnedTransport``), Frist ab dem
+    Verbindungsaufbau, begrenzte Antworten. Je Aufruf neu (der Client schließt ihn). Tests ersetzen diese Funktion.
+    """
     from insight_core.services import safe_fetch
 
-    return _Begrenzt(safe_fetch.StrictPinnedTransport())
+    innen = safe_fetch.StrictPinnedTransport()
+    frist = _Frist()
+    pool: Any = innen._pool
+    pool._network_backend = _FristBackend(pool._network_backend, frist)
+    return _Begrenzt(innen, frist)
 
 
 def _zieladresse(adresse: str, url: str) -> str:
