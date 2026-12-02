@@ -27,8 +27,10 @@ from apps.common.crypto_registry import (
     UNENCRYPTED_BINARY_FIELDS,
     EncryptedField,
     KeyKind,
+    Speicherform,
 )
 from apps.common.encryption import EncryptedTextField
+from apps.common.feldverschluesselung import VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 from apps.common.key_rotation import tenant_target
 
 REGISTERED = {entry.label: entry for entry in ENCRYPTED_FIELDS}
@@ -91,6 +93,15 @@ def test_geheimnisse_liegen_nicht_im_klartext() -> None:
         apps.get_model(model_label)._meta.get_field(field_name)  # veraltete Ausnahmen fallen auf
 
 
+def test_transparent_verschluesselte_felder_sind_eingetragen() -> None:
+    """Jedes VerschluesseltesTextfeld/-JSONFeld steht mit passender Speicherform im Verzeichnis (Schlüsselwechsel)."""
+    for label, field in _all_fields():
+        if isinstance(field, VerschluesseltesJSONFeld):
+            assert label in REGISTERED and REGISTERED[label].form is Speicherform.JSON, f"{label} fehlt (JSON)"
+        elif isinstance(field, VerschluesseltesTextfeld):
+            assert label in REGISTERED and REGISTERED[label].form is Speicherform.TEXT, f"{label} fehlt (Text)"
+
+
 def test_encrypted_text_fields_nutzen_den_mandantenschluessel() -> None:
     for label, field in _all_fields():
         if isinstance(field, EncryptedTextField):
@@ -101,10 +112,17 @@ def test_encrypted_text_fields_nutzen_den_mandantenschluessel() -> None:
 def test_eintraege_passen_zu_den_modellen() -> None:
     doppelt = [label for label, anzahl in Counter(entry.label for entry in ENCRYPTED_FIELDS).items() if anzahl > 1]
     assert not doppelt, f"Mehrfach eingetragen: {doppelt}"
+    klassen = {
+        Speicherform.BINAER: models.BinaryField,
+        Speicherform.TEXT: VerschluesseltesTextfeld,
+        Speicherform.JSON: VerschluesseltesJSONFeld,
+    }
     for entry in ENCRYPTED_FIELDS:
         feld = apps.get_model(entry.model)._meta.get_field(entry.field)
-        assert isinstance(feld, models.BinaryField), f"{entry.label} ist kein Binärfeld"
+        assert isinstance(feld, klassen[entry.form]), f"{entry.label} passt nicht zur Speicherform {entry.form}"
         assert bool(entry.tenant_paths) == (entry.kind is KeyKind.TENANT), f"{entry.label}: Pfad nur bei Mandantendaten"
+        if entry.form is not Speicherform.BINAER:
+            assert entry.kind is KeyKind.TENANT, f"{entry.label}: Text- und JSON-Form nur mit dem Mandantenschlüssel"
     for label in UNENCRYPTED_BINARY_FIELDS:
         model_label, field_name = label.rsplit(".", 1)
         assert isinstance(apps.get_model(model_label)._meta.get_field(field_name), models.BinaryField), label

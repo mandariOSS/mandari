@@ -10,6 +10,7 @@ import uuid
 from django.db import models
 
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
+from apps.common.feldverschluesselung import VerschluesseltesTextfeld
 from apps.work.files import support_attachment_path
 
 
@@ -90,7 +91,9 @@ class SupportTicket(EncryptionMixin, models.Model):
     last_customer_reply_at = models.DateTimeField(blank=True, null=True, verbose_name="Letzte Kundenantwort")
 
     # On hold reason
-    on_hold_reason = models.CharField(max_length=500, blank=True, verbose_name="Grund für Zurückstellung")
+    on_hold_reason = VerschluesseltesTextfeld(
+        max_length=500, blank=True, verbose_name="Grund für Zurückstellung", einzeilig=True
+    )
 
     class Meta:
         verbose_name = "Support-Ticket"

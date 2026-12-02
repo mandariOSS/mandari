@@ -1,0 +1,181 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Bestand der transparent verschlüsselten Felder umstellen (Issue #1695, Schritt 2).
+
+Die Felder lesen Klartext und Geheimtext; neu geschrieben wird verschlüsselt. Dieser Befehl verschlüsselt den Bestand,
+der noch im Klartext steht – oder, mit ``--rueckwaerts``, entschlüsselt ihn wieder (Rückweg vor dem Einspielen eines
+älteren Programmstands). Es ist eine Datenmigration, keine Schema-Migration: Sie läuft im Betrieb nach dem Deploy,
+in Seiten zu ``--batch-size`` Zeilen, jede Seite in einer Transaktion, und lässt sich jederzeit abbrechen und
+wiederholen. Geschrieben wird nur, wenn der Wert noch der gelesene ist; eine zwischenzeitliche Änderung gewinnt.
+
+    python manage.py inhalte_verschluesseln --dry-run          # nur zählen
+    python manage.py inhalte_verschluesseln                    # Klartext verschlüsseln
+    python manage.py inhalte_verschluesseln --feld work.Task.description
+    FELDVERSCHLUESSELUNG=aus python manage.py inhalte_verschluesseln --rueckwaerts
+
+Ausgegeben werden nur Anzahlen und Datensatzkennungen, nie Inhalte.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections import Counter
+from typing import Any
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.db import models, transaction
+from django.db.models import Value
+
+from apps.common.crypto_registry import ENCRYPTED_FIELDS, SELF, EncryptedField, KeyKind, Speicherform
+from apps.common.encryption import DecryptionError
+from apps.common.feldverschluesselung import entschluesseln, verschluesseln
+from apps.common.key_rotation import _batches, _model, _store, _tenant_paths, rohwert
+
+logger = logging.getLogger(__name__)
+
+#: Höchstzahl gemeldeter Kennungen je Feld und Befund
+MAX_KENNUNGEN = 5
+
+
+def transparente_felder() -> list[EncryptedField]:
+    return [e for e in ENCRYPTED_FIELDS if e.kind is KeyKind.TENANT and e.form is not Speicherform.BINAER]
+
+
+class Command(BaseCommand):
+    help = "Klartext der transparent verschlüsselten Felder verschlüsseln (oder mit --rueckwaerts entschlüsseln)"
+
+    def add_arguments(self, parser: Any) -> None:
+        parser.add_argument("--dry-run", action="store_true", help="nur zählen, nichts ändern")
+        parser.add_argument(
+            "--rueckwaerts",
+            action="store_true",
+            help="Geheimtext wieder als Klartext speichern (nur mit FELDVERSCHLUESSELUNG=aus)",
+        )
+        parser.add_argument("--feld", action="append", default=[], help="nur dieses Feld (app.Modell.feld), mehrfach")
+        parser.add_argument("--batch-size", type=int, default=0, help="Zeilen je Seite (Standard je Feld)")
+
+    def handle(self, *args: Any, **options: Any) -> None:
+        felder = transparente_felder()
+        if options["feld"]:
+            bekannt = {e.label for e in felder}
+            unbekannt = sorted(set(options["feld"]) - bekannt)
+            if unbekannt:
+                raise CommandError(f"Kein transparent verschlüsseltes Feld: {', '.join(unbekannt)}")
+            felder = [e for e in felder if e.label in options["feld"]]
+        rueckwaerts = bool(options["rueckwaerts"])
+        if rueckwaerts and not options["dry_run"] and getattr(settings, "FELDVERSCHLUESSELUNG", True):
+            raise CommandError(
+                "Rückweg nur mit FELDVERSCHLUESSELUNG=aus für alle Dienste: Sonst schreibt die Anwendung weiter "
+                "verschlüsselt. Ablauf: docs/KRYPTOKONZEPT.md, Abschnitt 1.2."
+            )
+
+        gesamt: Counter[str] = Counter()
+        self.stdout.write(
+            f"{'Feld':<52}{'leer':>8}{'Klartext':>10}{'verschl.':>10}{'ohne M.':>9}{'unlesb.':>9}{'geändert':>10}"
+        )
+        for entry in felder:
+            zaehler, kennungen = self._feld(entry, rueckwaerts, bool(options["dry_run"]), options["batch_size"])
+            gesamt.update(zaehler)
+            self.stdout.write(
+                f"{entry.label:<52}{zaehler['leer']:>8}{zaehler['klartext']:>10}{zaehler['geheim']:>10}"
+                f"{zaehler['ohne_mandant']:>9}{zaehler['unlesbar']:>9}{zaehler['geaendert']:>10}"
+            )
+            for befund, liste in kennungen.items():
+                self.stdout.write(f"    {befund}: z. B. {', '.join(liste)}")
+        modus = "Trockenlauf" if options["dry_run"] else ("Rückweg" if rueckwaerts else "Verschlüsseln")
+        self.stdout.write(
+            f"{modus}: {gesamt['klartext']} Klartext, {gesamt['geheim']} verschlüsselt, {gesamt['geaendert']} geändert, "
+            f"{gesamt['ohne_mandant']} ohne Mandant, {gesamt['unlesbar']} unlesbar"
+        )
+        logger.warning("Inhalte umgestellt", extra={"modus": modus, **dict(gesamt)})
+        if gesamt["unlesbar"]:
+            raise CommandError("Unlesbare Werte gefunden (Kennungen oben). Stimmen die Schlüssel?")
+
+    def _feld(
+        self, entry: EncryptedField, rueckwaerts: bool, trocken: bool, batch_size: int
+    ) -> tuple[Counter[str], dict[str, list[str]]]:
+        model = _model(entry.model)
+        paths = _tenant_paths(entry)
+        extra = [path for path, _ziel in paths if path != SELF]
+        mandanten: dict[tuple[str, Any], models.Model | None] = {}
+        zaehler: Counter[str] = Counter()
+        kennungen: dict[str, list[str]] = {}
+
+        def merken(befund: str, pk: Any) -> None:
+            zaehler[befund] += 1
+            liste = kennungen.setdefault(befund, [])
+            if len(liste) < MAX_KENNUNGEN:
+                liste.append(str(pk))
+
+        for rows in _batches(model, entry.field, extra, size=batch_size or entry.batch_size, roh=True):
+            with transaction.atomic():
+                for row in rows:
+                    wert = rohwert(entry, row[1])
+                    if wert is None:
+                        zaehler["leer"] += 1
+                        continue
+                    if wert.beschaedigt:
+                        merken("unlesbar", row[0])
+                        continue
+                    if wert.geheim is not None:
+                        zaehler["geheim"] += 1
+                        if rueckwaerts:
+                            self._zurueck(entry, model, row[0], wert.vergleich, trocken, zaehler, merken)
+                        continue
+                    zaehler["klartext"] += 1
+                    if rueckwaerts:
+                        continue
+                    mandant = self._mandant(paths, row, mandanten)
+                    if mandant is None:
+                        merken("ohne_mandant", row[0])
+                        continue
+                    if trocken:
+                        continue
+                    klartext = (
+                        json.dumps(wert.vergleich, ensure_ascii=False)
+                        if entry.form is Speicherform.JSON
+                        else str(wert.vergleich)
+                    )
+                    neu = verschluesseln(mandant, entry.label, klartext)
+                    zaehler["geaendert"] += _store(model, row[0], entry.field, wert.vergleich, neu)
+        return zaehler, kennungen
+
+    @staticmethod
+    def _zurueck(
+        entry: EncryptedField,
+        model: type[models.Model],
+        pk: Any,
+        geheim: str,
+        trocken: bool,
+        zaehler: Counter[str],
+        merken: Any,
+    ) -> None:
+        try:
+            klartext = entschluesseln(entry.label, geheim)
+        except DecryptionError:
+            merken("unlesbar", pk)
+            return
+        if trocken:
+            return
+        if entry.form is Speicherform.JSON:
+            neu: Any = Value(json.loads(klartext), output_field=models.JSONField())
+        else:
+            neu = Value(klartext, output_field=models.TextField())
+        zaehler["geaendert"] += _store(model, pk, entry.field, geheim, neu)
+
+    @staticmethod
+    def _mandant(
+        paths: list[tuple[str, str]], row: tuple[Any, ...], mandanten: dict[tuple[str, Any], models.Model | None]
+    ) -> models.Model | None:
+        werte = iter(row[2:])
+        for path, ziel in paths:
+            pk = row[0] if path == SELF else next(werte)
+            if pk is None:
+                continue
+            schluessel = (ziel, pk)
+            if schluessel not in mandanten:
+                mandanten[schluessel] = _model(ziel)._base_manager.filter(pk=pk).first()
+            return mandanten[schluessel]
+        return None

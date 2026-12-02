@@ -20,6 +20,7 @@ from django.views.generic import TemplateView, View
 
 logger = logging.getLogger("apps.work.motions")
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.common.mixins import WorkViewMixin
 from apps.common.next_url import safe_next_url
 from apps.work.befehle import antrag_freigaben, ausfuehren
@@ -139,7 +140,10 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Search
         search = self.request.GET.get("q", "").strip()
         if search:
-            motions = motions.filter(Q(title__icontains=search) | Q(summary__icontains=search))
+            # Die Zusammenfassung ist verschlüsselt (#1695): im Speicher suchen
+            motions = motions.filter(
+                Q(title__icontains=search) | Q(pk__in=treffer_im_speicher(motions, search, "summary"))
+            )
             context["search_query"] = search
 
         # Filter by author (only own motions)

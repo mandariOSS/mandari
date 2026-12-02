@@ -209,7 +209,10 @@ class TestOberflaeche:
 
         kommentar = _panel(mitglied.user, org, aufgabe, action="add_comment", content="Liegt im Ordner.")
         assert json.loads(kommentar["HX-Trigger"])["show-toast"]["message"] == "Kommentar hinzugefügt."
-        assert TaskActivity.objects.filter(task=aufgabe, activity_type="comment", content="Liegt im Ordner.").exists()
+        # Der Inhalt ist verschlüsselt (#1695): Vergleich nach dem Laden
+        assert "Liegt im Ordner." in [
+            a.content for a in TaskActivity.objects.filter(task=aufgabe, activity_type="comment")
+        ]
 
         geloescht = _panel(mitglied.user, org, aufgabe, action="delete")
         assert json.loads(geloescht["HX-Trigger"])["taskDeleted"] == {"taskId": str(aufgabe.pk)}

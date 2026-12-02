@@ -1159,6 +1159,11 @@ ENCRYPTION_MASTER_KEY = os.environ.get("ENCRYPTION_MASTER_KEY", "")
 # Nur während eines Schlüsselwechsels: der bisherige Hauptschlüssel (mehrere durch Komma getrennt).
 # Wird ausschließlich zum Lesen verwendet; Ablauf in docs/KRYPTOKONZEPT.md, danach wieder leeren.
 ENCRYPTION_MASTER_KEY_PREVIOUS = os.environ.get("ENCRYPTION_MASTER_KEY_PREVIOUS", "")
+# Verschlüsselte Inhaltsfelder (Issue #1695): Schreiben verschlüsselt mit dem Mandantenschlüssel, Lesen versteht
+# Geheimtext und Klartext. "aus" nur als Rückweg vor dem Einspielen eines älteren Stands (docs/KRYPTOKONZEPT.md,
+# Abschnitt 1.2): Dann wird wieder Klartext geschrieben; "manage.py inhalte_verschluesseln --rueckwaerts" entschlüsselt
+# den Bestand.
+FELDVERSCHLUESSELUNG = os.environ.get("FELDVERSCHLUESSELUNG", "an").strip().lower() not in ("aus", "0", "false", "nein")
 
 # OParl
 OPARL_REQUEST_TIMEOUT = int(os.environ.get("OPARL_REQUEST_TIMEOUT", "300"))

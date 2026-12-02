@@ -128,7 +128,10 @@ class TestDemoZeigtAllePunkte:
         geplant = termine.exclude(status="cancelled")
         assert geplant.count() >= 8
         assert all(t.agenda_items.filter(standard_item__isnull=False).count() == 6 for t in geplant)
-        pause = FactionMeetingException.objects.get(schedule=reihe, reason=demo.PAUSE)
+        # Der Grund ist verschlüsselt (#1695): Vergleich nach dem Laden
+        pausen = [a for a in FactionMeetingException.objects.filter(schedule=reihe) if a.reason == demo.PAUSE]
+        assert len(pausen) == 1
+        pause = pausen[0]
         assert termine.filter(status="cancelled", scheduled_date=pause.original_date).exists()
 
     def test_positionen_mit_beratungsverlauf(self, demo_aufgebaut: Organization) -> None:

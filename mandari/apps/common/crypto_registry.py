@@ -35,6 +35,18 @@ class KeyKind(StrEnum):
     RESERVED = "vorgesehen"
 
 
+class Speicherform(StrEnum):
+    """Wie der Geheimtext in der Spalte steht."""
+
+    #: Binärfeld: Nonce ‖ Geheimtext ‖ Tag (``EncryptedTextField``, Editor-Zustände, Schlüssel)
+    BINAER = "binaer"
+    #: Textspalte mit Kennzeichen ``enc:v1:…`` (``VerschluesseltesTextfeld``, Issue #1695); Klartext ohne Kennzeichen
+    #: ist Altbestand, den ``manage.py inhalte_verschluesseln`` umstellt
+    TEXT = "text"
+    #: JSON-Spalte mit einem JSON-String ``"enc:v1:…"`` (``VerschluesseltesJSONFeld``)
+    JSON = "json"
+
+
 KIND_LABELS: dict[KeyKind, str] = {
     KeyKind.TENANT: "Mandantenschlüssel",
     KeyKind.TENANT_KEY: "Hauptschlüssel (Mandantenschlüssel)",
@@ -67,6 +79,8 @@ class EncryptedField:
     tenant_paths: tuple[str, ...] = ()
     #: Zeilen je Abruf beim Schlüsselwechsel; kleiner bei Feldern mit großen Werten (Dokumente mit eingebetteten Bildern)
     batch_size: int = 500
+    #: Wie der Geheimtext in der Spalte steht
+    form: Speicherform = Speicherform.BINAER
 
     @property
     def label(self) -> str:
@@ -75,6 +89,13 @@ class EncryptedField:
 
 def _tenant(model: str, *fields: str, paths: tuple[str, ...], batch_size: int = 500) -> tuple[EncryptedField, ...]:
     return tuple(EncryptedField(model, name, KeyKind.TENANT, paths, batch_size) for name in fields)
+
+
+def _text(
+    model: str, *fields: str, paths: tuple[str, ...], batch_size: int = 500, form: Speicherform = Speicherform.TEXT
+) -> tuple[EncryptedField, ...]:
+    """Transparent verschlüsselte Text- oder JSON-Felder (``apps/common/feldverschluesselung.py``)."""
+    return tuple(EncryptedField(model, name, KeyKind.TENANT, paths, batch_size, form) for name in fields)
 
 
 #: Dokumentinhalte und Editor-Zustände können eingebettete Bilder enthalten und mehrere MB groß sein
@@ -168,6 +189,66 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
         "resolution_text_encrypted",
         paths=("meeting__tenant",),
     ),
+)
+
+# --- Transparent verschlüsselte Text- und JSON-Felder (Issue #1695, Schritt 2) ----------------------------------
+# Die Spalte bleibt; gespeichert wird ``enc:v1:…`` (apps/common/feldverschluesselung.py). Klartext ohne Kennzeichen
+# ist Altbestand, den ``manage.py inhalte_verschluesseln`` umstellt.
+ENCRYPTED_FIELDS += (
+    # --- Work --------------------------------------------------------------------------------------------------
+    *_text("work.Task", "description", paths=_ORG),
+    *_text("work.TaskComment", "content", paths=("task__organization",)),
+    *_text("work.TaskActivity", "content", paths=("task__organization",)),
+    *_text("work.Motion", "summary", paths=_ORG),
+    *_text("work.MotionComment", "selected_text", "vorschlag", "content", paths=("motion__organization",)),
+    *_text("work.MotionApproval", "comment", paths=("motion__organization",)),
+    *_text("work.MotionShare", "message", paths=_ORG),
+    *_text("work.MotionRevision", "change_summary", paths=("motion__organization",)),
+    *_text(
+        "work.MotionTemplate",
+        "description",
+        "content_template",
+        "structure_hints",
+        "signature_block",
+        paths=_ORG,
+    ),
+    *_text("work.FactionMeeting", "description", "cancellation_reason", paths=_ORG),
+    *_text("work.FactionAgendaItem", "rejection_reason", paths=("meeting__organization",)),
+    *_text("work.FactionDecision", "decision_text", "notes", paths=("agenda_item__meeting__organization",)),
+    *_text("work.FactionAttendance", "response_message", paths=("meeting__organization",)),
+    *_text("work.FactionMeetingException", "reason", paths=("schedule__organization",)),
+    *_text("work.MemberAbsence", "reason", paths=_ORG),
+    *_text("work.MemberChangeRequest", "reason", "decision_comment", paths=_ORG),
+    *_text("work.MemberChangeRequest", "request_data", paths=_ORG, form=Speicherform.JSON),
+    *_text("work.AgendaSupplementaryDocument", "description", paths=_ORG),
+    *_text("work.SupportTicket", "on_hold_reason", paths=_ORG),
+    *_text("work.Notification", "message", paths=("recipient__organization",)),
+    *_text("tenants.UserInvitation", "message", paths=_ORG),
+    # --- Session -----------------------------------------------------------------------------------------------
+    *_text(
+        "session.SessionApplication",
+        "justification",
+        "resolution_proposal",
+        "financial_impact",
+        "co_signers",
+        "processing_notes",
+        "urgency_reason",
+        paths=_SESSION,
+    ),
+    *_text("session.SessionAttendance", "notes", "excuse_reason", paths=("meeting__tenant",)),
+    *_text("session.SessionAttendanceDisruption", "note", paths=("attendance__meeting__tenant",)),
+    *_text("session.SessionAllowance", "notes", paths=("attendance__meeting__tenant",)),
+    *_text("session.SessionCosignature", "comment", paths=("paper__tenant",)),
+    *_text("session.SessionDevice", "note", paths=_SESSION),
+    *_text("session.SessionDeviceGrant", "note", paths=_SESSION),
+    *_text("session.SessionDeviceLog", "note", paths=("device__tenant",)),
+    *_text("session.SessionRoleAssignment", "note", paths=_SESSION),
+    *_text("session.SessionResolutionForwarding", "note", paths=("agenda_item__meeting__tenant",)),
+    *_text("session.SessionMeeting", "format_reason", "invitation_text", paths=_SESSION),
+    *_text("session.SessionAgendaItem", "withdrawn_reason", "implementation_note", paths=("meeting__tenant",)),
+    *_text("session.SessionCircularResolution", "resolution_text", "result_note", paths=_SESSION),
+    *_text("session.SessionTextBlock", "content", paths=_SESSION),
+    *_text("session.SessionInvitationDispatch", "message", paths=("meeting__tenant",)),
 )
 
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung

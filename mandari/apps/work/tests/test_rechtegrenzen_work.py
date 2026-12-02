@@ -24,6 +24,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.faction import agenda, deletion
 from apps.work.faction import services as faction_services
@@ -409,7 +410,8 @@ def test_export_nennt_stand_eigener_dokumente_nur_mit_zugriff(org: Any, make_mem
     for rolle in person.roles.all():
         rolle.permissions.remove(*Permission.objects.filter(codename="motions.view"))
     person = type(person).objects.get(pk=person.pk)
-    Motion.objects.filter(pk=dokument.pk).update(title="GEHEIMER NEUER TITEL", summary="GEHEIME Zusammenfassung")
+    geheim = verschluesseln(org, "work.Motion.summary", "GEHEIME Zusammenfassung")
+    Motion.objects.filter(pk=dokument.pk).update(title="GEHEIMER NEUER TITEL", summary=geheim)
     MotionRevision.objects.create(motion=dokument, version=2, changed_by=andere, change_summary="GEHEIME Änderung")
     nachher = dienst._collect_motions(person, org)
 

@@ -134,7 +134,9 @@ class TestNeuerEditor:
         karte.locator("textarea").fill("Ich frage nach.")
         karte.get_by_role("button", name="Antworten").click()
         expect(karte).to_contain_text("Ich frage nach.")
-        assert MotionComment.objects.filter(motion=antrag, parent__isnull=False, content="Ich frage nach.").exists()
+        # Der Kommentar ist verschlüsselt (#1695): Vergleich nach dem Laden
+        antworten = MotionComment.objects.filter(motion=antrag, parent__isnull=False)
+        assert "Ich frage nach." in [k.content for k in antworten]
 
         # Schreiben und speichern (Strg+S)
         page.locator(f"{PROSEMIRROR} p", has_text="Tempo 30 anzuordnen").click()
