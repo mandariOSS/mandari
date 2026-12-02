@@ -427,6 +427,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.document.purge": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.restore": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.save": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.save_live": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.share": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.trash": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.documenttype.create": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -745,6 +746,10 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/summary",
         "#/properties/content",
         "#/properties/change_summary",
+    ],
+    "work.document.save_live": [
+        "#/properties/state",
+        "#/properties/content",
     ],
     "work.template.create": [
         "#/properties/content_template",
@@ -1098,6 +1103,10 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/summary": 20000,
         "#/properties/content": 5000000,
         "#/properties/change_summary": 500,
+    },
+    "work.document.save_live": {
+        "#/properties/state": 16000000,
+        "#/properties/content": 5000000,
     },
     "work.template.create": {
         "#/properties/content_template": 200000,

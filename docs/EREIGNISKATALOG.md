@@ -294,6 +294,7 @@ die diese Person nennen, im Journal geleert.
 | `work.document.record_submission` | Befehl | 1 | `apps.work` | intern | Einreichung am Dokument festhalten |
 | `work.document.restore` | Befehl | 1 | `apps.work` | intern | Dokument aus dem Papierkorb wiederherstellen |
 | `work.document.save` | Befehl | 1 | `apps.work` | intern | Dokument speichern |
+| `work.document.save_live` | Befehl | 1 | `apps.work` | intern | Stand der Live-Bearbeitung sichern |
 | `work.document.set_draft_mark` | Befehl | 1 | `apps.work` | intern | Dokument als Entwurf kennzeichnen |
 | `work.document.share` | Befehl | 1 | `apps.work` | intern | Dokument teilen |
 | `work.document.shared` | Ereignis | 1 | `apps.work` | intern | Dokument für eine Person freigegeben |
@@ -8837,6 +8838,41 @@ Beispiel 2:
   "title": "Radweg an der Hauptstraße",
   "document_type": null,
   "meta_version": 3
+}
+```
+
+### work.document.save_live v1
+
+**Stand der Live-Bearbeitung sichern.** Sichert aus der Live-Bearbeitung im Editor (WebSocket, Issue #1590) den Zustand des gemeinsamen Editors und den Text eines Dokuments der Fraktion in Work. Anders als work.document.save ohne Konfliktprüfung (der gemeinsame Editor führt die Änderungen zusammen) und ohne Aufforderung zum Neuladen; eine Fassung des Textes entsteht höchstens alle zehn Minuten und mit final, wenn die letzte Verbindung zum Dokument schließt. Der Text wird auf die Positivliste des Editors bereinigt; ein leerer Text ändert ihn nicht. Nötig ist die Stufe Bearbeiten in der Live-Bearbeitung (mit Status-Sperre), geprüft unter der Zeilensperre des Dokuments. Recht in der Organisation: Dokumente ansehen; Gäste mit Freigabe zum Bearbeiten. Nur von der Person selbst aus der eigenen Oberfläche, nie über das Access-Token einer Anwendung (403); Anwendungen speichern mit work.document.save. Die Quittung nennt den Fingerabdruck des gespeicherten Textes. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.save_live/v1.json`](../mandari/hub/contracts/schemas/work.document.save_live/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `state` | nein, Inhalt | Zeichenkette (höchstens 16000000 Zeichen) | Zustand des gemeinsamen Editors (Yjs, base64); wird verschlüsselt gespeichert. Optional. |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 5000000 Zeichen) | Text des Dokuments als HTML des Editors, wie ihn der gemeinsame Editor gerade zeigt. Optional. |
+| `final` | nein | Wahrheitswert | Die letzte Verbindung zum Dokument schließt: Fassung des gespeicherten Textes ohne die Wartezeit von zehn Minuten, wenn er sich seit der letzten Fassung geändert hat. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "state": "AQID",
+  "content": "<p>Der Rat möge beschließen …</p>"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "final": true
 }
 ```
 

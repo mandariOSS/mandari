@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.document.save_live:v1",
+  "title": "Stand der Live-Bearbeitung sichern",
+  "description": "Sichert aus der Live-Bearbeitung im Editor (WebSocket, Issue #1590) den Zustand des gemeinsamen Editors und den Text eines Dokuments der Fraktion in Work. Anders als work.document.save ohne Konfliktprüfung (der gemeinsame Editor führt die Änderungen zusammen) und ohne Aufforderung zum Neuladen; eine Fassung des Textes entsteht höchstens alle zehn Minuten und mit final, wenn die letzte Verbindung zum Dokument schließt. Der Text wird auf die Positivliste des Editors bereinigt; ein leerer Text ändert ihn nicht. Nötig ist die Stufe Bearbeiten in der Live-Bearbeitung (mit Status-Sperre), geprüft unter der Zeilensperre des Dokuments. Recht in der Organisation: Dokumente ansehen; Gäste mit Freigabe zum Bearbeiten. Nur von der Person selbst aus der eigenen Oberfläche, nie über das Access-Token einer Anwendung (403); Anwendungen speichern mit work.document.save. Die Quittung nennt den Fingerabdruck des gespeicherten Textes. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "state": {
+      "title": "Zustand des Editors",
+      "description": "Zustand des gemeinsamen Editors (Yjs, base64); wird verschlüsselt gespeichert. Optional.",
+      "type": "string",
+      "maxLength": 16000000,
+      "x-content": true
+    },
+    "content": {
+      "title": "Text",
+      "description": "Text des Dokuments als HTML des Editors, wie ihn der gemeinsame Editor gerade zeigt. Optional.",
+      "type": "string",
+      "maxLength": 5000000,
+      "x-content": true
+    },
+    "final": {
+      "title": "Letzte Verbindung",
+      "description": "Die letzte Verbindung zum Dokument schließt: Fassung des gespeicherten Textes ohne die Wartezeit von zehn Minuten, wenn er sich seit der letzten Fassung geändert hat.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "state": "AQID",
+      "content": "<p>Der Rat möge beschließen …</p>"
+    },
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "final": true
+    }
+  ]
+}

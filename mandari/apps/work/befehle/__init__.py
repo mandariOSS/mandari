@@ -312,7 +312,8 @@ def ausfuehren_fuer(
 ) -> Ergebnis:
     """
     Befehl der eigenen Oberfläche ohne HTTP-Anfrage, etwa aus der WebSocket-Verbindung des Live-Mitschreibens
-    (:mod:`apps.work.faction.live`): für ``person`` in ``organisation``, mit eigenem Idempotenzschlüssel je Aufruf.
+    (:mod:`apps.work.faction.live`): für ``person`` in ``organisation`` (Organisation oder ihre Kennung), mit eigenem
+    Idempotenzschlüssel je Aufruf.
     Rechte, Protokoll und Wirkung wie bei :func:`ausfuehren`.
     """
     command = Command(
@@ -320,7 +321,7 @@ def ausfuehren_fuer(
         version=version,
         body=inhalt,
         idempotency_key=str(uuid.uuid4()),
-        tenant_ref=f"{ART}:{organisation.pk}",
+        tenant_ref=f"{ART}:{getattr(organisation, 'pk', organisation)}",
         actor_ref=f"user:{person.pk}",
         correlation_id=uuid.uuid4(),
     )
@@ -353,7 +354,7 @@ def register() -> None:
     # Der Import registriert die Befehle (Organisation: einladungen, mitglieder, rollen, themen;
     # Fraktionssitzungen: fraktionssitzungen, laufende_sitzung, nichtoeffentliche_unterlagen, protokoll, tagesordnung;
     # Aufgaben, Termine, Support und Eigenes der Person: aufgaben, termine, support, persoenlich; Dokumente: antraege,
-    # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung;
+    # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung, Live-Bearbeitung dokument_live;
     # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; übrige Seiten
     # der Organisation und das Profil: stammdaten, rat_verwaltung, email_versand, schnittstelle, profil, datenschutz,
     # aenderungsantraege; Issue #1590)
@@ -366,6 +367,7 @@ def register() -> None:
         aufgaben,
         datenschutz,
         dokument_einstellungen,
+        dokument_live,
         dokumente,
         einladungen,
         einreichung,

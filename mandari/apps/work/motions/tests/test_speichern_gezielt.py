@@ -23,8 +23,8 @@ from channels.testing import WebsocketCommunicator
 from django.urls import reverse
 
 from apps.common.tests.factories import MembershipFactory, UserFactory
-from apps.work.befehle import antraege
-from apps.work.motions import consumers, neuladen
+from apps.work.befehle import antraege, dokument_live
+from apps.work.motions import neuladen
 from apps.work.motions.consumers import DocumentCollaborationConsumer
 from apps.work.motions.models import DocumentFolder, Motion, MotionRevision, MotionShare
 from apps.work.sanitize import sanitize_editor_html
@@ -271,12 +271,15 @@ def _live_speichern(user: Any, motion: Motion) -> bool:
 def test_live_speichern_schreibt_nicht_in_ein_inzwischen_freigegebenes_dokument(
     autorin: Any, motion: Motion, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aufrufe = _waehrend_der_bereinigung(monkeypatch, consumers, motion, status="approved")
+    # Gesichert wird über den Befehl work.document.save_live (Issue #1590): Er bereinigt vor der Zeilensperre
+    aufrufe = _waehrend_der_bereinigung(monkeypatch, dokument_live, motion, status="approved")
 
     assert not _live_speichern(autorin.user, motion)
 
     assert aufrufe() == 1
-    assert _inhalt(motion) == ALT and motion.status == "approved"
+    # Der Befehl lehnt ab und rollt dabei auch die nachgestellte Freigabe zurück (siehe _waehrend_der_bereinigung):
+    # Geprüft wird, dass vom abgelehnten Sichern nichts bleibt
+    assert _inhalt(motion) == ALT
     assert motion.get_yjs_state() is None
 
 
@@ -284,7 +287,7 @@ def test_live_speichern_schreibt_nicht_in_ein_inzwischen_freigegebenes_dokument(
 def test_live_speichern_mit_recht_auf_alle_dokumente_schreibt_weiter(
     leitung: Any, motion: Motion, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _waehrend_der_bereinigung(monkeypatch, consumers, motion, status="approved")
+    _waehrend_der_bereinigung(monkeypatch, dokument_live, motion, status="approved")
 
     assert _live_speichern(leitung.user, motion)
 

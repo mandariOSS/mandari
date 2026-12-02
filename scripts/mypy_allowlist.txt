@@ -118,7 +118,6 @@ apps.work.meetings.views.prepare
 apps.work.meetings.views.summary
 apps.work.meetings.views.teleprompter
 apps.work.motions.ai_security
-apps.work.motions.consumers
 apps.work.motions.export_service
 apps.work.motions.forms
 apps.work.motions.import_service
