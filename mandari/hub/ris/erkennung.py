@@ -1020,9 +1020,13 @@ NACH_VERDRAENGT: Final = "verdraengt_unveraendert"
 
 @dataclass
 class Nacharbeit:
-    """Zahlen der Nacharbeit je Quelle (Kennung oder ``None`` ohne Quelle)."""
+    """
+    Zahlen der Nacharbeit je Quelle (Kennung oder ``None`` ohne Quelle); mit ``kommunen`` dazu die gescheiterten Abrufe,
+    die wieder fällig sind (``abruf.faellig_machen``).
+    """
 
     je_quelle: dict[Any, Counter[str]] = field(default_factory=dict)
+    abruf_faellig: abruf.Faellig = field(default_factory=abruf.Faellig)
 
     def gesamt(self) -> Counter[str]:
         summe: Counter[str] = Counter()
@@ -1044,18 +1048,16 @@ def nacharbeiten(
     Ohne ``ausfuehren`` nur zählen. Idempotent: Zurückgesetzte Dateien sind nicht mehr ``failed``.
 
     ``kommunen`` (Kennung der Kommune → Datum) beschränkt auf Anlagen von Vorgängen dieser Kommunen ab dem Datum,
-    höchstens ``NACHARBEIT_TAGE`` zurück: der tägliche Lauf für den Tagesbatch der Zusammenfassungen (Issue #1220).
-    Viele Quellen stellen Dateien erst nach den Vorgangsdaten bereit; der erste Abruf scheitert dann mit 404. Mit dem
-    OCR-Worker des Ingestors (``TEXT_EXTRACTION_RUNNER=ingestor``) lädt dieser die Datei dabei neu bei der Quelle, im
-    Takt der Quelle und höchstens einmal am Tag je Datei.
+    höchstens ``NACHARBEIT_TAGE`` zurück (``tagesbatch_bereich``): der tägliche Lauf für den Tagesbatch der
+    Zusammenfassungen (Issue #1220). Viele Quellen stellen Dateien erst nach den Vorgangsdaten bereit; der erste Abruf
+    scheitert dann mit 404. Mit dem OCR-Worker des Ingestors (``TEXT_EXTRACTION_RUNNER=ingestor``) lädt dieser die
+    Datei dabei neu bei der Quelle, im Takt der Quelle und höchstens einmal am Tag je Datei. Im Abrufweg der
+    Dokumentkette gescheiterte Abrufe dieser Anlagen (``missing``, ``error``) macht ``abruf.faellig_machen`` wieder
+    fällig: ein Versuch je Lauf statt erst nach einer Woche bzw. nur noch über den Löschabgleich.
     """
     auswahl = OParlFile.objects.filter(abruf.not_excluded_q())
     if kommunen is not None:
-        frueheste = timezone.localdate() - timedelta(days=NACHARBEIT_TAGE)
-        bereich = Q(pk__in=[])
-        for kommune, ab in kommunen.items():
-            bereich |= Q(paper__body_id=kommune, paper__date__gte=max(ab, frueheste), paper__deleted=False)
-        auswahl = auswahl.filter(bereich)
+        auswahl = auswahl.filter(tagesbatch_bereich(kommunen))
     auswahl = (
         auswahl.filter(text_extraction_status=FAILED, text_extraction_error__startswith=DOWNLOAD_ERROR_PREFIX)
         .select_related("body", "body__source")
@@ -1088,6 +1090,8 @@ def nacharbeiten(
         if ergebnis in gruppen:
             gruppen[ergebnis].append(datei.pk)
     if not ausfuehren:
+        if kommunen is not None:
+            stand.abruf_faellig = abruf.faellig_machen(_im_bereich(kommunen), ausfuehren=False)
         return stand
     jetzt = timezone.now()
     for ergebnis, ids in gruppen.items():
@@ -1104,8 +1108,43 @@ def nacharbeiten(
                     text_extraction_started_at=None,
                     updated_at=jetzt,
                 )
+    if kommunen is not None:
+        stand.abruf_faellig = abruf.faellig_machen(_im_bereich(kommunen), now=jetzt)
     logger.info("Dokumentkette nachgearbeitet: %s", dict(stand.gesamt()))
     return stand
+
+
+def tagesbatch_bereich(kommunen: Mapping[Any, date]) -> Q:
+    """
+    Anlagen von Vorgängen der Kommunen im Tagesbatch (Kennung der Kommune → Stichtag), höchstens ``NACHARBEIT_TAGE``
+    zurück; ohne Kommunen keine.
+    """
+    frueheste = timezone.localdate() - timedelta(days=NACHARBEIT_TAGE)
+    bereich = Q(pk__in=[])
+    for kommune, ab in kommunen.items():
+        bereich |= Q(paper__body_id=kommune, paper__date__gte=max(ab, frueheste), paper__deleted=False)
+    return bereich
+
+
+def _im_bereich(kommunen: Mapping[Any, date]) -> QuerySet[Any]:
+    return OParlFile.objects.filter(tagesbatch_bereich(kommunen))
+
+
+def tagesbatch_ausstehend(kommunen: Mapping[Any, date], *, limit: int) -> list[Any]:
+    """
+    Abgelegte Anlagen im Bereich des Tagesbatches (``tagesbatch_bereich``), deren erste Erkennung aussteht und die ein
+    Auftrag beanspruchen darf, neueste zuerst, höchstens ``limit``: Kandidaten für die Erkennung mit Vorrang
+    (``mit_vorrang_einplanen``, Issue #1220). Eine Neuerkennung mit neuerer Version ist kein Vorrang wert: Der Text
+    liegt dann schon vor.
+    """
+    if limit <= 0 or not kommunen:
+        return []
+    return list(
+        _im_bereich(kommunen)
+        .filter(claimable_q(), text_extraction_status=PENDING)
+        .order_by("-created_at", "pk")
+        .values_list("pk", flat=True)[:limit]
+    )
 
 
 # =============================================================================

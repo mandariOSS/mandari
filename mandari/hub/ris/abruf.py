@@ -21,13 +21,15 @@ unverändert.
 - ``retry``: Zeitüberschreitung, Verbindungsfehler, 429, 5xx, leere Antwort, robots.txt nicht erreichbar, sowie
   404/410 in den ersten sieben Tagen nach unserer Erfassung (``created_at``). Wiederholt nach 15 min, 1 h,
   6 h, 24 h und 72 h (``fetch_attempts``, ``fetch_next_at``), danach ``error`` bzw. bei 404/410 ``missing``.
-- ``missing``: 404/410 danach; der Löschabgleich übernimmt (er prüft auch nie abgelegte Dateien).
+- ``missing``: 404/410 danach; der Löschabgleich übernimmt (er prüft auch nie abgelegte Dateien). Für Vorgänge
+  der Kommunen im Tagesbatch der Zusammenfassungen macht die tägliche Nacharbeit sie wieder fällig
+  (``faellig_machen``, Issue #1220): ein Versuch am Tag.
 - ``refused``: robots.txt verbietet, oder die Quelle liefert eine HTML-Seite statt der Datei (Bot-Schutz).
   Zurück auf ``none`` nur nach Freigabe (``robots_override`` bzw. ``dokumentkette freigeben``). Bewusst nicht
   „gesperrt“ im Sinn des Löschabgleichs (#787).
 - ``too_large``: größer als ``FILE_CACHE_MAX_MB`` (gemessen am entpackten Inhalt).
-- ``error``: sonstige Fehler (etwa 403, eine Adresse, die sich nicht auswerten lässt) und erschöpfte
-  Wiederholungen; ein neuer Versuch nach einer Woche.
+- ``error``: sonstige Fehler (etwa 401, 403, eine Adresse, die sich nicht auswerten lässt) und erschöpfte
+  Wiederholungen; ein neuer Versuch nach einer Woche, für die Kommunen im Tagesbatch täglich (``faellig_machen``).
 - ``evicted``: von der Obergrenze des Dokument-Caches verdrängt (#961, ``insight_core/services/file_cache_limit.py``,
   nur ohne Objektspeicher). **Kein** Zustand, aus dem der Abruf von selbst beansprucht (nicht in ``due_q``,
   ``pending_queryset`` und Kennzahlen), sonst lüde der nächste Lauf wieder, was die Grenze eben verdrängt hat.
@@ -1044,6 +1046,57 @@ def _kandidaten(body: Any, retry_errors: bool, retry_evicted: bool, limit: int) 
 # =============================================================================
 # Freigeben und Zurücksetzen
 # =============================================================================
+
+
+@dataclass(frozen=True)
+class Faellig:
+    """Gescheiterte Abrufe, die ``faellig_machen`` wieder fällig macht (bzw. ohne ``ausfuehren`` machen würde)."""
+
+    #: ``missing`` (404/410 nach der Frist) → ``retry``, fällig jetzt
+    fehlend: int = 0
+    #: ``error`` mit späterem Termin → fällig jetzt
+    fehler: int = 0
+
+    @property
+    def gesamt(self) -> int:
+        return self.fehlend + self.fehler
+
+
+def faellig_machen(dateien: QuerySet[Any], *, now: datetime | None = None, ausfuehren: bool = True) -> Faellig:
+    """
+    Gescheiterte Abrufe einer Auswahl jetzt wieder fällig machen: die tägliche Nacharbeit für die Kommunen im
+    Tagesbatch der Zusammenfassungen (Issue #1220, ``hub.ris.erkennung.nacharbeiten`` mit ``kommunen``).
+
+    Viele Quellen stellen eine Anlage erst Tage nach dem Vorgang bereit. Der gewöhnliche Abruf wiederholt ``404``
+    nur in der Frist ``NOT_FOUND_GRACE`` und sonstige Fehler wöchentlich (``ERROR_RETRY``); für diese Auswahl gilt
+    stattdessen ein Versuch je Nacharbeit, also einer am Tag:
+
+    - ``missing`` → ``retry``, fällig jetzt. Liefert die Quelle weiter ``404``, ist die Datei danach wieder
+      ``missing`` (die Frist ist vorbei).
+    - ``error`` mit späterem Termin → fällig jetzt.
+
+    Unverändert bleiben geplante Wiederholungen (``retry``, Abstände bis 72 h), laufende Abrufe, Verweigerungen
+    (``refused``, nur nach Freigabe), zu große, verdrängte und abgelegte Dateien. Nur Dateien, die abgelegt werden
+    (``storable_q``), und keine ausgeschlossenen (gelöscht, gesperrt, geleert): Eine gesperrte Datei prüft der
+    Löschabgleich selbst erneut. Den Abruf übernimmt der nächste Lauf des Dokument-Caches (fällige Wiederholungen
+    zuerst, ``pending_queryset``). Ohne ``ausfuehren`` nur zählen.
+    """
+    now = now or timezone.now()
+    auswahl = dateien.filter(not_excluded_q()).filter(storable_q())
+    fehlend = auswahl.filter(local_status=MISSING)
+    fehler = auswahl.filter(local_status=ERROR).filter(Q(fetch_next_at__gt=now) | Q(fetch_next_at__isnull=True))
+    if not ausfuehren:
+        return Faellig(fehlend=fehlend.count(), fehler=fehler.count())
+    with transaction.atomic():
+        stand = Faellig(
+            fehlend=fehlend.update(local_status=RETRY, fetch_next_at=now),
+            fehler=fehler.update(fetch_next_at=now),
+        )
+    if stand.gesamt:
+        logger.info(
+            "Abruf: %d fehlende und %d gescheiterte Dateien wieder fällig (Nacharbeit)", stand.fehlend, stand.fehler
+        )
+    return stand
 
 
 def freigeben(source: Any, *, code: str | None = None) -> int:

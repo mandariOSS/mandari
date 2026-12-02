@@ -1643,7 +1643,8 @@ Verarbeitungsort. Die Datenschutzerklärung des Betreibers sollte Anthropic als 
    `ki_anbieter zusammenfassung --wie-buergerportal`. Im Admin stehen dieselben Felder unter „KI-Einstellungen →
    Zusammenfassungen“.
 3. Tagesbatch (#1220): Die Zeitpläne `zusammenfassungen_nacharbeiten` (täglich 20:00 Uhr),
-   `zusammenfassungen_einreichen` (täglich 06:30 Uhr) und `zusammenfassungen_abholen` (alle 10 Minuten) laufen im
+   `zusammenfassungen_texterkennung` (stündlich um :50), `zusammenfassungen_einreichen` (täglich 06:30 Uhr) und
+   `zusammenfassungen_abholen` (alle 10 Minuten) laufen im
    Worker mit der Rolle `scheduler` (`TASKS_BACKEND=journal`). Eingereicht werden nur Vorgänge der ausgewählten
    Kommunen ab ihrem Stichtag, ohne Auswahl nichts:
 
@@ -1653,7 +1654,11 @@ Verarbeitungsort. Die Datenschutzerklärung des Betreibers sollte Anthropic als 
    ```
 
    Ein Vorgang kommt erst, wenn der Text aller aktuellen Anlagen erkannt ist (Texterkennung ist Pflicht); am Abruf
-   gescheiterte Anlagen dieser Kommunen reiht der Lauf um 20:00 Uhr neu ein. Mit Prüfung der Verortung (Standard,
+   gescheiterte Anlagen dieser Kommunen macht der Lauf um 20:00 Uhr wieder fällig, auch nach 404/410 oder 401/403
+   (ein Versuch am Tag, höchstens 100 Tage zurück), und ihre Erkennung bekommt Vorrang (stündlich nach dem Lauf des
+   Dokument-Caches, mit `TEXT_EXTRACTION_RUNNER=worker`). `tagesbatch liste` zeigt je Kommune, worauf die Vorgänge
+   warten (`texterkennung`, `abruf`, `abruf_auf_anforderung` bei `file_downloads = "bei_bedarf"`, `verortung`) und
+   wie viele Anlagen am Abruf gescheitert sind. Mit Prüfung der Verortung (Standard,
    `--ohne-verortung` schaltet sie ab, #1222) prüft Claude in derselben Anfrage die gefundenen Orte; Fehltreffer
    verschwinden von der Karte und stehen im Admin unter „Verortungen“, Filter „KI-Prüfung“. Neueste zuerst,
    höchstens 500 je Batch und nur ein Batch zur Zeit. Kommunen mit pausierter oder zurückgenommener Veröffentlichung

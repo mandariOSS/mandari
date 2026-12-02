@@ -3,8 +3,9 @@
 Befehl ``tagesbatch``: Kommunen im täglichen Batch der Zusammenfassungen (Issues #1220, #1222).
 
     python manage.py tagesbatch liste
-        Ausgewählte Kommunen mit Stichtag und Prüfung der Verortung, dazu je Kommune: Vorgänge ab Stichtag, mit
-        Zusammenfassung, bereit für den nächsten Batch und wartend (Texterkennung, Abruf, Verortung).
+        Ausgewählte Kommunen mit Stichtag und Prüfung der Verortung, dazu je Kommune: Vorgänge ab Stichtag ohne
+        Zusammenfassung, bereit für den nächsten Batch und wartend (Texterkennung, Abruf, Abruf nur auf Anforderung,
+        Verortung), und Anlagen, deren Abruf gescheitert ist (je Zustand).
 
     python manage.py tagesbatch kommune "<Kommune>" --ab 2026-11-01 [--ohne-verortung]
         Kommune aufnehmen oder ändern. Vorgänge ab dem Datum bekommen ihre Zusammenfassung im Tagesbatch, sobald der
@@ -14,7 +15,8 @@ Befehl ``tagesbatch``: Kommunen im täglichen Batch der Zusammenfassungen (Issue
         Kommune herausnehmen; vorhandene Zusammenfassungen bleiben.
 
     python manage.py tagesbatch nacharbeiten
-        Am Abruf gescheiterte Anlagen der Kommunen jetzt neu einreihen (sonst täglich um 20:00 Uhr).
+        Am Abruf gescheiterte Anlagen der Kommunen jetzt neu einreihen bzw. wieder fällig machen und ihre Erkennung
+        mit Vorrang einplanen (sonst täglich um 20:00 Uhr).
 
     python manage.py tagesbatch einreichen
         Den Tagesbatch jetzt einreichen (sonst täglich um 06:30 Uhr); gleiche Regeln wie der Zeitplan.
@@ -49,7 +51,7 @@ class Command(BaseCommand):
         kommune.add_argument("--ohne-verortung", action="store_true", help="Verortung nicht von Claude prüfen lassen")
         entfernen = aktionen.add_parser("entfernen", help="Kommune herausnehmen")
         entfernen.add_argument("kommune", help="Kennung oder eindeutiger Teil des Namens")
-        aktionen.add_parser("nacharbeiten", help="Gescheiterte Abrufe jetzt neu einreihen")
+        aktionen.add_parser("nacharbeiten", help="Gescheiterte Abrufe jetzt neu einreihen bzw. wieder fällig machen")
         aktionen.add_parser("einreichen", help="Tagesbatch jetzt einreichen")
 
     def handle(self, *args: Any, **options: Any) -> None:
@@ -102,3 +104,9 @@ class Command(BaseCommand):
                 f"{eintrag.body} ab {eintrag.ab:%d.%m.%Y}, {verortung}: {len(offen)} ohne Zusammenfassung "
                 f"(mit Text), davon {dict(wartend)}"
             )
+            gescheitert = summary_store.gescheiterte_abrufe(eintrag.body_id, eintrag.ab)
+            if gescheitert:
+                self.stdout.write(
+                    f"  Anlagen mit gescheitertem Abruf: {gescheitert} (missing: 404/410, error: sonstiger Fehler, "
+                    "refused: robots.txt oder HTML-Seite, erst nach Freigabe); neuer Versuch täglich um 20:00 Uhr"
+                )
