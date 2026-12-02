@@ -23,6 +23,7 @@ Zustand, Speichern und Echtzeit: Alpine-Komponente `vorbereitung` (frontend/alpi
 {% elif meeting and not prepared_items %}
 <div class="vb-rand wf">
     <h1 class="vb-seitentitel">{{ meeting.committee_name|default:meeting.name|default:"Sitzung" }} vorbereiten</h1>
+    {% include "work/meetings/vorbereitung/_uebernahme.html" %}
     <p class="vb-leer-text">Zu dieser Sitzung gibt es noch keine Tagesordnung. Sobald das Ratsinformationssystem sie veröffentlicht, erscheint sie hier.</p>
     <a class="wf-textlink" href="{% url 'work:meeting_detail' org_slug=organization.slug meeting_id=meeting.id %}">Zur Sitzung</a>
 </div>
