@@ -221,6 +221,7 @@ def werkzeuge() -> list[dict[str, Any]]:
         return TOOLS
     return [tool for tool in TOOLS if tool["function"]["name"] not in BEDEUTUNG_WERKZEUGE]
 
+
 #: Werkzeuge, die nur ein Kontext mit dem nötigen Wissen anbietet (``ToolContext.werkzeuge``): Die Vorgänge der eigenen
 #: Fraktion kennt nur Work, weil nur dort feststeht, welche Fraktion fragt (Issue #1488, Schritt 4).
 FRAKTIONSVORGAENGE = "vorgaenge_der_fraktion"
