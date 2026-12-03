@@ -23,14 +23,7 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 
 from .. import audit, hub_events
-from ..models import (
-    VORLAGENARTEN,
-    SessionCosignature,
-    SessionCosignatureRule,
-    SessionOrganization,
-    SessionPaper,
-    SessionUser,
-)
+from ..models import SessionCosignature, SessionCosignatureRule, SessionOrganization, SessionPaper, SessionUser
 from ..permissions import is_admin_user
 from ..services import cosign_service, delegation_service, paper_mail
 from . import Kontext, befehl
@@ -48,7 +41,6 @@ NICHT_DRAN: Final = "Diese Station ist noch nicht an der Reihe oder bereits ents
 KOMMENTAR_FEHLT: Final = "Bitte einen Kommentar zur Zurückweisung angeben."
 REGEL_UNBEKANNT: Final = "Regel nicht gefunden."
 AMT_FEHLT: Final = "Bitte ein Amt/Fachbereich auswählen."
-VORLAGENART_UNBEKANNT: Final = "Diese Vorlagenart gibt es nicht."
 AUSWAHL_FEHLT: Final = "Bitte Benutzer und Amt auswählen."
 SELBST_ZUORDNEN: Final = (
     "Sich selbst oder eine gerade vertretene Person einem Amt zuordnen kann nur ein Administrator – bitte eine "
@@ -145,13 +137,9 @@ def regel_anlegen(kontext: Kontext) -> HandlerResult:
     ).first()
     if amt is None:
         raise CommandError.rule(AMT_FEHLT, "department")
-    vorlagenart = str(inhalt.get("paper_type") or "")
-    # Nur feste Vorlagenarten: Die Regel speichert einen Schlüssel, keinen freien Text (Kryptoinventar, #1695)
-    if vorlagenart and vorlagenart not in dict(VORLAGENARTEN):
-        raise CommandError.rule(VORLAGENART_UNBEKANNT, "paper_type")
     regel = SessionCosignatureRule.objects.create(
         tenant=kontext.tenant,
-        paper_type=vorlagenart,
+        paper_type=inhalt.get("paper_type", ""),
         department=amt,
         order=inhalt.get("order", 0),
         only_financial=bool(inhalt.get("only_financial")),
