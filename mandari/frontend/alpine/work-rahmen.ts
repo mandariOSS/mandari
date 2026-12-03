@@ -82,7 +82,7 @@ export const workRahmen = defineComponent(() => ({
   /** Kürzel aus einem einzelnen Zeichen; abschaltbar in der Übersicht, gemerkt je Browser (WCAG 2.1.4) */
   kuerzelAn: lesen('workKuerzelAus') !== 'true',
   _kuerzelAusloeser: null as HTMLElement | null,
-  ...dokumentAnsichtZustand(),
+  ...dokumentAnsichtZustand({ quelle: false }),
 
   init() {
     const html = this.$el as HTMLElement

@@ -23,8 +23,11 @@ interface DokumentAnsicht {
   _docTimeout: ReturnType<typeof setTimeout> | undefined
 }
 
-/** Felder und Methoden der Dokumentansicht zum Einmischen in einen Rahmen (`...dokumentAnsichtZustand()`). */
-export function dokumentAnsichtZustand() {
+/**
+ * Felder und Methoden der Dokumentansicht zum Einmischen in einen Rahmen (`...dokumentAnsichtZustand()`). Mit
+ * `{ quelle: false }` übergeht `openDoc` den Link ins Ratsinformationssystem (Work zeigt ihn bisher nicht).
+ */
+export function dokumentAnsichtZustand({ quelle: mitQuelle = true }: { quelle?: boolean } = {}) {
   return {
     docViewerUrl: '',
     docViewerName: '',
@@ -39,7 +42,7 @@ export function dokumentAnsichtZustand() {
       this.docViewerUrl = url
       this.docViewerName = name || 'Dokument'
       this.docViewerMeta = meta || ''
-      this.docViewerQuelle = quelle || ''
+      this.docViewerQuelle = mitQuelle ? quelle || '' : ''
       this.docViewerLoading = true
       this.docViewerError = false
       clearTimeout(this._docTimeout)
@@ -89,7 +92,7 @@ export const dokumentRahmen = defineComponent(() => ({
 export const workAltRahmen = defineComponent(() => ({
   sidebarOpen: false,
   sidebarCollapsed: gemerktLesen('sidebarCollapsed') === 'true',
-  ...dokumentAnsichtZustand(),
+  ...dokumentAnsichtZustand({ quelle: false }),
 
   init() {
     this.$watch('sidebarCollapsed', (wert: boolean) => gemerktSchreiben('sidebarCollapsed', String(wert)))

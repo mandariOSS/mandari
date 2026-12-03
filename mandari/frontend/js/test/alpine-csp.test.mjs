@@ -177,7 +177,8 @@ const KOMMENTAR = /<!--[\s\S]*?-->|\{%\s*comment\s*%\}[\s\S]*?\{%\s*endcomment\s
 const DJANGO = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/g
 const PLATZHALTER = /\u0001(\d+)\n*\u0002/g
 const TAG = /<([a-zA-Z][\w.:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g
-const ATTRIBUT = /(?:^|\s)([^\s"'=<>/\u0001\u0002]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+// Vor dem Namen Leerraum oder das Ende eines Django-Tags (`{% if x %}@click="…"{% endif %}`)
+const ATTRIBUT = /(?:^|[\s\u0002])([^\s"'=<>/\u0001\u0002]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
 const ENTITAETEN = { '&quot;': '"', '&#34;': '"', '&#39;': "'", '&apos;': "'", '&lt;': '<', '&gt;': '>' }
 
 function htmlDateien(verzeichnis, ergebnis = []) {
@@ -301,8 +302,8 @@ export function ausdruckPruefen(art, ausdruck) {
   const funde = new Set()
   try {
     baumPruefen(parse(text), funde)
-    // x-model schreibt über `<ausdruck> = __placeholder` zurück
-    if (art === 'model') parse(`${text} = __placeholder`)
+    // x-model schreibt über `<ausdruck> = __placeholder` zurück (auch das darf kein DOM-Objekt treffen)
+    if (art === 'model') baumPruefen(parse(`${text} = __placeholder`), funde)
   } catch (fehler) {
     funde.add(`Syntax: ${fehler.message}`)
   }
@@ -326,7 +327,7 @@ export function dateiPruefen(text) {
       // Ausdrücke an <iframe> und <script> wertet der CSP-Build gar nicht aus (evaluator.js)
       if (tagname === 'iframe' || tagname === 'script') gruende.push(`Ausdruck an <${tagname}>`)
       if (gruende.length) {
-        const versatz = tag.index + 1 + tag[1].length + attr.index
+        const versatz = tag.index + 1 + tag[1].length + attr.index + attr[0].indexOf(attr[1])
         const zeile = maskiert.slice(0, versatz).split('\n').length
         funde.push({ zeile, attribut: attr[1], ausdruck: ausdruck.replace(/\s+/g, ' ').trim(), gruende })
       }
@@ -356,6 +357,7 @@ function selbstpruefung() {
     ['data', '{ zaehle() { return 1 } }'],
     ['show', 'liste?.length'],
     ['html', 'inhalt'],
+    ['model', '$refs.feld.value'],
   ]
   for (const [art, ausdruck] of tauglich) {
     assert.deepEqual(ausdruckPruefen(art, ausdruck), [], `fälschlich gemeldet: ${art}="${ausdruck}"`)
@@ -368,11 +370,15 @@ function selbstpruefung() {
     '<c-ui.button :field="form.email" ::aria-expanded="offen.toString()" @click="offen = !offen">',
     '<!-- <div @click="a(); b()"> -->',
     '<iframe :src="adresse"></iframe>',
+    '<span {% if x %}@click="a(); b()"{% endif %}></span>',
   ].join('\n')
   const funde = dateiPruefen(html)
   assert.deepEqual(
     funde.map((f) => [f.zeile, f.attribut]),
-    [[4, ':src']],
+    [
+      [4, ':src'],
+      [5, '@click'],
+    ],
     `Template-Beispiel falsch ausgewertet: ${JSON.stringify(funde)}`,
   )
 }
