@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("work", "0100_ende_zu_ende"),
+        ("work", "0105_verwaltung_andere_installation"),
     ]
 
     operations = [

@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("work", "0101_antragskommentare_e2e"),
+        ("work", "0106_antragskommentare_e2e"),
     ]
 
     operations = [
