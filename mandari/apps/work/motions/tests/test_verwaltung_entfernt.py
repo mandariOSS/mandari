@@ -24,7 +24,9 @@ import httpx
 import pytest
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection as db_connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -44,6 +46,9 @@ from hub.commands.tests.hilfen import DjangoTransport
 from insight_core.services import safe_fetch
 
 pytestmark = pytest.mark.django_db
+
+#: Tabellen mit Daten von Session, die Work in einer anderen Installation nie liest
+SESSION_DATEN = tuple(f'"{modell._meta.db_table}"' for modell in (SessionApplication, SessionAPIToken, SessionFile))
 
 #: Der Transport der Installation, bevor die Fixture ihn durch den Testclient ersetzt
 ECHTER_TRANSPORT = verwaltung_entfernt.transport
@@ -317,8 +322,28 @@ def test_einreichen_bei_der_anderen_installation(
         motion=antrag, file=SimpleUploadedFile("Plan.pdf", b"%PDF-1.4 Plan"), filename="Plan.pdf", file_size=13
     )
     gegenstelle.clear()
+    # Getrennte Daten: Abfragen der Gegenstelle laufen nur innerhalb der HTTP-Aufrufe (Transport); was Work außerhalb
+    # davon abfragt, berührt keine Daten von Session (Anträge, Zugänge, Anlagen)
+    fenster: list[tuple[int, int]] = []
+    with CaptureQueriesContext(db_connection) as abfragen:
 
-    eingereicht = _einreichen(antrag, autorin)
+        class Gemessen(DjangoTransport):
+            def handle_request(self, request: httpx.Request) -> httpx.Response:
+                gegenstelle.append(request)
+                vorher = len(abfragen.captured_queries)
+                try:
+                    return super().handle_request(request)
+                finally:
+                    fenster.append((vorher, len(abfragen.captured_queries)))
+
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(verwaltung_entfernt, "transport", lambda: verwaltung_entfernt._Begrenzt(Gemessen()))
+            eingereicht = _einreichen(antrag, autorin)
+
+    innerhalb = {i for anfang, ende in fenster for i in range(anfang, ende)}
+    work_seite = [q["sql"] for i, q in enumerate(abfragen.captured_queries) if i not in innerhalb]
+    session_daten = [sql for sql in work_seite if any(t in sql for t in SESSION_DATEN)]
+    assert not session_daten, session_daten
 
     assert isinstance(eingereicht, RemoteSubmission)
     antrag.refresh_from_db()
@@ -559,6 +584,97 @@ def test_gestoerte_gegenstelle_haelt_den_lauf_nicht_auf(
         assert eingereicht.next_sync_at > timezone.now() + timedelta(minutes=50)
 
 
+def test_erster_stand_wird_beim_festhalten_uebernommen(antrag: Motion, autorin: Any) -> None:
+    """Ist der Antrag beim Festhalten schon eingegangen, gilt das sofort, auch ohne spätere Änderung dort."""
+    receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    SessionApplication.objects.filter(pk=receipt.aggregate_id).update(status="received", received_at=timezone.now())
+
+    ris_submission.record_in_work(antrag, autorin, receipt.aggregate_id, key="festhalten", via="entfernt")
+
+    antrag.refresh_from_db()
+    assert antrag.administration_status == "at_admin"
+    assert MotionAdministrationEvent.objects.filter(
+        motion=antrag, key=f"{receipt.aggregate_id}:antrag:received"
+    ).exists()
+    # Der nächste Abruf mit demselben Stand ändert nichts mehr
+    assert administration_feedback.sync_remote(RemoteSubmission.objects.get(motion=antrag)) == []
+
+
+def test_inhalte_liegen_verschluesselt(antrag: Motion, autorin: Any, verbunden: AdministrationConnection) -> None:
+    eingereicht = _einreichen(antrag, autorin)
+    roh_verbindung = AdministrationConnection.objects.filter(pk=verbunden.pk).values_list(
+        "remote_url_encrypted", "remote_tenant_name_encrypted", "remote_feedback_url_encrypted"
+    )[0]
+    roh_einreichung = RemoteSubmission.objects.filter(pk=eingereicht.pk).values_list(
+        "remote_url_encrypted", "reference_encrypted", "tenant_name_encrypted", "feedback_encrypted"
+    )[0]
+    for wert in (*roh_verbindung, *roh_einreichung):
+        roh = bytes(wert)
+        assert roh and b"musterstadt" not in roh.lower() and eingereicht.reference.encode() not in roh
+    assert eingereicht.feedback["reference"] == eingereicht.reference
+
+
+def test_verspaetete_antwort_trifft_nicht_den_neuen_token(
+    org: Any, autorin: Any, verbunden: AdministrationConnection, verwaltung: SessionTenant
+) -> None:
+    alt = AdministrationConnection.objects.get(pk=verbunden.pk)
+    _, neu = SessionAPIToken.create_token(verwaltung, "Fraktion Test neu", can_submit_applications=True)
+    ris_submission.connect_remote(org, neu, autorin, ADRESSE)
+
+    ris_submission.record_remote_error(alt, "anmeldung")
+
+    assert AdministrationConnection.objects.get(pk=verbunden.pk).remote_error == ""
+
+
+def test_naechster_abruf_am_takt(antrag: Motion, autorin: Any) -> None:
+    eingereicht = _einreichen(antrag, autorin)
+    SessionApplication.objects.filter(pk=eingereicht.application_id).update(status="received")
+
+    administration_feedback.sync_remote(eingereicht)
+
+    eingereicht.refresh_from_db()
+    assert eingereicht.next_sync_at is not None
+    assert eingereicht.next_sync_at <= timezone.now() + administration_feedback.SYNC_INTERVAL - timedelta(seconds=50)
+
+
+@pytest.mark.parametrize(
+    ("adresse", "url", "erlaubt"),
+    [
+        ("https://ris.example/ris", "https://ris.example/ris/api/v1/x", True),
+        ("https://ris.example/ris", "https://ris.example/ris", True),
+        ("https://ris.example/ris", "https://ris.example/ris-alt/api/v1/x", False),
+        ("https://ris.example", "https://ris.example/api/v1/x", True),
+        ("https://ris.example", "https://anderswo.example/api/v1/x", False),
+    ],
+)
+def test_pfad_der_installation_an_der_segmentgrenze(adresse: str, url: str, erlaubt: bool) -> None:
+    if erlaubt:
+        assert verwaltung_entfernt._zieladresse(adresse, url) == url
+    else:
+        assert _fehler(verwaltung_entfernt._zieladresse, adresse, url) == "antwort"
+
+
+def test_kaputte_angaben_und_lange_wartezeiten() -> None:
+    assert _fehler(verwaltung_entfernt.adresse_pruefen, "https://[::1") == "adresse"
+    assert verwaltung_entfernt.warten("9" * 5000) == verwaltung_entfernt.MAX_WARTEN
+    assert verwaltung_entfernt.warten("7200") == 7200
+    assert verwaltung_entfernt.warten("٣") is None  # keine ASCII-Ziffer
+
+
+def test_langer_name_der_verwaltung(monkeypatch: pytest.MonkeyPatch, token: Any) -> None:
+    antwort = {
+        "mandant": "session:00000000-0000-4000-8000-000000000001",
+        "name": "S" * 255,
+        "kurzname": "stadt",
+        "befehle": ["submission.submit"],
+        "rueckmeldung": "/api/v1/session/stadt/applications/{id}/feedback/",
+    }
+    monkeypatch.setattr(
+        verwaltung_entfernt, "transport", lambda: httpx.MockTransport(lambda request: httpx.Response(200, json=antwort))
+    )
+    assert verwaltung_entfernt.pruefen(ADRESSE, token[1]).name == "S" * 255
+
+
 def test_trennen_entfernt_den_token(org: Any, verbunden: AdministrationConnection) -> None:
     from apps.work.organization import services
 
@@ -569,7 +685,9 @@ def test_trennen_entfernt_den_token(org: Any, verbunden: AdministrationConnectio
 
 def test_umgestellte_verbindung_ruft_nicht_ab(antrag: Motion, autorin: Any, org: Any) -> None:
     eingereicht = _einreichen(antrag, autorin)
-    AdministrationConnection.objects.filter(organization=org).update(remote_url="https://anderswo.example")
+    verbindung = AdministrationConnection.objects.get(organization=org)
+    cast(Any, verbindung).set_remote_url_encrypted("https://anderswo.example")
+    verbindung.save(update_fields=["remote_url_encrypted"])
 
     assert administration_feedback.sync_remote(eingereicht) == []
 

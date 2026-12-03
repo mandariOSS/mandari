@@ -31,11 +31,10 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.db import transaction
 from django.db.models import Case, CharField, F, OuterRef, Q, QuerySet, Subquery, Value, When
-from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
@@ -410,10 +409,9 @@ FINAL_STATUSES = frozenset({"withdrawn", "rejected"})
 def remote_due(now: datetime | None = None) -> QuerySet[RemoteSubmission]:
     """Einreichungen, deren Stand jetzt abzurufen ist: nicht abgeschlossen, Wartezeit vorbei."""
     now = now or timezone.now()
-    return (
-        RemoteSubmission.objects.filter(Q(next_sync_at__isnull=True) | Q(next_sync_at__lte=now), abgeschlossen=False)
-        .order_by("feedback_at", "created_at")
-    )
+    return RemoteSubmission.objects.filter(
+        Q(next_sync_at__isnull=True) | Q(next_sync_at__lte=now), abgeschlossen=False
+    ).order_by("feedback_at", "created_at")
 
 
 def sync_remote(remote: RemoteSubmission) -> list[Event]:
@@ -456,7 +454,8 @@ def _sync_remote(remote: RemoteSubmission) -> tuple[list[Event], Any]:
         remote.motion = locked
         remote.set_feedback(data)
         if data["reference"]:
-            remote.set_reference_encrypted(data["reference"])
+            # Methoden der verschlüsselten Felder entstehen erst mit dem Modell (EncryptedTextField)
+            cast(Any, remote).set_reference_encrypted(data["reference"])
         remote.abgeschlossen = is_final(data)
         remote.feedback_at = timezone.now()
         remote.next_sync_at = _next_sync()
@@ -525,7 +524,7 @@ def sync_remote_due(limit: int = SYNC_BATCH) -> int:
     count = 0
     gestoert: dict[Any, tuple[str, timedelta]] = {}
     try:
-        for remote in list(remote_due().select_related("motion")[:limit]):
+        for remote in list(remote_due().select_related("motion__organization")[:limit]):
             organisation = remote.motion.organization_id
             if organisation in gestoert:
                 code, wait = gestoert[organisation]
