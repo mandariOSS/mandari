@@ -46,8 +46,6 @@
   "session.SessionPaperVersion.note",
   "session.SessionPaperVersion.paper_type",
   "session.SessionPaperVersion.resolution_text",
-  "session.SessionProtokolldienst.base_url",
-  "session.SessionProtokolldienstMeldung.payload",
   "session.SessionStandardAgendaItem.name",
   "session.SessionSubmissionUpload.file",
   "session.SessionTenant.logo",

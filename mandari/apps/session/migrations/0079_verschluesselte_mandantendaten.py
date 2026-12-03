@@ -29,13 +29,23 @@ def rueckweg_pruefen(apps, schema_editor):
     bedingung = models.Q()
     for feld in TEXTFELDER:
         bedingung |= models.Q(**{f"{feld}__startswith": "enc:v1:"})
+    verschluesselt = []
     einstellungen = SessionTenant._base_manager.annotate(_roh=Cast("settings", output_field=models.TextField()))
     if (
         SessionTenant._base_manager.filter(bedingung).exists()
         or einstellungen.filter(_roh__contains="enc:v1:").exists()
     ):
+        verschluesselt.append("SessionTenant")
+    Dienst = apps.get_model("session", "SessionProtokolldienst")
+    if Dienst._base_manager.filter(base_url__startswith="enc:v1:").exists():
+        verschluesselt.append("SessionProtokolldienst")
+    Meldung = apps.get_model("session", "SessionProtokolldienstMeldung")
+    nutzdaten = Meldung._base_manager.annotate(_roh=Cast("payload", output_field=models.TextField()))
+    if nutzdaten.filter(_roh__contains="enc:v1:").exists():
+        verschluesselt.append("SessionProtokolldienstMeldung")
+    if verschluesselt:
         raise RuntimeError(
-            "session.0079 zurück: noch verschlüsselt in SessionTenant. "
+            f"session.0079 zurück: noch verschlüsselt in {', '.join(verschluesselt)}. "
             "Erst mit FELDVERSCHLUESSELUNG=aus manage.py inhalte_verschluesseln --rueckwaerts ausführen."
         )
 
@@ -135,6 +145,24 @@ class Migration(migrations.Migration):
                 max_length=200,
                 validators=[django.core.validators.URLValidator()],
                 verbose_name="Website",
+            ),
+        ),
+        migrations.AlterField(
+            model_name="sessionprotokolldienst",
+            name="base_url",
+            field=apps.common.feldverschluesselung.VerschluesseltesTextfeld(
+                blank=True,
+                einzeilig=True,
+                max_length=300,
+                validators=[django.core.validators.URLValidator()],
+                verbose_name="Adresse des Protokolldienstes",
+            ),
+        ),
+        migrations.AlterField(
+            model_name="sessionprotokolldienstmeldung",
+            name="payload",
+            field=apps.common.feldverschluesselung.VerschluesseltesJSONFeld(
+                blank=True, default=dict, verbose_name="Nutzdaten"
             ),
         ),
         migrations.RunPython(migrations.RunPython.noop, rueckweg_pruefen),

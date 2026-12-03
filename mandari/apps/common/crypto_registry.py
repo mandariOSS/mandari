@@ -471,6 +471,9 @@ ENCRYPTED_FIELDS += (
         paths=(SELF,),
     ),
     *_text("session.SessionTenant", "settings", paths=(SELF,), form=Speicherform.JSON),
+    # Protokolldienst: Adresse des Dienstes und Nutzdaten der Meldungen bis zur Zustellung
+    *_text("session.SessionProtokolldienst", "base_url", paths=_SESSION),
+    *_text("session.SessionProtokolldienstMeldung", "payload", paths=("meeting__tenant",), form=Speicherform.JSON),
 )
 
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung

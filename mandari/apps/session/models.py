@@ -6606,7 +6606,14 @@ class SessionProtokolldienst(EncryptionMixin, models.Model):
         SessionTenant, on_delete=models.CASCADE, related_name="protokolldienst", verbose_name="Mandant"
     )
     enabled = models.BooleanField(default=False, verbose_name="Eingeschaltet")
-    base_url = models.URLField(max_length=300, blank=True, verbose_name="Adresse des Protokolldienstes")
+    # Adresse verschlüsselt (#1695): Sie verrät, welchen Dienst der Mandant nutzt
+    base_url = VerschluesseltesTextfeld(
+        max_length=300,
+        blank=True,
+        verbose_name="Adresse des Protokolldienstes",
+        einzeilig=True,
+        validators=[URLValidator()],
+    )
     api_key_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="API-Schlüssel des Protokolldienstes")
     # Stand der Zustellung (ohne Inhalte): letzter Erfolg, letzter Fehler als Code
     last_delivery_at = models.DateTimeField(blank=True, null=True, verbose_name="Zuletzt zugestellt")
@@ -6632,7 +6639,7 @@ class SessionProtokolldienst(EncryptionMixin, models.Model):
         return bool(self.enabled and self.base_url and self.api_key_encrypted)
 
 
-class SessionProtokolldienstMeldung(models.Model):
+class SessionProtokolldienstMeldung(Mandantenbezug, models.Model):
     """
     Meldung an den Protokolldienst, bis sie zugestellt ist (Postausgang, ``protokolldienst.meldungen``).
 
@@ -6656,6 +6663,9 @@ class SessionProtokolldienstMeldung(models.Model):
     FEHLGESCHLAGEN = "fehlgeschlagen"
     STATUS_CHOICES = [(WARTEND, "Wartend"), (ZUGESTELLT, "Zugestellt"), (FEHLGESCHLAGEN, "Fehlgeschlagen")]
 
+    #: Weg zum Mandanten für die verschlüsselten Nutzdaten (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "meeting__tenant"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     meeting = models.ForeignKey(
         SessionMeeting, on_delete=models.CASCADE, related_name="protokolldienst_meldungen", verbose_name="Sitzung"
@@ -6665,7 +6675,8 @@ class SessionProtokolldienstMeldung(models.Model):
     )
     kind = models.CharField(max_length=30, choices=KIND_CHOICES, verbose_name="Art")
     occurred_at = models.DateTimeField(verbose_name="Zeitpunkt")
-    payload = models.JSONField(default=dict, blank=True, verbose_name="Nutzdaten")
+    # Bis zur Zustellung verschlüsselt (#1695); gesendet wird der entschlüsselte Inhalt
+    payload = VerschluesseltesJSONFeld(default=dict, blank=True, verbose_name="Nutzdaten")
     # Stand nach dieser Meldung, nur intern (wird nicht gesendet): Läuft ein geschützter Teil (nichtöffentlicher TOP,
     # Einwohnerfragestunde)? Damit bleibt die Pause bestehen, bis ein anderer TOP aufgerufen wird, auch über eine
     # Unterbrechung hinweg
