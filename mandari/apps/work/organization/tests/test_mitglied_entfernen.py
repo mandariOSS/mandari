@@ -53,6 +53,13 @@ from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlP
 PERSOENLICH = {
     "AgendaPrivateNote.author",
     "DataExport.membership",
+    # Schlüssel der Ende-zu-Ende-Verschlüsselung (Issue #1697): Geräte, Signierschlüssel, Schlüsselsicherung und
+    # Tresor gehören zur Identität der Mitgliedschaft. Verschlüsselte Kommentare bleiben (Autor SET_NULL), die
+    # übrigen Mitglieder lesen sie mit ihren eigenen Schlüsseln weiter.
+    "E2EGeraet.membership",
+    "E2ESicherung.membership",
+    "E2ESignierschluessel.membership",
+    "E2ETresor.membership",
     "MemberAbsence.membership",
     "MemberChangeRequest.requester",
     "Notification.recipient",

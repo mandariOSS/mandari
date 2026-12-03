@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.e2e_identity.upload:v1",
+  "title": "Identität hochladen (Ende-zu-Ende)",
+  "description": "Lädt die öffentlichen Cross-Signing-Schlüssel der eigenen Identität (keys/device_signing/upload) und Signaturen der eigenen Identität an eigenen Geräten oder am Hauptschlüssel eines anderen Mitglieds der Gruppe (keys/signatures/upload) hoch. Mindestens eines der beiden Felder. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "signing_keys": {
+      "title": "Signierschlüssel",
+      "description": "JSON-Text mit master_key, self_signing_key und user_signing_key.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "signatures": {
+      "title": "Signaturen",
+      "description": "JSON-Text {Identität: {Gerät oder Schlüssel: signiertes Objekt}}.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200000,
+      "x-content": true
+    },
+    "password": {
+      "title": "Passwort",
+      "description": "Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden.",
+      "type": "string",
+      "maxLength": 1000,
+      "x-content": true
+    }
+  },
+  "minProperties": 1,
+  "examples": [
+    {
+      "signatures": "{\"@3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"ABCDEFGHIJ\":{\"signatures\":{}}}}"
+    }
+  ]
+}

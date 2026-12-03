@@ -379,6 +379,17 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.task.toggle_completion": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.share": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.comment": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_device.upload_keys": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_device.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_key.claim": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_identity.upload": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_to_device.send": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_to_device.acknowledge": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_backup.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_backup.store_keys": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_vault.store": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.add_encrypted_comment": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.organization.configure_encryption": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.toggle_label": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.import_from_protocol": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.import": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -708,6 +719,18 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/description",
     ],
     "work.task.comment": ["#/properties/content"],
+    "work.e2e_device.upload_keys": ["#/properties/keys"],
+    "work.e2e_key.claim": ["#/properties/request"],
+    "work.e2e_identity.upload": [
+        "#/properties/signing_keys",
+        "#/properties/signatures",
+        "#/properties/password",
+    ],
+    "work.e2e_to_device.send": ["#/properties/messages"],
+    "work.e2e_backup.create": ["#/properties/auth_data", "#/properties/password"],
+    "work.e2e_backup.store_keys": ["#/properties/rooms"],
+    "work.e2e_vault.store": ["#/properties/vault", "#/properties/password"],
+    "work.task.add_encrypted_comment": ["#/properties/ciphertext"],
     "work.task.import": [
         "#/properties/filename",
         "#/properties/content",
@@ -1048,6 +1071,34 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     },
     "work.task.comment": {
         "#/properties/content": 10000,
+    },
+    "work.e2e_device.upload_keys": {
+        "#/properties/keys": 200000,
+    },
+    "work.e2e_key.claim": {
+        "#/properties/request": 200000,
+    },
+    "work.e2e_identity.upload": {
+        "#/properties/signing_keys": 20000,
+        "#/properties/signatures": 200000,
+        "#/properties/password": 1000,
+    },
+    "work.e2e_to_device.send": {
+        "#/properties/messages": 1000000,
+    },
+    "work.e2e_backup.create": {
+        "#/properties/auth_data": 4000,
+        "#/properties/password": 1000,
+    },
+    "work.e2e_backup.store_keys": {
+        "#/properties/rooms": 2000000,
+    },
+    "work.e2e_vault.store": {
+        "#/properties/vault": 16384,
+        "#/properties/password": 1000,
+    },
+    "work.task.add_encrypted_comment": {
+        "#/properties/ciphertext": 65536,
     },
     "work.task.import": {
         "#/properties/filename": 255,
