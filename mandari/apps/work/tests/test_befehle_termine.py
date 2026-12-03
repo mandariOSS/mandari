@@ -30,8 +30,16 @@ pytestmark = pytest.mark.django_db
 
 LESEN = ["dashboard.view", "meetings.view"]
 ANLEGEN = [*LESEN, "calendar.create"]
-MORGEN = (timezone.localdate() + timedelta(days=1)).isoformat()
-UEBERMORGEN = (timezone.localdate() + timedelta(days=2)).isoformat()
+
+
+def morgen() -> str:
+    """Morgen als ISO-Datum, bei jedem Aufruf neu (nicht beim Import; test_testdaten_ohne_importdatum.py)."""
+    return (timezone.localdate() + timedelta(days=1)).isoformat()
+
+
+def uebermorgen() -> str:
+    """Übermorgen als ISO-Datum, bei jedem Aufruf neu."""
+    return (timezone.localdate() + timedelta(days=2)).isoformat()
 
 
 @pytest.fixture(autouse=True)
@@ -58,7 +66,7 @@ def _url(name: str, org: Any, **kwargs: Any) -> str:
 def _formular(**felder: Any) -> dict[str, Any]:
     return {
         "title": "Ortstermin Brücke",
-        "tag": MORGEN,
+        "tag": morgen(),
         "beginn": "17:30",
         "ende": "18:30",
         "location": "Mühlenweg 4",
@@ -79,7 +87,7 @@ def _umfrage(client: Any, org: Any, **felder: Any) -> Any:
     daten = {
         "title": "Klausurtagung",
         "wen": "alle",
-        "vorschlag_tag": [MORGEN, UEBERMORGEN],
+        "vorschlag_tag": [morgen(), uebermorgen()],
         "vorschlag_beginn": ["10:00", "10:00"],
         "vorschlag_ende": ["16:00", ""],
         **felder,
@@ -164,15 +172,15 @@ class TestUmfragenOberflaeche:
         assert VorschlagAntwort.objects.get(vorschlag=erster, membership=karim).wahl == "ja"
 
         ergaenzt = angemeldet(vera.user).post(
-            _url("terminumfrage_vorschlag", org, umfrage_id=umfrage.pk), {"tag": MORGEN, "beginn": "18:00"}
+            _url("terminumfrage_vorschlag", org, umfrage_id=umfrage.pk), {"tag": morgen(), "beginn": "18:00"}
         )
         assert meldungen(ergaenzt) == ["Vorschlag ergänzt. Die Gefragten sind benachrichtigt."]
         doppelt = angemeldet(vera.user).post(
-            _url("terminumfrage_vorschlag", org, umfrage_id=umfrage.pk), {"tag": MORGEN, "beginn": "18:00"}
+            _url("terminumfrage_vorschlag", org, umfrage_id=umfrage.pk), {"tag": morgen(), "beginn": "18:00"}
         )
         assert meldungen(doppelt) == ["Diesen Zeitpunkt gibt es in der Umfrage schon."]
         unvollstaendig = angemeldet(vera.user).post(
-            _url("terminumfrage_vorschlag", org, umfrage_id=umfrage.pk), {"tag": MORGEN}
+            _url("terminumfrage_vorschlag", org, umfrage_id=umfrage.pk), {"tag": morgen()}
         )
         assert meldungen(unvollstaendig) == ["Jeder Vorschlag braucht einen Tag und eine Uhrzeit für den Beginn."]
 
@@ -197,7 +205,7 @@ class TestUmfragenOberflaeche:
         assert Termin.objects.filter(pk=teilnahme.termin_id).exists()
 
     def test_anlegen_mit_einem_vorschlag_zeigt_den_fehler(self, org: Any, vera: Any) -> None:
-        antwort = _umfrage(angemeldet(vera.user), org, vorschlag_tag=[MORGEN], vorschlag_beginn=["10:00"])
+        antwort = _umfrage(angemeldet(vera.user), org, vorschlag_tag=[morgen()], vorschlag_beginn=["10:00"])
         assert antwort.status_code == 422
         assert "Bitte mindestens zwei Zeitpunkte vorschlagen." in antwort.content.decode()
         assert not Terminumfrage.objects.exists()
@@ -210,7 +218,7 @@ class TestUmfragenOberflaeche:
 
 class TestSchnittstelle:
     def test_termin_anlegen_aendern_antworten_loeschen(self, org: Any, vera: Any, karim: Any) -> None:
-        inhalt = {"title": "Vorbesprechung", "day": MORGEN, "start_time": "18:00", "invitees": [str(karim.pk)]}
+        inhalt = {"title": "Vorbesprechung", "day": morgen(), "start_time": "18:00", "invitees": [str(karim.pk)]}
         angelegt = api(vera.user, org, befehle_termine.TERMIN_ANLEGEN, inhalt)
         assert angelegt.status_code == 201, angelegt.content
         termin = Termin.objects.get(pk=angelegt.json()["aggregate_id"])
@@ -233,13 +241,13 @@ class TestSchnittstelle:
 
     def test_access_token_und_fehler_am_feld(self, org: Any, vera: Any) -> None:
         antwort, anwendung = mit_token(
-            vera.user, org, befehle_termine.TERMIN_ANLEGEN, {"title": "Aus der App", "day": MORGEN, "all_day": True}
+            vera.user, org, befehle_termine.TERMIN_ANLEGEN, {"title": "Aus der App", "day": morgen(), "all_day": True}
         )
         assert antwort.status_code == 201, antwort.content
         eintrag = protokoll(org, Termin.objects.get(pk=antwort.json()["aggregate_id"]), "create")
         assert (eintrag.changes["weg"], eintrag.changes["anwendung"]) == ("schnittstelle", anwendung)
 
-        ohne_beginn = api(vera.user, org, befehle_termine.TERMIN_ANLEGEN, {"title": "Ohne Zeit", "day": MORGEN})
+        ohne_beginn = api(vera.user, org, befehle_termine.TERMIN_ANLEGEN, {"title": "Ohne Zeit", "day": morgen()})
         assert ohne_beginn.status_code == 422
         assert ohne_beginn.json()["errors"] == [
             {"pointer": "/start_time", "detail": "Bitte eine Uhrzeit angeben oder „Ganztägig“ wählen."}
@@ -251,7 +259,7 @@ class TestSchnittstelle:
             "title": "Klausurtagung",
             "ask": "auswahl",
             "asked": [str(karim.pk)],
-            "proposals": [{"day": MORGEN, "start_time": "10:00"}, {"day": UEBERMORGEN, "start_time": "10:00"}],
+            "proposals": [{"day": morgen(), "start_time": "10:00"}, {"day": uebermorgen(), "start_time": "10:00"}],
         }
         angelegt = api(planer.user, org, befehle_termine.UMFRAGE_ANLEGEN, inhalt)
         assert angelegt.status_code == 201, angelegt.content
@@ -268,7 +276,7 @@ class TestSchnittstelle:
         )
         assert antwort.json()["data"] == {"saved": 1}
         ergaenzt = api(
-            planer.user, org, befehle_termine.UMFRAGE_ERGAENZEN, {**kennung, "day": MORGEN, "start_time": "19:00"}
+            planer.user, org, befehle_termine.UMFRAGE_ERGAENZEN, {**kennung, "day": morgen(), "start_time": "19:00"}
         )
         assert ergaenzt.status_code == 201
         assert umfrage.vorschlaege.count() == 3
@@ -301,7 +309,7 @@ class TestSchnittstelle:
 
 class TestAblehnungen:
     def test_ohne_recht_403(self, org: Any, karim: Any) -> None:
-        antwort = api(karim.user, org, befehle_termine.TERMIN_ANLEGEN, {"title": "T", "day": MORGEN, "all_day": True})
+        antwort = api(karim.user, org, befehle_termine.TERMIN_ANLEGEN, {"title": "T", "day": morgen(), "all_day": True})
         assert antwort.status_code == 403 and antwort.json()["detail"] == befehle.KEIN_RECHT
         assert not Termin.objects.exists()
 
@@ -334,12 +342,14 @@ class TestAblehnungen:
     @pytest.mark.parametrize(
         "inhalt",
         [
-            {"title": "T", "day": MORGEN, "start_time": "1800"},
+            # "day": morgen ohne Klammern – das Datum erst im Test rechnen, nicht beim Sammeln
+            {"title": "T", "day": morgen, "start_time": "1800"},
             {"title": "T", "day": "morgen", "start_time": "18:00"},
-            {"title": "T", "day": MORGEN, "start_time": "18:00", "visibility": "alle"},
+            {"title": "T", "day": morgen, "start_time": "18:00", "visibility": "alle"},
         ],
     )
     def test_ungueltiger_inhalt_422(self, org: Any, vera: Any, inhalt: dict[str, Any]) -> None:
+        inhalt = {feld: wert() if callable(wert) else wert for feld, wert in inhalt.items()}
         antwort = api(vera.user, org, befehle_termine.TERMIN_ANLEGEN, inhalt)
         assert antwort.status_code == 422
         assert not Termin.objects.exists()

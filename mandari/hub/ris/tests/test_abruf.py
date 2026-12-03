@@ -250,12 +250,13 @@ def test_nicht_faellige_wiederholung_wird_nicht_beansprucht() -> None:
     [
         {"deleted": True},
         {"deleted": True, "deletion_reason": "datenschutz"},
-        {"source_missing_since": timezone.now()},
-        {"content_purged_at": timezone.now()},
+        # Zeitwerte als Funktion: erst im Test rechnen, nicht beim Sammeln (test_testdaten_ohne_importdatum.py)
+        {"source_missing_since": timezone.now},
+        {"content_purged_at": timezone.now},
     ],
 )
 def test_ausgeschlossene_dateien_werden_nie_abgerufen(felder: dict[str, Any]) -> None:
-    datei = _datei(_quelle(), **felder)
+    datei = _datei(_quelle(), **{feld: wert() if callable(wert) else wert for feld, wert in felder.items()})
     client, abrufe = _quelle_antwortet(_pdf)
     assert abruf.claim(datei.pk) is None
     assert abruf.abrufen(datei, client=client) == "excluded"

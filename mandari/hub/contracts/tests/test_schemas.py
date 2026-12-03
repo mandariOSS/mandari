@@ -429,6 +429,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.document.purge": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.restore": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.save": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.document.save_live": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.share": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.trash": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.documenttype.create": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -751,6 +752,10 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/content",
         "#/properties/change_summary",
     ],
+    "work.document.save_live": [
+        "#/properties/state",
+        "#/properties/content",
+    ],
     "work.template.create": [
         "#/properties/content_template",
         "#/properties/structure_hints",
@@ -770,6 +775,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     ],
     "work.factionagendaitem.update_notes": [
         "#/properties/html",
+        "#/properties/state",
     ],
     "work.factionagendaitem.assign_tasks": [
         "#/properties/title",
@@ -1108,6 +1114,10 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/content": 5000000,
         "#/properties/change_summary": 500,
     },
+    "work.document.save_live": {
+        "#/properties/state": 16777216,
+        "#/properties/content": 16777216,
+    },
     "work.template.create": {
         "#/properties/content_template": 200000,
         "#/properties/structure_hints": 20000,
@@ -1127,6 +1137,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     },
     "work.factionagendaitem.update_notes": {
         "#/properties/html": 200000,
+        "#/properties/state": 4000000,
     },
     "work.factionagendaitem.assign_tasks": {
         "#/properties/title": 200,

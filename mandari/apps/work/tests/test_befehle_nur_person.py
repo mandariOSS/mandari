@@ -52,6 +52,8 @@ ERWARTET = {
     "work.calendar_feed.regenerate",
     "work.data_export.create",
     "work.data_export.delete",
+    # Live-Bearbeitung im Editor: ohne Konfliktprüfung, Anwendungen speichern mit work.document.save (Issue #1590)
+    "work.document.save_live",
     "work.guest.invite",
     "work.guest.resend_access",
     "work.invitation.cancel",
