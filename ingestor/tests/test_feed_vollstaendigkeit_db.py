@@ -218,6 +218,40 @@ async def test_inhaltliche_aenderung_schreibt_modified_fort(speicher: DatabaseSt
         assert [n["changed"] for n in await _ereignisse(speicher, "ris.paper.changed")] == [["name"]]
 
 
+async def _eigener_stempel(storage: DatabaseStorage, kennung: str) -> tuple[datetime | None, datetime | None]:
+    async with storage.get_session() as session:
+        zeile = (
+            await session.execute(
+                select(OParlPaper.oparl_modified, OParlPaper.public_modified_at).where(
+                    OParlPaper.external_id == kennung
+                )
+            )
+        ).one()
+        return zeile[0], zeile[1]
+
+
+@pytest.mark.integration
+async def test_ohne_zeitstempel_der_quelle_ein_eigener_nur_mit_ereignis(speicher: DatabaseStorage) -> None:
+    """
+    Issue #1229: Ohne ``modified`` der Quelle gibt die Schnittstelle ``public_modified_at`` aus. Der Abgleich setzt es
+    mit jedem Ereignis und lässt es ohne Änderung stehen; ``oparl_modified`` bleibt der (fehlende) Zeitstempel der
+    Quelle, damit Vergleiche mit der Quelle (gestrichene Beratungen) weiter greifen.
+    """
+    orchestrator, kommune = await _abgleich(speicher)
+    ohne = {key: value for key, value in _vorlage(VORLAGE_A).items() if key != "modified"}
+    await _speichern(orchestrator, kommune, ohne)
+    quelle, erster = await _eigener_stempel(speicher, VORLAGE_A)
+    assert quelle is None and erster is not None
+
+    await _speichern(orchestrator, kommune, ohne)
+    if speicher.events_enabled:
+        assert await _eigener_stempel(speicher, VORLAGE_A) == (None, erster)
+
+    await _speichern(orchestrator, kommune, {**ohne, "name": "Radweg, geändert"})
+    quelle, zweiter = await _eigener_stempel(speicher, VORLAGE_A)
+    assert quelle is None and zweiter is not None and zweiter >= erster
+
+
 @pytest.mark.integration
 async def test_datei_an_zwei_vorlagen_bleibt_an_der_ersten(speicher: DatabaseStorage) -> None:
     orchestrator, kommune = await _abgleich(speicher)

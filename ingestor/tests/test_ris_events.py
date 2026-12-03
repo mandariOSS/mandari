@@ -587,6 +587,33 @@ def test_ohne_ereignis_bleibt_der_zeitstempel() -> None:
     assert not ris_events.unchanged(Prior(datei(), deleted=True), [])
 
 
+def test_datei_an_nichtoeffentlichem_punkt_oeffentlich_ohne_den_punkt() -> None:
+    """
+    Issue #1229: Die Schnittstelle gibt die Datei aus, also muss der Änderungsfeed sie nennen. Das Ereignis ist
+    öffentlich und nennt den nichtöffentlichen Punkt nicht, auch nicht als früheren.
+    """
+    punkt, frueher = cid(ITEM), cid(f"{BASE}/agendaitem/2")
+    (ereignis,) = ris_events.file_events(
+        cid(FILE), datei(), Prior(datei(), agenda_item_id=frueher), meeting_id=cid(MEETING), agenda_item_id=punkt
+    )
+    assert ereignis.payload["agenda_item"] == str(punkt) and ereignis.payload["previous_agenda_item"] == str(frueher)
+    versteckt = ris_events.without_agenda_item(
+        ris_events.Draft(ereignis.type, ereignis.aggregate_type, ereignis.aggregate_id, ereignis.payload, "intern")
+    )
+    assert versteckt.visibility == "oeffentlich"
+    assert versteckt.payload == {"file": str(cid(FILE)), "change": "added", "meeting": str(cid(MEETING))}
+    # Das Original bleibt unverändert
+    assert ereignis.payload["agenda_item"] == str(punkt)
+
+
+def test_ergaenzte_angaben_einer_datei() -> None:
+    """Issue #1229: Text, Seitenzahl oder Prüfsumme gespeichert – öffentlich, nur mit der Kennung der Datei."""
+    (ereignis,) = ris_events.enriched_events(cid(FILE))
+    assert (ereignis.type, ereignis.aggregate_type, ereignis.aggregate_id) == ("ris.file.changed", "File", cid(FILE))
+    assert (ereignis.visibility, ereignis.operation) == ("oeffentlich", "upsert")
+    assert ereignis.payload == {"file": str(cid(FILE)), "change": "enriched"}
+
+
 # --- Löschmarkierung -----------------------------------------------------------------------------------------
 
 

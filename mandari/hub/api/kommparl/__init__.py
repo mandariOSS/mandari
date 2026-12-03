@@ -61,13 +61,14 @@ OPARL_ERROR: Final = "https://schema.oparl.org/1.1/Error"
 #: einer Datei; im Aggregator nur Ereignisse, die seinen Bestand ändern (``aggregator.BESTAND_PRODUCERS``), also erst,
 #: wenn die Änderung abrufbar ist; ``modified`` des Bestands nur mit einem Ereignis (Ingestor); nichtöffentliche
 #: Tagesordnungspunkte des Bestands mit ``deleted: true``; Session meldet auch Körperschaft, Wahlperioden, Gremien,
-#: Personen und Mitgliedschaften (#860, mit ``SESSION_EVENTS``). Offen bleiben diese Muss-Anforderungen des Abschnitts
-#: „Vollständigkeit und Reihenfolge“:
+#: Personen und Mitgliedschaften (#860, mit ``SESSION_EVENTS``); Angaben, die mandari selbst ergänzt (Text, Seitenzahl,
+#: Größe, Prüfsumme, Sperre einer Datei, Zusammenfassung und Antragsteller einer Vorlage), melden öffentliche
+#: Ereignisse (``hub.ris.anreicherung``, Ingestor ``enriched_events``); Dateien an nichtöffentlichen Tagesordnungspunkten
+#: öffentlich ohne den Punkt; ``modified`` des Bestands ohne Zeitstempel der Quelle ist die letzte Änderung mit
+#: Ereignis (``public_modified_at``, vom Abgleich gesetzt und ohne Ereignis festgehalten). Offen bleibt diese
+#: Muss-Anforderung des Abschnitts „Vollständigkeit und Reihenfolge“:
 #:
 #: - Session stempelt ``modified`` auch bei Änderungen, die nicht öffentlich sind und kein Ereignis ergeben.
-#: - Die Texterkennung ergänzt ``File.text`` mit einem internen Ereignis; der Feed nennt die Datei nicht.
-#: - Dateien an nichtöffentlichen Tagesordnungspunkten gibt der Aggregator aus, ihre Ereignisse sind nichtöffentlich.
-#: - Angaben, die mandari selbst ergänzt (``mandari:summary``, Antragsteller), ändern sich ohne Ereignis.
 #:
 #: Das Profil Snapshot setzt das Profil Änderungsfeed voraus.
 PROFILES_FULFILLED: Final[tuple[str, ...]] = ()

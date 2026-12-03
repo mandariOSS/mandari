@@ -190,12 +190,15 @@ worker:
   # und Suche nicht darauf, und der Speicherbedarf bekommt ein eigenes Limit. Mit
   # TEXT_EXTRACTION_RUNNER=worker (files.textExtractionRunner) erkennt er den Text aus Ablage und Objektspeicher
   # (docs/adr/20261007-dokumentkette.md); ocr läuft mit Parallelität 1. Mehr Plätze über
-  # extraArgs ["--concurrency", "ocr=2"] nur mit mehr Speicher (etwa 1 GB plus ocrMemoryLimitMb je
+  # worker.heavy.concurrency "ocr=2" nur mit mehr Speicher (etwa 1 GB plus ocrMemoryLimitMb je
   # Platz) oder mit replicas: 2; doppelte Arbeit verhindert das Beanspruchen der Datei.
   heavy:
     enabled: true
     replicas: 1
     queues: "ocr,ai"
+    # Eine Erkennung zugleich wie in docker-compose.yml: das Speicherlimit ist auf einen Tesseract-Unterprozess
+    # ausgelegt (mehr Plätze siehe oben). Wirkt nur, wenn queues die Warteschlange vor dem = enthält
+    concurrency: "ocr=1"
     # Runner bis 800 MB plus ein Tesseract-Unterprozess bis ocrMemoryLimitMb unter dem Limit (3Gi)
     maxMemoryMb: 800
     extraArgs: []
@@ -272,6 +275,24 @@ postgres:
   # aufführen (kommagetrennt). Leer = kein Argument, dann gilt die Konfiguration des Servers. Eine Änderung, auch das
   # erste Upgrade auf diese Vorgabe, startet die Datenbank sofort neu. Verwaltete Datenbank: beim Anbieter einschalten.
   sharedPreloadLibraries: pg_stat_statements
+  # Grundeinstellungen statt der Auslieferungswerte, wie in docker-compose.yml (Issue #258): je Eintrag ein
+  # Argument "-c name=wert". Ausgelegt auf 1 GB Arbeitsspeicher; mit mehr Speicher shared_buffers auf etwa ein
+  # Viertel von resources.limits.memory und effective_cache_size auf drei Viertel anheben (DEPLOYMENT.md,
+  # „PostgreSQL: Grundeinstellungen“). max_connections muss die Pools aller Pods tragen (DEPLOYMENT.md,
+  # „Datenbankverbindungen: Budget“). Eine Änderung startet die Datenbank neu. Eintrag entfernen: Wert auf null setzen.
+  # Die Argumente gehen ALTER SYSTEM (postgresql.auto.conf) vor: Wer dort Werte gesetzt hat, prüft sie vor dem Upgrade
+  # (SELECT name, setting, source FROM pg_settings WHERE source <> 'default') und übernimmt sie hierher.
+  settings:
+    shared_buffers: 256MB
+    effective_cache_size: 768MB
+    work_mem: 8MB
+    maintenance_work_mem: 128MB
+    random_page_cost: "1.1"
+    effective_io_concurrency: "200"
+    max_connections: "100"
+    max_wal_size: 2GB
+    # Obergrenze für temporäre Dateien je Sitzung: Eine entgleiste Abfrage bricht ab, statt die Platte zu füllen
+    temp_file_limit: 5GB
   storage:
     size: 20Gi
     className: ""       # leer = Standardklasse des Clusters
@@ -320,6 +341,44 @@ elasticsearch:
 externalElasticsearch:
   url: ""
 
+# PDF der Dokumente über Gotenberg (headless Chromium, Issue #1584), wie das Profil pdf in docker-compose.yml.
+# Aus = bisheriger Weg (xhtml2pdf). Ein: eigenes Deployment, GOTENBERG_URL für Anwendung und Worker. Der Dienst
+# bekommt alle Dateien mitgeschickt und lädt nichts von außen (--chromium-allow-list nur für /tmp).
+gotenberg:
+  enabled: false
+  image: gotenberg/gotenberg:9.10.2-chromium
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+# Tägliche Sicherung der Datenbank (Deployment <release>-backup mit Zeitschleife): pg_dump im Format custom in ein
+# eigenes Volume, ältere Sicherungen als keepDays werden gelöscht. Gilt für die mitgelieferte und für eine externe Datenbank
+# (externalDatabase.url), mit website.enabled auch für die Datenbank der Website. Das Volume liegt im Cluster:
+# Es gehört in die Sicherung des Clusters (etwa Velero) oder wird regelmäßig nach außen kopiert, sonst
+# schützt es nicht vor dem Verlust des Knotens. Medien und Dokumente: deploy/kubernetes/README.md, „Sicherung“.
+backup:
+  enabled: true
+  # Uhrzeit der täglichen Sicherung in UTC, genau HH:MM (zweistellig)
+  time: "02:15"
+  # Älter als so viele Tage gelten Sicherungen als veraltet und werden gelöscht (mindestens 1). Der Pod meldet sich
+  # nicht bereit, wenn die letzte gelungene Sicherung älter als 26 Stunden ist.
+  keepDays: 7
+  # pg_dump muss mindestens die Version des Servers haben; leer = postgres.image. Mit externer Datenbank passend zu
+  # deren Version setzen (etwa postgres:17-alpine), oder die Sicherung dem Anbieter überlassen (enabled: false).
+  image: ""
+  storage:
+    size: 20Gi
+    className: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
 # Medien (Logos, Uploads) und heruntergeladene RIS-Dokumente
 persistence:
   # ReadWriteMany erlaubt mehrere Anwendungs-Repliken. Kann die Speicherklasse das
@@ -353,6 +412,30 @@ ingress:
 service:
   type: ClusterIP
   port: 80
+
+# Webserver vor der Anwendung (Caddy im Pod der Anwendung, wie der Dienst caddy in docker-compose.yml): sperrt
+# Scanner-Pfade (/.env, *.php, /wp-* …) mit 404, bevor sie einen Anwendungsprozess belegen, setzt die
+# Sicherheits-Header (Permissions-Policy, Ersatz-CSP, HSTS mit ingress.tls.enabled), komprimiert und liefert
+# mit fileAccel Dokumente aus der Ablage direkt aus. TLS endet weiter am Ingress. Unabhängig vom
+# Ingress-Controller; aus = der Service zeigt direkt auf die Anwendung (Port 8000).
+proxy:
+  enabled: true
+  image: caddy:2-alpine
+  port: 8080
+  # Adressen des Ingress-Controllers, deren X-Forwarded-For und X-Forwarded-Proto gelten (Caddy trusted_proxies,
+  # durch Leerzeichen getrennt). private_ranges = 10/8, 172.16/12, 192.168/16, 127/8, fd00::/8; dazu 100.64.0.0/10
+  # (Pod-Netze etwa bei EKS). Liegt der Ingress außerhalb, erscheinen alle Anfragen mit seiner Adresse (Drosselung,
+  # Anmeldesperren, ADMIN_ALLOWED_NETWORKS) und als http: dann sein Pod- oder Knotennetz hier eintragen.
+  trustedProxies: "private_ranges 100.64.0.0/10"
+  # Dokumente aus der Ablage liefert der Proxy aus (FILE_ACCEL_REDIRECT, docs/FILE_CACHE.md, „Auslieferung über
+  # den Webserver“): Django prüft Zugriff und antwortet mit X-Accel-Redirect, Caddy liest /app/files nur lesend.
+  fileAccel: false
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
 
 # -----------------------------------------------------------------------------
 # Betrieb
@@ -409,7 +492,7 @@ securityContext:
     drop:
       - ALL
 
-# Netzwerkrichtlinie: Datenbank, Cache und Suchindex nehmen nur Verbindungen aus dieser Installation an.
+# Netzwerkrichtlinie: Datenbank, Cache, Suchindex und Gotenberg nehmen nur Verbindungen aus dieser Installation an.
 # Ab Werk ein: Der Suchindex läuft ohne Anmeldung, die Richtlinie ist seine Netzgrenze im Cluster. Sie wirkt nur
 # mit einem Netz-Plugin, das NetworkPolicy durchsetzt (Calico, Cilium, k3s ab Werk); sonst bleibt sie ohne Wirkung.
 # Richtlinien wirken additiv: Eine weitere NetworkPolicy im Namespace, die Zugriffe auf diese Pods erlaubt, öffnet

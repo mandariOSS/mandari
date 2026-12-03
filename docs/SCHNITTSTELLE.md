@@ -22,6 +22,7 @@ stehen in der gemeinsamen Beschreibung:
 | `/api/v1/session/` | [Session-API v1](#session-api-v1), auch in der gemeinsamen Beschreibung |
 | `/api/v1/befehle/` | [Befehle zwischen Installationen](#befehle-zwischen-installationen-542): Work einer anderen Installation reicht bei dieser Session ein; Vertrag sind die Schemas im Register, keine eigene Beschreibung |
 | `/api/mandari/v1/<bereich>/<mandant>/befehle/` | [Befehle](#befehle-1588): jede Änderung als Befehl, auch in der gemeinsamen Beschreibung |
+| `/api/mandari/v1/work/` | Abfragen von Work im Namen einer Person (`work:lesen`): Organisationen, Aufgaben ([Eigene Anwendungen](schnittstelle/eigene-anwendungen.md)), auch in der gemeinsamen Beschreibung |
 | `/api/public/v1/` | öffentliche Fraktions-API (Token je Organisation), eigene Beschreibung; öffentliche Doku: docs.mandari.de/work/fraktions-api/ |
 | `/api/provisioning/`, `/api/provisioning/v2/` | [Provisioning-API](#provisioning-api), nur für den Betreiber |
 | `/api/insight/ki-bewertungen/` | Bewertungen der KI-Zusammenfassungen für das System des Betreibers ([Provisioning-API](#weitere-abrufe-mit-dem-schlüssel-der-version-2)) |
@@ -44,12 +45,13 @@ OParl-Ausgaben (`hub.api.kommparl.conforms_to`). Session ergänzt sie um die Pro
 OpenID-Connect-Anbieter) und Nichtöffentliches (bei `OPARL_NONPUBLIC_ENABLED`), siehe unten. Die Profile Änderungsfeed
 und Snapshot kämen hinzu, sobald die Installation den Feed anbietet (`OPARL_CHANGES_ENABLED`) und sie vollständig
 erfüllt sind (`PROFILES_FULFILLED`). Seit #1229 nennt der Feed auch das einbettende Objekt, wenn sich ein eingebettetes
-ändert (Profil Änderungsfeed, Abschnitt „Vollständigkeit und Reihenfolge“; ADR A10, Nachtrag #1229). Erfüllt ist das
-Profil damit noch nicht: Session meldet Körperschaft, Gremien, Personen, Mitgliedschaften und Wahlperioden nicht als
-Ereignis, `modified` kann sich ohne öffentliches Ereignis ändern, der Aggregator nennt Änderungen gespiegelter
-Session-Mandanten vor ihrer Übernahme, ein nichtöffentlich gewordener Tagesordnungspunkt des Bestands bleibt ohne
-`deleted: true` abrufbar, und hängt eine Datei des Bestands an einer anderen Vorlage, bekommt die frühere keinen
-Eintrag. Diese Punkte bleiben unter #1229 offen. Das Profil Snapshot setzt das Profil Änderungsfeed voraus.
+ändert (Profil Änderungsfeed, Abschnitt „Vollständigkeit und Reihenfolge“; ADR A10, Nachtrag #1229), und jede
+Änderung des Bestands ergibt ein öffentliches Ereignis: auch Angaben, die mandari selbst ergänzt (erkannter Text,
+Seitenzahl, Größe und Prüfsumme einer Datei, Zusammenfassung und Antragsteller einer Vorlage; `hub.ris.anreicherung`,
+`ris.file.changed` mit `enriched`), und Dateien an nichtöffentlichen Tagesordnungspunkten (öffentliches Ereignis ohne
+den Punkt). `modified` des Bestands ändert sich nur mit einem Ereignis; ohne Zeitstempel der Quelle gilt die letzte
+Änderung mit Ereignis (`public_modified_at`, `manage.py modified_festschreiben` für Altbestand). Offen bleibt unter #1229: Die
+Session-Schnittstelle ändert `modified` auch bei Änderungen, die nicht öffentlich sind. Das Profil Snapshot setzt das Profil Änderungsfeed voraus.
 
 Die Fassung verlangt unter anderem jeden Zeitpunkt als `yyyy-mm-ddThh:mm:ss±hh:mm` (Kapitel „JSON-Ausgabe“). Beide
 Ausgaben geben Zeitpunkte deshalb auf die Sekunde aus (`hub.ris.canonical.iso`), und die Konformitätsprüfung der Tests
@@ -704,8 +706,8 @@ cd mandari && python manage.py schnittstelle_beschreibung --pruefen
   Stufe `ERR`) und prüft sie gegen OpenAPI 3.1. Eine brechende Änderung braucht eine neue Hauptversion im Pfad
   und eine Abkündigung nach [RELEASE_POLITIK.md](RELEASE_POLITIK.md#6-schnittstellen-und-abkündigung).
 - **Befehlsparität:** Jeder Befehl im Register (`hub/contracts/schemas`) braucht einen Endpunkt, der ihn in
-  `x-mandari-command` nennt; freigegebene Befehle bekommen ihn im Bereich „Befehle“ von selbst. Ausnahmen stehen in
-  `mandari/hub/api/openapi/befehle_ohne_endpunkt.json`; die Liste ist leer und darf nicht wachsen
-  (`scripts/check_schnittstelle.py --basis <stand>`). Die Session-API v1 setzt die
+  `x-mandari-command` nennt; freigegebene Befehle bekommen ihn im Bereich „Befehle“ von selbst. Ausnahmen gibt es
+  nicht (#1588, `scripts/check_schnittstelle.py`); Oberfläche und Schnittstelle laufen je Befehl durch denselben
+  Handler (`hub/api/tests/test_befehle_ein_weg.py`). Die Session-API v1 setzt die
   Erweiterung erst für die gemeinsame Beschreibung (`SESSION_V1_COMMANDS` in `apps/session/api/schnittstelle.py`),
   ihre eigene unter `/api/v1/session/openapi.json` bleibt unverändert.

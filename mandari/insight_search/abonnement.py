@@ -84,6 +84,7 @@ from prometheus_client import Counter
 
 from apps.events import Delivery, TargetUnavailableError
 from apps.events.models import Event, Visibility
+from hub.ris import anreicherung
 from insight_core.services.search_projection import (
     context_file_ids,
     iter_all_documents,
@@ -261,8 +262,15 @@ def _seq(ereignis: Event) -> int:
 
 
 def relevant(ereignis: Event) -> bool:
-    """Betrifft das Ereignis seiner Sichtbarkeit nach den Suchindex (``_VISIBILITY_BY_TYPE``)?"""
-    return str(ereignis.visibility) in _VISIBILITY_BY_TYPE.get(ereignis.type, _PUBLIC)
+    """
+    Betrifft das Ereignis seiner Sichtbarkeit nach den Suchindex (``_VISIBILITY_BY_TYPE``)? Nicht, wenn es nur Angaben
+    einer Vorlage nennt, die mandari selbst ergänzt und die kein Dokument des Index enthält (Zusammenfassung,
+    Antragsteller; ``hub.ris.anreicherung``, Issue #1229).
+    """
+    if str(ereignis.visibility) not in _VISIBILITY_BY_TYPE.get(ereignis.type, _PUBLIC):
+        return False
+    geaendert = _nutzlast(ereignis).get("changed") if ereignis.type == "ris.paper.changed" else None
+    return not (isinstance(geaendert, list) and geaendert and set(geaendert) <= anreicherung.OWN_PAPER_FIELDS)
 
 
 def _nutzlast(ereignis: Event) -> Mapping[str, Any]:

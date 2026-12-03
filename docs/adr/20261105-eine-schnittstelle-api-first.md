@@ -211,7 +211,8 @@ Die Entscheidung bleibt. Etappe 1 legt beim Einstieg Folgendes fest
   `hub/api/oparl_types.py`), damit Prüfung und Beschreibung eine Quelle haben. Die Schemas der
   kommParl-Spezifikation lösen sie in Etappe 3 ab (erledigt mit #1216, Nachtrag unten).
 - **Befehlsparität:** Ein Endpunkt nennt seinen Befehl in der Beschreibung unter `x-mandari-command`.
-  Ausnahmen stehen in `mandari/hub/api/openapi/befehle_ohne_endpunkt.json`.
+  Ausnahmen standen in `mandari/hub/api/openapi/befehle_ohne_endpunkt.json`; die Liste ist mit #1588 entfallen
+  (Parität ohne Ausnahmen, [API-first ohne Ausnahme](20261128-api-first-ohne-ausnahme.md)).
 - **Bestehende Bereiche ändern sich nicht.** Die Session-API v1 behält ihre Fehlertitel und ihre eigene
   Beschreibung unter `/api/v1/session/openapi.json`; `x-mandari-command` steht nur in der gemeinsamen.
 

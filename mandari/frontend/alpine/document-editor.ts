@@ -213,6 +213,10 @@ export interface ChatMessage {
   targetId?: number | null
   /** Hinweis unter dem Vorschlag, z. B. warum er sich nicht übernehmen lässt */
   hint?: string
+  /** Recherche in den Ratsdaten (#1488): Absätze mit [1] und Quellenverzeichnis für den Editor (vom Server bereinigt) */
+  einfuegen?: string | null
+  /** Recherche in den Ratsdaten: dieselbe Antwort als Text mit Quellen (zum Kopieren) */
+  kopiertext?: string
 }
 
 export interface Revision {
@@ -496,6 +500,8 @@ export const documentEditor = defineComponent(() => {
     aiQuotaUsed: config.aiQuotaUsed,
     chatMessages: [] as ChatMessage[],
     userMessage: '',
+    /** Schreibhilfe antwortet aus den Ratsdaten mit Fundstellen; dann geht nur die Frage an den KI-Dienst (#1488) */
+    kiRatsdaten: false,
     aiPreviewActive: false,
     aiPreviewContent: '',
     aiOriginalContent: '',
@@ -2319,7 +2325,7 @@ export const documentEditor = defineComponent(() => {
       const msg = this.userMessage.trim()
       this.chatMessages.push({ role: 'user', content: escapeHtml(msg) })
       this.userMessage = ''
-      void this.aiAction('chat', msg)
+      void this.aiAction(this.kiRatsdaten ? 'ratsdaten' : 'chat', msg)
     },
 
     async aiAction(action: string, instruction = ''): Promise<void> {
@@ -2332,21 +2338,26 @@ export const documentEditor = defineComponent(() => {
       // Vorschläge (alles außer dem Chat) gelten für die markierte Stelle: Nur sie geht an die KI, und nur
       // sie wird beim Übernehmen ersetzt. Ohne Markierung liest die KI den ganzen Text wie bisher, ihr
       // Vorschlag lässt sich dann aber nicht übernehmen (nie das ganze Dokument ersetzen, Teil von #856).
-      const isSuggestion = action !== 'chat'
-      const target = editor ? captureAiTarget(editor) : null
-      const text = isSuggestion && target ? target.text : editor ? this.getContent() : ''
+      // Recherche in den Ratsdaten (#1488, Schritt 3): An den KI-Dienst geht nur die Frage, weder das Dokument noch
+      // die Markierung noch der bisherige Verlauf
+      const recherche = action === 'ratsdaten'
+      const isSuggestion = action !== 'chat' && !recherche
+      const target = editor && !recherche ? captureAiTarget(editor) : null
+      const text = recherche ? '' : isSuggestion && target ? target.text : editor ? this.getContent() : ''
       const selectedText = target ? target.text : ''
       let targetUsed = false
-      const historyPayload = this.chatMessages
-        .filter((m) => m.role === 'user' || m.role === 'ai')
-        .slice(-8)
-        .map((m) => ({
-          role: m.role === 'ai' ? 'assistant' : 'user',
-          content: String(m.content || '')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim(),
-        }))
+      const historyPayload = recherche
+        ? []
+        : this.chatMessages
+            .filter((m) => m.role === 'user' || m.role === 'ai')
+            .slice(-8)
+            .map((m) => ({
+              role: m.role === 'ai' ? 'assistant' : 'user',
+              content: String(m.content || '')
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim(),
+            }))
 
       try {
         const response = await fetch(config.urls.ai, {
@@ -2375,7 +2386,20 @@ export const documentEditor = defineComponent(() => {
           let targetId: number | null = null
           let hint = ''
 
-          if (data.content) {
+          if (recherche) {
+            // Vom Server gerendert und maskiert wie jede Seite (partials/_ki_ratsdaten.html); Fußnoten, Belegprüfung
+            // und Verzeichnis brauchen ihre Klassen, die bereinigeKiHtml entfernen würde
+            if (data.html) {
+              this.chatMessages.push({
+                role: 'ai',
+                content: String(data.html),
+                einfuegen: data.einfuegen ? String(data.einfuegen) : null,
+                kopiertext: data.text ? String(data.text) : '',
+              })
+            } else {
+              this.chatMessages.push({ role: 'ai', content: escapeHtml(String(data.hinweis || 'Keine Antwort.')) })
+            }
+          } else if (data.content) {
             content = bereinigeKiHtml(String(data.content).replace(/\n/g, '<br>'))
             actionContent = data.content
             if (isSuggestion && target) {
@@ -2394,9 +2418,10 @@ export const documentEditor = defineComponent(() => {
             }
             content += '</ul>'
           }
-          if (!content) content = 'Keine Vorschlaege verfuegbar.'
-
-          this.chatMessages.push({ role: 'ai', content, hasAction, actionContent, targetId, hint })
+          if (!recherche) {
+            if (!content) content = 'Keine Vorschlaege verfuegbar.'
+            this.chatMessages.push({ role: 'ai', content, hasAction, actionContent, targetId, hint })
+          }
         } else {
           this.chatMessages.push({
             role: 'ai',
@@ -2438,6 +2463,34 @@ export const documentEditor = defineComponent(() => {
       this.aiPreviewTargetId = targetId
       this.previewMode = 'suggested'
       this.aiPreviewActive = true
+    },
+
+    /**
+     * Antwort der Recherche an der Schreibmarke einfügen: Absätze mit Fußnoten [1] und Quellenverzeichnis (#1488).
+     * Nur im Modus „Bearbeiten“; im Vorschlagsmodus und beim Ansehen bleibt das Kopieren.
+     */
+    kiBelegEinfuegen(index: number): void {
+      const nachricht = this.chatMessages[index]
+      if (!nachricht?.einfuegen || !editor || editor.isDestroyed) return
+      if (!editor.isEditable) {
+        showToast('Einfügen geht nur beim Bearbeiten. Sie können die Antwort kopieren.', 'info')
+        return
+      }
+      editor.chain().focus().insertContent(bereinigeKiHtml(nachricht.einfuegen)).run()
+      nachricht.einfuegen = null
+      this.chatMessages.push({ role: 'ai', content: 'Die Antwort steht mit Quellenverzeichnis an der Schreibmarke.' })
+    },
+
+    /** Antwort der Recherche als Text mit Quellen in die Zwischenablage */
+    async kiBelegKopieren(index: number): Promise<void> {
+      const text = this.chatMessages[index]?.kopiertext
+      if (!text) return
+      try {
+        await navigator.clipboard.writeText(text)
+        showToast('Antwort mit Quellen kopiert.', 'success')
+      } catch {
+        showToast('Kopieren war nicht möglich.', 'error')
+      }
     },
 
     closeAiPreview(): void {

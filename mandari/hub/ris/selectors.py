@@ -51,6 +51,7 @@ from insight_core.models import (
     OParlPaper,
     OParlPerson,
     OParlSource,
+    VorgangUrheber,
     withdrawn_q,
 )
 
@@ -1537,6 +1538,24 @@ def search_public_papers(
         )
         found = found.filter(Exists(beraten))
     return vorlagennummer.suchen(found, text, bedingung=woerter)
+
+
+def public_papers_of_originators(
+    bodies: Bodies, organization_ids: Iterable[object], text: str = "", *, limit: int = 8
+) -> list[OParlPaper]:
+    """
+    Nicht gelöschte Vorlagen der Kommunen, die eine der Fraktionen beantragt hat (antragstellende Fraktionen,
+    ``VorgangUrheber``, Issue #1138), neueste zuerst. Mit ``text`` nur solche, deren Name oder Drucksachennummer jedes
+    Wort enthält (Datenbank, wie ``search_public_papers``). Ohne bekannte Fraktion leer.
+    """
+    ids = [pk for pk in (_uuid(value) for value in organization_ids) if pk is not None]
+    if not ids:
+        return []
+    beantragt = VorgangUrheber.objects.filter(paper_id=OuterRef("pk"), organisation_id__in=ids)
+    found = public_papers(bodies).filter(Exists(beantragt))
+    for word in text.split()[:8]:
+        found = found.filter(Q(name__icontains=word) | Q(reference__icontains=word))
+    return list(found.order_by(F("date").desc(nulls_last=True), "-oparl_created")[:limit])
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,37 @@
+{% comment %}
+Rand einer Antwort aus den Ratsdaten (Issue #1488, Schritt 3): offene Punkte, Fundstellen mit denselben Nummern wie an
+den Fußnoten, weitere abgerufene Einträge. Gleich bei Antwortentwurf, Frage an die Ratsdaten und Recherche der
+Schreibhilfe. Kontext: beleg (apps.work.ris.belege.Belegt), praefix (Kennungen und data-testid; je Seite eindeutig),
+offen_hinweis (Satz unter den offenen Punkten). Fundstellen öffnen in einem neuen Fenster: Die Antwort wird nicht
+gespeichert und wäre nach einem Seitenwechsel weg.
+{% endcomment %}
+{% if beleg.offen %}
+<section aria-labelledby="{{ praefix }}-offen-titel" class="wf-beleg-offen" data-testid="{{ praefix }}-offen">
+    <h3 id="{{ praefix }}-offen-titel">Dazu liegt in den Ratsdaten nichts vor</h3>
+    <ul>
+        {% for punkt in beleg.offen %}<li>{{ punkt }}</li>{% endfor %}
+    </ul>
+    {% if offen_hinweis %}<p>{{ offen_hinweis }}</p>{% endif %}
+</section>
+{% endif %}
+{% if beleg.fundstellen %}
+<section aria-labelledby="{{ praefix }}-fundstellen-titel" class="wf-beleg-verzeichnis" data-testid="{{ praefix }}-fundstellen">
+    <h3 id="{{ praefix }}-fundstellen-titel">Fundstellen</h3>
+    <ol>
+        {% for fundstelle in beleg.fundstellen %}
+        <li>
+            <span class="wf-beleg-nummer" aria-hidden="true">{{ fundstelle.nummer }}</span>
+            <div class="min-w-0"><span class="sr-only">Fundstelle {{ fundstelle.nummer }}: </span><c-ui.textlink href="{{ fundstelle.url }}" extern class="wrap-break-word">{{ fundstelle.titel }}</c-ui.textlink><c-form.hinweis>{{ fundstelle.art }}</c-form.hinweis></div>
+        </li>
+        {% endfor %}
+    </ol>
+</section>
+{% endif %}
+{% if beleg.weitere %}
+<section aria-labelledby="{{ praefix }}-weitere-titel" class="wf-beleg-verzeichnis" data-testid="{{ praefix }}-weitere">
+    <h3 id="{{ praefix }}-weitere-titel">Außerdem abgerufen</h3>
+    <ul>
+        {% for fundstelle in beleg.weitere %}<li><c-ui.textlink href="{{ fundstelle.url }}" extern class="wrap-break-word">{{ fundstelle.titel }}</c-ui.textlink>{% if fundstelle.eigen %}<c-form.hinweis>Eigene Quelle</c-form.hinweis>{% endif %}</li>{% endfor %}
+    </ul>
+</section>
+{% endif %}

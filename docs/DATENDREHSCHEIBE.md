@@ -608,6 +608,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-11-10 | `3a63808d` + #1304 | erste Erhebung | 55 | 4 | 7 | 32 | 6 | 0 | 126 | – | 0 | 13 | 54 | – | – |
 | 2026-11-28 | `c33c6126` + #1607 | Befehlsschicht, K9 neu | 56 | 4 | 7 | 34 | 6 | 0 | 124 | – | 0 | 13 | 54 | – | 204 |
 | 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
+| 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
 
 ### 5.3 Zählregeln
 
@@ -903,19 +904,22 @@ Die Bausteine:
    cd mandari && python manage.py schnittstelle_beschreibung && cd ..   # docs/schnittstelle/openapi.json
    python scripts/check_event_contracts.py --write-catalog              # docs/EREIGNISKATALOG.md
    python scripts/check_view_writes_ratchet.py --update                 # Baseline sinkt
-   python scripts/check_schnittstelle.py                                # Befehlsparität
+   python scripts/check_schnittstelle.py                                # Befehlsparität (ohne Ausnahmen)
    ```
 
 9. **Tests** nach dem Muster von `apps/session/tests/test_befehle_textbausteine.py`: Oberfläche (Meldung, Objekt,
    Prüfprotokoll), Schnittstelle mit Browser-Sitzung und mit Access-Token samt „API-Zugang“, fehlendes Recht (403),
    Objekt eines anderen Mandanten (404), Fehler am Feld (422). Dass jeder freigegebene Befehl eine Operation hat und ohne
-   Anmeldung 401 antwortet, prüft `hub/api/tests/test_befehle.py` von selbst.
+   Anmeldung 401 antwortet, prüft `hub/api/tests/test_befehle.py` von selbst. `hub/api/tests/test_befehle_ein_weg.py`
+   prüft je Befehl mit dem ersten Beispiel des Vertrags, dass Oberfläche, Browser-Sitzung und Access-Token denselben
+   Handler des Eigentümers erreichen, und dass kein Code die Fachfunktion an Dispatcher und Rechten vorbei aufruft.
 10. **CHANGELOG** unter `[Unreleased]` ergänzen.
 
 ### 6.3 Regeln
 
 - Views schreiben nicht über das ORM (Ratchet K9). Neue Funktionen entstehen nur als Befehl.
-- Ein Weg: Oberfläche und Schnittstelle rufen denselben Befehl, keine zweite Prüfung in der View.
+- Ein Weg: Oberfläche und Schnittstelle rufen denselben Befehl, keine zweite Prüfung in der View. Fachfunktionen ruft
+  nur der Dispatcher; wer im Code eine braucht, sendet den Befehl (`ausfuehren`, sonst `InProcessClient`).
 - Jede Fachfunktion hat ein Recht; Objekte nur über `kontext.hole` bzw. Abfragen mit dem Mandanten.
 - Quittung, Meldungen und Protokoll ohne Inhalte.
 - Geheimnisse nie in die Quittung: Quittungen bleiben gespeichert und kommen bei Wiederholung zurück. Ein Token,

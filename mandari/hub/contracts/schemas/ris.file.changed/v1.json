@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:event:ris.file.changed:v1",
   "title": "Anlage geändert",
-  "description": "Eine Datei (Anlage) wurde hinzugefügt, ersetzt, umbenannt oder entfernt. Aggregat: File. Die Zugehörigkeit nennt, woran die Datei hängt; bei neuer Zugehörigkeit nennen previous_paper, previous_meeting und previous_agenda_item, woran sie nicht mehr hängt. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.",
+  "description": "Eine Datei (Anlage) wurde hinzugefügt, ersetzt, umbenannt oder entfernt, oder Angaben, die mandari zur Datei ergänzt, haben sich geändert (enriched). Aggregat: File. Die Zugehörigkeit nennt, woran die Datei hängt; bei neuer Zugehörigkeit nennen previous_paper, previous_meeting und previous_agenda_item, woran sie nicht mehr hängt. Ein Ereignis enriched nennt nur die Datei. Die Nutzlast enthält nur Kennungen, Codes und Feldnamen; Inhalte liest der Empfänger über die Lese-Fassade des RIS-Bestands.",
   "x-kind": "event",
   "x-owner": "hub.ris",
   "x-visibility": [
@@ -22,13 +22,14 @@
       "format": "uuid"
     },
     "change": {
-      "description": "Art der Änderung: added, replaced (neue Fassung), renamed, removed.",
+      "description": "Art der Änderung: added, replaced (neue Fassung), renamed, removed, enriched (von mandari ergänzte Angaben der Ausgabe: erkannter Text, Seitenzahl, Prüfsumme, Sperre des Inhalts; Issue #1229).",
       "type": "string",
       "enum": [
         "added",
         "replaced",
         "renamed",
-        "removed"
+        "removed",
+        "enriched"
       ]
     },
     "paper": {
@@ -78,6 +79,10 @@
       "change": "added",
       "agenda_item": "9a6f2c3e-5b1d-5c7a-8e2f-3d4c5b6a7e8f",
       "previous_agenda_item": "3e4f5a6b-7c8d-5e9f-8a0b-1c2d3e4f5a6b"
+    },
+    {
+      "file": "f1e2d3c4-b5a6-5978-8a9b-0c1d2e3f4a5b",
+      "change": "enriched"
     }
   ]
 }

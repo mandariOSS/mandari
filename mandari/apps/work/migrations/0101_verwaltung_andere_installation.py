@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("session", "0071_protokolldienst"),
-        ("work", "0099_position_andere_freitext"),
+        ("work", "0100_ordner_ki_quelle"),
     ]
 
     operations = [

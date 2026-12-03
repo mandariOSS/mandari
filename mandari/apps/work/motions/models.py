@@ -377,6 +377,15 @@ class DocumentFolder(models.Model):
         verbose_name="Nur für vereidigte Mitglieder",
     )
 
+    # Wissensbasis der Fraktion (Issue #1488, Schritt 4): Abschnitte der Dokumente in diesem Ordner und darunter dürfen
+    # in KI-Entwürfe einfließen (apps.work.ris.wissensbasis). Voreinstellung aus; Datenbank-Standardwert für den Rückfall.
+    ki_quelle = models.BooleanField(
+        default=False,
+        db_default=False,
+        editable=False,
+        verbose_name="Als Quelle für Entwürfe freigegeben",
+    )
+
     created_by = models.ForeignKey(
         "tenants.Membership",
         on_delete=models.SET_NULL,
@@ -492,6 +501,10 @@ class DocumentFolder(models.Model):
         ancestors = list(self.iter_ancestors())
         ancestors.reverse()
         return ancestors
+
+    def is_ki_source(self) -> bool:
+        """Ist dieser Ordner (direkt oder über einen übergeordneten) als Quelle für KI-Entwürfe freigegeben?"""
+        return self.ki_quelle or any(ancestor.ki_quelle for ancestor in self.get_ancestors())
 
     def is_shared_with_guests(self) -> bool:
         """Ist dieser Ordner (direkt oder über einen übergeordneten Ordner) für Gäste freigegeben?"""
@@ -815,6 +828,11 @@ NON_PUBLIC_MOVE_OUT = "Nichtöffentliche Unterlagen bleiben im Ordner „Nichtö
 NON_PUBLIC_MOVE_IN = (
     "Vorhandene Dokumente lassen sich nicht nach „Nichtöffentliche Vorgänge“ verschieben. "
     "Neue Unterlagen dort anlegen oder in der Fraktionssitzung einlesen."
+)
+
+#: Verschieben in einen Ordner, der als Quelle für KI-Entwürfe freigegeben ist (Wissensbasis, Issue #1488)
+KI_FOLDER_MOVE_DENIED = (
+    "Dieser Ordner ist als Quelle für Entwürfe freigegeben. Dorthin verschiebt nur, wer das Dokument freigeben darf."
 )
 
 #: Feste Meldungen zu Ordnern, die für Gäste freigegeben sind (Issue #582)
@@ -1653,6 +1671,16 @@ class Motion(EncryptionMixin, models.Model):
         if target is None or not target.is_shared_with_guests() or self.can_share(membership):
             return ""
         return GUEST_FOLDER_MOVE_DENIED
+
+    def ki_folder_move_denied(self, target, membership) -> str:
+        """
+        Feste Meldung, wenn ``membership`` das Dokument nicht nach ``target`` verschieben darf, weil der Ordner als
+        Quelle für KI-Entwürfe freigegeben ist (Wissensbasis, Issue #1488), sonst ``""``. Dort geht ein Dokument der
+        ganzen Organisation an den KI-Dienst; das Verschieben ist deshalb eine Freigabe und braucht ``can_share``.
+        """
+        if target is None or self.visibility != "organization" or not target.is_ki_source():
+            return ""
+        return "" if self.can_share(membership) else KI_FOLDER_MOVE_DENIED
 
     def _folder_share_applies(self, created_by_id) -> bool:
         """

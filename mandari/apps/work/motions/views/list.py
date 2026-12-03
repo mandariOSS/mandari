@@ -24,6 +24,7 @@ from apps.common.mixins import WorkViewMixin
 from apps.common.next_url import safe_next_url
 from apps.work.befehle import antrag_freigaben, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
+from apps.work.ris import wissensbasis
 from apps.work.stats_text import documents_sentence, documents_sentence_links
 
 from .. import freigaben
@@ -258,6 +259,12 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["root_document_count"] = visible.count()
         context["can_create_folder"] = self.membership.has_permission("motions.create")
         context["folder_color_choices"] = DocumentFolder.COLOR_CHOICES
+        # Schalter „Als Quelle für Entwürfe freigeben“ nur mit zugelassenem KI-Endpunkt (Wissensbasis, #1488)
+        context["ki_quellen_zugelassen"] = wissensbasis.zugelassen(self.organization)
+        # Ohne Zulassung bleibt der Schalter, solange ein Ordner freigegeben ist: Die Freigabe lässt sich zurücknehmen
+        context["ki_quellen_moeglich"] = context["ki_quellen_zugelassen"] or any(
+            eintrag["folder"].ki_quelle for eintrag in context["folder_entries"]
+        )
 
         # Aktive Filter (ohne ordner/page) für Ordner-Links erhalten
         preserved = self.request.GET.copy()
@@ -349,6 +356,16 @@ class DocumentFolderUpdateView(WorkViewMixin, View):
             return redirect(back_url)
 
         folder = DocumentFolder.objects.get(pk=folder_id)
+        # Wissensbasis (#1488): nur wenn der Dialog den Schalter angeboten hat, sonst bleibt die Freigabe, wie sie ist
+        if request.POST.get("ki_quelle_angezeigt") == "1":
+            gewuenscht = request.POST.get("ki_quelle") == "on"
+            if folder.ki_quelle != gewuenscht:
+                quelle = ausfuehren(
+                    request, antrag_freigaben.ORDNER_KI_QUELLE, {"folder": folder_id, "source": gewuenscht}
+                )
+                if not quelle.ok:
+                    messages.error(request, quelle.meldung)
+                    return redirect(back_url)
         messages.success(request, f"Ordner '{folder.name}' aktualisiert.")
         return redirect(back_url)
 
