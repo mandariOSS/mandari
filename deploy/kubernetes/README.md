@@ -91,6 +91,7 @@ PR-Prüfung vergleicht sie mit dem Chart). Für Updates ist Helm deutlich bequem
 | `domain` | – | Adresse der Installation, Pflichtangabe |
 | `image.tag` | `latest` | Version aller drei Images; in Produktion fest setzen |
 | `app.replicas` | `1` | Mehr als eine Replik braucht `persistence.accessMode: ReadWriteMany` |
+| `webPublic.enabled`, `webPublic.replicas`, `webPublic.dbPoolMax` | `false`, `1`, `""` | Bürgerportal als eigene Prozessrolle `web-public`: eigene Pods (wie die Anwendung, `PROZESSROLLE=web-public`) mit eigenen Grenzen (`webPublic.resources`) und eigenem Pool (`DB_POOL_MAX`); der Ingress schickt `/insight` und `/public` dorthin ([DEPLOYMENT.md](../../DEPLOYMENT.md#eigene-prozessrolle-für-das-bürgerportal-issue-1593)) |
 | `postgres.enabled` | `true` | Auf `false` bei verwalteter Datenbank, dann `externalDatabase.url` setzen |
 | `redis.enabled` | `true` | Analog mit `externalRedis.url` |
 | `elasticsearch.enabled` | `true` | Aus: Suche läuft über die Datenbank, spart etwa 2 GB Arbeitsspeicher |
