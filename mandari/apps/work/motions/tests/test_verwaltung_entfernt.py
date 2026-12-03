@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import gzip
 import time
+import types
 from datetime import timedelta
 from typing import Any, cast
 
@@ -396,7 +397,9 @@ def test_festhalten_nur_mit_abrufbarem_antrag(antrag: Motion, autorin: Any, verw
         )
     )
     # Selbst vorgemerkt: Den Antrag des anderen Tokens sieht die Verbindung bei der Verwaltung nicht
-    ris_submission.remember_remote_submitter(antrag.organization_id, quittung.aggregate_id, autorin.pk)
+    ris_submission.remember_remote_submitter(
+        antrag.organization_id, quittung.aggregate_id, autorin.pk, ris_submission.get_connection(antrag.organization)
+    )
     befehl = Command(
         name=einreichung.FESTHALTEN,
         body=einreichung.inhalt(antrag, quittung.aggregate_id, einreichung.ENTFERNT),
@@ -626,6 +629,87 @@ def test_verspaetete_antwort_trifft_nicht_den_neuen_token(
     assert AdministrationConnection.objects.get(pk=verbunden.pk).remote_error == ""
 
 
+def test_verspaetete_antwort_nach_erneutem_verbinden_mit_demselben_token(
+    org: Any, autorin: Any, verbunden: AdministrationConnection, token: tuple[SessionAPIToken, str]
+) -> None:
+    """Auch mit demselben Token gilt eine Antwort für die vorige Verbindung nicht für die neue."""
+    AdministrationConnection.objects.filter(pk=verbunden.pk).update(connected_at=timezone.now() - timedelta(minutes=5))
+    alt = AdministrationConnection.objects.get(pk=verbunden.pk)
+    neu = ris_submission.connect_remote(org, token[1], autorin, ADRESSE)
+    assert neu.token_hash == alt.token_hash
+
+    ris_submission.record_remote_error(alt, "anmeldung")
+    assert AdministrationConnection.objects.get(pk=verbunden.pk).remote_error == ""
+
+    # Eine verspätete Erfolgsmeldung hebt eine Störung der neuen Verbindung ebenso wenig auf
+    ris_submission.record_remote_error(neu, "anmeldung")
+    alt.remote_checked_at = None
+    ris_submission.record_remote_reachable(alt)
+    assert AdministrationConnection.objects.get(pk=verbunden.pk).remote_error == "anmeldung"
+
+
+def test_neu_verbunden_zwischen_senden_und_festhalten(
+    org: Any, antrag: Motion, autorin: Any, token: tuple[SessionAPIToken, str]
+) -> None:
+    """Das Festhalten geht nicht über eine Verbindung, mit der der Antrag nicht gesendet wurde."""
+    AdministrationConnection.objects.filter(organization=org).update(connected_at=timezone.now() - timedelta(minutes=5))
+    receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    ris_submission.connect_remote(org, token[1], autorin, ADRESSE)
+
+    with pytest.raises(ris_submission.SubmissionError) as fehler:
+        ris_submission.record_in_work(antrag, autorin, receipt.aggregate_id, key="festhalten", via="entfernt")
+
+    assert str(fehler.value) == einreichung.VERBINDUNG_GEAENDERT
+    assert not RemoteSubmission.objects.exists()
+
+
+def test_ohne_verbindung_kein_zweites_lesen(antrag: Motion, autorin: Any, gegenstelle: list[httpx.Request]) -> None:
+    """Las der Aufrufer keine Verbindung, sendet ``send_submission`` nicht über eine inzwischen bestehende."""
+    gegenstelle.clear()
+
+    with pytest.raises(ris_submission.SubmissionError):
+        ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag), connection=None)
+
+    assert gegenstelle == []
+    assert not SessionApplication.objects.exists()
+
+
+def test_naechster_abruf_ab_beginn_des_laufs(
+    org: Any, antrag: Motion, autorin: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ein langer Sammellauf schiebt spätere Einreichungen nicht hinter den nächsten Lauf."""
+    zweites = Motion.objects.create(
+        organization=org, author=autorin, title="Zweiter Antrag", visibility="organization", status="approved"
+    )
+    cast(Any, zweites).set_content_encrypted(INHALT)
+    zweites.save()
+    einreichungen = [_einreichen(antrag, autorin), _einreichen(zweites, autorin)]
+    RemoteSubmission.objects.update(next_sync_at=None)
+    beginn = timezone.now()
+    uhr = [beginn]
+    # Nur die Uhr des Abrufs geht vor: Jeder Abruf dauert hier zehn Minuten
+    uhrzeit = types.SimpleNamespace(**{name: getattr(timezone, name) for name in dir(timezone) if name[0] != "_"})
+    uhrzeit.now = lambda: uhr[0]
+    monkeypatch.setattr(administration_feedback, "timezone", uhrzeit)
+    echt = verwaltung_entfernt.rueckmeldung_holen
+
+    def langsam(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return echt(*args, **kwargs)
+        finally:
+            uhr[0] += timedelta(minutes=10)
+
+    monkeypatch.setattr(verwaltung_entfernt, "rueckmeldung_holen", langsam)
+
+    assert administration_feedback.sync_remote_due() == 2
+
+    for eingereicht in einreichungen:
+        eingereicht.refresh_from_db()
+        assert eingereicht.next_sync_at == (
+            beginn + administration_feedback.SYNC_INTERVAL - administration_feedback.SYNC_PUFFER
+        )
+
+
 def test_naechster_abruf_am_takt(antrag: Motion, autorin: Any) -> None:
     eingereicht = _einreichen(antrag, autorin)
     SessionApplication.objects.filter(pk=eingereicht.application_id).update(status="received")
@@ -645,6 +729,13 @@ def test_naechster_abruf_am_takt(antrag: Motion, autorin: Any) -> None:
         ("https://ris.example/ris", "https://ris.example/ris-alt/api/v1/x", False),
         ("https://ris.example", "https://ris.example/api/v1/x", True),
         ("https://ris.example", "https://anderswo.example/api/v1/x", False),
+        # Punktsegmente, auch kodiert: httpx und Server normalisieren sie erst nach der Prüfung
+        ("https://ris.example/ris", "https://ris.example/ris/../ris-alt/api/v1/x", False),
+        ("https://ris.example/ris", "https://ris.example/ris/%2e%2e/ris-alt/api/v1/x", False),
+        ("https://ris.example/ris", "https://ris.example/ris/.%2E/ris-alt/api/v1/x", False),
+        ("https://ris.example/ris", "https://ris.example/ris/./api/v1/x", False),
+        ("https://ris.example/ris", "https://ris.example/ris/api%2f..%2f..%2fris-alt/x", False),
+        ("https://ris.example/ris", "https://ris.example/ris/api..v1/x", True),
     ],
 )
 def test_pfad_der_installation_an_der_segmentgrenze(adresse: str, url: str, erlaubt: bool) -> None:
@@ -659,6 +750,17 @@ def test_kaputte_angaben_und_lange_wartezeiten() -> None:
     assert verwaltung_entfernt.warten("9" * 5000) == verwaltung_entfernt.MAX_WARTEN
     assert verwaltung_entfernt.warten("7200") == 7200
     assert verwaltung_entfernt.warten("٣") is None  # keine ASCII-Ziffer
+    # Führende Nullen sind zulässig, auch viele
+    assert verwaltung_entfernt.warten("000001") == 1
+    assert verwaltung_entfernt.warten("0" * 5000 + "60") == 60
+    assert verwaltung_entfernt.warten("0000") == 0
+
+
+def test_punktsegmente_in_adresse_und_rueckmeldeadresse() -> None:
+    assert _fehler(verwaltung_entfernt.adresse_pruefen, "https://ris.example/ris/../ris-alt") == "adresse"
+    assert _fehler(verwaltung_entfernt.adresse_pruefen, "https://ris.example/ris/%2E%2E/ris-alt") == "adresse"
+    for angabe in ("/ris/../ris-alt/{id}/", "/ris/%2e%2e/ris-alt/{id}/", "/ris/api%5c..%5cx/{id}/"):
+        assert _fehler(verwaltung_entfernt._rueckmeldeadresse, "https://ris.example/ris", angabe) == "antwort"
 
 
 def test_langer_name_der_verwaltung(monkeypatch: pytest.MonkeyPatch, token: Any) -> None:

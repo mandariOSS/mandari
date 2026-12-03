@@ -44,6 +44,10 @@ ENTFERNT: Final = "entfernt"
 
 EINREICHUNG_UNBEKANNT: Final = "Die Einreichung ist nicht bekannt."
 KEINE_ANDERE_INSTALLATION: Final = "Die Organisation ist mit keiner Verwaltung in einer anderen Installation verbunden."
+VERBINDUNG_GEAENDERT: Final = (
+    "Die Verbindung zur Verwaltung wurde seit dem Einreichen geändert. Der Antrag ist bei der bisherigen Verwaltung "
+    "eingegangen; bitte dort nachfragen, bevor Sie ihn erneut einreichen."
+)
 
 
 def inhalt(motion: Motion, einreichung: Any, via: str = SESSION) -> dict[str, str]:
@@ -76,9 +80,13 @@ def _stand_bei_anderer_installation(kontext: Kontext) -> tuple[Any, dict[str, An
     if verbindung is None or not verbindung.is_remote:
         raise CommandError.of(409, "einreichung-nicht-festgehalten", KEINE_ANDERE_INSTALLATION)
     kennung = kontext.inhalt["submission"]
-    if ris_submission.remote_submitter(kontext.organization.pk, kennung) != str(kontext.membership.pk):
+    vormerkung = ris_submission.remote_submitter(kontext.organization.pk, kennung)
+    if vormerkung is None or vormerkung[0] != str(kontext.membership.pk):
         # Wie in derselben Installation: nur, was diese Person eben über die Verbindung eingereicht hat
         raise CommandError.of(404, "nicht-gefunden", EINREICHUNG_UNBEKANNT)
+    if vormerkung[1] != ris_submission.connection_version(verbindung):
+        # Seit dem Senden neu verbunden (andere Verwaltung oder neuer Token): Der Antrag ging an die bisherige
+        raise CommandError.of(409, "einreichung-nicht-festgehalten", VERBINDUNG_GEAENDERT)
     try:
         return verbindung, verwaltung_entfernt.rueckmeldung_holen(verbindung, kennung)
     except verwaltung_entfernt.VerwaltungError as fehler:

@@ -263,15 +263,28 @@ def connect_remote(organization, raw_token: str, membership, address: str):
     return connection
 
 
-def record_remote_error(connection, code: str) -> None:
-    """Störung der Verbindung zu einer anderen Installation festhalten (Betriebsdaten, erscheint in den Einstellungen)."""
+def dieselbe_fassung(connection) -> Any:
+    """
+    Die Verbindung, nur solange sie dieselbe Fassung hat wie beim Aufruf: gleicher Token und gleicher Zeitpunkt des
+    Verbindens (``connected_at`` ändert sich bei jedem Verbinden, auch mit demselben Token).
+    """
     from .models import AdministrationConnection
 
-    # Nur für dieselbe Fassung der Verbindung: Hat die Organisation inzwischen einen neuen Token hinterlegt, gilt eine
-    # verspätete Antwort für den alten nicht für den neuen
-    AdministrationConnection.objects.filter(pk=connection.pk, token_hash=connection.token_hash).update(
-        remote_error=code, remote_error_at=timezone.now()
+    return AdministrationConnection.objects.filter(
+        pk=connection.pk, token_hash=connection.token_hash, connected_at=connection.connected_at
     )
+
+
+def connection_version(connection) -> str:
+    """Kennung der Fassung einer Verbindung (Verbindung und Zeitpunkt des Verbindens) für die Vormerkung."""
+    return f"{connection.pk}@{connection.connected_at.isoformat()}"
+
+
+def record_remote_error(connection, code: str) -> None:
+    """Störung der Verbindung zu einer anderen Installation festhalten (Betriebsdaten, erscheint in den Einstellungen)."""
+    # Nur für dieselbe Fassung der Verbindung (``dieselbe_fassung``): Nach erneutem Verbinden, auch mit demselben Token,
+    # gilt eine verspätete Antwort nicht mehr
+    dieselbe_fassung(connection).update(remote_error=code, remote_error_at=timezone.now())
     connection.remote_error = code
 
 
@@ -281,11 +294,9 @@ REACHABLE_EVERY = timedelta(hours=1)
 
 def record_remote_reachable(connection) -> None:
     """Gegenstelle erreicht: Störung aufheben (Betriebsdaten); ohne Störung höchstens einmal je Stunde schreiben."""
-    from .models import AdministrationConnection
-
     now = timezone.now()
     checked = connection.remote_checked_at
-    dieselbe = AdministrationConnection.objects.filter(pk=connection.pk, token_hash=connection.token_hash)
+    dieselbe = dieselbe_fassung(connection)
     if not connection.remote_error and checked is not None and now - checked < REACHABLE_EVERY:
         # Kürzlich erreicht: nur eine inzwischen gespeicherte Störung (paralleler Aufruf) aufheben, sonst nichts schreiben
         dieselbe.exclude(remote_error="").update(remote_error="", remote_error_at=None)
@@ -645,6 +656,10 @@ def record_in_work(motion: Any, membership: Any, submission_id: Any, *, via: str
         raise SubmissionError(str(exc.problem.detail)) from None
 
 
+#: Ohne Angabe liest ``send_submission`` die Verbindung selbst
+_LESEN: Any = object()
+
+
 def via_for(connection: Any) -> str:
     """Weg des Festhaltens (``work.document.record_submission``) zur Verbindung, mit der eingereicht wurde."""
     return "entfernt" if connection is not None and connection.is_remote else "session"
@@ -657,7 +672,7 @@ def send_submission(
     *,
     skipped: list[str] | None = None,
     key: str | None = None,
-    connection: Any = None,
+    connection: Any = _LESEN,
 ):
     """
     Antrag an die verbundene Verwaltung übergeben (Befehl ``submission.submit``); liefert die Quittung von Session.
@@ -674,8 +689,10 @@ def send_submission(
     """
     from hub.commands import Command, CommandError
 
-    # ``connection``: die Verbindung, die der Aufrufer auch für das Festhalten nutzt (sonst hier gelesen)
-    connection = connection if connection is not None else get_connection(motion.organization)
+    # ``connection``: die Verbindung, die der Aufrufer auch für das Festhalten nutzt, auch ``None`` (dann ohne zweites
+    # Lesen „nicht verbunden“); ohne Angabe hier gelesen
+    if connection is _LESEN:
+        connection = get_connection(motion.organization)
     usable, reason = connection_state(connection)
     if not usable:
         raise SubmissionError(reason)
@@ -707,7 +724,7 @@ def send_submission(
             raise SubmissionError(problem_message(exc.problem, remote=remote)) from None
         if remote:
             record_remote_reachable(connection)
-            remember_remote_submitter(motion.organization_id, receipt.aggregate_id, membership.pk)
+            remember_remote_submitter(motion.organization_id, receipt.aggregate_id, membership.pk, connection)
 
     abgelehnt = receipt.data.get("attachments_rejected")
     for entry in abgelehnt if isinstance(abgelehnt, list) else ():
@@ -741,22 +758,28 @@ def _submitter_key(organization_id: Any, application_id: Any) -> str:
     return f"work:entfernt:einreichung:{organization_id}:{application_id}"
 
 
-def remember_remote_submitter(organization_id: Any, application_id: Any, membership_id: Any) -> None:
+def remember_remote_submitter(organization_id: Any, application_id: Any, membership_id: Any, connection: Any) -> None:
     """
-    Wer bei einer anderen Installation eingereicht hat, merkt sich Work für das Festhalten (``via: entfernt``): Die
-    Gegenstelle kennt die Personen dieser Installation nicht. Wie in derselben Installation hält nur diese Person den
-    Antrag fest; eine Wiederholung der Einreichung (dieselbe Quittung) merkt ihn erneut vor.
+    Wer bei einer anderen Installation eingereicht hat und über welche Fassung der Verbindung, merkt sich Work für das
+    Festhalten (``via: entfernt``): Die Gegenstelle kennt die Personen dieser Installation nicht. Wie in derselben
+    Installation hält nur diese Person den Antrag fest, und nur, solange die Verbindung dieselbe ist (sonst ging der
+    Antrag an eine andere Verwaltung). Eine Wiederholung der Einreichung (dieselbe Quittung) merkt ihn erneut vor.
     """
     from django.core.cache import cache
 
-    cache.set(_submitter_key(organization_id, application_id), str(membership_id), REMOTE_SUBMITTER_TTL)
+    wert = f"{membership_id}|{connection_version(connection)}"
+    cache.set(_submitter_key(organization_id, application_id), wert, REMOTE_SUBMITTER_TTL)
 
 
-def remote_submitter(organization_id: Any, application_id: Any) -> str | None:
+def remote_submitter(organization_id: Any, application_id: Any) -> tuple[str, str] | None:
+    """(Mitgliedschaft, Fassung der Verbindung) der Vormerkung, sonst ``None``."""
     from django.core.cache import cache
 
     value = cache.get(_submitter_key(organization_id, application_id))
-    return str(value) if value else None
+    if not isinstance(value, str) or "|" not in value:
+        return None
+    mitgliedschaft, _, fassung = value.partition("|")
+    return mitgliedschaft, fassung
 
 
 def _remote_problem(connection, problem) -> None:

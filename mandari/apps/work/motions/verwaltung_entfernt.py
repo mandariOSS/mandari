@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Final
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import httpcore
 import httpx
@@ -131,6 +131,7 @@ def adresse_pruefen(roh: str) -> str:
         or teile.username
         or teile.password
         or len(adresse) > MAX_ADRESSE
+        or not _pfad_ohne_sprung(teile.path)
     ):
         raise VerwaltungError("adresse")
     if teile.scheme != "https" and not _http_erlaubt():
@@ -281,12 +282,27 @@ def _zieladresse(adresse: str, url: str) -> str:
         basis, ziel = urlsplit(adresse), urlsplit(url)
     except ValueError:
         raise VerwaltungError("antwort") from None
+    # Keine Punktsegmente, auch nicht kodiert: httpx normalisierte /ris/../ris-alt/… nach der Prüfung zu /ris-alt/…
+    if not _pfad_ohne_sprung(ziel.path) or not _pfad_ohne_sprung(basis.path):
+        raise VerwaltungError("antwort")
     # Pfad der Installation an einer Segmentgrenze: /ris/api/… ja, /ris-alt/api/… nein
     pfad = basis.path.rstrip("/")
     unter_installation = not pfad or ziel.path == pfad or ziel.path.startswith(f"{pfad}/")
     if (ziel.scheme, ziel.netloc) != (basis.scheme, basis.netloc) or not unter_installation:
         raise VerwaltungError("antwort")
     return url
+
+
+def _pfad_ohne_sprung(pfad: str) -> bool:
+    """
+    Pfad ohne ``.``- und ``..``-Segmente, auch prozentkodiert (``%2e``, ``%2E%2e`` …), und ohne kodierte Trenner
+    (``%2f``, ``%5c``) oder Rückstriche: Er bleibt nach jeder Normalisierung derselbe.
+    """
+    for segment in pfad.split("/"):
+        klar = unquote(segment)
+        if klar in {".", ".."} or "/" in klar or "\\" in klar:
+            return False
+    return True
 
 
 def _abruf(adresse: str, url: str, token: str) -> tuple[int, Any, httpx.Headers]:
@@ -327,8 +343,9 @@ def warten(wert: str | None) -> int | None:
         return None
     wert = wert.strip()
     if wert.isascii() and wert.isdigit():
-        # Lange Ziffernfolgen gar nicht erst umwandeln (Grenze der Ganzzahlumwandlung)
-        return MAX_WARTEN if len(wert) > len(str(MAX_WARTEN)) else min(int(wert), MAX_WARTEN)
+        # Führende Nullen sind zulässig (RFC 9110); lange Ziffernfolgen gar nicht erst umwandeln
+        ziffern = wert.lstrip("0") or "0"
+        return MAX_WARTEN if len(ziffern) > len(str(MAX_WARTEN)) else min(int(ziffern), MAX_WARTEN)
     try:
         zeitpunkt = parsedate_to_datetime(wert)
     except (TypeError, ValueError):

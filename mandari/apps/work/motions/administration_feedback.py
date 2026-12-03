@@ -424,9 +424,14 @@ def sync_remote(remote: RemoteSubmission) -> list[Event]:
     return _sync_remote(remote)[0]
 
 
-def _sync_remote(remote: RemoteSubmission) -> tuple[list[Event], Any]:
-    """Wie :func:`sync_remote`, dazu der ``VerwaltungError`` eines gescheiterten Abrufs (sonst ``None``)."""
+def _sync_remote(remote: RemoteSubmission, beginn: datetime | None = None) -> tuple[list[Event], Any]:
+    """
+    Wie :func:`sync_remote`, dazu der ``VerwaltungError`` eines gescheiterten Abrufs (sonst ``None``). ``beginn``: Beginn
+    des Laufs, nach dem sich der nächste Termin richtet (ohne Angabe jetzt).
+    """
     from . import ris_submission, verwaltung_entfernt
+
+    beginn = beginn or timezone.now()
 
     motion = Motion.objects.select_related("organization", "author__user", "responsible__user").get(pk=remote.motion_id)
     connection = ris_submission.get_connection(motion.organization)
@@ -446,7 +451,7 @@ def _sync_remote(remote: RemoteSubmission) -> tuple[list[Event], Any]:
 
     if data == remote.feedback and not remote.sync_error:
         # Unverändert: nur den nächsten Abruf festhalten (keine weiteren Schreibvorgänge je Abruf)
-        RemoteSubmission.objects.filter(pk=remote.pk).update(next_sync_at=_next_sync())
+        RemoteSubmission.objects.filter(pk=remote.pk).update(next_sync_at=_next_sync(beginn))
         return [], None
     feedback = feedback_from_dict(data)
     with transaction.atomic():
@@ -458,7 +463,7 @@ def _sync_remote(remote: RemoteSubmission) -> tuple[list[Event], Any]:
             cast(Any, remote).set_reference_encrypted(data["reference"])
         remote.abgeschlossen = is_final(data)
         remote.feedback_at = timezone.now()
-        remote.next_sync_at = _next_sync()
+        remote.next_sync_at = _next_sync(beginn)
         remote.sync_error = ""
         remote.save(
             update_fields=[
@@ -480,12 +485,13 @@ def _sync_remote(remote: RemoteSubmission) -> tuple[list[Event], Any]:
     return new_events, None
 
 
-def _next_sync() -> datetime:
+def _next_sync(beginn: datetime) -> datetime:
     """
-    Nächster Abruf nach einem erfolgreichen: am Takt des Zeitplans, nicht am Ende dieses Abrufs. Eine Minute Puffer,
-    damit der nächste Lauf eine Einreichung nicht nur deshalb auslässt, weil ihr Abruf in diesem Lauf etwas dauerte.
+    Nächster Abruf nach einem erfolgreichen: am Takt des Zeitplans, gerechnet ab dem Beginn des Laufs, nicht ab dem Ende
+    dieses Abrufs. So wählt der nächste Lauf auch Einreichungen aus, die in einem langen Sammellauf spät dran waren;
+    eine Minute Puffer für die Ungenauigkeit des Takts.
     """
-    return timezone.now() + SYNC_INTERVAL - SYNC_PUFFER
+    return beginn + SYNC_INTERVAL - SYNC_PUFFER
 
 
 def is_final(data: dict[str, Any]) -> bool:
@@ -522,16 +528,17 @@ def sync_remote_due(limit: int = SYNC_BATCH) -> int:
     if not cache.add(SYNC_LOCK, 1, timeout=SYNC_LOCK_SECONDS):
         return 0
     count = 0
+    beginn = timezone.now()
     gestoert: dict[Any, tuple[str, timedelta]] = {}
     try:
-        for remote in list(remote_due().select_related("motion__organization")[:limit]):
+        for remote in list(remote_due(beginn).select_related("motion__organization")[:limit]):
             organisation = remote.motion.organization_id
             if organisation in gestoert:
                 code, wait = gestoert[organisation]
                 _remote_state(remote, error=code, wait=wait)
                 continue
             try:
-                _events, fehler = _sync_remote(remote)
+                _events, fehler = _sync_remote(remote, beginn)
             except Exception:  # noqa: BLE001 – ein Fehler je Einreichung stoppt den Lauf nicht
                 logger.exception(
                     "Rückmeldung aus einer anderen Installation für Dokument %s gescheitert", remote.motion_id

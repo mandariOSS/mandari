@@ -241,7 +241,7 @@ Issue #1695); den Token braucht Work bei jedem Aufruf.
   Beachtung von `Retry-After`. Ist eine Gegenstelle gestört, lässt der Lauf die übrigen Einreichungen derselben
   Organisation aus. Gespeichert wird nur eine bereinigte Form mit bekannten Feldern und begrenzten Längen
   (`remote_feedback_clean`), und nur, wenn sich der Stand geändert hat; der nächste Abruf richtet sich nach dem Takt
-  (15 Minuten weniger eine Minute Puffer). Ob ein Stand endgültig ist, steht unverschlüsselt in
+  ab Beginn des Laufs (15 Minuten weniger eine Minute Puffer), auch bei langen Sammelläufen. Ob ein Stand endgültig ist, steht unverschlüsselt in
   `RemoteSubmission.abgeschlossen`, damit der Zeitplan nur offene Einreichungen abfragt. Status, Ereignisse und Benachrichtigungen entstehen wie in derselben Installation; die
   Seiten zeigen Eingangsnummer, Drucksachennummer, Stationen und Beschluss genauso. Abgeschlossene Anträge (Beschluss,
   zurückgenommen, abgelehnt) ruft er nicht mehr ab.
@@ -251,14 +251,15 @@ Issue #1695); den Token braucht Work bei jedem Aufruf.
   deflate, nie mehrfach kodiert; `insight_core.services.redirects.read_limited`). Von der Adresse des Rückmeldestands
   nimmt Work nur den Pfad; die Adresse der Installation steht in einer Schreibweise (Host klein, ohne Standardport).
   Texte der Gegenstelle zeigt Work nie an. Der Pfad der Installation gilt an einer Segmentgrenze (`/ris/…`, nie
-  `/ris-alt/…`). Status der Verbindung (`remote_error`) schreibt Work nur für den Token, mit dem der Aufruf lief. In der Demo-Instanz sind Verbindungen zu anderen Installationen
-  abgeschaltet.
+  `/ris-alt/…`); Pfade mit `.`- oder `..`-Segmenten, auch prozentkodiert, und kodierte Schrägstriche lehnt Work ab.
+  Status der Verbindung (`remote_error`) schreibt Work nur für die Fassung der Verbindung, mit der der Aufruf lief
+  (Token und Zeitpunkt des Verbindens). In der Demo-Instanz sind Verbindungen zu anderen Installationen abgeschaltet.
 - **Störungen:** Lehnt die Gegenstelle den Token ab (401, 403), gilt die Verbindung als gestört; die Einstellungen
   zeigen es, und Einreichen geht erst nach einem neuen Token wieder. Kurze Ausfälle zeigt die Seite als Hinweis.
-  Bei der Verwaltung gehört eine Einreichung zum Zugang, mit dem sie einging. Für einen Tokenwechsel erneuert die
-  Verwaltung deshalb den Zugang (Einstellungen › Einreichungs-Zugänge › Erneuern, `session.api_token.renew`, #1723): Die
-  Fraktion trägt nur das neue Token ein und sieht den Stand früherer Einreichungen weiter. Mit einem ganz neuen Zugang
-  bleibt der Stand früherer Einreichungen beim letzten abgerufenen.
+  Verbindet jemand die Organisation zwischen Senden und Festhalten neu, hält Work den Antrag nicht über die neue
+  Verbindung fest (409); die Seite nennt die Eingangsnummer bei der bisherigen Verwaltung.
+  Bei der Verwaltung gehört eine Einreichung zum Zugang, mit dem sie einging. Mit einem neuen Zugang bleibt der
+  Stand früherer Einreichungen beim letzten abgerufenen.
 - Dateien: `apps/work/motions/verwaltung_entfernt.py`, `apps/session/api/verbund.py`; Tests
   `apps/work/motions/tests/test_verwaltung_entfernt.py` (getrennte Installationen über HTTP),
   `apps/session/tests/test_einreichung_verbund.py`.
