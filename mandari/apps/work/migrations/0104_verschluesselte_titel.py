@@ -7,7 +7,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("work", "0102_verschluesselte_dateien"),
+        ("work", "0103_verschluesselte_dateien"),
     ]
 
     operations = [
