@@ -12640,6 +12640,160 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.role_assignment.create/v1": {
+      "post": {
+        "operationId": "befehl_session_role_assignment_create_v1",
+        "summary": "Rolle mit Geltungsbereich oder Frist zuweisen",
+        "description": "Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Mandantenweit und unbefristet ist ebenfalls „Rollen zuweisen“ (422). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.role_assignment.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.role_assignment.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.role_assignment.revoke/v1": {
+      "post": {
+        "operationId": "befehl_session_role_assignment_revoke_v1",
+        "summary": "Zuweisung mit Geltungsbereich oder Frist aufheben",
+        "description": "Die Verwaltung hebt eine Zuweisung mit Geltungsbereich oder Frist auf; sie bleibt als Nachweis (Issue #775). Rollen ohne Geltungsbereich und Frist entzieht „Rollen zuweisen“ (409). Die Rolle muss im eigenen Umfang liegen (403). Eine schon aufgehobene Zuweisung bleibt unverändert. Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.role_assignment.revoke",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.role_assignment.revoke.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.sepa_debtor.save/v1": {
       "post": {
         "operationId": "befehl_session_sepa_debtor_save_v1",
@@ -60073,6 +60227,113 @@
             "permissions": [
               "view_meetings"
             ]
+          }
+        ]
+      },
+      "befehl.session.role_assignment.create.v1": {
+        "title": "Rolle mit Geltungsbereich oder Frist zuweisen",
+        "description": "Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Mandantenweit und unbefristet ist ebenfalls „Rollen zuweisen“ (422). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user",
+          "role",
+          "scope_type",
+          "note"
+        ],
+        "properties": {
+          "user": {
+            "title": "Person",
+            "description": "Kennung des Zugangs der Person im Mandanten.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "title": "Rolle",
+            "description": "Kennung der Rolle des Mandanten.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope_type": {
+            "title": "Art des Geltungsbereichs",
+            "description": "koerperschaft, gremium oder amt; mandant nur zusammen mit einer Frist.",
+            "type": "string",
+            "enum": [
+              "mandant",
+              "koerperschaft",
+              "gremium",
+              "amt"
+            ]
+          },
+          "scope_id": {
+            "title": "Geltungsbereich",
+            "description": "Kennung der Körperschaft, des Gremiums bzw. des Amts; fehlt bei mandant.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "valid_from": {
+            "title": "Gültig ab",
+            "description": "Erster Tag der Gültigkeit (einschließlich); ohne Angabe sofort.",
+            "type": "string",
+            "format": "date"
+          },
+          "valid_until": {
+            "title": "Gültig bis",
+            "description": "Letzter Tag der Gültigkeit (einschließlich); ohne Angabe unbefristet.",
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "title": "Anlass",
+            "description": "Anlass der Zuweisung für das Prüfprotokoll, z. B. Vertretung oder Zuständigkeit.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "examples": [
+          {
+            "user": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+            "role": "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e",
+            "scope_type": "amt",
+            "scope_id": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+            "valid_until": "2027-03-31",
+            "note": "Sachbearbeitung Bauamt"
+          }
+        ]
+      },
+      "befehl.session.role_assignment.revoke.v1": {
+        "title": "Zuweisung mit Geltungsbereich oder Frist aufheben",
+        "description": "Die Verwaltung hebt eine Zuweisung mit Geltungsbereich oder Frist auf; sie bleibt als Nachweis (Issue #775). Rollen ohne Geltungsbereich und Frist entzieht „Rollen zuweisen“ (409). Die Rolle muss im eigenen Umfang liegen (403). Eine schon aufgehobene Zuweisung bleibt unverändert. Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assignment"
+        ],
+        "properties": {
+          "assignment": {
+            "title": "Zuweisung",
+            "description": "Kennung der Zuweisung.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "title": "Anlass",
+            "description": "Anlass der Aufhebung für das Prüfprotokoll.",
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "examples": [
+          {
+            "assignment": "8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f1a",
+            "note": "Vertretung beendet"
           }
         ]
       },

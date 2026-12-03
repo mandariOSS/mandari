@@ -1,0 +1,214 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Befehle für Rollenzuweisungen mit Geltungsbereich oder Frist (Issue #775): Zuweisen und Aufheben mit Anlass im
+Prüfprotokoll und Ereignis, nur bei eingeschaltetem Schalter, nur im eigenen Umfang, nie Administrator-Rollen.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Iterator
+from datetime import timedelta
+from typing import Any, cast
+
+import pytest
+from django.core.cache import cache
+from django.test import Client
+from django.utils import timezone
+
+from apps.common.tests.factories import UserFactory
+from apps.events.models import Event
+from apps.session import befehle
+from apps.session.befehle import zuweisungen as z
+from apps.session.models import (
+    SessionAuditLog,
+    SessionBody,
+    SessionOrganization,
+    SessionRole,
+    SessionRoleAssignment,
+    SessionTenant,
+    SessionUser,
+)
+from apps.session.permissions import role_permissions
+from apps.session.rechte.aufloesung import zugriffskontext
+from apps.session.rechte.bereiche import AMT, bereich
+from hub.commands import get_dispatcher
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _cache() -> Iterator[None]:
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def tenant() -> SessionTenant:
+    tenant = SessionTenant.objects.create(name="Stadt Bereich", slug="stadt-bereich", hub_events="aktiv")
+    tenant.scoped_permissions_enabled = True
+    tenant.save(update_fields=["scoped_permissions_enabled"])
+    return tenant
+
+
+@pytest.fixture
+def rollen(tenant: SessionTenant) -> dict[str, SessionRole]:
+    return SessionRole.create_default_roles(tenant)
+
+
+@pytest.fixture
+def bauamt(tenant: SessionTenant) -> SessionOrganization:
+    return SessionOrganization.objects.create(tenant=tenant, name="Bauamt", organization_type="department")
+
+
+def _konto(tenant: SessionTenant, *rollen: SessionRole) -> SessionUser:
+    konto = SessionUser.objects.create(user=cast(Any, UserFactory)(), tenant=tenant)
+    konto.roles.add(*rollen)
+    return konto
+
+
+def _verwaltung(tenant: SessionTenant, **rechte: bool) -> SessionUser:
+    rolle = SessionRole.objects.create(
+        tenant=tenant, name=f"Verwaltung {uuid.uuid4().hex[:6]}", can_manage_users=True, can_access_api=True, **rechte
+    )
+    return _konto(tenant, rolle)
+
+
+def api(konto: SessionUser, tenant: SessionTenant, befehl: str, inhalt: dict[str, Any]) -> Any:
+    client = Client()
+    client.force_login(konto.user)
+    return client.post(
+        f"/api/mandari/v1/session/{tenant.slug}/befehle/{befehl}/v1",
+        data=json.dumps(inhalt),
+        content_type="application/json",
+        headers={"Idempotency-Key": str(uuid.uuid4())},
+    )
+
+
+def _inhalt(ziel: SessionUser, rolle: SessionRole, **mehr: Any) -> dict[str, Any]:
+    return {"user": str(ziel.pk), "role": str(rolle.pk), "note": "Sachbearbeitung Bauamt", **mehr}
+
+
+@pytest.mark.parametrize(("name", "fachfunktion"), [(z.ANLEGEN, z.anlegen), (z.AUFHEBEN, z.aufheben)])
+def test_handler_ist_die_fachfunktion_und_freigegeben(name: str, fachfunktion: Any) -> None:
+    assert get_dispatcher().handlers[(name, 1)].__wrapped__ is fachfunktion  # type: ignore[attr-defined]
+    assert get_dispatcher().exposure(name, 1) == befehle.FREIGABE
+
+
+def test_zuweisen_und_aufheben(
+    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization
+) -> None:
+    admin = _konto(tenant, rollen["admin"])
+    ziel = _konto(tenant, rollen["viewer"])
+    bis = (timezone.localdate() + timedelta(days=90)).isoformat()
+    antwort = api(
+        admin,
+        tenant,
+        z.ANLEGEN,
+        _inhalt(ziel, rollen["clerk"], scope_type="amt", scope_id=str(bauamt.pk), valid_until=bis),
+    )
+    assert antwort.status_code in (200, 201), antwort.content
+    zuweisung = SessionRoleAssignment.objects.get(user=ziel, role=rollen["clerk"])
+    assert zuweisung.valid_until is not None
+    assert (zuweisung.scope_type, str(zuweisung.scope_id), zuweisung.valid_until.isoformat()) == (
+        "amt",
+        str(bauamt.pk),
+        bis,
+    )
+    assert zuweisung.note == "Sachbearbeitung Bauamt" and zuweisung.created_by_id == admin.pk
+    # Wirkt im Zugriffskontext für das Amt, nicht über die bisherigen Rechtenamen
+    frisch = SessionUser.objects.prefetch_related("roles").select_related("tenant").get(pk=ziel.pk)
+    assert zugriffskontext(frisch).gilt_in("vorlage.bearbeiten", [bereich(AMT, bauamt.pk)])
+    assert "edit_papers" not in role_permissions(frisch)
+    eintrag = SessionAuditLog.objects.get(tenant=tenant, action="create", object_id=zuweisung.pk)
+    assert eintrag.changes["anlass"] == "Sachbearbeitung Bauamt" and eintrag.changes["bereich"] == "amt"
+    assert [e.payload["change"] for e in Event.objects.filter(type="session.grant.changed", aggregate_id=zuweisung.pk)]
+    assert api(admin, tenant, z.AUFHEBEN, {"assignment": str(zuweisung.pk), "note": "Ende"}).status_code in (200, 201)
+    zuweisung.refresh_from_db()
+    assert zuweisung.revoked_at is not None and zuweisung.revoked_by_id == admin.pk
+    assert SessionAuditLog.objects.filter(tenant=tenant, action="update", object_id=zuweisung.pk).exists()
+    # Zweites Aufheben ändert nichts
+    zweites = api(admin, tenant, z.AUFHEBEN, {"assignment": str(zuweisung.pk)})
+    assert zweites.status_code in (200, 201) and zweites.json()["data"]["status"] == "unveraendert"
+
+
+def test_nur_mit_eingeschaltetem_schalter(
+    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization
+) -> None:
+    tenant.scoped_permissions_enabled = False
+    tenant.save(update_fields=["scoped_permissions_enabled"])
+    admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant)
+    antwort = api(admin, tenant, z.ANLEGEN, _inhalt(ziel, rollen["clerk"], scope_type="amt", scope_id=str(bauamt.pk)))
+    assert antwort.status_code == 409
+    assert not SessionRoleAssignment.objects.filter(user=ziel).exists()
+
+
+def test_keine_rechteausweitung(
+    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization
+) -> None:
+    # Wer selbst nur Konten verwaltet, vergibt keine Sachbearbeitung – auch nicht mit Geltungsbereich
+    verwaltung, ziel = _verwaltung(tenant), _konto(tenant)
+    antwort = api(
+        verwaltung, tenant, z.ANLEGEN, _inhalt(ziel, rollen["clerk"], scope_type="amt", scope_id=str(bauamt.pk))
+    )
+    assert antwort.status_code == 403
+    # Im eigenen Umfang geht es
+    lesend = SessionRole.objects.create(tenant=tenant, name="Lesen", can_view_papers=True)
+    verwaltung = _verwaltung(tenant, can_view_papers=True)
+    antwort = api(verwaltung, tenant, z.ANLEGEN, _inhalt(ziel, lesend, scope_type="amt", scope_id=str(bauamt.pk)))
+    assert antwort.status_code in (200, 201), antwort.content
+    # Aufheben einer Zuweisung außerhalb des eigenen Umfangs ebenfalls nicht
+    fremd = SessionRoleAssignment.objects.create(
+        tenant=tenant, user=ziel, role=rollen["clerk"], scope_type="amt", scope_id=bauamt.pk
+    )
+    assert api(verwaltung, tenant, z.AUFHEBEN, {"assignment": str(fremd.pk)}).status_code == 403
+
+
+def test_regeln_des_geltungsbereichs(
+    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization
+) -> None:
+    admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant)
+    # Administrator-Rollen nur mandantenweit und unbefristet
+    admin_bereich = _inhalt(ziel, rollen["admin"], scope_type="amt", scope_id=str(bauamt.pk))
+    assert api(admin, tenant, z.ANLEGEN, admin_bereich).status_code == 422
+    # Ohne Geltungsbereich und Frist: das ist „Rollen zuweisen“
+    assert api(admin, tenant, z.ANLEGEN, _inhalt(ziel, rollen["clerk"], scope_type="mandant")).status_code == 422
+    # Geltungsbereich eines anderen Mandanten
+    fremd = SessionTenant.objects.create(name="Andere Stadt", slug="andere-stadt")
+    fremdes_amt = SessionOrganization.objects.create(tenant=fremd, name="Amt", organization_type="department")
+    fremder_bereich = _inhalt(ziel, rollen["clerk"], scope_type="amt", scope_id=str(fremdes_amt.pk))
+    assert api(admin, tenant, z.ANLEGEN, fremder_bereich).status_code == 422
+    # Ende vor dem Beginn
+    heute = timezone.localdate()
+    rueckwaerts = _inhalt(
+        ziel,
+        rollen["clerk"],
+        scope_type="koerperschaft",
+        scope_id=str(SessionBody.objects.get(tenant=tenant, is_default=True).pk),
+        valid_from=heute.isoformat(),
+        valid_until=(heute - timedelta(days=1)).isoformat(),
+    )
+    assert api(admin, tenant, z.ANLEGEN, rueckwaerts).status_code == 422
+    # Mandantenweit befristet geht
+    befristet = _inhalt(ziel, rollen["clerk"], scope_type="mandant", valid_until=heute.isoformat())
+    assert api(admin, tenant, z.ANLEGEN, befristet).status_code in (200, 201)
+    assert not SessionRoleAssignment.objects.filter(user=ziel, scope_type="amt").exists()
+
+
+def test_spiegel_nicht_ueber_diesen_befehl_aufheben(tenant: SessionTenant, rollen: dict[str, SessionRole]) -> None:
+    admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant, rollen["viewer"])
+    spiegel = SessionRoleAssignment.objects.get(user=ziel, role=rollen["viewer"])
+    assert api(admin, tenant, z.AUFHEBEN, {"assignment": str(spiegel.pk)}).status_code == 409
+    assert ziel.roles.filter(pk=rollen["viewer"].pk).exists()
+
+
+def test_deaktivierter_zugang(
+    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization
+) -> None:
+    admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant)
+    ziel.is_active = False
+    ziel.save(update_fields=["is_active"])
+    antwort = api(admin, tenant, z.ANLEGEN, _inhalt(ziel, rollen["clerk"], scope_type="amt", scope_id=str(bauamt.pk)))
+    assert antwort.status_code == 409

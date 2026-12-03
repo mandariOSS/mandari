@@ -217,6 +217,8 @@ die diese Person nennen, im Journal geleert.
 | `session.role.create` | Befehl | 1 | `apps.session` | intern | Rolle anlegen |
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
+| `session.role_assignment.create` | Befehl | 1 | `apps.session` | intern | Rolle mit Geltungsbereich oder Frist zuweisen |
+| `session.role_assignment.revoke` | Befehl | 1 | `apps.session` | intern | Zuweisung mit Geltungsbereich oder Frist aufheben |
 | `session.sepa_debtor.save` | Befehl | 1 | `apps.session` | intern | Auftraggeberkonto für den SEPA-Export setzen |
 | `session.standard_agenda_item.create` | Befehl | 1 | `apps.session` | intern | Standard-TOP anlegen |
 | `session.standard_agenda_item.delete` | Befehl | 1 | `apps.session` | intern | Standard-TOP löschen |
@@ -6820,6 +6822,61 @@ Beispiel 1:
   "permissions": [
     "view_meetings"
   ]
+}
+```
+
+### session.role_assignment.create v1
+
+**Rolle mit Geltungsbereich oder Frist zuweisen.** Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Mandantenweit und unbefristet ist ebenfalls „Rollen zuweisen“ (422). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.role_assignment.create/v1.json`](../mandari/hub/contracts/schemas/session.role_assignment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `user` | ja | Zeichenkette (uuid) | Kennung des Zugangs der Person im Mandanten. |
+| `role` | ja | Zeichenkette (uuid) | Kennung der Rolle des Mandanten. |
+| `scope_type` | ja | Code: `mandant`, `koerperschaft`, `gremium`, `amt` | koerperschaft, gremium oder amt; mandant nur zusammen mit einer Frist. |
+| `scope_id` | nein | Zeichenkette (uuid) | Kennung der Körperschaft, des Gremiums bzw. des Amts; fehlt bei mandant. |
+| `valid_from` | nein | Zeichenkette (date) | Erster Tag der Gültigkeit (einschließlich); ohne Angabe sofort. |
+| `valid_until` | nein | Zeichenkette (date) | Letzter Tag der Gültigkeit (einschließlich); ohne Angabe unbefristet. |
+| `note` | ja | Zeichenkette (höchstens 500 Zeichen) | Anlass der Zuweisung für das Prüfprotokoll, z. B. Vertretung oder Zuständigkeit. |
+
+Beispiel 1:
+
+```json
+{
+  "user": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+  "role": "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e",
+  "scope_type": "amt",
+  "scope_id": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+  "valid_until": "2027-03-31",
+  "note": "Sachbearbeitung Bauamt"
+}
+```
+
+### session.role_assignment.revoke v1
+
+**Zuweisung mit Geltungsbereich oder Frist aufheben.** Die Verwaltung hebt eine Zuweisung mit Geltungsbereich oder Frist auf; sie bleibt als Nachweis (Issue #775). Rollen ohne Geltungsbereich und Frist entzieht „Rollen zuweisen“ (409). Die Rolle muss im eigenen Umfang liegen (403). Eine schon aufgehobene Zuweisung bleibt unverändert. Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.role_assignment.revoke/v1.json`](../mandari/hub/contracts/schemas/session.role_assignment.revoke/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `assignment` | ja | Zeichenkette (uuid) | Kennung der Zuweisung. |
+| `note` | nein | Zeichenkette (höchstens 500 Zeichen) | Anlass der Aufhebung für das Prüfprotokoll. |
+
+Beispiel 1:
+
+```json
+{
+  "assignment": "8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f1a",
+  "note": "Vertretung beendet"
 }
 ```
 
