@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.utils.html import format_html, mark_safe
 from unfold.admin import ModelAdmin, StackedInline, TabularInline
 
-from apps.common.admin_mixins import NoAddAdminMixin, ReadOnlyAdminMixin
+from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin, NoAddAdminMixin, ReadOnlyAdminMixin
 
 from .faction.models import FactionAgendaItemAttachment, FactionMeetingType
 from .motions.models import KiGuthabenBuchung, KiGuthabenkonto, OrganizationAITokenUsage
@@ -919,7 +919,7 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
 
 
 @admin.register(FactionAgendaItemAttachment)
-class FactionAgendaItemAttachmentAdmin(ReadOnlyAdminMixin, ModelAdmin):
+class FactionAgendaItemAttachmentAdmin(GeheimtextNichtSortierbarMixin, ReadOnlyAdminMixin, ModelAdmin):
     """Readonly admin für TOP-Anhänge."""
 
     list_display = ("filename", "agenda_item", "file_size_display", "created_at")
@@ -943,7 +943,7 @@ class FactionAgendaItemAttachmentAdmin(ReadOnlyAdminMixin, ModelAdmin):
 
 
 @admin.register(FactionMeetingType)
-class FactionMeetingTypeAdmin(NoAddAdminMixin, ModelAdmin):
+class FactionMeetingTypeAdmin(GeheimtextNichtSortierbarMixin, NoAddAdminMixin, ModelAdmin):
     """
     Sitzungsarten ansehen und anpassen. Anlegen geht nur über Work (Standardart beim Anlegen der Organisation), die
     Standardart lässt sich nicht löschen; andere Arten nur, solange keine Reihe, Sitzung oder Standard-TOP auf sie

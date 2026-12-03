@@ -24,6 +24,7 @@ from django.utils.text import slugify
 
 from apps.common.encryption import encrypt_key, exclude_key_fields_from_save, generate_key
 from apps.common.feldverschluesselung import (
+    EindeutigVerschluesselt,
     Mandantenbezug,
     VerschluesseltesJSONFeld,
     VerschluesseltesTextfeld,
@@ -772,7 +773,7 @@ class Permission(models.Model):
             cls.objects.update_or_create(codename=codename, defaults={"name": name, "category": category})
 
 
-class Role(Mandantenbezug, models.Model):
+class Role(EindeutigVerschluesselt, Mandantenbezug, models.Model):
     """
     Role with permissions for an organization.
 
@@ -790,6 +791,8 @@ class Role(Mandantenbezug, models.Model):
 
     # Name und Beschreibung verschlüsselt (#1695): eindeutig je Organisation prüft der Befehl, sortiert wird im Speicher
     name = VerschluesseltesTextfeld(max_length=100, verbose_name="Name", einzeilig=True)
+    #: Name je Organisation eindeutig (früher ``unique_together``; verglichen nach dem Entschlüsseln)
+    eindeutig_verschluesselt = (("organization", "name"),)
     description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Permissions
@@ -930,7 +933,7 @@ class Role(Mandantenbezug, models.Model):
         return created_roles
 
 
-class Topic(Mandantenbezug, models.Model):
+class Topic(EindeutigVerschluesselt, Mandantenbezug, models.Model):
     """
     Themenkatalog einer Organisation.
 
@@ -969,6 +972,8 @@ class Topic(Mandantenbezug, models.Model):
     )
     # Name verschlüsselt (#1695): eindeutig je Organisation prüft der Befehl, sortiert wird nach ``sort_order``
     name = VerschluesseltesTextfeld(max_length=100, verbose_name="Name", einzeilig=True)
+    #: Name je Organisation eindeutig (früher ``unique_together``; verglichen nach dem Entschlüsseln)
+    eindeutig_verschluesselt = (("organization", "name"),)
     color = models.CharField(max_length=20, choices=COLOR_CHOICES, default="blue", verbose_name="Farbe")
     sort_order = models.IntegerField(default=0, verbose_name="Sortierung")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1319,7 +1324,7 @@ class AdministrationContact(Mandantenbezug, models.Model):
         return f"{self.label} <{self.email}>"
 
 
-class CouncilParty(Mandantenbezug, models.Model):
+class CouncilParty(EindeutigVerschluesselt, Mandantenbezug, models.Model):
     """
     Council party/faction for coalition management.
 
@@ -1342,6 +1347,8 @@ class CouncilParty(Mandantenbezug, models.Model):
     # Verschlüsselt (#1695): den eindeutigen Kurznamen prüft der Befehl, sortiert wird im Speicher
     name = VerschluesseltesTextfeld(max_length=200, verbose_name="Name", einzeilig=True)
     short_name = VerschluesseltesTextfeld(max_length=20, verbose_name="Kurzname", einzeilig=True)
+    #: Kurzname je Organisation eindeutig (früher ``unique_together``; verglichen nach dem Entschlüsseln)
+    eindeutig_verschluesselt = (("organization", "short_name"),)
 
     # Contact information
     email = VerschluesseltesTextfeld(

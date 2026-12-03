@@ -28,6 +28,7 @@ from apps.session.models import (
     SessionPaper,
     SessionTenant,
 )
+from hub.commands.problems import CONTRACT_VIOLATED
 
 from .befehle_hilfen import api, formular, konto, pruefe_ablehnungen, pruefe_freigabe
 
@@ -205,11 +206,12 @@ def test_regel_mit_amt_eines_anderen_mandanten(welt: Welt) -> None:
 
 
 def test_regel_nur_mit_bekannter_vorlagenart(welt: Welt) -> None:
-    """Die Regel speichert einen Schlüssel der festen Vorlagenarten, keinen freien Text (#1695)."""
+    """Die Regel speichert einen Schlüssel der festen Vorlagenarten, keinen freien Text (#1695): Der Vertrag des
+    Befehls lässt nur diese zu, das Modell hat dieselben Auswahlwerte (``VORLAGENARTEN``)."""
     verwaltung, _ = konto(welt.tenant, can_manage_settings=True)
     inhalt = {"department": str(welt.bauamt.pk), "paper_type": "Personalsache Meier"}
     antwort = api(verwaltung, welt.tenant, mz.REGEL_ANLEGEN, inhalt)
-    assert antwort.status_code == 422 and antwort.json()["detail"] == mz.VORLAGENART_UNBEKANNT
+    assert antwort.status_code == 422 and antwort.json()["detail"] == CONTRACT_VIOLATED
     assert not SessionCosignatureRule.objects.exists()
 
     antwort = api(verwaltung, welt.tenant, mz.REGEL_ANLEGEN, {**inhalt, "paper_type": "motion"})

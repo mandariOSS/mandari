@@ -22,7 +22,7 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from unfold.admin import ModelAdmin
 
-from apps.common.admin_mixins import ImmutableAdminMixin, ReadOnlyAdminMixin
+from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, ReadOnlyAdminMixin
 
 from .models import LoginAttempt, OAuthTokenUse, SecurityAuditLog, User
 
@@ -50,7 +50,7 @@ class GDPRUserChangeForm(UserChangeForm):
 
 
 @admin.register(User)
-class UserAdmin(BaseUserAdmin, ModelAdmin):
+class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
     """
     DSGVO-konformer User-Admin.
 

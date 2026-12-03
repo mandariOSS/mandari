@@ -302,6 +302,17 @@ mit `mandanten_pfad`. Eintrag im Verzeichnis mit `_text(…)`. `QuerySet.update(
 Klartext an (`KlartextSchreibError`); `bulk_update` nach `fuer_massenschreiben()`. Suche im Speicher mit
 `treffer_im_speicher()`.
 
+- **Länge:** Ein früheres `CharField` (`einzeilig=True`) nimmt beim Speichern wie zuvor `varchar(n)` höchstens
+  `max_length` Zeichen auf (`DataError`, ohne den Wert zu nennen), auch bei `FELDVERSCHLUESSELUNG=aus`. Sonst stünde
+  ein längerer Wert in der Textspalte, den der Rückweg auf `varchar(n)` still kürzte.
+- **Eindeutigkeit:** `unique_together` auf einem verschlüsselten Feld greift nicht (der Geheimtext ist jedes Mal
+  anders). Die Klasse `EindeutigVerschluesselt` mit `eindeutig_verschluesselt = (("organization", "name"),)` ersetzt
+  sie: `save()` sperrt die Zeile der Organisation bis zum Ende der Transaktion und weist einen gleichen
+  entschlüsselten Wert ab (`IntegrityError` wie zuvor die Datenbank), `validate_unique()` meldet ihn im Formular.
+  `bulk_create()` und `update()` prüfen nicht. So bei Rolle, Thema und Ratsfraktion (`tenants.0037`).
+- **Admin:** Listen sortieren nicht nach verschlüsselten Spalten (`GeheimtextNichtSortierbarMixin`); der Test
+  `test_admin_geheimtext.py` prüft alle Admin-Klassen.
+
 #### Bestand umstellen (Betrieb)
 
 Nach dem Deploy, im Anwendungscontainer:
@@ -326,8 +337,13 @@ eingespielt werden soll:
    mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
 4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0102`, `session.0073`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
-   Ausnahmen mit eigener Sperre: `accounts.0016` (Konto) und `session.0077` (Session-Person) lassen sich erst
-   zurücknehmen, wenn Schritt 2 gelaufen ist. `session.0077` legt neue Spalten für Kontakt- und Bankdaten an, die das
+   Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0077` (Session-Person), `tenants.0036` und
+   `session.0078` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
+   Verwaltungskontakte) und `session.0079` (Session-Mandant, Protokolldienst) lassen sich erst zurücknehmen, wenn
+   Schritt 2 gelaufen ist. `tenants.0037` legt beim Zurücknehmen die Eindeutigkeit von Rollen- und Themennamen und
+   Kurznamen der Ratsfraktionen je Organisation wieder als `unique_together` an; die Sperre bricht vorher ab, wenn ein
+   Wert doppelt vorkommt (dann zusammenführen oder umbenennen).
+   `session.0077` legt neue Spalten für Kontakt- und Bankdaten an, die das
    Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
    solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
    Bankdaten wieder mit dem Mandantenschlüssel in die bisherige Ablage, nie im Klartext.

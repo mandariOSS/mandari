@@ -15,6 +15,7 @@ from unfold.admin import ModelAdmin
 
 from apps.accounts.models import User
 from apps.common.admin import anbieter_auswahl_mit_freigabe, pruefe_ki_endpunkt, pruefe_ki_schluessel
+from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin
 
 from .models import (
     Membership,
@@ -325,7 +326,7 @@ class PermissionAdmin(ModelAdmin):
 
 
 @admin.register(Role)
-class RoleAdmin(ModelAdmin):
+class RoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Work roles."""
 
     list_display = [
