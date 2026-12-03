@@ -67,19 +67,12 @@
     "hub/ris/session_events.py": 10
   },
   "am_katalog_vorbei": {
-    "apps/accounts/two_factor_policy.py": 1,
-    "apps/session/befehle/benutzer.py": 4,
-    "apps/session/befehle/mitzeichnung.py": 1,
-    "apps/session/befehle/rollen.py": 2,
-    "apps/session/konten.py": 5,
     "apps/session/models.py": 1,
-    "apps/session/services/cosign_service.py": 2,
-    "apps/session/services/delegation_service.py": 5,
+    "apps/session/services/cosign_service.py": 1,
+    "apps/session/services/delegation_service.py": 4,
     "apps/session/services/four_eyes_service.py": 2,
     "apps/session/services/leitstelle_service.py": 1,
-    "apps/session/services/paper_mail.py": 4,
-    "apps/session/services/role_service.py": 1,
-    "apps/session/services/staff_recipients.py": 1,
-    "apps/session/views/roles.py": 1
+    "apps/session/services/paper_mail.py": 2,
+    "apps/session/services/staff_recipients.py": 1
   }
 }
