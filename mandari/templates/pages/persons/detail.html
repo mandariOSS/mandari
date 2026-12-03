@@ -35,7 +35,7 @@ Randspalte mit Kontakt, Terminen und Angaben (früher Reiter „Informationen & 
 </header>
 
 <div class="mt-10 grid gap-12{% if hat_randspalte %} min-[1440px]:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]{% endif %}">
-<div class="min-w-0" x-data="{ tab: (new URLSearchParams(window.location.search).get('tab') === 'fragen') ? 'questions' : 'memberships' }">
+<div class="min-w-0" x-data="{ tab: '{% if request.GET.tab == 'fragen' %}questions{% else %}memberships{% endif %}' }">
     {% if questions_tab %}
     <div class="flex gap-2 mb-6 border-b border-gray-200 dark:border-gray-700">
         <button type="button" @click="tab = 'memberships'"

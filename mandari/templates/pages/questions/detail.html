@@ -78,7 +78,7 @@
             <div class="flex flex-wrap items-center gap-2 text-sm">
                 <span class="text-gray-500 dark:text-gray-400">Teilen:</span>
                 <button type="button"
-                        @click="navigator.clipboard.writeText(window.location.href).then(() => { copied = true; setTimeout(() => copied = false, 2000) })"
+                        @click="$kopieren()"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">
                     <i data-lucide="link" class="w-4 h-4"></i>
                     <span x-show="!copied">Link kopieren</span>
