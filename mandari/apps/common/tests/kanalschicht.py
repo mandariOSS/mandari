@@ -17,7 +17,7 @@ from channels.layers import InMemoryChannelLayer
 from channels_redis.serializers import registry
 
 
-class SerialisierendeKanalschicht(InMemoryChannelLayer):
+class SerialisierendeKanalschicht(InMemoryChannelLayer):  # type: ignore[misc]  # channels ohne Typangaben
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._serialisierer = registry.get_serializer("msgpack")
