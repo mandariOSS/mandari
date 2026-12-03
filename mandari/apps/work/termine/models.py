@@ -21,6 +21,7 @@ from typing import Any
 from django.db import models
 
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
+from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 
 
 class Termin(EncryptionMixin, models.Model):
@@ -135,6 +136,16 @@ class Terminumfrage(EncryptionMixin, models.Model):
     festgelegt, entsteht daraus ein ``Termin`` und die Umfrage ist abgeschlossen (``abgeschlossen_am``).
     """
 
+    #: Wann die Antworten der anderen sichtbar sind (für wer die Umfrage ändern darf, immer)
+    ERGEBNIS_IMMER = "immer"
+    ERGEBNIS_NACH_ANTWORT = "nach_antwort"
+    ERGEBNIS_NACH_FRIST = "nach_frist"
+    ERGEBNIS = [
+        (ERGEBNIS_IMMER, "Immer"),
+        (ERGEBNIS_NACH_ANTWORT, "Erst nach der eigenen Antwort"),
+        (ERGEBNIS_NACH_FRIST, "Erst nach der Antwortfrist"),
+    ]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.ForeignKey(
         "tenants.Organization", on_delete=models.CASCADE, related_name="terminumfragen", verbose_name="Organisation"
@@ -144,6 +155,18 @@ class Terminumfrage(EncryptionMixin, models.Model):
     description_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Beschreibung")
     antwort_bis = models.DateField(blank=True, null=True, verbose_name="Antwort bis")
     abgeschlossen_am = models.DateTimeField(blank=True, null=True, verbose_name="Abgeschlossen am")
+    ergebnis_sichtbar = models.CharField(
+        max_length=20,
+        choices=ERGEBNIS,
+        default=ERGEBNIS_IMMER,
+        db_default=ERGEBNIS_IMMER,
+        verbose_name="Antworten der anderen sichtbar",
+    )
+    # Link für Gäste ohne Konto (Issue #1489): nur der SHA-256-Hash des Tokens (apps.common.tokens); leer = kein Link.
+    # Ein neuer Link ersetzt den alten, Widerruf leert das Feld. Gäste, die schon geantwortet haben, behalten ihren
+    # eigenen Link (``UmfrageGast``) bis zum Widerruf.
+    gast_token = models.CharField(max_length=64, blank=True, null=True, unique=True, editable=False)
+    gast_link_seit = models.DateTimeField(blank=True, null=True, editable=False, verbose_name="Link für Gäste seit")
     # Erinnerung vor der Antwortfrist verschickt (einmal je Umfrage, ``umfrage.erinnern``)
     erinnert_am = models.DateTimeField(blank=True, null=True, editable=False, verbose_name="Erinnert am")
     # Der Termin, der aus der Umfrage entstanden ist; die Umfrage bleibt abgeschlossen, wenn er gelöscht wird
@@ -250,6 +273,60 @@ class VorschlagAntwort(models.Model):
         verbose_name_plural = "Antworten auf Terminvorschläge"
         constraints = [
             models.UniqueConstraint(fields=["vorschlag", "membership"], name="work_vorschlagantwort_einmal"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.vorschlag}: {self.get_wahl_display()}"
+
+
+class UmfrageGast(HashedTokenMixin, EncryptionMixin, models.Model):
+    """
+    Gast ohne Konto, der über den Link einer Terminumfrage antwortet (Issue #1489).
+
+    Der Gast nennt nur einen Namen (verschlüsselt mit dem Schlüssel der Organisation). Mit seinem eigenen Link
+    (Token, nur als Hash gespeichert) ändert er die Antwort bis zur Frist. Gäste sehen nur die Umfrage, nie andere
+    Inhalte der Organisation, und nie die Namen der Mitglieder.
+    """
+
+    token_field = "token"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    umfrage = models.ForeignKey(
+        Terminumfrage, on_delete=models.CASCADE, related_name="gaeste", verbose_name="Terminumfrage"
+    )
+    name_encrypted = EncryptedTextField(verbose_name="Name")
+    token = models.CharField(max_length=64, unique=True, default=unusable_token_hash, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Gast einer Terminumfrage"
+        verbose_name_plural = "Gäste von Terminumfragen"
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"Gast {self.pk}"
+
+    def get_encryption_organization(self) -> Any:
+        return self.umfrage.organization
+
+
+class UmfrageGastAntwort(models.Model):
+    """Antwort eines Gastes auf einen Vorschlag."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    gast = models.ForeignKey(UmfrageGast, on_delete=models.CASCADE, related_name="antworten", verbose_name="Gast")
+    vorschlag = models.ForeignKey(
+        Terminvorschlag, on_delete=models.CASCADE, related_name="gast_antworten", verbose_name="Vorschlag"
+    )
+    wahl = models.CharField(max_length=10, choices=VorschlagAntwort.WAHL, verbose_name="Antwort")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Antwort eines Gastes"
+        verbose_name_plural = "Antworten von Gästen"
+        constraints = [
+            models.UniqueConstraint(fields=["gast", "vorschlag"], name="work_gastantwort_einmal"),
         ]
 
     def __str__(self) -> str:

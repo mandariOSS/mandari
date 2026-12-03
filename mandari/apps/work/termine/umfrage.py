@@ -29,7 +29,15 @@ from django.utils import timezone
 
 from . import termine
 from .meldungen import melden
-from .models import Termin, TerminTeilnahme, Terminumfrage, Terminvorschlag, UmfrageTeilnahme, VorschlagAntwort
+from .models import (
+    Termin,
+    TerminTeilnahme,
+    Terminumfrage,
+    Terminvorschlag,
+    UmfrageGastAntwort,
+    UmfrageTeilnahme,
+    VorschlagAntwort,
+)
 
 #: So viele Zeilen für Vorschläge zeigt das Formular mindestens, so viele nimmt eine Umfrage höchstens auf
 ZEILEN: Final = 4
@@ -239,6 +247,13 @@ def uebersicht(umfrage: Terminumfrage, membership: Any) -> dict[str, Any]:
     antworten: dict[Any, dict[Any, str]] = defaultdict(dict)
     for antwort in VorschlagAntwort.objects.filter(vorschlag__in=vorschlaege):
         antworten[antwort.vorschlag_id][antwort.membership_id] = antwort.wahl
+    # Gäste ohne Konto (Link der Umfrage): Name mit Kennzeichen „Gast“, Antworten unter der Kennung des Gastes
+    from .gaeste import namen as gast_namen
+
+    gaeste = gast_namen(list(umfrage.gaeste.all()))
+    for antwort in UmfrageGastAntwort.objects.filter(vorschlag__in=vorschlaege):
+        antworten[antwort.vorschlag_id][antwort.gast_id] = antwort.wahl
+    alle_namen = {**namen, **gaeste}
     am_tag = _am_selben_tag(umfrage, membership, vorschlaege)
 
     zeilen: list[dict[str, Any]] = []
@@ -247,8 +262,8 @@ def uebersicht(umfrage: Terminumfrage, membership: Any) -> dict[str, Any]:
             wahl: [] for wahl in (VorschlagAntwort.JA, VorschlagAntwort.NOTFALLS, VorschlagAntwort.NEIN)
         }
         for mitglied_id, wahl in antworten[vorschlag.pk].items():
-            if mitglied_id in namen and wahl in je_wahl:
-                je_wahl[wahl].append(namen[mitglied_id])
+            if mitglied_id in alle_namen and wahl in je_wahl:
+                je_wahl[wahl].append(alle_namen[mitglied_id])
         zeilen.append(
             {
                 "vorschlag": vorschlag,
@@ -283,12 +298,22 @@ def uebersicht(umfrage: Terminumfrage, membership: Any) -> dict[str, Any]:
     personen = [
         {
             "name": name,
-            "kuerzel": "".join(teil[0] for teil in name.split()[:2]).upper(),
+            "kuerzel": "".join(teil[0] for teil in name.removesuffix(" (Gast)").split()[:2]).upper(),
             "wahlen": [antworten[zeile["vorschlag"].pk].get(mitglied_id, "") for zeile in zeilen],
         }
-        for mitglied_id, name in namen.items()
+        for mitglied_id, name in alle_namen.items()
         if mitglied_id != ich
     ]
+    # Antworten der anderen nach der Einstellung der Umfrage; wer sie ändern darf, sieht sie immer
+    from .gaeste import ergebnis_sichtbar
+
+    verborgen = not darf_aendern(membership, umfrage) and not ergebnis_sichtbar(
+        umfrage, hat_geantwortet=ich in beantwortet
+    )
+    if verborgen:
+        personen = []
+        for zeile in zeilen:
+            zeile.update(ja=[], notfalls=[], nein=[], beste=False)
     return {
         "zeilen": zeilen,
         "personen": personen,
@@ -296,6 +321,8 @@ def uebersicht(umfrage: Terminumfrage, membership: Any) -> dict[str, Any]:
         "gefragt": len(gefragte),
         "beantwortet": len(beantwortet & set(namen)),
         "ohne_antwort": [name for mitglied_id, name in namen.items() if mitglied_id not in beantwortet],
+        "gaeste": len(gaeste),
+        "ergebnis_verborgen": verborgen,
     }
 
 
@@ -600,6 +627,9 @@ class UmfrageForm(forms.Form):
     location = forms.CharField(max_length=500, label="Ort", required=False)
     description = forms.CharField(max_length=5000, label="Beschreibung", required=False, widget=forms.Textarea)
     antwort_bis = forms.DateField(label="Antwort bis", required=False)
+    ergebnis_sichtbar = forms.ChoiceField(
+        choices=Terminumfrage.ERGEBNIS, label="Antworten der anderen sichtbar", required=False
+    )
     wen = forms.ChoiceField(choices=WEN, label="Wen fragen Sie?")
     meeting_type: Any = forms.ModelChoiceField(queryset=None, label="Sitzungsart", required=False)
     gefragte: Any = forms.ModelMultipleChoiceField(queryset=None, label="Mitglieder", required=False)
@@ -690,6 +720,7 @@ class UmfrageForm(forms.Form):
             title=daten["title"].strip(),
             location=daten.get("location", "").strip(),
             antwort_bis=daten.get("antwort_bis"),
+            ergebnis_sichtbar=daten.get("ergebnis_sichtbar") or Terminumfrage.ERGEBNIS_IMMER,
             created_by=self.membership,
         )
         ablage: Any = umfrage  # Verschlüsselungsmethoden ohne Typangaben

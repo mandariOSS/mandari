@@ -26,6 +26,10 @@ from apps.work.rahmen import neues_design
 from . import termine, umfrage
 
 
+#: Sitzungsschlüssel: Link für Gäste, den die Seite genau einmal nach dem Erzeugen zeigt
+SITZUNG_NEUER_GASTLINK = "work_terminumfrage_neuer_gastlink"
+
+
 def _kalender(ansicht: Any) -> HttpResponse:
     return redirect("work:meetings_calendar", org_slug=ansicht.organization.slug)
 
@@ -51,7 +55,7 @@ def umfrage_inhalt(post: Any) -> dict[str, Any]:
             inhalt[vertrag] = post.getlist(formular)
         elif vertrag in ("answer_by", "meeting_type"):
             inhalt[vertrag] = str(post.get(formular, "")).strip() or None
-        elif vertrag == "ask":
+        elif vertrag in ("ask", "results_visibility"):
             if post.get(formular):
                 inhalt[vertrag] = str(post[formular])
         else:
@@ -124,6 +128,11 @@ class UmfrageView(WorkViewMixin, TemplateView):
             gefunden.termin_id and termine.finden(eigene.membership, gefunden.termin_id) is not None
         )
         context.update(umfrage.sitzung_kontext(gefunden, eigene.membership))
+        # Link für Gäste (Issue #1489): einmal nach dem Erzeugen sichtbar, danach nur noch der Stand
+        neuer_link = self.request.session.pop(SITZUNG_NEUER_GASTLINK, None)
+        context["neuer_gast_link"] = neuer_link.get("url") if isinstance(neuer_link, dict) and neuer_link.get(
+            "umfrage"
+        ) == str(gefunden.pk) else ""
         return context
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
@@ -226,3 +235,38 @@ class UmfrageLoeschenView(WorkViewMixin, View):
             return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=gefunden.pk)
         messages.success(request, "Terminumfrage gelöscht.")
         return _kalender(ansicht)
+
+
+class UmfrageGaesteView(WorkViewMixin, View):
+    """
+    Link für Gäste ohne Konto erzeugen oder widerrufen (Issue #1489, Befehle ``work.appointment_poll.share_link`` und
+    ``.revoke_link``). Das Token erzeugt diese Seite; den Link zeigt die Umfrage einmal danach.
+    """
+
+    permission_required = "meetings.view"
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        from apps.common.tokens import new_token
+
+        from . import gaeste
+
+        ansicht: Any = self
+        gefunden = _gefunden(ansicht, kwargs["umfrage_id"])
+        if not umfrage.darf_aendern(ansicht.membership, gefunden):
+            raise PermissionDenied("Keine Berechtigung, Gäste zu dieser Terminumfrage einzuladen.")
+        if request.POST.get("aktion") == "widerrufen":
+            ergebnis = ausfuehren(request, befehle.UMFRAGE_LINK_WIDERRUFEN, {"appointment_poll": str(gefunden.pk)})
+            if ergebnis.ok:
+                messages.success(request, "Link für Gäste widerrufen. Antworten von Gästen bleiben in der Umfrage.")
+            else:
+                messages.error(request, ergebnis.meldung)
+        else:
+            token = new_token()
+            ergebnis = ausfuehren(
+                request, befehle.UMFRAGE_LINK, {"appointment_poll": str(gefunden.pk), "token": token}
+            )
+            if ergebnis.ok:
+                request.session[SITZUNG_NEUER_GASTLINK] = {"umfrage": str(gefunden.pk), "url": gaeste.link(token)}
+            else:
+                messages.error(request, ergebnis.meldung)
+        return redirect("work:terminumfrage", org_slug=ansicht.organization.slug, umfrage_id=gefunden.pk)

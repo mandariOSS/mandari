@@ -65,6 +65,8 @@ from apps.work.termine.models import (
     TerminTeilnahme,
     Terminumfrage,
     Terminvorschlag,
+    UmfrageGast,
+    UmfrageGastAntwort,
     UmfrageTeilnahme,
     VorschlagAntwort,
 )
@@ -100,6 +102,8 @@ __all__ = [
     "Terminvorschlag",
     "UmfrageTeilnahme",
     "VorschlagAntwort",
+    "UmfrageGast",
+    "UmfrageGastAntwort",
     # Support
     "SupportTicket",
     "SupportTicketMessage",

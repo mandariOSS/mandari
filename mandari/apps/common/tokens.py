@@ -134,6 +134,9 @@ HASHED_TOKEN_FIELDS: frozenset[str] = frozenset(
         "session.SessionInvitation.token",
         "tenants.UserInvitation.token",
         "work.CalendarFeedToken.token",
+        # Terminumfrage (Issue #1489): Link für Gäste und eigener Link je Gast
+        "work.Terminumfrage.gast_token",
+        "work.UmfrageGast.token",
         "work.AdministrationConnection.token_hash",
         # OpenID-Connect-Anbieter (Issue #1206): SHA-256-Prüfsumme der Bibliothek, gesucht wird nur über sie
         "accounts.OAuthAccessToken.token_checksum",

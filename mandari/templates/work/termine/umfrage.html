@@ -11,7 +11,9 @@ festlegen (als Termin oder interne Sitzung), Vorschlag ergänzen, Löschen. Aufb
 Kontext: UmfrageView (apps/work/termine/umfrage_views.py): umfrage, beschreibung, uebersicht (zeilen, personen,
 ich_gefragt, gefragt, beantwortet, ohne_antwort), darf_antworten, darf_aendern, termin_sichtbar (der festgelegte Termin
 gehört den Gefragten; wer die Umfrage nur verwaltet, bekommt keinen Link dorthin), aus umfrage.sitzung_kontext
-darf_sitzung, sitzungsarten und sitzung_sichtbar.
+darf_sitzung, sitzungsarten und sitzung_sichtbar; neuer_gast_link (einmal nach dem Erzeugen, _umfrage_gaeste.html).
+Gäste ohne Konto stehen mit „(Gast)“ im Raster; ist das Ergebnis nach der Einstellung der Umfrage noch verborgen
+(uebersicht.ergebnis_verborgen), fehlen die Zeilen der anderen und die Zusagen.
 {% endcomment %}
 
 {% block page_title %}{{ umfrage.title }}{% endblock %}
@@ -37,8 +39,9 @@ darf_sitzung, sitzungsarten und sitzung_sichtbar.
 
         <div class="fs-abschnitt-kopf">
             <h2 id="tu-antworten-h">Wann passt es?</h2>
-            <span class="fs-meta">{{ uebersicht.beantwortet }} von {{ uebersicht.gefragt }} haben geantwortet</span>
+            <span class="fs-meta">{{ uebersicht.beantwortet }} von {{ uebersicht.gefragt }} haben geantwortet{% if uebersicht.gaeste == 1 %}, dazu 1 Gast{% elif uebersicht.gaeste %}, dazu {{ uebersicht.gaeste }} Gäste{% endif %}</span>
         </div>
+        {% if uebersicht.ergebnis_verborgen %}<p class="fs-meta" data-testid="umfrage-ergebnis-verborgen">Die Antworten der anderen sehen Sie {% if umfrage.ergebnis_sichtbar == "nach_antwort" %}nach Ihrer eigenen Antwort{% else %}nach der Antwortfrist{% endif %}.</p>{% endif %}
 
         <form method="post" data-testid="umfrage-antworten">
             {% csrf_token %}
@@ -104,6 +107,7 @@ darf_sitzung, sitzungsarten und sitzung_sichtbar.
                             {% endfor %}
                         </tr>
                     </tbody>
+                    {% if not uebersicht.ergebnis_verborgen %}
                     <tfoot>
                         <tr>
                             <th scope="row" class="tu-person">Zusagen</th>
@@ -116,6 +120,7 @@ darf_sitzung, sitzungsarten und sitzung_sichtbar.
                             {% endfor %}
                         </tr>
                     </tfoot>
+                    {% endif %}
                 </table>
             </div>
             {% if darf_antworten %}
@@ -166,6 +171,10 @@ darf_sitzung, sitzungsarten und sitzung_sichtbar.
                 <p><button type="submit" class="wf-knopf">Termin festlegen</button></p>
             </form>
         </c-work.neben-abschnitt>
+        {% endif %}
+
+        {% if darf_aendern and not umfrage.abgeschlossen_am %}
+        {% include "work/termine/_umfrage_gaeste.html" %}
         {% endif %}
 
         {% if darf_aendern %}
