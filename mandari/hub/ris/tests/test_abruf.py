@@ -736,6 +736,103 @@ def test_fehler_werden_je_quelle_und_code_gezaehlt() -> None:
 
 
 # =============================================================================
+# Wieder fällig machen: Nacharbeit für den Tagesbatch (Issue #1220)
+# =============================================================================
+
+
+def _abrufstand(datei: OParlFile) -> tuple[str, Any]:
+    datei.refresh_from_db()
+    return datei.local_status, datei.fetch_next_at
+
+
+def test_faellig_machen_holt_fehlende_und_gescheiterte_zurueck() -> None:
+    body = _quelle()
+    jetzt = timezone.now()
+    spaeter = jetzt + timedelta(days=6)
+    fehlend = _datei(body, alter=timedelta(days=20), local_status="missing", fetch_error="nicht_gefunden")
+    fehler = _datei(body, local_status="error", fetch_error="http_4xx", fetch_next_at=spaeter)
+    geplant = _datei(body, local_status="retry", fetch_next_at=jetzt + timedelta(hours=6))
+    verweigert = _datei(body, local_status="refused", fetch_error="robots")
+    abgelegt = _datei(body, local_status="ok")
+    gesperrt = _datei(body, local_status="missing", source_missing_since=jetzt)
+
+    probe = abruf.faellig_machen(OParlFile.objects.filter(body=body), now=jetzt, ausfuehren=False)
+    assert (probe.fehlend, probe.fehler) == (1, 1)
+    assert _abrufstand(fehlend) == ("missing", None), "Probelauf ändert nichts"
+
+    stand = abruf.faellig_machen(OParlFile.objects.filter(body=body), now=jetzt)
+
+    assert (stand.fehlend, stand.fehler, stand.gesamt) == (1, 1, 2)
+    assert _abrufstand(fehlend) == ("retry", jetzt)
+    assert _abrufstand(fehler) == ("error", jetzt)
+    assert _abrufstand(geplant) == ("retry", jetzt + timedelta(hours=6)), "geplante Wiederholung bleibt"
+    assert _abrufstand(verweigert)[0] == "refused", "nur nach Freigabe"
+    assert _abrufstand(abgelegt)[0] == "ok"
+    assert _abrufstand(gesperrt) == ("missing", None), "gesperrte prüft der Löschabgleich"
+    assert abruf.claim(fehlend.pk, now=jetzt) is not None
+    assert abruf.claim(fehler.pk, now=jetzt) is not None
+
+
+def test_faellig_machen_laesst_abgebrochene_alte_und_laufende() -> None:
+    body = _quelle()
+    jetzt = timezone.now()
+    spaeter = jetzt + timedelta(days=6)
+    # Wiederholt abgebrochen (release_stale): beendete sonst täglich einen Lauf
+    abgebrochen = _datei(body, local_status="error", fetch_error="abbruch", fetch_next_at=spaeter)
+    # Adresse, die sich ohne Änderung der Quelle nie abrufen lässt
+    adresse = _datei(body, local_status="error", fetch_error="adresse", fetch_next_at=spaeter)
+    # Länger als die Frist der Nacharbeit erfasst: wieder die gewöhnliche Tabelle
+    alt = _datei(body, alter=timedelta(days=40), local_status="missing", fetch_error="nicht_gefunden")
+    laeuft = _datei(body, local_status="fetching", fetch_next_at=jetzt + timedelta(minutes=10))
+
+    assert abruf.faellig_machen(OParlFile.objects.filter(body=body), now=jetzt).gesamt == 0
+    assert _abrufstand(abgebrochen) == ("error", spaeter)
+    assert _abrufstand(adresse) == ("error", spaeter)
+    assert _abrufstand(alt) == ("missing", None)
+    assert _abrufstand(laeuft) == ("fetching", jetzt + timedelta(minutes=10))
+
+
+def test_faellig_machen_je_quelle_begrenzt_neueste_zuerst() -> None:
+    body = _quelle()
+    dateien = [_datei(body, alter=timedelta(days=tage), local_status="missing") for tage in (3, 1, 2)]
+    stand = abruf.faellig_machen(OParlFile.objects.filter(body=body), je_quelle=2)
+    assert stand.fehlend == 2
+    assert [_abrufstand(d)[0] for d in dateien] == ["missing", "retry", "retry"]
+
+
+def test_faellig_machen_nur_fuer_abzulegende_dateien() -> None:
+    nicht_gelistet = _quelle(gelistet=False)
+    abgeschaltet = _quelle(sync_config={"file_downloads": False})
+    dateien = [
+        _datei(nicht_gelistet, local_status="missing"),
+        _datei(abgeschaltet, local_status="missing"),
+    ]
+    stand = abruf.faellig_machen(OParlFile.objects.filter(pk__in=[d.pk for d in dateien]))
+    assert stand.gesamt == 0
+    assert {_abrufstand(d)[0] for d in dateien} == {"missing"}
+
+
+def test_nach_faellig_machen_ein_versuch_dann_wieder_missing() -> None:
+    """Ein weiterer 404 nach der Frist macht die Datei wieder ``missing``: ein Versuch je Nacharbeit."""
+    datei = _datei(_quelle(), alter=timedelta(days=20), local_status="missing", fetch_attempts=1)
+    abruf.faellig_machen(OParlFile.objects.filter(pk=datei.pk))
+    client, abrufe = _quelle_antwortet(_status(404))
+    assert abruf.abrufen(datei, client=client) == "missing"
+    assert len(abrufe) == 1
+    assert _abrufstand(datei) == ("missing", None)
+    assert abruf.abrufen(datei, client=client) == "skipped", "bis zur nächsten Nacharbeit kein Versuch"
+
+
+def test_nach_faellig_machen_kommt_die_datei_wenn_die_quelle_sie_liefert() -> None:
+    datei = _datei(_quelle(), alter=timedelta(days=20), local_status="missing")
+    abruf.faellig_machen(OParlFile.objects.filter(pk=datei.pk))
+    client, _ = _quelle_antwortet(_pdf)
+    assert abruf.abrufen(datei, client=client) == "ok"
+    datei.refresh_from_db()
+    assert (datei.local_status, datei.fetch_attempts, datei.fetch_error) == ("ok", 0, "")
+
+
+# =============================================================================
 # Ein Weg zur Quelle (ADR Abschnitt 7)
 # =============================================================================
 

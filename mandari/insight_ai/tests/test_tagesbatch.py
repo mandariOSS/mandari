@@ -3,8 +3,9 @@
 Tagesbatch der Zusammenfassungen (Issue #1220) mit Prüfung der Verortung (Issue #1222).
 
 - Nur ausgewählte Kommunen ab ihrem Stichtag; ohne Auswahl nichts.
-- Texterkennung ist Pflicht: Ausstehende und am Abruf gescheiterte Anlagen halten den Vorgang zurück; dauerhaft
-  textlose nicht. Gescheiterte Abrufe der Kommunen reiht ``nacharbeiten`` neu ein.
+- Texterkennung ist Pflicht: Ausstehende und am Abruf gescheiterte Anlagen halten den Vorgang zurück, mit Grund
+  (``texterkennung``, ``abruf``, ``abruf_auf_anforderung``); dauerhaft textlose nicht. Gescheiterte Abrufe der
+  Kommunen reiht ``nacharbeiten`` neu ein bzw. macht sie wieder fällig, ihre Erkennung bekommt Vorrang.
 - Verortung: Claude bekommt die Orte nummeriert und antwortet als JSON; „passt nicht“ blendet nur automatisch
   gefundene Orte aus, fehlende Orte geokodiert das Straßenverzeichnis.
 """
@@ -34,7 +35,7 @@ from insight_ai.tests.test_zusammenfassung_claude import (  # noqa: F401 (_saube
     _vorgang,
 )
 from insight_core.models import OParlBody, OParlFile, OParlPaper, OParlSource, PaperLocation
-from insight_core.services import verortung_pruefung
+from insight_core.services import summary_store, verortung_pruefung
 
 pytestmark = pytest.mark.django_db
 
@@ -152,6 +153,140 @@ class TestTexterkennungPflicht:
         assert zusammenfassung_batch.nacharbeiten() == 1
         assert OParlFile.objects.get(paper=vorgang, name="Anlage 2").text_extraction_status == "pending"
         assert OParlFile.objects.get(paper=fremd, name="Anlage 2").text_extraction_status == "failed"
+
+    @pytest.mark.parametrize(
+        ("felder", "grund"),
+        [
+            ({"text_extraction_status": "pending", "local_status": "ok"}, "texterkennung"),
+            ({"text_extraction_status": "processing", "local_status": "ok"}, "texterkennung"),
+            ({"text_extraction_status": "pending", "local_status": "none"}, "abruf"),
+            ({"text_extraction_status": "pending", "local_status": "retry"}, "abruf"),
+            ({"text_extraction_status": "pending", "local_status": "missing"}, "abruf"),
+            ({"text_extraction_status": "pending", "local_status": "error"}, "abruf"),
+            ({"text_extraction_status": "pending", "local_status": "refused"}, "abruf"),
+            ({"text_extraction_status": "failed", "text_extraction_error": "Download failed: 404 Not Found"}, "abruf"),
+            ({"text_extraction_status": "skipped", "local_status": "too_large"}, ""),
+            ({"text_extraction_status": "pending", "local_status": "evicted"}, ""),
+            (
+                {
+                    "text_extraction_status": "pending",
+                    "local_status": "missing",
+                    "source_missing_since": timezone.now(),
+                },
+                "",
+            ),
+        ],
+    )
+    def test_wartegrund(self, kommune: OParlBody, felder: dict[str, Any], grund: str, settings: Any) -> None:
+        settings.TEXT_EXTRACTION_RUNNER = "worker"
+        vorgang = _vorgang(kommune)
+        self._zweite_anlage(vorgang, **felder)
+        assert summary_store.tagesbatch_wartet(vorgang, verortung=False) == grund
+
+    def test_mit_dem_ingestor_wartet_jede_ausstehende_erkennung(self, kommune: OParlBody, settings: Any) -> None:
+        # Der OCR-Worker des Ingestors lädt die Anlage selbst: Der Abrufzustand sagt dann nichts
+        settings.TEXT_EXTRACTION_RUNNER = "ingestor"
+        vorgang = _vorgang(kommune, tage=150)
+        self._zweite_anlage(vorgang, text_extraction_status="pending", local_status="none")
+        assert summary_store.tagesbatch_wartet(vorgang, verortung=False) == "texterkennung"
+
+    def test_wartet_auf_anforderung(self, kommune: OParlBody, settings: Any) -> None:
+        # Die Quelle holt Anlagen nur, wenn eine Person sie öffnet (#1582): von selbst kommt der Text nicht
+        settings.TEXT_EXTRACTION_RUNNER = "worker"
+        OParlSource.objects.filter(pk=kommune.source_id).update(sync_config={"file_downloads": "bei_bedarf"})
+        vorgang = OParlPaper.objects.select_related("body__source").get(pk=_vorgang(kommune).pk)
+        self._zweite_anlage(vorgang, text_extraction_status="pending")
+        assert summary_store.tagesbatch_wartet(vorgang, verortung=False) == "abruf_auf_anforderung"
+
+    @pytest.mark.parametrize("zustand", ["none", "retry", "fetching"])
+    def test_kommender_inhalt_haelt_auch_alte_vorgaenge_auf(
+        self, kommune: OParlBody, zustand: str, settings: Any
+    ) -> None:
+        # Ein Abruf, der aussteht oder läuft, liefert den Text noch: auch bei einem alten (etwa veralteten) Vorgang
+        settings.TEXT_EXTRACTION_RUNNER = "worker"
+        vorgang = _vorgang(kommune, tage=150)
+        self._zweite_anlage(vorgang, text_extraction_status="pending", local_status=zustand)
+        assert summary_store.tagesbatch_wartet(vorgang, verortung=False) == "abruf"
+
+    def test_nicht_abzulegende_anlage_haelt_nicht_auf(self, kommune: OParlBody, settings: Any) -> None:
+        settings.TEXT_EXTRACTION_RUNNER = "worker"
+        OParlSource.objects.filter(pk=kommune.source_id).update(sync_config={"file_downloads": False})
+        vorgang = OParlPaper.objects.select_related("body__source").get(pk=_vorgang(kommune).pk)
+        self._zweite_anlage(vorgang, text_extraction_status="pending", local_status="none")
+        assert summary_store.tagesbatch_wartet(vorgang, verortung=False) == ""
+
+    @pytest.mark.parametrize("zustand", ["missing", "error", "refused"])
+    def test_aufgegebener_abruf_haelt_nicht_auf(self, kommune: OParlBody, zustand: str, settings: Any) -> None:
+        # Nach der Frist der Nacharbeit (30 Tage nach der Erfassung) wartet der Vorgang nicht mehr auf die Anlage
+        settings.TEXT_EXTRACTION_RUNNER = "worker"
+        vorgang = _vorgang(kommune)
+        self._zweite_anlage(vorgang, text_extraction_status="pending", local_status=zustand)
+        OParlFile.objects.filter(paper=vorgang, name="Anlage 2").update(created_at=timezone.now() - timedelta(days=40))
+        anbieter, _ = _anbieter()
+        assert zusammenfassung_batch.einreichen(provider=anbieter) == 1
+
+    def test_nacharbeiten_macht_gescheiterte_abrufe_faellig(self, kommune: OParlBody) -> None:
+        vorgang = _vorgang(kommune)
+        self._zweite_anlage(vorgang, local_status="missing", fetch_error="nicht_gefunden")
+        alt = _vorgang(kommune, tage=150)
+        self._zweite_anlage(alt, local_status="missing", fetch_error="nicht_gefunden")
+        fremd = _vorgang(_kommune("Andere Stadt", 2))
+        self._zweite_anlage(fremd, local_status="missing", fetch_error="nicht_gefunden")
+
+        assert zusammenfassung_batch.nacharbeiten() == 1
+
+        anlage = OParlFile.objects.get(paper=vorgang, name="Anlage 2")
+        assert anlage.local_status == "retry" and anlage.fetch_next_at is not None
+        assert anlage.fetch_next_at <= timezone.now()
+        assert OParlFile.objects.get(paper=alt, name="Anlage 2").local_status == "missing", "älter als die Nacharbeit"
+        assert OParlFile.objects.get(paper=fremd, name="Anlage 2").local_status == "missing", "nicht ausgewählt"
+
+    def test_texterkennung_mit_vorrang(self, kommune: OParlBody, monkeypatch: pytest.MonkeyPatch) -> None:
+        from insight_ai.services import summarizer
+        from insight_core import background_tasks
+
+        aufrufe: list[tuple[list[Any], int, int]] = []
+
+        def einplanen(dateien: Any, *, priority: int, max_wartend: int) -> int:
+            aufrufe.append((list(dateien), priority, max_wartend))
+            return len(aufrufe[-1][0])
+
+        monkeypatch.setattr(summarizer, "priority_extraction_enabled", lambda: True)
+        monkeypatch.setattr(background_tasks, "texterkennung_mit_vorrang", einplanen)
+        vorgang = _vorgang(kommune)
+        self._zweite_anlage(vorgang, text_extraction_status="pending", local_status="ok")
+        ohne_inhalt = _vorgang(kommune)
+        self._zweite_anlage(ohne_inhalt, text_extraction_status="pending", local_status="none")
+        fremd = _vorgang(_kommune("Andere Stadt", 2))
+        self._zweite_anlage(fremd, text_extraction_status="pending", local_status="ok")
+
+        scans = []
+        for _ in range(2):
+            scan = _vorgang(kommune)
+            self._zweite_anlage(scan, text_extraction_status="pending", local_status="ok")
+            datei = OParlFile.objects.get(paper=scan, name="Anlage 2")
+            OParlFile.objects.filter(pk=datei.pk).update(sha256_hash="a" * 64, text_ocr_needed_sha256="a" * 64)
+            scans.append(datei.pk)
+
+        assert zusammenfassung_batch.texterkennung_vorziehen() == 2
+
+        anlage = OParlFile.objects.get(paper=vorgang, name="Anlage 2")
+        # Alle Anlagen für die Textebene, für die Erkennung aus dem Bild nur eine (die neueste)
+        assert aufrufe == [
+            (
+                [anlage.pk, scans[-1]],
+                zusammenfassung_batch.VORRANG_PRIORITAET,
+                zusammenfassung_batch.VORRANG_OCR_WARTEND,
+            ),
+        ]
+        assert zusammenfassung_batch.VORRANG_PRIORITAET < summarizer.EXTRACTION_PRIORITY, "Klick einer Person zuerst"
+
+    def test_texterkennung_ohne_vorrang_ohne_worker(self, kommune: OParlBody, monkeypatch: pytest.MonkeyPatch) -> None:
+        from insight_ai.services import summarizer
+
+        monkeypatch.setattr(summarizer, "priority_extraction_enabled", lambda: False)
+        self._zweite_anlage(_vorgang(kommune), text_extraction_status="pending", local_status="ok")
+        assert zusammenfassung_batch.texterkennung_vorziehen() == 0
 
     def test_nacharbeiten_ohne_batch_nichts(self, kommune: OParlBody) -> None:
         _einrichten(summary_batch_enabled=False)
@@ -380,3 +515,14 @@ def test_befehl() -> None:
     assert eintrag.ab == date(2026, 11, 1) and not eintrag.verortung_pruefen
     call_command("tagesbatch", "entfernen", "Münster", stdout=ausgabe)
     assert not TagesbatchKommune.objects.exists()
+
+
+def test_liste_zeigt_wartende_und_gescheiterte_abrufe(settings: Any) -> None:
+    settings.TEXT_EXTRACTION_RUNNER = "worker"
+    kommune = _kommune("Stadt Münster")
+    TagesbatchKommune.objects.create(body=kommune, ab=date(2000, 1, 1), verortung_pruefen=False)
+    TestTexterkennungPflicht._zweite_anlage(_vorgang(kommune), text_extraction_status="pending", local_status="missing")
+    ausgabe = StringIO()
+    call_command("tagesbatch", "liste", stdout=ausgabe)
+    assert "davon {'abruf': 1}" in ausgabe.getvalue()
+    assert "Anlagen mit gescheitertem Abruf: {'missing': 1}" in ausgabe.getvalue()
