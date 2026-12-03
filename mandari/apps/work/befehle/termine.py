@@ -27,7 +27,7 @@ from hub.commands import CommandError, HandlerResult
 
 from ..termine import termine, umfrage
 from ..termine.models import Termin, Terminumfrage
-from . import KEIN_RECHT, Kontext, befehl, formulare
+from . import EIGENES, KEIN_RECHT, Kontext, befehl, formulare
 
 TERMIN_ANLEGEN: Final = "work.appointment.create"
 TERMIN_AENDERN: Final = "work.appointment.update"
@@ -40,6 +40,8 @@ UMFRAGE_FESTLEGEN: Final = "work.appointment_poll.decide"
 UMFRAGE_LOESCHEN: Final = "work.appointment_poll.delete"
 UMFRAGE_LINK: Final = "work.appointment_poll.share_link"
 UMFRAGE_LINK_WIDERRUFEN: Final = "work.appointment_poll.revoke_link"
+GERAET_ANLEGEN: Final = "work.calendar_device.create"
+GERAET_ENTFERNEN: Final = "work.calendar_device.delete"
 
 SEHEN: Final = "meetings.view"
 
@@ -60,6 +62,11 @@ NICHT_FESTGELEGT: Final = "Der Vorschlag ließ sich nicht festlegen."
 UMFRAGE_KEIN_LINK: Final = "Keine Berechtigung, Gäste zu dieser Terminumfrage einzuladen."
 LINK_GESCHLOSSEN: Final = "Die Umfrage ist abgeschlossen; ein Link für Gäste ist nicht mehr möglich."
 LINK_NUR_PERSON: Final = "Den Link für Gäste erzeugt nur die Person selbst, nicht eine Anwendung in ihrem Namen."
+GERAET_UNBEKANNT: Final = "Dieser Zugang ist nicht bekannt."
+GERAET_NAME_FEHLT: Final = "Bitte geben Sie dem Zugang einen Namen, etwa „iPhone“."
+GERAET_NUR_PERSON: Final = (
+    "Zugänge für Kalenderprogramme legt nur die Person selbst an, nicht eine Anwendung in ihrem Namen."
+)
 
 #: Ergebnis von ``work.appointment_poll.decide``
 ALS_TERMIN: Final = "appointment"
@@ -146,7 +153,17 @@ def termin_anlegen(kontext: Kontext) -> HandlerResult:
     daten = _formulardaten(kontext.inhalt, TERMIN_ZUM_FORMULAR, {"visibility": Termin.ALLE})
     form = termine.TerminForm(_als_formular(daten), membership=kontext.membership)
     formulare.pruefen(form, TERMIN_ZUM_VERTRAG)
+    # Aus einem Kalenderprogramm (CalDAV): dessen Kennung und Dateiname, verschlüsselt (Issue #1489, Schritt 3)
+    uid = str(kontext.inhalt.get("calendar_uid") or "")
+    datei = str(kontext.inhalt.get("calendar_resource") or "")
+    if datei and (fehler := termine.dateiname_fehler(kontext.organization.pk, datei)):
+        raise CommandError.rule(fehler, "calendar_resource")
     termin = form.speichern(termine.neu(kontext.organization, kontext.membership))
+    if uid or datei:
+        ablage: Any = termin
+        ablage.set_ical_uid_encrypted(uid)
+        ablage.set_ical_name_encrypted(datei)
+        termin.save(update_fields=["ical_uid_encrypted", "ical_name_encrypted"])
     kontext.protokoll("create", termin, beschreibung="Termin", sichtbarkeit=termin.visibility)
     return kontext.quittung(termin)
 
@@ -308,3 +325,45 @@ def umfrage_link_widerrufen(kontext: Kontext) -> HandlerResult:
     if widerrufen:
         kontext.protokoll("update", gefunden, beschreibung="Terminumfrage", gast_link="widerrufen")
     return kontext.quittung(gefunden, revoked=widerrufen)
+
+
+# =============================================================================
+# Zugänge für Kalenderprogramme (CalDAV, Issue #1489, Schritt 3)
+# =============================================================================
+
+
+@befehl(GERAET_ANLEGEN, recht=SEHEN, nur_person=GERAET_NUR_PERSON)
+def geraet_anlegen(kontext: Kontext) -> HandlerResult:
+    """
+    Zugang für ein Kalenderprogramm anlegen. Das Passwort ist signiert und wird nicht gespeichert; die Seite zeigt es
+    einmal (``apps.work.termine.caldav_zugang.passwort``). Die Quittung nennt die Kennung des Zugangs.
+    """
+    from ..termine.models import KalenderGeraet
+
+    name = str(kontext.inhalt.get("name") or "").strip()
+    if not name:
+        raise CommandError.rule(GERAET_NAME_FEHLT, "name")
+    geraet = KalenderGeraet(membership=kontext.membership)
+    ablage: Any = geraet
+    ablage.set_name_encrypted(name[:100])
+    geraet.save()
+    kontext.protokoll("create", geraet, beschreibung="Zugang für ein Kalenderprogramm")
+    return kontext.quittung(geraet)
+
+
+@befehl(GERAET_ENTFERNEN, recht=EIGENES, nur_person=GERAET_NUR_PERSON)
+def geraet_entfernen(kontext: Kontext) -> HandlerResult:
+    """Eigenen Zugang für ein Kalenderprogramm entfernen; das Passwort gilt sofort nicht mehr."""
+    from ..termine.models import KalenderGeraet
+
+    geraet: KalenderGeraet = kontext.hole(
+        KalenderGeraet,
+        kontext.inhalt["device"],
+        meldung=GERAET_UNBEKANNT,
+        sperren=True,
+        membership=kontext.membership,
+    )
+    quittung = kontext.quittung(geraet)
+    kontext.protokoll("delete", geraet, beschreibung="Zugang für ein Kalenderprogramm")
+    geraet.delete()
+    return quittung
