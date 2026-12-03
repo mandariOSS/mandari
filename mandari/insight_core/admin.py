@@ -1775,16 +1775,16 @@ class ChatUsageAdmin(ReadOnlyAdminMixin, ModelAdmin):
         "completion_tokens",
         "rounds",
         "user",
-        "short_message",
     ]
     list_filter = ["filter_result", "created_at"]
-    search_fields = ["ip_address", "session_key", "message"]
+    # Ohne Fragetext (Issue #1767): Der Assistent speichert ihn nicht mehr, alte Texte leert chat_nutzung_aufraeumen
+    search_fields = ["ip_address", "session_key"]
+    exclude = ["message"]
     readonly_fields = [
         "id",
         "session_key",
         "ip_address",
         "user",
-        "message",
         "filter_result",
         "tokens_used",
         "prompt_tokens",
@@ -1794,12 +1794,6 @@ class ChatUsageAdmin(ReadOnlyAdminMixin, ModelAdmin):
     ]
     ordering = ["-created_at"]
     list_per_page = 50
-
-    def short_message(self, obj):
-        """Truncated message for list display."""
-        return obj.message[:80] + "..." if len(obj.message) > 80 else obj.message
-
-    short_message.short_description = "Nachricht"
 
 
 # =============================================================================

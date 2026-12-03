@@ -1,8 +1,7 @@
 {% load static %}
 <!DOCTYPE html>
 <html lang="de" class="scroll-smooth"
-      x-data="{ darkMode: localStorage.getItem('darkMode') === 'true' }"
-      x-init="$watch('darkMode', val => localStorage.setItem('darkMode', val))"
+      x-data="hellDunkel"
       :class="{ 'dark': darkMode }">
 <head>
     <meta charset="UTF-8">
@@ -337,10 +336,7 @@
 
 <body class="bg-[#faf9f7] dark:bg-gray-900 text-gray-900 dark:text-gray-100">
     {% if demo_instance %}{% include "partials/demo_hinweis.html" with ueber_leiste=True %}{% endif %}
-    <div class="session-layout" x-data="{
-        sidebarOpen: false,
-        sidebarCollapsed: localStorage.getItem('sessionSidebarCollapsed') === 'true'
-    }">
+    <div class="session-layout" x-data="seitenleiste" data-merken="sessionSidebarCollapsed">
         <!-- Mobile Sidebar Overlay -->
         <div class="session-sidebar-overlay"
              :class="{ 'open': sidebarOpen }"
@@ -418,7 +414,7 @@
                     </button>
 
                     <!-- Desktop: Sidebar-Toggle -->
-                    <button type="button" @click="sidebarCollapsed = !sidebarCollapsed; localStorage.setItem('sessionSidebarCollapsed', sidebarCollapsed)"
+                    <button type="button" @click="sidebarCollapsed = !sidebarCollapsed"
                             class="hidden lg:flex p-2 -ml-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
                             :title="sidebarCollapsed ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen'">
                         <i x-show="!sidebarCollapsed" data-lucide="panel-left-close" class="w-5 h-5"></i>

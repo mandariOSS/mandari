@@ -22,9 +22,11 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 from hub.commands.fachfunktion import LEERE_ANGABE
 
+from ..e2e import dienste as e2e_dienste
+from ..e2e import models as e2e_models
 from ..motions import ereignisse, references, vorschlaege
 from ..motions.models import DocumentFolder, Motion, MotionApproval, MotionChecklistItem, MotionComment, MotionShare
-from . import Kontext, befehl
+from . import Kontext, befehl, e2e
 from .antraege import DOKUMENT, KEINE_BERECHTIGUNG, TITEL_FEHLT, bearbeitbar, dokument
 
 logger = logging.getLogger("apps.work.motions")
@@ -40,6 +42,7 @@ PUNKT_ANLEGEN: Final = "work.checklistitem.create"
 PUNKT_UMSCHALTEN: Final = "work.checklistitem.toggle"
 PUNKT_LOESCHEN: Final = "work.checklistitem.delete"
 KOMMENTIEREN: Final = "work.comment.create"
+VERSCHLUESSELT_KOMMENTIEREN: Final = "work.encrypted_comment.create"
 KOMMENTAR_ERLEDIGEN: Final = "work.comment.resolve"
 FREIGABE_ANFRAGEN: Final = "work.approval.request"
 FREIGABE_ENTSCHEIDEN: Final = "work.approval.decide"
@@ -49,6 +52,11 @@ ORDNER_UNBEKANNT: Final = "Ordner nicht gefunden"
 PUNKT_UNBEKANNT: Final = "Der Punkt der Checkliste ist nicht bekannt."
 KOMMENTAR_UNBEKANNT: Final = "Der Kommentar ist nicht bekannt."
 ANTWORT_OHNE_KOMMENTAR: Final = "Die Antwort gehört zu keinem Kommentar dieses Dokuments."
+#: Ende-zu-Ende-Verschlüsselung eingeschaltet (Issue #1697): Mitglieder der Gruppe schreiben nur verschlüsselt
+NUR_VERSCHLUESSELT: Final = (
+    "Diese Organisation verschlüsselt Kommentare Ende-zu-Ende; mandari nimmt Ihre Kommentare nur verschlüsselt an."
+)
+KOMMENTAR_VORHANDEN: Final = "Einen Kommentar mit dieser Kennung gibt es schon."
 FREIGABE_UNBEKANNT: Final = "Die Freigabe-Anfrage ist nicht bekannt."
 ZUWEISUNG_VERWEIGERT: Final = (
     "Die Person hat keinen Zugriff auf dieses Dokument; zuweisen darf nur, wer das Dokument teilen darf."
@@ -287,13 +295,27 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
     Ein Vorschlag gilt nur für einen Kommentar mit markierter Stelle, nicht für Antworten. Ohne eigene Notiz beschreibt
     der Kommentartext den Vorschlag. Kommentieren darf, wer mindestens die Stufe „Kommentieren“ hat (auch Gäste).
     """
-    from apps.work.notifications.services import NotificationHub
-
-    inhalt = kontext.inhalt
     motion = dokument(kontext)
     if not motion.can_comment(kontext.membership):
         raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
+    # Wer zur Gruppe der Ende-zu-Ende-Verschlüsselung gehört, schreibt nur verschlüsselt (Issue #1697); Gäste und
+    # Mitglieder anderer Organisationen gehören nicht dazu und kommentieren wie bisher
+    if (
+        motion.organization_id == kontext.organization.pk
+        and e2e_dienste.ist_aktiv(motion.organization)
+        and e2e_dienste.darf_teilnehmen(kontext.membership)
+    ):
+        raise CommandError.of(409, "ende-zu-ende", NUR_VERSCHLUESSELT)
+    return _kommentar_anlegen(kontext, motion, None, None)
 
+
+def _kommentar_anlegen(
+    kontext: Kontext, motion: Motion, kennung: uuid.UUID | None, e2e_inhalt: dict[str, Any] | None
+) -> HandlerResult:
+    """Gemeinsamer Teil beider Befehle: Regeln für Antworten, Marken und Vorschläge, Speichern, Benachrichtigen."""
+    from apps.work.notifications.services import NotificationHub
+
+    inhalt = kontext.inhalt
     markiert = str(inhalt.get("selected_text") or "")
     text = str(inhalt.get("content") or "").strip()
     vorschlag: str | None = None
@@ -302,10 +324,10 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
         grund = vorschlaege.fehler(markiert, vorschlag)
         if grund:
             raise CommandError.rule(grund, "suggestion")
-        if not text:
+        if not text and e2e_inhalt is None:
             text = vorschlaege.beschreibung(markiert, vorschlag)
-    if not text:
-        raise CommandError.invalid(LEERE_ANGABE, {"content": "fehlt"})
+    if e2e_inhalt is None and not text:
+        raise CommandError.invalid(LEERE_ANGABE, {"ciphertext" if kennung else "content": "fehlt"})
 
     antwort_auf = None
     if inhalt.get("parent"):
@@ -317,6 +339,7 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
         motion=motion,
         author=kontext.membership,
         content=text,
+        e2e_inhalt=e2e_inhalt or None,
         parent=antwort_auf,
         selection_start=inhalt.get("selection_start"),
         selection_end=inhalt.get("selection_end"),
@@ -328,13 +351,47 @@ def kommentieren(kontext: Kontext) -> HandlerResult:
     # Inline-Kommentar: Marke aus dem Editor oder eine neue
     if kommentar.selected_text:
         kommentar.mark_id = uuid.UUID(inhalt["mark"]) if inhalt.get("mark") else uuid.uuid4()
-    kommentar.save()
-    kontext.protokoll("create", kommentar, beschreibung="Kommentar zu einem Dokument")
+    if kennung is not None:
+        kommentar.pk = kennung
+        if MotionComment.objects.filter(pk=kennung).exists():
+            raise CommandError.of(409, "schon-vorhanden", KOMMENTAR_VORHANDEN)
+    kommentar.save(force_insert=True)
+    kontext.protokoll(
+        "create",
+        kommentar,
+        beschreibung="Verschlüsselter Kommentar zu einem Dokument" if e2e_inhalt else "Kommentar zu einem Dokument",
+    )
     # Beteiligte informieren (Autor:in und bisherige Kommentierende, Issue #75)
     if not ereignisse.melden(ereignisse.KOMMENTIERT, motion, kontext.membership, comment=kommentar.id):
         membership = kontext.membership
         benachrichtigen(lambda: NotificationHub.notify_motion_comment(kommentar, membership))
     return kontext.quittung(kommentar, mark=str(kommentar.mark_id) if kommentar.mark_id else None)
+
+
+@befehl(VERSCHLUESSELT_KOMMENTIEREN, recht="motions.comment", nur_person=e2e.NUR_PERSON)
+def verschluesselt_kommentieren(kontext: Kontext) -> HandlerResult:
+    """
+    Ende-zu-Ende verschlüsselter Kommentar, Antwort oder Änderungsvorschlag an einem Dokument (Issue #1697). Der Text
+    ist Megolm-Chiffrat aus dem Browser, die Kennung erzeugt der Browser. Ein Vorschlag bleibt lesbar (er ändert den
+    Dokumenttext); verschlüsselt ist nur die Notiz dazu, ohne Notiz steht die Beschreibung aus dem Dokumenttext da.
+    Nur für Mitglieder der Gruppe einer Organisation, die verschlüsselt; Prüfprotokoll und Quittung ohne Inhalt.
+    """
+    motion = dokument(kontext)
+    if not motion.can_comment(kontext.membership):
+        raise CommandError.of(403, "keine-berechtigung", KEINE_BERECHTIGUNG)
+    if motion.organization_id != kontext.organization.pk:
+        raise CommandError.of(409, "ende-zu-ende", e2e_dienste.KEIN_TEILNEHMER)
+    with e2e.fachfehler():
+        e2e_dienste.pruefe_teilnahme(kontext.organization, kontext.membership)
+        chiffrat = kontext.inhalt.get("ciphertext")
+        inhalt = (
+            e2e_dienste.kommentar_pruefen(e2e_dienste.json_aus(str(chiffrat), e2e_dienste.MAX_KOMMENTAR))
+            if chiffrat
+            else None
+        )
+    # Ohne Chiffrat (Vorschlag ohne Notiz) gibt es nichts zu verschlüsseln: Die Beschreibung stammt aus dem Dokument
+    e2e_inhalt = {"absender": e2e_models.matrix_kennung(kontext.membership.pk), "inhalt": inhalt} if inhalt else None
+    return _kommentar_anlegen(kontext, motion, uuid.UUID(str(kontext.inhalt["comment"])), e2e_inhalt)
 
 
 @befehl(KOMMENTAR_ERLEDIGEN, recht="motions.comment", gaeste=True)

@@ -11,7 +11,7 @@ Dialog „Aufgaben aus Datei importieren“ (CSV, JSON, XML; natives <dialog>, A
         </p>
 
         <input type="file" x-ref="fileInput" accept=".csv,.json,.xml,text/csv,application/json,application/xml,text/xml"
-               @change="report = null; error = ''"
+               @change="dateiGewechselt"
                class="block w-full text-sm text-gray-700 dark:text-gray-200 file:mr-3 file:px-4 file:py-2 file:text-sm file:font-medium file:text-gray-700 dark:file:text-gray-200 file:bg-gray-100 dark:file:bg-gray-700 file:border-0 file:rounded-lg file:cursor-pointer">
 
         <div x-show="error" x-cloak class="mt-4 p-3 text-sm text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/30 rounded-lg" x-text="error"></div>

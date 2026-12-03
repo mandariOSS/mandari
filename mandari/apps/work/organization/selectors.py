@@ -1127,6 +1127,17 @@ def submitted_applications(organization: Organization) -> QuerySet[SessionApplic
     )
 
 
+def remote_submissions(organization: Organization) -> QuerySet[Any]:
+    """Einreichungen bei einer Verwaltung in einer anderen Installation (Issue #542), neueste zuerst, max. 20."""
+    from apps.work.motions.models import RemoteSubmission
+
+    return (
+        RemoteSubmission.objects.filter(motion__organization=organization)
+        .select_related("motion__organization")
+        .order_by("-submitted_at")[:20]
+    )
+
+
 def registration_roles(organization: Organization) -> QuerySet[Role]:
     """Rollen für das Standardrollen-Dropdown der Selbstregistrierung (nie Administrator-Rollen)."""
     return organization.roles.exclude(is_admin=True).order_by("priority", "name")

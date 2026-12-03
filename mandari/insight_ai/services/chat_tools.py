@@ -115,9 +115,10 @@ class ToolContext:
     def werkzeuge(self) -> list[dict[str, Any]]:
         """
         Werkzeuge dieses Kontexts für das Modell: im Bürgerportal und im MCP-Server ``TOOLS``. Work ergänzt eigene
-        (``ZUSATZWERKZEUGE``, Issue #1488), etwa die Vorgänge der eigenen Fraktion.
+        (``ZUSATZWERKZEUGE``, Issue #1488), etwa die Vorgänge der eigenen Fraktion. Die Werkzeuge der Suche nach
+        Bedeutung nur, wenn sie eingeschaltet ist (``werkzeuge``, Issue #1694).
         """
-        return TOOLS
+        return werkzeuge()
 
     def zusatzwerkzeug(self, name: str) -> Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]] | None:
         """Ausführung eines Werkzeugs, das nur dieser Kontext anbietet (``werkzeuge``); sonst ``None``."""
@@ -198,9 +199,28 @@ TOOLS: list[dict[str, Any]] = [
         {"id": _ID, "frage": {"type": "string"}},
         ["id", "frage"],
     ),
+    _function(
+        "fundstellen_nach_bedeutung",
+        "Stellen in Dokumenten, die inhaltlich zur Frage passen, auch mit anderen Worten (Synonyme, Umschreibungen).",
+        {"text": {"type": "string"}},
+        ["text"],
+    ),
+    _function("aehnliche_vorgaenge", "Inhaltlich ähnliche Vorgänge zu einem Vorgang.", {"id": _ID}, ["id"]),
 ]
 
 TOOL_NAMES = frozenset(tool["function"]["name"] for tool in TOOLS)
+#: Werkzeuge der Suche nach Bedeutung (Issue #1694): nur angeboten, wenn sie eingeschaltet ist (``werkzeuge``)
+BEDEUTUNG_WERKZEUGE = frozenset({"fundstellen_nach_bedeutung", "aehnliche_vorgaenge"})
+
+
+def werkzeuge() -> list[dict[str, Any]]:
+    """Die Werkzeuge, die gerade nutzbar sind: ohne Suche nach Bedeutung (``SUCHE_HYBRID``) ohne deren Werkzeuge."""
+    from insight_search.vektor import suche as vektorsuche
+
+    if vektorsuche.aktiv():
+        return TOOLS
+    return [tool for tool in TOOLS if tool["function"]["name"] not in BEDEUTUNG_WERKZEUGE]
+
 
 #: Werkzeuge, die nur ein Kontext mit dem nötigen Wissen anbietet (``ToolContext.werkzeuge``): Die Vorgänge der eigenen
 #: Fraktion kennt nur Work, weil nur dort feststeht, welche Fraktion fragt (Issue #1488, Schritt 4).
@@ -766,6 +786,79 @@ def dokumente_suchen(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any
     )
 
 
+def _bedeutung_aktiv() -> Any:
+    from insight_search.vektor import suche as vektorsuche
+
+    if not vektorsuche.aktiv():
+        raise ToolError("Die Suche nach Bedeutung ist nicht eingeschaltet; nutzen Sie dokumente_suchen.")
+    return vektorsuche
+
+
+def fundstellen_nach_bedeutung(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Abschnitte, die der Frage inhaltlich am nächsten sind (Issue #1694), je Vorgang bzw. Sitzung der beste."""
+    vektorsuche = _bedeutung_aktiv()
+    text = _text_arg(args, "text", required=True)
+    treffer = [t for t in vektorsuche.bedeutung(text, body_ids=[str(ctx.body_id)], arten=["datei"]) if t.datei_id][
+        :MAX_DOCUMENTS
+    ]
+    dateien = ris.public_files_by_ids(ctx.bodies, [t.datei_id for t in treffer])
+    auszuege = vektorsuche.auszuege(treffer, laenge=PASSAGE_CHARS)
+    eintraege = []
+    for t in treffer:
+        datei = dateien.get(uuid.UUID(str(t.datei_id)))
+        if datei is None or not auszuege.get(str(t.datei_id)):
+            continue
+        paper = datei.paper
+        if paper is not None:
+            url = ctx.link("paper_detail", paper.pk)
+            ctx.note(url, _titel(paper) or paper.reference or "Vorgang", "paper", detail=True)
+        elif datei.meeting_id:
+            url = ctx.link("meeting_detail", datei.meeting_id)
+            ctx.note(url, datei.name or "Sitzung", "meeting", detail=True)
+        else:
+            url = None
+        eintraege.append(
+            _compact(
+                {
+                    "id": str(datei.pk),
+                    "name": _short(_ohne_nr(paper, datei.name or datei.file_name), 120),
+                    "vorgang": _short(_titel(paper), 120) if paper is not None else None,
+                    "az": paper.reference if paper is not None else None,
+                    "link": url,
+                    "fundstelle": _ohne_nr(paper, auszuege[str(t.datei_id)]),
+                }
+            )
+        )
+    return _compact(
+        {
+            "suche": text,
+            "anzahl": len(eintraege),
+            "fundstellen": eintraege,
+            "hinweis": None if eintraege else "Keine inhaltlich passenden Stellen gefunden.",
+        }
+    )
+
+
+def aehnliche_vorgaenge(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhaltlich ähnliche Vorgänge derselben Kommune (Issue #1694)."""
+    vektorsuche = _bedeutung_aktiv()
+    paper = ris.public_paper(ctx.bodies, _id_arg(args))
+    if paper is None:
+        raise ToolError("Vorgang nicht gefunden.")
+    kennungen = vektorsuche.aehnliche_vorgaenge(paper.pk, [str(ctx.body_id)], limit=MAX_PAPERS)
+    papers = ris.public_papers_by_ids(ctx.bodies, kennungen)
+    auswahl = [papers[pk] for pk in (_as_uuid(k) for k in kennungen) if pk is not None and pk in papers]
+    staende = _status_texts(ctx, [p.pk for p in auswahl])
+    return _compact(
+        {
+            "vorgang": _short(_titel(paper), 200),
+            "anzahl": len(auswahl),
+            "vorgaenge": [_paper_entry(ctx, p, staende.get(p.pk)) for p in auswahl],
+            "hinweis": None if auswahl else "Keine ähnlichen Vorgänge gefunden.",
+        }
+    )
+
+
 def _terms(frage: str) -> list[str]:
     """Suchwörter einer Frage (klein, ohne Füllwörter), auf sechs Zeichen gekürzt (einfache Wortstämme)."""
     words = re.findall(r"[a-zäöüß0-9]{3,}", frage.lower())
@@ -848,7 +941,12 @@ def dokument_abschnitt(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, A
 
 
 #: Längere Ergebnisse für Tagesordnungen und Dokumentabschnitte (Zeichen)
-RESULT_LIMITS = {"sitzung": 10_000, "sitzungen_im_zeitraum": 12_000, "dokument_abschnitt": MAX_PASSAGE_TOTAL + 1000}
+RESULT_LIMITS = {
+    "sitzung": 10_000,
+    "sitzungen_im_zeitraum": 12_000,
+    "dokument_abschnitt": MAX_PASSAGE_TOTAL + 1000,
+    "fundstellen_nach_bedeutung": MAX_DOCUMENTS * (PASSAGE_CHARS + 400),
+}
 
 HANDLERS: dict[str, Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]]] = {
     "sitzungen_im_zeitraum": sitzungen_im_zeitraum,
@@ -859,6 +957,8 @@ HANDLERS: dict[str, Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]]] 
     "personen": personen,
     "dokumente_suchen": dokumente_suchen,
     "dokument_abschnitt": dokument_abschnitt,
+    "fundstellen_nach_bedeutung": fundstellen_nach_bedeutung,
+    "aehnliche_vorgaenge": aehnliche_vorgaenge,
 }
 
 

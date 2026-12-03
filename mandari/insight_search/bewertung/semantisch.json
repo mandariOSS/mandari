@@ -1,0 +1,661 @@
+{
+ "beschreibung": "Bewertungssatz der Bedeutungssuche (Issue #1694): Anfragen mit anderen Worten als im Titel bzw. Text des erwarteten Vorgangs (Synonyme, Oberbegriffe, Umschreibungen, Komposita). Pflichtfälle für den Vergleich alt/neu (manage.py suchqualitaet bedeutung) und die Messung der Modelle (scripts/vektorsuche_messung). Nur öffentliche Kennungen von mandari und Aktenzeichen der Quelle, keine Inhalte. „art“: „titel“ umschreibt den Titel, „text“ eine Stelle im Text der Texterkennung. Ein Treffer zählt, wenn einer der erwarteten Vorgänge unter den ersten zehn steht.",
+ "kommune": "muenster",
+ "kommune_kennung": "3ae1b038-cf57-5305-a49b-83108c0d6b96",
+ "anfragen": [
+  {
+   "art": "titel",
+   "text": "Radabstellanlagen am Schwimmbad",
+   "erwartet": [
+    "99696491-a5a4-53f7-95d5-fa22e32084f6"
+   ],
+   "aktenzeichen": [
+    "A-O/0002/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Aufforstung und Neupflanzungen im Süden der Stadt",
+   "erwartet": [
+    "89b23a73-206a-5dfe-8fc3-31e89c591946"
+   ],
+   "aktenzeichen": [
+    "AnH/0005/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Bustransport von Kindern zum Schwimmen lernen",
+   "erwartet": [
+    "89e7a0e7-b36c-5dba-9cfa-38c10dc330c5"
+   ],
+   "aktenzeichen": [
+    "V/0641/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Tablets und WLAN für Schüler nach Corona",
+   "erwartet": [
+    "07371f0c-4e02-5a05-925b-61088e210960"
+   ],
+   "aktenzeichen": [
+    "V/0695/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Abfalleimer am See aufstellen",
+   "erwartet": [
+    "5f295d83-e3ee-51c3-b976-ea6d9f3db54e"
+   ],
+   "aktenzeichen": [
+    "AnS/0023/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Bäume werden für einen Kindergartenneubau gerodet",
+   "erwartet": [
+    "9064f657-5636-54ce-8757-977ca165b3c7"
+   ],
+   "aktenzeichen": [
+    "AFO/0012/2023"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Wärmedämmung einer Kindertagesstätte",
+   "erwartet": [
+    "27ee6871-e296-5e94-86ed-f30509998994"
+   ],
+   "aktenzeichen": [
+    "V/0114/2023"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Befragung der Einwohner zur Erderwärmung",
+   "erwartet": [
+    "074667ba-4045-5b95-8b0c-23be18915fd3"
+   ],
+   "aktenzeichen": [
+    "V/0012/2025"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "BMX-Strecke für Jugendliche reparieren",
+   "erwartet": [
+    "d8d2f619-2c12-556c-92ec-d7c7e23fe206"
+   ],
+   "aktenzeichen": [
+    "A-H/0037/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Wie viele Altenheimplätze braucht die Stadt",
+   "erwartet": [
+    "a5d64a08-f7b7-5daf-a582-1de69641806a"
+   ],
+   "aktenzeichen": [
+    "V/0687/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Personalnot in der Nachmittagsbetreuung von Grundschulkindern",
+   "erwartet": [
+    "89a8ab2e-f839-5e66-9bdb-a2cdb4221f30"
+   ],
+   "aktenzeichen": [
+    "V/0068/2023"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Gefahr durch umstürzende Bäume wo Kinder spielen",
+   "erwartet": [
+    "0ee17d33-500e-5c36-815d-7a785b1fb45b"
+   ],
+   "aktenzeichen": [
+    "V/0033/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "neuer Korb zum Ballspielen auf dem Schulhof",
+   "erwartet": [
+    "26c748ab-886f-5c6f-92b3-445233786ef3",
+    "515772cd-9da0-5da2-9e5a-d6626a9f9258"
+   ],
+   "aktenzeichen": [
+    "A-O/0016/2021",
+    "AOST/0003/2022"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Busverbindung zur Uniklinik verbessern",
+   "erwartet": [
+    "a085b838-788d-5b66-acec-c61217791cf1"
+   ],
+   "aktenzeichen": [
+    "A-W/0012/2022"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Verkehrschaos durch Straßenbaustellen besser koordinieren",
+   "erwartet": [
+    "eb6d535b-e4ab-570a-9d54-5019585b6f1e"
+   ],
+   "aktenzeichen": [
+    "A-R/0003/2025"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Haltung gegen Rechtsradikale und Nazis",
+   "erwartet": [
+    "c5f9a7dc-1bb7-5123-8c40-c3bfc3d08cb1"
+   ],
+   "aktenzeichen": [
+    "A-R/0011/2024"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Wie bewegen sich die Menschen im Alltag fort, Umfrage zu Wegen und Verkehrsmitteln",
+   "erwartet": [
+    "499d0180-ca8d-5b1e-8425-68caaf03f49b"
+   ],
+   "aktenzeichen": [
+    "V/0296/2023"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Umlaufgitter auf Radwegen behindern Lastenräder",
+   "erwartet": [
+    "267d21e8-33b6-5f42-a0cf-ae008a1cb0f2"
+   ],
+   "aktenzeichen": [
+    "AnH/0008/2022"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Hitzeinseln und Kaltluftschneisen in der Stadt",
+   "erwartet": [
+    "de1ede83-d649-5b37-9217-61a923c8a1d6"
+   ],
+   "aktenzeichen": [
+    "V/0200/2025"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Geschwindigkeitsanzeige gegen Raser im Dorf",
+   "erwartet": [
+    "90541fba-b755-51f7-8871-091b1e12eacc",
+    "591f9a76-d405-528f-8a97-601e38696753"
+   ],
+   "aktenzeichen": [
+    "A-O/0007/2021",
+    "A-W/0010/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Stromtankstelle für Elektrofahrräder",
+   "erwartet": [
+    "5d0ec23c-8b85-55a4-a599-3c30f0ad62a4"
+   ],
+   "aktenzeichen": [
+    "AnH/0001/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Regeln zum Kehren der Gehwege ändern",
+   "erwartet": [
+    "93382e34-eedf-5494-bec3-e32495144879"
+   ],
+   "aktenzeichen": [
+    "V/0634/2022"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Reaktivierung einer Bahnstrecke mit neuen Stationen",
+   "erwartet": [
+    "514af1b4-9889-55cd-864a-37aa11bf15fe"
+   ],
+   "aktenzeichen": [
+    "V/0241/2022"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Unterstützung für arme Familien mit Kindern",
+   "erwartet": [
+    "4727fa68-fe3c-5875-8c9b-79db84947d5a"
+   ],
+   "aktenzeichen": [
+    "A-R/0017/2026"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Trainingsgelände für Brandbekämpfer bauen",
+   "erwartet": [
+    "06129bac-62a8-57b2-a6bd-a15214f2f999"
+   ],
+   "aktenzeichen": [
+    "V/0246/2025"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Grundsteuer nach der Reform festlegen",
+   "erwartet": [
+    "419aa32d-1d4a-5ba3-8f05-62909898fe64"
+   ],
+   "aktenzeichen": [
+    "V/0607/2024"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Asylbewerberheim neu bauen",
+   "erwartet": [
+    "e7465d74-63af-5830-9314-22de8351be18"
+   ],
+   "aktenzeichen": [
+    "AFO/0004/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "kaputte Wasserspiele und Zierbrunnen reparieren",
+   "erwartet": [
+    "df708ec8-b07d-5e74-b1cb-7aa9741a4295",
+    "4550911e-4319-5732-9640-bd11de9e0c0b"
+   ],
+   "aktenzeichen": [
+    "A-H/0008/2026",
+    "V/0058/2026"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Sozialarbeiter an Schulen nach Bedarf verteilen",
+   "erwartet": [
+    "ca833211-c240-5f21-b407-6d3e2503eafc"
+   ],
+   "aktenzeichen": [
+    "V/0007/2025"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Raumluftreiniger in Klassenzimmern wieder abbauen",
+   "erwartet": [
+    "801accd3-e5bd-5bdf-882d-fa27d64ebf71"
+   ],
+   "aktenzeichen": [
+    "V/0430/2024"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Abriss der maroden Tribüne im Fußballstadion",
+   "erwartet": [
+    "890721c9-74e6-513a-ae85-63e5675088bb"
+   ],
+   "aktenzeichen": [
+    "V/0339/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Glätte und Rutschgefahr auf dem Radring im Winter",
+   "erwartet": [
+    "ffea7c7b-21b2-5784-94c2-5c869a65367a"
+   ],
+   "aktenzeichen": [
+    "A-M/0003/2026"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Bibliothek auch am Wochenende geöffnet",
+   "erwartet": [
+    "e8cde784-8146-5c5f-9463-7e67d6038021"
+   ],
+   "aktenzeichen": [
+    "A-R/0017/2025"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "grüne Anleihe zur Finanzierung von Klimaprojekten",
+   "erwartet": [
+    "26fa5853-6cc0-5ba8-830b-9e2e4f07eefa"
+   ],
+   "aktenzeichen": [
+    "V/0666/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "mobiles Arbeiten von zu Hause für Verwaltungsbeschäftigte",
+   "erwartet": [
+    "434d4b14-a55a-50b0-9401-3ceb262f4fc2"
+   ],
+   "aktenzeichen": [
+    "A-R/0037/2022"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "eigene Fahrspur für Busse testen",
+   "erwartet": [
+    "34de9080-1d58-5450-aef5-cb33cbc7aa19"
+   ],
+   "aktenzeichen": [
+    "V/0257/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Sporthalle eines Gymnasiums dämmen und modernisieren",
+   "erwartet": [
+    "07b24780-5841-506b-9c60-a20b2066ed7c"
+   ],
+   "aktenzeichen": [
+    "V/0351/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Wie viele Rettungswagen und Feuerwachen braucht die Stadt",
+   "erwartet": [
+    "5ed0f52a-a9f7-59aa-b45e-622a6773219c"
+   ],
+   "aktenzeichen": [
+    "V/0583/2021/1"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Hochwasser auf dem Kinderspielplatz verhindern",
+   "erwartet": [
+    "347b4745-b2e0-5811-8e7b-eee518b1832c"
+   ],
+   "aktenzeichen": [
+    "A-W/0009/2024"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Wohnmobile auf dem Sportgelände stören die Vereine",
+   "erwartet": [
+    "24b100fd-b421-5940-9a47-ac563cd982fa"
+   ],
+   "aktenzeichen": [
+    "A-W/0041/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Stellplätze für Reisemobile und Camper-Touristen",
+   "erwartet": [
+    "5f08e647-65cc-530a-aa23-87b83be73665"
+   ],
+   "aktenzeichen": [
+    "V/0177/2024"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Abfall und Dreck auf Straßen und Plätzen bekämpfen",
+   "erwartet": [
+    "42944ece-e3f0-5d7b-bed4-4a184fc7edba"
+   ],
+   "aktenzeichen": [
+    "A-R/0036/2021"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Radwege an Schulen",
+   "erwartet": [
+    "c51f57bf-6f93-53fe-bb35-0469b073a259",
+    "d258a42b-d4f0-5f33-b8cc-2ab4c7a12b15",
+    "f058fd5e-7412-5402-b5a3-42b6c3e42ad8",
+    "8dcc6165-6bda-59f3-818b-c2e3b07cea31",
+    "e8836384-9983-5d7f-b7a4-214d4554cc87",
+    "0521e8b0-969f-5f27-9081-9c869c021fe2",
+    "349ece7c-bf10-543d-9f0a-289125f32f05",
+    "523660c5-dbbf-5aea-bbeb-17dc7e846b8f",
+    "d2d07197-dcb2-5d50-9f6f-68f26e95aa95"
+   ],
+   "aktenzeichen": [
+    "JR24/0002/2018",
+    "A-N/0019/2020",
+    "A-M/0009/2023",
+    "A-W/0022/2016",
+    "A-W/0042/2015",
+    "A-W/0012/2020",
+    "V/0046/2005",
+    "V/0248/2020",
+    "A-N/0039/2010"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Eltern bringen Kinder mit dem Auto bis vors Schultor",
+   "erwartet": [
+    "fe7c4620-bf21-50d0-8391-2c1166896915"
+   ],
+   "aktenzeichen": [
+    "A-W/0040/2024"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Was tut die Stadt gegen extreme Sommertemperaturen",
+   "erwartet": [
+    "99c7a41b-9538-5ce2-94ab-1affd3b15baf",
+    "de1ede83-d649-5b37-9217-61a923c8a1d6"
+   ],
+   "aktenzeichen": [
+    "V/0480/2024",
+    "V/0200/2025"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "kostenloses Leitungswasser zum Trinken für Kinder beim Spielen",
+   "erwartet": [
+    "ec1d938e-b2de-5eaf-96ef-5dc4a3987dac"
+   ],
+   "aktenzeichen": [
+    "AJR/0006/2023"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Schlafplätze für Menschen, die auf der Straße leben",
+   "erwartet": [
+    "26f24603-b784-5d26-b951-55471570db8d",
+    "5f35b830-5813-5d71-9dfb-9772544c89cb",
+    "9a5ec6bd-6f19-53bf-89fb-e745e2b202c3",
+    "03441642-9449-5613-88f6-664e1287cc6f",
+    "d8085c71-249a-5254-a387-3d49dd18d9e7"
+   ],
+   "aktenzeichen": [
+    "V/0714/2013",
+    "V/0475/2018",
+    "V/0098/2013",
+    "V/1062/2019",
+    "V/0256/2006"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Sonnenstrom auf Dächern von Turnhallen und städtischen Gebäuden",
+   "erwartet": [
+    "27d874c0-fc0b-559b-90ec-f9da41642437",
+    "be21e09e-56b4-5651-a7e3-29a24206820c",
+    "3dfda163-75ff-53d2-a508-ff47412cf7f4",
+    "342e60a6-6b64-5243-b255-0ff7265224f6"
+   ],
+   "aktenzeichen": [
+    "A-R/0056/2011",
+    "V/0495/2005",
+    "A-H/0008/2025",
+    "V/0603/2007"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Kaufprämie für Transportfahrräder",
+   "erwartet": [
+    "e8770122-bf56-555f-be26-586b0b71ea49"
+   ],
+   "aktenzeichen": [
+    "V/0015/2020"
+   ]
+  },
+  {
+   "art": "titel",
+   "text": "Krach durch Autos und Züge reduzieren",
+   "erwartet": [
+    "31def6da-de2d-59a9-be28-229430555821",
+    "496450e6-b641-51e0-ad19-ce36dacda86a",
+    "d8f3425d-1b9f-5371-b46f-c2720cb89a90",
+    "896f5485-bc25-58a1-9fd7-eeba26bcf021"
+   ],
+   "aktenzeichen": [
+    "V/0077/2021",
+    "V/0058/2020",
+    "V/0005/2009",
+    "V/0406/2009"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "Karten, die zeigen, wo bei heftigem Regen das Wasser steht",
+   "erwartet": [
+    "899dbd1b-20a0-55de-b4c8-35a75d272a14"
+   ],
+   "aktenzeichen": [
+    "A-N/0006/2021"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "Straßenausbau zerstört Alleen und Ackerflächen",
+   "erwartet": [
+    "33df961b-00ad-5005-87fa-6a9617e2bdce"
+   ],
+   "aktenzeichen": [
+    "A-R/0019/2020"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "Spielstraße mit Pflaster und Bäumen in einem Neubaugebiet",
+   "erwartet": [
+    "33f60d2b-18ed-58ec-b05d-40b93edf529c"
+   ],
+   "aktenzeichen": [
+    "V/0745/2021"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "genossenschaftliches Wohnen auf früherem Kasernengelände",
+   "erwartet": [
+    "32fcd1c8-43d3-51fe-8d32-0028f31be648"
+   ],
+   "aktenzeichen": [
+    "V/0225/2023"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "Wasserspender verstopfen durch Sand",
+   "erwartet": [
+    "ec1d938e-b2de-5eaf-96ef-5dc4a3987dac"
+   ],
+   "aktenzeichen": [
+    "AJR/0006/2023"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "Verbot von Schottergärten",
+   "erwartet": [
+    "331d0af7-4618-5ae9-8344-a6c801cef75f"
+   ],
+   "aktenzeichen": [
+    "V/0575/2021"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "steigende Zahl von Erstklässlern, zu wenig Plätze an Grundschulen",
+   "erwartet": [
+    "51f0e7aa-0918-5244-8d51-d06c15f5c762"
+   ],
+   "aktenzeichen": [
+    "V/0696/2022"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "weniger Abgase durch modernere Autos in der Verkehrsprognose",
+   "erwartet": [
+    "8a0b773a-a5d0-524b-b43c-f541f2a9e6c2"
+   ],
+   "aktenzeichen": [
+    "V/0732/2022"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "größere Abfallbehälter nach dem Vorbild Kopenhagens",
+   "erwartet": [
+    "42944ece-e3f0-5d7b-bed4-4a184fc7edba"
+   ],
+   "aktenzeichen": [
+    "A-R/0036/2021"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "Regionalplan geändert, damit am Pulverschuppen gebaut werden darf",
+   "erwartet": [
+    "e7465d74-63af-5830-9314-22de8351be18"
+   ],
+   "aktenzeichen": [
+    "AFO/0004/2021"
+   ]
+  },
+  {
+   "art": "text",
+   "text": "was mit nicht mehr benötigten Geräten aus der Corona-Zeit passiert",
+   "erwartet": [
+    "801accd3-e5bd-5bdf-882d-fa27d64ebf71"
+   ],
+   "aktenzeichen": [
+    "V/0430/2024"
+   ]
+  }
+ ]
+}

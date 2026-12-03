@@ -6,7 +6,7 @@
 <c-ui.alpine-modal show="showItemModal">
     <form hx-post="{% url 'work:faction_action' org_slug=organization.slug meeting_id=meeting.id %}"
           hx-target="#agenda-container" hx-swap="innerHTML"
-          @htmx:after-request="if ($event.detail.successful) { showItemModal = false; }">
+          @htmx:after-request="$event.detail.successful && (showItemModal = false)">
         {% csrf_token %}
         <input type="hidden" name="action" x-bind:value="itemMode === 'add' ? 'add_item' : 'edit_item'">
         <input type="hidden" name="visibility" x-bind:value="itemVisibility">
@@ -50,7 +50,7 @@
 <c-ui.alpine-modal show="showDecisionModal">
     <form hx-post="{% url 'work:faction_action' org_slug=organization.slug meeting_id=meeting.id %}"
           hx-target="#agenda-container" hx-swap="innerHTML"
-          @htmx:after-request="if ($event.detail.successful) { showDecisionModal = false; }">
+          @htmx:after-request="$event.detail.successful && (showDecisionModal = false)">
         {% csrf_token %}
         <input type="hidden" name="action" value="record_decision">
         <input type="hidden" name="agenda_item_id" x-bind:value="decisionItemId">

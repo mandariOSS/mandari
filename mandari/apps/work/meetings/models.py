@@ -531,6 +531,8 @@ class AgendaItemNote(EncryptionMixin, models.Model):
 
     # Inhalt (verschlüsselt)
     content_encrypted = EncryptedTextField(verbose_name="Inhalt")
+    # Ende-zu-Ende verschlüsselt (Issue #1697): Megolm-Chiffrat und Absender; der Inhalt oben bleibt dann leer
+    e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")
 
     # Autor
     author = models.ForeignKey(
@@ -566,6 +568,11 @@ class AgendaItemNote(EncryptionMixin, models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def ist_verschluesselt(self) -> bool:
+        """Ende-zu-Ende verschlüsselt: lesbar nur im Browser der Mitglieder (Issue #1697)."""
+        return bool(self.e2e_inhalt)
 
     class Meta:
         verbose_name = "TOP-Diskussionsnotiz"
@@ -931,6 +938,8 @@ class PaperComment(EncryptionMixin, models.Model):
     )
 
     content_encrypted = EncryptedTextField(verbose_name="Inhalt")
+    # Ende-zu-Ende verschlüsselt (Issue #1697): Megolm-Chiffrat und Absender; der Inhalt oben bleibt dann leer
+    e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")
 
     is_recommendation = models.BooleanField(
         default=False,
@@ -940,6 +949,11 @@ class PaperComment(EncryptionMixin, models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def ist_verschluesselt(self) -> bool:
+        """Ende-zu-Ende verschlüsselt: lesbar nur im Browser der Mitglieder (Issue #1697)."""
+        return bool(self.e2e_inhalt)
 
     class Meta:
         verbose_name = "Vorgang-Kommentar"

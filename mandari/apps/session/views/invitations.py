@@ -36,8 +36,8 @@ VERSANDARTEN = {
 def _get_meeting(view: Any, meeting_id: Any, require_non_public_permission: bool = True) -> SessionMeeting:
     """Sitzung tenant-gefiltert laden; NÖ-Sitzungen nur mit Berechtigung."""
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
-    if require_non_public_permission and not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True)
+    if require_non_public_permission:
+        qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=meeting_id)
 
 
@@ -150,7 +150,7 @@ class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
-        include_np = self.has_permission("view_non_public_meetings")
+        include_np = self.session_permissions.sieht_noe_sitzung(meeting)
         include_remote_access = (
             include_np
             and meeting.format != SessionMeeting.FORMAT_PRESENCE
