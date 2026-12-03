@@ -107,6 +107,8 @@ x-app-environment: &app-environment
   INSIGHT_SUBSCRIPTIONS_ENABLED: ${INSIGHT_SUBSCRIPTIONS_ENABLED:-false}
   # Ratsfragen im Bürgerportal (siehe .env.example), Standard aus (pausiert)
   INSIGHT_QUESTIONS_ENABLED: ${INSIGHT_QUESTIONS_ENABLED:-false}
+  # KI-Assistent im Bürgerportal (siehe .env.example), Standard an; Zusammenfassungen und Verortung bleiben davon unberührt
+  INSIGHT_KI_ASSISTENT: ${INSIGHT_KI_ASSISTENT:-true}
   # Aufträge, Ereignisse und Worker (siehe .env.example und DEPLOYMENT.md, „Worker“). journal (Aufträge im
   # Worker) ist Voraussetzung für TEXT_EXTRACTION_RUNNER=worker; erst umschalten, wenn worker und
   # worker-heavy laufen (DEPLOYMENT.md, „Dokumentkette einschalten“)
@@ -245,6 +247,9 @@ services:
       ACME_EMAIL_OPTION: ${ACME_EMAIL:+email ${ACME_EMAIL}}
       # Ablage der Dokumente, nur lesend (Auslieferung per X-Accel-Redirect, FILE_ACCEL_REDIRECT)
       OPARL_FILES_MOUNT: /srv/mandari-files
+      # Ziele für die Adressen des Bürgerportals, das erste erreichbare gewinnt (Issue #1593). Vorgabe: die Anwendung
+      # wie bisher; mit der Prozessrolle web-public "web-public:8000 mandari:8000" (fällt sie aus, übernimmt mandari)
+      PORTAL_UPSTREAMS: ${PORTAL_UPSTREAMS:-mandari:8000}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -525,6 +530,61 @@ services:
       start_period: 30s
 
   # ===========================================================================
+  # Bürgerportal als eigene Prozessrolle (web-public, Issue #1593; DEPLOYMENT.md, „Eigene Prozessrolle für das
+  # Bürgerportal“). Optional (Profil web-public): Ohne Profil startet der Dienst nicht, und Caddy schickt alles wie
+  # bisher an mandari. Gleiches Image und dieselbe Umgebung wie die Anwendung, aber eigener Datenbank-Pool, eigene
+  # Zahl an Prozessen und eigene Speichergrenze. Er beantwortet nur die Adressen des Bürgerportals (/insight/,
+  # /public/, Sitemaps) und die Betriebsadressen; Caddy schickt ihm genau diese, wenn PORTAL_UPSTREAMS ihn nennt.
+  # Einschalten in der .env:
+  #   COMPOSE_PROFILES=web-public
+  #   PORTAL_UPSTREAMS="web-public:8000 mandari:8000"
+  # ===========================================================================
+  web-public:
+    image: ghcr.io/mandarioss/mandari:${IMAGE_TAG:-latest}
+    container_name: ${COMPOSE_PROJECT_NAME:-mandari}-web-public
+    restart: unless-stopped
+    profiles: ["web-public"]
+    labels:
+      # deploy/scripts/restart-unhealthy.sh startet den Dienst neu, wenn die Liveness rot ist (#344)
+      mandari.autoheal: "true"
+    env_file: .env
+    environment:
+      <<: *app-environment
+      # Nur das Bürgerportal (apps/common/prozessrolle.py)
+      PROZESSROLLE: web-public
+      # Datenbank wie die Anwendung, auch über PgBouncer (Profil pgbouncer, Issue #1060)
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@${MANDARI_DB_HOST:-postgres}:5432/${POSTGRES_DB:-mandari}
+      DB_PGBOUNCER: ${MANDARI_DB_PGBOUNCER:-false}
+      DB_DIRECT_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mandari}
+      # Eigener Pool und eigene Prozesse: Last im Portal belegt keine Verbindungen der Arbeitsbereiche
+      DB_POOL_MAX: ${WEB_PUBLIC_DB_POOL_MAX:-10}
+      APP_PROCESSES: ${WEB_PUBLIC_PROCESSES:-1}
+    volumes:
+      - mandari_media:/app/media
+      - mandari_files:/app/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - mandari
+    # Rund 1 GB je Prozess (WEB_PUBLIC_PROCESSES) wie die Anwendung
+    mem_limit: ${WEB_PUBLIC_MEM_LIMIT:-1g}
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    healthcheck:
+      # Dieselbe Liveness wie die Anwendung (Issue #344); /health/ gehört auch in dieser Rolle zu den Adressen
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health/live/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+
+  # ===========================================================================
   # Worker: Ereignisse, Aufträge und Zeitpläne (manage.py events_worker)
   # Gleiches Image und dieselbe Umgebung wie die Anwendung. Starten nach den
   # Migrationen und vor der Anwendung (update.sh, deploy/scripts/deploy.sh).
@@ -682,7 +742,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 3
-      start_period: 20s
+      # Der erste Start legt Seiten an und sammelt statische Dateien, bevor gunicorn lauscht (auf einem frischen
+      # Server mehrere Minuten); vorher zählen Fehlversuche nicht (Issue #962)
+      start_period: 300s
 
   # ===========================================================================
   # OParl Ingestor (Data Synchronization)

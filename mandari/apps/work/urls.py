@@ -9,6 +9,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from apps.work.dashboard import views as dashboard_views
+from apps.work.e2e import views as e2e_views
 from apps.work.faction import views as faction_views
 from apps.work.meetings import views as meetings_views
 from apps.work.meetings.views import session_invitations as session_invitation_views
@@ -18,7 +19,7 @@ from apps.work.organization import views as organization_views
 from apps.work.ris import views as ris_views
 from apps.work.support import views as support_views
 from apps.work.tasks import views as tasks_views
-from apps.work.termine import umfrage_views
+from apps.work.termine import gast_views, umfrage_views
 from apps.work.termine import views as termine_views
 
 app_name = "work"
@@ -68,6 +69,14 @@ urlpatterns = [
         "eingang/bestaetigen/<str:token>/",
         motions_views.SubmissionConfirmView.as_view(),
         name="submission_confirm",
+    ),
+    # Terminumfrage für Gäste ohne Konto (Issue #1489) – Token, ohne Anmeldung; zweites Segment ist kein
+    # Organisationspfad
+    path("umfrage/antworten/<str:token>/", gast_views.UmfrageGastView.as_view(), name="umfrage_gast"),
+    path(
+        "umfrage/meine-antwort/<str:token>/",
+        gast_views.UmfrageGastAntwortView.as_view(),
+        name="umfrage_gast_antwort",
     ),
     # Dashboard
     path("<slug:org_slug>/", dashboard_views.DashboardView.as_view(), name="dashboard"),
@@ -140,6 +149,11 @@ urlpatterns = [
         "<slug:org_slug>/termine/umfragen/<uuid:umfrage_id>/loeschen/",
         umfrage_views.UmfrageLoeschenView.as_view(),
         name="terminumfrage_loeschen",
+    ),
+    path(
+        "<slug:org_slug>/termine/umfragen/<uuid:umfrage_id>/gaeste/",
+        umfrage_views.UmfrageGaesteView.as_view(),
+        name="terminumfrage_gaeste",
     ),
     # Ladungen der Verwaltung mit Rückmeldung (Issue #225)
     path(
@@ -699,6 +713,19 @@ urlpatterns = [
         name="faction_settings",
     ),
     # Tasks
+    # Ende-zu-Ende-Verschlüsselung (Issue #1697): Seite und lesende Abfragen des Schlüsseldienstes
+    path("<slug:org_slug>/e2e/", e2e_views.E2ESeiteView.as_view(), name="e2e"),
+    path("<slug:org_slug>/e2e/status/", e2e_views.E2EStatusView.as_view(), name="e2e_status"),
+    path("<slug:org_slug>/e2e/sync/", e2e_views.E2ESyncView.as_view(), name="e2e_sync"),
+    path("<slug:org_slug>/e2e/schluessel/", e2e_views.E2ESchluesselView.as_view(), name="e2e_schluessel"),
+    path("<slug:org_slug>/e2e/mitglieder/", e2e_views.E2EMitgliederView.as_view(), name="e2e_mitglieder"),
+    path("<slug:org_slug>/e2e/sicherung/", e2e_views.E2ESicherungView.as_view(), name="e2e_sicherung"),
+    path(
+        "<slug:org_slug>/e2e/sicherung/sitzungen/",
+        e2e_views.E2ESicherungSitzungenView.as_view(),
+        name="e2e_sicherung_sitzungen",
+    ),
+    path("<slug:org_slug>/e2e/tresor/", e2e_views.E2ETresorView.as_view(), name="e2e_tresor"),
     path("<slug:org_slug>/tasks/", tasks_views.TaskListView.as_view(), name="tasks"),
     path("<slug:org_slug>/tasks/api/", tasks_views.TaskBoardAPIView.as_view(), name="tasks_api"),
     path("<slug:org_slug>/tasks/import/", tasks_views.TaskImportView.as_view(), name="tasks_import"),

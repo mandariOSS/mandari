@@ -15703,6 +15703,160 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.appointment_poll.revoke_link/v1": {
+      "post": {
+        "operationId": "befehl_work_appointment_poll_revoke_link_v1",
+        "summary": "Link für Gäste einer Terminumfrage widerrufen",
+        "description": "Widerruft den Link für Gäste einer Terminumfrage (Issue #1489); auch die eigenen Links der Gäste gelten danach nicht mehr, ihre Antworten bleiben in der Umfrage. Die Quittung sagt unter revoked, ob es einen Link gab. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.appointment_poll.revoke_link",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.appointment_poll.revoke_link.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.appointment_poll.share_link/v1": {
+      "post": {
+        "operationId": "befehl_work_appointment_poll_share_link_v1",
+        "summary": "Link für Gäste einer Terminumfrage einschalten",
+        "description": "Schaltet einen Link ein, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Der Link ist signiert, gespeichert wird kein Token; die Seite der Umfrage zeigt ihn allen, die sie ändern dürfen. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.appointment_poll.share_link",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.appointment_poll.share_link.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.approval.decide/v1": {
       "post": {
         "operationId": "befehl_work_approval_decide_v1",
@@ -19029,6 +19183,699 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.work.documenttype.update.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_backup.create/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_backup_create_v1",
+        "summary": "Schlüsselsicherung anlegen (Ende-zu-Ende)",
+        "description": "Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_backup.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_backup.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_backup.store_keys/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_backup_store_keys_v1",
+        "summary": "Sitzungen sichern (Ende-zu-Ende)",
+        "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_backup.store_keys",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_backup.store_keys.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_device.delete/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_device_delete_v1",
+        "summary": "Gerät entfernen (Ende-zu-Ende)",
+        "description": "Entfernt ein eigenes Gerät samt seinen Schlüsseln und wartenden Nachrichten; die übrigen Geräte der Gruppe wechseln danach den Gruppenschlüssel. Nur Eigenes der Person (aktive Mitgliedschaft genügt), auch bei ausgeschalteter Verschlüsselung. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_device.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_device.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_device.upload_keys/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_device_upload_keys_v1",
+        "summary": "Geräteschlüssel hochladen (Ende-zu-Ende)",
+        "description": "Lädt öffentliche Geräteschlüssel, Einmal- und Ersatzschlüssel eines Geräts der eigenen Identität hoch (Format der Matrix-Schnittstelle, keys/upload). Ein neues Gerät entsteht mit seinen Geräteschlüsseln. Die Quittung nennt unter one_time_key_counts die Zahl freier Einmalschlüssel je Algorithmus. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_device.upload_keys",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_device.upload_keys.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_identity.upload/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_identity_upload_v1",
+        "summary": "Identität hochladen (Ende-zu-Ende)",
+        "description": "Lädt die öffentlichen Cross-Signing-Schlüssel der eigenen Identität (keys/device_signing/upload) und Signaturen der eigenen Identität an eigenen Geräten oder am Hauptschlüssel eines anderen Mitglieds der Gruppe (keys/signatures/upload) hoch. Mindestens eines der beiden Felder. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_identity.upload",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_identity.upload.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_key.claim/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_key_claim_v1",
+        "summary": "Einmalschlüssel abholen (Ende-zu-Ende)",
+        "description": "Holt je angefragtem Gerät der Gruppe einen Einmalschlüssel (sonst den Ersatzschlüssel), um eine Olm-Sitzung zu beginnen (keys/claim). Die Quittung nennt unter one_time_keys die öffentlichen Schlüssel; eine Wiederholung mit demselben Idempotenzschlüssel erhält dieselben. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_key.claim",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_key.claim.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_to_device.acknowledge/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_to_device_acknowledge_v1",
+        "summary": "Empfang bestätigen (Ende-zu-Ende)",
+        "description": "Bestätigt den Empfang der Nachrichten eines eigenen Geräts bis einschließlich einer Nummer; sie entfallen auf dem Server. Die Quittung nennt unter count die Zahl entfernter Nachrichten. Nur Eigenes der Person (aktive Mitgliedschaft genügt), auch bei ausgeschalteter Verschlüsselung. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_to_device.acknowledge",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_to_device.acknowledge.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_to_device.send/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_to_device_send_v1",
+        "summary": "Nachricht an Geräte senden (Ende-zu-Ende)",
+        "description": "Stellt Nachrichten an Geräte der Gruppe zu (sendToDevice): Olm-Chiffrat mit Gruppenschlüsseln oder Schritte einer Verifizierung, die kein Geheimnis enthalten. Die Quittung nennt unter count die Zahl zugestellter Nachrichten. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_to_device.send",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_to_device.send.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_vault.store/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_vault_store_v1",
+        "summary": "Tresor speichern (Ende-zu-Ende)",
+        "description": "Legt den im Browser verschlüsselten Tresor der eigenen Identität ab (private Cross-Signing-Schlüssel und Sicherungsschlüssel, AES-256-GCM mit einem Schlüssel aus der Wiederherstellungs-Passphrase). Der Server kennt die Passphrase nie. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_vault.store",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_vault.store.v1"
               }
             }
           }
@@ -27516,6 +28363,83 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.organization.configure_encryption/v1": {
+      "post": {
+        "operationId": "befehl_work_organization_configure_encryption_v1",
+        "summary": "Ende-zu-Ende-Verschlüsselung einstellen",
+        "description": "Schaltet die Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben ein oder aus. Eingeschaltet nimmt mandari Kommentare nur noch als Chiffrat aus dem Browser an; gespeicherte Kommentare bleiben, wie sie sind. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Nur von der Person selbst (403 für Anwendungen). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.organization.configure_encryption",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.organization.configure_encryption.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.organization.configure_faction_meetings/v1": {
       "post": {
         "operationId": "befehl_work_organization_configure_faction_meetings_v1",
@@ -30627,6 +31551,83 @@
                 "body": {
                   "contentType": "application/json"
                 }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.task.add_encrypted_comment/v1": {
+      "post": {
+        "operationId": "befehl_work_task_add_encrypted_comment_v1",
+        "summary": "Aufgabe verschlüsselt kommentieren",
+        "description": "Kommentiert eine Aufgabe Ende-zu-Ende verschlüsselt: Megolm-Chiffrat aus dem Browser, die Kennung des Kommentars erzeugt der Browser und verschlüsselt sie mit. Beteiligte werden ohne Text benachrichtigt. Recht in der Organisation: Aufgaben anzeigen, dazu Zugriff auf die Aufgabe; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter comment die Kennung. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.task.add_encrypted_comment",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.task.add_encrypted_comment.v1"
               }
             }
           }
@@ -62340,6 +63341,16 @@
             ],
             "format": "date"
           },
+          "results_visibility": {
+            "title": "Antworten der anderen sichtbar",
+            "description": "Wann Gefragte und Gäste die Antworten der anderen sehen: immer, erst nach der eigenen Antwort oder erst nach der Antwortfrist; ohne Angabe immer. Bei „immer“ sehen Gäste ohne Konto die Zahl der Antworten je Vorschlag schon vor ihrer eigenen Antwort. Wer die Umfrage ändern darf, sieht sie immer.",
+            "type": "string",
+            "enum": [
+              "immer",
+              "nach_antwort",
+              "nach_frist"
+            ]
+          },
           "ask": {
             "title": "Wen fragen Sie?",
             "description": "Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; ohne Angabe alle.",
@@ -62567,6 +63578,56 @@
                 "choice": "notfalls"
               }
             ]
+          }
+        ]
+      },
+      "befehl.work.appointment_poll.revoke_link.v1": {
+        "title": "Link für Gäste einer Terminumfrage widerrufen",
+        "description": "Widerruft den Link für Gäste einer Terminumfrage (Issue #1489); auch die eigenen Links der Gäste gelten danach nicht mehr, ihre Antworten bleiben in der Umfrage. Die Quittung sagt unter revoked, ob es einen Link gab. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointment_poll"
+        ],
+        "properties": {
+          "appointment_poll": {
+            "title": "Terminumfrage",
+            "description": "Kennung der Terminumfrage.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.appointment_poll.share_link.v1": {
+        "title": "Link für Gäste einer Terminumfrage einschalten",
+        "description": "Schaltet einen Link ein, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Der Link ist signiert, gespeichert wird kein Token; die Seite der Umfrage zeigt ihn allen, die sie ändern dürfen. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointment_poll"
+        ],
+        "properties": {
+          "appointment_poll": {
+            "title": "Terminumfrage",
+            "description": "Kennung der Terminumfrage.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
           }
         ]
       },
@@ -64568,6 +65629,340 @@
             "document_type": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
             "name": "Haushaltsantrag",
             "is_default": true
+          }
+        ]
+      },
+      "befehl.work.e2e_backup.create.v1": {
+        "title": "Schlüsselsicherung anlegen (Ende-zu-Ende)",
+        "description": "Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "algorithm",
+          "auth_data"
+        ],
+        "properties": {
+          "algorithm": {
+            "title": "Verfahren",
+            "description": "Verfahren der Sicherung.",
+            "type": "string",
+            "enum": [
+              "m.megolm_backup.v1.curve25519-aes-sha2"
+            ]
+          },
+          "auth_data": {
+            "title": "Öffentlicher Schlüssel",
+            "description": "JSON-Text mit public_key und signatures des öffentlichen Sicherungsschlüssels.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 4000,
+            "x-content": true
+          },
+          "password": {
+            "title": "Passwort",
+            "description": "Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden.",
+            "type": "string",
+            "maxLength": 1000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "algorithm": "m.megolm_backup.v1.curve25519-aes-sha2",
+            "auth_data": "{\"public_key\":\"hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo\",\"signatures\":{}}"
+          }
+        ]
+      },
+      "befehl.work.e2e_backup.store_keys.v1": {
+        "title": "Sitzungen sichern (Ende-zu-Ende)",
+        "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "rooms"
+        ],
+        "properties": {
+          "version": {
+            "title": "Version",
+            "description": "Version der Sicherung.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "rooms": {
+            "title": "Sitzungen",
+            "description": "JSON-Text {Raum: {\"sessions\": {Sitzung: eingepackte Sitzung}}}.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2000000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "version": 1,
+            "rooms": "{\"!kommentare-3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"sessions\":{}}}"
+          }
+        ]
+      },
+      "befehl.work.e2e_device.delete.v1": {
+        "title": "Gerät entfernen (Ende-zu-Ende)",
+        "description": "Entfernt ein eigenes Gerät samt seinen Schlüsseln und wartenden Nachrichten; die übrigen Geräte der Gruppe wechseln danach den Gruppenschlüssel. Nur Eigenes der Person (aktive Mitgliedschaft genügt), auch bei ausgeschalteter Verschlüsselung. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id"
+        ],
+        "properties": {
+          "device_id": {
+            "title": "Gerät",
+            "description": "Kennung des Geräts (Browser-Profil), vom Gerät selbst erzeugt, etwa ABCDEFGHIJ.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "examples": [
+          {
+            "device_id": "ABCDEFGHIJ"
+          }
+        ]
+      },
+      "befehl.work.e2e_device.upload_keys.v1": {
+        "title": "Geräteschlüssel hochladen (Ende-zu-Ende)",
+        "description": "Lädt öffentliche Geräteschlüssel, Einmal- und Ersatzschlüssel eines Geräts der eigenen Identität hoch (Format der Matrix-Schnittstelle, keys/upload). Ein neues Gerät entsteht mit seinen Geräteschlüsseln. Die Quittung nennt unter one_time_key_counts die Zahl freier Einmalschlüssel je Algorithmus. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "keys"
+        ],
+        "properties": {
+          "device_id": {
+            "title": "Gerät",
+            "description": "Kennung des Geräts (Browser-Profil), vom Gerät selbst erzeugt, etwa ABCDEFGHIJ.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "display_name": {
+            "title": "Bezeichnung",
+            "description": "Name des Geräts für die eigene Geräteliste, etwa Firefox unter Windows.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "keys": {
+            "title": "Schlüssel",
+            "description": "JSON-Text mit device_keys, one_time_keys und fallback_keys (nur öffentliche Schlüssel).",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "device_id": "ABCDEFGHIJ",
+            "display_name": "Firefox unter Windows",
+            "keys": "{\"one_time_keys\":{\"signed_curve25519:AAAAAQ\":{\"key\":\"zKbLg+NrIjpnagy+pIY6uPL4ZwEG2v+8F9lmgsnlZzs\",\"signatures\":{}}}}"
+          }
+        ]
+      },
+      "befehl.work.e2e_identity.upload.v1": {
+        "title": "Identität hochladen (Ende-zu-Ende)",
+        "description": "Lädt die öffentlichen Cross-Signing-Schlüssel der eigenen Identität (keys/device_signing/upload) und Signaturen der eigenen Identität an eigenen Geräten oder am Hauptschlüssel eines anderen Mitglieds der Gruppe (keys/signatures/upload) hoch. Mindestens eines der beiden Felder. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "signing_keys": {
+            "title": "Signierschlüssel",
+            "description": "JSON-Text mit master_key, self_signing_key und user_signing_key.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 20000,
+            "x-content": true
+          },
+          "signatures": {
+            "title": "Signaturen",
+            "description": "JSON-Text {Identität: {Gerät oder Schlüssel: signiertes Objekt}}.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200000,
+            "x-content": true
+          },
+          "password": {
+            "title": "Passwort",
+            "description": "Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden.",
+            "type": "string",
+            "maxLength": 1000,
+            "x-content": true
+          }
+        },
+        "minProperties": 1,
+        "examples": [
+          {
+            "signatures": "{\"@3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"ABCDEFGHIJ\":{\"signatures\":{}}}}"
+          }
+        ]
+      },
+      "befehl.work.e2e_key.claim.v1": {
+        "title": "Einmalschlüssel abholen (Ende-zu-Ende)",
+        "description": "Holt je angefragtem Gerät der Gruppe einen Einmalschlüssel (sonst den Ersatzschlüssel), um eine Olm-Sitzung zu beginnen (keys/claim). Die Quittung nennt unter one_time_keys die öffentlichen Schlüssel; eine Wiederholung mit demselben Idempotenzschlüssel erhält dieselben. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request"
+        ],
+        "properties": {
+          "request": {
+            "title": "Anfrage",
+            "description": "JSON-Text {\"one_time_keys\": {Identität: {Gerät: \"signed_curve25519\"}}}.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "request": "{\"one_time_keys\":{\"@3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"ABCDEFGHIJ\":\"signed_curve25519\"}}}"
+          }
+        ]
+      },
+      "befehl.work.e2e_to_device.acknowledge.v1": {
+        "title": "Empfang bestätigen (Ende-zu-Ende)",
+        "description": "Bestätigt den Empfang der Nachrichten eines eigenen Geräts bis einschließlich einer Nummer; sie entfallen auf dem Server. Die Quittung nennt unter count die Zahl entfernter Nachrichten. Nur Eigenes der Person (aktive Mitgliedschaft genügt), auch bei ausgeschalteter Verschlüsselung. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id",
+          "up_to"
+        ],
+        "properties": {
+          "device_id": {
+            "title": "Gerät",
+            "description": "Kennung des Geräts (Browser-Profil), vom Gerät selbst erzeugt, etwa ABCDEFGHIJ.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "up_to": {
+            "title": "Bis Nummer",
+            "description": "Höchste Nummer der verarbeiteten Nachrichten (aus der Abfrage).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          }
+        },
+        "examples": [
+          {
+            "device_id": "ABCDEFGHIJ",
+            "up_to": 42
+          }
+        ]
+      },
+      "befehl.work.e2e_to_device.send.v1": {
+        "title": "Nachricht an Geräte senden (Ende-zu-Ende)",
+        "description": "Stellt Nachrichten an Geräte der Gruppe zu (sendToDevice): Olm-Chiffrat mit Gruppenschlüsseln oder Schritte einer Verifizierung, die kein Geheimnis enthalten. Die Quittung nennt unter count die Zahl zugestellter Nachrichten. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_type",
+          "messages"
+        ],
+        "properties": {
+          "event_type": {
+            "title": "Art",
+            "description": "Art der Nachricht im Matrix-Format.",
+            "type": "string",
+            "enum": [
+              "m.room.encrypted",
+              "m.room_key.withheld",
+              "m.room_key_request",
+              "m.secret.request",
+              "m.key.verification.request",
+              "m.key.verification.ready",
+              "m.key.verification.start",
+              "m.key.verification.accept",
+              "m.key.verification.key",
+              "m.key.verification.mac",
+              "m.key.verification.cancel",
+              "m.key.verification.done"
+            ]
+          },
+          "messages": {
+            "title": "Nachrichten",
+            "description": "JSON-Text {Identität: {Gerät oder *: Inhalt}}.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 1000000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "event_type": "m.room.encrypted",
+            "messages": "{\"@3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"ABCDEFGHIJ\":{\"algorithm\":\"m.olm.v1.curve25519-aes-sha2\",\"ciphertext\":{}}}}"
+          }
+        ]
+      },
+      "befehl.work.e2e_vault.store.v1": {
+        "title": "Tresor speichern (Ende-zu-Ende)",
+        "description": "Legt den im Browser verschlüsselten Tresor der eigenen Identität ab (private Cross-Signing-Schlüssel und Sicherungsschlüssel, AES-256-GCM mit einem Schlüssel aus der Wiederherstellungs-Passphrase). Der Server kennt die Passphrase nie. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "vault"
+        ],
+        "properties": {
+          "vault": {
+            "title": "Tresor",
+            "description": "JSON-Text mit v, kdf, salt, iv und ciphertext.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 16384,
+            "x-content": true
+          },
+          "password": {
+            "title": "Passwort",
+            "description": "Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden.",
+            "type": "string",
+            "maxLength": 1000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "vault": "{\"v\":1,\"kdf\":\"HKDF-SHA-256\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"iv\":\"AAAAAAAAAAAAAAAA\",\"ciphertext\":\"AAAA\"}"
           }
         ]
       },
@@ -69240,6 +70635,30 @@
           }
         ]
       },
+      "befehl.work.organization.configure_encryption.v1": {
+        "title": "Ende-zu-Ende-Verschlüsselung einstellen",
+        "description": "Schaltet die Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben ein oder aus. Eingeschaltet nimmt mandari Kommentare nur noch als Chiffrat aus dem Browser an; gespeicherte Kommentare bleiben, wie sie sind. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Nur von der Person selbst (403 für Anwendungen). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "e2e_comments"
+        ],
+        "properties": {
+          "e2e_comments": {
+            "title": "Kommentare Ende-zu-Ende verschlüsseln",
+            "description": "Kommentare an Aufgaben nur noch Ende-zu-Ende verschlüsselt.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "e2e_comments": true
+          }
+        ]
+      },
       "befehl.work.organization.configure_faction_meetings.v1": {
         "title": "Fraktionssitzungen einstellen",
         "description": "Speichert die Einstellungen der Fraktionssitzungen: Einladung, Erinnerungen, Protokoll, öffentliche Protokolle, Beschlussfähigkeit und erster TOP. Mit fields nur die genannten Einstellungen; alle anderen bleiben, ungültige Werte: 422 unzulaessig mit dem Satz der Seite. Ohne fields das ganze Formular wie bisher: fehlende Schalter sind aus, ungültige Werte bleiben unbeachtet, Stunden außerhalb der Grenzen werden begrenzt. Öffentliche Protokolle nur mit dem Recht „Protokolle veröffentlichen“. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.",
@@ -71005,6 +72424,49 @@
           {
             "support_ticket": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
             "content": "Der Fehler tritt nur bei langen Dokumenten auf."
+          }
+        ]
+      },
+      "befehl.work.task.add_encrypted_comment.v1": {
+        "title": "Aufgabe verschlüsselt kommentieren",
+        "description": "Kommentiert eine Aufgabe Ende-zu-Ende verschlüsselt: Megolm-Chiffrat aus dem Browser, die Kennung des Kommentars erzeugt der Browser und verschlüsselt sie mit. Beteiligte werden ohne Text benachrichtigt. Recht in der Organisation: Aufgaben anzeigen, dazu Zugriff auf die Aufgabe; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter comment die Kennung. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "task",
+          "comment",
+          "ciphertext"
+        ],
+        "properties": {
+          "task": {
+            "title": "Aufgabe",
+            "description": "Kennung der Aufgabe.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "comment": {
+            "title": "Kommentar",
+            "description": "Kennung des neuen Kommentars, im Browser erzeugt.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "ciphertext": {
+            "title": "Chiffrat",
+            "description": "JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 65536,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+            "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\",\"device_id\":\"ABCDEFGHIJ\"}"
           }
         ]
       },

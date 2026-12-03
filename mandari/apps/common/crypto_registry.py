@@ -151,6 +151,7 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     # Beschreibung eines eigenen Termins im Kalender (Issue #1489)
     *_tenant("work.Termin", "description_encrypted", paths=_ORG),
     *_tenant("work.Terminumfrage", "description_encrypted", paths=_ORG),
+    *_tenant("work.UmfrageGast", "name_encrypted", paths=("umfrage__organization",)),
     # --- Session (Verwaltungs-RIS) ---------------------------------------------------------------
     *_tenant(
         "session.SessionPerson",
