@@ -13,6 +13,12 @@ Konto und Rolle gibt es genau eine aktive **Spiegelzuweisung**:
 Die Spiegelung schreibt keine eigenen Einträge ins Prüfprotokoll; die Rollenänderung protokolliert wie bisher die
 Oberfläche. Zuweisungen sind bis auf die Aufhebung unveränderlich (:func:`aufheben`); aufgehobene bleiben als
 Nachweis.
+
+**Ereignis** ``session.grant.changed`` (Issue #775, Vertrag ``hub/contracts/schemas/session.grant.changed``): eines je
+Zuweisung, die hier vergeben (``granted``) oder aufgehoben (``revoked``) wird – auch für die Spiegel, also bei jeder
+Änderung der Rollen eines Kontos. Es gilt der Schalter der Session-Ereignisse des Mandanten (``hub_events.mode``): aus,
+Schattenbetrieb (ein Fehler beim Schreiben lässt die Rollenänderung bestehen) oder aktiv. Der Abgleich nach ``migrate``
+meldet nichts: Er holt nur Änderungen eines älteren Images nach, deren Ereignisse dieses Image nicht kennt.
 """
 
 from __future__ import annotations
@@ -20,7 +26,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from datetime import date
-from typing import Any
+from typing import Any, Final
 
 from django.db import connection, transaction
 from django.db.models import Exists, OuterRef, Q
@@ -32,6 +38,71 @@ logger = logging.getLogger(__name__)
 
 #: Vermerk der Spiegelzuweisungen, die der Abgleich nach ``migrate`` anlegt
 VERMERK_ABGLEICH = "Abgleich mit den Rollen des Kontos"
+
+#: Ereignis je vergebener, abgelaufener oder aufgehobener Zuweisung (ADR „Rechte mit Geltungsbereich“)
+GRANT_CHANGED: Final = "session.grant.changed"
+VERGEBEN: Final = "granted"
+AUFGEHOBEN: Final = "revoked"
+
+
+def _nutzlast(zuweisung: Any, aenderung: str) -> dict[str, Any]:
+    """Nur Kennungen, Codes und Daten (Vertrag ``session.grant.changed``)."""
+    nutzlast: dict[str, Any] = {
+        "assignment": str(zuweisung.pk),
+        "user": str(zuweisung.user_id),
+        "role": str(zuweisung.role_id),
+        "scope_type": zuweisung.scope_type,
+        "source": zuweisung.source,
+        "change": aenderung,
+    }
+    if zuweisung.scope_id is not None:
+        nutzlast["scope_id"] = str(zuweisung.scope_id)
+    if zuweisung.valid_from is not None:
+        nutzlast["valid_from"] = zuweisung.valid_from.isoformat()
+    if zuweisung.valid_until is not None:
+        nutzlast["valid_until"] = zuweisung.valid_until.isoformat()
+    return nutzlast
+
+
+def melden(zuweisungen: Iterable[Any], aenderung: str) -> None:
+    """
+    ``session.grant.changed`` je Zuweisung, in der laufenden Transaktion (sonst in einer eigenen) und nach dem Schalter
+    der Session-Ereignisse des Mandanten: ``aus`` nichts, ``schatten`` mit eigenem Sicherungspunkt (ein Fehler steht nur
+    im Protokoll, nur die Fehlerklasse), ``aktiv`` scheitert mit der Änderung.
+    """
+    from apps.events import CanonicalRef, publish, tenant_ref
+    from apps.session import hub_events
+    from apps.session.models import SessionTenant
+
+    liste = list(zuweisungen)
+    if not liste:
+        return
+    mandanten = {t.pk: t for t in SessionTenant.objects.filter(pk__in={z.tenant_id for z in liste})}
+    for zuweisung in liste:
+        mandant = mandanten.get(zuweisung.tenant_id)
+        modus = hub_events.mode(mandant) if mandant is not None else hub_events.AUS
+        if modus == hub_events.AUS:
+            continue
+
+        def schreiben(zuweisung: Any = zuweisung) -> None:
+            publish(
+                GRANT_CHANGED,
+                version=1,
+                aggregate=CanonicalRef("RoleAssignment", zuweisung.pk),
+                tenant=tenant_ref("session", zuweisung.tenant_id),
+                visibility="personenbezogen",
+                payload=_nutzlast(zuweisung, aenderung),
+            )
+
+        with transaction.atomic():
+            if modus == hub_events.AKTIV:
+                schreiben()
+                continue
+            try:
+                with transaction.atomic():
+                    schreiben()
+            except Exception as exc:  # noqa: BLE001 – Schattenbetrieb: die Rollenänderung geht vor
+                logger.warning("Ereignis %s im Schattenbetrieb übersprungen (%s)", GRANT_CHANGED, type(exc).__name__)
 
 
 def spiegel_q(prefix: str = "") -> Q:
@@ -59,14 +130,14 @@ def _spiegel_anlegen(
     if not fehlend:
         return 0
     mandanten = dict(konto_modell.objects.filter(pk__in={k for k, _ in fehlend}).values_list("pk", "tenant_id"))
-    modell.objects.bulk_create(
-        [
-            modell(tenant_id=mandanten[konto], user_id=konto, role_id=rolle, source=quelle, note=vermerk)
-            for konto, rolle in fehlend
-            if konto in mandanten
-        ],
-        ignore_conflicts=True,
-    )
+    neu = [
+        modell(tenant_id=mandanten[konto], user_id=konto, role_id=rolle, source=quelle, note=vermerk)
+        for konto, rolle in fehlend
+        if konto in mandanten
+    ]
+    modell.objects.bulk_create(neu, ignore_conflicts=True)
+    # Nur die tatsächlich angelegten melden (bei einem Konflikt hat eine gleichzeitige Änderung schon angelegt)
+    melden(modell.objects.filter(pk__in=[z.pk for z in neu]), VERGEBEN)
     return len(fehlend)
 
 
@@ -78,7 +149,15 @@ def _spiegel_aufheben(modell: Any, paare: Iterable[tuple[Any, Any]]) -> int:
     bedingung = Q()
     for konto, rolle in paare:
         bedingung |= Q(user_id=konto, role_id=rolle)
-    return int(modell.objects.filter(spiegel_q()).filter(bedingung).update(revoked_at=timezone.now()))
+    with transaction.atomic():
+        # Gesperrt lesen, dann genau diese aufheben und melden (keine gleichzeitige Aufhebung dazwischen)
+        betroffen = list(modell.objects.select_for_update().filter(spiegel_q()).filter(bedingung))
+        if not betroffen:
+            return 0
+        jetzt = timezone.now()
+        anzahl = int(modell.objects.filter(pk__in=[z.pk for z in betroffen]).update(revoked_at=jetzt))
+        melden(betroffen, AUFGEHOBEN)
+    return anzahl
 
 
 def rollen_geaendert(sender: Any, instance: Any, action: str, reverse: bool, pk_set: Any, **kwargs: Any) -> None:
@@ -224,6 +303,7 @@ def zuweisen(
         note=vermerk,
         created_by=von,
     )
+    melden([zuweisung], VERGEBEN)
     if spiegel:
         session_user.roles.add(rolle)
     return zuweisung
@@ -247,6 +327,7 @@ def aufheben(zuweisung: Any, *, von: Any = None) -> bool:
         zuweisung.refresh_from_db(fields=["revoked_at", "revoked_by"])
         return False
     zuweisung.revoked_at, zuweisung.revoked_by = jetzt, von
+    melden([zuweisung], AUFGEHOBEN)
     if zuweisung.is_mirror:
         zuweisung.user.roles.remove(zuweisung.role)
     return True

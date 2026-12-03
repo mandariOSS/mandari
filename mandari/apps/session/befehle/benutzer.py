@@ -143,6 +143,9 @@ def annehmen(command: Command) -> HandlerResult:
     """
     Einladung annehmen: Zugang mit den Rollen der Einladung, unter Sperre geprüft und vergeben.
 
+    Ein aktiver Zugang behält seine Rollen, die Einladung ergänzt sie (#775). Ein neuer oder deaktivierter Zugang erhält
+    genau die Rollen der Einladung.
+
     Kein ``@befehl``: Die Person ist noch nicht im Mandanten. Geprüft werden Mandant, aktives Konto der Person, die
     Einladung zum Token (gültig, offen, Zugang der einladenden Person besteht) und die Adresse. Zwischen Prüfung und
     Vergabe kann die einladende Person nicht deaktiviert und die Einladung nicht zurückgezogen werden.
@@ -173,11 +176,19 @@ def annehmen(command: Command) -> HandlerResult:
         user.email_verified = True
         user.save(update_fields=["email_verified"])
     zugang, neu = SessionUser.objects.get_or_create(user=user, tenant=tenant)
+    war_aktiv = not neu and zugang.is_active
     zugang.is_active = True
     zugang.save()
     alte_rollen = [] if neu else list(zugang.roles.all())
-    neue_rollen = list(einladung.roles.all())
-    zugang.roles.set(neue_rollen)
+    eingeladen = list(einladung.roles.all())
+    if war_aktiv:
+        # Ein bestehender Zugang behält seine Rollen; die Einladung ergänzt sie (#775)
+        neue_rollen = alte_rollen + [r for r in eingeladen if r not in alte_rollen]
+        zugang.roles.add(*eingeladen)
+    else:
+        # Neuer oder deaktivierter Zugang: genau die Rollen der Einladung – frühere Rechte kommen nicht still zurück
+        neue_rollen = eingeladen
+        zugang.roles.set(neue_rollen)
     weg = current_channel().audit_details()
     # Annahme durch die eingeladene Person; die Rollen vergeben hat die einladende Person (Issue #221)
     einladende = einladung.invited_by if einladung.invited_by_id else None
