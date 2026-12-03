@@ -84,7 +84,7 @@ services:
       TRESOR_KEEP_WITHIN: ${TRESOR_KEEP_WITHIN:-7d}
       TRESOR_PG_DB: ${TRESOR_PG_DB:-tresor}
       RESTIC_REPO_1: ${TRESOR_RESTIC_REPO_1:?TRESOR_RESTIC_REPO_1 fehlt (siehe .env.example)}
-      RESTIC_REPO_2: ${TRESOR_RESTIC_REPO_2:?TRESOR_RESTIC_REPO_2 fehlt: zwei Standorte (siehe .env.example)}
+      RESTIC_REPO_2: "${TRESOR_RESTIC_REPO_2:?TRESOR_RESTIC_REPO_2 fehlt, zwei Standorte (siehe .env.example)}"
       RESTIC_PASSWORD_FILE: /run/secrets/restic_password
       PGHOST: tresor-db
       PGUSER: ${TRESOR_PG_USER:-tresor}
