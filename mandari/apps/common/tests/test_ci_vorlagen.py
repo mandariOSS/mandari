@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import re
 import urllib.request
 import zipfile
@@ -141,6 +142,93 @@ def test_holen_laedt_und_entpackt_das_artefakt(tmp_path: Path) -> None:
         meldung = modul.holen("testvorlage-abc", tmp_path, "beispiel/projekt", "t")
     assert abruf.call_args_list[1].args[0].endswith("/actions/artifacts/5/zip")
     assert "testvorlage.dump" in meldung and (tmp_path / "testvorlage.dump.migrations").read_bytes() == b"fingerabdruck"
+
+
+# --- Ein Artefakt für alle Jobs eines Laufs (Laufzeiten der Aufteilung, Issue #1113) -----------------------
+
+
+def test_kennung_nennt_das_juengste_passende_artefakt(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    modul = _modul()
+    monkeypatch.setenv("GITHUB_REPOSITORY", "beispiel/projekt")
+    monkeypatch.setenv("GH_TOKEN", "t")
+    alt = {**_artefakt(), "id": 11, "created_at": "2026-12-01T00:00:00Z"}
+    neu = {**_artefakt(), "id": 12, "created_at": "2026-12-02T00:00:00Z"}
+    fremd = {**_artefakt(head_branch="feat/x"), "id": 13, "created_at": "2026-12-03T00:00:00Z"}
+    antwort = json.dumps({"artifacts": [alt, fremd, neu]}).encode()
+    with mock.patch.object(modul, "_abruf", return_value=antwort):
+        assert modul.main(["--kennung", "testdauern"]) == 0
+    # Die Zeile geht unverändert nach $GITHUB_OUTPUT
+    assert capsys.readouterr().out == "kennung=12\n"
+
+
+@pytest.mark.parametrize("antwort", [b'{"artifacts": []}', OSError("weg")])
+def test_kennung_bleibt_ohne_artefakt_oder_api_leer(
+    antwort: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    modul = _modul()
+    monkeypatch.setenv("GITHUB_REPOSITORY", "beispiel/projekt")
+    monkeypatch.setenv("GH_TOKEN", "t")
+    with mock.patch.object(modul, "_abruf", side_effect=[antwort]):
+        assert modul.main(["--kennung", "testdauern"]) == 0
+    assert capsys.readouterr().out == "kennung=\n"
+
+
+def test_nach_kennung_holt_genau_dieses_artefakt(tmp_path: Path) -> None:
+    modul = _modul()
+    artefakt = json.dumps({**_artefakt(), "id": 12, "name": "testdauern"}).encode()
+    archiv = _archiv({"testdauern.json": b"{}"})
+    with mock.patch.object(modul, "_abruf", side_effect=[artefakt, archiv]) as abruf:
+        meldung = modul.nach_kennung("12", tmp_path, "beispiel/projekt", "t")
+    assert [aufruf.args[0].rsplit("/actions/", 1)[1] for aufruf in abruf.call_args_list] == [
+        "artifacts/12",
+        "artifacts/12/zip",
+    ]
+    assert "testdauern.json" in meldung and (tmp_path / "testdauern.json").read_bytes() == b"{}"
+
+
+def test_nach_kennung_scheitert_laut(tmp_path: Path) -> None:
+    """Fiele ein Teil still auf die eingecheckte Datei zurück, rechnete er eine andere Aufteilung als die übrigen."""
+    modul = _modul()
+    with (
+        mock.patch.object(modul, "_abruf", side_effect=OSError("weg")) as abruf,
+        mock.patch.object(modul.time, "sleep") as pause,
+        pytest.raises(OSError),
+    ):
+        modul.nach_kennung("12", tmp_path, "beispiel/projekt", "t")
+    # Drei Versuche mit wachsender Pause dazwischen
+    assert abruf.call_count == 3
+    assert [aufruf.args[0] for aufruf in pause.call_args_list] == list(modul.PAUSEN)
+    fremd = json.dumps({**_artefakt(head_repository_id=99), "id": 12}).encode()
+    with mock.patch.object(modul, "_abruf", return_value=fremd), pytest.raises(ValueError, match="dev oder main"):
+        modul.nach_kennung("12", tmp_path, "beispiel/projekt", "t")
+    with pytest.raises(ValueError, match="Kennung"):
+        modul.nach_kennung("../12", tmp_path, "beispiel/projekt", "t")
+
+
+def test_alle_teile_von_test_nutzen_die_einmal_gewaehlten_laufzeiten() -> None:
+    """Der Job changes wählt das Artefakt, jeder Teil holt genau dieses und übergibt es an --testdauern."""
+    jobs = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
+    changes = jobs["changes"]
+    assert changes["outputs"]["testdauern"] == "${{ steps.testdauern.outputs.kennung }}"
+    assert changes["permissions"]["actions"] == "read"
+    waehlen = next(s for s in changes["steps"] if s.get("id") == "testdauern")
+    assert "--kennung testdauern" in waehlen["run"] and '>> "$GITHUB_OUTPUT"' in waehlen["run"]
+    # Ohne Bedingung: Das Skript braucht den Checkout auch im nächtlichen Volllauf
+    assert all("if" not in s for s in changes["steps"] if s.get("name") == "Checkout")
+
+    holen = [s for s in jobs["test"]["steps"] if "--nach-kennung" in s.get("run", "")]
+    assert len(holen) == 1 and holen[0]["env"]["KENNUNG"] == "${{ needs.changes.outputs.testdauern }}"
+    aufruf = next(s["run"] for s in jobs["test"]["steps"] if re.search(r"^\s*pytest ", s.get("run", ""), re.M))
+    assert '--testdauern="$TESTDAUERN"' in aufruf and "--no-loadscope-reorder" in aufruf
+
+    ablegen = [s for s in jobs["test-ergebnis"]["steps"] if s.get("with", {}).get("name") == "testdauern"]
+    assert len(ablegen) == 1 and ablegen[0]["with"]["path"].endswith("/testdauern.json")
+    # Nur in Läufen auf dev oder main, deren Artefakte die Auswahl annimmt; Artefakte aus Pull Requests und der Queue
+    # schöben das passende aus der ersten Seite der API. Ohne always()/!cancelled() gilt weiter success(): Unvollständige
+    # Laufzeiten werden nie abgelegt.
+    assert ablegen[0]["if"] == "github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'"
 
 
 # --- Abbild der PostgreSQL-Vorlage (scripts/testdb_vorlage.py) ----------------------------------------------

@@ -278,6 +278,8 @@ select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var
   color: var(--wf-work-text); font-weight: 600; line-height: 16px; text-align: center; text-decoration: none;
 }
 .wf-beleg-text sup a:hover { text-decoration: underline; }
+/* Fundstelle aus den eigenen Quellen der Fraktion (Wissensbasis, Schritt 4): Rahmen statt Fläche */
+.wf-beleg-text sup.wf-beleg-eigen a { background: none; box-shadow: inset 0 0 0 1px var(--wf-work); }
 .wf-beleg-text mark { padding: 0 2px; border-radius: 3px; background: var(--wf-warn-flaeche); color: var(--wf-warn); }
 .wf-beleg-liste { padding-left: 20px; list-style: disc; }
 .wf-beleg-liste > li + li { margin-top: 4px; }

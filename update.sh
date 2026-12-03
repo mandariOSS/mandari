@@ -914,6 +914,14 @@ sleep 3
 
 verify_installation
 
+# Konfiguration und Integrationen (manage.py doctor, Issue #964): zeigt, was das Update an Einstellungen
+# verlangt oder was seitdem ausgefallen ist. Ein Fehler setzt das Update nicht zurück.
+echo ""
+log "Konfiguration und Integrationen prüfen (manage.py doctor)"
+if ! docker exec -i "$APP_CONTAINER" python manage.py doctor --zeitgrenze 15 --env-datei - < "$SCRIPT_DIR/.env" 2>&1 | tee -a "$UPDATE_LOG"; then
+    warn "  doctor meldet Fehler oder lief nicht (oben, jeweils mit Hinweis); das Update bleibt bestehen."
+fi
+
 # =============================================================================
 # Cleanup
 # =============================================================================
