@@ -46,7 +46,7 @@ EINREICHUNG_UNBEKANNT: Final = "Die Einreichung ist nicht bekannt."
 KEINE_ANDERE_INSTALLATION: Final = "Die Organisation ist mit keiner Verwaltung in einer anderen Installation verbunden."
 VERBINDUNG_GEAENDERT: Final = (
     "Die Verbindung zur Verwaltung wurde seit dem Einreichen geändert. Der Antrag ist bei der bisherigen Verwaltung "
-    "eingegangen; bitte dort nachfragen, bevor Sie ihn erneut einreichen."
+    "eingegangen und am Dokument vermerkt; ein erneutes Einreichen ist gesperrt. Bitte klären Sie den Stand dort."
 )
 
 

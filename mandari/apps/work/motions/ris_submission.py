@@ -360,8 +360,12 @@ def can_submit(motion, membership) -> tuple[bool, str]:
     # Spät importiert: email_submission importiert dieses Modul
     from .email_submission import submission_block_reason
 
-    if motion.session_application_id or _remote_submission(motion) is not None:
+    remote = _remote_submission(motion)
+    if motion.session_application_id or (remote is not None and not vorgemerkt(remote)):
         return False, "Dieses Dokument wurde bereits eingereicht."
+    if remote is not None and not _vormerkung_gilt(motion, remote):
+        # Angenommen, aber nicht festgehalten, und die Verbindung ist eine andere: kein zweiter Antrag anderswo
+        return False, _vorgemerkt_anderswo(remote)
     # Nichtöffentliche Unterlagen verlassen Work nicht (Issue #873)
     if motion.is_sworn_in_only():
         return False, "Dokumente aus „Nichtöffentliche Vorgänge“ werden nicht eingereicht."
@@ -387,6 +391,39 @@ def build_prefill(motion) -> dict:
         "financial_impact": sections["financial_impact"],
         "structured": sections["structured"],
     }
+
+
+def vorgemerkt(remote: Any) -> bool:
+    """
+    Von einer anderen Installation angenommen, in Work aber noch nicht festgehalten (``RemoteSubmission`` ohne Stand,
+    siehe :func:`remember_remote_receipt`).
+    """
+    return remote.feedback_at is None
+
+
+def _vormerkung_gilt(motion: Any, remote: Any) -> bool:
+    """
+    Gilt eine Vormerkung noch für die aktuelle Verbindung (dieselbe Fassung wie beim Senden)? Dann darf die Wiederholung
+    mit demselben Schlüssel dieselbe Quittung holen und festhalten; sonst ist ein erneuter Versand gesperrt.
+    """
+    vormerkung = remote_submitter(motion.organization_id, remote.application_id)
+    connection = get_connection(motion.organization)
+    return (
+        vormerkung is not None
+        and connection is not None
+        and connection.is_remote
+        and vormerkung[1] == connection_version(connection)
+    )
+
+
+def _vorgemerkt_anderswo(remote: Any) -> str:
+    verwaltung = remote.tenant_name or "der bisher verbundenen Verwaltung"
+    nummer = f" (Eingangsnummer {remote.reference})" if remote.reference else ""
+    return (
+        f"Dieses Dokument ist bei {verwaltung}{nummer} eingegangen; seitdem wurde die Verbindung zur Verwaltung "
+        "geändert. Damit kein zweiter Antrag entsteht, ist ein erneutes Einreichen gesperrt. Bitte klären Sie den Stand "
+        "mit dieser Verwaltung."
+    )
 
 
 def _remote_submission(motion) -> Any:
@@ -478,9 +515,10 @@ def _already_linked(motion) -> bool:
     """Ist das Dokument inzwischen verknüpft (etwa durch einen zweiten Klick, der früher fertig war)?"""
     from .models import Motion, RemoteSubmission
 
+    # Eine Vormerkung (angenommen, nicht festgehalten) zählt nicht: Die Wiederholung holt dieselbe Quittung
     return (
         Motion.objects.filter(pk=motion.pk, session_application__isnull=False).exists()
-        or RemoteSubmission.objects.filter(motion_id=motion.pk).exists()
+        or RemoteSubmission.objects.filter(motion_id=motion.pk, feedback_at__isnull=False).exists()
     )
 
 
@@ -725,6 +763,7 @@ def send_submission(
         if remote:
             record_remote_reachable(connection)
             remember_remote_submitter(motion.organization_id, receipt.aggregate_id, membership.pk, connection)
+            remember_remote_receipt(motion, connection, receipt)
 
     abgelehnt = receipt.data.get("attachments_rejected")
     for entry in abgelehnt if isinstance(abgelehnt, list) else ():
@@ -780,6 +819,32 @@ def remote_submitter(organization_id: Any, application_id: Any) -> tuple[str, st
         return None
     mitgliedschaft, _, fassung = value.partition("|")
     return mitgliedschaft, fassung
+
+
+def remember_remote_receipt(motion: Any, connection: Any, receipt: Any) -> None:
+    """
+    Angenommene Einreichung bei einer anderen Installation sofort am Dokument vormerken, bevor Work sie festhält:
+    ``RemoteSubmission`` mit Adresse, Kennung, Eingangsnummer und Name der Verwaltung, noch ohne Stand. Ändert sich die
+    Verbindung bis zum Festhalten (409), bleibt am Dokument, wo der Antrag einging, und ``can_submit`` sperrt einen
+    erneuten Versand an eine andere Verwaltung. Der Zeitplan ruft für Vormerkungen nichts ab; das Festhalten
+    (``record_remote_receipt``) vervollständigt sie. Besteht schon eine (Wiederholung, zweiter Klick), bleibt sie.
+    """
+    from django.db import IntegrityError
+
+    from .models import RemoteSubmission
+
+    if RemoteSubmission.objects.filter(motion_id=motion.pk).exists():
+        return
+    remote = RemoteSubmission(motion=motion, application_id=receipt.aggregate_id, submitted_at=timezone.now())
+    remote.set_remote_url_encrypted(connection.remote_url)
+    remote.set_reference_encrypted(str(receipt.reference or ""))
+    remote.set_tenant_name_encrypted(connection.remote_tenant_name)
+    try:
+        with transaction.atomic():
+            remote.save()
+    except IntegrityError:
+        # Eine gleichzeitige Wiederholung hat schon vorgemerkt (Dokument und Kennung sind eindeutig)
+        return
 
 
 def _remote_problem(connection, problem) -> None:
@@ -839,20 +904,20 @@ def record_remote_receipt(motion, membership, connection, feedback: dict) -> boo
     locked = Motion.objects.select_for_update().get(pk=motion.pk)
     application_id = str(feedback["id"])
     existing = RemoteSubmission.objects.filter(motion=locked).first()
-    if existing is not None and str(existing.application_id) == application_id:
+    gleich = existing is not None and str(existing.application_id) == application_id
+    if gleich and not vorgemerkt(existing):
         return False
-    if existing is not None or locked.session_application_id:
+    if (existing is not None and not gleich) or locked.session_application_id:
         raise SubmissionError("Dieses Dokument wurde bereits eingereicht.")
-    if RemoteSubmission.objects.filter(application_id=application_id).exists():
+    if not gleich and RemoteSubmission.objects.filter(application_id=application_id).exists():
         raise SubmissionError("Dieser Antrag ist schon mit einem anderen Dokument verknüpft.")
 
-    remote = RemoteSubmission(
-        motion=locked,
-        application_id=application_id,
-        submitted_at=_datetime(feedback["submitted_at"]) or timezone.now(),
-        feedback_at=timezone.now(),
-        abgeschlossen=is_final(feedback),
-    )
+    # Die Vormerkung vom Senden wird vervollständigt, sonst neu angelegt
+    remote = existing if gleich else RemoteSubmission(application_id=application_id)
+    remote.motion = locked
+    remote.submitted_at = _datetime(feedback["submitted_at"]) or remote.submitted_at or timezone.now()
+    remote.feedback_at = timezone.now()
+    remote.abgeschlossen = is_final(feedback)
     remote.set_remote_url_encrypted(connection.remote_url)
     remote.set_reference_encrypted(feedback["reference"])
     remote.set_tenant_name_encrypted(feedback["tenant_name"] or connection.remote_tenant_name)

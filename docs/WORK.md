@@ -251,13 +251,18 @@ Issue #1695); den Token braucht Work bei jedem Aufruf.
   deflate, nie mehrfach kodiert; `insight_core.services.redirects.read_limited`). Von der Adresse des Rückmeldestands
   nimmt Work nur den Pfad; die Adresse der Installation steht in einer Schreibweise (Host klein, ohne Standardport).
   Texte der Gegenstelle zeigt Work nie an. Der Pfad der Installation gilt an einer Segmentgrenze (`/ris/…`, nie
-  `/ris-alt/…`); Pfade mit `.`- oder `..`-Segmenten, auch prozentkodiert, und kodierte Schrägstriche lehnt Work ab.
+  `/ris-alt/…`); Pfade mit `.`- oder `..`-Segmenten oder Trennern in einem Segment, auch (mehrfach) prozentkodiert,
+  lehnt Work ab.
   Status der Verbindung (`remote_error`) schreibt Work nur für die Fassung der Verbindung, mit der der Aufruf lief
   (Token und Zeitpunkt des Verbindens). In der Demo-Instanz sind Verbindungen zu anderen Installationen abgeschaltet.
 - **Störungen:** Lehnt die Gegenstelle den Token ab (401, 403), gilt die Verbindung als gestört; die Einstellungen
   zeigen es, und Einreichen geht erst nach einem neuen Token wieder. Kurze Ausfälle zeigt die Seite als Hinweis.
-  Verbindet jemand die Organisation zwischen Senden und Festhalten neu, hält Work den Antrag nicht über die neue
-  Verbindung fest (409); die Seite nennt die Eingangsnummer bei der bisherigen Verwaltung.
+  Nimmt die Gegenstelle den Antrag an, merkt Work ihn sofort am Dokument vor (`RemoteSubmission` ohne Stand:
+  Adresse, Kennung, Eingangsnummer, Name der Verwaltung); das Festhalten vervollständigt die Vormerkung, der
+  Zeitplan ruft für Vormerkungen nichts ab. Verbindet jemand die Organisation zwischen Senden und Festhalten neu
+  (auch mit demselben Token), hält Work den Antrag nicht über die neue Verbindung fest (409). Die Vormerkung bleibt,
+  und `can_submit` sperrt einen erneuten Versand, damit bei der neuen Verwaltung kein zweiter Antrag entsteht. Eine
+  Wiederholung über dieselbe Verbindung holt dieselbe Quittung und hält sie fest.
   Bei der Verwaltung gehört eine Einreichung zum Zugang, mit dem sie einging. Mit einem neuen Zugang bleibt der
   Stand früherer Einreichungen beim letzten abgerufenen.
 - Dateien: `apps/work/motions/verwaltung_entfernt.py`, `apps/session/api/verbund.py`; Tests

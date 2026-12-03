@@ -660,7 +660,52 @@ def test_neu_verbunden_zwischen_senden_und_festhalten(
         ris_submission.record_in_work(antrag, autorin, receipt.aggregate_id, key="festhalten", via="entfernt")
 
     assert str(fehler.value) == einreichung.VERBINDUNG_GEAENDERT
-    assert not RemoteSubmission.objects.exists()
+    # Am Dokument bleibt, wo der Antrag einging (Vormerkung ohne Stand); Status und Abruf bleiben unberührt
+    vorgemerkt = RemoteSubmission.objects.get(motion=antrag)
+    assert str(vorgemerkt.application_id) == str(receipt.aggregate_id)
+    assert vorgemerkt.reference == receipt.reference and vorgemerkt.feedback_at is None
+    assert not administration_feedback.remote_due().exists()
+    antrag.refresh_from_db()
+    assert antrag.administration_status == ""
+
+
+def test_wechsel_a_b_dann_erneuter_versuch_abgelehnt(
+    org: Any, antrag: Motion, autorin: Any, token: tuple[SessionAPIToken, str], gegenstelle: list[httpx.Request]
+) -> None:
+    """Nach dem Wechsel zwischen Senden und Festhalten entsteht bei der neuen Verwaltung kein zweiter Antrag."""
+    AdministrationConnection.objects.filter(organization=org).update(connected_at=timezone.now() - timedelta(minutes=5))
+    receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    ris_submission.connect_remote(org, token[1], autorin, ADRESSE)
+    with pytest.raises(ris_submission.SubmissionError):
+        ris_submission.record_in_work(antrag, autorin, receipt.aggregate_id, key="festhalten", via="entfernt")
+    gegenstelle.clear()
+
+    erlaubt, grund = ris_submission.can_submit(antrag, autorin)
+    with pytest.raises(ris_submission.SubmissionError) as erneut:
+        _einreichen(antrag, autorin)
+
+    assert not erlaubt and receipt.reference in grund
+    assert str(erneut.value) == grund
+    assert gegenstelle == []
+    assert SessionApplication.objects.count() == 1
+
+
+def test_vormerkung_und_wiederholung_ueber_dieselbe_verbindung(antrag: Motion, autorin: Any) -> None:
+    """Scheitert nur das Festhalten, holt die Wiederholung dieselbe Quittung und vervollständigt die Vormerkung."""
+    receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    vorgemerkt = RemoteSubmission.objects.get(motion=antrag)
+    assert vorgemerkt.feedback_at is None and vorgemerkt.tenant_name == "Stadt Musterstadt"
+    assert ris_submission.can_submit(antrag, autorin) == (True, "")
+    assert not administration_feedback.remote_due().exists()
+
+    eingereicht = _einreichen(antrag, autorin)
+
+    assert eingereicht.pk == vorgemerkt.pk and str(eingereicht.application_id) == str(receipt.aggregate_id)
+    assert eingereicht.feedback_at is not None and eingereicht.feedback
+    assert SessionApplication.objects.count() == 1
+    antrag.refresh_from_db()
+    assert antrag.administration_status == "submitted"
+    assert ris_submission.can_submit(antrag, autorin) == (False, "Dieses Dokument wurde bereits eingereicht.")
 
 
 def test_ohne_verbindung_kein_zweites_lesen(antrag: Motion, autorin: Any, gegenstelle: list[httpx.Request]) -> None:
@@ -736,6 +781,13 @@ def test_naechster_abruf_am_takt(antrag: Motion, autorin: Any) -> None:
         ("https://ris.example/ris", "https://ris.example/ris/./api/v1/x", False),
         ("https://ris.example/ris", "https://ris.example/ris/api%2f..%2f..%2fris-alt/x", False),
         ("https://ris.example/ris", "https://ris.example/ris/api..v1/x", True),
+        # Mehrfach kodiert: Jede Normalisierung, die noch einmal dekodiert, ergäbe einen Sprung
+        ("https://ris.example/ris", "https://ris.example/ris/%252e%252e/ris-alt/api/v1/x", False),
+        ("https://ris.example/ris", "https://ris.example/ris/%25252e%25252E/ris-alt/api/v1/x", False),
+        ("https://ris.example/ris", "https://ris.example/ris/api%25252f..%25252fris-alt/x", False),
+        ("https://ris.example/ris", "https://ris.example/ris/api%255c..%255cx", False),
+        ("https://ris.example/ris", "https://ris.example/ris/%2525252525252e/x", False),
+        ("https://ris.example/ris", "https://ris.example/ris/a%2525b/x", True),
     ],
 )
 def test_pfad_der_installation_an_der_segmentgrenze(adresse: str, url: str, erlaubt: bool) -> None:

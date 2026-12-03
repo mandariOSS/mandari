@@ -407,10 +407,13 @@ FINAL_STATUSES = frozenset({"withdrawn", "rejected"})
 
 
 def remote_due(now: datetime | None = None) -> QuerySet[RemoteSubmission]:
-    """Einreichungen, deren Stand jetzt abzurufen ist: nicht abgeschlossen, Wartezeit vorbei."""
+    """
+    Einreichungen, deren Stand jetzt abzurufen ist: festgehalten (keine Vormerkung, siehe
+    ``ris_submission.remember_remote_receipt``), nicht abgeschlossen, Wartezeit vorbei.
+    """
     now = now or timezone.now()
     return RemoteSubmission.objects.filter(
-        Q(next_sync_at__isnull=True) | Q(next_sync_at__lte=now), abgeschlossen=False
+        Q(next_sync_at__isnull=True) | Q(next_sync_at__lte=now), abgeschlossen=False, feedback_at__isnull=False
     ).order_by("feedback_at", "created_at")
 
 

@@ -293,14 +293,27 @@ def _zieladresse(adresse: str, url: str) -> str:
     return url
 
 
+#: So oft dekodiert die Prüfung ein Pfadsegment höchstens; tiefer kodierte Segmente gelten als Sprung
+MAX_DEKODIERUNG = 3
+
+
 def _pfad_ohne_sprung(pfad: str) -> bool:
     """
-    Pfad ohne ``.``- und ``..``-Segmente, auch prozentkodiert (``%2e``, ``%2E%2e`` …), und ohne kodierte Trenner
-    (``%2f``, ``%5c``) oder Rückstriche: Er bleibt nach jeder Normalisierung derselbe.
+    Pfad ohne ``.``- und ``..``-Segmente und ohne Trenner in einem Segment (``/``, ``\\``), auch prozentkodiert und
+    mehrfach kodiert (``%2e%2e``, ``%252e%252e``, ``%25252f`` …): Er bleibt nach jeder Normalisierung derselbe. Jedes
+    Segment wird dekodiert, bis es sich nicht mehr ändert; ist es nach ``MAX_DEKODIERUNG`` Runden noch kodiert, gilt es
+    ebenfalls als Sprung.
     """
     for segment in pfad.split("/"):
-        klar = unquote(segment)
-        if klar in {".", ".."} or "/" in klar or "\\" in klar:
+        stufe = segment
+        for _ in range(MAX_DEKODIERUNG + 1):
+            if stufe in {".", ".."} or "/" in stufe or "\\" in stufe:
+                return False
+            klar = unquote(stufe)
+            if klar == stufe:
+                break
+            stufe = klar
+        else:
             return False
     return True
 
