@@ -46,7 +46,7 @@ from oauth2_provider.utils import jwk_from_pem
 from oauthlib.oauth2.rfc6749.errors import InvalidGrantError
 from oauthlib.oauth2.rfc6749.utils import scope_to_list
 
-from . import audit, catalog, client_assertion
+from . import audit, catalog, client_assertion, usage
 from .access import checksum, has_second_factor
 
 #: Person, die in dieser Anfrage am Autorisierungs-Endpunkt angemeldet ist (für ``prompt=none``)
@@ -210,6 +210,8 @@ class MandariOAuth2Validator(OAuth2Validator):  # type: ignore[misc]  # Biblioth
             request.oauth2_error = {"error": "invalid_token", "error_description": "The access token is invalid."}
             return False
         request.scopes = _still_allowed(request.scopes, getattr(request, "client", None))
+        # Prüfprotokoll je Token (#1591), etwa für /oauth/userinfo/
+        usage.note(getattr(request, "access_token", None), request.scopes)
         if not set(scope_to_list(scopes) or []).issubset(request.scopes):
             request.oauth2_error = {
                 "error": "insufficient_scope",
