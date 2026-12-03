@@ -326,6 +326,16 @@ def uebersicht(umfrage: Terminumfrage, membership: Any) -> dict[str, Any]:
     }
 
 
+def frist_sperrt(umfrage: Terminumfrage) -> bool:
+    """
+    Ist bei „Antworten der anderen erst nach der Antwortfrist“ die Frist vorbei? Dann sehen alle die Antworten, und
+    niemand ändert seine eigene mehr (sonst ließe sich die Einstellung unterlaufen).
+    """
+    from .gaeste import frist_vorbei
+
+    return umfrage.ergebnis_sichtbar == Terminumfrage.ERGEBNIS_NACH_FRIST and frist_vorbei(umfrage)
+
+
 @transaction.atomic
 def antworten(umfrage: Terminumfrage, membership: Any, post: Any) -> int:
     """
@@ -336,6 +346,8 @@ def antworten(umfrage: Terminumfrage, membership: Any, post: Any) -> int:
     # der Termin nicht mehr übernähme
     umfrage = Terminumfrage.objects.select_for_update().get(pk=umfrage.pk)
     if umfrage.abgeschlossen_am is not None or not ist_gefragt(umfrage, membership):
+        return 0
+    if frist_sperrt(umfrage):
         return 0
     gespeichert = 0
     for vorschlag in umfrage.vorschlaege.all():
@@ -690,6 +702,8 @@ class UmfrageForm(forms.Form):
                 self.vorschlaege.append((start, schluss))
         if len(self.vorschlaege) < 2 and not self.non_field_errors():
             self.add_error(None, "Bitte mindestens zwei Zeitpunkte vorschlagen.")
+        if daten.get("ergebnis_sichtbar") == Terminumfrage.ERGEBNIS_NACH_FRIST and not daten.get("antwort_bis"):
+            self.add_error("antwort_bis", "Bitte eine Frist angeben: Die Antworten der anderen erscheinen erst danach.")
         if daten.get("wen") == ART and daten.get("meeting_type") is None:
             self.add_error("meeting_type", "Bitte die Sitzungsart wählen, deren Teilnehmende Sie fragen.")
         if daten.get("wen") == AUSWAHL and not daten.get("gefragte"):

@@ -59,10 +59,7 @@ NICHT_GEFRAGT: Final = (
 NICHT_FESTGELEGT: Final = "Der Vorschlag ließ sich nicht festlegen."
 UMFRAGE_KEIN_LINK: Final = "Keine Berechtigung, Gäste zu dieser Terminumfrage einzuladen."
 LINK_GESCHLOSSEN: Final = "Die Umfrage ist abgeschlossen; ein Link für Gäste ist nicht mehr möglich."
-TOKEN_ZU_KURZ: Final = "Das Token ist zu kurz."
 LINK_NUR_PERSON: Final = "Den Link für Gäste erzeugt nur die Person selbst, nicht eine Anwendung in ihrem Namen."
-#: Mindestlänge eines Tokens, das die aufrufende Seite erzeugt (``apps.common.tokens.new_token`` liefert 43 Zeichen)
-TOKEN_MINDESTLAENGE: Final = 32
 
 #: Ergebnis von ``work.appointment_poll.decide``
 ALS_TERMIN: Final = "appointment"
@@ -286,19 +283,17 @@ def umfrage_loeschen(kontext: Kontext) -> HandlerResult:
 @befehl(UMFRAGE_LINK, recht=SEHEN, nur_person=LINK_NUR_PERSON)
 def umfrage_link(kontext: Kontext) -> HandlerResult:
     """
-    Link für Gäste ohne Konto setzen (Issue #1489); ein neuer Link ersetzt den bisherigen. Das Token erzeugt die
-    aufrufende Seite, gespeichert wird nur sein Hash. Die Quittung sagt, ob es schon einen Link gab (``renewed``).
+    Link für Gäste ohne Konto einschalten (Issue #1489); ein neuer Link ersetzt den bisherigen. Der Link ist signiert
+    (``apps.work.termine.gaeste``), es wird kein Token gespeichert. Die Quittung sagt, ob es schon einen Link gab
+    (``renewed``).
     """
     from ..termine import gaeste
 
     gefunden = _umfrage(kontext, bearbeiten=UMFRAGE_KEIN_LINK)
     if gefunden.abgeschlossen_am is not None:
         raise CommandError.rule(LINK_GESCHLOSSEN)
-    token = str(kontext.inhalt["token"])
-    if len(token) < TOKEN_MINDESTLAENGE:
-        raise CommandError.rule(TOKEN_ZU_KURZ, "token")
-    erneuert = bool(gefunden.gast_token)
-    gaeste.link_setzen(gefunden, token)
+    erneuert = gefunden.gast_link_seit is not None
+    gaeste.link_setzen(gefunden)
     kontext.protokoll("update", gefunden, beschreibung="Terminumfrage", gast_link="erneuert" if erneuert else "neu")
     return kontext.quittung(gefunden, renewed=erneuert)
 

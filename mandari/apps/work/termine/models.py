@@ -21,7 +21,6 @@ from typing import Any
 from django.db import models
 
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
-from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 
 
 class Termin(EncryptionMixin, models.Model):
@@ -162,10 +161,10 @@ class Terminumfrage(EncryptionMixin, models.Model):
         db_default=ERGEBNIS_IMMER,
         verbose_name="Antworten der anderen sichtbar",
     )
-    # Link für Gäste ohne Konto (Issue #1489): nur der SHA-256-Hash des Tokens (apps.common.tokens); leer = kein Link.
-    # Ein neuer Link ersetzt den alten, Widerruf leert das Feld. Gäste, die schon geantwortet haben, behalten ihren
-    # eigenen Link (``UmfrageGast``) bis zum Widerruf.
-    gast_token = models.CharField(max_length=64, blank=True, null=True, unique=True, editable=False)
+    # Link für Gäste ohne Konto (Issue #1489): signiert mit SECRET_KEY über Kennung und Version (apps.work.termine.
+    # gaeste), keine Token-Spalte. ``gast_link_seit`` leer = kein Link. Ein neuer Link erhöht die Version (der alte gilt
+    # nicht mehr), der Widerruf leert ``gast_link_seit`` und erhöht sie ebenfalls.
+    gast_link_version = models.PositiveIntegerField(default=0, db_default=0, editable=False)
     gast_link_seit = models.DateTimeField(blank=True, null=True, editable=False, verbose_name="Link für Gäste seit")
     # Erinnerung vor der Antwortfrist verschickt (einmal je Umfrage, ``umfrage.erinnern``)
     erinnert_am = models.DateTimeField(blank=True, null=True, editable=False, verbose_name="Erinnert am")
@@ -279,23 +278,20 @@ class VorschlagAntwort(models.Model):
         return f"{self.vorschlag}: {self.get_wahl_display()}"
 
 
-class UmfrageGast(HashedTokenMixin, EncryptionMixin, models.Model):
+class UmfrageGast(EncryptionMixin, models.Model):
     """
     Gast ohne Konto, der über den Link einer Terminumfrage antwortet (Issue #1489).
 
     Der Gast nennt nur einen Namen (verschlüsselt mit dem Schlüssel der Organisation). Mit seinem eigenen Link
-    (Token, nur als Hash gespeichert) ändert er die Antwort bis zur Frist. Gäste sehen nur die Umfrage, nie andere
-    Inhalte der Organisation, und nie die Namen der Mitglieder.
+    (signiert über seine Kennung, ``gaeste.eigener_link``) ändert er die Antwort bis zur Frist. Gäste sehen nur die
+    Umfrage, nie andere Inhalte der Organisation, und nie die Namen der Mitglieder.
     """
-
-    token_field = "token"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     umfrage = models.ForeignKey(
         Terminumfrage, on_delete=models.CASCADE, related_name="gaeste", verbose_name="Terminumfrage"
     )
     name_encrypted = EncryptedTextField(verbose_name="Name")
-    token = models.CharField(max_length=64, unique=True, default=unusable_token_hash, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

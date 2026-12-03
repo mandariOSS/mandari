@@ -11,7 +11,7 @@ festlegen (als Termin oder interne Sitzung), Vorschlag ergänzen, Löschen. Aufb
 Kontext: UmfrageView (apps/work/termine/umfrage_views.py): umfrage, beschreibung, uebersicht (zeilen, personen,
 ich_gefragt, gefragt, beantwortet, ohne_antwort), darf_antworten, darf_aendern, termin_sichtbar (der festgelegte Termin
 gehört den Gefragten; wer die Umfrage nur verwaltet, bekommt keinen Link dorthin), aus umfrage.sitzung_kontext
-darf_sitzung, sitzungsarten und sitzung_sichtbar; neuer_gast_link (einmal nach dem Erzeugen, _umfrage_gaeste.html).
+darf_sitzung, sitzungsarten und sitzung_sichtbar; gast_link (signiert, solange er gilt, _umfrage_gaeste.html).
 Gäste ohne Konto stehen mit „(Gast)“ im Raster; ist das Ergebnis nach der Einstellung der Umfrage noch verborgen
 (uebersicht.ergebnis_verborgen), fehlen die Zeilen der anderen und die Zusagen.
 {% endcomment %}
@@ -173,7 +173,7 @@ Gäste ohne Konto stehen mit „(Gast)“ im Raster; ist das Ergebnis nach der E
         </c-work.neben-abschnitt>
         {% endif %}
 
-        {% if darf_aendern and not umfrage.abgeschlossen_am %}
+        {% if darf_aendern and not umfrage.abgeschlossen_am or darf_aendern and gast_link %}
         {% include "work/termine/_umfrage_gaeste.html" %}
         {% endif %}
 

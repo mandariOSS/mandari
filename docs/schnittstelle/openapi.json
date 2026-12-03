@@ -15783,8 +15783,8 @@
     "/api/mandari/v1/work/{mandant}/befehle/work.appointment_poll.share_link/v1": {
       "post": {
         "operationId": "befehl_work_appointment_poll_share_link_v1",
-        "summary": "Link für Gäste einer Terminumfrage setzen",
-        "description": "Setzt einen Link, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Das Token erzeugt der Aufrufer, gespeichert wird nur sein Hash; die Adresse lautet /work/umfrage/antworten/<token>/. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "summary": "Link für Gäste einer Terminumfrage einschalten",
+        "description": "Schaltet einen Link ein, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Der Link ist signiert, gespeichert wird kein Token; die Seite der Umfrage zeigt ihn allen, die sie ändern dürfen. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.appointment_poll.share_link",
         "security": [
           {
@@ -62404,16 +62404,15 @@
         ]
       },
       "befehl.work.appointment_poll.share_link.v1": {
-        "title": "Link für Gäste einer Terminumfrage setzen",
-        "description": "Setzt einen Link, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Das Token erzeugt der Aufrufer, gespeichert wird nur sein Hash; die Adresse lautet /work/umfrage/antworten/<token>/. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.",
+        "title": "Link für Gäste einer Terminumfrage einschalten",
+        "description": "Schaltet einen Link ein, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Der Link ist signiert, gespeichert wird kein Token; die Seite der Umfrage zeigt ihn allen, die sie ändern dürfen. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "intern",
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "appointment_poll",
-          "token"
+          "appointment_poll"
         ],
         "properties": {
           "appointment_poll": {
@@ -62421,18 +62420,11 @@
             "description": "Kennung der Terminumfrage.",
             "type": "string",
             "format": "uuid"
-          },
-          "token": {
-            "title": "Token",
-            "description": "Token des neuen Links, URL-tauglich, mindestens 32 Zeichen.",
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{8,255}$"
           }
         },
         "examples": [
           {
-            "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
-            "token": "Q2hhbmdlTWVQbGVhc2UtVGhpc0lzQW5FeGFtcGxlVG9rZW4"
+            "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
           }
         ]
       },

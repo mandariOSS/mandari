@@ -258,7 +258,7 @@ die diese Person nennen, im Journal geleert.
 | `work.appointment_poll.delete` | Befehl | 1 | `apps.work` | intern | Terminumfrage löschen |
 | `work.appointment_poll.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Terminumfrage antworten |
 | `work.appointment_poll.revoke_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage widerrufen |
-| `work.appointment_poll.share_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage setzen |
+| `work.appointment_poll.share_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage einschalten |
 | `work.approval.decide` | Befehl | 1 | `apps.work` | intern | Freigabe entscheiden |
 | `work.approval.request` | Befehl | 1 | `apps.work` | intern | Freigabe anfragen |
 | `work.calendar_feed.regenerate` | Befehl | 1 | `apps.work` | personenbezogen | Kalender-Feed erneuern |
@@ -7975,7 +7975,7 @@ Beispiel 1:
 
 ### work.appointment_poll.share_link v1
 
-**Link für Gäste einer Terminumfrage setzen.** Setzt einen Link, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Das Token erzeugt der Aufrufer, gespeichert wird nur sein Hash; die Adresse lautet /work/umfrage/antworten/&lt;token&gt;/. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.
+**Link für Gäste einer Terminumfrage einschalten.** Schaltet einen Link ein, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Der Link ist signiert, gespeichert wird kein Token; die Seite der Umfrage zeigt ihn allen, die sie ändern dürfen. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -7985,14 +7985,12 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
-| `token` | ja | Zeichenkette (Muster `^[A-Za-z0-9_-]{8,255}$`) | Token des neuen Links, URL-tauglich, mindestens 32 Zeichen. |
 
 Beispiel 1:
 
 ```json
 {
-  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
-  "token": "Q2hhbmdlTWVQbGVhc2UtVGhpc0lzQW5FeGFtcGxlVG9rZW4"
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 
