@@ -23,6 +23,8 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
 - ``verwaltung_rueckmeldungen_abrufen``: alle ``WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES`` (Standard 15) Minuten
   den Rückmeldestand von Einreichungen bei einer Verwaltung in einer anderen mandari-Installation (Issue #542);
   ohne solche Einreichungen eine Abfrage, sonst je fälliger Einreichung ein Abruf.
+- ``e2e_fruehere_sicherungen_loeschen``: alle ``WORK_E2E_CLEANUP_INTERVAL_MINUTES`` (Standard 360) Minuten frühere
+  Schlüsselsicherungen und Tresore der Ende-zu-Ende-Verschlüsselung nach Ablauf ihrer Frist löschen (Issue #1697).
 
 Die Erinnerung zum Eintragen von TOPs und die automatische Einladung zum festen Zeitpunkt einer Reihe
 (Issue #871) laufen im Einladungslauf mit.
@@ -104,3 +106,12 @@ def verwaltung_rueckmeldungen_abrufen() -> int:
 def mitgliedschaften_auslaufen() -> dict[str, object]:
     """Erinnert vor der Löschung und löscht fällige Mitgliedschaften im Auslauf „Nur Lesen“ (Issue #1237)."""
     return run_membership_expiry_pass()
+
+
+@every(minutes=_minuten("WORK_E2E_CLEANUP_INTERVAL_MINUTES", 360))
+@task
+def e2e_fruehere_sicherungen_loeschen() -> dict[str, int]:
+    """Löscht frühere Schlüsselsicherungen und Tresore der Ende-zu-Ende-Verschlüsselung nach Ablauf der Frist."""
+    from .e2e.dienste import abgelaufene_vorherige_loeschen
+
+    return {"personen": abgelaufene_vorherige_loeschen()}

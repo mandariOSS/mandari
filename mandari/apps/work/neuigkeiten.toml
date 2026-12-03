@@ -59,6 +59,15 @@ titel = "Anträge reichen Sie auch bei einer Verwaltung mit eigener Installation
 text = """Arbeitet Ihre Verwaltung mit mandari in einer eigenen Installation, tragen Sie unter Einstellungen › Verwaltung neben dem Einreichungs-Token auch deren Adresse ein. Danach reichen Sie aus dem Editor ein wie gewohnt und sehen Eingangsnummer, Drucksachennummer, Beratungstermine und Beschluss am Dokument. Ist die Verbindung gestört, steht das in den Einstellungen."""
 
 [[eintrag]]
+datum = 2026-12-03
+version = ""
+bereich = "einstellungen"
+titel = "Mitglieder bestätigen einander per Emoji-Vergleich."
+text = """Auf der Seite „Ende-zu-Ende-Verschlüsselung“ vergleichen Sie mit einem anderen Mitglied sieben \
+Symbole, persönlich oder am Telefon: Beide öffnen die Seite, eine Person startet den Vergleich, die andere nimmt \
+an. Stimmen die Symbole überein, ist das Mitglied bestätigt; der Vergleich der Sicherheitsnummer bleibt möglich."""
+
+[[eintrag]]
 datum = 2026-12-02
 version = ""
 bereich = "person"
@@ -91,7 +100,7 @@ datum = 2026-12-02
 version = ""
 bereich = "dokumente"
 titel = "Die Schreibhilfe sucht Fakten aus den Ratsdaten, mit Fundstellen."
-text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten, zeigt, wozu die Ratsdaten nichts liefern, und lässt sich mit Quellenverzeichnis an der Schreibmarke einfügen. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""
+text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten und zeigt, wozu die Ratsdaten nichts liefern. Markieren Sie dann die Stelle im Text und wählen Sie „Als Vorschlag“: Die Antwort wird mit ihren Quellen zum Änderungsvorschlag der KI, über den Sie entscheiden. Im bisherigen Editor fügt „Übernehmen“ sie an der Schreibmarke ein. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""
 
 [[eintrag]]
 datum = 2026-12-02
@@ -99,6 +108,24 @@ version = ""
 bereich = "recherche"
 titel = "Fragen an die Ratsdaten antworten mit Fußnoten und Belegprüfung."
 text = """Die Antwort auf eine Frage unter der Suche sieht jetzt aus wie ein Antwortentwurf: Fundstellen als Fußnoten, offene Punkte getrennt und darüber die Zeile „Belegprüfung“, die zeigt, welche Absätze belegt sind und welche Sie prüfen sollten."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "sitzungen"
+titel = "Die Diskussion zur Sitzung lässt sich Ende-zu-Ende verschlüsseln."
+text = """Ist die Ende-zu-Ende-Verschlüsselung Ihrer Organisation eingeschaltet, verschlüsselt Ihr Browser auch \
+die Beiträge im Reiter „Diskussion“ eines Tagesordnungspunkts. Sie sind dann für Ihre Organisation sichtbar; \
+für beratende Gremien anderer Sitzungen lassen sie sich nicht freigeben."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "dokumente"
+titel = "Kommentare an Dokumenten lassen sich Ende-zu-Ende verschlüsseln."
+text = """Hat Ihre Organisation die Ende-zu-Ende-Verschlüsselung eingeschaltet, verschlüsselt der Editor \
+auch Kommentare, Antworten und Notizen zu Vorschlägen an Dokumenten in Ihrem Browser. Der Vorschlag selbst \
+bleibt lesbar, er ändert ja den Text. Gäste kommentieren wie bisher; ihre Beiträge sind nicht verschlüsselt."""
 
 [[eintrag]]
 datum = 2026-12-02

@@ -58,6 +58,7 @@ ERWARTET = {
     # Live-Bearbeitung im Editor: ohne Konfliktprüfung, Anwendungen speichern mit work.document.save (Issue #1590)
     "work.document.save_live",
     "work.e2e_backup.create",
+    "work.e2e_backup.discard_previous",
     "work.e2e_backup.store_keys",
     "work.e2e_device.delete",
     "work.e2e_device.upload_keys",
@@ -66,6 +67,8 @@ ERWARTET = {
     "work.e2e_to_device.acknowledge",
     "work.e2e_to_device.send",
     "work.e2e_vault.store",
+    "work.encrypted_agenda_item_note.create",
+    "work.encrypted_comment.create",
     "work.guest.invite",
     "work.guest.resend_access",
     "work.invitation.cancel",
