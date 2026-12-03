@@ -444,6 +444,29 @@ def blind_index(mandant: models.Model, wert: str, *, zweck: str) -> str:
 # --- Felder -------------------------------------------------------------------------------------------------------
 
 
+def mandant_laut_verzeichnis(instance: models.Model, feld: str) -> models.Model | None:
+    """
+    Mandant einer Instanz über die Pfade, die das Verzeichnis (``crypto_registry.py``) für ``feld``
+    (``app.Modell.feld``) nennt. Für den Modellstand einer Migration (``apps.get_model``, etwa in ``post_migrate``):
+    Er kennt die Methoden des Modells nicht, also auch kein ``get_encryption_organization()``.
+    """
+    from apps.common.crypto_registry import ENCRYPTED_FIELDS, SELF
+
+    for eintrag in ENCRYPTED_FIELDS:
+        if eintrag.label != feld:
+            continue
+        for pfad in eintrag.tenant_paths:
+            ziel: Any = instance
+            if pfad != SELF:
+                for teil in pfad.split("__"):
+                    ziel = getattr(ziel, teil, None)
+                    if ziel is None:
+                        break
+            if isinstance(ziel, models.Model):
+                return ziel
+    return None
+
+
 class Mandantenbezug:
     """
     Mandant einer Instanz über ``mandanten_pfad`` (Fremdschlüssel, mit ``__`` getrennt, wie im Verzeichnis
@@ -557,7 +580,7 @@ class _VerschluesseltMixin:
 
     def _mandant(self, instance: models.Model) -> models.Model:
         hole = getattr(instance, "get_encryption_organization", None)
-        mandant: models.Model | None = hole() if callable(hole) else None
+        mandant: models.Model | None = hole() if callable(hole) else mandant_laut_verzeichnis(instance, self.feldname)
         if mandant is None:
             raise ValueError(f"{self.feldname}: kein Mandant – get_encryption_organization() fehlt oder ist leer.")
         return mandant
@@ -734,8 +757,12 @@ _VERGLEICHE: dict[str, Any] = {
 def filtern(quelle: Any, **lookups: Any) -> models.QuerySet[Any]:
     """
     ``filter(**lookups)``, auch für verschlüsselte Felder: Bedingungen auf ihnen (``exact``, ``contains``,
-    ``startswith``, ``in`` …, ohne Weg über Fremdschlüssel) prüft die Funktion nach dem Entschlüsseln, alle anderen
-    die Datenbank. Gedacht für Tests, Demodaten und kleine, schon eingegrenzte Mengen.
+    ``startswith``, ``in`` …) prüft die Funktion nach dem Entschlüsseln, alle anderen die Datenbank. Gedacht für Tests,
+    Demodaten und kleine, schon eingegrenzte Mengen.
+
+    Ein Weg über einen Fremdschlüssel auf ein verschlüsseltes Feld (``organization__name=…``) ist ein ``ValueError``:
+    Die Datenbank fände nichts, still. Stattdessen das Zielmodell eingrenzen und über ``__in`` verknüpfen
+    (``organization__in=filtern(SessionOrganization.objects…, name=…)``).
     """
     queryset: models.QuerySet[Any] = quelle.all() if hasattr(quelle, "all") else quelle._default_manager.all()
     modell = queryset.model
@@ -749,6 +776,11 @@ def filtern(quelle: Any, **lookups: Any) -> models.QuerySet[Any]:
             feld = None
         if isinstance(feld, VERSCHLUESSELTE_FELDKLASSEN) and (art or "exact") in _VERGLEICHE:
             speicher.append((name, _VERGLEICHE[art or "exact"], wert))
+        elif feld is not None and feld.is_relation and _ueber_fremdschluessel_verschluesselt(modell, schluessel):
+            raise ValueError(
+                f"filtern({schluessel}=…): Der Weg führt über einen Fremdschlüssel auf ein verschlüsseltes Feld. Erst "
+                "das Zielmodell mit filtern() eingrenzen, dann über __in verknüpfen."
+            )
         else:
             datenbank[schluessel] = wert
     queryset = queryset.filter(**datenbank)
@@ -761,6 +793,12 @@ def filtern(quelle: Any, **lookups: Any) -> models.QuerySet[Any]:
         if all(vergleich(zeile[i + 1], wert) for i, (_n, vergleich, wert) in enumerate(speicher))
     ]
     return queryset.filter(pk__in=treffer)
+
+
+def _ueber_fremdschluessel_verschluesselt(modell: type[models.Model], schluessel: str) -> bool:
+    """Erreicht ``schluessel`` (``fk__feld__lookup``) unterwegs ein verschlüsseltes Feld eines anderen Modells?"""
+    teile = schluessel.split("__")
+    return any(pfad_verschluesselt(modell, "__".join(teile[:n])) for n in range(2, len(teile) + 1))
 
 
 def mit_adresse[M: models.Model](

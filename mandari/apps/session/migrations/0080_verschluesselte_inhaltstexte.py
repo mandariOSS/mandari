@@ -2,7 +2,7 @@
 
 import django.core.validators
 from django.db import migrations, models
-from django.db.models.functions import Cast
+from django.db.models.functions import Cast, Length
 
 import apps.common.feldverschluesselung
 
@@ -25,11 +25,27 @@ TEXTFELDER = {
 }
 #: Verschlüsselte JSON-Felder je Modell
 JSONFELDER = {"SessionBody": ("local_rules",), "SessionPaperVersion": ("details",)}
+#: Einzeilige Felder (früher ``CharField``) mit der Länge, auf die der Rückweg die Spalte wieder begrenzt
+LAENGEN = {
+    "SessionAgendaItem": {"implementation_recipient": 255},
+    "SessionMeeting": {
+        "locality": 100,
+        "location": 500,
+        "postal_code": 10,
+        "public_access_note": 500,
+        "public_access_url": 500,
+        "room": 100,
+        "street_address": 255,
+    },
+    "SessionOrganization": {"default_meeting_location": 255, "meeting_frequency": 100},
+    "SessionPaperVersion": {"note": 300},
+}
 
 
 def rueckweg_pruefen(apps, schema_editor):
     """
-    Zurück nur, wenn nichts mehr verschlüsselt ist: Der Typwechsel zurück auf ``varchar`` kürzte Geheimtext. Erst
+    Zurück nur, wenn nichts mehr verschlüsselt ist und jeder einzeilige Wert in seine alte Spalte passt: Der
+    Typwechsel zurück auf ``varchar(n)`` kürzte Geheimtext und zu lange Klartexte still. Erst
     ``inhalte_verschluesseln --rueckwaerts``.
     """
     verschluesselt = []
@@ -46,10 +62,16 @@ def rueckweg_pruefen(apps, schema_editor):
         else:
             if bedingung and manager.filter(bedingung).exists():
                 verschluesselt.append(modell)
-    if verschluesselt:
+    befunde = [f"noch verschlüsselt in {', '.join(verschluesselt)}"] if verschluesselt else []
+    for modell, felder in sorted(LAENGEN.items()):
+        zeilen = apps.get_model("session", modell)._base_manager
+        for feld, laenge in sorted(felder.items()):
+            if zeilen.annotate(_laenge=Length(feld)).filter(_laenge__gt=laenge).exists():
+                befunde.append(f"{modell}.{feld} länger als {laenge} Zeichen")
+    if befunde:
         raise RuntimeError(
-            f"session.0080 zurück: noch verschlüsselt in {', '.join(verschluesselt)}. "
-            "Erst mit FELDVERSCHLUESSELUNG=aus manage.py inhalte_verschluesseln --rueckwaerts ausführen."
+            f"session.0080 zurück: {'; '.join(befunde)}. Erst mit FELDVERSCHLUESSELUNG=aus manage.py "
+            "inhalte_verschluesseln --rueckwaerts ausführen und zu lange Werte kürzen."
         )
 
 

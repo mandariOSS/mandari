@@ -339,10 +339,12 @@ eingespielt werden soll:
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
    Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0077` (Session-Person), `tenants.0036` und
    `session.0078` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
-   Verwaltungskontakte) und `session.0079` (Session-Mandant, Protokolldienst) lassen sich erst zurücknehmen, wenn
+   Verwaltungskontakte), `session.0079` (Session-Mandant, Protokolldienst), `session.0080` (Inhalte in Session) und
+   `session.0081` (Titel in Session) lassen sich erst zurücknehmen, wenn
    Schritt 2 gelaufen ist. `tenants.0037` legt beim Zurücknehmen die Eindeutigkeit von Rollen- und Themennamen und
    Kurznamen der Ratsfraktionen je Organisation wieder als `unique_together` an; die Sperre bricht vorher ab, wenn ein
-   Wert doppelt vorkommt (dann zusammenführen oder umbenennen).
+   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0080` und `session.0081` brechen außerdem ab,
+   solange ein einzeiliger Wert länger ist als seine frühere Spalte: Der Typwechsel zurück auf `varchar(n)` kürzte ihn still.
    `session.0077` legt neue Spalten für Kontakt- und Bankdaten an, die das
    Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
    solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
@@ -428,8 +430,9 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
 - **Titel in Session** (`session.0081`): Name der Sitzung, Betreff von Tagesordnungspunkt, Vorlage und Fassung. Ein
   nichtöffentlicher Betreff verrät oft schon den Inhalt (Personal-, Grundstücks- und Vergabesachen). Listen
   sortieren nach Datum, Nummer und Position, nie nach dem Titel; gesucht wird im Speicher. Wo eine Suche über
-  viele Mandanten läuft (Leitstelle), liest `treffer_im_speicher(…, grenze=…)` in der Reihenfolge der Liste und
-  hört nach so vielen Treffern auf, wie die Liste zeigt. Die Vorlagenart von Fassung und Mitzeichnungsregel ist
+  viele Mandanten läuft (Leitstelle), entschlüsselt `treffer_im_speicher(…, grenze=…)` in der Reihenfolge der
+  Liste und hört nach so vielen Treffern auf, wie die Liste zeigt. Ohne serverseitige Cursor (hinter PgBouncer)
+  überträgt die Datenbank die eingegrenzten Kandidaten trotzdem vollständig. Die Vorlagenart von Fassung und Mitzeichnungsregel ist
   kein Inhalt, sondern ein Schlüssel aus denselben festen Auswahlwerten wie bei der Vorlage (`VORLAGENARTEN`).
 - **Namen der Stammdaten in Session** (`session.0082`): Name und Kurzname von Körperschaft und Gremium, Name von
   Wahlperiode, Nummernkreis und Standard-TOP. Auch ein Gremienname kann den Inhalt verraten (Arbeitskreise,
