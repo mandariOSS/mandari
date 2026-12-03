@@ -76,6 +76,11 @@ def _uuid(value: object) -> uuid.UUID | None:
 # =============================================================================
 
 
+def anzahl_aktiver_quellen() -> int:
+    """Zahl der aktiven Quellen, die der Ingestor abruft (``manage.py doctor``, Prüfung „Ingestor“)."""
+    return OParlSource.objects.filter(is_active=True).count()
+
+
 def active_source(source_id: object) -> OParlSource | None:
     """Aktive RIS-Quelle (Sync-Auslöser im Admin, Issue #1026); sonst ``None``."""
     pk = _uuid(source_id)
