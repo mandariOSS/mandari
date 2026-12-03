@@ -1094,7 +1094,7 @@ class SessionRole(models.Model):
     VERWALTUNG_ROLES: dict[str, dict[str, Any]] = {
         "session_office": {
             "name": "Sitzungsdienst",
-            "description": "Sitzungen planen, laden, leiten und nachbereiten; Gremien und Besetzungen pflegen",
+            "description": "Sitzungen planen, laden, leiten, nachbereiten und löschen; Gremien und Besetzungen pflegen",
             "priority": 80,
             "color": "#9333ea",
             "can_view_dashboard": True,
@@ -1117,7 +1117,7 @@ class SessionRole(models.Model):
         },
         "division": {
             "name": "Dezernat",
-            "description": "Vorlagen der Ämter im Dezernat lesen und freigeben",
+            "description": "Vorlagen lesen und freigeben; auf die Ämter des Dezernats begrenzt über Rechte mit Geltungsbereich",
             "priority": 75,
             "color": "#b45309",
             "can_view_dashboard": True,
@@ -1149,7 +1149,7 @@ class SessionRole(models.Model):
         },
         "dept_head": {
             "name": "Amtsleitung",
-            "description": "Vorlagen des Amts erstellen, bearbeiten und freigeben",
+            "description": "Vorlagen erstellen, bearbeiten und freigeben; auf das Amt begrenzt über Rechte mit Geltungsbereich",
             "priority": 65,
             "color": "#0e7490",
             "can_view_dashboard": True,
@@ -1166,7 +1166,8 @@ class SessionRole(models.Model):
         },
         "treasury": {
             "name": "Kämmerei",
-            "description": "Sitzungsgeld und Pauschalen erfassen, prüfen, anordnen und exportieren",
+            "description": "Sitzungsgeld und Pauschalen erfassen, prüfen, anordnen und exportieren; Sätze, Zahlungsempfänger "
+            "und Bankdaten pflegen",
             "priority": 50,
             "color": "#15803d",
             "can_view_dashboard": True,

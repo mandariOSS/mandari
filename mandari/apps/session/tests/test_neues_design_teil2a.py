@@ -492,7 +492,8 @@ def test_keine_funktion_der_bisherigen_seiten_entfaellt_teil2a() -> None:
     schwaecher: list[str] = []
     gesehen: set[Aktion] = set()
     abgesichert: set[tuple[str, str]] = set()
-    for rolle in [definition["name"] for definition in SessionRole.default_role_definitions().values()]:
+    # Fach- und Kontrollrollen; die Rollen der Verwaltung (#775) mischen nur dieselben Häkchen
+    for rolle in [d["name"] for d in {**SessionRole.BASE_ROLES, **SessionRole.CONTROL_ROLES}.values()]:
         client = _client(tenant, rolle)
         for status in ("draft", "review", "approved"):
             SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status=status)

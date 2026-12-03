@@ -462,7 +462,8 @@ def test_keine_funktion_der_bisherigen_seiten_entfaellt() -> None:
     }
     fehlt: list[str] = []
     gesehen: set[Aktion] = set()
-    for rolle in [definition["name"] for definition in SessionRole.default_role_definitions().values()]:
+    # Fach- und Kontrollrollen; die Rollen der Verwaltung (#775) mischen nur dieselben Häkchen
+    for rolle in [d["name"] for d in {**SessionRole.BASE_ROLES, **SessionRole.CONTROL_ROLES}.values()]:
         client = _client(tenant, rolle, auch=(nachbar,), leitstelle=leitstelle)
         for status in ("draft", "review", "approved"):
             SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status=status)
