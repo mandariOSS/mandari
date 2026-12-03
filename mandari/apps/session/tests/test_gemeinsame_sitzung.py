@@ -272,11 +272,15 @@ def test_anzeige_filter_und_kalender_kennen_alle_gremien(welt: Welt) -> None:
     assert "Gemeinsame Sitzung Bau und Umwelt" in suche
 
     start = timezone.localtime(welt.meeting.start)
-    wochen, anzahl = calendar_service.month_grid(welt.tenant, start.year, start.month, include_non_public=True)
+    wochen, anzahl = calendar_service.month_grid(
+        welt.tenant, start.year, start.month, permissions={"view_non_public_meetings"}
+    )
     assert anzahl == 1
     termine = [m for woche in wochen for tag in woche for m in tag["meetings"]]
     assert termine[0].organizations_label == "Bauausschuss und Umweltausschuss"
-    jahr = calendar_service.year_meetings(welt.tenant, start.year, organization=welt.umwelt, include_non_public=True)
+    jahr = calendar_service.year_meetings(
+        welt.tenant, start.year, organization=welt.umwelt, permissions={"view_non_public_meetings"}
+    )
     assert [m.pk for monat in jahr for m in monat["meetings"]] == [welt.meeting.pk]
     feed = calendar_service.build_organization_feed(welt.umwelt).decode()
     assert "Gemeinsame Sitzung der Gremien Bauausschuss und Umweltausschuss" in feed

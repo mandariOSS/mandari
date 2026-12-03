@@ -406,9 +406,8 @@ def stoerung_loeschen(kontext: Kontext) -> HandlerResult:
 
 
 def _sichtbare_sitzungen(kontext: Kontext) -> Any:
-    """Sitzungen des Mandanten, nichtöffentliche nur mit dem NÖ-Recht."""
-    sitzungen = SessionMeeting.objects.filter(tenant=kontext.tenant)
-    return sitzungen if "view_non_public_meetings" in kontext.rechte else sitzungen.filter(is_public=True)
+    """Sitzungen des Mandanten, nichtöffentliche nur mit dem NÖ-Recht (zentrale Prüfung, #773)."""
+    return SessionMeeting.objects.filter(tenant=kontext.tenant).visible_to(kontext.rechte)
 
 
 def _offene_sitzung(kontext: Kontext) -> Any:

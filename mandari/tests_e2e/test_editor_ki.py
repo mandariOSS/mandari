@@ -348,6 +348,8 @@ class RechercheAttrappe:
                     "einfuegen": f"<p>{RECHERCHE_SATZ.removesuffix('.')} [1].</p><p><strong>Quellen</strong></p>"
                     "<p>[1] Radweg an der Musterstraße</p>",
                     "text": f"{RECHERCHE_SATZ}\n\nQuellen\n[1] Radweg an der Musterstraße",
+                    "vorschlag": f"{RECHERCHE_SATZ.removesuffix('.')} [1]. Quellen: [1] Radweg an der Musterstraße",
+                    "notiz": "Recherche in den Ratsdaten. Belegprüfung: 1 belegt · 1 Fundstelle",
                     "quota": {},
                 }
             ),
@@ -387,7 +389,9 @@ class TestKiRechercheInDenRatsdaten:
         assert gesendet["action"] == ["ratsdaten"] and gesendet["instruction"] == [RECHERCHE_FRAGE]
         assert gesendet["text"] == [""] and gesendet["selected_text"] == [""] and gesendet["history"] == ["[]"]
 
-        antwort.get_by_role("button", name="Einfügen").click()
+        # Bisheriger Editor: ohne Vorschläge am Rand, „Übernehmen“ fügt an der Schreibmarke ein
+        expect(antwort.get_by_role("button", name="Als Vorschlag")).to_be_hidden()
+        antwort.get_by_role("button", name="Übernehmen", exact=True).click()
         expect(page.locator(PROSEMIRROR)).to_contain_text("[1] Radweg an der Musterstraße")
         expect(page.locator(PROSEMIRROR)).to_contain_text(ERSTER)
         problems.assert_clean("Recherche in den Ratsdaten im Editor")

@@ -23,19 +23,15 @@ ohne den Button und leiten nie weiter). Fehlt die Nummer bei uns, sagt die Seite
 {% include "work/ris/partials/_no_body_notice.html" %}
 {% else %}
 <form method="get" role="search" class="flex flex-wrap items-center gap-2">
-    <label for="vorgaenge-suche" class="sr-only">Vorgang suchen</label>
-    <input id="vorgaenge-suche" type="search" name="q" value="{{ search_query|default:'' }}" placeholder="Titel oder Vorlagen-Nr."
-           class="h-9 w-full sm:w-80 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
-    <label for="vorgaenge-art" class="sr-only">Art</label>
-    <select id="vorgaenge-art" name="type" data-autosubmit class="h-9 max-w-56 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+    <c-form.suche id="vorgaenge-suche" wert="{{ search_query|default:'' }}" label="Vorgang suchen" platzhalter="Titel oder Vorlagen-Nr." class="w-full sm:w-80" />
+    <c-form.select name="type" id="vorgaenge-art" label="Art" dicht zeile data-autosubmit>
         <option value="">Alle Arten</option>
         {% for art in paper_types %}{% if art %}<option value="{{ art }}" {% if selected_type == art %}selected{% endif %}>{{ art }}</option>{% endif %}{% endfor %}
-    </select>
-    <label for="vorgaenge-jahr" class="sr-only">Jahr</label>
-    <select id="vorgaenge-jahr" name="year" data-autosubmit class="h-9 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+    </c-form.select>
+    <c-form.select name="year" id="vorgaenge-jahr" label="Jahr" dicht zeile data-autosubmit>
         <option value="">Alle Jahre</option>
         {% for year in years %}<option value="{{ year.year }}" {% if selected_year == year.year %}selected{% endif %}>{{ year.year }}</option>{% endfor %}
-    </select>
+    </c-form.select>
     <c-ui.button type="submit" size="sm" name="direkt" value="1">Suchen</c-ui.button>
     {% if search_query or selected_type or selected_year %}<c-ui.textlink href="{% url 'work:ris_papers' org_slug=organization.slug %}" class="text-sm">Zurücksetzen</c-ui.textlink>{% endif %}
     <c-ui.textlink href="{% url 'work:ris_search' org_slug=organization.slug %}{% if search_query %}?q={{ search_query|urlencode }}{% endif %}" class="text-sm sm:ml-auto">Volltextsuche</c-ui.textlink>

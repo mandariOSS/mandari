@@ -83,11 +83,10 @@
                             Anhänge (optional)
                         </label>
                         <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 dark:border-gray-600 border-dashed rounded-lg hover:border-primary-400 transition-colors"
-                             x-data="{ dragover: false }"
-                             @dragover.prevent="dragover = true"
-                             @dragleave="dragover = false"
-                             @drop.prevent="dragover = false; handleFiles($event.dataTransfer.files)"
-                             :class="{ 'border-primary-500 bg-primary-50 dark:bg-primary-900/10': dragover }">
+                             @dragover.prevent="ziehen = true"
+                             @dragleave="ziehen = false"
+                             @drop.prevent="ablegen"
+                             :class="{ 'border-primary-500 bg-primary-50 dark:bg-primary-900/10': ziehen }">
                             <div class="space-y-1 text-center">
                                 <i data-lucide="upload-cloud" class="mx-auto h-12 w-12 text-gray-400"></i>
                                 <div class="flex text-sm text-gray-600 dark:text-gray-400">

@@ -35,7 +35,7 @@
         <p class="text-sm text-green-800 dark:text-green-200 mt-1">Bitte sicher an die Fraktion übergeben (z. B. persönlich oder per verschlüsselter Nachricht). Danach kann der Token hier nicht mehr angezeigt werden.</p>
         <div class="mt-3 flex items-center gap-2" x-data="{ copied: false }">
             <code id="new-token" class="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-gray-900 border border-green-300 dark:border-green-700 text-sm font-mono break-all select-all">{{ new_token.token }}</code>
-            <button type="button" @click="navigator.clipboard.writeText('{{ new_token.token }}').then(() => { copied = true; setTimeout(() => copied = false, 2000) })"
+            <button type="button" @click="$kopieren('{{ new_token.token|escapejs }}')"
                     class="px-3 py-2 text-sm font-medium rounded-lg bg-green-600 text-white hover:bg-green-700 whitespace-nowrap">
                 <span x-show="!copied">Kopieren</span><span x-show="copied" x-cloak>Kopiert</span>
             </button>
@@ -107,7 +107,14 @@
                     </td>
                     <td class="px-4 py-3 text-right">
                         {% if token.is_active %}
-                        <form method="post" action="{% url 'session:settings_api_tokens_revoke' tenant_slug=tenant_slug token_id=token.id %}" data-confirm="Zugang „{{ token.name }}“ zurückziehen? Die Fraktion kann dann keine Anträge mehr einreichen.">
+                        {% if token.is_valid %}
+                        <form method="post" action="{% url 'session:settings_api_tokens_renew' tenant_slug=tenant_slug token_id=token.id %}" class="inline" data-confirm="Neuen Token für „{{ token.name }}“ erzeugen? Der bisherige gilt sofort nicht mehr; die Fraktion trägt den neuen in Work ein. Ihre Einreichungen bleiben dem Zugang zugeordnet.">
+                            {% csrf_token %}
+                            {% idempotenzschluessel %}
+                            <button type="submit" class="text-xs text-primary-600 hover:text-primary-700 dark:text-primary-400 mr-3">Erneuern</button>
+                        </form>
+                        {% endif %}
+                        <form method="post" action="{% url 'session:settings_api_tokens_revoke' tenant_slug=tenant_slug token_id=token.id %}" class="inline" data-confirm="Zugang „{{ token.name }}“ zurückziehen? Die Fraktion kann dann keine Anträge mehr einreichen.">
                             {% csrf_token %}
                             {% idempotenzschluessel %}
                             <button type="submit" class="text-xs text-red-600 hover:text-red-700 dark:text-red-400">Zurückziehen</button>

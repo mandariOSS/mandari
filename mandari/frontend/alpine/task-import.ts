@@ -98,6 +98,12 @@ export const fileImportManager = defineComponent(() => {
     error: '',
     report: null as FileImportReport | null,
 
+    /** Neue Datei gewählt: Bericht und Fehler der vorigen Prüfung verwerfen */
+    dateiGewechselt() {
+      this.report = null
+      this.error = ''
+    },
+
     reportHeadline(): string {
       if (!this.report) return ''
       return this.report.dry_run_flag
