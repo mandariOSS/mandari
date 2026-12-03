@@ -9,7 +9,7 @@ from apps.common.migration_rueckweg import rueckweg_sperre
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("work", "0103_personenschluessel"),
+        ("work", "0111_personenschluessel"),
     ]
 
     operations = [

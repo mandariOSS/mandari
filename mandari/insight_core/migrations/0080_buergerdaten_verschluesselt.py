@@ -45,7 +45,7 @@ def ip_als_inet(apps, schema_editor) -> None:
 class Migration(migrations.Migration):
     dependencies = [
         ("insight_core", "0079_modified_mit_ereignis"),
-        ("session", "0082_verschluesselte_stammnamen"),
+        ("session", "0083_verschluesselte_stammnamen"),
     ]
 
     operations = [

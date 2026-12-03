@@ -8,7 +8,7 @@ from apps.common.migration_rueckweg import rueckweg_sperre
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0073_verschluesselte_inhaltsfelder"),
+        ("session", "0074_verschluesselte_inhaltsfelder"),
     ]
 
     operations = [
