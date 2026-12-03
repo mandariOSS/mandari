@@ -60,8 +60,7 @@ STATUS_TONES = {"draft": "gray", "review": "amber", "approved": "blue", "publish
 
 def _get_meeting(view, meeting_id):
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
-    if not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True)
+    qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=meeting_id)
 
 
@@ -88,7 +87,7 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
         protocol = getattr(meeting, "protocol", None)
 
-        can_view_np = self.has_permission("view_non_public_meetings")
+        can_view_np = self.session_permissions.sieht_noe_sitzung(meeting)
         agenda = agenda_service.grouped_agenda(meeting, include_non_public=can_view_np)
 
         # NÖ-Protokolltexte für Berechtigte entschlüsseln
@@ -212,7 +211,7 @@ class ProtocolEditView(SessionViewMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         meeting, protocol = self._load()
-        can_view_np = self.has_permission("view_non_public_meetings")
+        can_view_np = self.session_permissions.sieht_noe_sitzung(meeting)
         agenda = agenda_service.grouped_agenda(meeting, include_non_public=can_view_np)
         if can_view_np:
             for item in agenda["public"] + agenda["non_public"]:
@@ -378,7 +377,7 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
         if protocol is None or not protocol.is_locked:
             return meeting, protocol, None, None
         params = self.request.POST if self.request.method == "POST" else self.request.GET
-        can_view_np = self.has_permission("view_non_public_meetings")
+        can_view_np = self.session_permissions.sieht_noe_sitzung(meeting)
         item = None
         target = self.TARGETS.get(params.get("teil", ""), "")
         if params.get("top"):
@@ -414,7 +413,7 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         meeting, protocol, target, item = self._load()
-        can_view_np = self.has_permission("view_non_public_meetings")
+        can_view_np = self.session_permissions.sieht_noe_sitzung(meeting)
         specs = protocol_correction_service.field_specs(target, item, can_view_np=can_view_np)
         source = item if item is not None else protocol
         values = protocol_correction_service.current_values(source, specs)
@@ -525,7 +524,8 @@ class ProtocolCorrectionDecisionView(SessionViewMixin, View):
     def post(self, request, tenant_slug, meeting_id, correction_id, decision):
         meeting = _get_meeting(self, meeting_id)
         qs = SessionProtocolCorrection.objects.all()
-        if not self.has_permission("view_non_public_meetings"):
+        # Nichtöffentliche Berichtigungen nur, wer das Nichtöffentliche der Sitzung sieht (zentrale Prüfung, #773)
+        if not self.session_permissions.sieht_noe_sitzung(meeting):
             qs = qs.filter(is_public=True)
         correction = get_object_or_404(qs, pk=correction_id, protocol__meeting=meeting)
         if decision not in self.DECISIONS:
@@ -568,7 +568,7 @@ class ProtocolPdfView(SessionViewMixin, TemplateView):
             return _protocol_redirect(self, meeting)
 
         internal = request.GET.get("fassung") == "intern"
-        if internal and not self.has_permission("view_non_public_meetings"):
+        if internal and not self.session_permissions.sieht_noe_sitzung(meeting):
             raise PermissionDenied("Fehlende Berechtigung für die interne Fassung")
 
         pdf_bytes = protocol_service.build_protocol_pdf(

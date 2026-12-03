@@ -281,6 +281,11 @@ class TestAequivalenz:
 @pytest.fixture
 def aufbau(tenant: SessionTenant) -> dict[str, Any]:
     """Samtgemeinde mit Mitgliedsgemeinde, Gremien beider, Ämterbaum und Unterlagen in beiden."""
+    return aufbau_anlegen(tenant)
+
+
+def aufbau_anlegen(tenant: SessionTenant) -> dict[str, Any]:
+    """Bestand für Geltungsbereiche (Schalter an); auch für die Tests der umgestellten Seiten."""
     tenant.scoped_permissions_enabled = True
     tenant.save(update_fields=["scoped_permissions_enabled"])
     sg = SessionBody.objects.get(tenant=tenant, is_default=True)
