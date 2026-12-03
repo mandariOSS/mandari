@@ -35,7 +35,7 @@ import uuid
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from html import unescape
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, cast
 
 from django.urls import reverse
 from django.utils import timezone
@@ -121,7 +121,7 @@ def freigegebene_ordner(organization: Any) -> set[uuid.UUID]:
     }
 
     def kette(pk: uuid.UUID) -> list[tuple[uuid.UUID | None, bool, bool]]:
-        eintraege = []
+        eintraege: list[tuple[uuid.UUID | None, bool, bool]] = []
         gesehen: set[uuid.UUID] = set()
         aktuell: uuid.UUID | None = pk
         while aktuell is not None and aktuell in ordner and aktuell not in gesehen:
@@ -159,7 +159,8 @@ def dokumente(organization: Any, membership: Any) -> Iterator[Motion]:
     if not ordner or membership is None:
         return iter(())
     auswahl = (
-        Motion.visible_to(membership)
+        cast(Any, Motion)
+        .visible_to(membership)
         .filter(
             organization=organization,
             folder_id__in=ordner,
@@ -171,7 +172,7 @@ def dokumente(organization: Any, membership: Any) -> Iterator[Motion]:
         .only("id", "title", "updated_at", "content_encrypted", "organization_id")
         .order_by("-updated_at")[:MAX_DOKUMENTE]
     )
-    return auswahl.iterator(chunk_size=20)
+    return cast("Iterator[Motion]", auswahl.iterator(chunk_size=20))
 
 
 @dataclass(frozen=True)
@@ -271,7 +272,7 @@ def bestand(organization: Any, membership: Any) -> Bestand:
     gekuerzt = False
     for anzahl, dokument in enumerate(dokumente(organization, membership), start=1):
         dokument.organization = organization  # Schlüssel der Organisation ohne weitere Abfrage
-        inhalt = str(dokument.get_content_decrypted() or "")
+        inhalt = str(cast(Any, dokument).get_content_decrypted() or "")
         zeichen += len(inhalt)
         if zeichen > MAX_ZEICHEN_GESAMT:
             gekuerzt = True

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit
 
 import pytest
@@ -85,7 +85,7 @@ def anbieter(monkeypatch: pytest.MonkeyPatch, *schritte: Any) -> SkriptAnbieter:
 def dokument(org: Any, autor: Any, titel: str, html: str, ordner: Any, **felder: Any) -> Motion:
     werte = {"visibility": "organization", "status": "approved", **felder}
     motion = Motion.objects.create(organization=org, author=autor, title=titel, folder=ordner, **werte)
-    motion.set_content_encrypted(html)
+    cast(Any, motion).set_content_encrypted(html)
     motion.save()
     return motion
 
