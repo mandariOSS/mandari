@@ -436,3 +436,101 @@ def test_eingang_ein_aus_und_erneuern_nur_mit_verwaltungsrecht(
         headers={"Idempotency-Key": str(uuid.uuid4())},
     )
     assert antwort.status_code == 422 and antwort.json()["detail"] == ris_befehle.KEIN_EINGANG
+
+
+def test_postfachadresse_mit_pluszeichen(briefkasten: Any, settings: Any) -> None:
+    # Getrennt wird am letzten Pluszeichen: Die Adresse des Postfachs darf selbst eins enthalten
+    settings.WORK_ANFRAGEN_ADRESSE = "anfragen+work@mandari.example"
+    ziel = eingang.adresse(briefkasten)
+    assert ziel == f"anfragen+work+{KENNUNG.hex}@mandari.example"
+    assert eingang.kennung_aus(ziel) == KENNUNG
+    assert eingang.kennung_aus(f"anfragen+{KENNUNG.hex}@mandari.example") is None
+    assert eingang.kennung_aus("anfragen+work@mandari.example") is None
+
+
+def test_ohne_message_id_zaehlen_betreff_und_ganzer_text(neu: Any, mitglied: Any, briefkasten: Any) -> None:
+    ziel = eingang.adresse(briefkasten)
+    anfang = "Bitte um Auskunft zum Radweg an der Musterstraße. " * 12
+
+    def ohne_kennung(betreff: str, frage: str) -> EmailMessage:
+        nachricht = mail(ziel)
+        del nachricht["Message-ID"]
+        nachricht.replace_header("Subject", betreff)
+        nachricht.set_content(anfang + frage)
+        return nachricht
+
+    bericht = eingang.abholen(
+        verbindung=Postfach(
+            ohne_kennung("Radweg", "Wann wird gebaut?"),
+            ohne_kennung("Radweg", "Was kostet er?"),  # gleicher Anfang, andere Frage
+            ohne_kennung("Parken", "Wann wird gebaut?"),  # gleicher Text, anderer Betreff
+            ohne_kennung("Radweg", "Wann wird gebaut?"),  # dieselbe Nachricht noch einmal
+        )
+    )
+    assert bericht.angenommen == 3 and bericht.abgelehnt == {"schon vorhanden": 1}
+
+
+def test_abgelaufene_anfragen_zeigt_die_seite_nicht_mehr(
+    neu: Any, mitglied: Any, briefkasten: Any, client_for: Any
+) -> None:
+    eingang.abholen(verbindung=Postfach(mail(eingang.adresse(briefkasten))))
+    anfrage = EingegangeneAnfrage.objects.get()
+    EingegangeneAnfrage.objects.filter(pk=anfrage.pk).update(
+        eingegangen_am=timezone.now() - timedelta(days=eingang.AUFBEWAHRUNG_TAGE, minutes=1)
+    )
+    # Noch nicht gelöscht (das macht der nächste Lauf des Zeitplans), aber weder sichtbar noch zu übernehmen
+    assert eingang.offene(mitglied) == [] and eingang.zum_uebernehmen(mitglied, str(anfrage.pk)) is None
+    seite = reverse("work:ris_anfrage", kwargs={"org_slug": neu.slug})
+    html = client_for(mitglied.user).get(seite, {"eingang": str(anfrage.pk)}).content.decode()
+    assert "Frage zum Radweg" not in html and 'id="anfrage-eingang-id"' not in html
+    assert eingang.aufraeumen() == 1
+
+
+def test_nicht_entschluesselbare_anfrage_bricht_weder_seite_noch_auskunft_ab(
+    neu: Any, mitglied: Any, briefkasten: Any, client_for: Any
+) -> None:
+    eingang.abholen(verbindung=Postfach(mail(eingang.adresse(briefkasten))))
+    anfrage = EingegangeneAnfrage.objects.get()
+    EingegangeneAnfrage.objects.filter(pk=anfrage.pk).update(betreff_encrypted=b"kaputt", text_encrypted=b"kaputt")
+
+    [eintrag] = eingang.offene(mitglied)
+    assert eintrag.betreff == "Betreff nicht lesbar"
+    assert eingang.zum_uebernehmen(mitglied, str(anfrage.pk)) is None
+    seite = reverse("work:ris_anfrage", kwargs={"org_slug": neu.slug})
+    antwort = client_for(mitglied.user).get(seite, {"eingang": str(anfrage.pk)})
+    assert antwort.status_code == 200 and "Betreff nicht lesbar" in antwort.content.decode()
+
+    daten = dsgvo_export_service.collect_user_data(user=mitglied.user, membership=mitglied, organization=neu)
+    [export] = daten["account_extras"]["forwarded_inquiries"]
+    assert export["subject"] == export["text"] == "[Inhalt konnte nicht entschlüsselt werden]"
+
+
+def test_nach_dem_entwurf_per_htmx_verschwindet_die_anfrage_aus_der_liste(
+    neu: Any, mitglied: Any, briefkasten: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ziel = eingang.adresse(briefkasten)
+    eingang.abholen(verbindung=Postfach(mail(ziel), mail(ziel, nachricht_id="<2@mail.example>")))
+    erste, zweite = EingegangeneAnfrage.objects.order_by("eingegangen_am")
+    seite = reverse("work:ris_anfrage", kwargs={"org_slug": neu.slug})
+    entwurf = anfragen.Entwurf(anfrage="x")
+    entwurf.absaetze = [anfragen.Absatz(html="Text", text="Text", text_belegt="Text")]  # type: ignore[arg-type]
+    monkeypatch.setattr(anfragen, "entwerfen", lambda *a, **k: entwurf)
+    daten = {"anfrage": "Was wurde zum Radweg beschlossen?", "eingang": str(erste.pk)}
+
+    html = client_for(mitglied.user).post(seite, daten, headers={"HX-Request": "true"}).content.decode()
+    # Außer der Reihe: Kennung und Hinweis im Formular weg, die Liste ohne die gelöschte Anfrage
+    assert '<div id="anfrage-eingang-id" hx-swap-oob="delete">' in html
+    assert '<div id="anfrage-aus-eingang" hx-swap-oob="delete">' in html
+    liste = html[html.index('id="anfrage-eingegangen-liste" hx-swap-oob="true"') :]
+    assert f'value="{zweite.pk}"' in liste and f'value="{erste.pk}"' not in liste
+
+    # Mit Hinweis statt Entwurf bleibt alles stehen, und ohne HTMX kommt die ganze Seite ohne Austausch
+    monkeypatch.setattr(anfragen, "entwerfen", lambda *a, **k: anfragen.Entwurf(anfrage="x", hinweis="Zu kurz."))
+    hinweis = {"anfrage": "x", "eingang": str(zweite.pk)}
+    assert (
+        "hx-swap-oob"
+        not in client_for(mitglied.user).post(seite, hinweis, headers={"HX-Request": "true"}).content.decode()
+    )
+    monkeypatch.setattr(anfragen, "entwerfen", lambda *a, **k: entwurf)
+    ganz = client_for(mitglied.user).post(seite, hinweis).content.decode()
+    assert "hx-swap-oob" not in ganz and not EingegangeneAnfrage.objects.exists()
