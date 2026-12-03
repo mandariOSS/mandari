@@ -39,6 +39,8 @@ from apps.common.models import AISettings, SiteSettings, _decrypt_platform_secre
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
 from apps.session.models import SessionMeeting, SessionOrganization, SessionPerson, SessionProtocol, SessionTenant
 from apps.tenants.models import Organization
+from apps.tresor.models import Personenschluessel
+from apps.tresor.router import tresor_datenbank
 from apps.work.faction.models import FactionMeeting, FactionProtocolEntry
 from apps.work.motions.models import Motion
 from apps.work.support.models import SupportTicket, SupportTicketMessage
@@ -205,6 +207,10 @@ def _befehl(*args: str) -> str:
 
 @pytest.fixture
 def bestand() -> Iterator[tuple[Bestand, dict[str, str]]]:
+    # Tresor-Schlüssel, die ein anderer Test im selben Prozess außerhalb seiner Testtransaktion hinterlassen hat, sind
+    # mit dem Hauptschlüssel der Testumgebung eingepackt und unter ALT unlesbar; der Wechsel bräche zu Recht ab. Die
+    # Löschung gilt nur in der Transaktion dieses Tests (#1696).
+    Personenschluessel.objects.using(tresor_datenbank()).all().delete()
     with _nur(ALT):
         b = _anlegen()
         erwartet = _lesen(b)

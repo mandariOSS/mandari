@@ -78,7 +78,6 @@
   "session.SessionPaperVersion.paper_type",
   "session.SessionPaperVersion.resolution_text",
   "session.SessionPaperVersionFile.name",
-  "session.SessionPerson.contact_consent_evidence",
   "session.SessionPerson.email",
   "session.SessionPerson.family_name",
   "session.SessionPerson.form_of_address",

@@ -29,7 +29,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.common.encryption import EncryptedTextField, EncryptionMixin, exclude_key_fields_from_save
-from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
+from apps.common.feldverschluesselung import SELBST, Mandantenbezug, PersonenschluesselFeld, VerschluesseltesTextfeld
 from apps.common.formatting import human_size
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 
@@ -1961,7 +1961,10 @@ class SessionPerson(EncryptionMixin, models.Model):
         blank=True,
         verbose_name="Einwilligung vom",
     )
-    contact_consent_evidence = models.CharField(
+    # Mit dem Personenschlüssel verschlüsselt (Issue #1696)
+    contact_consent_evidence = VerschluesseltesTextfeld(
+        person=SELBST,
+        einzeilig=True,
         max_length=255,
         blank=True,
         default="",
@@ -2019,6 +2022,11 @@ class SessionPerson(EncryptionMixin, models.Model):
     public_modified_at = models.DateTimeField("Öffentlich geändert am", null=True, blank=True, editable=False)
     nonpublic_updated_at = models.DateTimeField(
         "Zuletzt nichtöffentlich geändert am", null=True, blank=True, editable=False
+    )
+    #: Kennung des Personenschlüssels im Tresor (Issue #1696); der Schlüssel selbst liegt nie in dieser Datenbank.
+    #: Steht als letztes Feld: Ein verschlüsseltes Feld davor vergibt ihn beim ersten Speichern.
+    personenschluessel = PersonenschluesselFeld(
+        null=True, blank=True, unique=True, editable=False, verbose_name="Personenschlüssel (Kennung)"
     )
 
     class Meta:

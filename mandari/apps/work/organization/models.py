@@ -67,8 +67,9 @@ class MemberChangeRequest(Mandantenbezug, models.Model):
     # role_change: {"requested_roles": [uuid, ...]}
     # committee_change: {"add_committees": [uuid, ...], "remove_committees": [uuid, ...]}
     # permission_request: {"requested_permissions": ["perm.code", ...]}
-    request_data = VerschluesseltesJSONFeld(default=dict, verbose_name="Antragsdaten")
-    reason = VerschluesseltesTextfeld(verbose_name="Begründung")
+    # Personenschlüssel der antragstellenden Person (Issue #1696): Änderungen an den eigenen Daten
+    request_data = VerschluesseltesJSONFeld(default=dict, verbose_name="Antragsdaten", person="requester__user")
+    reason = VerschluesseltesTextfeld(verbose_name="Begründung", person="requester__user")
 
     # Decision
     decided_by = models.ForeignKey(
@@ -80,7 +81,9 @@ class MemberChangeRequest(Mandantenbezug, models.Model):
         verbose_name="Entschieden von",
     )
     decided_at = models.DateTimeField(null=True, blank=True, verbose_name="Entschieden am")
-    decision_comment = VerschluesseltesTextfeld(blank=True, verbose_name="Entscheidungskommentar")
+    decision_comment = VerschluesseltesTextfeld(
+        blank=True, verbose_name="Entscheidungskommentar", person="requester__user"
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -123,7 +126,10 @@ class MemberAbsence(Mandantenbezug, models.Model):
 
     start_date = models.DateField(verbose_name="Von")
     end_date = models.DateField(verbose_name="Bis")
-    reason = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Grund", einzeilig=True)
+    # Personenschlüssel des Mitglieds (Issue #1696): Abwesenheitsgründe betreffen nur die Person
+    reason = VerschluesseltesTextfeld(
+        max_length=500, blank=True, verbose_name="Grund", einzeilig=True, person="membership__user"
+    )
 
     # Deputy
     deputy = models.ForeignKey(

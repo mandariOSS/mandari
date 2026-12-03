@@ -30,7 +30,7 @@ from django.db.models import Value
 
 from apps.common.crypto_registry import ENCRYPTED_FIELDS, SELF, EncryptedField, KeyKind, Speicherform
 from apps.common.encryption import DecryptionError
-from apps.common.feldverschluesselung import entschluesseln, verschluesseln
+from apps.common.feldverschluesselung import ART_PERSON, Geheimtext, entschluesseln, verschluesseln
 from apps.common.key_rotation import _batches, _model, _store, _tenant_paths, rohwert
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,9 @@ MAX_KENNUNGEN = 5
 
 
 def transparente_felder() -> list[EncryptedField]:
-    return [e for e in ENCRYPTED_FIELDS if e.kind is KeyKind.TENANT and e.form is not Speicherform.BINAER]
+    return [
+        e for e in ENCRYPTED_FIELDS if e.kind in (KeyKind.TENANT, KeyKind.PERSON) and e.form is not Speicherform.BINAER
+    ]
 
 
 class Command(BaseCommand):
@@ -92,8 +94,9 @@ class Command(BaseCommand):
                 self.stdout.write(f"    {befund}: z. B. {', '.join(liste)}")
         modus = "Trockenlauf" if options["dry_run"] else ("Rückweg" if rueckwaerts else "Verschlüsseln")
         self.stdout.write(
-            f"{modus}: {gesamt['klartext']} Klartext, {gesamt['geheim']} verschlüsselt, {gesamt['geaendert']} geändert, "
-            f"{gesamt['ohne_mandant']} ohne Mandant, {gesamt['unlesbar']} unlesbar"
+            f"{modus}: {gesamt['klartext']} Klartext, {gesamt['geheim']} verschlüsselt, "
+            f"{gesamt['umschluesseln']} mit anderer Schlüsselart, {gesamt['geaendert']} geändert, "
+            f"{gesamt['ohne_mandant'] + gesamt['ohne_person']} ohne Mandant oder Person, {gesamt['unlesbar']} unlesbar"
         )
         logger.warning("Inhalte umgestellt", extra={"modus": modus, **dict(gesamt)})
         if gesamt["unlesbar"]:
@@ -125,43 +128,74 @@ class Command(BaseCommand):
                     if wert.beschaedigt:
                         merken("unlesbar", row[0])
                         continue
-                    if wert.geheim is not None:
+                    if wert.geheim is not None and rueckwaerts:
                         zaehler["geheim"] += 1
-                        if rueckwaerts:
-                            self._zurueck(entry, model, row[0], wert.vergleich, trocken, zaehler, merken)
+                        self._zurueck(entry, model, row[0], wert.geheim, trocken, zaehler, merken)
                         continue
-                    zaehler["klartext"] += 1
+                    if wert.geheim is not None and (wert.geheim.art == ART_PERSON) == (entry.kind is KeyKind.PERSON):
+                        zaehler["geheim"] += 1  # schon mit der richtigen Schlüsselart
+                        continue
                     if rueckwaerts:
+                        zaehler["klartext"] += 1
                         continue
-                    mandant = self._mandant(paths, row, mandanten)
-                    if mandant is None:
-                        merken("ohne_mandant", row[0])
-                        continue
-                    if trocken:
-                        continue
-                    klartext = (
-                        json.dumps(wert.vergleich, ensure_ascii=False)
-                        if entry.form is Speicherform.JSON
-                        else str(wert.vergleich)
-                    )
-                    neu = verschluesseln(mandant, entry.label, klartext)
-                    zaehler["geaendert"] += _store(model, row[0], entry.field, wert.vergleich, neu)
+                    if wert.geheim is not None:
+                        # andere Schlüsselart, etwa Mandant statt Person (Feld später umgestellt): umschlüsseln
+                        zaehler["umschluesseln"] += 1
+                        try:
+                            klartext = entschluesseln(entry.label, wert.geheim.text())
+                        except DecryptionError:
+                            merken("unlesbar", row[0])
+                            continue
+                    else:
+                        zaehler["klartext"] += 1
+                        klartext = (
+                            json.dumps(wert.vergleich, ensure_ascii=False)
+                            if entry.form is Speicherform.JSON
+                            else str(wert.vergleich)
+                        )
+                    if entry.kind is KeyKind.PERSON:
+                        neu = None if trocken else self._fuer_person(entry, model, row[0], klartext, merken)
+                    else:
+                        mandant = self._mandant(paths, row, mandanten)
+                        neu = verschluesseln(mandant, entry.label, klartext) if mandant and not trocken else None
+                        if mandant is None:
+                            merken("ohne_mandant", row[0])
+                    if neu is not None and not trocken:
+                        zaehler["geaendert"] += _store(model, row[0], entry.field, wert.vergleich, neu)
         return zaehler, kennungen
+
+    @staticmethod
+    def _fuer_person(
+        entry: EncryptedField, model: type[models.Model], pk: Any, klartext: str, merken: Any
+    ) -> str | None:
+        """Mit dem Personenschlüssel des Inhabers verschlüsseln (vergibt ihn bei Bedarf)."""
+        feld: Any = model._meta.get_field(entry.field)
+        instanz = model._base_manager.filter(pk=pk).first()
+        if instanz is None:
+            return None
+        try:
+            return str(feld.verschluesseln_fuer(instanz, klartext))
+        except ValueError:
+            merken("ohne_person", pk)
+            return None
 
     @staticmethod
     def _zurueck(
         entry: EncryptedField,
         model: type[models.Model],
         pk: Any,
-        geheim: str,
+        geheim: Geheimtext,
         trocken: bool,
         zaehler: Counter[str],
         merken: Any,
     ) -> None:
         try:
-            klartext = entschluesseln(entry.label, geheim)
+            klartext = entschluesseln(entry.label, geheim.text())
         except DecryptionError:
             merken("unlesbar", pk)
+            return
+        if geheim.art == ART_PERSON and klartext == "":
+            zaehler["vernichtet"] += 1  # Person gelöscht: bleibt unlesbar
             return
         if trocken:
             return
@@ -169,7 +203,7 @@ class Command(BaseCommand):
             neu: Any = Value(json.loads(klartext), output_field=models.JSONField())
         else:
             neu = Value(klartext, output_field=models.TextField())
-        zaehler["geaendert"] += _store(model, pk, entry.field, geheim, neu)
+        zaehler["geaendert"] += _store(model, pk, entry.field, geheim.text(), neu)
 
     @staticmethod
     def _mandant(
