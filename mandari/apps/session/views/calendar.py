@@ -52,10 +52,9 @@ class MeetingCalendarView(BodyFilterMixin, SessionViewMixin, TemplateView):
         if not 1 <= month <= 12:
             year, month = today.year, today.month
 
-        include_np = self.has_permission("view_non_public_meetings")
         body_filter = self.body_choice.q("organization__") if self.body_choice.selected else None
         weeks, count = calendar_service.month_grid(
-            self.session_tenant, year, month, include_non_public=include_np, only=body_filter
+            self.session_tenant, year, month, permissions=self.session_permissions, only=body_filter
         )
         organizations = SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True)
         if self.body_choice.selected:
@@ -265,9 +264,8 @@ class YearPlanPdfView(SessionViewMixin, View):
             except (ValueError, DjangoValidationError):
                 organization = None
 
-        include_np = self.has_permission("view_non_public_meetings")
         pdf_bytes = calendar_service.build_year_plan_pdf(
-            self.session_tenant, year, organization=organization, include_non_public=include_np
+            self.session_tenant, year, organization=organization, permissions=self.session_permissions
         )
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="sitzungsplan-{year}.pdf"'

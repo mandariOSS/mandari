@@ -317,6 +317,41 @@ def test_rueckfall_setzt_auch_den_worker_zurueck(tmp_path: Path) -> None:
     assert any("compose up -d --no-deps ingestor worker" in z for z in aufrufe)
 
 
+MIT_WEB_PUBLIC = "postgres redis elasticsearch mandari website ingestor caddy web-public"
+
+
+def test_prozessrolle_web_public_tauscht_nach_der_anwendung(tmp_path: Path) -> None:
+    """Issue #1593: web-public (Profil aktiv) wechselt nach der geprüften Anwendung das Image, ohne Profil nie."""
+    rc, aufrufe = _lauf(tmp_path, env_zusatz={"FAKE_SERVICES": MIT_WEB_PUBLIC})
+
+    assert rc == 0, "\n".join(aufrufe)
+    anwendung = _index(aufrufe, "compose up -d --no-deps mandari")
+    portal = _index(aufrufe, "compose up -d --no-deps web-public")
+    website = _index(aufrufe, "compose up -d --no-deps website")
+    assert anwendung < portal < website
+    assert any("inspect" in z and "mandari-web-public" in z for z in aufrufe), "wartet auf seine Gesundheit"
+
+    (tmp_path / "ohne").mkdir()
+    rc, aufrufe = _lauf(tmp_path / "ohne")
+    assert rc == 0
+    assert not any("web-public" in z for z in aufrufe)
+
+
+def test_rueckfall_setzt_auch_web_public_zurueck(tmp_path: Path) -> None:
+    rc, aufrufe = _lauf(tmp_path, args=("--rollback",), env_zusatz={"FAKE_SERVICES": MIT_WEB_PUBLIC})
+
+    assert rc == 0, "\n".join(aufrufe)
+    assert _index(aufrufe, "compose up -d --no-deps mandari") < _index(aufrufe, "compose up -d --no-deps web-public")
+
+
+def test_scheitert_die_anwendung_bleibt_web_public_unberuehrt(tmp_path: Path) -> None:
+    """Wird mandari nicht gesund, bricht das Update ab, bevor web-public das neue Image bekommt."""
+    rc, aufrufe = _lauf(tmp_path, env_zusatz={"FAKE_SERVICES": MIT_WEB_PUBLIC, "FAKE_UNHEALTHY": "1"})
+
+    assert rc != 0
+    assert not any("up -d --no-deps web-public" in z for z in aufrufe), "\n".join(aufrufe)
+
+
 # --- Hinweis auf Zeilen der .env, die nach dem Update gelten (Issue #962) -----------------------------------------
 
 FAKE_DOCKER_UMGEBUNG = """#!/usr/bin/env bash

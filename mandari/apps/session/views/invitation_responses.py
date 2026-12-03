@@ -48,7 +48,9 @@ PUBLIC_TEMPLATE = "session/public/invitation_response.html"
 def _no_store(response: HttpResponse) -> HttpResponse:
     """Token-Seiten weder zwischenspeichern noch indexieren, keinen Referrer weitergeben."""
     response["Cache-Control"] = "no-store"
-    response["Referrer-Policy"] = "no-referrer"
+    # same-origin statt no-referrer: Bei no-referrer senden Browser beim Absenden des Formulars „Origin: null“, und die
+    # CSRF-Prüfung lehnt die Rückmeldung ab. same-origin gibt die Adresse mit dem Token ebenfalls nie an fremde Seiten
+    response["Referrer-Policy"] = "same-origin"
     response["X-Robots-Tag"] = "noindex, nofollow"
     return response
 
@@ -140,8 +142,7 @@ class InvitationResponseView(View):
 def _get_meeting(view: Any, meeting_id: Any) -> SessionMeeting:
     """Sitzung tenant-gefiltert laden; NÖ-Sitzungen nur mit Berechtigung."""
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
-    if not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True)
+    qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=meeting_id)
 
 
@@ -168,7 +169,7 @@ class MeetingInvitationStatusView(SessionViewMixin, TemplateView):
         # Versände, deren Serienbrief-PDF den nichtöffentlichen Teil druckt: ohne Sichtrecht kein PDF-Link
         # (MeetingSerialLetterView lehnt den Abruf ab), die Datei für den eigenen Serienbrief bleibt
         letter_pdf_blocked = set()
-        if not self.has_permission("view_non_public_meetings"):
+        if not self.session_permissions.sieht_noe_sitzung(meeting):
             letter_pdf_blocked = {
                 batch.dispatch.pk
                 for batch in letter_batches
@@ -319,7 +320,7 @@ class MeetingSerialLetterView(SessionViewMixin, View):
             raise Http404("Keine Briefempfänger in diesem Versand")
         if (
             fmt == "pdf"
-            and not self.has_permission("view_non_public_meetings")
+            and not self.session_permissions.sieht_noe_sitzung(meeting)
             and any(recipient.includes_non_public for recipient in recipients)
         ):
             # Das Anschreiben druckt für diese Personen die vollständige Tagesordnung samt nichtöffentlichem Teil.

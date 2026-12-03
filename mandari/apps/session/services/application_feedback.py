@@ -98,8 +98,10 @@ class Station:
         if not self.public:
             return {"order": self.order, "public": False, "label": NOT_PUBLIC_LABEL}
         return {
+            "key": self.key,
             "order": self.order,
             "public": True,
+            "meeting": self.meeting_key or None,
             "organization": self.organization,
             "role": self.role,
             "role_label": self.role_label,
@@ -132,6 +134,7 @@ class Decision:
 
     def as_dict(self) -> dict[str, Any]:
         return {
+            "station": self.station_key,
             "result": self.result,
             "result_label": self.result_label,
             "organization": self.organization,
@@ -170,6 +173,7 @@ class Feedback:
     def as_dict(self) -> dict[str, Any]:
         return {
             "id": self.application_id,
+            "tenant_name": self.tenant_name,
             "reference": self.application_reference,
             "status": self.application_status,
             "status_label": self.application_status_label,

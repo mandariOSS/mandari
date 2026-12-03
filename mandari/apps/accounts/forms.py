@@ -98,6 +98,16 @@ class LoginForm(forms.Form):
                     code="inactive",
                 )
 
+            # Konto eines Anmeldedienstes (Single Sign-on, Issue #95): kein Passwort, solange der Dienst an ist –
+            # sonst wirkte eine Sperre beim Identitätsdienst nicht. Erst nach dem richtigen Passwort, wie oben.
+            from . import anbindungen
+
+            dienst = anbindungen.anmeldedienst(self.user_cache)
+            if dienst:
+                raise ValidationError(
+                    f"Dieses Konto meldet sich über „{dienst}“ an, nicht mit Passwort.", code="anmeldedienst"
+                )
+
             # Demo-Organisation (Issue #1406): Wer nur noch über eine abgelaufene Demo Zugang hätte, meldet sich
             # nicht mehr an. Erst nach dem richtigen Passwort, damit der Hinweis nichts über fremde Konten verrät.
             from apps.tenants import demo
@@ -131,14 +141,21 @@ class PasswordResetForm(DjangoPasswordResetForm):
 
     def get_users(self, email: str) -> Any:
         """
-        Wie Django, aber über den Blind-Index der Adresse: Sie ist mit dem Personenschlüssel verschlüsselt (#1696),
-        ``email__iexact`` in der Datenbank fände nichts.
+        Wie Django (aktive Konten mit Passwort), dazu Konten ohne Passwort, für die ein Fachmodul es erlaubt: etwa
+        Konten eines Anmeldedienstes, nachdem der Mandant ihn abgeschaltet hat (Issue #95). Gesucht wird über den
+        Blind-Index der Adresse: Sie ist mit dem Personenschlüssel verschlüsselt (#1696), ``email__iexact`` in der
+        Datenbank fände nichts.
         """
         from django.contrib.auth import get_user_model
         from django.contrib.auth.forms import _unicode_ci_compare
 
-        konten = get_user_model()._default_manager.mit_email(email).filter(is_active=True)
-        return (u for u in konten if u.has_usable_password() and _unicode_ci_compare(email, u.email))
+        from . import anbindungen
+
+        for user in get_user_model()._default_manager.mit_email(email).filter(is_active=True):
+            if not _unicode_ci_compare(email, user.email):
+                continue
+            if user.has_usable_password() or anbindungen.passwort_setzen_erlaubt(user):
+                yield user
 
     def send_mail(
         self,

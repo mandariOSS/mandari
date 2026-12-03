@@ -142,7 +142,7 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
         user = request.user
         signed_in = None
         if user.is_authenticated:
-            requirement = open_requirement(user)
+            requirement = open_requirement(user, request.session)
             if requirement:
                 # Offene Pflicht zum zweiten Faktor bzw. Sicherheitsschlüssel: gilt nicht als angemeldet
                 if "none" in _prompt(request):

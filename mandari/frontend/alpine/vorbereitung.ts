@@ -674,6 +674,18 @@ export function vorbereitung() {
       if (feld.value !== this.andereText) this.setzeAndere(feld.value)
     },
 
+    /** Feld „Andere …“ auf den gespeicherten Text setzen, außer während jemand darin tippt (oder `immer`) */
+    andereFeldAbgleichen(feld: HTMLInputElement, immer = false): void {
+      if (immer || document.activeElement !== feld) feld.value = this.andereText
+    },
+
+    /** Feld „Andere …“ übernommen; danach zeigt es den gedeuteten Text */
+    andereGeaendert(event: Event): void {
+      const feld = event.target as HTMLInputElement
+      this.setzeAndere(feld.value)
+      feld.value = this.andereText
+    },
+
     /** Feld „Andere …“ übernommen: Vorschlag, eigener Text oder (geleert) zurück auf „Noch offen“ */
     setzeAndere(eingabe: string): void {
       const item = this.selectedItem
@@ -737,6 +749,12 @@ export function vorbereitung() {
     legendeOeffnen(): void {
       this.menueOffen = false
       this.showLegend = true
+    },
+
+    /** Blatt „Position“ schließen und die Begründung schreiben */
+    zurBegruendung(): void {
+      this.schliesseBlatt()
+      this.reiterWaehlen('begruendung')
     },
   })
 }

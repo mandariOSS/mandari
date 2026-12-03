@@ -181,8 +181,9 @@ Organisation und senden nur die Eingabe und öffentliche Ratsdaten an den KI-Die
    Aussagen gegen die Quellen prüfen“. Im Dokument trägt der Text keine maschinenlesbare Kennzeichnung mehr (wie
    Text aus der Schreibhilfe im Editor): Ab der Übernahme bearbeitet und verantwortet ihn die Fraktion.
 
-Gespeichert wird nur der Verbrauch, weder Anfrage noch Entwurf, solange niemand den Entwurf als Dokument übernimmt;
-dann liegen beide verschlüsselt im Inhalt des Dokuments. Versendet wird nichts.
+Gespeichert wird der Verbrauch und für die Auswertung (unten) je Monat Zahlen und Schlagworte, nie Anfrage oder
+Entwurf, solange niemand den Entwurf als Dokument übernimmt; dann liegen beide verschlüsselt im Inhalt
+des Dokuments. Versendet wird nichts.
 
 ### Eine Darstellung für Antworten aus den Ratsdaten
 
@@ -204,12 +205,51 @@ Modells gleich auf (`apps/work/ris/belege.py`, Issue #1488, Schritt 3) und zeige
 Werkzeuge um (`MotionAIAssistantView`, Aktion `ratsdaten`; Rechte `motions.edit` und `ris.view`; Kommune ist die
 primäre der Organisation). An den KI-Dienst geht nur die Frage mit eigenem Systemprompt (`fragen.SCHREIBHILFE_PROMPT`),
 weder das Dokument noch die Markierung noch der bisherige Verlauf; der Editor sendet sie dafür nicht mit, und der
-Server liest sie bei dieser Aktion nicht. Die Antwort rendert der Server (`_ki_ratsdaten.html`); „Einfügen“ setzt sie
-an der Schreibmarke ein, mit Fußnoten als `[1]` und einem Quellenverzeichnis mit den Adressen der öffentlichen Seiten
-im Bürgerportal (`Belegt.editor_html`, Platzhalter hervorgehoben), nur im Modus „Bearbeiten“. Jede eingefügte
-Antwort bringt ihr eigenes Verzeichnis ab [1] mit; wer zwei Antworten einfügt, gleicht die Nummern selbst an.
-„Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage nichts, zeigt die Antwort nur
-die offenen Punkte und lässt sich nicht einfügen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
+Server liest sie bei dieser Aktion nicht. Die Antwort rendert der Server (`_ki_ratsdaten.html`). Im neuen Editor
+wird sie wie jedes KI-Ergebnis (#1584) zum „Änderungsvorschlag der KI“ am Rand: Die Person markiert danach die Stelle,
+an der die Antwort stehen soll, und wählt „Als Vorschlag“; der Vorschlag ersetzt die Stelle durch die Antwort in einem
+Absatz, mit Fußnoten und „Quellen: [1] …“ samt öffentlicher Adresse (`Belegt.vorschlagstext`, höchstens 10.000
+Zeichen, sonst gibt es nur „Direkt übernehmen“), die Zeile „Belegprüfung“ steht als Notiz daran. Die Markierung
+geht dabei nicht an den KI-Dienst. „Direkt übernehmen“ (im bisherigen Editor „Übernehmen“) setzt die Antwort an der
+Schreibmarke ein, ohne eine Markierung zu überschreiben, mit Fußnoten als `[1]` und einem Quellenverzeichnis mit den
+Adressen der öffentlichen Seiten im Bürgerportal (`Belegt.editor_html`, Platzhalter hervorgehoben), nur im Modus
+„Bearbeiten“. Jede übernommene Antwort bringt ihr eigenes Verzeichnis ab [1] mit; wer zwei Antworten übernimmt,
+gleicht die Nummern selbst an. „Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage
+nichts, zeigt die Antwort nur die offenen Punkte und lässt sich nicht übernehmen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
+
+### Eingang per Weiterleitung
+
+Schritt 5 von #1488 (`apps/work/ris/eingang.py`): Eine Organisation bekommt eine Adresse `<lokal>+<kennung>@<domain>`
+zu `WORK_ANFRAGEN_ADRESSE` (Einstellung und Betrieb: `DEPLOYMENT.md`). Ein- und ausschalten und eine neue Kennung
+vergeben darf, wer die Organisationseinstellungen bearbeiten darf (Befehl `work.inquiryinbox.update`, auf der Seite
+„Anfrage beantworten“). Mitglieder leiten Anfragen aus ihrem Mailprogramm dorthin weiter; der Zeitplan
+`befehl:anfragen_abholen` holt sie ab.
+
+- **Kein KI-Aufruf beim Eingang.** Eine weitergeleitete Mail enthält fast immer Namen und Kontaktdaten. Gespeichert
+  wird nur bereinigter Text (`EingegangeneAnfrage`, verschlüsselt): ohne Kopfzeilen der Weiterleitung, zitierte Zeilen
+  und Signatur, Kontaktdaten und Hausnummern durch Platzhalter ersetzt; kein ursprünglicher Absender, keine Anhänge.
+  Namen erkennt Work nicht, die entfernt die Person, bevor sie mit „Entwurf erstellen“ den Text an den KI-Dienst
+  schickt, mit allen Filtern wie sonst.
+- **Nur echte Weiterleitungen von Mitgliedern, nur für sie.** Angenommen wird nur, was von der Anmeldeadresse eines
+  aktiven Mitglieds (kein Gast) an die eingeschaltete Adresse der Organisation geht und laut `Authentication-Results`
+  des eigenen Mailservers echt ist (DMARC oder DKIM der Absenderdomain), höchstens 50 je Organisation und 20 je Person
+  und Tag; sehen kann die Anfrage nur, wer sie weitergeleitet hat (Hinweis in Work, keine Mail).
+- **Löschen.** Nach dem Entwurf, mit „Verwerfen“ (Befehl `work.inquiry.dismiss`) oder spätestens nach 30 Tagen; im
+  Postfach löscht der Abruf jede Nachricht, auch abgelehnte.
+
+### Auswertung der Anfragen
+
+Schritt 6 von #1488 (`apps/work/ris/auswertung.py`, Seite „Auswertung“ neben „Anfrage beantworten“, Recht
+`ris.view`): Je Organisation, Monat und Art der Anfrage zählt eine Zeile (`AnfrageStatistik`) die Antwortentwürfe,
+die mit offenen Punkten und die Schlagworte, getrennt nach allen Entwürfen und denen mit offenen Punkten (wozu die
+Ratsdaten nicht reichten). Die Schlagworte nennt das Modell in einer letzten Zeile `THEMEN:` (ein bis drei Themen
+aus dem festen Katalog `THEMEN_KATALOG`, etwa Radverkehr, Haushalt, Schule); sie wird vor dem Aufbereiten aus der
+Antwort gelöst und steht nie im Brief.
+
+Ohne Bezug zu Personen: Die Zeile kennt weder Anfrage noch Entwurf, Anrede, Person, Zeitpunkt noch die offenen Punkte
+als Sätze, nur den Monat. Gespeichert wird nur ein Thema aus dem Katalog; ein Name, eine Straße oder ein Ort aus der
+Anfrage fällt so immer weg. Die Seite zeigt ein Schlagwort erst ab zwei Entwürfen. Zeilen älter als 13 Monate löschen
+jede Erfassung und der Zeitplan `befehl:anfragen_abholen`. Die Erfassung kann einen Entwurf nie verhindern.
 
 ### Wissensbasis der Fraktion
 

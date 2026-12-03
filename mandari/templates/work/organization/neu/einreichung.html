@@ -26,7 +26,13 @@ Felder und Grenzen wie bisher (work/organization/ris_settings.html). Kontext: Or
                     <dd data-testid="verbindung-stand">{% if connection_usable %}{% include "work/organization/neu/_status.html" with an=True %}Verbunden{% elif connection %}{% include "work/organization/neu/_status.html" with gestoert=True %}Gestört{% else %}{% include "work/organization/neu/_status.html" %}Nicht verbunden{% endif %}</dd>
                     {% if connection %}
                     <dt>Verwaltung</dt>
-                    <dd>{{ connection.tenant.name }}</dd>
+                    <dd>{{ connection.tenant_name }}</dd>
+                    {% if connection.is_remote %}
+                    <dt>Installation</dt>
+                    <dd class="break-all" data-testid="verbindung-installation">{{ connection.remote_url }}</dd>
+                    <dt>Zuletzt erreicht</dt>
+                    <dd>{% if connection.remote_checked_at %}{{ connection.remote_checked_at|date:"d.m.Y H:i" }}{% else %}noch nicht{% endif %}</dd>
+                    {% endif %}
                     <dt>Token</dt>
                     <dd class="font-mono">{{ connection.token_prefix }}…</dd>
                     <dt>Verbunden am</dt>
@@ -37,6 +43,8 @@ Felder und Grenzen wie bisher (work/organization/ris_settings.html). Kontext: Or
                 </c-ui.angaben>
                 {% if connection and not connection_usable %}
                 <p class="mt-3 text-sm text-amber-800 dark:text-amber-300">{{ connection_reason }}</p>
+                {% elif remote_error_text %}
+                <p class="mt-3 text-sm text-amber-800 dark:text-amber-300" data-testid="verbindung-stoerung">Störung seit {{ connection.remote_error_at|date:"d.m.Y H:i" }}: {{ remote_error_text }}</p>
                 {% endif %}
                 {% if connection %}
                 <form method="post" class="mt-4" data-confirm="Verbindung zur Verwaltung wirklich trennen? Bereits eingereichte Anträge bleiben erhalten.">
@@ -54,10 +62,20 @@ Felder und Grenzen wie bisher (work/organization/ris_settings.html). Kontext: Or
                     <li>Sie fügen den Token (64 Zeichen) hier ein. Work prüft ihn und speichert nur eine verschlüsselte Prüfsumme.</li>
                     <li>Danach steht im Editor „Bei der Verwaltung einreichen“ für alle mit dem Recht „Anträge ans RIS übermitteln“.</li>
                 </ol>
-                <form method="post" class="mt-4 flex flex-col sm:flex-row sm:items-end gap-3">
+                {% if not remote_disabled %}
+                <c-rahmen.satz eng>Arbeitet die Verwaltung mit einer anderen mandari-Installation, tragen Sie zusätzlich deren Adresse ein. Der Token liegt dann mit dem Schlüssel Ihrer Organisation verschlüsselt hier, weil Work ihn bei jeder Einreichung mitsendet.</c-rahmen.satz>
+                {% endif %}
+                <form method="post" class="mt-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3">
                     {% csrf_token %}
                     {% idempotenzschluessel %}
                     <input type="hidden" name="action" value="connect">
+                    {% if not remote_disabled %}
+                    <div class="w-full min-w-0">
+                        <c-form.beschriftung feld="verwaltung-adresse">Adresse der Installation (nur bei einer anderen mandari-Installation)</c-form.beschriftung>
+                        <input type="url" id="verwaltung-adresse" name="address" maxlength="300" autocomplete="off" spellcheck="false" placeholder="https://ris.stadt.example"
+                               class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                    </div>
+                    {% endif %}
                     <div class="flex-1 min-w-0">
                         <c-form.beschriftung feld="einreichungs-token">Einreichungs-Token</c-form.beschriftung>
                         <input type="text" id="einreichungs-token" name="token" required minlength="64" maxlength="64" autocomplete="off" spellcheck="false" placeholder="64 Zeichen von der Verwaltung"

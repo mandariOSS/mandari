@@ -23,7 +23,7 @@ Kontext: motion_rows, motions (Seite), paginator, folder_entries, current_folder
                 {% for row in motion_rows %}
                 {% with motion=row.motion %}
                 <tr class="group cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors"
-                    @click="window.location.href='{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}'">
+                    @click="$gehe('{% url 'work:document_editor' org_slug=organization.slug motion_id=motion.id %}')">
                     <!-- Auswahl -->
                     <td class="pl-4 pr-1 py-3" @click.stop>
                         <input type="checkbox" value="{{ motion.id }}" x-model="selectedIds"

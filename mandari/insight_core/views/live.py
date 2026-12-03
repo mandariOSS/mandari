@@ -10,7 +10,8 @@ Bewusst nicht verlinkt (kein Menü, kein Link auf der Sitzungsseite) und ``noind
   Anbieter gehen. Erst der Klick auf „Übertragung laden“ bzw. „Kinomodus“ (``?player=1``) bettet den Player ein.
   Läuft die Übertragung nicht, gibt es weder Knopf noch Player, auch nicht mit ``?player=1``. Dafür erlaubt die
   Seite in ihrer Content-Security-Policy die Player-Ursprünge der registrierten Anbieter (``frame-src``); sonst gilt
-  dieselbe Richtlinie, die der Reverse Proxy für alle Seiten setzt.
+  dieselbe Richtlinie wie für alle Seiten: die der Anwendung, sobald sie erzwingt (``CSP_ERZWINGEN``), bis dahin die
+  des Reverse Proxys.
 - **Offizielle Quelle:** Hat die Quelle eine Seite der Kommune, steht der Link darauf in jedem Zustand da.
 - **Aktualisierung:** Der Live-Teil lädt sich per htmx alle 15 Sekunden neu (``?teil=stand``), solange sich der
   Status noch ändern kann (``LiveStand.nachfragen``), nach dem Ende also noch, solange die Übertragung nach einer
@@ -36,8 +37,9 @@ from hub.live.anbieter import player_urspruenge
 #: Sekunden zwischen zwei Aktualisierungen des Live-Teils
 AKTUALISIERUNG: Final = 15
 
-#: Erzwungene Richtlinie dieser Seite: wie die des Reverse Proxy (Caddyfile), dazu die Player der Anbieter
-_ERZWUNGEN: Final[dict[str, list[str]]] = {
+#: Erzwungene Richtlinie dieser Seite, solange die Anwendung nicht selbst erzwingt: wie die des Reverse Proxy
+#: (Caddyfile), dazu die Player der Anbieter
+_ERZWUNGEN_PROXY: Final[dict[str, list[str]]] = {
     "default-src": [CSP.SELF],
     "script-src": [CSP.SELF, CSP.UNSAFE_INLINE, CSP.UNSAFE_EVAL],
     "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
@@ -49,14 +51,24 @@ _ERZWUNGEN: Final[dict[str, list[str]]] = {
 }
 
 
-def _nur_bericht() -> dict[str, list[str]]:
-    """Report-Only-Richtlinie der Anwendung, ``frame-src`` um die Player ergänzt."""
+def _mit_playern(einstellung: str) -> dict[str, list[str]]:
+    """Richtlinie der Anwendung (``SECURE_CSP`` bzw. ``SECURE_CSP_REPORT_ONLY``), ``frame-src`` um die Player ergänzt."""
     from django.conf import settings
 
-    basis = {k: list(v) for k, v in dict(getattr(settings, "SECURE_CSP_REPORT_ONLY", {}) or {}).items()}
+    basis = {k: list(v) for k, v in dict(getattr(settings, einstellung, {}) or {}).items()}
     if basis:
         basis["frame-src"] = [*basis.get("frame-src", [CSP.SELF]), *player_urspruenge()]
     return basis
+
+
+def _erzwungen() -> dict[str, list[str]]:
+    """Erzwungene Richtlinie: die der Anwendung, sobald sie erzwingt (``CSP_ERZWINGEN``), sonst die des Proxys."""
+    return _mit_playern("SECURE_CSP") or _ERZWUNGEN_PROXY
+
+
+def _nur_bericht() -> dict[str, list[str]]:
+    """Report-Only-Richtlinie der Anwendung, ``frame-src`` um die Player ergänzt (leer, solange sie erzwingt)."""
+    return _mit_playern("SECURE_CSP_REPORT_ONLY")
 
 
 def _version(stand: live.LiveStand) -> str:
@@ -112,7 +124,7 @@ def _antwort(request: HttpRequest, pk: uuid.UUID, vorlage: str) -> HttpResponse:
 
 
 @require_GET
-@csp_override(_ERZWUNGEN)
+@csp_override(_erzwungen())
 @csp_report_only_override(_nur_bericht())
 def meeting_live(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
     """Live-Seite einer Sitzung; mit ``?teil=stand`` nur der Live-Teil (htmx)."""
@@ -120,7 +132,7 @@ def meeting_live(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
 
 
 @require_GET
-@csp_override(_ERZWUNGEN)
+@csp_override(_erzwungen())
 @csp_report_only_override(_nur_bericht())
 def meeting_live_kino(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
     """Kinomodus der Live-Seite: Video groß, Leiste mit Stand und Links, ohne Rahmen von Insight."""

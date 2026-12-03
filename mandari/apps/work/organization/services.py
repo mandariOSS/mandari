@@ -1744,7 +1744,9 @@ def disconnect_ris(organization: Organization) -> bool:
     if connection is None:
         return False
     connection.is_active = False
-    connection.save(update_fields=["is_active"])
+    # Der Token einer anderen Installation (Issue #542) wird nicht mehr gebraucht und nicht aufbewahrt
+    connection.token_encrypted = None
+    connection.save(update_fields=["is_active", "token_encrypted"])
     return True
 
 

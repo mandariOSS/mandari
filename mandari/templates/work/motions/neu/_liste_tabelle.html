@@ -57,7 +57,7 @@ Kontext: motion_rows, spalten, current_folder, folder_entries.
                 <td class="px-3 py-2 align-top max-md:hidden whitespace-nowrap">
                     {% include "work/motions/neu/_status.html" %}
                     {% if motion.administration_reference %}
-                    <p class="mt-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300" title="{{ motion.session_application.tenant.reference_label }} bei {{ motion.session_application.tenant.name }}" data-testid="liste-drucksachennummer">{{ motion.administration_reference }}</p>
+                    <p class="mt-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300" title="{% firstof motion.session_application.tenant.reference_label motion.remote_submission.feedback.paper.reference_label %} bei {% firstof motion.session_application.tenant.name motion.remote_submission.tenant_name %}" data-testid="liste-drucksachennummer">{{ motion.administration_reference }}</p>
                     {% endif %}
                 </td>
                 {% if spalten.federfuehrung %}
