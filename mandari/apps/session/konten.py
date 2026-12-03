@@ -10,12 +10,21 @@ muss, liefert Session hier; ``SessionConfig.ready`` meldet es an, auch wenn das 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 
 from django.db.models import Q
 
 from apps.accounts.anbindungen import Anbindung
 from apps.accounts.anbindungen import anmelden as _anmelden
+
+#: Katalogrechte, mit denen ein Zugang einen zweiten Faktor verlangt: Verwaltung (auch über die Administrator-Vollmacht)
+#: und die Kontrollrechte am Prüfprotokoll
+ZWEITFAKTOR_RECHTE: Final = (
+    "konto.verwalten",
+    "einstellung.verwalten",
+    "pruefprotokoll.sehen",
+    "pruefprotokoll.exportieren",
+)
 
 
 def zugang(user: Any) -> bool:
@@ -36,25 +45,33 @@ def offene_einladung(email: str, jetzt: datetime) -> bool:
     return mit_adresse(offen, email).exists()
 
 
-def zweitfaktor_gruende(user: Any) -> list[str]:
-    """Verwaltung eines aktiven Mandanten und Leitstellen von Mandantengruppen verlangen einen zweiten Faktor."""
+def zweitfaktor_gruende(user: Any, sitzung: Any = None) -> list[str]:
+    """
+    Verwaltung eines aktiven Mandanten und Leitstellen von Mandantengruppen verlangen einen zweiten Faktor.
+
+    Ausnahme (Issue #95): Hat sich die Person in dieser Sitzung über den Anmeldedienst eines Mandanten angemeldet, der
+    die Mehr-Faktor-Anmeldung des Dienstes anerkennt, und hat der Dienst sie belegt, entfällt der Grund dieses einen
+    Mandanten (``sso.zweiter_faktor_erfuellt``). Alle übrigen Gründe bleiben.
+    """
     from .models import SessionTenantGroupMembership, SessionUser
+    from .rechte.rollen import rolle_mit_recht_q
+    from .sso import zweiter_faktor_erfuellt
 
     session_users = (
         SessionUser.objects.filter(user=user, is_active=True, tenant__is_active=True)
         .filter(
-            Q(roles__is_admin=True)
-            | Q(roles__can_manage_users=True)
-            | Q(roles__can_manage_settings=True)
             # Protokollzugriff (Issue #221): Lese- und Anmeldeprotokolle sind besonders schutzbedürftig
-            | Q(roles__can_view_audit_log=True)
-            | Q(roles__can_export_audit_log=True)
-            | Q(tenant__require_2fa=True)
+            rolle_mit_recht_q(*ZWEITFAKTOR_RECHTE) | Q(tenant__require_2fa=True)
         )
         .select_related("tenant")
         .distinct()
     )
-    gruende = [f"Verwaltung {session_user.tenant.name}" for session_user in session_users]
+    erfuellt = zweiter_faktor_erfuellt(sitzung)
+    gruende = [
+        f"Verwaltung {session_user.tenant.name}"
+        for session_user in session_users
+        if str(session_user.tenant_id) != erfuellt
+    ]
 
     # Leitstelle einer Mandantengruppe (Issue #317): mandantenübergreifende Sicht
     leitstellen = SessionTenantGroupMembership.objects.filter(
@@ -88,6 +105,57 @@ def anmeldeereignis(event: str, request: Any, user: Any, reason: str) -> bool:
     return bool(session_users)
 
 
+def anmeldedienste(next_url: str) -> list[tuple[str, str]]:
+    """Knopf zum Anmeldedienst des Mandanten, in den ``next_url`` führt (Issue #95)."""
+    from django.urls import reverse
+    from django.utils.http import urlencode
+
+    from .sso import einstellungen
+
+    teile = str(next_url or "").split("/")
+    if len(teile) < 3 or teile[0] != "" or teile[1] != "session" or not teile[2]:
+        return []
+    from .models import SessionTenant
+
+    tenant = SessionTenant.objects.filter(slug=teile[2], is_active=True).first()
+    dienst = einstellungen.aktiv(tenant) if tenant is not None else None
+    if tenant is None or dienst is None:
+        return []
+    adresse = reverse("session:sso_anmelden", kwargs={"tenant_slug": tenant.slug})
+    # Der Name stammt vom Mandanten; der Name des Mandanten daneben zeigt, wem der Knopf gehört
+    return [(f"{dienst.display_name} ({tenant.name})", f"{adresse}?{urlencode({'next': next_url})}")]
+
+
+def anmeldedienst(user: Any) -> str:
+    """Name des eingeschalteten Anmeldedienstes, über den sich das Konto anmelden muss (Issue #95), sonst leer."""
+    from .models import SessionSsoKonto
+
+    konto = (
+        SessionSsoKonto.objects.filter(user=user, tenant__is_active=True, tenant__anmeldedienst__enabled=True)
+        .select_related("tenant__anmeldedienst")
+        .first()
+    )
+    return str(konto.tenant.anmeldedienst.display_name) if konto is not None else ""
+
+
+def fremdverwaltet(user: Any) -> bool:
+    """Hat der Anmeldedienst eines Mandanten das Konto angelegt (Issue #95)?"""
+    from .models import SessionSsoKonto
+
+    return SessionSsoKonto.objects.filter(user=user).exists()
+
+
+def passwort_setzen_erlaubt(user: Any) -> bool:
+    """
+    Konto eines Anmeldedienstes (ohne Passwort), dessen Mandanten den Dienst alle abgeschaltet haben: Es darf über
+    „Passwort vergessen“ ein Passwort setzen (Issue #95). Solange ein Anmeldedienst eingeschaltet ist, nicht.
+    """
+    from .models import SessionSsoKonto
+
+    konten = SessionSsoKonto.objects.filter(user=user)
+    return konten.exists() and not konten.filter(tenant__is_active=True, tenant__anmeldedienst__enabled=True).exists()
+
+
 def anmelden() -> None:
     """Session bei den Konten der Plattform anmelden (``SessionConfig.ready``)."""
     _anmelden(
@@ -97,5 +165,9 @@ def anmelden() -> None:
             offene_einladung=offene_einladung,
             zweitfaktor_gruende=zweitfaktor_gruende,
             anmeldeereignis=anmeldeereignis,
+            anmeldedienste=anmeldedienste,
+            passwort_setzen_erlaubt=passwort_setzen_erlaubt,
+            anmeldedienst=anmeldedienst,
+            fremdverwaltet=fremdverwaltet,
         )
     )

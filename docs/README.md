@@ -46,6 +46,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 | `SESSION_MANDANTEN.md` | Mandanten anlegen und deaktivieren, Körperschaften, Bürgerportal je Körperschaft, Mandantengruppen mit Leitstelle, gemeinsame Sitzungen | – |
 | `SESSION_STAMMDATEN_IMPORT.md` | Umstieg aus SessionNet und Übernahme der Stammdaten | – |
 | `SESSION_SITZUNGSFORMAT_LANDESRECHT.md` | Sitzungsformate und Landesrecht je Bundesland | – |
+| `session/anmeldedienst.md` | Single Sign-on je Mandant über OpenID Connect oder SAML 2.0: Einrichtung mit Entra ID und Keycloak, Konten, Rollen aus Gruppen, zweiter Faktor | – (vorbereitet für `session/anmeldedienst/`) |
 | `PROTOKOLLDIENST.md` | Anbindung an einen Protokolldienst: Meldungen aus dem Cockpit, Entwürfe als Vorschlag für die Niederschrift | – |
 | `WORK.md` | Registrierung und Zugangs-Mails, Anträge digital einreichen, neues Design ausrollen | [Anträge einreichen](https://docs.mandari.de/work/antraege-einreichen/), [Fraktions-API](https://docs.mandari.de/work/fraktions-api/) |
 
@@ -66,6 +67,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 |-------|--------|-------------------|
 | `ACCOUNT_SECURITY.md` | Zwei-Faktor-Pflicht, Sicherheitsschlüssel, Admin-Netze, Sicherheitshinweise | [Konto und Sicherheit](https://docs.mandari.de/work/konto-und-sicherheit/) |
 | `KRYPTOKONZEPT.md` | Kryptokonzept nach BSI CON.1 und TR-02102: Verfahren, Schlüssel, Schlüsselwechsel | – |
+| `ENDE_ZU_ENDE.md` | Ende-zu-Ende-Verschlüsselung der Kommentare (Aufgaben, Dokumente, Sitzungsvorbereitung): Schlüsseldienst, Befehle, Browser-Modul, Betrieb | – |
 | `PROTOKOLLIERUNG.md` | alle Protokolle mit Fristen: Systemprotokolle und fachliches Audit-Log mit Hash-Kette | [Datenschutz](https://docs.mandari.de/datenschutz/) |
 | `DATENSCHUTZ.md` | Muster-AVV, technische und organisatorische Maßnahmen, Löschkonzept | [Datenschutz](https://docs.mandari.de/datenschutz/) |
 

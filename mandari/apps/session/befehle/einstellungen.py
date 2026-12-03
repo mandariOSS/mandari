@@ -11,8 +11,9 @@ Einstellungen des Mandanten als Befehle (Issue #1589, Befehlsschicht #1588), Rec
   ergänzt den Weg.
 - **Datenschutz:** Fristen, Hinweisseite und Lesezugriffe (``session.privacy_settings.save``) und der Löschlauf
   (``session.privacy_purge.run``, auch als Probelauf) über ``services.privacy_service``.
-- **Einreichungs-Zugänge:** anlegen und zurückziehen (``session.api_token.create``, ``.revoke``). Das Token erzeugt
-  der Aufrufer, gespeichert wird nur sein Hash: Quittungen bleiben gespeichert und nennen nie ein Geheimnis.
+- **Einreichungs-Zugänge:** anlegen, erneuern und zurückziehen (``session.api_token.create``, ``.renew``, ``.revoke``).
+  Das Token erzeugt der Aufrufer, gespeichert wird nur sein Hash: Quittungen bleiben gespeichert und nennen nie ein
+  Geheimnis. Erneuern behält den Zugang und damit die Zuordnung seiner Einreichungen (Issue #542).
 
 Einstellungen sind Verwaltungsdaten des Mandanten (``intern``). Quittungen nennen den Stand als Code
 (``status``) und Zahlen, nie Inhalte.
@@ -28,8 +29,9 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 from hub.commands.channel import current_channel
 
+from .. import hub_events
 from ..models import SessionAPIToken, SessionTenant
-from ..services import oparl_access, portal_publication, privacy_service
+from ..services import application_service, oparl_access, portal_publication, privacy_service
 from . import MANDANT_UNBEKANNT, Kontext, befehl
 
 ERINNERUNGEN: Final = "session.reminder_settings.save"
@@ -42,6 +44,7 @@ DATENSCHUTZ: Final = "session.privacy_settings.save"
 LOESCHLAUF: Final = "session.privacy_purge.run"
 ZUGANG_ANLEGEN: Final = "session.api_token.create"
 ZUGANG_ZURUECKZIEHEN: Final = "session.api_token.revoke"
+ZUGANG_ERNEUERN: Final = "session.api_token.renew"
 RECHT: Final = "manage_settings"
 
 #: Stand in der Quittung
@@ -49,6 +52,8 @@ UNVERAENDERT: Final = "unveraendert"
 #: Stand „veröffentlicht“ im Vertrag ``session.portal_publication.save``; die übrigen sind die Möglichkeiten zum Beenden
 VEROEFFENTLICHT: Final = "published"
 ZUGANG_UNBEKANNT: Final = "Der Einreichungs-Zugang ist nicht bekannt."
+ZUGANG_ZURUECKGEZOGEN: Final = "Ein zurückgezogener Zugang lässt sich nicht erneuern. Bitte einen neuen Zugang anlegen."
+ZUGANG_ABGELAUFEN: Final = "Der Zugang ist abgelaufen und lässt sich nicht erneuern. Bitte einen neuen Zugang anlegen."
 NAME_FEHLT: Final = "Bitte einen Namen angeben, z. B. den Namen der Fraktion."
 TOKEN_VERGEBEN: Final = "Dieses Token ist schon vergeben. Bitte ein neues erzeugen."
 #: Datenschutz: Felder des Vertrags -> Namen im Prüfprotokoll
@@ -120,8 +125,12 @@ def umsetzungsstand(kontext: Kontext) -> HandlerResult:
     if tenant.implementation_publish == veroeffentlichen:
         return kontext.quittung(tenant, status=UNVERAENDERT)
     alt = tenant.implementation_publish
-    tenant.implementation_publish = veroeffentlichen
-    tenant.save(update_fields=["implementation_publish", "updated_at"])
+    # Der Schalter gilt für alle Beschlüsse zugleich: deren Umsetzungsstand erscheint im Änderungsfeed bzw. geht daraus
+    # zurück (Issue #1229)
+    with hub_events.track(tenant) as tracked:
+        tracked.implementation_items()
+        tenant.implementation_publish = veroeffentlichen
+        tenant.save(update_fields=["implementation_publish", "updated_at"])
     kontext.protokoll(
         "publish" if veroeffentlichen else "update",
         tenant,
@@ -265,7 +274,7 @@ def zugang_anlegen(kontext: Kontext) -> HandlerResult:
     if not name:
         raise CommandError.rule(NAME_FEHLT, "name")
     roh = str(inhalt["token"])
-    if SessionAPIToken.objects.filter(token=SessionAPIToken.hash_token(roh)).exists():
+    if application_service.token_hash_in_use(SessionAPIToken.hash_token(roh)):
         raise CommandError.of(409, "token-vergeben", TOKEN_VERGEBEN)
     zugang = SessionAPIToken.create_with_token(
         kontext.tenant,
@@ -294,6 +303,29 @@ def zugang_zurueckziehen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(zugang, status="zurueckgezogen")
 
 
+@befehl(ZUGANG_ERNEUERN, recht=RECHT, nur_person=True)
+def zugang_erneuern(kontext: Kontext) -> HandlerResult:
+    """
+    Neues Token für denselben Zugang (Issue #542); das bisherige gilt sofort nicht mehr. Einreichungen bleiben dem Zugang
+    zugeordnet (``submitted_via_token``), die Fraktion liest ihren Rückmeldestand mit dem neuen Token weiter.
+    """
+    zugang = kontext.hole(SessionAPIToken, kontext.inhalt["api_token"], meldung=ZUGANG_UNBEKANNT, sperren=True)
+    if not zugang.is_active:
+        raise CommandError.of(409, "zugang-zurueckgezogen", ZUGANG_ZURUECKGEZOGEN)
+    if not zugang.is_valid():
+        # Ein neues Token gälte sofort nicht: Der Ablauf bleibt beim Erneuern
+        raise CommandError.of(409, "zugang-abgelaufen", ZUGANG_ABGELAUFEN)
+    roh = str(kontext.inhalt["token"])
+    neu = SessionAPIToken.hash_token(roh)
+    if application_service.token_hash_in_use(neu):
+        raise CommandError.of(409, "token-vergeben", TOKEN_VERGEBEN)
+    zugang.token = neu
+    zugang.token_prefix = roh[:8]
+    zugang.save(update_fields=["token", "token_prefix", "updated_at"])
+    _protokoll_zugang(kontext, "update", zugang, erneuert=True)
+    return kontext.quittung(zugang, status="erneuert")
+
+
 def _ablauf(tag: object) -> datetime | None:
     """Letzter Tag des Zugangs bis 23:59 Uhr Ortszeit; ohne Angabe kein Ablauf."""
     if not tag:
@@ -302,7 +334,7 @@ def _ablauf(tag: object) -> datetime | None:
 
 
 def _protokoll_zugang(kontext: Kontext, aktion: str, zugang: SessionAPIToken, **angaben: Any) -> None:
-    """Anlegen und Zurückziehen im Prüfprotokoll: Name und Rechte, nie das Token selbst."""
+    """Anlegen, Erneuern und Zurückziehen im Prüfprotokoll: Name und Rechte, nie das Token selbst."""
     from .. import audit
 
     audit.log_event(

@@ -322,6 +322,14 @@ def papers_in_bodies(bodies: Bodies) -> QuerySet[OParlPaper]:
     return ris.papers(bodies).exclude(withdrawn_q())
 
 
+def papers_in_order(bodies: Bodies, paper_ids: Sequence[str]) -> list[OParlPaper]:
+    """Vorgänge der Kommunen in der Reihenfolge von ``paper_ids`` („Ähnliche Vorgänge“, Issue #1694); andere entfallen."""
+    if not paper_ids:
+        return []
+    gefunden = {str(p.pk): p for p in papers_in_bodies(bodies).filter(pk__in=list(paper_ids))}
+    return [gefunden[k] for k in paper_ids if k in gefunden]
+
+
 def paper_in_bodies(bodies: Bodies, paper_id: Any) -> OParlPaper | None:
     """Ein Vorgang der Kommunen für die Detailseite, ``None`` wenn es ihn dort nicht gibt oder er zurückgenommen ist."""
     return papers_in_bodies(bodies).filter(pk=paper_id).first()

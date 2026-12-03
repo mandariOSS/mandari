@@ -1,0 +1,18 @@
+{% comment %}
+Frühere Schlüsselsicherung nach einem Neueinrichten (work/e2e/seite.html, Alpine e2eEinrichtung): bleibt 30 Tage oder
+bis zum Verwerfen; mit der früheren Passphrase liest dieses Gerät die Sitzungen daraus ein.
+{% endcomment %}
+<template x-if="vorherige">
+    <c-rahmen.abschnitt titel="Frühere Schlüsselsicherung" titel_id="e2e-vorherige-h" class="space-y-2">
+        <p class="max-w-prose">Nach dem Neueinrichten bleibt Ihre frühere Sicherung bis <span x-text="vorherigeBis"></span>. Mit der früheren Passphrase lesen Sie frühere Kommentare auf diesem Gerät wieder.</p>
+        <form class="flex flex-wrap items-end gap-x-3 gap-y-2" @submit.prevent="vorherigeEinlesen()">
+            <div>
+                <label for="e2e-vorher-passphrase" class="block font-medium">Frühere Passphrase</label>
+                <input id="e2e-vorher-passphrase" type="text" x-model="vorherPassphrase" autocomplete="off" spellcheck="false" required
+                       class="w-full max-w-md px-3 py-1.5 font-mono border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900">
+            </div>
+            <c-ui.button type="submit" size="sm" variant="secondary" ::disabled="arbeitet">Einlesen</c-ui.button>
+            <c-ui.text-button dicht variant="danger" @click="vorherigeVerwerfen()" ::disabled="arbeitet">Verwerfen</c-ui.text-button>
+        </form>
+    </c-rahmen.abschnitt>
+</template>

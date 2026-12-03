@@ -27,20 +27,18 @@ Liste ist der gemeinsame Baustein von Insight (c-liste.sitzungen) mit der Spalte
     </nav>
     <form method="get" class="flex flex-wrap items-center gap-2">
         <input type="hidden" name="view" value="{{ view_mode }}">
-        <label for="filter-gremium" class="sr-only">Gremium</label>
-        <select id="filter-gremium" name="org" data-autosubmit class="h-9 max-w-[16rem] rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+        <c-form.select name="org" id="filter-gremium" label="Gremium" dicht zeile data-autosubmit>
             <option value="">Alle Gremien</option>
             {% for org in organizations %}
             <option value="{{ org.id }}" {% if selected_org == org.id|slugify %}selected{% endif %}>{{ org.short_name|default:org.name }}</option>
             {% endfor %}
-        </select>
-        <label for="filter-jahr" class="sr-only">Jahr</label>
-        <select id="filter-jahr" name="year" data-autosubmit class="h-9 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+        </c-form.select>
+        <c-form.select name="year" id="filter-jahr" label="Jahr" dicht zeile data-autosubmit>
             <option value="">Alle Jahre</option>
             {% for year in years %}
             <option value="{{ year.year }}" {% if selected_year == year.year %}selected{% endif %}>{{ year.year }}</option>
             {% endfor %}
-        </select>
+        </c-form.select>
         <noscript><button type="submit" class="text-sm font-medium text-primary-700 dark:text-primary-300 underline">Anwenden</button></noscript>
         {% if selected_org or selected_year %}<c-ui.textlink href="{% querystring org=None year=None page=None %}" class="text-sm">Filter zurücksetzen</c-ui.textlink>{% endif %}
     </form>
