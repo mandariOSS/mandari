@@ -25,7 +25,7 @@ from apps.common.demo_daten import (
     DEMO_USERS,
     termin_am_sitzungstag,
 )
-from apps.common.feldverschluesselung import aktualisieren_oder_anlegen
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit
 from apps.session.models import (
     SessionAgendaItem,
     SessionApplication,
@@ -389,10 +389,12 @@ def musterstadt_anlegen(
     s_tops: dict[str, SessionAgendaItem] = {}
     for name, org_key, day_offset, state, tops in session_meetings_def:
         start = termin_am_sitzungstag(aufbautag, day_offset)
-        meeting, _ = SessionMeeting.objects.update_or_create(
+        meeting, _ = aktualisieren_oder_anlegen(
+            SessionMeeting.objects,
+            "name",
+            name,
             tenant=tenant,
             organization=s_orgs[org_key],
-            name=name,
             defaults={
                 "start": start,
                 "end": start + timedelta(hours=3),
@@ -451,9 +453,11 @@ def _vergangene_sitzung(
     zaehlen: Zaehlen,
 ) -> None:
     """Anwesenheit und genehmigtes Protokoll der vergangenen Sitzung des Hauptausschusses."""
-    past_meeting = SessionMeeting.objects.filter(
-        tenant=tenant, organization=hauptausschuss, name="Hauptausschuss (Demo, vergangen)"
-    ).first()
+    past_meeting = erster_mit(
+        SessionMeeting.objects.filter(tenant=tenant, organization=hauptausschuss),
+        "name",
+        "Hauptausschuss (Demo, vergangen)",
+    )
     if past_meeting is None:
         return
     attendance_def = [

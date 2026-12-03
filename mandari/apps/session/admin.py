@@ -720,7 +720,7 @@ class SessionMeetingAdmin(ModelAdmin):
         "attendance_count",
     ]
     list_filter = ["tenant", "organization", "meeting_state", "is_public", "cancelled"]
-    search_fields = ["name", "organization__name"]
+    search_fields = ["organization__name"]  # Name ist verschlüsselt (#1695)
     form = SessionMeetingAdminForm
     date_hierarchy = "start"
     inlines = [SessionAgendaItemInline]  # Attendance inline removed for privacy
@@ -892,7 +892,7 @@ class SessionPaperAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
 
     list_display = ["reference", "name", "paper_type", "status", "is_public", "date"]
     list_filter = ["tenant", "paper_type", "status", "is_public"]
-    search_fields = ["reference", "name"]
+    search_fields = ["reference"]  # Betreff ist verschlüsselt (#1695)
     date_hierarchy = "date"
     inlines = [SessionFileInline]
 
@@ -989,7 +989,7 @@ class SessionConsultationAdmin(ModelAdmin):
 
     list_display = ["paper", "order", "organization", "role", "authoritative", "result", "meeting"]
     list_filter = ["role", "authoritative", "result", "paper__tenant"]
-    search_fields = ["paper__reference", "paper__name", "organization__name"]
+    search_fields = ["paper__reference", "organization__name"]  # Betreff ist verschlüsselt (#1695)
     raw_id_fields = ["paper", "organization", "meeting", "agenda_item"]
     ordering = ["paper", "order"]
 
@@ -1170,7 +1170,7 @@ class SessionProtocolAdmin(ModelAdmin):
 
     list_display = ["meeting", "status", "approved_at"]
     list_filter = ["status", "meeting__tenant"]
-    search_fields = ["meeting__name"]
+    search_fields = ["meeting__tenant__name"]  # Name der Sitzung ist verschlüsselt (#1695)
 
     def get_readonly_fields(self, request, obj=None):
         """Genehmigte Niederschrift: Inhalt und Status nur über Workflow und Berichtigung (Issue #318)."""

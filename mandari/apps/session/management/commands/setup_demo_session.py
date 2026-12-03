@@ -68,7 +68,7 @@ from apps.common.demo_stadt import (
     stabil,
     stadtplan,
 )
-from apps.common.feldverschluesselung import filtern, pks_mit
+from apps.common.feldverschluesselung import erster_mit, filtern, pks_mit
 from hub.ris import selectors as ris
 
 if TYPE_CHECKING:
@@ -231,7 +231,7 @@ class Command(BaseCommand):
         from apps.session.models import SessionAgendaItem, SessionApplication, SessionMeeting, SessionPaper
         from apps.session.services import protocol_lock
 
-        sitzungen = SessionMeeting.objects.filter(tenant=self.mandant, name__regex=BESTAND_SITZUNG_RE)
+        sitzungen = filtern(SessionMeeting.objects.filter(tenant=self.mandant), name__regex=BESTAND_SITZUNG_RE)
         # Die Niederschriften des Bestands sind genehmigt und damit gesperrt (Issue #318); das Neuanlegen der Demo ist
         # Datenpflege und löscht die Sitzungen ausdrücklich mit (Sperre bei Sammel-Löschen, Issue #427)
         with ExitStack() as erlaubt:
@@ -239,7 +239,9 @@ class Command(BaseCommand):
                 erlaubt.enter_context(protocol_lock.permit(pk))
             sitzungen.delete()
         titel = self._titel()
-        vorlagen = SessionPaper.objects.filter(tenant=self.mandant, name__in=titel, reference__regex=BESTAND_NUMMER_RE)
+        vorlagen = filtern(
+            SessionPaper.objects.filter(tenant=self.mandant, reference__regex=BESTAND_NUMMER_RE), name__in=titel
+        )
         # Angehängte TOPs in den Sitzungen der Basisdemo (kommend, nicht gesperrt)
         SessionAgendaItem.objects.filter(meeting__tenant=self.mandant, paper__in=vorlagen).delete()
         vorlagen.delete()
@@ -511,9 +513,9 @@ class Command(BaseCommand):
         for sitzung in self.plan.sitzungen:
             gremium = GREMIUM[sitzung.gremium]
             if sitzung.basis and sitzung.key in BASIS_SITZUNG_SESSION:
-                vorhanden = SessionMeeting.objects.filter(
-                    tenant=self.mandant, name=BASIS_SITZUNG_SESSION[sitzung.key]
-                ).first()
+                vorhanden = erster_mit(
+                    SessionMeeting.objects.filter(tenant=self.mandant), "name", BASIS_SITZUNG_SESSION[sitzung.key]
+                )
                 if vorhanden is not None:
                     ergebnis.append(_Sitzung(sitzung, vorhanden, list(sitzung.tops), neu=False))
                 continue

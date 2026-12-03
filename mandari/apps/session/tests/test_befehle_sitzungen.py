@@ -25,7 +25,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import sitzungen as s
@@ -301,7 +301,7 @@ class TestAendern:
         for kennung in (noe.pk, fremde.pk):
             antwort = api(bearbeitung, tenant, s.AENDERN, {"meeting": str(kennung), "name": "Gekapert"})
             assert antwort.status_code == 404 and antwort.json()["detail"] == s.SITZUNG_UNBEKANNT
-        assert SessionMeeting.objects.filter(name="Gekapert").count() == 0
+        assert filtern(SessionMeeting.objects, name="Gekapert").count() == 0
 
     def test_regel_am_feld(self, tenant: SessionTenant, rat: SessionOrganization, verwaltung: User) -> None:
         vorhanden = sitzung(tenant, rat)

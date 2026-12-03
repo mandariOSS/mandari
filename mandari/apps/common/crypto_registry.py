@@ -508,6 +508,15 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionPaperVersion", "details", paths=_SESSION, form=Speicherform.JSON),
 )
 
+# --- Session: Titel von Sitzungen, TOPs, Vorlagen und Fassungen (Issue #1695, Schritt 2h) ----------------------------
+# Ein nichtöffentlicher Betreff verrät oft schon den Inhalt (Personal-, Grundstücks- und Vergabesachen)
+ENCRYPTED_FIELDS += (
+    *_text("session.SessionMeeting", "name", paths=_SESSION),
+    *_text("session.SessionAgendaItem", "name", paths=("meeting__tenant",)),
+    *_text("session.SessionPaper", "name", paths=_SESSION),
+    *_text("session.SessionPaperVersion", "name", paths=_SESSION),
+)
+
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",

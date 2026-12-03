@@ -149,11 +149,11 @@ def filter_decisions(
     if year.isdigit():
         items = items.filter(meeting__start__year=int(year))
     if query:
-        # Beschlusstext und Adressat sind verschlüsselt (#1695): im Speicher gesucht, unter den schon gefilterten
+        # Betreff, Beschlusstext und Adressat sind verschlüsselt (#1695): im Speicher gesucht, unter den schon
+        # gefilterten
         items = items.filter(
-            Q(name__icontains=query)
-            | Q(resolution_number__icontains=query)
-            | Q(pk__in=treffer_im_speicher(items, query, "resolution_text", "implementation_recipient"))
+            Q(resolution_number__icontains=query)
+            | Q(pk__in=treffer_im_speicher(items, query, "name", "resolution_text", "implementation_recipient"))
         )
     return items
 

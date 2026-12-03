@@ -38,6 +38,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -543,7 +544,9 @@ class TestFassungen:
 
 class TestZip:
     def test_umlaute_sonderzeichen_und_bereinigte_pfade(self, welt: Welt) -> None:
-        SessionAgendaItem.objects.filter(pk=welt.top1.pk).update(name="Haushalt 2026/2027: Änderungen?")
+        SessionAgendaItem.objects.filter(pk=welt.top1.pk).update(
+            name=verschluesseln(welt.tenant, "session.SessionAgendaItem.name", "Haushalt 2026/2027: Änderungen?")
+        )
         _attach(welt.tenant, "Ärger über Öffnungszeiten <Entwurf>.pdf", _pdf("AERGER"), paper=welt.paper)
         _attach(welt.tenant, "..\\..\\boese.pdf", _pdf("BOESE"), paper=welt.paper)
         _attach(welt.tenant, "Plan.PDF", _pdf("ZWEITER-PLAN"), paper=welt.paper)

@@ -25,7 +25,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -510,7 +510,7 @@ def test_vertretung_ohne_umfang_arbeitsvorrat() -> None:
         vorher=_vorher(welt, konten),
     )
     assert not fehlt, "\n".join(fehlt)
-    eigene = SessionPaper.objects.get(tenant=tenant, name="Eigene Vorlage")
+    eigene = filtern(SessionPaper.objects, tenant=tenant, name="Eigene Vorlage").get()
     station = SessionCosignature.objects.get(paper=eigene)
     signieren = reverse(
         "session:cosignature_action", kwargs={"tenant_slug": tenant.slug, "cosign_id": station.pk, "action": "sign"}

@@ -16,6 +16,7 @@ from django.apps import apps as django_apps
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionApplication,
@@ -198,7 +199,7 @@ class TestOberflaeche:
             f"/session/{tenant.slug}/papers/create/", {"name": "Radweg", "paper_type": "motion", "is_public": "on"}
         )
         assert antwort.status_code == 302
-        assert SessionPaper.objects.get(tenant=tenant, name="Radweg").reference == "22-0001"
+        assert filtern(SessionPaper.objects, tenant=tenant, name="Radweg").get().reference == "22-0001"
 
     def test_doppelte_handnummer_ist_formularfehler_statt_500(self) -> None:
         tenant = _tenant()

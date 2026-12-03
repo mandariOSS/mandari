@@ -408,7 +408,13 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   auch für öffentliche Vorlagen und Sitzungen: Öffentlich oder nicht entscheidet in Session ein Schalter je Zeile,
   nicht die Spalte, und die öffentliche Kopie liegt ohnehin im RIS-Bestand (bewusst Klartext, Abschnitt 1). Gesucht
   wird mit `treffer_im_speicher` unter den schon eingegrenzten Zeilen (Mandant, Rechte, Filter); Aktenzeichen und
-  Beschlussnummer bleiben Kennungen im Klartext, die Titel folgen im nächsten Schritt.
+  Beschlussnummer bleiben Kennungen im Klartext.
+- **Titel in Session** (`session.0081`): Name der Sitzung, Betreff von Tagesordnungspunkt, Vorlage und Fassung. Ein
+  nichtöffentlicher Betreff verrät oft schon den Inhalt (Personal-, Grundstücks- und Vergabesachen). Listen
+  sortieren nach Datum, Nummer und Position, nie nach dem Titel; gesucht wird im Speicher. Wo eine Suche über
+  viele Mandanten läuft (Leitstelle), liest `treffer_im_speicher(…, grenze=…)` in der Reihenfolge der Liste und
+  hört nach so vielen Treffern auf, wie die Liste zeigt. Die Vorlagenart von Fassung und Mitzeichnungsregel ist
+  kein Inhalt, sondern ein Schlüssel aus denselben festen Auswahlwerten wie bei der Vorlage (`VORLAGENARTEN`).
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

@@ -34,7 +34,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.management.commands import setup_demo_praesentation as drehbuch
 from apps.common.management.commands.setup_demo_environment import DEMO_ORG_SLUG, DEMO_SESSION_SLUG, DEMO_USERS
 from apps.session.models import (
@@ -172,9 +172,8 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     bildschirmfoto(verwaltung, "2-drucksache")
 
     # --- 3. Ö → NÖ: Der TOP verschwindet sofort aus dem Bürgerportal --------------------------
-    top = SessionAgendaItem.objects.get(
-        meeting__tenant__slug=A, meeting__name=drehbuch.SITZUNG_KOMMEND, name=drehbuch.TOP_JUGENDZENTRUM
-    )
+    sitzung = filtern(SessionMeeting.objects, tenant__slug=A, name=drehbuch.SITZUNG_KOMMEND).get()
+    top = filtern(SessionAgendaItem.objects, meeting=sitzung, name=drehbuch.TOP_JUGENDZENTRUM).get()
     portal_sitzung = OParlMeeting.objects.get(external_id__endswith=f"/session/{A}/api/oparl/meeting/{top.meeting_id}/")
     buerger = oeffnen("Bürgerportal")
     # Einstieg wie in der Vorführung: direkter Link auf die (nicht gelistete) Kommune
@@ -223,7 +222,7 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     wait_for_bundle(verwaltung)
     expect(verwaltung.locator("main")).to_contain_text(drehbuch.BESCHLUSS_HALTESTELLE)
     expect(verwaltung.locator("main")).not_to_contain_text(drehbuch.BESCHLUSS_LASTENRAD)
-    beschluss = SessionAgendaItem.objects.get(meeting__tenant__slug=A, name=drehbuch.BESCHLUSS_LASTENRAD)
+    beschluss = filtern(SessionAgendaItem.objects, meeting__tenant__slug=A, name=drehbuch.BESCHLUSS_LASTENRAD).get()
     verwaltung.goto(f"{basis}/session/{A}/meetings/{beschluss.meeting_id}/protocol/")
     wait_for_bundle(verwaltung)
     # Niederschrift: öffentlicher Teil und – für die Verwaltung – der verschlüsselte NÖ-Teil
@@ -270,7 +269,7 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     expect(leitstelle.get_by_test_id("leitstelle-vorlagen")).to_contain_text(drehbuch.VORLAGE_LEITSTELLE.name)
     expect(leitstelle.get_by_test_id("leitstelle-tabelle")).to_contain_text(drehbuch.MANDANT_B_NAME)
     bildschirmfoto(leitstelle, "6-leitstelle")
-    gemeinsam = SessionMeeting.objects.get(tenant__slug=A, name=drehbuch.SITZUNG_GEMEINSAM)
+    gemeinsam = filtern(SessionMeeting.objects, tenant__slug=A, name=drehbuch.SITZUNG_GEMEINSAM).get()
     leitstelle.goto(f"{basis}/session/{A}/meetings/{gemeinsam.id}/")
     wait_for_bundle(leitstelle)
     expect(leitstelle.locator("main")).to_contain_text("Gemeinsame Sitzung")

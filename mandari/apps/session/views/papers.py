@@ -263,11 +263,9 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
         # Search
         search = self.request.GET.get("q")
         if search:
-            # Sachverhalt verschlüsselt (#1695): im Speicher gesucht, unter den schon gefilterten Vorlagen
+            # Betreff und Sachverhalt verschlüsselt (#1695): im Speicher gesucht, unter den schon gefilterten Vorlagen
             qs = qs.filter(
-                Q(name__icontains=search)
-                | Q(reference__icontains=search)
-                | Q(pk__in=treffer_im_speicher(qs, search, "main_text"))
+                Q(reference__icontains=search) | Q(pk__in=treffer_im_speicher(qs, search, "name", "main_text"))
             )
 
         return qs

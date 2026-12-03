@@ -204,6 +204,20 @@ def test_regel_mit_amt_eines_anderen_mandanten(welt: Welt) -> None:
     assert meldungen == [mz.AMT_FEHLT]
 
 
+def test_regel_nur_mit_bekannter_vorlagenart(welt: Welt) -> None:
+    """Die Regel speichert einen Schlüssel der festen Vorlagenarten, keinen freien Text (#1695)."""
+    verwaltung, _ = konto(welt.tenant, can_manage_settings=True)
+    inhalt = {"department": str(welt.bauamt.pk), "paper_type": "Personalsache Meier"}
+    antwort = api(verwaltung, welt.tenant, mz.REGEL_ANLEGEN, inhalt)
+    assert antwort.status_code == 422 and antwort.json()["detail"] == mz.VORLAGENART_UNBEKANNT
+    assert not SessionCosignatureRule.objects.exists()
+
+    antwort = api(verwaltung, welt.tenant, mz.REGEL_ANLEGEN, {**inhalt, "paper_type": "motion"})
+    assert antwort.status_code == 201, antwort.content
+    regel = SessionCosignatureRule.objects.get(pk=antwort.json()["aggregate_id"])
+    assert (regel.paper_type, regel.get_paper_type_label()) == ("motion", "Antrag")
+
+
 def test_amt_zuordnen_und_entfernen_ueber_beide_wege(welt: Welt) -> None:
     benutzerverwaltung, _ = konto(welt.tenant, can_manage_users=True)
     person = welt.sachbearbeitung[1]

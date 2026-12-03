@@ -22,6 +22,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAuditLog,
@@ -210,7 +211,7 @@ class TestFilter:
             zusatz = ""
             if pfad == "/meetings/calendar/":
                 # Der Kalender zeigt den Monat der Sitzungen
-                start = timezone.localtime(SessionMeeting.objects.get(name=eigen).start)
+                start = timezone.localtime(filtern(SessionMeeting.objects, name=eigen).get().start)
                 zusatz = f"&year={start.year}&month={start.month}"
             gesamt = welt.seite(f"{pfad}?{zusatz.lstrip('&')}" if zusatz else pfad)
             assert eigen in gesamt and fremd in gesamt, pfad
@@ -332,7 +333,7 @@ class TestAnlegen:
             welt.url("/papers/create/"), {**basis, "name": "Dorfplatz", "main_organization": str(welt.rat_md.pk)}
         )
         assert antwort.status_code == 302
-        assert SessionPaper.objects.get(name="Dorfplatz").body == welt.mitglied
+        assert filtern(SessionPaper.objects, name="Dorfplatz").get().body == welt.mitglied
         # Gewählte Körperschaft und federführendes Gremium passen nicht zusammen: Formularfehler
         fehler = welt.client.post(
             welt.url("/papers/create/"),
@@ -345,13 +346,13 @@ class TestAnlegen:
         )
         assert fehler.status_code == 200
         assert "gehört zu einer anderen Körperschaft" in fehler.content.decode()
-        assert not SessionPaper.objects.filter(name="Widerspruch").exists()
+        assert not filtern(SessionPaper.objects, name="Widerspruch").exists()
         # Ohne Gremium mit gewählter Körperschaft
         ohne = welt.client.post(
             welt.url("/papers/create/"), {**basis, "name": "Anfrage", "body": str(welt.mitglied.pk)}
         )
         assert ohne.status_code == 302
-        assert SessionPaper.objects.get(name="Anfrage").body == welt.mitglied
+        assert filtern(SessionPaper.objects, name="Anfrage").get().body == welt.mitglied
 
     def test_vorlage_ohne_gremium_verlangt_die_koerperschaft(self) -> None:
         # Sonst landete sie still bei der Standardkörperschaft und wäre mit der Nummer dort festgelegt
@@ -361,7 +362,7 @@ class TestAnlegen:
         )
         assert antwort.status_code == 200
         assert "Bitte die Körperschaft wählen" in antwort.content.decode()
-        assert not SessionPaper.objects.filter(name="Ohne Zuordnung").exists()
+        assert not filtern(SessionPaper.objects, name="Ohne Zuordnung").exists()
 
     def test_nummernhinweis_beim_anlegen_je_koerperschaft(self) -> None:
         welt = _welt()
@@ -416,7 +417,7 @@ class TestAnlegen:
         )
         assert antwort.status_code == 200
         assert "nur mit Gremien derselben Körperschaft" in antwort.content.decode()
-        assert not SessionMeeting.objects.filter(name="Gemeinsam über Grenzen").exists()
+        assert not filtern(SessionMeeting.objects, name="Gemeinsam über Grenzen").exists()
 
     def test_jahresplanung_gremien_gruppiert(self) -> None:
         welt = _welt()

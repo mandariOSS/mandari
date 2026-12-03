@@ -35,6 +35,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -658,6 +659,7 @@ _VERGLEICHE: dict[str, Any] = {
     "istartswith": lambda w, x: (w or "").casefold().startswith((x or "").casefold()),
     "endswith": lambda w, x: (w or "").endswith(x),
     "in": lambda w, x: w in x,
+    "regex": lambda w, x: re.search(x, w or "") is not None,
 }
 
 

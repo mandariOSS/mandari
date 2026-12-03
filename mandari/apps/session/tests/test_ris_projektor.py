@@ -28,7 +28,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import SecurityAuditLog
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.common.models import IdentifierBase
 from apps.events import registry
 from apps.events.dispatch import deliver_batch, ensure_subscription, rewind
@@ -493,7 +493,10 @@ def test_stammdaten_ereignisweg_gleicht_vollbau_und_spiegel(
 def test_vergleich_zeigt_eine_aenderung_ohne_ereignis(welt: Welt) -> None:
     """Der Vergleich ist nicht blind: Ändert sich der Bestand ohne Ereignis, weicht der Schatten ab."""
     _start(welt)
-    SessionMeeting.objects.filter(pk=welt.sitzung.pk).update(name="Umbenannt ohne Meldung", updated_at=timezone.now())
+    SessionMeeting.objects.filter(pk=welt.sitzung.pk).update(
+        name=verschluesseln(welt.sitzung.tenant, "session.SessionMeeting.name", "Umbenannt ohne Meldung"),
+        updated_at=timezone.now(),
+    )
     SessionPaper.objects.filter(pk=welt.entwurf.pk).update(status="approved", updated_at=timezone.now())
     _spiegeln(welt)
 
@@ -627,7 +630,10 @@ def test_befehl_aufbauen_vergleichen_loeschen(welt: Welt, settings: Any) -> None
 
 def test_befehl_vergleichen_streng_bei_abweichung(welt: Welt) -> None:
     _start(welt)
-    SessionMeeting.objects.filter(pk=welt.sitzung.pk).update(name="Ohne Meldung", updated_at=timezone.now())
+    SessionMeeting.objects.filter(pk=welt.sitzung.pk).update(
+        name=verschluesseln(welt.sitzung.tenant, "session.SessionMeeting.name", "Ohne Meldung"),
+        updated_at=timezone.now(),
+    )
     _spiegeln(welt)
     with pytest.raises(SystemExit) as ende:
         _befehl("vergleichen", "--mandant", str(welt.tenant.pk), "--streng")
