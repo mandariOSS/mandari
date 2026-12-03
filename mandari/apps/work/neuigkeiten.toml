@@ -97,7 +97,7 @@ text = """Die Antwort auf eine Frage unter der Suche sieht jetzt aus wie ein Ant
 datum = 2026-12-02
 version = ""
 bereich = "dokumente"
-titel = "Kommentare an Dokumenten sind Ende-zu-Ende verschlüsselt, wenn Sie es einschalten."
+titel = "Kommentare an Dokumenten lassen sich Ende-zu-Ende verschlüsseln."
 text = """Hat Ihre Organisation die Ende-zu-Ende-Verschlüsselung eingeschaltet, verschlüsselt der Editor \
 auch Kommentare, Antworten und Notizen zu Vorschlägen an Dokumenten in Ihrem Browser. Der Vorschlag selbst \
 bleibt lesbar, er ändert ja den Text. Gäste kommentieren wie bisher; ihre Beiträge sind nicht verschlüsselt."""
