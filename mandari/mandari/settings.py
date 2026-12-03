@@ -999,6 +999,10 @@ INSIGHT_CHAT_DAILY_MAX_CALLS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_CALLS"
 INSIGHT_CHAT_DAILY_MAX_TOKENS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_TOKENS", "1000000"))
 # Höchstens so viele Antworten des KI-Assistenten laufen zugleich (Belegung vor dem Anbieteraufruf)
 INSIGHT_CHAT_MAX_CONCURRENT = int(os.environ.get("INSIGHT_CHAT_MAX_CONCURRENT", "8"))
+# KI-Assistent im Bürgerportal ein oder aus (Issue #1767), unabhängig von Zusammenfassungen und KI-Verortung, die am
+# Schalter „KI im Bürgerportal aktiviert“ der KI-Einstellungen hängen. Aus: keine Antworten, die Seite meldet „nicht
+# verfügbar“, kein Eintrag in der Navigation.
+INSIGHT_KI_ASSISTENT = os.environ.get("INSIGHT_KI_ASSISTENT", "true").lower() in ("true", "1", "yes")
 # Adresssuche der Nachbarschaftsseite ohne Straßenverzeichnis: Abrufe beim Geokodierdienst je Aufrufer und insgesamt
 # je Minute (Treffer aus dem Cache zählen nicht)
 INSIGHT_PHOTON_PER_IP_MINUTE = int(os.environ.get("INSIGHT_PHOTON_PER_IP_MINUTE", "25"))
