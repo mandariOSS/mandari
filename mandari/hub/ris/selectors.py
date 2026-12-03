@@ -2564,6 +2564,15 @@ def consultations_of_agenda_items(external_ids: Iterable[str]) -> QuerySet[OParl
     )
 
 
+def first_consultation_of_agenda_item(external_id: str) -> OParlConsultation | None:
+    """
+    Erste Beratung mit Vorlage unter einem Tagesordnungspunkt (kleinste Kennung), Vorlage mitgeladen. Dieselbe
+    Reihenfolge wie ``preparation_papers_of_agenda_items``: Die Diskussion eines TOPs hängt an der Vorlage, die die Seite
+    zuerst zeigt (Issue #1697).
+    """
+    return consultations_of_agenda_items([external_id]).select_related("paper").order_by("pk").first()
+
+
 def consultations_at_other_agenda_items(
     paper_ids: Iterable[object], agenda_item_external_ids: Iterable[str]
 ) -> QuerySet[OParlConsultation]:

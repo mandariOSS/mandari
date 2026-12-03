@@ -160,9 +160,7 @@ def get_primary_paper_for_item(agenda_item: OParlAgendaItem | None) -> OParlPape
     """
     if agenda_item is None or not agenda_item.external_id:
         return None
-    consultation = (
-        ris.consultations_of_agenda_items([agenda_item.external_id]).select_related("paper").order_by("pk").first()
-    )
+    consultation = ris.first_consultation_of_agenda_item(agenda_item.external_id)
     if consultation is None:
         # Rückfall: die Beratung, die der TOP selbst nennt (Issue #1523)
         consultation = ris.consultation_named_by_agenda_item(agenda_item)

@@ -93,15 +93,20 @@ def e2e_daten(kommentar: Any, motion: Any) -> dict[str, Any] | None:
 
 
 def e2e_konfig(motion: Any, membership: Any) -> dict[str, Any]:
-    """Schreibt diese Person im Editor verschlüsselt? Nur Mitglieder der Gruppe der eigenen Organisation."""
+    """
+    Schreibt diese Person im Editor verschlüsselt? Nur Mitglieder der Gruppe der eigenen Organisation. Den Schalter
+    liest sie aus der mit dem Dokument vorgeladenen Organisation (``organization__e2e_raum``), ohne eigene Abfrage.
+    """
     from apps.work.e2e import dienste
 
-    aktiv = (
+    raum = getattr(motion.organization, "e2e_raum", None)
+    aktiv = bool(
         motion.organization_id == membership.organization_id
-        and dienste.ist_aktiv(motion.organization)
+        and raum is not None
+        and raum.aktiv
         and dienste.darf_teilnehmen(membership)
     )
-    return {"aktiv": aktiv, "org": membership.organization.slug, "ort": str(motion.pk)}
+    return {"aktiv": aktiv, "org": motion.organization.slug, "ort": str(motion.pk)}
 
 
 class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
@@ -208,7 +213,12 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "documents"
 
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
+        # Organisation samt Schalter der Ende-zu-Ende-Verschlüsselung in derselben Abfrage (``e2e_konfig``)
+        motion = get_object_or_404(
+            Motion.objects.select_related("organization__e2e_raum"),
+            id=kwargs.get("motion_id"),
+            organization=self.organization,
+        )
 
         access_level = self._get_access_level(motion)
         if access_level == "none":
