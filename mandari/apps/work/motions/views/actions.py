@@ -117,10 +117,13 @@ class MotionAIAssistantView(WorkViewMixin, View):
         „Fragen an die Ratsdaten“ (``apps.work.ris.fragen``), mit Fußnoten, offenen Punkten und Belegprüfung. An den
         KI-Dienst geht nur die Frage, weder das Dokument noch die Markierung; mitgeschickter Text wird nicht gelesen.
 
-        Antwort: ``html`` (Darstellung im KI-Bereich, vom Server maskiert wie jede Seite), ``einfuegen`` (Absätze mit
-        ``[1]`` und Quellenverzeichnis mit öffentlichen Adressen, für den Editor bereinigt) und ``text`` (dasselbe als
-        Text zum Kopieren). Ist keine Antwort möglich, steht der Grund in ``hinweis``.
+        Antwort: ``html`` (Darstellung im KI-Bereich, vom Server maskiert wie jede Seite), ``vorschlag`` (dieselbe
+        Antwort in einem Absatz mit Quellen, für einen Änderungsvorschlag der KI an der markierten Stelle, mit
+        ``notiz``: Zeile „Belegprüfung“), ``einfuegen`` (Absätze mit ``[1]`` und Quellenverzeichnis mit öffentlichen
+        Adressen, für den Editor bereinigt, „Direkt übernehmen“) und ``text`` (dasselbe als Text zum Kopieren). Ist
+        keine Antwort möglich, steht der Grund in ``hinweis``.
         """
+        from apps.work.motions import vorschlaege
         from apps.work.ris import fragen, selectors
 
         if not self.membership.has_permission("ris.view"):
@@ -141,8 +144,17 @@ class MotionAIAssistantView(WorkViewMixin, View):
             request=request,
         )
         if not antwort.absaetze:  # nur offene Punkte: nichts einzufügen
-            return JsonResponse({**inhalt, "html": html, "einfuegen": "", "text": ""})
-        return JsonResponse({**inhalt, "html": html, "einfuegen": antwort.editor_html(), "text": antwort.kopiertext()})
+            return JsonResponse({**inhalt, "html": html, "vorschlag": "", "notiz": "", "einfuegen": "", "text": ""})
+        return JsonResponse(
+            {
+                **inhalt,
+                "html": html,
+                "vorschlag": antwort.vorschlagstext(vorschlaege.VORSCHLAG_MAX),
+                "notiz": f"Recherche in den Ratsdaten. {antwort.belegpruefung_text}",
+                "einfuegen": antwort.editor_html(),
+                "text": antwort.kopiertext(),
+            }
+        )
 
 
 class MotionCommentView(WorkViewMixin, View):

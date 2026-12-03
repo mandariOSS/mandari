@@ -226,6 +226,10 @@ export interface ChatMessage {
   einfuegen?: string | null
   /** Recherche in den Ratsdaten: dieselbe Antwort als Text mit Quellen (zum Kopieren) */
   kopiertext?: string
+  /** Recherche in den Ratsdaten: Antwort in einem Absatz mit Quellen für einen Änderungsvorschlag am Rand */
+  vorschlag?: string | null
+  /** Recherche in den Ratsdaten: Notiz am Vorschlag (Zeile „Belegprüfung“) */
+  notiz?: string
 }
 
 export interface Revision {
@@ -2431,6 +2435,8 @@ export const documentEditor = defineComponent(() => {
                 content: String(data.html),
                 einfuegen: data.einfuegen ? String(data.einfuegen) : null,
                 kopiertext: data.text ? String(data.text) : '',
+                vorschlag: data.vorschlag ? String(data.vorschlag) : null,
+                notiz: data.notiz ? String(data.notiz) : '',
               })
             } else {
               this.chatMessages.push({ role: 'ai', content: escapeHtml(String(data.hinweis || 'Keine Antwort.')) })
@@ -2502,18 +2508,51 @@ export const documentEditor = defineComponent(() => {
     },
 
     /**
-     * Antwort der Recherche an der Schreibmarke einfügen: Absätze mit Fußnoten [1] und Quellenverzeichnis (#1488).
-     * Nur im Modus „Bearbeiten“; im Vorschlagsmodus und beim Ansehen bleibt das Kopieren.
+     * Antwort der Recherche als Änderungsvorschlag der KI an der markierten Stelle (#1488, wie jedes KI-Ergebnis seit
+     * #1584): eine Fassung in einem Absatz mit Fußnoten und Quellen, die Zeile „Belegprüfung“ als Notiz. Markiert wird
+     * erst jetzt; die Markierung ging nie an den KI-Dienst.
+     */
+    async kiBelegAlsVorschlag(index: number): Promise<void> {
+      const nachricht = this.chatMessages[index]
+      if (!nachricht?.vorschlag || !editor || editor.isDestroyed) return
+      const target = captureAiTarget(editor)
+      if (!target) {
+        showToast(
+          'Markieren Sie die Stelle, an der die Antwort stehen soll, und wählen Sie dann „Als Vorschlag“.',
+          'info',
+        )
+        return
+      }
+      try {
+        if (await this._kiAlsVorschlag(target, escapeHtml(nachricht.vorschlag), nachricht.notiz ?? '')) {
+          nachricht.vorschlag = null
+          nachricht.einfuegen = null
+          this.chatMessages.push({
+            role: 'ai',
+            content: 'Der Vorschlag steht jetzt am Rand und wartet auf Ihre Entscheidung.',
+          })
+        }
+      } finally {
+        target.release()
+      }
+    },
+
+    /**
+     * Antwort der Recherche an der Schreibmarke einfügen: Absätze mit Fußnoten [1] und Quellenverzeichnis (#1488;
+     * im neuen Editor „Direkt übernehmen“). Nur im Modus „Bearbeiten“; sonst bleiben Vorschlag und Kopieren.
      */
     kiBelegEinfuegen(index: number): void {
       const nachricht = this.chatMessages[index]
       if (!nachricht?.einfuegen || !editor || editor.isDestroyed) return
       if (!editor.isEditable) {
-        showToast('Einfügen geht nur beim Bearbeiten. Sie können die Antwort kopieren.', 'info')
+        showToast('Übernehmen geht nur beim Bearbeiten. Sie können die Antwort kopieren.', 'info')
         return
       }
-      editor.chain().focus().insertContent(bereinigeKiHtml(nachricht.einfuegen)).run()
+      // An der Schreibmarke: Eine Markierung (etwa für „Als Vorschlag“) wird nicht überschrieben
+      const ende = editor.state.selection.to
+      editor.chain().focus().setTextSelection(ende).insertContent(bereinigeKiHtml(nachricht.einfuegen)).run()
       nachricht.einfuegen = null
+      nachricht.vorschlag = null
       this.chatMessages.push({ role: 'ai', content: 'Die Antwort steht mit Quellenverzeichnis an der Schreibmarke.' })
     },
 
@@ -3111,7 +3150,7 @@ export const documentEditor = defineComponent(() => {
     },
 
     /** Vorschlag der KI für die gemerkte Stelle anlegen; false, wenn es nicht ging (mit Hinweis) */
-    async _kiAlsVorschlag(target: AiTarget, inhalt: string): Promise<boolean> {
+    async _kiAlsVorschlag(target: AiTarget, inhalt: string, notiz = ''): Promise<boolean> {
       if (!editor || target.editor !== editor || editor.isDestroyed) return false
       const from = target.from.position
       const to = target.to.position
@@ -3138,7 +3177,7 @@ export const documentEditor = defineComponent(() => {
       this._selectionTo = to
       this.inlineSelectedText = target.text
       this.vorschlagText = neu
-      this.vorschlagNotiz = ''
+      this.vorschlagNotiz = notiz
       return this.vorschlagSenden(true)
     },
 
