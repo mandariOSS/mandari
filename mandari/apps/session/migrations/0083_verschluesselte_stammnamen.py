@@ -5,7 +5,7 @@ from django.db.models.functions import Length
 
 import apps.common.feldverschluesselung
 
-#: Verschlüsselte Namen je Modell mit der Länge, auf die der Rückweg die Spalte wieder begrenzt (session.0082)
+#: Verschlüsselte Namen je Modell mit der Länge, auf die der Rückweg die Spalte wieder begrenzt (session.0083)
 TEXTFELDER = {
     "SessionBody": {"name": 255, "short_name": 50},
     "SessionLegislativeTerm": {"name": 255},
@@ -33,14 +33,14 @@ def rueckweg_pruefen(apps, schema_editor):
                 befunde.append(f"{modell}.{feld} länger als {laenge} Zeichen")
     if befunde:
         raise RuntimeError(
-            f"session.0082 zurück: {'; '.join(befunde)}. Erst mit FELDVERSCHLUESSELUNG=aus manage.py "
+            f"session.0083 zurück: {'; '.join(befunde)}. Erst mit FELDVERSCHLUESSELUNG=aus manage.py "
             "inhalte_verschluesseln --rueckwaerts ausführen und zu lange Namen kürzen."
         )
 
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0081_verschluesselte_titel"),
+        ("session", "0082_verschluesselte_titel"),
     ]
 
     operations = [
