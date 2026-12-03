@@ -353,6 +353,13 @@ class Zugriff(frozenset[str]):
             str(paper.body_id) in self.vorlage_koerperschaften or str(paper.lead_department_id) in self.vorlage_aemter
         )
 
+    def sieht_noe_niederschrift(self, meeting: Any) -> bool:
+        """
+        Nichtöffentliche Teile der Niederschrift dieser Sitzung: das eigene Recht ``niederschrift.noe_sehen`` an der
+        Sitzung und deren Nichtöffentliches (heute folgen beide aus demselben Häkchen, mit der Rollenmatrix getrennt).
+        """
+        return self.gilt_fuer("niederschrift.noe_sehen", meeting) and self.sieht_noe_sitzung(meeting)
+
     def sieht_sitzung(self, meeting: Any) -> bool:
         """Einzelne Sitzung nach :meth:`sitzung_q`."""
         return self._grund(SITZUNG_NOE[1], meeting) and (bool(meeting.is_public) or self.sieht_noe_sitzung(meeting))
