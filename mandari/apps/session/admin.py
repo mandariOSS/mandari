@@ -441,8 +441,27 @@ class SessionTenantAdmin(ModelAdmin):
 # =============================================================================
 
 
+class _BefehlOhneAdminTransaktion(admin.ModelAdmin):
+    """
+    Speichern und Löschen ohne die Transaktion, die Djangos Admin bei POST darum legt: Befehle laufen in ihrer eigenen
+    Transaktion und nie in einer offenen (die Quittung ist festgeschrieben, bevor der Aufrufer sie erhält). Als Basis
+    hinter Unfolds ``ModelAdmin`` eingehängt (MRO), damit dessen Anpassungen (Formular-Helfer, Aktionen) erhalten bleiben
+    und nur Djangos ``changeform_view``/``delete_view`` ersetzt sind.
+    """
+
+    @csrf_protect_m
+    def changeform_view(
+        self, request: HttpRequest, object_id: Any = None, form_url: str = "", extra_context: Any = None
+    ) -> Any:
+        return self._changeform_view(request, object_id, form_url, extra_context)
+
+    @csrf_protect_m
+    def delete_view(self, request: HttpRequest, object_id: Any, extra_context: Any = None) -> Any:
+        return self._delete_view(request, object_id, extra_context)
+
+
 @admin.register(SessionRole)
-class SessionRoleAdmin(ModelAdmin):
+class SessionRoleAdmin(ModelAdmin, _BefehlOhneAdminTransaktion):
     """
     Rollen der Session-Mandanten (nur Rollen, keine Zuweisungen an Personen).
 
@@ -450,7 +469,8 @@ class SessionRoleAdmin(ModelAdmin):
     ``session.role.create``/``.update``/``.delete`` im Namen des eigenen Zugangs im Mandanten – mit denselben Regeln
     (nur im eigenen Umfang, letzter Administrator-Zugang, keine Rolle mit Zuweisungen löschen) und mit Prüfprotokoll.
     Ohne Zugang mit dem Recht „Benutzer verwalten“ im Mandanten weist der Befehl ab und nichts wird gespeichert.
-    Priorität und Farbe (ohne Rechtewirkung) speichert der Admin danach direkt; „Systemrolle“ ist nur lesbar.
+    Priorität und Farbe (ohne Rechtewirkung) speichert der Admin danach direkt; „Systemrolle“ ist nur lesbar, das
+    wirkungslose Häkchen „OParl-API-Zugang“ steht nicht im Formular.
     """
 
     list_display = ["name", "tenant", "is_admin", "is_system_role", "priority"]
@@ -462,18 +482,6 @@ class SessionRoleAdmin(ModelAdmin):
     actions = None
 
     _ABGEWIESEN = "_session_rolle_abgewiesen"
-
-    # Befehle laufen in ihrer eigenen Transaktion und nie in einer offenen (die Quittung ist festgeschrieben, bevor der
-    # Aufrufer sie erhält). Djangos Admin legt um Speichern und Löschen sonst eine eigene Transaktion.
-    @csrf_protect_m
-    def changeform_view(
-        self, request: HttpRequest, object_id: Any = None, form_url: str = "", extra_context: Any = None
-    ) -> Any:
-        return self._changeform_view(request, object_id, form_url, extra_context)
-
-    @csrf_protect_m
-    def delete_view(self, request: HttpRequest, object_id: Any, extra_context: Any = None) -> Any:
-        return self._delete_view(request, object_id, extra_context)
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         # Der Mandant einer bestehenden Rolle ändert sich nicht (der Befehl kennt keinen Wechsel)
@@ -627,10 +635,8 @@ class SessionRoleAdmin(ModelAdmin):
         (
             "API",
             {
-                "fields": (
-                    "can_access_api",
-                    "can_access_oparl_api",
-                ),
+                # „OParl-API-Zugang“ (HIDDEN_ROLE_FLAGS) fehlt bewusst: ohne Wirkung und dem Befehl unbekannt
+                "fields": ("can_access_api",),
             },
         ),
         (

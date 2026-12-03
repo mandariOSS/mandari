@@ -128,3 +128,21 @@ def test_kein_sammelloeschen(tenant: SessionTenant, rollen: dict[str, SessionRol
     client = _betrieb(tenant, rollen["admin"])
     seite = client.get(reverse("admin:session_sessionrole_changelist")).content.decode()
     assert "delete_selected" not in seite
+
+
+def test_aenderungsseite_mit_unfold_und_ohne_wirkungsloses_haekchen(
+    tenant: SessionTenant, rollen: dict[str, SessionRole]
+) -> None:
+    from django.contrib.admin import ModelAdmin as DjangoModelAdmin
+    from unfold.admin import ModelAdmin as UnfoldModelAdmin
+
+    from apps.session.admin import SessionRoleAdmin
+
+    # Unfolds changeform_view läuft weiter, nur Djangos Transaktion darunter entfällt
+    reihenfolge = SessionRoleAdmin.__mro__
+    assert reihenfolge.index(UnfoldModelAdmin) < reihenfolge.index(DjangoModelAdmin)
+    client = _betrieb(tenant, rollen["admin"])
+    seite = client.get(reverse("admin:session_sessionrole_change", args=[rollen["viewer"].pk]))
+    assert seite.status_code == 200
+    assert 'name="can_access_oparl_api"' not in seite.content.decode()
+    assert 'name="can_access_api"' in seite.content.decode()
