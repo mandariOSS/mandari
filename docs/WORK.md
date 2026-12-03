@@ -263,7 +263,8 @@ Issue #1695); den Token braucht Work bei jedem Aufruf.
   (auch mit demselben Token), hält Work den Antrag nicht über die neue Verbindung fest (409). Die Vormerkung bleibt,
   und `can_submit` sperrt einen erneuten Versand, damit bei der neuen Verwaltung kein zweiter Antrag entsteht. Über
   dieselbe Verbindung sendet eine Wiederholung nicht noch einmal, auch nicht nach einer Änderung am Dokument (neuer
-  Schlüssel), sondern hält nur die Vormerkung fest.
+  Schlüssel), sondern hält nur die Vormerkung fest; wiederholen darf wie beim Festhalten nur die Person, die
+  eingereicht hat.
   Bei der Verwaltung gehört eine Einreichung zum Zugang, mit dem sie einging. Mit einem neuen Zugang bleibt der
   Stand früherer Einreichungen beim letzten abgerufenen.
 - Dateien: `apps/work/motions/verwaltung_entfernt.py`, `apps/session/api/verbund.py`; Tests

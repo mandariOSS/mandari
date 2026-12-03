@@ -726,6 +726,31 @@ def test_vormerkung_und_wiederholung_ueber_dieselbe_verbindung(
     assert ris_submission.can_submit(antrag, autorin) == (False, "Dieses Dokument wurde bereits eingereicht.")
 
 
+def test_wiederholung_der_vormerkung_nur_durch_die_einreichende_person(
+    org: Any, antrag: Motion, autorin: Any, make_member: Any, gegenstelle: list[httpx.Request]
+) -> None:
+    """Ein anderes Mitglied mit Einreichungs- und Bearbeitungsrecht übernimmt die Vormerkung nicht."""
+    receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    kollegin = make_member(org, EDITOR, email="kollegin@example.org")
+    Motion.objects.filter(pk=antrag.pk).update(responsible=kollegin)
+    antrag = Motion.objects.get(pk=antrag.pk)
+    gegenstelle.clear()
+
+    erlaubt, grund = ris_submission.can_submit(antrag, kollegin)
+    with pytest.raises(ris_submission.SubmissionError) as fehler:
+        ris_submission.submit_motion(antrag, kollegin, ris_submission.build_prefill(antrag))
+
+    assert not erlaubt and str(fehler.value) == grund and "nur die Person" in grund
+    assert gegenstelle == []
+    vormerkung = ris_submission.remote_submitter(org.pk, receipt.aggregate_id)
+    assert vormerkung is not None and vormerkung[0] == str(autorin.pk)
+    assert RemoteSubmission.objects.get(motion=antrag).feedback_at is None
+    # Die einreichende Person schließt ab
+    assert ris_submission.can_submit(antrag, autorin) == (True, "")
+    eingereicht = _einreichen(antrag, autorin)
+    assert eingereicht.feedback_at is not None and SessionApplication.objects.count() == 1
+
+
 def test_ohne_verbindung_kein_zweites_lesen(antrag: Motion, autorin: Any, gegenstelle: list[httpx.Request]) -> None:
     """Las der Aufrufer keine Verbindung, sendet ``send_submission`` nicht über eine inzwischen bestehende."""
     gegenstelle.clear()

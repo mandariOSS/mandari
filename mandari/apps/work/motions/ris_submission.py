@@ -363,9 +363,10 @@ def can_submit(motion, membership) -> tuple[bool, str]:
     remote = _remote_submission(motion)
     if motion.session_application_id or (remote is not None and not vorgemerkt(remote)):
         return False, "Dieses Dokument wurde bereits eingereicht."
-    if remote is not None and not _vormerkung_gilt(motion, remote):
-        # Angenommen, aber nicht festgehalten, und die Verbindung ist eine andere: kein zweiter Antrag anderswo
-        return False, _vorgemerkt_anderswo(remote)
+    gesperrt = _vormerkung_sperrt(motion, remote, membership) if remote is not None else ""
+    if gesperrt:
+        # Angenommen, aber nicht festgehalten: Wiederholen darf nur, wer eingereicht hat, über dieselbe Verbindung
+        return False, gesperrt
     # Nichtöffentliche Unterlagen verlassen Work nicht (Issue #873)
     if motion.is_sworn_in_only():
         return False, "Dokumente aus „Nichtöffentliche Vorgänge“ werden nicht eingereicht."
@@ -401,29 +402,35 @@ def vorgemerkt(remote: Any) -> bool:
     return remote.feedback_at is None
 
 
-def _vormerkung_gilt(motion: Any, remote: Any) -> bool:
+def _vormerkung_sperrt(motion: Any, remote: Any, membership: Any) -> str:
     """
-    Gilt eine Vormerkung noch für die aktuelle Verbindung (dieselbe Fassung wie beim Senden)? Dann darf die Wiederholung
-    mit demselben Schlüssel dieselbe Quittung holen und festhalten; sonst ist ein erneuter Versand gesperrt.
+    Grund, warum eine Vormerkung keine Wiederholung zulässt, sonst leer. Wiederholen (nur festhalten, siehe
+    ``send_submission``) darf wie beim Festhalten nur die Person, die eingereicht hat, und nur über dieselbe Fassung der
+    Verbindung wie beim Senden (``remember_remote_submitter``). Andere Personen, eine geänderte Verbindung oder eine
+    abgelaufene Vormerkung sperren den erneuten Versand, damit kein zweiter Antrag entsteht.
     """
     vormerkung = remote_submitter(motion.organization_id, remote.application_id)
     connection = get_connection(motion.organization)
-    return (
-        vormerkung is not None
-        and connection is not None
-        and connection.is_remote
-        and vormerkung[1] == connection_version(connection)
-    )
+    if (
+        vormerkung is None
+        or connection is None
+        or not connection.is_remote
+        or vormerkung[1] != connection_version(connection)
+    ):
+        return _vorgemerkt(
+            remote,
+            "Damit kein zweiter Antrag entsteht, ist ein erneutes Einreichen gesperrt. Bitte "
+            "klären Sie den Stand mit dieser Verwaltung.",
+        )
+    if vormerkung[0] != str(membership.pk):
+        return _vorgemerkt(remote, "Abschließen kann die Einreichung nur die Person, die sie eingereicht hat.")
+    return ""
 
 
-def _vorgemerkt_anderswo(remote: Any) -> str:
+def _vorgemerkt(remote: Any, folge: str) -> str:
     verwaltung = remote.tenant_name or "der bisher verbundenen Verwaltung"
     nummer = f" (Eingangsnummer {remote.reference})" if remote.reference else ""
-    return (
-        f"Dieses Dokument ist bei {verwaltung}{nummer} eingegangen; seitdem wurde die Verbindung zur Verwaltung "
-        "geändert. Damit kein zweiter Antrag entsteht, ist ein erneutes Einreichen gesperrt. Bitte klären Sie den Stand "
-        "mit dieser Verwaltung."
-    )
+    return f"Dieses Dokument ist bei {verwaltung}{nummer} eingegangen, aber in Work nicht abgeschlossen. {folge}"
 
 
 def _remote_submission(motion) -> Any:
@@ -739,10 +746,10 @@ def send_submission(
         raise SubmissionError(reason)
     vormerkung = _remote_submission(motion) if connection.is_remote else None
     if vormerkung is not None and vorgemerkt(vormerkung):
-        # Schon angenommen (``can_submit``: über dieselbe Verbindung): nie ein zweites Mal senden. Nach einer Änderung am
-        # Dokument hätte die Wiederholung einen neuen Schlüssel und ergäbe einen zweiten Antrag, mit dem alten Schlüssel
-        # einen Konflikt (anderer Inhalt); die Wiederholung hält deshalb nur die Vormerkung fest.
-        remember_remote_submitter(motion.organization_id, vormerkung.application_id, membership.pk, connection)
+        # Schon angenommen (``can_submit``: dieselbe Person über dieselbe Verbindung): nie ein zweites Mal senden. Nach
+        # einer Änderung am Dokument hätte die Wiederholung einen neuen Schlüssel und ergäbe einen zweiten Antrag, mit
+        # dem alten Schlüssel einen Konflikt (anderer Inhalt); die Wiederholung hält deshalb nur die Vormerkung fest.
+        # Die vorgemerkte Person bleibt (kein erneutes ``remember_remote_submitter``).
         return _quittung_der_vormerkung(vormerkung)
 
     # Vor dem Lesen der Anlagen: Der Schlüssel gehört zum Stand, den diese Anfrage geprüft hat.
