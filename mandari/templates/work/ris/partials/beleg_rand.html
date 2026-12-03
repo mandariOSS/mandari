@@ -31,7 +31,7 @@ gespeichert und wäre nach einem Seitenwechsel weg.
 <section aria-labelledby="{{ praefix }}-weitere-titel" class="wf-beleg-verzeichnis" data-testid="{{ praefix }}-weitere">
     <h3 id="{{ praefix }}-weitere-titel">Außerdem abgerufen</h3>
     <ul>
-        {% for fundstelle in beleg.weitere %}<li><c-ui.textlink href="{{ fundstelle.url }}" extern class="wrap-break-word">{{ fundstelle.titel }}</c-ui.textlink></li>{% endfor %}
+        {% for fundstelle in beleg.weitere %}<li><c-ui.textlink href="{{ fundstelle.url }}" extern class="wrap-break-word">{{ fundstelle.titel }}</c-ui.textlink>{% if fundstelle.eigen %}<c-form.hinweis>Eigene Quelle</c-form.hinweis>{% endif %}</li>{% endfor %}
     </ul>
 </section>
 {% endif %}

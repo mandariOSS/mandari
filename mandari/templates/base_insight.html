@@ -16,7 +16,7 @@
     {% if seo.author %}<meta name="author" content="{{ seo.author }}">{% endif %}
     {% if seo.robots %}<meta name="robots" content="{{ seo.robots }}">{% endif %}
 
-    {# Höchstens 70 Zeichen (Issue #939); Detail- und Stadtseiten leeren title_suffix, die Marke steht in og:site_name #}
+    {# Höchstens 70 Zeichen (Issue #939); Detail- und Stadtseiten nehmen den kurzen Zusatz „ | mandari“ (partials/titel_marke.html, #1309), der wegfällt, wenn er nicht passt #}
     <title>{% filter seitentitel %}{% block title %}mandari{% endblock %}{% block title_suffix %} | {% if insight_portal %}{{ insight_portal.name }}{% else %}mandari Insight{% endif %}{% endblock %}{% endfilter %}</title>
 
     <!-- Canonical URL -->

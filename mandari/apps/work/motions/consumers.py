@@ -10,6 +10,7 @@ Protocol: JSON messages with base64-encoded binary Yjs data.
 
 import base64
 import binascii
+import hashlib
 import logging
 import re
 import time
@@ -17,16 +18,11 @@ from urllib.parse import parse_qs
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
-from django.db import transaction
-from django.utils import timezone
-
-from apps.work.sanitize import sanitize_editor_html
 
 logger = logging.getLogger(__name__)
 
-# Serverseitige Revisionen im Kollaborationsmodus: höchstens alle 10 Minuten
-# (zusätzlich beim Disconnect des letzten Teilnehmers).
-REVISION_MIN_INTERVAL_SECONDS = 600
+# Gesichert wird über den Befehl work.document.save_live (Issue #1590): Fassungen im Kollaborationsmodus höchstens alle
+# zehn Minuten und beim Disconnect des letzten Teilnehmers (apps.work.befehle.dokument_live.LIVE_FASSUNG_ABSTAND).
 
 # Jede Verbindung prüft ihren Zugriff spätestens nach dieser Zeit neu, sobald sie etwas sendet oder eine Änderung
 # weitergeleitet bekommt – falls die Nachricht über einen Entzug sie nicht erreicht hat (Änderung ohne Signal,
@@ -161,6 +157,11 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         # ein spaetes yjs_save (Tab-Wechsel, beforeunload, destroy) darf den
         # inzwischen per POST gespeicherten Inhalt nicht mehr ueberschreiben (#184).
         self.veraltet = False
+        # Zuletzt gesicherter Stand (Fingerabdruck von Zustand und HTML, Fingerabdruck des Textes): Der Browser sichert
+        # alle paar Sekunden, auch ohne Änderung; ein unveränderter Stand geht nicht noch einmal an den Befehl.
+        self._gesichert: tuple[str, str] | None = None
+        # Der Befehl hat die letzte Sicherung abgelehnt (Recht, Größe): Der Browser bekommt yjs_save_rejected
+        self.sicherung_abgelehnt = False
         # Kennung des Editorfensters (#1018), leer bei älteren Clients
         self.fenster = ""
 
@@ -296,6 +297,9 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
                 # Fingerabdruck des gespeicherten Inhalts zurückmelden: Von diesem Stand
                 # geht der Client aus, wenn er später ohne Verbindung speichert (#184).
                 await self.send_json({"type": "yjs_saved", "content_hash": content_hash})
+            elif self.sicherung_abgelehnt:
+                # Nichts gesichert: Der Editor zeigt die Sicherung als offen statt „gespeichert“
+                await self.send_json({"type": "yjs_save_rejected", "reason": "abgelehnt"})
 
     def _schreibt(self) -> bool:
         return bool(self.user_info and self.user_info.get("access_level") == "edit")
@@ -493,136 +497,60 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
     @database_sync_to_async
     def _persist_yjs_state(self, data_b64, html=None):
         """
-        Save Yjs state (and optionally the rendered HTML) to the database.
-
-        Wenn der Client HTML mitliefert und der Nutzer Schreibrecht hat, wird
-        content_encrypted aktuell gehalten (wichtig für Export/Suche) und —
-        gedrosselt auf REVISION_MIN_INTERVAL_SECONDS — eine MotionRevision
-        angelegt.
+        Zustand des gemeinsamen Editors und (wenn mitgeschickt) den Text über den Befehl ``work.document.save_live``
+        sichern (Issue #1590): Stufe, Status-Sperre und Fassungen prüft der Befehl bei jedem Sichern. Liefert den
+        Fingerabdruck des gespeicherten Textes, ohne Text oder ohne Schreibrecht ``None``.
         """
-        from .models import Motion, content_fingerprint
-
+        # Auch der Yjs-Binärzustand darf nur von Schreibberechtigten persistiert werden - sonst könnte ein Nutzer mit
+        # view/comment den gemeinsamen Dokumentzustand überschreiben. Die Stufe der Verbindung entscheidet, ob es
+        # etwas zu sichern gibt; ob die Person (noch) schreiben darf, prüft der Befehl.
+        self.sicherung_abgelehnt = False
         if not data_b64 and html is None:
             return None
-
-        try:
-            # Den bisherigen Editor-Zustand nicht laden: Er wird ohnehin ersetzt und kann mehrere MB groß sein
-            motion = Motion.objects.defer(*Motion.YJS_FIELDS).get(id=self.document_id)
-        except Motion.DoesNotExist:
+        if not (self.user_info and self.user_info.get("access_level") == "edit"):
             return None
-
-        stored_content: str | None = None
-        try:
-            update_fields = []
-            can_write = bool(self.user_info and self.user_info.get("access_level") == "edit")
-            # Die Stufe stammt vom Verbindungsaufbau — wechselt das Dokument
-            # währenddessen in einen gesperrten Status (Statuswechsel-View
-            # broadcastet reload), darf ein noch offener Client nicht weiter
-            # persistieren. Serverseitig nachprüfen statt dem Client vertrauen;
-            # motions.edit_all behält über get_collab_access_level 'edit'.
-            if can_write and motion.is_status_locked:
-                can_write = self._schreibt_gesperrt(motion)
-            # Auch der Yjs-Binärzustand darf nur von Schreibberechtigten
-            # persistiert werden - sonst könnte ein Nutzer mit view/comment den
-            # gemeinsamen Dokumentzustand überschreiben (wird beim naechsten
-            # Verbindungsaufbau an alle Clients ausgeliefert).
-            if data_b64 and can_write:
-                motion.set_yjs_state(base64.b64decode(data_b64))
-                update_fields.extend(Motion.YJS_FIELDS)
-
-            content_changed = False
-            if html is not None and can_write:
-                # Gespeichert wird nur die Positivliste des Editors (apps/work/sanitize.py)
-                html = sanitize_editor_html(html)
-                try:
-                    old_content = motion.get_content_decrypted()
-                except Exception:
-                    old_content = ""
-                if html and html != old_content:
-                    motion.set_content_encrypted(html)
-                    update_fields.append("content_encrypted")
-                    content_changed = True
-                stored_content = html if html else old_content
-
-            if update_fields:
-                with transaction.atomic():
-                    # Zwischen der Prüfung oben und dem Schreiben liegt die Bereinigung. Wird das Dokument in
-                    # dieser Zeit freigegeben oder eingereicht, darf der Text nicht mehr hinein: Den Status unter
-                    # der Zeilensperre neu lesen (ein gleichzeitiger Statuswechsel wartet darauf) und die Stufe
-                    # für diesen Stand neu bestimmen. Die Bereinigung bleibt außerhalb der Sperre.
-                    aktuell = (
-                        Motion.objects.select_for_update()
-                        .defer("content_encrypted", *Motion.YJS_FIELDS)
-                        .get(id=self.document_id)
-                    )
-                    if aktuell.is_status_locked and not self._schreibt_gesperrt(aktuell):
-                        return None
-                    motion.save(update_fields=update_fields + ["updated_at"])
-
-            if content_changed:
-                self._create_revision_if_due(motion, html)
-        except Exception as e:
-            logger.warning(f"Failed to persist Yjs state for {self.document_id}: {e}")
+        stand = hashlib.sha256(f"{data_b64 or ''}|{html if html is not None else '-'}".encode()).hexdigest()
+        if self._gesichert is not None and self._gesichert[0] == stand:
+            return self._gesichert[1] or None
+        inhalt = {}
+        if data_b64:
+            inhalt["state"] = data_b64
+        if html is not None:
+            inhalt["content"] = html
+        ergebnis = self._sichern(inhalt)
+        if ergebnis is None:
             return None
-        return content_fingerprint(stored_content) if stored_content is not None else None
+        if ergebnis.quittung is None:
+            self.sicherung_abgelehnt = True
+            return None
+        content_hash = ergebnis.quittung.data.get("content_hash")
+        self._gesichert = (stand, content_hash or "")
+        return content_hash
 
-    def _schreibt_gesperrt(self, motion) -> bool:
-        """Darf diese Verbindung in ein Dokument mit Status-Sperre schreiben? (nur mit ``motions.edit_all``)"""
-        from apps.tenants.models import Membership
+    def _sichern(self, inhalt):
+        """``work.document.save_live`` für die Person der Verbindung; ``None``, wenn es das Dokument nicht mehr gibt."""
+        from apps.work import befehle
+        from apps.work.befehle.dokument_live import LIVE_SICHERN
 
-        membership = Membership.objects.filter(id=self.membership_id, is_active=True).first()
-        return membership is not None and motion.get_collab_access_level(membership) == "edit"
+        from .models import Motion
 
-    def _create_revision_if_due(self, motion, content, force=False):
-        """
-        Create a MotionRevision if the throttle window has passed (or force=True)
-        and the content actually differs from the latest revision.
-
-        Runs synchronously — call from within a database_sync_to_async context.
-        """
-        from .models import MotionRevision
-
-        if not content or not self.membership_id:
-            return
-
-        last_revision = motion.revisions.order_by("-created_at").first()
-
-        if not force and last_revision:
-            age = (timezone.now() - last_revision.created_at).total_seconds()
-            if age < REVISION_MIN_INTERVAL_SECONDS:
-                return
-
-        if last_revision:
-            try:
-                if last_revision.get_content_decrypted() == content:
-                    return
-            except Exception:
-                pass
-
-        try:
-            revision = MotionRevision(
-                motion=motion,
-                version=motion.revisions.count() + 1,
-                changed_by_id=self.membership_id,
-                change_summary="Automatische Sicherung (Kollaboration)",
+        organisation = Motion.objects.filter(id=self.document_id).values_list("organization_id", flat=True).first()
+        if organisation is None:
+            return None
+        ergebnis = befehle.ausfuehren_fuer(
+            self.user, organisation, LIVE_SICHERN, {"document": str(self.document_id), **inhalt}
+        )
+        if ergebnis.problem is not None:
+            # Abgelehnt (Recht, Status-Sperre, Größe) oder gescheitert: nie still, der Inhalt bleibt sonst ungesichert
+            logger.warning(
+                "Sicherung der Live-Bearbeitung von %s abgelehnt: %s %s",
+                self.document_id,
+                ergebnis.problem.status,
+                ergebnis.problem.kind,
             )
-            revision.set_content_encrypted(content)
-            revision.save()
-        except Exception as e:
-            logger.warning(f"Failed to create collab revision for {self.document_id}: {e}")
+        return ergebnis
 
     @database_sync_to_async
     def _create_disconnect_revision(self):
-        """Snapshot the current content when the last participant leaves."""
-        from .models import Motion
-
-        try:
-            motion = Motion.objects.defer(*Motion.YJS_FIELDS).get(id=self.document_id)
-        except Motion.DoesNotExist:
-            return
-
-        try:
-            content = motion.get_content_decrypted()
-        except Exception:
-            return
-        self._create_revision_if_due(motion, content, force=True)
+        """Letzte Verbindung schließt: Fassung vom aktuellen Stand (``work.document.save_live`` mit ``final``)."""
+        self._sichern({"final": True})
