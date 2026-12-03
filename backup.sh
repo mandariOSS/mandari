@@ -902,7 +902,7 @@ fi
 # Backup PostgreSQL
 # =============================================================================
 if run_step_to_file "Mandari-DB sichern" "$BACKUP_PATH/postgres.sql" \
-    docker exec "$DB_CONTAINER" pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"; then
+    docker exec "$DB_CONTAINER" pg_dump -U "$POSTGRES_USER" --exclude-table-data=public.suche_abschnitt "$POSTGRES_DB"; then
     DB_DUMP_SIZE=$(human_size "$BACKUP_PATH/postgres.sql")
     info "  Mandari-DB: $DB_DUMP_SIZE"
 else

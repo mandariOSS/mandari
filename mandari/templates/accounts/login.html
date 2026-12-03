@@ -1,5 +1,5 @@
 {% extends "accounts/base_auth.html" %}
-{% load demo_tags seitenkopf %}
+{% load anmeldedienst_tags demo_tags seitenkopf %}
 
 {# Titel und Beschreibung für die Trefferliste: „Anmelden | mandari“ und „mandari - Anmeldung“ meldeten die Bing Webmaster Tools als zu kurz (Issue #939) #}
 {% block title %}Anmelden bei Work und Session{% endblock %}
@@ -13,6 +13,15 @@
 {% block content %}
 {% demo_anmeldung as demo %}
 {% if demo %}{% include "accounts/_demo_zugaenge.html" %}{% endif %}
+{% anmeldedienste next as knoepfe %}
+{% if knoepfe %}
+<div class="mb-6 space-y-3" data-testid="anmeldedienste">
+    {% for beschriftung, adresse in knoepfe %}
+    <c-ui.button href="{{ adresse }}" size="lg" full icon="log-in">Mit {{ beschriftung }} anmelden</c-ui.button>
+    {% endfor %}
+    <p class="text-center text-sm text-gray-500 dark:text-gray-400">oder mit E-Mail-Adresse und Passwort</p>
+</div>
+{% endif %}
 <form method="post" novalidate class="space-y-6">
     {% csrf_token %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}

@@ -49,7 +49,9 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
                 {% if insight_questions_enabled %}
                 <li><c-insight.blatt-link href="{% insight_url 'question_portal' %}" rel="{% insight_rel 'question_portal' %}" icon="message-circle-question" area="ratsfragen">Ratsfragen</c-insight.blatt-link></li>
                 {% endif %}
+                {% if insight_ki_assistent %}
                 <li><c-insight.blatt-link href="{% insight_url 'chat' %}" rel="{% insight_rel 'chat' %}" icon="sparkle" area="ki">KI-Assistent</c-insight.blatt-link></li>
+                {% endif %}
                 <li><c-insight.blatt-link href="{% insight_url 'saved' %}" rel="{% insight_rel 'saved' %}" icon="bookmark" area="gespeichert">Gespeichert</c-insight.blatt-link></li>
                 {% if insight_subscriptions_enabled %}
                 <li><c-insight.blatt-link href="{% insight_url 'notifications' %}" rel="{% insight_rel 'notifications' %}" icon="bell" area="benachrichtigungen">Benachrichtigungen</c-insight.blatt-link></li>

@@ -14,6 +14,7 @@ Provides motion management with:
 """
 
 import hashlib
+import json
 import logging
 import uuid
 from collections.abc import Iterable, Iterator
@@ -2466,6 +2467,9 @@ class MotionComment(Mandantenbezug, models.Model):
 
     # Content
     content = VerschluesseltesTextfeld(verbose_name="Kommentar")
+    # Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): Megolm-Chiffrat und Absender; ``content`` bleibt dann leer
+    # (bei einem Änderungsvorschlag ohne Notiz steht dort die Beschreibung aus dem Dokumenttext)
+    e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")
 
     # Metadata
     author = models.ForeignKey(
@@ -2489,6 +2493,11 @@ class MotionComment(Mandantenbezug, models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def ist_verschluesselt(self) -> bool:
+        """Ende-zu-Ende verschlüsselt: lesbar nur im Browser der Mitglieder (Issue #1697)."""
+        return bool(self.e2e_inhalt)
 
     class Meta:
         verbose_name = "Antragskommentar"
@@ -2748,12 +2757,40 @@ class KiGuthabenBuchung(models.Model):
         return f"{self.organization.name} {self.get_art_display()} {self.credits} ({self.referenz})"
 
 
+#: Codes einer Störung bei einer anderen Installation (Issue #542); Texte in ``verwaltung_entfernt.MELDUNGEN``
+REMOTE_FEHLER_CHOICES = [
+    ("adresse", "Adresse ungültig"),
+    ("nur_https", "Nur über https"),
+    ("internes_netz", "Adresse im internen Netz"),
+    ("token", "Token ungültig"),
+    ("anmeldung", "Token abgelehnt"),
+    ("kein_recht", "Token ohne Einreichungsrecht"),
+    ("ueberlastet", "Gegenstelle ausgelastet"),
+    ("nicht_erreichbar", "Gegenstelle nicht erreichbar"),
+    ("antwort", "Unerwartete Antwort"),
+    ("nicht_gefunden", "Einreichung dort unbekannt"),
+    ("demo", "In der Demo abgeschaltet"),
+    ("getrennt", "Verbindung getrennt oder umgestellt"),
+    ("fehler", "Fehler beim Abruf"),
+]
+
+
 class AdministrationConnection(models.Model):
     """
     Verbindung einer Organisation zu einer Verwaltung (Session-Mandant) für die
     digitale Antragseinreichung (Issue #40). Die Verwaltung stellt einen
-    Einreichungs-Token (SessionAPIToken) aus; hier liegt nur dessen Hash.
+    Einreichungs-Token (SessionAPIToken) aus.
+
+    Betriebsart (Issue #542): ``lokal`` – die Verwaltung arbeitet in dieser Installation, hier liegt nur der Hash des
+    Tokens. ``entfernt`` – die Verwaltung arbeitet in einer anderen mandari-Installation. Adresse, Mandant und Name der
+    Gegenstelle, die Adresse des Rückmeldestands und das Token liegen mit dem Mandantenschlüssel der Organisation
+    verschlüsselt (Issue #1695); gelesen über ``remote_url``, ``remote_tenant``, ``remote_tenant_name``,
+    ``remote_feedback_url`` und ``get_remote_token``. ``tenant`` ist dann leer.
     """
+
+    LOKAL = "lokal"
+    ENTFERNT = "entfernt"
+    MODE_CHOICES = [(LOKAL, "Diese Installation"), (ENTFERNT, "Andere mandari-Installation")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.OneToOneField(
@@ -2765,6 +2802,8 @@ class AdministrationConnection(models.Model):
     tenant = models.ForeignKey(
         "session.SessionTenant",
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="work_connections",
         verbose_name="Verwaltung",
     )
@@ -2781,19 +2820,162 @@ class AdministrationConnection(models.Model):
     connected_at = models.DateTimeField(default=timezone.now, verbose_name="Verbunden am")
     last_used_at = models.DateTimeField(blank=True, null=True, verbose_name="Letzte Einreichung")
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
+    # -- Andere Installation (Issue #542) --------------------------------------------------------------------------
+    mode = models.CharField(
+        max_length=12, choices=MODE_CHOICES, default=LOKAL, db_default=LOKAL, verbose_name="Betriebsart"
+    )
+    remote_url_encrypted = EncryptedTextField(verbose_name="Adresse der Installation (verschlüsselt)")
+    remote_tenant_encrypted = EncryptedTextField(verbose_name="Mandant der Gegenstelle (verschlüsselt)")
+    remote_tenant_name_encrypted = EncryptedTextField(verbose_name="Name der Verwaltung (verschlüsselt)")
+    remote_feedback_url_encrypted = EncryptedTextField(verbose_name="Adresse des Rückmeldestands (verschlüsselt)")
+    token_encrypted = models.BinaryField(blank=True, null=True, verbose_name="Token (verschlüsselt)")
+    remote_error = models.CharField(
+        max_length=40,
+        choices=REMOTE_FEHLER_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Letzte Störung",
+    )
+    remote_error_at = models.DateTimeField(blank=True, null=True, verbose_name="Störung seit")
+    remote_checked_at = models.DateTimeField(blank=True, null=True, verbose_name="Zuletzt erreicht")
 
     class Meta:
         verbose_name = "Verbindung zur Verwaltung"
         verbose_name_plural = "Verbindungen zur Verwaltung"
 
     def __str__(self):
-        return f"{self.organization} → {self.tenant}"
+        return f"{self.organization} → {self.tenant_name}"
+
+    @property
+    def is_remote(self) -> bool:
+        return self.mode == self.ENTFERNT
+
+    @property
+    def remote_url(self) -> str:
+        return self.get_remote_url_decrypted() if self.is_remote else ""
+
+    @property
+    def remote_tenant(self) -> str:
+        return self.get_remote_tenant_decrypted() if self.is_remote else ""
+
+    @property
+    def remote_tenant_name(self) -> str:
+        return self.get_remote_tenant_name_decrypted() if self.is_remote else ""
+
+    @property
+    def remote_feedback_url(self) -> str:
+        return self.get_remote_feedback_url_decrypted() if self.is_remote else ""
+
+    @property
+    def tenant_name(self) -> str:
+        """Name der Verwaltung, in beiden Betriebsarten."""
+        if self.is_remote:
+            return self.remote_tenant_name
+        return self.tenant.name if self.tenant is not None else ""
+
+    def get_encryption_organization(self):
+        return self.organization
 
     def get_token(self):
-        """Zugehöriger SessionAPIToken (None, wenn von der Verwaltung gelöscht)."""
+        """Zugehöriger SessionAPIToken (None, wenn von der Verwaltung gelöscht oder in einer anderen Installation)."""
         from apps.session.models import SessionAPIToken
 
+        if self.is_remote:
+            return None
         return SessionAPIToken.objects.filter(token=self.token_hash, tenant_id=self.tenant_id).first()
+
+    def get_remote_token(self) -> str:
+        """Token der anderen Installation im Klartext; leer ohne Token."""
+        if not self.token_encrypted:
+            return ""
+        return TenantEncryption(self.organization).decrypt(bytes(self.token_encrypted))
+
+
+class RemoteSubmission(models.Model):
+    """
+    Einreichung bei einer Verwaltung in einer anderen mandari-Installation (Issue #542).
+
+    Gegenstück zu ``Motion.session_application`` in derselben Installation: die Kennung des Antrags dort, Eingangsnummer
+    und der zuletzt abgerufene, öffentlich zulässige Rückmeldestand (Form der Session-API v1). Inhalte liegen mit dem
+    Mandantenschlüssel der Organisation verschlüsselt (Issue #1695): Adresse, Eingangsnummer, Name der Verwaltung und
+    Stand, gelesen über ``remote_url``, ``reference``, ``tenant_name`` und ``feedback``. ``abgeschlossen`` hält fest,
+    dass der Stand endgültig ist (Beschluss, zurückgenommen, abgelehnt); der Zeitplan
+    ``verwaltung_rueckmeldungen_abrufen`` fragt dann nicht mehr. ``next_sync_at`` hält eine Wartezeit der Gegenstelle
+    (``Retry-After``) ein.
+
+    Ohne Stand (``feedback_at`` leer) ist sie eine Vormerkung: angenommen, aber noch nicht festgehalten. Dafür steht fest,
+    wer eingereicht hat (``eingereicht_von``) und über welche Fassung der Verbindung (``verbunden_am``, Zeitpunkt des
+    Verbindens); nur diese Person hält über dieselbe Fassung fest (``ris_submission``).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    motion = models.OneToOneField(
+        Motion, on_delete=models.CASCADE, related_name="remote_submission", verbose_name="Dokument"
+    )
+    remote_url_encrypted = EncryptedTextField(verbose_name="Adresse der Installation (verschlüsselt)")
+    application_id = models.UUIDField(unique=True, verbose_name="Antrag in der anderen Installation")
+    reference_encrypted = EncryptedTextField(verbose_name="Eingangsnummer (verschlüsselt)")
+    tenant_name_encrypted = EncryptedTextField(verbose_name="Name der Verwaltung (verschlüsselt)")
+    submitted_at = models.DateTimeField(null=True, blank=True, verbose_name="Eingereicht am")
+    feedback_encrypted = EncryptedTextField(verbose_name="Rückmeldestand (verschlüsselt, JSON)")
+    abgeschlossen = models.BooleanField(default=False, db_default=False, verbose_name="Stand endgültig")
+    feedback_at = models.DateTimeField(null=True, blank=True, verbose_name="Stand abgerufen")
+    next_sync_at = models.DateTimeField(null=True, blank=True, verbose_name="Nächster Abruf frühestens")
+    sync_error = models.CharField(
+        max_length=40, choices=REMOTE_FEHLER_CHOICES, blank=True, verbose_name="Letzte Störung beim Abruf"
+    )
+    eingereicht_von = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Eingereicht von",
+    )
+    verbunden_am = models.DateTimeField(null=True, blank=True, verbose_name="Verbindung beim Einreichen vom")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Einreichung bei einer anderen Installation"
+        verbose_name_plural = "Einreichungen bei anderen Installationen"
+
+    def __str__(self):
+        return f"Einreichung {self.application_id}"
+
+    def get_encryption_organization(self):
+        return self.motion.organization
+
+    @property
+    def remote_url(self) -> str:
+        return self.get_remote_url_decrypted()
+
+    @property
+    def reference(self) -> str:
+        return self.get_reference_decrypted()
+
+    @property
+    def tenant_name(self) -> str:
+        return self.get_tenant_name_decrypted()
+
+    @property
+    def feedback(self) -> dict:
+        """Zuletzt abgerufener Stand (bereinigte Form der Session-API v1); leer, solange es keinen gibt."""
+        roh = self.get_feedback_decrypted()
+        if not roh:
+            return {}
+        daten = json.loads(roh)
+        return daten if isinstance(daten, dict) else {}
+
+    @property
+    def paper_reference(self) -> str:
+        """Drucksachennummer aus dem Stand (nur bei veröffentlichter Vorlage); leer ohne."""
+        paper = self.feedback.get("paper")
+        return str(paper.get("reference") or "") if isinstance(paper, dict) else ""
+
+    def set_feedback(self, daten: dict) -> None:
+        """Stand verschlüsselt setzen (``abgeschlossen`` setzt der Aufrufer)."""
+        self.set_feedback_encrypted(json.dumps(daten, ensure_ascii=False, sort_keys=True) if daten else "")
 
 
 class MotionAdministrationEvent(models.Model):

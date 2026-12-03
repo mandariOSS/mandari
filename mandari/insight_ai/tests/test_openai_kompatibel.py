@@ -113,6 +113,26 @@ def test_ausweichmodell_am_selben_endpunkt(status: int) -> None:
     assert {r.headers["Authorization"] for r in gesendet} == {f"Bearer {SCHLUESSEL}"}
 
 
+def test_denkaufwand_je_modell_auch_fuer_das_ausweichmodell() -> None:
+    """Kolibri 1 braucht „none“, GLM „low“ (Issue #1757): Jede Anfrage trägt den Wert ihres Modells."""
+
+    def antwort(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429) if json.loads(request.content)["model"] == "Aleph-Alpha/Kolibri-1" else _ok()
+
+    anbieter, gesendet = _anbieter(
+        antwort,
+        modell="Aleph-Alpha/Kolibri-1",
+        ausweichmodell="zai-org/GLM-5.3-Flash",
+        denkaufwand="low",
+        denkaufwand_je_modell=(("aleph-alpha/kolibri", "none"),),
+    )
+    anbieter.chat_completion(FRAGE)
+    anbieter.chat_with_tools([{"role": "user", "content": "Worum geht es?"}], tools=[], timeout=30)
+    aufwand = [(json.loads(r.content)["model"], json.loads(r.content)["reasoning_effort"]) for r in gesendet]
+    paar = [("Aleph-Alpha/Kolibri-1", "none"), ("zai-org/GLM-5.3-Flash", "low")]
+    assert aufwand == paar + paar
+
+
 def test_ausweichmodell_nach_zeitueberschreitung() -> None:
     def antwort(request: httpx.Request) -> httpx.Response:
         if json.loads(request.content)["model"] == "modell-haupt":

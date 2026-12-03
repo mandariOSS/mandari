@@ -20,10 +20,18 @@ from typing import Any
 
 
 def can_adopt_by_email(user: Any) -> bool:
-    """True, wenn ``user`` per Adresse in Mitgliedschaften oder Einladungen übernommen werden darf."""
+    """
+    True, wenn ``user`` per Adresse in Mitgliedschaften oder Einladungen übernommen werden darf.
+
+    Nie, wenn der Anmeldedienst eines Mandanten das Konto angelegt hat (Issue #95): Dessen Identitätsdienst könnte sich
+    sonst über eine Adresse, die er selbst bestätigt, Zugänge außerhalb des Mandanten verschaffen.
+    """
+    from apps.accounts import anbindungen
+
+    if anbindungen.fremdverwaltet(user):
+        return False
     if getattr(user, "email_verified", False):
         return True
-    from apps.accounts import anbindungen
     from apps.tenants.models import Membership
 
     # Zugänge der Fachmodule (z. B. Session-Mandanten) melden die Module selbst an (``apps.accounts.anbindungen``)

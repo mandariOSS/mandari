@@ -3,7 +3,9 @@ KI-Bereich des Dokumenteditors (Chat, Schnellaktionen, Kontingent). Vorschläge 
 Stelle und ersetzen beim Übernehmen nur diese (frontend/editor/ai-range.ts, Teil von #856).
 Kontext: ai_available, ki_ratsdaten (Recherche in den Ratsdaten, Issue #1488 Schritt 3); Alpine-Komponente
 documentEditor. Mit dem Schalter „Aus den Ratsdaten“ geht nur die Frage an den KI-Dienst; die Antwort rendert der Server
-(_ki_ratsdaten.html) und lässt sich mit Quellenverzeichnis an der Schreibmarke einfügen oder kopieren.
+(_ki_ratsdaten.html). Im neuen Editor wird sie wie jedes KI-Ergebnis zum Änderungsvorschlag an der markierten Stelle
+(„Als Vorschlag“, #1584), „Direkt übernehmen“ fügt sie mit Quellenverzeichnis an der Schreibmarke ein; im bisherigen
+Editor heißt das „Übernehmen“. Kopieren geht immer.
 Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); Alpine setzt das Attribut nur bei
 ``msg.role === 'ai'``, sonst entfällt es.
 {% endcomment %}
@@ -39,7 +41,7 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
                 </template>
             </div>
             <div class="chat-bubble">
-                <div x-html="msg.content" :data-ai-generated="msg.role === 'ai'"></div>
+                <div x-server-html="msg.content" :data-ai-generated="msg.role === 'ai'"></div>
                 <template x-if="msg.role === 'ai' && msg.hasAction">
                     <div class="mt-3 flex flex-wrap gap-2">
                         {# Neuer Editor (#1584): als Änderungsvorschlag am Rand, Menschen entscheiden; direkt nur über die Vorschau #}
@@ -59,9 +61,11 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
                         </button>
                     </div>
                 </template>
-                <template x-if="msg.role === 'ai' && (msg.einfuegen || msg.kopiertext)">
+                <template x-if="msg.role === 'ai' && (msg.vorschlag || msg.einfuegen || msg.kopiertext)">
                     <div class="mt-3 flex flex-wrap gap-2" data-testid="ki-ratsdaten-aktionen">
-                        <c-ui.button size="sm" x-show="msg.einfuegen" @click="kiBelegEinfuegen(index)">Einfügen</c-ui.button>
+                        <c-ui.button size="sm" x-show="ansicht === 'neu' && msg.vorschlag" @click="kiBelegAlsVorschlag(index)">Als Vorschlag</c-ui.button>
+                        <c-ui.button size="sm" variant="secondary" x-show="ansicht === 'neu' && msg.einfuegen" @click="kiBelegEinfuegen(index)">Direkt übernehmen</c-ui.button>
+                        <c-ui.button size="sm" x-show="ansicht !== 'neu' && msg.einfuegen" @click="kiBelegEinfuegen(index)">Übernehmen</c-ui.button>
                         <c-ui.button size="sm" variant="secondary" x-show="msg.kopiertext" @click="kiBelegKopieren(index)">Kopieren</c-ui.button>
                         <c-ui.button size="sm" variant="ghost" @click="discardAiMessage(index)">Verwerfen</c-ui.button>
                     </div>
@@ -119,7 +123,7 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
 <div class="px-4 pb-1 text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1"
      x-show="aiQuotaLimit !== null" x-cloak>
     <i data-lucide="gauge" class="w-3 h-3"></i>
-    <span x-text="aiQuotaLimit === null ? '' : ('KI-Credits: ' + Math.max(0, aiQuotaLimit - aiQuotaUsed).toLocaleString('de-DE') + ' übrig')"></span>
+    <span x-text="aiCreditsText"></span>
 </div>
 
 <!-- Chat Input -->

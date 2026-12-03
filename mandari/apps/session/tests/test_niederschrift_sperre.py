@@ -438,8 +438,8 @@ class TestGenehmigung:
         assert protokoll.approval_agenda_item == noe_top
         assert "N1" not in protokoll.approval_note and protokoll.approval_note.startswith("Genehmigt in der Sitzung")
         # Ohne NÖ-Recht wird der NÖ-TOP gar nicht angeboten
-        assert noe_top not in protocol_service.approval_candidates(w.sitzung, include_non_public=False)
-        assert noe_top in protocol_service.approval_candidates(w.sitzung, include_non_public=True)
+        assert noe_top not in protocol_service.approval_candidates(w.sitzung, permissions=frozenset())
+        assert noe_top in protocol_service.approval_candidates(w.sitzung, permissions={"view_non_public_meetings"})
 
     def test_fremder_top_wird_nicht_verknuepft(self) -> None:
         w = welt(status="review")

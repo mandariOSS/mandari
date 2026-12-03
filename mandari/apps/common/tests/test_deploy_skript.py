@@ -271,6 +271,32 @@ def test_vorgabe_nimmt_auch_den_worker_fuer_texterkennung(tmp_path: Path) -> Non
     assert angehalten < migration < worker < anwendung
 
 
+def test_web_public_schaltet_mit_der_anwendung_um(tmp_path: Path) -> None:
+    """Issue #1593: Kennt Compose web-public (Profil aktiv), schaltet er nach der Anwendung um, auch zurück."""
+    rc, ausgabe, aufrufe, _ = _lauf(
+        tmp_path, "apply", "dev-neu", WORKER_SERVICES="", FAKE_SERVICES="postgres mandari worker ingestor web-public"
+    )
+    assert rc == 0, ausgabe
+    assert _index(aufrufe, "up -d --no-deps --wait mandari") < _index(aufrufe, "up -d --no-deps --wait web-public")
+
+    (tmp_path / "rueckfall").mkdir()
+    rc, ausgabe, aufrufe, _ = _lauf(
+        tmp_path / "rueckfall",
+        "apply",
+        "dev-neu",
+        WORKER_SERVICES="",
+        FAKE_SERVICES="postgres mandari worker ingestor web-public",
+        FAKE_SEITEN_FEHLER="1",
+    )
+    assert rc == 1, ausgabe
+    assert sum(1 for z in aufrufe if z.endswith("up -d --no-deps --wait web-public")) == 2, "auch beim Rückfall"
+
+    (tmp_path / "ohne").mkdir()
+    rc, ausgabe, aufrufe, _ = _lauf(tmp_path / "ohne", "apply", "dev-neu", WORKER_SERVICES="")
+    assert rc == 0, ausgabe
+    assert not any("web-public" in z for z in aufrufe)
+
+
 # -- Gesundheitsprüfung per Heartbeat (Issue #574) -------------------------------------------------
 
 

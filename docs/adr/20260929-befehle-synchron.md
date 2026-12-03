@@ -229,6 +229,22 @@ Die Entscheidung bleibt unverändert; die Umsetzung in `hub/commands/` legt Folg
 - **Feldfehler des Handlers:** `CommandError.invalid(meldung, {"feld": "regel"})` ergibt 422 (`validierung`) mit
   `errors` als JSON-Pointer, wie die Vertragsprüfung.
 
+## Nachtrag: Weg zwischen Installationen eingebunden (#542)
+
+- **Erster Eigentümer mit HTTP-Weg:** Session bindet `command_urlpatterns` unter `/api/v1/befehle/` ein
+  (`apps/session/api/verbund.py`). Angemeldet wird mit dem Einreichungs-Token der Verwaltung (`SessionAPIToken` mit
+  „Anträge einreichen“); es ergibt den `Principal` mit Mandant, Auslöser `system:session.api-token.<Kennung>` und den
+  Befehlen `submission.submit` und `submission.withdraw`. Dieselben Regeln wie in der Session-API v1: erlaubte
+  IP-Adressen, Ratenlimit des Tokens. `GET /api/v1/befehle/` prüft die Verbindung und nennt Mandant, Befehle und die
+  Adresse des Rückmeldestands.
+- **Ohne Organisation der anderen Installation:** Session kennt die Organisation einer anderen Installation nicht. Die
+  Einreichung gehört zum Token (`submitted_via_token`), den Rückmeldestand liest dieselbe Installation mit demselben
+  Token über die Session-API v1. Damit Meldungen genau einmal entstehen, nennt der Rückmeldestand stabile Kennungen
+  der öffentlichen Stationen, ihrer Sitzungen und der Station des Beschlusses.
+- **Header aus Problemen:** `problem_for` setzt neben `Allow` auch `Retry-After` aus der Erweiterung `retry_after`.
+- Der `HttpClient` der Installation von Work nutzt diesen Weg (Betriebsart „andere Installation“ der Verbindung zur
+  Verwaltung).
+
 ## Bezug
 
 - [A5 Verträge](20260929-ereignisvertraege.md), [A2 Ereignistechnik](20260929-ereignistechnik-postgres.md)

@@ -42,6 +42,8 @@ def navigation_context(request: HttpRequest) -> dict[str, Any]:
         "insight_subscriptions_enabled": bool(getattr(settings, "INSIGHT_SUBSCRIPTIONS_ENABLED", False)),
         # Ratsfragen (INSIGHT_QUESTIONS_ENABLED, Issue #734): pausiert lesbar, ohne Stellen und Antwortquoten
         "insight_questions_enabled": bool(getattr(settings, "INSIGHT_QUESTIONS_ENABLED", False)),
+        # KI-Assistent (INSIGHT_KI_ASSISTENT, Issue #1767): ausgeschaltet kein Eintrag in der Navigation
+        "insight_ki_assistent": bool(getattr(settings, "INSIGHT_KI_ASSISTENT", True)),
         # Bereich der Seite in der Navigation (Hervorhebung und aria-current, Issue #783)
         "insight_area": nav_area(url_name),
         # Bereich als Brotkrume der Kopfzeile (Stufe 2)

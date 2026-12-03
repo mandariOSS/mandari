@@ -124,8 +124,20 @@ def submission_block_reason(motion: Motion) -> str:
 
 
 def can_submit_by_email(motion: Motion, membership: Membership) -> tuple[bool, str]:
-    """Darf dieses Dokument jetzt per E-Mail eingereicht werden? (Regeln wie beim Session-Weg)."""
-    return can_submit(motion, membership)
+    """
+    Darf dieses Dokument jetzt per E-Mail eingereicht werden? (Regeln wie beim Session-Weg). Ist es bei einer Verwaltung
+    in einer anderen Installation eingegangen (auch nur vorgemerkt, Issue #542), geht keine Mail hinaus, auch wenn die
+    Verbindung inzwischen gestört ist: Sonst läge der Antrag dort zweimal vor.
+    """
+    from . import ris_submission
+
+    allowed, reason = can_submit(motion, membership)
+    remote = ris_submission.remote_submission_of(motion) if allowed else None
+    if remote is not None:
+        return False, ris_submission.vormerkung_meldung(
+            remote, "Damit kein zweiter Antrag entsteht, ist das Einreichen per E-Mail gesperrt."
+        )
+    return allowed, reason
 
 
 # =============================================================================
