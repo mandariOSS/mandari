@@ -2318,16 +2318,35 @@ def has_current_membership(on: date, *, exclude: Q | None = None) -> Exists:
 # -----------------------------------------------------------------------------
 
 
-def visible_memberships(person: OParlPerson | uuid.UUID | OuterRef | None = None) -> QuerySet[OParlMembership]:
+def visible_memberships() -> QuerySet[OParlMembership]:
     """
     Sichtbare Mitgliedschaften: ohne gelöschte Mitgliedschaften und Gremien und ohne von mandari Session
-    zurückgenommene Gremien (Issue #841). Mit ``person`` nur die einer Person (Objekt, Kennung oder
-    ``OuterRef("pk")``); Laufzeit und Art des Gremiums prüft der Aufrufer.
+    zurückgenommene Gremien (Issue #841). Laufzeit und Art des Gremiums prüft der Aufrufer.
     """
-    found = OParlMembership.objects.filter(deleted=False, organization__deleted=False)
-    if person is not None:
-        found = found.filter(person=person)
-    return found.exclude(withdrawn_q("organization"))
+    return OParlMembership.objects.filter(deleted=False, organization__deleted=False).exclude(
+        withdrawn_q("organization")
+    )
+
+
+def visible_memberships_of(person: OParlPerson | uuid.UUID | OuterRef | None) -> QuerySet[OParlMembership]:
+    """Sichtbare Mitgliedschaften einer Person (Objekt, Kennung oder ``OuterRef("pk")``); ohne Person keine."""
+    return visible_memberships().filter(person=person)
+
+
+def not_withdrawn_entries(kind: str) -> QuerySet[Any]:
+    """
+    Vorlagen (``paper``), Sitzungen (``meeting``), Gremien (``organization``) oder Personen (``person``) ohne das, was
+    mandari Session zurückgenommen hat; in der Quelle gelöschte bleiben (Merkliste des Bürgerportals).
+    """
+    modelle: dict[str, Any] = {
+        "paper": OParlPaper,
+        "meeting": OParlMeeting,
+        "organization": OParlOrganization,
+        "person": OParlPerson,
+    }
+    if kind not in modelle:
+        raise ValueError(f"Unbekannte Art: {kind}")
+    return cast("QuerySet[Any]", modelle[kind].objects.exclude(withdrawn_q()))
 
 
 # -----------------------------------------------------------------------------

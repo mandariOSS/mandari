@@ -112,7 +112,9 @@ def mandate_memberships(person_ref):
     faction = _faction_org_q()
     qs = (
         # Nur sichtbare Mitgliedschaften: ohne gelöschte Mitgliedschaften und Gremien und ohne zurückgenommene
-        ris_selectors.visible_memberships(person_ref).filter(_active_membership_q()).filter(faction | _council_org_q())
+        ris_selectors.visible_memberships_of(person_ref)
+        .filter(_active_membership_q())
+        .filter(faction | _council_org_q())
     )
     for hint in NON_MANDATE_ROLE_HINTS:
         qs = qs.exclude(Q(role__icontains=hint) & ~faction)
@@ -177,7 +179,7 @@ def get_council_role(person) -> str | None:
 
     m = (
         # Nur sichtbare Mitgliedschaften (wie die Fraktion der Person, Issue #841)
-        ris_selectors.visible_memberships(person)
+        ris_selectors.visible_memberships_of(person)
         .filter(_active_membership_q())
         .filter(_council_org_q())
         .exclude(role__isnull=True)

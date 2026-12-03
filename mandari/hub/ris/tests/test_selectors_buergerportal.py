@@ -300,10 +300,25 @@ def test_beschluesse_der_liste_und_der_feeds(stadt: Musterstadt) -> None:
 
 
 def test_mitgliedschaften_der_ratsfragen_und_der_indexierung(stadt: Musterstadt) -> None:
-    assert ris.visible_memberships(stadt.person).count() == 2
+    assert ris.visible_memberships_of(stadt.person).count() == 2
     OParlMembership.objects.filter(person=stadt.person, organization=stadt.ausschuss).update(deleted=True)
-    assert ris.visible_memberships(stadt.person).count() == 1
+    assert ris.visible_memberships_of(stadt.person).count() == 1
     assert ris.visible_memberships().filter(person=stadt.person).count() == 1
+    # Ohne Person keine Mitgliedschaften, nicht alle
+    assert not ris.visible_memberships_of(None).exists()
+
+
+def test_eintraege_der_merkliste_ohne_zurueckgenommene(stadt: Musterstadt) -> None:
+    OParlPaper.objects.filter(pk=stadt.grundstueck.pk).update(deleted=True, deletion_reason=REASON_WITHDRAWN)
+    OParlPaper.objects.filter(pk=stadt.vorlage.pk).update(deleted=True)
+    vorlagen = set(ris.not_withdrawn_entries("paper").filter(body=stadt.body))
+    # In der Quelle gelöscht bleibt, zurückgenommen fehlt
+    assert stadt.vorlage in vorlagen and stadt.grundstueck not in vorlagen
+    assert stadt.rat_sitzung in ris.not_withdrawn_entries("meeting")
+    assert stadt.rat in ris.not_withdrawn_entries("organization")
+    assert stadt.person in ris.not_withdrawn_entries("person")
+    with pytest.raises(ValueError):
+        ris.not_withdrawn_entries("datei")
 
     mit_amt = OParlPerson.objects.filter(pk=stadt.person.pk).filter(ris.has_current_membership(date(2026, 10, 6)))
     assert list(mit_amt) == [stadt.person]

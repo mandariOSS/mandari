@@ -7,7 +7,9 @@ Fachmodule lesen RIS-Daten über die Lese-Fassade ``hub/ris/selectors.py``
 ``OParl*.objects`` (auch ``_default_manager``/``_base_manager`` und umbenannte Importe), dazu die Wege, auf denen
 Django selbst über den Manager liest: ``get_object_or_404``/``get_list_or_404`` mit einem RIS-Modell und Klassen mit
 ``model = OParl…`` (generische Views lesen darüber, wenn sie ``get_object``/``get_queryset`` nicht überschreiben).
-Getrennt wird in zwei Abschnitten der Baseline:
+Nicht erfasst sind Zugriffe über ein Modell, das als Wert weitergereicht wird (``model.objects`` mit einem Parameter),
+und über Beziehungen geladener Einträge (``person.memberships``); im Code des Bürgerportals gibt es Ersteres seit #1593
+nicht mehr. Getrennt wird in zwei Abschnitten der Baseline:
 
 - ``files`` (Kennzahl K5): außerhalb von ``hub`` und ``insight_core``,
 - ``buergerportal`` (Kennzahl K5b): im Code des Bürgerportals, der noch in ``insight_core`` liegt (``PORTAL``,
@@ -144,6 +146,15 @@ def _name(node: ast.AST) -> str:
     return node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else ""
 
 
+def _klassenattribut(anweisung: ast.stmt) -> bool:
+    """``model = …`` bzw. ``model: … = …`` im Rumpf einer Klasse."""
+    if isinstance(anweisung, ast.Assign):
+        return any(isinstance(ziel, ast.Name) and ziel.id in CLASS_ATTRIBUTES for ziel in anweisung.targets)
+    if isinstance(anweisung, ast.AnnAssign) and anweisung.value is not None:
+        return isinstance(anweisung.target, ast.Name) and anweisung.target.id in CLASS_ATTRIBUTES
+    return False
+
+
 def count_accesses(source: str) -> int:
     """Zugriffe auf Manager von RIS-Modellen in einem Modul (direkt, über Djangos Abkürzungen oder ``model =``)."""
     tree = ast.parse(source)
@@ -163,16 +174,11 @@ def count_accesses(source: str) -> int:
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in MANAGERS and ris_modell(node.value):
             count += 1
-        elif isinstance(node, ast.Call) and _name(node.func) in SHORTCUTS and node.args and ris_modell(node.args[0]):
-            count += 1
+        elif isinstance(node, ast.Call) and _name(node.func) in SHORTCUTS:
+            erstes = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "klass"), None)
+            count += int(erstes is not None and ris_modell(erstes))
         elif isinstance(node, ast.ClassDef):
-            count += sum(
-                1
-                for anweisung in node.body
-                if isinstance(anweisung, ast.Assign)
-                and any(isinstance(ziel, ast.Name) and ziel.id in CLASS_ATTRIBUTES for ziel in anweisung.targets)
-                and ris_modell(anweisung.value)
-            )
+            count += sum(1 for anweisung in node.body if _klassenattribut(anweisung) and ris_modell(anweisung.value))
     return count
 
 

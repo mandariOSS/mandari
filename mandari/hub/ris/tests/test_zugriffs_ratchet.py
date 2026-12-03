@@ -43,6 +43,8 @@ def ratchet() -> ModuleType:
         ("from insight_core.models import OParlPaper as Vorlage\nget_object_or_404(Vorlage, pk=1)", 1),
         ("class Seite(DetailView):\n    model = OParlPaper\n    template_name = 'x.html'", 1),
         ("class Liste(ListView):\n    model = models.OParlMeeting\n    queryset = OParlMeeting.objects.all()", 2),
+        ("get_object_or_404(klass=OParlPaper, pk=1)", 1),
+        ("class Seite(DetailView):\n    model: type[OParlPaper] = OParlPaper", 1),
         # keine RIS-Modelle bzw. keine Manager
         ("SessionOParlTombstone.objects.all()", 0),
         ("OParlPaper.DoesNotExist", 0),

@@ -691,7 +691,9 @@ Zeitplan im Worker ([Aufträge und Zeitpläne](adr/20260929-auftraege-und-zeitpl
 Stand in `scripts/ris_access_baseline.json`, Abschnitt `files`. Gezählt werden Zugriffe auf die Manager der
 RIS-Modelle (`objects`, `_default_manager`, `_base_manager`, auch über umbenannte Importe) und seit dem
 3. Dezember 2026 (#1593) die Wege, auf denen Django darüber liest: `get_object_or_404`/`get_list_or_404` mit einem
-RIS-Modell und Klassen mit `model = OParl…`.
+RIS-Modell und Klassen mit `model = OParl…`. Nicht erfasst sind Zugriffe über ein als Wert weitergereichtes Modell
+(`model.objects` mit einem Parameter) und über Beziehungen geladener Einträge (`person.memberships`); Ersteres gibt
+es im Code des Bürgerportals nicht mehr (Merkliste seit #1730 über die Fassade).
 
 **K5b: `OParl*.objects` im Code des Bürgerportals in `insight_core`.** K5 nimmt `insight_core` als Eigentümer
 des Bestands ganz aus. Das Bürgerportal liegt aber noch dort und soll wie ein Fachmodul nur über die Fassade

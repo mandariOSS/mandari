@@ -13,14 +13,9 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import TemplateView
 
-from ..models import (
-    Bookmark,
-    OParlMeeting,
-    OParlOrganization,
-    OParlPaper,
-    OParlPerson,
-    withdrawn_q,
-)
+from hub.ris import selectors as ris_selectors
+
+from ..models import Bookmark
 from ..services import merkliste, personen_sichtbarkeit
 
 #: Höchstzahl der Einträge je Art, die die anonyme Merkliste in einer Anfrage auflöst
@@ -38,11 +33,11 @@ def _parse_ids(raw: str) -> list[uuid.UUID]:
     return ids
 
 
-def _visible(model):
+def _visible(art: str):
     """Einträge für die Merkliste: nie Zurückgenommenes, nichts aus vorübergehend abgeschalteten Kommunen."""
     from ..publication import paused_body_ids
 
-    queryset = model.objects.exclude(withdrawn_q())
+    queryset = ris_selectors.not_withdrawn_entries(art)
     paused = paused_body_ids()
     return queryset.exclude(body_id__in=paused) if paused else queryset
 
@@ -73,19 +68,19 @@ class MerklisteView(TemplateView):
                 bookmark_ids.setdefault(b.entity_type, []).append(b.entity_id)
 
             context["bookmarked_papers"] = (
-                _visible(OParlPaper).filter(id__in=bookmark_ids.get("paper", [])).order_by("-date", "-oparl_created")
+                _visible("paper").filter(id__in=bookmark_ids.get("paper", [])).order_by("-date", "-oparl_created")
             )
             context["bookmarked_meetings"] = (
-                _visible(OParlMeeting)
+                _visible("meeting")
                 .filter(id__in=bookmark_ids.get("meeting", []))
                 .prefetch_related("organizations")
                 .order_by("-start")
             )
             context["bookmarked_organizations"] = (
-                _visible(OParlOrganization).filter(id__in=bookmark_ids.get("organization", [])).order_by("name")
+                _visible("organization").filter(id__in=bookmark_ids.get("organization", [])).order_by("name")
             )
             context["bookmarked_persons"] = (
-                personen_sichtbarkeit.nur_oeffentliche(_visible(OParlPerson))
+                personen_sichtbarkeit.nur_oeffentliche(_visible("person"))
                 .filter(id__in=bookmark_ids.get("person", []))
                 .select_related("body")
                 .order_by("family_name", "given_name")
@@ -163,19 +158,19 @@ def bookmark_entities(request):
     template_map = {
         "paper": (
             "partials/merkliste_papers.html",
-            _visible(OParlPaper).filter(id__in=ids).order_by("-date", "-oparl_created"),
+            _visible("paper").filter(id__in=ids).order_by("-date", "-oparl_created"),
         ),
         "meeting": (
             "partials/merkliste_meetings.html",
-            _visible(OParlMeeting).filter(id__in=ids).prefetch_related("organizations").order_by("-start"),
+            _visible("meeting").filter(id__in=ids).prefetch_related("organizations").order_by("-start"),
         ),
         "organization": (
             "partials/merkliste_organizations.html",
-            _visible(OParlOrganization).filter(id__in=ids).order_by("name"),
+            _visible("organization").filter(id__in=ids).order_by("name"),
         ),
         "person": (
             "partials/merkliste_persons.html",
-            personen_sichtbarkeit.nur_oeffentliche(_visible(OParlPerson))
+            personen_sichtbarkeit.nur_oeffentliche(_visible("person"))
             .filter(id__in=ids)
             .select_related("body")
             .order_by("family_name", "given_name"),
