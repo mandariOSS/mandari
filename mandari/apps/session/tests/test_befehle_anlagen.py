@@ -3,15 +3,17 @@
 Anlagen als Befehle (Issue #1589, ``apps/session/befehle/anlagen.py``).
 
 Hochladen, Ändern, Ersetzen, Löschen und die Datenschutz-Löschung eines Inhalts über beide Wege: die Oberfläche und
-die gemeinsame Schnittstelle. Dateien gehen nur innerhalb der Installation als Anlage des Befehls mit
-(``Command.attachments``); über die Schnittstelle lehnt der Befehl ohne Datei mit 422 ab, bis der HTTP-Weg Anlagen
-überträgt. Dazu die Ablehnungen (Recht des Elternobjekts, fremder Mandant, Vertrag, Festschreibung). Fassungen und
-Wettläufe prüft ``test_fassungen.py`` über dieselben Befehle.
+die gemeinsame Schnittstelle. Dateien gehen als Anlage des Befehls mit (``Command.attachments``): im selben Prozess
+direkt, über die Schnittstelle als ``multipart/form-data`` mit dem Inhalt im Teil ``body`` und der Datei im Teil
+``attachment``, mit der Browser-Sitzung wie mit einem Access-Token (Issue #1589). Ohne Datei lehnt der Befehl mit 422
+ab. Dazu die Ablehnungen (Recht des Elternobjekts, fremder Mandant, Vertrag, Festschreibung). Fassungen und Wettläufe
+prüft ``test_fassungen.py`` über dieselben Befehle.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -22,7 +24,11 @@ from typing import Any
 import pytest
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
 
+from apps.accounts.oidc import catalog
+from apps.accounts.tests import oidc_hilfen as h
+from apps.accounts.tests.test_login_2fa import enable_2fa
 from apps.session.befehle import anlagen as an
 from apps.session.models import (
     SessionAuditLog,
@@ -36,7 +42,7 @@ from apps.session.models import (
 from apps.session.services import paper_version_service
 from hub.commands import Command, CommandError, get_dispatcher
 
-from .befehle_hilfen import api, formular, konto, pruefe_ablehnungen, pruefe_freigabe
+from .befehle_hilfen import angemeldet, api, formular, konto, pruefe_ablehnungen, pruefe_freigabe
 
 pytestmark = pytest.mark.django_db
 
@@ -159,7 +165,7 @@ def test_hochladen_im_prozess_und_ueber_die_schnittstelle(welt: Welt) -> None:
     anlage = SessionFile.objects.get(pk=quittung.aggregate_id)
     assert (anlage.name, anlage.is_public, quittung.data) == ("plan.txt", False, {"version": 1})
 
-    # Über HTTP gehen Dateien noch nicht mit: 422 am Feld
+    # Über HTTP ohne Datei (nur JSON): 422 am Feld
     antwort = api(welt.sachbearbeitung[0], welt.tenant, an.HOCHLADEN, inhalt)
     assert antwort.status_code == 422
     assert antwort.json()["errors"] == [{"pointer": "/upload", "detail": an.DATEI_FEHLT}]
@@ -187,6 +193,60 @@ def test_ersetzen_ueber_beide_wege(welt: Welt) -> None:
     assert quittung.data == {"version": 3, "replaced": True}
     antwort = api(welt.sachbearbeitung[0], welt.tenant, an.ERSETZEN, inhalt)
     assert antwort.status_code == 422 and antwort.json()["detail"] == an.DATEI_FEHLT
+
+
+def _mit_datei(client: Client, welt: Welt, befehl: str, inhalt: dict[str, Any], datei: bytes, **kopf: str) -> Any:
+    """Befehl über die Schnittstelle als ``multipart/form-data``: Inhalt im Teil ``body``, Datei im Teil ``attachment``."""
+    return client.post(
+        f"/api/mandari/v1/session/{welt.tenant.slug}/befehle/{befehl}/v1",
+        data={"body": json.dumps(inhalt), "attachment": _datei("upload.bin", datei)},
+        headers={"Idempotency-Key": str(uuid.uuid4()), **kopf},
+    )
+
+
+def test_hochladen_und_ersetzen_ueber_die_schnittstelle_mit_datei(welt: Welt) -> None:
+    """Browser-Sitzung der Oberfläche (JavaScript): dieselben Befehle, Datei als Teil der Anfrage."""
+    client = angemeldet(welt.sachbearbeitung[0])
+    inhalt: dict[str, Any] = {
+        "target_type": "paper",
+        "target": str(welt.paper.pk),
+        "upload": _angabe("plan.txt", b"PLAN"),
+    }
+
+    antwort = _mit_datei(client, welt, an.HOCHLADEN, inhalt, b"PLAN")
+
+    assert antwort.status_code == 201, antwort.content
+    anlage = SessionFile.objects.get(pk=antwort.json()["aggregate_id"])
+    assert (anlage.name, anlage.version, anlage.paper_id) == ("plan.txt", 1, welt.paper.pk)
+    with anlage.file.open("rb") as handle:
+        assert handle.read() == b"PLAN"
+
+    ersetzen = {"file": str(anlage.pk), "upload": _angabe("plan-v2.txt", b"PLAN 2")}
+    antwort = _mit_datei(client, welt, an.ERSETZEN, ersetzen, b"PLAN 2")
+    assert antwort.status_code == 201, antwort.content
+    assert antwort.json()["data"] == {"version": 2, "replaced": True}
+    anlage.refresh_from_db()
+    assert (anlage.name, anlage.version) == ("plan-v2.txt", 2)
+
+    # Die Datei muss zur Angabe im Inhalt passen, auch über HTTP
+    antwort = _mit_datei(client, welt, an.ERSETZEN, ersetzen, b"ANDERS")
+    assert antwort.status_code == 422
+    assert antwort.json()["detail"] == an.DATEI_PASST_NICHT
+
+
+def test_hochladen_mit_access_token(welt: Welt) -> None:
+    """Eine eigene Oberfläche oder ein Dienst mit Access-Token im Namen der Person, Recht „API-Zugang“ im Mandanten."""
+    user, session_user = konto(welt.tenant, can_edit_papers=True, can_view_non_public_papers=True, can_access_api=True)
+    enable_2fa(user)
+    inhalt: dict[str, Any] = {"target_type": "paper", "target": str(welt.paper.pk), "upload": _angabe("a.txt", b"A")}
+    with h.eingeschaltet():
+        app = h.anwendung(name="Ratsapp", scopes=["openid", catalog.SITZUNG_SCHREIBEN])[0]
+        token = h.access_token(app, user, scope=f"openid {catalog.SITZUNG_SCHREIBEN}")
+        antwort = _mit_datei(Client(), welt, an.HOCHLADEN, inhalt, b"A", Authorization=f"Bearer {token}")
+
+    assert antwort.status_code == 201, antwort.content
+    anlage = SessionFile.objects.get(pk=antwort.json()["aggregate_id"])
+    assert (anlage.name, anlage.created_by_id) == ("a.txt", session_user.pk)
 
 
 # =============================================================================

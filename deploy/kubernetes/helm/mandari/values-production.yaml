@@ -20,6 +20,11 @@ postgres:
 redis:
   enabled: false
 
+# Verwaltete Datenbanken sichert der Anbieter. Soll das Chart zusätzlich sichern: backup.enabled: true und
+# backup.image passend zur Version des Servers (pg_dump muss mindestens so neu sein).
+backup:
+  enabled: false
+
 externalDatabase:
   url: ""          # postgresql://benutzer:passwort@host:5432/mandari
   websiteUrl: ""   # nur nötig bei website.enabled=true
