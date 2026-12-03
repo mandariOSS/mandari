@@ -120,11 +120,22 @@ def datei_der_kennung(nodeid: str) -> str:
     return nodeid.split("::", 1)[0]
 
 
-def dauern_lesen(pfad: Path) -> tuple[dict[str, float], float]:
-    """Gemessene Sekunden je Testdatei und die mittlere Dauer je Test (für Dateien ohne Messwert)."""
+#: Angenommene Dauer eines Migrationstests ohne Messwert (Sekunden); gemessen 2 bis fast 300
+JE_MIGRATIONSTEST = 60.0
+
+
+def dauern_lesen(pfad: Path, migrationen: bool = False) -> tuple[dict[str, float], float]:
+    """Gemessene Sekunden je Testdatei und die mittlere Dauer je Test (für Dateien ohne Messwert).
+
+    ``migrationen``: die Laufzeiten des Jobs Migrationstests (Abschnitt ``migrationen``, Issue #1113) statt der Teile
+    des Jobs „Test“.
+    """
     if not pfad.is_file():
-        return {}, 1.0
+        return {}, JE_MIGRATIONSTEST if migrationen else 1.0
     daten = json.loads(pfad.read_text(encoding="utf-8"))
+    if migrationen:
+        dauern = {str(datei): float(sekunden) for datei, sekunden in daten.get("migrationen", {}).items()}
+        return dauern, float(daten.get("je_migrationstest", JE_MIGRATIONSTEST))
     dauern = {str(datei): float(sekunden) for datei, sekunden in daten.get("dateien", {}).items()}
     return dauern, float(daten.get("je_test", 1.0))
 
@@ -181,7 +192,8 @@ class _Aufteilung:
             return
         kandidaten = sorted(item.nodeid for item in items)
         if self.teil is not None:
-            dauern, je_test = dauern_lesen(self.dauern)
+            migrationen = (config.option.markexpr or "").strip() == KENNZEICHEN
+            dauern, je_test = dauern_lesen(self.dauern, migrationen=migrationen)
             tests_je_datei = Counter(datei_der_kennung(item.nodeid) for item in items)
             reihenfolge = aufteilen(dict(tests_je_datei), dauern, je_test, self.teil.anzahl)[self.teil.nummer - 1]
             eigene = set(reihenfolge)
