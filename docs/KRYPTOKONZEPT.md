@@ -89,8 +89,12 @@ verschlüsseln.
 **Gründe für Klartext.** Kennung (Kurzname in Adressen, Nummer, amtlicher Schlüssel: zum Nachschlagen und für
 Eindeutigkeit), Prüfwert (Prüfsumme, Fingerabdruck, Hash oder Zufallswert eines Tokens), Darstellung (Farbe,
 Symbol), Technik (vom Programm erzeugt: MIME-Typ, Fehlerklasse, Auftrag), Schalter (Regeln, die das Programm bei
-jeder Anfrage auswertet), Protokollkette (Hash-Kette des Prüfprotokolls), Betreiber (Abrechnung, Bereitstellung)
-und der Kundenname (für Betrieb, Abrechnung und Unterstützung nötig).
+jeder Anfrage auswertet), Protokollkette (Hash-Kette des Prüfprotokolls), Betreiber (Abrechnung, Bereitstellung),
+der Kundenname (für Betrieb, Abrechnung und Unterstützung nötig) und Öffentlich (wird auch ohne Anmeldung
+ausgeliefert: das Logo des Session-Mandanten im Bürgerportal und auf den Anmeldeseiten). Die Metadaten der
+Benachrichtigungen in Work (`work.Notification.metadata`) bleiben Klartext: Sie enthalten nur Kennungen, Status,
+Zähler und Schalter, und Abfragen filtern per JSON darauf (Entscheidung 03.12.2026). Das Logo einer Organisation in
+Work wird dagegen verschlüsselt, weil es nur intern erscheint.
 
 **Stand 02.12.2026** (vor Schritt 2; mit der ersten Feldgruppe aus Schritt 2 sind 95 Felder verschlüsselt und 221
 offen):

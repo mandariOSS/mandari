@@ -77,6 +77,7 @@ SCHALTER = "Schalter und Regeln, die das Programm bei jeder Anfrage auswertet; k
 PROTOKOLL = "Glied der Hash-Kette des Prüfprotokolls oder Art des Eintrags; kein Inhalt"
 BETREIBER = "vom Betreiber vergeben (Abrechnung, Bereitstellung); keine Daten der Organisation"
 KUNDENNAME = "Name des Kunden: für Betrieb, Abrechnung und Unterstützung durch den Betreiber nötig"
+OEFFENTLICH = "öffentlich ausgeliefert, auch ohne Anmeldung (Bürgerportal, Anmeldeseiten); kein vertraulicher Inhalt"
 
 #: Inhaltsfelder, die bewusst im Klartext bleiben – jeweils mit Grund
 KLARTEXT_BEGRUENDET: dict[str, str] = {
@@ -124,6 +125,8 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "work.MotionType.icon": DARSTELLUNG,
     "work.MotionType.color": DARSTELLUNG,
     "work.Notification.event_key": TECHNIK,
+    # Nur Kennungen, Status, Zähler und Schalter; Abfragen filtern per JSON darauf (Entscheidung 03.12.2026)
+    "work.Notification.metadata": TECHNIK,
     "work.NotificationPreference.type_settings": SCHALTER,
     "work.RisAnker.kennung": KENNUNG,
     "work.RisNeuzuordnung.ergebnis": TECHNIK,
@@ -186,6 +189,8 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "session.SessionTenant.ags": KENNUNG,
     "session.SessionTenant.primary_color": DARSTELLUNG,
     "session.SessionTenant.secondary_color": DARSTELLUNG,
+    # Wappen bzw. Logo im Bürgerportal und auf den Anmeldeseiten (Entscheidung 03.12.2026)
+    "session.SessionTenant.logo": OEFFENTLICH,
     "session.SessionTenant.dcat_contributor_id": KENNUNG,
     "session.SessionTenant.reminder_settings": SCHALTER,
     "session.SessionUser.settings": SCHALTER,
@@ -241,6 +246,7 @@ GRUND_KURZ: dict[str, str] = {
     PROTOKOLL: "Protokollkette",
     BETREIBER: "Betreiber",
     KUNDENNAME: "Kundenname",
+    OEFFENTLICH: "Öffentlich",
 }
 
 BEREICHE: dict[str, str] = {"work": "Work", "tenants": "Organisation", "session": "Session"}

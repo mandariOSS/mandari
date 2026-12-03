@@ -12,7 +12,5 @@
   "session.SessionMeetingPackage.pdf_file",
   "session.SessionMeetingPackage.zip_file",
   "session.SessionSubmissionUpload.file",
-  "session.SessionTenant.logo",
-  "tenants.Organization.logo",
-  "work.Notification.metadata"
+  "tenants.Organization.logo"
 ]
