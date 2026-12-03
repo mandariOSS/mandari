@@ -339,10 +339,12 @@ eingespielt werden soll:
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
    Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0077` (Session-Person), `tenants.0036` und
    `session.0078` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
-   Verwaltungskontakte) und `session.0079` (Session-Mandant, Protokolldienst) lassen sich erst zurücknehmen, wenn
+   Verwaltungskontakte), `session.0079` (Session-Mandant, Protokolldienst) und `session.0080` (Inhalte in Session)
+   lassen sich erst zurücknehmen, wenn
    Schritt 2 gelaufen ist. `tenants.0037` legt beim Zurücknehmen die Eindeutigkeit von Rollen- und Themennamen und
    Kurznamen der Ratsfraktionen je Organisation wieder als `unique_together` an; die Sperre bricht vorher ab, wenn ein
-   Wert doppelt vorkommt (dann zusammenführen oder umbenennen).
+   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0080` bricht außerdem ab, solange ein
+   einzeiliger Wert länger ist als seine frühere Spalte: Der Typwechsel zurück auf `varchar(n)` kürzte ihn still.
    `session.0077` legt neue Spalten für Kontakt- und Bankdaten an, die das
    Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
    solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
