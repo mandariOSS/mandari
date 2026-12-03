@@ -818,6 +818,13 @@ run_step "Pre-Deploy Migrationen" docker compose run --rm --no-deps \
     mandari python manage.py safemigrate --noinput || \
     warn "  Pre-Deploy Migrationen fehlgeschlagen (möglicherweise bereits aktuell)"
 
+# Eigener Schlüsseltresor (Issue #1696, deploy/tresor/README.md): eigene Datenbank, eigener Migrationslauf
+if [[ "$(get_env_var TRESOR_DATABASE_URL)" =~ ^[\"\']?[a-z][a-z0-9+]*:// ]]; then
+    run_step "Tresor-Migrationen" docker compose run --rm --no-deps \
+        mandari python manage.py migrate --database tresor --noinput || \
+        warn "  Tresor-Migrationen fehlgeschlagen — ohne sie bekommen neue Personen keinen Schlüssel"
+fi
+
 run_step "Website-Migrationen" docker compose run --rm --no-deps \
     website python manage.py migrate --noinput || \
     warn "  Website-Migrationen fehlgeschlagen oder nicht nötig"

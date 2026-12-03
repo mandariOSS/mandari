@@ -141,10 +141,25 @@ migrieren() {
   done
 }
 
+# Eigener Schlüsseltresor (Issue #1696, deploy/tresor/README.md): Seine Tabellen liegen in einer eigenen
+# Datenbank, "migrate" ohne --database erreicht sie nicht. Erkannt an einer URL in TRESOR_DATABASE_URL der .env.
+tresor_eingerichtet() {
+  grep -Eq '^TRESOR_DATABASE_URL=["'"'"']?[a-z][a-z0-9+]*://' .env
+}
+
+tresor_migrieren() {
+  # Vor dem Umschalten: Die Migrationen des Tresors legen nur an, der alte Stand kennt sie nicht
+  tresor_eingerichtet || return 0
+  echo "--- migrate --database tresor"
+  migrieren /tmp/deploy_migrate_tresor.log migrate --database tresor --noinput || return 1
+  run_manage /tmp/deploy_migrate_tresor_check.log migrate --database tresor --check
+}
+
 nachmigrieren() {
   # Nach bestandener Pruefung: zurueckgehaltene Migrationen (Safe.after_deploy und was davon
   # abhaengt) einspielen. Erst jetzt, weil ein Rueckfall auf den alten Stand danach nicht mehr
   # sicher waere. Danach darf keine Migration offen sein (migrate --check).
+  tresor_migrieren || return 1
   echo "--- migrate (nach dem Umschalten)"
   migrieren /tmp/deploy_migrate_nach.log migrate --noinput || return 1
   echo "--- migrate --check"
@@ -356,6 +371,9 @@ case "$MODE" in
     docker pull -q "$REGISTRY/mandari:$NEW_TAG"
     docker pull -q "$REGISTRY/ingestor:$NEW_TAG" || echo "(kein Ingestor-Image mit diesem Tag)"
     echo "--- migrate --plan"; run_manage /tmp/deploy_plan.log migrate --plan
+    if tresor_eingerichtet; then
+      echo "--- migrate --database tresor --plan"; run_manage /tmp/deploy_plan_tresor.log migrate --database tresor --plan
+    fi
     echo "--- check";          run_manage /tmp/deploy_check.log check
     df -h "$MANDARI_DIR" | tail -1
     ;;
@@ -415,13 +433,19 @@ case "$MODE" in
 
     # shellcheck disable=SC2086
     $DC stop $WORKER_SERVICES < /dev/null
-    echo "--- safemigrate"
-    if ! migrieren /tmp/deploy_migrate.log safemigrate --noinput; then
+    if ! tresor_migrieren; then
+      MIGRATE_LOG=/tmp/deploy_migrate_tresor.log
+    else
+      echo "--- safemigrate"
+      MIGRATE_LOG=/tmp/deploy_migrate.log
+      migrieren "$MIGRATE_LOG" safemigrate --noinput && MIGRATE_LOG=""
+    fi
+    if [ -n "$MIGRATE_LOG" ]; then
       echo "Migration fehlgeschlagen – Code bleibt auf $OLD_TAG"
       # shellcheck disable=SC2086
       $DC up -d --no-deps $WORKER_SERVICES < /dev/null
       protokoll "$OLD_TAG" "$NEW_TAG" "migration-fehlgeschlagen" "" "$(( $(date +%s) - START ))"
-      notify "[deploy] Migration fehlgeschlagen ($NEW_TAG)" "Migration auf $NEW_TAG fehlgeschlagen, Code bleibt auf $OLD_TAG. Log: /tmp/deploy_migrate.log"
+      notify "[deploy] Migration fehlgeschlagen ($NEW_TAG)" "Migration auf $NEW_TAG fehlgeschlagen, Code bleibt auf $OLD_TAG. Log: $MIGRATE_LOG"
       exit 1
     fi
 
