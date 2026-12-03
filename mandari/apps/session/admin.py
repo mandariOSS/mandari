@@ -555,7 +555,7 @@ class SessionRoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
 
 
 @admin.register(SessionOrganization)
-class SessionOrganizationAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionOrganizationAdmin(GeheimtextNichtSortierbarMixin, DeleteOnlyUnusedMixin, ModelAdmin):
     """
     Admin for Session organizations (committee structure).
 
@@ -954,7 +954,7 @@ class SessionPaperAdmin(GeheimtextNichtSortierbarMixin, DeleteOnlyUnusedMixin, M
 
 
 @admin.register(SessionLegislativeTerm)
-class SessionLegislativeTermAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionLegislativeTermAdmin(GeheimtextNichtSortierbarMixin, DeleteOnlyUnusedMixin, ModelAdmin):
     """
     Admin für Wahlperioden (werden über die OParl-API als legislativeTerm ausgeliefert).
 
