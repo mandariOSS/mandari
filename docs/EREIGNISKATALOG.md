@@ -422,6 +422,7 @@ die diese Person nennen, im Journal geleert.
 | `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
 | `work.organization.update` | Befehl | 1 | `apps.work` | intern | Stammdaten der Organisation ändern |
 | `work.organization.update_contact` | Befehl | 1 | `apps.work` | intern | Kontaktdaten der Organisation ändern |
+| `work.organization.update_discoverability` | Befehl | 1 | `apps.work` | intern | Auffindbarkeit in der Partei ändern |
 | `work.organization.update_mail_delivery` | Befehl | 1 | `apps.work` | personenbezogen | E-Mail-Versand einstellen |
 | `work.organization.update_security` | Befehl | 1 | `apps.work` | intern | Anmeldesicherheit ändern |
 | `work.organization_share.create` | Befehl | 1 | `apps.work` | intern | Mit einer anderen Organisation teilen |
@@ -12106,6 +12107,27 @@ Beispiel 1:
 {
   "contact_email": "fraktion@example.org",
   "website": "https://fraktion.example.org"
+}
+```
+
+### work.organization.update_discoverability v1
+
+**Auffindbarkeit in der Partei ändern.** Legt fest, ob Organisationen derselben Partei diese Organisation beim Teilen von Dokumenten und Ordnern über die Suche finden (Standard: ja). Ausgetragen bleibt sie über ihren genauen Kurznamen erreichbar; bestehende Freigaben bleiben. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.update_discoverability/v1.json`](../mandari/hub/contracts/schemas/work.organization.update_discoverability/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `discoverable` | ja | Wahrheitswert | Organisationen derselben Partei finden diese Organisation über die Suche im Teilen-Dialog. |
+
+Beispiel 1:
+
+```json
+{
+  "discoverable": false
 }
 ```
 

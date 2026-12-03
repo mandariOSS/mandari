@@ -8,12 +8,20 @@ Wen man finden kann
     wie eine Partei der eigenen Organisation. Die Suche verlangt mindestens drei Zeichen und liefert höchstens
     ``VERZEICHNIS_TREFFER`` Treffer; eine Liste aller Organisationen oder Parteien der Plattform gibt es nie.
     Organisationen außerhalb der eigenen Partei (etwa ein Koalitionspartner) erreicht man nur, wenn man ihren
-    Kurznamen genau nennt (``per_kurzname``), wie er in deren Adresse ``/work/<kurzname>/`` steht.
+    Kurznamen genau nennt (``per_kurzname``), wie er in deren Adresse ``/work/<kurzname>/`` steht. Eine Organisation
+    kann sich aus der Suche ihrer Partei austragen (``IN_PARTEISUCHE`` in ``Organization.settings``, Befehl
+    ``work.organization.update_discoverability``); über den Kurznamen bleibt sie erreichbar.
+
+Wer teilen und verwalten darf (Entscheidung 03.12.2026)
+    Teilen nach außen ist ein Dokumentrecht: Teilen und eigene Freigaben entziehen braucht „Dokumente teilen“
+    (``TEILEN``). Alle Freigaben der Organisation verwalten (fremde entziehen, eingehende ablehnen, Reiter
+    „Geteilt mit anderen“) braucht dazu „Gastzugänge und Freigaben verwalten“ (``VERWALTEN``); allein reicht dieses
+    Recht nicht (``verwaltet``).
 
 Wer benachrichtigt wird
-    In der empfangenden Organisation die Mitglieder mit „Gastzugänge und Freigaben verwalten“ (``guests.manage``,
-    üblich Vorsitz und Geschäftsführung). Alle anderen finden das Dokument unter „Mit uns geteilt“. Die Mitteilung
-    nennt Titel, Organisation und Stufe, nie den Inhalt.
+    In der empfangenden Organisation die Mitglieder, die Freigaben verwalten (``verwaltet``, üblich Vorsitz und
+    Geschäftsführung). Alle anderen finden das Dokument unter „Mit uns geteilt“. Die Mitteilung nennt Titel,
+    Organisation und Stufe, nie den Inhalt.
 
 Prüfprotokoll
     Anlegen, Ändern und Entziehen stehen im Protokoll der Eigentümerin (Befehl), dazu ein Spiegel ohne Titel im
@@ -39,8 +47,13 @@ VERZEICHNIS_TREFFER: Final = 8
 #: Beschreibung im Prüfprotokoll der empfangenden Organisation (ohne Titel)
 SPIEGEL_EINGANG: Final = "Eingehende Freigabe einer anderen Organisation"
 
-#: Recht, mit dem eine Organisation ihre Freigaben verwaltet (ausgehend und eingehend) und benachrichtigt wird
+#: Recht, mit dem geteilt wird (Dokumentrecht)
+TEILEN: Final = "motions.share"
+#: Zusammen mit ``TEILEN``: alle Freigaben der Organisation verwalten (ausgehend und eingehend) und benachrichtigt
+#: werden; allein reicht es nicht
 VERWALTEN: Final = "guests.manage"
+#: Schlüssel in ``Organization.settings``: ``False`` trägt die Organisation aus der Suche ihrer Partei aus
+IN_PARTEISUCHE: Final = "in_parteisuche"
 
 #: Höchstens so viele neue Freigaben an Organisationen je Organisation in 24 Stunden (gegen Massenversand von
 #: Mitteilungen über Kurznamen)
@@ -58,6 +71,21 @@ class _OhneAnfrage:
 
 
 OHNE_ANFRAGE: Final = _OhneAnfrage()
+
+
+def verwaltet(membership: Any) -> bool:
+    """Verwaltet die Person alle Freigaben ihrer Organisation an andere (``TEILEN`` und ``VERWALTEN``)?"""
+    return (
+        membership is not None
+        and not getattr(membership, "is_guest", False)
+        and bool(membership.has_permission(TEILEN))
+        and bool(membership.has_permission(VERWALTEN))
+    )
+
+
+def in_parteisuche(organization: Any) -> bool:
+    """Ist die Organisation in der Suche ihrer Partei zu finden (Standard: ja)?"""
+    return (getattr(organization, "settings", None) or {}).get(IN_PARTEISUCHE, True) is not False
 
 
 def zu_viele_neue(organization: Any) -> bool:
@@ -109,9 +137,18 @@ def _verzeichnis_q(organization: Any) -> models.Q | None:
 
 
 def _kandidaten(organization: Any) -> Any:
+    """Aktive andere Organisationen."""
     from apps.tenants.models import Organization
 
     return Organization.objects.filter(is_active=True).exclude(pk=organization.pk)
+
+
+def _auffindbare(organization: Any) -> Any:
+    """Kandidaten, die sich nicht aus der Suche ihrer Partei ausgetragen haben (ohne Schlüssel: auffindbar)."""
+    # Positiv formuliert: ein ``exclude(…=False)`` verwürfe unter SQL-NULL-Logik auch Organisationen ohne Schlüssel
+    return _kandidaten(organization).filter(
+        models.Q(**{f"settings__{IN_PARTEISUCHE}": True}) | ~models.Q(settings__has_key=IN_PARTEISUCHE)
+    )
 
 
 def verzeichnis(organization: Any, suche: str) -> list[Any]:
@@ -124,7 +161,7 @@ def verzeichnis(organization: Any, suche: str) -> list[Any]:
     if len(suche) < SUCHE_MINDESTENS or bedingung is None:
         return []
     return list(
-        _kandidaten(organization)
+        _auffindbare(organization)
         .filter(bedingung)
         .filter(name__icontains=suche)
         .distinct()
@@ -133,15 +170,18 @@ def verzeichnis(organization: Any, suche: str) -> list[Any]:
 
 
 def im_verzeichnis(organization: Any, kandidat: Any) -> bool:
-    """Gehört ``kandidat`` zur selben Partei wie ``organization`` (und ist aktiv)?"""
+    """Gehört ``kandidat`` zur selben Partei wie ``organization`` (aktiv und nicht aus der Suche ausgetragen)?"""
     bedingung = _verzeichnis_q(organization)
     if bedingung is None:
         return False
-    return bool(_kandidaten(organization).filter(bedingung, pk=kandidat.pk).exists())
+    return bool(_auffindbare(organization).filter(bedingung, pk=kandidat.pk).exists())
 
 
 def per_kurzname(organization: Any, kurzname: str) -> Any:
-    """Aktive Organisation mit genau diesem Kurznamen (außer der eigenen) oder ``None``."""
+    """
+    Aktive Organisation mit genau diesem Kurznamen (außer der eigenen) oder ``None``; auch eine, die sich aus der Suche
+    ihrer Partei ausgetragen hat (wer den Kurznamen kennt, meint sie ausdrücklich).
+    """
     kurzname = (kurzname or "").strip().strip("/").lower()
     if not kurzname:
         return None
@@ -215,13 +255,13 @@ def geteilte_ordner(membership: Any) -> dict[Any, OrganizationShare]:
 
 
 def benachrichtigte(recipient: Any) -> Iterable[Any]:
-    """Mitglieder der empfangenden Organisation, die über neue Freigaben informiert werden (``VERWALTEN``)."""
+    """Mitglieder der empfangenden Organisation, die über neue Freigaben informiert werden (``verwaltet``)."""
     from apps.tenants.models import Membership
 
     mitglieder = Membership.objects.filter(
         organization=recipient, is_active=True, is_guest=False, user__is_active=True
     ).select_related("user", "organization")
-    return [m for m in mitglieder if m.has_permission(VERWALTEN)]
+    return [m for m in mitglieder if verwaltet(m)]
 
 
 def benachrichtigen(share: OrganizationShare) -> None:

@@ -494,6 +494,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.organization.update": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.organization.update_contact": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.organization.assign_parties": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.organization.update_discoverability": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.organization.update_security": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.organization.rename_coalition": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.administration_contact.create": (COMMAND, "apps.work", frozenset({PB})),

@@ -33,6 +33,13 @@
 [[eintrag]]
 datum = 2026-12-03
 version = ""
+bereich = "einstellungen"
+titel = "Sie entscheiden, ob Organisationen Ihrer Partei Sie beim Teilen finden."
+text = """Unter Einstellungen, Organisation, finden Sie bei „Kommune und Partei“ den Haken „In der Suche der Partei auffindbar“. Ohne ihn erscheint Ihre Organisation nicht mehr in der Suche anderer Organisationen Ihrer Partei; wer Ihren genauen Kurznamen kennt, kann weiter mit Ihnen teilen."""
+
+[[eintrag]]
+datum = 2026-12-03
+version = ""
 bereich = "dokumente"
 titel = "Dokumente und Ordner lassen sich mit anderen Organisationen teilen."
 text = """Im Teilen-Dialog finden Sie „Mit anderen Organisationen teilen“. Organisationen Ihrer Partei suchen Sie dort nach Namen, andere wie einen Koalitionspartner erreichen Sie über deren Kurznamen. Die andere Organisation liest unter „Mit uns geteilt“, Sie können die Freigabe jederzeit entziehen."""

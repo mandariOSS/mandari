@@ -173,6 +173,45 @@ def test_verzeichnis_ohne_partei_leer(welt: Welt) -> None:
     assert dienst.verzeichnis(ohne, "Fraktion") == []
 
 
+@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
+def test_aus_der_parteisuche_austragen(welt: Welt, neu: bool) -> None:
+    """Entscheidung 03.12.2026: Eine Organisation kann sich aus der Suche ihrer Partei austragen (Befehl, Protokoll)."""
+    welt.b.work_new_design = neu
+    welt.b.save()
+    verwaltung_b = _mitglied(welt.b, "organization.view", "organization.edit")
+    client = Client()
+    client.force_login(verwaltung_b.user)
+    adresse = reverse("work:organization", kwargs={"org_slug": welt.b.slug})
+    seite = client.get(adresse).content.decode()
+    assert 'data-testid="parteisuche"' in seite and "In der Suche der Partei auffindbar" in seite
+    # Haken weg und speichern: über die Seite, also über den Befehl
+    assert client.post(adresse, {"action": "update_discoverability"}).status_code == 302
+    welt.b.refresh_from_db()
+    assert not dienst.in_parteisuche(welt.b)
+    assert welt.b.settings.get(dienst.IN_PARTEISUCHE) is False
+    eintrag = FactionAuditLog.objects.filter(organization=welt.b, model_name="Organization").latest("created_at")
+    assert eintrag.changes.get("auffindbar") is False
+    # Nicht mehr in der Suche, die Kennung wird abgelehnt, der Kurzname erreicht sie weiter
+    assert dienst.verzeichnis(welt.a, "Fraktion") == []
+    assert _teilen(welt, document=str(welt.dokumente["direkt"].pk), organization=str(welt.b.pk)).status_code == 422
+    assert _teilen(welt, document=str(welt.dokumente["direkt"].pk), short_name=welt.b.slug).status_code in (200, 201)
+    # Wieder eintragen
+    assert _api(verwaltung_b, "work.organization.update_discoverability", {"discoverable": True}).status_code in (
+        200,
+        201,
+    )
+    welt.b.refresh_from_db()
+    assert dienst.verzeichnis(welt.a, "Fraktion") == [welt.b]
+
+
+def test_austragen_nur_mit_bearbeitungsrecht(welt: Welt) -> None:
+    nur_sehen = _mitglied(welt.b, "organization.view")
+    antwort = _api(nur_sehen, "work.organization.update_discoverability", {"discoverable": False})
+    assert antwort.status_code == 403
+    welt.b.refresh_from_db()
+    assert dienst.in_parteisuche(welt.b)
+
+
 def test_kennung_ausserhalb_der_partei_abgelehnt(welt: Welt) -> None:
     antwort = _teilen(welt, document=str(welt.dokumente["direkt"].pk), organization=str(welt.c.pk))
     assert antwort.status_code == 422
@@ -354,7 +393,8 @@ def test_protokoll_und_benachrichtigung(welt: Welt) -> None:
         "Radweg" not in e.object_repr and "Radweg" not in json.dumps(e.changes) for e in [*eintraege_a, *eintraege_b]
     )
     empfaenger = set(Notification.objects.values_list("recipient_id", flat=True))
-    assert empfaenger == {welt.verwalter_b.id, welt.alles_b.id}
+    # Nur wer Freigaben verwaltet (Dokumente teilen und Gäste verwalten), nicht „Gäste verwalten“ allein
+    assert empfaenger == {welt.alles_b.id}
 
 
 def test_erneut_teilen_aendert(welt: Welt) -> None:
@@ -365,7 +405,7 @@ def test_erneut_teilen_aendert(welt: Welt) -> None:
     assert antwort.status_code in (200, 201)
     freigabe = OrganizationShare.objects.get()
     assert freigabe.expires_at is not None and not freigabe.allow_download
-    assert Notification.objects.count() == 2  # nur beim ersten Teilen
+    assert Notification.objects.count() == 1  # nur beim ersten Teilen
 
 
 def test_ablauf_in_der_vergangenheit(welt: Welt) -> None:
@@ -388,6 +428,24 @@ def test_entziehen(welt: Welt) -> None:
     assert FactionAuditLog.objects.filter(organization=welt.b, action="delete").exists()
 
 
+def test_gaeste_verwalten_allein_reicht_nicht(welt: Welt) -> None:
+    """Entscheidung 03.12.2026: Teilen nach außen ist ein Dokumentrecht; „Gäste verwalten“ allein entzieht nichts."""
+    _geteilt(welt)
+    freigabe = OrganizationShare.objects.get(motion=welt.dokumente["direkt"])
+    nur_gaeste = _mitglied(welt.a, "motions.view", "guests.manage")
+    assert _api(nur_gaeste, "work.organization_share.revoke", {"share": str(freigabe.pk)}).status_code == 403
+    assert not dienst.verwaltet(nur_gaeste)
+    # Mit beiden Rechten entzieht der Vorsitz auch die Freigabe der Autorin
+    assert dienst.verwaltet(welt.vorsitz_a)
+    assert _api(welt.vorsitz_a, "work.organization_share.revoke", {"share": str(freigabe.pk)}).status_code in (200, 201)
+    assert not OrganizationShare.objects.filter(pk=freigabe.pk).exists()
+    # Den Reiter „Geteilt mit anderen“ sieht nur, wer verwaltet
+    client = Client()
+    client.force_login(nur_gaeste.user)
+    seite = client.get(reverse("work:organisationsfreigaben", kwargs={"org_slug": welt.a.slug}) + "?reiter=ausgang")
+    assert seite.status_code == 200 and seite.context["reiter"] == "eingang"
+
+
 def test_entziehen_nur_eigene_organisation(welt: Welt) -> None:
     _geteilt(welt)
     freigabe = OrganizationShare.objects.get(motion=welt.dokumente["direkt"])
@@ -399,7 +457,9 @@ def test_empfaengerin_entfernt(welt: Welt) -> None:
     _geteilt(welt)
     freigabe = OrganizationShare.objects.get(motion=welt.dokumente["direkt"])
     assert _api(welt.leser_b, "work.organization_share.decline", {"share": str(freigabe.pk)}).status_code == 403
-    assert _api(welt.verwalter_b, "work.organization_share.decline", {"share": str(freigabe.pk)}).status_code in (
+    # „Gäste verwalten“ allein reicht nicht (Teilen nach außen ist ein Dokumentrecht)
+    assert _api(welt.verwalter_b, "work.organization_share.decline", {"share": str(freigabe.pk)}).status_code == 403
+    assert _api(welt.alles_b, "work.organization_share.decline", {"share": str(freigabe.pk)}).status_code in (
         200,
         201,
     )
@@ -449,6 +509,9 @@ def test_seiten_der_empfaengerin(welt: Welt, neu: bool) -> None:
     assert "Text Radweg" in dokument.content.decode()
     ausgang = client.get(reverse("work:organisationsfreigaben", kwargs={"org_slug": welt.b.slug}) + "?reiter=ausgang")
     assert ausgang.status_code == 200
+    client.force_login(welt.alles_b.user)
+    ausgang = client.get(reverse("work:organisationsfreigaben", kwargs={"org_slug": welt.b.slug}) + "?reiter=ausgang")
+    assert ausgang.status_code == 200 and ausgang.context["reiter"] == "ausgang"
 
 
 def test_fremde_sehen_404(welt: Welt) -> None:

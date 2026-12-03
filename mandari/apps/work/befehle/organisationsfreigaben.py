@@ -9,8 +9,10 @@ Dokumente und Ordner mit anderen Organisationen teilen (Issue #582, ``docs/adr/2
 
 Rechte wie beim Teilen innerhalb der Organisation (``antrag_freigaben``): Dokumente teilt, wer das Freigaberecht am
 Dokument hat (``Motion.can_share``), Ordner, wer sie verwalten darf (``ordner_verwalten_erlaubt``), jeweils mit
-„Dokumente teilen“. „Gastzugänge und Freigaben verwalten“ entzieht jede Freigabe der eigenen Organisation und entfernt
-eingehende. Das Prüfprotokoll beider Organisationen nennt die Freigabe ohne Titel.
+„Dokumente teilen“. Wer dazu „Gastzugänge und Freigaben verwalten“ hat (``dienst.verwaltet``), entzieht jede Freigabe
+der eigenen Organisation und lehnt eingehende ab; „Gastzugänge und Freigaben verwalten“ allein reicht für nichts davon
+(Teilen nach außen ist ein Dokumentrecht, Entscheidung 03.12.2026). Das Prüfprotokoll beider Organisationen nennt die
+Freigabe ohne Titel.
 """
 
 from __future__ import annotations
@@ -38,8 +40,7 @@ ZIEL_WAEHLEN: Final = "Bitte genau ein Dokument oder einen Ordner angeben."
 EMPFAENGER_WAEHLEN: Final = "Bitte genau eine Organisation angeben: aus der Suche oder über ihren Kurznamen."
 UNBEKANNTE_ORGANISATION: Final = "Unter diesem Kurznamen ist keine Organisation bekannt."
 NICHT_IM_VERZEICHNIS: Final = (
-    "Diese Organisation gehört nicht zu Ihrer Partei. Organisationen außerhalb der eigenen Partei erreichen Sie über "
-    "ihren Kurznamen."
+    "Diese Organisation ist nicht in der Suche Ihrer Partei. Andere Organisationen erreichen Sie über ihren Kurznamen."
 )
 NICHT_TEILBAR: Final = "Nichtöffentliche Unterlagen lassen sich nicht teilen."
 ABLAUF_VERGANGEN: Final = "Das Datum liegt in der Vergangenheit."
@@ -103,7 +104,7 @@ def _ziel(kontext: Kontext) -> tuple[Any, Any]:
     return None, ordner
 
 
-@befehl(ANLEGEN, recht="motions.share")
+@befehl(ANLEGEN, recht=dienst.TEILEN)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Dokument oder Ordner mit einer anderen Organisation teilen (Lesen); bestehende Freigabe ändern."""
     motion, ordner = _ziel(kontext)
@@ -158,16 +159,16 @@ def anlegen(kontext: Kontext) -> HandlerResult:
 
 
 def _darf_entziehen(kontext: Kontext, freigabe: OrganizationShare) -> bool:
-    if kontext.darf(dienst.VERWALTEN):
-        return True
-    if not kontext.darf("motions.share"):
+    if not kontext.darf(dienst.TEILEN):
         return False
+    if dienst.verwaltet(kontext.membership):
+        return True
     if freigabe.motion is not None:
         return bool(freigabe.motion.can_share(kontext.membership))
     return freigabe.folder is not None and ordner_verwalten_erlaubt(kontext.membership, freigabe.folder)
 
 
-@befehl(ENTZIEHEN, recht=("motions.share", dienst.VERWALTEN), alle=False)
+@befehl(ENTZIEHEN, recht=dienst.TEILEN)
 def entziehen(kontext: Kontext) -> HandlerResult:
     """Freigabe an eine andere Organisation entziehen; sie wirkt ab dem nächsten Aufruf nicht mehr."""
     freigabe: OrganizationShare = kontext.hole(
@@ -185,7 +186,7 @@ def entziehen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(ENTFERNEN, recht=dienst.VERWALTEN)
+@befehl(ENTFERNEN, recht=(dienst.TEILEN, dienst.VERWALTEN))
 def entfernen(kontext: Kontext) -> HandlerResult:
     """Eingehende Freigabe einer anderen Organisation entfernen (von der empfangenden Organisation aus)."""
     freigabe: OrganizationShare = kontext.hole(
