@@ -632,6 +632,25 @@ LIMIT 10;"
 - Kosten: gering, ein Eintrag je Abfrageform im gemeinsamen Speicher (höchstens 5.000,
   `pg_stat_statements.max`; seltene fallen zuerst heraus).
 
+Wiederholbar und ohne SQL von Hand (Issue #1113): `manage.py teure_abfragen` zeigt die Abfragen der
+eigenen Datenbank als Tabelle, nur lesend, und setzt die Statistik nie zurück. Mit `--ablegen` als JSON
+sichern und später mit `--vergleich` gegenüberstellen, etwa vor und nach einem Deploy, ohne zwischendurch
+zurückzusetzen. Den Stand dafür unter `REPORTS_ROOT` ablegen (Vorgabe `/app/media/berichte`, im Medien-Volume):
+Ein Pfad im Container selbst überlebt den Deploy nicht. Der Befehl läuft in einem eigenen Wegwerf-Container
+(`run --rm`), nicht im laufenden Webcontainer, dessen Speichergrenze er sonst mit dem Webserver teilt.
+
+```bash
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --nach gesamt --anzahl 20
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --nach mittel
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --ablegen /app/media/berichte/abfragen-vorher.json
+# … Deploy …
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --vergleich /app/media/berichte/abfragen-vorher.json
+```
+
+Sortierung mit `--nach`: `gesamt` (Gesamtzeit), `mittel` (mittlere Zeit), `aufrufe` oder `gelesen`
+(von der Platte gelesene Blöcke). Der Vergleich nennt je Abfrage Aufrufe und Zeit im Zeitraum und die
+mittlere Zeit vorher und im Zeitraum; wurde die Statistik dazwischen zurückgesetzt, sagt er das.
+
 ## ✉️ Mailversand: Message-ID und EHLO
 
 Jede Mail trägt eine Message-ID der Form `<…@domain>`, und beim Verbindungsaufbau meldet sich mandari
