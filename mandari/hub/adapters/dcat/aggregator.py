@@ -76,15 +76,25 @@ def katalog_adresse() -> str:
     return f"{adressen.site()}{reverse('dcat:catalog')}"
 
 
+def katalog_kennung() -> str:
+    """Kennung des Gesamtkatalogs: seine Adresse auf der festgeschriebenen Basis (``adressen.kennungsbasis``)."""
+    return f"{adressen.kennungsbasis()}{reverse('dcat:catalog')}"
+
+
 def kommunen_adresse(pk: uuid.UUID | str) -> str:
-    """Adresse des Katalogs einer Kommune (ohne Endung); Basis der Kennungen ihrer Datensätze."""
+    """Adresse des Katalogs einer Kommune (ohne Endung)."""
     return f"{adressen.site()}{reverse('dcat:body_catalog', kwargs={'pk': pk})}"
+
+
+def kommunen_kennung(pk: uuid.UUID | str) -> str:
+    """Kennung des Katalogs einer Kommune; Basis der Kennungen ihrer Datensätze."""
+    return f"{adressen.kennungsbasis()}{reverse('dcat:body_catalog', kwargs={'pk': pk})}"
 
 
 def betreiber() -> Stelle:
     """Der Betreiber der Installation: Herausgeber aller Datensätze des Aggregators."""
     return Stelle(
-        uri=f"{katalog_adresse()}#herausgeber",
+        uri=f"{katalog_kennung()}#herausgeber",
         name=str(getattr(settings, "DCAT_PUBLISHER_NAME", "") or "mandari"),
         homepage=adressen.webadresse(getattr(settings, "DCAT_PUBLISHER_URL", "")) or adressen.site(),
     )
@@ -94,7 +104,7 @@ def kontakt() -> Kontakt:
     """Kontaktstelle des Betreibers: Funktionsadresse (``DCAT_CONTACT_EMAIL``) und Webseite."""
     stelle = betreiber()
     return Kontakt(
-        uri=f"{katalog_adresse()}#kontakt",
+        uri=f"{katalog_kennung()}#kontakt",
         name=stelle.name,
         email=adressen.email(str(getattr(settings, "DCAT_CONTACT_EMAIL", "") or "")),
         url=stelle.homepage,
@@ -111,7 +121,7 @@ def _dienst(datensaetze: tuple[katalog.Datensatz, ...]) -> Dienst:
     uris = BestandUris(settings.OPARL_BASE_URL, settings.SITE_URL)
     stelle = betreiber()
     return Dienst(
-        uri=f"{katalog_adresse()}#oparl",
+        uri=f"{katalog_kennung()}#oparl",
         titel=f"OParl-Schnittstelle ({stelle.name})",
         beschreibung=(
             "Lesende, anonyme Schnittstelle nach OParl 1.1 über die Ratsinformationen aller angebundenen "
@@ -159,7 +169,7 @@ def angebot(body: OParlBody, state: publication.BodyState | None = None) -> Ange
     if lizenz is None:
         return None
     uris = BestandUris(settings.OPARL_BASE_URL, settings.SITE_URL)
-    basis = kommunen_adresse(body.id)
+    basis = kommunen_kennung(body.id)
     feed = changes.enabled() and body.is_listed
     # Sitzungskalender des Bürgerportals; ohne Bürgerportal keiner (Issue #1594)
     kalender = (
@@ -178,7 +188,7 @@ def angebot(body: OParlBody, state: publication.BodyState | None = None) -> Ange
             katalog.LISTE_GREMIEN: uris.list(body.id, "organizations"),
             katalog.LISTE_PERSONEN: uris.list(body.id, "people"),
         },
-        dienst=f"{katalog_adresse()}#oparl",
+        dienst=f"{katalog_kennung()}#oparl",
         urheber=Stelle(uri=f"{basis}#kommune", name=body.name, homepage=adressen.webadresse(body.website)),
         kontakt=kontakt(),
         raum=vokabular.raumbezug(body.ags, body.rgs),
@@ -301,7 +311,7 @@ def gesamtkatalog() -> Katalog:
         seit.append(body.created_at)
     stelle = betreiber()
     return Katalog(
-        uri=katalog_adresse(),
+        uri=katalog_kennung(),
         titel=f"Offene Ratsinformationen ({stelle.name})",
         beschreibung=(
             f"Katalog der offenen Ratsinformationen aller Kommunen, die {stelle.name} veröffentlicht: je Kommune "
@@ -369,7 +379,7 @@ def body_catalog_view(request: HttpRequest, pk: uuid.UUID, endung: str | None = 
         return http.problem_antwort(request, 404, "keine-lizenz", OHNE_LIZENZ)
     return http.katalog_antwort(
         request,
-        adresse=eintrag.basis,
+        adresse=kommunen_adresse(pk),
         endung=endung,
         schluessel=f"body:{pk}:{state.mode if state else '-'}",
         bauen=lambda: kommunenkatalog(body, eintrag),

@@ -9,6 +9,7 @@ DCAT-AP.de-Katalog des Aggregators über HTTP (Issue #104).
 - drei Formen unter festen Adressen, Inhaltsaushandlung, ETag/304
 - Veröffentlichungsstand wie bei Feed und Snapshot; der Gesamtkatalog verliert keine nur pausierte Kommune
 - keine Personendaten im Katalog
+- Kennungen aus der festgeschriebenen Basis (Issue #733), Adressen aus ``SITE_URL``; keine HVD-Kennzeichnung
 """
 
 from __future__ import annotations
@@ -56,8 +57,12 @@ EINSTELLUNGEN: dict[str, Any] = {
 @pytest.fixture
 def welt() -> Iterator[dict[str, Any]]:
     """Eine gelistete Kommune mit Lizenz, Gemeindeschlüssel, Sitzungen, Vorlagen, Gremium und Person."""
+    from apps.common.models import IdentifierBase
+
     cache.clear()
     publication.invalidate()
+    # Basis der Kennungen wie bei einer Installation, die unter SITE angelegt wurde (Issue #733)
+    IdentifierBase.objects.update_or_create(pk=1, defaults={"url": SITE})
     with override_settings(**EINSTELLUNGEN):
         source = OParlSource.objects.create(name="Musterstadt", url=f"{RIS}/system")
         body = OParlBody.objects.create(
@@ -437,6 +442,50 @@ def test_gesamtkatalog_mit_denselben_kennungen(welt: dict[str, Any]) -> None:
     assert lizenz == URIRef("http://dcat-ap.de/def/licenses/cc-by/4.0")
     # Die OParl-Schnittstelle dient allen Datensätzen
     assert set(g.objects(URIRef(f"{SITE}/data/dcat/catalog#oparl"), DCAT.servesDataset)) == erwartet
+
+
+def test_kennungen_bleiben_nach_einem_domainwechsel(welt: dict[str, Any]) -> None:
+    """
+    Die Kennungen bilden sich aus der festgeschriebenen Basis (Issue #733), alles Abrufbare aus der aktuellen
+    ``SITE_URL``: Nach einem Umzug erkennen die Portale ihre Datensätze wieder.
+    """
+    from apps.common.models import IdentifierBase
+
+    IdentifierBase.objects.update_or_create(pk=1, defaults={"url": "https://alt.example"})
+    body = welt["body"]
+    alt = f"https://alt.example/data/dcat/body/{body.pk}/catalog"
+    for endung in ("ttl", "rdf", "jsonld"):
+        g, antwort = _katalog(welt, endung)
+        assert (URIRef(alt), RDF.type, DCAT.Catalog) in g
+        sitzungen = URIRef(f"{alt}#sitzungen")
+        assert g.value(sitzungen, DCTERMS.identifier) == Literal(f"{alt}#sitzungen")
+        assert g.value(sitzungen, DCAT.landingPage) == URIRef(f"{SITE}/insight/k/musterstadt/")
+        zugriffe = {str(o) for o in g.objects(None, DCAT.accessURL)}
+        assert zugriffe and all(z.startswith(SITE) for z in zugriffe)
+        # Kein Knoten mehr unter der aktuellen Domain, alle unter der Basis (außer Vokabularen und Raumbezug)
+        eigene = {str(s) for s in g.subjects() if isinstance(s, URIRef) and "/data/dcat/" in str(s)}
+        assert eigene and all(k.startswith("https://alt.example/") for k in eigene)
+        # Abgerufen wird unter der aktuellen Domain
+        assert f"<{SITE}/data/dcat/body/{body.pk}/catalog.ttl>" in antwort["Link"]
+    ausgehandelt = Client().get(_pfad(body, ""), HTTP_ACCEPT="text/turtle")
+    assert ausgehandelt["Content-Location"] == f"{SITE}/data/dcat/body/{body.pk}/catalog.ttl"
+    gesamt = Graph().parse(data=Client().get("/data/dcat/catalog.ttl").content, format="turtle")
+    assert (URIRef("https://alt.example/data/dcat/catalog"), RDF.type, DCAT.Catalog) in gesamt
+    assert URIRef(f"{alt}#sitzungen") in set(
+        gesamt.objects(URIRef("https://alt.example/data/dcat/catalog"), DCAT.dataset)
+    )
+
+
+def test_keine_hvd_kennzeichnung(welt: dict[str, Any]) -> None:
+    """
+    Ratsinformationen gehören zu keiner Kategorie hochwertiger Datensätze der Durchführungsverordnung (EU)
+    2023/138; der Katalog kennzeichnet deshalb nichts als HVD (``docs/DCAT_KATALOG.md``).
+    """
+    dcatap = Namespace("http://data.europa.eu/r5r/")
+    for adresse in (_pfad(welt["body"]), "/data/dcat/catalog.ttl"):
+        g = Graph().parse(data=Client().get(adresse).content, format="turtle")
+        assert not list(g.triples((None, dcatap.applicableLegislation, None)))
+        assert not list(g.triples((None, dcatap.hvdCategory, None)))
 
 
 def test_keine_personendaten(welt: dict[str, Any]) -> None:

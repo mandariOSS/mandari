@@ -40,7 +40,11 @@ VCARD = Namespace("http://www.w3.org/2006/vcard/ns#")
 
 @pytest.fixture(autouse=True)
 def _einstellungen() -> Iterator[None]:
+    from apps.common.models import IdentifierBase
+
     cache.clear()
+    # Basis der Kennungen wie bei einer Installation, die unter SITE angelegt wurde (Issue #733)
+    IdentifierBase.objects.update_or_create(pk=1, defaults={"url": SITE})
     with override_settings(
         SITE_URL=SITE,
         OPARL_API_RATE_LIMIT=0,
@@ -120,6 +124,19 @@ def test_katalog_des_mandanten(tenant: SessionTenant) -> None:
     dienst = URIRef(f"{basis}#oparl")
     assert g.value(dienst, DCAT.endpointURL) == URIRef(OPARL)
     assert len(list(g.objects(dienst, DCAT.servesDataset))) == 3
+
+
+def test_kennungen_aus_der_festgeschriebenen_basis(tenant: SessionTenant) -> None:
+    """Nach einem Domainwechsel bleiben die Kennungen (Issue #733); abgerufen wird unter der aktuellen Domain."""
+    from apps.common.models import IdentifierBase
+
+    IdentifierBase.objects.update_or_create(pk=1, defaults={"url": "https://alt.example"})
+    g = _graph()
+    basis = f"https://alt.example{KATALOG}"
+    assert (URIRef(basis), RDF.type, DCAT.Catalog) in g
+    assert g.value(URIRef(f"{basis}#sitzungen"), DCTERMS.identifier) == Literal(f"{basis}#sitzungen")
+    assert {str(o) for o in g.objects(None, DCAT.accessURL)} >= {f"{OPARL}meetings/"}
+    assert f"<{SITE}{KATALOG}.ttl>" in Client().get(f"{KATALOG}.ttl")["Link"]
 
 
 def test_ungueltige_angaben_des_mandanten_brechen_den_katalog_nicht(tenant: SessionTenant) -> None:
