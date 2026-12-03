@@ -124,15 +124,35 @@ class EreignisseImAdminMixin:
     def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
         """Was die Inlines ändern (vor ``save_related``); ohne Inlines nichts."""
 
+    def gespeichert(self, obj: Any) -> Any:
+        """Der gespeicherte Stand des Objekts (vor der Änderung im Formular) oder ``None``."""
+        return type(obj)._default_manager.filter(pk=obj.pk).first()
+
     def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
         from . import hub_events
 
         tenant = self.ereignis_mandant(obj)
+        # Wechselt das Objekt den Mandanten (Feld im Formular), meldet der bisherige die Rücknahme
+        vorher = self.gespeichert(obj) if change else None
+        alt = self.ereignis_mandant(vorher) if vorher is not None else None
+        if alt is not None and (tenant is None or alt.pk != tenant.pk):
+            with transaction.atomic(), hub_events.track(alt) as tracked_alt:
+                self.beobachten(tracked_alt, vorher, created=False)
+                self.beobachten_inlines(tracked_alt, vorher)
+                self._speichern_mit_erfassung(request, obj, form, change, tenant, created=True)
+            return
+        self._speichern_mit_erfassung(request, obj, form, change, tenant, created=not change)
+
+    def _speichern_mit_erfassung(
+        self, request: HttpRequest, obj: Any, form: Any, change: bool, tenant: Any, *, created: bool
+    ) -> None:
+        from . import hub_events
+
         if tenant is None:
             super().save_model(request, obj, form, change)  # type: ignore[misc]
             return
         with hub_events.track(tenant) as tracked:
-            self.beobachten(tracked, obj, created=not change)
+            self.beobachten(tracked, obj, created=created)
             super().save_model(request, obj, form, change)  # type: ignore[misc]
 
     def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: bool) -> None:
@@ -168,15 +188,19 @@ class EreignisseImAdminMixin:
             if tenant is not None:
                 je_mandant.setdefault(tenant.pk, (tenant, []))[1].append(obj)
         erfasst = [obj.pk for _tenant, objs in je_mandant.values() for obj in objs]
-        for tenant, objs in je_mandant.values():
-            with hub_events.track(tenant) as tracked:
-                for obj in objs:
-                    self.beobachten(tracked, obj, created=False)
-                    self.beobachten_inlines(tracked, obj)
-                super().delete_queryset(request, queryset.filter(pk__in=[obj.pk for obj in objs]))  # type: ignore[misc]
-        rest = queryset.exclude(pk__in=erfasst)
-        if rest.exists():
-            super().delete_queryset(request, rest)  # type: ignore[misc]
+        # Alles oder nichts wie bisher ``queryset.delete()``: Scheitert die Meldung eines Mandanten im aktiven Betrieb,
+        # bleiben auch die übrigen erhalten
+        with transaction.atomic():
+            for tenant, objs in je_mandant.values():
+                with hub_events.track(tenant) as tracked:
+                    for obj in objs:
+                        self.beobachten(tracked, obj, created=False)
+                        self.beobachten_inlines(tracked, obj)
+                    teil = queryset.filter(pk__in=[obj.pk for obj in objs])
+                    super().delete_queryset(request, teil)  # type: ignore[misc]
+            rest = queryset.exclude(pk__in=erfasst)
+            if rest.exists():
+                super().delete_queryset(request, rest)  # type: ignore[misc]
 
 
 class DeleteOnlyUnusedMixin:
@@ -639,6 +663,10 @@ class SessionOrganizationAdmin(EreignisseImAdminMixin, DeleteOnlyUnusedMixin, Mo
     def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
         tracked.organization(obj, created=created)
 
+    def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
+        # Löschen nimmt die Mitgliedschaften mit (CASCADE): auch deren Rücknahme melden
+        tracked.memberships(obj)
+
     delete_blocked_message = (
         "Gremien mit Sitzungen, Beratungsfolgen, Umlaufbeschlüssen oder Mitzeichnungen lassen sich nicht "
         "löschen. Deaktivieren Sie das Gremium stattdessen (Status → Aktiv)."
@@ -791,7 +819,8 @@ class SessionMeetingAdmin(EreignisseImAdminMixin, ModelAdmin):
         tracked.meeting(obj, created=created)
 
     def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
-        tracked.agenda(obj)
+        # Tagesordnung im Inline; beim Löschen auch die Niederschrift (OneToOne, CASCADE)
+        tracked.protocol(obj)
 
     list_display = [
         "name",

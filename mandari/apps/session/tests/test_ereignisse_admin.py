@@ -24,7 +24,14 @@ from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
 from apps.session import hub_events
 from apps.session.admin import SessionMeetingAdmin, SessionOrganizationAdmin, SessionPaperAdmin
-from apps.session.models import SessionMeeting, SessionOrganization, SessionPaper, SessionTenant
+from apps.session.models import (
+    SessionMeeting,
+    SessionOrganization,
+    SessionOrganizationMembership,
+    SessionPaper,
+    SessionPerson,
+    SessionTenant,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -95,7 +102,7 @@ def test_sammel_loeschen_erfasst_je_mandant(mandant: SessionTenant, anfrage: Any
     _sitzung(mandant, rat)
     seit = _start()
 
-    SessionMeetingAdmin(SessionMeeting, admin.site).delete_queryset(anfrage, SessionMeeting.objects.all())
+    cast(Any, SessionMeetingAdmin(SessionMeeting, admin.site)).delete_queryset(anfrage, SessionMeeting.objects.all())
 
     assert not SessionMeeting.objects.exists()
     assert _typen(seit)
@@ -114,6 +121,32 @@ def test_gremium_und_vorlage_im_admin_melden_ihre_aenderung(mandant: SessionTena
     typen = _typen(seit)
     assert "ris.organization.changed" in typen
     assert any(typ.startswith("ris.paper.") for typ in typen)
+
+
+def test_gremium_loeschen_meldet_auch_seine_mitgliedschaften(mandant: SessionTenant, anfrage: Any) -> None:
+    """Löschen nimmt die Mitgliedschaften mit (CASCADE); deren Rücknahme erscheint ebenfalls im Feed."""
+    ausschuss = SessionOrganization.objects.create(tenant=mandant, name="Bauausschuss", short_name="BA")
+    person = SessionPerson.objects.create(tenant=mandant, given_name="Erika", family_name="Muster")
+    SessionOrganizationMembership.objects.create(organization=ausschuss, person=person)
+    seit = _start()
+
+    SessionOrganizationAdmin(SessionOrganization, admin.site).delete_model(anfrage, ausschuss)
+
+    arten = set(Event.objects.filter(id__gt=seit).values_list("aggregate_type", flat=True))
+    assert {"Organization", "Membership"} <= arten
+
+
+def test_mandantenwechsel_meldet_die_ruecknahme_beim_bisherigen(mandant: SessionTenant, anfrage: Any) -> None:
+    neu = SessionTenant.objects.create(name="Bezirk Süd", slug="sued", oparl_public_since=timezone.now())
+    rat = SessionOrganization.objects.create(tenant=mandant, name="Rat", short_name="Rat")
+    sitzung = _sitzung(mandant, rat)
+    seit = _start()
+
+    sitzung.tenant = neu
+    SessionMeetingAdmin(SessionMeeting, admin.site).save_model(anfrage, sitzung, None, True)
+
+    mandanten = set(Event.objects.filter(id__gt=seit).values_list("tenant_ref", flat=True))
+    assert {f"session:{mandant.pk}", f"session:{neu.pk}"} <= mandanten
 
 
 def test_ohne_erfassung_aendert_der_admin_nichts(mandant: SessionTenant, anfrage: Any, settings: Any) -> None:
@@ -148,7 +181,7 @@ def test_schalter_umsetzungsstand_beobachtet_die_beschluesse(
                 beobachtet.append("umsetzungsstand")
                 original()
 
-            tracked.implementation_items = implementation_items
+            cast(Any, tracked).implementation_items = implementation_items
             yield tracked
 
     monkeypatch.setattr(hub_events, "track", track)
@@ -161,6 +194,6 @@ def test_schalter_umsetzungsstand_beobachtet_die_beschluesse(
     ergebnis = einstellungen.umsetzungsstand(kontext)
 
     assert beobachtet == ["umsetzungsstand"]
-    assert ergebnis == {"status": "veroeffentlicht"}
+    assert cast(Any, ergebnis) == {"status": "veroeffentlicht"}
     mandant.refresh_from_db()
     assert mandant.implementation_publish is True
