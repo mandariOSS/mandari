@@ -90,23 +90,20 @@ class Status:
         return asdict(self)
 
 
-def subscription_status() -> SubscriptionStatus:
-    """Zustand, Cursor und Rückstand des Abonnements ``suchindex`` (auch wenn es nicht registriert ist)."""
+def subscription_status(name: str = abonnement.NAME, types: tuple[str, ...] = abonnement.TYPES) -> SubscriptionStatus:
+    """Zustand, Cursor und Rückstand eines Abonnements, Standard ``suchindex`` (auch wenn es nicht registriert ist)."""
     hoechste = head_seq()
     zeile = (
-        Subscription.objects.filter(name=abonnement.NAME)
-        .annotate(jetzt=Now())
-        .values_list("state", "cursor_seq", "jetzt")
-        .first()
+        Subscription.objects.filter(name=name).annotate(jetzt=Now()).values_list("state", "cursor_seq", "jetzt").first()
     )
     if zeile is None:
         return SubscriptionStatus(vorhanden=False, hoechste_folgenummer=hoechste)
     zustand, cursor, jetzt = zeile
-    offen = Event.objects.filter(seq__gt=cursor).filter(type_filter(abonnement.TYPES))
+    offen = Event.objects.filter(seq__gt=cursor).filter(type_filter(types))
     aeltestes: datetime | None = offen.order_by("seq").values_list("recorded_at", flat=True).first()
     geparkt = {
         str(state): int(anzahl)
-        for state, anzahl in ParkedEvent.objects.filter(subscription=abonnement.NAME)
+        for state, anzahl in ParkedEvent.objects.filter(subscription=name)
         .values_list("state")
         .annotate(anzahl=Count("id"))
         .order_by()

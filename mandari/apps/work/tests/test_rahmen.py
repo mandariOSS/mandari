@@ -2,7 +2,8 @@
 """
 Neues Erscheinungsbild von Work je Organisation (Issue #852).
 
-Geprüft: Der Schalter steht für bestehende und neue Organisationen auf „aus“, dann bleibt der bisherige Rahmen
+Geprüft: Der Schalter steht am Modell auf „aus“ (Bereitstellung und Admin setzen ihn für neue Organisationen, #1773),
+dann bleibt der bisherige Rahmen
 unverändert; eingeschaltet trägt jede Seite den neuen Rahmen (sieben Bereiche, Brotkrumen, Suche, Leiste unten,
 Raum-Dialog). Rechte wie bisher: Gast sieht nur Freigegebenes, Mitglied ohne ``organization.view`` keine
 Einstellungen. Alle bisherigen Adressen bleiben gültig und landen im passenden Bereich bzw. Reiter.
@@ -80,6 +81,17 @@ def test_schalter_steht_standardmaessig_aus() -> None:
     assert org.work_new_design is False
     assert rahmen.neues_design(org) is False
     assert rahmen.neues_design(None) is False
+
+
+@pytest.mark.django_db
+def test_admin_legt_neue_organisationen_im_neuen_erscheinungsbild_an(rf: Any) -> None:
+    """Das Formular „Organisation hinzufügen“ hat den Schalter vorausgewählt (#1773); abwählen geht im Formular."""
+    from django.contrib.admin.sites import site
+
+    from apps.tenants.admin import OrganizationAdmin
+
+    anfrage = rf.get("/admin/tenants/organization/add/")
+    assert OrganizationAdmin(Organization, site).get_changeform_initial_data(anfrage)["work_new_design"] is True
 
 
 @pytest.mark.django_db

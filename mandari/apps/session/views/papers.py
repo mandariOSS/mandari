@@ -221,8 +221,7 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
         )
 
         # Ö/NÖ: Nichtöffentliche Vorlagen nur für Berechtigte
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
 
         # Körperschaft (Issue #756): Filter und Anzeige erst ab der zweiten aktiven Körperschaft
         if self.body_choice.active:
@@ -298,8 +297,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
     def get_queryset(self):
         qs = super().get_queryset()
         # Ö/NÖ: Nichtöffentliche Vorlagen nur für Berechtigte
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         return qs.select_related(
             "main_organization",
             "originator_organization",
@@ -328,13 +326,10 @@ class PaperDetailView(SessionViewMixin, DetailView):
                 changes={"umfang": "nichtöffentliche Vorlage"},
             )
 
-        # Files — NÖ-Anlagen nur für Berechtigte sichtbar
+        # Files — NÖ-Anlagen nur für Berechtigte sichtbar (zentrale Prüfung, #773)
         permissions = self.session_permissions
         # Ohne erkannten Text: Die Liste zeigt Name, Art und Größe
-        files = paper.files.defer("text_content").order_by("created_at")
-        if not self.has_permission("view_non_public_papers"):
-            files = files.filter(is_public=True)
-        context["files"] = list(files)
+        context["files"] = list(paper.files.visible_to(permissions).defer("text_content").order_by("created_at"))
         context["file_can_edit"] = self.has_permission("edit_papers")
         # Festgeschriebener Inhalt: nur noch Ö/NÖ umstellbar – Hochladen, Ersetzen und Löschen lehnen die
         # Datei-Views ab und werden deshalb gar nicht erst angeboten
@@ -396,8 +391,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
                 cancelled=False,
                 start__gte=timezone.now() - timedelta(days=14),
             )
-            if not self.has_permission("view_non_public_meetings"):
-                meetings = meetings.filter(is_public=True)
+            meetings = meetings.visible_to(self.session_permissions)
             # Gemeinsame Sitzungen (Issue #317): auch Stationen weiterer beteiligter Gremien
             context["consultation_meetings"] = (
                 meetings.select_related("organization").prefetch_related("joint_organizations").order_by("start")[:200]
@@ -415,7 +409,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
             context["freigabe"] = four_eyes_service.evaluate(four_eyes_service.PROCESS_PAPER, paper, self.session_user)
 
         # Fassungen (Issue #226): neueste und beschlossene Fassung für die Seitenleiste
-        context.update(paper_version_service.detail_context(paper, context["permission_checker"].permissions))
+        context.update(paper_version_service.detail_context(paper, permissions))
         return context
 
 
@@ -431,8 +425,7 @@ class PaperChildCreateView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, paper_id):
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         parent = get_object_or_404(qs, pk=paper_id)
         relation = request.POST.get("relation_type", "")
         ergebnis = ausfuehren(request, vorlagen.UNTERNUMMER, {"paper": str(parent.pk), "relation_type": relation})
@@ -527,8 +520,7 @@ class PaperReviewListView(BodyFilterMixin, SessionViewMixin, ListView):
 
     def get_queryset(self):
         qs = super().get_queryset().filter(status="review")
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         # Körperschaft (Issue #756): Filter und Anzeige erst ab der zweiten aktiven Körperschaft
         if self.body_choice.active:
             qs = self.filter_body(qs).select_related("body")
@@ -580,8 +572,7 @@ class PaperWorkflowView(SessionViewMixin, View):
     def post(self, request, tenant_slug, paper_id, action):
         # Prüfen, Statuswechsel samt Mitzeichnungskette und E-Mails nach dem Festschreiben übernimmt der Befehl
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         paper = get_object_or_404(qs, pk=paper_id)
         inhalt = {"paper": str(paper.pk)}
         if action == "reject":
@@ -688,9 +679,7 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
     def get_queryset(self):
         qs = super().get_queryset()
         # Ö/NÖ: Nichtöffentliche Vorlagen nur für Berechtigte bearbeitbar
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
-        return qs
+        return qs.visible_to(self.session_permissions)
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)

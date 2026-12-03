@@ -1,0 +1,93 @@
+{% load befehle %}
+{% comment %}
+Anmeldedienst (Single Sign-on, Issue #95), gemeinsam für den neuen und den bisherigen Rahmen. Links die Einrichtung
+(Verfahren, OpenID Connect, SAML, Konten und Rollen, zweiter Faktor), rechts die Angaben für den Identitätsdienst.
+Ein Formular an settings_sso; Kontext AnmeldedienstEinstellungenView (dienst, rollen, gruppen_text, orte,
+freigegebene_hosts, verknuepft, domains_text, mfa_text).
+{% endcomment %}
+<div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <form method="post" action="{% url 'session:settings_sso' tenant_slug=tenant_slug %}" class="min-w-0 max-w-3xl space-y-10" data-testid="anmeldedienst-formular">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <c-rahmen.abschnitt titel="Anmeldung" titel_id="anmeldung-titel">
+            <c-rahmen.satz eng>Eingeschaltet erscheint auf der Anmeldeseite ein Knopf zum Anmeldedienst. Konten, die er anlegt, melden sich nur dort an: Wer beim Anmeldedienst gesperrt ist, kommt nicht mehr hinein. Vorhandene Konten (etwa der Verwaltung) melden sich weiter mit Passwort und zweitem Faktor an und bleiben so Notzugang. Speichern dürfen nur Administratorinnen und Administratoren.</c-rahmen.satz>
+            <div class="mt-3 space-y-3">
+                <c-form.checkbox name="enabled" id="sso-ein" label="Anmeldung über den Anmeldedienst eingeschaltet" checked="{% if dienst.enabled %}1{% endif %}" dicht />
+                <c-form.select name="protocol" id="sso-verfahren" label="Verfahren" dicht>
+                    <option value="oidc"{% if not dienst or dienst.protocol == 'oidc' %} selected{% endif %}>OpenID Connect</option>
+                    <option value="saml"{% if dienst.protocol == 'saml' %} selected{% endif %}>SAML 2.0</option>
+                </c-form.select>
+                <c-form.field name="display_name" id="sso-name" label="Name auf dem Anmeldeknopf" value="{{ dienst.display_name|default:'Anmeldedienst der Verwaltung' }}" maxlength="100" dicht />
+                <c-form.field name="max_session_hours" id="sso-dauer" type="number" label="Höchstdauer einer Anmeldung (Stunden)" value="{{ dienst.max_session_hours|default:10 }}" dicht help="Danach meldet sich die Person neu beim Anmeldedienst an (1 bis 24)." />
+            </div>
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="OpenID Connect" titel_id="oidc-titel">
+            <c-rahmen.satz eng>Beim Anmeldedienst einen vertraulichen Client mit Code-Ablauf anlegen; die Redirect-URI steht rechts.</c-rahmen.satz>
+            <div class="mt-3 space-y-3">
+                <c-form.field name="oidc_issuer" id="sso-issuer" type="url" label="Aussteller (Issuer)" value="{{ dienst.oidc_issuer|default:'' }}" placeholder="https://login.example.org/realms/verwaltung" maxlength="300" dicht
+                              help="{% if freigegebene_hosts %}Im eigenen Netz freigegeben: {{ freigegebene_hosts|join:', ' }}{% else %}Nur https und ein öffentlicher Host.{% endif %}" />
+                <c-form.field name="oidc_client_id" id="sso-client-id" label="Client-ID" value="{{ dienst.oidc_client_id|default:'' }}" maxlength="255" dicht />
+                <c-form.password name="oidc_client_secret" id="sso-secret" label="Client-Secret" autocomplete="off" dicht
+                                 help="{% if dienst.oidc_client_secret_encrypted %}Hinterlegt. Leer lassen, um es zu behalten.{% else %}Wird verschlüsselt gespeichert und nie wieder angezeigt.{% endif %}" />
+                <c-form.field name="oidc_scopes" id="sso-scopes" label="Scopes" value="{{ dienst.oidc_scopes|default:'openid email profile' }}" maxlength="300" dicht />
+            </div>
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="SAML 2.0" titel_id="saml-titel">
+            <c-rahmen.satz eng>Die Metadaten von mandari stehen rechts. Der Identitätsdienst signiert die Assertion und nennt eine dauerhafte NameID.</c-rahmen.satz>
+            <div class="mt-3 space-y-3">
+                <c-form.field name="saml_metadata_url" id="sso-metadaten-url" type="url" label="Adresse der Metadaten des Identitätsdienstes" value="{{ dienst.saml_metadata_url|default:'' }}" maxlength="500" dicht
+                              help="Session ruft sie beim Einschalten ab. Alternativ die Metadaten unten einfügen." />
+                <c-form.textarea name="saml_metadata" id="sso-metadaten" label="Metadaten (XML)" rows="4" dicht
+                                 help="{% if dienst.saml_idp_entity_id %}Hinterlegt für {{ dienst.saml_idp_entity_id }}. Leer lassen, um sie zu behalten.{% else %}Leer lassen, wenn die Adresse genügt.{% endif %}" />
+            </div>
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Konten und Rollen" titel_id="konten-titel">
+            <c-rahmen.satz eng>Konten entstehen beim ersten Login, nur mit einer erlaubten E-Mail-Domain, die der Betrieb von mandari als Domain Ihrer Verwaltung bestätigt hat. Gibt es zur Adresse schon ein Konto, meldet es sich weiter wie bisher an. Rollen kommen bei jeder Anmeldung aus den Gruppen; ohne Rolle kein Zugang.</c-rahmen.satz>
+            <div class="mt-3 space-y-3">
+                <c-form.textarea name="allowed_domains" id="sso-domains" label="Erlaubte E-Mail-Domains" rows="2" value="{{ domains_text }}" dicht help="Eine je Zeile, z. B. stadt-musterstadt.de. {% if unbestaetigt %}Noch nicht vom Betrieb bestätigt: {{ unbestaetigt|join:', ' }}.{% elif dienst.allowed_domains %}Alle vom Betrieb bestätigt.{% endif %}" />
+                <c-form.checkbox name="create_accounts" id="sso-anlegen" label="Konten beim ersten Login anlegen" checked="{% if not dienst or dienst.create_accounts %}1{% endif %}" dicht />
+                <c-form.field name="email_attribute" id="sso-email" label="Angabe für die E-Mail-Adresse" value="{{ dienst.email_attribute|default:'email' }}" maxlength="200" dicht />
+                <c-form.field name="groups_attribute" id="sso-gruppen-angabe" label="Angabe für die Gruppen" value="{{ dienst.groups_attribute|default:'groups' }}" maxlength="200" dicht />
+                <c-form.textarea name="group_roles" id="sso-gruppen" label="Rollen aus Gruppen" rows="4" value="{{ gruppen_text }}" dicht
+                                 help="Eine Zuordnung je Zeile: Gruppe = Rolle, etwa „ris-sachbearbeitung = Sachbearbeitung“. Gruppen genau wie beim Anmeldedienst." />
+                <c-form.select name="default_role" id="sso-standardrolle" label="Rolle ohne passende Gruppe" dicht help="Leer: Wer keiner zugeordneten Gruppe angehört, kommt nicht hinein.">
+                    <option value="">keine</option>
+                    {% for rolle in rollen %}<option value="{{ rolle.pk }}"{% if dienst.default_role_id == rolle.pk %} selected{% endif %}>{{ rolle.name }}</option>{% endfor %}
+                </c-form.select>
+            </div>
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Zweiter Faktor" titel_id="faktor-titel">
+            <c-rahmen.satz eng>Gilt in diesem Mandanten die Pflicht zum zweiten Faktor, bleibt sie auch für den Anmeldedienst. Sie entfällt nur, wenn Sie es hier einschalten und der Anmeldedienst die Anmeldung mit mehreren Faktoren belegt (OpenID Connect: amr mit mfa oder einer der Werte unten; SAML: einer der Werte als Authentifizierungskontext).</c-rahmen.satz>
+            <div class="mt-3 space-y-3">
+                <c-form.checkbox name="mfa_from_idp" id="sso-mfa" label="Mehr-Faktor-Anmeldung des Anmeldedienstes anerkennen" checked="{% if dienst.mfa_from_idp %}1{% endif %}" dicht />
+                <c-form.textarea name="mfa_values" id="sso-mfa-werte" label="Werte, die eine Mehr-Faktor-Anmeldung belegen" rows="2" value="{{ mfa_text }}" dicht
+                                 help="Ein Wert je Zeile, etwa ein acr-Wert oder http://schemas.microsoft.com/claims/multipleauthn" />
+            </div>
+        </c-rahmen.abschnitt>
+
+        <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Speichern</c-ui.button>
+    </form>
+
+    <c-rahmen.abschnitt titel="Angaben für den Identitätsdienst" titel_id="angaben-titel" class="min-w-0 max-w-xl" data-testid="anmeldedienst-angaben">
+        <c-ui.angaben class="mt-2">
+            <dt>Redirect-URI (OpenID Connect)</dt>
+            <dd><code class="font-mono break-all">{{ orte.redirect_uri }}</code></dd>
+            <dt>Entity-ID und Metadaten (SAML)</dt>
+            <dd><code class="font-mono break-all">{{ orte.entity_id }}</code></dd>
+            <dt>Assertion Consumer Service (SAML, POST)</dt>
+            <dd><code class="font-mono break-all">{{ orte.acs_url }}</code></dd>
+            <dt>Direkter Einstieg</dt>
+            <dd><code class="font-mono break-all">{{ orte.anmelden }}</code></dd>
+            <dt>Anleitung</dt>
+            <dd><a href="{{ anleitung }}" class="text-primary-700 underline dark:text-primary-400" target="_blank" rel="noopener">Einrichtung mit Entra ID und Keycloak</a></dd>
+            {% if dienst %}
+            <dt>Verbundene Konten</dt>
+            <dd class="tabular-nums">{{ verknuepft }}</dd>
+            {% endif %}
+        </c-ui.angaben>
+    </c-rahmen.abschnitt>
+</div>

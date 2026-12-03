@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# =============================================================================
+# mandari-postgres: postgres:16-alpine mit pgvector (deploy/postgres, Issue #1694)
+# =============================================================================
+# Baut das Image bei Änderungen an deploy/postgres und jede Woche neu, damit Sicherheitsupdates von
+# postgres:16-alpine (Nebenversionen, Alpine-Pakete) ankommen. Veröffentlicht wird auf dev, main, im Wochenlauf und
+# von Hand; ein Pull Request baut nur.
+#
+# Tags: ghcr.io/mandarioss/mandari-postgres
+#   16-pgvector<version>             beweglich, folgt dem jüngsten Bau (docker-compose.yml)
+#   16.<minor>-pgvector<version>     beweglich je Nebenversion von PostgreSQL
+#   16.<minor>-pgvector<version>-<JJJJMMTT>  fest, zum Festhalten und Zurückgehen
+# =============================================================================
+
+name: Postgres-Image
+
+on:
+  push:
+    branches: [dev, main]
+    paths: ["deploy/postgres/**", ".github/workflows/postgres-image.yml"]
+  pull_request:
+    paths: ["deploy/postgres/**", ".github/workflows/postgres-image.yml"]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/mandarioss/mandari-postgres
+
+jobs:
+  bauen:
+    name: Bauen und prüfen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Image bauen
+        run: docker build --pull -t mandari-postgres:pruefung deploy/postgres
+
+      - name: Erweiterung anlegen und kurz prüfen
+        run: |
+          set -euo pipefail
+          docker run -d --name pg -e POSTGRES_PASSWORD=pruefung mandari-postgres:pruefung
+          for _ in $(seq 1 30); do docker exec pg pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done
+          docker exec pg psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE EXTENSION vector" \
+            -c "CREATE TABLE t (v halfvec(3))" -c "INSERT INTO t VALUES ('[1,-2,3]'), ('[3,2,-1]')" \
+            -c "CREATE INDEX ON t USING hnsw ((binary_quantize(v)::bit(3)) bit_hamming_ops)" \
+            -c "SELECT v <=> '[1,-2,3]' FROM t ORDER BY binary_quantize(v)::bit(3) <~> binary_quantize('[1,-2,3]'::halfvec) LIMIT 1"
+          # Sortierung wie bisher (musl): Ein Wechsel der C-Bibliothek machte Textindizes ungültig (Issue #1114)
+          docker exec pg psql -U postgres -tAc "SELECT version()" | tee version.txt
+          grep -q musl version.txt
+
+      - name: Tags bestimmen
+        id: tags
+        run: |
+          set -euo pipefail
+          pg=$(docker run --rm mandari-postgres:pruefung postgres --version | grep -oE '16\.[0-9]+')
+          pgvector=$(sed -n 's/^ARG PGVECTOR_VERSION=//p' deploy/postgres/Dockerfile | head -n 1)
+          datum=$(date -u +%Y%m%d)
+          {
+            echo "beweglich=${IMAGE}:16-pgvector${pgvector}"
+            echo "neben=${IMAGE}:${pg}-pgvector${pgvector}"
+            echo "fest=${IMAGE}:${pg}-pgvector${pgvector}-${datum}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Bei GHCR anmelden
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Veröffentlichen
+        if: github.event_name != 'pull_request'
+        env:
+          BEWEGLICH: ${{ steps.tags.outputs.beweglich }}
+          NEBEN: ${{ steps.tags.outputs.neben }}
+          FEST: ${{ steps.tags.outputs.fest }}
+        run: |
+          set -euo pipefail
+          for tag in "$BEWEGLICH" "$NEBEN" "$FEST"; do
+            docker tag mandari-postgres:pruefung "$tag"
+            docker push "$tag"
+          done
+
+      - name: Auf Schwachstellen prüfen
+        if: github.event_name != 'pull_request'
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ steps.tags.outputs.fest }}
+          severity: "CRITICAL,HIGH"
+          exit-code: "0"
+          format: "table"

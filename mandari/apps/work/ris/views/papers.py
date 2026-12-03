@@ -6,6 +6,8 @@ Provides wrapped versions of insight_core views with organization context,
 giving users access to their municipality's council information system.
 """
 
+from typing import Any
+
 from django.core.paginator import Paginator
 from django.http import HttpResponseRedirect
 from django.urls import reverse
@@ -15,6 +17,14 @@ from apps.common.mixins import WorkViewMixin
 
 from .. import neu, selectors, services
 from ._mixins import RISBodiesMixin
+
+
+def aehnliche_vorgaenge(bodies: Any, paper: Any, anzahl: int = 5) -> list[Any]:
+    """Inhaltlich verwandte Vorgänge der Kommunen der Fraktion aus der Suche nach Bedeutung (Issue #1694)."""
+    from insight_search.vektor import suche as vektorsuche
+
+    kennungen = vektorsuche.aehnliche_vorgaenge(paper.pk, [str(body.pk) for body in bodies], limit=anzahl)
+    return selectors.papers_in_order(bodies, kennungen)
 
 
 class RISPapersView(RISBodiesMixin, WorkViewMixin, TemplateView):
@@ -89,6 +99,7 @@ class RISPaperDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
                 context, selectors.withdrawn_paper(bodies, kwargs["paper_id"]), "work:ris_papers"
             )
         context["paper"] = paper
+        context["aehnliche_vorgaenge"] = aehnliche_vorgaenge(bodies, paper)
         if self.neu:
             # Stand-Satz, Zeitstrahl, Dokumentzeilen und „Für die Fraktion“ (die alte Beratungsfolge braucht es nicht)
             context |= neu.vorgang(self.organization, self.membership, paper)

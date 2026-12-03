@@ -4,7 +4,7 @@
     python deploy/kubernetes/dienste_abgleichen.py
 
 Braucht helm im PATH (oder HELM=/pfad/zu/helm). Gerendert wird das Chart mit allen optionalen Bausteinen
-(Website, Gotenberg, Proxy). Geprüft wird:
+(Website, Gotenberg, Proxy, Prozessrolle web-public). Geprüft wird:
 
 - Jeder Dienst aus docker-compose.yml hat im Chart eine Entsprechung (Komponente oder Container, ``ZUORDNUNG``)
   oder steht mit Begründung in ``AUSNAHMEN``. Ein neuer Dienst in Compose fällt so in der PR-Prüfung auf.
@@ -31,6 +31,8 @@ COMPOSE = WURZEL / "docker-compose.yml"
 #: Dienst in docker-compose.yml → Komponente (Label app.kubernetes.io/component) oder Container im Chart
 ZUORDNUNG = {
     "mandari": "app",
+    # Prozessrolle für das Bürgerportal (Issue #1593), im Chart mit webPublic.enabled
+    "web-public": "web-public",
     "worker": "worker",
     "worker-heavy": "worker-heavy",
     "worker-live": "worker-live",
@@ -49,6 +51,10 @@ AUSNAHMEN = {
     "pgbouncer": (
         "Pooler nur für die Webanwendung auf einem Server (Profil pgbouncer). Im Cluster: verwaltete Datenbank mit "
         "eigenem Pooler oder ein eigener PgBouncer über externalDatabase.url (deploy/kubernetes/README.md)"
+    ),
+    "einbettung": (
+        "Einbettungsdienst der Vektorsuche (Profil vektor, #1694), standardmäßig aus. Im Cluster: eigener "
+        "text-embeddings-inference-Dienst oder ein Anbieter, Adresse über VEKTOR_LOKAL_URL; ein Chart-Baustein folgt"
     ),
 }
 
@@ -105,6 +111,8 @@ def rendern() -> str:
         "website.host=www.example.org",
         "--set",
         "gotenberg.enabled=true",
+        "--set",
+        "webPublic.enabled=true",
     ]
     return subprocess.run(befehl, check=True, capture_output=True, text=True, encoding="utf-8").stdout
 

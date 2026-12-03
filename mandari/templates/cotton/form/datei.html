@@ -23,7 +23,7 @@ auf), ``ref`` setzt x-ref am Feld, der Slot steht unter der Fläche (Dateiliste,
     </label>
     {% endif %}
     <div{% if not ziehen %} x-data="{ ziehen: false, namen: [] }"{% endif %}>
-        <div class="relative"{% if not ziehen %} @dragenter="ziehen = true" @dragleave="ziehen = false" @drop="ziehen = false" @change="namen = Array.from($event.target.files || [], (f) => f.name)"{% endif %}>
+        <div class="relative"{% if not ziehen %} @dragenter="ziehen = true" @dragleave="ziehen = false" @drop="ziehen = false" @change="namen = $dateinamen($event.target.files)"{% endif %}>
             <input type="file" name="{{ name }}" id="{{ fid }}"{% if accept %} accept="{{ accept }}"{% endif %}{% if multiple %} multiple{% endif %}{% if required %} required{% endif %}{% if ref %} x-ref="{{ ref }}"{% endif %}{% if labelledby and not label %} aria-labelledby="{{ labelledby }}"{% endif %}{% if fehler %} aria-invalid="true"{% endif %}{% if fehler or hinweis %} aria-describedby="{% if fehler %}{{ fid }}-fehler{% endif %}{% if fehler and hinweis %} {% endif %}{% if hinweis %}{{ fid }}-hinweis{% endif %}"{% endif %}
                    class="peer absolute inset-0 z-10 w-full h-full opacity-0 cursor-pointer">
             <div class="rounded-md border border-dashed px-6 py-6 text-center peer-focus-visible:ring-2 peer-focus-visible:ring-primary-600"
