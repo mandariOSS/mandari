@@ -737,6 +737,13 @@ def send_submission(
     allowed, reason = can_submit(motion, membership)
     if not allowed:
         raise SubmissionError(reason)
+    vormerkung = _remote_submission(motion) if connection.is_remote else None
+    if vormerkung is not None and vorgemerkt(vormerkung):
+        # Schon angenommen (``can_submit``: über dieselbe Verbindung): nie ein zweites Mal senden. Nach einer Änderung am
+        # Dokument hätte die Wiederholung einen neuen Schlüssel und ergäbe einen zweiten Antrag, mit dem alten Schlüssel
+        # einen Konflikt (anderer Inhalt); die Wiederholung hält deshalb nur die Vormerkung fest.
+        remember_remote_submitter(motion.organization_id, vormerkung.application_id, membership.pk, connection)
+        return _quittung_der_vormerkung(vormerkung)
 
     # Vor dem Lesen der Anlagen: Der Schlüssel gehört zum Stand, den diese Anfrage geprüft hat.
     key = key or idempotency_key(motion)
@@ -819,6 +826,20 @@ def remote_submitter(organization_id: Any, application_id: Any) -> tuple[str, st
         return None
     mitgliedschaft, _, fassung = value.partition("|")
     return mitgliedschaft, fassung
+
+
+def _quittung_der_vormerkung(remote: Any) -> Any:
+    """Quittung von ``submission.submit`` aus einer Vormerkung (Kennung und Eingangsnummer wie beim Senden)."""
+    from hub.commands import Receipt
+
+    return Receipt(
+        command="submission.submit",
+        version=1,
+        reference=remote.reference,
+        received_at=remote.submitted_at or remote.created_at,
+        content_hash="",
+        aggregate_id=remote.application_id,
+    )
 
 
 def remember_remote_receipt(motion: Any, connection: Any, receipt: Any) -> None:

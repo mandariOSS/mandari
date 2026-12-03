@@ -370,9 +370,11 @@ def test_einreichen_bei_der_anderen_installation(
 
 
 def test_wiederholung_mit_demselben_schluessel_ohne_zweiten_antrag(antrag: Motion, autorin: Any) -> None:
+    """Zwei gleichzeitige Klicks (der zweite sieht die Vormerkung noch nicht): dieselbe Quittung der Gegenstelle."""
     daten = ris_submission.build_prefill(antrag)
     erste = ris_submission.send_submission(antrag, autorin, daten)
-    zweite = ris_submission.send_submission(antrag, autorin, daten)
+    RemoteSubmission.objects.filter(motion=antrag).delete()
+    zweite = ris_submission.send_submission(Motion.objects.get(pk=antrag.pk), autorin, daten)
 
     assert erste == zweite
     assert SessionApplication.objects.count() == 1
@@ -690,15 +692,31 @@ def test_wechsel_a_b_dann_erneuter_versuch_abgelehnt(
     assert SessionApplication.objects.count() == 1
 
 
-def test_vormerkung_und_wiederholung_ueber_dieselbe_verbindung(antrag: Motion, autorin: Any) -> None:
-    """Scheitert nur das Festhalten, holt die Wiederholung dieselbe Quittung und vervollständigt die Vormerkung."""
+@pytest.mark.parametrize("geaendert", [False, True])
+def test_vormerkung_und_wiederholung_ueber_dieselbe_verbindung(
+    antrag: Motion, autorin: Any, gegenstelle: list[httpx.Request], geaendert: bool
+) -> None:
+    """
+    Scheitert nur das Festhalten, sendet die Wiederholung nicht noch einmal, auch nicht nach einer Änderung am Dokument
+    (neuer Schlüssel), und vervollständigt die Vormerkung: nur ein Antrag.
+    """
+    schluessel = ris_submission.idempotency_key(antrag)
     receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
     vorgemerkt = RemoteSubmission.objects.get(motion=antrag)
     assert vorgemerkt.feedback_at is None and vorgemerkt.tenant_name == "Stadt Musterstadt"
     assert ris_submission.can_submit(antrag, autorin) == (True, "")
     assert not administration_feedback.remote_due().exists()
+    if geaendert:
+        Motion.objects.filter(pk=antrag.pk).update(
+            title="Radweg Hauptstraße (geändert)", updated_at=timezone.now() + timedelta(seconds=1)
+        )
+        antrag = Motion.objects.get(pk=antrag.pk)
+        assert ris_submission.idempotency_key(antrag) != schluessel
+    gegenstelle.clear()
 
     eingereicht = _einreichen(antrag, autorin)
+
+    assert [request.method for request in gegenstelle] == ["GET"]  # nur der Rückmeldestand, kein zweiter Versand
 
     assert eingereicht.pk == vorgemerkt.pk and str(eingereicht.application_id) == str(receipt.aggregate_id)
     assert eingereicht.feedback_at is not None and eingereicht.feedback
