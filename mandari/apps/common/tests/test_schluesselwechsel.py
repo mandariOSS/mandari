@@ -241,7 +241,17 @@ def test_wechsel_erfasst_jede_schluesselart(bestand: tuple[Bestand, dict[str, st
     assert not Organization.objects.get(pk=b.org.pk).encryption_key_previous
     assert not SessionTenant.objects.get(pk=b.mandant.pk).encryption_key_previous
     assert scan.count(Status.PREVIOUS, Status.PLAINTEXT, Status.UNREADABLE) == 0
-    assert scan.count(Status.CURRENT) == len(erwartet) + 2  # dazu die beiden Mandantenschlüssel
+    # Jeder gespeicherte Geheimtext ist erfasst: der Bestand, die beiden Mandantenschlüssel und alles, was beim Anlegen
+    # sonst verschlüsselt entsteht (Titel, Namen, Rollen …, #1695). Personenschlüssel wechseln hier nicht mit.
+    roh = _roh()
+    gespeichert = sum(
+        1
+        for entry in ENCRYPTED_FIELDS
+        if entry.kind is not KeyKind.PERSON and entry.form is not Speicherform.DATEI
+        for _pk, wert in roh[entry.label]
+        if wert and (entry.form is Speicherform.BINAER or b"enc:v1:" in wert)
+    )
+    assert scan.count(Status.CURRENT) == gespeichert >= len(erwartet) + 2
 
     # Weder alter Hauptschlüssel noch alte Mandantenschlüssel öffnen noch irgendetwas
     alt_master = decode_master_key(ALT)
