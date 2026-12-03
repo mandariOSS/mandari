@@ -1,13 +1,22 @@
 {% extends "work/base_work.html" %}
 {% comment %}
 Antwort auf eine Frage an die Ratsdaten als eigene Seite (Issue #853), wenn das Formular ohne JavaScript abgeschickt
-wird. Mit JavaScript kommt dieselbe Antwort (partials/frage_antwort.html) direkt auf die Suchseite.
+wird. Mit JavaScript kommt dieselbe Antwort (partials/frage_antwort.html) direkt auf die Suchseite. Die Seite gibt es nur
+im neuen Rahmen (RISFrageView leitet im bisherigen zur Suche um); Kopfband wie die übrigen Seiten (Issue #951).
 {% endcomment %}
 
 {% block page_title %}Frage an die Ratsdaten{% endblock %}
-{% block header_title %}Frage an die Ratsdaten{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}
+{# Die Frage selbst steht als Überschrift der Antwort (partials/frage_antwort.html), nicht noch einmal im Kopfband #}
+<c-rahmen.kopfband titel="Frage an die Ratsdaten" dicht>
+    <c-slot name="aktionen">
+        <c-ui.button href="{% url 'work:ris_search' org_slug=organization.slug %}" variant="secondary" size="sm" icon="arrow-left">Zur Suche</c-ui.button>
+    </c-slot>
+</c-rahmen.kopfband>
+{% endblock %}
 
 {% block work_content %}
 {% include "work/ris/partials/frage_antwort.html" %}
-<p><a href="{% url 'work:ris_search' org_slug=organization.slug %}" class="text-sm font-medium text-primary-700 dark:text-primary-300 underline underline-offset-4">Zur Suche</a></p>
 {% endblock %}

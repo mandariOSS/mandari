@@ -2,8 +2,7 @@
 {# djlint:off D018 #}
 <!DOCTYPE html>
 <html lang="de" class="h-full"
-      x-data="{ darkMode: localStorage.getItem('darkMode') === 'true' }"
-      x-init="$watch('darkMode', val => localStorage.setItem('darkMode', val))"
+      x-data="hellDunkel"
       :class="{ 'dark': darkMode }">
 <head>
     <meta charset="UTF-8">
@@ -130,7 +129,7 @@
     </c-ui.card>
 
     <c-ui.card title="Modal" subtitle="c-ui.modal – natives <dialog>, öffnen per showModal()">
-        <c-ui.button variant="secondary" icon="message-square" @click="document.getElementById('demo-modal').showModal()">Modal öffnen</c-ui.button>
+        <c-ui.button variant="secondary" icon="message-square" @click="$dialogOeffnen('demo-modal')">Modal öffnen</c-ui.button>
         <c-ui.modal id="demo-modal" title="Beispiel-Dialog">
             <p class="text-sm text-gray-600 dark:text-gray-300">Fokus, Escape und Hintergrund werden vom Browser gehandhabt.</p>
             <c-slot name="footer">

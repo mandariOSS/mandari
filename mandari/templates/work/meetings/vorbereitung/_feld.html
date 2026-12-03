@@ -34,7 +34,7 @@ Position selbst steht in der Leiste unten.
             <div id="feld-begruendung" role="tabpanel" aria-labelledby="reiter-begruendung" class="vb-feld-inhalt" x-show="reiter === 'begruendung'">
                 <label for="reasoning-input" class="vb-feldname">Begründung der Position <span class="leise">für die Organisation sichtbar</span></label>
                 <textarea id="reasoning-input" class="wf-eingabe vb-wachsend" x-model="selectedItem.reasoning"
-                          @input="queueItemSave('reasoning', selectedItem, item => savePositionFields(item, { reasoning: item.reasoning }))"
+                          @input="begruendungGeaendert()"
                           placeholder="Warum diese Position? Kurz, für die Fraktion"></textarea>
                 <label for="outcome-select" class="vb-feldname">Ergebnis der Beratung <span class="leise">nach der Sitzung</span></label>
                 <select id="outcome-select" class="wf-eingabe wf-auswahl" x-model="selectedItem.outcome" @change="saveOutcome()">
@@ -44,7 +44,7 @@ Position selbst steht in der Leiste unten.
             <div id="feld-notiz" role="tabpanel" aria-labelledby="reiter-notiz" class="vb-feld-inhalt" x-show="reiter === 'notiz'" x-cloak>
                 <label for="notiz-eingabe" class="vb-feldname">Meine Notiz <span class="leise"><i data-lucide="lock" aria-hidden="true"></i> nur für Sie sichtbar</span></label>
                 <textarea id="notiz-eingabe" class="wf-eingabe vb-wachsend" x-model="selectedItem.privateNote"
-                          @input="queueItemSave('private-note', selectedItem, item => savePrivateNote(item))"
+                          @input="privateNotizGeaendert()"
                           placeholder="Eigene Gedanken, Fragen, Stichworte zu diesem TOP"></textarea>
             </div>
             <div id="feld-diskussion" role="tabpanel" aria-labelledby="reiter-diskussion" class="vb-feld-inhalt vb-diskussion" x-show="reiter === 'diskussion'" x-cloak>

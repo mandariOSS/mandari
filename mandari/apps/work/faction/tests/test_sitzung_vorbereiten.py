@@ -127,7 +127,8 @@ def _html(antwort: Any) -> str:
 _AKTION_HX = re.compile(r"""["']action["']\s*:\s*["'](\w+)["']""")
 _AKTION_FELD = re.compile(r"""name=["']action["'][^>]*value=["'](\w+)["']""")
 _AKTION_BIND = re.compile(r"""itemMode === 'add' \? '(\w+)' : '(\w+)'""")
-_EREIGNIS = re.compile(r"""\$dispatch\(\s*'(open-[a-z-]+)'""")
+# Dialoge öffnen per $dispatch, im neuen Rahmen auch über Menü und Panel (menue.melden, weiterAn; CSP-Build #172)
+_EREIGNIS = re.compile(r"""(?:\$dispatch|melden|weiterAn)\(\s*'(open-[a-z-]+)'""")
 _LINK = re.compile(r"""href=["'](/work/[^"'?#]+)""")
 #: TOP anlegen je Teil: bisher Dialog mit Sichtbarkeit, neu Formular mit festem Feld oder Auswahl
 _ANLEGEN_ALT = re.compile(r"""open-add-item',\s*\{\s*visibility:\s*'(public|internal)'""")

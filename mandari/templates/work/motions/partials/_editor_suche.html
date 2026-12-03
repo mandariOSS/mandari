@@ -11,7 +11,7 @@ Suchen und Ersetzen im Dokumenteditor (Strg+F). Alpine-Komponente documentEditor
                @keydown.enter.prevent="$event.shiftKey ? findPrev() : findNext()"
                placeholder="Suchen..."
                class="w-44 px-2 py-1 text-sm rounded-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 focus:ring-1 focus:ring-primary-500">
-        <button type="button" @click="searchMatchCase = !searchMatchCase; runSearch()"
+        <button type="button" @click="grossKleinUmschalten"
                 :class="{ 'bg-gray-200 dark:bg-gray-600': searchMatchCase }"
                 class="px-1.5 py-1 rounded-sm text-xs font-semibold hover:bg-gray-200 dark:hover:bg-gray-700"
                 title="Groß-/Kleinschreibung beachten">Aa</button>

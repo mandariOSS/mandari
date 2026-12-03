@@ -314,19 +314,30 @@ def create_thread_note(
     agenda_item: OParlAgendaItem,
     membership: Membership,
     payload: Mapping[str, Any],
+    *,
+    kennung: Any = None,
+    e2e_inhalt: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Beitrag im Diskussions-Thread eines TOPs anlegen.
+
+    ``e2e_inhalt`` (Issue #1697): Ende-zu-Ende verschlüsselter Beitrag aus dem Browser mit dessen ``kennung``; der
+    Inhalt bleibt leer, die Sichtbarkeit ist immer die Organisation.
 
     TOP MIT Vorlage: PaperComment (im gesamten Beratungsverlauf sichtbar);
     TOP OHNE Vorlage: org-lokale AgendaItemNote. Liefert den serialisierten Beitrag;
     nicht-private Beiträge werden gebroadcastet.
     """
     content = str(payload.get("content", "")).strip()
-    if not content:
+    if not content and e2e_inhalt is None:
         raise PreparationError("Content required")
     is_decision = _truthy(payload.get("is_decision", False))
     visibility = _visibility(payload.get("visibility", "organization"), AgendaItemNote.VISIBILITY_CHOICES)
+    if e2e_inhalt is not None:
+        visibility = "organization"
+    extra: dict[str, Any] = {"e2e_inhalt": e2e_inhalt}
+    if kennung is not None:
+        extra["id"] = kennung
 
     paper = selectors.get_primary_paper_for_item(agenda_item)
     if paper:
@@ -336,9 +347,10 @@ def create_thread_note(
             author=membership,
             visibility=visibility,
             is_recommendation=is_decision,
+            **extra,
         )
         set_encrypted(comment, "content", content)
-        comment.save()
+        comment.save(force_insert=True)
         serialized = serialize_paper_comment_as_note(comment, membership)
     else:
         note = AgendaItemNote(
@@ -347,9 +359,10 @@ def create_thread_note(
             author=membership,
             visibility=visibility,
             is_decision=is_decision,
+            **extra,
         )
         set_encrypted(note, "content", content)
-        note.save()
+        note.save(force_insert=True)
         serialized = serialize_agenda_note(note, membership)
 
     record_activity(organization, meeting, membership)

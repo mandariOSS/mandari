@@ -20,6 +20,11 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
   die Gefragten ohne Antwort, wenn die Antwortfrist einer Terminumfrage morgen oder heute endet (Issue #1489).
 - ``mitgliedschaften_auslaufen``: alle ``WORK_MEMBER_EXPIRY_INTERVAL_MINUTES`` (Standard 60) Minuten Erinnerungen
   7 und 3 Tage vor der Löschung und Löschung fälliger Mitgliedschaften im Auslauf „Nur Lesen“ (Issue #1237).
+- ``verwaltung_rueckmeldungen_abrufen``: alle ``WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES`` (Standard 15) Minuten
+  den Rückmeldestand von Einreichungen bei einer Verwaltung in einer anderen mandari-Installation (Issue #542);
+  ohne solche Einreichungen eine Abfrage, sonst je fälliger Einreichung ein Abruf.
+- ``e2e_fruehere_sicherungen_loeschen``: alle ``WORK_E2E_CLEANUP_INTERVAL_MINUTES`` (Standard 360) Minuten frühere
+  Schlüsselsicherungen und Tresore der Ende-zu-Ende-Verschlüsselung nach Ablauf ihrer Frist löschen (Issue #1697).
 
 Die Erinnerung zum Eintragen von TOPs und die automatische Einladung zum festen Zeitpunkt einer Reihe
 (Issue #871) laufen im Einladungslauf mit.
@@ -87,8 +92,26 @@ def terminumfragen_erinnern() -> dict[str, int]:
     return erinnern()
 
 
+@every(minutes=_minuten("WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES", 15))
+@task
+def verwaltung_rueckmeldungen_abrufen() -> int:
+    """Rückmeldestand von Einreichungen bei anderen Installationen abrufen (Issue #542); Zahl der Abrufe."""
+    from .motions.administration_feedback import sync_remote_due
+
+    return sync_remote_due()
+
+
 @every(minutes=_minuten("WORK_MEMBER_EXPIRY_INTERVAL_MINUTES", 60))
 @task
 def mitgliedschaften_auslaufen() -> dict[str, object]:
     """Erinnert vor der Löschung und löscht fällige Mitgliedschaften im Auslauf „Nur Lesen“ (Issue #1237)."""
     return run_membership_expiry_pass()
+
+
+@every(minutes=_minuten("WORK_E2E_CLEANUP_INTERVAL_MINUTES", 360))
+@task
+def e2e_fruehere_sicherungen_loeschen() -> dict[str, int]:
+    """Löscht frühere Schlüsselsicherungen und Tresore der Ende-zu-Ende-Verschlüsselung nach Ablauf der Frist."""
+    from .e2e.dienste import abgelaufene_vorherige_loeschen
+
+    return {"personen": abgelaufene_vorherige_loeschen()}
