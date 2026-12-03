@@ -132,6 +132,7 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     # Beschreibung eines eigenen Termins im Kalender (Issue #1489)
     *_tenant("work.Termin", "description_encrypted", paths=_ORG),
     *_tenant("work.Terminumfrage", "description_encrypted", paths=_ORG),
+    *_tenant("work.UmfrageGast", "name_encrypted", paths=("umfrage__organization",)),
     # --- Session (Verwaltungs-RIS) ---------------------------------------------------------------
     *_tenant(
         "session.SessionPerson",
@@ -174,6 +175,9 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",
     "accounts.WebAuthnCredential.public_key": "öffentlicher Schlüssel eines Sicherheitsschlüssels, kein Geheimnis",
+    "insight_search.Abschnitt.pruefsumme": (
+        "Prüfsumme (16 Byte SHA-256) eines eingebetteten Abschnitts öffentlicher RIS-Daten, kein Inhalt (Issue #1694)"
+    ),
     "work.Motion.yjs_document_legacy": (
         "frühere Klartextspalte des Editor-Zustands; die Migration work/0057 verschlüsselt sie in "
         "yjs_document_encrypted, danach enthält sie nur eine Markierung (leer). Entfällt mit einer Folgeversion"

@@ -9,8 +9,11 @@ Personal data (memberships, invitations) is managed through the Work portal
 by default. However, owner assignment is available for initial setup.
 """
 
+from typing import Any
+
 from django import forms
 from django.contrib import admin
+from django.http import HttpRequest
 from unfold.admin import ModelAdmin
 
 from apps.accounts.models import User
@@ -273,6 +276,12 @@ class OrganizationAdmin(ModelAdmin):
             {"fields": ("encryption_key", "created_at", "updated_at"), "classes": ("collapse",)},
         ),
     )
+
+    def get_changeform_initial_data(self, request: HttpRequest) -> dict[str, Any]:
+        """Neue Organisationen starten im neuen Erscheinungsbild von Work (#1773), wie die Bereitstellung."""
+        initial: dict[str, Any] = dict(super().get_changeform_initial_data(request))
+        initial.setdefault("work_new_design", True)
+        return initial
 
     def member_count(self, obj):
         """Show member count."""

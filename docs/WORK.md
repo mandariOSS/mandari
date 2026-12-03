@@ -224,14 +224,16 @@ Abruf aus einer anderen Installation gibt es nicht.
 ## 3. Neues Design in Work ausrollen
 
 Das neue Erscheinungsbild von Work (Rahmen wie Insight, Startseite, Sitzungsansicht, Vorbereitung und Editor; Epic
-#850) steht hinter einem **Schalter je Organisation**. Das Feld steht für neu angelegte Organisationen auf „aus“. In
-einer Installation legt der Betreiber fest, welche Organisationen es nutzen (Soll-Stand). Diese Anleitung beschreibt,
-wie ein Update diesen Stand bestätigt, wie neue Organisationen dazukommen und wie der Rückweg geht.
-Der Rückweg ist jederzeit derselbe Schalter.
+#850) steht hinter einem **Schalter je Organisation**. Organisationen aus der Bereitstellung (Provisioning-API v1 und
+v2) und aus dem Admin („Organisation hinzufügen“) starten mit eingeschaltetem Schalter (#1773); der Standard des
+Modellfelds bleibt „aus“ (etwa für Organisationen aus Skripten). In einer Installation legt der Betreiber fest, welche
+Organisationen es nutzen (Soll-Stand). Diese Anleitung beschreibt, wie ein Update diesen Stand bestätigt, wie neue
+Organisationen dazukommen und wie der Rückweg geht. Der Rückweg ist bis 0.16 derselbe Schalter; mit 0.16 entfällt
+der bisherige Rahmen (#1773).
 
 | Was | Wo |
 |---|---|
-| Schalter | Feld `Organization.work_new_design` (#852), für neue Organisationen aus; Darstellung: `apps/work/rahmen.py` |
+| Schalter | Feld `Organization.work_new_design` (#852), für neue Organisationen aus Bereitstellung und Admin an (#1773); Darstellung: `apps/work/rahmen.py` |
 | Soll-Stand | vom Betreiber festgelegt; Abgleich mit `work_neues_design status --soll an` |
 | Schalten und Stand | Verwaltungsbefehl `work_neues_design` (`apps/work/management/commands/work_neues_design.py`) |
 | Prüfen | `scripts/pruefe_work_design.py` (Playwright): alle Bereiche, fünf Rollen, fünf Breiten, Schalter an und aus; zählt Seiten ohne neue Gestaltung |
@@ -242,9 +244,9 @@ Der Rückweg ist jederzeit derselbe Schalter.
 
 | Instanz | Soll | Anmerkung |
 |---|---|---|
-| Eigener Betrieb | vom Betreiber festgelegt, etwa alle Organisationen an | eine neu angelegte Organisation steht zunächst auf „aus“ und wird nach „Organisation einschalten“ eingeschaltet |
+| Eigener Betrieb | vom Betreiber festgelegt, etwa alle Organisationen an | eine Organisation aus Bereitstellung oder Admin steht von Anfang an auf „an“; nur eine anders angelegte wird nach „Organisation einschalten“ eingeschaltet |
 | Öffentliche Demo | Demo-Organisation an | setzt `setup_demo_environment` bei jedem Neuaufbau |
-| Staging, Selbstbetrieb, lokal | Stand der Datenbank, aus der die Instanz aufgebaut ist | ohne eigenen Beschluss gilt das Feld: neue Organisationen aus, die Demo-Organisation an |
+| Staging, Selbstbetrieb, lokal | Stand der Datenbank, aus der die Instanz aufgebaut ist | ohne eigenen Beschluss: neue Organisationen aus Bereitstellung und Admin an, aus Skripten aus, die Demo-Organisation an |
 
 Der Soll-Stand ist eine Entscheidung des Betreibers. Bleibt eine Organisation bewusst beim bisherigen Rahmen,
 wird das festgehalten und beim Abgleich mit `--org <slug> --soll aus` geprüft.

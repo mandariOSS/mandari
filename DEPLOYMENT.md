@@ -398,6 +398,7 @@ alle Optionen. Verschlüsselte Sicherung an zwei Standorten mit restic: [docs/BA
 | Dokument-Cache (`/app/files`, Volume `mandari_files`) | `files.tar` | `--no-files` bzw. `BACKUP_NO_FILES=true` |
 | Konfiguration (`.env`) | `config.env.enc`, nur verschlüsselt | ohne Passphrase ausgelassen |
 | Suchindex, Redis, TLS-Zertifikate | nicht enthalten | Index wird bei der Wiederherstellung neu aufgebaut, Caddy holt neue Zertifikate |
+| Vektoren der Suche (Tabelle `suche_abschnitt`, nur die Daten) | nicht enthalten | abgeleitet; nach der Wiederherstellung `vektorindex aufbauen` und `einbetten` („Vektorsuche“) |
 
 Die Datei-Volumes liest ein kurzlebiger Container des Anwendungsdienstes (`docker compose run`),
 also mit denselben Volumes bzw. Bind-Mounts wie im Betrieb. Der Dokument-Cache kann je Kommune
@@ -1421,6 +1422,67 @@ Es gibt keinen neuen Index und keine Neuindizierung. Abbildung, Schattenindizes 
 unberührt. **Rückfall:** `SEARCH_RANKING=v1` in der `.env`, dann `docker compose up -d mandari worker`.
 **Messen** (nur lesend, gibt nur Zahlen und Aktenzeichen aus):
 `docker exec mandari python manage.py suchqualitaet messen --ranking v1 --ranking v2`.
+
+### Vektorsuche und hybride Suche (`VEKTORSUCHE`, `SUCHE_HYBRID`)
+
+Die Suche findet neben Wörtern auch die Bedeutung: „Radwege an Schulen“ findet „Sichere Schulwege für den
+Fahrradverkehr“. Vorgänge, Sitzungen und der Text der Texterkennung der Dateien (vollständig) stehen in Abschnitten
+mit je einem Vektor in PostgreSQL (pgvector); Bürgerportal und Recherche in Work mischen die Treffer nach Bedeutung
+per Rangfusion zu den Wörtern, an Vorgängen stehen „Ähnliche Vorgänge“, der KI-Assistent hat die Werkzeuge
+`fundstellen_nach_bedeutung` und `aehnliche_vorgaenge`. Entscheidung und Messung:
+[docs/adr/20261203-vektorsuche.md](docs/adr/20261203-vektorsuche.md).
+
+| Einstellung | Bedeutung |
+|---|---|
+| `POSTGRES_IMAGE` | `ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7`: dasselbe PostgreSQL 16 auf Alpine mit pgvector (`deploy/postgres`); Standard bleibt `postgres:16-alpine` |
+| `VEKTORSUCHE` | `aus` (Standard) oder `aktiv`: Abonnement `vektorindex` hält Abschnitte und Vektoren aktuell |
+| `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent |
+| `VEKTOR_LOKAL_URL` | eigener Einbettungsdienst, etwa `http://einbettung:80/v1` (Profil `vektor`); bettet die Suchanfragen ein |
+| `VEKTOR_DOKUMENTE` | `lokal` (Standard) oder `anbieter`: Dokumente über den KI-Anbieter des Bürgerportals (nur öffentliche Daten) |
+| `VEKTOR_ANBIETER_MODELL` | Name des Einbettungsmodells beim Anbieter, Standard `bge-m3` |
+| `VEKTOR_MODELL`, `VEKTOR_DIMENSIONEN` | Modell der gespeicherten Vektoren (`bge-m3`, `1024`); ein Wechsel bettet alles neu ein |
+| `SUCHE_HYBRID_GEWICHT` | Gewicht der Bedeutung in der Rangfusion, Standard `1.0` |
+| `COMPOSE_PROFILES=vektor` | startet den Dienst `einbettung` (text-embeddings-inference mit bge-m3 auf dem Prozessor) |
+
+Suchanfragen verlassen den Betrieb nie: Sie bettet nur der eigene Dienst ein. Dokumente des Ratsinformationssystems
+sind öffentlich und dürfen über den KI-Anbieter laufen (`VEKTOR_DOKUMENTE=anbieter`, Host in `KI_ERLAUBTE_HOSTS`,
+„KI im Bürgerportal“ an); für die Erstbefüllung ist das Stunden statt Monate.
+
+**Platz und Speicher:** je Abschnitt rund 3,4 KB auf der Platte (Vektor als `halfvec`, Vorzeichen-Bits, HNSW-Index
+über die Bits), ein Abschnitt je rund 1.000 Zeichen Text. Vorher schätzen:
+`SELECT sum(least(length(text_content), 5000000)) / 1000 AS abschnitte FROM oparl_files WHERE NOT deleted AND
+text_extraction_status = 'completed';` (dazu ein Abschnitt je Vorgang und Sitzung). Der Index über die Bits
+(rund 0,4 KB je Abschnitt) sollte in den Arbeitsspeicher von PostgreSQL passen. Der Dienst `einbettung` braucht
+rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`).
+
+**Einschalten:**
+
+1. Image wechseln: `POSTGRES_IMAGE=ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7` in die `.env`,
+   `docker compose up -d postgres` (startet nur die Datenbank neu, Sekunden; Datenverzeichnis und Sortierung
+   bleiben, weil beide Images Alpine sind), dann `docker compose run --rm mandari python manage.py vektorindex
+   einrichten` (Erweiterung, Spalten, Index; dasselbe macht die Migration, wenn pgvector beim Migrieren schon da ist).
+2. Einbettungsdienst: `COMPOSE_PROFILES=vektor` (mit anderen Profilen kommagetrennt) und
+   `VEKTOR_LOKAL_URL=http://einbettung:80/v1`, `docker compose up -d einbettung` (lädt beim ersten Start das Modell,
+   2,3 GB), danach `manage.py vektorindex pruefen`. Für die Dokumente optional `VEKTOR_DOKUMENTE=anbieter`.
+3. `VEKTORSUCHE=aktiv`, Anwendung und Worker neu starten. Das Abonnement beginnt am Ende des Journals. Es gleicht
+   erst ab (Abschnitte schreiben und löschen) und bettet dann ein; ist der Dienst gerade nicht erreichbar, wartet die
+   Zustellung, fehlt er oder lehnt er ab, bleiben Abschnitte ausstehend, und der Zeitplan `vektorindex_nachholen`
+   (alle 15 Minuten, höchstens 200 Objekte) holt sie nach.
+4. Bestand: als eigener Prozess (nicht im Worker) `manage.py vektorindex aufbauen` (schreibt nur Abschnitte, ohne
+   Einbettung) und danach `manage.py vektorindex einbetten --parallel 4`. Beides lässt sich abbrechen und neu
+   starten; `vektorindex status` zeigt Fortschritt und Platz.
+5. Messen: `manage.py suchqualitaet bedeutung` (Pflichtfälle, nur Wörter gegen hybrid, unabhängig vom Schalter)
+   und `manage.py suchqualitaet messen` (wörtlicher Satz). Erst wenn hybrid bei den Pflichtfällen deutlich vorn
+   liegt und der wörtliche Satz nicht schlechter wird: `SUCHE_HYBRID=aktiv`, Anwendung neu starten.
+
+**Rückweg:** `SUCHE_HYBRID=aus` und Neustart (Suche wie vorher, sofort). Ganz zurück: `VEKTORSUCHE=aus`, Abonnement
+im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image kann bleiben (pgvector schadet nicht)
+oder mit `POSTGRES_IMAGE=postgres:16-alpine` zurück, nachdem die Spalten mit `ALTER TABLE suche_abschnitt DROP COLUMN
+bits, DROP COLUMN vektor` und `DROP EXTENSION vector` entfernt sind.
+
+**Sicherung:** Die tägliche Sicherung lässt die Daten von `suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je
+Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
+(`BACKUP_POSTGRES_IMAGE` in `deploy/backup/.env`), sonst scheitert der Wiederherstellungstest an der Erweiterung.
 
 ### Benachrichtigungen als Abonnement
 
@@ -2594,6 +2656,63 @@ Die Startzeile nennt die Rechnung („je Prozess bis zu DB_POOL_MAX=… Datenban
 **Mehrere Server:** `APP_PROCESSES` gilt je web-Server (`deploy/roles/web.yml`); im Budget zählen
 Prozesse × Server. **Kubernetes (Helm):** Dort skaliert `app.replicas` die Pods, je Pod ein Prozess
 (`APP_PROCESSES` bleibt ungesetzt).
+
+## Eigene Prozessrolle für das Bürgerportal (Issue #1593)
+
+Ein Image, mehrere Rollen: Neben der Anwendung (`mandari`, Rolle `web-app`) kann ein eigener Dienst `web-public`
+die Seiten des Bürgerportals beantworten. Er hat einen eigenen Datenbank-Pool, eine eigene Zahl an Prozessen und
+eine eigene Speichergrenze. So halten viele Besucher oder Crawler im Portal die Arbeitsbereiche von Work und
+Session nicht auf, und umgekehrt. Ohne Einschalten bleibt alles wie bisher.
+
+| | `mandari` (`web-app`) | `web-public` |
+|---|---|---|
+| Adressen | alle | nur die des Bürgerportals (`/insight/`, `/public/`, `/sitemap-insight-…`) und die Betriebsadressen (`/health/`, `/metrics/`, `/static/`, `/media/`); alles andere 404, auch bei direktem Zugriff |
+| WebSocket | Work und Session | keine (das Portal hat keine) |
+| Prozesse, Pool, Speicher | `APP_PROCESSES`, `MANDARI_DB_POOL_MAX`, `MANDARI_MEM_LIMIT` | `WEB_PUBLIC_PROCESSES`, `WEB_PUBLIC_DB_POOL_MAX`, `WEB_PUBLIC_MEM_LIMIT` (Vorgaben 1, 10, `1g`) |
+| Datenbank, Cache, Sitzungen, Ablagen | gemeinsam | gemeinsam (über PgBouncer, wenn die Anwendung ihn nutzt) |
+
+Die Rolle stellt die Umgebungsvariable `PROZESSROLLE` ein (`web-app` oder `web-public`, `apps/common/prozessrolle.py`);
+die Systemprüfung meldet `web-public` ohne Bürgerportal (`MODUL_PORTAL=aus`). Anmeldung, Merkliste und Abos
+funktionieren über beide Rollen hinweg, weil beide dieselbe Sitzung lesen; Anmelden selbst geht über `mandari`.
+
+### Einschalten (Docker Compose)
+
+1. Verbindungsbudget prüfen: `web-public` belegt zusätzlich `WEB_PUBLIC_PROCESSES` × `WEB_PUBLIC_DB_POOL_MAX`
+   Verbindungen (Rechnung wie in „Mehrere Anwendungsprozesse“, „Verbindungsbudget“).
+2. In der `.env` ergänzen (mehrere Profile mit Komma, etwa `COMPOSE_PROFILES=pgbouncer,web-public`):
+   ```
+   COMPOSE_PROFILES=web-public
+   PORTAL_UPSTREAMS="web-public:8000 mandari:8000"
+   ```
+3. Dienst starten, dann Caddy mit der neuen Weiche: `docker compose up -d web-public` und, sobald er gesund ist
+   (`docker compose ps web-public`), `docker compose up -d caddy`.
+4. Prüfen: `docker compose ps web-public` zeigt `healthy`; Aufrufe von Seiten des Portals erscheinen in
+   `docker compose logs web-public`, `/work/` weiter in denen von `mandari`. Direkt am Dienst antwortet
+   `docker compose exec web-public curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/work/` mit 404.
+
+Caddy schickt die Adressen des Portals an das erste gesunde Ziel aus `PORTAL_UPSTREAMS` (`lb_policy first`, Prüfung
+über `/health/`). Fällt `web-public` aus oder wird neu erstellt, beantwortet `mandari` das Portal, bis er wieder
+gesund ist.
+
+**Rückweg:** `web-public` aus `COMPOSE_PROFILES` nehmen (die Zeile entfernen, wenn es das einzige Profil war) und
+`PORTAL_UPSTREAMS` entfernen, `docker compose up -d caddy`, dann `docker compose rm -sf web-public`.
+
+**Updates:** `update.sh` und `deploy/scripts/deploy.sh` bringen `web-public` direkt nach der Anwendung auf den neuen
+Stand und beim Rückfall mit ihr zurück, sobald Compose den Dienst kennt (Profil aktiv). Wird er nach dem Tausch nicht
+gesund, läuft das Update weiter, und `mandari` beantwortet das Portal.
+
+**Eigene Hosts (`PORTAL_HOSTS`):** Einen ganzen Host eines Portals nicht an `web-public` schicken, sondern wie im
+mitgelieferten Caddyfile nur dessen Portal-Adressen: `/robots.txt`, `/feedback/` oder das Manifest beantwortet nur
+`mandari`.
+
+**Mehrere Server:** `web-public` läuft mit `deploy/roles/web.yml` auf den web-Servern, mit denselben Verbindungen
+wie `mandari` (`DATA_HOST`, `DATA_PG_PORT`); auf data- und worker-Servern ist er aus. Im Verbindungsbudget zählen
+seine Pools je web-Server.
+
+**Kubernetes (Helm):** `webPublic.enabled=true` legt Deployment und Service `<release>-web-public` an (Pod wie die
+Anwendung, mit Webserver davor), `webPublic.replicas`, `webPublic.resources` und `webPublic.dbPoolMax` stellen
+Pods, Grenzen und Pool ein. Der Ingress schickt `/insight` und `/public` dorthin; die Sitemaps
+(`/sitemap-insight-…`) beantwortet weiter die Anwendung, weil ein Ingress nur ganze Pfadabschnitte vergleicht.
 
 ## Protokolle
 

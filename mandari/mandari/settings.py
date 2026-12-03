@@ -97,6 +97,12 @@ from apps.common.module import startseite as _startseite  # noqa: E402
 
 MANDARI_MODULE = _module_aus_umgebung(os.environ)
 
+# Prozessrolle des Webprozesses (Issue #1593, apps/common/prozessrolle.py): web-app (Standard) beantwortet alle
+# Adressen, web-public nur die des Bürgerportals (eigener Dienst mit eigenem Pool und eigenen Grenzen)
+from apps.common import prozessrolle as _prozessrolle  # noqa: E402
+
+PROZESSROLLE = _prozessrolle.aus_umgebung(os.environ, MANDARI_MODULE)
+
 
 # Application definition
 
@@ -235,6 +241,8 @@ MIDDLEWARE = [
 ]
 # Middleware abgeschalteter Module entfällt: Sie leitete in deren Adressen weiter (Issue #1594)
 MIDDLEWARE = [eintrag for eintrag in MIDDLEWARE if _module_fuer(eintrag) <= MANDARI_MODULE]
+# Rolle web-public: Grenze auf die Adressen des Bürgerportals vor Sitzung und Anmeldung (apps/common/prozessrolle.py)
+MIDDLEWARE = _prozessrolle.middleware(MIDDLEWARE, PROZESSROLLE)
 
 # Wartungsmodus (apps/common/maintenance.py, Issue #588): Der Schalter in den Systemeinstellungen
 # wirkt nur, wenn die Durchsetzung an ist. Die Tests schalten sie ab (jede Anfrage läse sonst die
@@ -977,6 +985,40 @@ SEARCH_MIN_RELEVANCE = float(os.environ.get("SEARCH_MIN_RELEVANCE", "0.05"))
 # Namensteil eines Straßenkompositums („witzleben“ aus „Witzlebenstraße“) zählt als eigene Lesart nur,
 # wenn höchstens so viele Vorgänge und Dokumente der Kommune ihn enthalten
 SEARCH_NAME_PART_MAX_DOCS = int(os.environ.get("SEARCH_NAME_PART_MAX_DOCS", "400"))
+
+# Vektorsuche (Suche nach Bedeutung) und hybride Suche (Issue #1694, docs/adr/20261203-vektorsuche.md,
+# DEPLOYMENT.md „Vektorsuche“). Braucht PostgreSQL mit der Erweiterung pgvector (Image deploy/postgres).
+# VEKTORSUCHE: "aus" (Standard) registriert nichts. "aktiv" registriert das Abonnement "vektorindex": Es teilt Vorgänge,
+# Sitzungen und Dateien (Text der Texterkennung vollständig) in Abschnitte und hält deren Einbettungen aktuell.
+VEKTORSUCHE = os.environ.get("VEKTORSUCHE", "aus").strip().lower() or "aus"
+if VEKTORSUCHE not in ("aus", "aktiv"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("VEKTORSUCHE muss aus oder aktiv sein.")
+# SUCHE_HYBRID: "aus" (Standard) sucht nur nach Wörtern. "aktiv" mischt im Bürgerportal und in der Recherche von Work
+# die Treffer nach Bedeutung dazu (Rangfusion) und zeigt „Ähnliche Vorgänge“. Ohne Einbettungen wie "aus".
+SUCHE_HYBRID = os.environ.get("SUCHE_HYBRID", "aus").strip().lower() or "aus"
+if SUCHE_HYBRID not in ("aus", "aktiv"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("SUCHE_HYBRID muss aus oder aktiv sein.")
+# Einbettungsmodell (Name in der Datenbank, alle Vektoren eines Bestands aus demselben Modell) und seine Dimensionen
+VEKTOR_MODELL = os.environ.get("VEKTOR_MODELL", "bge-m3").strip() or "bge-m3"
+VEKTOR_DIMENSIONEN = int(os.environ.get("VEKTOR_DIMENSIONEN", "1024"))
+# Eigener Einbettungsdienst im Betrieb (OpenAI-kompatibel, /v1/embeddings, z. B. text-embeddings-inference im Profil
+# "vektor" von docker-compose.yml). Anfragen der Suche bettet nur er ein: kein externer Aufruf in der Anfrage.
+VEKTOR_LOKAL_URL = os.environ.get("VEKTOR_LOKAL_URL", "").strip()
+VEKTOR_LOKAL_MODELL = os.environ.get("VEKTOR_LOKAL_MODELL", "BAAI/bge-m3").strip()
+# Woher die Einbettungen der Dokumente kommen: "lokal" (Standard, VEKTOR_LOKAL_URL) oder "anbieter": der KI-Anbieter
+# des Bürgerportals (KI-Einstellungen, Host in KI_ERLAUBTE_HOSTS) mit VEKTOR_ANBIETER_MODELL. Nur öffentliche Daten.
+VEKTOR_DOKUMENTE = os.environ.get("VEKTOR_DOKUMENTE", "lokal").strip().lower() or "lokal"
+if VEKTOR_DOKUMENTE not in ("lokal", "anbieter"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("VEKTOR_DOKUMENTE muss lokal oder anbieter sein.")
+VEKTOR_ANBIETER_MODELL = os.environ.get("VEKTOR_ANBIETER_MODELL", "bge-m3").strip()
+# Gewicht der Bedeutung in der Rangfusion (Wörter je Index 1,0 / 0,9 / 0,6)
+SUCHE_HYBRID_GEWICHT = float(os.environ.get("SUCHE_HYBRID_GEWICHT", "1.0"))
 
 # Ortsband der Insight-Suche (Konzept Insight-Suche, P0.8): erkennt die Suche eine eindeutige Straße aus dem
 # eigenen Straßenverzeichnis, zeigt sie die neuesten Vorgänge im Umkreis mit Karte. Nur für Kommunen, deren Vorgänge

@@ -131,6 +131,7 @@ die diese Person nennen, im Journal geleert.
 | `session.file.upload` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage hochladen |
 | `session.fileblob.purge` | Befehl | 1 | `apps.session` | nichtoeffentlich | Inhalt endgültig löschen |
 | `session.four_eyes.configure` | Befehl | 1 | `apps.session` | intern | Vier-Augen-Prinzip einstellen |
+| `session.grant.changed` | Ereignis | 1 | `apps.session` | personenbezogen | Rollenzuweisung geändert |
 | `session.implementation.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beschlusskontrolle pflegen |
 | `session.implementation_tracking.save` | Befehl | 1 | `apps.session` | intern | Umsetzungsstand veröffentlichen |
 | `session.invitation.accept` | Befehl | 1 | `apps.session` | personenbezogen | Einladung annehmen |
@@ -257,6 +258,8 @@ die diese Person nennen, im Journal geleert.
 | `work.appointment_poll.decide` | Befehl | 1 | `apps.work` | intern | Terminumfrage festlegen |
 | `work.appointment_poll.delete` | Befehl | 1 | `apps.work` | intern | Terminumfrage löschen |
 | `work.appointment_poll.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Terminumfrage antworten |
+| `work.appointment_poll.revoke_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage widerrufen |
+| `work.appointment_poll.share_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage einschalten |
 | `work.approval.decide` | Befehl | 1 | `apps.work` | intern | Freigabe entscheiden |
 | `work.approval.request` | Befehl | 1 | `apps.work` | intern | Freigabe anfragen |
 | `work.calendar_feed.regenerate` | Befehl | 1 | `apps.work` | personenbezogen | Kalender-Feed erneuern |
@@ -1869,6 +1872,58 @@ Beispiel 2:
   "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
   "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
   "kind": "monthly"
+}
+```
+
+### session.grant.changed v1
+
+**Rollenzuweisung geändert.** Eine Rollenzuweisung in Session wurde vergeben, ist abgelaufen oder wurde aufgehoben (ADR „Rechte mit Geltungsbereich“, Issue #775). Ein Ereignis je Zuweisung, nicht je Recht; auch für die Zuweisungen, die die Rollen eines Zugangs spiegeln. Ob ein Recht wirkt, hängt zusätzlich vom Zugang ab (deaktiviert, gelöscht): Diese Änderungen meldet das Ereignis nicht. Nur Kennungen und Codes. Aggregat: RoleAssignment.
+
+- Art: Ereignis
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.grant.changed/v1.json`](../mandari/hub/contracts/schemas/session.grant.changed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `assignment` | ja | Zeichenkette (uuid) | Kennung der Zuweisung. |
+| `user` | ja, Person | Zeichenkette (uuid) | Konto der Person (User). |
+| `session_user` | ja, Person | Zeichenkette (uuid) | Zugang der Person im Session-Mandanten (SessionUser). |
+| `role` | ja | Zeichenkette (uuid) | Kennung der Rolle. |
+| `scope_type` | ja | Code: `mandant`, `koerperschaft`, `gremium`, `amt` | Art des Geltungsbereichs: mandant (ganzer Mandant), koerperschaft, gremium oder amt. |
+| `scope_id` | nein | Zeichenkette (uuid) | Kennung des Geltungsbereichs; fehlt beim ganzen Mandanten. |
+| `source` | ja | Code: `manuell`, `mandat`, `stelle`, `vertretung`, `migration` | Quelle der Zuweisung: manuell, mandat, stelle, vertretung, migration. |
+| `change` | ja | Code: `granted`, `expired`, `revoked` | granted (vergeben; ab wann sie wirkt, sagt valid_from), expired (abgelaufen), revoked (aufgehoben). |
+| `valid_from` | nein | Zeichenkette (date) | Beginn der Gültigkeit (einschließlich); fehlt bei sofortiger Wirkung. |
+| `valid_until` | nein | Zeichenkette (date) | Ende der Gültigkeit (einschließlich); fehlt bei unbefristeten Zuweisungen. |
+
+Beispiel 1:
+
+```json
+{
+  "assignment": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+  "user": "01234567-89ab-4cde-8f01-23456789abcd",
+  "session_user": "fedcba98-7654-4321-8fed-cba987654321",
+  "role": "89abcdef-0123-4567-89ab-cdef01234567",
+  "scope_type": "mandant",
+  "source": "manuell",
+  "change": "granted"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "assignment": "6c2e8b4f-3d5a-4f9b-8c7e-1a2b3c4d5e6f",
+  "user": "01234567-89ab-4cde-8f01-23456789abcd",
+  "session_user": "fedcba98-7654-4321-8fed-cba987654321",
+  "role": "89abcdef-0123-4567-89ab-cdef01234567",
+  "scope_type": "amt",
+  "scope_id": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "source": "manuell",
+  "change": "revoked",
+  "valid_until": "2027-03-31"
 }
 ```
 
@@ -7841,6 +7896,7 @@ Beispiel 1:
 | `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort des späteren Termins. |
 | `description` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung; sie liegt verschlüsselt. |
 | `answer_by` | nein | Zeichenkette oder null (date) | Frist für die Antworten. |
+| `results_visibility` | nein | Code: `immer`, `nach_antwort`, `nach_frist` | Wann Gefragte und Gäste die Antworten der anderen sehen: immer, erst nach der eigenen Antwort oder erst nach der Antwortfrist; ohne Angabe immer. Bei „immer“ sehen Gäste ohne Konto die Zahl der Antworten je Vorschlag schon vor ihrer eigenen Antwort. Wer die Umfrage ändern darf, sieht sie immer. |
 | `ask` | nein | Code: `alle`, `art`, `auswahl` | Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; ohne Angabe alle. |
 | `meeting_type` | nein | Zeichenkette oder null (uuid) | Sitzungsart, deren Teilnehmende gefragt werden. |
 | `asked` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Gefragten bei ausgewählten Mitgliedern. |
@@ -7961,6 +8017,48 @@ Beispiel 1:
       "choice": "notfalls"
     }
   ]
+}
+```
+
+### work.appointment_poll.revoke_link v1
+
+**Link für Gäste einer Terminumfrage widerrufen.** Widerruft den Link für Gäste einer Terminumfrage (Issue #1489); auch die eigenen Links der Gäste gelten danach nicht mehr, ihre Antworten bleiben in der Umfrage. Die Quittung sagt unter revoked, ob es einen Link gab. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.revoke_link/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.revoke_link/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.appointment_poll.share_link v1
+
+**Link für Gäste einer Terminumfrage einschalten.** Schaltet einen Link ein, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Der Link ist signiert, gespeichert wird kein Token; die Seite der Umfrage zeigt ihn allen, die sie ändern dürfen. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.share_link/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.share_link/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 
