@@ -80,6 +80,8 @@ def alpine_aufrufe(wert: str, keine: set[str]) -> set[str]:
     """Namen der Funktionen, die ein Alpine-Ausdruck aufruft (ohne Mechanik, Umwege über Menüs aufgelöst)."""
     namen = {GLEICHWERTIG.get(f, f) for f in _AUFRUF.findall(wert)} | set(_UMWEG.findall(wert))
     return {f for f in namen if f not in keine}
+
+
 _AUFRUF = re.compile(r"([A-Za-z_$][\w$]*)\s*\(")
 #: Feste Werte gehören zur Aktion („action=confirm“ ist etwas anderes als „action=decline“)
 _FESTE_WERTE = {"hidden", "submit", "button", "radio"}
