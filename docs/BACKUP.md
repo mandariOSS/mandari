@@ -39,7 +39,11 @@ Zeitpläne und Aufbewahrung sind über die `.env` des Stacks einstellbar.
   `/source/…` einhängen.
 
 Nicht gesichert werden Elasticsearch (Suchindex, lässt sich aus der Datenbank
-neu aufbauen) und Redis (Cache, Sitzungen).
+neu aufbauen), Redis (Cache, Sitzungen) und die Daten der Tabelle `suche_abschnitt` (Abschnitte und Vektoren der
+Vektorsuche, abgeleitet; `pg_dump --exclude-table-data`, die Tabelle selbst ist im Dump; der Wiederherstellungstest
+zählt sie nicht). Mit Vektorsuche braucht der Backup-Stack dasselbe Image wie die Datenbank
+(`BACKUP_POSTGRES_IMAGE=ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7`), sonst scheitert `pg_restore` an der
+Erweiterung `vector`.
 
 ### Journal und Aufträge
 
@@ -235,7 +239,8 @@ deshalb bewusst vom Host aus.
 5. Dateien (`/source/files`, `/source/media`) und Caddy-Daten zurückkopieren.
 6. Folgenummer anheben, bevor der Worker startet
    (`docker compose run --rm --no-deps mandari python manage.py events_after_restore --apply`).
-7. mandari-Stack starten; Suchindex neu aufbauen (Elasticsearch wird nicht gesichert).
+7. mandari-Stack starten; Suchindex neu aufbauen (Elasticsearch wird nicht gesichert). Mit Vektorsuche zusätzlich
+   `manage.py vektorindex aufbauen` und `vektorindex einbetten` (DEPLOYMENT.md, „Vektorsuche“).
 8. Backup-Stack starten und eine Sicherung auslösen.
 
 ### Wiederherstellung mit Journal: Tests

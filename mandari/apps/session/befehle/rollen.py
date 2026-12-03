@@ -22,6 +22,7 @@ from hub.commands import CommandError, HandlerResult
 
 from ..models import SessionRole, SessionUser
 from ..permissions import grantable_permissions, role_within_scope
+from ..rechte import zuweisungen
 from ..rechte.rollen import ist_administration
 from ..services import role_service
 from . import Kontext, befehl
@@ -70,6 +71,8 @@ def loeschen(kontext: Kontext) -> HandlerResult:
     if role_service.is_last_admin_role(kontext.tenant, rolle):
         raise CommandError.of(409, "letzter-administrator-zugang", LETZTE_ADMIN_LOESCHEN)
     zugewiesen = SessionUser.objects.filter(tenant=kontext.tenant, roles=rolle).count()
+    # Auch Zuweisungen mit Geltungsbereich oder Frist: Sie verschwänden sonst ohne Aufhebung und ohne Ereignis (#775)
+    zugewiesen += rolle.assignments.filter(revoked_at__isnull=True).exclude(zuweisungen.spiegel_q()).count()
     if zugewiesen:
         raise CommandError.of(
             409,
