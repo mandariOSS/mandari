@@ -7,7 +7,6 @@ ohne JavaScript die ganze Seite mit ausgefülltem Formular. Logik und Grenzen: `
 als Dokument ist der Befehl ``work.document.create_from_inquiry`` (``apps/work/befehle/ris.py``, Issue #1590).
 """
 
-from datetime import date
 from typing import Any
 
 from django.contrib import messages
@@ -119,17 +118,8 @@ class RISAnfrageAuswertungView(WorkViewMixin, TemplateView):
             return redirect("work:ris_search", org_slug=ansicht.organization.slug)
         context: dict[str, Any] = ansicht.get_context_data(**kwargs)
         context["active_nav"] = "ris"
-        gewaehlt = _monat(request.GET.get("monat", ""))
+        gewaehlt = auswertung.monat_aus(request.GET)
         context["uebersicht"] = auswertung.uebersicht(ansicht.organization, gewaehlt=gewaehlt)
         return self.response_class(
             request=request, template=[self.template_name], context=context, using=self.template_engine
         )
-
-
-def _monat(wert: str) -> date | None:
-    """Monat aus ``?monat=JJJJ-MM``; alles andere gilt als „alle Monate“."""
-    try:
-        jahr, monat = (int(teil) for teil in str(wert).split("-", 1))
-        return date(jahr, monat, 1)
-    except (TypeError, ValueError):
-        return None

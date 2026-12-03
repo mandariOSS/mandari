@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Final
@@ -169,6 +170,15 @@ class Uebersicht:
     @property
     def anzahl(self) -> int:
         return sum(m.anzahl for m in self.monate)
+
+
+def monat_aus(abfrage: Mapping[str, Any]) -> date | None:
+    """Gewählter Monat aus ``?monat=JJJJ-MM``; alles andere gilt als „alle Monate“."""
+    try:
+        jahr, monat = (int(teil) for teil in str(abfrage.get("monat", "")).split("-", 1))
+        return date(jahr, monat, 1)
+    except (TypeError, ValueError):
+        return None
 
 
 def uebersicht(organization: Any, *, gewaehlt: date | None = None, now: datetime | None = None) -> Uebersicht:
