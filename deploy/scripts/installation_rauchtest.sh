@@ -73,10 +73,11 @@ pruefen() {
         fi
         status=$(docker inspect --format '{{.State.Status}}' "$container")
         gesund=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}ohne{{end}}' "$container")
-        # Gesundheitsprüfungen brauchen nach einem Neustart einige Sekunden
+        # Gesundheitsprüfungen brauchen nach einem Neustart einige Sekunden, die Website beim ersten Start Minuten:
+        # bis zu fünf Minuten auf „healthy“ warten
         local versuch
-        for versuch in $(seq 1 36); do
-            [ "$gesund" = "starting" ] || break
+        for versuch in $(seq 1 60); do
+            [ "$gesund" = "starting" ] || [ "$gesund" = "unhealthy" ] || break
             sleep 5
             gesund=$(docker inspect --format '{{.State.Health.Status}}' "$container")
         done
