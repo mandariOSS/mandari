@@ -5,6 +5,8 @@ KI im neuen Editor als Änderungsvorschlag (Issue #1584).
 - Das KI-Menü an der Markierung („KI“ → „Kürzen“ …) legt das Ergebnis als „Änderungsvorschlag der KI“ an den Rand;
   der Text selbst bleibt, bis ein Mensch annimmt.
 - Im KI-Bereich steht an einer Antwort „Als Vorschlag“ (Rand) neben „Direkt übernehmen“ (Vorschau wie bisher).
+- Die Recherche in den Ratsdaten (#1488) wird genauso zum Vorschlag an der markierten Stelle, mit Quellen und der
+  Belegprüfung als Notiz.
 
 Die KI selbst antwortet nicht: Playwright fängt die Anfrage an ``documents/ai/`` ab (KiAttrappe aus test_editor_ki).
 """
@@ -20,7 +22,7 @@ from apps.work.motions.models import Motion, MotionComment
 from apps.work.motions.services import MotionAIService
 from tests_e2e.conftest import wait_for_bundle
 from tests_e2e.test_editor import ALPINE_EDITOR, PASSWORD, PERMISSIONS, PROSEMIRROR
-from tests_e2e.test_editor_ki import KiAttrappe
+from tests_e2e.test_editor_ki import RECHERCHE_FRAGE, KiAttrappe, RechercheAttrappe
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
 expect = playwright_sync.expect
@@ -114,3 +116,38 @@ class TestKiAlsVorschlag:
         nachricht.get_by_role("button", name="Als Vorschlag").click()
         expect(page.locator(".chat-message.ai", has_text="wartet auf Ihre Entscheidung")).to_be_visible()
         assert _vorschlag_der_ki(antrag).ki_erzeugt is True
+
+    def test_recherche_in_den_ratsdaten_als_vorschlag(
+        self, page: Any, live_server: Any, login: Any, org: Any, make_member: Any
+    ) -> None:
+        autorin = make_member(org, [*PERMISSIONS, "ris.view"], email="ki-recherche-vorschlag@example.org")
+        autorin.user.set_password(PASSWORD)
+        autorin.user.save(update_fields=["password"])
+        antrag = Motion.objects.create(
+            organization=org, author=autorin, title="Radweg", status="draft", visibility="organization"
+        )
+        cast(Any, antrag).set_content_encrypted(f"<p>{ERSTER}</p><p>{ZWEITER}</p>")
+        antrag.save()
+        ki = RechercheAttrappe(page)
+        _oeffnen(page, live_server, login, autorin, org, antrag)
+        page.get_by_role("button", name="KI-Assistent öffnen").click()
+        page.get_by_test_id("ki-ratsdaten-schalter").locator("input").check()
+        eingabe = page.get_by_placeholder("Was möchten Sie aus den Ratsdaten wissen?")
+        eingabe.fill(RECHERCHE_FRAGE)
+        eingabe.press("Enter")
+        antwort = page.locator(".chat-message.ai", has=page.get_by_test_id("ki-ratsdaten"))
+        expect(antwort.get_by_role("button", name="Direkt übernehmen")).to_be_visible()
+
+        # Erst jetzt die Stelle markieren: Die Markierung ging nie an den KI-Dienst
+        assert ki.anfragen[-1]["selected_text"] == [""] and ki.anfragen[-1]["text"] == [""]
+        _zweiten_absatz_markieren(page)
+        antwort.get_by_role("button", name="Als Vorschlag").click()
+
+        karte = page.locator("[data-rand-karte]", has_text="Quellen: [1] Radweg an der Musterstraße")
+        expect(karte).to_be_visible()
+        expect(karte).to_contain_text("Änderungsvorschlag der KI")
+        expect(page.locator(f"{PROSEMIRROR} p", has_text=ZWEITER)).to_be_visible()
+        vorschlag = _vorschlag_der_ki(antrag)
+        assert vorschlag.ki_erzeugt is True and vorschlag.selected_text == ZWEITER
+        assert (vorschlag.vorschlag or "").startswith("Der Rat hat den Radweg am 07.10.2026 beschlossen [1].")
+        assert "Belegprüfung" in vorschlag.content

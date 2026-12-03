@@ -240,6 +240,21 @@ class Belegt:
                 zeilen.append(f"    {fundstelle.oeffentlich}")
         return zeilen
 
+    def vorschlagstext(self, max_zeichen: int) -> str:
+        """
+        Antwort in einem Absatz für einen Änderungsvorschlag der KI am Rand (ein Vorschlag gilt innerhalb eines
+        Absatzes): Absätze und Listenpunkte mit Fußnoten hintereinander, dahinter „Quellen:“ mit denselben Nummern und
+        den Adressen der öffentlichen Seiten. Leer, wenn das länger als ``max_zeichen`` wird.
+        """
+        teile = [absatz.text_belegt for absatz in self.absaetze]
+        if self.fundstellen:
+            quellen = "; ".join(
+                f"[{f.nummer}] {f.titel}" + (f", {f.oeffentlich}" if f.oeffentlich else "") for f in self.fundstellen
+            )
+            teile.append(f"Quellen: {quellen}")
+        text = " ".join(" ".join(teile).split())
+        return text if len(text) <= max_zeichen else ""
+
     def kopiertext(self) -> str:
         """Absätze mit Fußnoten und darunter das Quellenverzeichnis (zum Kopieren)."""
         teile = [self.text_belegt(), "\n".join(self.quellenverzeichnis())]

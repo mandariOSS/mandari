@@ -35,7 +35,7 @@ datum = 2026-12-02
 version = ""
 bereich = "dokumente"
 titel = "Die Schreibhilfe sucht Fakten aus den Ratsdaten, mit Fundstellen."
-text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten, zeigt, wozu die Ratsdaten nichts liefern, und lässt sich mit Quellenverzeichnis an der Schreibmarke einfügen. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""
+text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten und zeigt, wozu die Ratsdaten nichts liefern. Markieren Sie dann die Stelle im Text und wählen Sie „Als Vorschlag“: Die Antwort steht mit Quellen als Änderungsvorschlag der KI am Rand, bis Sie entscheiden. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""
 
 [[eintrag]]
 datum = 2026-12-02
