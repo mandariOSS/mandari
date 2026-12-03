@@ -33,6 +33,7 @@ from ..befehle import zuweisungen as zuweisungs_befehle
 from ..models import (
     SessionInvitation,
     SessionRole,
+    SessionRoleAssignment,
     SessionUser,
 )
 from ..permissions import SessionViewMixin
@@ -535,7 +536,11 @@ class UserAssignmentRevokeView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, session_user_id, assignment_id):
-        inhalt = {"assignment": str(assignment_id)}
+        # Zuweisung genau dieser Person in diesem Mandanten (sonst 404 statt Aufhebung über eine fremde Adresse)
+        zuweisung = get_object_or_404(
+            SessionRoleAssignment, pk=assignment_id, user_id=session_user_id, tenant=self.session_tenant
+        )
+        inhalt = {"assignment": str(zuweisung.pk)}
         if request.POST.get("note", "").strip():
             inhalt["note"] = request.POST["note"]
         ergebnis = ausfuehren(request, zuweisungs_befehle.AUFHEBEN, inhalt)

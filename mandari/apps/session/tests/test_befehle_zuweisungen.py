@@ -271,3 +271,89 @@ def test_seite_nur_mit_dem_recht_konten_zu_verwalten(tenant: SessionTenant, roll
     client = Client()
     client.force_login(lesend.user)
     assert client.get(f"/session/{tenant.slug}/settings/users/{ziel.pk}/zuweisungen/").status_code == 403
+
+
+def test_fremder_mandant(tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization) -> None:
+    """Person, Rolle und Zuweisung eines anderen Mandanten: nicht gefunden, nichts geändert."""
+    anderer = SessionTenant.objects.create(name="Stadt Anders", slug="stadt-anders")
+    anderer.scoped_permissions_enabled = True
+    anderer.save(update_fields=["scoped_permissions_enabled"])
+    fremde_rollen = SessionRole.create_default_roles(anderer)
+    fremde_person = _konto(anderer)
+    admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant)
+    bereich_amt = {"scope_type": "amt", "scope_id": str(bauamt.pk)}
+    assert api(admin, tenant, z.ANLEGEN, _inhalt(fremde_person, rollen["clerk"], **bereich_amt)).status_code == 404
+    assert api(admin, tenant, z.ANLEGEN, _inhalt(ziel, fremde_rollen["clerk"], **bereich_amt)).status_code in (
+        404,
+        422,
+    )
+    fremde_zuweisung = SessionRoleAssignment.objects.create(
+        tenant=anderer,
+        user=fremde_person,
+        role=fremde_rollen["clerk"],
+        scope_type="mandant",
+        valid_until=timezone.localdate() + timedelta(days=5),
+    )
+    assert api(admin, tenant, z.AUFHEBEN, {"assignment": str(fremde_zuweisung.pk)}).status_code == 404
+    fremde_zuweisung.refresh_from_db()
+    assert fremde_zuweisung.revoked_at is None
+    assert not SessionRoleAssignment.objects.filter(user=fremde_person, tenant=tenant).exists()
+
+    # Seite: fremde Person bzw. Zuweisung einer anderen Person unter der eigenen Adresse → 404
+    client = Client()
+    client.force_login(admin.user)
+    assert client.get(f"/session/{tenant.slug}/settings/users/{fremde_person.pk}/zuweisungen/").status_code == 404
+    eigene = SessionRoleAssignment.objects.create(
+        tenant=tenant, user=ziel, role=rollen["clerk"], scope_type="amt", scope_id=bauamt.pk
+    )
+    andere_person = _konto(tenant)
+    pfad = f"/session/{tenant.slug}/settings/users/{andere_person.pk}/zuweisungen/{eigene.pk}/aufheben/"
+    assert client.post(pfad).status_code == 404
+    assert client.get(pfad).status_code == 405
+    eigene.refresh_from_db()
+    assert eigene.revoked_at is None
+
+
+def test_kontrollrechte_und_administrator_nur_wie_bei_rollen(
+    tenant: SessionTenant, rollen: dict[str, SessionRole]
+) -> None:
+    revision = SessionRole.objects.create(tenant=tenant, name="Prüfung befristet", can_view_audit_log=True)
+    ziel = _konto(tenant)
+    bis = (timezone.localdate() + timedelta(days=10)).isoformat()
+    mandant = {"scope_type": "mandant", "valid_until": bis}
+    # Kontrollrechte vergeben nur Administratoren – auch befristet nicht durch die Verwaltung
+    verwaltung = _verwaltung(tenant, can_view_audit_log=True)
+    assert api(verwaltung, tenant, z.ANLEGEN, _inhalt(ziel, revision, **mandant)).status_code == 403
+    # Administrator-Rollen auch befristet im ganzen Mandanten nicht über diesen Befehl
+    admin = _konto(tenant, rollen["admin"])
+    assert api(admin, tenant, z.ANLEGEN, _inhalt(ziel, rollen["admin"], **mandant)).status_code == 422
+    assert not SessionRoleAssignment.objects.filter(user=ziel).exists()
+
+
+def test_ende_in_der_vergangenheit(
+    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization
+) -> None:
+    admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant)
+    gestern = (timezone.localdate() - timedelta(days=1)).isoformat()
+    inhalt = _inhalt(ziel, rollen["clerk"], scope_type="amt", scope_id=str(bauamt.pk), valid_until=gestern)
+    antwort = api(admin, tenant, z.ANLEGEN, inhalt)
+    assert antwort.status_code == 422
+    assert not SessionRoleAssignment.objects.filter(user=ziel).exists()
+
+
+def test_seite_schreibt_nur_mit_dem_recht(
+    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization
+) -> None:
+    lesend, ziel = _konto(tenant, rollen["viewer"]), _konto(tenant)
+    zuweisung = SessionRoleAssignment.objects.create(
+        tenant=tenant, user=ziel, role=rollen["clerk"], scope_type="amt", scope_id=bauamt.pk
+    )
+    client = Client()
+    client.force_login(lesend.user)
+    seite = f"/session/{tenant.slug}/settings/users/{ziel.pk}/zuweisungen/"
+    daten = {"role": str(rollen["clerk"].pk), "bereich": f"amt:{bauamt.pk}", "note": "Versuch"}
+    assert client.post(seite, daten).status_code == 403
+    assert client.post(f"{seite}{zuweisung.pk}/aufheben/").status_code == 403
+    zuweisung.refresh_from_db()
+    assert zuweisung.revoked_at is None
+    assert SessionRoleAssignment.objects.filter(user=ziel).count() == 1

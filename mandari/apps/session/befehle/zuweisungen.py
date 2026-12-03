@@ -18,6 +18,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Final
 
+from django.utils import timezone
+
 from hub.commands import CommandError, HandlerResult
 
 from ..models import SessionRole, SessionRoleAssignment, SessionUser
@@ -40,6 +42,7 @@ SPIEGEL: Final = "Diese Rolle gilt im ganzen Mandanten und unbefristet – bitte
 ROLLE_UNBEKANNT: Final = "Die Rolle gibt es in diesem Mandanten nicht."
 ZUWEISUNG_UNBEKANNT: Final = "Die Zuweisung ist nicht bekannt."
 ZUGANG_DEAKTIVIERT: Final = "Der Zugang ist deaktiviert; bitte zuerst reaktivieren."
+ENDE_VERGANGEN: Final = "Das Ende liegt in der Vergangenheit."
 
 
 def _datum(wert: Any) -> date | None:
@@ -82,6 +85,9 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     # Im ganzen Mandanten nur befristet: unbefristet gilt allein ``SessionUser.roles`` („Rollen zuweisen“)
     if art == SessionRoleAssignment.SCOPE_TENANT and bis is None:
         raise CommandError.rule(OHNE_BEREICH, "valid_until")
+    # Eine schon abgelaufene Zuweisung wirkte nie und stünde nur als scheinbar aktiv in der Liste
+    if bis is not None and bis < timezone.localdate():
+        raise CommandError.rule(ENDE_VERGANGEN, "valid_until")
     if SessionRoleAssignment.objects.filter(
         user=ziel,
         role=rolle,
