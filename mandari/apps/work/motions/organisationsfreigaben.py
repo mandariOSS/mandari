@@ -1,0 +1,245 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Freigaben von Dokumenten und Ordnern an andere Organisationen (Issue #582, ADR 2026-12-03).
+
+Wen man finden kann
+    Im Teilen-Dialog sucht man Organisationen **derselben Partei** (``verzeichnis``): Organisationen, deren Partei
+    (``Organization.party_group`` oder ``parties``, gepflegt nur von der Plattform, #1685) im selben Parteibaum liegt
+    wie eine Partei der eigenen Organisation. Die Suche verlangt mindestens drei Zeichen und liefert höchstens
+    ``VERZEICHNIS_TREFFER`` Treffer; eine Liste aller Organisationen oder Parteien der Plattform gibt es nie.
+    Organisationen außerhalb der eigenen Partei (etwa ein Koalitionspartner) erreicht man nur, wenn man ihren
+    Kurznamen genau nennt (``per_kurzname``), wie er in deren Adresse ``/work/<kurzname>/`` steht.
+
+Wer benachrichtigt wird
+    In der empfangenden Organisation die Mitglieder mit „Gastzugänge und Freigaben verwalten“ (``guests.manage``,
+    üblich Vorsitz und Geschäftsführung). Alle anderen finden das Dokument unter „Mit uns geteilt“. Die Mitteilung
+    nennt Titel, Organisation und Stufe, nie den Inhalt.
+
+Prüfprotokoll
+    Anlegen, Ändern und Entziehen stehen im Protokoll der Eigentümerin (Befehl), dazu ein Spiegel ohne Titel im
+    Protokoll der empfangenden Organisation (``spiegel``).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Iterable
+from typing import Any, Final
+
+from django.db import models
+from django.urls import reverse
+from django.utils import timezone
+
+from .models import Motion, OrganizationShare
+
+#: Mindestlänge und Trefferzahl der Suche im Verzeichnis
+SUCHE_MINDESTENS: Final = 3
+VERZEICHNIS_TREFFER: Final = 8
+
+#: Beschreibung im Prüfprotokoll der empfangenden Organisation (ohne Titel)
+SPIEGEL_EINGANG: Final = "Eingehende Freigabe einer anderen Organisation"
+
+#: Recht, mit dem eine Organisation ihre Freigaben verwaltet (ausgehend und eingehend) und benachrichtigt wird
+VERWALTEN: Final = "guests.manage"
+
+
+def partei_wurzeln(organization: Any) -> set[Any]:
+    """Kennungen der obersten Parteien (Wurzeln im Parteibaum) aller Parteien der Organisation."""
+    from apps.tenants.models import PartyGroup
+
+    eigene = set(organization.get_all_parties().values_list("pk", flat=True))
+    if not eigene:
+        return set()
+    eltern = dict(PartyGroup.objects.values_list("pk", "parent_id"))
+    wurzeln = set()
+    for kennung in eigene:
+        knoten, gesehen = kennung, set()
+        while eltern.get(knoten) is not None and knoten not in gesehen:
+            gesehen.add(knoten)
+            knoten = eltern[knoten]
+        wurzeln.add(knoten)
+    return wurzeln
+
+
+def _parteien_unter(wurzeln: set[Any]) -> set[Any]:
+    """Alle Parteien (Knoten), deren Wurzel in ``wurzeln`` liegt."""
+    from apps.tenants.models import PartyGroup
+
+    eltern = dict(PartyGroup.objects.values_list("pk", "parent_id"))
+    treffer = set()
+    for kennung in eltern:
+        knoten, gesehen = kennung, set()
+        while eltern.get(knoten) is not None and knoten not in gesehen:
+            gesehen.add(knoten)
+            knoten = eltern[knoten]
+        if knoten in wurzeln:
+            treffer.add(kennung)
+    return treffer
+
+
+def _verzeichnis_q(organization: Any) -> models.Q | None:
+    wurzeln = partei_wurzeln(organization)
+    if not wurzeln:
+        return None
+    parteien = _parteien_unter(wurzeln)
+    return models.Q(party_group_id__in=parteien) | models.Q(parties__in=parteien)
+
+
+def _kandidaten(organization: Any) -> Any:
+    from apps.tenants.models import Organization
+
+    return Organization.objects.filter(is_active=True).exclude(pk=organization.pk)
+
+
+def verzeichnis(organization: Any, suche: str) -> list[Any]:
+    """
+    Organisationen derselben Partei, deren Name die Suche enthält (mindestens ``SUCHE_MINDESTENS`` Zeichen),
+    höchstens ``VERZEICHNIS_TREFFER``, nach Name. Ohne Partei oder mit zu kurzer Suche: keine.
+    """
+    suche = (suche or "").strip()
+    bedingung = _verzeichnis_q(organization)
+    if len(suche) < SUCHE_MINDESTENS or bedingung is None:
+        return []
+    return list(
+        _kandidaten(organization)
+        .filter(bedingung)
+        .filter(name__icontains=suche)
+        .distinct()
+        .order_by("name")[:VERZEICHNIS_TREFFER]
+    )
+
+
+def im_verzeichnis(organization: Any, kandidat: Any) -> bool:
+    """Gehört ``kandidat`` zur selben Partei wie ``organization`` (und ist aktiv)?"""
+    bedingung = _verzeichnis_q(organization)
+    if bedingung is None:
+        return False
+    return _kandidaten(organization).filter(bedingung, pk=kandidat.pk).exists()
+
+
+def per_kurzname(organization: Any, kurzname: str) -> Any:
+    """Aktive Organisation mit genau diesem Kurznamen (außer der eigenen) oder ``None``."""
+    kurzname = (kurzname or "").strip().strip("/").lower()
+    if not kurzname:
+        return None
+    return _kandidaten(organization).filter(slug=kurzname).first()
+
+
+def ablauf_aus_datum(datum: dt.date | None) -> dt.datetime | None:
+    """Ende des genannten Tages (Ortszeit) als Ablauf; ``None`` = ohne Ablauf."""
+    if datum is None:
+        return None
+    ende = dt.datetime.combine(datum, dt.time(23, 59, 59))
+    return timezone.make_aware(ende) if timezone.is_naive(ende) else ende
+
+
+# =============================================================================
+# Listen
+# =============================================================================
+
+
+def ausgehende(organization: Any, *, motion: Motion | None = None, folder: Any = None) -> list[OrganizationShare]:
+    """Freigaben der Organisation an andere, wahlweise nur eines Dokuments oder Ordners, neueste zuerst."""
+    abfrage = OrganizationShare.objects.filter(organization=organization)
+    if motion is not None:
+        abfrage = abfrage.filter(motion=motion)
+    if folder is not None:
+        abfrage = abfrage.filter(folder=folder)
+    return list(abfrage.select_related("recipient", "motion", "folder", "created_by__user").order_by("-created_at"))
+
+
+def eingehende(organization: Any) -> list[OrganizationShare]:
+    """Wirksame Freigaben anderer Organisationen an diese, nach Eigentümerin und Datum."""
+    return list(
+        OrganizationShare.objects.active()
+        .filter(recipient=organization)
+        .select_related("organization", "motion", "folder")
+        .order_by("organization__name", "-created_at")
+    )
+
+
+def geteilte_ordner(membership: Any) -> dict[Any, OrganizationShare]:
+    """
+    Je Ordner einer anderen Organisation, den ``membership`` über eine Ordner-Freigabe öffnet (samt Unterordnern):
+    die wirksame Freigabe. Grundlage für das Blättern unter „Mit uns geteilt“.
+    """
+    from .models import _folder_subtrees, external_reader
+
+    if not external_reader(membership):
+        return {}
+    freigaben = [
+        share
+        for share in OrganizationShare.objects.active()
+        .filter(recipient_id=membership.organization_id, folder__isnull=False)
+        .select_related("folder", "organization")
+        if not share.folder.is_sworn_in_only()
+    ]
+    nach_org: dict[Any, list[OrganizationShare]] = {}
+    for share in freigaben:
+        nach_org.setdefault(share.organization_id, []).append(share)
+    ergebnis: dict[Any, OrganizationShare] = {}
+    for org_id, liste in nach_org.items():
+        baeume = _folder_subtrees(org_id, [share.folder_id for share in liste])
+        for share in liste:
+            for folder_id in baeume[share.folder_id]:
+                ergebnis.setdefault(folder_id, share)
+    return ergebnis
+
+
+# =============================================================================
+# Benachrichtigung und Spiegel im Prüfprotokoll
+# =============================================================================
+
+
+def benachrichtigte(recipient: Any) -> Iterable[Any]:
+    """Mitglieder der empfangenden Organisation, die über neue Freigaben informiert werden (``VERWALTEN``)."""
+    from apps.tenants.models import Membership
+
+    mitglieder = Membership.objects.filter(
+        organization=recipient, is_active=True, is_guest=False, user__is_active=True
+    ).select_related("user", "organization")
+    return [m for m in mitglieder if m.has_permission(VERWALTEN)]
+
+
+def benachrichtigen(share: OrganizationShare) -> None:
+    """Die verwaltenden Mitglieder der empfangenden Organisation über eine neue Freigabe informieren."""
+    from apps.work.notifications.models import NotificationType
+    from apps.work.notifications.services import NotificationHub
+
+    ziel = share.motion if share.motion_id else share.folder
+    art = "Dokument" if share.motion_id else "Ordner"
+    titel = getattr(ziel, "title", None) or getattr(ziel, "name", "")
+    link = reverse("work:organisationsfreigaben", kwargs={"org_slug": share.recipient.slug})
+    for mitglied in benachrichtigte(share.recipient):
+        NotificationHub.send(
+            recipient=mitglied,
+            notification_type=NotificationType.MOTION_SHARED,
+            title=f"{art} mit Ihrer Organisation geteilt",
+            message=f"{share.organization.name} hat „{titel}“ mit {share.recipient.name} geteilt (Stufe: Lesen).",
+            link=link,
+            metadata={"organization_share_id": str(share.pk)},
+        )
+
+
+def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
+    """Eintrag ohne Titel im Prüfprotokoll der empfangenden Organisation (Spiegel der Freigabe)."""
+    from apps.work.faction import audit
+
+    audit.log_event(
+        aktion,
+        share,
+        organization=share.recipient,
+        membership=None,
+        changes={"von": share.organization.name, "art": "Ordner" if share.folder_id else "Dokument", **angaben},
+        object_repr=SPIEGEL_EINGANG,
+    )
+
+
+def angaben(share: OrganizationShare) -> dict[str, Any]:
+    """Angaben einer Freigabe für das Prüfprotokoll der Eigentümerin (ohne Titel)."""
+    return {
+        "empfaenger": share.recipient.name,
+        "stufe": share.level,
+        "herunterladen": share.allow_download,
+        "gilt_bis": share.expires_at.date().isoformat() if share.expires_at else "",
+    }

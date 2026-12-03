@@ -16,8 +16,9 @@ Provides motion management with:
 import hashlib
 import logging
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
+from typing import Any
 
 from django.db import models
 from django.db.models import F
@@ -1434,6 +1435,9 @@ class Motion(EncryptionMixin, models.Model):
         """
         if self.access_level(membership, status_lock=False) == "none":
             return False
+        if self.is_external_for(membership):
+            # Mitglieder anderer Organisationen: wie Gäste nach dem Schalter ihrer Freigaben (Issue #582)
+            return any(share.allow_download for share in self._external_shares(membership))
         if not getattr(membership, "is_guest", False):
             return True
         return any(allow_download for _level, _created_at, allow_download in self._guest_shares(membership))
@@ -1446,6 +1450,12 @@ class Motion(EncryptionMixin, models.Model):
         Beginn ihrer Freigabe (guest_share_since).
         """
         qs = self.revisions.all()
+        if self.is_external_for(membership):
+            # Andere Organisationen: erst ab der frühesten wirksamen Freigabe (wie Gäste, Issue #582)
+            shares = self._external_shares(membership)
+            if not shares:
+                return qs.none()
+            return qs.filter(created_at__gte=min(share.created_at for share in shares))
         if getattr(membership, "is_guest", False):
             since = self.guest_share_since(membership)
             if since is None:
@@ -1512,9 +1522,13 @@ class Motion(EncryptionMixin, models.Model):
           Regeln, auch vor Freigaben, Federführung und Mitarbeit. Für Vereidigte gelten sie unabhängig von
           ihrer gespeicherten Sichtbarkeit wie organisationsweite Dokumente (Issue #873).
         - ``status_lock``: danach greift die Status-Sperre für den Inhalt (apply_status_lock).
+        - Mitglieder anderer Organisationen: nur über eine Freigabe an ihre Organisation (``OrganizationShare``),
+          höchstens Lesen und nie mehr, als ihre Rolle dort erlaubt (``_external_access_level``, Issue #582).
         """
-        if membership is None or membership.organization_id != self.organization_id:
+        if membership is None:
             return "none"
+        if membership.organization_id != self.organization_id:
+            return self._external_access_level(membership)
         sworn_in_only = self.is_sworn_in_only()
         if sworn_in_only:
             from apps.work.faction.visibility import is_sworn_member
@@ -1578,6 +1592,65 @@ class Motion(EncryptionMixin, models.Model):
             level = "edit" if (edit_all or can_edit_own) else base
         return self.apply_status_lock(level, membership) if status_lock else level
 
+    def _external_shares(self, membership) -> list["OrganizationShare"]:
+        """
+        Wirksame Freigaben dieses Dokuments an die Organisation von ``membership`` (Issue #582).
+
+        Leer für Gäste, Mitglieder ohne „Anträge anzeigen“, Dokumente im Papierkorb, in „Nichtöffentliche Vorgänge“
+        und für Eigentümerinnen, die gesperrt oder beendet sind. Ein direkt freigegebenes Dokument wirkt, solange es
+        nicht privat ist; eine Ordner-Freigabe auf dem Ordner des Dokuments oder einem übergeordneten wirkt für
+        organisationsweite Dokumente und die geteilten Dokumente der freigebenden Person (``_folder_share_applies``).
+        Gegenstück für Listen: ``Motion.shared_with``.
+        """
+        if (
+            membership is None
+            or membership.organization_id == self.organization_id
+            or not external_reader(membership)
+            or self.status == "deleted"
+            or self.is_sworn_in_only()
+        ):
+            return []
+        folder_ids = [self.folder_id, *(f.id for f in self.folder.iter_ancestors())] if self.folder_id else []
+        shares = (
+            OrganizationShare.objects.active()
+            .filter(recipient_id=membership.organization_id, organization_id=self.organization_id)
+            .filter(models.Q(motion_id=self.pk) | models.Q(folder_id__in=folder_ids))
+            .select_related("created_by")
+        )
+        result = []
+        for share in shares:
+            if share.motion_id:
+                if self.visibility != "private":
+                    result.append(share)
+            elif self._folder_share_applies(share.created_by.user_id if share.created_by else None):
+                result.append(share)
+        return result
+
+    def _external_access_level(self, membership) -> str:
+        """Stufe für Mitglieder anderer Organisationen: ``view`` mit wirksamer Freigabe, sonst ``none``."""
+        return "view" if self._external_shares(membership) else "none"
+
+    def is_external_for(self, membership) -> bool:
+        """Öffnet ``membership`` dieses Dokument aus einer anderen Organisation (über eine Freigabe)?"""
+        return membership is not None and membership.organization_id != self.organization_id
+
+    @classmethod
+    def shared_with(cls, membership):
+        """
+        Queryset der Dokumente anderer Organisationen, die ``membership`` über Freigaben an ihre Organisation lesen
+        darf („Mit uns geteilt“, Issue #582) – Gegenstück zu ``access_level`` für Mitglieder anderer Organisationen.
+        """
+        condition = shared_with_q(membership)
+        if condition is None:
+            return cls.objects.none()
+        return (
+            cls.objects.filter(condition, organization__is_active=True)
+            .exclude(organization_id=membership.organization_id)
+            .exclude(status="deleted")
+            .exclude(sworn_in_only_q())
+            .distinct()
+        )
+
     def _is_assigned(self, membership) -> bool:
         """Federführung oder Mitarbeit? (Zugang und – mit ``motions.edit`` – Bearbeiten)"""
         return self.responsible_id == membership.id or self.contributors.filter(pk=membership.pk).exists()
@@ -1612,7 +1685,8 @@ class Motion(EncryptionMixin, models.Model):
         Verwaltungsrecht: Autor:in (Stufe ``admin``) oder ``motions.edit_all`` mit Zugang, nie Gäste.
         Grundlage für Teilen und Versionen wiederherstellen.
         """
-        if getattr(membership, "is_guest", False):
+        # Gäste und Mitglieder anderer Organisationen verwalten nie (Freigabe an Organisationen, Issue #582)
+        if membership is None or getattr(membership, "is_guest", False) or self.is_external_for(membership):
             return False
         level = self.access_level(membership, status_lock=False)
         return level == "admin" or (level != "none" and membership.has_permission("motions.edit_all"))
@@ -1623,7 +1697,7 @@ class Motion(EncryptionMixin, models.Model):
         Dokumente anderer nur mit ``motions.delete`` und Bearbeiten-Stufe; nie Gäste. Stufe ohne
         Status-Sperre; der Editor verlangt fürs Verschieben zusätzlich seine Schreibstufe.
         """
-        if getattr(membership, "is_guest", False):
+        if membership is None or getattr(membership, "is_guest", False) or self.is_external_for(membership):
             return False
         level = self.access_level(membership, status_lock=False)
         return level == "admin" or (level == "edit" and membership.has_permission("motions.delete"))
@@ -2015,6 +2089,209 @@ class MotionShare(models.Model):
         if self._state.adding and self.motion.is_sworn_in_only():
             raise ValueError("Nichtöffentliche Unterlagen können nicht freigegeben werden.")
         super().save(*args, **kwargs)
+
+
+class OrganizationShareQuerySet(models.QuerySet["OrganizationShare"]):
+    def active(self, now: datetime | None = None) -> "OrganizationShareQuerySet":
+        """Nicht abgelaufene Freigaben (``expires_at`` leer oder in der Zukunft) an aktive Organisationen."""
+        now = now or timezone.now()
+        return self.filter(
+            models.Q(expires_at__isnull=True) | models.Q(expires_at__gt=now),
+            organization__is_active=True,
+            recipient__is_active=True,
+        )
+
+
+class OrganizationShare(models.Model):
+    """
+    Freigabe eines Dokuments oder Ordners an eine andere Organisation (Issue #582, ADR 2026-12-03).
+
+    Die Organisation, der Dokument oder Ordner gehört (``organization``), gibt es einer anderen Organisation
+    (``recipient``) zum Lesen frei. Mitglieder der empfangenden Organisation mit „Anträge anzeigen“ öffnen es dort
+    unter „Mit uns geteilt“; Gäste der empfangenden Organisation erreichen nichts. Eigentum, Verwaltung und
+    Verschlüsselung bleiben bei der Eigentümerin: Der Server entschlüsselt mit deren Mandantenschlüssel, nachdem
+    ``Motion.access_level`` den Zugriff geprüft hat. Es gibt weder Schlüsselweitergabe noch Kopie.
+
+    - Dokument: wirkt, solange das Dokument nicht privat ist (privat heißt privat).
+    - Ordner: wirkt rekursiv für Unterordner und für die organisationsweiten Dokumente darin sowie die geteilten
+      Dokumente der freigebenden Person, nie für private (wie Ordner-Freigaben an Gäste, ``Motion._folder_share_applies``).
+    - Nie für „Nichtöffentliche Vorgänge“ und nie für Dokumente im Papierkorb.
+    - Ablauf (``expires_at``) wirkt sofort in jeder Abfrage; Widerruf löscht die Zeile.
+
+    Stufen: vorerst nur Lesen. Kommentieren und Bearbeiten über Organisationsgrenzen folgen in einem späteren Schritt.
+    """
+
+    LEVEL_CHOICES = [
+        ("view", "Lesen"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    #: Eigentümerin des Dokuments bzw. Ordners (Mandant der Freigabe)
+    organization = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="outgoing_shares",
+        verbose_name="Organisation",
+    )
+    motion = models.ForeignKey(
+        Motion,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="organization_shares",
+        verbose_name="Dokument",
+    )
+    folder = models.ForeignKey(
+        DocumentFolder,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="organization_shares",
+        verbose_name="Ordner",
+    )
+    #: Organisation, die lesen darf
+    recipient = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="incoming_shares",
+        verbose_name="Empfangende Organisation",
+    )
+    level = models.CharField(max_length=20, choices=LEVEL_CHOICES, default="view", verbose_name="Stufe")
+    allow_download = models.BooleanField(
+        default=True,
+        verbose_name="Herunterladen erlauben",
+        help_text="Mitglieder der empfangenden Organisation dürfen exportieren (PDF, Word) und Anhänge herunterladen.",
+    )
+    expires_at = models.DateTimeField(null=True, blank=True, verbose_name="Gilt bis")
+    created_by = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_organization_shares",
+        verbose_name="Freigegeben von",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Freigegeben am")
+
+    objects = OrganizationShareQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = "Freigabe an eine Organisation"
+        verbose_name_plural = "Freigaben an Organisationen"
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(motion__isnull=False, folder__isnull=True))
+                | (models.Q(motion__isnull=True, folder__isnull=False)),
+                name="organization_share_motion_xor_folder",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(recipient=models.F("organization")),
+                name="organization_share_other_recipient",
+            ),
+            models.UniqueConstraint(
+                fields=["motion", "recipient"],
+                condition=models.Q(motion__isnull=False),
+                name="uniq_organization_share_motion",
+            ),
+            models.UniqueConstraint(
+                fields=["folder", "recipient"],
+                condition=models.Q(folder__isnull=False),
+                name="uniq_organization_share_folder",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["recipient", "expires_at"], name="org_share_recipient_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Freigabe an {self.recipient_id}"
+
+    @property
+    def audit_repr(self) -> str:
+        """Beschreibung im Prüfprotokoll: ohne Titel (die Hash-Kette lässt sich nicht bereinigen)."""
+        return (
+            "Freigabe eines Ordners an eine Organisation"
+            if self.folder_id
+            else "Freigabe eines Dokuments an eine Organisation"
+        )
+
+    @property
+    def is_expired(self) -> bool:
+        return self.expires_at is not None and self.expires_at <= timezone.now()
+
+    def save(self, *args, **kwargs):
+        """Nur eigene Dokumente und Ordner, nie „Nichtöffentliche Vorgänge“ (Issue #873), nie an sich selbst."""
+        target = self.motion if self.motion_id else self.folder
+        if target is None or target.organization_id != self.organization_id:
+            raise ValueError("Freigaben gelten nur für Dokumente und Ordner der eigenen Organisation.")
+        if target.is_sworn_in_only():
+            raise ValueError("Nichtöffentliche Unterlagen können nicht freigegeben werden.")
+        if self.recipient_id == self.organization_id:
+            raise ValueError("Eine Organisation gibt nichts an sich selbst frei.")
+        super().save(*args, **kwargs)
+
+
+def _folder_subtrees(organization_id: Any, roots: Iterable[Any]) -> dict[Any, set]:
+    """Je Ordner aus ``roots``: seine Kennung und die aller Unterordner (ein Ladevorgang je Organisation)."""
+    children: dict = {}
+    for folder_id, parent_id in DocumentFolder.objects.filter(organization_id=organization_id).values_list(
+        "id", "parent_id"
+    ):
+        children.setdefault(parent_id, []).append(folder_id)
+    result: dict[Any, set] = {}
+    for root in roots:
+        subtree: set = set()
+        stack = [root]
+        while stack:
+            folder_id = stack.pop()
+            if folder_id in subtree:
+                continue
+            subtree.add(folder_id)
+            stack.extend(children.get(folder_id, []))
+        result[root] = subtree
+    return result
+
+
+def external_reader(membership) -> bool:
+    """Darf ``membership`` überhaupt fremde Dokumente lesen? Aktives Mitglied (kein Gast) mit „Anträge anzeigen“."""
+    return (
+        membership is not None
+        and getattr(membership, "is_active", True)
+        and not getattr(membership, "is_guest", False)
+        and membership.has_permission("motions.view")
+    )
+
+
+def shared_with_q(membership) -> models.Q | None:
+    """
+    Bedingung über ``Motion`` für alle Dokumente anderer Organisationen, die ``membership`` über Freigaben an ihre
+    Organisation lesen darf (Gegenstück zu ``Motion._external_shares``), oder ``None`` ohne Zugriff.
+    """
+    if not external_reader(membership):
+        return None
+    shares = list(
+        OrganizationShare.objects.active()
+        .filter(recipient_id=membership.organization_id)
+        .values_list("organization_id", "motion_id", "folder_id", "created_by__user_id")
+    )
+    if not shares:
+        return None
+    condition = models.Q(pk__in=[motion_id for _org, motion_id, _folder, _user in shares if motion_id]) & ~models.Q(
+        visibility="private"
+    )
+    folder_roots: dict[Any, list[tuple[Any, Any]]] = {}
+    for org_id, motion_id, folder_id, user_id in shares:
+        if folder_id and not motion_id:
+            folder_roots.setdefault(org_id, []).append((folder_id, user_id))
+    for org_id, entries in folder_roots.items():
+        subtrees = _folder_subtrees(org_id, [folder_id for folder_id, _user in entries])
+        for folder_id, user_id in entries:
+            applies = models.Q(visibility="organization")
+            if user_id is not None:
+                applies |= models.Q(visibility="shared", author__user_id=user_id)
+            condition |= models.Q(organization_id=org_id, folder_id__in=subtrees[folder_id]) & applies
+    return condition
 
 
 class MotionDocument(AttachmentDisplayMixin, models.Model):
