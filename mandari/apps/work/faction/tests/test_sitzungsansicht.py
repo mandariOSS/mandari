@@ -868,7 +868,8 @@ def test_genehmigungs_top_zeigt_das_vorige_protokoll(
     # auch für Vereidigte; die vollständige erst, wenn Nichtöffentliches eingeblendet ist (Store noe im Browser).
     assert f'src="{pdf_oeffentlich}?vorschau"' in html and "Protokoll vom 05.10.2026" in html
     assert f'src="{pdf_url}?vorschau"' not in html
-    assert f'data-intern="{pdf_url}?vorschau"' in html and ":src=" in html
+    # Die Fassung wechselt noeRahmen beim Ein- und Ausblenden (am iframe keine Alpine-Ausdrücke, CSP-Build #172)
+    assert f'data-intern="{pdf_url}?vorschau"' in html and 'x-data="noeRahmen"' in html
 
     from apps.work import sichtschutz as noe
 

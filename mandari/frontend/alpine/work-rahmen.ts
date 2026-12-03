@@ -386,6 +386,13 @@ export const workPerson = defineComponent(() => ({
     if (fokus) this.$nextTick(() => fokusZurueck((this.$refs.knopf as HTMLElement | undefined) ?? null))
   },
 
+  /** Menü schließen und die Übersicht der Tastaturkürzel des Rahmens öffnen (Fokus kehrt auf den Knopf zurück). */
+  kuerzelZeigen() {
+    this.schliessen(false)
+    const rahmen = this as unknown as { kuerzelOeffnen?: (ausloeser?: HTMLElement) => void }
+    rahmen.kuerzelOeffnen?.(this.$refs.knopf as HTMLElement | undefined)
+  },
+
   async installApp() {
     const fenster = window as unknown as { mandariInstallPrompt?: InstallPrompt | null }
     const prompt = fenster.mandariInstallPrompt
