@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("tenants", "0034_ki_credits_monat"),
-        ("work", "0100_ordner_ki_quelle"),
+        ("work", "0101_freigabe_an_organisationen"),
     ]
 
     operations = [
