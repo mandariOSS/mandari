@@ -2866,6 +2866,10 @@ class RemoteSubmission(models.Model):
     dass der Stand endgültig ist (Beschluss, zurückgenommen, abgelehnt); der Zeitplan
     ``verwaltung_rueckmeldungen_abrufen`` fragt dann nicht mehr. ``next_sync_at`` hält eine Wartezeit der Gegenstelle
     (``Retry-After``) ein.
+
+    Ohne Stand (``feedback_at`` leer) ist sie eine Vormerkung: angenommen, aber noch nicht festgehalten. Dafür steht fest,
+    wer eingereicht hat (``eingereicht_von``) und über welche Fassung der Verbindung (``verbunden_am``, Zeitpunkt des
+    Verbindens); nur diese Person hält über dieselbe Fassung fest (``ris_submission``).
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -2884,6 +2888,15 @@ class RemoteSubmission(models.Model):
     sync_error = models.CharField(
         max_length=40, choices=REMOTE_FEHLER_CHOICES, blank=True, verbose_name="Letzte Störung beim Abruf"
     )
+    eingereicht_von = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Eingereicht von",
+    )
+    verbunden_am = models.DateTimeField(null=True, blank=True, verbose_name="Verbindung beim Einreichen vom")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

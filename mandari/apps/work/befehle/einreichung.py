@@ -14,9 +14,9 @@ Quittung oder eine zugestellte Mail nie mit einem Fehler in Work verloren geht. 
 - ``via: email``: Status und erstes Rückmeldeereignis wie oben, die Person erhält eine Kopie; nur zu einer Einreichung
   dieser Person zu diesem Dokument, die mindestens eine Mail zugestellt hat.
 - ``via: entfernt`` (Issue #542): Die Verwaltung arbeitet in einer anderen mandari-Installation, eingereicht wurde dort
-  mit dem ``HttpClient``. Festgehalten wird nur ein Antrag, den dieselbe Person eben über die Verbindung eingereicht
-  hat (``ris_submission.remember_remote_submitter``) und dessen Rückmeldestand die Verbindung mit ihrem Token abrufen
-  kann. Der Abruf läuft vor der Sperre des Dokuments (Gesamtfrist 15 s) und liefert den ersten Stand. Ist die andere
+  mit dem ``HttpClient``. Festgehalten wird nur ein Antrag, den dieselbe Person über dieselbe Fassung der Verbindung
+  eingereicht hat (Vormerkung am Dokument, ``ris_submission.remember_remote_receipt``) und dessen Rückmeldestand die
+  Verbindung mit ihrem Token abrufen kann. Der Abruf läuft vor der Sperre des Dokuments (Gesamtfrist 15 s) und liefert den ersten Stand. Ist die andere
   Installation nicht erreichbar, ergibt das 503; die Wiederholung hält dieselbe Einreichung fest.
 
 Über die Schnittstelle reicht eine Anwendung mit ``submission.submit`` im Bereich der Verwaltung ein (Scope
@@ -72,7 +72,7 @@ def _bei_der_verwaltung(kontext: Kontext, motion: Motion) -> bool:
         raise _abgelehnt(fehler) from None
 
 
-def _stand_bei_anderer_installation(kontext: Kontext) -> tuple[Any, dict[str, Any]]:
+def _stand_bei_anderer_installation(kontext: Kontext, motion: Motion) -> tuple[Any, dict[str, Any]]:
     """Verbindung und Rückmeldestand des Antrags bei der anderen Installation, vor jeder Sperre (Netzaufruf)."""
     from ..motions import verwaltung_entfernt
 
@@ -80,15 +80,15 @@ def _stand_bei_anderer_installation(kontext: Kontext) -> tuple[Any, dict[str, An
     if verbindung is None or not verbindung.is_remote:
         raise CommandError.of(409, "einreichung-nicht-festgehalten", KEINE_ANDERE_INSTALLATION)
     kennung = kontext.inhalt["submission"]
-    vormerkung = ris_submission.remote_submitter(kontext.organization.pk, kennung)
-    if vormerkung is None or vormerkung[0] != str(kontext.membership.pk):
-        # Wie in derselben Installation: nur, was diese Person eben über die Verbindung eingereicht hat
+    vormerkung = ris_submission.remote_receipt_for(motion, kennung)
+    if vormerkung is None or vormerkung.eingereicht_von_id != kontext.membership.pk:
+        # Wie in derselben Installation: nur, was diese Person an diesem Dokument eingereicht hat
         raise CommandError.of(404, "nicht-gefunden", EINREICHUNG_UNBEKANNT)
-    if vormerkung[1] != ris_submission.connection_version(verbindung):
+    if not ris_submission.gleiche_fassung(vormerkung, verbindung):
         # Seit dem Senden neu verbunden (andere Verwaltung oder neuer Token): Der Antrag ging an die bisherige
         raise CommandError.of(409, "einreichung-nicht-festgehalten", VERBINDUNG_GEAENDERT)
     try:
-        return verbindung, verwaltung_entfernt.rueckmeldung_holen(verbindung, kennung)
+        stand = verwaltung_entfernt.rueckmeldung_holen(verbindung, kennung)
     except verwaltung_entfernt.VerwaltungError as fehler:
         if fehler.code == "nicht_gefunden":
             raise CommandError.of(404, "nicht-gefunden", EINREICHUNG_UNBEKANNT) from None
@@ -96,6 +96,9 @@ def _stand_bei_anderer_installation(kontext: Kontext) -> tuple[Any, dict[str, An
             ris_submission.record_remote_error(verbindung, fehler.code)
             raise CommandError.of(409, "einreichung-nicht-festgehalten", fehler.meldung) from None
         raise CommandError.of(503, "verwaltung-nicht-erreichbar", fehler.meldung) from None
+    # Erreicht: Eine inzwischen gespeicherte Störung dieser Fassung ist aufgehoben
+    ris_submission.record_remote_reachable(verbindung)
+    return verbindung, stand
 
 
 def _bei_anderer_installation(kontext: Kontext, motion: Motion, verbindung: Any, stand: dict[str, Any]) -> bool:
@@ -118,8 +121,7 @@ def festhalten(kontext: Kontext) -> HandlerResult:
     via = kontext.inhalt.get("via", SESSION)
     if via == ENTFERNT:
         # Netzaufruf vor der Sperre des Dokuments
-        bearbeitbar(kontext)
-        verbindung, stand = _stand_bei_anderer_installation(kontext)
+        verbindung, stand = _stand_bei_anderer_installation(kontext, bearbeitbar(kontext))
         motion = bearbeitbar(kontext, sperren=True)
         neu = _bei_anderer_installation(kontext, motion, verbindung, stand)
     elif via == EMAIL:

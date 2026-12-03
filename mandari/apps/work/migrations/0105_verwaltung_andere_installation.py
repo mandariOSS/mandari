@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     # Ohne Abhängigkeit auf eine Session-Migration (Installationsprofile Stufe 2, #1594): Die Verwaltung (session.
     # SessionTenant) kennt der Zustand schon über work/0051, hier wird der Verweis nur nullbar.
     dependencies = [
-        ("work", "0101_freigabe_an_organisationen"),
+        ("work", "0104_kalender_abgleich_caldav"),
     ]
 
     operations = [
@@ -172,7 +172,22 @@ class Migration(migrations.Migration):
                         verbose_name="Letzte Störung beim Abruf",
                     ),
                 ),
+                (
+                    "verbunden_am",
+                    models.DateTimeField(blank=True, null=True, verbose_name="Verbindung beim Einreichen vom"),
+                ),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
+                (
+                    "eingereicht_von",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.SET_NULL,
+                        related_name="+",
+                        to="tenants.membership",
+                        verbose_name="Eingereicht von",
+                    ),
+                ),
                 (
                     "motion",
                     models.OneToOneField(

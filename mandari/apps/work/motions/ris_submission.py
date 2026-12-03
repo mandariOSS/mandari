@@ -275,11 +275,6 @@ def dieselbe_fassung(connection) -> Any:
     )
 
 
-def connection_version(connection) -> str:
-    """Kennung der Fassung einer Verbindung (Verbindung und Zeitpunkt des Verbindens) für die Vormerkung."""
-    return f"{connection.pk}@{connection.connected_at.isoformat()}"
-
-
 def record_remote_error(connection, code: str) -> None:
     """Störung der Verbindung zu einer anderen Installation festhalten (Betriebsdaten, erscheint in den Einstellungen)."""
     # Nur für dieselbe Fassung der Verbindung (``dieselbe_fassung``): Nach erneutem Verbinden, auch mit demselben Token,
@@ -402,35 +397,45 @@ def vorgemerkt(remote: Any) -> bool:
     return remote.feedback_at is None
 
 
+def gleiche_fassung(remote: Any, connection: Any) -> bool:
+    """Ist ``connection`` die Fassung der Verbindung, über die der Antrag einging (Adresse und Zeitpunkt des Verbindens)?"""
+    return (
+        connection is not None
+        and connection.is_remote
+        and connection.remote_url == remote.remote_url
+        and remote.verbunden_am is not None
+        and connection.connected_at == remote.verbunden_am
+    )
+
+
 def _vormerkung_sperrt(motion: Any, remote: Any, membership: Any) -> str:
     """
     Grund, warum eine Vormerkung keine Wiederholung zulässt, sonst leer. Wiederholen (nur festhalten, siehe
-    ``send_submission``) darf wie beim Festhalten nur die Person, die eingereicht hat, und nur über dieselbe Fassung der
-    Verbindung wie beim Senden (``remember_remote_submitter``). Andere Personen, eine geänderte Verbindung oder eine
-    abgelaufene Vormerkung sperren den erneuten Versand, damit kein zweiter Antrag entsteht.
+    ``send_submission``) darf wie beim Festhalten nur die Person, die eingereicht hat (``eingereicht_von``), und nur
+    über dieselbe Fassung der Verbindung wie beim Senden (``verbunden_am``). Eine geänderte Verbindung sperrt den
+    erneuten Versand, damit kein zweiter Antrag entsteht.
     """
-    vormerkung = remote_submitter(motion.organization_id, remote.application_id)
-    connection = get_connection(motion.organization)
-    if (
-        vormerkung is None
-        or connection is None
-        or not connection.is_remote
-        or vormerkung[1] != connection_version(connection)
-    ):
-        return _vorgemerkt(
+    if not gleiche_fassung(remote, get_connection(motion.organization)):
+        return vormerkung_meldung(
             remote,
             "Damit kein zweiter Antrag entsteht, ist ein erneutes Einreichen gesperrt. Bitte "
             "klären Sie den Stand mit dieser Verwaltung.",
         )
-    if vormerkung[0] != str(membership.pk):
-        return _vorgemerkt(remote, "Abschließen kann die Einreichung nur die Person, die sie eingereicht hat.")
+    if remote.eingereicht_von_id != membership.pk:
+        return vormerkung_meldung(remote, "Abschließen kann die Einreichung nur die Person, die sie eingereicht hat.")
     return ""
 
 
-def _vorgemerkt(remote: Any, folge: str) -> str:
+def vormerkung_meldung(remote: Any, folge: str) -> str:
+    """Meldung zu einer Vormerkung (Verwaltung und Eingangsnummer) mit ``folge`` als zweitem Satz."""
     verwaltung = remote.tenant_name or "der bisher verbundenen Verwaltung"
     nummer = f" (Eingangsnummer {remote.reference})" if remote.reference else ""
     return f"Dieses Dokument ist bei {verwaltung}{nummer} eingegangen, aber in Work nicht abgeschlossen. {folge}"
+
+
+def remote_submission_of(motion) -> Any:
+    """Einreichung (auch Vormerkung) bei einer anderen Installation (Issue #542) oder ``None``."""
+    return _remote_submission(motion)
 
 
 def _remote_submission(motion) -> Any:
@@ -522,10 +527,11 @@ def _already_linked(motion) -> bool:
     """Ist das Dokument inzwischen verknüpft (etwa durch einen zweiten Klick, der früher fertig war)?"""
     from .models import Motion, RemoteSubmission
 
-    # Eine Vormerkung (angenommen, nicht festgehalten) zählt nicht: Die Wiederholung holt dieselbe Quittung
+    # Auch eine Vormerkung zählt: Eine Wiederholung kommt nie hierher (``send_submission`` hält sie nur fest), eine
+    # hier sichtbare stammt von einem gleichzeitigen Klick
     return (
         Motion.objects.filter(pk=motion.pk, session_application__isnull=False).exists()
-        or RemoteSubmission.objects.filter(motion_id=motion.pk, feedback_at__isnull=False).exists()
+        or RemoteSubmission.objects.filter(motion_id=motion.pk).exists()
     )
 
 
@@ -738,19 +744,23 @@ def send_submission(
     # Lesen „nicht verbunden“); ohne Angabe hier gelesen
     if connection is _LESEN:
         connection = get_connection(motion.organization)
+    vormerkung = _remote_submission(motion) if connection is not None and connection.is_remote else None
+    if vormerkung is not None and vorgemerkt(vormerkung):
+        # Schon angenommen: nie ein zweites Mal senden. Nach einer Änderung am Dokument hätte die Wiederholung einen
+        # neuen Schlüssel und ergäbe einen zweiten Antrag, mit dem alten Schlüssel einen Konflikt (anderer Inhalt); die
+        # Wiederholung hält deshalb nur die Vormerkung fest. ``can_submit`` lässt das nur der einreichenden Person über
+        # dieselbe Fassung der Verbindung; eine inzwischen gestörte Verbindung (``connection_state``) sperrt nicht, denn
+        # es wird nichts gesendet.
+        allowed, reason = can_submit(motion, membership)
+        if not allowed:
+            raise SubmissionError(reason)
+        return _quittung_der_vormerkung(vormerkung)
     usable, reason = connection_state(connection)
     if not usable:
         raise SubmissionError(reason)
     allowed, reason = can_submit(motion, membership)
     if not allowed:
         raise SubmissionError(reason)
-    vormerkung = _remote_submission(motion) if connection.is_remote else None
-    if vormerkung is not None and vorgemerkt(vormerkung):
-        # Schon angenommen (``can_submit``: dieselbe Person über dieselbe Verbindung): nie ein zweites Mal senden. Nach
-        # einer Änderung am Dokument hätte die Wiederholung einen neuen Schlüssel und ergäbe einen zweiten Antrag, mit
-        # dem alten Schlüssel einen Konflikt (anderer Inhalt); die Wiederholung hält deshalb nur die Vormerkung fest.
-        # Die vorgemerkte Person bleibt (kein erneutes ``remember_remote_submitter``).
-        return _quittung_der_vormerkung(vormerkung)
 
     # Vor dem Lesen der Anlagen: Der Schlüssel gehört zum Stand, den diese Anfrage geprüft hat.
     key = key or idempotency_key(motion)
@@ -776,8 +786,7 @@ def send_submission(
             raise SubmissionError(problem_message(exc.problem, remote=remote)) from None
         if remote:
             record_remote_reachable(connection)
-            remember_remote_submitter(motion.organization_id, receipt.aggregate_id, membership.pk, connection)
-            remember_remote_receipt(motion, connection, receipt)
+            remember_remote_receipt(motion, connection, receipt, membership)
 
     abgelehnt = receipt.data.get("attachments_rejected")
     for entry in abgelehnt if isinstance(abgelehnt, list) else ():
@@ -803,36 +812,17 @@ def _remote_client(connection) -> Any:
         raise SubmissionError(fehler.meldung) from None
 
 
-#: Vormerkung „diese Person hat diesen Antrag eben bei der anderen Installation eingereicht“ (Issue #542)
-REMOTE_SUBMITTER_TTL = 7 * 24 * 60 * 60
+def remote_receipt_for(motion: Any, application_id: Any) -> Any:
+    """Einreichung (auch Vormerkung) des Dokuments bei einer anderen Installation mit dieser Kennung, sonst ``None``."""
+    import uuid
 
+    from .models import RemoteSubmission
 
-def _submitter_key(organization_id: Any, application_id: Any) -> str:
-    return f"work:entfernt:einreichung:{organization_id}:{application_id}"
-
-
-def remember_remote_submitter(organization_id: Any, application_id: Any, membership_id: Any, connection: Any) -> None:
-    """
-    Wer bei einer anderen Installation eingereicht hat und über welche Fassung der Verbindung, merkt sich Work für das
-    Festhalten (``via: entfernt``): Die Gegenstelle kennt die Personen dieser Installation nicht. Wie in derselben
-    Installation hält nur diese Person den Antrag fest, und nur, solange die Verbindung dieselbe ist (sonst ging der
-    Antrag an eine andere Verwaltung). Eine Wiederholung der Einreichung (dieselbe Quittung) merkt ihn erneut vor.
-    """
-    from django.core.cache import cache
-
-    wert = f"{membership_id}|{connection_version(connection)}"
-    cache.set(_submitter_key(organization_id, application_id), wert, REMOTE_SUBMITTER_TTL)
-
-
-def remote_submitter(organization_id: Any, application_id: Any) -> tuple[str, str] | None:
-    """(Mitgliedschaft, Fassung der Verbindung) der Vormerkung, sonst ``None``."""
-    from django.core.cache import cache
-
-    value = cache.get(_submitter_key(organization_id, application_id))
-    if not isinstance(value, str) or "|" not in value:
+    try:
+        kennung = uuid.UUID(str(application_id))
+    except ValueError:
         return None
-    mitgliedschaft, _, fassung = value.partition("|")
-    return mitgliedschaft, fassung
+    return RemoteSubmission.objects.filter(motion_id=motion.pk, application_id=kennung).first()
 
 
 def _quittung_der_vormerkung(remote: Any) -> Any:
@@ -849,13 +839,16 @@ def _quittung_der_vormerkung(remote: Any) -> Any:
     )
 
 
-def remember_remote_receipt(motion: Any, connection: Any, receipt: Any) -> None:
+def remember_remote_receipt(motion: Any, connection: Any, receipt: Any, membership: Any) -> None:
     """
     Angenommene Einreichung bei einer anderen Installation sofort am Dokument vormerken, bevor Work sie festhält:
-    ``RemoteSubmission`` mit Adresse, Kennung, Eingangsnummer und Name der Verwaltung, noch ohne Stand. Ändert sich die
-    Verbindung bis zum Festhalten (409), bleibt am Dokument, wo der Antrag einging, und ``can_submit`` sperrt einen
-    erneuten Versand an eine andere Verwaltung. Der Zeitplan ruft für Vormerkungen nichts ab; das Festhalten
-    (``record_remote_receipt``) vervollständigt sie. Besteht schon eine (Wiederholung, zweiter Klick), bleibt sie.
+    ``RemoteSubmission`` mit Adresse, Kennung, Eingangsnummer und Name der Verwaltung, noch ohne Stand, dazu wer
+    eingereicht hat und die Fassung der Verbindung (``verbunden_am``). Die Gegenstelle kennt die Personen dieser
+    Installation nicht; wie in derselben Installation hält nur diese Person fest (``work.document.record_submission``).
+    Ändert sich die Verbindung bis zum Festhalten (409), bleibt am Dokument, wo der Antrag einging, und ``can_submit``
+    sperrt einen erneuten Versand an eine andere Verwaltung. Das Festhalten (``record_remote_receipt``) vervollständigt
+    die Vormerkung; was niemand festhält, schließt der Zeitplan nach ``VORMERKUNG_FRIST`` über dieselbe Fassung der
+    Verbindung ab. Besteht schon eine (zweiter Klick), bleibt sie.
     """
     from django.db import IntegrityError
 
@@ -863,7 +856,13 @@ def remember_remote_receipt(motion: Any, connection: Any, receipt: Any) -> None:
 
     if RemoteSubmission.objects.filter(motion_id=motion.pk).exists():
         return
-    remote = RemoteSubmission(motion=motion, application_id=receipt.aggregate_id, submitted_at=timezone.now())
+    remote = RemoteSubmission(
+        motion=motion,
+        application_id=receipt.aggregate_id,
+        submitted_at=timezone.now(),
+        eingereicht_von=membership,
+        verbunden_am=connection.connected_at,
+    )
     remote.set_remote_url_encrypted(connection.remote_url)
     remote.set_reference_encrypted(str(receipt.reference or ""))
     remote.set_tenant_name_encrypted(connection.remote_tenant_name)
@@ -941,7 +940,13 @@ def record_remote_receipt(motion, membership, connection, feedback: dict) -> boo
         raise SubmissionError("Dieser Antrag ist schon mit einem anderen Dokument verknüpft.")
 
     # Die Vormerkung vom Senden wird vervollständigt, sonst neu angelegt
-    remote = existing if gleich else RemoteSubmission(application_id=application_id)
+    remote = (
+        existing
+        if gleich
+        else RemoteSubmission(
+            application_id=application_id, eingereicht_von=membership, verbunden_am=connection.connected_at
+        )
+    )
     remote.motion = locked
     remote.submitted_at = _datetime(feedback["submitted_at"]) or remote.submitted_at or timezone.now()
     remote.feedback_at = timezone.now()
@@ -960,8 +965,10 @@ def record_remote_receipt(motion, membership, connection, feedback: dict) -> boo
     connection.last_used_at = timezone.now()
     connection.save(update_fields=["last_used_at"])
 
-    motion_id, membership_id = locked.pk, membership.pk
-    transaction.on_commit(lambda: send_receipt(motion_id, membership_id), robust=True)
+    if membership is not None:
+        # Ohne Person (der Zeitplan schließt eine Vormerkung ab, die Person ist ausgeschieden) keine Bestätigung
+        motion_id, membership_id = locked.pk, membership.pk
+        transaction.on_commit(lambda: send_receipt(motion_id, membership_id), robust=True)
     return True
 
 

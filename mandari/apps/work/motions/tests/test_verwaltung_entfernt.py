@@ -399,9 +399,8 @@ def test_festhalten_nur_mit_abrufbarem_antrag(antrag: Motion, autorin: Any, verw
         )
     )
     # Selbst vorgemerkt: Den Antrag des anderen Tokens sieht die Verbindung bei der Verwaltung nicht
-    ris_submission.remember_remote_submitter(
-        antrag.organization_id, quittung.aggregate_id, autorin.pk, ris_submission.get_connection(antrag.organization)
-    )
+    verbindung = ris_submission.get_connection(antrag.organization)
+    ris_submission.remember_remote_receipt(antrag, verbindung, quittung, autorin)
     befehl = Command(
         name=einreichung.FESTHALTEN,
         body=einreichung.inhalt(antrag, quittung.aggregate_id, einreichung.ENTFERNT),
@@ -412,7 +411,7 @@ def test_festhalten_nur_mit_abrufbarem_antrag(antrag: Motion, autorin: Any, verw
     with pytest.raises(CommandError) as fehler:
         InProcessClient().send(befehl)
     assert fehler.value.problem.status == 404
-    assert not RemoteSubmission.objects.exists()
+    assert not RemoteSubmission.objects.filter(feedback_at__isnull=False).exists()
 
 
 def test_festhalten_nur_durch_die_einreichende_person(org: Any, antrag: Motion, autorin: Any, make_member: Any) -> None:
@@ -742,13 +741,90 @@ def test_wiederholung_der_vormerkung_nur_durch_die_einreichende_person(
 
     assert not erlaubt and str(fehler.value) == grund and "nur die Person" in grund
     assert gegenstelle == []
-    vormerkung = ris_submission.remote_submitter(org.pk, receipt.aggregate_id)
-    assert vormerkung is not None and vormerkung[0] == str(autorin.pk)
-    assert RemoteSubmission.objects.get(motion=antrag).feedback_at is None
+    vormerkung = RemoteSubmission.objects.get(motion=antrag)
+    assert vormerkung.eingereicht_von_id == autorin.pk and vormerkung.feedback_at is None
+    assert str(vormerkung.application_id) == str(receipt.aggregate_id)
+    # Auch der Befehl direkt: nicht die eigene Einreichung
+    befehl = Command(
+        name=einreichung.FESTHALTEN,
+        body=einreichung.inhalt(antrag, receipt.aggregate_id, einreichung.ENTFERNT),
+        idempotency_key="festhalten-kollegin",
+        tenant_ref=f"org:{org.pk}",
+        actor_ref=f"user:{kollegin.user_id}",
+    )
+    with pytest.raises(CommandError) as abgelehnt:
+        InProcessClient().send(befehl)
+    assert abgelehnt.value.problem.status == 404 and gegenstelle == []
     # Die einreichende Person schließt ab
     assert ris_submission.can_submit(antrag, autorin) == (True, "")
     eingereicht = _einreichen(antrag, autorin)
     assert eingereicht.feedback_at is not None and SessionApplication.objects.count() == 1
+
+
+def test_vormerkung_ohne_cache_und_mit_gestoerter_verbindung(antrag: Motion, autorin: Any) -> None:
+    """
+    Die Vormerkung liegt am Dokument, nicht im Cache; eine inzwischen gestörte Verbindung (etwa ein vorübergehendes
+    401 beim Festhalten) hält die Wiederholung nicht auf, denn sie sendet nichts.
+    """
+    receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    cache.clear()
+    verbindung = ris_submission.get_connection(antrag.organization)
+    ris_submission.record_remote_error(verbindung, "anmeldung")
+    assert not ris_submission.connection_state(ris_submission.get_connection(antrag.organization))[0]
+
+    eingereicht = _einreichen(antrag, autorin)
+
+    assert str(eingereicht.application_id) == str(receipt.aggregate_id) and eingereicht.feedback_at is not None
+    assert ris_submission.get_connection(antrag.organization).remote_error == ""
+    assert SessionApplication.objects.count() == 1
+
+
+def test_vormerkung_sperrt_den_email_weg(antrag: Motion, autorin: Any) -> None:
+    """Ist der Antrag dort eingegangen, geht auch bei gestörter Verbindung keine Mail hinaus (sonst zweimal dort)."""
+    from apps.work.motions import email_submission
+
+    receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    ris_submission.record_remote_error(ris_submission.get_connection(antrag.organization), "anmeldung")
+
+    erlaubt, grund = email_submission.can_submit_by_email(antrag, autorin)
+
+    assert not erlaubt and receipt.reference in grund and "per E-Mail" in grund
+
+
+def test_zeitplan_schliesst_eine_liegengebliebene_vormerkung_ab(
+    org: Any, antrag: Motion, autorin: Any, token: tuple[SessionAPIToken, str]
+) -> None:
+    """Hält niemand fest, schließt der Zeitplan nach der Frist ab, aber nur über dieselbe Fassung der Verbindung."""
+    receipt = ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    assert not administration_feedback.remote_due().exists()
+    RemoteSubmission.objects.update(
+        submitted_at=timezone.now() - administration_feedback.VORMERKUNG_FRIST - timedelta(minutes=1)
+    )
+
+    assert administration_feedback.sync_remote_due() == 1
+
+    eingereicht = RemoteSubmission.objects.get(motion=antrag)
+    assert eingereicht.feedback_at is not None and str(eingereicht.application_id) == str(receipt.aggregate_id)
+    antrag.refresh_from_db()
+    assert antrag.administration_status in {"submitted", "at_admin"} and antrag.status == "submitted"
+
+
+def test_zeitplan_schliesst_eine_vormerkung_nach_wechsel_nicht_ab(
+    org: Any, antrag: Motion, autorin: Any, token: tuple[SessionAPIToken, str], gegenstelle: list[httpx.Request]
+) -> None:
+    AdministrationConnection.objects.filter(organization=org).update(connected_at=timezone.now() - timedelta(minutes=5))
+    ris_submission.send_submission(antrag, autorin, ris_submission.build_prefill(antrag))
+    ris_submission.connect_remote(org, token[1], autorin, ADRESSE)
+    RemoteSubmission.objects.update(
+        submitted_at=timezone.now() - administration_feedback.VORMERKUNG_FRIST - timedelta(minutes=1)
+    )
+    gegenstelle.clear()
+
+    administration_feedback.sync_remote_due()
+
+    vormerkung = RemoteSubmission.objects.get(motion=antrag)
+    assert vormerkung.feedback_at is None and vormerkung.sync_error == "getrennt"
+    assert gegenstelle == []
 
 
 def test_ohne_verbindung_kein_zweites_lesen(antrag: Motion, autorin: Any, gegenstelle: list[httpx.Request]) -> None:

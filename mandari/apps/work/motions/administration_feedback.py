@@ -406,14 +406,21 @@ SYNC_BATCH = 200
 FINAL_STATUSES = frozenset({"withdrawn", "rejected"})
 
 
+#: Eine Vormerkung, die niemand festgehalten hat, schließt der Zeitplan danach selbst ab (dieselbe Fassung der
+#: Verbindung vorausgesetzt): etwa wenn das Festhalten scheiterte und die Person es nicht wiederholt hat
+VORMERKUNG_FRIST = timedelta(minutes=30)
+
+
 def remote_due(now: datetime | None = None) -> QuerySet[RemoteSubmission]:
     """
-    Einreichungen, deren Stand jetzt abzurufen ist: festgehalten (keine Vormerkung, siehe
-    ``ris_submission.remember_remote_receipt``), nicht abgeschlossen, Wartezeit vorbei.
+    Einreichungen, deren Stand jetzt abzurufen ist: nicht abgeschlossen, Wartezeit vorbei. Vormerkungen (siehe
+    ``ris_submission.remember_remote_receipt``) erst nach ``VORMERKUNG_FRIST``: Bis dahin hält die Person selbst fest.
     """
     now = now or timezone.now()
     return RemoteSubmission.objects.filter(
-        Q(next_sync_at__isnull=True) | Q(next_sync_at__lte=now), abgeschlossen=False, feedback_at__isnull=False
+        Q(next_sync_at__isnull=True) | Q(next_sync_at__lte=now),
+        Q(feedback_at__isnull=False) | Q(submitted_at__lte=now - VORMERKUNG_FRIST),
+        abgeschlossen=False,
     ).order_by("feedback_at", "created_at")
 
 
@@ -438,12 +445,20 @@ def _sync_remote(remote: RemoteSubmission, beginn: datetime | None = None) -> tu
 
     motion = Motion.objects.select_related("organization", "author__user", "responsible__user").get(pk=remote.motion_id)
     connection = ris_submission.get_connection(motion.organization)
-    if connection is None or not connection.is_remote or connection.remote_url != remote.remote_url:
-        # Verbindung getrennt oder auf eine andere Verwaltung umgestellt: nichts abrufen, nichts preisgeben
+    vormerkung = ris_submission.vorgemerkt(remote)
+    if (
+        connection is None
+        or not connection.is_remote
+        or connection.remote_url != remote.remote_url
+        or (vormerkung and not ris_submission.gleiche_fassung(remote, connection))
+    ):
+        # Verbindung getrennt oder auf eine andere Verwaltung umgestellt (eine Vormerkung: neu verbunden): nichts
+        # abrufen, nichts preisgeben
         _remote_state(remote, error="getrennt", wait=SYNC_INTERVAL * 4)
         return [], None
     try:
-        data = remote_feedback_clean(verwaltung_entfernt.rueckmeldung_holen(connection, remote.application_id))
+        roh = verwaltung_entfernt.rueckmeldung_holen(connection, remote.application_id)
+        data = remote_feedback_clean(roh)
     except verwaltung_entfernt.VerwaltungError as fehler:
         if fehler.code in verwaltung_entfernt.DAUERHAFT:
             ris_submission.record_remote_error(connection, fehler.code)
@@ -452,6 +467,14 @@ def _sync_remote(remote: RemoteSubmission, beginn: datetime | None = None) -> tu
         return [], fehler
     ris_submission.record_remote_reachable(connection)
 
+    if vormerkung:
+        # Angenommen, aber nie festgehalten: wie beim Festhalten abschließen (Status, Ereignisse ohne Benachrichtigung,
+        # Bestätigung an die einreichende Person, falls noch Mitglied)
+        try:
+            ris_submission.record_remote_receipt(motion, remote.eingereicht_von, connection, roh)
+        except ris_submission.SubmissionError:
+            _remote_state(remote, error="fehler", wait=SYNC_INTERVAL * 4)
+        return [], None
     if data == remote.feedback and not remote.sync_error:
         # Unverändert: nur den nächsten Abruf festhalten (keine weiteren Schreibvorgänge je Abruf)
         RemoteSubmission.objects.filter(pk=remote.pk).update(next_sync_at=_next_sync(beginn))

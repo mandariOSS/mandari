@@ -258,13 +258,15 @@ Issue #1695); den Token braucht Work bei jedem Aufruf.
 - **Störungen:** Lehnt die Gegenstelle den Token ab (401, 403), gilt die Verbindung als gestört; die Einstellungen
   zeigen es, und Einreichen geht erst nach einem neuen Token wieder. Kurze Ausfälle zeigt die Seite als Hinweis.
   Nimmt die Gegenstelle den Antrag an, merkt Work ihn sofort am Dokument vor (`RemoteSubmission` ohne Stand:
-  Adresse, Kennung, Eingangsnummer, Name der Verwaltung); das Festhalten vervollständigt die Vormerkung, der
-  Zeitplan ruft für Vormerkungen nichts ab. Verbindet jemand die Organisation zwischen Senden und Festhalten neu
-  (auch mit demselben Token), hält Work den Antrag nicht über die neue Verbindung fest (409). Die Vormerkung bleibt,
-  und `can_submit` sperrt einen erneuten Versand, damit bei der neuen Verwaltung kein zweiter Antrag entsteht. Über
-  dieselbe Verbindung sendet eine Wiederholung nicht noch einmal, auch nicht nach einer Änderung am Dokument (neuer
-  Schlüssel), sondern hält nur die Vormerkung fest; wiederholen darf wie beim Festhalten nur die Person, die
-  eingereicht hat.
+  Adresse, Kennung, Eingangsnummer, Name der Verwaltung, dazu `eingereicht_von` und die Fassung der Verbindung
+  `verbunden_am`, in der Datenbank statt im Cache). Das Festhalten vervollständigt die Vormerkung; festhalten darf nur
+  diese Person über dieselbe Fassung. Verbindet jemand die Organisation zwischen Senden und Festhalten neu (auch mit
+  demselben Token), hält Work den Antrag nicht über die neue Verbindung fest (409). Die Vormerkung bleibt, und
+  `can_submit` sperrt einen erneuten Versand, auch per E-Mail, damit kein zweiter Antrag entsteht. Über dieselbe
+  Verbindung sendet eine Wiederholung nicht noch einmal, auch nicht nach einer Änderung am Dokument (neuer Schlüssel)
+  oder bei inzwischen gestörter Verbindung, sondern hält nur die Vormerkung fest; wiederholen darf nur die Person, die
+  eingereicht hat. Hält niemand fest, schließt der Zeitplan eine Vormerkung nach 30 Minuten über dieselbe Fassung ab
+  (`VORMERKUNG_FRIST`), mit Eingangsbestätigung an die einreichende Person, falls sie noch Mitglied ist.
   Bei der Verwaltung gehört eine Einreichung zum Zugang, mit dem sie einging. Mit einem neuen Zugang bleibt der
   Stand früherer Einreichungen beim letzten abgerufenen.
 - Dateien: `apps/work/motions/verwaltung_entfernt.py`, `apps/session/api/verbund.py`; Tests
