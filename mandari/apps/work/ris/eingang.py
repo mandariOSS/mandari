@@ -13,12 +13,13 @@ Grenzen:
   den KI-Dienst, wenn die Person sie geprüft und den Entwurf selbst angestoßen hat; die Filter gegen Kontaktdaten
   gelten dann wie immer.
 * **Gespeichert wird nur bereinigter Text.** Vor dem Verschlüsseln fallen Kopfzeilen der Weiterleitung, zitierte Zeilen
-  und alles ab dem Signaturtrenner weg; erkannte Kontaktdaten und Hausnummern ersetzt ein Platzhalter. Namen erkennt
-  Work nicht, die entfernt die Person vor dem Entwurf. Den ursprünglichen Absender und Anhänge speichert Work nicht.
+  und Signaturen weg; erkannte Kontaktdaten und Hausnummern ersetzt ein Platzhalter. Namen erkennt Work nicht, die
+  entfernt die Person vor dem Entwurf. Den ursprünglichen Absender und Anhänge speichert Work nicht.
 * **Nur echte Weiterleitungen von Mitgliedern.** Angenommen wird nur, was an die eingeschaltete Adresse der Organisation
-  geht, von der Adresse eines aktiven Mitglieds (kein Gast) kommt und laut Prüfung des eigenen Mailservers
-  (``Authentication-Results`` mit der Kennung ``WORK_ANFRAGEN_PRUEFER``) echt ist: DMARC bestanden oder eine gültige
-  DKIM-Signatur der Absenderdomain. Alles andere fällt weg, ohne Antwort. Höchstens ``MAX_JE_TAG`` Anfragen je
+  geht, von der Adresse eines aktiven Mitglieds (kein Gast) kommt (genau eine eindeutige Absenderadresse) und laut
+  Prüfung des eigenen Mailservers (oberste ``Authentication-Results`` mit der Kennung ``WORK_ANFRAGEN_PRUEFER``) echt
+  ist: DMARC für die Absenderdomain bestanden oder eine gültige DKIM-Signatur der Absenderdomain. Alles andere fällt
+  weg, ohne Antwort. Höchstens ``MAX_JE_TAG`` Anfragen je
   Organisation und ``MAX_JE_PERSON`` je Person und Tag, Nachrichten bis ``MAX_GROESSE`` Bytes.
 * **Nur die Person, die weitergeleitet hat**, sieht die Anfrage. Nach dem Entwurf oder auf „Verwerfen“ ist sie gelöscht,
   sonst nach ``AUFBEWAHRUNG_TAGE`` Tagen. Im Postfach löscht der Abruf jede bearbeitete Nachricht; das Postfach muss
@@ -71,11 +72,15 @@ _KOPFZEILE: Final = re.compile(
     r"^[ \t]*(?:Von|From|An|To|Cc|Kopie|Gesendet|Sent|Datum|Date|Betreff|Subject|Antwort an|Reply-To)[ \t]*:.*$",
     re.IGNORECASE | re.MULTILINE,
 )
+#: Beginn einer weitergeleiteten Nachricht (eine Zeile): Thunderbird, Gmail, Outlook (auch die Linie aus
+#: Unterstrichen) und Apple Mail („Anfang der weitergeleiteten Nachricht:“, der Inhalt darunter mit „>“ zitiert)
 _WEITERLEITUNG: Final = re.compile(
-    r"^[ \t]*-{2,}[ \t]*(?:Weitergeleitete Nachricht|Forwarded message|Original-Nachricht|Original Message|"
-    r"Ursprüngliche Nachricht)[ \t]*-{2,}[ \t]*$",
-    re.IGNORECASE | re.MULTILINE,
+    r"^[ \t]*(?:-{2,}[ \t]*(?:Weitergeleitete Nachricht|Forwarded message|Original-Nachricht|Original Message|"
+    r"Ursprüngliche Nachricht)[ \t]*-{2,}|(?:Anfang der weitergeleiteten Nachricht|Begin forwarded message)[ \t]*:|"
+    r"_{20,})[ \t]*$",
+    re.IGNORECASE,
 )
+_ZITAT: Final = re.compile(r"^[ \t]*>[ \t]?")
 _BETREFF_VORSATZ: Final = re.compile(r"^\s*(?:(?:wg|fwd?|wtr|aw|re)\s*:\s*)+", re.IGNORECASE)
 _BLOCK_ENDE: Final = re.compile(r"</(?:p|div|h[1-6]|li|tr|blockquote)\s*>|<br\s*/?>", re.IGNORECASE)
 #: Marken; ohne ``<`` im Inneren, damit die Suche linear bleibt
@@ -150,33 +155,90 @@ def _empfaenger(nachricht: EmailMessage) -> list[str]:
 
 
 def _absender(nachricht: EmailMessage) -> str:
-    absender = getaddresses([str(nachricht.get("From") or "")])
-    return absender[0][1].strip().lower() if absender else ""
+    """
+    Adresse des Absenders, nur bei genau einer fehlerfreien Kopfzeile ``From`` mit genau einer Adresse; sonst leer.
+    Mehrdeutiges (zwei Kopfzeilen, mehrere Adressen, Gruppen, ``<a@b>@c``) lesen Mailserver womöglich anders als Work.
+    """
+    koepfe = nachricht.get_all("From") or []
+    if len(koepfe) != 1:
+        return ""
+    kopf: Any = koepfe[0]
+    try:
+        adressen = list(kopf.addresses)
+        gruppen = list(kopf.groups)
+        fehler = list(kopf.defects)
+    except AttributeError:  # nicht mit email.policy.default gelesen
+        return ""
+    if fehler or len(adressen) != 1 or len(gruppen) != 1 or gruppen[0].display_name is not None:
+        return ""
+    adresse = adressen[0]
+    if not adresse.username or not adresse.domain or "@" in adresse.username or "@" in adresse.domain:
+        return ""
+    return f"{adresse.username}@{adresse.domain}".strip().lower()
+
+
+def _teile_der_pruefung(wert: str) -> list[str]:
+    """
+    ``Authentication-Results`` (RFC 8601) in Kennung und Teilergebnisse zerlegen: Kommentare in Klammern fallen weg,
+    ein Semikolon in Anführungszeichen trennt nicht. Leerraum einheitlich, alles klein.
+    """
+    teile: list[str] = []
+    aktuell: list[str] = []
+    tiefe, zitat, flucht = 0, False, False
+    for zeichen in wert:
+        if flucht:
+            flucht = False
+            if not tiefe:
+                aktuell.append(zeichen)
+        elif zeichen == "\\":
+            flucht = True
+        elif zitat:
+            aktuell.append(zeichen)
+            zitat = zeichen != '"'
+        elif zeichen == "(":
+            tiefe += 1
+        elif zeichen == ")" and tiefe:
+            tiefe -= 1
+        elif tiefe:
+            continue
+        elif zeichen == '"':
+            zitat = True
+            aktuell.append(zeichen)
+        elif zeichen == ";":
+            teile.append("".join(aktuell))
+            aktuell = []
+        else:
+            aktuell.append(zeichen)
+    teile.append("".join(aktuell))
+    return [" ".join(teil.split()).lower() for teil in teile]
 
 
 def echt(nachricht: EmailMessage, absender: str) -> bool:
     """
-    Hat der eigene Mailserver die Nachricht als echt bestätigt? Gelesen werden nur ``Authentication-Results`` mit der
-    Kennung ``WORK_ANFRAGEN_PRUEFER`` (fremde Kopfzeilen dieses Namens kann jeder Absender mitschicken). Echt heißt:
-    ``dmarc=pass`` oder ``dkim=pass`` mit ``header.d`` der Absenderdomain bzw. einer ihrer übergeordneten Domains.
+    Hat der eigene Mailserver die Nachricht als echt bestätigt? Es zählt nur die oberste ``Authentication-Results`` mit
+    der Kennung ``WORK_ANFRAGEN_PRUEFER``: Der eigene Server setzt sie zuletzt, also oben; weiter unten kann jeder
+    Absender eine Kopfzeile dieses Namens mitschicken. Echt heißt: ``dmarc=pass`` mit ``header.from`` gleich der
+    Absenderdomain, oder ``dkim=pass`` mit ``header.d`` der Absenderdomain bzw. einer ihrer übergeordneten Domains.
     """
     pruefer = str(getattr(settings, "WORK_ANFRAGEN_PRUEFER", "")).strip().lower()
     domain = absender.rpartition("@")[2]
     if not pruefer or not domain:
         return False
     for wert in nachricht.get_all("Authentication-Results") or []:
-        kennung, _semikolon, ergebnisse = " ".join(str(wert).split()).partition(";")
-        if kennung.strip().lower().split(" ")[0] != pruefer:
+        kennung, *ergebnisse = _teile_der_pruefung(str(wert))
+        if kennung.split(" ")[0] != pruefer:
             continue
-        for ergebnis in ergebnisse.split(";"):
-            teile = ergebnis.strip().lower()
-            if teile.startswith("dmarc=pass"):
+        for ergebnis in ergebnisse:
+            methode, *angaben = ergebnis.split(" ")
+            eigenschaften = {
+                name: inhalt.strip('"') for name, _gleich, inhalt in (angabe.partition("=") for angabe in angaben)
+            }
+            if methode == "dmarc=pass" and eigenschaften.get("header.from") == domain:
                 return True
-            signiert = re.search(r"header\.d=([a-z0-9.-]+)", teile)
-            if teile.startswith("dkim=pass") and signiert:
-                d = signiert.group(1)
-                if domain == d or domain.endswith("." + d):
-                    return True
+            d = eigenschaften.get("header.d", "")
+            if methode == "dkim=pass" and "." in d and (domain == d or domain.endswith("." + d)):
+                return True
+        return False
     return False
 
 
@@ -197,20 +259,34 @@ def _text(nachricht: EmailMessage) -> str:
 
 def bereinigen(text: str) -> str:
     """
-    Text, wie Work ihn speichert: ohne Kopfzeilen der Weiterleitung, ohne zitierte Zeilen, ohne alles ab dem
-    Signaturtrenner („-- “), mit Platzhaltern statt erkannter Kontaktdaten und Hausnummern.
+    Text, wie Work ihn speichert: ohne Kopfzeilen der Weiterleitung, ohne zitierte Zeilen, ohne Signaturen (ab „-- “
+    bis zur nächsten weitergeleiteten Nachricht), mit Platzhaltern statt erkannter Kontaktdaten und Hausnummern.
+
+    Ist die weitergeleitete Nachricht selbst zitiert (Apple Mail: jede Zeile mit „>“), gilt eine Zitatebene als ihr
+    Inhalt; erst tiefer Zitiertes fällt weg.
     """
     from insight_ai.services.chat_filters import PII_PATTERNS
     from insight_core.services.ortsschutz import hausnummern_auslassen
 
     zeilen = []
+    signatur = False
+    #: False: zitierte Zeilen fallen weg; None: direkt nach einer Weiterleitung, noch offen; True: eine Ebene gilt
+    zitiert: bool | None = False
     for zeile in text.split("\n"):
-        if zeile.strip() in {"--", "-- "}:
-            break
-        if zeile.lstrip().startswith(">"):
+        if _WEITERLEITUNG.match(zeile):
+            signatur, zitiert = False, None
             continue
-        zeilen.append(zeile)
-    text = _WEITERLEITUNG.sub("", _KOPFZEILE.sub("", "\n".join(zeilen)))
+        if zitiert is None and zeile.strip():
+            zitiert = bool(_ZITAT.match(zeile))
+        if _ZITAT.match(zeile):
+            zeile = _ZITAT.sub("", zeile, count=1)
+            if not zitiert or _ZITAT.match(zeile):
+                continue
+        if zeile.strip() in {"--", "-- "}:
+            signatur = True
+        if not signatur:
+            zeilen.append(zeile)
+    text = _KOPFZEILE.sub("", "\n".join(zeilen))
     for muster, _art in PII_PATTERNS:
         text = muster.sub(ERSATZ, text)
     text = hausnummern_auslassen(text)
@@ -320,14 +396,15 @@ def aufraeumen(now: datetime | None = None) -> int:
     return geloescht
 
 
-def _groesse(imap: Any, uid: bytes) -> int:
+def _groesse(imap: Any, uid: bytes) -> int | None:
+    """Größe der Nachricht laut Server; ``None``, wenn er keine nennt."""
     _status, teile = imap.uid("FETCH", uid, "(RFC822.SIZE)")
     for teil in teile or []:
         kopf = teil[0] if isinstance(teil, tuple) else teil
         treffer = re.search(rb"RFC822\.SIZE (\d+)", kopf or b"")
         if treffer:
             return int(treffer.group(1))
-    return 0
+    return None
 
 
 def _loeschen(imap: Any, uid: bytes) -> None:
@@ -371,13 +448,22 @@ def abholen(*, verbindung: Any = None) -> Bericht:
         for uid in (daten[0] or b"").split()[:MAX_JE_ABRUF]:
             if time.monotonic() - beginn > ZEITBUDGET:
                 break
-            if _groesse(imap, uid) > MAX_GROESSE:
+            groesse = _groesse(imap, uid)
+            if groesse is not None and groesse > MAX_GROESSE:
                 bericht.ablehnen("zu groß")
                 _loeschen(imap, uid)
                 continue
-            _status, teile = imap.uid("FETCH", uid, "(RFC822)")
-            roh = next((teil[1] for teil in teile if isinstance(teil, tuple) and len(teil) > 1), None)
-            if roh:
+            roh = None
+            if groesse is not None:
+                _status, teile = imap.uid("FETCH", uid, "(RFC822)")
+                roh = next((teil[1] for teil in teile or [] if isinstance(teil, tuple) and len(teil) > 1), None)
+            if not roh:
+                # Ohne Größe oder Inhalt nichts löschen, was nie gelesen wurde: später erneut, höchstens dreimal
+                if _noch_einmal(b"uid:" + uid):
+                    bericht.ablehnen("später erneut")
+                    continue
+                bericht.ablehnen("unlesbar")
+            else:
                 try:
                     verarbeiten(email.message_from_bytes(roh, policy=email.policy.default), bericht)
                 except Exception:
@@ -408,7 +494,10 @@ class Eintrag:
 
 
 def offene(membership: Any) -> list[Eintrag]:
-    """Weitergeleitete Anfragen der Person, neueste zuerst (nur Betreff und Zeitpunkt)."""
+    """
+    Weitergeleitete Anfragen der Person, neueste zuerst (nur Betreff und Zeitpunkt). Alle: Mehr als ``MAX_JE_PERSON``
+    je Tag über ``AUFBEWAHRUNG_TAGE`` Tage kann es nicht geben, und jede muss sich verwerfen lassen.
+    """
     from .models import EingegangeneAnfrage
 
     return [
@@ -419,7 +508,7 @@ def offene(membership: Any) -> list[Eintrag]:
         )
         for a in EingegangeneAnfrage.objects.filter(
             organization=membership.organization, weitergeleitet_von=membership
-        ).select_related("organization")[:20]
+        ).select_related("organization")[: MAX_JE_PERSON * AUFBEWAHRUNG_TAGE]
     ]
 
 

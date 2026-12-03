@@ -1742,9 +1742,10 @@ Zeitplan `befehl:anfragen_abholen` holt alle fünf Minuten jede noch nicht gelö
 verschlüsselt ab und löscht jede bearbeitete im Postfach, auch abgelehnte (Nachrichten über 2 MB ungelesen; eine
 Nachricht, deren Verarbeitung scheitert, bleibt für höchstens drei Versuche liegen). Angenommen wird nur, was von der
 Anmeldeadresse eines aktiven Mitglieds an die eingeschaltete Adresse der Organisation geht und laut
-`Authentication-Results` des eigenen Servers (`WORK_ANFRAGEN_PRUEFER`) DMARC bestanden oder eine gültige DKIM-Signatur
-der Absenderdomain hat; höchstens 50 je Organisation und 20 je Person und Tag. Der Mailserver muss diese Kopfzeile
-setzen (Stalwart tut das). Work antwortet nie auf Nachrichten. Ohne Postfach läuft der Zeitplan nur täglich um 04:35
+`Authentication-Results` des eigenen Servers (`WORK_ANFRAGEN_PRUEFER`) DMARC für die Absenderdomain bestanden oder
+eine gültige DKIM-Signatur der Absenderdomain hat; höchstens 50 je Organisation und 20 je Person und Tag. Es zählt
+nur die oberste dieser Kopfzeilen: Der Mailserver muss sie für jede eingehende Nachricht oben setzen (Stalwart tut
+das) und sollte mitgeschickte Kopfzeilen mit seiner Kennung entfernen. Work antwortet nie auf Nachrichten. Ohne Postfach läuft der Zeitplan nur täglich um 04:35
 und löscht alte Anfragen.
 
 **Zusammenfassungen mit der Claude API (Anthropic, Issue #1208):** Nur die Zusammenfassungen im Bürgerportal

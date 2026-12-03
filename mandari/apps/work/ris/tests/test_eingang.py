@@ -236,6 +236,89 @@ def test_fehler_mitten_im_abruf_verliert_nichts(
     assert zweiter.angenommen == 1 and EingegangeneAnfrage.objects.count() == 2
 
 
+def gelesen(*koepfe: str) -> EmailMessage:
+    """Nachricht so, wie der Abruf sie liest (``email.policy.default``), mit genau diesen Kopfzeilen."""
+    import email
+    import email.policy
+
+    roh = "\r\n".join([*koepfe, "To: x@mandari.example", "", "Text"]).encode()
+    return cast(EmailMessage, email.message_from_bytes(roh, policy=email.policy.default))
+
+
+def test_absender_nur_eindeutig_und_vom_eigenen_server_bestaetigt() -> None:
+    gut = f"Authentication-Results: {PRUEFER}; dmarc=pass (p=reject) header.from=example.org"
+    nachricht = gelesen('From: "Mitglied, Fraktion" <Mitglied@Example.org>', gut)
+    assert eingang._absender(nachricht) == "mitglied@example.org"
+    assert eingang.echt(nachricht, "mitglied@example.org")
+    # Mehrdeutige Absender liest ein Mailserver womöglich anders als Work: keiner
+    for kopf in (
+        "From: <mitglied@example.org>@boese.example",
+        "From: mitglied@example.org, x@boese.example",
+        "From: Gruppe: mitglied@example.org;",
+    ):
+        assert eingang._absender(gelesen(kopf)) == "", kopf
+    assert eingang._absender(gelesen("From: mitglied@example.org", "From: x@boese.example")) == ""
+    # DMARC zählt nur für die Domain des Absenders, nur in der obersten Kopfzeile des eigenen Servers, und weder ein
+    # Kommentar noch ein Semikolon in Anführungszeichen schleust ein Ergebnis ein
+    for koepfe in (
+        (f"Authentication-Results: {PRUEFER}; dmarc=pass header.from=boese.example",),
+        (f"Authentication-Results: {PRUEFER}; dmarc=fail header.from=example.org", gut),
+        (
+            f"Authentication-Results: {PRUEFER}; dmarc=fail (dmarc=pass header.from=example.org) header.from=example.org",
+        ),
+        (f'Authentication-Results: {PRUEFER}; spf=pass smtp.mailfrom="x;dmarc=pass header.from=example.org"',),
+        (f"Authentication-Results: {PRUEFER}; dkim=pass header.d=org",),
+        ("Authentication-Results: boese.example; dmarc=pass header.from=example.org",),
+    ):
+        assert not eingang.echt(gelesen("From: mitglied@example.org", *koepfe), "mitglied@example.org"), koepfe
+    # Eine fremde Kopfzeile darüber stört nicht; DKIM der Absenderdomain oder einer übergeordneten genügt
+    assert eingang.echt(
+        gelesen(
+            "Authentication-Results: boese.example; dmarc=fail",
+            f"Authentication-Results: {PRUEFER}; dkim=pass header.d=example.org",
+        ),
+        "mitglied@kreis.example.org",
+    )
+
+
+def test_bereinigen_behaelt_die_weitergeleitete_anfrage() -> None:
+    # Apple Mail: Die weitergeleitete Nachricht steht zitiert unter „Anfang der weitergeleiteten Nachricht:“
+    apple = (
+        "Bitte beantworten.\n\nVon meinem iPhone gesendet\n\nAnfang der weitergeleiteten Nachricht:\n\n"
+        "> Von: Max Muster <max@example.org>\n> Betreff: Radweg\n>\n> Wann wird der Radweg gebaut?\n"
+        ">> ältere Nachricht\n> --\n> Max Muster, Telefon 0251 1234567"
+    )
+    text = eingang.bereinigen(apple)
+    assert "Wann wird der Radweg gebaut?" in text and "Bitte beantworten." in text
+    for weg in ("max@example.org", "Betreff", "ältere Nachricht", "Max Muster", "0251"):
+        assert weg not in text, weg
+    # Eigene Signatur über der Weiterleitung: Sie fällt weg, die weitergeleitete Anfrage nicht
+    gmail = (
+        "Siehe unten.\n--\nMia Mitglied, Fraktion\n\n---------- Forwarded message ---------\nFrom: Max <max@example.org>\n\n"
+        "Wann wird der Radweg gebaut?\n> zitiert\n--\nMax Muster"
+    )
+    text = eingang.bereinigen(gmail)
+    assert "Siehe unten." in text and "Wann wird der Radweg gebaut?" in text
+    for weg in ("Mia Mitglied", "max@example.org", "zitiert", "Max Muster"):
+        assert weg not in text, weg
+
+
+def test_ohne_groesse_oder_inhalt_bleibt_die_nachricht_liegen(neu: Any, mitglied: Any, briefkasten: Any) -> None:
+    class Stumm(Postfach):
+        def uid(self, befehl: str, *argumente: Any) -> Any:
+            if befehl == "FETCH":
+                return "OK", [None]
+            return super().uid(befehl, *argumente)
+
+    postfach = Stumm(mail(eingang.adresse(briefkasten)))
+    for _ in range(eingang.MAX_VERSUCHE - 1):
+        assert eingang.abholen(verbindung=postfach).abgelehnt == {"später erneut": 1}
+        assert postfach.geloescht == []
+    # Nach dem letzten Versuch gilt sie als unlesbar und wird gelöscht
+    assert eingang.abholen(verbindung=postfach).abgelehnt == {"unlesbar": 1}
+    assert postfach.geloescht == [b"1"]
+
+
 def test_uebernehmen_nur_fuer_die_weiterleitende_person(
     neu: Any, mitglied: Any, briefkasten: Any, make_member: Any, client_for: Any
 ) -> None:
