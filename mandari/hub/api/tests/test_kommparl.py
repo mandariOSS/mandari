@@ -278,17 +278,13 @@ class TestKoerperschaftUndSystem:
             assert _get(f"{API}/body/{kommune.pk}/kommparl/snapshot").status_code == 404
         assert not {"kommparl:changes", "kommparl:snapshot", "mandari:changes"} & set(body)
 
-    def test_conforms_to_an_system_und_einstieg(self, kommune: OParlBody, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_conforms_to_an_system_und_einstieg(self, kommune: OParlBody) -> None:
+        """Die Profile Änderungsfeed und Snapshot nennen beide nur, wenn die Installation den Feed anbietet (#1229)."""
         system = _json(f"{API}/system")
-        assert system["kommparl:conformsTo"] == [kommparl.VERSION]
-        assert _json(f"{SITE}/api/")["kommparl:conformsTo"] == system["kommparl:conformsTo"]
-        assert pruefe(system, "System") == []
-
-        # Ein erfüllt erklärtes Profil nennen beide nur, wenn die Installation es anbietet
-        monkeypatch.setattr(kommparl, "PROFILES_FULFILLED", (kommparl.PROFILE_CHANGES, kommparl.PROFILE_SNAPSHOT))
         mit = [kommparl.VERSION, kommparl.PROFILE_CHANGES, kommparl.PROFILE_SNAPSHOT]
-        assert _json(f"{API}/system")["kommparl:conformsTo"] == mit
+        assert system["kommparl:conformsTo"] == mit
         assert _json(f"{SITE}/api/")["kommparl:conformsTo"] == mit
+        assert pruefe(system, "System") == []
         with override_settings(OPARL_CHANGES_ENABLED=False):
             assert _json(f"{API}/system")["kommparl:conformsTo"] == [kommparl.VERSION]
             assert _json(f"{SITE}/api/")["kommparl:conformsTo"] == [kommparl.VERSION]
@@ -326,9 +322,15 @@ class TestKoerperschaftUndSystem:
         ):
             assert pruefe({**body, "modified": falsch}, "Body"), falsch
 
-    def test_heute_kein_profil_genannt(self) -> None:
-        """Muss-Anforderungen des Profils Änderungsfeed sind noch offen („Vollständigkeit“); siehe PROFILES_FULFILLED."""
-        assert kommparl.conforms_to(feed_offered=True) == [kommparl.VERSION]
+    def test_aenderungsfeed_und_snapshot_erfuellt(self) -> None:
+        """Alle Muss-Anforderungen beider Profile sind erfüllt (#1229, PROFILES_FULFILLED), Snapshot setzt den Feed voraus."""
+        assert kommparl.PROFILES_FULFILLED == (kommparl.PROFILE_CHANGES, kommparl.PROFILE_SNAPSHOT)
+        assert kommparl.conforms_to(feed_offered=True) == [
+            kommparl.VERSION,
+            kommparl.PROFILE_CHANGES,
+            kommparl.PROFILE_SNAPSHOT,
+        ]
+        assert kommparl.conforms_to(feed_offered=False) == [kommparl.VERSION]
 
     def test_profile_der_session_ausgabe(self) -> None:
         """Einreichung (#1228) und Nichtöffentliches (#565) nennt nur eine Ausgabe, die sie anbietet, beide zusammen."""
@@ -342,6 +344,8 @@ class TestKoerperschaftUndSystem:
         ]
         assert kommparl.conforms_to(feed_offered=True, submission_offered=True, nonpublic=True) == [
             kommparl.VERSION,
+            kommparl.PROFILE_CHANGES,
+            kommparl.PROFILE_SNAPSHOT,
             kommparl.PROFILE_SUBMISSION,
             kommparl.PROFILE_NONPUBLIC,
         ]

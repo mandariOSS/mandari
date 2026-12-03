@@ -294,6 +294,7 @@ die diese Person nennen, im Journal geleert.
 | `work.document.record_submission` | Befehl | 1 | `apps.work` | intern | Einreichung am Dokument festhalten |
 | `work.document.restore` | Befehl | 1 | `apps.work` | intern | Dokument aus dem Papierkorb wiederherstellen |
 | `work.document.save` | Befehl | 1 | `apps.work` | intern | Dokument speichern |
+| `work.document.save_live` | Befehl | 1 | `apps.work` | intern | Stand der Live-Bearbeitung sichern |
 | `work.document.set_draft_mark` | Befehl | 1 | `apps.work` | intern | Dokument als Entwurf kennzeichnen |
 | `work.document.share` | Befehl | 1 | `apps.work` | intern | Dokument teilen |
 | `work.document.shared` | Ereignis | 1 | `apps.work` | intern | Dokument für eine Person freigegeben |
@@ -8840,6 +8841,41 @@ Beispiel 2:
 }
 ```
 
+### work.document.save_live v1
+
+**Stand der Live-Bearbeitung sichern.** Sichert aus der Live-Bearbeitung im Editor (WebSocket, Issue #1590) den Zustand des gemeinsamen Editors und den Text eines Dokuments der Fraktion in Work. Anders als work.document.save ohne Konfliktprüfung (der gemeinsame Editor führt die Änderungen zusammen) und ohne Aufforderung zum Neuladen; eine Fassung des Textes entsteht höchstens alle zehn Minuten und mit final, wenn die letzte Verbindung zum Dokument schließt. Der Text wird auf die Positivliste des Editors bereinigt; ein leerer Text ändert ihn nicht. Zustand und Text sichert nur, wer in der Live-Bearbeitung die Stufe Bearbeiten hat (mit Status-Sperre), geprüft auch unter der Zeilensperre des Dokuments; für final allein genügt Zugriff auf das Dokument. Recht in der Organisation: Dokumente ansehen; Gäste mit Freigabe zum Bearbeiten. Nur von der Person selbst aus der eigenen Oberfläche, nie über das Access-Token einer Anwendung (403); Anwendungen speichern mit work.document.save. Die Quittung nennt den Fingerabdruck des gespeicherten Textes. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.save_live/v1.json`](../mandari/hub/contracts/schemas/work.document.save_live/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `state` | nein, Inhalt | Zeichenkette (höchstens 16777216 Zeichen) | Zustand des gemeinsamen Editors (Yjs, base64); wird verschlüsselt gespeichert. Optional. Höchstens so groß wie eine Nachricht der Live-Bearbeitung (16 MiB). |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 16777216 Zeichen) | Text des Dokuments als HTML des Editors, wie ihn der gemeinsame Editor gerade zeigt, mit eingebetteten Bildern. Optional. Höchstens so groß wie eine Nachricht der Live-Bearbeitung (16 MiB). |
+| `final` | nein | Wahrheitswert | Die letzte Verbindung zum Dokument schließt: Fassung des gespeicherten Textes ohne die Wartezeit von zehn Minuten, wenn er sich seit der letzten Fassung geändert hat. Dafür genügt Zugriff auf das Dokument, auch wenn es inzwischen gesperrt ist. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "state": "AQID",
+  "content": "<p>Der Rat möge beschließen …</p>"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "final": true
+}
+```
+
 ### work.document.set_draft_mark v1
 
 **Dokument als Entwurf kennzeichnen.** Kennzeichnet ein Dokument als Entwurf oder hebt die Kennzeichnung auf. Als Entwurf gekennzeichnet trägt jede Seite quer das Wasserzeichen „Entwurf“, im Editor und im PDF; der Text bleibt lesbar. Unabhängig vom Arbeitsstand des Dokuments. Recht in der Organisation: Eigene Anträge bearbeiten, dazu Bearbeitungszugriff auf das Dokument. Handler: apps.work.
@@ -9636,7 +9672,7 @@ Beispiel 2:
 
 ### work.factionagendaitem.update_notes v1
 
-**Notizen eines TOPs speichern.** Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Die Quittung nennt den neuen Stand. Handler: apps.work.
+**Notizen eines TOPs speichern.** Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Das Live-Mitschreiben speichert mit state den Zustand des gemeinsamen Editors; maßgeblich ist dann der Stand, zu dem der gespeicherte Zustand gehört (ohne gespeicherten Zustand base). Die Quittung nennt den neuen Stand. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -9649,6 +9685,7 @@ Beispiel 2:
 | `meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404). |
 | `html` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Notizen als HTML des Editors; leer löscht sie. |
 | `base` | nein | Zeichenkette (Muster `^[0-9a-f]{16}$`) | Fingerabdruck der Notizen, von denen der Editor ausgeht (aus der letzten Quittung); ohne Angabe wird ohne Prüfung gespeichert. |
+| `state` | nein, Inhalt | Zeichenkette (höchstens 4000000 Zeichen) | Zustand des gemeinsamen Editors beim Live-Mitschreiben (Yjs, base64), wird verschlüsselt mit den Notizen gespeichert; optional. Nur aus der eigenen Oberfläche: Über das Access-Token einer Anwendung lehnt der Befehl ihn mit 422 ab. |
 
 Beispiel 1:
 

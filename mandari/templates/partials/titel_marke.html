@@ -1,0 +1,4 @@
+{% comment %}
+Marke im Seitentitel von Detail- und Stadtseiten (Issue #1309): „ | mandari“, wo es in die 70 Zeichen passt; der Filter
+seitentitel in base_insight.html lässt den Zusatz sonst weg. Portale mit eigener Marke bekommen keinen Zusatz.
+{% endcomment %}{% if not insight_portal %} | mandari{% endif %}

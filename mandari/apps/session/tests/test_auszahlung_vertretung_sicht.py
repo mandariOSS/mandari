@@ -59,7 +59,12 @@ from hub.commands.oberflaeche import TRY_LATER
 
 pytestmark = pytest.mark.django_db
 
-HEUTE = timezone.localdate()
+
+def heute() -> date:
+    """Heute, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate()
+
+
 IBAN_ALT = "DE02120300000000202051"
 IBAN_NEU = "DE89370400440532013000"
 
@@ -90,8 +95,8 @@ def _vertretung(principal: SessionUser, deputy: SessionUser, **felder: Any) -> S
         tenant=principal.tenant,
         principal=principal,
         deputy=deputy,
-        start_date=HEUTE,
-        end_date=HEUTE + timedelta(days=7),
+        start_date=heute(),
+        end_date=heute() + timedelta(days=7),
         **felder,
     )
 
@@ -138,7 +143,7 @@ class Kasse:
             tenant=self.tenant,
             person=self.empfaenger,
             rate=rate,
-            period=date(HEUTE.year, monat, 1),
+            period=date(heute().year, monat, 1),
             amount=Decimal("322.50"),
             **felder,
         )
@@ -267,10 +272,10 @@ def test_meldungen_nennen_die_kontoaenderung_als_grund_der_sperre(kasse: Kasse) 
 
     sitzungsgeld = client(kasse.stamm).post(
         reverse("session:allowance_approve", kwargs=slug),
-        {"from": (HEUTE - timedelta(days=7)).isoformat(), "to": HEUTE.isoformat()},
+        {"from": (heute() - timedelta(days=7)).isoformat(), "to": heute().isoformat()},
     )
     pauschalen = client(kasse.stamm).post(
-        reverse("session:monthly_approve", kwargs=slug), {"year": str(HEUTE.year), "month": "1"}
+        reverse("session:monthly_approve", kwargs=slug), {"year": str(heute().year), "month": "1"}
     )
 
     # Den Abrechnungs- oder Monatslauf hat hier jemand anderes erzeugt: Gesperrt ist, wer das Konto geändert hat
