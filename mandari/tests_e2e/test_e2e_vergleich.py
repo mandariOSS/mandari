@@ -73,7 +73,9 @@ def test_emojis_vergleichen(new_context: Any, live_server: Any, org: Any, make_m
     _anfragen_und_annehmen(seite_anna, seite_ben)
     seite_ben.locator("[data-e2e-vergleich]").get_by_role("button", name="Stimmen nicht überein").click()
     expect(seite_ben.locator("[data-e2e-seite] > [role=alert]")).to_contain_text("Die Symbole stimmten nicht überein")
-    expect(seite_anna.locator("[data-e2e-seite] > [role=alert]")).to_contain_text("Die Symbole stimmten nicht überein", timeout=60000)
+    expect(seite_anna.locator("[data-e2e-seite] > [role=alert]")).to_contain_text(
+        "Die Symbole stimmten nicht überein", timeout=60000
+    )
     expect(seite_anna.locator("[data-e2e-vergleich]")).to_have_count(0)
     expect(_stand(seite_anna, BEN)).to_have_text("nicht bestätigt")
     expect(_stand(seite_ben, ANNA)).to_have_text("nicht bestätigt")
@@ -83,8 +85,12 @@ def test_emojis_vergleichen(new_context: Any, live_server: Any, org: Any, make_m
     seite_anna.locator("[data-e2e-vergleich]").get_by_role("button", name="Stimmen überein").click()
     expect(seite_anna.locator("[data-e2e-vergleich]")).to_contain_text(f"Warten, bis {BEN} ebenfalls bestätigt")
     seite_ben.locator("[data-e2e-vergleich]").get_by_role("button", name="Stimmen überein").click()
-    expect(seite_ben.locator("[data-e2e-seite] > [role=status]")).to_contain_text(f"{ANNA} ist bestätigt", timeout=60000)
-    expect(seite_anna.locator("[data-e2e-seite] > [role=status]")).to_contain_text(f"{BEN} ist bestätigt", timeout=60000)
+    expect(seite_ben.locator("[data-e2e-seite] > [role=status]")).to_contain_text(
+        f"{ANNA} ist bestätigt", timeout=60000
+    )
+    expect(seite_anna.locator("[data-e2e-seite] > [role=status]")).to_contain_text(
+        f"{BEN} ist bestätigt", timeout=60000
+    )
     expect(_stand(seite_anna, BEN)).to_have_text("bestätigt")
     expect(_stand(seite_ben, ANNA)).to_have_text("bestätigt")
 
