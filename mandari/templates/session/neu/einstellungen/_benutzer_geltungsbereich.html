@@ -6,7 +6,7 @@ Stand als Punkt mit Text, darunter ein Knopf ohne Füllfarbe zum Umschalten (wie
 {% endcomment %}
 <c-rahmen.abschnitt titel="Rechte mit Geltungsbereich" titel_id="geltungsbereich-titel">
     <c-rahmen.satz eng>Rollen lassen sich dann auch für eine Körperschaft, ein Gremium oder ein Amt mit den Sachgebieten darunter und befristet zuweisen (je Person unter „Geltungsbereich“). Ausgeschaltet gelten nur die Rollen im ganzen Mandanten; Zuweisungen bleiben gespeichert.</c-rahmen.satz>
-    <p class="mt-2 text-sm text-gray-800 dark:text-gray-200">
+    <p class="mt-2 text-sm">
         {% if session_tenant.scoped_permissions_enabled %}{% include "session/neu/_status.html" with wert="approved" text="Eingeschaltet" %}{% else %}{% include "session/neu/_status.html" with wert="" text="Ausgeschaltet" %}{% endif %}
     </p>
     <form method="post" action="{% url 'session:settings_scoped_permissions' tenant_slug=tenant_slug %}" class="mt-3">
