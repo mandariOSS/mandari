@@ -72,8 +72,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
     def _meeting_scope(self, filters):
         """Sitzungs-Queryset gemäß Filtern und Ö/NÖ-Recht (Basis für TOPs/Protokolle)."""
         qs = SessionMeeting.objects.filter(tenant=self.session_tenant)
-        if not self.has_permission("view_non_public_meetings"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         if filters["organization"]:
             # Auch gemeinsame Sitzungen, an denen das Gremium beteiligt ist (Issue #317)
             qs = qs.filter(pk__in=SessionMeeting.objects.filter(SessionMeeting.organization_q(filters["organization"])))
@@ -102,8 +101,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                     | Q(main_text__icontains=query)
                     | Q(resolution_text__icontains=query)
                 )
-                if not self.has_permission("view_non_public_papers"):
-                    papers = papers.filter(is_public=True)
+                papers = papers.visible_to(self.session_permissions)
                 if filters["organization"]:
                     papers = papers.filter(
                         Q(main_organization=filters["organization"])
@@ -144,8 +142,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                 if self.has_permission("view_protocols"):
                     bedingung |= Q(protocol_note__icontains=query)
                 items = SessionAgendaItem.objects.filter(meeting__in=meetings_scope).filter(bedingung)
-                if not self.has_permission("view_non_public_meetings"):
-                    items = items.filter(is_public=True)
+                items = items.visible_to(self.session_permissions)
                 results["resolutions"] = list(
                     items.select_related("meeting__organization").order_by("-meeting__start")[:RESULT_LIMIT]
                 )

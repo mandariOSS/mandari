@@ -483,6 +483,18 @@ class Tracker:
         key = organization.pk
         self._once("memberships", key, "Besetzung", lambda: self._scope("membership", Q(organization_id=key)))
 
+    def implementation_items(self) -> None:
+        """
+        Alle TOPs beobachten, deren Umsetzungsstand öffentlich sein kann: vor dem Ein- oder Ausschalten der
+        Veröffentlichung am Mandanten (``implementation_publish``), die für alle diese TOPs zugleich gilt (Issue #1229).
+        """
+        self._once(
+            "implementation",
+            self.tenant_id,
+            "Umsetzungsstand",
+            lambda: self._scope("item", Q(implementation_public=True)),
+        )
+
     def master_data(self) -> None:
         """
         Alle Stammdaten des Mandanten beobachten: Wahlperioden, Gremien, Personen und Mitgliedschaften, auch neue
@@ -678,6 +690,9 @@ class _Off:
         return None
 
     def memberships(self, organization: Any) -> None:
+        return None
+
+    def implementation_items(self) -> None:
         return None
 
     def master_data(self) -> None:
