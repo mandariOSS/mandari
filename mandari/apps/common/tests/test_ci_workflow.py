@@ -132,9 +132,10 @@ def test_jobs_fragen_nur_vorhandene_bereiche_ab() -> None:
 
 
 #: Ausgaben mit eigener Regel außerhalb der Schleife über die Bereiche: die CodeQL-Sprachliste, der
-#: Kubernetes-Rauchtest (Issue #963), der weder dem Sicherheitsnetz noch der Merge-Queue folgt, und die Kennung
-#: des Artefakts mit den Laufzeiten für die Aufteilung von "Test" (Issue #1113)
-_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "testdauern"}
+#: Kubernetes-Rauchtest (Issue #963) und die frische Compose-Installation (Issue #962), die weder dem Sicherheitsnetz
+#: noch der Merge-Queue folgen, und die Kennung des Artefakts mit den Laufzeiten für die Aufteilung von "Test"
+#: (Issue #1113)
+_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "compose_installation", "testdauern"}
 
 
 def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
@@ -144,7 +145,13 @@ def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
     assert schleife == ausgaben, "Ausgaben von changes und Schleife im Ergebnis-Schritt laufen auseinander"
     assert schleife <= filter_, f"Bereiche ohne Filter: {sorted(schleife - filter_)}"
     # Übrige Filter: das Sicherheitsnetz, die CodeQL-Sprachen, die zur Sprachliste werden, und der Rauchtest
-    assert filter_ - schleife == {"sicherheitsnetz", "codeql_python", "codeql_js", "kubernetes_rauchtest"}
+    assert filter_ - schleife == {
+        "sicherheitsnetz",
+        "codeql_python",
+        "codeql_js",
+        "kubernetes_rauchtest",
+        "compose_installation",
+    }
 
 
 def test_pull_requests_ohne_workflow_weiten_pfadfilter() -> None:
@@ -333,6 +340,32 @@ def test_kubernetes_rauchtest_nach_eigener_regel(
     assert werte["kubernetes_rauchtest"] == erwartet
 
 
+@pytest.mark.parametrize(
+    ("ereignis", "filter_json", "zielzweig", "erwartet"),
+    [
+        ("workflow_dispatch", "{}", "", "true"),
+        ("pull_request", '{"compose_installation": "true"}', "dev", "true"),
+        ("pull_request", '{"sicherheitsnetz": "true"}', "dev", "false"),
+        ("pull_request", '{"verweise": "true"}', "main", "true"),
+        ("merge_group", '{"compose_installation": "true"}', "", "false"),
+    ],
+)
+def test_compose_installation_nach_eigener_regel(
+    tmp_path: Path, ereignis: str, filter_json: str, zielzweig: str, erwartet: str
+) -> None:
+    """Issue #962: Die frische Installation mit install.sh läuft nachts und bei Änderungen an Installer und Compose."""
+    werte = _ergebnis_schritt_ausfuehren(tmp_path, ereignis, filter_json, zielzweig=zielzweig)
+    assert werte["compose_installation"] == erwartet
+
+
+def test_compose_installation_nutzt_install_und_update() -> None:
+    job = _jobs()["compose-installation"]
+    assert job["if"] == "needs.changes.outputs.compose_installation == 'true'"
+    assert "deploy/scripts/installation_rauchtest.sh" in " ".join(s.get("run", "") for s in job["steps"])
+    skript = (REPO / "deploy" / "scripts" / "installation_rauchtest.sh").read_text(encoding="utf-8")
+    assert "./install.sh --unattended" in skript and "./update.sh" in skript and "manage.py doctor" in skript
+
+
 def test_kubernetes_rauchtest_nutzt_das_skript_und_den_installer() -> None:
     job = _jobs()["kubernetes-rauchtest"]
     assert job["if"] == "needs.changes.outputs.kubernetes_rauchtest == 'true'"
@@ -389,6 +422,24 @@ def test_migrationstests_im_eigenen_job() -> None:
     aufruf = _pytest_aufruf("migrationstests")
     assert "-m migrationen" in aufruf and "--teil-protokoll=" in aufruf and "--cov=apps" in aufruf
     assert "postgres" in job["services"]
+
+
+def test_migrationstests_in_teilen_nach_den_gewaehlten_laufzeiten() -> None:
+    """Issue #1113: zwei Teile mit denselben Laufzeiten wie "Test"; jeder Teil legt sein eigenes Protokoll ab."""
+    job = _jobs()["migrationstests"]
+    teile = job["strategy"]["matrix"]["teil"]
+    assert teile == list(range(1, len(teile) + 1)) and len(teile) >= 2
+    assert job["strategy"]["fail-fast"] is False
+    aufruf = _pytest_aufruf("migrationstests")
+    assert f"--teil=${{{{ matrix.teil }}}}/{len(teile)}" in aufruf and '--testdauern="$TESTDAUERN"' in aufruf
+    holen = [s for s in job["steps"] if "--nach-kennung" in s.get("run", "")]
+    assert len(holen) == 1 and holen[0]["env"]["KENNUNG"] == "${{ needs.changes.outputs.testdauern }}"
+    assert job["permissions"]["actions"] == "read"
+    ablegen = [s for s in job["steps"] if str(s.get("with", {}).get("name", "")).startswith("testteil-")]
+    assert len(ablegen) == 1 and ablegen[0]["with"]["name"] == "testteil-migrationstests-${{ matrix.teil }}"
+    # Test-Ergebnis sammelt alle Protokolle, auch die der Teile der Migrationstests
+    sammeln = [s for s in _jobs()["test-ergebnis"]["steps"] if s.get("with", {}).get("pattern") == "testteil-*"]
+    assert len(sammeln) == 1
 
 
 def test_test_ergebnis_prueft_coverage_auch_ohne_migrationsjob() -> None:
@@ -575,6 +626,8 @@ def test_reuse_workflow_prueft_blockierend() -> None:
         # Chart und Installer: statische Prüfung und Rauchtest mit k3d (Issue #963)
         ("deploy/kubernetes/helm/mandari/values.yaml", {"qualitaet", "test", "kubernetes", "kubernetes_rauchtest"}),
         ("install-k8s.sh", {"qualitaet", "test", "kubernetes", "kubernetes_rauchtest"}),
+        # Installer und Caddyfile: frische Installation mit Compose (Issue #962)
+        ("install.sh", {"qualitaet", "test", "compose_installation"}),
         # Backup-Stack: Rundlauf mit Zeitpunkt-Probe (Issue #1303)
         ("deploy/backup/scripts/mandari-backup.sh", {"qualitaet", "test", "sicherung"}),
         ("deploy/backup/Dockerfile", {"qualitaet", "kubernetes", "sicherung"}),

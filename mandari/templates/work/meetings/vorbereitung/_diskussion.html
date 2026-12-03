@@ -22,7 +22,7 @@ WebSocket, sonst alle 5 Sekunden. Neuester Beitrag oben, Eingabe unten fest. Ent
                 <span x-text="note.visibility_display"></span>
                 <span x-show="note.organization && note.is_own_org === false" x-text="'· ' + note.organization"></span>
                 <template x-if="note.origin">
-                    <a class="wf-textlink" :href="`/work/${orgSlug}/meetings/${note.origin.meeting_id}/prepare/`" x-text="'aus ' + note.origin.label"></a>
+                    <a class="wf-textlink" :href="vorbereitungUrl(note.origin.meeting_id)" x-text="'aus ' + note.origin.label"></a>
                 </template>
             </p>
         </li>
@@ -32,13 +32,17 @@ WebSocket, sonst alle 5 Sekunden. Neuester Beitrag oben, Eingabe unten fest. Ent
 <div class="vb-schreiben">
     <label for="beitrag-neu" class="sr-only">Beitrag für die Organisation</label>
     <textarea id="beitrag-neu" rows="3" class="wf-eingabe" x-model="newComment" placeholder="Beitrag für die Fraktion (Enter sendet)"
-              @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); postComment(); }"></textarea>
+              @keydown.enter="kommentarTaste"></textarea>
     <div class="vb-schreiben-fuss">
+        {% if prepare_config.e2e.aktiv %}
+        <span class="vb-klein-label" data-e2e-thread><i data-lucide="lock" aria-hidden="true"></i>Ende-zu-Ende verschlüsselt, für die Organisation</span>
+        {% else %}
         <label class="vb-klein-label">Sichtbar für
             <select id="thread-visibility" class="wf-eingabe wf-auswahl klein" x-model="commentVisibility">
                 {% for code, label in visibility_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
             </select>
         </label>
+        {% endif %}
         <label class="wf-haken" title="Beitrag als Position der Fraktion markieren">
             <input type="checkbox" x-model="commentIsPosition"> Position der Fraktion
         </label>

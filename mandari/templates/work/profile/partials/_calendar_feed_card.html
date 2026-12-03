@@ -42,5 +42,9 @@ nur direkt nach dem Erzeugen gesetzt, sonst bietet die Karte einen neuen Link an
                 {% if calendar_feed %}Feed-URL neu erzeugen{% else %}Feed-URL erzeugen{% endif %}
             </button>
         </form>
+        <p class="text-sm text-gray-600 dark:text-gray-300">
+            Eigene Termine in beide Richtungen abgleichen (CalDAV):
+            <a href="{% url 'work:kalender_abgleich' org_slug=organization.slug %}" class="text-primary-600 hover:underline">Kalenderprogramme verbinden</a>
+        </p>
     </div>
 </div>

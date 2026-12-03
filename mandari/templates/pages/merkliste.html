@@ -115,7 +115,7 @@
                     Vorgänge (<span x-text="$store.bookmarks._data.paper.length"></span>)
                 </h2>
                 <div x-ref="paperContainer"
-                     x-effect="if ($store.bookmarks._data.paper.length > 0) loadEntities('paper', $refs.paperContainer)">
+                     x-effect="$store.bookmarks._data.paper.length > 0 && loadEntities('paper', $refs.paperContainer)">
                 </div>
             </div>
 
@@ -126,7 +126,7 @@
                     Sitzungen (<span x-text="$store.bookmarks._data.meeting.length"></span>)
                 </h2>
                 <div x-ref="meetingContainer"
-                     x-effect="if ($store.bookmarks._data.meeting.length > 0) loadEntities('meeting', $refs.meetingContainer)">
+                     x-effect="$store.bookmarks._data.meeting.length > 0 && loadEntities('meeting', $refs.meetingContainer)">
                 </div>
             </div>
 
@@ -137,7 +137,7 @@
                     Gremien (<span x-text="$store.bookmarks._data.organization.length"></span>)
                 </h2>
                 <div x-ref="organizationContainer"
-                     x-effect="if ($store.bookmarks._data.organization.length > 0) loadEntities('organization', $refs.organizationContainer)">
+                     x-effect="$store.bookmarks._data.organization.length > 0 && loadEntities('organization', $refs.organizationContainer)">
                 </div>
             </div>
 
@@ -148,7 +148,7 @@
                     Personen (<span x-text="$store.bookmarks._data.person.length"></span>)
                 </h2>
                 <div x-ref="personContainer"
-                     x-effect="if ($store.bookmarks._data.person.length > 0) loadEntities('person', $refs.personContainer)">
+                     x-effect="$store.bookmarks._data.person.length > 0 && loadEntities('person', $refs.personContainer)">
                 </div>
             </div>
         </div>

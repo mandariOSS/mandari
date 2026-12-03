@@ -69,7 +69,7 @@ Kontext: OrganizationApiSettingsView.
                     <div class="flex items-center justify-between gap-2 mb-1">
                         <p id="snippet-titel" class="text-sm font-medium text-gray-800 dark:text-gray-200">Einbindungs-Snippet für Ihre Webseite</p>
                         <c-ui.text-button dicht
-                                @click="navigator.clipboard.writeText($refs.snippet.textContent).then(() => { copied = true; setTimeout(() => copied = false, 2000); })">
+                                @click="$kopieren($refs.snippet.textContent)">
                             <span x-show="!copied">Kopieren</span><span x-show="copied" x-cloak aria-live="polite">Kopiert</span>
                         </c-ui.text-button>
                     </div>

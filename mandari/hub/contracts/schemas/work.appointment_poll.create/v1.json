@@ -42,6 +42,16 @@
       ],
       "format": "date"
     },
+    "results_visibility": {
+      "title": "Antworten der anderen sichtbar",
+      "description": "Wann Gefragte und Gäste die Antworten der anderen sehen: immer, erst nach der eigenen Antwort oder erst nach der Antwortfrist; ohne Angabe immer. Bei „immer“ sehen Gäste ohne Konto die Zahl der Antworten je Vorschlag schon vor ihrer eigenen Antwort. Wer die Umfrage ändern darf, sieht sie immer.",
+      "type": "string",
+      "enum": [
+        "immer",
+        "nach_antwort",
+        "nach_frist"
+      ]
+    },
     "ask": {
       "title": "Wen fragen Sie?",
       "description": "Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; ohne Angabe alle.",
