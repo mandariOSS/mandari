@@ -476,6 +476,38 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionProtokolldienstMeldung", "payload", paths=("meeting__tenant",), form=Speicherform.JSON),
 )
 
+# --- Session: Inhaltstexte von Vorlagen, Fassungen, TOPs und Sitzungen (Issue #1695, Schritt 2g) --------------------
+# Auch öffentliche: Bis zur Veröffentlichung sind sie es nicht, und die Veröffentlichung selbst liegt im Bürgerportal
+ENCRYPTED_FIELDS += (
+    *_text("session.SessionBody", "local_rules", paths=_SESSION, form=Speicherform.JSON),
+    *_text("session.SessionOrganization", "default_meeting_location", "meeting_frequency", paths=_SESSION),
+    *_text(
+        "session.SessionMeeting",
+        "cancellation_reason",
+        "locality",
+        "location",
+        "postal_code",
+        "public_access_note",
+        "public_access_url",
+        "room",
+        "street_address",
+        paths=_SESSION,
+    ),
+    *_text(
+        "session.SessionAgendaItem",
+        "implementation_public_note",
+        "implementation_recipient",
+        "protocol_note",
+        "resolution_text",
+        paths=("meeting__tenant",),
+    ),
+    *_text("session.SessionPaper", "financial_impact_note", "main_text", "resolution_text", paths=_SESSION),
+    *_text(
+        "session.SessionPaperVersion", "financial_impact_note", "main_text", "note", "resolution_text", paths=_SESSION
+    ),
+    *_text("session.SessionPaperVersion", "details", paths=_SESSION, form=Speicherform.JSON),
+)
+
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",

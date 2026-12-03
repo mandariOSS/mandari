@@ -21,6 +21,7 @@ from django.test import Client, override_settings
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.models import IdentifierBase
 from apps.events.models import Event
 from apps.session import hub_events
@@ -246,7 +247,9 @@ def test_modified_nur_mit_oeffentlicher_aenderung(welt: dict[str, Any], settings
     assert SessionPaper.objects.get(pk=vorlage.pk).nonpublic_updated_at is None
 
     # Ohne Erfassung (etwa im Admin): wie bisher updated_at
-    SessionPaper.objects.filter(pk=vorlage.pk).update(main_text="intern")
+    SessionPaper.objects.filter(pk=vorlage.pk).update(
+        main_text=verschluesseln(vorlage.tenant, "session.SessionPaper.main_text", "intern")
+    )
     vorlage.refresh_from_db()
     vorlage.main_text = "im Admin geändert"
     vorlage.save()

@@ -69,7 +69,9 @@ def _beschluss(welt: Welt, **werte: Any) -> SessionAgendaItem:
         implementation_status="in_progress",
         implementation_deadline=date(2026, 12, 31),
         implementation_note=verschluesseln(top.meeting.tenant, "session.SessionAgendaItem.implementation_note", INTERN),
-        implementation_public_note=OEFFENTLICH,
+        implementation_public_note=verschluesseln(
+            top.meeting.tenant, "session.SessionAgendaItem.implementation_public_note", OEFFENTLICH
+        ),
         implementation_updated_at=timezone.now(),
         **werte,
     )

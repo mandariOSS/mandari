@@ -787,7 +787,7 @@ class SessionTenant(models.Model):
 # =============================================================================
 
 
-class SessionBody(models.Model):
+class SessionBody(Mandantenbezug, models.Model):
     """
     Körperschaft im Mandanten: die rechtliche Einheit, deren Gremien tagen (Issue #756).
 
@@ -797,6 +797,9 @@ class SessionBody(models.Model):
     Standardkörperschaft (``is_default``); Bestandsmandanten bekommen sie per Migration aus den Angaben am
     Mandanten. Entscheidung und Abgrenzung: docs/adr/20261002-koerperschaften-im-mandanten.md.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
@@ -859,7 +862,7 @@ class SessionBody(models.Model):
     # Bild- und Tonaufnahmen, Öffentlichkeit per Video, Notlagenbeschluss, Fristen und Abläufe der GO. Schlüssel
     # und Prüfung in ``state_law_service.LocalRules``. In der Datenbank nullbar: Ein älteres Image legt
     # Körperschaften ohne diese Spalte an; leer heißt „nichts geregelt“.
-    local_rules = models.JSONField(
+    local_rules = VerschluesseltesJSONFeld(
         null=True,
         blank=True,
         default=dict,
@@ -1713,12 +1716,15 @@ class SessionTenantGroupMembership(models.Model):
 # =============================================================================
 
 
-class SessionOrganization(models.Model):
+class SessionOrganization(Mandantenbezug, models.Model):
     """
     Organization/Committee within Session.
 
     Extends OParlOrganization with Session-specific fields.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
@@ -1867,15 +1873,18 @@ class SessionOrganization(models.Model):
     )
 
     # Settings
-    default_meeting_location = models.CharField(max_length=255, blank=True, verbose_name="Standardort für Sitzungen")
+    default_meeting_location = VerschluesseltesTextfeld(
+        max_length=255, blank=True, verbose_name="Standardort für Sitzungen", einzeilig=True
+    )
     default_meeting_start_time = models.TimeField(blank=True, null=True, verbose_name="Standardzeit für Sitzungen")
 
     # Sitzungsdienst-Stammdaten
-    meeting_frequency = models.CharField(
+    meeting_frequency = VerschluesseltesTextfeld(
         max_length=100,
         blank=True,
         verbose_name="Sitzungsturnus",
         help_text="z. B. monatlich, 6-wöchentlich, nach Bedarf",
+        einzeilig=True,
     )
     invitation_period_days = models.PositiveIntegerField(
         default=7,
@@ -2352,11 +2361,11 @@ class SessionMeeting(EncryptionMixin, models.Model):
     interrupted_at = models.DateTimeField(blank=True, null=True, verbose_name="Unterbrochen seit")
 
     # Location
-    location = models.CharField(max_length=500, blank=True, verbose_name="Ort")
-    room = models.CharField(max_length=100, blank=True, verbose_name="Raum")
-    street_address = models.CharField(max_length=255, blank=True, verbose_name="Straße")
-    postal_code = models.CharField(max_length=10, blank=True, verbose_name="PLZ")
-    locality = models.CharField(max_length=100, blank=True, verbose_name="Stadt")
+    location = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Ort", einzeilig=True)
+    room = VerschluesseltesTextfeld(max_length=100, blank=True, verbose_name="Raum", einzeilig=True)
+    street_address = VerschluesseltesTextfeld(max_length=255, blank=True, verbose_name="Straße", einzeilig=True)
+    postal_code = VerschluesseltesTextfeld(max_length=10, blank=True, verbose_name="PLZ", einzeilig=True)
+    locality = VerschluesseltesTextfeld(max_length=100, blank=True, verbose_name="Stadt", einzeilig=True)
 
     # Sitzungsformat (Issue #138): präsent, hybrid (Zuschaltung einzelner Mitglieder) oder digital
     # (alle zugeschaltet). Zulässigkeit prüft meeting_format_service gegen das Landesprofil des Mandanten.
@@ -2386,21 +2395,24 @@ class SessionMeeting(EncryptionMixin, models.Model):
     # Zugangsweg für zugeschaltete Mitglieder (z. B. Konferenzraum und Einwahl): verschlüsselt, erscheint
     # nur in der Ladung an die Mitglieder, nie in öffentlichen Dokumenten oder der OParl-API.
     remote_access_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Zugangsweg für Zugeschaltete")
-    public_access_url = models.URLField(
+    public_access_url = VerschluesseltesTextfeld(
         max_length=500,
         blank=True,
         default="",
         db_default="",
         verbose_name="Übertragung für die Öffentlichkeit",
         help_text="Adresse des Livestreams bzw. der Anmeldeseite für den geschützten Zugang",
+        einzeilig=True,
+        validators=[URLValidator()],
     )
-    public_access_note = models.CharField(
+    public_access_note = VerschluesseltesTextfeld(
         max_length=500,
         blank=True,
         default="",
         db_default="",
         verbose_name="Hinweis für die Öffentlichkeit",
         help_text="z. B. „Anmeldung zum geschützten Zugang bis zwei Tage vor der Sitzung per E-Mail“",
+        einzeilig=True,
     )
 
     # Status
@@ -2418,7 +2430,7 @@ class SessionMeeting(EncryptionMixin, models.Model):
         verbose_name="Status",
     )
     cancelled = models.BooleanField(default=False, verbose_name="Abgesagt")
-    cancellation_reason = models.TextField(blank=True, verbose_name="Absagegrund")
+    cancellation_reason = VerschluesseltesTextfeld(blank=True, verbose_name="Absagegrund")
 
     # Visibility
     is_public = models.BooleanField(
@@ -2938,7 +2950,7 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
     )
 
     # Voting
-    resolution_text = models.TextField(blank=True, verbose_name="Beschlusstext")
+    resolution_text = VerschluesseltesTextfeld(blank=True, verbose_name="Beschlusstext")
     resolution_text_encrypted = EncryptedTextField(
         blank=True,
         null=True,
@@ -2946,7 +2958,7 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
     )
 
     # Niederschrift (Issue #31): TOP-weise Protokolltexte
-    protocol_note = models.TextField(
+    protocol_note = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Protokolltext",
         help_text="Wortbeiträge/Beratungsverlauf zu diesem TOP (öffentlicher Teil der Niederschrift)",
@@ -3031,11 +3043,12 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
         default="open",
         verbose_name="Umsetzungsstand",
     )
-    implementation_recipient = models.CharField(
+    implementation_recipient = VerschluesseltesTextfeld(
         max_length=255,
         blank=True,
         verbose_name="Zuständige Stelle/Amt",
         help_text="z. B. Bauamt, Kämmerei",
+        einzeilig=True,
     )
     implementation_deadline = models.DateField(blank=True, null=True, verbose_name="Erledigungsfrist")
     implementation_note = VerschluesseltesTextfeld(blank=True, verbose_name="Erledigungsvermerk")
@@ -3045,7 +3058,7 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
         verbose_name="Umsetzungsstand öffentlich zeigen",
         help_text="Nur wirksam, wenn der Mandant die Veröffentlichung eingeschaltet hat",
     )
-    implementation_public_note = models.TextField(
+    implementation_public_note = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Öffentliche Statusmeldung",
         help_text="Kurzer Stand für Bürgerinnen und Bürger — ohne interne Details",
@@ -3382,8 +3395,8 @@ class SessionPaper(EncryptionMixin, models.Model):
     )
 
     # Content
-    main_text = models.TextField(blank=True, verbose_name="Sachverhalt")
-    resolution_text = models.TextField(blank=True, verbose_name="Beschlussvorschlag")
+    main_text = VerschluesseltesTextfeld(blank=True, verbose_name="Sachverhalt")
+    resolution_text = VerschluesseltesTextfeld(blank=True, verbose_name="Beschlussvorschlag")
 
     # Non-public content (encrypted)
     confidential_text_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Vertraulicher Inhalt")
@@ -3454,7 +3467,7 @@ class SessionPaper(EncryptionMixin, models.Model):
     )
     # Pflichtangabe vor der Vorlage zur Freigabe; None = noch nicht erfasst
     has_financial_impact = models.BooleanField(null=True, blank=True, verbose_name="Finanzielle Auswirkungen")
-    financial_impact_note = models.TextField(
+    financial_impact_note = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Erläuterung der finanziellen Auswirkungen",
         help_text="z. B. Höhe, Haushaltsstelle, Deckung",
@@ -5150,7 +5163,7 @@ class SessionFileVersion(Mandantenbezug, ImmutableRecord):
         return human_size(self.size)
 
 
-class SessionPaperVersion(ImmutableRecord):
+class SessionPaperVersion(Mandantenbezug, ImmutableRecord):
     """
     Fassung einer Vorlage (Issue #226): unveränderlicher Stand von Texten, Angaben und Anlagen.
 
@@ -5180,6 +5193,9 @@ class SessionPaperVersion(ImmutableRecord):
         (TRIGGER_RESTORE, "Wiederherstellung"),
     ]
 
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
         SessionTenant,
@@ -5195,7 +5211,7 @@ class SessionPaperVersion(ImmutableRecord):
     )
     number = models.PositiveIntegerField(verbose_name="Fassung")
     trigger = models.CharField(max_length=20, choices=TRIGGER_CHOICES, verbose_name="Anlass")
-    note = models.CharField(max_length=300, blank=True, verbose_name="Bemerkung")
+    note = VerschluesseltesTextfeld(max_length=300, blank=True, verbose_name="Bemerkung", einzeilig=True)
     status = models.CharField(max_length=50, verbose_name="Status der Vorlage")
     previous_status = models.CharField(max_length=50, blank=True, verbose_name="Vorheriger Status")
     is_resolved = models.BooleanField(default=False, verbose_name="Beschlossene Fassung")
@@ -5224,11 +5240,13 @@ class SessionPaperVersion(ImmutableRecord):
     is_public = models.BooleanField(verbose_name="Öffentlich")
     date = models.DateField(null=True, blank=True, verbose_name="Datum")
     deadline = models.DateField(null=True, blank=True, verbose_name="Frist")
-    main_text = models.TextField(blank=True, verbose_name="Sachverhalt")
-    resolution_text = models.TextField(blank=True, verbose_name="Beschlussvorschlag")
+    main_text = VerschluesseltesTextfeld(blank=True, verbose_name="Sachverhalt")
+    resolution_text = VerschluesseltesTextfeld(blank=True, verbose_name="Beschlussvorschlag")
     has_financial_impact = models.BooleanField(null=True, blank=True, verbose_name="Finanzielle Auswirkungen")
-    financial_impact_note = models.TextField(blank=True, verbose_name="Erläuterung der finanziellen Auswirkungen")
-    details = models.JSONField(
+    financial_impact_note = VerschluesseltesTextfeld(
+        blank=True, verbose_name="Erläuterung der finanziellen Auswirkungen"
+    )
+    details = VerschluesseltesJSONFeld(
         default=dict,
         blank=True,
         verbose_name="Weitere Angaben",

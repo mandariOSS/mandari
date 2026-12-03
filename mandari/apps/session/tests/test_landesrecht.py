@@ -25,7 +25,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import filtern
+from apps.common.feldverschluesselung import filtern, verschluesseln
 from apps.session.models import (
     SessionAgendaItem,
     SessionAttendance,
@@ -457,7 +457,11 @@ def test_notlage_verlangt_beschluss_mit_ablauf() -> None:
 
 def test_uebertragung_braucht_nachweis_und_nennt_widersprueche() -> None:
     w = _ni(welt(status="draft"), tag=date(2026, 10, 20))
-    SessionMeeting.objects.filter(pk=w.sitzung.pk).update(public_access_url="https://stream.example.org/rat")
+    SessionMeeting.objects.filter(pk=w.sitzung.pk).update(
+        public_access_url=verschluesseln(
+            w.tenant, "session.SessionMeeting.public_access_url", "https://stream.example.org/rat"
+        )
+    )
     w.sitzung.refresh_from_db()
     amsel = w.stimmberechtigt[0]
     amsel.recording_objection = True

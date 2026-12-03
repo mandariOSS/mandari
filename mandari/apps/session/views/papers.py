@@ -33,7 +33,7 @@ from django.views.generic import (
     UpdateView,
 )
 
-from apps.common.feldverschluesselung import auswahl_sortieren
+from apps.common.feldverschluesselung import auswahl_sortieren, treffer_im_speicher
 from apps.common.params import uuid_param
 from hub.commands.problems import RULE_KIND
 
@@ -263,7 +263,12 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
         # Search
         search = self.request.GET.get("q")
         if search:
-            qs = qs.filter(Q(name__icontains=search) | Q(reference__icontains=search) | Q(main_text__icontains=search))
+            # Sachverhalt verschlüsselt (#1695): im Speicher gesucht, unter den schon gefilterten Vorlagen
+            qs = qs.filter(
+                Q(name__icontains=search)
+                | Q(reference__icontains=search)
+                | Q(pk__in=treffer_im_speicher(qs, search, "main_text"))
+            )
 
         return qs
 

@@ -18,6 +18,7 @@ from uuid import UUID
 
 from django.db.models import Q, QuerySet
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.session.models import SessionAgendaItem, SessionOrganization, SessionTenant
 from apps.session.services.resolution_service import DECIDED_ITEMS_ORDERING, DECIDED_RESULTS
 from apps.tenants.models import Organization
@@ -148,11 +149,11 @@ def filter_decisions(
     if year.isdigit():
         items = items.filter(meeting__start__year=int(year))
     if query:
+        # Beschlusstext und Adressat sind verschlüsselt (#1695): im Speicher gesucht, unter den schon gefilterten
         items = items.filter(
             Q(name__icontains=query)
-            | Q(resolution_text__icontains=query)
             | Q(resolution_number__icontains=query)
-            | Q(implementation_recipient__icontains=query)
+            | Q(pk__in=treffer_im_speicher(items, query, "resolution_text", "implementation_recipient"))
         )
     return items
 

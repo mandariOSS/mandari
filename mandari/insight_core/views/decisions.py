@@ -26,6 +26,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.common.next_url import safe_next_url
 from apps.common.params import uuid_param
 from hub.ris import selectors as ris
@@ -258,11 +259,12 @@ class DecisionTrackingView(ActiveBodyRequiredMixin, TemplateView):
         if year.isdigit():
             qs = qs.filter(meeting__start__year=int(year))
         if query:
+            # Beschlusstext und Statusmeldung sind verschlüsselt (#1695): im Speicher gesucht, unter den
+            # veröffentlichten Beschlüssen der Kommune
             qs = qs.filter(
                 Q(name__icontains=query)
-                | Q(resolution_text__icontains=query)
                 | Q(resolution_number__icontains=query)
-                | Q(implementation_public_note__icontains=query)
+                | Q(pk__in=treffer_im_speicher(qs, query, "resolution_text", "implementation_public_note"))
             )
 
         from apps.session.models import SessionOrganization

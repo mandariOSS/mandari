@@ -97,12 +97,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
 
             # Vorlagen
             if wants("papers") and self.has_permission("view_papers"):
-                papers = SessionPaper.objects.filter(tenant=self.session_tenant).filter(
-                    Q(name__icontains=query)
-                    | Q(reference__icontains=query)
-                    | Q(main_text__icontains=query)
-                    | Q(resolution_text__icontains=query)
-                )
+                papers = SessionPaper.objects.filter(tenant=self.session_tenant)
                 if not self.has_permission("view_non_public_papers"):
                     papers = papers.filter(is_public=True)
                 if filters["organization"]:
@@ -117,14 +112,22 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                 if filters["term"]:
                     # Wie die Vorlagenliste (?term=): Vorlagendatum im Zeitraum der Wahlperiode
                     papers = papers.filter(term_date_filter(filters["term"]))
+                # Sachverhalt und Beschlussvorschlag sind verschlüsselt (#1695): im Speicher gesucht, unter den schon
+                # eingegrenzten Vorlagen
+                papers = papers.filter(
+                    Q(name__icontains=query)
+                    | Q(reference__icontains=query)
+                    | Q(pk__in=treffer_im_speicher(papers, query, "main_text", "resolution_text"))
+                )
                 results["papers"] = list(
                     papers.select_related("main_organization").order_by("-created_at")[:RESULT_LIMIT]
                 )
 
             # Sitzungen
             if wants("meetings") and self.has_permission("view_meetings"):
+                # Ort und Raum sind verschlüsselt (#1695): im Speicher gesucht
                 meetings = meetings_scope.filter(
-                    Q(name__icontains=query) | Q(location__icontains=query) | Q(room__icontains=query)
+                    Q(name__icontains=query) | Q(pk__in=treffer_im_speicher(meetings_scope, query, "location", "room"))
                 )
                 results["meetings"] = list(
                     SessionMeeting.with_joint_flag(meetings.select_related("organization")).order_by("-start")[
@@ -135,18 +138,20 @@ class SessionSearchView(SessionViewMixin, TemplateView):
 
             # TOPs / Beschlüsse
             if wants("resolutions") and self.has_permission("view_meetings"):
-                bedingung = (
-                    Q(name__icontains=query)
-                    | Q(resolution_text__icontains=query)
-                    | Q(resolution_number__icontains=query)
-                )
+                textfelder = ["resolution_text"]
                 # Protokolltext nur mit dem Recht für Niederschriften: Sonst zeigten Treffer und Nichttreffer,
                 # was in einer Niederschrift steht, die die Person nicht öffnen darf
                 if self.has_permission("view_protocols"):
-                    bedingung |= Q(protocol_note__icontains=query)
-                items = SessionAgendaItem.objects.filter(meeting__in=meetings_scope).filter(bedingung)
+                    textfelder.append("protocol_note")
+                items = SessionAgendaItem.objects.filter(meeting__in=meetings_scope)
                 if not self.has_permission("view_non_public_meetings"):
                     items = items.filter(is_public=True)
+                # Beschluss- und Protokolltext sind verschlüsselt (#1695): im Speicher gesucht
+                items = items.filter(
+                    Q(name__icontains=query)
+                    | Q(resolution_number__icontains=query)
+                    | Q(pk__in=treffer_im_speicher(items, query, *textfelder))
+                )
                 results["resolutions"] = list(
                     items.select_related("meeting__organization").order_by("-meeting__start")[:RESULT_LIMIT]
                 )

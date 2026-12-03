@@ -30,6 +30,7 @@ from django.test import Client
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.models import IdentifierBase
 from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
@@ -544,7 +545,9 @@ def test_rueckruf_nach_dem_commit_meldet_seine_eigene_aenderung(welt: Welt) -> N
     seit = _start()
     with hub_events.track(welt.tenant) as tracked:
         tracked.meeting(sitzung)
-        SessionMeeting.objects.filter(pk=sitzung.pk).update(room="Saal 2")
+        SessionMeeting.objects.filter(pk=sitzung.pk).update(
+            room=verschluesseln(welt.tenant, "session.SessionMeeting.room", "Saal 2")
+        )
         transaction.on_commit(rueckruf)
     assert gelaufen == [True]
     events = _neu(seit)
