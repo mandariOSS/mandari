@@ -7,30 +7,38 @@ Sichtbarkeit von Nichtöffentlichem und Rollenrechte prüft Session an einer Ste
 ``permissions.py``; ADR ``docs/adr/20261003-rechte-mit-geltungsbereich.md``). Dieses Skript zählt je Datei, was
 daneben noch selbst prüft, in zwei Abschnitten der Baseline:
 
-- ``oe_noe``: direkte Ö/NÖ-Prüfungen im Code von Session und in der Abbildung für die Schnittstelle
-  (``hub/ris/mapping/session.py``): gelesenes ``.is_public``, Suchbedingungen auf ``is_public`` (als Argument von
-  ``filter``/``exclude``/``get``/``Q``/``When`` oder als Zeichenkette ``…__is_public``) und die bisherigen
-  NÖ-Rechtenamen ``view_non_public_meetings``/``view_non_public_papers``.
+- ``oe_noe``: direkte Ö/NÖ-Prüfungen im Code von Session und an weiteren Stellen, die Session-Daten nach Ö/NÖ
+  filtern (``WEITERE``): gelesenes ``.is_public``, Suchbedingungen auf ``is_public`` (auch ``is_public__in`` …, als
+  Argument von ``filter``/``exclude``/``get``/``Q``/``When`` oder als Zeichenkette ``"is_public"``/``"…__is_public"``),
+  die bisherigen NÖ-Rechtenamen ``view_non_public_meetings``/``view_non_public_papers`` und die Konstanten
+  ``NON_PUBLIC_*``; in den Vorlagen (HTML) von Session die NÖ-Rechtenamen.
 - ``am_katalog_vorbei``: Rollenrechte, die am Rechtekatalog vorbei geprüft werden (Kommentar zu #773): Abfragen über
   ``roles__is_admin``/``roles__can_…``, ``.is_admin()``, ``role_permissions()``, ``is_admin_user()`` und
   ``has_permission()`` direkt an einer Rolle.
 
 Nicht gezählt werden die zentralen Module selbst, Tests, Migrationen und Schreibzugriffe (``obj.is_public = …``,
-``create(is_public=…)``, Modellkonstruktoren).
+``create(is_public=…)``, Modellkonstruktoren). Prüfungen der Grundrechte über die bisherigen Rechtenamen
+(``permission_required``, ``has_permission("edit_papers")``) zählen noch nicht: Sie gehen auf den Katalog über, sobald
+der Zugang zu den Seiten Katalogrechte prüft (nächster Teil von #773); die Zuordnung hält bis dahin
+``test_rechte_pruefstellen.py`` fest.
 
 Die Baseline ``scripts/session_rechte_baseline.json`` hält je Abschnitt und Datei den erlaubten Höchststand fest. Das
 Skript schlägt fehl, wenn eine Datei mehr Prüfungen hat als erlaubt oder eine neue Datei Prüfungen bekommt, und wenn
 Prüfungen abgebaut sind, die Baseline aber noch den alten Stand hat (dann ``--update`` und mitcommitten). ``--update``
 senkt nur. Wandert Code samt Prüfung in eine andere Datei, geht das nur über eine sichtbare Änderung der Baseline von
-Hand; die Summe darf dabei nicht steigen. ``--json`` gibt den aktuellen Stand aus.
+Hand; die Summe darf dabei nicht steigen. Das prüft ``--basis <git-ref>`` gegen die Baseline des Zielzweigs (in der CI
+die Basis des Pull Requests): Die Summe je Abschnitt darf nicht über der Basis liegen. ``--json`` gibt den aktuellen
+Stand aus.
 
-Aufruf aus dem Repo-Root:  python scripts/check_session_rechte_ratchet.py [--update] [--json]
+Aufruf aus dem Repo-Root:  python scripts/check_session_rechte_ratchet.py [--update] [--json] [--basis <git-ref>]
 """
 
 from __future__ import annotations
 
 import ast
 import json
+import re
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -46,11 +54,13 @@ ZENTRAL = (
     "apps/session/visibility.py",
     "apps/session/permissions.py",
 )
-#: Weitere Dateien außerhalb von ``apps/session``, die je Abschnitt mitzählen
+#: Weitere Dateien außerhalb von ``apps/session``, die je Abschnitt mitzählen (Session-Daten nach Ö/NÖ bzw. Rollen)
 WEITERE: dict[str, tuple[str, ...]] = {
-    "oe_noe": ("hub/ris/mapping/session.py",),
+    "oe_noe": ("hub/ris/mapping/session.py", "hub/ris/session_events.py", "apps/work/ris/selectors.py"),
     "am_katalog_vorbei": ("apps/accounts/two_factor_policy.py",),
 }
+#: Vorlagen (HTML) von Session, in denen die NÖ-Rechtenamen zählen
+VORLAGEN = ("templates/session/", "apps/session/templates/")
 SKIPPED_DIRS = {"migrations", "tests", "tests_e2e", "node_modules", "static", "staticfiles", "media", "__pycache__"}
 
 #: Bisherige NÖ-Rechtenamen und ihre Konstanten
@@ -101,27 +111,40 @@ def _empfaenger(func: ast.expr) -> str:
     return _name(func.value)
 
 
+#: Suchbedingung auf ``is_public``: ``is_public``, ``is_public__in``, ``meeting__is_public``, ``paper__is_public__exact``
+LOOKUP = re.compile(r"(?:^|__)is_public(?:__[a-z]+)?$")
+
+
 def _ist_lookup(wert: str) -> bool:
-    return wert == "is_public" or wert.endswith("__is_public")
+    return bool(LOOKUP.search(wert))
+
+
+def _in_fstring(node: ast.AST, eltern: dict[ast.AST, ast.AST]) -> bool:
+    return isinstance(eltern.get(node), ast.JoinedStr)
 
 
 def count_oe_noe(source: str) -> int:
     """Direkte Ö/NÖ-Prüfungen in einem Modul."""
     count = 0
-    for node in ast.walk(ast.parse(source)):
+    baum = ast.parse(source)
+    eltern = {kind: knoten for knoten in ast.walk(baum) for kind in ast.iter_child_nodes(knoten)}
+    for node in ast.walk(baum):
         if isinstance(node, ast.Attribute) and node.attr == "is_public" and isinstance(node.ctx, ast.Load):
             count += 1
         elif isinstance(node, ast.Call) and _name(node.func) in SUCHAUFRUFE:
             count += sum(1 for kw in node.keywords if kw.arg is not None and _ist_lookup(kw.arg))
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            if node.value in NOE_NAMEN or node.value.endswith("__is_public"):
+            # Auch "is_public" als Spaltenname (values, F, getattr, Schlüssel in **{…}); ein f-String zählt als Ganzes
+            if node.value in NOE_NAMEN or (_ist_lookup(node.value) and not _in_fstring(node, eltern)):
                 count += 1
         elif isinstance(node, ast.JoinedStr):
             teile = [t.value for t in node.values if isinstance(t, ast.Constant) and isinstance(t.value, str)]
-            # f"{prefix}is_public": der letzte feste Teil endet auf „is_public“ (nicht schon als „…__is_public“ gezählt)
-            if teile and teile[-1].endswith("is_public") and not teile[-1].endswith("__is_public"):
+            # f"{prefix}is_public", f"{prefix}meeting__is_public": der letzte feste Teil ist eine Suchbedingung
+            if teile and (_ist_lookup(teile[-1]) or teile[-1].endswith("is_public")):
                 count += 1
         elif isinstance(node, ast.Name) and node.id in NOE_KONSTANTEN and isinstance(node.ctx, ast.Load):
+            count += 1
+        elif isinstance(node, ast.Attribute) and node.attr in NOE_KONSTANTEN and isinstance(node.ctx, ast.Load):
             count += 1
     return count
 
@@ -155,6 +178,11 @@ LABELS = {
 }
 
 
+def count_vorlage(text: str) -> int:
+    """NÖ-Rechtenamen in einer Vorlage (HTML)."""
+    return sum(text.count(name) for name in NOE_NAMEN)
+
+
 def measure(project: Path | None = None, section: str = "oe_noe") -> dict[str, int]:
     """Prüfungen je Datei eines Abschnitts (nur Dateien mit mindestens einer), sortiert nach Pfad."""
     project = project or PROJECT
@@ -167,7 +195,12 @@ def measure(project: Path | None = None, section: str = "oe_noe") -> dict[str, i
         count = zaehlen(path.read_text(encoding="utf-8"))
         if count:
             result[relative.as_posix()] = count
-    return result
+    if section == "oe_noe":
+        for path in sorted(project.rglob("*.html")):
+            pfad = path.relative_to(project).as_posix()
+            if pfad.startswith(VORLAGEN) and (count := count_vorlage(path.read_text(encoding="utf-8"))):
+                result[pfad] = count
+    return dict(sorted(result.items()))
 
 
 def compare(current: dict[str, int], baseline: dict[str, int]) -> tuple[list[str], list[str]]:
@@ -216,8 +249,30 @@ def write_baseline(files: dict[str, int], path: Path | None = None, section: str
     path.write_text(json.dumps(geordnet, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def basis_baseline(ref: str) -> dict[str, Any] | None:
+    """Baseline im Stand ``ref`` (Zielzweig); ``None``, wenn es sie dort noch nicht gibt."""
+    pfad = BASELINE.relative_to(ROOT).as_posix()
+    lauf = subprocess.run(
+        ["git", "show", f"{ref}:{pfad}"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False
+    )
+    return dict(json.loads(lauf.stdout)) if lauf.returncode == 0 else None
+
+
+def compare_basis(baseline: dict[str, int], basis: dict[str, int]) -> list[str]:
+    """Verstöße gegen die Basis: Die Summe eines Abschnitts darf nicht steigen (Verschieben zwischen Dateien geht)."""
+    summe, erlaubt = sum(baseline.values()), sum(basis.values())
+    return [f"Summe {summe} über der Basis {erlaubt}"] if summe > erlaubt else []
+
+
 def main(argv: list[str]) -> int:
     current = {section: measure(section=section) for section in SECTIONS}
+    basis: dict[str, Any] | None = None
+    if "--basis" in argv:
+        index = argv.index("--basis")
+        if index + 1 >= len(argv):
+            print("--basis braucht eine Git-Referenz")
+            return 2
+        basis = basis_baseline(argv[index + 1])
     if "--json" in argv:
         stand = {section: {"summe": sum(werte.values()), "files": werte} for section, werte in current.items()}
         print(json.dumps(stand, indent=2, ensure_ascii=False))
@@ -233,6 +288,12 @@ def main(argv: list[str]) -> int:
             lowered = []
         total, allowed_total = sum(current[section].values()), sum(baseline.values())
         print(f"{LABELS[section]} außerhalb der zentralen Prüfung: {total} (Baseline {allowed_total})")
+        if basis is not None:
+            gestiegen = compare_basis(baseline, {str(k): int(v) for k, v in (basis.get(section) or {}).items()})
+            if gestiegen:
+                print(f"\nBaseline ({section}) gegenüber dem Zielzweig angehoben – das ist nicht erlaubt:")
+                print("\n".join(f"- {line}" for line in gestiegen))
+                ergebnis = 1
         if violations:
             print(
                 "\nNeue Prüfungen – bitte die zentrale Prüfung nutzen (apps/session/rechte/pruefung.py: darf(), "

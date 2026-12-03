@@ -39,12 +39,20 @@ def ratchet() -> ModuleType:
         ('view.has_permission("view_non_public_meetings")', 1),
         ('"view_non_public_papers" in rechte', 1),
         ("NON_PUBLIC_MEETINGS in permissions", 1),
-        # Schreibzugriffe, Anlegen und Formularfelder zählen nicht
+        ("visibility.NON_PUBLIC_PAPERS in permissions", 1),
+        ("qs.filter(is_public__in=[True])", 1),
+        ("qs.exclude(paper__is_public__exact=False)", 1),
+        ('qs.values("is_public")', 1),
+        ('F("is_public")', 1),
+        ('getattr(objekt, "is_public")', 1),
+        # Spaltennamen in Formularen zählen mit (eine Zählung zu viel ist besser als eine Lücke)
+        ('fields = ["name", "is_public"]', 1),
+        # Schreibzugriffe, Anlegen und Text zählen nicht
         ("paper.is_public = False", 0),
         ("SessionPaper.objects.create(is_public=True)", 0),
         ("SessionFile(is_public=True)", 0),
-        ('fields = ["name", "is_public"]', 0),
         ('"""Nur mit view_non_public_papers."""', 0),
+        ('"is_public_protocol_file"', 0),
     ],
 )
 def test_oe_noe_zaehlen(ratchet: ModuleType, rumpf: str, anzahl: int) -> None:
@@ -78,6 +86,8 @@ def test_am_katalog_vorbei_zaehlen(ratchet: ModuleType, rumpf: str, anzahl: int)
         ("apps/session/views/papers.py", "oe_noe", True),
         ("apps/session/befehle/vorlagen.py", "oe_noe", True),
         ("hub/ris/mapping/session.py", "oe_noe", True),
+        ("hub/ris/session_events.py", "oe_noe", True),
+        ("apps/work/ris/selectors.py", "oe_noe", True),
         ("apps/accounts/two_factor_policy.py", "am_katalog_vorbei", True),
         ("apps/accounts/two_factor_policy.py", "oe_noe", False),
         # Die zentrale Prüfung, Tests, Migrationen und andere Module zählen nicht
@@ -99,3 +109,14 @@ def test_baseline_sinkt_nur(ratchet: ModuleType) -> None:
     assert len(verstoesse) == 2 and gesenkt == ["b.py: 0 statt 2"]
     # --update übernimmt nur kleinere Werte und nimmt nichts auf
     assert ratchet.lowered_baseline({"a.py": 1, "c.py": 5}, baseline) == {"a.py": 1}
+
+
+def test_vorlagen_zaehlen_nur_noe_rechtenamen(ratchet: ModuleType) -> None:
+    text = '{% if permission_checker.has_permission "view_non_public_papers" %}{% if paper.is_public %}'
+    assert ratchet.count_vorlage(text) == 1
+
+
+def test_basis_summe_darf_nicht_steigen(ratchet: ModuleType) -> None:
+    # Verschieben zwischen Dateien geht, eine höhere Summe nicht
+    assert ratchet.compare_basis({"a.py": 1, "b.py": 2}, {"a.py": 3}) == []
+    assert ratchet.compare_basis({"a.py": 4}, {"a.py": 3}) == ["Summe 4 über der Basis 3"]

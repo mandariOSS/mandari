@@ -68,6 +68,11 @@ def paper_q(permissions: Collection[str], prefix: str = "") -> Q:
     return als_zugriff(permissions).vorlage_q(prefix)
 
 
+def circular_q(permissions: Collection[str], prefix: str = "") -> Q:
+    """Umlaufverfahren: nichtöffentliche nur mit dem NÖ-Sichtrecht für Sitzungen (oder dessen Geltungsbereich)."""
+    return als_zugriff(permissions).umlauf_q(prefix)
+
+
 def optional(condition: Q, relation: str) -> Q:
     """
     Optionale Beziehung: leer oder sichtbar. Eine leere Bedingung (volles Recht) bleibt leer –

@@ -33,6 +33,7 @@ from apps.session.models import (
     SessionAgendaItem,
     SessionApplication,
     SessionBody,
+    SessionCircularResolution,
     SessionConsultation,
     SessionFile,
     SessionMeeting,
@@ -43,13 +44,14 @@ from apps.session.models import (
     SessionUser,
 )
 from apps.session.permissions import SessionPermissionChecker
-from apps.session.rechte import zuweisungen
-from apps.session.rechte.bereiche import AMT, GREMIUM, KOERPERSCHAFT
+from apps.session.rechte import kern, zuweisungen
+from apps.session.rechte.bereiche import AMT, GREMIUM, KOERPERSCHAFT, bereich
 from apps.session.rechte.pruefung import Zugriff, darf, geltungsbereiche, zugriff_fuer
 from apps.session.services import file_service
 from apps.session.visibility import (
     agenda_item_q,
     agenda_item_visible,
+    circular_q,
     file_q,
     meeting_q,
     meeting_visible,
@@ -489,3 +491,68 @@ class TestSiehtNicht:
             darf(Zugriff({"view_papers"}), "vorlage.lesen", aufbau["v_bau_oe"])
         with pytest.raises(ValueError):
             darf(Zugriff({"view_papers"}), "vorlage.noe_sehen", aufbau["mg_oe"])
+
+
+class TestBefundeDerPruefung:
+    """Befunde der unabhängigen Prüfung von #1748: nicht mehr Rechte als laut ADR."""
+
+    def test_beratungsfolge_gibt_in_der_oberflaeche_keine_rechte(
+        self, tenant: SessionTenant, aufbau: dict[str, Any]
+    ) -> None:
+        # Bearbeiten und Freigeben mandantenweit, NÖ-Sicht nur für den Gemeinderat der Mitgliedsgemeinde
+        rollen = aufbau["rollen"]
+        bearbeiten = _rolle(tenant, "view_papers", "edit_papers", "approve_papers")
+        z = _zugewiesen(tenant, rollen["clerk"], GREMIUM, aufbau["mg_rat"].pk, bearbeiten)
+        personal = aufbau["v_haupt_noe"]
+        SessionConsultation.objects.create(paper=personal, organization=aufbau["mg_rat"])
+        # Die lesende Sicht der Schnittstelle kennt die Beratungsfolge …
+        assert z.vorlage_gremien == {str(aufbau["mg_rat"].pk)}
+        # … Listen, Einzelprüfung und Schreibwege der Oberfläche nicht
+        assert personal.pk not in _pks(SessionPaper.objects.visible_to(z))
+        assert not paper_visible(z, personal)
+        assert not darf(z, "vorlage.sehen", personal)
+        assert not darf(z, "vorlage.bearbeiten", personal)
+        assert not darf(z, "vorlage.freigeben", personal)
+
+    def test_umlaufverfahren_nur_im_bereich(self, tenant: SessionTenant, aufbau: dict[str, Any]) -> None:
+        def umlauf(gremium: str) -> SessionCircularResolution:
+            return SessionCircularResolution.objects.create(
+                tenant=tenant,
+                organization=aufbau[gremium],
+                title=f"UMLAUF-{gremium}",
+                resolution_text="x",
+                deadline=HEUTE,
+                is_public=False,
+            )
+
+        mg, sg = umlauf("mg_rat"), umlauf("sg_rat")
+        z = _zugewiesen(tenant, aufbau["rollen"]["clerk"], GREMIUM, aufbau["mg_rat"].pk)
+        assert _pks(SessionCircularResolution.objects.filter(circular_q(z))) == {mg.pk}
+        assert darf(z, "umlauf.sehen", mg) and not darf(z, "umlauf.sehen", sg)
+        # Ohne Geltungsbereich wie bisher: nichtöffentliche Umläufe nur mit dem NÖ-Recht für Sitzungen
+        assert not _pks(SessionCircularResolution.objects.filter(circular_q({"view_meetings"})))
+        assert _pks(SessionCircularResolution.objects.filter(circular_q({"view_non_public_meetings"}))) == {
+            mg.pk,
+            sg.pk,
+        }
+
+    def test_unbekannter_typ_mit_oeffentlichkeit_ist_ein_fehler(self) -> None:
+        class Fremd:
+            is_public = False
+
+        with pytest.raises(ValueError, match="keine Regel"):
+            darf(Zugriff({"view_meetings"}), "sitzung.sehen", Fremd())
+
+    def test_noe_der_niederschrift_braucht_das_eigene_recht(self, aufbau: dict[str, Any]) -> None:
+        kontext = kern.Zugriffskontext(mandantenweit=frozenset({"sitzung.sehen", "sitzung.noe_sehen"}))
+        z = Zugriff(kontext=kontext)
+        assert darf(z, "sitzung.noe_sehen", aufbau["mg_noe"])
+        assert not darf(z, "niederschrift.noe_sehen", aufbau["mg_noe"])
+
+    def test_recht_wirkt_nur_in_passenden_bereichsarten(self, aufbau: dict[str, Any]) -> None:
+        gremium = frozenset({bereich(GREMIUM, aufbau["mg_rat"].pk)})
+        kontext = kern.Zugriffskontext(bereiche={"sitzungsgeld.erfassen": gremium, "sitzung.bearbeiten": gremium})
+        z = Zugriff(kontext=kontext)
+        assert darf(z, "sitzung.bearbeiten", aufbau["mg_oe"])
+        assert not darf(z, "sitzungsgeld.erfassen", aufbau["mg_oe"])
+        assert not darf(z, "sitzungsgeld.erfassen")

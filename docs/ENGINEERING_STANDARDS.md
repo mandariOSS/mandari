@@ -33,7 +33,8 @@ werden als ADR unter [`docs/adr/`](adr/) festgehalten. Wie wir planen und auslie
   `self.session_permissions`, Befehle `kontext.rechte` (beide ein `Zugriff`); eine Kopie mit `set(...)` verliert die
   Geltungsbereiche. `scripts/check_session_rechte_ratchet.py` zählt direkte Ö/NÖ-Prüfungen und Rollenrechte am
   Rechtekatalog vorbei je Datei (Baseline `scripts/session_rechte_baseline.json`); sie dürfen nur sinken, nach einem
-  Abbau `--update` im selben PR.
+  Abbau `--update` im selben PR. Die CI vergleicht die Baseline zusätzlich mit der des Zielzweigs (`--basis`): Ihre
+  Summe darf nicht steigen.
 - **Ereignisse veröffentlicht nur der Eigentümer:** Jeder Datenbestand hat genau einen Eigentümer, nur
   er schreibt. `publish()` für einen Ereignistyp steht nur im Paket, das sein Vertrag als `x-owner`
   nennt ([ADR Ereignisverträge](adr/20260929-ereignisvertraege.md)). `ris.*` gehört der Drehscheibe

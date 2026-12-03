@@ -27,8 +27,12 @@ für eine Körperschaft wirkt auf deren Gremien, eine für ein Amt auf die Ämte
   nur Objekte darin.
 - **Nichtöffentliches:** Nichtöffentliche Sitzungen (samt TOPs und Anlagen) bzw. Vorlagen sieht, wer das NÖ-Recht
   (``sitzung.noe_sehen`` bzw. ``vorlage.noe_sehen``) mandantenweit hat, wie bisher mit ``view_non_public_*``, oder es
-  mit Geltungsbereich hat und dort zugleich das Grundrecht: Sitzungen über ihre Gremien (bei gemeinsamer Sitzung alle
-  beteiligten), Vorlagen über ihre Körperschaft, ihr federführendes Amt und die Gremien ihrer Beratungsfolge.
+  mit Geltungsbereich hat und dort zugleich das Grundrecht: Sitzungen (samt Umlaufverfahren) über ihre Gremien (bei
+  gemeinsamer Sitzung alle beteiligten), Vorlagen über ihre Körperschaft und ihr federführendes Amt.
+- **Beratungsfolge nur lesend in der Schnittstelle:** Die Gremien der Beratungsfolge einer Vorlage gelten laut ADR nur
+  zum Lesen. Oberfläche und Befehle filtern mit denselben Listen auch Schreibwege (Bearbeiten, Freigeben, Anlagen);
+  deshalb gibt die Beratungsfolge hier keine Rechte. Nur die rein lesende Sicht der Schnittstelle
+  (``visibility.Sicht``) wertet sie aus (:attr:`Zugriff.vorlage_gremien`).
 
 Ohne eingeschalteten Schalter ergeben die Listenfilter genau die bisherigen Bedingungen aus ``visibility.py``
 (Äquivalenztest in ``test_rechte_pruefung.py``). Die Sicht der Schnittstelle (``visibility.Sicht``) liest dieselben
@@ -57,7 +61,7 @@ SITZUNG_NOE_RECHTE: Final = frozenset({"sitzung.noe_sehen", "niederschrift.noe_s
 #: Arten (etwa „Sitzungen bearbeiten“ für ein Amt) wirken an keinem Objekt und zählen deshalb auch ohne Objekt nicht
 BEREICHSARTEN: Final[dict[str, frozenset[str]]] = {
     **{art: frozenset({GREMIUM}) for art in ("sitzung", "tagesordnung", "niederschrift", "beschluss", "umlauf")},
-    "vorlage": frozenset({KOERPERSCHAFT, AMT, GREMIUM}),
+    "vorlage": frozenset({KOERPERSCHAFT, AMT}),
     "antrag": frozenset({GREMIUM}),
 }
 
@@ -161,9 +165,15 @@ class Zugriff(frozenset[str]):
         """Gilt ``recht`` nur in Geltungsbereichen, nicht mandantenweit? Dann schränken die Listenfilter ein."""
         return not self.mandantenweit(recht) and self._im_bereich(recht)
 
-    def gilt_fuer(self, recht: str, objekt: Any, *, lesen: bool = False) -> bool:
-        """Gilt ``recht`` für dieses Objekt (mandantenweit oder in einem seiner Geltungsbereiche)?"""
-        return self.mandantenweit(recht) or self.kontext.gilt_in(recht, geltungsbereiche(objekt, lesen=lesen))
+    def gilt_fuer(self, recht: str, objekt: Any) -> bool:
+        """
+        Gilt ``recht`` für dieses Objekt: mandantenweit oder in einem Geltungsbereich des Objekts, der zur Objektart des
+        Rechts passt (``BEREICHSARTEN``; „Sitzungsgeld erfassen“ für ein Gremium wirkt an keiner Sitzung)?
+        """
+        if self.mandantenweit(recht):
+            return True
+        arten = BEREICHSARTEN.get(recht.split(".", 1)[0], frozenset())
+        return self.kontext.gilt_in(recht, [b for b in geltungsbereiche(objekt) if b.art in arten])
 
     def _noe_kennungen(self, rechte: tuple[str, str], art: str) -> frozenset[str]:
         """Kennungen der Bereiche einer Art, in denen das NÖ-Recht mit Geltungsbereich gilt und dort das Grundrecht."""
@@ -201,7 +211,10 @@ class Zugriff(frozenset[str]):
 
     @cached_property
     def vorlage_gremien(self) -> frozenset[str]:
-        """Gremien, deren Beratungsfolge nichtöffentliche Vorlagen über einen Geltungsbereich sichtbar macht."""
+        """
+        Gremien, deren Beratungsfolge nichtöffentliche Vorlagen sichtbar macht – nur für die lesende Sicht der
+        Schnittstelle, nie für Oberfläche und Befehle (siehe Moduldokumentation).
+        """
         return self._noe_kennungen(VORLAGE_NOE, GREMIUM)
 
     # -- Listenfilter --------------------------------------------------------------------------------------------
@@ -219,9 +232,7 @@ class Zugriff(frozenset[str]):
         if not self.nur_im_bereich(recht):
             return None
         kennungen = self.kontext.kennungen
-        teile = vorlagen_der_bereiche_q(
-            kennungen(recht, KOERPERSCHAFT), kennungen(recht, AMT), kennungen(recht, GREMIUM), prefix
-        )
+        teile = vorlagen_der_bereiche_q(kennungen(recht, KOERPERSCHAFT), kennungen(recht, AMT), (), prefix)
         return teile or _leer(prefix)
 
     def _sitzung_noe_q(self, prefix: str, oeffentlich: Q) -> Q | None:
@@ -235,9 +246,7 @@ class Zugriff(frozenset[str]):
         """Ö/NÖ-Teil für Vorlagen: ``oeffentlich`` oder Vorlage mit sichtbarem Nichtöffentlichen; ``None`` = alle."""
         if self.alle_noe_vorlagen:
             return None
-        bereich_q = vorlagen_der_bereiche_q(
-            self.vorlage_koerperschaften, self.vorlage_aemter, self.vorlage_gremien, prefix
-        )
+        bereich_q = vorlagen_der_bereiche_q(self.vorlage_koerperschaften, self.vorlage_aemter, (), prefix)
         return oeffentlich if bereich_q is None else oeffentlich | bereich_q
 
     def sitzung_q(self, prefix: str = "") -> Q:
@@ -261,6 +270,19 @@ class Zugriff(frozenset[str]):
             self._vorlage_grund_q(prefix),
             self._vorlage_noe_q(prefix, Q(**{f"{prefix}is_public": True})),
         )
+
+    def umlauf_q(self, prefix: str = "") -> Q:
+        """Umlaufverfahren: wie Sitzungen ihres Gremiums – nichtöffentliche nur mit dem NÖ-Recht für Sitzungen."""
+        grund: Q | None = None
+        if self.nur_im_bereich(SITZUNG_NOE[1]):
+            gremien = sorted(self.kontext.kennungen(SITZUNG_NOE[1], GREMIUM))
+            grund = Q(**{f"{prefix}organization_id__in": gremien})
+        noe: Q | None = None
+        if not self.alle_noe_sitzungen:
+            noe = Q(**{f"{prefix}is_public": True})
+            if self.sitzung_gremien:
+                noe |= Q(**{f"{prefix}organization_id__in": sorted(self.sitzung_gremien)})
+        return _und(grund, noe)
 
     def anlage_q(self, prefix: str = "") -> Q:
         """
@@ -313,7 +335,7 @@ class Zugriff(frozenset[str]):
 
     def _grund(self, recht: str, objekt: Any) -> bool:
         """Grundrecht wie in den Listenfiltern: Nur wer es ausschließlich mit Geltungsbereich hat, wird eingeschränkt."""
-        return not self.nur_im_bereich(recht) or self.kontext.gilt_in(recht, geltungsbereiche(objekt, lesen=True))
+        return not self.nur_im_bereich(recht) or self.gilt_fuer(recht, objekt)
 
     def sieht_noe_sitzung(self, meeting: Any) -> bool:
         """Sieht die Person die nichtöffentlichen Inhalte dieser Sitzung (samt TOPs)?"""
@@ -327,11 +349,9 @@ class Zugriff(frozenset[str]):
         """Sieht die Person diese Vorlage mit ihren nichtöffentlichen Inhalten?"""
         if self.alle_noe_vorlagen:
             return True
-        if str(paper.body_id) in self.vorlage_koerperschaften or str(paper.lead_department_id) in self.vorlage_aemter:
-            return True
-        if self.vorlage_gremien:
-            return any(str(c.organization_id) in self.vorlage_gremien for c in paper.consultations.all())
-        return False
+        return (
+            str(paper.body_id) in self.vorlage_koerperschaften or str(paper.lead_department_id) in self.vorlage_aemter
+        )
 
     def sieht_sitzung(self, meeting: Any) -> bool:
         """Einzelne Sitzung nach :meth:`sitzung_q`."""
@@ -347,12 +367,21 @@ class Zugriff(frozenset[str]):
         """Einzelne Vorlage nach :meth:`vorlage_q`."""
         return self._grund(VORLAGE_NOE[1], paper) and (bool(paper.is_public) or self.sieht_noe_vorlage(paper))
 
+    def sieht_umlauf(self, umlauf: Any) -> bool:
+        """Einzelnes Umlaufverfahren nach :meth:`umlauf_q`."""
+        if not self._grund(SITZUNG_NOE[1], umlauf):
+            return False
+        return bool(umlauf.is_public) or self.alle_noe_sitzungen or str(umlauf.organization_id) in self.sitzung_gremien
+
     def sieht_anlage(self, session_file: Any) -> bool:
         """Einzelne Anlage nach :meth:`anlage_q`, mit dem Grundrecht des Elternobjekts (``file_service.file_visible``)."""
         return self._anlage(session_file, grundrecht=True)
 
     def sieht(self, objekt: Any) -> bool:
-        """Regel für Nichtöffentliches an einem geladenen Objekt; Objekte ohne Öffentlichkeit gelten als sichtbar."""
+        """
+        Regel für Nichtöffentliches an einem geladenen Objekt. Objekte ohne Merkmal ``is_public`` gelten als sichtbar;
+        ein Objekt mit diesem Merkmal, das die Regel nicht kennt, ist ein Programmierfehler (``ValueError``).
+        """
         name = type(objekt).__name__
         if name == "SessionMeeting":
             return self.sieht_sitzung(objekt)
@@ -364,6 +393,10 @@ class Zugriff(frozenset[str]):
             return self.sieht_sitzung(objekt.meeting)
         if name == "SessionFile":
             return self._anlage(objekt, grundrecht=False)
+        if name == "SessionCircularResolution":
+            return self.sieht_umlauf(objekt)
+        if hasattr(objekt, "is_public"):
+            raise ValueError(f"Für {name} kennt die zentrale Prüfung keine Regel für Nichtöffentliches")
         return True
 
     def _anlage(self, session_file: Any, *, grundrecht: bool) -> bool:
@@ -420,18 +453,14 @@ def als_zugriff(rechte: Collection[str]) -> Zugriff:
 # =============================================================================
 
 
-def _ist_leserecht(recht: str) -> bool:
-    aktion = recht.split(".", 1)[1]
-    return aktion == "sehen" or aktion.endswith("_sehen")
-
-
 def geltungsbereiche(objekt: Any, *, lesen: bool = False) -> list[kern.Bereich]:
     """
     Geltungsbereiche eines Objekts (ADR „Rechte mit Geltungsbereich“).
 
-    Sitzung, TOP und Niederschrift: die beteiligten Gremien (die Körperschaft erfasst der Bereichsbaum). Vorlage: ihre
-    Körperschaft, das federführende Amt und – nur zum Lesen – die Gremien der Beratungsfolge. Antrag: das Zielgremium.
-    Anlage: die ihres Elternobjekts. Andere Objekte haben keinen; für sie wirken nur mandantenweite Rechte.
+    Sitzung, TOP und Niederschrift: die beteiligten Gremien (die Körperschaft erfasst der Bereichsbaum). Umlaufverfahren:
+    sein Gremium. Vorlage: ihre Körperschaft, das federführende Amt und mit ``lesen`` die Gremien der Beratungsfolge
+    (nur für die lesende Sicht der Schnittstelle; Oberfläche und Befehle fragen ohne ``lesen``). Antrag: das
+    Zielgremium. Anlage: die ihres Elternobjekts. Andere Objekte haben keinen; für sie wirken nur mandantenweite Rechte.
     """
     name = type(objekt).__name__
     if name == "SessionMeeting":
@@ -445,8 +474,9 @@ def geltungsbereiche(objekt: Any, *, lesen: bool = False) -> list[kern.Bereich]:
         if lesen:
             bereiche += [bereich(GREMIUM, c.organization_id) for c in objekt.consultations.all() if c.organization_id]
         return bereiche
-    if name == "SessionApplication":
-        return [bereich(GREMIUM, objekt.target_organization_id)] if objekt.target_organization_id else []
+    if name in ("SessionApplication", "SessionCircularResolution"):
+        kennung = objekt.target_organization_id if name == "SessionApplication" else objekt.organization_id
+        return [bereich(GREMIUM, kennung)] if kennung else []
     if name == "SessionFile":
         from apps.session.services.file_service import file_parent
 
@@ -476,11 +506,16 @@ def darf(zugriff: Collection[str], recht: str, objekt: Any = None) -> bool:
         sitzung = objekt if type(objekt).__name__ == "SessionMeeting" else getattr(objekt, "meeting", None)
         if sitzung is None:
             raise ValueError(f"{recht} gilt nur für Sitzungen, TOPs und Niederschriften")
-        return zugriff.gilt_fuer(SITZUNG_NOE[1], sitzung) and zugriff.sieht_noe_sitzung(sitzung)
+        # Das Recht selbst muss an der Sitzung gelten (Niederschrift eigens), dazu das Grundrecht und die NÖ-Regel
+        return (
+            zugriff.gilt_fuer(recht, sitzung)
+            and zugriff.gilt_fuer(SITZUNG_NOE[1], sitzung)
+            and zugriff.sieht_noe_sitzung(sitzung)
+        )
     if recht == VORLAGE_NOE[0]:
         if type(objekt).__name__ != "SessionPaper":
             raise ValueError(f"{recht} gilt nur für Vorlagen")
-        return zugriff.gilt_fuer(VORLAGE_NOE[1], objekt, lesen=True) and zugriff.sieht_noe_vorlage(objekt)
-    if not zugriff.gilt_fuer(recht, objekt, lesen=_ist_leserecht(recht)):
+        return zugriff.gilt_fuer(VORLAGE_NOE[1], objekt) and zugriff.sieht_noe_vorlage(objekt)
+    if not zugriff.gilt_fuer(recht, objekt):
         return False
     return zugriff.sieht(objekt)
