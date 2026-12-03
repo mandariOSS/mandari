@@ -28,7 +28,9 @@ TEMPLATE = "work/motions/public/submission_confirm.html"
 
 def _no_store(response: HttpResponse) -> HttpResponse:
     response["Cache-Control"] = "no-store"
-    response["Referrer-Policy"] = "no-referrer"
+    # same-origin statt no-referrer: Bei no-referrer senden Browser beim Absenden des Formulars „Origin: null“, und die
+    # CSRF-Prüfung lehnt die Rückmeldung ab. same-origin gibt die Adresse mit dem Token ebenfalls nie an fremde Seiten
+    response["Referrer-Policy"] = "same-origin"
     response["X-Robots-Tag"] = "noindex, nofollow"
     return response
 
