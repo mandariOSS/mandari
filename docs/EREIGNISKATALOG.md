@@ -131,6 +131,7 @@ die diese Person nennen, im Journal geleert.
 | `session.file.upload` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage hochladen |
 | `session.fileblob.purge` | Befehl | 1 | `apps.session` | nichtoeffentlich | Inhalt endgültig löschen |
 | `session.four_eyes.configure` | Befehl | 1 | `apps.session` | intern | Vier-Augen-Prinzip einstellen |
+| `session.grant.changed` | Ereignis | 1 | `apps.session` | personenbezogen | Rollenzuweisung geändert |
 | `session.implementation.update` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beschlusskontrolle pflegen |
 | `session.implementation_tracking.save` | Befehl | 1 | `apps.session` | intern | Umsetzungsstand veröffentlichen |
 | `session.invitation.accept` | Befehl | 1 | `apps.session` | personenbezogen | Einladung annehmen |
@@ -261,6 +262,8 @@ die diese Person nennen, im Journal geleert.
 | `work.appointment_poll.share_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage einschalten |
 | `work.approval.decide` | Befehl | 1 | `apps.work` | intern | Freigabe entscheiden |
 | `work.approval.request` | Befehl | 1 | `apps.work` | intern | Freigabe anfragen |
+| `work.calendar_device.create` | Befehl | 1 | `apps.work` | intern | Zugang für ein Kalenderprogramm anlegen |
+| `work.calendar_device.delete` | Befehl | 1 | `apps.work` | intern | Zugang für ein Kalenderprogramm entfernen |
 | `work.calendar_feed.regenerate` | Befehl | 1 | `apps.work` | personenbezogen | Kalender-Feed erneuern |
 | `work.change_request.approve` | Befehl | 1 | `apps.work` | personenbezogen | Änderungsantrag genehmigen |
 | `work.change_request.reject` | Befehl | 1 | `apps.work` | personenbezogen | Änderungsantrag ablehnen |
@@ -1871,6 +1874,58 @@ Beispiel 2:
   "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
   "person": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968",
   "kind": "monthly"
+}
+```
+
+### session.grant.changed v1
+
+**Rollenzuweisung geändert.** Eine Rollenzuweisung in Session wurde vergeben, ist abgelaufen oder wurde aufgehoben (ADR „Rechte mit Geltungsbereich“, Issue #775). Ein Ereignis je Zuweisung, nicht je Recht; auch für die Zuweisungen, die die Rollen eines Zugangs spiegeln. Ob ein Recht wirkt, hängt zusätzlich vom Zugang ab (deaktiviert, gelöscht): Diese Änderungen meldet das Ereignis nicht. Nur Kennungen und Codes. Aggregat: RoleAssignment.
+
+- Art: Ereignis
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.grant.changed/v1.json`](../mandari/hub/contracts/schemas/session.grant.changed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `assignment` | ja | Zeichenkette (uuid) | Kennung der Zuweisung. |
+| `user` | ja, Person | Zeichenkette (uuid) | Konto der Person (User). |
+| `session_user` | ja, Person | Zeichenkette (uuid) | Zugang der Person im Session-Mandanten (SessionUser). |
+| `role` | ja | Zeichenkette (uuid) | Kennung der Rolle. |
+| `scope_type` | ja | Code: `mandant`, `koerperschaft`, `gremium`, `amt` | Art des Geltungsbereichs: mandant (ganzer Mandant), koerperschaft, gremium oder amt. |
+| `scope_id` | nein | Zeichenkette (uuid) | Kennung des Geltungsbereichs; fehlt beim ganzen Mandanten. |
+| `source` | ja | Code: `manuell`, `mandat`, `stelle`, `vertretung`, `migration` | Quelle der Zuweisung: manuell, mandat, stelle, vertretung, migration. |
+| `change` | ja | Code: `granted`, `expired`, `revoked` | granted (vergeben; ab wann sie wirkt, sagt valid_from), expired (abgelaufen), revoked (aufgehoben). |
+| `valid_from` | nein | Zeichenkette (date) | Beginn der Gültigkeit (einschließlich); fehlt bei sofortiger Wirkung. |
+| `valid_until` | nein | Zeichenkette (date) | Ende der Gültigkeit (einschließlich); fehlt bei unbefristeten Zuweisungen. |
+
+Beispiel 1:
+
+```json
+{
+  "assignment": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
+  "user": "01234567-89ab-4cde-8f01-23456789abcd",
+  "session_user": "fedcba98-7654-4321-8fed-cba987654321",
+  "role": "89abcdef-0123-4567-89ab-cdef01234567",
+  "scope_type": "mandant",
+  "source": "manuell",
+  "change": "granted"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "assignment": "6c2e8b4f-3d5a-4f9b-8c7e-1a2b3c4d5e6f",
+  "user": "01234567-89ab-4cde-8f01-23456789abcd",
+  "session_user": "fedcba98-7654-4321-8fed-cba987654321",
+  "role": "89abcdef-0123-4567-89ab-cdef01234567",
+  "scope_type": "amt",
+  "scope_id": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "source": "manuell",
+  "change": "revoked",
+  "valid_until": "2027-03-31"
 }
 ```
 
@@ -7693,6 +7748,8 @@ Beispiel 1:
 | `invitees` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Eingeladenen; neu Eingeladene werden benachrichtigt, Abgewählte fallen weg. |
 | `visibility` | nein | Code: `organization`, `meeting_type`, `private` | Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder nur die Person und die Eingeladenen; ohne Angabe alle Mitglieder. |
 | `meeting_type` | nein | Zeichenkette oder null (uuid) | Sitzungsart, deren Teilnehmende den Termin sehen (bei dieser Sichtbarkeit nötig). |
+| `calendar_uid` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Kennung (UID) des Termins in einem Kalenderprogramm, das über CalDAV abgleicht; liegt verschlüsselt. |
+| `calendar_resource` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Name der Datei des Termins beim Abgleich über CalDAV; liegt verschlüsselt. |
 
 Beispiel 1:
 
@@ -8056,6 +8113,48 @@ Beispiel 1:
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "approver": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f",
   "approval_type": "chair"
+}
+```
+
+### work.calendar_device.create v1
+
+**Zugang für ein Kalenderprogramm anlegen.** Legt einen eigenen Zugang für den Abgleich über CalDAV an (Issue #1489): Benutzername ist die E-Mail-Adresse des Kontos, das Passwort ist signiert und wird nicht gespeichert; die Seite zeigt es einmal. Der Zugang erlaubt nur den Kalender der Organisation. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen. Die Quittung nennt die Kennung des Zugangs. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.calendar_device.create/v1.json`](../mandari/hub/contracts/schemas/work.calendar_device.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Name des Geräts oder Programms, etwa „iPhone“; liegt verschlüsselt. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "iPhone"
+}
+```
+
+### work.calendar_device.delete v1
+
+**Zugang für ein Kalenderprogramm entfernen.** Entfernt einen eigenen Zugang für den Abgleich über CalDAV (Issue #1489); sein Passwort gilt sofort nicht mehr. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Ein fremder oder unbekannter Zugang ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.calendar_device.delete/v1.json`](../mandari/hub/contracts/schemas/work.calendar_device.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Zugangs. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 

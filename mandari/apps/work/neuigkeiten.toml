@@ -34,6 +34,13 @@
 datum = 2026-12-03
 version = ""
 bereich = "kalender"
+titel = "Termine gleichen sich mit Ihrem Kalenderprogramm ab, in beide Richtungen."
+text = """Unter „Kalenderprogramme verbinden“ legen Sie für Ihr Handy oder Thunderbird einen Zugang an. Danach erscheinen Ihre Termine dort, und was Sie im Kalenderprogramm anlegen oder ändern, steht auch in mandari. Den Weg finden Sie im Profil beim Kalender-Abruf."""
+
+[[eintrag]]
+datum = 2026-12-03
+version = ""
+bereich = "kalender"
 titel = "Terminumfragen erreichen auch Gäste ohne Konto."
 text = """In einer Terminumfrage erzeugen Sie unter „Gäste ohne Konto“ einen Link. Gäste antworten darüber mit ihrem Namen und sehen nur diese Umfrage. Beim Anlegen legen Sie fest, ob die Antworten der anderen sofort, erst nach der eigenen Antwort oder erst nach der Frist sichtbar sind."""
 
@@ -95,6 +102,13 @@ text = """Schaltet Ihre Verwaltung die Verschlüsselung ein, lesen Kommentare an
 auf ihren Geräten, nicht der Server. Richten Sie sie einmal auf der Seite „Ende-zu-Ende-Verschlüsselung“ ein \
 und bewahren Sie die Wiederherstellungs-Passphrase gut auf: Mit ihr lesen Sie frühere Kommentare auch auf einem \
 neuen Gerät. Titel, Beschreibung und wer wann kommentiert hat, bleiben sichtbar."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "recherche"
+titel = "Die Recherche findet Vorgänge auch über ihre Bedeutung."
+text = """Suchen Sie nach „Radwege an Schulen“, findet die Recherche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“, und liest dafür auch den Text der Dokumente. Ihre Suchanfrage verlässt dabei den Betrieb nicht. An jedem Vorgang stehen ähnliche Vorgänge. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""
 
 [[eintrag]]
 datum = 2026-12-02

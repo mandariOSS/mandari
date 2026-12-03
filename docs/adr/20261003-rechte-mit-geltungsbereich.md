@@ -146,6 +146,15 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
   Geltungsbereichs, Quelle, Art der Änderung (`granted`, `expired`, `revoked`) und Ende der Gültigkeit. Ein
   Ereignis je Zuweisung, nicht je Recht. Vertrag und erste Veröffentlichung kommen mit #775; der tägliche Lauf
   der Mandatsrechte meldet abgelaufene Zuweisungen.
+- **Nachtrag zur Umsetzung (#775):** `granted` heißt „vergeben“; ab wann die Zuweisung wirkt, sagt `valid_from`.
+  Das Ereignis nennt Konto (`user`) und Zugang (`session_user`). Gemeldet wird in `rechte/zuweisungen.py`, auch
+  für die Spiegel der Rollen eines Zugangs – und zwar im Signal `m2m_changed` auf `SessionUser.roles`, das den
+  Spiegel ohnehin führt. Das weicht bewusst von der Regel der Ereignistechnik ab („Signale schreiben nie
+  Ereignisse“, ADR Ereignistechnik, Nachtrag Session): Rollen ändern sich auch im Django-Admin, in Skripten und
+  durch ältere Wege; nur das Signal sieht jede Änderung, und ein fehlender Entzug wäre für die Projektion
+  „Profil Mandat“ sicherheitsrelevant. Aus demselben Grund meldet auch der Abgleich nach `migrate`, was er
+  nachholt. Es gilt der Schalter der Session-Ereignisse des Mandanten (aus, Schatten, aktiv). Deaktivieren
+  oder Löschen eines Zugangs meldet das Ereignis nicht; wer daraus Zugriffe ableitet, prüft zusätzlich den Zugang.
 - **`core.membership.changed`** (besteht, Eigentümer `apps.tenants`) bleibt das Ereignis für Mitgliedschaften
   in Work.
 - Die Projektion „Profil Mandat“ der Datendrehscheibe leitet den Entzug des Zugriffs (`accessRevoked`) aus
