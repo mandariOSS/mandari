@@ -143,7 +143,7 @@ class BelegToolContext(WorkToolContext):
     wissen: Any = None
 
     def werkzeuge(self) -> list[dict[str, Any]]:
-        werkzeuge = list(chat_tools.TOOLS)
+        werkzeuge = list(chat_tools.werkzeuge())
         if self.fraktionen:
             werkzeuge.append(chat_tools.ZUSATZWERKZEUGE[chat_tools.FRAKTIONSVORGAENGE])
         if self._wissensbasis():
