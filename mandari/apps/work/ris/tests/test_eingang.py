@@ -242,7 +242,7 @@ def gelesen(*koepfe: str) -> EmailMessage:
     import email.policy
 
     roh = "\r\n".join([*koepfe, "To: x@mandari.example", "", "Text"]).encode()
-    return cast(EmailMessage, email.message_from_bytes(roh, policy=email.policy.default))
+    return email.message_from_bytes(roh, policy=email.policy.default)
 
 
 def test_absender_nur_eindeutig_und_vom_eigenen_server_bestaetigt() -> None:
