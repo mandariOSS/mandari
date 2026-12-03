@@ -4,7 +4,7 @@ bis zum Verwerfen; mit der früheren Passphrase liest dieses Gerät die Sitzunge
 {% endcomment %}
 <template x-if="vorherige">
     <c-rahmen.abschnitt titel="Frühere Schlüsselsicherung" titel_id="e2e-vorherige-h" class="space-y-2">
-        <p class="max-w-prose">Nach dem Neueinrichten bleibt Ihre frühere Sicherung bis <span x-text="new Date(vorherige).toLocaleDateString('de-DE')"></span>. Mit der früheren Passphrase lesen Sie frühere Kommentare auf diesem Gerät wieder.</p>
+        <p class="max-w-prose">Nach dem Neueinrichten bleibt Ihre frühere Sicherung bis <span x-text="vorherigeBis"></span>. Mit der früheren Passphrase lesen Sie frühere Kommentare auf diesem Gerät wieder.</p>
         <form class="flex flex-wrap items-end gap-x-3 gap-y-2" @submit.prevent="vorherigeEinlesen()">
             <div>
                 <label for="e2e-vorher-passphrase" class="block font-medium">Frühere Passphrase</label>

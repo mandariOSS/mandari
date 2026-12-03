@@ -188,6 +188,8 @@ export const e2eEinrichtung = defineComponent(() => ({
   passwort: '',
   /** Frühere Sicherung nach einem Neueinrichten: gilt bis (ISO-Zeit) oder leer */
   vorherige: '',
+  /** Dasselbe als Datum für die Anzeige (der CSP-Build von Alpine wertet `new Date(…)` nicht aus) */
+  vorherigeBis: '',
   vorherPassphrase: '',
   aufbewahrt: false,
   eingabe: '',
@@ -328,6 +330,7 @@ export const e2eEinrichtung = defineComponent(() => ({
       this.aktiv = status.aktiv
       this.tresor = status.tresor
       this.vorherige = status.vorherige || ''
+      this.vorherigeBis = this.vorherige ? new Date(this.vorherige).toLocaleDateString('de-DE') : ''
       this.kennung = status.kennung
       this.geraete = status.geraete
       const maschine = await E2EMaschine.fuer(this.org, true)
