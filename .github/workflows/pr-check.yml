@@ -785,6 +785,12 @@ jobs:
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
         run: cd mandari && npm run test:icons
 
+      # Alpine-Ausdrücke, die der CSP-Build von Alpine nicht ausführen kann, dürfen je Template nur weniger werden
+      # (Baseline scripts/alpine_csp_baseline.json, Issue #172)
+      - name: Alpine-Ausdrücke für den CSP-Build (dürfen nur sinken)
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
+        run: cd mandari && npm run test:alpine-csp
+
       # Meldungen unten rechts und Hinweise auf neue Benachrichtigungen: jede einmal, schließbar (#1454)
       - name: Frontend-Unit-Tests (Meldungen und Benachrichtigungs-Hinweise)
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}

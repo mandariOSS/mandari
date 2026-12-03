@@ -1,8 +1,7 @@
 {% load static permission_tags %}
 <!DOCTYPE html>
 <html lang="de" class="scroll-smooth"
-      x-data="{ darkMode: localStorage.getItem('darkMode') === 'true' }"
-      x-init="$watch('darkMode', val => localStorage.setItem('darkMode', val))"
+      x-data="hellDunkel"
       :class="{ 'dark': darkMode }">
 <head>
     <meta charset="UTF-8">
@@ -44,30 +43,7 @@
 {# noe-verdeckt, data-noe-marke: Sichtschutz für Nichtöffentliches, Zustand und Marke der Anmeldung vom Server (apps/work/sichtschutz.py, #1201) #}
 <body class="bg-[#faf9f7] dark:bg-gray-900 text-gray-900 dark:text-gray-100{% if not noe_sichtbar %} noe-verdeckt{% endif %}" data-org-slug="{{ organization.slug }}"{% if user.is_authenticated %} data-konto="{{ user.pk }}"{% endif %} data-noe-marke="{{ noe_marke }}">
     {% if demo_instance %}{% include "partials/demo_hinweis.html" %}{% endif %}
-    <div class="work-layout" x-data="{
-        sidebarOpen: false,
-        sidebarCollapsed: localStorage.getItem('sidebarCollapsed') === 'true',
-        docViewerUrl: '',
-        docViewerName: '',
-        docViewerMeta: '',
-        docViewerLoading: false,
-        docViewerError: false,
-        _docTimeout: null,
-        openDoc(url, name, meta) {
-            this.docViewerUrl = url;
-            this.docViewerName = name || 'Dokument';
-            this.docViewerMeta = meta || '';
-            this.docViewerLoading = true;
-            this.docViewerError = false;
-            clearTimeout(this._docTimeout);
-            this._docTimeout = setTimeout(() => {
-                if (this.docViewerLoading) {
-                    this.docViewerLoading = false;
-                    this.docViewerError = true;
-                }
-            }, 30000);
-        }
-    }">
+    <div class="work-layout" x-data="workAltRahmen">
         <!-- Mobile Sidebar Overlay -->
         <div class="work-sidebar-overlay"
              :class="{ 'open': sidebarOpen }"

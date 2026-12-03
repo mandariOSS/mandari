@@ -145,6 +145,8 @@
 		path /oparl/* /nachweis/* /kalender/* /feedback/* /csp-report/*
 		# Rückmeldelinks aus Ladungsmails (#225, #634); test_caddy_routen.py gleicht die Liste mit mandari/urls.py ab
 		path /ladung/*
+		# Abgleich mit dem eigenen Kalenderprogramm über CalDAV (#1489), mit Auffinden über /.well-known/caldav
+		path /caldav/* /.well-known/caldav
 		# Katalog der offenen Ratsinformationen nach DCAT-AP.de für Datenportale und CKAN-kompatible Lese-Endpunkte (#104)
 		path /data/dcat/* /data/ckan/*
 		# OpenID-Connect-Anbieter (#1206), ohne OIDC_PROVIDER_ENABLED antwortet die Anwendung mit 404; Metadaten der
