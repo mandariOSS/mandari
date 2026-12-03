@@ -25,7 +25,12 @@ from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action
 from unfold.widgets import UnfoldAdminTextInputWidget
 
-from apps.common.admin_mixins import ImmutableAdminMixin, confirm_before_change, status_pill
+from apps.common.admin_mixins import (
+    GeheimtextNichtSortierbarMixin,
+    ImmutableAdminMixin,
+    confirm_before_change,
+    status_pill,
+)
 
 from . import audit
 from .models import (
@@ -187,7 +192,7 @@ class SessionBodyInline(TabularInline):
 
 
 @admin.register(SessionTenant)
-class SessionTenantAdmin(ModelAdmin):
+class SessionTenantAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Session tenants."""
 
     inlines = [SessionBodyInline]
@@ -439,7 +444,7 @@ class SessionTenantAdmin(ModelAdmin):
 
 
 @admin.register(SessionRole)
-class SessionRoleAdmin(ModelAdmin):
+class SessionRoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Session roles (role definitions only, no user assignments)."""
 
     list_display = ["name", "tenant", "is_admin", "is_system_role", "priority"]
@@ -1006,7 +1011,7 @@ class SessionConsultationAdmin(ModelAdmin):
 
 
 @admin.register(SessionApplication)
-class SessionApplicationAdmin(ModelAdmin):
+class SessionApplicationAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session applications.
 
@@ -1213,7 +1218,7 @@ class SessionProtocolAdmin(ModelAdmin):
 
 
 @admin.register(SessionAuditLog)
-class SessionAuditLogAdmin(ImmutableAdminMixin, ModelAdmin):
+class SessionAuditLogAdmin(GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, ModelAdmin):
     """
     Admin for Session audit logs.
 
@@ -1273,7 +1278,7 @@ TOKEN_ADD_HINT = (
 
 
 @admin.register(SessionAPIToken)
-class SessionAPITokenAdmin(ModelAdmin):
+class SessionAPITokenAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session API tokens.
 

@@ -10,6 +10,7 @@ als auch zu ``InlineModelAdmin.has_add_permission(request, obj)``.
 from typing import Any
 
 from django.contrib.admin import helpers
+from django.core.exceptions import FieldDoesNotExist
 from django.http import HttpRequest, HttpResponse
 from django.template.response import TemplateResponse
 from django.utils.html import format_html
@@ -35,6 +36,37 @@ class ImmutableAdminMixin(ReadOnlyAdminMixin):
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False
+
+
+def sortierpfad(model_admin: Any, spalte: Any) -> str | None:
+    """Wonach die Admin-Liste eine Spalte sortiert: das Feld selbst oder ``admin_order_field`` einer Methode."""
+    if isinstance(spalte, str):
+        try:
+            model_admin.model._meta.get_field(spalte)
+        except FieldDoesNotExist:
+            spalte = getattr(model_admin, spalte, None) or getattr(model_admin.model, spalte, None)
+        else:
+            return spalte
+    ordnung = getattr(spalte, "admin_order_field", None)
+    return ordnung if isinstance(ordnung, str) else None
+
+
+class GeheimtextNichtSortierbarMixin:
+    """
+    Spalten mit verschlüsselten Feldern (auch über ``admin_order_field``) sind in der Admin-Liste nicht sortierbar:
+    Die Datenbank sortierte nach dem Geheimtext, die Reihenfolge wäre sinnlos (``apps/common/feldverschluesselung.py``).
+    """
+
+    def get_sortable_by(self, request: HttpRequest) -> Any:
+        from apps.common.feldverschluesselung import pfad_verschluesselt
+
+        spalten = super().get_sortable_by(request)  # type: ignore[misc]
+        erlaubt = []
+        for spalte in spalten:
+            pfad = sortierpfad(self, spalte)
+            if pfad is None or not pfad_verschluesselt(self.model, pfad):  # type: ignore[attr-defined]
+                erlaubt.append(spalte)
+        return erlaubt
 
 
 class SingletonAdminMixin:
