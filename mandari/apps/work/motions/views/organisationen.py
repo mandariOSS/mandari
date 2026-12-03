@@ -18,6 +18,7 @@ from typing import Any
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpResponse, JsonResponse
+from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -64,31 +65,33 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
     def _ziel(self) -> tuple[Motion | None, DocumentFolder | None]:
         from apps.work.befehle.antrag_freigaben import ordner_verwalten_erlaubt
 
+        ansicht: Any = self
         if "motion_id" in self.kwargs:
-            motion = get_object_or_404(Motion, id=self.kwargs["motion_id"], organization=self.organization)
-            if motion.access_level(self.membership, status_lock=False) == "none":
+            motion = get_object_or_404(Motion, id=self.kwargs["motion_id"], organization=ansicht.organization)
+            if motion.access_level(ansicht.membership, status_lock=False) == "none":
                 raise Http404("Dokument nicht gefunden")
-            if motion.status == "deleted" or not motion.can_share(self.membership):
+            if motion.status == "deleted" or not motion.can_share(ansicht.membership):
                 raise PermissionDenied("Keine Berechtigung, dieses Dokument zu teilen.")
             return motion, None
-        folder = _get_org_folder_or_404(self.organization, self.kwargs["folder_id"], self.membership)
-        if folder.is_sworn_in_only() or not ordner_verwalten_erlaubt(self.membership, folder):
+        finden: Any = _get_org_folder_or_404
+        folder: DocumentFolder = finden(ansicht.organization, self.kwargs["folder_id"], ansicht.membership)
+        if folder.is_sworn_in_only() or not ordner_verwalten_erlaubt(ansicht.membership, folder):
             raise PermissionDenied("Keine Berechtigung, diesen Ordner zu teilen.")
         return None, folder
 
     def _adresse(self) -> str:
+        ansicht: Any = self
+        slug = str(ansicht.organization.slug)
         if "motion_id" in self.kwargs:
             return reverse(
-                "work:document_organisationen",
-                kwargs={"org_slug": self.organization.slug, "motion_id": self.kwargs["motion_id"]},
+                "work:document_organisationen", kwargs={"org_slug": slug, "motion_id": self.kwargs["motion_id"]}
             )
-        return reverse(
-            "work:folder_organisationen",
-            kwargs={"org_slug": self.organization.slug, "folder_id": self.kwargs["folder_id"]},
-        )
+        return reverse("work:folder_organisationen", kwargs={"org_slug": slug, "folder_id": self.kwargs["folder_id"]})
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs)
+        oben: Any = super()
+        context: dict[str, Any] = oben.get_context_data(**kwargs)
+        ansicht: Any = self
         motion, folder = self._ziel()
         suche = (self.request.GET.get("q") or "").strip()[:100]
         context.update(
@@ -96,17 +99,20 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
                 "active_nav": "documents",
                 "ziel_dokument": motion,
                 "ziel_ordner": folder,
-                "ziel_titel": motion.title if motion else folder.name,  # type: ignore[union-attr]
-                "freigaben": dienst.ausgehende(self.organization, motion=motion, folder=folder),
+                "ziel_titel": motion.title if motion else (folder.name if folder else ""),
+                "freigaben": dienst.ausgehende(ansicht.organization, motion=motion, folder=folder),
                 "suche": suche,
-                "treffer": dienst.verzeichnis(self.organization, suche) if suche else [],
+                "treffer": dienst.verzeichnis(ansicht.organization, suche) if suche else [],
                 "suche_zu_kurz": bool(suche) and len(suche) < dienst.SUCHE_MINDESTENS,
-                "mit_partei": bool(dienst.partei_wurzeln(self.organization)),
+                "mit_partei": bool(dienst.partei_wurzeln(ansicht.organization)),
                 "heute": timezone.localdate().isoformat(),
                 "zurueck": (
-                    reverse("work:document_editor", kwargs={"org_slug": self.organization.slug, "motion_id": motion.id})
+                    reverse(
+                        "work:document_editor", kwargs={"org_slug": ansicht.organization.slug, "motion_id": motion.id}
+                    )
                     if motion
-                    else reverse("work:documents", kwargs={"org_slug": self.organization.slug}) + f"?ordner={folder.id}"  # type: ignore[union-attr]
+                    else reverse("work:documents", kwargs={"org_slug": ansicht.organization.slug})
+                    + f"?ordner={folder.id if folder else ''}"
                 ),
                 "adresse": self._adresse(),
             }
@@ -125,7 +131,9 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
             return redirect(self._adresse())
         if aktion != ANLEGEN:
             return redirect(self._adresse())
-        inhalt: dict[str, Any] = {"document": str(motion.id)} if motion else {"folder": str(folder.id)}  # type: ignore[union-attr]
+        inhalt: dict[str, Any] = (
+            {"document": str(motion.id)} if motion else {"folder": str(folder.id if folder else "")}
+        )
         if request.POST.get("organization"):
             inhalt["organization"] = request.POST["organization"]
         elif request.POST.get("short_name", "").strip():
@@ -156,15 +164,17 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     permission_required = "motions.view"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs)
-        darf_verwalten = self.membership.has_permission(dienst.VERWALTEN)
+        oben: Any = super()
+        context: dict[str, Any] = oben.get_context_data(**kwargs)
+        ansicht: Any = self
+        darf_verwalten = bool(ansicht.membership.has_permission(dienst.VERWALTEN))
         reiter = "ausgang" if self.request.GET.get("reiter") == "ausgang" and darf_verwalten else "eingang"
         context.update({"active_nav": "documents", "reiter": reiter, "darf_verwalten": darf_verwalten})
         if reiter == "ausgang":
-            context["ausgehende"] = dienst.ausgehende(self.organization)
+            context["ausgehende"] = dienst.ausgehende(ansicht.organization)
             return context
 
-        ordner_freigaben = dienst.geteilte_ordner(self.membership)
+        ordner_freigaben = dienst.geteilte_ordner(ansicht.membership)
         ordner_param = self.request.GET.get("ordner")
         if ordner_param:
             try:
@@ -182,7 +192,7 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                     "ordner_pfad": pfad,
                     "unterordner": [k for k in aktuell.children.order_by("name") if k.id in ordner_freigaben],
                     "ordner_dokumente": list(
-                        Motion.shared_with(self.membership)
+                        Motion.shared_with(ansicht.membership)
                         .filter(folder=aktuell)
                         .select_related("document_type")
                         .order_by("title")
@@ -191,12 +201,14 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             )
             return context
 
-        sichtbar = set(Motion.shared_with(self.membership).values_list("id", flat=True))
+        sichtbar = set(Motion.shared_with(ansicht.membership).values_list("id", flat=True))
         gruppen: dict[Any, dict[str, Any]] = {}
-        for share in dienst.eingehende(self.organization) if external_reader(self.membership) else []:
+        for share in dienst.eingehende(ansicht.organization) if external_reader(ansicht.membership) else []:
             if share.motion_id and share.motion_id not in sichtbar:
                 continue
-            if share.folder_id and (share.folder_id not in ordner_freigaben or share.folder.is_sworn_in_only()):
+            if share.folder is not None and (
+                share.folder_id not in ordner_freigaben or share.folder.is_sworn_in_only()
+            ):
                 continue
             gruppe = gruppen.setdefault(
                 share.organization_id, {"organisation": share.organization, "dokumente": [], "ordner": []}
@@ -209,8 +221,9 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         from apps.work.befehle.organisationsfreigaben import ENTFERNEN as BEFEHL_ENTFERNEN
         from apps.work.befehle.organisationsfreigaben import ENTZIEHEN as BEFEHL_ENTZIEHEN
 
+        ansicht: Any = self
         aktion = request.POST.get("aktion")
-        ziel = reverse("work:organisationsfreigaben", kwargs={"org_slug": self.organization.slug})
+        ziel = reverse("work:organisationsfreigaben", kwargs={"org_slug": ansicht.organization.slug})
         if aktion == ENTFERNEN:
             ergebnis = ausfuehren(request, BEFEHL_ENTFERNEN, {"share": request.POST.get("share", "")})
             _meldung(request, ergebnis, "Freigabe entfernt.")
@@ -271,7 +284,8 @@ class GeteiltesDokumentView(_GeteiltesDokumentMixin, NeueVorlageMixin, WorkViewM
         from ..druck import druck_inhalt
         from ..export_service import ExportTooLargeError
 
-        context = super().get_context_data(**kwargs)
+        oben: Any = super()
+        context: dict[str, Any] = oben.get_context_data(**kwargs)
         motion = self.geteiltes_dokument()
         freigaben = motion._external_shares(self.membership)
         try:
@@ -338,7 +352,7 @@ class GeteilterAnhangView(_GeteiltesDokumentMixin, WorkViewMixin, View):
 
     permission_required = "motions.view"
 
-    def get(self, request: Any, *args: Any, **kwargs: Any) -> HttpResponse:
+    def get(self, request: Any, *args: Any, **kwargs: Any) -> HttpResponseBase:
         from apps.work.files import attachment_response
 
         motion = self.geteiltes_dokument()
@@ -349,7 +363,7 @@ class GeteilterAnhangView(_GeteiltesDokumentMixin, WorkViewMixin, View):
             raise Http404("Datei nicht gefunden.")
         antwort = attachment_response(
             anhang.file,
-            anhang.filename or anhang.file.name.rsplit("/", 1)[-1],
+            anhang.filename or str(anhang.file.name or "").rsplit("/", 1)[-1],
             allow_pdf_inline="vorschau" in request.GET,
         )
         self.protokollieren(motion, DOWNLOAD_ANHANG, anhang_id=str(anhang.pk))

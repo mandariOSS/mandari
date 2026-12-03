@@ -1603,7 +1603,7 @@ class Motion(EncryptionMixin, models.Model):
             level = "edit" if (edit_all or can_edit_own) else base
         return self.apply_status_lock(level, membership) if status_lock else level
 
-    def _external_shares(self, membership) -> list["OrganizationShare"]:
+    def _external_shares(self, membership: Any) -> list["OrganizationShare"]:
         """
         Wirksame Freigaben dieses Dokuments an die Organisation von ``membership`` (Issue #582).
 
@@ -1643,16 +1643,16 @@ class Motion(EncryptionMixin, models.Model):
                     result.append(share)
         return result
 
-    def _external_access_level(self, membership) -> str:
+    def _external_access_level(self, membership: Any) -> str:
         """Stufe für Mitglieder anderer Organisationen: ``view`` mit wirksamer Freigabe, sonst ``none``."""
         return "view" if self._external_shares(membership) else "none"
 
-    def is_external_for(self, membership) -> bool:
+    def is_external_for(self, membership: Any) -> bool:
         """Öffnet ``membership`` dieses Dokument aus einer anderen Organisation (über eine Freigabe)?"""
         return membership is not None and membership.organization_id != self.organization_id
 
     @classmethod
-    def shared_with(cls, membership):
+    def shared_with(cls, membership: Any) -> "models.QuerySet[Motion]":
         """
         Queryset der Dokumente anderer Organisationen, die ``membership`` über Freigaben an ihre Organisation lesen
         darf („Mit uns geteilt“, Issue #582) – Gegenstück zu ``access_level`` für Mitglieder anderer Organisationen.
@@ -2237,7 +2237,7 @@ class OrganizationShare(models.Model):
     def is_expired(self) -> bool:
         return self.expires_at is not None and self.expires_at <= timezone.now()
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         """Nur eigene Dokumente und Ordner, nie „Nichtöffentliche Vorgänge“ (Issue #873), nie an sich selbst."""
         target = self.motion if self.motion_id else self.folder
         if target is None or target.organization_id != self.organization_id:
@@ -2270,9 +2270,9 @@ def _folder_subtrees(organization_id: Any, roots: Iterable[Any]) -> dict[Any, se
     return result
 
 
-def external_reader(membership) -> bool:
+def external_reader(membership: Any) -> bool:
     """Darf ``membership`` überhaupt fremde Dokumente lesen? Aktives Mitglied (kein Gast) mit „Anträge anzeigen“."""
-    return (
+    return bool(
         membership is not None
         and getattr(membership, "is_active", True)
         and not getattr(membership, "is_guest", False)
@@ -2280,7 +2280,7 @@ def external_reader(membership) -> bool:
     )
 
 
-def shared_with_q(membership) -> models.Q | None:
+def shared_with_q(membership: Any) -> models.Q | None:
     """
     Bedingung über ``Motion`` für alle Dokumente anderer Organisationen, die ``membership`` über Freigaben an ihre
     Organisation lesen darf (Gegenstück zu ``Motion._external_shares``), oder ``None`` ohne Zugriff.

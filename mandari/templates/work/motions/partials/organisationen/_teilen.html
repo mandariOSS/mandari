@@ -12,14 +12,9 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
             <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
                 <div class="flex-1 min-w-[14rem]">
                     <p class="text-sm font-medium text-gray-900 dark:text-white">{{ freigabe.recipient.name }}</p>
-                    <p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">Lesen{% if not freigabe.allow_download %}, ohne Herunterladen{% endif %}. Geteilt am {{ freigabe.created_at|date:"d.m.Y" }}{% if freigabe.created_by %} von {{ freigabe.created_by|member_name }}{% endif %}{% if freigabe.expires_at %}, {% if freigabe.is_expired %}abgelaufen am{% else %}gilt bis{% endif %} {{ freigabe.expires_at|date:"d.m.Y" }}{% endif %}.</p>
+                    {% include "work/motions/partials/organisationen/_stand.html" %}
                 </div>
-                <form method="post" action="{{ adresse }}">
-                    {% csrf_token %}
-                    <input type="hidden" name="aktion" value="entziehen">
-                    <input type="hidden" name="share" value="{{ freigabe.id }}">
-                    <c-ui.button type="submit" variant="ghost" size="sm" icon="x" class="text-red-700 dark:text-red-400">Entziehen<span class="sr-only">: {{ freigabe.recipient.name }}</span></c-ui.button>
-                </form>
+                {% include "work/motions/partials/organisationen/_entziehen.html" %}
             </li>
             {% endfor %}
         </ul>

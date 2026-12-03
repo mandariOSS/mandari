@@ -5,7 +5,7 @@
 - Issue: #582 (Welle 0.15), Grundlage #1685 (Parteizugehörigkeit nur zentral)
 - Bezug: [Kryptokonzept](../KRYPTOKONZEPT.md) (Mandantenschlüssel, Abschnitt 3), #1695 (alle Inhalte einer Organisation
   serverseitig verschlüsselt, Dateien mit Umschlag je Datei), #1696 (Schlüssel je Person),
-  [Ende-zu-Ende-Verschlüsselung in Organisationen](20261202-ende-zu-ende-verschluesselung.md) (#1697),
+  ADR „Ende-zu-Ende-Verschlüsselung in Organisationen“ (#1697, PR #1703),
   [API-first ohne Ausnahme](20261128-api-first-ohne-ausnahme.md)
 
 ## Kontext

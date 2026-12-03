@@ -14,7 +14,7 @@ import datetime as dt
 import json
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
@@ -45,11 +45,11 @@ def _cache() -> Any:
 
 
 def _mitglied(org: Any, *rechte: str, gast: bool = False) -> Membership:
-    user = UserFactory()
+    user: Any = cast(Any, UserFactory)()
     if gast:
         return Membership.objects.create(user=user, organization=org, is_guest=True)
-    rolle = RoleFactory(organization=org, permissions=list(rechte))
-    return MembershipFactory(user=user, organization=org, roles=[rolle])
+    rolle = cast(Any, RoleFactory)(organization=org, permissions=list(rechte))
+    return cast(Membership, cast(Any, MembershipFactory)(user=user, organization=org, roles=[rolle]))
 
 
 @dataclass
@@ -85,9 +85,9 @@ def welt(tmp_path: Any) -> Any:
         partei_x = PartyGroup.objects.create(name="Partei X", slug="partei-x")
         land_x = PartyGroup.objects.create(name="Partei X NRW", slug="partei-x-nrw", parent=partei_x)
         partei_y = PartyGroup.objects.create(name="Partei Y", slug="partei-y")
-        a = OrganizationFactory(name="Fraktion Alpha Rat", slug="alpha-rat", party_group=land_x)
-        b = OrganizationFactory(name="Fraktion Beta Kreistag", slug="beta-kreistag", party_group=partei_x)
-        c = OrganizationFactory(name="Fraktion Gamma Rat", slug="gamma-rat", party_group=partei_y)
+        a = cast(Any, OrganizationFactory)(name="Fraktion Alpha Rat", slug="alpha-rat", party_group=land_x)
+        b = cast(Any, OrganizationFactory)(name="Fraktion Beta Kreistag", slug="beta-kreistag", party_group=partei_x)
+        c = cast(Any, OrganizationFactory)(name="Fraktion Gamma Rat", slug="gamma-rat", party_group=partei_y)
         autor = _mitglied(a, *TEILEN)
         vorsitz_a = _mitglied(a, *TEILEN, "motions.edit_all", "guests.manage")
         ordner = DocumentFolder.objects.create(organization=a, name="Koalition", created_by=autor)
@@ -164,12 +164,12 @@ def test_verzeichnis_ohne_kurze_suche(welt: Welt) -> None:
 
 def test_verzeichnis_begrenzt(welt: Welt) -> None:
     for nummer in range(dienst.VERZEICHNIS_TREFFER + 3):
-        OrganizationFactory(name=f"Fraktion Delta {nummer}", party_group=welt.b.party_group)
+        cast(Any, OrganizationFactory)(name=f"Fraktion Delta {nummer}", party_group=welt.b.party_group)
     assert len(dienst.verzeichnis(welt.a, "Delta")) == dienst.VERZEICHNIS_TREFFER
 
 
 def test_verzeichnis_ohne_partei_leer(welt: Welt) -> None:
-    ohne = OrganizationFactory(name="Fraktion ohne Partei", slug="ohne-partei")
+    ohne = cast(Any, OrganizationFactory)(name="Fraktion ohne Partei", slug="ohne-partei")
     assert dienst.verzeichnis(ohne, "Fraktion") == []
 
 
@@ -532,4 +532,4 @@ def test_inhalt_bleibt_unter_dem_schluessel_der_eigentuemerin(welt: Welt) -> Non
     roh = Motion.objects.filter(pk=motion.pk).values_list("content_encrypted", flat=True).get()
     assert motion.content == "<p>Text Radweg</p>"
     with pytest.raises(DecryptionError):
-        TenantEncryption(welt.b).decrypt(roh)
+        TenantEncryption(welt.b).decrypt(bytes(roh))

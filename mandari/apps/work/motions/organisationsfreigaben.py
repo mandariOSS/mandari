@@ -137,7 +137,7 @@ def im_verzeichnis(organization: Any, kandidat: Any) -> bool:
     bedingung = _verzeichnis_q(organization)
     if bedingung is None:
         return False
-    return _kandidaten(organization).filter(bedingung, pk=kandidat.pk).exists()
+    return bool(_kandidaten(organization).filter(bedingung, pk=kandidat.pk).exists())
 
 
 def per_kurzname(organization: Any, kurzname: str) -> Any:
@@ -195,7 +195,7 @@ def geteilte_ordner(membership: Any) -> dict[Any, OrganizationShare]:
         for share in OrganizationShare.objects.active()
         .filter(recipient_id=membership.organization_id, folder__isnull=False)
         .select_related("folder", "organization")
-        if not share.folder.is_sworn_in_only()
+        if share.folder is not None and not share.folder.is_sworn_in_only()
     ]
     nach_org: dict[Any, list[OrganizationShare]] = {}
     for share in freigaben:

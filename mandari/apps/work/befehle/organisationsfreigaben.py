@@ -66,7 +66,7 @@ def _empfaenger(kontext: Kontext) -> Any:
         if ziel is None:
             raise CommandError.rule(UNBEKANNTE_ORGANISATION, "short_name")
         return ziel
-    ziel = Organization.objects.filter(pk=kennung, is_active=True).exclude(pk=kontext.organization.pk).first()
+    ziel = Organization.objects.filter(pk=str(kennung), is_active=True).exclude(pk=kontext.organization.pk).first()
     # Kennungen nur aus dem Verzeichnis der eigenen Partei: keine Auskunft über andere Organisationen
     if ziel is None or not dienst.im_verzeichnis(kontext.organization, ziel):
         raise CommandError.rule(NICHT_IM_VERZEICHNIS, "organization")
@@ -162,9 +162,9 @@ def _darf_entziehen(kontext: Kontext, freigabe: OrganizationShare) -> bool:
         return True
     if not kontext.darf("motions.share"):
         return False
-    if freigabe.motion_id:
+    if freigabe.motion is not None:
         return bool(freigabe.motion.can_share(kontext.membership))
-    return ordner_verwalten_erlaubt(kontext.membership, freigabe.folder)
+    return freigabe.folder is not None and ordner_verwalten_erlaubt(kontext.membership, freigabe.folder)
 
 
 @befehl(ENTZIEHEN, recht=("motions.share", dienst.VERWALTEN), alle=False)
