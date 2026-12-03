@@ -62,6 +62,10 @@ def lesbare_vorlagen(tenant: SessionTenant, zugriff: Zugriff) -> QuerySet[Sessio
     Vorlagen der Schnittstelle (zentrale Prüfung, #773): mit dem NÖ-Recht im ganzen Mandanten alle, auch Entwürfe, wie
     bisher; sonst die veröffentlichten (öffentlich und freigegeben) und, bei eingeschaltetem Schalter, die Vorlagen der
     eigenen Geltungsbereiche (Körperschaft, federführendes Amt). Auch für die abgekündigte Session-API.
+
+    Veröffentlichte Vorlagen sind öffentlich (wie in der OParl-Schnittstelle); anders als die Liste der Oberfläche
+    schränkt ein Leserecht nur mit Geltungsbereich sie hier nicht ein. Ob jemand die Schnittstelle vor der Freischaltung
+    überhaupt lesen darf, prüft ``require_reader``.
     """
     alle = SessionPaper.objects.filter(tenant=tenant)
     if zugriff.alle_noe_vorlagen:
