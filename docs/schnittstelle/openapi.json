@@ -12644,7 +12644,7 @@
       "post": {
         "operationId": "befehl_session_role_assignment_create_v1",
         "summary": "Rolle mit Geltungsbereich oder Frist zuweisen",
-        "description": "Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Mandantenweit und unbefristet ist ebenfalls „Rollen zuweisen“ (422). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Im ganzen Mandanten nur mit einem Ende; unbefristet ist das „Rollen zuweisen“ (422). Dieselbe aktive Zuweisung gibt es nur einmal (409). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "session.role_assignment.create",
         "security": [
           {
@@ -60232,7 +60232,7 @@
       },
       "befehl.session.role_assignment.create.v1": {
         "title": "Rolle mit Geltungsbereich oder Frist zuweisen",
-        "description": "Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Mandantenweit und unbefristet ist ebenfalls „Rollen zuweisen“ (422). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+        "description": "Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Im ganzen Mandanten nur mit einem Ende; unbefristet ist das „Rollen zuweisen“ (422). Dieselbe aktive Zuweisung gibt es nur einmal (409). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
         "x-visibility": "intern",
@@ -60259,7 +60259,7 @@
           },
           "scope_type": {
             "title": "Art des Geltungsbereichs",
-            "description": "koerperschaft, gremium oder amt; mandant nur zusammen mit einer Frist.",
+            "description": "koerperschaft, gremium oder amt; mandant nur mit einem Ende (valid_until).",
             "type": "string",
             "enum": [
               "mandant",

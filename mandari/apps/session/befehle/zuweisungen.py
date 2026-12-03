@@ -33,8 +33,9 @@ ABGESCHALTET: Final = (
     "Rechte mit Geltungsbereich sind in diesem Mandanten nicht eingeschaltet; eine solche Zuweisung wirkte nicht."
 )
 OHNE_BEREICH: Final = (
-    "Ohne Geltungsbereich und Frist gilt eine Rolle im ganzen Mandanten – bitte unter „Rollen“ zuweisen."
+    "Ohne Geltungsbereich gilt eine Rolle im ganzen Mandanten – bitte ein Ende angeben oder unter „Rollen“ zuweisen."
 )
+DOPPELT: Final = "Diese Rolle hat die Person für diesen Geltungsbereich und Zeitraum schon."
 SPIEGEL: Final = "Diese Rolle gilt im ganzen Mandanten und unbefristet – bitte unter „Rollen“ entziehen."
 ROLLE_UNBEKANNT: Final = "Die Rolle gibt es in diesem Mandanten nicht."
 ZUWEISUNG_UNBEKANNT: Final = "Die Zuweisung ist nicht bekannt."
@@ -78,8 +79,19 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     art = str(inhalt["scope_type"])
     kennung = inhalt.get("scope_id")
     von, bis = _datum(inhalt.get("valid_from")), _datum(inhalt.get("valid_until"))
-    if art == SessionRoleAssignment.SCOPE_TENANT and von is None and bis is None:
-        raise CommandError.rule(OHNE_BEREICH, "scope_type")
+    # Im ganzen Mandanten nur befristet: unbefristet gilt allein ``SessionUser.roles`` („Rollen zuweisen“)
+    if art == SessionRoleAssignment.SCOPE_TENANT and bis is None:
+        raise CommandError.rule(OHNE_BEREICH, "valid_until")
+    if SessionRoleAssignment.objects.filter(
+        user=ziel,
+        role=rolle,
+        scope_type=art,
+        scope_id=kennung,
+        valid_from=von,
+        valid_until=bis,
+        revoked_at__isnull=True,
+    ).exists():
+        raise CommandError.of(409, "schon-zugewiesen", DOPPELT)
     try:
         zuweisung = zuweisungen.zuweisen(
             ziel,

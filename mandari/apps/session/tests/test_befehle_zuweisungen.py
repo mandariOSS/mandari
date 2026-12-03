@@ -191,9 +191,13 @@ def test_regeln_des_geltungsbereichs(
         valid_until=(heute - timedelta(days=1)).isoformat(),
     )
     assert api(admin, tenant, z.ANLEGEN, rueckwaerts).status_code == 422
-    # Mandantenweit befristet geht
+    # Im ganzen Mandanten nur mit Ende, nicht nur mit Beginn
+    nur_beginn = _inhalt(ziel, rollen["clerk"], scope_type="mandant", valid_from=heute.isoformat())
+    assert api(admin, tenant, z.ANLEGEN, nur_beginn).status_code == 422
     befristet = _inhalt(ziel, rollen["clerk"], scope_type="mandant", valid_until=heute.isoformat())
     assert api(admin, tenant, z.ANLEGEN, befristet).status_code in (200, 201)
+    # Dieselbe aktive Zuweisung nur einmal
+    assert api(admin, tenant, z.ANLEGEN, befristet).status_code == 409
     assert not SessionRoleAssignment.objects.filter(user=ziel, scope_type="amt").exists()
 
 

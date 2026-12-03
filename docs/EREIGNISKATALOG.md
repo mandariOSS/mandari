@@ -6827,7 +6827,7 @@ Beispiel 1:
 
 ### session.role_assignment.create v1
 
-**Rolle mit Geltungsbereich oder Frist zuweisen.** Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Mandantenweit und unbefristet ist ebenfalls „Rollen zuweisen“ (422). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+**Rolle mit Geltungsbereich oder Frist zuweisen.** Die Verwaltung weist einer Person eine Rolle für eine Körperschaft, ein Gremium oder ein Amt (mit den Ämtern und Sachgebieten darunter) zu, wahlweise befristet (ADR „Rechte mit Geltungsbereich“, Issue #775). Nur bei eingeschaltetem Schalter „Rechte mit Geltungsbereich“ des Mandanten (sonst 409). Keine Rechteausweitung: Die Rolle muss im eigenen Umfang liegen (403); Administrator-Rollen nur mandantenweit und unbefristet über „Rollen zuweisen“ (422). Im ganzen Mandanten nur mit einem Ende; unbefristet ist das „Rollen zuweisen“ (422). Dieselbe aktive Zuweisung gibt es nur einmal (409). Der Anlass steht im Prüfprotokoll. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -6838,7 +6838,7 @@ Beispiel 1:
 |---|---|---|---|
 | `user` | ja | Zeichenkette (uuid) | Kennung des Zugangs der Person im Mandanten. |
 | `role` | ja | Zeichenkette (uuid) | Kennung der Rolle des Mandanten. |
-| `scope_type` | ja | Code: `mandant`, `koerperschaft`, `gremium`, `amt` | koerperschaft, gremium oder amt; mandant nur zusammen mit einer Frist. |
+| `scope_type` | ja | Code: `mandant`, `koerperschaft`, `gremium`, `amt` | koerperschaft, gremium oder amt; mandant nur mit einem Ende (valid_until). |
 | `scope_id` | nein | Zeichenkette (uuid) | Kennung der Körperschaft, des Gremiums bzw. des Amts; fehlt bei mandant. |
 | `valid_from` | nein | Zeichenkette (date) | Erster Tag der Gültigkeit (einschließlich); ohne Angabe sofort. |
 | `valid_until` | nein | Zeichenkette (date) | Letzter Tag der Gültigkeit (einschließlich); ohne Angabe unbefristet. |
