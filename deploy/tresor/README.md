@@ -90,11 +90,10 @@ cd /opt/mandari/deploy/tresor && docker compose up -d
 docker compose run --rm -T tresor-sicherung run && docker compose run --rm -T tresor-sicherung status
 ```
 
-**Cron auf dem Host:** vorgemerkte Vernichtungen nachholen (falls der Tresor beim Löschen nicht erreichbar war) und
-die Sicherung überwachen:
+**Cron auf dem Host** (nur die Überwachung; vorgemerkte Vernichtungen holt die Anwendung stündlich als Zeitplan
+`befehl:tresor_abgleich` im Worker nach):
 
 ```cron
-17 * * * * cd /opt/mandari && docker compose run --rm --no-deps -T mandari python manage.py tresor_abgleich --nur-vernichten --apply < /dev/null >> /var/log/mandari-tresor-abgleich.log 2>&1
 */20 * * * * /opt/mandari/deploy/tresor/scripts/tresor-waechter.sh > /dev/null
 ```
 
@@ -120,12 +119,11 @@ Einmal `scripts/tresor-waechter.sh --test` ausführen (Testmail an `TRESOR_ALERT
 
 ## Wiederherstellen
 
-Reihenfolge: **erst der Tresor, dann die Hauptdatenbank, dann der Abgleich.** Anwendung, Worker, Sicherung des
-Tresors und der Cron für `tresor_abgleich` stehen dabei.
+Reihenfolge: **erst der Tresor, dann die Hauptdatenbank, dann der Abgleich.** Anwendung, Worker (mit ihm der
+Zeitplan `befehl:tresor_abgleich`) und die Sicherung des Tresors stehen dabei.
 
 ```sh
 cd /opt/mandari && docker compose stop mandari worker worker-heavy worker-live ingestor
-# Cron-Zeile für tresor_abgleich auskommentieren
 cd deploy/tresor && docker compose stop tresor-sicherung
 # Platte ersetzt? Einhängen, /srv/tresor/daten und /srv/tresor/arbeit anlegen, dann:
 docker compose up -d tresor-db
@@ -143,7 +141,7 @@ zurückspielen (`docs/BACKUP.md`), Anwendung starten und abgleichen:
 cd /opt/mandari && docker compose up -d
 docker compose run --rm --no-deps -T mandari python manage.py tresor_abgleich < /dev/null          # zählen
 docker compose run --rm --no-deps -T mandari python manage.py tresor_abgleich --apply < /dev/null  # abgleichen
-cd deploy/tresor && docker compose up -d     # Sicherung wieder an; Cron-Zeile wieder einkommentieren
+cd deploy/tresor && docker compose up -d     # Sicherung wieder an
 ```
 
 Der Abgleich vernichtet Schlüssel erneut, deren Vernichtung das Sicherheitsprotokoll der Hauptdatenbank nennt, trägt
