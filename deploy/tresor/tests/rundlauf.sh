@@ -187,6 +187,20 @@ zurueckspielen eins "$erster"
 echo "  neuester Stand: b,c (a vernichtet); erster Stand: a,b"
 
 # -----------------------------------------------------------------------------
+step "Bremse: geschrumpfter Tresor wird gesichert, aber ohne Frist und Markierung"
+# Beim letzten Erfolg waren es 2 Schlüssel; ein leerer Tresor ist verdächtig
+sql "delete from tresor_personenschluessel" >/dev/null
+vorher_eins=$(snapshots eins)
+if sicherung run; then
+    fail "Lauf mit leerem Tresor meldete Erfolg"
+fi
+sudo grep -q "geschrumpft" "$T/status/last_error" || fail "Bremse nicht vermerkt"
+[ "$(snapshots eins)" = $((vorher_eins + 1)) ] || fail "Der geschrumpfte Stand wurde nicht gesichert"
+dc run --rm -T -e TRESOR_RUECKGANG_ERLAUBT=1 tresor-sicherung run || fail "Gewollter Rückgang nicht durchgelassen"
+[ "$(sudo cat "$T/status/last_count")" = 0 ] || fail "last_count nicht nachgeführt"
+echo "  gebremst, gesichert, mit TRESOR_RUECKGANG_ERLAUBT=1 durchgelassen"
+
+# -----------------------------------------------------------------------------
 step "Cron-Betrieb"
 dc up -d tresor-sicherung
 wait_for 30 "crond als Prozess 1" dc exec -T tresor-sicherung sh -c 'grep -q crond /proc/1/cmdline'
@@ -197,5 +211,15 @@ stand=$(dc exec -T tresor-sicherung env -i PATH=/usr/local/sbin:/usr/local/bin:/
     /usr/local/bin/tresor-sicherung status)
 [[ "$stand" == *"Vorrat"* ]] || fail "status findet die Umgebung nicht: $stand"
 echo "  crond läuft, Zeitpläne gesetzt, Jobs finden die Umgebung"
+
+# -----------------------------------------------------------------------------
+step "Wächter"
+waechter() { sudo env TRESOR_DIR="$STACK" bash "$STACK/scripts/tresor-waechter.sh"; }
+waechter || fail "Wächter meldet Probleme bei gesundem Tresor"
+dc stop tresor-sicherung >/dev/null
+if waechter; then
+    fail "Wächter übersieht den stehenden Container"
+fi
+echo "  gesund: still; Container steht: gemeldet"
 
 step "Rundlauf bestanden"

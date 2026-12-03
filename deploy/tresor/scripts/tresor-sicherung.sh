@@ -5,12 +5,18 @@
 # =============================================================================
 #   tresor-sicherung cron      Zeitplan setzen, crond im Vordergrund (Standard des Containers)
 #   tresor-sicherung init      restic-Repositorys anlegen
-#   tresor-sicherung run       Dump, in alle Repositorys sichern, Frist anwenden, Schlüssel als gesichert markieren
-#   tresor-sicherung check     restic check aller Repositorys
+#   tresor-sicherung run       Dump, in alle Repositorys sichern, Schlüssel als gesichert markieren, Frist anwenden
+#   tresor-sicherung check     restic check aller Repositorys (ein zufälliges Viertel der Daten)
 #   tresor-sicherung status    letzte Sicherung und Fehler
 #
 # Ein Lauf markiert nur dann Schlüssel als „gesichert“, wenn der Dump in ALLEN Repositorys angekommen ist, und nur
-# Schlüssel, die mindestens 5 Minuten vor Beginn des Dumps erzeugt wurden. Ausgegeben werden nur Anzahlen.
+# Schlüssel, die mindestens 5 Minuten vor Beginn des Dumps erzeugt wurden.
+#
+# Bremse: Hat der Tresor weniger als halb so viele Schlüssel wie beim letzten Erfolg (falsche oder leere Platte,
+# leere Datenbank), wird er zwar gesichert, aber die Frist wird nicht angewandt und nichts markiert – die guten Stände
+# bleiben, bis jemand nachsieht. Ist der Rückgang gewollt: einmal mit TRESOR_RUECKGANG_ERLAUBT=1 laufen lassen.
+#
+# Ausgegeben werden nur Anzahlen.
 # =============================================================================
 set -euo pipefail
 
@@ -50,6 +56,16 @@ fehler() {
     exit 1
 }
 
+sperren() {
+    # Läufe und Prüfung schließen sich aus (restic sperrt das Repository sonst gegenseitig)
+    mkdir -p "$STATUS_DIR" "$WORK_DIR"
+    exec 9> "$LOCK"
+    if ! flock -w "${1:-0}" 9; then
+        log "Ein Lauf ist schon aktiv – übersprungen"
+        exit 75
+    fi
+}
+
 cmd_cron() {
     (
         umask 077
@@ -57,7 +73,7 @@ cmd_cron() {
     )
     cat > /etc/crontabs/root <<EOF
 ${TRESOR_CRON:-*/15 * * * *} /usr/local/bin/tresor-sicherung run > /proc/1/fd/1 2>&1
-${TRESOR_CHECK_CRON:-45 6 * * 0} /usr/local/bin/tresor-sicherung check > /proc/1/fd/1 2>&1
+${TRESOR_CHECK_CRON:-52 6 * * 0} /usr/local/bin/tresor-sicherung check > /proc/1/fd/1 2>&1
 EOF
     echo "tresor-sicherung: $(restic version | cut -d' ' -f1-2), $(pg_dump --version), Frist $KEEP_WITHIN"
     sed 's/^/  /' /etc/crontabs/root
@@ -76,15 +92,10 @@ cmd_init() {
 }
 
 cmd_run() {
-    mkdir -p "$STATUS_DIR" "$WORK_DIR"
-    exec 9> "$LOCK"
-    if ! flock -n 9; then
-        log "Ein Lauf ist schon aktiv – übersprungen"
-        exit 75
-    fi
+    sperren 0
     [ -n "$(repo_numbers)" ] || fehler "Kein Repository eingestellt (RESTIC_REPO_1)"
 
-    local beginn n
+    local beginn n anzahl vorher rueckgang="" gescheitert="" frist_gescheitert="" markiert=0
     beginn="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     dump="$WORK_DIR/tresor.dump"
     # Der Dump bleibt nie liegen, auch nicht nach einem Fehler
@@ -92,31 +103,54 @@ cmd_run() {
     pg_dump -Fc -d "$DB" -f "$dump.neu" || fehler "pg_dump gescheitert"
     mv "$dump.neu" "$dump"
 
+    anzahl="$(psql -X -At -d "$DB" -c "SELECT count(*) FROM tresor_personenschluessel")" ||
+        fehler "Zählen der Schlüssel gescheitert (Tabellen angelegt? migrate --database tresor)"
+    vorher="$(cat "$STATUS_DIR/last_count" 2>/dev/null || echo 0)"
+    if [ "$vorher" -gt 0 ] && [ $((anzahl * 2)) -lt "$vorher" ] && [ "${TRESOR_RUECKGANG_ERLAUBT:-0}" != 1 ]; then
+        rueckgang=1
+    fi
+
+    # Alle Repositorys versuchen, auch wenn eines scheitert
     for n in $(repo_numbers); do
-        repo "$n" backup --quiet --tag tresor --host tresor "$dump" || fehler "Sicherung in Repository $n gescheitert"
-        repo "$n" forget --quiet --tag tresor --keep-within "$KEEP_WITHIN" --prune || fehler "Frist in Repository $n gescheitert"
+        repo "$n" backup --quiet --tag tresor --host tresor "$dump" || gescheitert="$gescheitert $n"
     done
     rm -f "$dump"
 
     # Erst wenn der Dump überall angekommen ist: Schlüssel bis 5 Minuten vor Beginn als gesichert markieren
-    local markiert
-    markiert="$(psql -X -At -d "$DB" -c "WITH m AS (UPDATE tresor_personenschluessel SET gesichert = true \
-        WHERE NOT gesichert AND erzeugt_am <= TIMESTAMPTZ '$beginn' - INTERVAL '5 minutes' RETURNING 1) \
-        SELECT count(*) FROM m")" || fehler "Markieren der gesicherten Schlüssel gescheitert"
+    if [ -z "$gescheitert" ] && [ -z "$rueckgang" ]; then
+        markiert="$(psql -X -At -d "$DB" -c "WITH m AS (UPDATE tresor_personenschluessel SET gesichert = true \
+            WHERE NOT gesichert AND erzeugt_am <= TIMESTAMPTZ '$beginn' - INTERVAL '5 minutes' RETURNING 1) \
+            SELECT count(*) FROM m")" || fehler "Markieren der gesicherten Schlüssel gescheitert"
+    fi
+
+    # Frist: über alle Stände des Repositorys (nicht je Pfad oder Host), ohne ungenutzte Reste
+    if [ -z "$rueckgang" ]; then
+        for n in $(repo_numbers); do
+            case " $gescheitert " in *" $n "*) continue ;; esac
+            repo "$n" forget --quiet --tag tresor --group-by '' --keep-within "$KEEP_WITHIN" \
+                --prune --max-unused 0 || frist_gescheitert="$frist_gescheitert $n"
+        done
+    fi
+
+    [ -z "$rueckgang" ] || fehler "Tresor geschrumpft ($vorher → $anzahl Schlüssel): gesichert, aber ohne Frist und \
+ohne Markierung. Prüfen; ist der Rückgang gewollt, einmal mit TRESOR_RUECKGANG_ERLAUBT=1 laufen lassen."
+    [ -z "$gescheitert" ] || fehler "Sicherung in Repository$gescheitert gescheitert, nichts markiert"
+    [ -z "$frist_gescheitert" ] || fehler "Frist in Repository$frist_gescheitert gescheitert"
+
+    echo "$anzahl" > "$STATUS_DIR/last_count"
     date -u +%Y-%m-%dT%H:%M:%SZ > "$STATUS_DIR/last_success"
     rm -f "$STATUS_DIR/last_error"
-    log "Tresor gesichert (Beginn $beginn), als gesichert markiert: $markiert"
+    log "Tresor gesichert (Beginn $beginn, $anzahl Schlüssel), als gesichert markiert: $markiert"
 }
 
 cmd_check() {
-    local n
+    sperren 900
+    local n gescheitert=""
     for n in $(repo_numbers); do
-        if repo "$n" check --read-data-subset=1/4; then
-            date -u +%Y-%m-%dT%H:%M:%SZ > "$STATUS_DIR/check_ok"
-        else
-            fehler "Prüfung von Repository $n gescheitert"
-        fi
+        repo "$n" check --read-data-subset=25% || gescheitert="$gescheitert $n"
     done
+    [ -z "$gescheitert" ] || fehler "Prüfung von Repository$gescheitert gescheitert"
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$STATUS_DIR/check_ok"
 }
 
 cmd_status() {

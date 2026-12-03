@@ -50,8 +50,6 @@ openssl rand -base64 33 > secrets/restic_password && chmod 600 secrets/restic_pa
 docker compose build
 docker compose up -d tresor-db
 docker compose run --rm -T tresor-sicherung init
-docker compose up -d
-docker compose run --rm -T tresor-sicherung status
 ```
 
 Das restic-Passwort zusätzlich außerhalb des Servers verwahren (Passwortverwalter, Notfallumschlag). Ohne es ist die
@@ -85,36 +83,57 @@ docker compose run --rm --no-deps -T mandari python manage.py doctor < /dev/null
 Zwischen Neustart und Umzug zeigen Felder mit Personenschlüssel leer an; Speichern behält den Geheimtext. Die
 Sicherungen der Hauptdatenbank enthalten die Schlüssel aus der Zeit davor bis zum Ende ihrer Frist (30 Tage).
 
-**Cron auf dem Host** (vorgemerkte Vernichtungen nachholen, falls der Tresor beim Löschen nicht erreichbar war):
+**Erst danach die Sicherung starten** (vorher fehlen die Tabellen, und jeder Lauf endete mit Fehler):
+
+```sh
+cd /opt/mandari/deploy/tresor && docker compose up -d
+docker compose run --rm -T tresor-sicherung run && docker compose run --rm -T tresor-sicherung status
+```
+
+**Cron auf dem Host:** vorgemerkte Vernichtungen nachholen (falls der Tresor beim Löschen nicht erreichbar war) und
+die Sicherung überwachen:
 
 ```cron
 17 * * * * cd /opt/mandari && docker compose run --rm --no-deps -T mandari python manage.py tresor_abgleich --nur-vernichten --apply < /dev/null >> /var/log/mandari-tresor-abgleich.log 2>&1
+*/20 * * * * /opt/mandari/deploy/tresor/scripts/tresor-waechter.sh > /dev/null
 ```
+
+Einmal `scripts/tresor-waechter.sh --test` ausführen (Testmail an `TRESOR_ALERT_TO`).
 
 ## Überwachung
 
+- **Wächter** (`scripts/tresor-waechter.sh`, Cron siehe oben): Mail über den mandari-Container, wenn ein Container
+  steht, die letzte Sicherung mit Fehler endete, die letzte erfolgreiche älter als `TRESOR_MAX_ALTER_MIN` (60) Minuten
+  oder die letzte Prüfung älter als 8 Tage ist; höchstens eine Mail je 6 Stunden.
 - `docker compose run --rm -T tresor-sicherung status`: letzte Sicherung, letzter Fehler, Anzahl vergebener und
-  vorrätiger Schlüssel. Die Statusdateien liegen in `status/` (`last_success`, `last_error`, `check_ok`).
+  vorrätiger Schlüssel. Die Statusdateien liegen in `status/` (`last_success`, `last_error`, `last_count`, `check_ok`).
+- **Bremse:** Hat der Tresor weniger als halb so viele Schlüssel wie beim letzten Erfolg (falsche oder leere Platte,
+  leere Datenbank), sichert der Lauf ihn, wendet aber die Frist nicht an und markiert nichts; der Wächter meldet es.
+  So verschwinden die guten Stände nicht nach 7 Tagen. Ist der Rückgang gewollt (viele Löschungen auf einmal):
+  `docker compose run --rm -T -e TRESOR_RUECKGANG_ERLAUBT=1 tresor-sicherung run`.
+- Scheitert ein Repository, sichert der Lauf trotzdem ins andere, markiert aber nichts und meldet den Fehler. Solange
+  ein Repository nicht erreichbar ist, läuft dort auch keine Frist ab: Der Wächter muss das zeitnah melden.
 - `manage.py doctor` meldet einen fehlenden oder nicht erreichbaren Tresor und einen Vorrat ohne gesicherte
   Schlüssel. Neue Personen bekommen bevorzugt Schlüssel, die schon in einer Sicherung stecken; die Sicherung markiert
   sie (nur nach Erfolg in **allen** Repositorys und nur, was mindestens 5 Minuten vor dem Dump erzeugt wurde).
-- Wöchentlich prüft `restic check` ein Viertel der Daten beider Repositorys.
+- Wöchentlich prüft `restic check` ein zufälliges Viertel der Daten beider Repositorys.
 
 ## Wiederherstellen
 
-Reihenfolge: **erst der Tresor, dann die Hauptdatenbank, dann der Abgleich.** Anwendung und Worker stehen dabei.
+Reihenfolge: **erst der Tresor, dann die Hauptdatenbank, dann der Abgleich.** Anwendung, Worker, Sicherung des
+Tresors und der Cron für `tresor_abgleich` stehen dabei.
 
 ```sh
 cd /opt/mandari && docker compose stop mandari worker worker-heavy worker-live ingestor
-cd deploy/tresor
+# Cron-Zeile für tresor_abgleich auskommentieren
+cd deploy/tresor && docker compose stop tresor-sicherung
 # Platte ersetzt? Einhängen, /srv/tresor/daten und /srv/tresor/arbeit anlegen, dann:
 docker compose up -d tresor-db
 docker compose run --rm -T --entrypoint sh tresor-sicherung -c 'restic -r "$RESTIC_REPO_1" snapshots --tag tresor'
 docker compose run --rm -T --entrypoint sh tresor-sicherung -c '
-    set -e; rm -rf /work/zurueck
+    set -e; trap "rm -rf /work/zurueck" EXIT
     restic -r "$RESTIC_REPO_1" restore latest --tag tresor --target /work/zurueck   # oder eine Kennung statt latest
-    pg_restore --clean --if-exists --no-owner -d "$TRESOR_PG_DB" /work/zurueck/work/tresor.dump
-    rm -rf /work/zurueck'
+    pg_restore --clean --if-exists --no-owner -d "$TRESOR_PG_DB" /work/zurueck/work/tresor.dump'
 ```
 
 Ist das erste Repository nicht erreichbar, `RESTIC_REPO_2` nehmen. Danach gegebenenfalls die Hauptdatenbank
@@ -124,6 +143,7 @@ zurückspielen (`docs/BACKUP.md`), Anwendung starten und abgleichen:
 cd /opt/mandari && docker compose up -d
 docker compose run --rm --no-deps -T mandari python manage.py tresor_abgleich < /dev/null          # zählen
 docker compose run --rm --no-deps -T mandari python manage.py tresor_abgleich --apply < /dev/null  # abgleichen
+cd deploy/tresor && docker compose up -d     # Sicherung wieder an; Cron-Zeile wieder einkommentieren
 ```
 
 Der Abgleich vernichtet Schlüssel erneut, deren Vernichtung das Sicherheitsprotokoll der Hauptdatenbank nennt, trägt
@@ -133,28 +153,34 @@ vernichtet ist. So bleibt eine Löschung bestehen, gleich welche Seite älter is
 ## Rückweg: Schlüssel wieder in der Hauptdatenbank
 
 Nur wenn der eigene Tresor aufgegeben werden soll. Danach wirkt eine Löschung in den Sicherungen erst nach deren Frist.
+Jeder Schritt bricht bei einem Fehler ab; dann nicht weitermachen, der Tresor bleibt unverändert.
 
 ```sh
 cd /opt/mandari
-# 1. TRESOR_DATABASE_URL leeren und TRESOR_PFLICHT=aus in der .env, dann die Tabellen in der Hauptdatenbank anlegen
-sh deploy/scripts/deploy.sh migrate
-# 2. Anwendung und Worker anhalten (sonst vergibt der alte Stand weiter Schlüssel im Tresor), Inhalt übertragen,
-#    ohne Zwischendatei
+# 1. TRESOR_DATABASE_URL leeren und TRESOR_PFLICHT=aus in der .env; Anwendung und Worker anhalten (sonst vergibt der
+#    laufende Stand weiter Schlüssel im Tresor)
 docker compose stop mandari worker worker-heavy worker-live ingestor
+# 2. Tabellen in der Hauptdatenbank: Gibt es sie noch nicht (Ausgabe leer), hat Django die Migration dort trotzdem
+#    als angewandt vermerkt – Vermerk zurücknehmen und anlegen
+docker compose exec -T postgres sh -c 'psql -X -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select to_regclass('"'"'tresor_personenschluessel'"'"')"'
+docker compose run --rm --no-deps -T mandari python manage.py migrate tresor zero --fake < /dev/null   # nur wenn leer
+docker compose run --rm --no-deps -T mandari python manage.py migrate tresor < /dev/null
+# 3. Inhalt übertragen, ohne Zwischendatei (die Tabellen in der Hauptdatenbank sind leer)
 docker compose -f deploy/tresor/docker-compose.yml --project-directory deploy/tresor exec -T tresor-db \
     pg_dump -U tresor -d tresor --data-only -t tresor_personenschluessel -t tresor_vernichtung \
   | docker compose exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-# 3. Anwendung und Worker mit der neuen .env starten, prüfen
+# 4. Anwendung und Worker mit der neuen .env starten, prüfen
 docker compose up -d
 docker compose run --rm --no-deps -T mandari python manage.py doctor < /dev/null
 ```
 
-Den Tresor-Stack erst abbauen (`docker compose down` in `deploy/tresor`), wenn `doctor` die Schlüssel in der
-Hauptdatenbank sieht.
+Den Tresor-Stack erst abbauen, wenn `doctor` in der Hauptdatenbank dieselben Anzahlen zeigt wie
+`tresor-sicherung status`: `docker compose down` in `deploy/tresor`, dann `/srv/tresor` und die beiden
+Tresor-Repositorys löschen. Ohne Läufe wendet niemand mehr die Frist an; Löschungen wirkten dort sonst nie.
 
 ## Prüfung
 
 `tests/rundlauf.sh` (CI-Job „Sicherung“) startet den Stack mit zwei lokalen Repositorys und prüft: kein WAL-Archiv,
 kein Start ohne Datenträger, Sicherung in beide Repositorys, Markierung mit Abstand, kein Dump bleibt liegen, nichts
-markiert bei einem gescheiterten Repository, Frist, Zurückspielen (ein vernichteter Schlüssel steckt im neuesten Stand
-nicht mehr) und den Cron-Betrieb.
+markiert bei einem gescheiterten Repository, Frist über alle Stände, Zurückspielen (ein vernichteter Schlüssel steckt im
+neuesten Stand nicht mehr), die Bremse bei geschrumpftem Tresor, den Cron-Betrieb und den Wächter.
