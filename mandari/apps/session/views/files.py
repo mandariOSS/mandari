@@ -106,17 +106,18 @@ def _editable_file(view, file_id) -> SessionFile:
     return session_file
 
 
-def can_view_file(session_user, session_file: SessionFile) -> bool:
+def can_view_file(view, session_file: SessionFile) -> bool:
     """
-    Prüft, ob ein Nutzer eine Anlage sehen/herunterladen darf.
+    Prüft, ob die angemeldete Person eine Anlage sehen/herunterladen darf.
 
-    Regeln (file_service.file_visible, dieselbe Prüfung nutzt die Sitzungsmappe):
+    Regeln (file_service.file_visible, dieselbe Prüfung nutzt die Sitzungsmappe), mit dem Zugriff der Anfrage
+    (zentrale Prüfung, #773) – dieselbe Regel wie die Liste der Anlagen:
     - Basis-Sichtberechtigung des Elternobjekts (view_papers/view_meetings)
-    - NÖ-Anlage oder NÖ-Elternobjekt: zusätzlich die NÖ-Berechtigung
+    - NÖ-Anlage oder NÖ-Elternobjekt: zusätzlich die NÖ-Berechtigung bzw. deren Geltungsbereich
     """
-    if session_user is None:
+    if view.session_user is None:
         return False
-    return file_service.file_visible(SessionPermissionChecker(session_user).permissions, session_file)
+    return file_service.file_visible(view.session_permissions, session_file)
 
 
 def _download_changes(session_file: SessionFile, **extra) -> dict:
@@ -199,7 +200,7 @@ class FileDownloadView(SessionMixin, View):
     def get(self, request, tenant_slug, file_id):
         session_file = get_object_or_404(SessionFile, pk=file_id, tenant=self.session_tenant)
 
-        if not can_view_file(self.session_user, session_file):
+        if not can_view_file(self, session_file):
             raise PermissionDenied("Keine Berechtigung für diese Anlage")
 
         # Jeder Download ist ein Lesezugriff; nichtöffentliche sind gekennzeichnet (Issue #221)
@@ -286,7 +287,7 @@ class _FileVersionMixin(SessionViewMixin, ContextMixin, View):
             pk=file_id,
             tenant=self.session_tenant,
         )
-        if not can_view_file(self.session_user, session_file):
+        if not can_view_file(self, session_file):
             raise PermissionDenied("Keine Berechtigung für diese Anlage")
         return session_file
 

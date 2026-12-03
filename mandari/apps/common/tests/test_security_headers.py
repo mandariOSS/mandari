@@ -32,6 +32,8 @@ def test_csp_report_only_policy_is_strict_on_frames_and_objects():
     assert CSP.NONCE in policy["script-src"]
     # unsafe-eval nur für Alpine bis zum CSP-Build (#172); Inline-Skripte bleiben ohne Nonce verboten
     assert CSP.UNSAFE_INLINE not in policy["script-src"]
+    # WebAssembly der Ende-zu-Ende-Verschlüsselung (#1697), unabhängig von unsafe-eval
+    assert CSP.WASM_UNSAFE_EVAL in policy["script-src"]
 
 
 def test_csp_connect_src_allows_only_own_origin():
