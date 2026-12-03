@@ -16,7 +16,14 @@ from django.views.generic import TemplateView, View
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren
-from apps.work.befehle.ris import AUS_ANFRAGE, EINGANG_EINSTELLEN, EINGANG_VERWERFEN, inhalt_aus_anfrage
+from apps.work.befehle.ris import (
+    AUS_ANFRAGE,
+    EINGANG_EINSTELLEN,
+    EINGANG_VERWERFEN,
+    eingang_kennung,
+    inhalt_aus_anfrage,
+    inhalt_eingang_einstellen,
+)
 from apps.work.rahmen import neues_design
 
 from .. import anfrage_dokument, anfragen, auswertung, eingang, fragen, wissensbasis
@@ -61,7 +68,7 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
             return redirect("work:ris_search", org_slug=ansicht.organization.slug)
         context = self._kontext(**kwargs)
         # Weitergeleitete Anfrage übernehmen: Text ohne Kopfzeilen der Weiterleitung und ohne erkannte Kontaktdaten
-        uebernommen = eingang.zum_uebernehmen(ansicht.membership, request.GET.get("eingang", ""))
+        uebernommen = eingang.zum_uebernehmen(ansicht.membership, eingang_kennung(request.GET))
         if uebernommen is not None:
             context["eingang_id"], context["anfrage_text"] = uebernommen
             context["eingang_zu_lang"] = len(context["anfrage_text"]) > anfragen.MAX_ANFRAGE
@@ -85,7 +92,7 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
         context["anrede"] = anrede
         context["gewaehlte_kommune"] = str(body.pk) if body is not None else ""
         # Aus einer weitergeleiteten Anfrage entworfen: Sie hat ihren Zweck erfüllt und wird gelöscht (Schritt 5)
-        eingang_id = str(request.POST.get("eingang", "")).strip()
+        eingang_id = eingang_kennung(request.POST)
         if eingang_id and not context["entwurf"].hinweis:
             erledigt = ausfuehren(request, EINGANG_VERWERFEN, {"inquiry": eingang_id})
             if erledigt.ok:
@@ -155,7 +162,7 @@ class RISAnfrageEingangView(WorkViewMixin, View):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
-        inhalt = {"active": request.POST.get("aktiv") == "1", "renew": request.POST.get("erneuern") == "1"}
+        inhalt = inhalt_eingang_einstellen(request.POST)
         ergebnis = ausfuehren(request, EINGANG_EINSTELLEN, inhalt)
         if ergebnis.quittung is None:
             messages.error(request, ergebnis.meldung)
@@ -173,7 +180,7 @@ class RISAnfrageEingangVerwerfenView(WorkViewMixin, View):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
-        ergebnis = ausfuehren(request, EINGANG_VERWERFEN, {"inquiry": str(request.POST.get("eingang", ""))})
+        ergebnis = ausfuehren(request, EINGANG_VERWERFEN, {"inquiry": eingang_kennung(request.POST)})
         if ergebnis.quittung is None:
             messages.error(request, ergebnis.meldung)
         else:

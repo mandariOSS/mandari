@@ -58,6 +58,16 @@ def inhalt_zuruecknehmen(post: Mapping[str, Any]) -> dict[str, Any]:
     return {"reassignment": str(post.get("uebernahme", ""))}
 
 
+def inhalt_eingang_einstellen(post: Mapping[str, Any]) -> dict[str, Any]:
+    """Inhalt von ``work.inquiryinbox.update`` aus den Formularen des Eingangs unter „Anfrage beantworten“."""
+    return {"active": post.get("aktiv") == "1", "renew": post.get("erneuern") == "1"}
+
+
+def eingang_kennung(daten: Mapping[str, Any]) -> str:
+    """Kennung einer weitergeleiteten Anfrage aus Formular oder Adresse (``eingang``)."""
+    return str(daten.get("eingang", "")).strip()
+
+
 @befehl(AUS_ANFRAGE, recht=anfrage_dokument.RECHTE)
 def aus_anfrage(kontext: Kontext) -> HandlerResult:
     paket = anfrage_dokument.oeffnen({"siegel": kontext.inhalt["seal"]}, kontext.organization, kontext.membership)
