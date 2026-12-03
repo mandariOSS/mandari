@@ -615,8 +615,8 @@ class DsgvoExportService:
             ],
             "forwarded_inquiries": [
                 {
-                    "subject": a.get_betreff_decrypted() or "",
-                    "text": a.get_text_decrypted() or "",
+                    "subject": _safe_decrypt(a, "betreff"),
+                    "text": _safe_decrypt(a, "text"),
                     "received_at": _dt(a.eingegangen_am),
                 }
                 for a in EingegangeneAnfrage.objects.filter(weitergeleitet_von=membership).select_related(
