@@ -31,11 +31,17 @@ from django.utils import timezone
 
 from apps.accounts.models import TwoFactorDevice, User
 from apps.accounts.services import TwoFactorService
-from apps.common import key_rotation
+from apps.common import feldverschluesselung, key_rotation
 from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, KeyKind, Speicherform
 from apps.common.encryption import TenantEncryption, aes_open, decode_master_key
 from apps.common.key_rotation import FieldReport, KeyRotation, RotationError, ScanResult, Status
-from apps.common.models import AISettings, SiteSettings, _decrypt_platform_secret, _encrypt_platform_secret
+from apps.common.models import (
+    AISettings,
+    Indexschluessel,
+    SiteSettings,
+    _decrypt_platform_secret,
+    _encrypt_platform_secret,
+)
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
 from apps.session.models import SessionMeeting, SessionOrganization, SessionPerson, SessionProtocol, SessionTenant
 from apps.tenants.models import Organization
@@ -205,6 +211,10 @@ def _befehl(*args: str) -> str:
 
 @pytest.fixture
 def bestand() -> Iterator[tuple[Bestand, dict[str, str]]]:
+    # Indexschlüssel der Konto-Adressen (#1696) unter dem Hauptschlüssel des Tests neu anlegen: Die Migration packt ihn
+    # mit dem Schlüssel der Testumgebung ein, und ein im Prozess gemerkter stammte aus einem anderen Test
+    Indexschluessel.objects.all().delete()
+    feldverschluesselung._indexschluessel.clear()
     with _nur(ALT):
         b = _anlegen()
         erwartet = _lesen(b)
@@ -241,7 +251,17 @@ def test_wechsel_erfasst_jede_schluesselart(bestand: tuple[Bestand, dict[str, st
     assert not Organization.objects.get(pk=b.org.pk).encryption_key_previous
     assert not SessionTenant.objects.get(pk=b.mandant.pk).encryption_key_previous
     assert scan.count(Status.PREVIOUS, Status.PLAINTEXT, Status.UNREADABLE) == 0
-    assert scan.count(Status.CURRENT) == len(erwartet) + 2  # dazu die beiden Mandantenschlüssel
+    # Jeder gespeicherte Geheimtext ist erfasst: der Bestand, die beiden Mandantenschlüssel und alles, was beim Anlegen
+    # sonst verschlüsselt entsteht (Titel, Namen, Rollen …, #1695). Personenschlüssel wechseln hier nicht mit.
+    roh = _roh()
+    gespeichert = sum(
+        1
+        for entry in ENCRYPTED_FIELDS
+        if entry.kind is not KeyKind.PERSON and entry.form is not Speicherform.DATEI
+        for _pk, wert in roh[entry.label]
+        if wert and (entry.form is Speicherform.BINAER or b"enc:v1:" in wert)
+    )
+    assert scan.count(Status.CURRENT) == gespeichert >= len(erwartet) + 2
 
     # Weder alter Hauptschlüssel noch alte Mandantenschlüssel öffnen noch irgendetwas
     alt_master = decode_master_key(ALT)

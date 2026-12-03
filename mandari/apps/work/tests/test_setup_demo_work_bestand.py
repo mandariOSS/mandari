@@ -146,23 +146,31 @@ class TestMitglieder:
                 assert ms.oparl_committees.filter(external_id=demo_ext("organization", "rat")).exists() or (
                     not ms.oparl_committees.exists()
                 )
-        jana = Membership.objects.get(organization=demo, user__email__startswith="jana-jacobs@")
+        jana = Membership.objects.get(
+            organization=demo, user__in=filtern(User.objects, email__startswith="jana-jacobs@")
+        )
         assert list(jana.roles.values_list("name", flat=True)) == ["Stellv. Vorsitz"]
-        tim = Membership.objects.get(organization=demo, user__email__startswith="tim-tessmer@")
+        tim = Membership.objects.get(
+            organization=demo, user__in=filtern(User.objects, email__startswith="tim-tessmer@")
+        )
         assert list(tim.roles.values_list("name", flat=True)) == ["Sachkundige/r Bürger/in"]
 
     def test_kein_zweites_konto_fuer_demo_nutzer(self, demo: Organization) -> None:
         """Sofia Sachkundig ist schon Demo-Nutzerin, Anna, Bernd und Dieter auch."""
         for key in bestand.BASIS_KONTEN:
-            assert not Membership.objects.filter(organization=demo, user__email__startswith=f"{key}@").exists()
+            assert not Membership.objects.filter(
+                organization=demo, user__in=filtern(User.objects, email__startswith=f"{key}@")
+            ).exists()
 
     def test_keine_ankuendigung_und_keine_mails(self, demo: Organization) -> None:
         _neuaufbau()  # zweiter Lauf: Bestandsmitglieder gibt es schon
         emails = [p.email for p in BESTANDSKONTEN]
         assert not Notification.objects.filter(
-            notification_type=NotificationType.ANNOUNCEMENT, recipient__user__email__in=emails
+            notification_type=NotificationType.ANNOUNCEMENT, recipient__user__in=filtern(User.objects, email__in=emails)
         ).exists()
-        einstellungen = NotificationPreference.objects.filter(membership__user__email__in=emails)
+        einstellungen = NotificationPreference.objects.filter(
+            membership__user__in=filtern(User.objects, email__in=emails)
+        )
         assert einstellungen.count() == len(emails)
         assert not any(e.email_enabled for e in einstellungen)
 
