@@ -37,7 +37,11 @@ from apps.tresor.models import Personenschluessel, Vernichtung
 from apps.tresor.router import tresor_datenbank
 
 #: Anlässe, bei denen der Inhaber selbst gelöscht wurde (nicht nur seine Angaben)
-INHABER_GELOESCHT = {Vernichtung.Anlass.KONTO_GELOESCHT, Vernichtung.Anlass.PERSON_GELOESCHT}
+INHABER_GELOESCHT = {
+    Vernichtung.Anlass.KONTO_GELOESCHT,
+    Vernichtung.Anlass.PERSON_GELOESCHT,
+    Vernichtung.Anlass.BUERGERDATEN_GELOESCHT,
+}
 
 
 class Command(EinmaligMixin, BaseCommand):

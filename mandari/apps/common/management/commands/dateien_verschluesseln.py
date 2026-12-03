@@ -26,9 +26,10 @@ from collections import Counter
 from typing import Any
 
 from django.conf import settings
+from django.core.exceptions import SuspiciousFileOperation
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
-from django.db import models
+from django.db import DatabaseError, models, transaction
 
 from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, Speicherform
 from apps.common.dateiverschluesselung import (
@@ -135,7 +136,7 @@ class Command(BaseCommand):
                 continue
             try:
                 self._umstellen(model, feld, instanz, name, daten, rueckwaerts)
-            except (DecryptionError, OSError, ValueError):
+            except (DecryptionError, OSError, ValueError, SuspiciousFileOperation):
                 merken("fehler", pk)
                 continue
             zaehler["geaendert"] += 1
@@ -162,16 +163,24 @@ class Command(BaseCommand):
             neu_inhalt = inhalt_verschluesseln(datenschluessel, feld.feldname, daten)
             neu_schluessel = feld.einpacken(instanz, datenschluessel)
         storage = getattr(instanz, feld.attname).storage
-        neuer_name = storage.save(feld.generate_filename(instanz, os.path.basename(name)), ContentFile(neu_inhalt))
+        # Mit der Länge der Spalte: Der neue Name ist der alte mit Zusatz und wüchse sonst mit jedem Lauf darüber hinaus
+        neuer_name = storage.save(
+            feld.generate_filename(instanz, os.path.basename(name)), ContentFile(neu_inhalt), max_length=feld.max_length
+        )
         # Probe: Die neue Datei muss sich lesen lassen und den alten Inhalt ergeben, bevor etwas umgestellt wird
         with storage.open(neuer_name, "rb") as probe:
             gelesen = probe.read()
         if gelesen != neu_inhalt:
             storage.delete(neuer_name)
             raise OSError("Probe der neuen Datei fehlgeschlagen")
-        geaendert = model._base_manager.filter(
-            pk=instanz.pk, **{feld.attname: name, f"{schluessel_feld}__isnull": not rueckwaerts}
-        ).update(**{feld.attname: neuer_name, schluessel_feld: neu_schluessel})
+        try:
+            with transaction.atomic():
+                geaendert = model._base_manager.filter(
+                    pk=instanz.pk, **{feld.attname: name, f"{schluessel_feld}__isnull": not rueckwaerts}
+                ).update(**{feld.attname: neuer_name, schluessel_feld: neu_schluessel})
+        except DatabaseError as fehler:
+            storage.delete(neuer_name)  # Zeile unverändert, die alte Datei gilt weiter; die übrigen laufen weiter
+            raise ValueError("Datenbank hat die Umstellung abgewiesen") from fehler
         if not geaendert:
             storage.delete(neuer_name)  # zwischenzeitlich geändert: die Anwendung gewinnt
             return

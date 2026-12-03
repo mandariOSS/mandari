@@ -27,6 +27,7 @@ from insight_core.models import (
     OParlMeeting,
     OParlOrganization,
     OParlSource,
+    abo_email_index,
 )
 from insight_core.services import decision_tracking
 
@@ -169,7 +170,9 @@ def test_detailseite_aus_dem_bestand_mit_abo(welt: dict[str, Any], settings: Any
 
     assert abo.status_code == 302 and abo["Location"] == adresse
     # Das Abo gilt dem Session-Beschluss, dessen Änderungen die Meldungen auslösen
-    assert DecisionSubscription.objects.filter(agenda_item=welt["beschluss"], email="buerger@example.org").exists()
+    assert DecisionSubscription.objects.filter(
+        agenda_item=welt["beschluss"], email_index=abo_email_index("buerger@example.org")
+    ).exists()
 
 
 def test_adresse_mit_session_kennung_bleibt_gueltig(welt: dict[str, Any], settings: Any) -> None:
@@ -196,7 +199,7 @@ def test_fremde_quelle_ohne_abo(welt: dict[str, Any], settings: Any) -> None:
         f"/insight/beschluesse/{welt['fremder_punkt'].pk}/", {"email": "fremd@example.org", "privacy": "on"}
     )
     assert abo.status_code == 302
-    assert not DecisionSubscription.objects.filter(email="fremd@example.org").exists()
+    assert not DecisionSubscription.objects.filter(email_index=abo_email_index("fremd@example.org")).exists()
 
 
 def test_stand_der_kommune_gilt_auch_fuer_beschluesse_aus_dem_bestand(welt: dict[str, Any], settings: Any) -> None:
@@ -221,7 +224,7 @@ def test_session_kennung_folgt_dem_stand_der_kommune(welt: dict[str, Any]) -> No
     assert archiv.status_code == 200 and archiv.context["can_subscribe"] is False
     abo = Client().post(f"/insight/beschluesse/{welt['beschluss'].pk}/", {"email": "a@example.org", "privacy": "on"})
     assert abo.status_code == 302
-    assert not DecisionSubscription.objects.filter(email="a@example.org").exists()
+    assert not DecisionSubscription.objects.filter(email_index=abo_email_index("a@example.org")).exists()
 
 
 def test_ohne_schalter_kennt_die_detailseite_nur_session_kennungen(welt: dict[str, Any], settings: Any) -> None:

@@ -35,7 +35,6 @@ from apps.work.files import PROTECTED_PREFIXES as WORK_PROTECTED_PREFIXES
 #: Medien, die ohne Anmeldung ausgeliefert werden (Logos, Hero-Bilder, Demo).
 PUBLIC_MEDIA_PREFIXES = (
     "bodies/",
-    "organizations/logos/",
     "parties/logos/",
     "session/tenants/logos/",
     "avatars/",
@@ -60,6 +59,9 @@ PROTECTED_MEDIA_PREFIXES = (
     # Fotos von Personen: mandari zeigt sie nicht mehr (Datensparsamkeit, Issue #1560); gespeicherte Dateien
     # bleiben im Bestand, gehen aber nie über eine URL hinaus
     "persons/photos/",
+    # Logos der Work-Organisationen: verschlüsselt (#1695), nur über die Ansicht ``work:organization_logo`` an
+    # Mitglieder. Auch Altbestand vor ``dateien_verschluesseln`` geht nicht über eine URL hinaus
+    "organizations/logos/",
     # Anhänge von Aufgaben, Fraktionssitzungen, Vorbereitung, Support, Briefköpfe und
     # Datenexporte (apps/work/files.py)
     *WORK_PROTECTED_PREFIXES,

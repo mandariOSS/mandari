@@ -99,6 +99,8 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "tenants.Organization.provisioning_ref": BETREIBER,
     "tenants.Role.color": DARSTELLUNG,
     "tenants.UserInvitation.token": PRUEFWERT,
+    # Blind-Index (HMAC) der verschlüsselten Adresse eines Beschluss-Abos: Wiederfinden und Eindeutigkeit (#1696)
+    "insight_core.DecisionSubscription.email_index": PRUEFWERT,
     # --- work -------------------------------------------------------------------------------------------------
     "work.AdministrationConnection.token_hash": PRUEFWERT,
     "work.AdministrationConnection.token_prefix": PRUEFWERT,

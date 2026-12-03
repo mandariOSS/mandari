@@ -10,7 +10,12 @@ import uuid
 from typing import Any
 
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator, RegexValidator
+from django.core.validators import (
+    FileExtensionValidator,
+    RegexValidator,
+    validate_email,
+    validate_ipv46_address,
+)
 from django.db import models, transaction
 from django.db.models import F, Q
 from django.db.models.functions import Lower, Now
@@ -23,6 +28,12 @@ from mandari_oparl.extensions import (
 )
 from mandari_oparl.ids import IdBases, canonical_id
 
+from apps.common.feldverschluesselung import (
+    SELBST,
+    PersonenschluesselFeld,
+    VerschluesseltesTextfeld,
+    blind_index_plattform,
+)
 from apps.common.formatting import human_size
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 
@@ -2683,14 +2694,19 @@ class ContactRequest(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
-    # Contact information
-    name = models.CharField(max_length=255, verbose_name="Name")
-    email = models.EmailField(verbose_name="E-Mail")
-    organization_name = models.CharField(max_length=255, blank=True, verbose_name="Organisation")
+    # Contact information: Bürgerdaten, verschlüsselt mit einem Schlüssel je Anfrage im Tresor (Issue #1696). Wird
+    # die Anfrage gelöscht, wird ihr Schlüssel vernichtet; dann sind die Angaben auch in Sicherungen unlesbar.
+    name = VerschluesseltesTextfeld(max_length=255, verbose_name="Name", einzeilig=True, person=SELBST)
+    email = VerschluesseltesTextfeld(
+        max_length=254, verbose_name="E-Mail", einzeilig=True, validators=[validate_email], person=SELBST
+    )
+    organization_name = VerschluesseltesTextfeld(
+        max_length=255, blank=True, verbose_name="Organisation", einzeilig=True, person=SELBST
+    )
 
     # Request details
     subject = models.CharField(max_length=50, choices=SUBJECT_CHOICES, default="sonstiges", verbose_name="Betreff")
-    message = models.TextField(verbose_name="Nachricht")
+    message = VerschluesseltesTextfeld(verbose_name="Nachricht", person=SELBST)
 
     # Status tracking
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="new", verbose_name="Status")
@@ -2706,11 +2722,18 @@ class ContactRequest(models.Model):
     )
 
     # Admin notes (internal)
-    admin_notes = models.TextField(blank=True, verbose_name="Interne Notizen")
+    admin_notes = VerschluesseltesTextfeld(blank=True, verbose_name="Interne Notizen", person=SELBST)
 
     # Metadata
-    ip_address = models.GenericIPAddressField(blank=True, null=True, verbose_name="IP-Adresse")
-    user_agent = models.TextField(blank=True, verbose_name="User Agent")
+    ip_address = VerschluesseltesTextfeld(
+        blank=True,
+        null=True,
+        verbose_name="IP-Adresse",
+        einzeilig=True,
+        validators=[validate_ipv46_address],
+        person=SELBST,
+    )
+    user_agent = VerschluesseltesTextfeld(blank=True, verbose_name="User Agent", person=SELBST)
 
     # Email tracking
     notification_sent = models.BooleanField(default=False, verbose_name="Benachrichtigung gesendet")
@@ -2719,6 +2742,11 @@ class ContactRequest(models.Model):
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Erstellt am")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Aktualisiert am")
+
+    #: Schlüssel dieser Anfrage im Tresor (am Ende: die Felder oben vergeben ihn beim ersten Speichern)
+    personenschluessel = PersonenschluesselFeld(
+        null=True, blank=True, unique=True, editable=False, verbose_name="Personenschlüssel (Kennung)"
+    )
 
     class Meta:
         db_table = "contact_requests"
@@ -3056,6 +3084,16 @@ class SubscriptionAlert(models.Model):
         return f"{self.get_alert_type_display()}: {self.entity_title}"
 
 
+#: Zweck des Blind-Index der Adressen von Beschluss-Abos (``blind_index_plattform``)
+ABO_EMAIL_INDEX_ZWECK = "insight-beschluss-abo-email"
+
+
+def abo_email_index(email: str | None) -> str | None:
+    """Blind-Index der Adresse eines Beschluss-Abos: klein geschrieben, ohne Rand; leer bleibt leer."""
+    wert = str(email or "").strip().lower()
+    return blind_index_plattform(wert, zweck=ABO_EMAIL_INDEX_ZWECK) if wert else None
+
+
 class DecisionSubscription(models.Model):
     """
     Abo eines einzelnen Beschlusses im öffentlichen Beschluss-Tracking (Issue #48).
@@ -3063,7 +3101,10 @@ class DecisionSubscription(models.Model):
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email = models.EmailField(db_index=True)
+    # Bürgerdaten (Issue #1696): verschlüsselt mit einem Schlüssel je Abo im Tresor, gefunden über ``email_index``
+    email = VerschluesseltesTextfeld(max_length=254, einzeilig=True, validators=[validate_email], person=SELBST)
+    #: Blind-Index der klein geschriebenen Adresse (``abo_email_index``); eindeutig je Tagesordnungspunkt
+    email_index = models.CharField(max_length=64, null=True, blank=True, editable=False)
     agenda_item = models.ForeignKey(
         "session.SessionAgendaItem", on_delete=models.CASCADE, related_name="insight_subscriptions"
     )
@@ -3072,12 +3113,29 @@ class DecisionSubscription(models.Model):
     confirmed_at = models.DateTimeField(null=True, blank=True)
     unsubscribed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    #: Schlüssel dieses Abos im Tresor; mit dem Abo gelöscht, wird er vernichtet
+    personenschluessel = PersonenschluesselFeld(
+        null=True, blank=True, unique=True, editable=False, verbose_name="Personenschlüssel (Kennung)"
+    )
 
     class Meta:
         db_table = "insight_decision_subscriptions"
         verbose_name = "Beschluss-Abo"
         verbose_name_plural = "Beschluss-Abos"
-        constraints = [models.UniqueConstraint(fields=["agenda_item", "email"], name="uniq_decision_subscription")]
+        constraints = [
+            models.UniqueConstraint(fields=["agenda_item", "email_index"], name="uniq_decision_subscription_index")
+        ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Index der Adresse immer mitschreiben, auch am Dienst vorbei (Admin, Shell)."""
+        if "email" in self.get_deferred_fields():
+            super().save(*args, **kwargs)
+            return
+        self.email_index = abo_email_index(self.email)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "email" in update_fields and "email_index" not in update_fields:
+            kwargs["update_fields"] = [*update_fields, "email_index"]
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.email} → {self.agenda_item_id}"
