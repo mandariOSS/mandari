@@ -391,6 +391,19 @@ gesetzt, muss die Datei dazu passen, sonst wird sie nicht ausgeliefert (404) und
 im Speicher eine Datei durch eigenen Klartext ersetzt, kann sie so nicht als echt ausliefern lassen. Grenze: Zum Lesen
 wird die Datei ganz in den Speicher geladen; ein abschnittsweises Format für sehr große Dateien folgt bei Bedarf.
 
+**Logos der Work-Organisationen** (`tenants.0038`): Sie erscheinen nur in Work, also nur für Mitglieder, und liegen
+deshalb verschlüsselt wie die Anhänge (`VerschluesseltesBildfeld`, Spalte `logo_schluessel`). Ausgeliefert werden
+sie über `/work/<organisation>/logo/` (`work:organization_logo`): nur an Mitglieder, auch an Gäste und
+Mitgliedschaften im Auslauf, nur wenn der Inhalt an der Signatur ein Rasterbild ist, mit `Cache-Control: private`.
+Die Adresse (`Organization.logo_url`) wechselt mit jedem Hochladen. Die Einladungsseite (noch kein Mitglied) bettet
+das Logo als `data:`-Adresse ein; Briefkopf-Export (PDF, DOCX) liest es über das Feld. Logos der Parteien
+(`tenants.PartyGroup`) gehören zur Plattform und bleiben unverschlüsselt, ebenso das öffentlich gezeigte Logo des
+Session-Mandanten (Grund „Öffentlich“).
+
+`save(update_fields=[…])` mit einem verschlüsselten Dateifeld, aber ohne dessen Spalte `<feld>_schluessel`, bricht
+mit einem Fehler ab, bevor etwas geschrieben wird: Sonst stünde die neue Datei ohne ihren Datenschlüssel in der
+Datenbank und wäre verloren. Wer eine Datei über das Feld löscht, leert auch die Schlüsselspalte.
+
 ### 1.3 Schnittstelle für Suche und KI
 
 Funktionen, die Inhalte auswerten (Suche über eigene Inhalte #1698, KI), arbeiten auf dem Server mit

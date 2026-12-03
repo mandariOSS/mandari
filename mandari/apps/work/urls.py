@@ -1081,6 +1081,12 @@ urlpatterns = [
         name="profile_committees",
     ),
     # Public invitation acceptance (no org_slug needed, token contains info)
+    # Logo der Organisation, verschlüsselt gespeichert, entschlüsselt nur für Mitglieder (Teil von #1695)
+    path(
+        "<slug:org_slug>/logo/",
+        organization_views.OrganizationLogoView.as_view(),
+        name="organization_logo",
+    ),
     path(
         "invitation/<str:token>/",
         organization_views.AcceptInvitationView.as_view(),

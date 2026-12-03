@@ -35,7 +35,7 @@
                              x-show="previewUrl" x-cloak>
                         <!-- Existing logo -->
                         {% if organization.logo %}
-                        <img src="{{ organization.logo.url }}" alt="Logo" class="w-full h-full object-cover"
+                        <img src="{{ organization.logo_url }}" alt="Logo" class="w-full h-full object-cover"
                              x-show="!previewUrl && !removeLogo">
                         {% endif %}
                         <!-- Empty placeholder -->
@@ -115,7 +115,7 @@
         <div class="flex flex-col md:flex-row gap-6">
             <div class="shrink-0">
                 {% if organization.logo %}
-                <img src="{{ organization.logo.url }}" alt="Logo" class="w-32 h-32 rounded-xl object-cover border border-gray-200 dark:border-gray-700">
+                <img src="{{ organization.logo_url }}" alt="Logo" class="w-32 h-32 rounded-xl object-cover border border-gray-200 dark:border-gray-700">
                 {% else %}
                 <div class="w-32 h-32 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
                     <i data-lucide="building-2" class="w-10 h-10 text-gray-300 dark:text-gray-600"></i>

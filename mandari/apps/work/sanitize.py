@@ -342,6 +342,19 @@ def _safe_url(value: str, schemes: frozenset[str]) -> str | None:
     return value.strip() if match.group(1).lower() in schemes else None
 
 
+def bildart(data: bytes) -> str:
+    """Bildart (``image/png`` …) eines Rasterbilds an seiner Dateisignatur, sonst leer (siehe ``is_raster_image``)."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return ""
+
+
 def is_raster_image(data: bytes) -> bool:
     """
     Beginnen die Bytes mit der Dateisignatur eines Rasterbilds (PNG, JPEG, GIF, WebP)?
@@ -350,12 +363,7 @@ def is_raster_image(data: bytes) -> bool:
     Programm später mit den Daten tut, entscheidet es am Inhalt: Die PDF-Erzeugung etwa behandelt alles, was wie
     Text beginnt, als Vektorgrafik. Zugelassen ist deshalb nur, was an der Signatur als Rasterbild erkennbar ist.
     """
-    return (
-        data.startswith(b"\x89PNG\r\n\x1a\n")
-        or data.startswith(b"\xff\xd8\xff")
-        or data.startswith((b"GIF87a", b"GIF89a"))
-        or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
-    )
+    return bool(bildart(data))
 
 
 def _is_raster_data_url(payload: str) -> bool:

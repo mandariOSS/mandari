@@ -675,14 +675,8 @@ class LetterheadPreviewView(WorkViewMixin, View):
         org = self.organization
         params = request.GET
 
-        logo_url = ""
-        if params.get("header_logo_enabled") in ("on", "true", "1"):
-            logo = org.effective_logo
-            if logo:
-                try:
-                    logo_url = logo.url
-                except ValueError:
-                    logo_url = ""
+        # Eigenes Logo über die Auslieferung an Mitglieder (verschlüsselt gespeichert), sonst das der Partei
+        logo_url = org.effective_logo_url if params.get("header_logo_enabled") in ("on", "true", "1") else ""
 
         context = {
             "org_name": org.name,

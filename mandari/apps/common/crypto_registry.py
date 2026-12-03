@@ -295,6 +295,8 @@ ENCRYPTED_FIELDS += (
     *_datei("work.SupportTicketAttachment", "file", paths=("ticket__organization",)),
     *_datei("work.MotionDocument", "file", paths=("motion__organization",)),
     *_datei("work.OrganizationLetterhead", "pdf_file", paths=_ORG),
+    # Logo einer Work-Organisation: nur intern gezeigt (Entscheidung der Projektleitung, 03.12.2026)
+    *_datei("tenants.Organization", "logo", paths=(SELF,)),
 )
 
 # --- Titel, Orte und Links in Work (Issue #1695, Schritt 2b) -------------------------------------------------------

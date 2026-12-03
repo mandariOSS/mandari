@@ -2240,11 +2240,11 @@ def update_general_settings(
         if organization.logo:
             organization.logo.delete(save=False)
         organization.logo = logo
-        felder.append("logo")
+        felder += ["logo", "logo_schluessel"]  # das Logo liegt verschlüsselt, sein Datenschlüssel gehört dazu
     if remove_logo and organization.logo:
         organization.logo.delete(save=False)
         organization.logo = None
-        felder.append("logo")
+        felder += ["logo", "logo_schluessel"]
     _save_organization(organization, update_fields=felder)
 
 

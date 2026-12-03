@@ -90,7 +90,7 @@ def test_faellige_demo_wird_mit_inhalten_dateien_und_konten_geloescht(
     User.objects.filter(pk=mitarbeiter.user_id).update(is_staff=True)
 
     org.logo = SimpleUploadedFile("logo.png", b"\x89PNG")
-    org.save(update_fields=["logo"])
+    org.save(update_fields=["logo", "logo_schluessel"])  # verschlüsselt: der Datenschlüssel gehört dazu
     aufgabe = Task.objects.create(organization=org, title="Aufgabe", created_by=admin)
     anhang = TaskAttachment.objects.create(
         task=aufgabe,
