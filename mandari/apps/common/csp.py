@@ -19,10 +19,13 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from typing import Any
 
+from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
+from django.utils.csp import CSP
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from prometheus_client import Counter
@@ -151,3 +154,40 @@ def csp_report(request: HttpRequest) -> HttpResponse:
             report["disposition"] or "report",
         )
     return HttpResponse(status=204)
+
+
+ADMIN_PRAEFIX = "/admin/"
+
+
+def mit_eval(richtlinie: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Dieselbe Richtlinie, ``script-src`` zusätzlich mit ``'unsafe-eval'``."""
+    ergebnis = {name: list(werte) for name, werte in richtlinie.items()}
+    skripte = ergebnis.setdefault("script-src", [CSP.SELF])
+    if CSP.UNSAFE_EVAL not in skripte:
+        skripte.append(CSP.UNSAFE_EVAL)
+    return ergebnis
+
+
+class AdminCspMiddleware:
+    """
+    Eigene Policy für den Django-Admin (Unfold, #172).
+
+    Die Oberfläche von mandari wertet Alpine-Ausdrücke mit dem CSP-Build ohne ``eval`` aus; Unfold bringt sein
+    eigenes Alpine mit, das ``eval`` braucht. Unter ``/admin/`` gilt deshalb dieselbe Policy (erzwungen und/oder
+    Report-Only wie in den Einstellungen) mit ``'unsafe-eval'``, sonst blockierte bzw. meldete der Browser jeden
+    Ausdruck des Admins. Steht in ``MIDDLEWARE`` nach ``ContentSecurityPolicyMiddleware``: Die Antwort erreicht sie
+    zuerst, und eine Policy, die eine View selbst setzt (``csp_override``), bleibt unberührt.
+    """
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = self.get_response(request)
+        if not request.path.startswith(ADMIN_PRAEFIX):
+            return response
+        for attribut, einstellung in (("_csp_config", "SECURE_CSP"), ("_csp_ro_config", "SECURE_CSP_REPORT_ONLY")):
+            richtlinie = getattr(settings, einstellung, None) or {}
+            if richtlinie and not hasattr(response, attribut):
+                setattr(response, attribut, mit_eval(richtlinie))
+        return response

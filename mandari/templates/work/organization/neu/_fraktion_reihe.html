@@ -152,7 +152,7 @@ nur_lesen.
             <button type="submit" class="wf-knopf wf-klein">{% if schedule.is_active %}Reihe pausieren{% else %}Reihe aktivieren{% endif %}<span class="sr-only">: {{ schedule.name }}</span></button>
         </form>
         {% if can_delete_schedules %}
-        <button type="button" class="wf-textlink gefahr klein" x-data @click="document.getElementById('delete-schedule-{{ schedule.id }}').showModal()"
+        <button type="button" class="wf-textlink gefahr klein" x-data @click="$dialogOeffnen('delete-schedule-{{ schedule.id }}')"
                 aria-haspopup="dialog" aria-controls="delete-schedule-{{ schedule.id }}">Reihe löschen …<span class="sr-only"> {{ schedule.name }}</span></button>
         {% endif %}
     </div>

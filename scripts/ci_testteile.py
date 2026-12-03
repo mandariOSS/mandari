@@ -134,6 +134,17 @@ def pruefen(
     return fehler, zeilen, dauern, je_test
 
 
+def migrationsdauern(verzeichnis: Path) -> tuple[dict[str, float], int]:
+    """Sekunden je Datei aus den Teilen des Jobs Migrationstests und die Zahl ihrer Tests (Aufteilung, Issue #1113)."""
+    dauern: dict[str, float] = {}
+    tests = 0
+    for _name, auswahl, ergebnis in _protokolle(verzeichnis):
+        if auswahl.get("auswahl") == MIGRATIONSTESTS:
+            dauern.update(ergebnis.get("dauern", {}))
+            tests += len(auswahl.get("ausgewaehlt", []))
+    return dauern, tests
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Teile des Jobs Test und den Job Migrationstests prüfen")
     parser.add_argument("verzeichnis", type=Path)
@@ -150,19 +161,17 @@ def main(argv: list[str] | None = None) -> int:
         with args.zusammenfassung.open("a", encoding="utf-8") as datei:
             datei.write(text + "\n")
     if args.dauern_ausgabe and dauern:
-        args.dauern_ausgabe.write_text(
-            json.dumps(
-                {
-                    "_hinweis": "Sekunden je Testdatei aus einem CI-Lauf (scripts/ci_testteile.py); Grundlage von --teil",
-                    "je_test": round(je_test, 4),
-                    "dateien": {datei: round(sekunden, 1) for datei, sekunden in sorted(dauern.items())},
-                },
-                ensure_ascii=False,
-                indent=1,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
+        daten: dict[str, Any] = {
+            "_hinweis": "Sekunden je Testdatei aus einem CI-Lauf (scripts/ci_testteile.py); Grundlage von --teil",
+            "je_test": round(je_test, 4),
+            "dateien": {datei: round(sekunden, 1) for datei, sekunden in sorted(dauern.items())},
+        }
+        # Job Migrationstests in Teilen (Issue #1113): eigene Laufzeiten, die Tests dort dauern bis zu Minuten
+        migration, migrationstests = migrationsdauern(args.verzeichnis)
+        if migration and migrationstests:
+            daten["je_migrationstest"] = round(sum(migration.values()) / migrationstests, 4)
+            daten["migrationen"] = {datei: round(sekunden, 1) for datei, sekunden in sorted(migration.items())}
+        args.dauern_ausgabe.write_text(json.dumps(daten, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for meldung in fehler:
         print(f"::error::{meldung}")
     return 1 if fehler else 0

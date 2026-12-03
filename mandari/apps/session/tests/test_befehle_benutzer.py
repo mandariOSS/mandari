@@ -283,6 +283,50 @@ class TestAnnehmen:
         assert zuweisung.user_id == verwaltung.pk
         assert (zuweisung.changes["anlass"], zuweisung.changes["weg"]) == ("Einladung angenommen", "oberflaeche")
 
+    def test_aktiver_zugang_behaelt_seine_rollen(self, tenant: SessionTenant, verwaltung: SessionUser) -> None:
+        lesen, sachbearbeitung = rolle(tenant, can_view_papers=True), rolle(tenant, can_edit_papers=True)
+        person = cast(User, UserFactory(email="da@example.org"))  # type: ignore[no-untyped-call]
+        SessionUser.objects.create(user=person, tenant=tenant).roles.add(lesen)
+        einladung = _einladung(tenant, "da@example.org", invited_by=verwaltung, roles=[sachbearbeitung])
+
+        assert _client(person).post(f"/session/invite/{cast(Any, einladung).plain_token}/").status_code == 302
+
+        zugang = SessionUser.objects.get(tenant=tenant, user=person)
+        assert set(zugang.roles.all()) == {lesen, sachbearbeitung}
+        zuweisung = SessionAuditLog.objects.get(tenant=tenant, action="roles_changed", object_id=zugang.pk)
+        assert zuweisung.changes["anlass"] == "Einladung angenommen"
+
+    def test_deaktivierter_zugang_erhaelt_nur_die_rollen_der_einladung(
+        self, tenant: SessionTenant, verwaltung: SessionUser
+    ) -> None:
+        alt, sachbearbeitung = rolle(tenant, can_manage_users=True), rolle(tenant, can_edit_papers=True)
+        person = cast(User, UserFactory(email="weg@example.org"))  # type: ignore[no-untyped-call]
+        frueher = SessionUser.objects.create(user=person, tenant=tenant, is_active=False)
+        frueher.roles.add(alt)
+        einladung = _einladung(tenant, "weg@example.org", invited_by=verwaltung, roles=[sachbearbeitung])
+
+        assert _client(person).post(f"/session/invite/{cast(Any, einladung).plain_token}/").status_code == 302
+
+        zugang = SessionUser.objects.get(tenant=tenant, user=person)
+        assert zugang.is_active and list(zugang.roles.all()) == [sachbearbeitung]
+
+    def test_deaktivierter_zugang_verliert_zuweisungen_mit_bereich(
+        self, tenant: SessionTenant, verwaltung: SessionUser
+    ) -> None:
+        from apps.session.models import SessionOrganization, SessionRoleAssignment
+        from apps.session.rechte import zuweisungen
+
+        amt = SessionOrganization.objects.create(tenant=tenant, name="Bauamt", organization_type="department")
+        bereich, sachbearbeitung = rolle(tenant, can_edit_papers=True), rolle(tenant, can_view_papers=True)
+        person = cast(User, UserFactory(email="alt@example.org"))  # type: ignore[no-untyped-call]
+        frueher = SessionUser.objects.create(user=person, tenant=tenant, is_active=False)
+        alt = zuweisungen.zuweisen(frueher, bereich, bereich_art="amt", bereich_kennung=amt.pk)
+        einladung = _einladung(tenant, "alt@example.org", invited_by=verwaltung, roles=[sachbearbeitung])
+
+        assert _client(person).post(f"/session/invite/{cast(Any, einladung).plain_token}/").status_code == 302
+
+        assert SessionRoleAssignment.objects.get(pk=alt.pk).revoked_at is not None
+
     def test_ohne_konto_ueber_die_seite(self, tenant: SessionTenant) -> None:
         einladung = _einladung(tenant, "frisch@example.org")
         url = f"/session/invite/{cast(Any, einladung).plain_token}/"

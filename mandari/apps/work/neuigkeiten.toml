@@ -33,9 +33,48 @@
 [[eintrag]]
 datum = 2026-12-03
 version = ""
+bereich = "kalender"
+titel = "Termine gleichen sich mit Ihrem Kalenderprogramm ab, in beide Richtungen."
+text = """Unter „Kalenderprogramme verbinden“ legen Sie für Ihr Handy oder Thunderbird einen Zugang an. Danach erscheinen Ihre Termine dort, und was Sie im Kalenderprogramm anlegen oder ändern, steht auch in mandari. Den Weg finden Sie im Profil beim Kalender-Abruf."""
+
+[[eintrag]]
+datum = 2026-12-03
+version = ""
+bereich = "kalender"
+titel = "Terminumfragen erreichen auch Gäste ohne Konto."
+text = """In einer Terminumfrage erzeugen Sie unter „Gäste ohne Konto“ einen Link. Gäste antworten darüber mit ihrem Namen und sehen nur diese Umfrage. Beim Anlegen legen Sie fest, ob die Antworten der anderen sofort, erst nach der eigenen Antwort oder erst nach der Frist sichtbar sind."""
+
+[[eintrag]]
+datum = 2026-12-03
+version = ""
 bereich = "dokumente"
 titel = "Dokumente und Ordner lassen sich mit anderen Organisationen teilen."
 text = """Im Teilen-Dialog finden Sie „Mit anderen Organisationen teilen“. Organisationen Ihrer Partei suchen Sie dort nach Namen, andere wie einen Koalitionspartner erreichen Sie über deren Kurznamen. Die andere Organisation liest unter „Mit uns geteilt“, Sie können die Freigabe jederzeit entziehen."""
+
+[[eintrag]]
+datum = 2026-12-03
+version = ""
+bereich = "einstellungen"
+titel = "Anträge reichen Sie auch bei einer Verwaltung mit eigener Installation ein."
+text = """Arbeitet Ihre Verwaltung mit mandari in einer eigenen Installation, tragen Sie unter Einstellungen › Verwaltung neben dem Einreichungs-Token auch deren Adresse ein. Danach reichen Sie aus dem Editor ein wie gewohnt und sehen Eingangsnummer, Drucksachennummer, Beratungstermine und Beschluss am Dokument. Ist die Verbindung gestört, steht das in den Einstellungen."""
+
+[[eintrag]]
+datum = 2026-12-03
+version = ""
+bereich = "einstellungen"
+titel = "Mitglieder bestätigen einander per Emoji-Vergleich."
+text = """Auf der Seite „Ende-zu-Ende-Verschlüsselung“ vergleichen Sie mit einem anderen Mitglied sieben \
+Symbole, persönlich oder am Telefon: Beide öffnen die Seite, eine Person startet den Vergleich, die andere nimmt \
+an. Stimmen die Symbole überein, ist das Mitglied bestätigt; der Vergleich der Sicherheitsnummer bleibt möglich."""
+
+[[eintrag]]
+datum = 2026-12-03
+version = "0.14.4"
+bereich = "ueberall"
+titel = "Diese Version bereitet den Umzug der KI zu Hetzner vor."
+text = """An der Bedienung von Work ändert sich nichts. Mit dieser Version können die KI-Funktionen bei Hetzner in \
+Rechenzentren in der Europäischen Union laufen. Außerdem stören Wartungsaufgaben am Morgen den Betrieb nicht mehr, \
+und wer eine Einreichung über den Link in der E-Mail bestätigt, kommt wieder in jedem Browser durch."""
 
 [[eintrag]]
 datum = 2026-12-02
@@ -43,6 +82,20 @@ version = ""
 bereich = "person"
 titel = "Sie sehen, was eine verbundene Anwendung in Ihrem Namen abgerufen hat."
 text = """Unter „Verbundene Anwendungen“ in Ihrem Personenmenü und auf Ihrer Profilseite „Sicherheit“ steht bei jeder Anwendung, wann sie zuletzt auf mandari zugegriffen hat. Auf der Seite „Verbundene Anwendungen“ sehen Sie dazu ihre letzten Abrufe. Passt etwas nicht, widerrufen Sie den Zugang dort mit einem Klick."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "recherche"
+titel = "Anfragen per Mail weiterleiten und hier beantworten."
+text = """Hat Ihre Organisation den Eingang eingeschaltet, leiten Sie eine Bürger- oder Presseanfrage aus Ihrem Mailprogramm an die Adresse unter „Anfrage beantworten“ weiter. Nach einigen Minuten steht sie dort für Sie bereit und lässt sich ins Formular übernehmen; Kontaktdaten sind dann schon ersetzt. Eine KI liest die Anfrage erst, wenn Sie den Entwurf erstellen."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "recherche"
+titel = "Die Auswertung zeigt, wozu Anfragen kommen und was offen bleibt."
+text = """Unter „Anfrage beantworten“ führt „Auswertung“ zu den Zahlen Ihrer Antwortentwürfe der letzten zwölf Monate: Bürger- und Presseanfragen je Monat, die häufigsten Themen und die Themen, zu denen die Ratsdaten nicht reichten. Gespeichert sind dafür nur Zahlen und einzelne Schlagworte, nie die Anfrage, der Entwurf oder wer ihn erstellt hat."""
 
 [[eintrag]]
 datum = 2026-12-02
@@ -63,7 +116,7 @@ datum = 2026-12-02
 version = ""
 bereich = "dokumente"
 titel = "Die Schreibhilfe sucht Fakten aus den Ratsdaten, mit Fundstellen."
-text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten, zeigt, wozu die Ratsdaten nichts liefern, und lässt sich mit Quellenverzeichnis an der Schreibmarke einfügen. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""
+text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten und zeigt, wozu die Ratsdaten nichts liefern. Markieren Sie dann die Stelle im Text und wählen Sie „Als Vorschlag“: Die Antwort wird mit ihren Quellen zum Änderungsvorschlag der KI, über den Sie entscheiden. Im bisherigen Editor fügt „Übernehmen“ sie an der Schreibmarke ein. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""
 
 [[eintrag]]
 datum = 2026-12-02
@@ -71,6 +124,41 @@ version = ""
 bereich = "recherche"
 titel = "Fragen an die Ratsdaten antworten mit Fußnoten und Belegprüfung."
 text = """Die Antwort auf eine Frage unter der Suche sieht jetzt aus wie ein Antwortentwurf: Fundstellen als Fußnoten, offene Punkte getrennt und darüber die Zeile „Belegprüfung“, die zeigt, welche Absätze belegt sind und welche Sie prüfen sollten."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "sitzungen"
+titel = "Die Diskussion zur Sitzung lässt sich Ende-zu-Ende verschlüsseln."
+text = """Ist die Ende-zu-Ende-Verschlüsselung Ihrer Organisation eingeschaltet, verschlüsselt Ihr Browser auch \
+die Beiträge im Reiter „Diskussion“ eines Tagesordnungspunkts. Sie sind dann für Ihre Organisation sichtbar; \
+für beratende Gremien anderer Sitzungen lassen sie sich nicht freigeben."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "dokumente"
+titel = "Kommentare an Dokumenten lassen sich Ende-zu-Ende verschlüsseln."
+text = """Hat Ihre Organisation die Ende-zu-Ende-Verschlüsselung eingeschaltet, verschlüsselt der Editor \
+auch Kommentare, Antworten und Notizen zu Vorschlägen an Dokumenten in Ihrem Browser. Der Vorschlag selbst \
+bleibt lesbar, er ändert ja den Text. Gäste kommentieren wie bisher; ihre Beiträge sind nicht verschlüsselt."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "aufgaben"
+titel = "Kommentare an Aufgaben lassen sich Ende-zu-Ende verschlüsseln."
+text = """Schaltet Ihre Verwaltung die Verschlüsselung ein, lesen Kommentare an Aufgaben nur die Mitglieder \
+auf ihren Geräten, nicht der Server. Richten Sie sie einmal auf der Seite „Ende-zu-Ende-Verschlüsselung“ ein \
+und bewahren Sie die Wiederherstellungs-Passphrase gut auf: Mit ihr lesen Sie frühere Kommentare auch auf einem \
+neuen Gerät. Titel, Beschreibung und wer wann kommentiert hat, bleiben sichtbar."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "recherche"
+titel = "Die Recherche findet Vorgänge auch über ihre Bedeutung."
+text = """Suchen Sie nach „Radwege an Schulen“, findet die Recherche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“, und liest dafür auch den Text der Dokumente. Ihre Suchanfrage verlässt dabei den Betrieb nicht. An jedem Vorgang stehen ähnliche Vorgänge. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""
 
 [[eintrag]]
 datum = 2026-12-02

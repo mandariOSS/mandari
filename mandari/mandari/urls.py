@@ -83,12 +83,17 @@ def work_bereitstellung() -> list[URLPattern | URLResolver]:
 
 
 def session_schnittstelle() -> list[URLPattern | URLResolver]:
-    """Session-API v1 (django-ninja, OpenAPI unter /api/v1/session/openapi.json, Issue #163) und Protokolldienst."""
+    """
+    Session-API v1 (django-ninja, OpenAPI unter /api/v1/session/openapi.json, Issue #163), Protokolldienst und der Weg
+    für Befehle aus einer anderen mandari-Installation (Einreichen aus Work, Issue #542).
+    """
+    from apps.session.api import verbund
     from apps.session.api.v1.api import api as session_api_v1
     from apps.session.protokolldienst.api import api as protokolldienst_api
 
     return [
         path("api/v1/session/", session_api_v1.urls),
+        path("api/v1/befehle/", include((verbund.urlpatterns(), "session_verbund"))),
         # Bereich Protokolldienst (Rückweg der Entwürfe der Niederschrift, docs/PROTOKOLLDIENST.md)
         path("api/mandari/v1/protokolldienst/", protokolldienst_api.urls),
     ]
@@ -125,6 +130,7 @@ def work_seiten() -> list[URLPattern | URLResolver]:
     """Work (Arbeitsbereich der Organisationen), Teilnahmenachweise und persönlicher Kalender."""
     from apps.work.faction.views.certificates import CertificateVerifyView
     from apps.work.faction.views.feeds import PersonalCalendarFeedView
+    from apps.work.termine.caldav import CalDAVAuffindenView, CalDAVView
 
     return [
         path("work/", include("apps.work.urls", namespace="work")),
@@ -132,6 +138,12 @@ def work_seiten() -> list[URLPattern | URLResolver]:
         path("nachweis/<slug:token>/", CertificateVerifyView.as_view(), name="certificate_verify"),
         # Persönlicher iCal-Feed (Issue #70) — opakes Token, ohne Login (Kalender-Clients können sich nicht anmelden)
         path("kalender/feed/<slug:token>.ics", PersonalCalendarFeedView.as_view(), name="personal_calendar_feed"),
+        # Abgleich mit dem eigenen Kalenderprogramm über CalDAV (Issue #1489, Schritt 3) – Zugang je Gerät
+        path(".well-known/caldav", CalDAVAuffindenView.as_view(), name="caldav_auffinden"),
+        path("caldav/", CalDAVView.as_view(ebene="wurzel"), name="caldav_wurzel"),
+        path("caldav/<uuid:mitglied>/", CalDAVView.as_view(ebene="heim"), name="caldav_heim"),
+        path("caldav/<uuid:mitglied>/termine/", CalDAVView.as_view(ebene="kalender"), name="caldav_kalender"),
+        path("caldav/<uuid:mitglied>/termine/<str:datei>", CalDAVView.as_view(ebene="termin"), name="caldav_termin"),
     ]
 
 
@@ -194,6 +206,8 @@ urlpatterns = [
     path("oparl/", include("hub.api.urls", namespace="oparl_api")),
     # Katalog der offenen Ratsinformationen nach DCAT-AP.de für Datenportale (Issue #104)
     path("data/dcat/", include("hub.adapters.dcat.urls", namespace="dcat")),
+    # CKAN-kompatible Lese-Endpunkte über denselben Katalog (Issue #104)
+    path("data/ckan/", include("hub.adapters.dcat.ckan_urls", namespace="ckan")),
     # Authentication (login, logout, password reset)
     path("accounts/", include("apps.accounts.urls", namespace="accounts")),
     # OpenID-Connect-Anbieter (Issue #1206): /oauth/… und /.well-known/openid-configuration; ohne

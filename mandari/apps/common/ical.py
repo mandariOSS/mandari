@@ -9,6 +9,7 @@ Work-Fraktionssitzungen.
 
 import re
 from datetime import UTC, datetime
+from typing import Any
 
 from django.utils import timezone
 
@@ -87,6 +88,7 @@ def _vevent_lines(
     status: str = "CONFIRMED",
     url: str = "",
     all_day: bool = False,
+    dtstamp: datetime | None = None,
 ) -> list[str]:
     """
     Zeilen eines einzelnen VEVENT (gemeinsam für Einzel-ICS und Feeds); ``url`` ist die Seite des Termins.
@@ -97,7 +99,7 @@ def _vevent_lines(
     lines = [
         "BEGIN:VEVENT",
         f"UID:{_escape(uid)}",
-        f"DTSTAMP:{_format_dt(timezone.now())}",
+        f"DTSTAMP:{_format_dt(dtstamp or timezone.now())}",
         f"DTSTART;VALUE=DATE:{_format_tag(start)}" if all_day else f"DTSTART:{_format_dt(start)}",
     ]
     if end is not None:
@@ -203,5 +205,21 @@ def build_ics_feed(events: list[dict], *, name: str = "mandari Sitzungen") -> by
     ]
     for event in events:
         lines.extend(_vevent_lines(**event))
+    lines.append("END:VCALENDAR")
+    return ("\r\n".join(_fold(line) for line in lines) + "\r\n").encode("utf-8")
+
+
+def build_ics_object(event: dict[str, Any]) -> bytes:
+    """
+    Ein einzelnes Kalenderobjekt für CalDAV (RFC 4791, 4.1): VCALENDAR mit genau einem VEVENT und ohne METHOD.
+
+    Args:
+        event: Argumente von :func:`_vevent_lines` (uid, summary, start, optional end/location/url/all_day …)
+
+    Returns:
+        bytes: ICS-Inhalt (UTF-8, CRLF-Zeilenenden)
+    """
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:{PRODID}", "CALSCALE:GREGORIAN"]
+    lines.extend(_vevent_lines(**event))
     lines.append("END:VCALENDAR")
     return ("\r\n".join(_fold(line) for line in lines) + "\r\n").encode("utf-8")

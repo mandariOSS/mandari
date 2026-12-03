@@ -23,12 +23,9 @@
                         <div x-show="previewLoading" class="absolute inset-0 flex items-center justify-center">
                             <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-gray-400"></i>
                         </div>
-                        <template x-if="preview.frameSrc">
-                            <iframe title="Vorschau der Vorlage" :src="preview.frameSrc" @load="previewLoading = false"
-                                    class="w-full h-full border-0 transition-opacity"
-                                    :class="previewLoading ? 'opacity-0' : 'opacity-100'"
-                                    loading="eager"></iframe>
-                        </template>
+                        {# iframe legt eingebettet an (frontend/js/alpine/csp-helfer.ts), ohne Alpine-Ausdrücke am iframe (#172) #}
+                        <div x-data="eingebettet" data-quelle="preview.frameSrc" data-laden="previewLoading" data-titel="Vorschau der Vorlage"
+                             class="w-full h-full transition-opacity" :class="previewLoading ? 'opacity-0' : 'opacity-100'"></div>
                     </div>
                     <!-- Kommentarspur -->
                     <aside id="annotation-rail"
@@ -81,7 +78,7 @@
                                        class="w-14 px-1.5 py-0.5 text-xs text-center bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm focus:border-sky-500 outline-hidden dark:text-gray-100">
                             </label>
                             <textarea rows="2" x-model="newAnnotationText"
-                                      @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); addAnnotation(); }"
+                                      @keydown.enter="anmerkungTaste"
                                       class="w-full px-2.5 py-1.5 text-xs bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-hidden dark:text-gray-100 resize-none"
                                       placeholder="Anmerkung schreiben... (Enter speichert)"></textarea>
                             <button type="button" @click="addAnnotation()" :disabled="!newAnnotationText.trim()"

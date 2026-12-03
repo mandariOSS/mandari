@@ -295,6 +295,10 @@ class PaperDetailView(DetailView):
         if personenbezug.grund(paper):
             context["seo"]["robots"] = NOINDEX_FOLLOW
 
+        # Inhaltlich verwandte Vorgänge aus der Suche nach Bedeutung (Issue #1694); leer, solange sie aus ist
+        from ..services import aehnliche_vorgaenge
+
+        context["aehnliche_vorgaenge"] = aehnliche_vorgaenge.fuer_vorgang(paper)
         return context
 
 

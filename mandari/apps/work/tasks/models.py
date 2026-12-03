@@ -560,6 +560,9 @@ class TaskActivity(Mandantenbezug, models.Model):
     activity_type = models.CharField(max_length=30, choices=ACTIVITY_TYPES, verbose_name="Typ")
     content = VerschluesseltesTextfeld(blank=True, verbose_name="Inhalt")
     details = models.JSONField(default=dict, blank=True, verbose_name="Details")
+    # Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): Megolm-Chiffrat und Absender im Matrix-Format
+    # (``{"absender": "@…:e2e.mandari", "inhalt": {…}}``); ``content`` bleibt dann leer. Den Schlüssel hat nur der Browser.
+    e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -572,6 +575,11 @@ class TaskActivity(Mandantenbezug, models.Model):
 
     def __str__(self):
         return f"{self.actor}: {self.get_activity_type_display()}"
+
+    @property
+    def ist_verschluesselt(self) -> bool:
+        """Ende-zu-Ende verschlüsselter Kommentar: lesbar nur im Browser der Mitglieder."""
+        return bool(self.e2e_inhalt)
 
     @property
     def description(self) -> str:
