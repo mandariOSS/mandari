@@ -5,8 +5,22 @@ import uuid
 from django.db import migrations, models
 
 
-class Migration(migrations.Migration):
+def rueckweg_pruefen(apps, schema_editor):
+    """
+    Zurück löschte die Tabelle mit allen Personenschlüsseln: Was mit ihnen verschlüsselt ist, bliebe für immer
+    unlesbar, wie nach dem Löschen jeder Person. Nur ohne vergebene Schlüssel (der Vorrat schützt nichts).
+    """
+    schluessel = apps.get_model("tresor", "Personenschluessel").objects.using(schema_editor.connection.alias)
+    anzahl = schluessel.filter(vergeben_am__isnull=False).count()
+    if anzahl:
+        raise RuntimeError(
+            f"tresor.0001 zurück: {anzahl} vergebene Personenschlüssel im Tresor. Erst mit FELDVERSCHLUESSELUNG=aus "
+            "manage.py inhalte_verschluesseln --rueckwaerts ausführen; die Schlüssel danach bewusst löschen "
+            "(docs/KRYPTOKONZEPT.md)."
+        )
 
+
+class Migration(migrations.Migration):
     initial = True
 
     dependencies = []
@@ -42,9 +56,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "vergeben_am",
-                    models.DateTimeField(
-                        blank=True, db_index=True, null=True, verbose_name="Vergeben am"
-                    ),
+                    models.DateTimeField(blank=True, db_index=True, null=True, verbose_name="Vergeben am"),
                 ),
             ],
             options={
@@ -65,9 +77,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "vernichtet_am",
-                    models.DateTimeField(
-                        default=django.utils.timezone.now, verbose_name="Vernichtet am"
-                    ),
+                    models.DateTimeField(default=django.utils.timezone.now, verbose_name="Vernichtet am"),
                 ),
                 (
                     "anlass",
@@ -89,3 +99,4 @@ class Migration(migrations.Migration):
             },
         ),
     ]
+    operations += [migrations.RunPython(migrations.RunPython.noop, rueckweg_pruefen, elidable=False)]
