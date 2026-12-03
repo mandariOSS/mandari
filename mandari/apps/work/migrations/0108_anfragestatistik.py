@@ -11,7 +11,7 @@ import apps.common.encryption
 class Migration(migrations.Migration):
     dependencies = [
         ("tenants", "0034_ki_credits_monat"),
-        ("work", "0100_ordner_ki_quelle"),
+        ("work", "0107_diskussion_e2e"),
     ]
 
     operations = [
