@@ -92,6 +92,17 @@ class TestEinstieg:
         assert "Bezirk Süd" in sued and "bodies/logos/sued.png" in sued and "Musterstadt-Nord" not in sued
         assert "--portal-accent" not in sued, "ohne Akzentfarbe die mandari-Farben"
 
+    def test_detailseite_im_portal_ohne_marke(self, kommunen: dict[str, OParlBody]) -> None:
+        """Issue #1309: „ | mandari“ hängt nur ohne eigene Marke des Portals an Detailseiten."""
+        client = Client()
+        client.get("/insight/k/nord/")
+        sitzung = OParlMeeting.objects.get(name="Sitzung Nord")
+
+        seite = client.get(f"/insight/termine/{sitzung.pk}/").content.decode()
+
+        titel = seite.split("<title>", 1)[1].split("</title>", 1)[0]
+        assert "Sitzung Nord" in titel and "mandari" not in titel
+
     def test_links_bleiben_im_kontext(self, kommunen: dict[str, OParlBody]) -> None:
         client = Client()
         client.get("/insight/k/nord/")
