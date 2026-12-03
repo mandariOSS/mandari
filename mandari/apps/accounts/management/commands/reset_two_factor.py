@@ -45,7 +45,7 @@ class Command(BaseCommand):
         parser.add_argument("--yes", action="store_true", help="Ohne Rückfrage ausführen")
 
     def handle(self, *args: Any, **options: Any) -> None:
-        user = User.objects.filter(email__iexact=options["email"]).first()
+        user = User.objects.mit_email(options["email"]).first()
         if user is None:
             raise CommandError("Konto nicht gefunden.")
         reason = str(options["reason"]).strip()

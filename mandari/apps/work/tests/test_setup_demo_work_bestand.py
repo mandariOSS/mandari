@@ -22,6 +22,7 @@ from django.db.models import Model
 from django.test import Client
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_USERS, demo_ext, termin_am_sitzungstag
 from apps.common.demo_stadt import BESTAND, PERSONEN, Stadtplan, stadtplan, top_kennung
 from apps.common.feldverschluesselung import filtern, pks_wo
@@ -138,7 +139,7 @@ def test_ohne_basisdemo_bricht_der_befehl_ab() -> None:
 class TestMitglieder:
     def test_konten_ohne_anmeldung_mit_rolle_und_ausschuessen(self, demo: Organization) -> None:
         for person in BESTANDSKONTEN:
-            ms = Membership.objects.get(organization=demo, user__email=person.email)
+            ms = Membership.objects.get(organization=demo, user__email_index=User.objects.email_index(person.email))
             assert not ms.user.has_usable_password(), person.key
             assert ms.is_active and ms.is_sworn_in and not ms.is_guest
             if person.rat:
@@ -203,7 +204,7 @@ class TestDokumente:
             assert motion.folder is not None
         vertraulich = Motion.objects.filter(organization=demo, folder__sworn_in_only=True)
         assert vertraulich.count() == sum(1 for d in bestand.EIGENE_DOKUMENTE if d.ordner == "noe")
-        gast = demo.memberships.get(user__email=DEMO_USERS["gast"]["email"])
+        gast = demo.memberships.get(user__email_index=User.objects.email_index(DEMO_USERS["gast"]["email"]))
         geteilt = MotionShare.objects.filter(user=gast.user, motion__organization=demo)
         assert geteilt.count() == sum(1 for d in bestand.EIGENE_DOKUMENTE if d.gast)
         assert MotionType.objects.filter(organization=demo).count() == len(bestand.DOKUMENTTYPEN)
@@ -249,7 +250,7 @@ class TestVorbereitungUndAufgaben:
         assert TaskChecklistItem.objects.filter(task__in=aufgaben).exists()
         assert TaskComment.objects.filter(task__in=aufgaben).exists()
         # Für die Demo-Konten gibt es etwas zu tun
-        vorsitz = demo.memberships.get(user__email=DEMO_USERS["vorsitz"]["email"])
+        vorsitz = demo.memberships.get(user__email_index=User.objects.email_index(DEMO_USERS["vorsitz"]["email"]))
         assert offen.filter(assigned_to=vorsitz).exists()
         assert Notification.objects.filter(recipient=vorsitz, metadata__demo_bestand=True).exists()
         assert MemberAbsence.objects.filter(organization=demo).count() == len(bestand.ABWESENHEITEN)
@@ -318,7 +319,7 @@ class TestSeiten:
     def test_kein_serverfehler(self, demo: Organization, rolle: str) -> None:
         _ris_bestand(_plan())
         _lauf()
-        nutzer = demo.memberships.get(user__email=DEMO_USERS[rolle]["email"]).user
+        nutzer = demo.memberships.get(user__email_index=User.objects.email_index(DEMO_USERS[rolle]["email"])).user
         nutzer.set_password(PASSWORT)
         nutzer.save(update_fields=["password"])
         browser = Client()

@@ -128,6 +128,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     # Früherer Nebius-Schlüssel: ungenutzt, von common/0011 geleert (#950); bleibt, solange die Spalte besteht
     EncryptedField("common.SiteSettings", "nebius_api_key_encrypted", KeyKind.MASTER),
     EncryptedField("common.AISettings", "api_key_encrypted", KeyKind.MASTER),
+    # Schlüssel der Blind-Indizes ohne Mandanten (Konto-Adresse, Issue #1696)
+    EncryptedField("common.Indexschluessel", "eingepackt", KeyKind.MASTER),
     EncryptedField("common.AISettings", "summary_api_key_encrypted", KeyKind.MASTER),
     # Postausgang des Mail-Dienstes (Issue #528): Mails der Plattform bis zum Versand
     EncryptedField("common.MailOutbox", "payload_platform_encrypted", KeyKind.MASTER, batch_size=_LARGE),
@@ -265,6 +267,8 @@ ENCRYPTED_FIELDS += (
 # --- Personenschlüssel (Issue #1696): Löschen der Person vernichtet den Schlüssel ------------------------------
 ENCRYPTED_FIELDS += (
     *_person("accounts.User", "phone"),
+    # Adresse und Namen des Kontos; Anmeldung über den Blind-Index ``email_index`` (Issue #1696, Schritt 2)
+    *_person("accounts.User", "email", "first_name", "last_name"),
     *_person("session.SessionPerson", "contact_consent_evidence"),
     *_person("work.MemberAbsence", "reason"),
     *_person("work.MemberChangeRequest", "reason", "decision_comment"),

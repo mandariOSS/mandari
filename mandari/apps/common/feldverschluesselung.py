@@ -235,6 +235,7 @@ def cache_leeren() -> None:
     """Zwischengespeicherte Mandantenschlüssel verwerfen (Tests, nach einem Schlüsselwechsel)."""
     with _sperre:
         _cache.clear()
+        _indexschluessel.clear()
     _transaktion.leeren()
 
 
@@ -389,6 +390,36 @@ def verschluesseln_person(kennung: uuid.UUID, feld: str, klartext: str) -> str:
     ref = kennung.hex
     daten = aes_seal(schluessel, klartext.encode("utf-8"), zusatzdaten(feld, ART_PERSON, ref))
     return Geheimtext(ART_PERSON, ref, daten).text()
+
+
+#: Entpackte Indexschlüssel ohne Mandanten je Zweck (ändern sich nie, auch nicht beim Wechsel des Hauptschlüssels)
+_indexschluessel: dict[str, bytes] = {}
+
+
+def blind_index_plattform(wert: str, *, zweck: str) -> str:
+    """
+    Blind-Index ohne Mandanten (Issue #1696), etwa für die Anmeldung mit der Adresse eines Kontos: HMAC-SHA-256 mit
+    einem zufälligen Schlüssel je Zweck (``common.Indexschluessel``, eingepackt mit dem Hauptschlüssel). Normalisieren
+    ist Sache des Aufrufers.
+    """
+    from django.db import IntegrityError, transaction
+
+    from apps.common.encryption import encrypt_key, generate_key
+    from apps.common.models import Indexschluessel
+
+    schluessel = _indexschluessel.get(zweck)
+    if schluessel is None:
+        zeile = Indexschluessel.objects.filter(zweck=zweck).first()
+        if zeile is None:
+            try:
+                with transaction.atomic():
+                    zeile = Indexschluessel.objects.create(zweck=zweck, eingepackt=encrypt_key(generate_key()))
+            except IntegrityError:
+                zeile = Indexschluessel.objects.get(zweck=zweck)  # gleichzeitig angelegt
+        schluessel = decrypt_key(bytes(zeile.eingepackt))
+        with _sperre:
+            _indexschluessel[zweck] = schluessel
+    return hmac.new(schluessel, wert.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def blind_index(mandant: models.Model, wert: str, *, zweck: str) -> str:
@@ -695,7 +726,13 @@ def sortiert[M: models.Model](objekte: Iterable[M], *felder: str) -> list[M]:
     Nach entschlüsselten Feldern sortiert, ohne Groß- und Kleinschreibung (statt ``order_by(feld)``, das nach dem
     Geheimtext sortierte). Für schon eingegrenzte, kleine Mengen: Listen in Formularen, Einstellungen, Gäste.
     """
-    return sorted(objekte, key=lambda objekt: tuple(str(getattr(objekt, feld) or "").casefold() for feld in felder))
+
+    def wert(objekt: Any, pfad: str) -> str:
+        for teil in pfad.split("__"):
+            objekt = getattr(objekt, teil, None) if objekt is not None else None
+        return str(objekt or "").casefold()
+
+    return sorted(objekte, key=lambda objekt: tuple(wert(objekt, feld) for feld in felder))
 
 
 def fuer_massenschreiben(objekte: Any, felder: Any) -> None:

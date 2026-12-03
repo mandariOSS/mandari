@@ -97,7 +97,7 @@ def notify_login_blocked(identifier: str, *, request: Any = None) -> None:
     from .security_audit import normalize_identifier
 
     try:
-        user = User.objects.filter(email__iexact=normalize_identifier(identifier), is_active=True).first()
+        user = User.objects.mit_email(normalize_identifier(identifier)).filter(is_active=True).first()
         if user is None:
             return
         reservation = f"login-blocked-notice:{user.pk}"

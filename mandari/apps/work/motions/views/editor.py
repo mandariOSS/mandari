@@ -17,6 +17,7 @@ from django.views.generic import TemplateView
 logger = logging.getLogger("apps.work.motions")
 
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import member_initials, member_name
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import antraege, ausfuehren
@@ -279,10 +280,10 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         from apps.tenants.models import Membership, Topic
         from apps.work.tasks import selectors as task_selectors
 
-        context["org_members"] = (
-            Membership.objects.filter(organization=self.organization, is_active=True)
-            .select_related("user")
-            .order_by("user__first_name", "user__last_name")
+        context["org_members"] = sortiert(
+            Membership.objects.filter(organization=self.organization, is_active=True).select_related("user"),
+            "user__first_name",
+            "user__last_name",
         )
         context["org_topics"] = Topic.objects.filter(organization=self.organization)
         context["motion_topic_ids"] = set(motion.topics.values_list("id", flat=True))
@@ -298,7 +299,6 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             )
             .select_related("user")
             .distinct()
-            .order_by("user__first_name", "user__last_name")
         )
 
         # Ordner-Feld (Details-Sidebar): alle Ordner der Org, eingerückt

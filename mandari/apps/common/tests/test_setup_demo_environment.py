@@ -21,6 +21,7 @@ from django.core.management import call_command
 from django.db.models import Model
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import ist_sitzungstag
 from apps.common.demo_daten import ostersonntag as _ostersonntag
 from apps.common.feldverschluesselung import pks_wo
@@ -156,7 +157,9 @@ class TestBasisdemo:
 
     def test_sitzung_vorbereiten_zeigt_dokumente_aus_dem_ris(self) -> None:
         self.aufbauen()
-        vorsitz = Membership.objects.get(organization__slug=DEMO_ORG_SLUG, user__email=DEMO_USERS["vorsitz"]["email"])
+        vorsitz = Membership.objects.get(
+            organization__slug=DEMO_ORG_SLUG, user__email_index=User.objects.email_index(DEMO_USERS["vorsitz"]["email"])
+        )
         rat3 = OParlMeeting.objects.get(external_id=_ext("meeting", "rat-3"))
         daten = load_preparation_data(vorsitz.organization, vorsitz, rat3)
         dateien = {

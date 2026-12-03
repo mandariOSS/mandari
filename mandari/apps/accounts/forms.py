@@ -129,6 +129,17 @@ class PasswordResetForm(DjangoPasswordResetForm):
         label="E-Mail-Adresse",
     )
 
+    def get_users(self, email: str) -> Any:
+        """
+        Wie Django, aber über den Blind-Index der Adresse: Sie ist mit dem Personenschlüssel verschlüsselt (#1696),
+        ``email__iexact`` in der Datenbank fände nichts.
+        """
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.forms import _unicode_ci_compare
+
+        konten = get_user_model()._default_manager.mit_email(email).filter(is_active=True)
+        return (u for u in konten if u.has_usable_password() and _unicode_ci_compare(email, u.email))
+
     def send_mail(
         self,
         subject_template_name: str,

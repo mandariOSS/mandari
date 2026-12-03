@@ -611,7 +611,7 @@ class TestRollenUndEinstellungen:
             {"password": "Ein-sehr-langes-Passwort-2026!", "password_confirm": "Ein-sehr-langes-Passwort-2026!"},
         )
         assert response.status_code == 302
-        assert User.objects.filter(email__iexact="max.muster@example.org").count() == 1
+        assert User.objects.mit_email("max.muster@example.org").count() == 1
 
 
 # ---------------------------------------------------------------------------

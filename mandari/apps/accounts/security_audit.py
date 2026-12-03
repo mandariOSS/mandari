@@ -246,7 +246,7 @@ def on_user_login_failed(sender: Any, credentials: Any = None, request: Any = No
 
     credentials = credentials if isinstance(credentials, dict) else {}
     identifier = str(credentials.get("username") or credentials.get("email") or "")[:320]
-    user = User.objects.filter(email__iexact=identifier.strip()).first() if identifier.strip() else None
+    user = User.objects.mit_email(identifier.strip()).first() if identifier.strip() else None
     record("login_failed", request, user=user, identifier=identifier, reason=REASON_CREDENTIALS)
 
 

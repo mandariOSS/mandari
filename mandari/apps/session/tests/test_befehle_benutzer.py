@@ -303,7 +303,7 @@ class TestAnnehmen:
         antwort = Client().post(url, {"password": PASSWORT, "password_confirm": PASSWORT, "first_name": "Erika"})
 
         assert antwort.status_code == 302
-        person = User.objects.get(email="frisch@example.org")
+        person = User.objects.mit_email("frisch@example.org").get()
         assert person.email_verified and person.first_name == "Erika"
         assert SessionUser.objects.filter(tenant=tenant, user=person, is_active=True).exists()
 

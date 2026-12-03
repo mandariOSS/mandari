@@ -27,6 +27,8 @@ from django.db.models import F, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
+
 from . import termine
 from .meldungen import melden
 from .models import Termin, TerminTeilnahme, Terminumfrage, Terminvorschlag, UmfrageTeilnahme, VorschlagAntwort
@@ -230,10 +232,10 @@ def uebersicht(umfrage: Terminumfrage, membership: Any) -> dict[str, Any]:
     Zusagen (bei Gleichstand den mit den wenigsten Absagen), sobald jemand geantwortet hat.
     """
     vorschlaege = list(umfrage.vorschlaege.order_by("start"))
-    gefragte = list(
-        umfrage.teilnahmen.select_related("membership__user").order_by(
-            "membership__user__first_name", "membership__user__last_name"
-        )
+    gefragte = sortiert(
+        umfrage.teilnahmen.select_related("membership__user"),
+        "membership__user__first_name",
+        "membership__user__last_name",
     )
     namen = {teilnahme.membership_id: teilnahme.membership.user.get_display_name() for teilnahme in gefragte}
     antworten: dict[Any, dict[Any, str]] = defaultdict(dict)

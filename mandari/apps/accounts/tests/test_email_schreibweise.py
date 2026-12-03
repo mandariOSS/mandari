@@ -19,7 +19,7 @@ from django.apps import apps as django_apps
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import Client
+from django.test import Client, override_settings
 from django.urls import reverse
 
 from apps.accounts.admin import GDPRUserCreationForm
@@ -37,9 +37,13 @@ def _cache_leeren() -> Iterator[None]:
 
 
 def _altbestand(email: str) -> User:
-    """Konto mit gemischter Schreibweise, wie es vor dieser Regel gespeichert wurde (an ``save`` vorbei)."""
+    """
+    Konto mit gemischter Schreibweise, wie es vor dieser Regel gespeichert wurde (an ``save`` vorbei): Klartext ohne
+    Blind-Index, wie vor ``inhalte_verschluesseln`` (Issue #1696).
+    """
     konto = make_user(f"platzhalter-{User.objects.count()}@example.org")
-    User.objects.filter(pk=konto.pk).update(email=email)
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        User.objects.filter(pk=konto.pk).update(email=email, email_index=None)
     konto.refresh_from_db()
     return konto
 

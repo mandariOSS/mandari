@@ -83,7 +83,7 @@ def praesentation(settings: Any, tmp_path: Path) -> None:
     settings.OPARL_API_RATE_LIMIT = 0
     call_command("setup_demo_praesentation", "--profil", "stadtstaat", stdout=StringIO())
     for email in (DEMO_USERS["vorsitz"]["email"], DEMO_USERS["verwaltung"]["email"], drehbuch.LEITSTELLE["email"]):
-        nutzer = User.objects.get(email=email)
+        nutzer = User.objects.mit_email(email).get()
         nutzer.set_password(PASSWORT)
         nutzer.save(update_fields=["password"])
 

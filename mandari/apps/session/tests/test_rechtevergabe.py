@@ -17,6 +17,7 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
@@ -225,7 +226,9 @@ def test_bestehendes_konto_nicht_mit_admin_rolle_aufnehmen(tenant: SessionTenant
         f"/session/{tenant.slug}/settings/users/invite/",
         {"email": "bestand@example.org", "roles": [str(admin_rolle.id)]},
     )
-    aufgenommen = SessionUser.objects.filter(tenant=tenant, user__email="bestand@example.org").first()
+    aufgenommen = SessionUser.objects.filter(
+        tenant=tenant, user__email_index=User.objects.email_index("bestand@example.org")
+    ).first()
     assert aufgenommen is None or not aufgenommen.is_admin()
 
 

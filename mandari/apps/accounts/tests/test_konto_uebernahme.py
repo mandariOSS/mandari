@@ -63,7 +63,7 @@ def unbestaetigt(org: Any) -> User:
         },
     )
     assert antwort.status_code == 200
-    konto = cast(User, User.objects.get(email=ADRESSE))
+    konto = cast(User, User.objects.mit_email(ADRESSE).get())
     assert not konto.email_verified
     mail.outbox.clear()
     return konto
@@ -131,7 +131,7 @@ def test_neues_konto_ueber_einladung_ist_bestaetigt(tenant: SessionTenant) -> No
         {"password": EIGENES_PASSWORT, "password_confirm": EIGENES_PASSWORT, "first_name": "N", "last_name": "N"},
     )
 
-    assert User.objects.get(email="neu@stadt-x.example").email_verified
+    assert User.objects.mit_email("neu@stadt-x.example").get().email_verified
 
 
 # ---------------------------------------------------------------- Session: Mandant anlegen

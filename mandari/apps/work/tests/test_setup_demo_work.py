@@ -22,6 +22,7 @@ from django.db.models import Model
 from django.test import Client
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_USERS
 from apps.common.demo_daten import demo_ext as _ext
 from apps.common.feldverschluesselung import pks_wo
@@ -58,7 +59,9 @@ def demo_aufgebaut(settings: Any, tmp_path: Path) -> Organization:
 
 
 def _mitglied(org: Organization, rolle: str) -> Membership:
-    return Membership.objects.get(organization=org, user__email=DEMO_USERS[rolle]["email"])
+    return Membership.objects.get(
+        organization=org, user__email_index=User.objects.email_index(DEMO_USERS[rolle]["email"])
+    )
 
 
 def test_ohne_basisdemo_bricht_der_befehl_ab() -> None:

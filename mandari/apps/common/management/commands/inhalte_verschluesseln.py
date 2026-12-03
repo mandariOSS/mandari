@@ -81,6 +81,9 @@ class Command(BaseCommand):
                 "verschlüsselt. Ablauf: docs/KRYPTOKONZEPT.md, Abschnitt 1.2."
             )
 
+        if not rueckwaerts and (not options["feld"] or "accounts.User.email" in options["feld"]):
+            self._email_indizes(bool(options["dry_run"]))
+
         gesamt: Counter[str] = Counter()
         self.stdout.write(
             f"{'Feld':<52}{'leer':>8}{'Klartext':>10}{'verschl.':>10}{'ohne M.':>9}{'unlesb.':>9}{'geändert':>10}"
@@ -103,6 +106,45 @@ class Command(BaseCommand):
         logger.warning("Inhalte umgestellt", extra={"modus": modus, **dict(gesamt)})
         if gesamt["unlesbar"]:
             raise CommandError("Unlesbare Werte gefunden (Kennungen oben). Stimmen die Schlüssel?")
+
+    def _email_indizes(self, dry_run: bool) -> None:
+        """
+        Blind-Index der Konto-Adressen nachtragen (Issue #1696): Anmeldung und Suche nach Adresse laufen darüber.
+        Fallen zwei Konten aus der Zeit vor #1397 auf dieselbe klein geschriebene Adresse, bekommt nur das klein
+        geschriebene den Index; die übrigen meldet der Befehl (nur Anzahl).
+        """
+        from collections import defaultdict
+
+        from apps.accounts.models import User
+
+        manager: Any = User._default_manager
+        vergeben = set(User._base_manager.exclude(email_index__isnull=True).values_list("email_index", flat=True))
+        gruppen: dict[str, list[tuple[Any, str]]] = defaultdict(list)
+        ohne = 0
+        for pk, email in User._base_manager.filter(email_index__isnull=True).values_list("pk", "email"):
+            ohne += 1
+            index = manager.email_index(email)
+            if index:
+                gruppen[index].append((pk, str(email)))
+        neu: dict[Any, str] = {}
+        uebersprungen = 0
+        for index, konten in gruppen.items():
+            if index in vergeben:
+                uebersprungen += len(konten)
+                continue
+            klein = [pk for pk, email in konten if email == manager.normalize_email(email)]
+            if len(konten) == 1 or len(klein) == 1:
+                neu[konten[0][0] if len(konten) == 1 else klein[0]] = index
+                uebersprungen += len(konten) - 1
+            else:
+                uebersprungen += len(konten)
+        if not dry_run:
+            for pk, index in neu.items():
+                User._base_manager.filter(pk=pk, email_index__isnull=True).update(email_index=index)
+        self.stdout.write(
+            f"Konto-Adressen ohne Index: {ohne}, {'nachzutragen' if dry_run else 'nachgetragen'}: {len(neu)}, "
+            f"ohne Index geblieben (gleiche Adresse in anderer Schreibweise): {uebersprungen}"
+        )
 
     def _feld(
         self, entry: EncryptedField, rueckwaerts: bool, trocken: bool, batch_size: int

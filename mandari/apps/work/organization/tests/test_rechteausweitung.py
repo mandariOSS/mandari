@@ -137,8 +137,12 @@ def test_offene_einladung_eines_nicht_admins_verleiht_keine_admin_rolle(
     services.accept_invitation(alt, _konto("zweitkonto@example.org"))
     services.accept_invitation(legitim, _konto("neue-admin@example.org"))
 
-    assert "Administrator" not in _codes(Membership.objects.get(user__email="zweitkonto@example.org"))
-    assert "Administrator" in _codes(Membership.objects.get(user__email="neue-admin@example.org"))
+    assert "Administrator" not in _codes(
+        Membership.objects.get(user__email_index=User.objects.email_index("zweitkonto@example.org"))
+    )
+    assert "Administrator" in _codes(
+        Membership.objects.get(user__email_index=User.objects.email_index("neue-admin@example.org"))
+    )
 
 
 @pytest.mark.django_db

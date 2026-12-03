@@ -52,8 +52,8 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
-from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.tenants.models import Membership, Organization, Permission, Role  # noqa: E402
 from apps.work.motions.models import DocumentFolder, FolderGuestShare, Motion, MotionShare  # noqa: E402
 from apps.work.notifications.models import Notification, NotificationPreference  # noqa: E402
@@ -127,7 +127,7 @@ resp = c_admin.post(
     },
 )
 check("Einladung -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-user_guest = User.objects.get(email="gast@example.org")
+user_guest = User.objects.mit_email("gast@example.org").get()
 m_guest = Membership.objects.get(user=user_guest, organization=org)
 check("Gast-Membership angelegt", m_guest.is_guest and not user_guest.has_usable_password())
 guest_mails = mails_to("gast@example.org")

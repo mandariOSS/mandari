@@ -173,7 +173,7 @@ resp = c_admin.post(
 )
 check("Gast-Einladung: Redirect", resp.status_code == 302, f"got {resp.status_code}")
 
-guest_user = User.objects.filter(email="gast@example.org").first()
+guest_user = User.objects.mit_email("gast@example.org").first()
 check("Gast-Einladung erzeugt User", guest_user is not None)
 guest_membership = Membership.objects.filter(user=guest_user, organization=org_a).first()
 check("Gast-Einladung erzeugt Membership(is_guest=True)", guest_membership is not None and guest_membership.is_guest)
@@ -201,7 +201,7 @@ resp = c_admin.post(
     {"email": "gast26@example.org", "share_level": "view"},
     follow=True,
 )
-check("26. Gast: kein User angelegt", not User.objects.filter(email="gast26@example.org").exists())
+check("26. Gast: kein User angelegt", not User.objects.mit_email("gast26@example.org").exists())
 content = resp.content.decode("utf-8", errors="ignore")
 # Hinweis: Messages werden als JS-Toasts mit |escapejs gerendert — Bindestriche
 # erscheinen dort als -, daher bindestrichfreie Fragmente prüfen.
@@ -303,7 +303,7 @@ resp = c_admin.post(
     f"{BASE_A}/organization/members/invite-guest/",
     {"email": "gast26@example.org", "share_level": "view"},
 )
-check("Nach Addon-Erhöhung: 26. Gast möglich", User.objects.filter(email="gast26@example.org").exists())
+check("Nach Addon-Erhöhung: 26. Gast möglich", User.objects.mit_email("gast26@example.org").exists())
 
 # =============================================================================
 print("=== C. Individuelle Berechtigungen ===")

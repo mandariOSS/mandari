@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from apps.common.feldverschluesselung import pks_wo
+
 from .models import User
 
 
@@ -80,11 +82,15 @@ def lastkonto_anlegen(email: str, *, passwort_hash: str, first_name: str, last_n
 
 def konten_loeschen(emails: Iterable[str]) -> int:
     """Konten mit diesen Adressen löschen; liefert die Zahl der gelöschten Objekte (mit abhängigen)."""
-    anzahl, _ = User.objects.filter(email__in=list(emails)).delete()
+    anzahl, _ = User.objects.mit_email(*emails).delete()
     return int(anzahl)
 
 
 def konten_der_domaene_loeschen(praefix: str, domaene: str) -> int:
     """Konten löschen, deren Adresse mit ``praefix`` beginnt und auf ``@domaene`` endet; liefert ihre Zahl."""
-    anzahl, _ = User.objects.filter(email__endswith=f"@{domaene}", email__startswith=praefix).delete()
+    # Die Adresse ist verschlüsselt (#1696): verglichen wird nach dem Laden
+    passt = pks_wo(
+        User.objects.all(), "email", lambda w: (w or "").startswith(praefix) and (w or "").endswith(f"@{domaene}")
+    )
+    anzahl, _ = User.objects.filter(pk__in=passt).delete()
     return int(anzahl)

@@ -602,7 +602,7 @@ class TestBenachrichtigungen:
     def test_freigabe_aufforderung_in_kopie_an_die_vertretung(self, django_capture_on_commit_callbacks: Any) -> None:
         tenant = _tenant()
         _nutzer(tenant, "leitung", "approve_papers")
-        leitung = SessionUser.objects.get(user__email="leitung@example.org")
+        leitung = SessionUser.objects.get(user__email_index=User.objects.email_index("leitung@example.org"))
         vertretung = _nutzer(tenant, "vertretung")
         ohne_umfang = _nutzer(tenant, "ohne-umfang")
         _vertretung(leitung, vertretung)

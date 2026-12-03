@@ -127,7 +127,9 @@ def drehbuch_nummern(slug: str, vorlagen: tuple[drehbuch.Vorlage, ...]) -> list[
 
 
 def vorsitz() -> Membership:
-    return Membership.objects.get(organization__slug=DEMO_ORG_SLUG, user__email=DEMO_USERS["vorsitz"]["email"])
+    return Membership.objects.get(
+        organization__slug=DEMO_ORG_SLUG, user__email_index=User.objects.email_index(DEMO_USERS["vorsitz"]["email"])
+    )
 
 
 class TestIdempotenz:
@@ -147,11 +149,11 @@ class TestIdempotenz:
     def test_basisdemo_wird_nur_bei_fehlendem_mandanten_angelegt(self) -> None:
         erste = ausfuehren()
         assert "Demo-Mandant fehlt" in erste
-        passwort_hash = User.objects.get(email=DEMO_USERS["verwaltung"]["email"]).password
+        passwort_hash = User.objects.mit_email(DEMO_USERS["verwaltung"]["email"]).get().password
         zweite = ausfuehren()
         assert "Demo-Mandant fehlt" not in zweite
         # Passwörter der Basisdemo rotieren nicht unnötig
-        assert User.objects.get(email=DEMO_USERS["verwaltung"]["email"]).password == passwort_hash
+        assert User.objects.mit_email(DEMO_USERS["verwaltung"]["email"]).get().password == passwort_hash
 
 
 class TestNummernkreise:
@@ -186,7 +188,7 @@ class TestLeitstelleUndVerbindung:
         email = drehbuch.LEITSTELLE["email"]
         treffer = re.search(rf"{re.escape(email)}\s+->\s+(\S+)", ausgabe)
         assert treffer is not None, "Passwort der neu angelegten Leitstelle fehlt in der Ausgabe"
-        nutzer = User.objects.get(email=email)
+        nutzer = User.objects.mit_email(email).get()
         assert nutzer.check_password(treffer.group(1))
         for slug in (DEMO_SESSION_SLUG, drehbuch.MANDANT_B_SLUG):
             zugang = SessionUser.objects.get(user=nutzer, tenant__slug=slug)
@@ -297,10 +299,13 @@ class TestDrehbuchDaten:
         assert {cast(Any, p.created_by).user.email for p in positionen} == {DEMO_USERS["verwaltung"]["email"]}
 
         verwaltung = SessionUser.objects.get(
-            tenant__slug=DEMO_SESSION_SLUG, user__email=DEMO_USERS["verwaltung"]["email"]
+            tenant__slug=DEMO_SESSION_SLUG,
+            user__email_index=User.objects.email_index(DEMO_USERS["verwaltung"]["email"]),
         )
         assert allowance_service.approve_allowances(positionen, verwaltung) == {"approved": 0, "blocked_four_eyes": 5}
-        leitstelle = SessionUser.objects.get(tenant__slug=DEMO_SESSION_SLUG, user__email=drehbuch.LEITSTELLE["email"])
+        leitstelle = SessionUser.objects.get(
+            tenant__slug=DEMO_SESSION_SLUG, user__email_index=User.objects.email_index(drehbuch.LEITSTELLE["email"])
+        )
         assert leitstelle.has_permission("manage_allowances")
         assert allowance_service.approve_allowances(positionen, leitstelle)["approved"] == 5
 
@@ -320,7 +325,7 @@ class TestLeitstellenGruppeUndGemeinsameSitzung:
         ausgabe = ausfuehren("--profil", "stadtstaat")
         gruppe = SessionTenantGroup.objects.get(slug=drehbuch.GRUPPE_SLUG)
         assert set(gruppe.tenants.values_list("slug", flat=True)) == {DEMO_SESSION_SLUG, drehbuch.MANDANT_B_SLUG}
-        leitstelle = User.objects.get(email=drehbuch.LEITSTELLE["email"])
+        leitstelle = User.objects.mit_email(drehbuch.LEITSTELLE["email"]).get()
         assert gruppe.memberships.get(user=leitstelle).role == SessionTenantGroupMembership.ROLE_LEITSTELLE
 
         sitzung = SessionMeeting.objects.get(tenant__slug=DEMO_SESSION_SLUG, name=drehbuch.SITZUNG_GEMEINSAM)
@@ -407,7 +412,7 @@ class TestReset:
 
         assert "Präsentationsumgebung entfernt" in ausgabe
         assert not SessionTenant.objects.filter(slug=drehbuch.MANDANT_B_SLUG).exists()
-        assert not User.objects.filter(email=drehbuch.LEITSTELLE["email"]).exists()
+        assert not User.objects.mit_email(drehbuch.LEITSTELLE["email"]).exists()
         assert not Motion.objects.filter(
             pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == drehbuch.ANTRAG_TITEL)
         ).exists()
@@ -422,7 +427,7 @@ class TestReset:
         assert not a.insight_publish and not a.implementation_publish
         assert a.reference_label == "Vorlagen-Nr." and not a.legislative_terms.exists()
         # Die Basisdemo bleibt
-        assert User.objects.filter(email=DEMO_USERS["vorsitz"]["email"]).exists()
+        assert User.objects.mit_email(DEMO_USERS["vorsitz"]["email"]).exists()
         assert (
             set(
                 SessionPaper.objects.filter(tenant__slug=DEMO_SESSION_SLUG, reference__startswith="SV/").values_list(
@@ -444,4 +449,4 @@ class TestReset:
         call_command("setup_demo_environment", "--reset", stdout=StringIO())
         assert not SessionTenant.objects.filter(slug__in=[DEMO_SESSION_SLUG, drehbuch.MANDANT_B_SLUG]).exists()
         assert not OParlSource.objects.filter(url__contains=f"/session/{DEMO_SESSION_SLUG}/").exists()
-        assert not User.objects.filter(email=drehbuch.LEITSTELLE["email"]).exists()
+        assert not User.objects.mit_email(drehbuch.LEITSTELLE["email"]).exists()
