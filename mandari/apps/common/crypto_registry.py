@@ -456,6 +456,21 @@ ENCRYPTED_FIELDS += (
     *_text("tenants.Topic", "name", paths=_ORG),
     *_text("tenants.AdministrationContact", "label", "email", paths=_ORG),
     *_text("tenants.CouncilParty", "name", "short_name", "email", "contact_name", "contact_phone", paths=_ORG),
+    # Der Session-Mandant mit seinem eigenen Schlüssel; Name und Slug bleiben Klartext (Kennung)
+    *_text(
+        "session.SessionTenant",
+        "address",
+        "contact_email",
+        "contact_phone",
+        "description",
+        "hybrid_basis_reference",
+        "oparl_license",
+        "reference_label",
+        "short_name",
+        "website",
+        paths=(SELF,),
+    ),
+    *_text("session.SessionTenant", "settings", paths=(SELF,), form=Speicherform.JSON),
 )
 
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung

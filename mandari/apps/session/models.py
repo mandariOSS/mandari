@@ -23,12 +23,18 @@ from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator, validate_email, validate_ipv46_address
+from django.core.validators import RegexValidator, URLValidator, validate_email, validate_ipv46_address
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
 
-from apps.common.encryption import EncryptedTextField, EncryptionMixin, exclude_key_fields_from_save
+from apps.common.encryption import (
+    EncryptedTextField,
+    EncryptionMixin,
+    encrypt_key,
+    exclude_key_fields_from_save,
+    generate_key,
+)
 from apps.common.feldverschluesselung import (
     SELBST,
     Mandantenbezug,
@@ -317,8 +323,9 @@ class SessionTenant(models.Model):
     # Basic Info
     name = models.CharField(max_length=255, verbose_name="Name")
     slug = models.SlugField(max_length=100, unique=True, verbose_name="URL-Slug")
-    short_name = models.CharField(max_length=50, blank=True, verbose_name="Kurzname")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    # Inhalte des Mandanten mit dem eigenen Schlüssel verschlüsselt (#1695); Name und Slug bleiben Klartext (Kennung)
+    short_name = VerschluesseltesTextfeld(max_length=50, blank=True, verbose_name="Kurzname", einzeilig=True)
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Körperschaft (Issue #317): Art und Amtlicher Gemeindeschlüssel. Die Art erscheint in der OParl-API
     # als ``classification`` des Body, der Schlüssel als ``ags``. Bei Bestandsmandanten leer. Seit #756 führt
@@ -362,10 +369,14 @@ class SessionTenant(models.Model):
     secondary_color = models.CharField(max_length=7, default="#3b82f6", verbose_name="Sekundärfarbe")
 
     # Contact
-    contact_email = models.EmailField(blank=True, verbose_name="Kontakt-E-Mail")
-    contact_phone = models.CharField(max_length=50, blank=True, verbose_name="Telefon")
-    website = models.URLField(blank=True, verbose_name="Website")
-    address = models.TextField(blank=True, verbose_name="Adresse")
+    contact_email = VerschluesseltesTextfeld(
+        max_length=254, blank=True, verbose_name="Kontakt-E-Mail", einzeilig=True, validators=[validate_email]
+    )
+    contact_phone = VerschluesseltesTextfeld(max_length=50, blank=True, verbose_name="Telefon", einzeilig=True)
+    website = VerschluesseltesTextfeld(
+        max_length=200, blank=True, verbose_name="Website", einzeilig=True, validators=[URLValidator()]
+    )
+    address = VerschluesseltesTextfeld(blank=True, verbose_name="Adresse")
 
     # Encryption Key (encrypted with master key)
     encryption_key = models.BinaryField(
@@ -384,7 +395,7 @@ class SessionTenant(models.Model):
     )
 
     # Settings
-    settings = models.JSONField(default=dict, blank=True, verbose_name="Einstellungen")
+    settings = VerschluesseltesJSONFeld(default=dict, blank=True, verbose_name="Einstellungen")
 
     # Freischaltung der OParl-Schnittstelle (Issue #319): Leer heißt nicht freigeschaltet – die
     # Schnittstelle unter /session/<slug>/api/oparl/ antwortet mit 404, das Bürgerportal registriert
@@ -399,13 +410,15 @@ class SessionTenant(models.Model):
     # Lizenz der offenen Daten (OParl 1.1 ``license`` an System und Body): URL der Lizenz, leer heißt
     # keine Angabe. Die Verwaltung legt sie in den Einstellungen fest (Karte „OParl-Schnittstelle“,
     # services/oparl_access.py). DB-seitiger Default, damit ein älteres Image weiter Mandanten anlegen kann.
-    oparl_license = models.URLField(
+    oparl_license = VerschluesseltesTextfeld(
         max_length=255,
         blank=True,
         default="",
         db_default="",
         verbose_name="Lizenz der offenen Daten",
         help_text="URL der Lizenz, unter der die OParl-Schnittstelle die Daten anbietet; leer: keine Angabe",
+        einzeilig=True,
+        validators=[URLValidator()],
     )
     oparl_license_valid_since = models.DateTimeField(
         null=True,
@@ -472,11 +485,12 @@ class SessionTenant(models.Model):
     )
     # Bezeichnung der Vorlagennummer in Oberfläche und Dokumenten (Nummernkreise, Issue #150):
     # „Drucksache“ (Bezirksversammlungen), „Vorlagen-Nr.“ (NRW-Kommunen) …
-    reference_label = models.CharField(
+    reference_label = VerschluesseltesTextfeld(
         max_length=40,
         default="Vorlagen-Nr.",
         verbose_name="Bezeichnung der Vorlagennummer",
         help_text="z. B. „Drucksache“ oder „Vorlagen-Nr.“",
+        einzeilig=True,
     )
     # Rechte mit Geltungsbereich (Issue #772): Erst mit dem Schalter wirken befristete Zuweisungen und Zuweisungen
     # für Körperschaften, Gremien oder Ämter. Ohne Schalter gilt genau das bisherige Rollenmodell.
@@ -637,13 +651,14 @@ class SessionTenant(models.Model):
         verbose_name="Datum der Rechtsgrundlage",
         help_text="Beschluss- oder Inkrafttretensdatum der Regelung",
     )
-    hybrid_basis_reference = models.CharField(
+    hybrid_basis_reference = VerschluesseltesTextfeld(
         max_length=255,
         blank=True,
         default="",
         db_default="",
         verbose_name="Fundstelle",
         help_text="z. B. „§ 7 Hauptsatzung, Amtsblatt 2024 Nr. 5“",
+        einzeilig=True,
     )
     digital_public_registration_days = models.PositiveSmallIntegerField(
         blank=True,
@@ -676,6 +691,9 @@ class SessionTenant(models.Model):
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.slug:
             self.slug = slugify(self.name)
+        if self._state.adding and not self.encryption_key:
+            # Eigene Felder sind mit dem eigenen Schlüssel verschlüsselt (#1695): ein neuer Mandant bringt ihn mit
+            self.encryption_key = encrypt_key(generate_key())
         # Schlüsselspalten nie über ein allgemeines save() zurückschreiben (Schlüsselwechsel)
         super().save(*args, **exclude_key_fields_from_save(self, kwargs))
 

@@ -397,7 +397,9 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   Organisation bekommt ihren Schlüssel schon beim Anlegen (`Organization.save()`), damit diese Felder beim ersten
   Speichern verschlüsselt werden können. Folge für das Löschen per Schlüssel (#1697): Wer den Schlüssel einer
   Organisation vernichtet, muss auch ihre Zeile löschen oder leeren. Sonst scheitert jedes Laden der Organisation
-  an ihren eigenen Feldern.
+  an ihren eigenen Feldern. Dasselbe gilt für den **Session-Mandanten** (`session.SessionTenant`): Kurzname,
+  Beschreibung, Kontakt, Anschrift, Website, Lizenz der offenen Daten, Bezeichnung der Vorlagennummer, Fundstelle
+  der Hybridregel und Einstellungen; Name und Slug bleiben Klartext (Kennung in Adressen und OParl).
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

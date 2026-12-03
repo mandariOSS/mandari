@@ -23,7 +23,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.accounts.two_factor_policy import two_factor_reasons
 from apps.accounts.views import LoginView
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import fuer_update, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -341,7 +341,9 @@ def test_jeder_aufruf_ist_ein_lesezugriff_je_mandant(welt: Welt) -> None:
     assert suche.changes["treffer"] == 1
     assert "Marktplatz" not in str(suche.changes)
     # Auch wenn der Mandant Lesezugriffe sonst nicht protokolliert
-    SessionTenant.objects.filter(pk=welt.nord.pk).update(settings={"privacy": {"read_logging": False}})
+    SessionTenant.objects.filter(pk=welt.nord.pk).update(
+        **fuer_update(welt.nord, {"settings": {"privacy": {"read_logging": False}}})
+    )
     anderer = _nutzer("zweite@example.org")
     SessionTenantGroupMembership.objects.create(group=welt.gruppe, user=anderer)
     _client(anderer).get("/session/leitstelle/bezirke/")

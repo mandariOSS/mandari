@@ -50,17 +50,7 @@
   "session.SessionProtokolldienstMeldung.payload",
   "session.SessionStandardAgendaItem.name",
   "session.SessionSubmissionUpload.file",
-  "session.SessionTenant.address",
-  "session.SessionTenant.contact_email",
-  "session.SessionTenant.contact_phone",
-  "session.SessionTenant.description",
-  "session.SessionTenant.hybrid_basis_reference",
   "session.SessionTenant.logo",
-  "session.SessionTenant.oparl_license",
-  "session.SessionTenant.reference_label",
-  "session.SessionTenant.settings",
-  "session.SessionTenant.short_name",
-  "session.SessionTenant.website",
   "tenants.Organization.logo",
   "work.Notification.metadata"
 ]

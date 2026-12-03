@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from apps.common.feldverschluesselung import fuer_update
 from hub.commands import CommandError, HandlerResult
 
 from ..models import SessionNumberRange, SessionTenant
@@ -49,8 +50,8 @@ def bezeichnung(kontext: Kontext) -> HandlerResult:
     tenant = SessionTenant.objects.select_for_update().get(pk=kontext.tenant.pk)
     alt = tenant.reference_label
     if alt != label:
-        SessionTenant.objects.filter(pk=tenant.pk).update(reference_label=label)
-        tenant.reference_label = label
+        # Bezeichnung verschlüsselt (#1695): ``fuer_update`` schreibt den Geheimtext und setzt sie an der Instanz
+        SessionTenant.objects.filter(pk=tenant.pk).update(**fuer_update(tenant, {"reference_label": label}))
         kontext.protokoll("update", tenant, reference_label={"alt": alt, "neu": label})
     return kontext.quittung(tenant)
 

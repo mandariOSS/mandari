@@ -202,7 +202,8 @@ class SessionTenantAdmin(ModelAdmin):
         "created_at",
     ]
     list_filter = ["is_active", "session_new_design", "created_at"]
-    search_fields = ["name", "slug", "contact_email"]
+    # Kontaktadresse verschlüsselt (#1695): gesucht wird nach Name und Slug
+    search_fields = ["name", "slug"]
     prepopulated_fields = {"slug": ("name",)}
     # Freischaltung und Lizenz der OParl-Schnittstelle nur über die Einstellungen des Mandanten (Audit-Log, Issue #319)
     readonly_fields = [
