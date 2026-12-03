@@ -7,7 +7,8 @@ Statt die Benachrichtigung in der Anfrage anzulegen, meldet die Fachfunktion ein
 ``apps.work.notifications.ereignisse``); dieses Abonnement legt daraus die Benachrichtigungen an und reiht die
 Mail als Auftrag ein. Regeln je Modul stehen in ``REGELN`` (Ereignistyp → Regel): für Aufgaben (zugewiesen,
 erledigt, kommentiert) und Dokumente (kommentiert, Federführung, Freigabe angefragt bzw. entschieden, für eine
-Person freigegeben), die häufigsten Quellen von Benachrichtigungen.
+Person freigegeben), die häufigsten Quellen von Benachrichtigungen, dazu Beitritte (Hinweis an die Freigebenden) und
+Support-Tickets (Statuswechsel, Antwort des Supports).
 
 - **Eine Benachrichtigung je Ereignis und Empfänger:** Der Schlüssel ``<event_id>:<mitgliedschaft>``
   steht eindeutig an der Benachrichtigung (``event_key``) und ist der Idempotenzschlüssel des
@@ -274,6 +275,72 @@ def dokument_freigegeben(event: Event, **optionen: Any) -> list[Any]:
     return [benachrichtigung] if benachrichtigung else []
 
 
+def mitglied_beigetreten(event: Event, **optionen: Any) -> list[Any]:
+    """``work.membership.joined``: wer Zugänge freigibt (``members.invite``), außer der neuen Person und wer freigeschaltet
+    hat. Ist die Mitgliedschaft inzwischen wieder inaktiv oder entfernt, entsteht nichts."""
+    from apps.tenants.models import Membership
+
+    mitglied = (
+        Membership.objects.select_related("user", "organization")
+        .filter(pk=_uuid(event.payload.get("membership")), organization_id=_uuid(event.payload.get("organization")))
+        .first()
+    )
+    if mitglied is None or not mitglied.is_active:
+        return []
+    inviter = (
+        _mitgliedschaft(event.payload["inviter"], mitglied.organization_id) if event.payload.get("inviter") else None
+    )
+    return list(
+        _hub().notify_member_joined(
+            mitglied.organization, mitglied, inviter=inviter, event_key=str(event.event_id), **optionen
+        )
+    )
+
+
+def _ticket(event: Event) -> Any:
+    from apps.work.support.models import SupportTicket
+
+    return (
+        SupportTicket.objects.select_related("organization", "created_by__user")
+        .filter(pk=_uuid(event.payload.get("ticket")), organization_id=_uuid(event.payload.get("organization")))
+        .first()
+    )
+
+
+def ticket_status_geaendert(event: Event, **optionen: Any) -> list[Any]:
+    """``work.support_ticket.status_changed``: die Person, die das Ticket angelegt hat (wie bisher auch bei eigenem
+    Schließen oder Wiederöffnen)."""
+    ticket = _ticket(event)
+    if ticket is None:
+        return []
+    benachrichtigung = _hub().notify_support_ticket_status_change(
+        ticket,
+        str(event.payload.get("old_status", "")),
+        str(event.payload.get("new_status", "")),
+        event_key=str(event.event_id),
+        **optionen,
+    )
+    return [benachrichtigung] if benachrichtigung else []
+
+
+def ticket_beantwortet(event: Event, **optionen: Any) -> list[Any]:
+    """``work.support_ticket.replied``: die Person, die das Ticket angelegt hat; nie zu einer internen Notiz."""
+    from apps.work.support.models import SupportTicketMessage
+
+    ticket = _ticket(event)
+    if ticket is None:
+        return []
+    nachricht = SupportTicketMessage.objects.filter(
+        pk=_uuid(event.payload.get("message")), ticket=ticket, is_internal=False
+    ).first()
+    if nachricht is None:
+        return []
+    benachrichtigung = _hub().notify_support_ticket_reply(
+        ticket, nachricht, is_staff_reply=True, event_key=str(event.event_id), **optionen
+    )
+    return [benachrichtigung] if benachrichtigung else []
+
+
 #: Regeln je Modul: Ereignistyp → Regel
 REGELN: Final[Mapping[str, Regel]] = {
     "work.task.assigned": aufgabe_zugewiesen,
@@ -284,6 +351,9 @@ REGELN: Final[Mapping[str, Regel]] = {
     "work.document.approval_requested": freigabe_angefragt,
     "work.document.approval_decided": freigabe_entschieden,
     "work.document.shared": dokument_freigegeben,
+    "work.membership.joined": mitglied_beigetreten,
+    "work.support_ticket.status_changed": ticket_status_geaendert,
+    "work.support_ticket.replied": ticket_beantwortet,
 }
 TYPES: Final = tuple(REGELN)
 

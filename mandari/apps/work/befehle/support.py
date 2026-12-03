@@ -24,6 +24,7 @@ from django.utils import timezone
 from apps.common.uploads import DOCUMENTS, MB, validate_upload
 from hub.commands import CommandError, HandlerResult
 
+from ..support import ereignisse as support_ereignisse
 from ..support.models import SupportTicket, SupportTicketAttachment, SupportTicketMessage
 from . import Kontext, befehl, formulare
 
@@ -51,6 +52,12 @@ def _hub() -> Any:
     from apps.work.notifications.services import NotificationHub
 
     return NotificationHub
+
+
+def _status_melden(ticket: SupportTicket, alt: str, kontext: Kontext) -> None:
+    """Statuswechsel melden; ohne Abonnement ``benachrichtigung`` (aktiv) benachrichtigt der Aufruf selbst (#529)."""
+    if not support_ereignisse.status_geaendert(ticket, alt, ticket.status, kontext.membership):
+        _hub().notify_support_ticket_status_change(ticket, alt, ticket.status)
 
 
 def _ticket(kontext: Kontext) -> SupportTicket:
@@ -125,7 +132,7 @@ def antworten(kontext: Kontext) -> HandlerResult:
             ticket.on_hold_at = None
             ticket.on_hold_reason = ""
         ticket.status = "open"
-        _hub().notify_support_ticket_status_change(ticket, alt, ticket.status)
+        _status_melden(ticket, alt, kontext)
     ticket.save()
     kontext.protokoll("create", nachricht, beschreibung="Nachricht zu einem Support-Ticket", anlagen=anlagen)
     return kontext.quittung(ticket, message=str(nachricht.pk), status=ticket.status)
@@ -139,7 +146,7 @@ def schliessen(kontext: Kontext) -> HandlerResult:
     ticket.status = "closed"
     ticket.closed_at = timezone.now()
     ticket.save()
-    _hub().notify_support_ticket_status_change(ticket, alt, "closed")
+    _status_melden(ticket, alt, kontext)
     kontext.protokoll("status", ticket, beschreibung="Support-Ticket", status="closed")
     return kontext.quittung(ticket, status=ticket.status)
 
@@ -160,6 +167,6 @@ def wieder_oeffnen(kontext: Kontext) -> HandlerResult:
     ticket.on_hold_at = None
     ticket.on_hold_reason = ""
     ticket.save()
-    _hub().notify_support_ticket_status_change(ticket, alt, "open")
+    _status_melden(ticket, alt, kontext)
     kontext.protokoll("status", ticket, beschreibung="Support-Ticket", status="open")
     return kontext.quittung(ticket, status=ticket.status, reopened=True)

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:work.membership.joined:v1",
+  "title": "Mitglied einer Organisation beigetreten",
+  "description": "Eine Mitgliedschaft in Work ist neu aktiv: freigeschaltete Registrierungsanfrage oder Selbstregistrierung mit sofortigem Zugang. Aggregat: Membership.",
+  "x-kind": "event",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "membership",
+    "organization"
+  ],
+  "properties": {
+    "membership": {
+      "description": "Kennung der neuen Mitgliedschaft.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "organization": {
+      "description": "Organisation, der die Person beigetreten ist.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "inviter": {
+      "description": "Mitgliedschaft, die die Anfrage freigeschaltet hat; fehlt bei der Selbstregistrierung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "membership": "abcdef01-2345-4678-9abc-def012345678",
+      "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "inviter": "0f9e8d7c-6b5a-4938-a7b6-c5d4e3f2a1b0"
+    }
+  ]
+}

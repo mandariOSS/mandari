@@ -788,10 +788,12 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
                     obj.resolved_at = None
                     obj.closed_at = None
 
-                # Send notification
+                # Benachrichtigen: über das Abonnement benachrichtigung (aktiv) im Worker, sonst hier (Issue #529)
                 from apps.work.notifications.services import NotificationHub
+                from apps.work.support import ereignisse as support_ereignisse
 
-                NotificationHub.notify_support_ticket_status_change(obj, old_status, obj.status)
+                if not support_ereignisse.status_geaendert(obj, old_status, obj.status):
+                    NotificationHub.notify_support_ticket_status_change(obj, old_status, obj.status)
 
         super().save_model(request, obj, form, change)
 
@@ -889,8 +891,11 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
                         ticket.save()
 
                     from apps.work.notifications.services import NotificationHub
+                    from apps.work.support import ereignisse as support_ereignisse
 
-                    NotificationHub.notify_support_ticket_reply(ticket, msg, is_staff_reply=True)
+                    # Über das Abonnement benachrichtigung (aktiv) im Worker, sonst hier (Issue #529)
+                    if not support_ereignisse.beantwortet(ticket, msg):
+                        NotificationHub.notify_support_ticket_reply(ticket, msg, is_staff_reply=True)
 
                 django_messages.success(
                     request,

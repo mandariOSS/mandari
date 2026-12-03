@@ -43,6 +43,7 @@ from apps.tenants.models import (
 )
 
 from . import audit, emails, selectors
+from . import ereignisse as mitglieder_ereignisse
 from .models import DATA_EXPORT_FAILED_MESSAGE, DATA_EXPORT_STALE_AFTER, DataExport, MemberAbsence, MemberChangeRequest
 
 if TYPE_CHECKING:
@@ -934,7 +935,8 @@ def _announce_access(member: Membership, variant: emails.AccessVariant, actor: M
     Die Person erhält die Zugangs-Mail. Ist sie neu dabei (freigeschaltete Anfrage), erfahren es
     auch die übrigen Freigebenden in der App. Liefert, ob die Mail rausging.
     """
-    if variant == "approved":
+    # Mit dem Abonnement benachrichtigung (aktiv) übernimmt der Worker die Hinweise an die Freigebenden (Issue #529)
+    if variant == "approved" and not mitglieder_ereignisse.beigetreten(member, actor):
         _hub().notify_member_joined(member.organization, member, inviter=actor)
     return emails.send_access_granted(member, variant)
 
@@ -1123,7 +1125,8 @@ def announce_self_registration(membership: Membership) -> None:
     organization = membership.organization
     if membership.is_active:
         emails.send_access_granted(membership, "welcome")
-        _hub().notify_member_joined(organization, membership)
+        if not mitglieder_ereignisse.beigetreten(membership):
+            _hub().notify_member_joined(organization, membership)
         return
 
     emails.send_registration_received(membership)

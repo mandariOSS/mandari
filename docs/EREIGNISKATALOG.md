@@ -399,6 +399,7 @@ die diese Person nennen, im Journal geleert.
 | `work.membership.assign_topics` | Befehl | 1 | `apps.work` | personenbezogen | Fachgebiete eines Mitglieds zuordnen |
 | `work.membership.cancel_deletion` | Befehl | 1 | `apps.work` | personenbezogen | Geplante Löschung zurücknehmen |
 | `work.membership.deactivate` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied deaktivieren |
+| `work.membership.joined` | Ereignis | 1 | `apps.work` | intern | Mitglied einer Organisation beigetreten |
 | `work.membership.leave` | Befehl | 1 | `apps.work` | personenbezogen | Organisation verlassen |
 | `work.membership.link_person` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied mit RIS-Person verknüpfen |
 | `work.membership.reactivate` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied reaktivieren |
@@ -448,7 +449,9 @@ die diese Person nennen, im Journal geleert.
 | `work.support_ticket.close` | Befehl | 1 | `apps.work` | intern | Support-Ticket schließen |
 | `work.support_ticket.create` | Befehl | 1 | `apps.work` | intern | Support-Ticket anlegen |
 | `work.support_ticket.reopen` | Befehl | 1 | `apps.work` | intern | Support-Ticket wieder öffnen |
+| `work.support_ticket.replied` | Ereignis | 1 | `apps.work` | intern | Support hat auf ein Ticket geantwortet |
 | `work.support_ticket.reply` | Befehl | 1 | `apps.work` | intern | Auf ein Support-Ticket antworten |
+| `work.support_ticket.status_changed` | Ereignis | 1 | `apps.work` | intern | Status eines Support-Tickets geändert |
 | `work.task.assigned` | Ereignis | 1 | `apps.work` | intern | Aufgabe zugewiesen |
 | `work.task.change_status` | Befehl | 1 | `apps.work` | intern | Status einer Aufgabe ändern |
 | `work.task.comment` | Befehl | 1 | `apps.work` | intern | Aufgabe kommentieren |
@@ -2148,6 +2151,83 @@ Beispiel 2:
   "faction_meeting": "12345678-9abc-4def-8123-456789abcdef",
   "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
   "update": true
+}
+```
+
+### work.membership.joined v1
+
+**Mitglied einer Organisation beigetreten.** Eine Mitgliedschaft in Work ist neu aktiv: freigeschaltete Registrierungsanfrage oder Selbstregistrierung mit sofortigem Zugang. Aggregat: Membership.
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.membership.joined/v1.json`](../mandari/hub/contracts/schemas/work.membership.joined/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `membership` | ja | Zeichenkette (uuid) | Kennung der neuen Mitgliedschaft. |
+| `organization` | ja | Zeichenkette (uuid) | Organisation, der die Person beigetreten ist. |
+| `inviter` | nein | Zeichenkette (uuid) | Mitgliedschaft, die die Anfrage freigeschaltet hat; fehlt bei der Selbstregistrierung. |
+
+Beispiel 1:
+
+```json
+{
+  "membership": "abcdef01-2345-4678-9abc-def012345678",
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "inviter": "0f9e8d7c-6b5a-4938-a7b6-c5d4e3f2a1b0"
+}
+```
+
+### work.support_ticket.replied v1
+
+**Support hat auf ein Ticket geantwortet.** Der Support hat auf ein Support-Ticket geantwortet (keine interne Notiz). Aggregat: SupportTicket.
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.support_ticket.replied/v1.json`](../mandari/hub/contracts/schemas/work.support_ticket.replied/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `ticket` | ja | Zeichenkette (uuid) | Kennung des Tickets. |
+| `organization` | ja | Zeichenkette (uuid) | Organisation, zu der das Ticket gehört. |
+| `message` | ja | Zeichenkette (uuid) | Kennung der Antwort. |
+
+Beispiel 1:
+
+```json
+{
+  "ticket": "5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e",
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "message": "6e7f8091-a2b3-4c4d-9e5f-6a7b8c9d0e1f"
+}
+```
+
+### work.support_ticket.status_changed v1
+
+**Status eines Support-Tickets geändert.** Der Status eines Support-Tickets einer Organisation hat sich geändert, durch die Person, die es angelegt hat, oder durch den Support. Aggregat: SupportTicket.
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.support_ticket.status_changed/v1.json`](../mandari/hub/contracts/schemas/work.support_ticket.status_changed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `ticket` | ja | Zeichenkette (uuid) | Kennung des Tickets. |
+| `organization` | ja | Zeichenkette (uuid) | Organisation, zu der das Ticket gehört. |
+| `old_status` | ja | Code: `open`, `in_progress`, `waiting`, `escalated`, `on_hold`, `resolved`, `closed` | Status vor der Änderung. |
+| `new_status` | ja | Code: `open`, `in_progress`, `waiting`, `escalated`, `on_hold`, `resolved`, `closed` | Status nach der Änderung. |
+
+Beispiel 1:
+
+```json
+{
+  "ticket": "5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e",
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "old_status": "open",
+  "new_status": "resolved"
 }
 ```
 
