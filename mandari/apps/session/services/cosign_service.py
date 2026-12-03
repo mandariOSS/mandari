@@ -11,6 +11,7 @@ werden. Eine Zurückweisung wirft die Vorlage zurück in den Entwurf.
 from django.db.models import Q
 
 from ..models import SessionCosignature, SessionCosignatureRule, SessionPaper, SessionUser
+from ..rechte.rollen import ist_administration
 from ..visibility import paper_q
 
 
@@ -135,7 +136,7 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
         paper__status="review",
         status="pending",
     )
-    if not session_user.is_admin():
+    if not ist_administration(session_user, frisch=True):
         from .delegation_service import SCOPE_WORKLIST, principals
 
         represented = principals(session_user, SCOPE_WORKLIST)

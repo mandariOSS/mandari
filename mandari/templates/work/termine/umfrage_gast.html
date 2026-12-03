@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% comment %}
+Terminumfrage für Gäste ohne Konto (Issue #1489), ohne Anmeldung: Titel, Ort, Beschreibung, je Vorschlag Ja, Wenn nötig
+oder Nein, dazu ein Name. Nach der ersten Antwort einmal der eigene Link zum Ändern. Die Zahl der Zusagen nur nach der
+Einstellung der Umfrage, nie Namen. Kontext: apps/work/termine/gast_views.py (_kontext).
+{% endcomment %}
+
+{% block title %}{% if state == "ok" %}{{ umfrage.title }}{% else %}Terminumfrage{% endif %}{% endblock %}
+
+{% block extra_head %}
+<meta name="robots" content="noindex, nofollow">
+{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto px-4 py-10">
+    {% if state == "gedrosselt" %}
+    <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Zu viele Anfragen</h1>
+    <c-rahmen.satz>Bitte versuchen Sie es in einigen Minuten erneut.</c-rahmen.satz>
+    {% elif state != "ok" %}
+    <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Link ungültig</h1>
+    <c-rahmen.satz>Dieser Link zu einer Terminumfrage gilt nicht oder nicht mehr. Bitte fragen Sie bei der Person nach, die Sie eingeladen hat.</c-rahmen.satz>
+    {% else %}
+    <p class="text-sm text-gray-600 dark:text-gray-400">Terminumfrage von {{ organisation }}</p>
+    <h1 class="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{{ umfrage.title }}</h1>
+    {% if umfrage.location or beschreibung or umfrage.antwort_bis %}
+    <dl class="mt-3 space-y-1 text-sm text-gray-800 dark:text-gray-200" data-testid="gast-angaben">
+        {% if umfrage.location %}<div><dt class="inline text-gray-600 dark:text-gray-400">Ort:</dt> <dd class="inline">{{ umfrage.location }}</dd></div>{% endif %}
+        {% if umfrage.antwort_bis and offen %}<div><dt class="inline text-gray-600 dark:text-gray-400">Antwort bis:</dt> <dd class="inline">{{ umfrage.antwort_bis|date:"d.m.Y" }}</dd></div>{% endif %}
+        {% if beschreibung %}<div class="whitespace-pre-line pt-1"><dt class="sr-only">Beschreibung</dt><dd>{{ beschreibung }}</dd></div>{% endif %}
+    </dl>
+    {% endif %}
+
+    {% if gespeichert_jetzt %}
+    <div class="mt-6 border-l-4 border-green-600 bg-green-50 dark:bg-green-950/40 px-4 py-3 text-sm text-gray-900 dark:text-white" role="status" data-testid="gast-gespeichert">
+        <p class="font-medium">Ihre Antwort ist gespeichert.</p>
+        {% if eigener_link %}
+        <p class="mt-2">Mit diesem Link ändern Sie Ihre Antwort bis zur Frist, auch auf einem anderen Gerät. Bitte bewahren Sie ihn auf.</p>
+        <label for="eigener-link" class="sr-only">Ihr Link zum Ändern</label>
+        <input id="eigener-link" type="text" readonly value="{{ eigener_link }}" data-testid="gast-eigener-link"
+               class="mt-2 w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white">
+        {% endif %}
+    </div>
+    {% endif %}
+    {% if fehler %}
+    <p class="mt-6 border-l-4 border-red-600 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-gray-900 dark:text-white" role="alert" data-testid="gast-fehler">{{ fehler }}</p>
+    {% endif %}
+
+    {% if not offen %}
+    <p class="mt-6 text-sm text-gray-800 dark:text-gray-200" data-testid="gast-geschlossen">
+        {% if umfrage.abgeschlossen_am %}Die Umfrage ist abgeschlossen.{% for zeile in zeilen %}{% if zeile.festgelegt and ergebnis_sichtbar %} Festgelegt ist {{ zeile.wochentag }} {{ zeile.zeit }}.{% endif %}{% endfor %}{% else %}Die Antwortfrist ist vorbei.{% endif %}
+    </p>
+    {% endif %}
+
+    <form method="post" class="mt-8" data-testid="gast-formular">
+        {% csrf_token %}
+        <fieldset {% if not offen %}disabled{% endif %}>
+            <legend><h2 class="text-base font-semibold text-gray-900 dark:text-white m-0">Wann passt es Ihnen?</h2></legend>
+            {% if ergebnis_hinweis %}<p class="mt-1 text-sm text-gray-600 dark:text-gray-400">{{ ergebnis_hinweis }}</p>{% endif %}
+            <c-rahmen.liste class="mt-3">
+                {% for zeile in zeilen %}
+                <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3" data-testid="gast-vorschlag">
+                    <div class="flex-1 min-w-[12rem]">
+                        <p class="text-sm font-medium text-gray-900 dark:text-white">{{ zeile.wochentag }} {{ zeile.zeit }}{% if zeile.festgelegt %} <span class="font-normal text-green-800 dark:text-green-300">· festgelegt</span>{% endif %}</p>
+                        {% if zeile.zahlen %}<p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ zeile.zahlen.ja }} Ja, {{ zeile.zahlen.notfalls }} wenn nötig, {{ zeile.zahlen.nein }} Nein</p>{% endif %}
+                    </div>
+                    <div class="flex items-center gap-4 text-sm text-gray-800 dark:text-gray-200" role="radiogroup" aria-label="Ihre Antwort für {{ zeile.wochentag }} {{ zeile.zeit }}">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="wahl-{{ zeile.id }}" value="ja" {% if zeile.meine == "ja" %}checked{% endif %} class="text-primary-600 focus:ring-primary-500">Ja</label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="wahl-{{ zeile.id }}" value="notfalls" {% if zeile.meine == "notfalls" %}checked{% endif %} class="text-primary-600 focus:ring-primary-500">Wenn nötig</label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="wahl-{{ zeile.id }}" value="nein" {% if zeile.meine == "nein" %}checked{% endif %} class="text-primary-600 focus:ring-primary-500">Nein</label>
+                    </div>
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+            <div class="mt-6 max-w-sm">
+                <c-form.field name="name" id="gast-name" label="Ihr Name" value="{% if eingabe_name %}{{ eingabe_name }}{% else %}{{ name }}{% endif %}" maxlength="{{ name_max }}" autocomplete="name" required dicht
+                              help="Die Organisation sieht Ihren Namen mit Ihrer Antwort, andere Gäste sehen ihn nicht." />
+            </div>
+            {% if offen %}
+            <c-ui.button type="submit" size="sm" class="mt-4">{% if gast %}Antwort ändern{% else %}Antwort senden{% endif %}</c-ui.button>
+            {% endif %}
+        </fieldset>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

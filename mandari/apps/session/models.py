@@ -6787,3 +6787,122 @@ class SessionNiederschriftVorschlag(EncryptionMixin, models.Model):
     def has_vote(self) -> bool:
         """Enthält der Vorschlag ein Ergebnis oder Stimmenzahlen?"""
         return bool(self.vote_result) or self.votes_yes is not None
+
+
+# =============================================================================
+# ANMELDEDIENST (Single Sign-on über OpenID Connect oder SAML 2.0 je Mandant, Issue #95, ``apps/session/sso``)
+# =============================================================================
+
+
+class SessionAnmeldedienst(EncryptionMixin, models.Model):
+    """
+    Anmeldung über den Identitätsdienst der Verwaltung (Entra ID, Keycloak, ADFS, kommunale IdPs), je Mandant.
+
+    Eingeschaltet meldet sich, wer im Mandanten arbeitet, beim Anmeldedienst an. Beim ersten Login entsteht das Konto
+    (nur mit einer Domain, die der Mandant erlaubt und der Betrieb bestätigt hat), Rollen kommen aus Gruppen, und Konten,
+    die so entstehen, melden sich nur noch dort an: Wer im Anmeldedienst gesperrt ist, kommt nicht mehr hinein. Regeln in
+    ``apps.session.sso``.
+    """
+
+    OIDC = "oidc"
+    SAML = "saml"
+    PROTOKOLLE = [(OIDC, "OpenID Connect"), (SAML, "SAML 2.0")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.OneToOneField(
+        SessionTenant, on_delete=models.CASCADE, related_name="anmeldedienst", verbose_name="Mandant"
+    )
+    enabled = models.BooleanField(default=False, db_default=False, verbose_name="Eingeschaltet")
+    protocol = models.CharField(max_length=10, choices=PROTOKOLLE, default=OIDC, verbose_name="Verfahren")
+    display_name = models.CharField(
+        max_length=100, default="Anmeldedienst der Verwaltung", verbose_name="Name auf dem Anmeldeknopf"
+    )
+    # OpenID Connect
+    oidc_issuer = models.URLField(max_length=300, blank=True, verbose_name="Aussteller (Issuer)")
+    oidc_client_id = models.CharField(max_length=255, blank=True, verbose_name="Client-ID")
+    oidc_client_secret_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Client-Secret")
+    oidc_scopes = models.CharField(max_length=300, default="openid email profile", verbose_name="Scopes")
+    # SAML 2.0: Metadaten des Identitätsdienstes (abgerufen oder eingefügt)
+    saml_metadata_url = models.URLField(max_length=500, blank=True, verbose_name="Adresse der Metadaten")
+    saml_metadata = models.TextField(blank=True, verbose_name="Metadaten des Identitätsdienstes (XML)")
+    saml_idp_entity_id = models.CharField(max_length=500, blank=True, verbose_name="Kennung des Identitätsdienstes")
+    # Angaben aus dem Anmeldedienst
+    email_attribute = models.CharField(max_length=200, default="email", verbose_name="Angabe für die E-Mail-Adresse")
+    groups_attribute = models.CharField(max_length=200, default="groups", verbose_name="Angabe für die Gruppen")
+    allowed_domains = models.JSONField(default=list, blank=True, verbose_name="Erlaubte E-Mail-Domains")
+    #: Vom Betrieb bestätigt, dass die Domain zur Verwaltung gehört (Admin); nur bestätigte Domains gelten
+    confirmed_domains = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name="Vom Betrieb bestätigte Domains",
+        help_text="Nur Domains, die nachweislich zu dieser Verwaltung gehören. Eine Domain gilt erst, wenn sie hier steht.",
+    )
+    create_accounts = models.BooleanField(default=True, verbose_name="Konten beim ersten Login anlegen")
+    #: [{"gruppe": "<Name im Anmeldedienst>", "rolle": "<Kennung der SessionRole>"}, …]
+    group_roles = models.JSONField(default=list, blank=True, verbose_name="Rollen aus Gruppen")
+    default_role = models.ForeignKey(
+        SessionRole,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Rolle ohne passende Gruppe",
+    )
+    # Zweiter Faktor: nur mit ausdrücklicher Einstellung und bestätigter Mehr-Faktor-Anmeldung beim Anmeldedienst
+    mfa_from_idp = models.BooleanField(
+        default=False, db_default=False, verbose_name="Mehr-Faktor-Anmeldung des Anmeldedienstes anerkennen"
+    )
+    mfa_values = models.JSONField(
+        default=list, blank=True, verbose_name="Werte, die eine Mehr-Faktor-Anmeldung belegen"
+    )
+    max_session_hours = models.PositiveSmallIntegerField(
+        default=10, verbose_name="Höchstdauer einer Anmeldung (Stunden)"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_anmeldedienst"
+        verbose_name = "Anmeldedienst (Single Sign-on)"
+        verbose_name_plural = "Anmeldedienste (Single Sign-on)"
+
+    def __str__(self) -> str:
+        return f"Anmeldedienst {self.tenant}"
+
+    def get_encryption_organization(self) -> SessionTenant:
+        return self.tenant
+
+
+class SessionSsoKonto(models.Model):
+    """
+    Verknüpfung einer Kennung beim Anmeldedienst (``sub`` bzw. NameID) mit einem Konto, je Mandant (Issue #95).
+
+    Nur über diese Verknüpfung findet der Anmeldedienst ein Konto wieder, nie über die E-Mail-Adresse allein. Ein so
+    verknüpftes Konto meldet sich nur über den Anmeldedienst an, solange er eingeschaltet ist. ``roles`` merkt sich
+    die Rollen, die der Anmeldedienst vergeben hat; nur sie nimmt er beim nächsten Login wieder weg.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="sso_konten", verbose_name="Mandant"
+    )
+    issuer = models.CharField(max_length=500, verbose_name="Aussteller")
+    subject = models.CharField(max_length=255, verbose_name="Kennung beim Anmeldedienst")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sso_konten", verbose_name="Konto"
+    )
+    roles = models.JSONField(default=list, blank=True, verbose_name="Rollen vom Anmeldedienst")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_login_at = models.DateTimeField(null=True, blank=True, verbose_name="Zuletzt angemeldet")
+
+    class Meta:
+        db_table = "session_sso_konto"
+        verbose_name = "Konto beim Anmeldedienst"
+        verbose_name_plural = "Konten beim Anmeldedienst"
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "issuer", "subject"], name="session_sso_konto_eindeutig"),
+        ]
+        indexes = [models.Index(fields=["user", "tenant"], name="session_sso_konto_person")]
+
+    def __str__(self) -> str:
+        return f"{self.user} bei {self.tenant}"

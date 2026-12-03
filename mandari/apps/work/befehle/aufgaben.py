@@ -7,8 +7,9 @@ mit denselben Formularen wie bisher (``apps.work.tasks.forms``). Hier liegen nur
 
 - **Aufgabe** (Recht „Aufgaben erstellen“ zum Anlegen und Übernehmen, sonst „Aufgaben anzeigen“ und das
   Bearbeitungsrecht an der Aufgabe, ``services.can_edit_task``): ``work.task.create``, ``.update``, ``.delete``,
-  ``.move``, ``.change_status``, ``.toggle_completion``, ``.share`` (Recht „Alle Aufgaben verwalten“), ``.comment``
-  (Zugriff auf die Aufgabe genügt), ``.toggle_label``, ``.import_from_protocol`` und ``.import``.
+  ``.move``, ``.change_status``, ``.toggle_completion``, ``.share`` (Recht „Alle Aufgaben verwalten“), ``.comment`` und
+  ``.add_encrypted_comment`` (Zugriff auf die Aufgabe genügt; Ende-zu-Ende, Issue #1697), ``.toggle_label``,
+  ``.import_from_protocol`` und ``.import``.
 - **Anhänge und Checkliste**: ``work.task_attachment.create`` und ``.delete``, ``work.task_checklist_item.create``,
   ``.toggle``, ``.delete`` und ``.reorder``.
 - **Labels der Organisation** (Recht „Alle Aufgaben verwalten“): ``work.task_label.create`` und ``.delete``.
@@ -22,19 +23,21 @@ Prüfprotokoll nennt nur die Aufgabe, nie Titel oder Texte.
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date
 from typing import Any, Final, cast
 
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils.datastructures import MultiValueDict
 
 from apps.common.feldverschluesselung import filtern
 from apps.tenants.models import Organization
 from hub.commands import CommandError, HandlerResult
 
+from ..e2e import dienste as e2e_dienste
 from ..tasks import import_service, services
 from ..tasks.forms import (
     WEITERE_GESENDET,
@@ -45,8 +48,8 @@ from ..tasks.forms import (
     TaskLabelForm,
     TaskPanelForm,
 )
-from ..tasks.models import Task, TaskAttachment, TaskChecklistItem, TaskLabel
-from . import Kontext, befehl, formulare
+from ..tasks.models import Task, TaskActivity, TaskAttachment, TaskChecklistItem, TaskLabel
+from . import Kontext, befehl, e2e, formulare
 
 ANLEGEN: Final = "work.task.create"
 AENDERN: Final = "work.task.update"
@@ -56,6 +59,7 @@ STATUS_AENDERN: Final = "work.task.change_status"
 ERLEDIGEN: Final = "work.task.toggle_completion"
 TEILEN: Final = "work.task.share"
 KOMMENTIEREN: Final = "work.task.comment"
+VERSCHLUESSELT_KOMMENTIEREN: Final = "work.task.add_encrypted_comment"
 LABEL_UMSCHALTEN: Final = "work.task.toggle_label"
 AUS_PROTOKOLL: Final = "work.task.import_from_protocol"
 IMPORTIEREN: Final = "work.task.import"
@@ -80,6 +84,11 @@ LABEL_UNBEKANNT: Final = "Das Label ist nicht bekannt."
 LABEL_DOPPELT: Final = "Ein Label mit diesem Namen gibt es schon."
 #: Beschreibung im Prüfprotokoll: nie der Titel der Aufgabe
 AUFGABE: Final = "Aufgabe"
+#: Ende-zu-Ende-Verschlüsselung eingeschaltet (Issue #1697): kein Klartext mehr
+NUR_VERSCHLUESSELT: Final = (
+    "Diese Organisation verschlüsselt Kommentare Ende-zu-Ende; mandari nimmt Kommentare nur verschlüsselt an."
+)
+KOMMENTAR_VORHANDEN: Final = "Einen Kommentar mit dieser Kennung gibt es schon."
 
 #: Felder des Vertrags, die anders heißen als im Formular (Vertrag -> Formular)
 ZUM_FORMULAR: Final = {"additional_assignees": "weitere_zustaendige"}
@@ -280,10 +289,40 @@ def teilen(kontext: Kontext) -> HandlerResult:
 
 @befehl(KOMMENTIEREN, recht=SEHEN)
 def kommentieren(kontext: Kontext) -> HandlerResult:
-    """Kommentar zur Aufgabe; wer sie sehen darf, darf kommentieren. Die Quittung nennt den Kommentar."""
+    """
+    Kommentar zur Aufgabe; wer sie sehen darf, darf kommentieren. Die Quittung nennt den Kommentar. Verschlüsselt die
+    Organisation Kommentare Ende-zu-Ende (Issue #1697), nimmt mandari keinen Klartext an (409).
+    """
     task = _aufgabe(kontext, bearbeiten=False)
+    if e2e_dienste.ist_aktiv(kontext.organization):
+        raise CommandError.of(409, "ende-zu-ende", NUR_VERSCHLUESSELT)
     kommentar = services.add_comment(task, kontext.membership, kontext.texte("content")["content"])
     kontext.protokoll("create", kommentar, beschreibung="Kommentar zu einer Aufgabe")
+    return kontext.quittung(task, comment=str(kommentar.pk))
+
+
+@befehl(VERSCHLUESSELT_KOMMENTIEREN, recht=SEHEN, nur_person=e2e.NUR_PERSON)
+def verschluesselt_kommentieren(kontext: Kontext) -> HandlerResult:
+    """
+    Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): Megolm-Chiffrat aus dem Browser, die Kennung des Kommentars
+    erzeugt der Browser. Der Server prüft nur Form und Größe; Prüfprotokoll und Quittung nennen nur Kennungen.
+    """
+    task = _aufgabe(kontext, bearbeiten=False)
+    with e2e.fachfehler():
+        e2e_dienste.pruefe_teilnahme(kontext.organization, kontext.membership)
+        inhalt = e2e_dienste.kommentar_pruefen(
+            e2e_dienste.json_aus(kontext.inhalt["ciphertext"], e2e_dienste.MAX_KOMMENTAR)
+        )
+    kennung = uuid.UUID(str(kontext.inhalt["comment"]))
+    if TaskActivity.objects.filter(pk=kennung).exists():
+        raise CommandError.of(409, "schon-vorhanden", KOMMENTAR_VORHANDEN)
+    try:
+        with transaction.atomic():
+            kommentar = services.add_encrypted_comment(task, kontext.membership, kennung, inhalt)
+    except IntegrityError:
+        # Gleichzeitig mit derselben Kennung angelegt
+        raise CommandError.of(409, "schon-vorhanden", KOMMENTAR_VORHANDEN) from None
+    kontext.protokoll("create", kommentar, beschreibung="Verschlüsselter Kommentar zu einer Aufgabe")
     return kontext.quittung(task, comment=str(kommentar.pk))
 
 

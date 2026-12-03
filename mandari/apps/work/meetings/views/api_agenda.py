@@ -221,8 +221,13 @@ class AgendaNotesAPIView(WorkViewMixin, View):
         meeting = selectors.get_meeting_or_404(bodies, self.kwargs["meeting_id"])
         agenda_item = selectors.get_agenda_item_or_404(self.kwargs["item_id"], meeting)
 
-        inhalt = befehle.inhalt_beitrag(agenda_item.id, request_payload(request))
-        ergebnis = ausfuehren(request, befehle.BEITRAG_SCHREIBEN, inhalt)
+        angaben = request_payload(request)
+        verschluesselt = befehle.inhalt_verschluesselt(agenda_item.id, angaben)
+        if verschluesselt is not None:
+            ergebnis = ausfuehren(request, befehle.VERSCHLUESSELT_SCHREIBEN, verschluesselt)
+        else:
+            inhalt = befehle.inhalt_beitrag(agenda_item.id, angaben)
+            ergebnis = ausfuehren(request, befehle.BEITRAG_SCHREIBEN, inhalt)
         if ergebnis.quittung is None:
             return befehl_fehler(ergebnis)
         quelle = str(ergebnis.quittung.data.get("source", ""))

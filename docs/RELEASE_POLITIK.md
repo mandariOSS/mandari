@@ -157,6 +157,7 @@ mit einer Migration beheben, entscheidet die Projektleitung im Einzelfall; bis d
 | **Einstieg und Beschreibung** (`/api/`, `/api/openapi.json`) | Bereiche wie oben; neue mandari-Bereiche unter `/api/mandari/v<n>/` | **6 Monate** |
 | **Anmeldung für Anwendungen** (OpenID Connect, `/oauth/`) | Endpunkte und Scopes | **6 Monate** |
 | **Datenkatalog** (`/data/dcat/`) | DCAT-AP.de | **6 Monate** |
+| **CKAN-kompatible Lese-Endpunkte** (`/data/ckan/api/3/action/`) | Action-API von CKAN 2.10, nur lesend | **6 Monate** |
 | **Provisioning-API** (`/api/provisioning/`, `/api/provisioning/v2/`) | Pfadversion (v1, v2); intern, nur für den Betreiber | keine Zusage |
 | **MCP-Server** (`/insight/mcp`) | Werkzeuge für KI-Assistenten | keine Zusage |
 

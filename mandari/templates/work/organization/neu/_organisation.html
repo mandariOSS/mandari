@@ -32,7 +32,7 @@ Ohne organization.edit nur die Angaben. Kontext: organization, can_edit.
             {% if organization.logo %}
             <button type="button" class="mt-2 text-sm font-medium hover:underline underline-offset-4"
                     :class="removeLogo ? 'text-primary-700 dark:text-primary-300' : 'text-red-700 dark:text-red-400'"
-                    @click="removeLogo = !removeLogo; if (removeLogo) { previewUrl = ''; $refs.logoInput.value = ''; }"
+                    @click="entfernenUmschalten"
                     x-text="removeLogo ? 'Entfernen rückgängig machen' : 'Logo entfernen'">Logo entfernen</button>
             <c-form.hinweis x-show="removeLogo" x-cloak>Das Logo wird beim Speichern entfernt.</c-form.hinweis>
             {% endif %}

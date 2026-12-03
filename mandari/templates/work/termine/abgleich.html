@@ -1,0 +1,67 @@
+{% extends "work/base_work.html" %}
+{% comment %}
+Kalenderprogramme verbinden (CalDAV, Issue #1489, Schritt 3): Serveradresse und Benutzername, Zugänge je Gerät mit
+Anlegen (Passwort einmal sichtbar) und Entfernen. Kontext: KalenderAbgleichView (apps/work/termine/abgleich_views.py).
+{% endcomment %}
+
+{% block page_title %}Kalenderprogramme verbinden{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}
+<c-rahmen.kopfband titel="Kalenderprogramme verbinden" dicht
+    text="Ihre Termine aus {{ organization.name }} in beide Richtungen abgleichen: Was Sie im Kalenderprogramm anlegen oder ändern, erscheint in mandari und umgekehrt.">
+    <c-slot name="oben"><c-insight.zurueck href="{% url 'work:meetings_calendar' org_slug=organization.slug %}">Kalender</c-insight.zurueck></c-slot>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block work_content %}
+<div class="max-w-3xl">
+    {% if neues_passwort %}
+    <div class="border-l-4 border-green-600 bg-green-50 dark:bg-green-950/40 px-4 py-3 text-sm text-gray-900 dark:text-white" role="status" data-testid="caldav-passwort">
+        <p class="font-medium">Zugang „{{ neuer_name }}“ angelegt. Tragen Sie dieses Passwort jetzt im Kalenderprogramm ein; es erscheint nur dieses eine Mal.</p>
+        <label for="caldav-passwort" class="sr-only">Passwort</label>
+        <input id="caldav-passwort" type="text" readonly value="{{ neues_passwort }}" class="mt-2 w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 font-mono text-[0.8125rem]">
+    </div>
+    {% endif %}
+
+    <c-rahmen.abschnitt titel="Angaben für das Kalenderprogramm" titel_id="caldav-angaben" class="mt-6">
+        <c-ui.angaben class="mt-2">
+            <dt>Art des Kontos</dt><dd>CalDAV</dd>
+            <dt>Server</dt><dd><code data-testid="caldav-server">{{ server }}</code></dd>
+            <dt>Benutzername</dt><dd><code>{{ benutzername }}</code></dd>
+            <dt>Passwort</dt><dd>das Passwort eines Zugangs unten, eines je Gerät</dd>
+        </c-ui.angaben>
+        <c-rahmen.satz>Der Kalender „Termine“ enthält die Termine, die Sie in mandari sehen. Neu angelegte Termine sieht zunächst nur Sie; wer sie sehen soll, stellen Sie in mandari ein. Titel, Zeit und Ort gehen in beide Richtungen, die Beschreibung bleibt in mandari. Serien und Termine mit Uhrzeit über mehrere Tage nimmt mandari nicht an. Sitzungen der Gremien und interne Sitzungen abonnieren Sie wie bisher über den Kalender-Abruf in Ihrem Profil.</c-rahmen.satz>
+    </c-rahmen.abschnitt>
+
+    <c-rahmen.abschnitt titel="Zugänge" titel_id="caldav-zugaenge" class="mt-8">
+        {% if geraete %}
+        <c-rahmen.liste class="mt-2" data-testid="caldav-geraete">
+            {% for eintrag in geraete %}
+            <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+                <div class="flex-1 min-w-[14rem]">
+                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ eintrag.name }}</p>
+                    <c-rahmen.satz eng>Angelegt am {{ eintrag.geraet.created_at|date:"d.m.Y" }}{% if eintrag.geraet.zuletzt_genutzt %}, zuletzt genutzt am {{ eintrag.geraet.zuletzt_genutzt|date:"d.m.Y" }}{% else %}, noch nicht genutzt{% endif %}.</c-rahmen.satz>
+                </div>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="aktion" value="entfernen">
+                    <input type="hidden" name="geraet" value="{{ eintrag.geraet.id }}">
+                    <c-ui.button type="submit" variant="ghost" size="sm" icon="x" class="text-red-700 dark:text-red-400">Entfernen<span class="sr-only">: {{ eintrag.name }}</span></c-ui.button>
+                </form>
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+        {% else %}
+        <c-rahmen.satz>Noch kein Zugang angelegt.</c-rahmen.satz>
+        {% endif %}
+        <form method="post" class="mt-4 flex flex-wrap items-end gap-2" data-testid="caldav-anlegen">
+            {% csrf_token %}
+            <input type="hidden" name="aktion" value="anlegen">
+            <c-form.field name="name" id="caldav-name" label="Neuer Zugang für" placeholder="etwa iPhone oder Thunderbird" maxlength="100" required dicht class="flex-1 min-w-56 max-w-sm" />
+            <c-ui.button type="submit" size="sm" icon="plus">Zugang anlegen</c-ui.button>
+        </form>
+        <c-form.hinweis neben class="mt-3">Jedes Gerät bekommt einen eigenen Zugang, damit Sie einen verlorenen Zugang allein entfernen können. Der Zugang erlaubt nur den Kalender, keine Anmeldung in mandari.</c-form.hinweis>
+    </c-rahmen.abschnitt>
+</div>
+{% endblock %}

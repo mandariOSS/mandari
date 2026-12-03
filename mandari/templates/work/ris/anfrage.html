@@ -12,7 +12,9 @@ alles andere 32–36 px (Maße der Arbeitsflächen).
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Anfrage beantworten" dicht data-testid="anfrage-kopf"
-    text="Aus einer Bürger- oder Presseanfrage entsteht ein Antwortentwurf, der seine Fundstellen aus den Ratsdaten als Fußnoten nennt. Sie prüfen und versenden selbst." />
+    text="Aus einer Bürger- oder Presseanfrage entsteht ein Antwortentwurf, der seine Fundstellen aus den Ratsdaten als Fußnoten nennt. Sie prüfen und versenden selbst.">
+    <c-slot name="aktionen"><c-ui.button href="{% url 'work:ris_anfrage_auswertung' org_slug=organization.slug %}" variant="secondary" size="sm" icon="list-ordered">Auswertung</c-ui.button></c-slot>
+</c-rahmen.kopfband>
 {% endblock %}
 
 {% block work_content %}
@@ -29,6 +31,8 @@ alles andere 32–36 px (Maße der Arbeitsflächen).
           hx-indicator="#anfrage-laden" hx-disabled-elt="#anfrage-senden" class="min-w-0 space-y-4"
           data-lade-meldung="Der Entwurf wird erstellt, das dauert bis zu anderthalb Minuten.">
         {% csrf_token %}
+        {% if eingang_id %}<input type="hidden" name="eingang" value="{{ eingang_id }}">
+        <p class="text-sm text-gray-800 dark:text-gray-200" data-testid="anfrage-aus-eingang">Aus Ihrer weitergeleiteten Anfrage übernommen. Erkannte Kontaktdaten stehen als [entfernt] im Text; entfernen Sie Namen, Anschrift und Signatur, bevor Sie den Entwurf erstellen. Nach dem Entwurf löscht mandari die weitergeleitete Anfrage.{% if eingang_zu_lang %} Der Text ist länger als 2.000 Zeichen: Kürzen Sie ihn auf das Anliegen.{% endif %}</p>{% endif %}
         <c-form.textarea name="anfrage" id="anfrage-text" label="Text der Anfrage" rows="8" maxlength="{{ max_anfrage }}" :value="anfrage_text" dicht required
             placeholder="Fügen Sie das Anliegen ein, zum Beispiel: Was wurde zum Radweg an der Musterstraße beschlossen, und wann wird gebaut?"
             help="Nur das Anliegen, ohne Namen, Anschrift und Kontaktdaten. Höchstens 2.000 Zeichen." />
@@ -62,8 +66,9 @@ alles andere 32–36 px (Maße der Arbeitsflächen).
             <li>Ein Programm prüft Fundstellen, Zahlen und Daten gegen das, was abgerufen wurde, und markiert Absätze, die Sie ansehen müssen. Aussagen ohne Zahlen und Daten prüft es nicht.</li>
             <li>Sie ergänzen die Haltung Ihrer Fraktion, prüfen den Entwurf gegen die Fundstellen und versenden aus Ihrem Mailprogramm.</li>
         </ol>
-        <p class="mt-3 text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if eigene_quellen %}An den KI-Dienst gehen das Anliegen, öffentliche Ratsdaten und passende Abschnitte aus Ordnern, die Ihre Organisation als Quelle für Entwürfe freigegeben hat. Anrede, Ihr Name und alle anderen Inhalte Ihrer Fraktion bleiben in mandari.{% else %}An den KI-Dienst gehen nur das Anliegen und öffentliche Ratsdaten. Anrede, Ihr Name und alle Inhalte Ihrer Fraktion bleiben in mandari.{% endif %} Gespeichert wird der Entwurf nur, wenn Sie ihn als Dokument übernehmen.</p>
+        <p class="mt-3 text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if eigene_quellen %}An den KI-Dienst gehen das Anliegen, öffentliche Ratsdaten und passende Abschnitte aus Ordnern, die Ihre Organisation als Quelle für Entwürfe freigegeben hat. Anrede, Ihr Name und alle anderen Inhalte Ihrer Fraktion bleiben in mandari.{% else %}An den KI-Dienst gehen nur das Anliegen und öffentliche Ratsdaten. Anrede, Ihr Name und alle Inhalte Ihrer Fraktion bleiben in mandari.{% endif %} Gespeichert wird der Entwurf nur, wenn Sie ihn als Dokument übernehmen; für die Auswertung zählt mandari je Monat Entwürfe und Schlagworte, ohne Anfrage, Entwurf oder Person.</p>
     </c-rahmen.band>
+    {% if eingang_konfiguriert %}{% include "work/ris/partials/anfrage_eingang.html" %}{% endif %}
 </div>
 
 <div id="anfrage-entwurf" class="scroll-mt-16" aria-live="polite">

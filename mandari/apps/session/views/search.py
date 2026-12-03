@@ -73,8 +73,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
     def _meeting_scope(self, filters):
         """Sitzungs-Queryset gemäß Filtern und Ö/NÖ-Recht (Basis für TOPs/Protokolle)."""
         qs = SessionMeeting.objects.filter(tenant=self.session_tenant)
-        if not self.has_permission("view_non_public_meetings"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         if filters["organization"]:
             # Auch gemeinsame Sitzungen, an denen das Gremium beteiligt ist (Issue #317)
             qs = qs.filter(pk__in=SessionMeeting.objects.filter(SessionMeeting.organization_q(filters["organization"])))
@@ -98,8 +97,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
             # Vorlagen
             if wants("papers") and self.has_permission("view_papers"):
                 papers = SessionPaper.objects.filter(tenant=self.session_tenant)
-                if not self.has_permission("view_non_public_papers"):
-                    papers = papers.filter(is_public=True)
+                papers = papers.visible_to(self.session_permissions)
                 if filters["organization"]:
                     papers = papers.filter(
                         Q(main_organization=filters["organization"])
@@ -143,8 +141,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                 if self.has_permission("view_protocols"):
                     textfelder.append("protocol_note")
                 items = SessionAgendaItem.objects.filter(meeting__in=meetings_scope)
-                if not self.has_permission("view_non_public_meetings"):
-                    items = items.filter(is_public=True)
+                items = items.visible_to(self.session_permissions)
                 # Betreff, Beschluss- und Protokolltext sind verschlüsselt (#1695): im Speicher gesucht
                 items = items.filter(
                     Q(resolution_number__icontains=query) | Q(pk__in=treffer_im_speicher(items, query, *textfelder))
