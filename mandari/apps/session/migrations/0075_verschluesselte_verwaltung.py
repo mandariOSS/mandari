@@ -4,6 +4,8 @@ import apps.common.feldverschluesselung
 import django.core.validators
 from django.db import migrations, models
 
+from apps.common.migration_rueckweg import rueckweg_sperre
+
 
 def _spalte_aendern(apps, schema_editor, modell, tabelle, spalte, alt, neu, using):
     if schema_editor.connection.vendor == "postgresql":
@@ -472,3 +474,4 @@ class Migration(migrations.Migration):
             ),
         ),
     ]
+    operations += [rueckweg_sperre("session", __name__, operations)]
