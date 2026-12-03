@@ -105,6 +105,25 @@ def test_bestand_hin_und_zurueck(anhang: TaskAttachment) -> None:
     assert zurueck.file.read() == INHALT
 
 
+def test_rueckweg_der_migration_erst_ohne_datenschluessel(anhang: TaskAttachment) -> None:
+    """Zurück löschte die Spalten mit den Datenschlüsseln; die Dateien im Speicher wären nicht mehr lesbar."""
+    from django.apps import apps as django_apps
+    from django.db import connection
+    from django.db.migrations.loader import MigrationLoader
+
+    migrationen = MigrationLoader(connection).disk_migrations
+    (name,) = [n for (app, n) in migrationen if app == "work" and n.endswith("_verschluesselte_dateien")]
+    sperre: Any = migrationen[("work", name)].operations[-1]
+
+    with pytest.raises(RuntimeError, match=r"TaskAttachment\.file: Dateien noch verschlüsselt"):
+        sperre.reverse_code(django_apps, None)
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        call_command(
+            "dateien_verschluesseln", "--rueckwaerts", "--feld", "work.TaskAttachment.file", stdout=io.StringIO()
+        )
+    sperre.reverse_code(django_apps, None)
+
+
 def test_geteilte_datei_wird_nicht_geloescht(anhang: TaskAttachment) -> None:
     storage = anhang.file.storage
     alt = storage.save("tasks/attachments/geteilt.pdf", ContentFile(INHALT))
