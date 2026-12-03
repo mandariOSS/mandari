@@ -33,6 +33,7 @@ from django.views.generic import (
     UpdateView,
 )
 
+from apps.common.feldverschluesselung import auswahl_sortieren
 from apps.common.params import uuid_param
 from hub.commands.problems import RULE_KIND
 
@@ -493,6 +494,7 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         form.fields["originator_person"].queryset = SessionPerson.objects.filter(
             tenant=self.session_tenant, is_active=True
         )
+        auswahl_sortieren(form.fields["originator_person"], "family_name", "given_name")  # Namen verschlüsselt
         form.fields["lead_department"].queryset = SessionOrganization.objects.filter(
             tenant=self.session_tenant, is_active=True, organization_type="department"
         )
@@ -705,6 +707,7 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         form.fields["originator_person"].queryset = SessionPerson.objects.filter(
             tenant=self.session_tenant, is_active=True
         )
+        auswahl_sortieren(form.fields["originator_person"], "family_name", "given_name")  # Namen verschlüsselt
         form.fields["lead_department"].queryset = SessionOrganization.objects.filter(
             tenant=self.session_tenant, is_active=True, organization_type="department"
         )

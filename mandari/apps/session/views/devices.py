@@ -80,8 +80,10 @@ class DeviceListView(SessionViewMixin, TemplateView):
                 "devices_stock": sum(1 for d in devices if d.status == "in_stock"),
                 "grants": grants,
                 "grants_sum": sum(g.amount for g in grants if g.status != "cancelled"),
-                "persons": SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True).order_by(
-                    "family_name", "given_name"
+                "persons": sortiert(  # Namen verschlüsselt (#1696)
+                    SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True),
+                    "family_name",
+                    "given_name",
                 ),
             }
         )

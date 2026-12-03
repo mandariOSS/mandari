@@ -52,6 +52,7 @@ from django.db import transaction
 from django.db.models import Count, Max, OuterRef, Subquery
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
 from apps.session import audit
 from apps.session.models import (
     SessionAgendaItem,
@@ -315,8 +316,10 @@ def build_state(meeting: SessionMeeting, permissions: Collection[str], *, versio
     vote_item = next((item for item in items if item.vote_open), None)
 
     attendances: list[SessionAttendance] = list(
-        participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting).order_by(
-            "person__family_name", "person__given_name"
+        sortiert(  # Namen verschlüsselt (#1696)
+            participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting),
+            "person__family_name",
+            "person__given_name",
         )
     )
     show_mode = participation_service.show_mode(meeting, attendances)

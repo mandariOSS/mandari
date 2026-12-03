@@ -20,8 +20,10 @@ from typing import Any, cast
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.db import models
+from django.db.models.functions import Cast
 
-from apps.common.feldverschluesselung import filtern, pks_wo
+from apps.common.feldverschluesselung import ART_PERSON, PRAEFIX, filtern, pks_wo
 from apps.session.models import (
     SessionAuditLog,
     SessionBody,
@@ -177,7 +179,15 @@ def test_import_legt_alles_an_und_ist_wiederholbar(tenant: SessionTenant, daten:
     assert erika.delivery_channel == "portal"
     assert person.get_bank_iban_decrypted() == IBAN
     assert person.get_phone_decrypted() == "0123 4567"
-    assert IBAN.encode() not in bytes(erika.bank_iban_encrypted or b"")
+    # Mit dem Personenschlüssel (#1696); die bisherige Ablage mit dem Mandantenschlüssel bleibt leer
+    assert erika.bank_iban_encrypted is None
+    roh = (
+        SessionPerson.objects.filter(pk=erika.pk)
+        .annotate(roh=Cast("iban", output_field=models.TextField()))
+        .values_list("roh", flat=True)
+        .get()
+    )
+    assert str(roh).startswith(f"{PRAEFIX}{ART_PERSON}:") and IBAN not in str(roh)
     assert (
         SessionPerson.objects.get(
             pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Beispiel"))

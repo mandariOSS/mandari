@@ -742,6 +742,15 @@ def sortiert[M: models.Model](objekte: Iterable[M], *felder: str) -> list[M]:
     return sorted(objekte, key=lambda objekt: tuple(wert(objekt, feld) for feld in felder))
 
 
+def auswahl_sortieren(feld: Any, *felder: str) -> None:
+    """
+    Auswahl eines ``ModelChoiceField`` nach entschlüsselten Feldern sortieren (statt ``order_by``). Geprüft wird die
+    Eingabe weiter gegen ``feld.queryset``; erst nach dem Setzen des Querysets aufrufen.
+    """
+    leer = [("", feld.empty_label)] if getattr(feld, "empty_label", None) is not None else []
+    feld.choices = [*leer, *((o.pk, feld.label_from_instance(o)) for o in sortiert(feld.queryset, *felder))]
+
+
 def fuer_massenschreiben(objekte: Any, felder: Any) -> None:
     """
     Verschlüsselte Felder vor ``bulk_update()`` verschlüsseln (``bulk_update`` ruft ``pre_save`` nicht auf). Danach

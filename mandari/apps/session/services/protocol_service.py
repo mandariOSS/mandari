@@ -23,6 +23,7 @@ from django.db.models import Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.params import uuid_param
 from apps.common.pdf import html_to_pdf
 from apps.session import audit
@@ -425,8 +426,10 @@ def participant_directory(meeting: SessionMeeting) -> dict:
     from apps.session.services import participation_service
 
     attendances = list(
-        participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting).order_by(
-            "person__family_name"
+        sortiert(  # Namen verschlüsselt (#1696)
+            participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting),
+            "person__family_name",
+            "person__given_name",
         )
     )
     present = [a for a in attendances if a.status in PARTICIPATED_STATUSES]

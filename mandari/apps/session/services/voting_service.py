@@ -32,6 +32,8 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
+
 from ..models import (
     SessionAgendaItem,
     SessionAttendance,
@@ -167,8 +169,10 @@ def eligibility(
     from . import attendance_service
 
     attendances = list(
-        participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting).order_by(
-            "person__family_name", "person__given_name"
+        sortiert(  # Namen verschlüsselt (#1696)
+            participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting),
+            "person__family_name",
+            "person__given_name",
         )
     )
     rule = (

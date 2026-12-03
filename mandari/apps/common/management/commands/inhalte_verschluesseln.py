@@ -30,7 +30,7 @@ from django.db.models import Value
 
 from apps.common.crypto_registry import ENCRYPTED_FIELDS, SELF, EncryptedField, KeyKind, Speicherform
 from apps.common.encryption import DecryptionError
-from apps.common.feldverschluesselung import ART_PERSON, Geheimtext, entschluesseln, verschluesseln
+from apps.common.feldverschluesselung import ART_PERSON, Geheimtext, Unlesbar, entschluesseln, verschluesseln
 from apps.common.key_rotation import _batches, _model, _store, _tenant_paths, rohwert
 
 logger = logging.getLogger(__name__)
@@ -128,6 +128,7 @@ class Command(BaseCommand):
             for alt in PERSON_UMZUG:
                 bedingung |= Q(**{f"{alt}__isnull": False})
         kennungen = list(SessionPerson._base_manager.filter(bedingung).values_list("pk", flat=True))
+        unlesbar: list[str] = []
         if not dry_run:
             for pk in kennungen:
                 with transaction.atomic():
@@ -136,7 +137,11 @@ class Command(BaseCommand):
                     for alt, neu in PERSON_UMZUG.items():
                         basis = alt.removesuffix("_encrypted")
                         if rueckwaerts:
-                            wert = str(getattr(person, neu) or "")
+                            gelesen = getattr(person, neu)
+                            if isinstance(gelesen, Unlesbar):
+                                unlesbar.append(str(pk))  # bleibt stehen; der Befehl bricht am Ende ab
+                                continue
+                            wert = str(gelesen or "")
                             if wert:
                                 setattr(person, alt, TenantEncryption(person.tenant).encrypt(wert))
                                 setattr(person, neu, "")
@@ -152,6 +157,11 @@ class Command(BaseCommand):
             f"Session-Personen mit Kontakt- oder Bankdaten {richtung}: {len(kennungen)}"
             f"{' (Trockenlauf)' if dry_run else ''}"
         )
+        if unlesbar:
+            # Sonst gingen die Werte mit dem Zurücknehmen von session.0077 verloren
+            raise CommandError(
+                f"{len(unlesbar)} Werte nicht lesbar (Schlüsseltresor?), z. B. Personen {', '.join(sorted(set(unlesbar))[:5])}"
+            )
 
     def _email_indizes(self, dry_run: bool) -> None:
         """
@@ -290,6 +300,9 @@ class Command(BaseCommand):
             klartext = entschluesseln(entry.label, geheim.text())
         except DecryptionError:
             merken("unlesbar", pk)
+            return
+        if isinstance(klartext, Unlesbar):
+            merken("unlesbar", pk)  # Schlüssel fehlt ohne Vernichtung oder Tresor nicht erreichbar: nicht „vernichtet“
             return
         if geheim.art == ART_PERSON and klartext == "":
             zaehler["vernichtet"] += 1  # Person gelöscht: bleibt unlesbar

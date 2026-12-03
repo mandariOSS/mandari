@@ -326,6 +326,11 @@ eingespielt werden soll:
    mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
 4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0101`, `session.0073`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
+   Ausnahmen mit eigener Sperre: `accounts.0016` (Konto) und `session.0077` (Session-Person) lassen sich erst
+   zurücknehmen, wenn Schritt 2 gelaufen ist. `session.0077` legt neue Spalten für Kontakt- und Bankdaten an, die das
+   Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
+   solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
+   Bankdaten wieder mit dem Mandantenschlüssel in die bisherige Ablage, nie im Klartext.
 
 **Stand Schritt 3 (Dezember 2026):** Dateien bekommen einen Umschlag (`mandari/apps/common/dateiverschluesselung.py`).
 Erste Gruppe: Anhänge von Aufgaben, Fraktions-TOPs, Support-Tickets und Dokumenten, Unterlagen der

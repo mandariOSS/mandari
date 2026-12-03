@@ -33,6 +33,7 @@ from apps.common.feldverschluesselung import (
     SELBST,
     Mandantenbezug,
     PersonenschluesselFeld,
+    Unlesbar,
     VerschluesseltesJSONFeld,
     VerschluesseltesTextfeld,
 )
@@ -2098,6 +2099,9 @@ def _person_lesen(alt: str, neu: str) -> Any:
 
     def lesen(person: SessionPerson) -> str:
         wert = getattr(person, neu)
+        if isinstance(wert, Unlesbar):
+            # Tresor gerade nicht erreichbar: leer angezeigt, aber erkennbar; Speichern verweigert der Befehl
+            return wert
         if wert:
             return str(wert)
         return str(lese_alt(person) or "") if getattr(person, alt) else ""
@@ -2106,11 +2110,25 @@ def _person_lesen(alt: str, neu: str) -> Any:
 
 
 def _person_schreiben(alt: str, neu: str) -> Any:
+    schreibe_alt = getattr(SessionPerson, f"set_{alt.removesuffix('_encrypted')}_encrypted")
+
     def schreiben(person: SessionPerson, klartext: str | None) -> None:
+        if isinstance(klartext, Unlesbar) or (not klartext and isinstance(getattr(person, neu), Unlesbar)):
+            return  # nicht lesbar (Tresor): Der gespeicherte Geheimtext bleibt, statt leer überschrieben zu werden
+        if not getattr(settings, "FELDVERSCHLUESSELUNG", True):
+            # Rückweg (FELDVERSCHLUESSELUNG=aus): wie vor #1696 mit dem Mandantenschlüssel in der bisherigen Ablage,
+            # nie als Klartext; der ältere Stand liest nur sie
+            schreibe_alt(person, klartext)
+            setattr(person, neu, "")
+            return
         setattr(person, neu, klartext or "")
         setattr(person, alt, None)  # die Kopie mit dem Mandantenschlüssel entfällt
 
     return schreiben
+
+
+#: Felder der Session-Person mit dem Personenschlüssel
+PERSON_FELDER: tuple[str, ...] = ("email", *PERSON_UMZUG.values())
 
 
 for _alt, _neu in PERSON_UMZUG.items():
