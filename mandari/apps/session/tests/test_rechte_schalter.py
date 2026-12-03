@@ -83,3 +83,14 @@ def test_befehl_ueber_die_schnittstelle_nur_fuer_die_administration(tenant: Sess
     assert antwort.json()["data"]["status"] == "eingeschaltet"
     tenant.refresh_from_db()
     assert tenant.scoped_permissions_enabled
+
+
+def test_nie_ueber_ein_access_token(tenant: SessionTenant) -> None:
+    """Nur die Person selbst: Auch ein Access-Token im Namen einer Administratorin wird abgewiesen."""
+    from apps.session.tests._befehle import mit_token
+
+    _, admin = _client(tenant, is_admin=True)
+    antwort, _app = mit_token(admin, tenant, einstellungen.GELTUNGSBEREICH, {"enabled": True})
+    assert antwort.status_code == 403
+    tenant.refresh_from_db()
+    assert not tenant.scoped_permissions_enabled
