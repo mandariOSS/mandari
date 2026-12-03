@@ -46,6 +46,12 @@ export const ticketForm = defineComponent(() => {
       root = this.$el
     },
 
+    /** Auf die Ablagefläche gezogene Dateien übernehmen */
+    ablegen(event: DragEvent) {
+      this.ziehen = false
+      this.handleFiles(event.dataTransfer?.files ?? null)
+    },
+
     handleFiles(fileList: FileList | null) {
       if (!fileList) return
       this.files = acceptFiles(this.files, fileList)

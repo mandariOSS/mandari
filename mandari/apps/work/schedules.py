@@ -20,6 +20,9 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
   die Gefragten ohne Antwort, wenn die Antwortfrist einer Terminumfrage morgen oder heute endet (Issue #1489).
 - ``mitgliedschaften_auslaufen``: alle ``WORK_MEMBER_EXPIRY_INTERVAL_MINUTES`` (Standard 60) Minuten Erinnerungen
   7 und 3 Tage vor der Löschung und Löschung fälliger Mitgliedschaften im Auslauf „Nur Lesen“ (Issue #1237).
+- ``verwaltung_rueckmeldungen_abrufen``: alle ``WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES`` (Standard 15) Minuten
+  den Rückmeldestand von Einreichungen bei einer Verwaltung in einer anderen mandari-Installation (Issue #542);
+  ohne solche Einreichungen eine Abfrage, sonst je fälliger Einreichung ein Abruf.
 
 Die Erinnerung zum Eintragen von TOPs und die automatische Einladung zum festen Zeitpunkt einer Reihe
 (Issue #871) laufen im Einladungslauf mit.
@@ -85,6 +88,15 @@ def fraktionsprotokolle_versenden() -> None:
 def terminumfragen_erinnern() -> dict[str, int]:
     """Erinnert vor der Antwortfrist einer Terminumfrage (einmal je Umfrage, Issue #1489)."""
     return erinnern()
+
+
+@every(minutes=_minuten("WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES", 15))
+@task
+def verwaltung_rueckmeldungen_abrufen() -> int:
+    """Rückmeldestand von Einreichungen bei anderen Installationen abrufen (Issue #542); Zahl der Abrufe."""
+    from .motions.administration_feedback import sync_remote_due
+
+    return sync_remote_due()
 
 
 @every(minutes=_minuten("WORK_MEMBER_EXPIRY_INTERVAL_MINUTES", 60))

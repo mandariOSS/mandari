@@ -39,7 +39,10 @@ brechen sonst mit einer Meldung ab, bevor sie etwas verändern.
 (Beispiel im [README](README.md#installation)) und ist für Automatisierung gedacht. Er richtet nur
 eine **neue** Installation ein: Liegt im Verzeichnis bereits eine `.env`, bricht er mit Exit-Code 1
 ab, ohne Container, Daten oder Konfiguration anzufassen. Eine bestehende Installation wird mit
-`./update.sh` aktualisiert.
+`./update.sh` aktualisiert. Den Mailserver übernimmt er aus `EMAIL_HOST`, `EMAIL_PORT` (Standard 587; 465 = SSL,
+sonst STARTTLS, abweichend über `EMAIL_USE_TLS`/`EMAIL_USE_SSL`), `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` und
+`DEFAULT_FROM_EMAIL`; ohne `EMAIL_HOST` bleibt er für später offen. Benutzer und Passwort stehen in einfachen
+Anführungszeichen in der `.env` und dürfen deshalb kein `'` enthalten und nicht auf `\` enden.
 
 Soll eine Installation ohne Rückfragen verworfen und neu aufgesetzt werden (z. B. eine
 Testumgebung), muss das ausdrücklich angegeben werden:
@@ -274,6 +277,12 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
   zeigt die Zeitpläne (Abschnitt „Geplante Aufgaben“); in der Crontab nur Aufgaben des Betriebssystems
 - [ ] Testmail aus den Systemeinstellungen: Message-ID endet auf die eigene Domain, nicht auf eine
   Container-ID (Abschnitt „Mailversand: Message-ID und EHLO“)
+- [ ] Mailserver eingerichtet (Systemeinstellungen im Admin oder `EMAIL_*`), `doctor --nur smtp` meldet „Anmeldung
+  angenommen“; ohne Mailserver gehen keine Einladungen und Passwort-Links hinaus
+- [ ] Absender: Systemeinstellungen oder `DEFAULT_FROM_EMAIL` mit einer Adresse der eigenen Domain (SPF, DKIM)
+- [ ] Objektspeicher nur, wenn gewollt: mit `OBJ_ENABLED=true` alle vier Zugangswerte, `doctor --nur objektspeicher`
+- [ ] KI nur, wenn gewollt: Host in `KI_ERLAUBTE_HOSTS`, Anbieter, Modell und Schlüssel in den KI-Einstellungen,
+  `doctor --nur ki` meldet die Modelle als angeboten ([docs/KI.md](docs/KI.md))
 
 ### Konfiguration prüfen: `manage.py doctor`
 
@@ -303,8 +312,21 @@ ebenso und zeigt, was dort ankommt.
 | `cache` | Redis erreichbar (Leseprobe); ohne Redis übersprungen |
 | `smtp` | Mailserver der Plattform (Systemeinstellungen, sonst `EMAIL_*`): Verbindung, Verschlüsselung und Anmeldung, ohne eine Mail zu senden; ohne Mailserver übersprungen |
 | `objektspeicher` | mit `OBJ_ENABLED=true`: alle vier Zugangswerte gesetzt (sonst bleibt der Objektspeicher stillschweigend aus) und der Bucket antwortet auf `HeadBucket` |
+| `suchindex` | Elasticsearch antwortet (`/_cluster/health`): grün und gelb (ein Knoten) sind ok, rot ein Fehler; ohne `ELASTICSEARCH_URL` übersprungen, mit `HEALTH_READY_OPTIONAL=elasticsearch` nur eine Warnung |
+| `ingestor` | Lebenszeichen des Ingestor-Daemons in Redis; ohne aktive Quelle übersprungen (es gibt nichts abzurufen), mit aktiven Quellen ohne Lebenszeichen ein Fehler |
 | `aufgaben` | das Backend der Aufträge lädt (`TASKS_BACKEND`), mit `journal` ist dessen Tabelle lesbar; `MAIL_QUEUE` ohne `journal` wirkt nicht |
 | `worker` | laufende Worker bedienen alle Rollen und Warteschlangen, die die Installation braucht (wie `/health/ready/`) |
+| `schalter` | keine Widersprüche zwischen den Schaltern der Datendrehscheibe: Abonnements ohne Ereignisse der Erzeuger (`SEARCH_INDEX_SUBSCRIPTION`, `GEOREF_SUBSCRIPTION`, `SUMMARY_SUBSCRIPTION` ohne `INGESTOR_EVENTS_ENABLED`), Änderungsfeed (`OPARL_CHANGES_ENABLED`) ganz ohne Ereignisse, `EVENTS_WORKER_REQUIRED=false` trotz Bedarf. Dieselbe Prüfung läuft in `manage.py check --deploy` (Warnung `mandari.W964`) |
+| `ki` | KI-Anbieter der KI-Einstellungen: Host freigegeben, Schlüssel lesbar, Modellliste (`GET …/models`, ohne Kosten) nimmt den Schlüssel an und enthält die eingetragenen Modelle; mit Claude für die Zusammenfassungen auch deren Models API. Ohne Anbieter übersprungen. Einen Testaufruf je Modell macht `manage.py ki_anbieter pruefen` |
+| `texterkennung` | `tesseract` und `pdftoppm` im Container, Sprachpaket `deu` installiert; fehlt etwas, ist das mit `TEXT_EXTRACTION_RUNNER=worker` ein Fehler, sonst eine Warnung |
+| `texterkennung-extern` | Mistral-kompatible Texterkennung: mit `MISTRAL_API_KEY` auch `MISTRAL_BASE_URL` gesetzt und deren Host in `KI_ERLAUBTE_HOSTS`, Modellliste nimmt den Schlüssel an; ohne Schlüssel übersprungen |
+| `geodienste` | nur mit Bürgerportal: Photon (mit `GEOREF_ENABLED`), Nominatim und die Kartenkacheln von OpenStreetMap antworten, abgefragt mit der Kennung von mandari und im Takt je Host; ein Ausfall ist eine Warnung |
+
+Dieselben Prüfungen zeigt der Admin unter **System › Integrationen** (nur für Superuser) auf Knopfdruck, mit
+Verweisen auf die Dokumentation und die Testknöpfe (Testmail in den Systemeinstellungen, Verbindungsprüfung in den
+KI-Einstellungen); der Abgleich mit der `.env` fehlt dort, weil die Datei nicht im Container liegt. `install.sh` und
+`update.sh` rufen den Befehl am Ende mit `--env-datei` auf und zeigen das Ergebnis; ein Fehler bricht weder die
+Installation noch das Update ab.
 
 ---
 
@@ -376,6 +398,7 @@ alle Optionen. Verschlüsselte Sicherung an zwei Standorten mit restic: [docs/BA
 | Dokument-Cache (`/app/files`, Volume `mandari_files`) | `files.tar` | `--no-files` bzw. `BACKUP_NO_FILES=true` |
 | Konfiguration (`.env`) | `config.env.enc`, nur verschlüsselt | ohne Passphrase ausgelassen |
 | Suchindex, Redis, TLS-Zertifikate | nicht enthalten | Index wird bei der Wiederherstellung neu aufgebaut, Caddy holt neue Zertifikate |
+| Vektoren der Suche (Tabelle `suche_abschnitt`, nur die Daten) | nicht enthalten | abgeleitet; nach der Wiederherstellung `vektorindex aufbauen` und `einbetten` („Vektorsuche“) |
 
 Die Datei-Volumes liest ein kurzlebiger Container des Anwendungsdienstes (`docker compose run`),
 also mit denselben Volumes bzw. Bind-Mounts wie im Betrieb. Der Dokument-Cache kann je Kommune
@@ -631,6 +654,25 @@ LIMIT 10;"
   `pg_read_all_stats` hat; andere Rollen sehen dort `<insufficient privilege>`.
 - Kosten: gering, ein Eintrag je Abfrageform im gemeinsamen Speicher (höchstens 5.000,
   `pg_stat_statements.max`; seltene fallen zuerst heraus).
+
+Wiederholbar und ohne SQL von Hand (Issue #1113): `manage.py teure_abfragen` zeigt die Abfragen der
+eigenen Datenbank als Tabelle, nur lesend, und setzt die Statistik nie zurück. Mit `--ablegen` als JSON
+sichern und später mit `--vergleich` gegenüberstellen, etwa vor und nach einem Deploy, ohne zwischendurch
+zurückzusetzen. Den Stand dafür unter `REPORTS_ROOT` ablegen (Vorgabe `/app/media/berichte`, im Medien-Volume):
+Ein Pfad im Container selbst überlebt den Deploy nicht. Der Befehl läuft in einem eigenen Wegwerf-Container
+(`run --rm`), nicht im laufenden Webcontainer, dessen Speichergrenze er sonst mit dem Webserver teilt.
+
+```bash
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --nach gesamt --anzahl 20
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --nach mittel
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --ablegen /app/media/berichte/abfragen-vorher.json
+# … Deploy …
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --vergleich /app/media/berichte/abfragen-vorher.json
+```
+
+Sortierung mit `--nach`: `gesamt` (Gesamtzeit), `mittel` (mittlere Zeit), `aufrufe` oder `gelesen`
+(von der Platte gelesene Blöcke). Der Vergleich nennt je Abfrage Aufrufe und Zeit im Zeitraum und die
+mittlere Zeit vorher und im Zeitraum; wurde die Statistik dazwischen zurückgesetzt, sagt er das.
 
 ## ✉️ Mailversand: Message-ID und EHLO
 
@@ -1052,6 +1094,7 @@ Auftrag an, auch mit mehreren Workern; ein verpasster Termin wird einmal nachgeh
 | `apps.work.schedules.fraktionsprotokolle_versenden` | alle `FACTION_PROTOCOL_INTERVAL_MINUTES` (15) min | automatischer Protokollversand, wenn die Organisation ihn eingeschaltet hat |
 | `apps.work.schedules.terminumfragen_erinnern` | alle `WORK_POLL_REMINDER_INTERVAL_MINUTES` (60) min | Terminumfragen: Endet die Antwortfrist morgen oder heute, bekommen die Gefragten ohne Antwort eine Erinnerung, einmal je Umfrage (Issue #1489) |
 | `apps.work.schedules.mitgliedschaften_auslaufen` | alle `WORK_MEMBER_EXPIRY_INTERVAL_MINUTES` (60) min | Mitgliedschaften „Nur Lesen, Löschung nach 30 Tagen“: Erinnerungen 7 und 3 Tage vorher, Löschung am Löschtag (Issue #1237) |
+| `apps.work.schedules.verwaltung_rueckmeldungen_abrufen` | alle `WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES` (15) min | Rückmeldestand von Einreichungen bei einer Verwaltung in einer anderen mandari-Installation über deren Session-API v1, mit Wartezeiten der Gegenstelle (Issue #542) |
 | `apps.events.schedules.idempotenzschluessel_aufraeumen` | täglich 03:40 | Idempotenzschlüssel nach `EVENTS_IDEMPOTENCY_RETENTION_DAYS` |
 | `apps.events.schedules.auftraege_aufraeumen` | täglich 03:50 | beendete Aufträge: erledigte nach `EVENTS_TASKS_DONE_RETENTION_DAYS` (14), tote und fehlgeschlagene nach `EVENTS_TASKS_DEAD_RETENTION_DAYS` (90) Tagen |
 | `befehl:events_purge` | täglich 04:10, nur mit `EVENTS_JOURNAL_PURGE_ENABLED` (Standard aus) | Journal nach `EVENTS_JOURNAL_RETENTION_DAYS` (90), nie über den kleinsten Cursor; `docs/MONITORING.md`, „Nachspielen und Aufräumen des Journals“ |
@@ -1381,6 +1424,67 @@ unberührt. **Rückfall:** `SEARCH_RANKING=v1` in der `.env`, dann `docker compo
 **Messen** (nur lesend, gibt nur Zahlen und Aktenzeichen aus):
 `docker exec mandari python manage.py suchqualitaet messen --ranking v1 --ranking v2`.
 
+### Vektorsuche und hybride Suche (`VEKTORSUCHE`, `SUCHE_HYBRID`)
+
+Die Suche findet neben Wörtern auch die Bedeutung: „Radwege an Schulen“ findet „Sichere Schulwege für den
+Fahrradverkehr“. Vorgänge, Sitzungen und der Text der Texterkennung der Dateien (vollständig) stehen in Abschnitten
+mit je einem Vektor in PostgreSQL (pgvector); Bürgerportal und Recherche in Work mischen die Treffer nach Bedeutung
+per Rangfusion zu den Wörtern, an Vorgängen stehen „Ähnliche Vorgänge“, der KI-Assistent hat die Werkzeuge
+`fundstellen_nach_bedeutung` und `aehnliche_vorgaenge`. Entscheidung und Messung:
+[docs/adr/20261203-vektorsuche.md](docs/adr/20261203-vektorsuche.md).
+
+| Einstellung | Bedeutung |
+|---|---|
+| `POSTGRES_IMAGE` | `ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7`: dasselbe PostgreSQL 16 auf Alpine mit pgvector (`deploy/postgres`); Standard bleibt `postgres:16-alpine` |
+| `VEKTORSUCHE` | `aus` (Standard) oder `aktiv`: Abonnement `vektorindex` hält Abschnitte und Vektoren aktuell |
+| `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent |
+| `VEKTOR_LOKAL_URL` | eigener Einbettungsdienst, etwa `http://einbettung:80/v1` (Profil `vektor`); bettet die Suchanfragen ein |
+| `VEKTOR_DOKUMENTE` | `lokal` (Standard) oder `anbieter`: Dokumente über den KI-Anbieter des Bürgerportals (nur öffentliche Daten) |
+| `VEKTOR_ANBIETER_MODELL` | Name des Einbettungsmodells beim Anbieter, Standard `bge-m3` |
+| `VEKTOR_MODELL`, `VEKTOR_DIMENSIONEN` | Modell der gespeicherten Vektoren (`bge-m3`, `1024`); ein Wechsel bettet alles neu ein |
+| `SUCHE_HYBRID_GEWICHT` | Gewicht der Bedeutung in der Rangfusion, Standard `1.0` |
+| `COMPOSE_PROFILES=vektor` | startet den Dienst `einbettung` (text-embeddings-inference mit bge-m3 auf dem Prozessor) |
+
+Suchanfragen verlassen den Betrieb nie: Sie bettet nur der eigene Dienst ein. Dokumente des Ratsinformationssystems
+sind öffentlich und dürfen über den KI-Anbieter laufen (`VEKTOR_DOKUMENTE=anbieter`, Host in `KI_ERLAUBTE_HOSTS`,
+„KI im Bürgerportal“ an); für die Erstbefüllung ist das Stunden statt Monate.
+
+**Platz und Speicher:** je Abschnitt rund 3,4 KB auf der Platte (Vektor als `halfvec`, Vorzeichen-Bits, HNSW-Index
+über die Bits), ein Abschnitt je rund 1.000 Zeichen Text. Vorher schätzen:
+`SELECT sum(least(length(text_content), 5000000)) / 1000 AS abschnitte FROM oparl_files WHERE NOT deleted AND
+text_extraction_status = 'completed';` (dazu ein Abschnitt je Vorgang und Sitzung). Der Index über die Bits
+(rund 0,4 KB je Abschnitt) sollte in den Arbeitsspeicher von PostgreSQL passen. Der Dienst `einbettung` braucht
+rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`).
+
+**Einschalten:**
+
+1. Image wechseln: `POSTGRES_IMAGE=ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7` in die `.env`,
+   `docker compose up -d postgres` (startet nur die Datenbank neu, Sekunden; Datenverzeichnis und Sortierung
+   bleiben, weil beide Images Alpine sind), dann `docker compose run --rm mandari python manage.py vektorindex
+   einrichten` (Erweiterung, Spalten, Index; dasselbe macht die Migration, wenn pgvector beim Migrieren schon da ist).
+2. Einbettungsdienst: `COMPOSE_PROFILES=vektor` (mit anderen Profilen kommagetrennt) und
+   `VEKTOR_LOKAL_URL=http://einbettung:80/v1`, `docker compose up -d einbettung` (lädt beim ersten Start das Modell,
+   2,3 GB), danach `manage.py vektorindex pruefen`. Für die Dokumente optional `VEKTOR_DOKUMENTE=anbieter`.
+3. `VEKTORSUCHE=aktiv`, Anwendung und Worker neu starten. Das Abonnement beginnt am Ende des Journals. Es gleicht
+   erst ab (Abschnitte schreiben und löschen) und bettet dann ein; ist der Dienst gerade nicht erreichbar, wartet die
+   Zustellung, fehlt er oder lehnt er ab, bleiben Abschnitte ausstehend, und der Zeitplan `vektorindex_nachholen`
+   (alle 15 Minuten, höchstens 200 Objekte) holt sie nach.
+4. Bestand: als eigener Prozess (nicht im Worker) `manage.py vektorindex aufbauen` (schreibt nur Abschnitte, ohne
+   Einbettung) und danach `manage.py vektorindex einbetten --parallel 4`. Beides lässt sich abbrechen und neu
+   starten; `vektorindex status` zeigt Fortschritt und Platz.
+5. Messen: `manage.py suchqualitaet bedeutung` (Pflichtfälle, nur Wörter gegen hybrid, unabhängig vom Schalter)
+   und `manage.py suchqualitaet messen` (wörtlicher Satz). Erst wenn hybrid bei den Pflichtfällen deutlich vorn
+   liegt und der wörtliche Satz nicht schlechter wird: `SUCHE_HYBRID=aktiv`, Anwendung neu starten.
+
+**Rückweg:** `SUCHE_HYBRID=aus` und Neustart (Suche wie vorher, sofort). Ganz zurück: `VEKTORSUCHE=aus`, Abonnement
+im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image kann bleiben (pgvector schadet nicht)
+oder mit `POSTGRES_IMAGE=postgres:16-alpine` zurück, nachdem die Spalten mit `ALTER TABLE suche_abschnitt DROP COLUMN
+bits, DROP COLUMN vektor` und `DROP EXTENSION vector` entfernt sind.
+
+**Sicherung:** Die tägliche Sicherung lässt die Daten von `suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je
+Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
+(`BACKUP_POSTGRES_IMAGE` in `deploy/backup/.env`), sonst scheitert der Wiederherstellungstest an der Erweiterung.
+
 ### Benachrichtigungen als Abonnement
 
 Benachrichtigungen entstehen künftig aus Ereignissen der Datendrehscheibe statt in der Anfrage
@@ -1553,7 +1657,9 @@ Einwilligung im KI-Assistenten nennt Anbieter und Verarbeitungsort aus dieser Ko
 Anbieter, dem zugestimmt wurde. An den Host der DeutschlandGPT-Vorlage geht die Antwortlänge zusätzlich als
 `max_completion_tokens`, weil die Schnittstelle `max_tokens` nicht beachtet. An die Hosts der Vorlagen Scaleway und
 Hetzner geht jede Anfrage mit `reasoning_effort: low`: Die denkenden Modelle (GLM 5.3, DeepSeek) verbrauchen sonst
-die ganze Antwortlänge fürs Denken und antworten leer. Hetzner meldet einen unbekannten Modellnamen mit HTTP 401;
+die ganze Antwortlänge fürs Denken und antworten leer. Ausnahme ist Kolibri 1 bei Hetzner: Es denkt schon auf
+„low“ Hunderte Token lang und bekommt deshalb `reasoning_effort: none` (GLM kennt „none“ nicht und dächte damit auf
+„max“). Das gilt je Modell, also auch für das Ausweichmodell und die Verbindungsprüfung. Hetzner meldet einen unbekannten Modellnamen mit HTTP 401;
 die Verbindungsprüfung nennt deshalb bei 401 „Schlüssel abgelehnt … oder Modellname beim Anbieter unbekannt“.
 
 Ein gespeicherter Schlüssel gehört zu seinem Anbieter: Wer im Admin den Anbieter wechselt (anderer Host oder
@@ -1643,7 +1749,8 @@ Verarbeitungsort. Die Datenschutzerklärung des Betreibers sollte Anthropic als 
    `ki_anbieter zusammenfassung --wie-buergerportal`. Im Admin stehen dieselben Felder unter „KI-Einstellungen →
    Zusammenfassungen“.
 3. Tagesbatch (#1220): Die Zeitpläne `zusammenfassungen_nacharbeiten` (täglich 20:00 Uhr),
-   `zusammenfassungen_einreichen` (täglich 06:30 Uhr) und `zusammenfassungen_abholen` (alle 10 Minuten) laufen im
+   `zusammenfassungen_texterkennung` (stündlich um :50), `zusammenfassungen_einreichen` (täglich 06:30 Uhr) und
+   `zusammenfassungen_abholen` (alle 10 Minuten) laufen im
    Worker mit der Rolle `scheduler` (`TASKS_BACKEND=journal`). Eingereicht werden nur Vorgänge der ausgewählten
    Kommunen ab ihrem Stichtag, ohne Auswahl nichts:
 
@@ -1653,7 +1760,11 @@ Verarbeitungsort. Die Datenschutzerklärung des Betreibers sollte Anthropic als 
    ```
 
    Ein Vorgang kommt erst, wenn der Text aller aktuellen Anlagen erkannt ist (Texterkennung ist Pflicht); am Abruf
-   gescheiterte Anlagen dieser Kommunen reiht der Lauf um 20:00 Uhr neu ein. Mit Prüfung der Verortung (Standard,
+   gescheiterte Anlagen dieser Kommunen macht der Lauf um 20:00 Uhr wieder fällig, auch nach 404/410 oder 401/403
+   (ein Versuch am Tag, 30 Tage nach der Erfassung), und ihre Erkennung bekommt Vorrang (stündlich nach dem Lauf des
+   Dokument-Caches, mit `TEXT_EXTRACTION_RUNNER=worker`). `tagesbatch liste` zeigt je Kommune, worauf die Vorgänge
+   warten (`texterkennung`, `abruf`, `abruf_auf_anforderung` bei `file_downloads = "bei_bedarf"`, `verortung`) und
+   wie viele Anlagen am Abruf gescheitert sind. Mit Prüfung der Verortung (Standard,
    `--ohne-verortung` schaltet sie ab, #1222) prüft Claude in derselben Anfrage die gefundenen Orte; Fehltreffer
    verschwinden von der Karte und stehen im Admin unter „Verortungen“, Filter „KI-Prüfung“. Neueste zuerst,
    höchstens 500 je Batch und nur ein Batch zur Zeit. Kommunen mit pausierter oder zurückgenommener Veröffentlichung
@@ -2032,6 +2143,7 @@ Ausgabe steht im Protokoll des Workers (`docker compose logs worker`).
 | `befehl:sync_plan_boundaries` | täglich 04:50 | Umringe von Bebauungsplänen (Issue #598, `docs/INSIGHT_GEO.md`) |
 | `befehl:cleanup_orphaned_accounts` | täglich 03:45 | verwaiste Konten nach Frist löschen (Issue #238) |
 | `befehl:sitzungen_aufraeumen` | täglich 04:25 | abgelaufene Sitzungen in Blöcken löschen (Issue #1091) |
+| `befehl:chat_nutzung_aufraeumen` | täglich 04:35 | Nutzung des KI-Assistenten im Bürgerportal nach acht Tagen löschen, alte Fragetexte leeren (Issue #1767) |
 | `befehl:demo_ablauf` | stündlich :05 | Demo-Organisationen nach ihrer Laufzeit sperren (Daten bleiben, Issue #1406), mit `DEMO_LOESCHFRIST_TAGE` (leer = nie löschen) die Administratoren 7 Tage und 24 Stunden vor der Löschung erinnern und nicht verlängerte Demos nach der Frist endgültig löschen (höchstens 5 je Lauf, Issue #1575). Hinweis „Demozeit abgelaufen“: Adresse `DEMO_KONTAKT_EMAIL` (leer: Absender der Plattform), Buchungslink `DEMO_VERLAENGERN_URL` (leer: kein Knopf) |
 | `befehl:cache_files` | stündlich :40 | Dokument-Cache: `--limit 400`, liegen gebliebene Abrufe freigeben, fällige Wiederholungen und neueste fehlende Dateien zuerst, je Quelle höchstens `DOCUMENT_FETCH_MAX_QUEUED` (`docs/FILE_CACHE.md`) |
 | `befehl:loeschabgleich` | stündlich :15 | Löschabgleich der Dokumente mit den Quellen (Issue #787, `docs/FILE_CACHE.md`; vor dem ersten Lauf `loeschabgleich --robots` ansehen) |
@@ -2096,7 +2208,7 @@ läuft ohne Doppelläufe und ohne Lücke:
 
    ```bash
    crontab -l > ~/crontab-vor-zeitplaenen-$(date +%Y%m%d).txt
-   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|demo_ablauf|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|einreichung_aufraeumen|build_meeting_packages)' | crontab -
+   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages)' | crontab -
    crontab -l | grep 'manage\.py' || echo "keine Verwaltungsbefehle mehr in der Crontab"
    ```
 
@@ -2545,6 +2657,63 @@ Die Startzeile nennt die Rechnung („je Prozess bis zu DB_POOL_MAX=… Datenban
 **Mehrere Server:** `APP_PROCESSES` gilt je web-Server (`deploy/roles/web.yml`); im Budget zählen
 Prozesse × Server. **Kubernetes (Helm):** Dort skaliert `app.replicas` die Pods, je Pod ein Prozess
 (`APP_PROCESSES` bleibt ungesetzt).
+
+## Eigene Prozessrolle für das Bürgerportal (Issue #1593)
+
+Ein Image, mehrere Rollen: Neben der Anwendung (`mandari`, Rolle `web-app`) kann ein eigener Dienst `web-public`
+die Seiten des Bürgerportals beantworten. Er hat einen eigenen Datenbank-Pool, eine eigene Zahl an Prozessen und
+eine eigene Speichergrenze. So halten viele Besucher oder Crawler im Portal die Arbeitsbereiche von Work und
+Session nicht auf, und umgekehrt. Ohne Einschalten bleibt alles wie bisher.
+
+| | `mandari` (`web-app`) | `web-public` |
+|---|---|---|
+| Adressen | alle | nur die des Bürgerportals (`/insight/`, `/public/`, `/sitemap-insight-…`) und die Betriebsadressen (`/health/`, `/metrics/`, `/static/`, `/media/`); alles andere 404, auch bei direktem Zugriff |
+| WebSocket | Work und Session | keine (das Portal hat keine) |
+| Prozesse, Pool, Speicher | `APP_PROCESSES`, `MANDARI_DB_POOL_MAX`, `MANDARI_MEM_LIMIT` | `WEB_PUBLIC_PROCESSES`, `WEB_PUBLIC_DB_POOL_MAX`, `WEB_PUBLIC_MEM_LIMIT` (Vorgaben 1, 10, `1g`) |
+| Datenbank, Cache, Sitzungen, Ablagen | gemeinsam | gemeinsam (über PgBouncer, wenn die Anwendung ihn nutzt) |
+
+Die Rolle stellt die Umgebungsvariable `PROZESSROLLE` ein (`web-app` oder `web-public`, `apps/common/prozessrolle.py`);
+die Systemprüfung meldet `web-public` ohne Bürgerportal (`MODUL_PORTAL=aus`). Anmeldung, Merkliste und Abos
+funktionieren über beide Rollen hinweg, weil beide dieselbe Sitzung lesen; Anmelden selbst geht über `mandari`.
+
+### Einschalten (Docker Compose)
+
+1. Verbindungsbudget prüfen: `web-public` belegt zusätzlich `WEB_PUBLIC_PROCESSES` × `WEB_PUBLIC_DB_POOL_MAX`
+   Verbindungen (Rechnung wie in „Mehrere Anwendungsprozesse“, „Verbindungsbudget“).
+2. In der `.env` ergänzen (mehrere Profile mit Komma, etwa `COMPOSE_PROFILES=pgbouncer,web-public`):
+   ```
+   COMPOSE_PROFILES=web-public
+   PORTAL_UPSTREAMS="web-public:8000 mandari:8000"
+   ```
+3. Dienst starten, dann Caddy mit der neuen Weiche: `docker compose up -d web-public` und, sobald er gesund ist
+   (`docker compose ps web-public`), `docker compose up -d caddy`.
+4. Prüfen: `docker compose ps web-public` zeigt `healthy`; Aufrufe von Seiten des Portals erscheinen in
+   `docker compose logs web-public`, `/work/` weiter in denen von `mandari`. Direkt am Dienst antwortet
+   `docker compose exec web-public curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/work/` mit 404.
+
+Caddy schickt die Adressen des Portals an das erste gesunde Ziel aus `PORTAL_UPSTREAMS` (`lb_policy first`, Prüfung
+über `/health/`). Fällt `web-public` aus oder wird neu erstellt, beantwortet `mandari` das Portal, bis er wieder
+gesund ist.
+
+**Rückweg:** `web-public` aus `COMPOSE_PROFILES` nehmen (die Zeile entfernen, wenn es das einzige Profil war) und
+`PORTAL_UPSTREAMS` entfernen, `docker compose up -d caddy`, dann `docker compose rm -sf web-public`.
+
+**Updates:** `update.sh` und `deploy/scripts/deploy.sh` bringen `web-public` direkt nach der Anwendung auf den neuen
+Stand und beim Rückfall mit ihr zurück, sobald Compose den Dienst kennt (Profil aktiv). Wird er nach dem Tausch nicht
+gesund, läuft das Update weiter, und `mandari` beantwortet das Portal.
+
+**Eigene Hosts (`PORTAL_HOSTS`):** Einen ganzen Host eines Portals nicht an `web-public` schicken, sondern wie im
+mitgelieferten Caddyfile nur dessen Portal-Adressen: `/robots.txt`, `/feedback/` oder das Manifest beantwortet nur
+`mandari`.
+
+**Mehrere Server:** `web-public` läuft mit `deploy/roles/web.yml` auf den web-Servern, mit denselben Verbindungen
+wie `mandari` (`DATA_HOST`, `DATA_PG_PORT`); auf data- und worker-Servern ist er aus. Im Verbindungsbudget zählen
+seine Pools je web-Server.
+
+**Kubernetes (Helm):** `webPublic.enabled=true` legt Deployment und Service `<release>-web-public` an (Pod wie die
+Anwendung, mit Webserver davor), `webPublic.replicas`, `webPublic.resources` und `webPublic.dbPoolMax` stellen
+Pods, Grenzen und Pool ein. Der Ingress schickt `/insight` und `/public` dorthin; die Sitemaps
+(`/sitemap-insight-…`) beantwortet weiter die Anwendung, weil ein Ingress nur ganze Pfadabschnitte vergleicht.
 
 ## Protokolle
 

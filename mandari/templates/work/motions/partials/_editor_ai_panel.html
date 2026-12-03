@@ -41,7 +41,7 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
                 </template>
             </div>
             <div class="chat-bubble">
-                <div x-html="msg.content" :data-ai-generated="msg.role === 'ai'"></div>
+                <div x-server-html="msg.content" :data-ai-generated="msg.role === 'ai'"></div>
                 <template x-if="msg.role === 'ai' && msg.hasAction">
                     <div class="mt-3 flex flex-wrap gap-2">
                         {# Neuer Editor (#1584): als Änderungsvorschlag am Rand, Menschen entscheiden; direkt nur über die Vorschau #}
@@ -123,7 +123,7 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
 <div class="px-4 pb-1 text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1"
      x-show="aiQuotaLimit !== null" x-cloak>
     <i data-lucide="gauge" class="w-3 h-3"></i>
-    <span x-text="aiQuotaLimit === null ? '' : ('KI-Credits: ' + Math.max(0, aiQuotaLimit - aiQuotaUsed).toLocaleString('de-DE') + ' übrig')"></span>
+    <span x-text="aiCreditsText"></span>
 </div>
 
 <!-- Chat Input -->
@@ -131,7 +131,7 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
     {% if ki_ratsdaten %}
     <label class="mb-2 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer" data-testid="ki-ratsdaten-schalter">
         <input type="checkbox" x-model="kiRatsdaten" class="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-sm border-gray-300 text-primary-600 focus:ring-primary-500">
-        <span>Aus den Ratsdaten antworten, mit Fundstellen. An den KI-Dienst geht nur Ihre Frage, nicht das Dokument.</span>
+        <span>Aus den Ratsdaten antworten, mit Fundstellen. An den KI-Dienst geht nur Ihre Frage, nicht das Dokument{% if ki_eigene_quellen %}; die KI kann dazu Abschnitte aus Ordnern lesen, die Ihre Organisation als Quelle freigegeben hat{% endif %}.</span>
     </label>
     {% endif %}
     <div class="relative">

@@ -29,7 +29,7 @@
                 <div class="shrink-0">
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Logo</label>
                     <div class="relative w-32 h-32 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 flex items-center justify-center overflow-hidden bg-gray-50 dark:bg-gray-900 cursor-pointer hover:border-primary-400 transition-colors"
-                         @click="if(!removeLogo) $refs.logoInput.click()">
+                         @click="dateiWaehlen">
                         <!-- New file preview -->
                         <img :src="previewUrl" alt="Logo-Vorschau" class="w-full h-full object-cover"
                              x-show="previewUrl" x-cloak>
@@ -49,7 +49,7 @@
                     <input type="hidden" name="remove_logo" :value="removeLogo ? '1' : ''">
                     {% if organization.logo %}
                     <div class="mt-2">
-                        <button type="button" @click="removeLogo = !removeLogo; if(removeLogo) { previewUrl = ''; $refs.logoInput.value = ''; }"
+                        <button type="button" @click="entfernenUmschalten"
                                 class="flex items-center gap-1.5 text-sm cursor-pointer hover:underline"
                                 :class="removeLogo ? 'text-primary-600 dark:text-primary-400' : 'text-red-600 dark:text-red-400'">
                             <i data-lucide="undo-2" class="w-3.5 h-3.5" x-show="removeLogo" x-cloak></i>
@@ -243,6 +243,10 @@
             {% if organization.require_2fa %}Für alle Mitglieder verpflichtend.{% else %}Für Mitglieder ohne Verwaltungsrechte empfohlen, aber freiwillig.{% endif %}
         </p>
         {% endif %}
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">
+            Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben:
+            <a href="{% url 'work:e2e' org_slug=organization.slug %}" class="text-primary-600 dark:text-primary-400 underline underline-offset-2">einstellen und einrichten</a>
+        </p>
     </div>
 
     <!-- Card 3: Stadt/Kommune und Partei (Pflicht-Zuordnung) -->

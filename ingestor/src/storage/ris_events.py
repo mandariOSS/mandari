@@ -13,8 +13,8 @@ Meeting         ``ris.meeting.scheduled`` (neu erkannt), ``ris.meeting.changed``
 Paper           ``ris.paper.released`` (neu erkannt), ``ris.paper.changed``
 AgendaItem      ``ris.agendaitem.changed`` (``added``, ``changed``, ``moved``, ``deleted``)
 Consultation    ``ris.consultation.changed`` (``added``, ``scheduled``, ``changed``)
-File            ``ris.file.changed`` (``added``, ``replaced``, ``renamed``),
-                ``ris.file.text_extracted`` (Text erkannt, Sichtbarkeit ``intern``)
+File            ``ris.file.changed`` (``added``, ``replaced``, ``renamed``; ``enriched``: Text, Seitenzahl
+                oder Prüfsumme gespeichert), ``ris.file.text_extracted`` (Text erkannt, Sichtbarkeit ``intern``)
 Organization    ``ris.organization.changed`` (``added``, ``changed``)
 Person          ``ris.person.changed`` (``added``, ``changed``)
 Membership      ``ris.membership.changed`` (``added``, ``changed``)
@@ -66,9 +66,13 @@ Regeln:
   (``public: false``): Ihre Ereignisse sind ``nichtoeffentlich``. Wird ein bisher öffentlicher Punkt
   nichtöffentlich, meldet zusätzlich ``ris.object.depublished`` (Grund ``nichtoeffentlich``) die
   Rücknahme an öffentliche Empfänger; wird er öffentlich, erscheint er ihnen als ``added``. Löscht
-  die Quelle einen nichtöffentlichen Punkt, bleibt auch diese Meldung ``nichtoeffentlich``. Die
-  Texterkennung (``ris.file.text_extracted``) ist laut Vertrag ``intern``: eine Anreicherung des
-  Bestands, keine Veröffentlichung der Quelle; die Nutzlast nennt nur Datei, Verfahren und Länge.
+  die Quelle einen nichtöffentlichen Punkt, bleibt auch diese Meldung ``nichtoeffentlich``. Eine Datei
+  an einem nichtöffentlichen Punkt ist öffentlich (die Quelle veröffentlicht sie, die Schnittstelle gibt
+  sie aus): Ihr Ereignis ist ``oeffentlich``, nennt den Punkt aber nicht (``without_agenda_item``,
+  Issue #1229). Die Texterkennung (``ris.file.text_extracted``) ist laut Vertrag ``intern``: eine
+  Anreicherung des Bestands, keine Veröffentlichung der Quelle; die Nutzlast nennt nur Datei, Verfahren
+  und Länge. Was davon die Schnittstelle ausgibt (Text, Seitenzahl, Prüfsumme), meldet öffentlich
+  ``ris.file.changed`` mit ``enriched`` (``enriched_events``), nur mit der Kennung der Datei.
 
 Dieses Modul braucht nur die Standardbibliothek und ``mandari_oparl``; die Vertragstests der
 Drehscheibe laden es ohne die übrige Umgebung des Ingestors
@@ -81,7 +85,7 @@ import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 from uuid import UUID, uuid4
 
@@ -98,6 +102,8 @@ UPSERT: Final = "upsert"
 DELETE: Final = "delete"
 #: Entfernung aus Datenschutzgründen: Abnehmer des Änderungsfeeds entfernen das Objekt auch aus Kopien
 REDACT: Final = "redact"
+#: ``ris.file.changed``: von mandari ergänzte Angaben der Datei geändert (Text, Seitenzahl, Prüfsumme)
+ENRICHED: Final = "enriched"
 
 #: Gründe einer Rücknahme (wie im Änderungsfeed).
 REASON_DELETED_AT_SOURCE: Final = "quelle_geloescht"
@@ -761,6 +767,27 @@ def text_extracted_events(file_id: UUID, method: str | None, characters: int | N
     if characters is not None and characters >= 0:
         payload["characters"] = characters
     return [Draft("ris.file.text_extracted", "File", file_id, payload, INTERN)]
+
+
+def enriched_events(file_id: UUID) -> list[Draft]:
+    """
+    ``ris.file.changed`` mit ``enriched``: Angaben, die mandari zur Datei ergänzt und die Schnittstelle ausgibt
+    (erkannter Text, Seitenzahl, Prüfsumme), sind gespeichert (Issue #1229). Öffentlich und nur mit der Kennung der
+    Datei; den Text selbst meldet ``ris.file.text_extracted`` (``intern``). Das Profil Änderungsfeed von kommParl
+    verlangt für jede Änderung eines öffentlichen Objekts einen Eintrag; die einbettenden Objekte findet der Feed
+    selbst. Dieselbe Nutzlast wie ``hub.ris.anreicherung`` in der Anwendung.
+    """
+    return [Draft("ris.file.changed", "File", file_id, {"file": str(file_id), "change": ENRICHED})]
+
+
+def without_agenda_item(draft: Draft) -> Draft:
+    """
+    Ereignis einer Datei an einem nichtöffentlichen Tagesordnungspunkt: öffentlich, aber ohne dessen Kennung
+    (``agenda_item``, ``previous_agenda_item``). Die Datei selbst gibt die Schnittstelle aus (an Vorlage und Sitzung,
+    unter ihrer Adresse), den Punkt nicht; der Änderungsfeed nennt sonst die Datei nicht (Issue #1229).
+    """
+    payload = {key: value for key, value in draft.payload.items() if key not in ("agenda_item", "previous_agenda_item")}
+    return replace(draft, payload=payload, visibility=OEFFENTLICH)
 
 
 def depublished_draft(entity_type: str, object_id: UUID, reason: str = REASON_DELETED_AT_SOURCE) -> Draft:

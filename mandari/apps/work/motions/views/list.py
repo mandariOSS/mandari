@@ -24,10 +24,11 @@ from apps.common.mixins import WorkViewMixin
 from apps.common.next_url import safe_next_url
 from apps.work.befehle import antrag_freigaben, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
+from apps.work.ris import wissensbasis
 from apps.work.stats_text import documents_sentence, documents_sentence_links
 
 from .. import freigaben
-from ..administration_feedback import with_administration_reference
+from ..administration_feedback import fill_remote_references, with_administration_reference
 from ..models import (
     DocumentFolder,
     FolderGuestShare,
@@ -154,7 +155,14 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         motions = motions.distinct()
 
         # Select/prefetch related for tracker, chips and progress columns
-        related = ("author__user", "responsible__user", "document_type", "template", "session_application__tenant")
+        related = (
+            "author__user",
+            "responsible__user",
+            "document_type",
+            "template",
+            "session_application__tenant",
+            "remote_submission",
+        )
         prefetches = ("topics", "checklist_items", "approvals")
 
         # Hauptanträge paginieren, Änderungsanträge (parent_motion) unter
@@ -183,6 +191,9 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         amendments_by_parent = {}
         for amendment in amendments:
             amendments_by_parent.setdefault(amendment.parent_motion_id, []).append(amendment)
+
+        # Drucksachennummern von Einreichungen bei einer anderen Installation (verschlüsselt, Issue #542)
+        fill_remote_references([*page_obj, *amendments], self.organization)
 
         motion_rows = []
         for motion in page_obj:
@@ -251,6 +262,26 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["root_document_count"] = visible.count()
         context["can_create_folder"] = self.membership.has_permission("motions.create")
         context["folder_color_choices"] = DocumentFolder.COLOR_CHOICES
+        # Schalter „Als Quelle für Entwürfe freigeben“ nur mit zugelassenem KI-Endpunkt (Wissensbasis, #1488)
+        context["ki_quellen_zugelassen"] = wissensbasis.zugelassen(self.organization)
+        # Ohne Zulassung bleibt der Schalter, solange ein Ordner freigegeben ist: Die Freigabe lässt sich zurücknehmen
+        context["ki_quellen_moeglich"] = context["ki_quellen_zugelassen"] or any(
+            eintrag["folder"].ki_quelle for eintrag in context["folder_entries"]
+        )
+        # Freigaben an andere Organisationen (Issue #582): „Mit uns geteilt“ und den geöffneten Ordner teilen
+        from apps.work.befehle.antrag_freigaben import ordner_verwalten_erlaubt
+
+        from ..models import OrganizationShare
+
+        context["zeige_mit_uns_geteilt"] = self.membership.has_permission("guests.manage") or (
+            OrganizationShare.objects.active().filter(recipient=self.organization).exists()
+        )
+        context["ordner_teilen_erlaubt"] = bool(
+            current_folder is not None
+            and not current_folder.is_sworn_in_only()
+            and self.membership.has_permission("motions.share")
+            and ordner_verwalten_erlaubt(self.membership, current_folder)
+        )
 
         # Aktive Filter (ohne ordner/page) für Ordner-Links erhalten
         preserved = self.request.GET.copy()
@@ -342,6 +373,16 @@ class DocumentFolderUpdateView(WorkViewMixin, View):
             return redirect(back_url)
 
         folder = DocumentFolder.objects.get(pk=folder_id)
+        # Wissensbasis (#1488): nur wenn der Dialog den Schalter angeboten hat, sonst bleibt die Freigabe, wie sie ist
+        if request.POST.get("ki_quelle_angezeigt") == "1":
+            gewuenscht = request.POST.get("ki_quelle") == "on"
+            if folder.ki_quelle != gewuenscht:
+                quelle = ausfuehren(
+                    request, antrag_freigaben.ORDNER_KI_QUELLE, {"folder": folder_id, "source": gewuenscht}
+                )
+                if not quelle.ok:
+                    messages.error(request, quelle.meldung)
+                    return redirect(back_url)
         messages.success(request, f"Ordner '{folder.name}' aktualisiert.")
         return redirect(back_url)
 

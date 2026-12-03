@@ -773,6 +773,30 @@ async def test_nichtoeffentlicher_punkt_und_wechsel_der_sichtbarkeit(bestand: Be
     assert "Personalangelegenheit" not in repr(ereignisse)
 
 
+async def test_oeffentliches_ereignis_nennt_keinen_nichtoeffentlichen_punkt(bestand: Bestand) -> None:
+    """
+    Issue #1229: Die Beratung einer Vorlage an einem nichtöffentlichen Punkt meldet sich öffentlich, nennt den Punkt
+    aber nicht; seine Kennung erfahren nur nichtöffentliche Empfänger.
+    """
+    await bestand.meeting(agendaItem=[top(public=False, name="Personalangelegenheit")])
+    beratung = {
+        "id": CONSULTATION,
+        "type": "https://schema.oparl.org/1.1/Consultation",
+        "role": "Vorberatung",
+        "meeting": MEETING,
+        "agendaItem": ITEM,
+    }
+    await bestand.paper(consultation=[beratung])
+
+    punkt = str(canonical_id(ITEM))
+    (gemeldet,) = [e for e in await bestand.ereignisse() if e["type"] == "ris.consultation.changed"]
+    assert gemeldet["visibility"] == "oeffentlich"
+    assert "agenda_item" not in gemeldet["payload"]
+    assert gemeldet["payload"]["meeting"] == str(canonical_id(MEETING))
+    oeffentlich = [e for e in await bestand.ereignisse() if e["visibility"] == "oeffentlich"]
+    assert punkt not in repr([e["payload"] for e in oeffentlich])
+
+
 # --- Vorlage mit Beratung und Datei ----------------------------------------------------------------------------
 
 

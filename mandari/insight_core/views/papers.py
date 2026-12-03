@@ -9,8 +9,8 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from django.db.models import QuerySet
-from django.http import HttpResponseRedirect
-from django.shortcuts import get_object_or_404, render
+from django.http import Http404, HttpResponseRedirect
+from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -36,6 +36,14 @@ from ._withdrawn import withdrawn_response
 # =============================================================================
 # Vorgänge (Papers)
 # =============================================================================
+
+
+def _vorgang_oder_404(pk: object) -> OParlPaper:
+    """Vorgang in jedem Zustand aus der Lese-Fassade (zurückgenommene zeigt der Aufrufer als solche an); sonst 404."""
+    paper = ris_selectors.paper_by_id(pk)
+    if paper is None:
+        raise Http404("Vorgang nicht gefunden")
+    return paper
 
 
 def vorgaenge_der_auswahl(
@@ -71,7 +79,6 @@ def vorgaenge_der_auswahl(
 class PaperListView(HTMXMixin, FilterInAdresseMixin, ActiveBodyRequiredMixin, BegrenzteSeitenMixin, ListView):
     """Liste aller Vorgänge."""
 
-    model = OParlPaper
     template_name = "pages/papers/list.html"
     context_object_name = "papers"
     paginate_by = 25
@@ -169,9 +176,12 @@ class PaperListView(HTMXMixin, FilterInAdresseMixin, ActiveBodyRequiredMixin, Be
 class PaperDetailView(DetailView):
     """Detailseite eines Vorgangs."""
 
-    model = OParlPaper
     template_name = "pages/papers/detail.html"
     context_object_name = "paper"
+
+    def get_object(self, queryset=None):
+        # In jedem Zustand: Zurückgenommenes zeigt ``get`` als solches an
+        return _vorgang_oder_404(self.kwargs.get(self.pk_url_kwarg))
 
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
@@ -285,6 +295,10 @@ class PaperDetailView(DetailView):
         if personenbezug.grund(paper):
             context["seo"]["robots"] = NOINDEX_FOLLOW
 
+        # Inhaltlich verwandte Vorgänge aus der Suche nach Bedeutung (Issue #1694); leer, solange sie aus ist
+        from ..services import aehnliche_vorgaenge
+
+        context["aehnliche_vorgaenge"] = aehnliche_vorgaenge.fuer_vorgang(paper)
         return context
 
 
@@ -324,7 +338,7 @@ def paper_summary(request, pk):
     """
     from ..services import summary_guard, summary_store
 
-    paper = get_object_or_404(OParlPaper, pk=pk)
+    paper = _vorgang_oder_404(pk)
     if paper.withdrawn_by_publisher:
         return withdrawn_response(request, paper)
 
@@ -372,7 +386,7 @@ def paper_summary_bewertung(request, pk):
 
     from ..services import ki_bewertung
 
-    paper = get_object_or_404(OParlPaper, pk=pk)
+    paper = _vorgang_oder_404(pk)
     if paper.withdrawn_by_publisher or not paper.summary:
         return JsonResponse({"fehler": "keine_zusammenfassung"}, status=404)
     wert = request.POST.get("wert")

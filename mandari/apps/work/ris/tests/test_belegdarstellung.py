@@ -22,8 +22,10 @@ from apps.common.ki_anbieter import KiEndpunkt
 from apps.work.motions.models import Motion, OrganizationAITokenUsage
 from apps.work.ris import belege, fragen
 from insight_ai.services import chat_service
+from insight_ai.services.chat_tools import FRAKTIONSVORGAENGE
 from insight_ai.tests.anbieter import SkriptAnbieter, letztes_ergebnis, werkzeuge
-from insight_ai.tests.musterstadt import JETZT, FakeSuche, Musterstadt, baue_musterstadt
+from insight_ai.tests.musterstadt import JETZT, FakeSuche, Musterstadt, baue_musterstadt, kennung
+from insight_core.models import OParlOrganization, VorgangUrheber
 
 pytestmark = pytest.mark.django_db
 
@@ -262,3 +264,69 @@ def test_woche_ueberschriften_zeilenumbrueche_und_fettdruck() -> None:
     assert "<br>Ort: Rathaus" in absatz.html
     assert "<p>Der Rat [1] tagt diese Woche (05.10.2026 bis 11.10.2026).<br>Ort: Rathaus</p>" in antwort.editor_html()
     assert antwort.belegpruefung == [("1 belegt", False), ("1 Fundstelle", False)]
+
+
+# --- Schritt 4: Vorgänge unserer Fraktion (öffentliche Ratsdaten, Issue #1138) ------------------------
+
+
+def _fraktion_mit_antrag(org: Any, stadt: Musterstadt) -> Any:
+    """Fraktion im RIS, die die Organisation vertritt, als antragstellende Fraktion der Radweg-Vorlage."""
+    fraktion = OParlOrganization.objects.create(
+        external_id=kennung("organizations"), body=stadt.body, name="Fraktion Muster", organization_type="faction"
+    )
+    org.oparl_organizations.add(fraktion)
+    VorgangUrheber.objects.create(
+        paper_id=stadt.vorlage.pk,
+        body_id=stadt.body.pk,
+        organisation_id=fraktion.pk,
+        bezeichnung="Fraktion Muster",
+        herkunft=VorgangUrheber.SOURCE,
+    )
+    # Ein Antrag einer anderen Fraktion zum selben Thema erscheint nicht
+    andere = OParlOrganization.objects.create(external_id=kennung("organizations"), body=stadt.body, name="Andere")
+    VorgangUrheber.objects.create(
+        paper_id=stadt.grundstueck.pk,
+        body_id=stadt.body.pk,
+        organisation_id=andere.pk,
+        bezeichnung="Andere",
+        herkunft=VorgangUrheber.SOURCE,
+    )
+    return fraktion
+
+
+def antwort_fraktion(messages: list[dict[str, Any]]) -> str:
+    [vorgang] = letztes_ergebnis(messages)["vorgaenge"]
+    return f"Unsere Fraktion hat die [Vorlage {vorgang['az']}]({vorgang['link']}) eingebracht.\n\nOFFEN: nichts\n"
+
+
+def test_vorgaenge_der_fraktion_nur_mit_hinterlegter_fraktion(
+    org: Any, stadt: Musterstadt, make_member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mitglied = make_member(org, ["ris.view"], email="fraktion@example.org")
+    fake = anbieter(monkeypatch, werkzeuge((FRAKTIONSVORGAENGE, {"thema": "Radweg"})), antwort_fraktion)
+
+    # Ohne hinterlegte Fraktion: kein Werkzeug, auch nicht auf Zuruf
+    ohne = fragen.beantworten(org, mitglied, "Was hat unsere Fraktion zum Radweg beantragt?", stadt.body)
+    namen = {tool["function"]["name"] for tool in fake.aufrufe[0]["tools"]}
+    assert FRAKTIONSVORGAENGE not in namen
+    assert "Unbekanntes Werkzeug" in json.dumps(fake.aufrufe[1]["messages"], ensure_ascii=False)
+    assert not ohne.fundstellen
+
+    _fraktion_mit_antrag(org, stadt)
+    fake = anbieter(monkeypatch, werkzeuge((FRAKTIONSVORGAENGE, {"thema": "Radweg"})), antwort_fraktion)
+    antwort = fragen.beantworten(org, mitglied, "Was hat unsere Fraktion zum Radweg beantragt?", stadt.body)
+
+    erster = fake.aufrufe[0]
+    assert FRAKTIONSVORGAENGE in {tool["function"]["name"] for tool in erster["tools"]}
+    assert "EIGENE FRAKTION" in erster["messages"][0]["content"]
+    ergebnis = json.loads(fake.aufrufe[1]["messages"][-1]["content"])
+    assert [v["az"] for v in ergebnis["vorgaenge"]] == [stadt.vorlage.reference]
+    # Öffentliche Ratsdaten: Fundstelle wie jeder Vorgang, mit Link in Work
+    assert [f.url for f in antwort.fundstellen] == [f"/work/{org.slug}/ris/papers/{stadt.vorlage.pk}/"]
+    assert antwort.geprueft
+
+
+def test_buergerportal_bietet_das_fraktionswerkzeug_nie_an() -> None:
+    from insight_ai.services import chat_tools
+
+    assert FRAKTIONSVORGAENGE not in chat_tools.TOOL_NAMES and FRAKTIONSVORGAENGE not in chat_tools.HANDLERS

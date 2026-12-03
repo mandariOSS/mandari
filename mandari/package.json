@@ -15,13 +15,16 @@
     "test:navigation": "node frontend/js/test/navigation.test.mjs",
     "test:speichern": "node frontend/js/test/speichern.test.mjs && node frontend/js/test/eingaben-sicherung.test.mjs && node frontend/js/test/autosave.test.mjs && node frontend/js/test/notizen-sichern.test.mjs && node frontend/js/test/notizen-zusammenfuehren.test.mjs && node frontend/js/test/sitzungsende-neu-verbinden.test.mjs && node frontend/js/test/grosse-nachricht.test.mjs",
     "test:icons": "node frontend/js/test/icons.test.mjs",
+    "test:alpine-csp": "node frontend/js/test/alpine-csp.test.mjs",
     "test:meldungen": "node frontend/js/test/meldungen.test.mjs",
     "test:webmcp": "node frontend/js/test/webmcp.test.mjs",
     "test:satz": "node frontend/satz/test/umbruch.test.mjs"
   },
   "dependencies": {
     "@alpinejs/collapse": "^3.17.5",
+    "@alpinejs/csp": "^3.17.5",
     "@alpinejs/focus": "^3.17.5",
+    "@matrix-org/matrix-sdk-crypto-wasm": "19.1.0",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-collaboration": "^3.35.1",
     "@tiptap/extension-collaboration-caret": "^3.35.1",

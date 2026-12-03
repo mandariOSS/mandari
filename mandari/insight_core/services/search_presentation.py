@@ -260,6 +260,12 @@ def _snippet(doc: Mapping[str, Any] | None, field: str) -> SafeString | None:
     return _safe_highlight(cleaned) if cleaned else None
 
 
+def _bedeutung_auszug(group: Mapping[str, Any]) -> SafeString | None:
+    """Ausschnitt des Abschnitts, den die Suche nach Bedeutung gefunden hat, gesäubert und maskiert."""
+    auszug = clean_snippet(str(group.get("bedeutung_auszug") or ""))
+    return escape(auszug) if auszug else None
+
+
 def _title(doc: Mapping[str, Any], fallback: str) -> SafeString:
     from .search_service import _safe_highlight
 
@@ -399,7 +405,8 @@ def _present_entry(group: dict[str, Any], statuses: Mapping[str, Any], body_slug
     paper, meeting, main_file = group.get("paper"), group.get("meeting"), group.get("file")
     others = [_document(doc) for doc in group.get("others", [])]
     fundstelle = _document(main_file) if main_file else None
-    snippet = _snippet(main_file, "text_content")
+    # Ohne hervorgehobene Wörter: der Abschnitt, den die Suche nach Bedeutung gefunden hat (Issue #1694)
+    snippet = _snippet(main_file, "text_content") or _bedeutung_auszug(group)
 
     if paper:
         status = statuses.get(str(paper.get("id")))

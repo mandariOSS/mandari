@@ -33,7 +33,8 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 
 {% partialdef datei %}
 {% if can_share %}
-<button type="button" role="menuitem" class="ke-mp" @click="menueSchliessen(); showShareModal = true"><i data-lucide="share-2" aria-hidden="true"></i>Teilen …</button>
+<button type="button" role="menuitem" class="ke-mp" @click="ausMenueSetzen('showShareModal', true)"><i data-lucide="share-2" aria-hidden="true"></i>Teilen …</button>
+<a role="menuitem" class="ke-mp" href="{% url 'work:document_organisationen' org_slug=organization.slug motion_id=motion.id %}"><i data-lucide="building-2" aria-hidden="true"></i>Mit anderen Organisationen teilen</a>
 {% elif is_sworn_in_only %}
 <p class="ke-menue-hinweis"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich: nur vereidigte Mitglieder, keine Freigaben</p>
 {% endif %}
@@ -53,14 +54,14 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('details')"><i data-lucide="sliders-horizontal" aria-hidden="true"></i>Details und Zuständigkeit</button>
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('verlauf')"><i data-lucide="history" aria-hidden="true"></i>Fassungen und Verlauf</button>
 {# Wasserzeichen „Entwurf“ und Vorlage aus dem Dokument (#1600); sichtbar nur mit dem Recht dazu (Editor-Konfiguration) #}
-<button type="button" role="menuitemcheckbox" class="ke-mp" x-show="entwurfKennzeichnen" x-cloak :aria-checked="draftMark.toString()" :disabled="entwurfLaeuft" @click="menueSchliessen(); entwurfUmschalten()"><i data-lucide="stamp" aria-hidden="true"></i>Als Entwurf kennzeichnen</button>
+<button type="button" role="menuitemcheckbox" class="ke-mp" x-show="entwurfKennzeichnen" x-cloak :aria-checked="draftMark.toString()" :disabled="entwurfLaeuft" @click="ausMenue('entwurfUmschalten')"><i data-lucide="stamp" aria-hidden="true"></i>Als Entwurf kennzeichnen</button>
 <button type="button" role="menuitem" class="ke-mp" x-show="vorlageMoeglich" x-cloak @click="vorlageDialogOeffnen()"><i data-lucide="layout-template" aria-hidden="true"></i>Als Vorlage speichern …</button>
 {% if can_edit %}
 <div role="separator" class="ke-trenn"></div>
-<button type="button" role="menuitem" class="ke-mp" @click="menueSchliessen(); save()"><i data-lucide="save" aria-hidden="true"></i>Speichern<kbd>Strg+S</kbd></button>
+<button type="button" role="menuitem" class="ke-mp" @click="ausMenue('save')"><i data-lucide="save" aria-hidden="true"></i>Speichern<kbd>Strg+S</kbd></button>
 {% endif %}
 {% if can_delete %}
-<button type="button" role="menuitem" class="ke-mp ke-mp-gefahr" @click="menueSchliessen(); confirmDelete()"><i data-lucide="trash-2" aria-hidden="true"></i>In den Papierkorb …</button>
+<button type="button" role="menuitem" class="ke-mp ke-mp-gefahr" @click="ausMenue('confirmDelete')"><i data-lucide="trash-2" aria-hidden="true"></i>In den Papierkorb …</button>
 {% endif %}
 {% endpartialdef %}
 
@@ -68,7 +69,7 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% if can_edit %}
 <button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="befehl('undo')"><i data-lucide="undo-2" aria-hidden="true"></i>Rückgängig<kbd>Strg+Z</kbd></button>
 <button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="befehl('redo')"><i data-lucide="redo-2" aria-hidden="true"></i>Wiederholen<kbd>Strg+Y</kbd></button>
-<button type="button" role="menuitem" class="ke-mp" @click="menueSchliessen(); openSearch()"><i data-lucide="search" aria-hidden="true"></i>Suchen und ersetzen<kbd>Strg+F</kbd></button>
+<button type="button" role="menuitem" class="ke-mp" @click="ausMenue('openSearch')"><i data-lucide="search" aria-hidden="true"></i>Suchen und ersetzen<kbd>Strg+F</kbd></button>
 <button type="button" role="menuitem" class="ke-mp" @click="pruefenStarten()"><i data-lucide="list-checks" aria-hidden="true"></i>Vorschläge der Reihe nach prüfen<kbd>Alt+↓</kbd></button>
 {% else %}
 <p class="ke-menue-hinweis">Sie können dieses Dokument nur lesen.</p>
@@ -102,9 +103,9 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% if can_edit %}
 <button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="kommentarStarten()"><i data-lucide="message-square-plus" aria-hidden="true"></i>Kommentar<kbd>Strg+Alt+M</kbd></button>
 <button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="vorschlagStarten()"><i data-lucide="pencil-line" aria-hidden="true"></i>Änderungsvorschlag</button>
-<button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="menueSchliessen(); openLinkDialog()"><i data-lucide="link" aria-hidden="true"></i>Link<kbd>Strg+K</kbd></button>
-<button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="menueSchliessen(); showImageModal = true"><i data-lucide="image" aria-hidden="true"></i>Bild …</button>
-<button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="menueSchliessen(); $dispatch('editor-table-cmd', 'insertTable')"><i data-lucide="table" aria-hidden="true"></i>Tabelle</button>
+<button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="ausMenue('openLinkDialog')"><i data-lucide="link" aria-hidden="true"></i>Link<kbd>Strg+K</kbd></button>
+<button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="ausMenueSetzen('showImageModal', true)"><i data-lucide="image" aria-hidden="true"></i>Bild …</button>
+<button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="ausMenueMelden('editor-table-cmd', 'insertTable')"><i data-lucide="table" aria-hidden="true"></i>Tabelle</button>
 <button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="befehl('pageBreak')"><i data-lucide="file-output" aria-hidden="true"></i>Seitenumbruch<kbd>Strg+Enter</kbd></button>
 <button type="button" role="menuitem" class="ke-mp" @mousedown.prevent @click="befehl('horizontalRule')"><i data-lucide="minus" aria-hidden="true"></i>Trennlinie</button>
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('details')"><i data-lucide="paperclip" aria-hidden="true"></i>Anlage …</button>
@@ -124,9 +125,9 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% endfor %}
 <p class="ke-menue-gruppe">Textfarbe</p>
 <div class="ke-farben" role="group" aria-label="Textfarbe">
-    <button type="button" role="menuitem" class="ke-farbe" data-farbe="" :aria-pressed="(!formats.textColor).toString()" aria-label="Standardfarbe" @mousedown.prevent @click="$dispatch('editor-color-cmd', ''); menueSchliessen()"></button>
+    <button type="button" role="menuitem" class="ke-farbe" data-farbe="" :aria-pressed="(!formats.textColor).toString()" aria-label="Standardfarbe" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '')"></button>
     {% for farbe, name in textfarben %}
-    <button type="button" role="menuitem" class="ke-farbe" data-farbe="{{ farbe }}" :aria-pressed="(formats.textColor === '{{ farbe }}').toString()" aria-label="{{ name }}" @mousedown.prevent @click="$dispatch('editor-color-cmd', '{{ farbe }}'); menueSchliessen()"></button>
+    <button type="button" role="menuitem" class="ke-farbe" data-farbe="{{ farbe }}" :aria-pressed="(formats.textColor === '{{ farbe }}').toString()" aria-label="{{ name }}" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '{{ farbe }}')"></button>
     {% endfor %}
 </div>
 <div role="separator" class="ke-trenn"></div>
@@ -158,7 +159,7 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% if darf_steuern %}
 <p class="ke-menue-gruppe">Status ändern (aktuell: {{ motion.get_status_display }})</p>
 {% for value, label in motion.allowed_next_statuses %}
-<button type="button" role="menuitem" class="ke-mp" @click="menueSchliessen(); ablaufStatus('{{ value }}')">{{ label }}</button>
+<button type="button" role="menuitem" class="ke-mp" @click="ausMenue('ablaufStatus', '{{ value }}')">{{ label }}</button>
 {% empty %}
 <p class="ke-menue-hinweis">Keine Übergänge möglich</p>
 {% endfor %}
@@ -180,7 +181,7 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('ki')"><i data-lucide="sparkles" aria-hidden="true"></i>KI-Assistent</button>
 {% endif %}
 {% if can_edit %}
-<button type="button" role="menuitem" class="ke-mp lg:hidden" @click="menueSchliessen(); openSearch()"><i data-lucide="search" aria-hidden="true"></i>Suchen und ersetzen</button>
+<button type="button" role="menuitem" class="ke-mp lg:hidden" @click="ausMenue('openSearch')"><i data-lucide="search" aria-hidden="true"></i>Suchen und ersetzen</button>
 {% endif %}
 <a role="menuitem" class="ke-mp" href="?ansicht=bisher"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Bisherige Ansicht</a>
 <div role="separator" class="ke-trenn"></div>
@@ -189,5 +190,5 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 <a role="menuitem" class="ke-mp" href="{{ work_rahmen.suche_url }}"><i data-lucide="search" aria-hidden="true"></i>Ratsinformationen durchsuchen</a>
 {% endif %}
 <button type="button" role="menuitemcheckbox" class="ke-mp" :aria-checked="darkMode.toString()" aria-checked="false"
-        @click="darkMode = !darkMode; menueSchliessen()"><i data-lucide="moon" aria-hidden="true"></i>Dunkler Modus</button>
+        @click="ausMenueSetzen('darkMode', !darkMode)"><i data-lucide="moon" aria-hidden="true"></i>Dunkler Modus</button>
 {% endpartialdef %}

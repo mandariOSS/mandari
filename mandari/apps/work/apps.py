@@ -51,6 +51,11 @@ class WorkConfig(AppConfig):
 
         member_data.register()
 
+        # Mitgliedschaft deaktiviert: Geräte der Ende-zu-Ende-Verschlüsselung entfallen (Issue #1697)
+        from apps.work.e2e import signale as e2e_signale
+
+        e2e_signale.register()
+
         # Verknüpfungen mit Tagesordnungspunkten: fachlichen Anker beim Verknüpfen festhalten (Issue #547)
         from apps.work.ris import verknuepfungen
 
@@ -74,6 +79,12 @@ class WorkConfig(AppConfig):
             from apps.work.befehle import register as befehle_anmelden
 
             befehle_anmelden()
+
+            # Abfragen von Work in der gemeinsamen Schnittstelle (Issue #1591, Scope work:lesen)
+            from apps.work.abfragen import BEREICH as ABFRAGEN
+            from hub.api.openapi import register_area
+
+            register_area(ABFRAGEN)
 
         # Demo nach der Frist gelöscht: Datenexporte außerhalb der Dateifelder mit entfernen (Issue #1575)
         from apps.tenants import demo

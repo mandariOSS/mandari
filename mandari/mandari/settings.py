@@ -97,6 +97,12 @@ from apps.common.module import startseite as _startseite  # noqa: E402
 
 MANDARI_MODULE = _module_aus_umgebung(os.environ)
 
+# Prozessrolle des Webprozesses (Issue #1593, apps/common/prozessrolle.py): web-app (Standard) beantwortet alle
+# Adressen, web-public nur die des Bürgerportals (eigener Dienst mit eigenem Pool und eigenen Grenzen)
+from apps.common import prozessrolle as _prozessrolle  # noqa: E402
+
+PROZESSROLLE = _prozessrolle.aus_umgebung(os.environ, MANDARI_MODULE)
+
 
 # Application definition
 
@@ -189,8 +195,10 @@ MIDDLEWARE = [
     # Direkt danach, damit die gemessene Antwortzeit den gesamten Middleware-Stapel umfasst (apps/common/metrics.py)
     "apps.common.metrics.RequestMetricsMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    # Content-Security-Policy (Django 6): zunächst Report-Only, siehe Block SECURE_CSP_REPORT_ONLY
+    # Content-Security-Policy (Django 6): Report-Only oder erzwungen, siehe Block CSP_RICHTLINIE
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    # Danach (die Antwort sieht sie vorher): eigene Policy für den Admin, dessen Alpine eval braucht (#172)
+    "apps.common.csp.AdminCspMiddleware",
     # Request-Kennung (X-Request-ID) für Logs und Fehlerkorrelation, siehe apps/common/observability.py
     "apps.common.observability.RequestIdMiddleware",
     # Database error handler - shows maintenance page on DB connection issues
@@ -210,6 +218,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Prüfprotokoll je Token (Issue #1591): nur Anfragen mit Access-Token des OIDC-Anbieters, ein Eintrag nach der Antwort
+    "apps.accounts.oidc.usage.TokenUseMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     # Wartungsmodus aus den Systemeinstellungen (Issue #588): 503 für Besucher, Admin bleibt erreichbar
     "apps.common.maintenance.MaintenanceModeMiddleware",
@@ -233,6 +243,8 @@ MIDDLEWARE = [
 ]
 # Middleware abgeschalteter Module entfällt: Sie leitete in deren Adressen weiter (Issue #1594)
 MIDDLEWARE = [eintrag for eintrag in MIDDLEWARE if _module_fuer(eintrag) <= MANDARI_MODULE]
+# Rolle web-public: Grenze auf die Adressen des Bürgerportals vor Sitzung und Anmeldung (apps/common/prozessrolle.py)
+MIDDLEWARE = _prozessrolle.middleware(MIDDLEWARE, PROZESSROLLE)
 
 # Wartungsmodus (apps/common/maintenance.py, Issue #588): Der Schalter in den Systemeinstellungen
 # wirkt nur, wenn die Durchsetzung an ist. Die Tests schalten sie ab (jede Anfrage läse sonst die
@@ -344,6 +356,8 @@ OIDC_ACCESS_TOKEN_SECONDS = int(os.environ.get("OIDC_ACCESS_TOKEN_SECONDS", "900
 OIDC_REFRESH_TOKEN_DAYS = int(os.environ.get("OIDC_REFRESH_TOKEN_DAYS", "30"))
 # Ratenbegrenzung am Token-Endpunkt: Anfragen je Minute und Adresse (IPv6 je /64-Netz), 0 = aus
 OIDC_TOKEN_RATE_LIMIT = int(os.environ.get("OIDC_TOKEN_RATE_LIMIT", "30"))
+# Prüfprotokoll je Token (Issue #1591, apps/accounts/oidc/usage.py): Frist der Einträge in Tagen
+OIDC_TOKEN_USE_RETENTION_DAYS = int(os.environ.get("OIDC_TOKEN_USE_RETENTION_DAYS", "90"))
 
 # Austauschbare Modelle der Bibliothek: von Anfang an eigene Modelle der Plattform (apps/accounts/oidc/models.py)
 OAUTH2_PROVIDER_APPLICATION_MODEL = "accounts.OAuthApplication"
@@ -974,6 +988,40 @@ SEARCH_MIN_RELEVANCE = float(os.environ.get("SEARCH_MIN_RELEVANCE", "0.05"))
 # wenn höchstens so viele Vorgänge und Dokumente der Kommune ihn enthalten
 SEARCH_NAME_PART_MAX_DOCS = int(os.environ.get("SEARCH_NAME_PART_MAX_DOCS", "400"))
 
+# Vektorsuche (Suche nach Bedeutung) und hybride Suche (Issue #1694, docs/adr/20261203-vektorsuche.md,
+# DEPLOYMENT.md „Vektorsuche“). Braucht PostgreSQL mit der Erweiterung pgvector (Image deploy/postgres).
+# VEKTORSUCHE: "aus" (Standard) registriert nichts. "aktiv" registriert das Abonnement "vektorindex": Es teilt Vorgänge,
+# Sitzungen und Dateien (Text der Texterkennung vollständig) in Abschnitte und hält deren Einbettungen aktuell.
+VEKTORSUCHE = os.environ.get("VEKTORSUCHE", "aus").strip().lower() or "aus"
+if VEKTORSUCHE not in ("aus", "aktiv"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("VEKTORSUCHE muss aus oder aktiv sein.")
+# SUCHE_HYBRID: "aus" (Standard) sucht nur nach Wörtern. "aktiv" mischt im Bürgerportal und in der Recherche von Work
+# die Treffer nach Bedeutung dazu (Rangfusion) und zeigt „Ähnliche Vorgänge“. Ohne Einbettungen wie "aus".
+SUCHE_HYBRID = os.environ.get("SUCHE_HYBRID", "aus").strip().lower() or "aus"
+if SUCHE_HYBRID not in ("aus", "aktiv"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("SUCHE_HYBRID muss aus oder aktiv sein.")
+# Einbettungsmodell (Name in der Datenbank, alle Vektoren eines Bestands aus demselben Modell) und seine Dimensionen
+VEKTOR_MODELL = os.environ.get("VEKTOR_MODELL", "bge-m3").strip() or "bge-m3"
+VEKTOR_DIMENSIONEN = int(os.environ.get("VEKTOR_DIMENSIONEN", "1024"))
+# Eigener Einbettungsdienst im Betrieb (OpenAI-kompatibel, /v1/embeddings, z. B. text-embeddings-inference im Profil
+# "vektor" von docker-compose.yml). Anfragen der Suche bettet nur er ein: kein externer Aufruf in der Anfrage.
+VEKTOR_LOKAL_URL = os.environ.get("VEKTOR_LOKAL_URL", "").strip()
+VEKTOR_LOKAL_MODELL = os.environ.get("VEKTOR_LOKAL_MODELL", "BAAI/bge-m3").strip()
+# Woher die Einbettungen der Dokumente kommen: "lokal" (Standard, VEKTOR_LOKAL_URL) oder "anbieter": der KI-Anbieter
+# des Bürgerportals (KI-Einstellungen, Host in KI_ERLAUBTE_HOSTS) mit VEKTOR_ANBIETER_MODELL. Nur öffentliche Daten.
+VEKTOR_DOKUMENTE = os.environ.get("VEKTOR_DOKUMENTE", "lokal").strip().lower() or "lokal"
+if VEKTOR_DOKUMENTE not in ("lokal", "anbieter"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("VEKTOR_DOKUMENTE muss lokal oder anbieter sein.")
+VEKTOR_ANBIETER_MODELL = os.environ.get("VEKTOR_ANBIETER_MODELL", "bge-m3").strip()
+# Gewicht der Bedeutung in der Rangfusion (Wörter je Index 1,0 / 0,9 / 0,6)
+SUCHE_HYBRID_GEWICHT = float(os.environ.get("SUCHE_HYBRID_GEWICHT", "1.0"))
+
 # Ortsband der Insight-Suche (Konzept Insight-Suche, P0.8): erkennt die Suche eine eindeutige Straße aus dem
 # eigenen Straßenverzeichnis, zeigt sie die neuesten Vorgänge im Umkreis mit Karte. Nur für Kommunen, deren Vorgänge
 # zu mindestens INSIGHT_SEARCH_PLACES_MIN_SHARE verortet sind. Suchanfragen gehen dabei an keinen externen Dienst.
@@ -999,6 +1047,10 @@ INSIGHT_CHAT_DAILY_MAX_CALLS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_CALLS"
 INSIGHT_CHAT_DAILY_MAX_TOKENS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_TOKENS", "1000000"))
 # Höchstens so viele Antworten des KI-Assistenten laufen zugleich (Belegung vor dem Anbieteraufruf)
 INSIGHT_CHAT_MAX_CONCURRENT = int(os.environ.get("INSIGHT_CHAT_MAX_CONCURRENT", "8"))
+# KI-Assistent im Bürgerportal ein oder aus (Issue #1767), unabhängig von Zusammenfassungen und KI-Verortung, die am
+# Schalter „KI im Bürgerportal aktiviert“ der KI-Einstellungen hängen. Aus: keine Antworten, die Seite meldet „nicht
+# verfügbar“, kein Eintrag in der Navigation.
+INSIGHT_KI_ASSISTENT = os.environ.get("INSIGHT_KI_ASSISTENT", "true").lower() in ("true", "1", "yes")
 # Adresssuche der Nachbarschaftsseite ohne Straßenverzeichnis: Abrufe beim Geokodierdienst je Aufrufer und insgesamt
 # je Minute (Treffer aus dem Cache zählen nicht)
 INSIGHT_PHOTON_PER_IP_MINUTE = int(os.environ.get("INSIGHT_PHOTON_PER_IP_MINUTE", "25"))
@@ -1243,6 +1295,13 @@ PROTOKOLLDIENST_ERLAUBTE_HOSTS = [
 ]
 # http zu diesen Hosts nur mit dieser ausdrücklichen Freigabe: Der API-Schlüssel ginge im Klartext über das Netz
 PROTOKOLLDIENST_HTTP_ERLAUBT = os.environ.get("PROTOKOLLDIENST_HTTP_ERLAUBT", "false").lower() in ("1", "true", "yes")
+# Anmeldedienst je Session-Mandant (Single Sign-on, Issue #95, apps/session/sso): Hosts im eigenen Netz, die Mandanten
+# als Identitätsdienst eintragen dürfen (kommagetrennt). Andere Hosts nur öffentlich und über https.
+SSO_ERLAUBTE_HOSTS = [h.strip().lower() for h in os.environ.get("SSO_ERLAUBTE_HOSTS", "").split(",") if h.strip()]
+# http zu diesen Hosts nur mit dieser Freigabe (Entwicklung und Rauchtest): Codes und Tokens gingen im Klartext
+SSO_HTTP_ERLAUBT = os.environ.get("SSO_HTTP_ERLAUBT", "false").lower() in ("1", "true", "yes")
+# Programm xmlsec1 für SAML (Signaturprüfung); leer: im Suchpfad
+SAML_XMLSEC1 = os.environ.get("SAML_XMLSEC1", "")
 _TASK_BACKENDS = {
     "immediate": "django.tasks.backends.immediate.ImmediateBackend",
     "journal": "apps.events.tasks_backend.JournalBackend",
@@ -1411,22 +1470,25 @@ LOGGING = logging_config(debug=DEBUG)
 
 
 # =============================================================================
-# Django 6.0 Content Security Policy (CSP)
+# Django 6.0 Content Security Policy (CSP), Issue #172
 # =============================================================================
-# Stufe 1 (jetzt): Report-Only. Die Middleware ist eingehängt, der Browser meldet
-# Verstöße in der Konsole, blockiert aber nichts. Sobald Inline-Skripte/-Styles
-# ausgelagert bzw. mit Nonce versehen sind, wird die Policy nach SECURE_CSP
-# verschoben und damit erzwungen (Frontend-Modernisierung, Epic siehe GitHub).
-# Der Reverse Proxy setzt derzeit zusätzlich eine permissive Enforce-Policy.
+# Skripte nur vom eigenen Ursprung oder mit Nonce, ohne unsafe-inline und ohne unsafe-eval: Alpine läuft als
+# CSP-Build (@alpinejs/csp), der Ausdrücke ohne eval auswertet (Prüfung: npm run test:alpine-csp). Erlaubt ist
+# 'wasm-unsafe-eval': Die Ende-zu-Ende-Verschlüsselung (Matrix, #1697) übersetzt WebAssembly; das erlaubt kein
+# eval von JavaScript. Der Django-Admin (Unfold) bringt ein eigenes Alpine mit eval mit und bekommt unter /admin/
+# zusätzlich 'unsafe-eval' (apps/common/csp.py, AdminCspMiddleware).
+#
+# Stufen: Ohne CSP_ERZWINGEN sendet Django die Policy nur als Report-Only (Meldungen an /csp-report/); erzwungen
+# wird dann allein die permissive Policy des Reverse Proxys (Caddyfile, nur wenn die Anwendung keine sendet). Mit
+# CSP_ERZWINGEN=1 erzwingt Django die Policy selbst, und der Proxy setzt keine eigene mehr.
 
 from django.utils.csp import CSP
 
-SECURE_CSP_REPORT_ONLY = {
+CSP_ERZWINGEN = os.environ.get("CSP_ERZWINGEN", "False").lower() in ("true", "1", "yes")
+
+CSP_RICHTLINIE = {
     "default-src": [CSP.SELF],
-    # Alpine wertet Inline-Ausdrücke per eval aus und braucht unsafe-eval, bis der Alpine-CSP-Build kommt (#172).
-    # Ohne den Eintrag schickte jeder Seitenaufruf Dutzende gleichlautende Meldungen an /csp-report/
-    # (im September 2026 knapp die Hälfte aller Anfragen); so melden die Browser nur echte Abweichungen.
-    "script-src": [CSP.SELF, CSP.NONCE, CSP.UNSAFE_EVAL],
+    "script-src": [CSP.SELF, CSP.NONCE, CSP.WASM_UNSAFE_EVAL],
     "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],  # Inline-Styles bleiben bis zur Auslagerung erlaubt
     "img-src": [CSP.SELF, "data:", "https:", "blob:"],
     "font-src": [CSP.SELF, "data:"],
@@ -1444,6 +1506,8 @@ SECURE_CSP_REPORT_ONLY = {
     # Verstöße landen im Protokoll (Logger mandari.csp) und im Zähler mandari_csp_violations_total (#172)
     "report-uri": ["/csp-report/"],
 }
+SECURE_CSP = CSP_RICHTLINIE if CSP_ERZWINGEN else {}
+SECURE_CSP_REPORT_ONLY = {} if CSP_ERZWINGEN else CSP_RICHTLINIE
 
 
 # =============================================================================
@@ -1830,6 +1894,13 @@ UNFOLD = {
                         "title": _("Einstellungen"),
                         "icon": "settings",
                         "link": reverse_lazy("admin:common_sitesettings_changelist"),
+                    },
+                    {
+                        # Prüfungen von manage.py doctor auf Knopfdruck (Issue #964)
+                        "title": _("Integrationen"),
+                        "icon": "fact_check",
+                        "link": reverse_lazy("admin:common_integrationen"),
+                        "permission": "apps.events.admin.nur_administratoren",
                     },
                 ],
             },

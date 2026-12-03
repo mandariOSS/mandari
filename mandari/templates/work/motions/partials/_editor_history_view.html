@@ -50,6 +50,6 @@ Original und Wiederherstellen, darunter der Unterschied. Kontext: can_edit; Alpi
     </template>
     <template x-if="!revisionLoading && historyMode">
         <div class="history-diff-viewer"
-             x-html="revisionViewMode === 'diff' ? revisionDiff : revisionContent"></div>
+             x-server-html="revisionViewMode === 'diff' ? revisionDiff : revisionContent"></div>
     </template>
 </div>

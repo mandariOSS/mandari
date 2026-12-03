@@ -21,6 +21,7 @@ from apps.common.formatting import member_initials, member_name
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import antraege, ausfuehren
 from apps.work.rahmen import NeueVorlageMixin, neues_design
+from apps.work.ris import wissensbasis
 from apps.work.sanitize import safe_editor_html
 
 from .. import editor_neu, references, vorschlaege
@@ -317,7 +318,12 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         # Digitale Einreichung bei der Verwaltung (Issue #40) und Rückmeldung (Issue #316)
         from .. import administration_feedback, email_submission
 
-        context["ris_application"] = motion.session_application
+        # Antrag in dieser oder einer anderen Installation (Issue #542), mit denselben Angaben für die Seite. Eine
+        # Einreichung bei einer anderen Installation setzt immer administration_status; ohne ihn keine Abfrage
+        # (Abfragebudget der Editor-Seite)
+        context["ris_application"] = motion.session_application or (
+            administration_feedback.remote_application(motion) if motion.administration_status else None
+        )
         context["ris_feedback"] = administration_feedback.feedback_for(motion)
         # Einreichung per E-Mail (Issue #580); nie eingereichte Dokumente ohne Abfrage (submitted_at
         # setzt jede Einreichung, auch die per E-Mail)
@@ -335,6 +341,9 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context["ai_quota"] = ai_service.get_quota_status()
         # Recherche der Schreibhilfe in den Ratsdaten (Issue #1488, Schritt 3): KI und das Recht, Ratsdaten zu sehen
         context["ki_ratsdaten"] = context["ai_available"] and self.membership.has_permission("ris.view")
+        context["ki_eigene_quellen"] = context["ki_ratsdaten"] and wissensbasis.verfuegbar(
+            self.organization, self.membership
+        )
 
         # Document types for dropdown
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True)

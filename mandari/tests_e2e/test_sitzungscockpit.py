@@ -37,9 +37,9 @@ from apps.session.models import (
     SessionUser,
 )
 from tests_e2e.conftest import (
-    AXE_PATH,
     SCREENSHOT_DIR,
     AxeResult,
+    axe_einspielen,
     login_via_form,
     wait_for_bundle,
     wait_for_component,
@@ -113,7 +113,7 @@ def _fehler_sammeln(page: Any) -> list[str]:
 
 def _axe(page: Any) -> AxeResult:
     """axe-core auf einer beliebigen Seite (das Fixture ``axe`` prüft nur die Standardseite)."""
-    page.add_script_tag(content=AXE_PATH.read_text(encoding="utf-8"))
+    axe_einspielen(page)
     result = page.evaluate(
         "async () => await axe.run(document, { resultTypes: ['violations'], "
         "runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })"

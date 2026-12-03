@@ -247,6 +247,17 @@ class AISettings(models.Model):
         verbose_name="KI in Work aktiviert",
         help_text="Schreibhilfe und Co-Editor in Work. Aus: Die KI in Work ist aus, auch mit Schlüssel.",
     )
+    work_eigene_quellen = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name="Eigene Quellen der Organisationen zulassen",
+        help_text=(
+            "Abschnitte aus Ordnern, die eine Organisation ausdrücklich als Quelle für Entwürfe freigibt, gehen mit an "
+            "den KI-Dienst für Work (Antwortentwurf, Fragen an die Ratsdaten, Schreibhilfe). Nur einschalten, wenn der "
+            "Anbieter oben für Inhalte der Organisationen zugelassen ist (Verarbeitung in Europa, Vertrag zur "
+            "Auftragsverarbeitung). Organisationen mit eigenem Schlüssel entscheiden selbst."
+        ),
+    )
     provider = models.CharField(
         max_length=20,
         # Als Aufruf: Eine neue Vorlage braucht keine Migration (Issue #1046)

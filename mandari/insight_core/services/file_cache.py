@@ -346,6 +346,7 @@ def store_stream(file_obj, source: IO[bytes], *, content_type: str | None = None
 
 
 def _record_stored(file_obj, path: Path, size: int, sha256: str, content_type: str | None) -> Path:
+    vorher = (file_obj.size, file_obj.sha256_hash, file_obj.mime_type)
     file_obj.local_path = str(path)
     file_obj.local_size = size
     file_obj.size = size
@@ -373,6 +374,11 @@ def _record_stored(file_obj, path: Path, size: int, sha256: str, content_type: s
         file_obj.mime_type = content_type.split(";")[0].strip()[:100]
         update_fields.append("mime_type")
     file_obj.save(update_fields=update_fields)
+    if (file_obj.size, file_obj.sha256_hash, file_obj.mime_type) != vorher:
+        from hub.ris import anreicherung
+
+        # Größe, Prüfsumme und Format gibt die Schnittstelle aus (Issue #1229)
+        anreicherung.files([file_obj.pk])
     return path
 
 
