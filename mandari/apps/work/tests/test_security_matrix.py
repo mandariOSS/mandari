@@ -95,6 +95,7 @@ from apps.work.motions.models import (
     MotionTemplate,
     MotionType,
     OrganizationLetterhead,
+    OrganizationShare,
 )
 from apps.work.notifications.models import Notification, NotificationType
 from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
@@ -453,6 +454,33 @@ CASES: list[Case] = [
         path=MOTION,
         data={"visibility": "shared", "add_user_email": "{member_email}", "level": "comment"},
     ),
+    # Freigaben an andere Organisationen (Issue #582)
+    Case(
+        "document_organisationen",
+        "anlegen",
+        path=MOTION,
+        data={"aktion": "anlegen", "short_name": "matrix-fraktion-b", "allow_download": "1"},
+    ),
+    Case(
+        "document_organisationen",
+        "entziehen",
+        path=MOTION,
+        data={"aktion": "entziehen", "share": "{org_share}"},
+        foreign={"freigabe": {"share": "{a_org_share}"}},
+    ),
+    Case(
+        "folder_organisationen",
+        "anlegen",
+        path={"folder_id": "folder"},
+        data={"aktion": "anlegen", "short_name": "matrix-fraktion-b"},
+    ),
+    Case(
+        "organisationsfreigaben",
+        "entziehen",
+        data={"aktion": "entziehen", "share": "{org_share}"},
+        foreign={"freigabe": {"share": "{a_org_share}"}},
+    ),
+    Case("organisationsfreigaben", "entfernen", data={"aktion": "entfernen", "share": "{incoming_share}"}),
     Case("document_share_remove", path={"share_id": "share"}),
     Case("document_share_download", path={"share_id": "share"}, data={"allow_download": "0"}),
     Case("document_status", path=MOTION, data={"status": "internal_review"}),
@@ -875,6 +903,8 @@ CASES: list[Case] = [
         },
     ),
     Case("organization", "update_security", data={"action": "update_security", "require_2fa": "on"}),
+    # Ende-zu-Ende-Verschlüsselung der Organisation ein- oder ausschalten (Issue #1697)
+    Case("e2e", data={"e2e_comments": "1"}),
     Case(
         "organization_faction_settings",
         "speichern",
@@ -1585,6 +1615,14 @@ def world(django_db_setup: None, django_db_blocker: Any, tmp_path_factory: pytes
         org_a, ids_a = builder.organization("A")
         org_b, ids_b = builder.organization("B")
 
+        # Freigaben an andere Organisationen (Issue #582): A teilt ein Dokument mit B, B eines mit A
+        for eigene, eigene_ids, andere, andere_ids in ((org_a, ids_a, org_b, ids_b), (org_b, ids_b, org_a, ids_a)):
+            freigabe = OrganizationShare.objects.create(
+                organization=eigene, motion_id=eigene_ids["motion"], recipient=andere
+            )
+            eigene_ids["org_share"] = str(freigabe.pk)
+            andere_ids["incoming_share"] = str(freigabe.pk)
+
         # Plattformweite Objekte: Partei
         party_group = PartyGroup.objects.create(name="Matrix-Partei", slug="matrix-partei")
         for ids in (ids_a, ids_b):
@@ -1607,7 +1645,8 @@ def world(django_db_setup: None, django_db_blocker: Any, tmp_path_factory: pytes
             "basis": _login(basis.user),
             "admin_b": _login(admin_b.user),
         }
-        global_keys = {"party_group", "unbekannt"}
+        # incoming_share ist die Freigabe der anderen Organisation, kein Objekt von A
+        global_keys = {"party_group", "unbekannt", "incoming_share"}
         org_a_refs = frozenset({str(org_a.pk), *(value for key, value in ids_a.items() if key not in global_keys)})
         built = World(ids={"A": ids_a, "B": ids_b}, clients=clients, org_a_refs=org_a_refs)
         built.baseline = _snapshot()

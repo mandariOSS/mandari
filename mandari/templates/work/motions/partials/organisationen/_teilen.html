@@ -1,0 +1,72 @@
+{% load member_tags %}
+{% comment %}
+Inhalt der Seite „Mit anderen Organisationen teilen“ (Issue #582), gemeinsam für beide Erscheinungsbilder: bestehende
+Freigaben mit „Entziehen“, darunter Suche in der eigenen Partei und Kurzname für andere Organisationen. Schreibwege über
+die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenView). Kontext siehe dort.
+{% endcomment %}
+<div class="max-w-3xl">
+    <c-rahmen.abschnitt titel="Geteilt mit" titel_id="geteilt-mit-titel">
+        {% if freigaben %}
+        <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="organisationsfreigaben">
+            {% for freigabe in freigaben %}
+            <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+                <div class="flex-1 min-w-[14rem]">
+                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ freigabe.recipient.name }}</p>
+                    {% include "work/motions/partials/organisationen/_stand.html" %}
+                </div>
+                {% include "work/motions/partials/organisationen/_entziehen.html" %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <c-rahmen.satz data-testid="organisationsfreigaben-leer">Noch mit keiner anderen Organisation geteilt.</c-rahmen.satz>
+        {% endif %}
+    </c-rahmen.abschnitt>
+
+    <c-rahmen.abschnitt titel="Organisation hinzufügen" titel_id="hinzufuegen-titel" class="mt-8">
+        <c-rahmen.satz eng>Mitglieder der Organisation lesen {% if ziel_ordner %}die Dokumente des Ordners{% else %}das Dokument{% endif %} in ihrem Arbeitsbereich, mit ihren eigenen Rechten dort. Gäste der Organisation sehen nichts.</c-rahmen.satz>
+        {% if mit_partei %}
+        <form method="get" action="{{ adresse }}" role="search" aria-label="Organisationen Ihrer Partei suchen" class="mt-4 flex flex-wrap items-center gap-2 max-w-xl">
+            <c-form.suche id="organisation-suche" wert="{{ suche }}" label="Organisation Ihrer Partei suchen" platzhalter="Organisation Ihrer Partei, mindestens 3 Zeichen" class="flex-1 min-w-56" />
+            <c-ui.button type="submit" variant="secondary" size="sm">Suchen</c-ui.button>
+        </form>
+        {% endif %}
+
+        <form method="post" action="{{ adresse }}" class="mt-4 space-y-4" data-testid="organisation-teilen-formular">
+            {% csrf_token %}
+            <input type="hidden" name="aktion" value="anlegen">
+            {% if suche %}
+            <fieldset>
+                <legend class="text-sm font-medium text-gray-900 dark:text-white">Treffer in Ihrer Partei</legend>
+                {% if suche_zu_kurz %}
+                <c-rahmen.satz eng>Bitte mindestens drei Zeichen eingeben.</c-rahmen.satz>
+                {% elif treffer %}
+                <ul class="mt-2 space-y-1.5">
+                    {% for org in treffer %}
+                    <li>
+                        <label class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200 cursor-pointer">
+                            <input type="radio" name="organization" value="{{ org.id }}" {% if forloop.first and treffer|length == 1 %}checked{% endif %} class="text-primary-600 focus:ring-primary-500">
+                            <span>{{ org.name }}</span>
+                        </label>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <c-rahmen.satz eng>Keine Organisation Ihrer Partei zu „{{ suche }}“.</c-rahmen.satz>
+                {% endif %}
+            </fieldset>
+            {% endif %}
+            <c-form.field name="short_name" id="kurzname" label="{% if suche and treffer %}Oder Kurzname{% else %}Kurzname{% endif %} einer anderen Organisation" maxlength="100" autocomplete="off" dicht class="max-w-sm"
+                          help="Wie in deren Adresse /work/kurzname/. Für Organisationen außerhalb Ihrer Partei, etwa einen Koalitionspartner." />
+            <div class="flex flex-wrap items-end gap-x-8 gap-y-3">
+                <c-form.field name="expires_on" id="gilt-bis" type="date" label="Gilt bis (optional)" dicht />
+                <c-form.checkbox name="allow_download" id="herunterladen" value="1" checked dicht class="min-h-9" label="Herunterladen erlauben (PDF, Word, Anhänge)" />
+            </div>
+            {% if ziel_dokument and ziel_dokument.visibility == "private" %}
+            <c-form.checkbox name="make_shared" id="auf-geteilt" value="1" dicht data-testid="auf-geteilt"
+                             label="Das Dokument ist privat. Beim Teilen auf „Geteilt“ stellen: Dann lesen auch Gäste und Organisationen mit, für die Sie einen Ordner darüber freigegeben haben." />
+            {% endif %}
+            <c-ui.button type="submit" size="sm" icon="share-2">Zum Lesen teilen</c-ui.button>
+        </form>
+    </c-rahmen.abschnitt>
+</div>

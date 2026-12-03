@@ -1,7 +1,11 @@
 {% comment %}
 Kommentar-Formular des Panels (HTMX, Ziel #panel-activity).
 Kontext: task, organization, membership. Optional: form_class (Zusatzklassen), blur_after (Eingabe nach Erfolg verlassen)
+Verschlüsselt die Organisation Kommentare Ende-zu-Ende (e2e_aktiv, Issue #1697), sendet der Browser nur Chiffrat.
 {% endcomment %}
+{% if e2e_aktiv %}
+{% include "work/tasks/partials/_panel_comment_form_e2e.html" %}
+{% else %}
 <form hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}"
       hx-target="#panel-activity"
       hx-swap="innerHTML"
@@ -19,3 +23,4 @@ Kontext: task, organization, membership. Optional: form_class (Zusatzklassen), b
         <i data-lucide="send" class="w-4 h-4" aria-hidden="true"></i>
     </button>
 </form>
+{% endif %}

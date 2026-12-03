@@ -56,7 +56,7 @@
                                 <i data-lucide="lock" class="w-4 h-4 text-gray-500"></i>
                                 <span class="font-medium text-gray-900 dark:text-white">Privat</span>
                             </div>
-                            <p class="text-sm text-gray-500 mt-0.5">Nur Autor:in, Federführung und Mitarbeit sehen dieses Dokument</p>
+                            <p class="text-sm text-gray-500 mt-0.5">Nur Autor:in, Federführung und Mitarbeit sehen dieses Dokument. Freigaben an andere Organisationen enden.</p>
                         </div>
                     </label>
                     {# Persönliche Freigaben an Gäste gelten auch an privaten Dokumenten: Beim Wechsel auf „Privat“ enden oder bleiben sie nur nach dieser Wahl (ohne Wahl nennt der Server die betroffenen Gäste und ändert nichts) #}
@@ -166,10 +166,17 @@
 
             <!-- Footer -->
             <div class="px-6 py-4 bg-gray-50 dark:bg-gray-900 flex items-center justify-between">
-                <a x-show="shareMotionId" :href="shareMotionId ? `/work/{{ organization.slug }}/documents/${shareMotionId}/` : '#'"
-                   class="text-sm text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300">
-                    Erweiterte Freigaben
-                </a>
+                <div class="flex flex-col gap-1">
+                    <a x-show="shareMotionId" :href="shareMotionId ? `/work/{{ organization.slug }}/documents/${shareMotionId}/` : '#'"
+                       class="text-sm text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300">
+                        Erweiterte Freigaben
+                    </a>
+                    {# Freigaben an andere Organisationen (Issue #582) auf eigener Seite #}
+                    <a x-show="shareMotionId" :href="shareMotionId ? `/work/{{ organization.slug }}/documents/${shareMotionId}/organisationen/` : '#'"
+                       class="text-sm text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300">
+                        Mit anderen Organisationen teilen
+                    </a>
+                </div>
                 <div class="flex items-center gap-2">
                     <button type="button"
                             @click="closeShareModal()"

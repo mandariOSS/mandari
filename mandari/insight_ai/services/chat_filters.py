@@ -12,13 +12,20 @@ Vorab prüft ``check_message`` die Länge, ohne regulären Ausdruck: Die Filter 
 Nachricht darf den Prozess deshalb nicht erreichen.
 """
 
+import hashlib
 import logging
 import re
+
+from django.core.cache import cache
 
 logger = logging.getLogger(__name__)
 
 #: Höchstlänge einer Nachricht in Zeichen, geprüft vor allen Filtern
 MAX_MESSAGE_LENGTH = 2000
+
+#: Doppelte Fragen (Issue #1767): Prüfsummen der letzten Fragen einer Sitzung, nur im Cache und nur so lange
+DOPPELT_ANZAHL = 3
+DOPPELT_SEKUNDEN = 3600
 
 # =============================================================================
 # PII Patterns
@@ -112,27 +119,41 @@ def _check_spam(message: str, session_key: str) -> dict | None:
             "message": "Bitte geben Sie eine verständliche Frage ein.",
         }
 
-    # Check for exact duplicates in recent messages (same session)
-    if session_key:
-        from insight_core.models import ChatUsage
-
-        recent = list(
-            ChatUsage.objects.filter(
-                session_key=session_key,
-                filter_result="passed",
-            )
-            .order_by("-created_at")
-            .values_list("message", flat=True)[:3]
-        )
-        if message.strip() in [m.strip() for m in recent]:
-            return {
-                "blocked": True,
-                "reason": "spam",
-                "filter_result": "spam_blocked",
-                "message": "Sie haben diese Frage bereits gestellt. Bitte formulieren Sie Ihre Frage anders.",
-            }
+    # Gleiche Frage wie eine der letzten beantworteten in derselben Sitzung (Prüfsummen im Cache, kein Fragetext)
+    if session_key and _pruefsumme(message) in (cache.get(_doppelt_schluessel(session_key)) or []):
+        return {
+            "blocked": True,
+            "reason": "spam",
+            "filter_result": "spam_blocked",
+            "message": "Sie haben diese Frage bereits gestellt. Bitte formulieren Sie Ihre Frage anders.",
+        }
 
     return None
+
+
+def _doppelt_schluessel(session_key: str) -> str:
+    return "insight:chat:fragen:" + hashlib.sha256(session_key.encode()).hexdigest()[:32]
+
+
+def _pruefsumme(message: str) -> str:
+    return hashlib.sha256(message.strip().encode()).hexdigest()
+
+
+def beantwortet_merken(message: str, session_key: str) -> None:
+    """
+    Merkt eine beantwortete Frage für die Prüfung auf doppelte Fragen (Issue #1767).
+
+    Statt des Fragetexts in der Datenbank liegen nur Prüfsummen der letzten ``DOPPELT_ANZAHL`` Fragen einer Sitzung
+    für ``DOPPELT_SEKUNDEN`` im Cache, unter einem Hash der Sitzung. Ein Fehler des Caches stört die Antwort nicht.
+    """
+    if not session_key:
+        return
+    schluessel = _doppelt_schluessel(session_key)
+    try:
+        bisher = [s for s in (cache.get(schluessel) or []) if isinstance(s, str)]
+        cache.set(schluessel, ([_pruefsumme(message)] + bisher)[:DOPPELT_ANZAHL], timeout=DOPPELT_SEKUNDEN)
+    except Exception:  # noqa: BLE001 - der Cache ist hier nur eine Bremse gegen Wiederholungen
+        logger.warning("KI-Assistent: Frage nicht für die Doppelprüfung gemerkt (Cache)")
 
 
 def _check_injection(message: str) -> dict | None:

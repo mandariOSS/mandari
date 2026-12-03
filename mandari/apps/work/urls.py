@@ -9,6 +9,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from apps.work.dashboard import views as dashboard_views
+from apps.work.e2e import views as e2e_views
 from apps.work.faction import views as faction_views
 from apps.work.meetings import views as meetings_views
 from apps.work.meetings.views import session_invitations as session_invitation_views
@@ -314,6 +315,37 @@ urlpatterns = [
         "<slug:org_slug>/documents/folders/shares/<uuid:share_id>/download/",
         motions_views.FolderGuestShareDownloadView.as_view(),
         name="document_folder_share_download",
+    ),
+    # Freigaben an andere Organisationen (Issue #582)
+    path(
+        "<slug:org_slug>/documents/folders/<uuid:folder_id>/organisationen/",
+        motions_views.TeilenMitOrganisationenView.as_view(),
+        name="folder_organisationen",
+    ),
+    path(
+        "<slug:org_slug>/documents/<uuid:motion_id>/organisationen/",
+        motions_views.TeilenMitOrganisationenView.as_view(),
+        name="document_organisationen",
+    ),
+    path(
+        "<slug:org_slug>/mit-uns-geteilt/",
+        motions_views.MitUnsGeteiltView.as_view(),
+        name="organisationsfreigaben",
+    ),
+    path(
+        "<slug:org_slug>/mit-uns-geteilt/dokumente/<uuid:motion_id>/",
+        motions_views.GeteiltesDokumentView.as_view(),
+        name="geteiltes_dokument",
+    ),
+    path(
+        "<slug:org_slug>/mit-uns-geteilt/dokumente/<uuid:motion_id>/export/",
+        motions_views.GeteiltesDokumentExportView.as_view(),
+        name="geteiltes_dokument_export",
+    ),
+    path(
+        "<slug:org_slug>/mit-uns-geteilt/dokumente/<uuid:motion_id>/dateien/<uuid:document_id>/",
+        motions_views.GeteilterAnhangView.as_view(),
+        name="geteilter_anhang",
     ),
     path(
         "<slug:org_slug>/documents/move-to-folder/",
@@ -668,6 +700,19 @@ urlpatterns = [
         name="faction_settings",
     ),
     # Tasks
+    # Ende-zu-Ende-Verschlüsselung (Issue #1697): Seite und lesende Abfragen des Schlüsseldienstes
+    path("<slug:org_slug>/e2e/", e2e_views.E2ESeiteView.as_view(), name="e2e"),
+    path("<slug:org_slug>/e2e/status/", e2e_views.E2EStatusView.as_view(), name="e2e_status"),
+    path("<slug:org_slug>/e2e/sync/", e2e_views.E2ESyncView.as_view(), name="e2e_sync"),
+    path("<slug:org_slug>/e2e/schluessel/", e2e_views.E2ESchluesselView.as_view(), name="e2e_schluessel"),
+    path("<slug:org_slug>/e2e/mitglieder/", e2e_views.E2EMitgliederView.as_view(), name="e2e_mitglieder"),
+    path("<slug:org_slug>/e2e/sicherung/", e2e_views.E2ESicherungView.as_view(), name="e2e_sicherung"),
+    path(
+        "<slug:org_slug>/e2e/sicherung/sitzungen/",
+        e2e_views.E2ESicherungSitzungenView.as_view(),
+        name="e2e_sicherung_sitzungen",
+    ),
+    path("<slug:org_slug>/e2e/tresor/", e2e_views.E2ETresorView.as_view(), name="e2e_tresor"),
     path("<slug:org_slug>/tasks/", tasks_views.TaskListView.as_view(), name="tasks"),
     path("<slug:org_slug>/tasks/api/", tasks_views.TaskBoardAPIView.as_view(), name="tasks_api"),
     path("<slug:org_slug>/tasks/import/", tasks_views.TaskImportView.as_view(), name="tasks_import"),
