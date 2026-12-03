@@ -64,8 +64,8 @@ from apps.session.models import (
     SessionVote,
 )
 from apps.session.protokolldienst import meldungen as protokolldienst
+from apps.session.rechte.pruefung import als_zugriff
 from apps.session.services import attendance_service, participation_service, protocol_lock, voting_service
-from apps.session.visibility import NON_PUBLIC_MEETINGS
 
 #: Recht, das Cockpit zu steuern (Sitzungsleitung, Protokollführung)
 CONTROL_PERMISSION = "conduct_meetings"
@@ -230,7 +230,7 @@ def _ordered(items: list[SessionAgendaItem], include_non_public: bool) -> list[S
 def _visible_items(
     meeting: SessionMeeting, all_items: list[SessionAgendaItem], permissions: Collection[str]
 ) -> list[SessionAgendaItem]:
-    include_non_public = NON_PUBLIC_MEETINGS in permissions
+    include_non_public = als_zugriff(permissions).sieht_noe_sitzung(meeting)
     if not include_non_public and not meeting.is_public:
         return []
     return _ordered(all_items, include_non_public)
@@ -422,7 +422,7 @@ def _open_vote_item(meeting: SessionMeeting) -> SessionAgendaItem | None:
 
 def _hidden(item: SessionAgendaItem, permissions: Collection[str]) -> bool:
     """Nichtöffentlicher TOP, den die Person ohne NÖ-Recht nicht sieht."""
-    return not item.is_public and NON_PUBLIC_MEETINGS not in permissions
+    return not item.is_public and not als_zugriff(permissions).sieht_noe_sitzung(item.meeting)
 
 
 def _ensure_no_open_vote(meeting: SessionMeeting, permissions: Collection[str]) -> None:
@@ -440,7 +440,7 @@ def _ensure_running_visible(meeting: SessionMeeting, permissions: Collection[str
     Ohne NÖ-Recht kein Eingriff in den nichtöffentlichen Teil: Ein dort aufgerufener TOP endet nicht durch den
     Aufruf eines anderen TOP oder das Schließen der Sitzung, sondern nur durch jemanden, der ihn sieht.
     """
-    if NON_PUBLIC_MEETINGS in permissions:
+    if als_zugriff(permissions).sieht_noe_sitzung(meeting):
         return
     if _running(meeting).filter(is_public=False).exists():
         raise CockpitError(
