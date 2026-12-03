@@ -134,10 +134,10 @@ class MotionTemplateForm(forms.ModelForm):
         if organization:
             self.fields["motion_type"].queryset = MotionType.objects.filter(
                 organization=organization, is_active=True
-            ).order_by("sort_order", "name")
+            ).order_by("sort_order", "created_at")
             self.fields["letterhead"].queryset = OrganizationLetterhead.objects.filter(
                 organization=organization, is_active=True
-            ).order_by("-is_default", "name")
+            ).order_by("-is_default", "created_at")
 
 
 class AIAssistantForm(forms.Form):

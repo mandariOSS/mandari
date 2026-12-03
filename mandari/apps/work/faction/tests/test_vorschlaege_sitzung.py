@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting
 
 from . import test_sitzung_vorbereiten as basis
@@ -40,7 +41,7 @@ def test_laufende_sitzung_zeigt_offene_vorschlaege(welt: dict[str, Any], client_
 def test_aufnehmen_und_ablehnen_in_der_laufenden_sitzung(welt: dict[str, Any], client_for: Any) -> None:
     _status(welt, status="ongoing")
     meeting = welt["meeting"]
-    vorschlag = meeting.agenda_items.get(title=VORSCHLAG)
+    vorschlag = filtern(meeting.agenda_items, title=VORSCHLAG).get()
     antwort = client_for(welt["vorsitz"].user).post(
         _aktion(welt), {"action": "accept_proposal", "item_id": str(vorschlag.pk)}, HTTP_HX_REQUEST="true"
     )

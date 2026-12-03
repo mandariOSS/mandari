@@ -191,7 +191,8 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                     "aktueller_ordner": aktuell,
                     "ordner_freigabe": freigabe,
                     "ordner_pfad": pfad,
-                    "unterordner": [k for k in aktuell.children.order_by("name") if k.id in ordner_freigaben],
+                    # Ordnernamen verschlüsselt (#1695): im Speicher sortiert
+                    "unterordner": [k for k in sortiert(aktuell.children.all(), "name") if k.id in ordner_freigaben],
                     # Titel verschlüsselt (#1695): im Speicher sortiert
                     "ordner_dokumente": sortiert(
                         Motion.shared_with(ansicht.membership).filter(folder=aktuell).select_related("document_type"),

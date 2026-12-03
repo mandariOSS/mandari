@@ -24,7 +24,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import verschluesseln
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.faction import deletion, generation, reihe
 from apps.work.faction.models import (
@@ -198,7 +198,9 @@ def test_seltenerer_rhythmus_loescht_nichts_bearbeitetes(
 ) -> None:
     schedule = _reihe(org, django_capture_on_commit_callbacks)
     titel, vorsitz_gesetzt, ort = _termine(schedule)
-    FactionAgendaItem.objects.filter(meeting=titel, is_approval_item=True).update(title="Eigener erster Punkt")
+    FactionAgendaItem.objects.filter(meeting=titel, is_approval_item=True).update(
+        title=verschluesseln(org, "work.FactionAgendaItem.title", "Eigener erster Punkt")
+    )
     FactionMeeting.objects.filter(pk=vorsitz_gesetzt.pk).update(chaired_by=vorsitz)
     FactionMeeting.objects.filter(pk=ort.pk).update(
         location=verschluesseln(org, "work.FactionMeeting.location", "Rathaus")
@@ -210,7 +212,9 @@ def test_seltenerer_rhythmus_loescht_nichts_bearbeitetes(
 
     # Nichts gelöscht, alle Bearbeitungen da
     assert vorher <= {m.pk for m in _termine(schedule)}
-    assert FactionAgendaItem.objects.filter(meeting=titel, title="Eigener erster Punkt").exists()
+    assert FactionAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=titel), "title", lambda w: w == ("Eigener erster Punkt"))
+    ).exists()
     assert FactionMeeting.objects.get(pk=vorsitz_gesetzt.pk).chaired_by_id == vorsitz.pk
     assert FactionMeeting.objects.get(pk=ort.pk).location == "Rathaus"
 

@@ -294,7 +294,9 @@ class TerminForm(forms.Form):
         sitzung_id = bestehend.faction_meeting_id if bestehend and sitzung_fuer(bestehend, membership) else None
         #: Sitzung am Termin, die die bearbeitende Person nicht sehen darf: Sie steht nicht zur Wahl und bleibt stehen
         self.sitzung_verborgen = bool(bestehend and bestehend.faction_meeting_id and sitzung_id is None)
-        arten = FactionMeetingType.objects.filter(Q(pk__in=eigene_arten) | Q(pk=art_id)).order_by("position", "name")
+        arten = FactionMeetingType.objects.filter(Q(pk__in=eigene_arten) | Q(pk=art_id)).order_by(
+            "position", "created_at"
+        )
         felder["meeting_type"].queryset = arten
         felder["faction_meeting"].queryset = FactionMeeting.objects.filter(
             Q(pk__in=sitzungen) | Q(pk=sitzung_id)

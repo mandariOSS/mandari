@@ -41,7 +41,7 @@ def panel_context(task, organization, membership) -> dict:
         "checklist_items": task.checklist_items.all(),
         "attachments": task.attachments.all(),
         "activities": selectors.task_activities(task),
-        "available_labels": selectors.labels_for_organization(organization),
+        "available_labels": selectors.labels_nach_name(organization),
         "task_label_ids": selectors.task_label_ids(task),
         # Labels anlegen und löschen: Label-Verwaltung der Organisation (Issue #585)
         "can_manage_labels": membership.has_permission("tasks.manage"),
@@ -147,7 +147,7 @@ class TaskPanelActionView(WorkViewMixin, View):
     def _render_labels(self, task):
         context = {
             "task": task,
-            "available_labels": selectors.labels_for_organization(self.organization),
+            "available_labels": selectors.labels_nach_name(self.organization),
             "task_label_ids": selectors.task_label_ids(task),
             "can_edit": True,
             "can_manage_labels": self.membership.has_permission("tasks.manage"),

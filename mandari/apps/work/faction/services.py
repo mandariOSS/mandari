@@ -17,6 +17,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from apps.common.email import render_email
+from apps.common.feldverschluesselung import fuer_update, verschluesseln
 from apps.common.ical import build_ics_event
 from apps.common.pdf import html_to_pdf
 from apps.work.pdf_bilder import inline_remote_images
@@ -105,7 +106,8 @@ def _record_invitation_result(attendance, *, error: str = "", without_internal: 
         "invitation_without_internal": without_internal and not error,
     }
     try:
-        FactionAttendance.objects.filter(pk=attendance.pk).update(**werte)
+        # Der Grund ist verschlüsselt (#1695): update() ruft pre_save nicht auf
+        FactionAttendance.objects.filter(pk=attendance.pk).update(**fuer_update(attendance, werte))
     except Exception:
         # Das Ergebnis ist eine Anzeige; ein Fehler beim Speichern darf den Versand nicht abbrechen
         logger.exception("Versandergebnis der Einladung nicht gespeichert (attendance=%s)", attendance.pk)
@@ -127,7 +129,7 @@ def _record_reminder_result(attendance, *, error: str = "", sitzung: bool = Fals
         zeit, grund = "rsvp_reminder_mailed_at", "rsvp_reminder_error"
     werte = {zeit: None if error else timezone.now(), grund: error[:300]}
     try:
-        FactionAttendance.objects.filter(pk=attendance.pk).update(**werte)
+        FactionAttendance.objects.filter(pk=attendance.pk).update(**fuer_update(attendance, werte))
     except Exception:
         logger.exception("Ergebnis der Erinnerung nicht gespeichert (attendance=%s)", attendance.pk)
         return
@@ -805,10 +807,15 @@ def preserve_member_names(membership) -> int:
 
     name = member_name_snapshot(membership)
     count = 0
-    # Sitzungsleitung und Schriftführung der Sitzung (Issue #874) wie Anwesenheit und Protokolleinträge
+    # Sitzungsleitung und Schriftführung der Sitzung (Issue #874) wie Anwesenheit und Protokolleinträge.
+    # Die Namensfelder sind verschlüsselt (#1695): update() ruft pre_save nicht auf, daher hier verschlüsseln; alle
+    # Einträge gehören zur Organisation der Mitgliedschaft.
     for model in (FactionAttendance, FactionProtocolEntry, FactionMeeting):
         for fk, snapshot_field in model.MEMBER_NAME_SNAPSHOTS.items():
-            count += model.objects.filter(**{fk: membership}).update(**{snapshot_field: name})
+            wert = (
+                verschluesseln(membership.organization, f"work.{model.__name__}.{snapshot_field}", name) if name else ""
+            )
+            count += model.objects.filter(**{fk: membership}).update(**{snapshot_field: wert})
     return count
 
 

@@ -296,7 +296,13 @@ def test_panel_ohne_marke_laesst_die_weiteren_zustaendigen_stehen(
     aufgabe.refresh_from_db()
     assert aufgabe.priority == "high"
     assert {m.pk for m in aufgabe.weitere_zustaendige.all()} == {cem.pk}
-    assert not TaskActivity.objects.filter(task=aufgabe, details__field="weitere_zustaendige").exists()
+    assert not TaskActivity.objects.filter(
+        pk__in=pks_wo(
+            TaskActivity.objects.filter(task=aufgabe),
+            "details",
+            lambda w: (w or {}).get("field") == ("weitere_zustaendige"),
+        )
+    ).exists()
 
 
 def test_panel_leere_auswahl_mit_marke_entfernt_alle(org: Any, anna: Any, ben: Any, cem: Any, client_for: Any) -> None:
@@ -348,7 +354,13 @@ def test_veraltetes_panel_nimmt_niemanden_heraus_den_es_nicht_kannte(
     aufgabe.refresh_from_db()
     assert aufgabe.priority == "high"
     assert _weitere(aufgabe) == {cem.pk}
-    assert not TaskActivity.objects.filter(task=aufgabe, details__field="weitere_zustaendige").exists()
+    assert not TaskActivity.objects.filter(
+        pk__in=pks_wo(
+            TaskActivity.objects.filter(task=aufgabe),
+            "details",
+            lambda w: (w or {}).get("field") == ("weitere_zustaendige"),
+        )
+    ).exists()
 
 
 def test_panel_wendet_nur_den_unterschied_zu_seinem_stand_an(

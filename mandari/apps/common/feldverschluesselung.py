@@ -710,6 +710,20 @@ def fuer_massenschreiben(objekte: Any, felder: Any) -> None:
                 setattr(objekt, feld.attname, feld.pre_save(objekt, False))
 
 
+def fuer_update(objekt: models.Model, werte: dict[str, Any]) -> dict[str, Any]:
+    """
+    Werte für ``QuerySet.update()`` auf der Zeile von ``objekt``: verschlüsselte Felder als Geheimtext (``update`` ruft
+    ``pre_save`` nicht auf). Die Instanz trägt danach die neuen Werte im Klartext.
+    """
+    ergebnis = dict(werte)
+    for name, wert in werte.items():
+        feld = objekt._meta.get_field(name)
+        if isinstance(feld, VERSCHLUESSELTE_FELDKLASSEN):
+            setattr(objekt, feld.attname, wert)
+            ergebnis[name] = feld.pre_save(objekt, False)
+    return ergebnis
+
+
 VERSCHLUESSELTE_FELDKLASSEN: tuple[type[models.Field[Any, Any]], ...] = (
     VerschluesseltesTextfeld,
     VerschluesseltesJSONFeld,

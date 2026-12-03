@@ -250,7 +250,11 @@ FAELLE: list[Fall] = [
         ls.TOP_ERGAENZEN,
         lambda w: {**_m(w), "title": "Dringlichkeitsantrag", "visibility": "public"},
         _sitzung("top_neu", title="Dringlichkeitsantrag", visibility="public"),
-        lambda w, i: FactionAgendaItem.objects.filter(meeting=w.meeting, title="Dringlichkeitsantrag").exists(),
+        lambda w, i: FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(
+                FactionAgendaItem.objects.filter(meeting=w.meeting), "title", lambda w: w == ("Dringlichkeitsantrag")
+            )
+        ).exists(),
     ),
     Fall(
         ls.TOP_VERSCHIEBEN,
@@ -269,7 +273,13 @@ FAELLE: list[Fall] = [
         _mit_unterlage,
         lambda w, i: ("uebernehmen", {"nr": ["N 1"], "titel": [TITEL_NOE], "auswahl": ["0"]}),
         lambda w, i: FactionAgendaItem.objects.filter(
-            meeting=w.meeting, title=TITEL_NOE, visibility="internal", related_motions=w.extra["unterlage"]
+            pk__in=pks_wo(
+                FactionAgendaItem.objects.filter(
+                    meeting=w.meeting, visibility="internal", related_motions=w.extra["unterlage"]
+                ),
+                "title",
+                lambda w: w == (TITEL_NOE),
+            )
         ).exists(),
     ),
 ]
@@ -446,7 +456,9 @@ class TestAblehnungen:
 
         assert neu.status_code == verschoben.status_code == 409
         assert neu.json()["detail"] == ls.SITZUNG_LAEUFT_NICHT
-        assert not FactionAgendaItem.objects.filter(title="Zu spät").exists()
+        assert not FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(), "title", lambda w: w == ("Zu spät"))
+        ).exists()
         assert FactionAgendaItem.objects.get(pk=welt.zweiter.pk).number == "2"
 
     def test_unterlage_ohne_datei_und_fremde_unterlage(self, welt: Welt) -> None:
@@ -467,7 +479,9 @@ class TestAblehnungen:
         assert ohne.json()["errors"][0]["pointer"] == "/file"
         assert fremd.status_code == 404
         assert Motion.objects.filter(organization=welt.org).count() == 1
-        assert not FactionAgendaItem.objects.filter(meeting=welt.meeting, title="X").exists()
+        assert not FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=welt.meeting), "title", lambda w: w == ("X"))
+        ).exists()
 
 
 # =============================================================================
@@ -608,7 +622,14 @@ def test_schriftfuehrung_protokolliert_haengt_an_und_traegt_gaeste_ein(welt: Wel
     assert dokument.status_code == 200, dokument.content
     assert welt.item.related_motions.filter(pk=antrag.pk).exists()
     assert FactionAgendaItemAttachment.objects.filter(agenda_item=welt.item).exists()
-    assert FactionAttendance.objects.get(meeting=welt.meeting, guest_name="Erika Gast").status == "present"
+    assert (
+        FactionAttendance.objects.get(
+            pk__in=pks_wo(
+                FactionAttendance.objects.filter(meeting=welt.meeting), "guest_name", lambda w: w == ("Erika Gast")
+            )
+        ).status
+        == "present"
+    )
 
 
 def test_schriftfuehrung_vergibt_keine_rollen_und_traegt_niemanden_nach(welt: Welt, make_member: Any) -> None:

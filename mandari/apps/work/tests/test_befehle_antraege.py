@@ -488,7 +488,11 @@ FAELLE = [
             _url(w, "document_folder_update", folder_id=w.ordner2.pk),
             {"name": "Umbenannt", "parent": w.k("ordner")},
         ),
-        lambda w: DocumentFolder.objects.filter(pk=w.ordner2.pk, name="Umbenannt", parent=w.ordner).exists(),
+        lambda w: DocumentFolder.objects.filter(
+            pk__in=pks_wo(
+                DocumentFolder.objects.filter(pk=w.ordner2.pk, parent=w.ordner), "name", lambda w: w == ("Umbenannt")
+            )
+        ).exists(),
         status=302,
     ),
     Fall(
@@ -578,7 +582,11 @@ FAELLE = [
             {"name": "Antrag an den Rat", "letterhead": w.k("briefkopf"), "is_active": "on"},
         ),
         lambda w: MotionTemplate.objects.filter(
-            pk=w.vorlage.pk, name="Antrag an den Rat", letterhead=w.briefkopf
+            pk__in=pks_wo(
+                MotionTemplate.objects.filter(pk=w.vorlage.pk, letterhead=w.briefkopf),
+                "name",
+                lambda w: w == ("Antrag an den Rat"),
+            )
         ).exists(),
         status=302,
     ),
@@ -866,7 +874,7 @@ def test_access_token_und_pruefprotokoll(welt: Welt) -> None:
 
 def test_oberflaeche_im_pruefprotokoll(welt: Welt, client_for: Any) -> None:
     client_for(welt.vorstand.user).post(_url(welt, "document_folder_create"), {"name": "Neu"})
-    ordner = DocumentFolder.objects.get(name="Neu")
+    ordner = DocumentFolder.objects.get(pk__in=pks_wo(DocumentFolder.objects.filter(), "name", lambda w: w == ("Neu")))
     eintrag = FactionAuditLog.objects.get(organization=welt.org, object_id=ordner.pk, action="create")
     assert eintrag.changes == {"weg": "oberflaeche"}
 

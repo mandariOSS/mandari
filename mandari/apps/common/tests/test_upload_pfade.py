@@ -40,11 +40,15 @@ def test_briefkopf_nimmt_pdf_und_lehnt_html_ab(org: Any, make_member: Any, clien
     abgelehnt = client.post(url, {"name": "Böse", "kind": "pdf", "pdf_file": datei("kopf.html", b"<script>")})
     assert abgelehnt.status_code == 200
     assert "erlaubt" in _seitentext(abgelehnt)
-    assert not OrganizationLetterhead.objects.filter(organization=org, name="Böse").exists()
+    assert not OrganizationLetterhead.objects.filter(
+        pk__in=pks_wo(OrganizationLetterhead.objects.filter(organization=org), "name", lambda w: w == ("Böse"))
+    ).exists()
 
     angenommen = client.post(url, {"name": "Standard", "kind": "pdf", "pdf_file": datei("kopf.pdf")}, follow=True)
     assert angenommen.status_code == 200
-    assert OrganizationLetterhead.objects.filter(organization=org, name="Standard").exists()
+    assert OrganizationLetterhead.objects.filter(
+        pk__in=pks_wo(OrganizationLetterhead.objects.filter(organization=org), "name", lambda w: w == ("Standard"))
+    ).exists()
 
 
 # ---------------------------------------------------------------- Profilbild (IMAGES, 5 MB)

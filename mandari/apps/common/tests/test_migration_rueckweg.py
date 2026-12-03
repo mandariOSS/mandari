@@ -103,3 +103,14 @@ def test_zu_langer_einzeiliger_wert_haelt_auf() -> None:
     assert befunde("work", [umstellung], django_apps) == ["Task.description länger als 10 Zeichen"]
     mehrzeilig = migrations.AlterField("task", "description", VerschluesseltesTextfeld(max_length=10, blank=True))
     assert befunde("work", [mehrzeilig], django_apps) == []
+
+
+def test_umstellung_im_modellstand_zaehlt_mit() -> None:
+    """Eigener Spaltenwechsel (``SeparateDatabaseAndState``, etwa die IP-Adresse in ``work.0114``)."""
+    org = fabrik.OrganizationFactory()
+    Task.objects.create(organization=org, title="t", description="Geheim")
+    eigener_wechsel = migrations.SeparateDatabaseAndState(
+        state_operations=[migrations.AlterField("task", "description", VerschluesseltesTextfeld(blank=True))]
+    )
+
+    assert befunde("work", [eigener_wechsel], django_apps) == ["Task.description noch verschlüsselt"]

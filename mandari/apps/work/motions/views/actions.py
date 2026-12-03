@@ -589,7 +589,7 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "documents"
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
         context["import_max_mb"] = IMPORT_MAX_BYTES // MB
         context["import_ocr_max_pages"] = import_ocr_max_pages()

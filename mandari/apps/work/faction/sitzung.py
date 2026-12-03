@@ -29,7 +29,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import treffer_im_speicher
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.work.rahmen import neues_design
 from apps.work.sanitize import sanitize_editor_html
 
@@ -1209,10 +1209,11 @@ def anwesenheit(meeting: FactionMeeting, *, mit_uebrigen: bool = False) -> Anwes
     teilnahmen = list(
         meeting.attendances.select_related("membership__user")
         .prefetch_related(*(f"membership__{feld}" for feld in RECHTE_VORLADEN))
-        .order_by("is_guest", "membership__user__last_name", "membership__user__first_name", "guest_name")
+        .order_by("is_guest", "membership__user__last_name", "membership__user__first_name", "created_at")
     )
     mitglieder = [a for a in teilnahmen if not a.is_guest]
-    gaeste = [a for a in teilnahmen if a.is_guest]
+    # Gästenamen sind verschlüsselt (#1695): sortiert wird nach dem Laden
+    gaeste = sortiert([a for a in teilnahmen if a.is_guest], "guest_name")
     aufteilung: list[tuple[str, str, list[Any]]]
     if meeting.abstimmungen_erlaubt:
         stimme = {a.pk: stimmberechtigt(a.membership) for a in mitglieder}

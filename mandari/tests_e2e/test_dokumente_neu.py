@@ -65,7 +65,11 @@ def test_liste_ordner_ansicht_und_verschieben(
     dialog.get_by_label("Name").fill("Haushalt 2027")
     dialog.get_by_role("button", name="Ordner anlegen").click()
     page.wait_for_load_state("networkidle")
-    assert DocumentFolder.objects.filter(organization=vorsitz.organization, name="Haushalt 2027").exists()
+    assert DocumentFolder.objects.filter(
+        pk__in=pks_wo(
+            DocumentFolder.objects.filter(organization=vorsitz.organization), "name", lambda w: w == ("Haushalt 2027")
+        )
+    ).exists()
     expect(ordner).to_contain_text("Haushalt 2027")
 
     page.goto(f"{live_server.url}/work/{vorsitz.organization.slug}/documents/")

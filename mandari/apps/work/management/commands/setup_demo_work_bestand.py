@@ -60,7 +60,7 @@ from apps.common.demo_stadt import (
     stadtplan,
     top_kennung,
 )
-from apps.common.feldverschluesselung import pks_mit
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, pks_mit
 from apps.tenants import schreiben
 from apps.tenants.models import Membership, Organization, Role
 from apps.work.meetings.models import (
@@ -1176,15 +1176,17 @@ class Command(BaseCommand):
                 },
             )
         for position, (key, name, farbe, eltern) in enumerate(ORDNER):
-            welt.ordner[key], _ = DocumentFolder.objects.update_or_create(
+            welt.ordner[key], _ = aktualisieren_oder_anlegen(
+                DocumentFolder.objects,
+                "name",
+                name,
                 organization=org,
                 parent=welt.ordner[eltern] if eltern else None,
-                name=name,
                 defaults={"color": farbe, "position": position, "created_by": welt.m["vorsitz"]},
             )
         welt.ordner["noe"] = DocumentFolder.non_public_folder(org, created_by=welt.m["vorsitz"])
         for name, farbe in LABELS:
-            TaskLabel.objects.update_or_create(organization=org, name=name, defaults={"color": farbe})
+            aktualisieren_oder_anlegen(TaskLabel.objects, "name", name, organization=org, defaults={"color": farbe})
         self._zaehlen("Dokumenttypen", len(DOKUMENTTYPEN))
         self._zaehlen("Ordner", len(ORDNER))
 

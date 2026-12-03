@@ -131,7 +131,9 @@ class TestDemoZeigtAllePunkte:
 
     def test_sitzungsreihe(self, demo_aufgebaut: Organization) -> None:
         org = demo_aufgebaut
-        reihe = FactionMeetingSchedule.objects.get(organization=org, name=demo.REIHE)
+        reihe = FactionMeetingSchedule.objects.get(
+            pk__in=pks_wo(FactionMeetingSchedule.objects.filter(organization=org), "name", lambda w: w == (demo.REIHE))
+        )
         assert (reihe.weekday, reihe.time.hour, reihe.rsvp_enabled, reihe.auto_invite) == (0, 18, False, False)
         termine = FactionMeeting.objects.filter(schedule=reihe)
         geplant = termine.exclude(status="cancelled")

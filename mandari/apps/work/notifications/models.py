@@ -194,7 +194,7 @@ class Notification(Mandantenbezug, models.Model):
     message = VerschluesseltesTextfeld(verbose_name="Nachricht")
 
     # Optional link to related object
-    link = models.CharField(max_length=500, blank=True, verbose_name="Link")
+    link = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Link", einzeilig=True)
 
     # Actor (who triggered this notification, if any)
     actor = models.ForeignKey(

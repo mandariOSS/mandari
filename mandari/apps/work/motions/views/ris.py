@@ -14,6 +14,7 @@ from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.session.services.application_service import ApplicationService
 from apps.work.befehle import ausfuehren, einreichung
@@ -127,7 +128,7 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
                 ergebnis = ausfuehren(
                     request, einreichung.FESTHALTEN, einreichung.inhalt(motion, submission.pk, einreichung.EMAIL)
                 )
-                recipients = list(submission.recipients.all())
+                recipients = sortiert(submission.recipients.all(), "label", "email")
                 delivered = [r for r in recipients if r.delivered]
                 messages.success(
                     request,

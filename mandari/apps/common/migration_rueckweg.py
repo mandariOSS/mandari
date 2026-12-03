@@ -41,11 +41,16 @@ def _ist_dateifeld(feld: models.Field[Any, Any]) -> bool:
 
 
 def _felder(operationen: Iterable[Operation]) -> list[tuple[str, str, models.Field[Any, Any]]]:
-    """(Modell, Feld, neues Feld) der Operationen, die ein Feld anlegen oder ändern."""
+    """
+    (Modell, Feld, neues Feld) der Operationen, die ein Feld anlegen oder ändern, auch im Modellstand von
+    ``SeparateDatabaseAndState`` (eigener Spaltenwechsel, etwa ``inet`` → ``text`` in ``work.0114``).
+    """
     felder = []
     for operation in operationen:
         if isinstance(operation, migrations.AlterField | migrations.AddField):
             felder.append((operation.model_name, operation.name, operation.field))
+        elif isinstance(operation, migrations.SeparateDatabaseAndState):
+            felder += _felder(operation.state_operations)
     return felder
 
 
