@@ -18275,6 +18275,83 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.document.save_live/v1": {
+      "post": {
+        "operationId": "befehl_work_document_save_live_v1",
+        "summary": "Stand der Live-Bearbeitung sichern",
+        "description": "Sichert aus der Live-Bearbeitung im Editor (WebSocket, Issue #1590) den Zustand des gemeinsamen Editors und den Text eines Dokuments der Fraktion in Work. Anders als work.document.save ohne Konfliktprüfung (der gemeinsame Editor führt die Änderungen zusammen) und ohne Aufforderung zum Neuladen; eine Fassung des Textes entsteht höchstens alle zehn Minuten und mit final, wenn die letzte Verbindung zum Dokument schließt. Der Text wird auf die Positivliste des Editors bereinigt; ein leerer Text ändert ihn nicht. Zustand und Text sichert nur, wer in der Live-Bearbeitung die Stufe Bearbeiten hat (mit Status-Sperre), geprüft auch unter der Zeilensperre des Dokuments; für final allein genügt Zugriff auf das Dokument. Recht in der Organisation: Dokumente ansehen; Gäste mit Freigabe zum Bearbeiten. Nur von der Person selbst aus der eigenen Oberfläche, nie über das Access-Token einer Anwendung (403); Anwendungen speichern mit work.document.save. Die Quittung nennt den Fingerabdruck des gespeicherten Textes. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.document.save_live",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.document.save_live.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.document.set_draft_mark/v1": {
       "post": {
         "operationId": "befehl_work_document_set_draft_mark_v1",
@@ -20543,7 +20620,7 @@
       "post": {
         "operationId": "befehl_work_factionagendaitem_update_notes_v1",
         "summary": "Notizen eines TOPs speichern",
-        "description": "Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Die Quittung nennt den neuen Stand. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Das Live-Mitschreiben speichert mit state den Zustand des gemeinsamen Editors; maßgeblich ist dann der Stand, zu dem der gespeicherte Zustand gehört (ohne gespeicherten Zustand base). Die Quittung nennt den neuen Stand. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.factionagendaitem.update_notes",
         "security": [
           {
@@ -24327,6 +24404,83 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.work.folder.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.folder.set_ki_source/v1": {
+      "post": {
+        "operationId": "befehl_work_folder_set_ki_source_v1",
+        "summary": "Ordner als Quelle für Entwürfe freigeben",
+        "description": "Gibt einen Ordner als Quelle für KI-Entwürfe frei oder nimmt die Freigabe zurück (Wissensbasis der Fraktion). Freigegeben dürfen Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und darunter an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder Schreibhilfe danach suchen; nie Entwürfe, private oder zurückgezogene Dokumente. Wirksam nur mit einem KI-Endpunkt, der für Inhalte der Organisation zugelassen ist. „Nichtöffentliche Vorgänge“ und Ordner darunter lassen sich nicht freigeben (422). Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.folder.set_ki_source",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.folder.set_ki_source.v1"
               }
             }
           }
@@ -63642,6 +63796,56 @@
           }
         ]
       },
+      "befehl.work.document.save_live.v1": {
+        "title": "Stand der Live-Bearbeitung sichern",
+        "description": "Sichert aus der Live-Bearbeitung im Editor (WebSocket, Issue #1590) den Zustand des gemeinsamen Editors und den Text eines Dokuments der Fraktion in Work. Anders als work.document.save ohne Konfliktprüfung (der gemeinsame Editor führt die Änderungen zusammen) und ohne Aufforderung zum Neuladen; eine Fassung des Textes entsteht höchstens alle zehn Minuten und mit final, wenn die letzte Verbindung zum Dokument schließt. Der Text wird auf die Positivliste des Editors bereinigt; ein leerer Text ändert ihn nicht. Zustand und Text sichert nur, wer in der Live-Bearbeitung die Stufe Bearbeiten hat (mit Status-Sperre), geprüft auch unter der Zeilensperre des Dokuments; für final allein genügt Zugriff auf das Dokument. Recht in der Organisation: Dokumente ansehen; Gäste mit Freigabe zum Bearbeiten. Nur von der Person selbst aus der eigenen Oberfläche, nie über das Access-Token einer Anwendung (403); Anwendungen speichern mit work.document.save. Die Quittung nennt den Fingerabdruck des gespeicherten Textes. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "title": "Dokument",
+            "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "title": "Zustand des Editors",
+            "description": "Zustand des gemeinsamen Editors (Yjs, base64); wird verschlüsselt gespeichert. Optional. Höchstens so groß wie eine Nachricht der Live-Bearbeitung (16 MiB).",
+            "type": "string",
+            "maxLength": 16777216,
+            "x-content": true
+          },
+          "content": {
+            "title": "Text",
+            "description": "Text des Dokuments als HTML des Editors, wie ihn der gemeinsame Editor gerade zeigt, mit eingebetteten Bildern. Optional. Höchstens so groß wie eine Nachricht der Live-Bearbeitung (16 MiB).",
+            "type": "string",
+            "maxLength": 16777216,
+            "x-content": true
+          },
+          "final": {
+            "title": "Letzte Verbindung",
+            "description": "Die letzte Verbindung zum Dokument schließt: Fassung des gespeicherten Textes ohne die Wartezeit von zehn Minuten, wenn er sich seit der letzten Fassung geändert hat. Dafür genügt Zugriff auf das Dokument, auch wenn es inzwischen gesperrt ist.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "state": "AQID",
+            "content": "<p>Der Rat möge beschließen …</p>"
+          },
+          {
+            "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "final": true
+          }
+        ]
+      },
       "befehl.work.document.set_draft_mark.v1": {
         "title": "Dokument als Entwurf kennzeichnen",
         "description": "Kennzeichnet ein Dokument als Entwurf oder hebt die Kennzeichnung auf. Als Entwurf gekennzeichnet trägt jede Seite quer das Wasserzeichen „Entwurf“, im Editor und im PDF; der Text bleibt lesbar. Unabhängig vom Arbeitsstand des Dokuments. Recht in der Organisation: Eigene Anträge bearbeiten, dazu Bearbeitungszugriff auf das Dokument. Handler: apps.work.",
@@ -65051,7 +65255,7 @@
       },
       "befehl.work.factionagendaitem.update_notes.v1": {
         "title": "Notizen eines TOPs speichern",
-        "description": "Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Die Quittung nennt den neuen Stand. Handler: apps.work.",
+        "description": "Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Das Live-Mitschreiben speichert mit state den Zustand des gemeinsamen Editors; maßgeblich ist dann der Stand, zu dem der gespeicherte Zustand gehört (ohne gespeicherten Zustand base). Die Quittung nennt den neuen Stand. Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "nichtoeffentlich",
@@ -65086,6 +65290,13 @@
             "description": "Fingerabdruck der Notizen, von denen der Editor ausgeht (aus der letzten Quittung); ohne Angabe wird ohne Prüfung gespeichert.",
             "type": "string",
             "pattern": "^[0-9a-f]{16}$"
+          },
+          "state": {
+            "title": "Zustand des Editors",
+            "description": "Zustand des gemeinsamen Editors beim Live-Mitschreiben (Yjs, base64), wird verschlüsselt mit den Notizen gespeichert; optional. Nur aus der eigenen Oberfläche: Über das Access-Token einer Anwendung lehnt der Befehl ihn mit 422 ab.",
+            "type": "string",
+            "maxLength": 4000000,
+            "x-content": true
           }
         },
         "examples": [
@@ -67179,6 +67390,38 @@
         "examples": [
           {
             "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.folder.set_ki_source.v1": {
+        "title": "Ordner als Quelle für Entwürfe freigeben",
+        "description": "Gibt einen Ordner als Quelle für KI-Entwürfe frei oder nimmt die Freigabe zurück (Wissensbasis der Fraktion). Freigegeben dürfen Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und darunter an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder Schreibhilfe danach suchen; nie Entwürfe, private oder zurückgezogene Dokumente. Wirksam nur mit einem KI-Endpunkt, der für Inhalte der Organisation zugelassen ist. „Nichtöffentliche Vorgänge“ und Ordner darunter lassen sich nicht freigeben (422). Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "source"
+        ],
+        "properties": {
+          "folder": {
+            "title": "Ordner",
+            "description": "Kennung des Ordners.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "title": "Als Quelle freigegeben",
+            "description": "true gibt den Ordner frei, false nimmt die Freigabe zurück.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "source": true
           }
         ]
       },

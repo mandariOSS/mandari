@@ -19,7 +19,7 @@ from apps.work.befehle import ausfuehren
 from apps.work.befehle.ris import AUS_ANFRAGE, inhalt_aus_anfrage
 from apps.work.rahmen import neues_design
 
-from .. import anfrage_dokument, anfragen, fragen
+from .. import anfrage_dokument, anfragen, fragen, wissensbasis
 from ._mixins import RISBodiesMixin
 
 
@@ -35,6 +35,9 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
         context["active_nav"] = "ris"
         context["bodies_der_anfrage"] = ansicht.setup_body_context(context)
         context["verfuegbar"] = fragen.verfuegbar(ansicht.organization)
+        context["eigene_quellen"] = context["verfuegbar"] and wissensbasis.verfuegbar(
+            ansicht.organization, ansicht.membership
+        )
         context["arten"] = [(schluessel, art.label) for schluessel, art in anfragen.ARTEN.items()]
         context["art"] = anfragen.STANDARD_ART
         context["max_anfrage"] = anfragen.MAX_ANFRAGE

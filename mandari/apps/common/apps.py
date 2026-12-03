@@ -28,3 +28,6 @@ class CommonConfig(AppConfig):
 
         # Systemprüfung der Module (Issue #1594): keine Adresse setzt ein abgeschaltetes Modul voraus
         from . import module  # noqa: F401 – der Import registriert die Prüfung
+
+        # Widersprüche der Schalter auch in manage.py check --deploy (Issue #964)
+        from .doctor import schalter  # noqa: F401 – der Import registriert die Prüfung
