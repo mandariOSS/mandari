@@ -681,7 +681,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 3
-      start_period: 20s
+      # Der erste Start legt Seiten an und sammelt statische Dateien, bevor gunicorn lauscht (auf einem frischen
+      # Server mehrere Minuten); vorher zählen Fehlversuche nicht (Issue #962)
+      start_period: 300s
 
   # ===========================================================================
   # OParl Ingestor (Data Synchronization)

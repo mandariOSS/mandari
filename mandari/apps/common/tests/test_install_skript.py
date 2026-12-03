@@ -125,6 +125,9 @@ def _lauf(
         (arbeit / ".env").write_text(env_datei, encoding="utf-8")
     for name, inhalt in (dateien or {}).items():
         (arbeit / name).write_text(inhalt, encoding="utf-8")
+        if name.endswith(".sh"):
+            # Skripte wie backup.sh prüft der Installer mit -x
+            (arbeit / name).chmod(0o755)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name, inhalt in (("docker", FAKE_DOCKER), ("crontab", FAKE_CRONTAB)):
@@ -400,3 +403,18 @@ def test_installer_nennt_die_zahl_der_quellen() -> None:
     grossstaedte = re.findall(r"'([^']+)'", text[text.index("names = [") : text.index("]", text.index("names = ["))])
     assert zahlen == {len(OPARL_SOURCES), len(grossstaedte)}, zahlen
     assert set(grossstaedte) <= namen, set(grossstaedte) - namen
+
+
+def test_sicherung_in_der_crontab_auch_ohne_vorhandene_crontab(tmp_path: Path) -> None:
+    """Frischer Server: crontab -l endet mit 1. Der Installer brach daran unter set -e ab (CI-Job, Issue #962)."""
+    lauf = _lauf(
+        tmp_path,
+        "--unattended",
+        umgebung={"DOMAIN": "localhost", **ADMIN},
+        dateien={"backup.sh": "#!/usr/bin/env bash\nexit 0\n"},
+    )
+
+    assert lauf.rc == 0, lauf.ausgabe
+    assert "Tägliches Backup eingerichtet" in lauf.ausgabe
+    crontab = (tmp_path / "crontab").read_text(encoding="utf-8")
+    assert "./backup.sh --quiet" in crontab
