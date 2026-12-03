@@ -5,8 +5,11 @@
 - ``kern``: Befund, Register, Lauf mit Zeitgrenze, zweites Netz gegen Geheimnisse in der Ausgabe.
 - ``umgebung``: Pflichtvariablen und Abgleich mit der ``.env``.
 - ``dienste``: Datenbank, Cache, Mailversand, Aufgaben-Backend, Worker.
+- ``schalter``: Widersprüche zwischen den Umschaltern der Datendrehscheibe (auch als ``check --deploy``).
+- ``ki``: KI-Anbieter (Modellliste, ohne Kosten).
 
-Weitere Prüfungen bringt jede App in ihrem Modul ``doctor`` mit (``insight_core/doctor.py``: Objektspeicher); das
+Weitere Prüfungen bringt jede App in ihrem Modul ``doctor`` mit (``insight_core/doctor.py``: Objektspeicher,
+Texterkennung, Geodienste; ``insight_search/doctor.py``: Suchindex; ``insight_sync/doctor.py``: Ingestor); das
 Register lädt sie wie die Zeitpläne aus ``schedules.py``. So bleibt die Schichtung gewahrt: Die Plattform kennt
 die Dokumentablage nicht. Eine neue Prüfung:
 
@@ -55,4 +58,4 @@ __all__ = [
 ]
 
 # Die eigenen Prüfungen der Plattform; der Import trägt sie ins Register ein
-from . import dienste, umgebung  # noqa: E402, F401
+from . import dienste, ki, schalter, umgebung  # noqa: E402, F401

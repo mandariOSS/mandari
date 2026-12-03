@@ -536,8 +536,8 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 30. November 2026 am Stand `31ac351e` (`dev`) mit #1648, Anlass: Demo- und Lastdaten über die
-Module (K1, K5).
+Erhoben am 3. Dezember 2026 am Stand `3a299a44` (`dev`) mit #1730, Anlass: Bürgerportal liest über die Fassade
+(K5b). Gegenüber dem 30. November (`31ac351e`, #1648) und dem 2. Dezember (#1712) hat sich nur K5b geändert.
 
 | Nr. | Kennzahl | Wert | Ziel | Quelle |
 |---|---|---:|---:|---|
@@ -548,7 +548,7 @@ Module (K1, K5).
 | K3b | Mails, die immer im Aufruf rausgehen (Stellen mit `sofort=True`) | 5 | – | `SOFORT` in `mandari/apps/common/tests/test_mail_dienst.py` |
 | K4 | Hintergrund-Threads im Webprozess (Thread-Starts außerhalb des Workers) | 0 | 0 | `scripts/architektur_kennzahlen.py` mit `ERLAUBT` aus `mandari/apps/events/tests/test_zeitplaene_statt_faden.py` |
 | K5 | `OParl*.objects` außerhalb von `hub` und `insight_core` | 44 | 0 | `scripts/check_ris_access_ratchet.py` |
-| K5b | `OParl*.objects` im Code des Bürgerportals in `insight_core` | 39 | 0 | `scripts/check_ris_access_ratchet.py` |
+| K5b | `OParl*.objects` im Code des Bürgerportals in `insight_core` | 0 | 0 | `scripts/check_ris_access_ratchet.py` |
 | K6a | `CASCADE` von Fachmodulen auf den RIS-Bestand (alle Apps außer `insight_core`) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
 | K6b | `CASCADE` auf den RIS-Bestand aus `insight_core` selbst (Bürgerportal, Geodaten) | 0 | 0 | `AUSNAHMEN_CASCADE` in `mandari/hub/ris/tests/test_loeschsemantik.py` |
 | K7 | import-linter-Ausnahmen (verschiedene Importe über alle Verträge) | 33 | 0 | `scripts/check_import_linter_ratchet.py` |
@@ -586,6 +586,15 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
 - **K5b** kam mit #1593 dazu (Etappe 7, Bürgerportal herauslösen) und ist nicht Teil dieser Erhebung: 119
   Direktzugriffe vor, 39 nach dem ersten Schritt (Stand 28. November 2026). Seiten, Einstieg je Körperschaft und
   Kontext des Portals lesen seitdem nur über die Fassade.
+- **K5b null (3. Dezember, #1593):** Auch die Dienste und Befehle des Bürgerportals lesen nur über die Fassade
+  (Zahlen der Startseite und von `/api/stats/`, Liste der Entscheidungen, Beschluss-Feeds, Sitemaps, Indexierung,
+  IndexNow, Abos, Ratsfragen, Sitzungsort); die Abfragen stehen im Abschnitt „Bürgerportal: Dienste und Befehle“ von
+  `hub/ris/selectors.py`. Die Zählung erfasst seitdem auch die Wege, auf denen Django selbst über den Manager liest
+  (`get_object_or_404`/`get_list_or_404` mit einem RIS-Modell, Klassen mit `model = OParl…`); damit kamen 12 Stellen
+  in den Seiten dazu, die Detailseiten von Vorgang, Gremium und Person lesen jetzt über `get_object` aus der Fassade.
+  K5 ändert sich dadurch nicht: Außerhalb von `insight_core` gab es diese Wege nicht. Die Vorschaubilder der
+  Kommunen-Logos (`logo_vorschau.py`, Befehl `build_logo_thumbnails`) schreibt das Modell der Kommune selbst; sie
+  zählen wie `fetch_person_photos` zur Pflege des Bestands, nicht zum Portal.
 - **K5 in Work:** Mit #1590 lesen Recherche, Sitzungsvorbereitung, Mitgliederverwaltung und Start nur noch über die
   Fassade; die 43 Direktzugriffe in `apps/work` entfallen (K5 insgesamt 81, nicht Teil dieser Erhebung). Die neuen
   Abfragen stehen in `hub/ris/selectors.py` im Abschnitt „Work“.
@@ -609,6 +618,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-11-28 | `c33c6126` + #1607 | Befehlsschicht, K9 neu | 56 | 4 | 7 | 34 | 6 | 0 | 124 | – | 0 | 13 | 54 | – | 204 |
 | 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
 | 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
+| 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 
 ### 5.3 Zählregeln
 
@@ -678,7 +688,12 @@ Zeitplan im Worker ([Aufträge und Zeitpläne](adr/20260929-auftraege-und-zeitpl
 
 **K5: `OParl*.objects` außerhalb von `hub` und `insight_core`.** Summe des Ratchets für die Lese-Fassade
 `hub.ris.selectors` ([Kanonisches Modell](adr/20260929-kanonisches-modell.md), #522); je Datei steht der
-Stand in `scripts/ris_access_baseline.json`, Abschnitt `files`.
+Stand in `scripts/ris_access_baseline.json`, Abschnitt `files`. Gezählt werden Zugriffe auf die Manager der
+RIS-Modelle (`objects`, `_default_manager`, `_base_manager`, auch über umbenannte Importe) und seit dem
+3. Dezember 2026 (#1593) die Wege, auf denen Django darüber liest: `get_object_or_404`/`get_list_or_404` mit einem
+RIS-Modell und Klassen mit `model = OParl…`. Nicht erfasst sind Zugriffe über ein als Wert weitergereichtes Modell
+(`model.objects` mit einem Parameter) und über Beziehungen geladener Einträge (`person.memberships`); Ersteres gibt
+es im Code des Bürgerportals nicht mehr (Merkliste seit #1730 über die Fassade).
 
 **K5b: `OParl*.objects` im Code des Bürgerportals in `insight_core`.** K5 nimmt `insight_core` als Eigentümer
 des Bestands ganz aus. Das Bürgerportal liegt aber noch dort und soll wie ein Fachmodul nur über die Fassade

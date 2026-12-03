@@ -277,6 +277,12 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
   zeigt die Zeitpläne (Abschnitt „Geplante Aufgaben“); in der Crontab nur Aufgaben des Betriebssystems
 - [ ] Testmail aus den Systemeinstellungen: Message-ID endet auf die eigene Domain, nicht auf eine
   Container-ID (Abschnitt „Mailversand: Message-ID und EHLO“)
+- [ ] Mailserver eingerichtet (Systemeinstellungen im Admin oder `EMAIL_*`), `doctor --nur smtp` meldet „Anmeldung
+  angenommen“; ohne Mailserver gehen keine Einladungen und Passwort-Links hinaus
+- [ ] Absender: Systemeinstellungen oder `DEFAULT_FROM_EMAIL` mit einer Adresse der eigenen Domain (SPF, DKIM)
+- [ ] Objektspeicher nur, wenn gewollt: mit `OBJ_ENABLED=true` alle vier Zugangswerte, `doctor --nur objektspeicher`
+- [ ] KI nur, wenn gewollt: Host in `KI_ERLAUBTE_HOSTS`, Anbieter, Modell und Schlüssel in den KI-Einstellungen,
+  `doctor --nur ki` meldet die Modelle als angeboten ([docs/KI.md](docs/KI.md))
 
 ### Konfiguration prüfen: `manage.py doctor`
 
@@ -306,8 +312,21 @@ ebenso und zeigt, was dort ankommt.
 | `cache` | Redis erreichbar (Leseprobe); ohne Redis übersprungen |
 | `smtp` | Mailserver der Plattform (Systemeinstellungen, sonst `EMAIL_*`): Verbindung, Verschlüsselung und Anmeldung, ohne eine Mail zu senden; ohne Mailserver übersprungen |
 | `objektspeicher` | mit `OBJ_ENABLED=true`: alle vier Zugangswerte gesetzt (sonst bleibt der Objektspeicher stillschweigend aus) und der Bucket antwortet auf `HeadBucket` |
+| `suchindex` | Elasticsearch antwortet (`/_cluster/health`): grün und gelb (ein Knoten) sind ok, rot ein Fehler; ohne `ELASTICSEARCH_URL` übersprungen, mit `HEALTH_READY_OPTIONAL=elasticsearch` nur eine Warnung |
+| `ingestor` | Lebenszeichen des Ingestor-Daemons in Redis; ohne aktive Quelle übersprungen (es gibt nichts abzurufen), mit aktiven Quellen ohne Lebenszeichen ein Fehler |
 | `aufgaben` | das Backend der Aufträge lädt (`TASKS_BACKEND`), mit `journal` ist dessen Tabelle lesbar; `MAIL_QUEUE` ohne `journal` wirkt nicht |
 | `worker` | laufende Worker bedienen alle Rollen und Warteschlangen, die die Installation braucht (wie `/health/ready/`) |
+| `schalter` | keine Widersprüche zwischen den Schaltern der Datendrehscheibe: Abonnements ohne Ereignisse der Erzeuger (`SEARCH_INDEX_SUBSCRIPTION`, `GEOREF_SUBSCRIPTION`, `SUMMARY_SUBSCRIPTION` ohne `INGESTOR_EVENTS_ENABLED`), Änderungsfeed (`OPARL_CHANGES_ENABLED`) ganz ohne Ereignisse, `EVENTS_WORKER_REQUIRED=false` trotz Bedarf. Dieselbe Prüfung läuft in `manage.py check --deploy` (Warnung `mandari.W964`) |
+| `ki` | KI-Anbieter der KI-Einstellungen: Host freigegeben, Schlüssel lesbar, Modellliste (`GET …/models`, ohne Kosten) nimmt den Schlüssel an und enthält die eingetragenen Modelle; mit Claude für die Zusammenfassungen auch deren Models API. Ohne Anbieter übersprungen. Einen Testaufruf je Modell macht `manage.py ki_anbieter pruefen` |
+| `texterkennung` | `tesseract` und `pdftoppm` im Container, Sprachpaket `deu` installiert; fehlt etwas, ist das mit `TEXT_EXTRACTION_RUNNER=worker` ein Fehler, sonst eine Warnung |
+| `texterkennung-extern` | Mistral-kompatible Texterkennung: mit `MISTRAL_API_KEY` auch `MISTRAL_BASE_URL` gesetzt und deren Host in `KI_ERLAUBTE_HOSTS`, Modellliste nimmt den Schlüssel an; ohne Schlüssel übersprungen |
+| `geodienste` | nur mit Bürgerportal: Photon (mit `GEOREF_ENABLED`), Nominatim und die Kartenkacheln von OpenStreetMap antworten, abgefragt mit der Kennung von mandari und im Takt je Host; ein Ausfall ist eine Warnung |
+
+Dieselben Prüfungen zeigt der Admin unter **System › Integrationen** (nur für Superuser) auf Knopfdruck, mit
+Verweisen auf die Dokumentation und die Testknöpfe (Testmail in den Systemeinstellungen, Verbindungsprüfung in den
+KI-Einstellungen); der Abgleich mit der `.env` fehlt dort, weil die Datei nicht im Container liegt. `install.sh` und
+`update.sh` rufen den Befehl am Ende mit `--env-datei` auf und zeigen das Ergebnis; ein Fehler bricht weder die
+Installation noch das Update ab.
 
 ---
 
@@ -634,6 +653,25 @@ LIMIT 10;"
   `pg_read_all_stats` hat; andere Rollen sehen dort `<insufficient privilege>`.
 - Kosten: gering, ein Eintrag je Abfrageform im gemeinsamen Speicher (höchstens 5.000,
   `pg_stat_statements.max`; seltene fallen zuerst heraus).
+
+Wiederholbar und ohne SQL von Hand (Issue #1113): `manage.py teure_abfragen` zeigt die Abfragen der
+eigenen Datenbank als Tabelle, nur lesend, und setzt die Statistik nie zurück. Mit `--ablegen` als JSON
+sichern und später mit `--vergleich` gegenüberstellen, etwa vor und nach einem Deploy, ohne zwischendurch
+zurückzusetzen. Den Stand dafür unter `REPORTS_ROOT` ablegen (Vorgabe `/app/media/berichte`, im Medien-Volume):
+Ein Pfad im Container selbst überlebt den Deploy nicht. Der Befehl läuft in einem eigenen Wegwerf-Container
+(`run --rm`), nicht im laufenden Webcontainer, dessen Speichergrenze er sonst mit dem Webserver teilt.
+
+```bash
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --nach gesamt --anzahl 20
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --nach mittel
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --ablegen /app/media/berichte/abfragen-vorher.json
+# … Deploy …
+docker compose run --rm --no-deps -T mandari python manage.py teure_abfragen --vergleich /app/media/berichte/abfragen-vorher.json
+```
+
+Sortierung mit `--nach`: `gesamt` (Gesamtzeit), `mittel` (mittlere Zeit), `aufrufe` oder `gelesen`
+(von der Platte gelesene Blöcke). Der Vergleich nennt je Abfrage Aufrufe und Zeit im Zeitraum und die
+mittlere Zeit vorher und im Zeitraum; wurde die Statistik dazwischen zurückgesetzt, sagt er das.
 
 ## ✉️ Mailversand: Message-ID und EHLO
 

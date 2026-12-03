@@ -1129,6 +1129,26 @@ verify_installation() {
 }
 
 # =============================================================================
+# Konfiguration und Integrationen prüfen (manage.py doctor, Issue #964)
+# =============================================================================
+# Je Integration ok, Warnung, Fehler oder übersprungen, ohne Geheimnisse. Ein Fehler bricht die Installation
+# nicht ab: Mailserver, KI oder Objektspeicher lassen sich danach einrichten. Der Abgleich mit der .env zeigt,
+# ob jede Variable im Container ankommt.
+run_doctor() {
+    echo ""
+    log "Konfiguration und Integrationen prüfen (manage.py doctor)..."
+    echo ""
+    if docker exec -i "$APP_CONTAINER" python manage.py doctor --zeitgrenze 15 --env-datei - < "$SCRIPT_DIR/.env"; then
+        DOCTOR_OK=true
+    else
+        DOCTOR_OK=false
+        echo ""
+        warn "Die Prüfung meldet Fehler (oben, jeweils mit Hinweis). Nach dem Beheben erneut prüfen:"
+        echo "    docker exec -i $APP_CONTAINER python manage.py doctor --env-datei - < .env"
+    fi
+}
+
+# =============================================================================
 # Show Summary
 # =============================================================================
 show_summary() {
@@ -1148,10 +1168,14 @@ show_summary() {
     echo ""
 
     verify_installation
+    run_doctor
+    echo ""
 
     echo "  Befehle:"
     echo "    Logs ansehen:    docker compose logs -f"
     echo "    Status prüfen:   docker compose ps"
+    echo "    Konfiguration:   docker exec -i $APP_CONTAINER python manage.py doctor --env-datei - < .env"
+    echo "                     (im Admin: System › Integrationen)"
     echo "    Stoppen:         docker compose down"
     echo "    Updaten:         ./update.sh"
     echo "    Backup:          ./backup.sh"
