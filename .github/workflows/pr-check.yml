@@ -1023,12 +1023,24 @@ jobs:
   # Werkzeuge geändert sind (oder das Sicherheitsnetz greift), sonst bei jedem Volllauf (push auf
   # main, manueller Start, Nacht- und Wochenlauf). Dazu das Migrieren mit den Betriebs-Settings
   # (settings.py, DEBUG aus), das früher der Job "Test" vor jedem Lauf machte.
+  #
+  # Zwei Teile (Issue #1113): rund 30 Tests von 2 bis fast 300 Sekunden, zusammen rund 45 Minuten Testzeit; auf einem
+  # Runner bestimmte der Job mit 16 Minuten den Lauf der Merge-Queue, sobald ein Eintrag Migrationen änderte. Verteilt
+  # wird wie bei "Test" nach den gemessenen Laufzeiten (Abschnitt "migrationen" des Artefakts testdauern).
   migrationstests:
     name: Migrationstests
     needs: changes
     if: needs.changes.outputs.migrationen == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read   # Laufzeiten für die Aufteilung (Artefakt testdauern)
+    strategy:
+      # Alle Teile laufen zu Ende, damit jeder rote Test auf einmal sichtbar ist
+      fail-fast: false
+      matrix:
+        teil: [1, 2]
     env:
       DATABASE_URL: postgresql://test:test@localhost:5432/test
       REDIS_URL: redis://localhost:6379
@@ -1088,27 +1100,48 @@ jobs:
           echo "::add-mask::$schluessel"
           echo "ENCRYPTION_MASTER_KEY=$schluessel" >> "$GITHUB_ENV"
 
-      # Beide Läufe gleichzeitig, jeder in seiner Datenbank: Betriebs-Settings auf "test", Test-Settings
-      # für die Vorlage der Testdatenbanken
+      # Beide Läufe gleichzeitig, jeder in seiner Datenbank: Betriebs-Settings auf "test" (nur im ersten Teil, die
+      # Prüfung hängt nicht vom Teil ab), Test-Settings für die Vorlage der Testdatenbanken
       - name: Migrationen mit den Betriebs-Settings und Testdatenbank-Vorlage
+        env:
+          TEIL: ${{ matrix.teil }}
         run: |
-          (cd mandari && python manage.py migrate --noinput) > "$RUNNER_TEMP/migrate-betrieb.log" 2>&1 &
-          betrieb=$!
-          python scripts/testdb_vorlage.py --coverage "$RUNNER_TEMP/testteil/coverage-vorlage.daten"
-          if ! wait "$betrieb"; then
-            cat "$RUNNER_TEMP/migrate-betrieb.log"
-            echo "::error::migrate mit den Betriebs-Settings (settings.py, DEBUG aus) ist gescheitert"
-            exit 1
+          if [ "$TEIL" = "1" ]; then
+            (cd mandari && python manage.py migrate --noinput) > "$RUNNER_TEMP/migrate-betrieb.log" 2>&1 &
+            betrieb=$!
           fi
-          tail -n 20 "$RUNNER_TEMP/migrate-betrieb.log"
+          python scripts/testdb_vorlage.py --coverage "$RUNNER_TEMP/testteil/coverage-vorlage.daten"
+          if [ "$TEIL" = "1" ]; then
+            if ! wait "$betrieb"; then
+              cat "$RUNNER_TEMP/migrate-betrieb.log"
+              echo "::error::migrate mit den Betriebs-Settings (settings.py, DEBUG aus) ist gescheitert"
+              exit 1
+            fi
+            tail -n 20 "$RUNNER_TEMP/migrate-betrieb.log"
+          fi
+
+      # Dieselben Laufzeiten wie in allen Teilen dieses Laufs (Job "Geänderte Bereiche", siehe Job "Test")
+      - name: Laufzeiten für die Aufteilung holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KENNUNG: ${{ needs.changes.outputs.testdauern }}
+        run: |
+          if [ -n "$KENNUNG" ]; then
+            python scripts/ci_vorlage_holen.py --nach-kennung "$KENNUNG" "$RUNNER_TEMP/testdauern"
+            echo "TESTDAUERN=$RUNNER_TEMP/testdauern/testdauern.json" >> "$GITHUB_ENV"
+          else
+            echo "Kein Artefakt testdauern: Aufteilung nach mandari/testdauern.json"
+            echo "TESTDAUERN=$GITHUB_WORKSPACE/mandari/testdauern.json" >> "$GITHUB_ENV"
+          fi
 
       - name: Migrationstests
         env:
           MANDARI_TEST_DB_VORLAGE: mandari_testvorlage
         run: |
           cd mandari
-          # 23 Tests von 2 s bis 150 s: worksteal gleicht die Last zwischen den Workern während des Laufs aus
-          pytest -n auto --dist worksteal -m migrationen --teil-protokoll="$RUNNER_TEMP/testteil" -q -rfE \
+          # Tests von 2 s bis fast 300 s: worksteal gleicht die Last zwischen den Workern während des Laufs aus
+          pytest -n auto --dist worksteal -m migrationen --teil=${{ matrix.teil }}/2 --testdauern="$TESTDAUERN" \
+            --teil-protokoll="$RUNNER_TEMP/testteil" -q -rfE \
             --durations=0 --cov=apps --cov=hub --cov=insight_core --cov-report= --ignore=tests_e2e
           mv .coverage "$RUNNER_TEMP/testteil/coverage-migrationstests.daten"
 
@@ -1116,7 +1149,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: testteil-migrationstests
+          name: testteil-migrationstests-${{ matrix.teil }}
           path: ${{ runner.temp }}/testteil/
           retention-days: 7
           if-no-files-found: warn

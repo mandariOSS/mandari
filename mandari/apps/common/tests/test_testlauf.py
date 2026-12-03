@@ -154,6 +154,27 @@ def test_laengste_zuerst_behaelt_die_reihenfolge_in_der_datei() -> None:
     assert [i.nodeid for i in geordnet] == ["b.py::t1", "b.py::t2", "a.py::t1", "a.py::t2", "c.py::t1"]
 
 
+def test_migrationstests_nach_ihren_eigenen_laufzeiten(tmp_path: Path) -> None:
+    """Issue #1113: Der Job Migrationstests teilt nach dem Abschnitt "migrationen", nicht nach den Teilen von "Test"."""
+    datei = tmp_path / "testdauern.json"
+    datei.write_text(
+        json.dumps(
+            {"je_test": 0.3, "dateien": {"a.py": 1.0}, "je_migrationstest": 80.0, "migrationen": {"a.py": 290.0}}
+        ),
+        encoding="utf-8",
+    )
+    assert testlauf.dauern_lesen(datei) == ({"a.py": 1.0}, 0.3)
+    assert testlauf.dauern_lesen(datei, migrationen=True) == ({"a.py": 290.0}, 80.0)
+    # Ältere Datei ohne Abschnitt: jede Datei zählt mit der angenommenen Dauer je Migrationstest
+    datei.write_text(json.dumps({"je_test": 0.3, "dateien": {"a.py": 1.0}}), encoding="utf-8")
+    assert testlauf.dauern_lesen(datei, migrationen=True) == ({}, testlauf.JE_MIGRATIONSTEST)
+
+
+def test_gespeicherte_laufzeiten_nennen_die_migrationstests() -> None:
+    dauern, je_test = testlauf.dauern_lesen(testlauf.DAUERN_DATEI, migrationen=True)
+    assert dauern and je_test > 1
+
+
 def test_gespeicherte_laufzeiten_decken_die_testdateien_ab() -> None:
     dauern, je_test = testlauf.dauern_lesen(testlauf.DAUERN_DATEI)
     assert testlauf.DAUERN_DATEI.is_file(), "mandari/testdauern.json fehlt (Grundlage von --teil)"
@@ -213,6 +234,17 @@ def test_pruefung_bestaetigt_vollstaendige_teile(tmp_path: Path) -> None:
     assert fehler == []
     assert any(f"**{len(ALLE)}** von {len(ALLE)}" in zeile for zeile in zeilen)
     assert dauern == {"apps/a/tests/test_1.py": 2.0}
+    # Laufzeiten der Migrationstests getrennt (Aufteilung ihres Jobs, Issue #1113)
+    assert _skript().migrationsdauern(tmp_path) == ({"apps/a/tests/test_1.py": 2.0}, 1)
+    ausgabe = tmp_path / "testdauern.json"
+    assert (
+        _skript().main(
+            [str(tmp_path), "--teile", "2", "--migrationen-noetig", "true", "--dauern-ausgabe", str(ausgabe)]
+        )
+        == 0
+    )
+    daten = json.loads(ausgabe.read_text(encoding="utf-8"))
+    assert daten["migrationen"] == {"apps/a/tests/test_1.py": 2.0} and daten["je_migrationstest"] == 2.0
 
 
 def test_pruefung_findet_fehlende_doppelte_und_ausgelassene_tests(tmp_path: Path) -> None:
