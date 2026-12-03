@@ -60,10 +60,16 @@ sperren() {
     # Läufe und Prüfung schließen sich aus (restic sperrt das Repository sonst gegenseitig)
     mkdir -p "$STATUS_DIR" "$WORK_DIR"
     exec 9> "$LOCK"
-    if ! flock -w "${1:-0}" 9; then
-        log "Ein Lauf ist schon aktiv – übersprungen"
-        exit 75
-    fi
+    # busybox-flock kennt kein -w: bis zur Grenze in Schritten zu 5 Sekunden erneut versuchen
+    local warten="${1:-0}" gewartet=0
+    until flock -n 9; do
+        if [ "$gewartet" -ge "$warten" ]; then
+            log "Ein Lauf ist schon aktiv – übersprungen"
+            exit 75
+        fi
+        sleep 5
+        gewartet=$((gewartet + 5))
+    done
 }
 
 cmd_cron() {
