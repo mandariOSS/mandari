@@ -31,11 +31,17 @@ from django.utils import timezone
 
 from apps.accounts.models import TwoFactorDevice, User
 from apps.accounts.services import TwoFactorService
-from apps.common import key_rotation
+from apps.common import feldverschluesselung, key_rotation
 from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, KeyKind, Speicherform
 from apps.common.encryption import TenantEncryption, aes_open, decode_master_key
 from apps.common.key_rotation import FieldReport, KeyRotation, RotationError, ScanResult, Status
-from apps.common.models import AISettings, SiteSettings, _decrypt_platform_secret, _encrypt_platform_secret
+from apps.common.models import (
+    AISettings,
+    Indexschluessel,
+    SiteSettings,
+    _decrypt_platform_secret,
+    _encrypt_platform_secret,
+)
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
 from apps.session.models import SessionMeeting, SessionOrganization, SessionPerson, SessionProtocol, SessionTenant
 from apps.tenants.models import Organization
@@ -205,6 +211,10 @@ def _befehl(*args: str) -> str:
 
 @pytest.fixture
 def bestand() -> Iterator[tuple[Bestand, dict[str, str]]]:
+    # Indexschlüssel der Konto-Adressen (#1696) unter dem Hauptschlüssel des Tests neu anlegen: Die Migration packt ihn
+    # mit dem Schlüssel der Testumgebung ein, und ein im Prozess gemerkter stammte aus einem anderen Test
+    Indexschluessel.objects.all().delete()
+    feldverschluesselung._indexschluessel.clear()
     with _nur(ALT):
         b = _anlegen()
         erwartet = _lesen(b)

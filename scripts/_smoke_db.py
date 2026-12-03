@@ -70,4 +70,9 @@ def prepare_database(project_dir: Path) -> bool:
     target = Path(connections["default"].settings_dict["NAME"])
     connections.close_all()
     shutil.copyfile(template, target)
+    # Schlüssel aus Datenmigrationen (Indexschlüssel der Konto-Adressen, #1696) packte der Hauptschlüssel der Vorlage
+    # ein; jedes Skript setzt seinen eigenen. Sie entstehen beim ersten Bedarf neu.
+    from apps.common.models import Indexschluessel
+
+    Indexschluessel.objects.all().delete()
     return True
