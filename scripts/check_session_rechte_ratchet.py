@@ -57,7 +57,9 @@ ZENTRAL = (
 #: Weitere Dateien außerhalb von ``apps/session``, die je Abschnitt mitzählen (Session-Daten nach Ö/NÖ bzw. Rollen)
 WEITERE: dict[str, tuple[str, ...]] = {
     "oe_noe": ("hub/ris/mapping/session.py", "hub/ris/session_events.py", "apps/work/ris/selectors.py"),
-    "am_katalog_vorbei": ("apps/accounts/two_factor_policy.py",),
+    # Die Zweitfaktor-Pflicht der Verwaltung prüft Session in ``konten.py`` (zählt dort); ``two_factor_policy.py``
+    # prüft nur Rechte in Work und zählt deshalb nicht mehr mit
+    "am_katalog_vorbei": (),
 }
 #: Vorlagen (HTML) von Session, in denen die NÖ-Rechtenamen zählen
 VORLAGEN = ("templates/session/", "apps/session/templates/")

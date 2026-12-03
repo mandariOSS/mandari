@@ -88,7 +88,8 @@ def test_am_katalog_vorbei_zaehlen(ratchet: ModuleType, rumpf: str, anzahl: int)
         ("hub/ris/mapping/session.py", "oe_noe", True),
         ("hub/ris/session_events.py", "oe_noe", True),
         ("apps/work/ris/selectors.py", "oe_noe", True),
-        ("apps/accounts/two_factor_policy.py", "am_katalog_vorbei", True),
+        # Die Zweitfaktor-Pflicht prüft nur noch Rechte in Work; Session zählt in ``konten.py`` (#773)
+        ("apps/accounts/two_factor_policy.py", "am_katalog_vorbei", False),
         ("apps/accounts/two_factor_policy.py", "oe_noe", False),
         # Die zentrale Prüfung, Tests, Migrationen und andere Module zählen nicht
         ("apps/session/rechte/pruefung.py", "oe_noe", False),

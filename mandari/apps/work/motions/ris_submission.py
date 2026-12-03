@@ -173,7 +173,10 @@ def connection_state(connection) -> tuple[bool, str]:
         return False, f"Die Verwaltung „{connection.tenant.name}“ ist derzeit deaktiviert."
     token = connection.get_token()
     if token is None:
-        return False, "Der Einreichungs-Token wurde von der Verwaltung gelöscht."
+        return (
+            False,
+            "Der Einreichungs-Token wurde von der Verwaltung gelöscht oder erneuert. Bitte den neuen Token hinterlegen.",
+        )
     if not token.is_valid():
         return False, "Der Einreichungs-Token ist abgelaufen oder wurde zurückgezogen."
     if not token.can_submit_applications:

@@ -656,6 +656,11 @@ urlpatterns = [
         name="settings_api_tokens_create",
     ),
     path(
+        "<slug:tenant_slug>/settings/api-tokens/<uuid:token_id>/renew/",
+        views.APITokenRenewView.as_view(),
+        name="settings_api_tokens_renew",
+    ),
+    path(
         "<slug:tenant_slug>/settings/api-tokens/<uuid:token_id>/revoke/",
         views.APITokenRevokeView.as_view(),
         name="settings_api_tokens_revoke",
