@@ -321,7 +321,7 @@ eingespielt werden soll:
 2. `python manage.py inhalte_verschluesseln --rueckwaerts` (verweigert ohne Schritt 1).
 3. `python manage.py inhalte_verschluesseln --dry-run`: „verschl.“ muss überall 0 sein. Sonst schreibt noch ein Dienst
    mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
-4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0100`, `session.0072`, `tenants.0035`) ändern nur den
+4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0101`, `session.0073`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
 
 ### 1.3 Schnittstelle für Suche und KI
