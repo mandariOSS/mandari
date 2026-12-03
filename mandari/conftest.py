@@ -7,6 +7,7 @@ Migrationstests, Aufteilung auf CI-Teile und deren Protokoll: apps.common.tests.
 """
 
 import os
+from collections.abc import Iterator
 
 import pytest
 from django.test import Client
@@ -65,6 +66,22 @@ def client_for(db):
         return client
 
     return _client
+
+
+@pytest.fixture(autouse=True)
+def _frische_kanalschicht() -> Iterator[None]:
+    """Jeder Test bekommt eine neue Kanalschicht (Issue #1113).
+
+    channels hält die Schicht prozessweit. Die WebSocket-Tests laufen je in einer eigenen Event-Loop
+    (``asyncio.run``), Sperren und Warteschlangen der Schicht gehören aber zu der Loop, in der sie zuerst
+    gewartet haben. Blieb aus einem Test etwas zurück (ein Empfang, eine Gruppe), scheiterte ein späterer Test
+    im selben Worker mit „… is bound to a different event loop“ und warf Pull Requests aus der Merge-Queue.
+    """
+    from channels.layers import channel_layers
+
+    channel_layers.backends = {}
+    yield
+    channel_layers.backends = {}
 
 
 @pytest.fixture(autouse=True)

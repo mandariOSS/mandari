@@ -916,7 +916,7 @@ def pruefe_verbindung(
     return Pruefergebnis(ok=art == "ok", art=art, meldung=meldung, host=endpunkt.host, modell=modell, zweck=zweck)
 
 
-def _zu_pruefende_modelle(ki: AISettings) -> list[tuple[str, str]]:
+def zu_pruefende_modelle(ki: AISettings) -> list[tuple[str, str]]:
     """Jedes eingetragene Modell einmal, mit seinen Zwecken (Work und seine Stufen, Bürgerportal, Ausweichmodell)."""
     zwecke: dict[str, list[str]] = {}
     for zweck, modell in (
@@ -956,7 +956,7 @@ def pruefe_ki_einstellungen(
     else:
         ergebnisse.extend(
             pruefe_verbindung(endpunkt, modell=modell, zweck=zweck, zeitgrenze=zeitgrenze, transport=transport)
-            for modell, zweck in _zu_pruefende_modelle(ki)
+            for modell, zweck in zu_pruefende_modelle(ki)
         )
     claude = claude_der_einstellungen(ki)
     if isinstance(claude, str):

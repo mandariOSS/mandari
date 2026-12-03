@@ -53,8 +53,13 @@ def _mandant(tenant_slug: str) -> SessionTenant | None:
 
 
 def katalog_adresse(tenant: SessionTenant) -> str:
-    """Adresse des Katalogs (ohne Endung); Basis der Kennungen seiner Datensätze."""
+    """Adresse des Katalogs (ohne Endung)."""
     return f"{adressen.site()}{reverse('session:dcat_catalog', kwargs={'tenant_slug': tenant.slug})}"
+
+
+def katalog_kennung(tenant: SessionTenant) -> str:
+    """Kennung des Katalogs auf der festgeschriebenen Basis (Issue #733); Basis der Kennungen seiner Datensätze."""
+    return f"{adressen.kennungsbasis()}{reverse('session:dcat_catalog', kwargs={'tenant_slug': tenant.slug})}"
 
 
 def angebot(tenant: SessionTenant) -> Angebot | None:
@@ -62,7 +67,7 @@ def angebot(tenant: SessionTenant) -> Angebot | None:
     lizenz = vokabular.lizenz(tenant.oparl_license)
     if lizenz is None:
         return None
-    basis = katalog_adresse(tenant)
+    basis = katalog_kennung(tenant)
     uris = SessionUris(oparl_system_url(tenant))
     stelle = Stelle(uri=f"{basis}#herausgeber", name=tenant.name, homepage=adressen.webadresse(tenant.website))
     email = adressen.email(tenant.contact_email)
@@ -159,7 +164,7 @@ def catalog_view(request: HttpRequest, tenant_slug: str, endung: str | None = No
         return http.problem_antwort(request, 404, "keine-lizenz", OHNE_LIZENZ)
     return http.katalog_antwort(
         request,
-        adresse=eintrag.basis,
+        adresse=katalog_adresse(tenant),
         endung=endung,
         schluessel=f"session:{tenant.pk}",
         bauen=lambda: mandantenkatalog(tenant, eintrag),

@@ -66,9 +66,10 @@ def test_author_can_request_approval(setup, make_member, client_for):
     assert response.status_code == 200
 
 
-def _persist(motion, access_level):
+def _persist(motion, access_level, user=None):
     consumer = DocumentCollaborationConsumer()
     consumer.document_id = str(motion.id)
+    consumer.user = user
     consumer.user_info = {"access_level": access_level}
     sample = base64.b64encode(b"\x01\x02\x03yjs-state").decode()
     async_to_sync(consumer._persist_yjs_state)(sample, None)
@@ -88,5 +89,6 @@ def test_readonly_collaboration_client_does_not_persist_state(setup, access_leve
 @pytest.mark.django_db(transaction=True)
 def test_edit_collaboration_client_persists_state(setup):
     motion = setup["motion"]
-    _persist(motion, "edit")
+    # Gesichert wird über den Befehl work.document.save_live für die Person der Verbindung (Issue #1590)
+    _persist(motion, "edit", setup["author"].user)
     assert motion.get_yjs_state()

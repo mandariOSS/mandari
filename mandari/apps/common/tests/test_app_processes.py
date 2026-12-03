@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import random
 import signal
 import socket
 import subprocess
@@ -287,14 +288,25 @@ def test_kein_signal_an_eine_freigegebene_pid() -> None:
 # --- Echte Prozesse (Linux) ------------------------------------------------------------------------------
 
 
+def _unter_den_quellports() -> range:
+    """Ports unterhalb des Bereichs, aus dem der Kernel Quellports vergibt (``ip_local_port_range``).
+
+    Aus diesem Bereich (etwa über ``bind(0)``) verband sich eine Abfrage auf einen Port, an dem während eines Neustarts
+    gerade niemand lauschte, gelegentlich mit sich selbst (TCP simultaneous open) und las die eigene Anfrage als
+    Antwort: ``BadStatusLine: GET / HTTP/1.1`` (Issue #1113).
+    """
+    try:
+        untergrenze = int(Path("/proc/sys/net/ipv4/ip_local_port_range").read_text(encoding="ascii").split()[0])
+    except (OSError, ValueError, IndexError):
+        untergrenze = 32768
+    return range(10000, max(10001, untergrenze - 64))
+
+
 def _freie_ports(anzahl: int) -> int:
-    """Erster von *anzahl* aufeinanderfolgenden freien Ports auf 127.0.0.1."""
+    """Erster von *anzahl* aufeinanderfolgenden freien Ports auf 127.0.0.1, unterhalb der Quellports."""
+    bereich = _unter_den_quellports()
     for _ in range(200):
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            basis = int(probe.getsockname()[1])
-        if basis + anzahl > 65535:
-            continue
+        basis = random.randrange(bereich.start, bereich.stop - anzahl)
         frei = True
         for port in range(basis, basis + anzahl):
             with socket.socket() as s:

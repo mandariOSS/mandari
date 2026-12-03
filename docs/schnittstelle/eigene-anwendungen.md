@@ -1,6 +1,6 @@
 # Eigene Anwendungen: Oberflächen und Dienste auf der Schnittstelle von mandari
 
-Stand: 2026-11-28 (Issue #1591, Teil von Epic #493). Vorbereitet für docs.mandari.de unter
+Stand: 2026-12-02 (Issue #1591, Teil von Epic #493). Vorbereitet für docs.mandari.de unter
 `schnittstelle/eigene-anwendungen/`. Grundlage sind das ADR
 [Eine Schnittstelle: API-first](../adr/20261105-eine-schnittstelle-api-first.md) und die Anleitung
 [Anmeldung für Anwendungen](anmeldung.md).
@@ -22,6 +22,11 @@ die angemeldete Person selbst sehen darf, und nur das, was ihre Scopes erlauben.
 | 2 | Person anmelden: Code-Ablauf mit PKCE | `/oauth/authorize/`, `/oauth/token/` |
 | 3 | Schnittstelle mit dem Access-Token aufrufen | `/api/`, Beschreibung unter `/api/openapi.json` |
 | 4 | Token erneuern, abmelden | `/oauth/token/` mit Refresh-Token, `/oauth/revoke/` |
+
+Ein vollständiges, kleines Beispiel liegt im Repository unter
+[`beispiele/eigene-anwendung/`](../../beispiele/eigene-anwendung/README.md): eine Fraktions-App nur mit der
+Standardbibliothek von Python, die genau diese vier Schritte geht. Die CI prüft sie gegen die Beschreibung der
+Schnittstelle und lässt sie gegen einen Server mit mandari laufen.
 
 ## 1. Anwendung registrieren
 
@@ -57,8 +62,8 @@ Zustimmungsseite gibt es nur beim Betreiber.
 | `session:lesen` | Session lesen, soweit die Person es darf, auch Anträge; nie Nichtöffentliches | ja | nein |
 | `sitzung:schreiben` | Befehle von Session im Namen der Person (`/api/mandari/v1/session/<mandant>/befehle/…`); Anmeldung mit zweitem Faktor, höchstens 7 Tage danach | ja | nein |
 | `einreichung:schreiben` | Profil Einreichung: einreichen, zurücknehmen, zur Ladung zurückmelden | ja | ja |
-| `work:lesen` | Work lesen, soweit die Person es in ihren Organisationen darf | nein | ja |
-| `work:schreiben` | Befehle von Work im Namen der Person | nein | ja |
+| `work:lesen` | Abfragen von Work: Organisationen der Person mit Rollen und Rechten, Aufgaben, die sie sehen darf; nie Nichtöffentliches | nein | ja |
+| `work:schreiben` | Befehle von Work im Namen der Person (`/api/mandari/v1/work/<organisation>/befehle/…`); Anmeldung mit zweitem Faktor, höchstens 7 Tage danach. Zum Lesen braucht es zusätzlich `work:lesen` | nein | ja |
 
 Regeln:
 
@@ -71,9 +76,12 @@ Regeln:
 - **Welche Operation welchen Scope verlangt, steht an der Operation**: in `/api/openapi.json` im Feld `security`
   (Sicherheitsschema `mandariOidc`). Jeder dort genannte Scope genügt. Eine Operation, die einen Befehl annimmt
   (`x-mandari-command`), verlangt immer einen Scope zum Schreiben.
-- `work:lesen` und `work:schreiben` gelten für den Bereich und die Befehle von Work, sobald sie in der Schnittstelle
-  stehen. Eine Anwendung kann sie schon jetzt anfordern. `sitzung:lesen` ist etwas anderes: der Scope gebundener
-  Dienste für Nichtöffentliches (#565), den es nur beim Betreiber gibt.
+- **Work:** Jeder Befehl von Work verlangt `work:schreiben`; ein Token nur mit `work:lesen` bekommt an jedem Befehl 403
+  `insufficient_scope`. Die Abfragen verlangen `work:lesen`; eine Anwendung, die auch schreibt, fordert beide an. Befehle, die Zugänge, Rollen,
+  Einladungen oder die Sicherheit des Kontos ändern, nimmt Work nie von einer Anwendung an, nur von der Person selbst
+  (403). Weitere Abfragen (Anträge, Fraktionssitzungen, Termine) folgen mit der Abfrage-Schicht der Befehlsschicht.
+- `sitzung:lesen` ist etwas anderes als `session:lesen`: der Scope gebundener Dienste für Nichtöffentliches (#565),
+  den es nur beim Betreiber gibt.
 
 ## 3. Person anmelden
 
@@ -142,6 +150,19 @@ Der Einstieg `GET /api/` nennt alle Bereiche, `GET /api/openapi.json` beschreibt
 | Session-API v1: Anträge | `/api/v1/session/<mandant>/applications/` | `session:lesen` |
 | Profil Einreichung | `/session/<mandant>/api/oparl/body/kommparl/submissions/` und weitere | `einreichung:schreiben` |
 | Befehle von Session | `POST /api/mandari/v1/session/<mandant>/befehle/<befehl>/v<version>` | `sitzung:schreiben` |
+| Work: meine Organisationen | `GET /api/mandari/v1/work/` | `work:lesen` |
+| Work: Aufgaben | `GET /api/mandari/v1/work/<organisation>/aufgaben/` (`meine`, `erledigte`, `limit`, `offset`) | `work:lesen` |
+| Befehle von Work | `POST /api/mandari/v1/work/<organisation>/befehle/<befehl>/v<version>` | `work:schreiben` |
+
+`<organisation>` ist der Kurzname wie in `/work/<kurzname>/`; `GET /api/mandari/v1/work/` nennt ihn je Organisation
+zusammen mit den Rechten der Person und den Adressen von Befehlen und Aufgaben. Eine Anwendung einer Fraktion sieht
+dort nur ihre eigene Organisation.
+
+```bash
+curl -H 'Authorization: Bearer mandari_at_…' https://mandari.example.org/api/mandari/v1/work/
+curl -H 'Authorization: Bearer mandari_at_…'   'https://mandari.example.org/api/mandari/v1/work/fraktion-musterstadt/aufgaben/?meine=true'
+curl -X POST -H 'Authorization: Bearer mandari_at_…' -H 'Content-Type: application/json'   -H 'Idempotency-Key: 0f3c4a1e-2b5d-4c6e-8f70-9a1b2c3d4e5f' -d '{"task": "<kennung der aufgabe>"}'   https://mandari.example.org/api/mandari/v1/work/fraktion-musterstadt/befehle/work.task.toggle_completion/v1
+```
 
 ### Befehle (schreibende Aufrufe)
 
@@ -202,7 +223,14 @@ Mehr Spielraum vergibt der Betreiber je Anwendung.
 - **Die Anwendung** widerruft beim Abmelden selbst: `POST /oauth/revoke/` mit dem Refresh-Token.
 - **Prüfprotokoll:** Ausgabe und Widerruf jedes Tokens, Anlegen, Sperren und Löschen einer Anwendung stehen im
   Sicherheitsprotokoll der Installation (mit Client-ID und Bereich, nie mit Token oder Secret). Einreichungen und
-  Abrufe von Einreichungen stehen im Prüfprotokoll der Kommune mit Person und Client-ID.
+  Abrufe von Einreichungen stehen im Prüfprotokoll der Kommune mit Person und Client-ID; Änderungen über Befehle im
+  Protokoll des Mandanten bzw. der Organisation mit dem Weg „Schnittstelle“ und der Client-ID.
+- **Prüfprotokoll je Token:** Jeder Aufruf mit einem gültigen Access-Token steht mit Zeit, Anwendung, Person, Kennung
+  des Tokens, Kette (alle Tokens einer Anmeldung), Methode, Pfad ohne Abfrageparameter, Status und Adresse im Protokoll,
+  auch abgewiesene Aufrufe (403, 404), nicht aber solche über der Grenze der Anwendung (429). Die Person sieht unter
+  „Verbundene Anwendungen“, wann eine Anwendung zuletzt zugegriffen hat und was sie abgerufen hat; der Bereich, der die
+  Anwendung registriert hat, sieht auf der Seite „Anwendungen“ die letzten Zugriffe mit Person; der Betrieb alles im
+  Admin. Frist 90 Tage (`OIDC_TOKEN_USE_RETENTION_DAYS`).
 
 ## 8. Checkliste vor dem Start
 

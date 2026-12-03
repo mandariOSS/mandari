@@ -126,6 +126,14 @@ Assistenten gilt die gewählte Kommune. `kommunen` gibt es nur im MCP-Server.
 | `personen` | Personen mit laufenden Mitgliedschaften (ohne E-Mail, Telefon, Geschlecht, Foto) | `name` |
 | `dokumente_suchen` | Dokumente mit kurzem Ausschnitt (höchstens 300 Zeichen) | `text` |
 | `dokument_abschnitt` | die zur Frage passenden Abschnitte eines Dokuments (höchstens 3 × 1.000 Zeichen) | `id`, `frage` |
+| `vorgaenge_der_fraktion` | nur in Work: öffentliche Anträge und Anfragen der eigenen Fraktion (antragstellende Fraktion nach #1138), neueste zuerst, mit Stand | `thema?` |
+
+`vorgaenge_der_fraktion` steht nicht in `TOOLS`: Ein Werkzeugkontext bietet es nur an, wenn er die Fraktion kennt
+(`ToolContext.werkzeuge`, `zusatzwerkzeug`). Das tut nur Work (`belege.BelegToolContext`, Issue #1488, Schritt 4):
+Fraktion sind die Gremien des RIS, die die Organisation vertritt (`Organization.oparl_organizations`, im Admin oder
+über die Bereitstellung gepflegt); gesucht wird über `hub.ris.selectors.public_papers_of_originators`. Ohne
+hinterlegte Fraktion fehlt das Werkzeug, ein Aufruf auf Zuruf ergibt „Unbekanntes Werkzeug“. Bürgerportal und
+MCP-Server bieten es nie an.
 
 Kennungen nehmen die Werkzeuge als UUID oder als Insight-Link entgegen. Ergebnisse sind knappes JSON, Listen als
 Zeilen; zu lange Ergebnisse kürzt `dump` am Ende der längsten Liste und nennt die Zahl der weggelassenen Einträge.
@@ -202,6 +210,47 @@ im Bürgerportal (`Belegt.editor_html`, Platzhalter hervorgehoben), nur im Modus
 Antwort bringt ihr eigenes Verzeichnis ab [1] mit; wer zwei Antworten einfügt, gleicht die Nummern selbst an.
 „Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage nichts, zeigt die Antwort nur
 die offenen Punkte und lässt sich nicht einfügen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
+
+### Wissensbasis der Fraktion
+
+Ab Schritt 4 von #1488 können Antwortentwurf, Fragen an die Ratsdaten und die Recherche der Schreibhilfe auch eigene
+Quellen der Fraktion zitieren (`apps/work/ris/wissensbasis.py`). Es gehen dann erstmals Inhalte einer Organisation an
+den KI-Dienst, deshalb eng gefasst:
+
+- **Freigabe je Ordner.** Im Dialog „Ordner bearbeiten“ schaltet „Als Quelle für Entwürfe freigeben“ einen Ordner
+  frei (`DocumentFolder.ki_quelle`, Befehl `work.folder.set_ki_source`), Voreinstellung aus. Freigeben darf, wer den
+  Ordner verwalten darf (eigene Ordner mit „Dokumente anlegen“, fremde mit „Organisation bearbeiten“). Die Freigabe
+  gilt für alle Unterordner. „Nichtöffentliche Vorgänge“ und alles darunter lassen sich nicht freigeben und werden
+  auch dann nie gelesen, wenn ein freigegebener Ordner später dorthin wandert. Ein Symbol in der Ordnerliste zeigt
+  freigegebene Ordner.
+- **Nur beschlossene Dokumente der ganzen Organisation, die die fragende Person sieht.** Gelesen werden Dokumente
+  mit Sichtbarkeit „Organisation“, die die Person selbst öffnen darf (`Motion.visible_to`, also nur mit „Dokumente
+  ansehen“; ohne dieses Recht fehlt das Werkzeug), im Status freigegeben, eingereicht, bei der Verwaltung, auf der
+  Tagesordnung, beschlossen, erledigt oder abgelehnt und ohne Wasserzeichen „Entwurf“. Entwürfe, Absprachen,
+  Gelöschtes, Archiviertes und Zurückgezogenes nie. Je Anfrage höchstens die 200 zuletzt geänderten Dokumente und
+  5 MB Text; ist es mehr, sagt das Ergebnis es dem Modell. Nur der Text des Dokuments im aktuellen Stand; eine neue
+  Fassung ersetzt die ältere. Nie Notizen, Positionen, Kommentare, Anhänge oder eingebettete Bilder; Kontaktdaten
+  (Muster der Filter des Bürgerportals, etwa der Pressekontakt) ersetzt ein Platzhalter.
+- **Verschieben ist eine Freigabe.** In einen freigegebenen Ordner (auch über einen übergeordneten) verschiebt ein
+  Dokument der ganzen Organisation nur, wer es freigeben darf (`Motion.ki_folder_move_denied`), wie bei Ordnern für
+  Gäste.
+- **Zugelassener Endpunkt.** Mit dem Endpunkt der Plattform nur, wenn die KI in Work an ist und der Betrieb in den
+  KI-Einstellungen „Eigene Quellen der Organisationen zulassen“ (`AISettings.work_eigene_quellen`, Voreinstellung aus)
+  eingeschaltet hat. Eine Organisation mit eigenem Schlüssel hat den Anbieter selbst gewählt und entscheidet mit der
+  Freigabe ihrer Ordner. Ohne Zulassung fehlt das Werkzeug, und der Schalter erscheint nur, solange noch ein Ordner
+  freigegeben ist (mit dem Hinweis, dass die Freigabe derzeit nicht wirkt), damit sie sich zurücknehmen lässt.
+- **Hinweise auf den Seiten.** Ist die Wissensbasis für die Person verfügbar, sagen das Fragefeld, „Anfrage
+  beantworten“ und der Schalter der Schreibhilfe, dass auch Abschnitte aus freigegebenen Ordnern an den KI-Dienst
+  gehen; sonst bleibt es bei „keine Inhalte Ihrer Fraktion“.
+- **Werkzeug `eigene_quellen`.** Es zerlegt die Dokumente in Abschnitte von etwa 900 Zeichen je Seite (Seiten nach den
+  Seitenumbrüchen im Editor), sucht nach den Stichworten der Frage (Wortstämme wie bei `dokument_abschnitt`) und gibt
+  höchstens vier Abschnitte zurück, zwei je Dokument, mit Titel, Seite, Stand und Link in Work. Ein Abschnitt braucht
+  selbst ein Suchwort; ein Suchwort im Titel gibt nur etwas dazu. Es entsteht kein Index: Die Dokumente werden je
+  Anfrage einmal im Speicher entschlüsselt und zerlegt (`ctx.wissen`), weitere Aufrufe suchen darin.
+- **Fundstelle „Eigene Quelle“.** Im Text hat die Fußnote einen Rahmen statt einer Fläche, im Verzeichnis steht
+  „Eigene Quelle“ mit Seite; im kopierten oder eingefügten Text und im übernommenen Dokument steht sie mit „(eigene
+  Quelle)“ und ohne Link. Der Systemprompt verlangt, Aussagen daraus als Haltung der Fraktion zu kennzeichnen und
+  nicht mit Ratsbeschlüssen zu vermischen; fehlt eine Haltung, bleibt der Platzhalter.
 
 ## 4. MCP-Server
 
@@ -320,6 +369,9 @@ Für Assistent und MCP-Server gleich:
   Schreibwege.
 - Texte aus Dokumenten gelten als Daten, nicht als Anweisungen (Systemprompt bzw. Hinweis vor den MCP-Ergebnissen).
 
+In Work kommt eine Ausnahme dazu: die Wissensbasis der Fraktion (Abschnitt 3, „Wissensbasis der Fraktion“). Nur dort
+gehen Inhalte einer Organisation an den KI-Dienst, und nur aus Ordnern, die sie ausdrücklich freigegeben hat.
+
 ## 6. Kennzeichnung nach EU AI Act Art. 50
 
 Die Transparenzpflichten aus Art. 50 gelten seit dem 02.08.2026. Für Systeme, die vorher in Verkehr gebracht wurden,
@@ -397,5 +449,6 @@ Alle Merkmale ergänzen die bestehenden Antworten; kein Feld ist entfallen oder 
   `insight_core/tests/test_ki_buergerportal.py` (KI-Assistent), `hub/ris/tests/test_mapping_bestand.py` (OParl),
   `apps/work/ris/tests/test_fragen.py`, `apps/work/ris/tests/test_anfragen.py` (Antwortentwurf: Fußnoten, offene
   Punkte, Prüfung, Anrede bleibt in mandari), `apps/work/ris/tests/test_belegdarstellung.py` (dieselbe Darstellung
-  für Fragen und Schreibhilfe, nur die Frage an den KI-Dienst), `apps/work/ris/tests/test_neues_design.py` (Vorgangsseite in Work),
+  für Fragen und Schreibhilfe, nur die Frage an den KI-Dienst), `apps/work/ris/tests/test_wissensbasis.py` (Freigabe,
+  Auswahl der Dokumente, Zulassung, Fundstelle „Eigene Quelle“), `apps/work/ris/tests/test_neues_design.py` (Vorgangsseite in Work),
   `apps/work/motions/tests/test_ki_europa.py` (Schreibhilfe)

@@ -4,8 +4,12 @@ Ratchet für Direktzugriffe auf den RIS-Bestand (Issues #522, #1593).
 
 Fachmodule lesen RIS-Daten über die Lese-Fassade ``hub/ris/selectors.py``
 (``docs/adr/20260929-kanonisches-modell.md``). Dieses Skript zählt je Datei die Zugriffe auf
-``OParl*.objects`` (auch ``_default_manager``/``_base_manager`` und umbenannte Importe), getrennt in zwei
-Abschnitten der Baseline:
+``OParl*.objects`` (auch ``_default_manager``/``_base_manager`` und umbenannte Importe), dazu die Wege, auf denen
+Django selbst über den Manager liest: ``get_object_or_404``/``get_list_or_404`` mit einem RIS-Modell und Klassen mit
+``model = OParl…`` (generische Views lesen darüber, wenn sie ``get_object``/``get_queryset`` nicht überschreiben).
+Nicht erfasst sind Zugriffe über ein Modell, das als Wert weitergereicht wird (``model.objects`` mit einem Parameter),
+und über Beziehungen geladener Einträge (``person.memberships``); im Code des Bürgerportals gibt es Ersteres seit #1593
+nicht mehr. Getrennt wird in zwei Abschnitten der Baseline:
 
 - ``files`` (Kennzahl K5): außerhalb von ``hub`` und ``insight_core``,
 - ``buergerportal`` (Kennzahl K5b): im Code des Bürgerportals, der noch in ``insight_core`` liegt (``PORTAL``,
@@ -56,14 +60,12 @@ PORTAL = (
     "insight_core/farbskala.py",
     "insight_core/forms.py",
     "insight_core/listenadresse.py",
-    "insight_core/logo_vorschau.py",
     "insight_core/navigation.py",
     "insight_core/portal.py",
     "insight_core/seo.py",
     "insight_core/sitzung.py",
     "insight_core/throttle.py",
     "insight_core/urls.py",
-    "insight_core/management/commands/build_logo_thumbnails.py",
     "insight_core/management/commands/generate_alerts.py",
     "insight_core/management/commands/kommunenverzeichnis_importieren.py",
     "insight_core/management/commands/send_digest.py",
@@ -92,12 +94,18 @@ PORTAL = (
     "insight_core/services/summary_guard.py",
     "insight_core/services/vorgang_weg.py",
 )
+#: Nicht im Portal-Code: die Vorschaubilder der Kommunen-Logos (``logo_vorschau.py``, Befehl ``build_logo_thumbnails``)
+#: schreibt das Modell ``OParlBody`` selbst; sie gehören wie ``fetch_person_photos`` zur Pflege des Bestands.
 #: Ausnahmen in den Verzeichnissen von ``PORTAL``: die Dateivorschau gehört zur Dokumentablage der Drehscheibe.
 PORTAL_OHNE = ("insight_core/views/files.py",)
 #: Verzeichnisse, die nie mitzählen.
 SKIPPED_DIRS = {"migrations", "tests", "tests_e2e", "node_modules", "static", "staticfiles", "media", "__pycache__"}
 MODEL = re.compile(r"^OParl[A-Z][A-Za-z]*$")
 MANAGERS = {"objects", "_default_manager", "_base_manager"}
+#: Abkürzungen von Django, die über den Manager des ersten Arguments lesen
+SHORTCUTS = {"get_object_or_404", "get_list_or_404"}
+#: Klassenattribute, über die generische Views den Manager des Modells nutzen
+CLASS_ATTRIBUTES = {"model"}
 
 
 def _betrieb(relative: Path) -> bool:
@@ -133,8 +141,22 @@ LABELS = {
 }
 
 
+def _name(node: ast.AST) -> str:
+    """``OParlPaper`` für ``OParlPaper`` und ``models.OParlPaper``, sonst leer."""
+    return node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else ""
+
+
+def _klassenattribut(anweisung: ast.stmt) -> bool:
+    """``model = …`` bzw. ``model: … = …`` im Rumpf einer Klasse."""
+    if isinstance(anweisung, ast.Assign):
+        return any(isinstance(ziel, ast.Name) and ziel.id in CLASS_ATTRIBUTES for ziel in anweisung.targets)
+    if isinstance(anweisung, ast.AnnAssign) and anweisung.value is not None:
+        return isinstance(anweisung.target, ast.Name) and anweisung.target.id in CLASS_ATTRIBUTES
+    return False
+
+
 def count_accesses(source: str) -> int:
-    """Zugriffe auf Manager von RIS-Modellen in einem Modul."""
+    """Zugriffe auf Manager von RIS-Modellen in einem Modul (direkt, über Djangos Abkürzungen oder ``model =``)."""
     tree = ast.parse(source)
     aliases = {
         alias.asname
@@ -143,14 +165,20 @@ def count_accesses(source: str) -> int:
         for alias in node.names
         if alias.asname and MODEL.match(alias.name)
     }
+
+    def ris_modell(node: ast.AST) -> bool:
+        name = _name(node)
+        return bool(MODEL.match(name)) or name in aliases
+
     count = 0
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Attribute) or node.attr not in MANAGERS:
-            continue
-        target = node.value
-        name = target.id if isinstance(target, ast.Name) else target.attr if isinstance(target, ast.Attribute) else ""
-        if MODEL.match(name) or name in aliases:
+        if isinstance(node, ast.Attribute) and node.attr in MANAGERS and ris_modell(node.value):
             count += 1
+        elif isinstance(node, ast.Call) and _name(node.func) in SHORTCUTS:
+            erstes = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "klass"), None)
+            count += int(erstes is not None and ris_modell(erstes))
+        elif isinstance(node, ast.ClassDef):
+            count += sum(1 for anweisung in node.body if _klassenattribut(anweisung) and ris_modell(anweisung.value))
     return count
 
 
