@@ -63,11 +63,16 @@ FAELLE: list[tuple[str, str, str, Any]] = [
     ("0080_verschluesselte_inhaltstexte", "SessionPaperVersion", "main_text", "Sachverhalt V"),
     ("0080_verschluesselte_inhaltstexte", "SessionPaperVersion", "note", "V" * 300),
     ("0080_verschluesselte_inhaltstexte", "SessionPaperVersion", "resolution_text", "Vorschlag V"),
+    ("0081_verschluesselte_titel", "SessionAgendaItem", "name", "Personalangelegenheit"),
+    ("0081_verschluesselte_titel", "SessionMeeting", "name", "T" * 500),
+    ("0081_verschluesselte_titel", "SessionPaper", "name", "Grundstücksverkauf"),
+    ("0081_verschluesselte_titel", "SessionPaperVersion", "name", "Grundstücksverkauf, Fassung 1"),
 ]
 
 #: (Migration, Modell, einzeiliges Feld, frühere Länge): je Migration ein Beispiel
 ZU_LANG: list[tuple[str, str, str, int]] = [
     ("0080_verschluesselte_inhaltstexte", "SessionMeeting", "room", 100),
+    ("0081_verschluesselte_titel", "SessionPaper", "name", 500),
 ]
 
 
