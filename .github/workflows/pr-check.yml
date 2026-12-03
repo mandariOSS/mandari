@@ -118,6 +118,7 @@ jobs:
       docker: ${{ steps.ergebnis.outputs.docker }}
       kubernetes: ${{ steps.ergebnis.outputs.kubernetes }}
       kubernetes_rauchtest: ${{ steps.ergebnis.outputs.kubernetes_rauchtest }}
+      compose_installation: ${{ steps.ergebnis.outputs.compose_installation }}
       sicherung: ${{ steps.ergebnis.outputs.sicherung }}
       codeql: ${{ steps.ergebnis.outputs.codeql }}
       testdauern: ${{ steps.testdauern.outputs.kennung }}
@@ -350,6 +351,15 @@ jobs:
             kubernetes_rauchtest:
               - 'deploy/kubernetes/**'
               - 'install-k8s.sh'
+            # Frische Installation mit Docker Compose (Issue #962): Installer, Update, Compose, Caddy und der Test selbst
+            compose_installation:
+              - 'install.sh'
+              - 'update.sh'
+              - 'docker-compose.yml'
+              - 'Caddyfile'
+              - '.env.example'
+              - 'scripts/init-website-db.sh'
+              - 'deploy/scripts/installation_rauchtest.sh'
             # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303) und Schlüsseltresor (#1696)
             sicherung:
               - 'deploy/backup/**'
@@ -487,6 +497,16 @@ jobs:
           esac
           echo "kubernetes_rauchtest=$rauchtest" >> "$GITHUB_OUTPUT"
           echo "| kubernetes_rauchtest | $rauchtest |" >> "$GITHUB_STEP_SUMMARY"
+
+          # Frische Installation mit Docker Compose (Issue #962, rund 15 Minuten): dieselbe Regel wie beim Rauchtest
+          case "$EREIGNIS" in
+            workflow_dispatch|schedule) installation=true ;;
+            pull_request)
+              if [ "$ZIELZWEIG" = "main" ]; then installation=true; else installation=$(wert compose_installation); fi ;;
+            *) installation=false ;;
+          esac
+          echo "compose_installation=$installation" >> "$GITHUB_OUTPUT"
+          echo "| compose_installation | $installation |" >> "$GITHUB_STEP_SUMMARY"
           echo "| CodeQL-Sprachen | \`$sprachen\` |" >> "$GITHUB_STEP_SUMMARY"
 
   # ===========================================================================
@@ -1003,12 +1023,24 @@ jobs:
   # Werkzeuge geändert sind (oder das Sicherheitsnetz greift), sonst bei jedem Volllauf (push auf
   # main, manueller Start, Nacht- und Wochenlauf). Dazu das Migrieren mit den Betriebs-Settings
   # (settings.py, DEBUG aus), das früher der Job "Test" vor jedem Lauf machte.
+  #
+  # Zwei Teile (Issue #1113): rund 30 Tests von 2 bis fast 300 Sekunden, zusammen rund 45 Minuten Testzeit; auf einem
+  # Runner bestimmte der Job mit 16 Minuten den Lauf der Merge-Queue, sobald ein Eintrag Migrationen änderte. Verteilt
+  # wird wie bei "Test" nach den gemessenen Laufzeiten (Abschnitt "migrationen" des Artefakts testdauern).
   migrationstests:
     name: Migrationstests
     needs: changes
     if: needs.changes.outputs.migrationen == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read   # Laufzeiten für die Aufteilung (Artefakt testdauern)
+    strategy:
+      # Alle Teile laufen zu Ende, damit jeder rote Test auf einmal sichtbar ist
+      fail-fast: false
+      matrix:
+        teil: [1, 2]
     env:
       DATABASE_URL: postgresql://test:test@localhost:5432/test
       REDIS_URL: redis://localhost:6379
@@ -1068,27 +1100,48 @@ jobs:
           echo "::add-mask::$schluessel"
           echo "ENCRYPTION_MASTER_KEY=$schluessel" >> "$GITHUB_ENV"
 
-      # Beide Läufe gleichzeitig, jeder in seiner Datenbank: Betriebs-Settings auf "test", Test-Settings
-      # für die Vorlage der Testdatenbanken
+      # Beide Läufe gleichzeitig, jeder in seiner Datenbank: Betriebs-Settings auf "test" (nur im ersten Teil, die
+      # Prüfung hängt nicht vom Teil ab), Test-Settings für die Vorlage der Testdatenbanken
       - name: Migrationen mit den Betriebs-Settings und Testdatenbank-Vorlage
+        env:
+          TEIL: ${{ matrix.teil }}
         run: |
-          (cd mandari && python manage.py migrate --noinput) > "$RUNNER_TEMP/migrate-betrieb.log" 2>&1 &
-          betrieb=$!
-          python scripts/testdb_vorlage.py --coverage "$RUNNER_TEMP/testteil/coverage-vorlage.daten"
-          if ! wait "$betrieb"; then
-            cat "$RUNNER_TEMP/migrate-betrieb.log"
-            echo "::error::migrate mit den Betriebs-Settings (settings.py, DEBUG aus) ist gescheitert"
-            exit 1
+          if [ "$TEIL" = "1" ]; then
+            (cd mandari && python manage.py migrate --noinput) > "$RUNNER_TEMP/migrate-betrieb.log" 2>&1 &
+            betrieb=$!
           fi
-          tail -n 20 "$RUNNER_TEMP/migrate-betrieb.log"
+          python scripts/testdb_vorlage.py --coverage "$RUNNER_TEMP/testteil/coverage-vorlage.daten"
+          if [ "$TEIL" = "1" ]; then
+            if ! wait "$betrieb"; then
+              cat "$RUNNER_TEMP/migrate-betrieb.log"
+              echo "::error::migrate mit den Betriebs-Settings (settings.py, DEBUG aus) ist gescheitert"
+              exit 1
+            fi
+            tail -n 20 "$RUNNER_TEMP/migrate-betrieb.log"
+          fi
+
+      # Dieselben Laufzeiten wie in allen Teilen dieses Laufs (Job "Geänderte Bereiche", siehe Job "Test")
+      - name: Laufzeiten für die Aufteilung holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KENNUNG: ${{ needs.changes.outputs.testdauern }}
+        run: |
+          if [ -n "$KENNUNG" ]; then
+            python scripts/ci_vorlage_holen.py --nach-kennung "$KENNUNG" "$RUNNER_TEMP/testdauern"
+            echo "TESTDAUERN=$RUNNER_TEMP/testdauern/testdauern.json" >> "$GITHUB_ENV"
+          else
+            echo "Kein Artefakt testdauern: Aufteilung nach mandari/testdauern.json"
+            echo "TESTDAUERN=$GITHUB_WORKSPACE/mandari/testdauern.json" >> "$GITHUB_ENV"
+          fi
 
       - name: Migrationstests
         env:
           MANDARI_TEST_DB_VORLAGE: mandari_testvorlage
         run: |
           cd mandari
-          # 23 Tests von 2 s bis 150 s: worksteal gleicht die Last zwischen den Workern während des Laufs aus
-          pytest -n auto --dist worksteal -m migrationen --teil-protokoll="$RUNNER_TEMP/testteil" -q -rfE \
+          # Tests von 2 s bis fast 300 s: worksteal gleicht die Last zwischen den Workern während des Laufs aus
+          pytest -n auto --dist worksteal -m migrationen --teil=${{ matrix.teil }}/2 --testdauern="$TESTDAUERN" \
+            --teil-protokoll="$RUNNER_TEMP/testteil" -q -rfE \
             --durations=0 --cov=apps --cov=hub --cov=insight_core --cov-report= --ignore=tests_e2e
           mv .coverage "$RUNNER_TEMP/testteil/coverage-migrationstests.daten"
 
@@ -1096,7 +1149,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: testteil-migrationstests
+          name: testteil-migrationstests-${{ matrix.teil }}
           path: ${{ runner.temp }}/testteil/
           retention-days: 7
           if-no-files-found: warn
@@ -2014,6 +2067,7 @@ jobs:
           done
           bash -n install-k8s.sh
           bash -n deploy/kubernetes/rauchtest.sh
+          bash -n deploy/scripts/installation_rauchtest.sh
           shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh
 
   # ===========================================================================
@@ -2070,6 +2124,28 @@ jobs:
 
       - name: Rauchtest
         run: deploy/kubernetes/rauchtest.sh --tag dev --domain mandari.localhost --ingress-port 8081
+
+  # ===========================================================================
+  # Frische Installation mit Docker Compose (Issue #962)
+  # ===========================================================================
+  # ./install.sh --unattended --tag dev auf dem leeren Runner (DOMAIN=localhost), danach ./update.sh auf denselben
+  # Stand; jeweils alle Dienste gesund, Seiten über Caddy, Scanner-Sperre, Admin-Konto, manage.py doctor mit Abgleich
+  # der .env (deploy/scripts/installation_rauchtest.sh). Die Images sind die veröffentlichten (Tag dev): Der Test prüft
+  # Installer, Update, Compose und Caddyfile, nicht den Code dieses Standes.
+  compose-installation:
+    name: Compose-Installation (install.sh, update.sh)
+    needs: changes
+    if: needs.changes.outputs.compose_installation == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Installation und Update
+        run: deploy/scripts/installation_rauchtest.sh --tag dev
 
   # ===========================================================================
   # Sicherung: Wiederherstellung auf einen Zeitpunkt im Rundlauf (Issue #1303), Schlüsseltresor (#1696)
@@ -2190,6 +2266,7 @@ jobs:
       - docker-build
       - kubernetes
       - kubernetes-rauchtest
+      - compose-installation
       - sicherung
       - codeql
     runs-on: ubuntu-latest
