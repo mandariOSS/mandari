@@ -49,8 +49,8 @@ ZIEL_UNBEKANNT: Final = "Das Ziel der Anlage ist nicht bekannt."
 INHALT_UNBEKANNT: Final = "Der Inhalt ist nicht bekannt."
 FEHLENDES_RECHT: Final = "Fehlende Berechtigung"
 DATEI_FEHLT: Final = (
-    "Die Datei liegt dem Befehl nicht bei. Dateien gehen nur aus der Oberfläche mit, bis die Schnittstelle Anlagen "
-    "überträgt."
+    "Die Datei liegt dem Befehl nicht bei. Über die Schnittstelle kommt sie als Teil „attachment“ einer Anfrage mit "
+    "multipart/form-data."
 )
 DATEI_PASST_NICHT: Final = "Die Datei passt nicht zu Größe und SHA-256 im Inhalt."
 GRUND_FEHLT: Final = "Bitte einen Grund für die Löschung angeben."
@@ -231,7 +231,8 @@ def _datei(kontext: Kontext) -> UploadedFile[bytes]:
     anlagen = kontext.command.attachments
     handle = anlagen.get(angabe["sha256"])
     if handle is None:
-        raise CommandError.rule(DATEI_FEHLT, "upload")
+        # Eine Datei liegt bei, aber mit anderem Inhalt als angegeben: passt nicht, statt „fehlt“
+        raise CommandError.rule(DATEI_PASST_NICHT if anlagen else DATEI_FEHLT, "upload")
     if set(anlagen) != {angabe["sha256"]} or _messen(handle) != (angabe["size"], angabe["sha256"]):
         raise CommandError.rule(DATEI_PASST_NICHT, "upload")
     if isinstance(handle, UploadedFile):

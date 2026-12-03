@@ -235,6 +235,32 @@ Rückverweis auf den TOP (`modified` unverändert); Datenstand alt → im Sync-P
 Fenster halten) und Abbrüche durch Zeitüberschreitung oder Schutzschalter ansehen; Fehlbestand an der Quelle →
 Vollabgleich vollständig? (`last_successful_full_sync`, Zeitscheiben, Fortsetzung).
 
+## Dienste je Rolle: Gesundheit, Metriken, Rückfall
+
+Jede Rolle läuft als eigener Container aus einem der drei Images (Anwendung, Ingestor, Website) oder aus einem
+fremden Image; Compose und Helm-Chart haben dieselben Dienste (`deploy/kubernetes/dienste_abgleichen.py` prüft das
+in jeder Änderung am Chart). Die Tabelle nennt je Rolle, woran der Betrieb ihren Zustand sieht und was ohne sie
+geschieht. Wann ein Teil ein eigener Dienst wird, regelt die
+[ADR Installationsprofile](adr/20261128-installationsprofile.md), Abschnitt 4 (Kriterien D1 bis D6).
+
+| Rolle | Compose-Dienst / Helm | Gesundheit | Metriken | Ohne sie (Rückfall) |
+|---|---|---|---|---|
+| Anwendung | `mandari` / Deployment `mandari` | `/health/live/` (Neustart), `/health/ready/` (keine Anfragen zuteilen), unten | `/metrics/` an Port 8000 (Abschnitt „Metriken“) | keine Seiten; Rückfall des Images mit `update.sh --rollback` bzw. `deploy.sh rollback` |
+| Webserver | `caddy` / Container `proxy` im Pod der Anwendung (`proxy.enabled`) | Compose: Prozess läuft; Helm: TCP-Probe | Compose: Zugriffslog (`/data/access.log`, 14 Tage); Helm: keines (Zugriffe protokolliert der Ingress-Controller) | Helm: `proxy.enabled=false`, der Service zeigt direkt auf die Anwendung (ohne Scanner-Sperre und Header) |
+| Worker | `worker` / `mandari-worker` | Heartbeat-Datei (jünger als 60 s), `/health` an Port 9091; `/health/worker/` der Anwendung | `/metrics` an Port 9091 (Aufträge, Rückstand, Lebenszeichen je Rolle) | keine Zeitpläne, Ereignisse, Mails aus der Warteschlange; `/health/` meldet „degraded“ |
+| Texterkennung und KI | `worker-heavy` / `mandari-worker-heavy` | wie Worker | wie Worker; `mandari_tasks_*` mit `queue="ocr"`, `"ai"`; Abschnitt „Dokumentkette“ | Hauptworker bedient `ocr` und `ai` (Helm `worker.heavy.enabled=false`, Compose `--queues` des Dienstes `worker` ergänzen) |
+| Live-Übertragungen | `worker-live` / `mandari-worker-live` | wie Worker | wie Worker, `queue="live"` | Hauptworker bedient `live` (Helm `worker.live.enabled=false`, Compose `live` in `--queues` des Dienstes `worker` ergänzen) |
+| Abruf der RIS | `ingestor` / `mandari-ingestor` | Lebenszeichen in Redis (`mandari:ingestor:heartbeat`), `/health` an Port 9090; Abschnitt „Ingestor-Daemon und Sync-Läufe“ | `/metrics` an Port 9090 | kein neuer Bestand, alles andere läuft weiter; Betriebsmonitor und Alarm nach 6 Stunden |
+| Datenbank | `postgres` / StatefulSet `mandari-postgres` | `pg_isready` | `pg_stat_statements` (DEPLOYMENT.md, „Teuerste Abfragen“) | keiner: Ausfall der Installation |
+| Cache | `redis` / StatefulSet `mandari-redis` | `ping` | – | `/health/ready/` rot; Sitzungen bleiben in der Datenbank (`cached_db`) |
+| Suchindex | `elasticsearch` / StatefulSet `mandari-elasticsearch` | `/_cluster/health`; `manage.py doctor --nur suchindex` | – | Suche über die Datenbank (langsamer); Helm `elasticsearch.enabled=false` setzt `HEALTH_READY_OPTIONAL=elasticsearch` |
+| PDF (optional) | `gotenberg`, Profil `pdf` / `mandari-gotenberg` (`gotenberg.enabled`) | `/health` | – | PDF über xhtml2pdf wie vor #1584 (ohne `GOTENBERG_URL` oder bei Fehler von selbst) |
+| Website (optional) | `website` / `mandari-website` | `/health/` an Port 8001 | – | Marketing-Seiten fehlen, die Anwendung läuft |
+| Sicherung | Host-Cron mit `backup.sh` / Deployment `mandari-backup` | Compose: `backup.sh --verify`; Helm: Bereitschaft des Pods (nicht bereit, wenn die letzte gelungene Sicherung älter als 26 Stunden ist), Protokoll mit `kubectl logs deploy/mandari-backup` | – | keine neue Sicherung; die Anwendung läuft weiter |
+
+Alle Prüfungen auf einmal, samt Mailserver, Objektspeicher, KI und Geodiensten: `manage.py doctor` bzw. im Admin
+**System › Integrationen** (DEPLOYMENT.md, „Konfiguration prüfen“).
+
 ## Liveness und Readiness
 
 Zwei Endpunkte, zwei Fragen (Issue #231):

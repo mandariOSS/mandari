@@ -224,10 +224,9 @@ jobs:
               - '!mandari/Dockerfile'
               - '!mandari/docker-entrypoint.sh'
             # Eine OpenAPI-Beschreibung aller Bereiche (Issue #1205): Ob die eingecheckte Datei zum Code passt,
-            # prüft der Job "Test"; hier zählt nur, was die Datei, die Befehle und die Ausnahmeliste ändert
+            # prüft der Job "Test"; hier zählt nur, was die Datei, die Befehle und die Liste ohne Scopes ändert
             schnittstelle:
               - 'docs/schnittstelle/**'
-              - 'mandari/hub/api/openapi/befehle_ohne_endpunkt.json'
               - 'mandari/hub/api/openapi/operationen_ohne_scope.json'
               - 'mandari/hub/contracts/schemas/**'
               - 'scripts/check_schnittstelle.py'
@@ -579,6 +578,25 @@ jobs:
       - name: Views schreiben nur über Befehle (ORM-Schreibzugriffe dürfen nur sinken)
         if: ${{ !cancelled() }}
         run: python scripts/check_view_writes_ratchet.py
+
+      # Verschlüsselung aller Inhalte einer Organisation (Issue #1695): Die Liste der Inhaltsfelder, die noch im
+      # Klartext stehen (mandari/apps/common/klartext_offen.json), darf gegenüber dem Basisstand nur kürzer werden,
+      # ebenso die begründeten Ausnahmen (KLARTEXT_BEGRUENDET); eine neue Ausnahme nur mit dem Label
+      # "klartext-freigabe". In der Merge-Queue gibt es keine Labels: Dort zählt die offene Liste, die Ausnahmen hat der
+      # Pull Request schon geprüft. Dass jedes Inhaltsfeld eingeordnet ist, prüft der Job "Test"
+      # (apps/common/tests/test_crypto_inventar.py).
+      - name: Klartext-Inhalte einer Organisation (Listen dürfen nur kürzer werden)
+        if: ${{ !cancelled() }}
+        env:
+          BASIS: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          KLARTEXT_FREIGABE: ${{ github.event_name == 'merge_group' || contains(github.event.pull_request.labels.*.name, 'klartext-freigabe') }}
+        run: |
+          if [ -n "$BASIS" ]; then
+            git fetch --no-tags --depth=1 origin "$BASIS"
+            python scripts/check_klartext_ratchet.py --basis "$BASIS"
+          else
+            python scripts/check_klartext_ratchet.py
+          fi
 
       - name: Ratchet (Inline-Skripte/-Styles, Template-Größe dürfen nicht zunehmen)
         if: ${{ !cancelled() }}
@@ -1546,7 +1564,7 @@ jobs:
   # ===========================================================================
   # docs/schnittstelle/openapi.json entsteht aus dem Code (manage.py schnittstelle_beschreibung); dass die Datei
   # aktuell ist, prüft der Job "Test" (hub/api/tests/test_schnittstelle.py). Dieser Job prüft die Datei selbst:
-  # gültiges OpenAPI 3.1, jeder registrierte Befehl mit Endpunkt (Ausnahmeliste darf nur kürzer werden) und keine
+  # gültiges OpenAPI 3.1, jeder registrierte Befehl mit Endpunkt (ohne Ausnahmen, #1588) und keine
   # brechende Änderung gegenüber dem Basisstand des Pull Requests bzw. der Merge-Queue (oasdiff). Gibt es die Datei
   # im Basisstand noch nicht oder keinen Basisstand (Wochenlauf, push auf main), entfällt der Vergleich.
   schnittstelle:
@@ -1595,7 +1613,7 @@ jobs:
           pip install "openapi-spec-validator==0.9.0"
           openapi-spec-validator docs/schnittstelle/openapi.json
 
-      - name: Befehlsparität (Ausnahmeliste darf nur kürzer werden)
+      - name: Befehlsparität ohne Ausnahmen, Operationen ohne Scope nur weniger
         env:
           BASIS: ${{ steps.basis.outputs.ref }}
         run: |
