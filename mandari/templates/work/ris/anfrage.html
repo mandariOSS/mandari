@@ -12,7 +12,9 @@ alles andere 32–36 px (Maße der Arbeitsflächen).
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Anfrage beantworten" dicht data-testid="anfrage-kopf"
-    text="Aus einer Bürger- oder Presseanfrage entsteht ein Antwortentwurf, der seine Fundstellen aus den Ratsdaten als Fußnoten nennt. Sie prüfen und versenden selbst." />
+    text="Aus einer Bürger- oder Presseanfrage entsteht ein Antwortentwurf, der seine Fundstellen aus den Ratsdaten als Fußnoten nennt. Sie prüfen und versenden selbst.">
+    <c-slot name="aktionen"><c-ui.button href="{% url 'work:ris_anfrage_auswertung' org_slug=organization.slug %}" variant="secondary" size="sm" icon="list-ordered">Auswertung</c-ui.button></c-slot>
+</c-rahmen.kopfband>
 {% endblock %}
 
 {% block work_content %}
@@ -62,7 +64,7 @@ alles andere 32–36 px (Maße der Arbeitsflächen).
             <li>Ein Programm prüft Fundstellen, Zahlen und Daten gegen das, was abgerufen wurde, und markiert Absätze, die Sie ansehen müssen. Aussagen ohne Zahlen und Daten prüft es nicht.</li>
             <li>Sie ergänzen die Haltung Ihrer Fraktion, prüfen den Entwurf gegen die Fundstellen und versenden aus Ihrem Mailprogramm.</li>
         </ol>
-        <p class="mt-3 text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if eigene_quellen %}An den KI-Dienst gehen das Anliegen, öffentliche Ratsdaten und passende Abschnitte aus Ordnern, die Ihre Organisation als Quelle für Entwürfe freigegeben hat. Anrede, Ihr Name und alle anderen Inhalte Ihrer Fraktion bleiben in mandari.{% else %}An den KI-Dienst gehen nur das Anliegen und öffentliche Ratsdaten. Anrede, Ihr Name und alle Inhalte Ihrer Fraktion bleiben in mandari.{% endif %} Gespeichert wird der Entwurf nur, wenn Sie ihn als Dokument übernehmen.</p>
+        <p class="mt-3 text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if eigene_quellen %}An den KI-Dienst gehen das Anliegen, öffentliche Ratsdaten und passende Abschnitte aus Ordnern, die Ihre Organisation als Quelle für Entwürfe freigegeben hat. Anrede, Ihr Name und alle anderen Inhalte Ihrer Fraktion bleiben in mandari.{% else %}An den KI-Dienst gehen nur das Anliegen und öffentliche Ratsdaten. Anrede, Ihr Name und alle Inhalte Ihrer Fraktion bleiben in mandari.{% endif %} Gespeichert wird der Entwurf nur, wenn Sie ihn als Dokument übernehmen; für die Auswertung zählt mandari je Monat Entwürfe und Schlagworte, ohne Anfrage, Entwurf oder Person.</p>
     </c-rahmen.band>
 </div>
 

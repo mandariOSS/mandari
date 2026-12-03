@@ -86,6 +86,13 @@ text = """Unter „Verbundene Anwendungen“ in Ihrem Personenmenü und auf Ihre
 [[eintrag]]
 datum = 2026-12-02
 version = ""
+bereich = "recherche"
+titel = "Die Auswertung zeigt, wozu Anfragen kommen und was offen bleibt."
+text = """Unter „Anfrage beantworten“ führt „Auswertung“ zu den Zahlen Ihrer Antwortentwürfe der letzten zwölf Monate: Bürger- und Presseanfragen je Monat, die häufigsten Themen und die Themen, zu denen die Ratsdaten nicht reichten. Gespeichert sind dafür nur Zahlen und einzelne Schlagworte, nie die Anfrage, der Entwurf oder wer ihn erstellt hat."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
 bereich = "dokumente"
 titel = "Ordner lassen sich als Quelle für KI-Entwürfe freigeben."
 text = """Unter „Ordner bearbeiten“ geben Sie einen Ordner mit Wahlprogramm, Pressemitteilungen oder Positionspapieren als Quelle für Entwürfe frei. Antwortentwürfe, Fragen an die Ratsdaten und die Schreibhilfe zitieren dann auch daraus, mit Seite und als eigene Quelle gekennzeichnet. Gelesen werden nur Dokumente, die Ihre ganze Organisation sieht. Den Schalter gibt es, wenn Ihre KI dafür zugelassen ist."""

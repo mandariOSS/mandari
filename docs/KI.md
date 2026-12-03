@@ -181,8 +181,9 @@ Organisation und senden nur die Eingabe und öffentliche Ratsdaten an den KI-Die
    Aussagen gegen die Quellen prüfen“. Im Dokument trägt der Text keine maschinenlesbare Kennzeichnung mehr (wie
    Text aus der Schreibhilfe im Editor): Ab der Übernahme bearbeitet und verantwortet ihn die Fraktion.
 
-Gespeichert wird nur der Verbrauch, weder Anfrage noch Entwurf, solange niemand den Entwurf als Dokument übernimmt;
-dann liegen beide verschlüsselt im Inhalt des Dokuments. Versendet wird nichts.
+Gespeichert wird der Verbrauch und für die Auswertung (unten) je Monat Zahlen und Schlagworte, nie Anfrage oder
+Entwurf, solange niemand den Entwurf als Dokument übernimmt; dann liegen beide verschlüsselt im Inhalt
+des Dokuments. Versendet wird nichts.
 
 ### Eine Darstellung für Antworten aus den Ratsdaten
 
@@ -215,6 +216,20 @@ Adressen der öffentlichen Seiten im Bürgerportal (`Belegt.editor_html`, Platzh
 „Bearbeiten“. Jede übernommene Antwort bringt ihr eigenes Verzeichnis ab [1] mit; wer zwei Antworten übernimmt,
 gleicht die Nummern selbst an. „Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage
 nichts, zeigt die Antwort nur die offenen Punkte und lässt sich nicht übernehmen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
+
+### Auswertung der Anfragen
+
+Schritt 6 von #1488 (`apps/work/ris/auswertung.py`, Seite „Auswertung“ neben „Anfrage beantworten“, Recht
+`ris.view`): Je Organisation, Monat und Art der Anfrage zählt eine Zeile (`AnfrageStatistik`) die Antwortentwürfe,
+die mit offenen Punkten und die Schlagworte, getrennt nach allen Entwürfen und denen mit offenen Punkten (wozu die
+Ratsdaten nicht reichten). Die Schlagworte nennt das Modell in einer letzten Zeile `THEMEN:` (ein bis drei Themen
+aus dem festen Katalog `THEMEN_KATALOG`, etwa Radverkehr, Haushalt, Schule); sie wird vor dem Aufbereiten aus der
+Antwort gelöst und steht nie im Brief.
+
+Ohne Bezug zu Personen: Die Zeile kennt weder Anfrage noch Entwurf, Anrede, Person, Zeitpunkt noch die offenen Punkte
+als Sätze, nur den Monat. Gespeichert wird nur ein Thema aus dem Katalog; ein Name, eine Straße oder ein Ort aus der
+Anfrage fällt so immer weg. Die Seite zeigt ein Schlagwort erst ab zwei Entwürfen. Zeilen älter als 13 Monate löscht
+jede Erfassung. Die Erfassung kann einen Entwurf nie verhindern.
 
 ### Wissensbasis der Fraktion
 

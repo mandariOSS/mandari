@@ -18,9 +18,13 @@ Abgleich ihn selbst weg.
 
 from __future__ import annotations
 
+import json
 import uuid
+from typing import Any
 
 from django.db import models
+
+from apps.common.encryption import EncryptedTextField, EncryptionMixin
 
 
 class RisAnker(models.Model):
@@ -118,3 +122,58 @@ class RisNeuzuordnung(models.Model):
 
     def __str__(self) -> str:
         return f"{self.art} {self.von} → {self.nach or '–'} ({self.ergebnis})"
+
+
+class AnfrageStatistik(EncryptionMixin, models.Model):
+    """
+    Auswertung der Antwortentwürfe (Issue #1488, Schritt 6): je Organisation, Monat und Art der Anfrage die Zahl der
+    Entwürfe, wie viele davon offene Punkte hatten, und Schlagworte, ohne Bezug zu einzelnen Personen.
+
+    Bewusst ohne Anfrage, Entwurf, Anrede, Person, Zeitpunkt und ohne die offenen Punkte selbst (Sätze aus einer Anfrage
+    können Namen tragen): Eine Zeile sammelt alle Entwürfe eines Monats. Die Schlagworte nennt das Modell (Zeile
+    ``THEMEN:``), nur aus dem festen Katalog (``apps.work.ris.auswertung.THEMEN_KATALOG``); sie liegen verschlüsselt
+    wie jeder Inhalt der Organisation (#1695). Zeilen älter als 13 Monate löscht jede Erfassung.
+    """
+
+    ARTEN = (("buerger", "Bürgeranfrage"), ("presse", "Presseanfrage"))
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        "tenants.Organization", on_delete=models.CASCADE, related_name="anfrage_statistik", verbose_name="Organisation"
+    )
+    monat = models.DateField("Monat", help_text="Erster Tag des Monats")
+    art = models.CharField("Art der Anfrage", max_length=20, choices=ARTEN)
+    anzahl = models.PositiveIntegerField("Entwürfe", default=0)
+    mit_offenen_punkten = models.PositiveIntegerField("Entwürfe mit offenen Punkten", default=0)
+    #: Schlagwort → Zahl der Entwürfe, als JSON (``zaehler("themen")``)
+    themen_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Themen")
+    #: Schlagwort → Zahl der Entwürfe mit offenen Punkten (wozu die Ratsdaten nicht reichten)
+    themen_offen_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Themen mit offenen Punkten")
+
+    class Meta:
+        verbose_name = "Auswertung der Anfragen"
+        verbose_name_plural = "Auswertungen der Anfragen"
+        ordering = ["-monat", "art"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "monat", "art"], name="work_anfragestatistik_eine_je_monat")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.monat:%m/%Y} {self.art}: {self.anzahl}"
+
+    def get_encryption_organization(self) -> Any:
+        return self.organization
+
+    def zaehler(self, feld: str) -> dict[str, int]:
+        """Schlagwort → Zahl aus ``themen`` oder ``themen_offen``; Unlesbares gilt als leer."""
+        roh = getattr(self, f"get_{feld}_decrypted")() or ""
+        try:
+            daten = json.loads(roh) if roh else {}
+        except ValueError:
+            return {}
+        if not isinstance(daten, dict):
+            return {}
+        return {str(k): int(v) for k, v in daten.items() if isinstance(v, int)}
+
+    def zaehler_setzen(self, feld: str, werte: dict[str, int]) -> None:
+        getattr(self, f"set_{feld}_encrypted")(json.dumps(werte, ensure_ascii=False, sort_keys=True))
