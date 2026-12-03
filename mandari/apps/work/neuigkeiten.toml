@@ -33,6 +33,13 @@
 [[eintrag]]
 datum = 2026-12-02
 version = ""
+bereich = "person"
+titel = "Sie sehen, was eine verbundene Anwendung in Ihrem Namen abgerufen hat."
+text = """Unter „Verbundene Anwendungen“ in Ihrem Personenmenü und auf Ihrer Profilseite „Sicherheit“ steht bei jeder Anwendung, wann sie zuletzt auf mandari zugegriffen hat. Auf der Seite „Verbundene Anwendungen“ sehen Sie dazu ihre letzten Abrufe. Passt etwas nicht, widerrufen Sie den Zugang dort mit einem Klick."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
 bereich = "dokumente"
 titel = "Die Schreibhilfe sucht Fakten aus den Ratsdaten, mit Fundstellen."
 text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten, zeigt, wozu die Ratsdaten nichts liefern, und lässt sich mit Quellenverzeichnis an der Schreibmarke einfügen. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""

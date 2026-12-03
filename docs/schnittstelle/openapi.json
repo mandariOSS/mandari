@@ -37,6 +37,10 @@
     {
       "name": "Protokolldienst",
       "description": "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je TOP als Vorschlag für die Protokollführung, dazu der Ereignisfeed der Sitzungen (Planung, Ablauf im Cockpit, Ergebnisse, Rückmeldung zu den Vorschlägen; nur Öffentliches). Anmeldung mit einem an den Mandanten gebundenen Dienstkonto (Scopes niederschrift:vorschlagen und sitzungsereignisse:lesen)."
+    },
+    {
+      "name": "Work",
+      "description": "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten und die Aufgaben, die sie sehen darf; nie Nichtöffentliches. Scope work:lesen; geschrieben wird über die Befehle von Work (work:schreiben)."
     }
   ],
   "paths": {
@@ -13819,6 +13823,35 @@
         },
         "tags": [
           "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/": {
+      "get": {
+        "operationId": "apps_work_abfragen_organisationen",
+        "summary": "Meine Organisationen",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrganisationen"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
         ]
       }
     },
@@ -32440,6 +32473,92 @@
         },
         "tags": [
           "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{organisation}/aufgaben/": {
+      "get": {
+        "operationId": "apps_work_abfragen_aufgaben",
+        "summary": "Aufgaben einer Organisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "meine",
+            "schema": {
+              "default": false,
+              "description": "Nur eigene, zugewiesene und geteilte Aufgaben",
+              "title": "Meine",
+              "type": "boolean"
+            },
+            "required": false,
+            "description": "Nur eigene, zugewiesene und geteilte Aufgaben"
+          },
+          {
+            "in": "query",
+            "name": "erledigte",
+            "schema": {
+              "default": false,
+              "description": "Auch erledigte Aufgaben",
+              "title": "Erledigte",
+              "type": "boolean"
+            },
+            "required": false,
+            "description": "Auch erledigte Aufgaben"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkAufgaben"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
         ]
       }
     },
@@ -51408,6 +51527,231 @@
           "items"
         ],
         "title": "VorschlaegeIn",
+        "type": "object"
+      },
+      "WorkAufgabe": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "type": "string"
+          },
+          "status": {
+            "description": "todo, in_progress oder done",
+            "title": "Status",
+            "type": "string"
+          },
+          "prioritaet": {
+            "description": "urgent, high, medium oder low",
+            "title": "Prioritaet",
+            "type": "string"
+          },
+          "erledigt": {
+            "title": "Erledigt",
+            "type": "boolean"
+          },
+          "erledigt_am": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erledigt Am"
+          },
+          "faellig_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faellig Am"
+          },
+          "sichtbarkeit": {
+            "description": "private, shared oder organization",
+            "title": "Sichtbarkeit",
+            "type": "string"
+          },
+          "zustaendig": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der zuständigen Person",
+            "title": "Zustaendig"
+          },
+          "meine": {
+            "description": "Die Person hat sie angelegt, ist zuständig oder hat sie geteilt bekommen",
+            "title": "Meine",
+            "type": "boolean"
+          },
+          "geaendert_am": {
+            "format": "date-time",
+            "title": "Geaendert Am",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "titel",
+          "beschreibung",
+          "status",
+          "prioritaet",
+          "erledigt",
+          "erledigt_am",
+          "faellig_am",
+          "sichtbarkeit",
+          "zustaendig",
+          "meine",
+          "geaendert_am"
+        ],
+        "title": "WorkAufgabe",
+        "type": "object"
+      },
+      "WorkAufgaben": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkAufgabe"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/WorkSeite"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "WorkAufgaben",
+        "type": "object"
+      },
+      "WorkOrganisation": {
+        "properties": {
+          "kurzname": {
+            "description": "Kurzname wie in /work/<kurzname>/ und in den Adressen der Befehle",
+            "title": "Kurzname",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "gast": {
+            "description": "Gastzugang (ohne Rechte in der Organisation)",
+            "title": "Gast",
+            "type": "boolean"
+          },
+          "rollen": {
+            "items": {
+              "$ref": "#/components/schemas/WorkRolle"
+            },
+            "title": "Rollen",
+            "type": "array"
+          },
+          "rechte": {
+            "description": "Wirksame Rechte der Person (Rechtemodell von Work)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Rechte",
+            "type": "array"
+          },
+          "befehle": {
+            "description": "Präfix der Befehle dieser Organisation",
+            "title": "Befehle",
+            "type": "string"
+          },
+          "aufgaben": {
+            "description": "Adresse der Aufgaben dieser Organisation",
+            "title": "Aufgaben",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kurzname",
+          "name",
+          "gast",
+          "rollen",
+          "rechte",
+          "befehle",
+          "aufgaben"
+        ],
+        "title": "WorkOrganisation",
+        "type": "object"
+      },
+      "WorkOrganisationen": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkOrganisation"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "WorkOrganisationen",
+        "type": "object"
+      },
+      "WorkRolle": {
+        "properties": {
+          "name": {
+            "description": "Name der Rolle in der Organisation",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "WorkRolle",
+        "type": "object"
+      },
+      "WorkSeite": {
+        "properties": {
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "WorkSeite",
         "type": "object"
       },
       "befehl.attendance.respond.v1": {

@@ -21,6 +21,7 @@ stehen in der gemeinsamen Beschreibung:
 |---|---|
 | `/api/v1/session/` | [Session-API v1](#session-api-v1), auch in der gemeinsamen Beschreibung |
 | `/api/mandari/v1/<bereich>/<mandant>/befehle/` | [Befehle](#befehle-1588): jede Änderung als Befehl, auch in der gemeinsamen Beschreibung |
+| `/api/mandari/v1/work/` | Abfragen von Work im Namen einer Person (`work:lesen`): Organisationen, Aufgaben ([Eigene Anwendungen](schnittstelle/eigene-anwendungen.md)), auch in der gemeinsamen Beschreibung |
 | `/api/public/v1/` | öffentliche Fraktions-API (Token je Organisation), eigene Beschreibung; öffentliche Doku: docs.mandari.de/work/fraktions-api/ |
 | `/api/provisioning/`, `/api/provisioning/v2/` | [Provisioning-API](#provisioning-api), nur für den Betreiber |
 | `/api/insight/ki-bewertungen/` | Bewertungen der KI-Zusammenfassungen für das System des Betreibers ([Provisioning-API](#weitere-abrufe-mit-dem-schlüssel-der-version-2)) |
