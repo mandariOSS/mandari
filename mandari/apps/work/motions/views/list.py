@@ -28,7 +28,7 @@ from apps.work.ris import wissensbasis
 from apps.work.stats_text import documents_sentence, documents_sentence_links
 
 from .. import freigaben
-from ..administration_feedback import with_administration_reference
+from ..administration_feedback import fill_remote_references, with_administration_reference
 from ..models import (
     DocumentFolder,
     FolderGuestShare,
@@ -191,6 +191,9 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         amendments_by_parent = {}
         for amendment in amendments:
             amendments_by_parent.setdefault(amendment.parent_motion_id, []).append(amendment)
+
+        # Drucksachennummern von Einreichungen bei einer anderen Installation (verschlüsselt, Issue #542)
+        fill_remote_references([*page_obj, *amendments], self.organization)
 
         motion_rows = []
         for motion in page_obj:

@@ -35,7 +35,6 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from django.db.models import Case, CharField, F, OuterRef, Q, QuerySet, Subquery, Value, When
-from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
@@ -77,9 +76,12 @@ class Event:
 
 def feedback_for(motion: Motion) -> Feedback | None:
     """Aktueller, öffentlich zulässiger Rückmeldestand eines eingereichten Dokuments (oder None)."""
-    remote = remote_submission_for(motion)
-    if remote is not None:
-        return feedback_from_dict(remote.feedback) if remote.feedback else None
+    if motion.session_application_id is None:
+        if not motion.administration_status:
+            # Nie bei einer Verwaltung eingereicht: keine Abfrage (Seiten mit Abfragebudget)
+            return None
+        remote = remote_submission_for(motion)
+        return feedback_from_dict(remote.feedback) if remote is not None and remote.feedback else None
     application = motion.session_application
     if application is None or application.submitting_organization_id != motion.organization_id:
         return None
@@ -111,7 +113,7 @@ def remote_feedback_clean(data: Any) -> dict[str, Any]:
     decision = data.get("decision")
     return {
         "id": _text(data.get("id"), 36),
-        "tenant_name": _text(data.get("tenant_name"), 200),
+        "tenant_name": _text(data.get("tenant_name"), 255),
         "reference": _text(data.get("reference"), 100),
         "status": _text(data.get("status"), 40),
         "status_label": _text(data.get("status_label"), 100),
@@ -296,14 +298,23 @@ def with_administration_reference(queryset: QuerySet[Motion]) -> QuerySet[Motion
         .values("published_reference")[:1]
     )
     # Andere Installation (Issue #542): Nummer aus dem zuletzt abgerufenen Stand, nur bei veröffentlichter Vorlage
-    # Über F() statt KT("remote_submission__feedback__…"): KT löst eine rückwärtige 1:1-Beziehung auf deren
-    # Primärschlüssel auf und wendet die Schlüssel darauf an (PostgreSQL: „operator does not exist: uuid #>>“)
-    remote_reference = KeyTextTransform("reference", KeyTransform("paper", F("remote_submission__feedback")))
-    return queryset.annotate(
-        administration_reference=Coalesce(
-            Subquery(first_paper, output_field=CharField()), remote_reference, output_field=CharField()
-        )
-    )
+    return queryset.annotate(administration_reference=Subquery(first_paper, output_field=CharField()))
+
+
+def fill_remote_references(motions: Any, organization: Any) -> None:
+    """
+    Drucksachennummer für Einreichungen bei einer anderen Installation (Issue #542) an Dokumenten einer Liste setzen,
+    deren ``administration_reference`` leer ist. Der Stand liegt verschlüsselt und lässt sich nicht in der Abfrage
+    lesen; die Liste lädt ``remote_submission`` mit (``select_related``), entschlüsselt wird nur für diese Dokumente.
+    """
+    for motion in motions:
+        if getattr(motion, "administration_reference", "") or motion.session_application_id:
+            continue
+        remote = remote_submission_for(motion)
+        if remote is None:
+            continue
+        motion.organization = organization  # dieselbe Organisation, keine Abfrage beim Entschlüsseln
+        motion.administration_reference = remote.paper_reference
 
 
 def target_status(feedback: Feedback) -> str:
@@ -388,6 +399,8 @@ def sync_application(application_id: Any) -> list[Event]:
 
 #: Abstand der Abrufe ohne Wartezeit der Gegenstelle
 SYNC_INTERVAL = timedelta(minutes=15)
+#: Abzug vom Abstand nach einem erfolgreichen Abruf (Dauer eines Abrufs, höchstens die Gesamtfrist)
+SYNC_PUFFER = timedelta(minutes=1)
 #: So viele Einreichungen höchstens je Lauf
 SYNC_BATCH = 200
 #: Endgültige Antragsstände: Danach ändert sich nur noch der Beschluss nicht mehr
@@ -398,9 +411,7 @@ def remote_due(now: datetime | None = None) -> QuerySet[RemoteSubmission]:
     """Einreichungen, deren Stand jetzt abzurufen ist: nicht abgeschlossen, Wartezeit vorbei."""
     now = now or timezone.now()
     return (
-        RemoteSubmission.objects.filter(Q(next_sync_at__isnull=True) | Q(next_sync_at__lte=now))
-        .exclude(feedback__status__in=sorted(FINAL_STATUSES))
-        .exclude(feedback__decision__result__isnull=False)
+        RemoteSubmission.objects.filter(Q(next_sync_at__isnull=True) | Q(next_sync_at__lte=now), abgeschlossen=False)
         .order_by("feedback_at", "created_at")
     )
 
@@ -437,17 +448,28 @@ def _sync_remote(remote: RemoteSubmission) -> tuple[list[Event], Any]:
 
     if data == remote.feedback and not remote.sync_error:
         # Unverändert: nur den nächsten Abruf festhalten (keine weiteren Schreibvorgänge je Abruf)
-        RemoteSubmission.objects.filter(pk=remote.pk).update(next_sync_at=timezone.now() + SYNC_INTERVAL)
+        RemoteSubmission.objects.filter(pk=remote.pk).update(next_sync_at=_next_sync())
         return [], None
     feedback = feedback_from_dict(data)
     with transaction.atomic():
         locked = Motion.objects.select_for_update().get(pk=motion.pk)
-        RemoteSubmission.objects.filter(pk=remote.pk).update(
-            feedback=data,
-            feedback_at=timezone.now(),
-            next_sync_at=timezone.now() + SYNC_INTERVAL,
-            sync_error="",
-            reference=data["reference"] or remote.reference,
+        remote.motion = locked
+        remote.set_feedback(data)
+        if data["reference"]:
+            remote.set_reference_encrypted(data["reference"])
+        remote.abgeschlossen = is_final(data)
+        remote.feedback_at = timezone.now()
+        remote.next_sync_at = _next_sync()
+        remote.sync_error = ""
+        remote.save(
+            update_fields=[
+                "feedback_encrypted",
+                "reference_encrypted",
+                "abgeschlossen",
+                "feedback_at",
+                "next_sync_at",
+                "sync_error",
+            ]
         )
         _apply_status(locked, feedback)
         silent = not MotionAdministrationEvent.objects.filter(motion=locked).exists()
@@ -457,6 +479,26 @@ def _sync_remote(remote: RemoteSubmission) -> tuple[list[Event], Any]:
     for event in _collapse(new_events):
         _notify(motion, event.title, event.message)
     return new_events, None
+
+
+def _next_sync() -> datetime:
+    """
+    Nächster Abruf nach einem erfolgreichen: am Takt des Zeitplans, nicht am Ende dieses Abrufs. Eine Minute Puffer,
+    damit der nächste Lauf eine Einreichung nicht nur deshalb auslässt, weil ihr Abruf in diesem Lauf etwas dauerte.
+    """
+    return timezone.now() + SYNC_INTERVAL - SYNC_PUFFER
+
+
+def is_final(data: dict[str, Any]) -> bool:
+    """Endgültiger Stand (bereinigte Form): zurückgenommen, abgelehnt oder mit Beschluss; danach kein Abruf mehr."""
+    decision = data.get("decision")
+    return data.get("status") in FINAL_STATUSES or (isinstance(decision, dict) and bool(decision.get("result")))
+
+
+def apply_remote_feedback(motion: Motion, feedback: Feedback) -> list[Event]:
+    """Status und Ereignisse eines Stands übernehmen, ohne Benachrichtigung (erster Stand beim Festhalten)."""
+    _apply_status(motion, feedback)
+    return _record_events(motion, feedback)
 
 
 def _remote_state(remote: RemoteSubmission, *, error: str, wait: timedelta) -> None:

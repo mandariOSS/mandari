@@ -160,20 +160,27 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
 
         if not errors:
             skipped: list[str] = []
+            # Der Weg steht vor dem Senden fest und gilt auch für das Festhalten (Issue #542)
+            connection = ris_submission.get_connection(self.organization)
+            remote = connection is not None and connection.is_remote
             try:
                 # Befehl submission.submit an mandari Session, danach work.document.record_submission in Work
-                receipt = ris_submission.send_submission(motion, self.membership, form, skipped=skipped)
+                receipt = ris_submission.send_submission(
+                    motion, self.membership, form, skipped=skipped, connection=connection
+                )
             except ris_submission.SubmissionError as exc:
                 errors.append(str(exc))
             else:
-                connection = ris_submission.get_connection(self.organization)
-                remote = connection is not None and connection.is_remote
-                via = einreichung.ENTFERNT if remote else einreichung.SESSION
+                via = ris_submission.via_for(connection)
                 ergebnis = ausfuehren(
                     request, einreichung.FESTHALTEN, einreichung.inhalt(motion, receipt.aggregate_id, via)
                 )
                 if not ergebnis.ok:
-                    errors.append(ergebnis.meldung)
+                    # Die Verwaltung hat den Antrag schon; nur der Stand in Work fehlt (Wiederholung hält ihn fest)
+                    errors.append(
+                        f"{ergebnis.meldung} Der Antrag ist bei der Verwaltung eingegangen "
+                        f"(Eingangsnummer {receipt.reference})."
+                    )
                 else:
                     if remote:
                         self._submitted_remote(request, receipt, connection, skipped)

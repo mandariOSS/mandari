@@ -119,7 +119,10 @@ def adresse_pruefen(roh: str) -> str:
     from insight_core.services import safe_fetch
 
     adresse = (roh or "").strip().rstrip("/")
-    teile = urlsplit(adresse)
+    try:
+        teile = urlsplit(adresse)
+    except ValueError:
+        raise VerwaltungError("adresse") from None
     if (
         not teile.hostname
         or teile.scheme not in ("http", "https")
@@ -274,8 +277,14 @@ def transport() -> httpx.BaseTransport:
 
 def _zieladresse(adresse: str, url: str) -> str:
     """``url`` nur, wenn sie zur Installation unter ``adresse`` gehört (Schema, Host, Port, Pfad darunter)."""
-    basis, ziel = urlsplit(adresse), urlsplit(url)
-    if (ziel.scheme, ziel.netloc) != (basis.scheme, basis.netloc) or not ziel.path.startswith(basis.path or "/"):
+    try:
+        basis, ziel = urlsplit(adresse), urlsplit(url)
+    except ValueError:
+        raise VerwaltungError("antwort") from None
+    # Pfad der Installation an einer Segmentgrenze: /ris/api/… ja, /ris-alt/api/… nein
+    pfad = basis.path.rstrip("/")
+    unter_installation = not pfad or ziel.path == pfad or ziel.path.startswith(f"{pfad}/")
+    if (ziel.scheme, ziel.netloc) != (basis.scheme, basis.netloc) or not unter_installation:
         raise VerwaltungError("antwort")
     return url
 
@@ -317,8 +326,9 @@ def warten(wert: str | None) -> int | None:
     if not wert:
         return None
     wert = wert.strip()
-    if wert.isdigit():
-        return min(int(wert), MAX_WARTEN)
+    if wert.isascii() and wert.isdigit():
+        # Lange Ziffernfolgen gar nicht erst umwandeln (Grenze der Ganzzahlumwandlung)
+        return MAX_WARTEN if len(wert) > len(str(MAX_WARTEN)) else min(int(wert), MAX_WARTEN)
     try:
         zeitpunkt = parsedate_to_datetime(wert)
     except (TypeError, ValueError):
@@ -348,7 +358,7 @@ def pruefen(adresse: str, token: str) -> Gegenstelle:
         or not MANDANT.fullmatch(mandant)
         or not isinstance(name, str)
         or not name.strip()
-        or len(name) > 200
+        or len(name) > 255
         or not isinstance(kurzname, str)
         or not isinstance(rueckmeldung, str)
         or "{id}" not in rueckmeldung
@@ -369,7 +379,10 @@ def pruefen(adresse: str, token: str) -> Gegenstelle:
 
 def _rueckmeldeadresse(adresse: str, angabe: str) -> str:
     """Pfad der Angabe an Schema und Host der eingetragenen Adresse; ohne ``{id}`` im Pfad ``VerwaltungError``."""
-    teile, basis = urlsplit(angabe), urlsplit(adresse)
+    try:
+        teile, basis = urlsplit(angabe), urlsplit(adresse)
+    except ValueError:
+        raise VerwaltungError("antwort") from None
     if not teile.path.startswith("/") or "{id}" not in teile.path or teile.query or teile.fragment:
         raise VerwaltungError("antwort")
     url = f"{basis.scheme}://{basis.netloc}{teile.path}"
@@ -387,7 +400,7 @@ def client(connection: Any) -> HttpClient:
     return HttpClient(
         f"{adresse}{PFAD_BEFEHLE}",
         connection.get_remote_token(),
-        timeout=TIMEOUT.read or 10.0,
+        timeout=TIMEOUT,
         transport=transport(),
     )
 

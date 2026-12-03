@@ -107,7 +107,24 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("common.MailOutbox", "payload_encrypted", paths=_ORG, batch_size=_LARGE),
     # --- Work ----------------------------------------------------------------------------------
     # Einreichungs-Token einer Verwaltung in einer anderen Installation (Issue #542)
-    *_tenant("work.AdministrationConnection", "token_encrypted", paths=_ORG),
+    *_tenant(
+        "work.AdministrationConnection",
+        "token_encrypted",
+        "remote_url_encrypted",
+        "remote_tenant_encrypted",
+        "remote_tenant_name_encrypted",
+        "remote_feedback_url_encrypted",
+        paths=_ORG,
+    ),
+    # Einreichung bei einer Verwaltung in einer anderen Installation (Issue #542)
+    *_tenant(
+        "work.RemoteSubmission",
+        "remote_url_encrypted",
+        "reference_encrypted",
+        "tenant_name_encrypted",
+        "feedback_encrypted",
+        paths=("motion__organization",),
+    ),
     *_tenant("work.FactionMeeting", "protocol_encrypted", paths=_ORG),
     *_tenant(
         "work.FactionAgendaItem",

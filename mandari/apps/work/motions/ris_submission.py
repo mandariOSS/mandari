@@ -238,8 +238,8 @@ def connect_remote(organization, raw_token: str, membership, address: str):
     hashed = _token_hash(raw_token)
     _token_in_use(organization, hashed)
     now = timezone.now()
-    # Vorher verschlüsseln: Verbindung und Token entstehen in einem Schritt
-    token_encrypted = TenantEncryption(organization).encrypt(raw_token)
+    # Vorher verschlüsseln: Verbindung, Angaben der Gegenstelle und Token entstehen in einem Schritt (Issue #1695)
+    verschluesselung = TenantEncryption(organization)
     connection, _ = AdministrationConnection.objects.update_or_create(
         organization=organization,
         defaults={
@@ -247,11 +247,11 @@ def connect_remote(organization, raw_token: str, membership, address: str):
             "tenant": None,
             "token_hash": hashed,
             "token_prefix": raw_token[:8],
-            "remote_url": gegenstelle.adresse,
-            "remote_tenant": gegenstelle.mandant,
-            "remote_tenant_name": gegenstelle.name,
-            "remote_feedback_url": gegenstelle.rueckmeldung,
-            "token_encrypted": token_encrypted,
+            "remote_url_encrypted": verschluesselung.encrypt(gegenstelle.adresse),
+            "remote_tenant_encrypted": verschluesselung.encrypt(gegenstelle.mandant),
+            "remote_tenant_name_encrypted": verschluesselung.encrypt(gegenstelle.name),
+            "remote_feedback_url_encrypted": verschluesselung.encrypt(gegenstelle.rueckmeldung),
+            "token_encrypted": verschluesselung.encrypt(raw_token),
             "remote_error": "",
             "remote_error_at": None,
             "remote_checked_at": now,
@@ -267,7 +267,11 @@ def record_remote_error(connection, code: str) -> None:
     """Störung der Verbindung zu einer anderen Installation festhalten (Betriebsdaten, erscheint in den Einstellungen)."""
     from .models import AdministrationConnection
 
-    AdministrationConnection.objects.filter(pk=connection.pk).update(remote_error=code, remote_error_at=timezone.now())
+    # Nur für dieselbe Fassung der Verbindung: Hat die Organisation inzwischen einen neuen Token hinterlegt, gilt eine
+    # verspätete Antwort für den alten nicht für den neuen
+    AdministrationConnection.objects.filter(pk=connection.pk, token_hash=connection.token_hash).update(
+        remote_error=code, remote_error_at=timezone.now()
+    )
     connection.remote_error = code
 
 
@@ -281,11 +285,12 @@ def record_remote_reachable(connection) -> None:
 
     now = timezone.now()
     checked = connection.remote_checked_at
+    dieselbe = AdministrationConnection.objects.filter(pk=connection.pk, token_hash=connection.token_hash)
     if not connection.remote_error and checked is not None and now - checked < REACHABLE_EVERY:
+        # Kürzlich erreicht: nur eine inzwischen gespeicherte Störung (paralleler Aufruf) aufheben, sonst nichts schreiben
+        dieselbe.exclude(remote_error="").update(remote_error="", remote_error_at=None)
         return
-    AdministrationConnection.objects.filter(pk=connection.pk).update(
-        remote_error="", remote_error_at=None, remote_checked_at=now
-    )
+    dieselbe.update(remote_error="", remote_error_at=None, remote_checked_at=now)
     connection.remote_error, connection.remote_checked_at = "", now
 
 
@@ -321,10 +326,10 @@ def connect_with_token(organization, raw_token: str, membership):
             "connected_at": timezone.now(),
             "is_active": True,
             # Eine frühere Verbindung zu einer anderen Installation endet hier
-            "remote_url": "",
-            "remote_tenant": "",
-            "remote_tenant_name": "",
-            "remote_feedback_url": "",
+            "remote_url_encrypted": None,
+            "remote_tenant_encrypted": None,
+            "remote_tenant_name_encrypted": None,
+            "remote_feedback_url_encrypted": None,
             "token_encrypted": None,
             "remote_error": "",
             "remote_error_at": None,
@@ -612,10 +617,10 @@ def submit_motion(motion, membership, data: dict, *, skipped: list[str] | None =
     dieselbe Quittung von Session und hält sie dann fest.
     """
     key = idempotency_key(motion)
-    receipt = send_submission(motion, membership, data, skipped=skipped, key=key)
+    # Der Weg steht vor dem Senden fest und gilt auch für das Festhalten (keine zweite Abfrage der Verbindung)
     connection = get_connection(motion.organization)
-    via = "entfernt" if connection is not None and connection.is_remote else "session"
-    record_in_work(motion, membership, receipt.aggregate_id, key=key, via=via)
+    receipt = send_submission(motion, membership, data, skipped=skipped, key=key, connection=connection)
+    record_in_work(motion, membership, receipt.aggregate_id, key=key, via=via_for(connection))
     motion.refresh_from_db()
     return motion.session_application or _remote_submission(motion)
 
@@ -640,7 +645,20 @@ def record_in_work(motion: Any, membership: Any, submission_id: Any, *, via: str
         raise SubmissionError(str(exc.problem.detail)) from None
 
 
-def send_submission(motion, membership, data: dict, *, skipped: list[str] | None = None, key: str | None = None):
+def via_for(connection: Any) -> str:
+    """Weg des Festhaltens (``work.document.record_submission``) zur Verbindung, mit der eingereicht wurde."""
+    return "entfernt" if connection is not None and connection.is_remote else "session"
+
+
+def send_submission(
+    motion,
+    membership,
+    data: dict,
+    *,
+    skipped: list[str] | None = None,
+    key: str | None = None,
+    connection: Any = None,
+):
     """
     Antrag an die verbundene Verwaltung übergeben (Befehl ``submission.submit``); liefert die Quittung von Session.
     ``data`` enthält die geprüften Formularwerte, ``key`` den Schlüssel (sonst aus dem Dokument abgeleitet).
@@ -656,7 +674,8 @@ def send_submission(motion, membership, data: dict, *, skipped: list[str] | None
     """
     from hub.commands import Command, CommandError
 
-    connection = get_connection(motion.organization)
+    # ``connection``: die Verbindung, die der Aufrufer auch für das Festhalten nutzt (sonst hier gelesen)
+    connection = connection if connection is not None else get_connection(motion.organization)
     usable, reason = connection_state(connection)
     if not usable:
         raise SubmissionError(reason)
@@ -783,7 +802,14 @@ def record_remote_receipt(motion, membership, connection, feedback: dict) -> boo
     mit dem Token der Verbindung abgerufene Rückmeldestand des Antrags; dass er abrufbar ist, belegt die Einreichung.
     ``False``, wenn das Dokument schon mit diesem Antrag verknüpft ist (eine Wiederholung).
     """
-    from .administration_feedback import record_submission_key, remote_feedback_clean, send_receipt
+    from .administration_feedback import (
+        apply_remote_feedback,
+        feedback_from_dict,
+        is_final,
+        record_submission_key,
+        remote_feedback_clean,
+        send_receipt,
+    )
     from .models import Motion, RemoteSubmission
 
     feedback = remote_feedback_clean(feedback)
@@ -794,21 +820,26 @@ def record_remote_receipt(motion, membership, connection, feedback: dict) -> boo
         return False
     if existing is not None or locked.session_application_id:
         raise SubmissionError("Dieses Dokument wurde bereits eingereicht.")
-    if RemoteSubmission.objects.filter(remote_url=connection.remote_url, application_id=application_id).exists():
+    if RemoteSubmission.objects.filter(application_id=application_id).exists():
         raise SubmissionError("Dieser Antrag ist schon mit einem anderen Dokument verknüpft.")
 
-    RemoteSubmission.objects.create(
+    remote = RemoteSubmission(
         motion=locked,
-        remote_url=connection.remote_url,
         application_id=application_id,
-        reference=feedback["reference"],
-        tenant_name=feedback["tenant_name"] or connection.remote_tenant_name,
         submitted_at=_datetime(feedback["submitted_at"]) or timezone.now(),
-        feedback=feedback,
         feedback_at=timezone.now(),
+        abgeschlossen=is_final(feedback),
     )
+    remote.set_remote_url_encrypted(connection.remote_url)
+    remote.set_reference_encrypted(feedback["reference"])
+    remote.set_tenant_name_encrypted(feedback["tenant_name"] or connection.remote_tenant_name)
+    remote.set_feedback(feedback)
+    remote.save()
     _advance_submitted(locked)
     record_submission_key(locked, application_id)
+    # Der erste Stand gilt schon (etwa „eingegangen“): Status und Ereignisse wie bei jedem späteren Abruf, ohne Mail an
+    # die Person, die gerade eingereicht hat
+    apply_remote_feedback(locked, feedback_from_dict(feedback))
 
     connection.last_used_at = timezone.now()
     connection.save(update_fields=["last_used_at"])

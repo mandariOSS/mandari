@@ -1137,7 +1137,7 @@ def remote_submissions(organization: Organization) -> QuerySet[Any]:
 
     return (
         RemoteSubmission.objects.filter(motion__organization=organization)
-        .select_related("motion")
+        .select_related("motion__organization")
         .order_by("-submitted_at")[:20]
     )
 
