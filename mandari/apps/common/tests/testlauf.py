@@ -16,6 +16,8 @@ Aufteilung (``--teil=N/M``)
     ``mandari/testdauern.json``: die längste zuerst, jeweils auf den Teil mit der bisher kleinsten Summe.
     Dateien ohne Messwert zählen mit der mittleren Dauer je Test. Die Aufteilung hängt nur von den
     gesammelten Tests und dieser Datei ab und ist deshalb in jedem Teil und jedem xdist-Worker dieselbe.
+    Innerhalb des Teils stehen die Dateien nach ihrer Dauer, die längste zuerst; mit ``--dist loadfile
+    --no-loadscope-reorder`` beginnen die Worker so mit den langen Dateien (Issue #1113).
     Die Optionen dieser Erweiterung mit "=" angeben (``--teil=1/3``, ``--teil-protokoll=DIR``): Ohne Pfadangaben
     liest pytest die Befehlszeile vor dem Laden der Erweiterung und hielte den Wert sonst für einen Pfad.
 
@@ -127,9 +129,17 @@ def dauern_lesen(pfad: Path) -> tuple[dict[str, float], float]:
     return dauern, float(daten.get("je_test", 1.0))
 
 
+def gewichte(tests_je_datei: dict[str, int], dauern: dict[str, float], je_test: float) -> dict[str, float]:
+    """Erwartete Sekunden je Datei: der Messwert, sonst die Zahl der Tests mal die mittlere Dauer je Test."""
+    return {datei: dauern.get(datei, tests * je_test) for datei, tests in tests_je_datei.items()}
+
+
 def aufteilen(tests_je_datei: dict[str, int], dauern: dict[str, float], je_test: float, anzahl: int) -> list[list[str]]:
-    """Ganze Dateien auf ``anzahl`` Teile verteilen, längste zuerst auf den Teil mit der kleinsten Summe."""
-    gewicht = {datei: dauern.get(datei, tests * je_test) for datei, tests in tests_je_datei.items()}
+    """Ganze Dateien auf ``anzahl`` Teile verteilen, längste zuerst auf den Teil mit der kleinsten Summe.
+
+    Jeder Teil nennt seine Dateien in dieser Reihenfolge, die längste zuerst.
+    """
+    gewicht = gewichte(tests_je_datei, dauern, je_test)
     lasten = [0.0] * anzahl
     teile: list[list[str]] = [[] for _ in range(anzahl)]
     for datei in sorted(gewicht, key=lambda d: (-gewicht[d], d)):
@@ -137,6 +147,17 @@ def aufteilen(tests_je_datei: dict[str, int], dauern: dict[str, float], je_test:
         teile[ziel].append(datei)
         lasten[ziel] += gewicht[datei]
     return teile
+
+
+def laengste_zuerst(items: list[pytest.Item], reihenfolge: list[str]) -> list[pytest.Item]:
+    """Tests nach ``reihenfolge`` der Dateien ordnen; innerhalb einer Datei bleibt die gesammelte Reihenfolge.
+
+    pytest-xdist verteilt mit ``--dist loadfile --no-loadscope-reorder`` die Dateien in dieser Reihenfolge an
+    die Worker. Die längste zuerst: Sonst begann eine Datei von sechs Minuten erst gegen Ende, und ein Worker
+    lief noch Minuten allein weiter, während die anderen schon fertig waren (Issue #1113).
+    """
+    rang = {datei: i for i, datei in enumerate(reihenfolge)}
+    return sorted(items, key=lambda item: rang.get(datei_der_kennung(item.nodeid), len(rang)))
 
 
 def _json_schreiben(pfad: Path, daten: dict[str, Any]) -> None:
@@ -162,11 +183,15 @@ class _Aufteilung:
         if self.teil is not None:
             dauern, je_test = dauern_lesen(self.dauern)
             tests_je_datei = Counter(datei_der_kennung(item.nodeid) for item in items)
-            eigene = set(aufteilen(dict(tests_je_datei), dauern, je_test, self.teil.anzahl)[self.teil.nummer - 1])
+            reihenfolge = aufteilen(dict(tests_je_datei), dauern, je_test, self.teil.anzahl)[self.teil.nummer - 1]
+            eigene = set(reihenfolge)
             weg = [item for item in items if datei_der_kennung(item.nodeid) not in eigene]
             if weg:
                 config.hook.pytest_deselected(items=weg)
-                items[:] = [item for item in items if datei_der_kennung(item.nodeid) in eigene]
+            # sorted() ist stabil: Tests einer Datei behalten ihre Reihenfolge
+            items[:] = laengste_zuerst(
+                [item for item in items if datei_der_kennung(item.nodeid) in eigene], reihenfolge
+            )
         worker = getattr(config, "workerinput", {}).get("workerid")
         if self.protokoll is not None and worker in (None, "gw0"):
             _json_schreiben(
