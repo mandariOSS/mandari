@@ -40,8 +40,14 @@ pytestmark = [
 class _Browser(httpx.Client):
     """
     Spielt den Browser über http auf localhost: Keycloak (SameSite=None) und mandari ohne DEBUG setzen ihre Cookies mit
-    Secure, die ein Client über http sonst nicht zurückschickt.
+    Secure, die ein Client über http sonst nicht zurückschickt. Mit der Kennung eines Browsers, denn Abrufprogrammen
+    wie ``python-httpx`` legt mandari keine Sitzung an (Issue #1091) – der Vorgang der Anmeldung stünde in keiner.
     """
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(
+            headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"}, **kwargs
+        )
 
     def send(self, request: httpx.Request, **kwargs: Any) -> httpx.Response:
         antwort = super().send(request, **kwargs)

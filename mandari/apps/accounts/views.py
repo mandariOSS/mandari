@@ -43,7 +43,8 @@ from apps.common import module
 from apps.common.next_url import safe_next_url
 
 from . import anmeldeschritt, known_device, security_audit, security_notifications, webauthn_service
-from .anmeldeschritt import PENDING_2FA_MAX_AGE_SECONDS, PENDING_2FA_SESSION_KEY
+from .anmeldeschritt import PENDING_2FA_MAX_AGE_SECONDS
+from .anmeldeschritt import PENDING_2FA_SESSION_KEY as PENDING_2FA_SESSION_KEY  # bisheriger Ort, weiter importierbar
 from .forms import LoginForm, PasswordResetForm, RegistrationForm, SetPasswordForm
 from .models import LoginAttempt
 from .registration_notice import send_existing_account_notice
