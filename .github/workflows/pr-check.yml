@@ -660,6 +660,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: python scripts/check_frontend_ratchet.py
 
+      # Work im neuen Erscheinungsbild (Issue #951): Knöpfe, Flächen, Hinweise, Felder und Überlagerungen von Hand
+      # statt aus den Bausteinen dürfen nur weniger werden (Baseline scripts/work_bausteine_baseline.json)
+      - name: Bausteine statt Markup von Hand in Work (darf nur sinken)
+        if: ${{ !cancelled() }}
+        run: python scripts/check_work_bausteine_ratchet.py
+
       - name: Service-Layer-Ratchet (ORM-Zugriffe und lange Funktionen in Views dürfen nicht zunehmen, #160)
         if: ${{ !cancelled() }}
         run: python scripts/check_view_orm_ratio.py

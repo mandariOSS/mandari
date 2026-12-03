@@ -22,6 +22,14 @@
 # der Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-03
+version = "0.14.4"
+titel = "Der KI-Assistent speichert Ihre Fragen nicht mehr."
+text = """Bisher blieben die ersten 500 Zeichen jeder Frage gespeichert. Jetzt bleiben nur die Angaben für die \
+Nutzungsgrenze, und zwar acht Tage lang. Außerdem können die Ortsangaben auf der Karte bei Hetzner in \
+Rechenzentren in der Europäischen Union berechnet werden."""
+
+[[eintrag]]
 datum = 2026-12-02
 version = ""
 titel = "Die Suche findet Vorgänge auch über ihre Bedeutung."
