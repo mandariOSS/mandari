@@ -9,6 +9,8 @@ Mit ``siegel`` (signiertes Paket des Entwurfs, nur mit den Rechten motions.creat
 (Schritt 2, Befehl work.document.create_from_inquiry); das Formular sendet ohne HTMX und führt in den Editor.
 Kennzeichnung nach EU AI Act Art. 50 (Issue #938): sichtbar im Satz unter dem Blatt, maschinenlesbar über
 ``data-ai-generated`` genau am KI-Text (ohne Anrede, Gruß und Verzeichnis).
+Mit ``eingang_erledigt`` (Entwurf aus einer weitergeleiteten Anfrage per HTMX, Schritt 5) kommen außer der Reihe
+die Liste der weitergeleiteten Anfragen ohne die gelöschte und das Entfernen ihrer Kennung aus dem Formular mit.
 {% endcomment %}
 {% load befehle %}
 <section aria-labelledby="entwurf-titel" class="wf mt-8" data-testid="anfrage-entwurf">
@@ -58,3 +60,8 @@ Kennzeichnung nach EU AI Act Art. 50 (Issue #938): sichtbar im Satz unter dem Bl
     </div>
     {% endif %}
 </section>
+{% if eingang_erledigt %}
+<div id="anfrage-eingang-id" hx-swap-oob="delete"></div>
+<div id="anfrage-aus-eingang" hx-swap-oob="delete"></div>
+{% if eingang_konfiguriert %}{% include "work/ris/partials/anfrage_eingegangen.html" with oob=True %}{% endif %}
+{% endif %}
