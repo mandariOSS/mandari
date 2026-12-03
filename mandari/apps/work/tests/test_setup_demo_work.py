@@ -24,6 +24,7 @@ from django.utils import timezone
 
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_USERS
 from apps.common.demo_daten import demo_ext as _ext
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory
 from apps.tenants.models import Membership, Organization
 from apps.work.faction.models import FactionProtocolEntry
@@ -80,7 +81,11 @@ class TestDemoZeigtAllePunkte:
         standard = list(FactionStandardAgendaItem.objects.filter(organization=org).values_list("title", "visibility"))
         assert standard == demo.STANDARD_TAGESORDNUNG
 
-        vorige = FactionMeeting.objects.get(organization=org, title=demo.VERGANGENE_SITZUNG)
+        vorige = FactionMeeting.objects.get(
+            pk__in=pks_wo(
+                FactionMeeting.objects.filter(organization=org), "title", lambda w: w == demo.VERGANGENE_SITZUNG
+            )
+        )
         assert (vorige.status, vorige.protocol_status) == ("completed", "pending")
         anwesenheit = dict(
             FactionAttendance.objects.filter(meeting=vorige).values_list(
@@ -93,7 +98,11 @@ class TestDemoZeigtAllePunkte:
         arten = set(FactionProtocolEntry.objects.filter(meeting=vorige).values_list("entry_type", flat=True))
         assert arten == {"decision", "note", "action"}
 
-        sitzung = FactionMeeting.objects.get(organization=org, title=demo.KOMMENDE_SITZUNG)
+        sitzung = FactionMeeting.objects.get(
+            pk__in=pks_wo(
+                FactionMeeting.objects.filter(organization=org), "title", lambda w: w == demo.KOMMENDE_SITZUNG
+            )
+        )
         # Protokollkette (Issue #1295): jeweils der Termin davor, von der kommenden Sitzung über die Reihe (sofern
         # kein Feiertag den Montag streicht) zurück bis zur vergangenen; deren Protokoll genehmigt der Termin danach
         kette = [sitzung]
@@ -145,7 +154,9 @@ class TestDemoZeigtAllePunkte:
 
     def test_antrag_mit_kommentaren_und_aenderungsantraegen(self, demo_aufgebaut: Organization) -> None:
         org = demo_aufgebaut
-        entwurf = Motion.objects.get(organization=org, title=demo.ANTRAG_ENTWURF)
+        entwurf = Motion.objects.get(
+            pk__in=pks_wo(Motion.objects.filter(organization=org), "title", lambda w: w == demo.ANTRAG_ENTWURF)
+        )
         marken = set(re.findall(r'data-comment-id="([0-9a-f-]{36})"', entwurf.content))
         kommentare = MotionComment.objects.filter(motion=entwurf)
         assert marken == {str(k.mark_id) for k in kommentare.filter(mark_id__isnull=False)}
@@ -153,12 +164,18 @@ class TestDemoZeigtAllePunkte:
         assert kommentare.filter(parent__isnull=False).count() == 1
         assert kommentare.filter(mark_id__isnull=True, parent__isnull=True).count() == 1
 
-        zum_antrag = Motion.objects.get(organization=org, title=demo.AENDERUNG_ANTRAG)
+        zum_antrag = Motion.objects.get(
+            pk__in=pks_wo(Motion.objects.filter(organization=org), "title", lambda w: w == demo.AENDERUNG_ANTRAG)
+        )
         assert (zum_antrag.motion_type, zum_antrag.parent_motion) == (
             "amendment",
-            Motion.objects.get(organization=org, title=demo.ANTRAG_EINGEREICHT),
+            Motion.objects.get(
+                pk__in=pks_wo(Motion.objects.filter(organization=org), "title", lambda w: w == demo.ANTRAG_EINGEREICHT)
+            ),
         )
-        zur_vorlage = Motion.objects.get(organization=org, title=demo.AENDERUNG_VORLAGE)
+        zur_vorlage = Motion.objects.get(
+            pk__in=pks_wo(Motion.objects.filter(organization=org), "title", lambda w: w == demo.AENDERUNG_VORLAGE)
+        )
         assert zur_vorlage.parent_paper is not None and zur_vorlage.parent_motion is None
 
     def test_neues_design_ist_fuer_die_demo_an(self, demo_aufgebaut: Organization) -> None:
@@ -229,8 +246,14 @@ class TestSeitenJeRolle:
     @pytest.mark.parametrize("rolle", ROLLEN)
     def test_kein_serverfehler(self, demo_aufgebaut: Organization, anmelden: Any, rolle: str) -> None:
         org = demo_aufgebaut
-        sitzung = FactionMeeting.objects.get(organization=org, title=demo.KOMMENDE_SITZUNG)
-        entwurf = Motion.objects.get(organization=org, title=demo.ANTRAG_ENTWURF)
+        sitzung = FactionMeeting.objects.get(
+            pk__in=pks_wo(
+                FactionMeeting.objects.filter(organization=org), "title", lambda w: w == demo.KOMMENDE_SITZUNG
+            )
+        )
+        entwurf = Motion.objects.get(
+            pk__in=pks_wo(Motion.objects.filter(organization=org), "title", lambda w: w == demo.ANTRAG_ENTWURF)
+        )
         rat3 = OParlMeeting.objects.get(external_id=_ext("meeting", "rat-3"))
         browser = anmelden(rolle)
         pfade = [
@@ -248,7 +271,13 @@ class TestSeitenJeRolle:
             assert antworten[f"/work/{org.slug}/faction/{sitzung.pk}/"] == 200
 
     def test_nur_vereidigte_sehen_nichtoeffentliche_tops(self, demo_aufgebaut: Organization, anmelden: Any) -> None:
-        sitzung = FactionMeeting.objects.get(organization=demo_aufgebaut, title=demo.KOMMENDE_SITZUNG)
+        sitzung = FactionMeeting.objects.get(
+            pk__in=pks_wo(
+                FactionMeeting.objects.filter(organization=demo_aufgebaut),
+                "title",
+                lambda w: w == demo.KOMMENDE_SITZUNG,
+            )
+        )
         pfad = f"/work/{demo_aufgebaut.slug}/faction/{sitzung.pk}/"
         vereidigt = anmelden("vorsitz").get(pfad).content.decode()
         nicht_vereidigt = anmelden("unvereidigt").get(pfad).content.decode()

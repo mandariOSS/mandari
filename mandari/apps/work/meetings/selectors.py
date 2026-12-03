@@ -19,6 +19,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.work.organization import selectors as organization_selectors
 from apps.work.organization.selectors import MyCommittees
 from apps.work.ris.verknuepfungen import Hinweis, hinweise_fuer_tops
@@ -318,7 +319,8 @@ def linkable_documents(membership: Membership, query: str, *, limit: int = 50) -
         "-updated_at"
     )
     if query:
-        docs = docs.filter(title__icontains=query)
+        # Der Titel ist verschlüsselt (#1695): im Speicher suchen
+        docs = docs.filter(pk__in=treffer_im_speicher(docs, query, "title", grenze=limit))
     return list(docs[:limit])
 
 

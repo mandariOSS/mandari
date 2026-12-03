@@ -190,7 +190,7 @@ class Notification(Mandantenbezug, models.Model):
         default=NotificationType.SYSTEM_MESSAGE,
         verbose_name="Typ",
     )
-    title = models.CharField(max_length=255, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=255, verbose_name="Titel", einzeilig=True)
     message = VerschluesseltesTextfeld(verbose_name="Nachricht")
 
     # Optional link to related object

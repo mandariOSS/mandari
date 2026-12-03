@@ -24,6 +24,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.permissions import DEFAULT_ROLES
 from apps.work.faction import deletion
 from apps.work.faction.models import (
@@ -317,7 +318,7 @@ def test_audit_eintrag_haelt_die_zahlen_fest(sitzung: FactionMeeting, vorsitz: A
 
 @pytest.mark.django_db
 def test_aufgaben_bleiben_beim_loeschen_erhalten(sitzung: FactionMeeting, vorsitz: Any, client_for: Any) -> None:
-    aufgabe = Task.objects.get(title="Flyer")
+    aufgabe = Task.objects.get(pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Flyer"))
     _aktion(client_for(vorsitz.user), sitzung, action="delete", confirmation=DATUM)
 
     aufgabe.refresh_from_db()
@@ -501,7 +502,18 @@ def test_reihe_nur_mit_ihrem_namen_loeschen_termine_bleiben(
     client.post(_einstellungen(org), {**daten, "confirmation": "wöchentliche fraktionssitzung"})
 
     assert not FactionMeetingSchedule.objects.filter(pk=reihe.pk).exists()
-    assert FactionMeeting.objects.filter(organization=org, title__startswith="Termin", schedule=None).count() == 2
+    assert (
+        FactionMeeting.objects.filter(
+            organization=org,
+            schedule=None,
+            pk__in=pks_wo(
+                FactionMeeting.objects.filter(organization=org, schedule=None),
+                "title",
+                lambda w: (w or "").startswith("Termin"),
+            ),
+        ).count()
+        == 2
+    )
     eintrag = FactionAuditLog.objects.get(model_name="FactionMeetingSchedule", action="delete", object_id=reihe.pk)
     assert eintrag.changes == {
         "Ausnahmezeiträume (mitgelöscht)": {"alt": 1, "neu": 0},

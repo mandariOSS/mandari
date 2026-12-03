@@ -55,7 +55,7 @@ class SupportTicket(EncryptionMixin, models.Model):
     )
 
     # Ticket info
-    subject = models.CharField(max_length=500, verbose_name="Betreff")
+    subject = VerschluesseltesTextfeld(max_length=500, verbose_name="Betreff", einzeilig=True)
     description_encrypted = EncryptedTextField(verbose_name="Beschreibung")
 
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="question", verbose_name="Kategorie")

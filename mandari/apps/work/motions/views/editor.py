@@ -780,8 +780,11 @@ class GuestSharedDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                 Motion.visible_to(self.membership)
                 .filter(folder=current_folder)
                 .select_related("author__user")
-                .order_by("title" if sort == "name" else "-updated_at")
+                .order_by("-updated_at")
             )
+            if sort == "name":
+                # Der Titel ist verschlüsselt (#1695): nach dem Laden sortieren
+                folder_documents.sort(key=lambda d: (d.title or "").casefold())
             for doc in folder_documents:
                 doc.is_new, doc.is_updated = _flags(doc, doc.created_at)
         else:

@@ -243,7 +243,9 @@ resp = chair.post(
     },
 )
 check("Sitzung anlegen -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-meeting1 = FactionMeeting.objects.filter(organization=org, title="Fraktionssitzung Eins").first()
+meeting1 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Fraktionssitzung Eins"))
+).first()
 check("Sitzung existiert", meeting1 is not None)
 check("Zu- und Absagen eingeschaltet", meeting1.rsvp_enabled is True)
 check("Anwesenheiten für alle Mitglieder", meeting1.attendances.count() == 4, str(meeting1.attendances.count()))
@@ -386,7 +388,9 @@ resp = chair.post(
         "start_time": "18:00",
     },
 )
-meeting2 = FactionMeeting.objects.filter(organization=org, title="Fraktionssitzung Zwei").first()
+meeting2 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Fraktionssitzung Zwei"))
+).first()
 check("Folgesitzung existiert", meeting2 is not None)
 check("Vorherige Sitzung verkettet", meeting2.previous_meeting_id == meeting1.id)
 
@@ -1123,7 +1127,9 @@ resp = chair.post(
         "rsvp_enabled": "on",
     },
 )
-meeting4 = FactionMeeting.objects.filter(organization=org, title="Freigabe-Sitzung K4").first()
+meeting4 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Freigabe-Sitzung K4"))
+).first()
 check("Sitzung K4 existiert", meeting4 is not None)
 
 mail.outbox = []
@@ -1203,7 +1209,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start5).strftime("%H:%M"),
     },
 )
-meeting5 = FactionMeeting.objects.filter(organization=org, title="Freigabe-Sitzung K5").first()
+meeting5 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Freigabe-Sitzung K5"))
+).first()
 mail.outbox = []
 run_faction_invitation_pass()
 check("Abgeschaltete Hinweis-Mail: keine E-Mail", len(mail.outbox) == 0)
@@ -1230,7 +1238,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start6).strftime("%H:%M"),
     },
 )
-meeting6 = FactionMeeting.objects.filter(organization=org, title="Auto-Sitzung K6").first()
+meeting6 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Auto-Sitzung K6"))
+).first()
 mail.outbox = []
 stats = run_faction_invitation_pass()
 meeting6.refresh_from_db()
@@ -1423,7 +1433,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start_m).strftime("%H:%M"),
     },
 )
-m67 = FactionMeeting.objects.filter(organization=org, title="Teilnahme-Sitzung M").first()
+m67 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Teilnahme-Sitzung M"))
+).first()
 check("Sitzung M existiert", m67 is not None)
 FactionMeeting.objects.filter(pk=m67.pk).update(status="ongoing")
 m67.refresh_from_db()
@@ -1553,7 +1565,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start_n).strftime("%H:%M"),
     },
 )
-m69 = FactionMeeting.objects.filter(organization=org, title="Quorum-Sitzung N").first()
+m69 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Quorum-Sitzung N"))
+).first()
 FactionMeeting.objects.filter(pk=m69.pk).update(status="ongoing")
 m69.refresh_from_db()
 
@@ -1676,7 +1690,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start_o).strftime("%H:%M"),
     },
 )
-mo = FactionMeeting.objects.filter(organization=org, title="SMTP-Sitzung O").first()
+mo = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("SMTP-Sitzung O"))
+).first()
 mail.outbox = []
 with mock.patch("apps.common.mail.config.organization_backend", _locmem_connection):
     resp = chair.post(f"{base}/faction/{mo.id}/action/", {"action": "invite"})
@@ -1699,7 +1715,9 @@ resp = chair.post(
         "start_time": timezone.localtime(start_o2).strftime("%H:%M"),
     },
 )
-mo2 = FactionMeeting.objects.filter(organization=org, title="SMTP-Sitzung O2").first()
+mo2 = FactionMeeting.objects.filter(
+    pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("SMTP-Sitzung O2"))
+).first()
 mail.outbox = []
 with mock.patch("apps.common.mail.config.organization_backend", side_effect=OSError("SMTP kaputt")):
     resp = chair.post(f"{base}/faction/{mo2.id}/action/", {"action": "invite"})
@@ -1892,7 +1910,13 @@ check(
 )
 check(
     "Aktualisierter Versand als eigene Benachrichtigung",
-    Notification.objects.filter(notification_type="faction_invitation", title="Aktualisierte Einladung").exists(),
+    Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(notification_type="faction_invitation"),
+            "title",
+            lambda w: w == ("Aktualisierte Einladung"),
+        )
+    ).exists(),
 )
 check(
     "Erinnerung erzeugt In-App-Benachrichtigung",
@@ -1937,7 +1961,11 @@ resp = chair.post(
         "start_time": timezone.localtime(start_q).strftime("%H:%M"),
     },
 )
-mq = FactionMeeting.objects.filter(organization=org, title="Benachrichtigungs-Sitzung Q").first()
+mq = FactionMeeting.objects.filter(
+    pk__in=pks_wo(
+        FactionMeeting.objects.filter(organization=org), "title", lambda w: w == ("Benachrichtigungs-Sitzung Q")
+    )
+).first()
 mail.outbox = []
 resp = chair.post(f"{base}/faction/{mq.id}/action/", {"action": "invite"})
 check(

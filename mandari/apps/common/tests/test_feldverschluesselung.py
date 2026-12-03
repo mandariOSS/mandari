@@ -222,7 +222,7 @@ def test_migration_meldet_unlesbares(aufgabe: Task) -> None:
 
 def test_unbekanntes_feld(aufgabe: Task) -> None:
     with pytest.raises(CommandError):
-        _befehl("--feld", "work.Task.title")
+        _befehl("--feld", "work.Task.status")  # nicht verschlüsselt
 
 
 # --- Schlüsselwechsel -------------------------------------------------------------------------------------------
@@ -258,9 +258,11 @@ def test_pruefprotokoll_nennt_keinen_klartext(aufgabe: Task) -> None:
     vorher = Task.objects.get(pk=aufgabe.pk)
     aufgabe.description = "Neue geheime Beschreibung"
     aufgabe.title = "Neuer Titel"
+    aufgabe.status = "done"
     aenderungen = build_changes(vorher, aufgabe)
     assert aenderungen["description"] == {"alt": MASKED, "neu": MASKED}
-    assert aenderungen["title"]["neu"] == "Neuer Titel"
+    assert aenderungen["title"] == {"alt": MASKED, "neu": MASKED}
+    assert aenderungen["status"]["neu"] == "done"  # Klartextfelder bleiben lesbar
 
 
 def test_filtern_prueft_verschluesselte_bedingungen_nach_dem_laden(org: Any, aufgabe: Task) -> None:

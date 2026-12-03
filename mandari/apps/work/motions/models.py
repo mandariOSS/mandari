@@ -1031,7 +1031,7 @@ class Motion(EncryptionMixin, models.Model):
         verbose_name="Ordner",
     )
 
-    title = models.CharField(max_length=500, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=500, verbose_name="Titel", einzeilig=True)
     summary = VerschluesseltesTextfeld(blank=True, verbose_name="Zusammenfassung", help_text="Öffentliche Kurzfassung")
 
     # Content (encrypted, stored as HTML from WYSIWYG editor)
@@ -2567,14 +2567,17 @@ class MotionApproval(Mandantenbezug, models.Model):
         return self.approved is None
 
 
-class MotionChecklistItem(models.Model):
+class MotionChecklistItem(Mandantenbezug, models.Model):
     """Checklisten-Punkt eines Dokuments (Muster: tasks.TaskChecklistItem)."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     motion = models.ForeignKey(
         Motion, on_delete=models.CASCADE, related_name="checklist_items", verbose_name="Dokument"
     )
-    title = models.CharField(max_length=300, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=300, verbose_name="Titel", einzeilig=True)
     is_completed = models.BooleanField(default=False, verbose_name="Erledigt")
     completed_by = models.ForeignKey(
         "tenants.Membership",

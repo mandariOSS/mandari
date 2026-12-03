@@ -44,6 +44,7 @@ from apps.common.demo_daten import (
     ist_sitzungstag,
     termin_am_sitzungstag,
 )
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit
 from apps.tenants.models import Membership, Organization
 from apps.work.faction import agenda
 from apps.work.faction.generation import generate_meetings_for_schedule
@@ -219,9 +220,11 @@ class Command(BaseCommand):
 
     def _vergangene_sitzung(self, org: Organization, m: dict[str, Membership]) -> FactionMeeting:
         beginn = self._termin(-7, stunde=18)
-        sitzung, angelegt = FactionMeeting.objects.update_or_create(
+        sitzung, angelegt = aktualisieren_oder_anlegen(
+            FactionMeeting.objects,
+            "title",
+            VERGANGENE_SITZUNG,
             organization=org,
-            title=VERGANGENE_SITZUNG,
             defaults={
                 "description": "Reguläre Fraktionssitzung mit Protokoll, das in der nächsten Sitzung genehmigt wird.",
                 "start": beginn,
@@ -310,9 +313,11 @@ class Command(BaseCommand):
         if timezone.localtime(beginn).weekday() == 0:
             # Montags tagt die Sitzungsreihe; die Sondersitzung zur Ratssitzung liegt auf einem anderen Tag
             beginn = self._termin(11, stunde=19)
-        sitzung, angelegt = FactionMeeting.objects.update_or_create(
+        sitzung, angelegt = aktualisieren_oder_anlegen(
+            FactionMeeting.objects,
+            "title",
+            KOMMENDE_SITZUNG,
             organization=org,
-            title=KOMMENDE_SITZUNG,
             defaults={
                 "description": "Beratung der Anträge und Vorlagen für die kommende Ratssitzung.",
                 "start": beginn,
@@ -506,8 +511,9 @@ class Command(BaseCommand):
     def _antraege(
         self, org: Organization, m: dict[str, Membership], rat3: OParlMeeting, haupt2: OParlMeeting
     ) -> dict[str, Motion]:
-        entwurf = Motion.objects.filter(organization=org, title=ANTRAG_ENTWURF).first()
-        eingereicht = Motion.objects.filter(organization=org, title=ANTRAG_EINGEREICHT).first()
+        # Titel verschlüsselt (#1695): Vergleich nach dem Entschlüsseln
+        entwurf = erster_mit(Motion.objects.filter(organization=org), "title", ANTRAG_ENTWURF)
+        eingereicht = erster_mit(Motion.objects.filter(organization=org), "title", ANTRAG_EINGEREICHT)
         if entwurf is None or eingereicht is None:
             raise CommandError("Anträge der Basisdemo fehlen – setup_demo_environment ausführen.")
 
@@ -558,9 +564,11 @@ class Command(BaseCommand):
         )
         self._zaehlen("Kommentare am Antrag", 4)
 
-        aenderung_antrag, _ = Motion.objects.update_or_create(
+        aenderung_antrag, _ = aktualisieren_oder_anlegen(
+            Motion.objects,
+            "title",
+            AENDERUNG_ANTRAG,
             organization=org,
-            title=AENDERUNG_ANTRAG,
             defaults={
                 "motion_type": "amendment",
                 "status": "draft",
@@ -579,9 +587,11 @@ class Command(BaseCommand):
         )
         aenderung_antrag.save()
 
-        aenderung_vorlage, _ = Motion.objects.update_or_create(
+        aenderung_vorlage, _ = aktualisieren_oder_anlegen(
+            Motion.objects,
+            "title",
+            AENDERUNG_VORLAGE,
             organization=org,
-            title=AENDERUNG_VORLAGE,
             defaults={
                 "motion_type": "amendment",
                 "status": "internal_review",

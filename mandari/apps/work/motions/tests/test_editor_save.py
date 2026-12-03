@@ -284,7 +284,8 @@ def test_ohne_inhalt_schreibt_nur_mitgeschickte_felder(
     def anderes_fenster_aendert(self: Any, geladen: Motion) -> str:
         # Nach dem Laden im View sichert ein anderes Fenster Titel und Zusammenfassung
         neu = verschluesseln(geladen.organization, "work.Motion.summary", "Neu anderswo")
-        Motion.objects.filter(pk=geladen.pk).update(title="Titel aus dem anderen Fenster", summary=neu)
+        titel = verschluesseln(geladen.organization, "work.Motion.title", "Titel aus dem anderen Fenster")
+        Motion.objects.filter(pk=geladen.pk).update(title=titel, summary=neu)
         return str(echt(self, geladen))
 
     monkeypatch.setattr(DocumentEditorView, "_get_access_level", anderes_fenster_aendert)

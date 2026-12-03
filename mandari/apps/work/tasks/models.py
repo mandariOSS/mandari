@@ -103,7 +103,7 @@ class Task(Mandantenbezug, models.Model):
     )
 
     # Task info
-    title = models.CharField(max_length=200, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=200, verbose_name="Titel", einzeilig=True)
     description = VerschluesseltesTextfeld(blank=True, max_length=2000, verbose_name="Beschreibung")
 
     # Visibility
@@ -466,12 +466,15 @@ class TaskComment(Mandantenbezug, models.Model):
         return f"{member_name(self.author)}: {preview}"
 
 
-class TaskChecklistItem(models.Model):
+class TaskChecklistItem(Mandantenbezug, models.Model):
     """Checklisten-Punkt einer Aufgabe."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "task__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="checklist_items", verbose_name="Aufgabe")
-    title = models.CharField(max_length=300, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=300, verbose_name="Titel", einzeilig=True)
     is_completed = models.BooleanField(default=False, verbose_name="Erledigt")
     position = models.PositiveIntegerField(default=0, verbose_name="Position")
     created_at = models.DateTimeField(auto_now_add=True)

@@ -28,6 +28,7 @@ from django.utils import timezone
 from playwright.sync_api import expect
 from pypdf import PdfReader
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.mail import delivery
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.events.schedule import registry
@@ -147,7 +148,9 @@ def _sitzung_planen(page: Any, goto: Any, fraktion: Fraktion) -> FactionMeeting:
     dialog.get_by_role("button", name="Planen", exact=True).click()
     expect(page.get_by_test_id("fs-vorbereiten")).to_have_attribute("data-modus", "planung")
     wait_for_component(page, "factionDetail")
-    return FactionMeeting.objects.get(organization=fraktion.org, title=TITEL)
+    return FactionMeeting.objects.get(
+        pk__in=pks_wo(FactionMeeting.objects.filter(organization=fraktion.org), "title", lambda w: w == TITEL)
+    )
 
 
 def _top_eintragen(page: Any, feld: str, titel: str) -> None:

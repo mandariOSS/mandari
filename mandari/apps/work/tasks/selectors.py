@@ -242,8 +242,8 @@ def apply_board_filters(
 ) -> QuerySet[Task]:
     """Such- und Detailfilter des Boards auf ein Queryset anwenden."""
     if search:
-        # Die Beschreibung ist verschlüsselt (#1695): im Speicher suchen, der Titel noch in der Datenbank
-        tasks = tasks.filter(Q(title__icontains=search) | Q(pk__in=treffer_im_speicher(tasks, search, "description")))
+        # Titel und Beschreibung sind verschlüsselt (#1695): im Speicher suchen
+        tasks = tasks.filter(pk__in=treffer_im_speicher(tasks, search, "title", "description"))
     if priority:
         tasks = tasks.filter(priority=priority)
     if label_id:

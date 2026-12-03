@@ -208,7 +208,9 @@ def test_einzeln_geaenderte_angaben_der_eingeladenen_sitzung_bleiben(
 ) -> None:
     schedule = _reihe(org, django_capture_on_commit_callbacks)
     eingeladen = _einladen(_termine(schedule)[0])
-    FactionMeeting.objects.filter(pk=eingeladen.pk).update(location="Ratssaal")
+    FactionMeeting.objects.filter(pk=eingeladen.pk).update(
+        location=verschluesseln(eingeladen.organization, "work.FactionMeeting.location", "Ratssaal")
+    )
     client = client_for(vorsitz.user)
 
     # Nur der Ort der Reihe ändert sich: Die Sitzung hat ihren eigenen Ort, niemand erhält eine Nachricht

@@ -141,9 +141,7 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         search = self.request.GET.get("q", "").strip()
         if search:
             # Die Zusammenfassung ist verschlüsselt (#1695): im Speicher suchen
-            motions = motions.filter(
-                Q(title__icontains=search) | Q(pk__in=treffer_im_speicher(motions, search, "summary"))
-            )
+            motions = motions.filter(pk__in=treffer_im_speicher(motions, search, "title", "summary"))
             context["search_query"] = search
 
         # Filter by author (only own motions)
@@ -153,7 +151,8 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Order
         order = self.request.GET.get("order", "-updated_at")
-        if order in ["-updated_at", "-created_at", "title", "-title", "due_date"]:
+        # Nicht nach Titel: Er ist verschlüsselt (#1695), die Datenbank sortierte nach Geheimtext
+        if order in ["-updated_at", "-created_at", "due_date"]:
             motions = motions.order_by(order)
 
         motions = motions.distinct()

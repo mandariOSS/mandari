@@ -38,6 +38,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
@@ -588,19 +589,25 @@ class VerschluesseltesJSONFeld(_VerschluesseltMixin, models.JSONField):
         return super().get_db_prep_save(value, connection)
 
 
-def treffer_im_speicher(queryset: models.QuerySet[Any], suchtext: str, *felder: str) -> list[Any]:
+def treffer_im_speicher(
+    queryset: models.QuerySet[Any], suchtext: str, *felder: str, grenze: int | None = None
+) -> list[Any]:
     """
     Kennungen der Zeilen, deren (entschlüsselte) Felder ``suchtext`` enthalten, ohne Groß- und Kleinschreibung.
 
     Ersatz für ``filter(feld__icontains=…)`` auf verschlüsselten Feldern: gelesen wird nur ``pk`` und die genannten
-    Felder des schon eingegrenzten Querysets (etwa einer Organisation), verglichen im Speicher.
+    Felder des schon eingegrenzten Querysets (etwa einer Organisation), verglichen im Speicher. Mit ``grenze`` (Suche
+    beim Tippen) endet das Lesen nach so vielen Treffern, in der Reihenfolge des Querysets.
     """
     nadel = suchtext.casefold()
-    return [
-        zeile[0]
-        for zeile in queryset.order_by().values_list("pk", *felder)
-        if any(nadel in str(wert or "").casefold() for wert in zeile[1:])
-    ]
+    zeilen = queryset if grenze else queryset.order_by()
+    treffer: list[Any] = []
+    for zeile in zeilen.values_list("pk", *felder).iterator(chunk_size=500):
+        if any(nadel in str(wert or "").casefold() for wert in zeile[1:]):
+            treffer.append(zeile[0])
+            if grenze and len(treffer) >= grenze:
+                break
+    return treffer
 
 
 #: Lookups, die :func:`filtern` nach dem Entschlüsseln prüft
@@ -651,6 +658,44 @@ def filtern(quelle: Any, **lookups: Any) -> models.QuerySet[Any]:
 def pks_wo(queryset: models.QuerySet[Any], feld: str, bedingung: Any) -> list[Any]:
     """Kennungen der Zeilen, deren entschlüsseltes ``feld`` die ``bedingung`` erfüllt."""
     return [pk for pk, wert in queryset.order_by().values_list("pk", feld) if bedingung(wert)]
+
+
+def pks_mit(queryset: models.QuerySet[Any], feld: str, werte: Any) -> list[Any]:
+    """Kennungen der Zeilen, deren entschlüsseltes ``feld`` einen der ``werte`` hat (statt ``filter(feld__in=…)``)."""
+    menge = set(werte)
+    return [pk for pk, wert in queryset.order_by().values_list("pk", feld) if wert in menge]
+
+
+def erster_mit[M: models.Model](queryset: models.QuerySet[M], feld: str, wert: Any) -> M | None:
+    """Erste Zeile mit diesem entschlüsselten Wert oder ``None`` (statt ``filter(feld=wert).first()``)."""
+    treffer = pks_mit(queryset, feld, [wert])
+    return queryset.filter(pk=treffer[0]).first() if treffer else None
+
+
+def aktualisieren_oder_anlegen[M: models.Model](
+    manager: models.Manager[M] | models.QuerySet[M],
+    feld: str,
+    wert: Any,
+    *,
+    defaults: dict[str, Any] | None = None,
+    **lookup: Any,
+) -> tuple[M, bool]:
+    """``update_or_create`` mit einem verschlüsselten Feld als Schlüssel (Vergleich nach dem Entschlüsseln)."""
+    objekt = erster_mit(manager.filter(**lookup), feld, wert)
+    if objekt is None:
+        return manager.create(**lookup, **{feld: wert}, **(defaults or {})), True
+    for name, neu in (defaults or {}).items():
+        setattr(objekt, name, neu)
+    objekt.save()
+    return objekt, False
+
+
+def sortiert[M: models.Model](objekte: Iterable[M], *felder: str) -> list[M]:
+    """
+    Nach entschlüsselten Feldern sortiert, ohne Groß- und Kleinschreibung (statt ``order_by(feld)``, das nach dem
+    Geheimtext sortierte). Für schon eingegrenzte, kleine Mengen: Listen in Formularen, Einstellungen, Gäste.
+    """
+    return sorted(objekte, key=lambda objekt: tuple(str(getattr(objekt, feld) or "").casefold() for feld in felder))
 
 
 def fuer_massenschreiben(objekte: Any, felder: Any) -> None:

@@ -299,7 +299,7 @@ def _kontext() -> dict[str, Any]:
         .values_list("id", flat=True)
         .first(),
         "motion_id": Motion.objects.filter(organization__slug=ORG_SLUG)
-        .order_by("title")
+        .order_by("created_at", "id")
         .values_list("id", flat=True)
         .first(),
     }

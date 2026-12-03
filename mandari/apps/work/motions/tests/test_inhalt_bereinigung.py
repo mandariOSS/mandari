@@ -17,6 +17,7 @@ import pytest
 from channels.testing import WebsocketCommunicator
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import PermissionFactory
 from apps.work.motions.consumers import DocumentCollaborationConsumer
 from apps.work.motions.models import Motion, MotionRevision, MotionTemplate
@@ -276,7 +277,7 @@ def test_neues_dokument_aus_vorlage_wird_bereinigt(org: Any, autorin: Any, clien
     )
 
     assert response.status_code == 302
-    neu = Motion.objects.get(organization=org, title="Neu")
+    neu = Motion.objects.get(pk__in=pks_wo(Motion.objects.filter(organization=org), "title", lambda w: w == "Neu"))
     _frei_von_skript(str(cast(Any, neu).get_content_decrypted()))
 
 

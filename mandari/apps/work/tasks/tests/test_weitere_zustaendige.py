@@ -22,6 +22,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.tenants.models import Membership
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting
 from apps.work.notifications.models import Notification, NotificationType
@@ -184,7 +185,9 @@ def test_neue_aufgabe_mit_weiteren_zustaendigen(org: Any, anna: Any, ben: Any, c
     )
 
     assert antwort.status_code == 302
-    aufgabe = Task.objects.get(title="Haushaltsrede vorbereiten")
+    aufgabe = Task.objects.get(
+        pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Haushaltsrede vorbereiten")
+    )
     assert aufgabe.assigned_to == ben
     assert {m.pk for m in aufgabe.weitere_zustaendige.all()} == {cem.pk, anna.pk}
     # Benachrichtigt werden alle neuen Zuständigen außer der anlegenden Person
@@ -216,7 +219,9 @@ def test_gastzugang_und_fremde_organisation_werden_nicht_zustaendig(
         )
         # Ungültige Auswahl: Das Formular kommt zurück, angelegt wird nichts
         assert antwort.status_code == 200, person.user.email
-        assert not Task.objects.filter(title=f"Aufgabe für {person.user.email}").exists()
+        assert not Task.objects.filter(
+            pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == f"Aufgabe für {person.user.email}")  # noqa: B023 - sofort ausgewertet
+        ).exists()
 
     # Auch am Formular vorbei speichert der Dienst sie nicht
     aufgabe = services.create_task(

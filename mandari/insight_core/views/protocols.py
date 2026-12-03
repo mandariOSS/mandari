@@ -6,7 +6,6 @@ Server-Side Rendering mit Django Templates + HTMX.
 """
 
 from django.core.paginator import Paginator
-from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.views.generic import TemplateView
@@ -105,18 +104,16 @@ class PublicProtocolListView(TemplateView):
             .order_by("-start")
         )
 
+        # Year filter (vor der Suche: sie entschlüsselt jede verbleibende Zeile)
+        year = self.request.GET.get("year")
+        if year:
+            protocols = protocols.filter(start__year=year)
+
         # Filter and search
         search = self.request.GET.get("q", "").strip()
         if search:
             # Die Beschreibung ist verschlüsselt (#1695): im Speicher suchen
-            protocols = protocols.filter(
-                Q(title__icontains=search) | Q(pk__in=treffer_im_speicher(protocols, search, "description"))
-            )
-
-        # Year filter
-        year = self.request.GET.get("year")
-        if year:
-            protocols = protocols.filter(start__year=year)
+            protocols = protocols.filter(pk__in=treffer_im_speicher(protocols, search, "title", "description"))
 
         # Pagination
         paginator = Paginator(protocols, 20)

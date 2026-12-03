@@ -32,6 +32,7 @@ from django.utils import timezone
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import pks_wo
 from apps.work import befehle
 from apps.work.befehle import fraktionssitzungen as fs
 from apps.work.befehle import protokoll, tagesordnung
@@ -240,7 +241,10 @@ FAELLE: list[Fall] = [
         fs.ANLEGEN,
         lambda w: {"title": "Klausurtagung", "start_date": "2027-01-16", "start_time": "10:00"},
         lambda w, i: ("liste", {"title": "Klausurtagung", "start_date": "2027-01-16", "start_time": "10:00"}),
-        lambda w, i: FactionMeeting.objects.filter(organization=w.org, title="Klausurtagung").exists(),
+        lambda w, i: FactionMeeting.objects.filter(
+            organization=w.org,
+            pk__in=pks_wo(FactionMeeting.objects.filter(organization=w.org), "title", lambda w: w == "Klausurtagung"),
+        ).exists(),
     ),
     # -- Status
     Fall(fs.STARTEN, _m, _sitzung_aktion("start"), _status_ist("ongoing")),
@@ -263,7 +267,15 @@ FAELLE: list[Fall] = [
         fs.AENDERN,
         lambda w: {**_m(w), "title": "Klausur", "location": "Rathaus"},
         _sitzung_aktion("update", title="Klausur", location="Rathaus"),
-        lambda w, i: FactionMeeting.objects.filter(pk=w.meeting.pk, title="Klausur", location="Rathaus").exists(),
+        lambda w, i: FactionMeeting.objects.filter(
+            pk__in=pks_wo(
+                FactionMeeting.objects.filter(
+                    pk__in=pks_wo(FactionMeeting.objects.filter(pk=w.meeting.pk), "title", lambda w: w == ("Klausur"))
+                ),
+                "location",
+                lambda w: w == ("Rathaus"),
+            )
+        ).exists(),
     ),
     Fall(
         fs.EINLADEN,
@@ -425,7 +437,12 @@ FAELLE: list[Fall] = [
         tagesordnung.AUFGABE_ANLEGEN,
         lambda w: {"item": str(w.item.pk), "title": "Stellungnahme"},
         _panel("create_task", title="Stellungnahme"),
-        lambda w, i: Task.objects.filter(related_faction_agenda_item=w.item, title="Stellungnahme").exists(),
+        lambda w, i: Task.objects.filter(
+            related_faction_agenda_item=w.item,
+            pk__in=pks_wo(
+                Task.objects.filter(related_faction_agenda_item=w.item), "title", lambda w: w == "Stellungnahme"
+            ),
+        ).exists(),
     ),
     # Über HTTP gehen keine Dateien mit: die Schnittstelle lehnt ab, die Oberfläche hängt an
     Fall(

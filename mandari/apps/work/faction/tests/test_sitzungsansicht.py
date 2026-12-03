@@ -19,6 +19,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction import sitzung
 from apps.work.faction.models import (
     FactionAgendaItem,
@@ -414,7 +415,11 @@ def test_aufgabe_aus_dem_top_abhaken_wie_im_aufgabenboard(
         aktion_url(org, sitzung_laeuft),
         {"action": "aufgaben", "item_id": tops["oe"].pk, "titel": "Termin abstimmen", "gruppen": ["alle"]},
     )
-    einzeln = Task.objects.get(related_faction_agenda_item=tops["oe"], title="Rückfrage stellen")
+    einzeln = Task.objects.get(
+        pk__in=pks_wo(
+            Task.objects.filter(related_faction_agenda_item=tops["oe"]), "title", lambda w: w == "Rückfrage stellen"
+        )
+    )
     zeilen = {z.titel: z for z in sitzung.aufgaben_des_tops(tops["oe"], vorsitz)}
     # Eine einzelne Aufgabe hat einen Haken, zusammen angelegte zeigen nur, wie viele erledigt sind
     assert zeilen["Rückfrage stellen"].darf_abhaken

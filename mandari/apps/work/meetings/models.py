@@ -12,6 +12,7 @@ Org-weite Sitzungsvorbereitung mit 5 Sektionen:
 
 import uuid
 
+from django.core.validators import URLValidator
 from django.db import models
 
 from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
@@ -430,7 +431,7 @@ class AgendaSpeechNote(EncryptionMixin, models.Model):
     )
 
     # Phase 1: alte Felder behalten, werden in Phase 3 entfernt
-    title = models.CharField(max_length=200, blank=True, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=200, blank=True, verbose_name="Titel", einzeilig=True)
     content = models.TextField(blank=True, verbose_name="Redetext (alt)")
     estimated_duration = models.PositiveIntegerField(default=0, verbose_name="Geschätzte Dauer (Sekunden)")
 
@@ -720,11 +721,13 @@ class AgendaSupplementaryDocument(Mandantenbezug, models.Model):
     )
 
     # Gemeinsame Felder
-    title = models.CharField(max_length=255, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=255, verbose_name="Titel", einzeilig=True)
     description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Für Links
-    url = models.URLField(blank=True, verbose_name="URL")
+    url = VerschluesseltesTextfeld(
+        max_length=200, blank=True, verbose_name="URL", einzeilig=True, validators=[URLValidator()]
+    )
 
     # Für Datei-Uploads
     file = VerschluesseltesDateifeld(upload_to=meeting_document_path, blank=True, verbose_name="Datei")

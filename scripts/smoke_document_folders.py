@@ -53,6 +53,7 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
 from apps.tenants.models import Membership, Organization, Permission, Role  # noqa: E402
 from apps.work.motions.models import DocumentFolder, Motion, MotionShare  # noqa: E402
@@ -202,7 +203,9 @@ print("=== 3. Erstellen im Ordner ===")
 resp = c_admin.get(f"{BASE}/create/?ordner={f2.id}")
 check("Create-Formular zeigt Ziel-Ordner", f"{f2.id}" in resp.content.decode())
 resp = c_admin.post(f"{BASE}/create/", {"title": "Radweg Hauptstraße", "folder": str(f2.id)})
-doc_a = Motion.objects.get(organization=org_a, title="Radweg Hauptstraße")
+doc_a = Motion.objects.get(
+    pk__in=pks_wo(Motion.objects.filter(organization=org_a), "title", lambda w: w == ("Radweg Hauptstraße"))
+)
 check("Neues Dokument landet im Ordner", doc_a.folder_id == f2.id)
 
 doc_root = Motion.objects.create(organization=org_a, author=m_admin, title="Wurzel-Dokument", visibility="organization")

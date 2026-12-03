@@ -24,6 +24,7 @@ from django.utils import timezone
 
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_USERS, demo_ext, termin_am_sitzungstag
 from apps.common.demo_stadt import BESTAND, PERSONEN, Stadtplan, stadtplan, top_kennung
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.tenants.models import Membership, Organization
 from apps.work.management.commands import setup_demo_work as basis
 from apps.work.management.commands import setup_demo_work_bestand as bestand
@@ -175,7 +176,13 @@ class TestDokumente:
         befehl = bestand.Command()
         befehl.aufbautag = timezone.localdate()
         for vorgang in eigene:
-            motion = Motion.objects.get(organization=demo, title=bestand._dokumenttitel(vorgang))
+            motion = Motion.objects.get(
+                pk__in=pks_wo(
+                    Motion.objects.filter(organization=demo),
+                    "title",
+                    lambda w: w == bestand._dokumenttitel(vorgang),  # noqa: B023 - sofort ausgewertet
+                )
+            )
             erwartet, _sitzung = befehl._stand(plan, vorgang)
             assert motion.status == erwartet, vorgang.titel
             assert motion.document_type is not None
@@ -189,7 +196,9 @@ class TestDokumente:
 
     def test_eigene_dokumente_ordner_und_freigaben(self, demo: Organization) -> None:
         for dok in bestand.EIGENE_DOKUMENTE:
-            motion = Motion.objects.get(organization=demo, title=dok.titel)
+            motion = Motion.objects.get(
+                pk__in=pks_wo(Motion.objects.filter(organization=demo), "title", lambda w: w == dok.titel)  # noqa: B023 - sofort ausgewertet
+            )
             assert motion.status == dok.status
             assert motion.folder is not None
         vertraulich = Motion.objects.filter(organization=demo, folder__sworn_in_only=True)
@@ -198,9 +207,13 @@ class TestDokumente:
         geteilt = MotionShare.objects.filter(user=gast.user, motion__organization=demo)
         assert geteilt.count() == sum(1 for d in bestand.EIGENE_DOKUMENTE if d.gast)
         assert MotionType.objects.filter(organization=demo).count() == len(bestand.DOKUMENTTYPEN)
-        assert MotionComment.objects.filter(
-            motion__organization=demo, motion__title__in=[d.titel for d in bestand.EIGENE_DOKUMENTE]
-        ).count() >= sum(len(d.kommentare) for d in bestand.EIGENE_DOKUMENTE)
+        # Titel verschlüsselt (#1695): Dokumente nach dem Laden auswählen
+        eigene = filtern(
+            Motion.objects.filter(organization=demo), title__in=[d.titel for d in bestand.EIGENE_DOKUMENTE]
+        )
+        assert MotionComment.objects.filter(motion__in=eigene).count() >= sum(
+            len(d.kommentare) for d in bestand.EIGENE_DOKUMENTE
+        )
 
 
 class TestVorbereitungUndAufgaben:
@@ -223,7 +236,9 @@ class TestVorbereitungUndAufgaben:
     def test_aufgaben_mit_faelligkeiten_labels_und_checklisten(self, demo: Organization) -> None:
         heute = timezone.localdate()
         titel = [a[0] for a in bestand.AUFGABEN]
-        aufgaben = Task.objects.filter(organization=demo, title__in=titel)
+        aufgaben = Task.objects.filter(
+            organization=demo, pk__in=pks_wo(Task.objects.filter(organization=demo), "title", lambda w: w in (titel))
+        )
         assert aufgaben.count() == len(bestand.AUFGABEN)
         offen = aufgaben.exclude(status="done")
         assert offen.filter(due_date__lt=heute).exists()  # überfällig
@@ -260,9 +275,24 @@ class TestIdempotenzUndEntfernen:
 
         _lauf("--entfernen")
 
-        assert not Motion.objects.filter(organization=demo, title__in=[d.titel for d in bestand.EIGENE_DOKUMENTE])
-        assert not Task.objects.filter(organization=demo, title__in=[a[0] for a in bestand.AUFGABEN]).exists()
-        assert Motion.objects.filter(organization=demo, title=basis.ANTRAG_ENTWURF).exists()
+        assert not Motion.objects.filter(
+            organization=demo,
+            pk__in=pks_wo(
+                Motion.objects.filter(organization=demo),
+                "title",
+                lambda w: w in ([d.titel for d in bestand.EIGENE_DOKUMENTE]),
+            ),
+        )
+        assert not Task.objects.filter(
+            organization=demo,
+            pk__in=pks_wo(
+                Task.objects.filter(organization=demo), "title", lambda w: w in ([a[0] for a in bestand.AUFGABEN])
+            ),
+        ).exists()
+        assert Motion.objects.filter(
+            organization=demo,
+            pk__in=pks_wo(Motion.objects.filter(organization=demo), "title", lambda w: w == basis.ANTRAG_ENTWURF),
+        ).exists()
         assert basis_positionen.count() == anzahl_basis
         assert not Notification.objects.filter(metadata__demo_bestand=True).exists()
         # Insight kann seinen Bestand jetzt löschen (PROTECT hält nichts mehr fest)
@@ -275,7 +305,12 @@ class TestIdempotenzUndEntfernen:
 
         # Ohne RIS-Bestand entsteht der Work-Bestand trotzdem, nur ohne Verknüpfung
         _lauf()
-        assert Motion.objects.filter(organization=demo, title=bestand.EIGENE_DOKUMENTE[0].titel).exists()
+        assert Motion.objects.filter(
+            organization=demo,
+            pk__in=pks_wo(
+                Motion.objects.filter(organization=demo), "title", lambda w: w == bestand.EIGENE_DOKUMENTE[0].titel
+            ),
+        ).exists()
 
 
 class TestSeiten:
@@ -289,7 +324,11 @@ class TestSeiten:
         browser = Client()
         assert browser.login(email=nutzer.email, password=PASSWORT)
         slug = demo.slug
-        dokument = Motion.objects.get(organization=demo, title=bestand.EIGENE_DOKUMENTE[0].titel)
+        dokument = Motion.objects.get(
+            pk__in=pks_wo(
+                Motion.objects.filter(organization=demo), "title", lambda w: w == bestand.EIGENE_DOKUMENTE[0].titel
+            )
+        )
         pfade = [f"/work/{slug}/", f"/work/{slug}/documents/", f"/work/{slug}/documents/{dokument.pk}/"]
         if rolle != "gast":
             sitzung = (

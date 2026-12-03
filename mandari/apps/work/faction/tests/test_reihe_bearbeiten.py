@@ -24,6 +24,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.faction import deletion, generation, reihe
 from apps.work.faction.models import (
@@ -130,7 +131,9 @@ def test_uhrzeit_und_ort_wirken_nur_auf_nicht_eingeladene_termine(
     schedule = _reihe(org, django_capture_on_commit_callbacks)
     eingeladen, einzeln, normal = _termine(schedule)
     FactionMeeting.objects.filter(pk=eingeladen.pk).update(status="invited", invitation_sent=True)
-    FactionMeeting.objects.filter(pk=einzeln.pk).update(location="Rathaus, Raum 3")
+    FactionMeeting.objects.filter(pk=einzeln.pk).update(
+        location=verschluesseln(org, "work.FactionMeeting.location", "Rathaus, Raum 3")
+    )
 
     with django_capture_on_commit_callbacks(execute=True):
         response = client_for(vorsitz.user).post(
@@ -197,7 +200,9 @@ def test_seltenerer_rhythmus_loescht_nichts_bearbeitetes(
     titel, vorsitz_gesetzt, ort = _termine(schedule)
     FactionAgendaItem.objects.filter(meeting=titel, is_approval_item=True).update(title="Eigener erster Punkt")
     FactionMeeting.objects.filter(pk=vorsitz_gesetzt.pk).update(chaired_by=vorsitz)
-    FactionMeeting.objects.filter(pk=ort.pk).update(location="Rathaus")
+    FactionMeeting.objects.filter(pk=ort.pk).update(
+        location=verschluesseln(org, "work.FactionMeeting.location", "Rathaus")
+    )
     vorher = {m.pk for m in _termine(schedule)}
 
     with django_capture_on_commit_callbacks(execute=True):
