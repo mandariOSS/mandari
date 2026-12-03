@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.e2e_backup.store_keys:v1",
+  "title": "Sitzungen sichern (Ende-zu-Ende)",
+  "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "rooms"
+  ],
+  "properties": {
+    "version": {
+      "title": "Version",
+      "description": "Version der Sicherung.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "rooms": {
+      "title": "Sitzungen",
+      "description": "JSON-Text {Raum: {\"sessions\": {Sitzung: eingepackte Sitzung}}}.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 2000000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "version": 1,
+      "rooms": "{\"!kommentare-3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"sessions\":{}}}"
+    }
+  ]
+}

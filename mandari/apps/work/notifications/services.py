@@ -648,15 +648,20 @@ class NotificationHub:
         if not recipients:
             return []
 
-        preview = (comment.content or "").strip()
-        if len(preview) > 100:
-            preview = preview[:100] + "…"
+        if getattr(comment, "e2e_inhalt", None):
+            # Ende-zu-Ende verschlüsselt (Issue #1697): Den Text kennt der Server nicht, Mail und App nennen ihn nie
+            message = f'Neuer verschlüsselter Kommentar zu "{task.title}". Lesbar nur in mandari auf Ihren Geräten.'
+        else:
+            preview = (comment.content or "").strip()
+            if len(preview) > 100:
+                preview = preview[:100] + "…"
+            message = f'Neuer Kommentar zu "{task.title}": {preview}'
 
         return cls.send_bulk(
             recipients=list(recipients),
             notification_type=NotificationType.TASK_COMMENT,
             title="Neuer Kommentar zur Aufgabe",
-            message=f'Neuer Kommentar zu "{task.title}": {preview}',
+            message=message,
             link=f"/work/{task.organization.slug}/tasks/?open={task.id}",
             actor=commenter,
             metadata={"task_id": str(task.id), "comment_id": str(comment.id)},

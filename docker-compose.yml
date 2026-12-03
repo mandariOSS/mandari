@@ -107,6 +107,8 @@ x-app-environment: &app-environment
   INSIGHT_SUBSCRIPTIONS_ENABLED: ${INSIGHT_SUBSCRIPTIONS_ENABLED:-false}
   # Ratsfragen im Bürgerportal (siehe .env.example), Standard aus (pausiert)
   INSIGHT_QUESTIONS_ENABLED: ${INSIGHT_QUESTIONS_ENABLED:-false}
+  # KI-Assistent im Bürgerportal (siehe .env.example), Standard an; Zusammenfassungen und Verortung bleiben davon unberührt
+  INSIGHT_KI_ASSISTENT: ${INSIGHT_KI_ASSISTENT:-true}
   # Aufträge, Ereignisse und Worker (siehe .env.example und DEPLOYMENT.md, „Worker“). journal (Aufträge im
   # Worker) ist Voraussetzung für TEXT_EXTRACTION_RUNNER=worker; erst umschalten, wenn worker und
   # worker-heavy laufen (DEPLOYMENT.md, „Dokumentkette einschalten“)
@@ -721,7 +723,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 3
-      start_period: 20s
+      # Der erste Start legt Seiten an und sammelt statische Dateien, bevor gunicorn lauscht (auf einem frischen
+      # Server mehrere Minuten); vorher zählen Fehlversuche nicht (Issue #962)
+      start_period: 300s
 
   # ===========================================================================
   # OParl Ingestor (Data Synchronization)
