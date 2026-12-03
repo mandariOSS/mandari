@@ -31,7 +31,11 @@ from apps.session.services import numbering_service
 from apps.session.services.numbering_service import NumberingError
 
 pytestmark = pytest.mark.django_db
-JAHR = timezone.localdate().year
+
+
+def jahr() -> int:
+    """Das laufende Jahr, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate().year
 
 
 def _tenant(slug: str = "nord") -> SessionTenant:
@@ -53,7 +57,7 @@ class TestVergabe:
         tenant = _tenant()
         assert tenant.number_ranges.filter(is_active=True).count() == 1
         eins, zwei = _paper(tenant), _paper(tenant)
-        assert (eins.reference, zwei.reference) == (f"V/{JAHR}/0001", f"V/{JAHR}/0002")
+        assert (eins.reference, zwei.reference) == (f"V/{jahr()}/0001", f"V/{jahr()}/0002")
         assert eins.reference_assigned_at is not None
 
     def test_mandanten_zaehlen_unabhaengig(self) -> None:
@@ -92,7 +96,7 @@ class TestVergabe:
         entwurf.status = "approved"
         entwurf.save()
         entwurf.refresh_from_db()
-        assert entwurf.reference == f"V/{JAHR}/0001"
+        assert entwurf.reference == f"V/{jahr()}/0001"
 
     def test_vergebene_nummer_bleibt(self) -> None:
         tenant = _tenant()
@@ -101,26 +105,26 @@ class TestVergabe:
         paper.name = "Geändert"
         paper.save()
         paper.refresh_from_db()
-        assert paper.reference == f"V/{JAHR}/0001"
+        assert paper.reference == f"V/{jahr()}/0001"
 
     def test_altbestand_wird_uebersprungen(self) -> None:
         tenant = _tenant()
-        _paper(tenant, reference=f"V/{JAHR}/0001")  # von Hand übernommen
-        assert _paper(tenant).reference == f"V/{JAHR}/0002"
+        _paper(tenant, reference=f"V/{jahr()}/0001")  # von Hand übernommen
+        assert _paper(tenant).reference == f"V/{jahr()}/0002"
 
     def test_verwaltung_und_politik_getrennt(self) -> None:
         tenant = _tenant()
         numbering_service.apply_preset(tenant, "nrw_verwaltung_politik")
-        assert _paper(tenant, paper_type="proposal").reference == f"0001/{JAHR}"
-        assert _paper(tenant, paper_type="motion").reference == f"AN/0001/{JAHR}"
-        assert _paper(tenant, paper_type="inquiry").reference == f"AN/0002/{JAHR}"
+        assert _paper(tenant, paper_type="proposal").reference == f"0001/{jahr()}"
+        assert _paper(tenant, paper_type="motion").reference == f"AN/0001/{jahr()}"
+        assert _paper(tenant, paper_type="inquiry").reference == f"AN/0002/{jahr()}"
 
     def test_praefix_je_art_mit_fortschreibung(self) -> None:
         tenant = _tenant()
         numbering_service.apply_preset(tenant, "nrw_praefix_je_art")
         vorlage = _paper(tenant, paper_type="proposal")
         erg = _paper(tenant, parent_paper=vorlage, relation_type="supplement")
-        assert (vorlage.reference, erg.reference) == (f"V/0001/{JAHR}", f"V/0001/{JAHR}/1")
+        assert (vorlage.reference, erg.reference) == (f"V/0001/{jahr()}", f"V/0001/{jahr()}/1")
 
     def test_preset_erneut_behaelt_zaehler(self) -> None:
         tenant = _tenant()
@@ -163,14 +167,14 @@ class TestStartwertUndMuster:
         tenant.number_ranges.all().delete()
         SessionPaper.objects.bulk_create(
             [
-                SessionPaper(tenant=tenant, reference=f"V/{JAHR}/0009", name="Neun"),
-                SessionPaper(tenant=tenant, reference=f"V/{JAHR - 1}/0042", name="Vorjahr"),
-                SessionPaper(tenant=tenant, reference=f"V/{JAHR}/sonder", name="Freitext"),
+                SessionPaper(tenant=tenant, reference=f"V/{jahr()}/0009", name="Neun"),
+                SessionPaper(tenant=tenant, reference=f"V/{jahr() - 1}/0042", name="Vorjahr"),
+                SessionPaper(tenant=tenant, reference=f"V/{jahr()}/sonder", name="Freitext"),
             ]
         )
         migration = importlib.import_module("apps.session.migrations.0026_nummernkreise")
         migration.bestand_uebernehmen(django_apps, None)
-        assert _paper(tenant).reference == f"V/{JAHR}/0010"
+        assert _paper(tenant).reference == f"V/{jahr()}/0010"
 
 
 def _client(tenant: SessionTenant, *, admin: bool = False, **perms: bool) -> Client:
@@ -228,7 +232,7 @@ class TestOberflaeche:
         client = _client(tenant, can_process_applications=True, can_create_papers=True, can_view_papers=True)
         antwort = client.post(f"/session/{tenant.slug}/applications/{antrag.id}/convert/", {})
         assert antwort.status_code == 302
-        assert SessionPaper.objects.get(source_application=antrag).reference == f"AN/0001/{JAHR}"
+        assert SessionPaper.objects.get(source_application=antrag).reference == f"AN/0001/{jahr()}"
 
     def test_umwandeln_uebernimmt_titel_und_vorlagenart_aus_dem_formular(self) -> None:
         """Titel und Vorlagenart im Umwandlungsformular wurden bisher stillschweigend verworfen."""
@@ -255,7 +259,7 @@ class TestOberflaeche:
         assert (vorlage.name, vorlage.paper_type, vorlage.reference) == (
             "Sitzbänke in der Innenstadt",
             "proposal",
-            f"0001/{JAHR}",
+            f"0001/{jahr()}",
         )
 
     def test_einstellungen_preset_und_startwert(self) -> None:

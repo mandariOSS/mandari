@@ -269,10 +269,18 @@ def fuer_tagesbatch(kommunen: Mapping[Any, date], *, limit: int, ohne: Any = Non
 
 #: Stände der Texterkennung, in denen der Text noch kommt
 _TEXT_AUSSTEHEND = ("pending", "processing")
+#: Inhalt abgelegt: Es fehlt nur noch die Erkennung (``hub.ris.abruf.OK``)
+_ABGELEGT = "ok"
 #: Von der Obergrenze des Dokument-Caches verdrängt: der Text kommt nicht von selbst (wie ``SummaryService``)
 _VERDRAENGT = "evicted"
 #: Fehlertexte eines gescheiterten Abrufs (``hub.ris.erkennung.DOWNLOAD_ERROR_PREFIX``): wird nachgearbeitet
 _ABRUFFEHLER = "Download"
+
+#: Gründe, aus denen ein Vorgang vor dem Tagesbatch wartet (``tagesbatch_wartet``)
+WARTET_TEXTERKENNUNG = "texterkennung"
+WARTET_ABRUF = "abruf"
+WARTET_ABRUF_AUF_ANFORDERUNG = "abruf_auf_anforderung"
+WARTET_VERORTUNG = "verortung"
 
 
 def _abruf_wird_nachgearbeitet(paper: OParlPaper) -> bool:
@@ -289,52 +297,103 @@ def _abruf_wird_nachgearbeitet(paper: OParlPaper) -> bool:
     return tag >= timezone.localdate() - timedelta(days=NACHARBEIT_TAGE)
 
 
+def _nur_auf_anforderung(paper: OParlPaper) -> bool:
+    """Holt die Quelle Anlagen nur, wenn eine Person sie öffnet (``file_downloads = "bei_bedarf"``, #1582)?"""
+    from .file_cache import FILE_DOWNLOADS_KEY, FILE_DOWNLOADS_ON_DEMAND
+
+    source = getattr(paper.body, "source", None) if paper.body_id else None
+    config = getattr(source, "sync_config", None)
+    return isinstance(config, dict) and config.get(FILE_DOWNLOADS_KEY) == FILE_DOWNLOADS_ON_DEMAND
+
+
 def tagesbatch_wartet(paper: OParlPaper, *, verortung: bool) -> str:
     """
     Worauf ein Vorgang vor dem Tagesbatch noch wartet; leer: bereit (Texterkennung ist Pflicht, Issue #1220).
 
-    - ``texterkennung``: Die Erkennung einer aktuellen Anlage steht aus oder läuft (verdrängte Anlagen zählen nicht).
-    - ``abruf``: Eine Anlage ist am Abruf gescheitert; ``abrufe_nacharbeiten`` reiht sie täglich neu ein, solange der
-      Vorgang höchstens ``hub.ris.erkennung.NACHARBEIT_TAGE`` alt ist. Danach hält sie ihn nicht mehr auf.
+    - ``texterkennung``: Der Inhalt einer aktuellen Anlage ist abgelegt, ihre Erkennung steht aus oder läuft. Erkennt
+      der OCR-Worker des Ingestors den Text (``TEXT_EXTRACTION_RUNNER=ingestor``), gilt das für jede Anlage mit
+      ausstehender Erkennung: Er lädt sie selbst.
+    - ``abruf``: Der Inhalt einer Anlage fehlt noch und kommt von selbst (``hub.ris.erkennung.abruf_wartet``): Der
+      Abruf steht aus, läuft oder wird wiederholt, oder er ist gescheitert und die tägliche Nacharbeit versucht ihn
+      noch (``missing``/``error`` höchstens 30 Tage nach der Erfassung, ``abrufe_nacharbeiten``), oder er wartet in
+      derselben Frist auf eine Freigabe (``refused``). Dazu alte Erkennungsfehler „Download …“, solange der Vorgang
+      höchstens ``hub.ris.erkennung.NACHARBEIT_TAGE`` alt ist.
+    - ``abruf_auf_anforderung``: Die Quelle holt Anlagen nur, wenn eine Person sie öffnet (``file_downloads =
+      "bei_bedarf"``, #1582); von selbst kommt der Text nicht. Hält auf, solange der Vorgang höchstens
+      ``NACHARBEIT_TAGE`` alt ist.
     - ``verortung``: Mit ``verortung`` muss der automatische Verortungslauf nach dem letzten Text gelaufen sein, damit
       Claude die gefundenen Orte prüft und nicht einen alten Stand. Ist er älter, wird der Vorgang dafür wieder auf
       ``pending`` gesetzt (der Zeitplan ``verortung_automatisch`` holt ihn ab), außer die Orte stammen von der KI
       oder die KI fand keine (``no_locations``): Die ersetzte der automatische Lauf nicht, sie gelten als aktuell.
 
-    Anlagen, die dauerhaft keinen Text liefern (zu groß, nicht unterstützt, unlesbar), halten nichts auf.
+    Anlagen, die dauerhaft keinen Text liefern (zu groß, nicht unterstützt, unlesbar, von der Obergrenze verdrängt,
+    in der Quelle gelöscht oder gesperrt, nicht abzulegen, aufgegebener Abruf), halten nichts auf.
     """
     from django.db.models import Max
 
+    from hub.ris.erkennung import abruf_wartet
+
+    from .text_extraction_job import runner_is_worker
+
     dateien = OParlFile.objects.filter(paper=paper, deleted=False, source_missing_since__isnull=True)
-    if dateien.filter(text_extraction_status__in=_TEXT_AUSSTEHEND).exclude(local_status=_VERDRAENGT).exists():
-        return "texterkennung"
-    if _abruf_wird_nachgearbeitet(paper) and (
-        dateien.filter(text_extraction_status="failed", text_extraction_error__startswith=_ABRUFFEHLER).exists()
+    offen = dateien.filter(text_extraction_status__in=_TEXT_AUSSTEHEND).exclude(local_status=_VERDRAENGT)
+    if offen.filter(local_status=_ABGELEGT).exists() or (not runner_is_worker() and offen.exists()):
+        return WARTET_TEXTERKENNUNG
+    nachgearbeitet = _abruf_wird_nachgearbeitet(paper)
+    if nachgearbeitet and _nur_auf_anforderung(paper) and offen.exists():
+        return WARTET_ABRUF_AUF_ANFORDERUNG
+    if abruf_wartet(offen) or (
+        nachgearbeitet
+        and dateien.filter(text_extraction_status="failed", text_extraction_error__startswith=_ABRUFFEHLER).exists()
     ):
-        return "abruf"
+        return WARTET_ABRUF
     if not verortung or paper.georef_status == "no_locations" or "ai" in (paper.georef_method or ""):
         return ""
     if paper.georef_status == "pending":
-        return "verortung"
+        return WARTET_VERORTUNG
     letzter_text = dateien.aggregate(letzter=Max("text_extracted_at"))["letzter"]
     if paper.georef_extracted_at is None or (letzter_text is not None and paper.georef_extracted_at < letzter_text):
         OParlPaper.objects.filter(pk=paper.pk).exclude(georef_status="pending").update(georef_status="pending")
-        return "verortung"
+        return WARTET_VERORTUNG
     return ""
 
 
 def abrufe_nacharbeiten(kommunen: Mapping[Any, date]) -> int:
     """
     Am Abruf gescheiterte Anlagen der Kommunen im Tagesbatch zurück in die Dokumentkette
-    (``hub.ris.erkennung.nacharbeiten`` mit Auswahl); Rückgabe: Zahl der zurückgesetzten Anlagen. Die KI-Funktionen
-    laden selbst nichts (``insight_ai/tests/test_keine_dateien.py``), deshalb liegt der Aufruf hier.
+    (``hub.ris.erkennung.nacharbeiten`` mit Auswahl): alte Erkennungsfehler „Download …“ zurücksetzen, im Abrufweg
+    gescheiterte (``missing``, ``error``) wieder fällig machen. Rückgabe: Zahl der Anlagen. Die KI-Funktionen laden
+    selbst nichts (``insight_ai/tests/test_keine_dateien.py``), deshalb liegt der Aufruf hier.
     """
     from hub.ris.erkennung import NACH_ABRUF, NACH_ERKENNUNG, NACH_WARTET, nacharbeiten
 
     if not kommunen:
         return 0
-    gesamt = nacharbeiten(ausfuehren=True, kommunen=kommunen).gesamt()
-    return sum(gesamt.get(art, 0) for art in (NACH_ERKENNUNG, NACH_ABRUF, NACH_WARTET))
+    stand = nacharbeiten(ausfuehren=True, kommunen=kommunen)
+    gesamt = stand.gesamt()
+    return sum(gesamt.get(art, 0) for art in (NACH_ERKENNUNG, NACH_ABRUF, NACH_WARTET)) + stand.abruf_faellig.gesamt
+
+
+def texterkennung_ausstehend(kommunen: Mapping[Any, date], *, limit: int, ocr: int) -> list[Any]:
+    """
+    Abgelegte Anlagen von Vorgängen der Kommunen im Tagesbatch, deren Erkennung aussteht, neueste zuerst: höchstens
+    ``limit`` für die Textebene und ``ocr`` für die Erkennung aus dem Bild (``hub.ris.erkennung.tagesbatch_ausstehend``).
+    Kandidaten für die Erkennung mit Vorrang (Issue #1220).
+    """
+    from hub.ris.erkennung import tagesbatch_ausstehend
+
+    return tagesbatch_ausstehend(kommunen, limit=limit, ocr=ocr)
+
+
+def gescheiterte_abrufe(kommune_id: Any, ab: date) -> dict[str, int]:
+    """
+    Anlagen von Vorgängen einer Kommune im Tagesbatch, deren Abruf gescheitert ist und deren Text deshalb fehlt, je
+    Zustand (``missing``, ``error``, ``refused``), im Zeitraum der Nacharbeit (Ausgabe von ``manage.py tagesbatch
+    liste``).
+    """
+    from hub.ris.erkennung import gescheiterte_abrufe as zaehlen
+
+    return zaehlen({kommune_id: ab})
 
 
 def vorgaenge(kennungen: Iterable[Any]) -> QuerySet[OParlPaper]:

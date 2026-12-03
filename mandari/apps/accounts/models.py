@@ -526,6 +526,7 @@ from .oidc.models import (  # noqa: E402
     OAuthGrant,
     OAuthIDToken,
     OAuthRefreshToken,
+    OAuthTokenUse,
 )
 
 __all__ = [
@@ -538,6 +539,7 @@ __all__ = [
     "OAuthGrant",
     "OAuthIDToken",
     "OAuthRefreshToken",
+    "OAuthTokenUse",
     "SecurityAuditLog",
     "SecurityNotification",
     "TwoFactorDevice",
