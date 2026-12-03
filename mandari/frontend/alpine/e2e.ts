@@ -157,6 +157,11 @@ export const e2eEinrichtung = defineComponent(() => ({
   meldung: '',
   fehler: '',
 
+  /** Datum der Einrichtung eines Geräts („03.12.2026“); im Template ohne `new Date` (CSP-Build von Alpine, #172) */
+  datum(iso: string): string {
+    return new Date(iso).toLocaleDateString('de-DE')
+  },
+
   org: '',
 
   async init(): Promise<void> {

@@ -848,6 +848,8 @@ CASES: list[Case] = [
     Case("terminumfrage_loeschen", path=UMFRAGE),
     Case("terminumfrage_gaeste", "link", path=UMFRAGE, data={"aktion": "link"}),
     Case("terminumfrage_gaeste", "widerrufen", path=UMFRAGE, data={"aktion": "widerrufen"}),
+    # Zugänge für Kalenderprogramme (CalDAV, Issue #1489): nur eigene; ohne Recht 403
+    Case("kalender_abgleich", "anlegen", data={"aktion": "anlegen", "name": "iPhone"}),
     Case("task_labels", data={"name": "Neu", "color": "green"}),
     Case("task_label_delete", path={"label_id": "label"}, method="delete"),
     Case(

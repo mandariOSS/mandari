@@ -187,6 +187,7 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "termin": ("kalender", None, "Termin"),
     "terminumfrage_neu": ("kalender", None, "Neue Terminumfrage"),
     "terminumfrage": ("kalender", None, "Terminumfrage"),
+    "kalender_abgleich": ("kalender", None, "Kalenderprogramme verbinden"),
     "session_invitations": ("sitzungen", None, "Ladungen der Verwaltung"),
     "ris_meetings": ("sitzungen", "alle_gremien", None),
     "ris_meeting_detail": ("sitzungen", "alle_gremien", None),

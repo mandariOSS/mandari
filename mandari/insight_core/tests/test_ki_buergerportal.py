@@ -355,4 +355,4 @@ class TestKennzeichnungDerAntworten:
         # Nur die Antworten der KI tragen das Merkmal, nicht die Fragen
         assert inhalt.count('data-ai-generated="true"') == 1
         antwortblock = inhalt[inhalt.index("msg.role === 'assistant'") :]
-        assert 'data-ai-generated="true"' in antwortblock[: antwortblock.index("renderMarkdown(msg.content)")]
+        assert 'data-ai-generated="true"' in antwortblock[: antwortblock.index('x-ki-html="msg.content"')]
