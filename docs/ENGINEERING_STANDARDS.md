@@ -298,7 +298,7 @@ registriert sind (globale Funktionen aus Inline-Skripten findet der Build nicht)
 | `[a, b].filter(Boolean).join(', ')` | `$aufzaehlen([a, b])` |
 | `x?.y` | `x && x.y` |
 | `$el.value = …`, `$refs.x.files = …` | Methode der Komponente (Zuweisungen an DOM-Objekte sperrt der Build) |
-| `x-html` | `x-ki-html` (Markdown einer KI-Antwort), `x-bereinigt-html` (HTML einer KI-Antwort), `x-server-html` (HTML der eigenen Anwendung) |
+| `x-html` | `x-ki-html` (Markdown einer KI-Antwort), `x-bereinigt-html` (HTML einer KI-Antwort), `x-server-html` (HTML der eigenen Anwendung, unverändert) |
 | Ausdrücke an `<iframe>` (`:src`, `@load`) | `x-data="eingebettet" data-quelle="pfad" data-laden="feld"` legt das iframe an (Dokumentansicht: `dokumentRahmen`), `noeRahmen` setzt `src` |
 | `x-data="komponente()"` aus einem Inline-Skript | `Alpine.data('komponente', …)` (im Inline-Skript bei `alpine:init`), `x-data="komponente"` |
 

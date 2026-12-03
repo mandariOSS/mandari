@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from tests_e2e.conftest import AXE_PATH, AxeResult, BrowserProblems
+from tests_e2e.conftest import AxeResult, BrowserProblems, axe_einspielen
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
 expect = playwright_sync.expect
@@ -27,7 +27,7 @@ def durchsetzung(settings: Any) -> None:
 
 
 def _assert_axe_clean(page: Any, selektor: str) -> None:
-    page.add_script_tag(content=AXE_PATH.read_text(encoding="utf-8"))
+    axe_einspielen(page)
     ergebnis = page.evaluate(
         f"async () => await axe.run('{selektor}', {{ resultTypes: ['violations'], runOnly: {{ type: 'tag',"
         " values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })"

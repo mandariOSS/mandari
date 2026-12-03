@@ -254,7 +254,9 @@ def _gleichstand(client: Any, url: str, schluessel: str) -> tuple[_Funktionen, _
     fehlt += [f"Link {link}" for link in sorted(alt.links - jetzt.links) if link not in ausnahmen]
     fehlt += [f"Aktion {aktion}" for aktion in sorted(alt.aktionen - jetzt.aktionen) if aktion not in ausnahmen]
     fehlt += [f"Aufruf {aufruf}()" for aufruf in sorted(alt.aufrufe - jetzt.aufrufe) if aufruf not in ausnahmen]
-    fehlt += [f"Komponente {k}" for k in sorted(alt.komponenten - jetzt.komponenten) if f"komponente:{k}" not in ausnahmen]
+    fehlt += [
+        f"Komponente {k}" for k in sorted(alt.komponenten - jetzt.komponenten) if f"komponente:{k}" not in ausnahmen
+    ]
     fehlt += [f"JSON {j}" for j in sorted(alt.json_skripte - jetzt.json_skripte)]
     fehlt += [f"Modell {m}" for m in sorted(alt.modelle - jetzt.modelle) if f"modell:{m}" not in ausnahmen]
     fehlt += [f"Ref {r}" for r in sorted(alt.refs - jetzt.refs)]

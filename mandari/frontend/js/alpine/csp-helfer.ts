@@ -33,8 +33,9 @@
  * Direktiven
  * - `x-ki-html="ausdruck"`: Markdown einer KI-Antwort bereinigt als HTML (statt `x-html`, frontend/js/ki-ausgabe.ts).
  * - `x-bereinigt-html="ausdruck"`: HTML aus einer KI-Antwort, bereinigt auf die Positivliste (`bereinigeKiHtml`).
- * - `x-server-html="ausdruck"`: HTML aus der eigenen Anwendung (Fragment des Servers wie bei einem htmx-Austausch,
- *   gespeicherter Dokumentinhalt einer Version). Nie für Eingaben oder fremde Inhalte; dafür `x-bereinigt-html`.
+ * - `x-server-html="ausdruck"`: HTML aus der eigenen Anwendung, unverändert wie bisher `x-html` (Fragment des Servers wie
+ *   bei einem htmx-Austausch, gespeicherter Dokumentinhalt einer Version, Nachrichten der KI-Hilfe, die schon beim
+ *   Erzeugen bereinigt sind). Nie für Eingaben oder fremde Inhalte; dafür `x-bereinigt-html`.
  */
 
 import type { Alpine as AlpineTyp } from 'alpinejs'

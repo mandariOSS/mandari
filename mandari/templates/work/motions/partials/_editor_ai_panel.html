@@ -39,7 +39,7 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
                 </template>
             </div>
             <div class="chat-bubble">
-                <div x-bereinigt-html="msg.content" :data-ai-generated="msg.role === 'ai'"></div>
+                <div x-server-html="msg.content" :data-ai-generated="msg.role === 'ai'"></div>
                 <template x-if="msg.role === 'ai' && msg.hasAction">
                     <div class="mt-3 flex flex-wrap gap-2">
                         {# Neuer Editor (#1584): als Änderungsvorschlag am Rand, Menschen entscheiden; direkt nur über die Vorschau #}
