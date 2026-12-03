@@ -14,6 +14,7 @@ from .api import nichtoeffentlich as oparl_noe_views
 from .api import oparl as oparl_api_views
 from .api import views as api_views
 from .sso import views as sso_views
+from .views import anmeldedienst as anmeldedienst_views
 from .views import approvals as approval_views
 from .views import bodies as body_views
 from .views import cockpit as cockpit_views
@@ -670,7 +671,7 @@ urlpatterns = [
     # Anmeldedienst: Single Sign-on über OpenID Connect oder SAML 2.0 (Issue #95, apps/session/sso)
     path(
         "<slug:tenant_slug>/settings/anmeldedienst/",
-        sso_views.AnmeldedienstEinstellungenView.as_view(),
+        anmeldedienst_views.AnmeldedienstEinstellungenView.as_view(),
         name="settings_sso",
     ),
     path("<slug:tenant_slug>/anmelden/", sso_views.AnmeldenView.as_view(), name="sso_anmelden"),

@@ -101,6 +101,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.protocol_service.configure": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.minutes_draft.accept": (COMMAND, "apps.session", frozenset({NOE})),
     "session.minutes_draft.reject": (COMMAND, "apps.session", frozenset({NOE})),
+    # Anmeldedienst (Single Sign-on, Issue #95)
+    "session.sso.configure": (COMMAND, "apps.session", frozenset({INTERN})),
     # Gremien, Besetzungen und Wahlperioden (Issue #1589)
     "session.membership.create": (COMMAND, "apps.session", frozenset({PB})),
     "session.membership.update": (COMMAND, "apps.session", frozenset({PB})),
