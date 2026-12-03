@@ -586,6 +586,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: python scripts/check_ris_access_ratchet.py
 
+      # Zentrale Rechteprüfung in Session (docs/adr/20261003-rechte-mit-geltungsbereich.md, Issue #773): direkte
+      # Ö/NÖ-Prüfungen und Rollenrechte am Rechtekatalog vorbei dürfen je Datei nur weniger werden.
+      - name: Session-Rechte nur über die zentrale Prüfung (direkte Prüfungen dürfen nur sinken)
+        if: ${{ !cancelled() }}
+        env:
+          BASIS: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "$BASIS" ]; then
+            git fetch --no-tags --depth=1 origin "$BASIS"
+            python scripts/check_session_rechte_ratchet.py --basis "$BASIS"
+          else
+            python scripts/check_session_rechte_ratchet.py
+          fi
+
       # Befehlsschicht (docs/adr/20261128-api-first-ohne-ausnahme.md, Issue #1588): Views schreiben nicht über das
       # ORM, sondern rufen Befehle beim Eigentümer auf. Der Bestand je Datei darf nur sinken (Kennzahl K9).
       - name: Views schreiben nur über Befehle (ORM-Schreibzugriffe dürfen nur sinken)
