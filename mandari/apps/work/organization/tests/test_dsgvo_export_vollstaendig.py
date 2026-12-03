@@ -149,7 +149,8 @@ def test_einreichung_bei_einer_anderen_installation_steht_in_der_auskunft(
         org, ["dashboard.view", "motions.view", "motions.view_drafts"], email="einreichend@example.org"
     )
     motion = Motion.objects.create(organization=org, author=andere, title="Spielplatz", visibility="organization")
-    vormerkung = RemoteSubmission(motion=motion, application_id=uuid.uuid4(), eingereicht_von=person)
+    # Die Setter der verschlüsselten Felder entstehen zur Laufzeit
+    vormerkung = cast(Any, RemoteSubmission(motion=motion, application_id=uuid.uuid4(), eingereicht_von=person))
     vormerkung.set_remote_url_encrypted("https://verwaltung.example.org")
     vormerkung.set_reference_encrypted("")
     vormerkung.set_tenant_name_encrypted("Stadt Beispiel")
