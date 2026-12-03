@@ -10,6 +10,7 @@
  */
 
 import type { Editor } from '@tiptap/core'
+import type { E2EAngaben } from '../e2e/kommentare'
 import { type AiTarget, applyAiSuggestion, captureAiTarget, textOfRange } from '../editor/ai-range'
 import type { CollabUser, FlushErgebnis } from '../editor/collaboration'
 import type { FormatState } from '../editor/index'
@@ -79,6 +80,9 @@ export interface SchriftEintrag {
 export interface InlineCommentReply {
   id: string
   content: string
+  /** Ende-zu-Ende verschlüsselt (Issue #1697): Angaben zum Entschlüsseln; `content` füllt der Browser */
+  e2e?: E2EAngaben | null
+  e2e_hinweis?: string
   author_name: string
   author_initials: string
   created_at: string
@@ -86,6 +90,9 @@ export interface InlineCommentReply {
 
 export interface InlineComment {
   id: string
+  /** Ende-zu-Ende verschlüsselt (Issue #1697): Angaben zum Entschlüsseln; `content` füllt der Browser */
+  e2e?: E2EAngaben | null
+  e2e_hinweis?: string
   /** Mitgliedschaft der Verfasserin bzw. des Verfassers (erledigen darf sie bzw. er) */
   author_id?: string
   mark_id: string
@@ -130,6 +137,8 @@ export interface DocumentEditorConfig {
   /** Schriftauswahl und Größen für die Werkzeugleiste */
   schriften?: { liste: SchriftEintrag[]; groessen: number[] }
   inlineComments: InlineComment[]
+  /** Ende-zu-Ende-Verschlüsselung der Kommentare (Issue #1697): aktiv = diese Person schreibt nur verschlüsselt */
+  e2e?: { aktiv: boolean; org: string; ort: string } | null
   /** „neu“: Antragseditor mit Kommentaren am Rand und Ablauf in der Kopfzeile (Teil von #856); sonst „bisher“ */
   ansicht?: 'neu' | 'bisher'
   /** Status des Dokuments beim Laden */
@@ -651,6 +660,14 @@ export const documentEditor = defineComponent(() => {
     init(): void {
       if (this._editorInitialized) return
       this._editorInitialized = true
+      // Ende-zu-Ende verschlüsselte Kommentare im Browser entschlüsseln (Issue #1697); die Randspalte zeichnet der
+      // Server, dort entschlüsselt die Komponente e2eKommentar
+      if (config.e2e && this.inlineCommentsData.some((c) => c.e2e || c.replies.some((a) => a.e2e))) {
+        const org = config.e2e.org
+        void import('../e2e/kommentare').then(({ kommentareEntschluesseln }) =>
+          kommentareEntschluesseln(org, this.inlineCommentsData),
+        )
+      }
       // Aktionen der Seitenleiste laden neu: vorher sichern und ohne Rückfrage gehen (#1018)
       installMotionTracking(config.urls.checklist, {
         sichern: () => this._vorNeuladenSichern(),
@@ -1356,6 +1373,7 @@ export const documentEditor = defineComponent(() => {
       formData.append('selection_start', String(this._selectionFrom))
       formData.append('selection_end', String(this._selectionTo))
       formData.append('mark_id', markId)
+      const inlineText = this.inlineCommentText.trim()
 
       const revertMark = () => {
         if (markApplied && editor) {
@@ -1368,6 +1386,11 @@ export const documentEditor = defineComponent(() => {
       }
 
       try {
+        if (!(await this._e2eVorbereiten(formData, inlineText))) {
+          revertMark()
+          this.commentSubmitting = false
+          return
+        }
         const response = await fetch(config.urls.comment, {
           method: 'POST',
           headers: formHeaders(),
@@ -1380,7 +1403,7 @@ export const documentEditor = defineComponent(() => {
           this.inlineCommentsData.push({
             id: String(data.comment.id),
             mark_id: markId,
-            content: String(data.comment.content),
+            content: String(data.comment.content) || inlineText,
             selected_text: this.inlineSelectedText,
             author_name: String(data.comment.author),
             author_initials: String(data.comment.author).substring(0, 2).toUpperCase(),
@@ -1418,6 +1441,10 @@ export const documentEditor = defineComponent(() => {
       }
 
       try {
+        if (!(await this._e2eVorbereiten(formData, this.newCommentContent.trim()))) {
+          this.commentSubmitting = false
+          return
+        }
         const response = await fetch(config.urls.comment, {
           method: 'POST',
           headers: formHeaders(),
@@ -3018,6 +3045,11 @@ export const documentEditor = defineComponent(() => {
         if (markGesetzt && editor) editor.commands.unsetCommentMark(markId)
       }
       try {
+        if (!(await this._e2eVorbereiten(daten, notiz))) {
+          zuruecknehmen()
+          this.vorschlagSendet = false
+          return false
+        }
         const response = await fetch(config.urls.comment, { method: 'POST', headers: formHeaders(), body: daten })
         const antwort: JsonResponse = await response.json().catch(() => ({}))
         if (antwort.success && antwort.comment) {
@@ -3025,7 +3057,7 @@ export const documentEditor = defineComponent(() => {
             id: String(antwort.comment.id),
             author_id: config.membershipId ?? '',
             mark_id: markId,
-            content: String(antwort.comment.content),
+            content: String(antwort.comment.content) || notiz,
             selected_text: alt,
             author_name: String(antwort.comment.author),
             author_initials: String(antwort.comment.author).substring(0, 2).toUpperCase(),
@@ -3585,6 +3617,32 @@ export const documentEditor = defineComponent(() => {
       }
     },
 
+    /**
+     * Ende-zu-Ende-Verschlüsselung (Issue #1697): Schreibt diese Person verschlüsselt, ersetzt der Browser den Text im
+     * Formular durch Chiffrat und Kennung des Kommentars. ``false``: abgebrochen oder gescheitert (mit Meldung).
+     */
+    async _e2eVorbereiten(daten: URLSearchParams, text: string): Promise<boolean> {
+      if (!config.e2e?.aktiv) return true
+      daten.delete('content')
+      daten.set('e2e', '1')
+      if (!text) {
+        // Vorschlag ohne Notiz: nichts zu verschlüsseln, die Beschreibung entsteht aus dem Dokumenttext
+        daten.set('comment', crypto.randomUUID())
+        return true
+      }
+      try {
+        const { kommentarVerschluesseln } = await import('../e2e/kommentare')
+        const ergebnis = await kommentarVerschluesseln(config.e2e.org, { art: 'dokument', ort: config.e2e.ort }, text)
+        if (!ergebnis) return false
+        daten.set('comment', ergebnis.kommentar)
+        daten.set('ciphertext', ergebnis.chiffrat)
+        return true
+      } catch (fehler) {
+        showToast(fehler instanceof Error ? fehler.message : 'Verschlüsseln gescheitert.', 'error')
+        return false
+      }
+    },
+
     /** Antwort auf einen Inline-Kommentar speichern und lokal ergänzen */
     async _kommentarAntworten(comment: InlineComment, text: string): Promise<boolean> {
       const formData = new URLSearchParams()
@@ -3592,12 +3650,13 @@ export const documentEditor = defineComponent(() => {
       formData.append('content', text)
       formData.append('parent', comment.id)
       try {
+        if (!(await this._e2eVorbereiten(formData, text))) return false
         const response = await fetch(config.urls.comment, { method: 'POST', headers: formHeaders(), body: formData })
         const data: JsonResponse = await response.json()
         if (data.success && data.comment) {
           comment.replies.push({
             id: data.comment.id,
-            content: data.comment.content,
+            content: data.comment.content || text,
             author_name: data.comment.author,
             author_initials: String(data.comment.author).substring(0, 2).toUpperCase(),
             created_at: data.comment.created_at,

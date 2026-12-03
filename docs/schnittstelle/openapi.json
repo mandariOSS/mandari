@@ -19615,6 +19615,83 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.e2e_backup.discard_previous/v1": {
+      "post": {
+        "operationId": "befehl_work_e2e_backup_discard_previous_v1",
+        "summary": "Frühere Schlüsselsicherung verwerfen (Ende-zu-Ende)",
+        "description": "Löscht die frühere Schlüsselsicherung und den früheren Tresor, die nach einem Neueinrichten 30 Tage bleiben. Nur Eigenes der Person (aktive Mitgliedschaft genügt). Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.e2e_backup.discard_previous",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.e2e_backup.discard_previous.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.e2e_backup.store_keys/v1": {
       "post": {
         "operationId": "befehl_work_e2e_backup_store_keys_v1",
@@ -20184,6 +20261,83 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.work.e2e_vault.store.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.encrypted_comment.create/v1": {
+      "post": {
+        "operationId": "befehl_work_encrypted_comment_create_v1",
+        "summary": "Dokument verschlüsselt kommentieren",
+        "description": "Kommentar, Antwort oder Änderungsvorschlag an einem Dokument, Ende-zu-Ende verschlüsselt (Megolm-Chiffrat aus dem Browser, Kennung vom Browser). Ein Vorschlag bleibt lesbar, verschlüsselt ist die Notiz dazu. Recht in der Organisation: Anträge kommentieren und Zugriff mindestens zum Kommentieren; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben und die Person zur Gruppe gehören, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter mark die Marke. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.encrypted_comment.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.encrypted_comment.create.v1"
               }
             }
           }
@@ -66260,6 +66414,20 @@
           }
         ]
       },
+      "befehl.work.e2e_backup.discard_previous.v1": {
+        "title": "Frühere Schlüsselsicherung verwerfen (Ende-zu-Ende)",
+        "description": "Löscht die frühere Schlüsselsicherung und den früheren Tresor, die nach einem Neueinrichten 30 Tage bleiben. Nur Eigenes der Person (aktive Mitgliedschaft genügt). Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {},
+        "examples": [
+          {}
+        ]
+      },
       "befehl.work.e2e_backup.store_keys.v1": {
         "title": "Sitzungen sichern (Ende-zu-Ende)",
         "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
@@ -66547,6 +66715,93 @@
         "examples": [
           {
             "vault": "{\"v\":1,\"kdf\":\"HKDF-SHA-256\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"iv\":\"AAAAAAAAAAAAAAAA\",\"ciphertext\":\"AAAA\"}"
+          }
+        ]
+      },
+      "befehl.work.encrypted_comment.create.v1": {
+        "title": "Dokument verschlüsselt kommentieren",
+        "description": "Kommentar, Antwort oder Änderungsvorschlag an einem Dokument, Ende-zu-Ende verschlüsselt (Megolm-Chiffrat aus dem Browser, Kennung vom Browser). Ein Vorschlag bleibt lesbar, verschlüsselt ist die Notiz dazu. Recht in der Organisation: Anträge kommentieren und Zugriff mindestens zum Kommentieren; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben und die Person zur Gruppe gehören, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter mark die Marke. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document",
+          "comment"
+        ],
+        "properties": {
+          "document": {
+            "title": "Dokument",
+            "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent": {
+            "title": "Antwort auf",
+            "description": "Kommentar desselben Dokuments, auf den geantwortet wird.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "selected_text": {
+            "title": "Markierte Stelle",
+            "description": "Text der markierten Stelle (Inline-Kommentar).",
+            "type": "string",
+            "maxLength": 20000,
+            "x-content": true
+          },
+          "selection_start": {
+            "title": "Anfang der Markierung",
+            "description": "Position im Text.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "selection_end": {
+            "title": "Ende der Markierung",
+            "description": "Position im Text.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "mark": {
+            "title": "Marke",
+            "description": "Kennung der Marke im Editor; ohne Angabe eine neue.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "suggestion": {
+            "title": "Vorschlag",
+            "description": "Vorgeschlagener Ersatz für die markierte Stelle; leer streicht sie.",
+            "type": "string",
+            "maxLength": 10000,
+            "x-content": true
+          },
+          "ai_generated": {
+            "title": "Von der KI",
+            "description": "Der Vorschlag stammt vom KI-Assistenten und wird so gekennzeichnet.",
+            "type": "boolean"
+          },
+          "comment": {
+            "title": "Kommentar",
+            "description": "Kennung des neuen Kommentars, im Browser erzeugt und mitverschlüsselt.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "ciphertext": {
+            "title": "Chiffrat",
+            "description": "JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id; fehlt nur bei einem Vorschlag ohne Notiz.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 65536,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+            "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\"}"
           }
         ]
       },

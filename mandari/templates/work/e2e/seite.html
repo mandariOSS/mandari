@@ -89,6 +89,7 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
                 <p class="font-mono text-gray-900 dark:text-white" x-text="nummer" data-e2e-nummer></p>
             </c-rahmen.abschnitt>
 
+            {% include "work/e2e/_vorherige.html" %}
             {% include "work/e2e/_geraete.html" %}
             {% include "work/e2e/_mitglieder.html" %}
         </div>

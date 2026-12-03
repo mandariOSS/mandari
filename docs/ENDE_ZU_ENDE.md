@@ -5,13 +5,22 @@ ADR Ende-zu-Ende-Verschlüsselung (`docs/adr/20261202-ende-zu-ende-verschluessel
 
 ## Umfang
 
-- **Inhaltsart:** Kommentare an Aufgaben (`TaskActivity` vom Typ `comment`). Ist die Verschlüsselung an, nimmt
-  `work.task.comment` keinen Klartext an (409), der Browser sendet `work.task.add_encrypted_comment` mit
-  Megolm-Chiffrat; das Feld `content` bleibt leer, das Chiffrat steht in `TaskActivity.e2e_inhalt`.
+- **Inhaltsarten:**
+  - Kommentare an Aufgaben (`TaskActivity` vom Typ `comment`): Ist die Verschlüsselung an, nimmt
+    `work.task.comment` keinen Klartext an (409), der Browser sendet `work.task.add_encrypted_comment` mit
+    Megolm-Chiffrat; `content` bleibt leer, das Chiffrat steht in `TaskActivity.e2e_inhalt`.
+  - Kommentare an Dokumenten (`MotionComment`) mit Antworten und der Notiz zu einem Änderungsvorschlag: Mitglieder
+    der Gruppe schreiben nur über `work.encrypted_comment.create` (der Editor sendet `e2e=1` an
+    `/documents/<id>/comment/`); `work.comment.create` lehnt ihren Klartext ab (409). Vorschlag und markierte Stelle
+    bleiben Dokumenttext. Gäste und Mitglieder anderer Organisationen gehören nicht zur Gruppe und kommentieren wie
+    bisher. Der Editor bekommt je Kommentar `e2e` (Ereignis, Art, Stelle, Autor) und entschlüsselt im Browser
+    (`frontend/e2e/kommentare.ts`); die Randspalte zeichnet der Server mit `work/e2e/_kommentar.html`.
 - **Schalter je Organisation:** `E2ERaum.aktiv`, gesetzt mit `work.organization.configure_encryption`
   (Organisationseinstellungen bearbeiten). Seite für alle Mitglieder mit „Aufgaben anzeigen“: `/work/<org>/e2e/`.
-- **Gruppe:** aktive Mitgliedschaften mit `tasks.view`; Identität je Mitgliedschaft (`@<Mitgliedschaft>:e2e.mandari`),
-  ein Raum je Organisation (`!kommentare-<Organisation>:e2e.mandari`).
+- **Gruppe:** aktive Mitgliedschaften (keine Gäste) mit einem der Rechte `tasks.view`, `motions.view` oder
+  `meetings.prepare` (`dienste.RECHTE_GRUPPE`); Identität je Mitgliedschaft (`@<Mitgliedschaft>:e2e.mandari`), ein
+  Raum je Organisation (`!kommentare-<Organisation>:e2e.mandari`). Der Klartext jedes Kommentars nennt Art und
+  Stelle (`{"art", "ort", "kommentar", "text"}`), der Browser prüft beides.
 
 ## Bausteine
 
@@ -49,6 +58,10 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 
 ## Schutzregeln des Servers
 
+- **Frühere Sicherung:** Beim Neueinrichten bleiben die bisherige Sicherung und der bisherige Tresor 30 Tage
+  (`E2ETresor.vorher`, `vorher_bis`) oder bis `work.e2e_backup.discard_previous`. Mit der früheren Passphrase liest
+  ein eingerichtetes Gerät die Sitzungen daraus ein (Seite „Ende-zu-Ende-Verschlüsselung“), die frühere Identität
+  nicht.
 - **Ersetzen nur mit Passwort:** Eine bestehende Identität, Sicherung oder einen bestehenden Tresor ersetzt nur, wer
   das Passwort des Kontos mitschickt (`password`, sonst 403). Ein neues Gerät und eine neue Identität meldet der
   Server als Sicherheitshinweis auf der Kontoseite und per Mail.
@@ -72,8 +85,8 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 ## Folgen für andere Funktionen
 
 - Benachrichtigungen und Mails zu verschlüsselten Kommentaren nennen keinen Text.
-- Der Datenexport der Person enthält statt des Texts den Hinweis „Ende-zu-Ende verschlüsselt“ und unter
-  `e2e_geraete` die eingerichteten Geräte (ohne Schlüssel).
+- Der Datenexport der Person enthält statt des Texts den Hinweis „Ende-zu-Ende verschlüsselt“ (Aufgaben und
+  Dokumente) und unter `e2e_geraete` die eingerichteten Geräte ohne Schlüssel, auch in der HTML-Fassung.
 - Server-Suche und KI erreichen diese Inhalte nicht; KI nur mit Klartext aus dem Browser für eine Anfrage
   (`E2EMaschine.klartextFuerKi`, noch ohne Aufrufer).
 

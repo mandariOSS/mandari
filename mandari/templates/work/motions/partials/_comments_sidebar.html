@@ -58,7 +58,11 @@
                 {% endif %}
 
                 <!-- Comment Content -->
+                {% if comment.ist_verschluesselt %}
+                {% include "work/e2e/_kommentar.html" with eintrag=comment art="dokument" ort=motion.id %}
+                {% else %}
                 <p class="text-sm text-gray-700 dark:text-gray-300">{{ comment.content }}</p>
+                {% endif %}
 
                 <!-- Actions -->
                 <div class="flex items-center gap-2 mt-2 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100 transition-opacity">
@@ -104,7 +108,11 @@
                                 </span>
                                 <span class="text-xs text-gray-500">{{ reply.created_at|timesince }}</span>
                             </div>
+                            {% if reply.ist_verschluesselt %}
+                            {% include "work/e2e/_kommentar.html" with eintrag=reply art="dokument" ort=motion.id klein=True %}
+                            {% else %}
                             <p class="text-xs text-gray-700 dark:text-gray-300 mt-0.5">{{ reply.content }}</p>
+                            {% endif %}
                         </div>
                     </div>
                     {% endfor %}

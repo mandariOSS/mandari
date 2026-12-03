@@ -13,6 +13,7 @@
 import { defineComponent } from '../js/alpine/component'
 
 type Maschinenmodul = typeof import('../e2e/maschine')
+type Ort = import('../e2e/maschine').Ort
 
 let modul: Promise<Maschinenmodul> | null = null
 function maschinenmodul(): Promise<Maschinenmodul> {
@@ -49,7 +50,8 @@ export const e2eKommentar = defineComponent(() => ({
         this.hinweis = 'Verschlüsselt. Richten Sie dieses Gerät ein, um den Kommentar zu lesen.'
         return
       }
-      const ergebnis = await maschine.entschluesseln(ereignis, daten.aufgabe || '', daten.kommentar || '')
+      const ort = { art: (daten.art || 'aufgabe') as Ort['art'], ort: daten.ort || '' }
+      const ergebnis = await maschine.entschluesseln(ereignis, ort, daten.kommentar || '')
       // Absender, den die Bibliothek bestätigt, gegen das angezeigte Mitglied (aus der Aufgabe, nicht aus dem Chiffrat)
       if (ergebnis.code === FALSCHER_ABSENDER || (daten.autor && ergebnis.absender !== daten.autor)) {
         this.zustand = 'fehler'
@@ -100,7 +102,8 @@ export const e2eKommentarFormular = defineComponent(() => ({
         return
       }
       const kommentar = crypto.randomUUID()
-      const chiffrat = await maschine.verschluesseln(text, daten.aufgabe || '', kommentar, this.bestaetigt)
+      const ort = { art: 'aufgabe' as const, ort: daten.aufgabe || '' }
+      const chiffrat = await maschine.verschluesseln(text, ort, kommentar, this.bestaetigt)
       await window.htmx.ajax('post', daten.url || '', {
         target: '#panel-activity',
         swap: 'innerHTML',
@@ -151,6 +154,9 @@ export const e2eEinrichtung = defineComponent(() => ({
   passphraseAnzeige: '',
   /** Passwort des Kontos, nur zum Ersetzen bestehender Schlüssel („Passphrase verloren“) */
   passwort: '',
+  /** Frühere Sicherung nach einem Neueinrichten: gilt bis (ISO-Zeit) oder leer */
+  vorherige: '',
+  vorherPassphrase: '',
   aufbewahrt: false,
   eingabe: '',
   gemeinsam: false,
@@ -177,6 +183,7 @@ export const e2eEinrichtung = defineComponent(() => ({
       const status = await E2EMaschine.status(this.org)
       this.aktiv = status.aktiv
       this.tresor = status.tresor
+      this.vorherige = status.vorherige || ''
       this.kennung = status.kennung
       this.geraete = status.geraete
       const maschine = await E2EMaschine.fuer(this.org, true)
@@ -255,6 +262,30 @@ export const e2eEinrichtung = defineComponent(() => ({
       await E2EMaschine.wiederherstellen(this.org, passphrase, this.gemeinsam)
       this.eingabe = ''
       this.meldung = 'Dieses Gerät ist eingerichtet. Frühere Kommentare sind wieder lesbar.'
+      await this.neuLaden()
+    })
+  },
+
+  async vorherigeEinlesen(): Promise<void> {
+    await this.arbeiten(async () => {
+      const { passphraseLesen } = await import('../e2e/tresor')
+      const passphrase = passphraseLesen(this.vorherPassphrase)
+      if (!passphrase) throw new Error('Die Passphrase hat 32 Zeichen (Buchstaben und Ziffern).')
+      const { E2EMaschine } = await maschinenmodul()
+      const maschine = await E2EMaschine.fuer(this.org)
+      if (!maschine) throw new Error('Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung nicht eingerichtet.')
+      const anzahl = await maschine.vorherigeEinlesen(passphrase)
+      this.vorherPassphrase = ''
+      this.meldung = `${anzahl} frühere Schlüssel eingelesen. Frühere Kommentare sind auf diesem Gerät wieder lesbar.`
+    })
+  },
+
+  async vorherigeVerwerfen(): Promise<void> {
+    if (!window.confirm('Frühere Schlüsselsicherung endgültig löschen?')) return
+    await this.arbeiten(async () => {
+      const { befehl } = await import('../e2e/schnittstelle')
+      await befehl(this.org, 'work.e2e_backup.discard_previous', {})
+      this.meldung = 'Frühere Schlüsselsicherung gelöscht.'
       await this.neuLaden()
     })
   },

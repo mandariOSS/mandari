@@ -2441,6 +2441,9 @@ class MotionComment(models.Model):
 
     # Content
     content = models.TextField(verbose_name="Kommentar")
+    # Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): Megolm-Chiffrat und Absender; ``content`` bleibt dann leer
+    # (bei einem Änderungsvorschlag ohne Notiz steht dort die Beschreibung aus dem Dokumenttext)
+    e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")
 
     # Metadata
     author = models.ForeignKey(
@@ -2464,6 +2467,11 @@ class MotionComment(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def ist_verschluesselt(self) -> bool:
+        """Ende-zu-Ende verschlüsselt: lesbar nur im Browser der Mitglieder (Issue #1697)."""
+        return bool(self.e2e_inhalt)
 
     class Meta:
         verbose_name = "Antragskommentar"

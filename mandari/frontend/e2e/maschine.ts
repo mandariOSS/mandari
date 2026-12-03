@@ -38,6 +38,8 @@ export function krypto(): Promise<typeof Krypto> {
 }
 
 export interface Status {
+  /** Frühere Sicherung nach einem Neueinrichten: gilt bis (ISO-Zeit), sonst null */
+  vorherige?: string | null
   aktiv: boolean
   organisation: string
   kennung: string
@@ -51,6 +53,12 @@ export interface Mitglied {
   kennung: string
   name: string
   eingerichtet: boolean
+}
+
+/** Stelle eines Kommentars: Art des Inhalts und Kennung des Objekts, an dem er steht */
+export interface Ort {
+  art: 'aufgabe' | 'dokument' | 'vorgang' | 'notiz'
+  ort: string
 }
 
 export interface Entschluesselt {
@@ -480,7 +488,13 @@ export class E2EMaschine {
     // Eigenes Objekt zum Speichern: Die Bibliothek übernimmt es, `schluessel` braucht es unten noch
     await this.m.saveBackupDecryptionKey(k.BackupDecryptionKey.fromBase64(teil.key), info.version)
     await this.m.enableBackupV1(oeffentlich, info.version)
-    const parameter = new URLSearchParams({ version: info.version })
+    await this.sitzungenEinlesen(schluessel, info.version)
+  }
+
+  /** Sitzungen einer Version der Sicherung mit dem privaten Sicherungsschlüssel auspacken und übernehmen. */
+  private async sitzungenEinlesen(schluessel: Krypto.BackupDecryptionKey, version: string): Promise<number> {
+    const k = this.k
+    const parameter = new URLSearchParams({ version })
     const gesichert = await abfrage<{
       rooms: Record<string, { sessions: Record<string, { session_data: Record<string, string> }> }>
     }>(this.org, 'sicherung/sitzungen/', parameter)
@@ -497,7 +511,34 @@ export class E2EMaschine {
       }
       raeume.set(new k.RoomId(raum), sitzungen)
     }
-    if (raeume.size > 0) await this.m.importBackedUpRoomKeys(raeume, () => undefined, info.version)
+    if (raeume.size === 0) return 0
+    const ergebnis = await this.m.importBackedUpRoomKeys(raeume, () => undefined, version)
+    return ergebnis.importedCount
+  }
+
+  /**
+   * Frühere Schlüsselsicherung nach einem Neueinrichten einlesen (30 Tage): Der frühere Tresor öffnet mit der
+   * früheren Passphrase; übernommen werden nur die Sitzungen, nicht die frühere Identität. Liefert die Anzahl.
+   */
+  vorherigeEinlesen(passphrase: string): Promise<number> {
+    return this.nacheinander(async () => {
+      const gespeichert = await abfrage<{ vorher: { vault: TresorDaten; version: string | null } | null }>(
+        this.org,
+        'tresor/',
+      )
+      const vorher = gespeichert?.vorher
+      if (!vorher?.version) throw new E2EHinweis('keine-vorherige', 'Es gibt keine frühere Schlüsselsicherung mehr.')
+      let inhalt: string
+      try {
+        inhalt = await oeffnen(vorher.vault, passphrase, this.status.organisation, this.status.kennung)
+      } catch {
+        throw new E2EHinweis('passphrase', 'Die frühere Passphrase passt nicht.')
+      }
+      // Format der Bibliothek lesen, nicht selbst deuten; nur der Sicherungsschlüssel wird gebraucht
+      const schluesselText = this.k.SecretsBundle.from_json(JSON.parse(inhalt)).backupBundle?.key
+      if (!schluesselText) throw new E2EHinweis('sicherung', 'Der frühere Tresor enthält keinen Sicherungsschlüssel.')
+      return this.sitzungenEinlesen(this.k.BackupDecryptionKey.fromBase64(schluesselText), vorher.version)
+    })
   }
 
   // ---------------------------------------------------------------------------
@@ -587,7 +628,7 @@ export class E2EMaschine {
    * Kommentar verschlüsseln. Der Klartext enthält Aufgabe und Kennung des Kommentars, damit der Server ihn nicht
    * unbemerkt an eine andere Stelle setzen oder verdoppeln kann. Liefert den Megolm-Inhalt als JSON-Text.
    */
-  verschluesseln(text: string, aufgabe: string, kommentar: string, bestaetigt: string[] = []): Promise<string> {
+  verschluesseln(text: string, ort: Ort, kommentar: string, bestaetigt: string[] = []): Promise<string> {
     return this.nacheinander(async () => {
       const k = this.k
       if (text.length > MAX_TEXT) throw new E2EHinweis('laenge', 'Der Kommentar ist zu lang.')
@@ -637,7 +678,7 @@ export class E2EMaschine {
       const inhalt = await this.m.encryptRoomEvent(
         this.raum,
         KOMMENTAR_ART,
-        JSON.stringify({ text, aufgabe, kommentar }),
+        JSON.stringify({ text, art: ort.art, ort: ort.ort, kommentar }),
       )
       this.mitleserMerken(gruppe)
       try {
@@ -660,7 +701,7 @@ export class E2EMaschine {
    * Kommentar entschlüsseln und prüfen, dass er an diese Stelle gehört (Art, Aufgabe, Kennung). Fehlt der Schlüssel,
    * holt der Browser einmal neue Nachrichten ab und versucht es erneut.
    */
-  entschluesseln(ereignis: Record<string, unknown>, aufgabe: string, kommentar: string): Promise<Entschluesselt> {
+  entschluesseln(ereignis: Record<string, unknown>, ort: Ort, kommentar: string): Promise<Entschluesselt> {
     return this.nacheinander(async () => {
       const k = this.k
       const einstellungen = new k.DecryptionSettings(k.TrustRequirement.Untrusted)
@@ -680,7 +721,12 @@ export class E2EMaschine {
       }
       const klar = JSON.parse(ergebnis.event) as { type?: string; content?: Record<string, unknown> }
       const inhalt = klar.content || {}
-      if (klar.type !== KOMMENTAR_ART || inhalt.aufgabe !== aufgabe || inhalt.kommentar !== kommentar) {
+      if (
+        klar.type !== KOMMENTAR_ART ||
+        inhalt.art !== ort.art ||
+        inhalt.ort !== ort.ort ||
+        inhalt.kommentar !== kommentar
+      ) {
         throw new E2EHinweis(
           'falsche-stelle',
           'Dieser Kommentar gehört nicht an diese Stelle und wird nicht angezeigt.',
@@ -704,12 +750,12 @@ export class E2EMaschine {
    * gibt sie nur an den Aufrufer zurück, der sie unmittelbar mit der Anfrage sendet. Nichts davon wird gespeichert.
    */
   async klartextFuerKi(
-    kommentare: { ereignis: Record<string, unknown>; aufgabe: string; kommentar: string }[],
+    kommentare: { ereignis: Record<string, unknown>; ort: Ort; kommentar: string }[],
   ): Promise<string[]> {
     const texte: string[] = []
     for (const eintrag of kommentare) {
       try {
-        texte.push((await this.entschluesseln(eintrag.ereignis, eintrag.aufgabe, eintrag.kommentar)).text)
+        texte.push((await this.entschluesseln(eintrag.ereignis, eintrag.ort, eintrag.kommentar)).text)
       } catch {
         // Nicht lesbar: fehlt in der Anfrage
       }

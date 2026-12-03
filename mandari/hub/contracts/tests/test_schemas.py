@@ -391,6 +391,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.e2e_backup.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.e2e_backup.store_keys": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.e2e_vault.store": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_backup.discard_previous": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.add_encrypted_comment": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.organization.configure_encryption": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.toggle_label": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -432,6 +433,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.checklistitem.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.checklistitem.toggle": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.comment.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.encrypted_comment.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.comment.resolve": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.assign": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.assign_contributors": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -777,6 +779,11 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.approval.decide": ["#/properties/comment"],
     "work.checklistitem.create": ["#/properties/title"],
     "work.comment.create": ["#/properties/content", "#/properties/selected_text", "#/properties/suggestion"],
+    "work.encrypted_comment.create": [
+        "#/properties/selected_text",
+        "#/properties/suggestion",
+        "#/properties/ciphertext",
+    ],
     "work.document.create": ["#/properties/title", "#/properties/summary"],
     "work.document.save": [
         "#/properties/title",
@@ -1166,6 +1173,11 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/content": 20000,
         "#/properties/selected_text": 20000,
         "#/properties/suggestion": 10000,
+    },
+    "work.encrypted_comment.create": {
+        "#/properties/selected_text": 20000,
+        "#/properties/suggestion": 10000,
+        "#/properties/ciphertext": 65536,
     },
     "work.document.create": {"#/properties/title": 500, "#/properties/summary": 20000},
     "work.document.save": {
