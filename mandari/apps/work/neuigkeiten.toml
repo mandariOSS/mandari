@@ -33,6 +33,20 @@
 [[eintrag]]
 datum = 2026-12-02
 version = ""
+bereich = "dokumente"
+titel = "Die Schreibhilfe sucht Fakten aus den Ratsdaten, mit Fundstellen."
+text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten, zeigt, wozu die Ratsdaten nichts liefern, und lässt sich mit Quellenverzeichnis an der Schreibmarke einfügen. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "recherche"
+titel = "Fragen an die Ratsdaten antworten mit Fußnoten und Belegprüfung."
+text = """Die Antwort auf eine Frage unter der Suche sieht jetzt aus wie ein Antwortentwurf: Fundstellen als Fußnoten, offene Punkte getrennt und darüber die Zeile „Belegprüfung“, die zeigt, welche Absätze belegt sind und welche Sie prüfen sollten."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
 bereich = "recherche"
 titel = "Die Recherche findet Vorgänge auch über ihre Bedeutung."
 text = """Suchen Sie nach „Radwege an Schulen“, findet die Recherche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“, und liest dafür auch den Text der Dokumente. Ihre Suchanfrage verlässt dabei den Betrieb nicht. An jedem Vorgang stehen ähnliche Vorgänge. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""

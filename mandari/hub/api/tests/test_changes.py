@@ -305,7 +305,7 @@ def test_abstimmung_erscheint_als_aenderung_ihres_tagesordnungspunkts(kommune: O
         nutzlast={"voting": str(uuid.uuid4()), "agenda_item": str(top)},
         operation="redact",
     )
-    # Die Rücknahme einer Abstimmung nennt keinen Tagesordnungspunkt: kein Eintrag, der Stand bleibt stehen
+    # Eine Rücknahme ohne Tagesordnungspunkt (Erzeuger vor #538) ergibt keinen Eintrag, der Stand bleibt stehen
     ruecknahme(kommune.pk, "Voting", uuid.uuid4(), "zurueckgenommen")
 
     seite = _feed(kommune)
@@ -314,6 +314,22 @@ def test_abstimmung_erscheint_als_aenderung_ihres_tagesordnungspunkts(kommune: O
         ("upsert", "https://schema.oparl.org/1.1/AgendaItem", f"{API}/agendaitem/{top}")
     ]
     assert seite["cursor"] == seite["data"][0]["cursor"]
+
+
+def test_ruecknahme_einer_abstimmung_aendert_ihren_tagesordnungspunkt(kommune: OParlBody) -> None:
+    """
+    Die Rücknahme eines Ergebnisses nennt den Punkt (Issue #538, Folgepunkt aus #705): Er erscheint geändert, damit
+    Abnehmer Abstimmung und Einzelstimmen (``mandari:vote``, ``mandari:rollCall``) neu lesen.
+    """
+    top = uuid.uuid4()
+    nutzlast = {"object_type": "Voting", "object": str(uuid.uuid4()), "reason": "zurueckgenommen"}
+    ereignis("ris.object.depublished", kommune.pk, uuid.uuid4(), nutzlast={**nutzlast, "agenda_item": str(top)})
+
+    seite = _feed(kommune)
+
+    assert [(e["operation"], e["type"], e["id"]) for e in seite["data"]] == [
+        ("upsert", "https://schema.oparl.org/1.1/AgendaItem", f"{API}/agendaitem/{top}")
+    ]
 
 
 def _operation(typ: str, nutzlast: dict[str, Any]) -> str:

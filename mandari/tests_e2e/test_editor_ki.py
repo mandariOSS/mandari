@@ -312,3 +312,82 @@ class TestKiVorschlagGemeinsamesDokument:
         warte_auf_text(page_a, erwartet)
         warte_auf_text(page_b, erwartet)
         expect(page_b.locator(f'{PROSEMIRROR} [data-comment-id="{MARK_ID}"]')).to_have_text(KOMMENTARSTELLE)
+
+
+# --- Recherche in den Ratsdaten (Issue #1488, Schritt 3) ---------------------------------------------------
+
+RECHERCHE_FRAGE = "Was hat der Rat zum Radweg beschlossen?"
+RECHERCHE_SATZ = "Der Rat hat den Radweg am 07.10.2026 beschlossen."
+#: Antwort wie vom Server gerendert (_ki_ratsdaten.html), gekürzt auf das, was der Editor braucht
+RECHERCHE_HTML = (
+    '<div class="wf wf-beleg-schmal" data-testid="ki-ratsdaten">'
+    '<details class="wf-beleg-pruefung"><summary><span class="wf-beleg-pruefung-titel">Belegprüfung</span>'
+    '<span class="wf-beleg-pruefung-teil">1 belegt</span></summary><p>Geprüft ohne zweiten KI-Aufruf.</p></details>'
+    f'<div class="wf-beleg-text mt-2"><div><p>{RECHERCHE_SATZ}<sup><a href="/work/x/ris/papers/1/">1</a></sup>'
+    "</p></div></div></div>"
+)
+
+
+class RechercheAttrappe:
+    """Fängt die Recherche ab und antwortet wie ``MotionAIAssistantView`` mit der Aktion „ratsdaten“."""
+
+    def __init__(self, page: Any) -> None:
+        self.anfragen: list[dict[str, list[str]]] = []
+        page.route(AI_URL, self._antworten)
+
+    def _antworten(self, route: Any) -> None:
+        self.anfragen.append(parse_qs(route.request.post_data or "", keep_blank_values=True))
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "success": True,
+                    "ai_generated": True,
+                    "html": RECHERCHE_HTML,
+                    "einfuegen": f"<p>{RECHERCHE_SATZ.removesuffix('.')} [1].</p><p><strong>Quellen</strong></p>"
+                    "<p>[1] Radweg an der Musterstraße</p>",
+                    "text": f"{RECHERCHE_SATZ}\n\nQuellen\n[1] Radweg an der Musterstraße",
+                    "quota": {},
+                }
+            ),
+        )
+
+
+class TestKiRechercheInDenRatsdaten:
+    def test_nur_die_frage_geht_hinaus_und_die_antwort_laesst_sich_einfuegen(
+        self, page: Any, live_server: Any, login: Any, org: Any, make_member: Any, problems: Any
+    ) -> None:
+        recherche = make_member(org, [*PERMISSIONS, "ris.view"], email="ki-recherche@example.org")
+        recherche.user.set_password(PASSWORD)
+        recherche.user.save(update_fields=["password"])
+        motion = dokument_mit_kommentar(org, recherche)
+        page.set_viewport_size(VIEWPORT)
+        ki = RechercheAttrappe(page)
+        login(recherche.user.email, PASSWORD)
+        page.goto(f"{live_server.url}/work/{org.slug}/documents/{motion.id}/")
+        wait_for_bundle(page)
+        page.wait_for_selector(PROSEMIRROR, timeout=15000)
+        page.wait_for_function(f"() => {ALPINE_EDITOR}.collabEnabled === false", timeout=15000)
+
+        # Schreibmarke ans Ende des ersten Absatzes: dort landet die Antwort
+        page.locator(f"{PROSEMIRROR} p", has_text=ERSTER).click()
+        page.keyboard.press("End")
+        page.locator(".editor-sidebar .sidebar-tab", has_text="KI").click()
+        page.get_by_test_id("ki-ratsdaten-schalter").locator("input").check()
+        eingabe = page.get_by_placeholder("Was möchten Sie aus den Ratsdaten wissen?")
+        eingabe.fill(RECHERCHE_FRAGE)
+        eingabe.press("Enter")
+
+        antwort = page.locator(".chat-message.ai", has=page.get_by_test_id("ki-ratsdaten"))
+        expect(antwort).to_contain_text("Belegprüfung")
+        expect(antwort.locator("sup a")).to_have_text("1")
+        # An den KI-Dienst ging nur die Frage: kein Dokument, keine Markierung, kein Verlauf
+        gesendet = ki.anfragen[-1]
+        assert gesendet["action"] == ["ratsdaten"] and gesendet["instruction"] == [RECHERCHE_FRAGE]
+        assert gesendet["text"] == [""] and gesendet["selected_text"] == [""] and gesendet["history"] == ["[]"]
+
+        antwort.get_by_role("button", name="Einfügen").click()
+        expect(page.locator(PROSEMIRROR)).to_contain_text("[1] Radweg an der Musterstraße")
+        expect(page.locator(PROSEMIRROR)).to_contain_text(ERSTER)
+        problems.assert_clean("Recherche in den Ratsdaten im Editor")
