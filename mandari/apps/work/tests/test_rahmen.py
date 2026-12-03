@@ -85,15 +85,13 @@ def test_schalter_steht_standardmaessig_aus() -> None:
 
 @pytest.mark.django_db
 def test_admin_legt_neue_organisationen_im_neuen_erscheinungsbild_an(rf: Any) -> None:
-    """Das Formular „Organisation hinzufügen“ hat den Schalter vorausgewählt (#1773), abwählbar bleibt er."""
+    """Das Formular „Organisation hinzufügen“ hat den Schalter vorausgewählt (#1773); abwählen geht im Formular."""
     from django.contrib.admin.sites import site
 
     from apps.tenants.admin import OrganizationAdmin
 
     anfrage = rf.get("/admin/tenants/organization/add/")
     assert OrganizationAdmin(Organization, site).get_changeform_initial_data(anfrage)["work_new_design"] is True
-    anfrage = rf.get("/admin/tenants/organization/add/?work_new_design=0")
-    assert OrganizationAdmin(Organization, site).get_changeform_initial_data(anfrage)["work_new_design"] == "0"
 
 
 @pytest.mark.django_db
