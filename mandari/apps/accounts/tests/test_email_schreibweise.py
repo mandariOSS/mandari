@@ -185,7 +185,9 @@ def test_migration_stellt_den_bestand_um_und_laesst_paare_stehen(capsys: pytest.
     doppelt_b = _altbestand("DOPPELT@example.org")
 
     migration = importlib.import_module("apps.accounts.migrations.0012_email_kleinschreibung")
-    migration.lowercase_emails(django_apps, None)
+    # Die Migration lief vor der Verschlüsselung (#1696); mit den heutigen Modellen schreibt sie Klartext
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        migration.lowercase_emails(django_apps, None)
 
     adressen = dict(User.objects.values_list("pk", "email"))
     assert adressen[einzeln.pk] == "einzeln.konto@example.org"
