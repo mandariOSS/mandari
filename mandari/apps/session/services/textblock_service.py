@@ -9,6 +9,8 @@ Textbausteine und Standard-Tagesordnungspunkte (Issue #85).
   Formular-JavaScript mit den Werten des jeweiligen Kontexts.
 """
 
+from collections.abc import Iterable
+
 from django.db.models import Q
 
 from ..models import SessionAgendaItem, SessionMeeting, SessionStandardAgendaItem
@@ -28,6 +30,14 @@ def standard_items_for(meeting: SessionMeeting):
     )
 
 
+def in_reihenfolge(vorlagen: Iterable[SessionStandardAgendaItem]) -> list[SessionStandardAgendaItem]:
+    """
+    Standard-TOPs nach Position, Ordnung und Betreff, wie früher in der Datenbank. Der Betreff ist verschlüsselt
+    (#1695), deshalb im Speicher; bei gleichem Betreff bleibt die Reihenfolge der Anlage.
+    """
+    return sorted(vorlagen, key=lambda vorlage: (vorlage.placement, vorlage.order, vorlage.name.casefold()))
+
+
 def apply_standard_items(meeting: SessionMeeting) -> int:
     """
     Standard-TOPs in eine (frisch angelegte) Sitzung übernehmen.
@@ -41,7 +51,7 @@ def apply_standard_items(meeting: SessionMeeting) -> int:
 
     start_items = []
     end_items = []
-    for template in standard_items_for(meeting):
+    for template in in_reihenfolge(standard_items_for(meeting)):
         (start_items if template.placement == "start" else end_items).append(template)
 
     for index, template in enumerate(start_items):

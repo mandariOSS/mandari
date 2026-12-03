@@ -19,6 +19,7 @@ from ..befehle.textbausteine import AENDERN, ANLEGEN, LOESCHEN, TOP_AENDERN, TOP
 from ..models import SessionOrganization, SessionStandardAgendaItem, SessionTextBlock
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
+from ..services import textblock_service
 
 
 class TextblockSettingsView(SessionViewMixin, TemplateView):
@@ -39,8 +40,8 @@ class TextblockSettingsView(SessionViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context.update(
             {
-                "standard_items": SessionStandardAgendaItem.objects.filter(tenant=self.session_tenant).select_related(
-                    "organization"
+                "standard_items": textblock_service.in_reihenfolge(
+                    SessionStandardAgendaItem.objects.filter(tenant=self.session_tenant).select_related("organization")
                 ),
                 "text_blocks": SessionTextBlock.objects.filter(tenant=self.session_tenant),
                 "organizations": sortiert(

@@ -191,7 +191,7 @@ class PaperBodyFormMixin:
         form = context.get("form")
         if self.body_choice.active and form is not None:
             context["main_organization_groups"] = body_service.group_organizations(
-                form.fields["main_organization"].queryset, self.body_choice
+                sortiert(form.fields["main_organization"].queryset, "name"), self.body_choice
             )
         return context
 

@@ -831,9 +831,15 @@ def pks_mit(queryset: models.QuerySet[Any], feld: str, werte: Any) -> list[Any]:
 
 
 def erster_mit[M: models.Model](queryset: models.QuerySet[M], feld: str, wert: Any) -> M | None:
-    """Erste Zeile mit diesem entschlüsselten Wert oder ``None`` (statt ``filter(feld=wert).first()``)."""
-    treffer = pks_mit(queryset, feld, [wert])
-    return queryset.filter(pk=treffer[0]).first() if treffer else None
+    """
+    Erste Zeile mit diesem entschlüsselten Wert oder ``None`` (statt ``filter(feld=wert).first()``): in der
+    Reihenfolge des Querysets, ohne eine nach Kennung. Bei doppelten Werten also immer dieselbe Zeile.
+    """
+    geordnet = queryset if queryset.ordered else queryset.order_by("pk")
+    for pk, gespeichert in geordnet.values_list("pk", feld):
+        if gespeichert == wert:
+            return queryset.filter(pk=pk).first()
+    return None
 
 
 def aktualisieren_oder_anlegen[M: models.Model](

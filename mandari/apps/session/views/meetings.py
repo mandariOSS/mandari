@@ -196,7 +196,7 @@ class MeetingFormMixin:
         law = state_law_service.effective(tenant.state_profile) if tenant.state_profile is not None else None
         bodies = {body.pk: body for body in body_service.bodies(tenant, include_inactive=True)}
         default_body = next((body for body in bodies.values() if body.is_default), None)
-        organizations = list(context["form"].fields["organization"].queryset)
+        organizations = sortiert(context["form"].fields["organization"].queryset, "name")
         for org in [*organizations, *(org for _label, orgs in context["organization_groups"] or [] for org in orgs)]:
             publicity = state_law_service.publicity(org, law=law, body=bodies.get(org.body_id) or default_body)
             org.public_code, org.public_locked = ("1" if publicity.public else "0"), publicity.locked
