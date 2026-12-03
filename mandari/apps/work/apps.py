@@ -75,6 +75,12 @@ class WorkConfig(AppConfig):
 
             befehle_anmelden()
 
+            # Abfragen von Work in der gemeinsamen Schnittstelle (Issue #1591, Scope work:lesen)
+            from apps.work.abfragen import BEREICH as ABFRAGEN
+            from hub.api.openapi import register_area
+
+            register_area(ABFRAGEN)
+
         # Demo nach der Frist gelöscht: Datenexporte außerhalb der Dateifelder mit entfernen (Issue #1575)
         from apps.tenants import demo
         from apps.work.files import remove_organization_exports_on_commit

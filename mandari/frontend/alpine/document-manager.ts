@@ -44,6 +44,8 @@ export interface FolderModalState {
   color: string
   parent: string
   parentName: string
+  /** Als Quelle für KI-Entwürfe freigegeben (Wissensbasis, #1488) */
+  kiQuelle: boolean
 }
 
 function readConfig(): DocumentManagerConfig {
@@ -63,6 +65,7 @@ function closedFolderModal(): FolderModalState {
     color: '',
     parent: '',
     parentName: 'Alle Dokumente',
+    kiQuelle: false,
   }
 }
 
@@ -117,7 +120,14 @@ export const documentManager = defineComponent(() => {
       }
     },
 
-    openFolderEdit(id: string, name: string, color: string, parentId: string, parentName: string): void {
+    openFolderEdit(
+      id: string,
+      name: string,
+      color: string,
+      parentId: string,
+      parentName: string,
+      kiQuelle = false,
+    ): void {
       this.folderModal = {
         open: true,
         mode: 'edit',
@@ -128,6 +138,7 @@ export const documentManager = defineComponent(() => {
         color,
         parent: parentId,
         parentName,
+        kiQuelle,
       }
     },
 
