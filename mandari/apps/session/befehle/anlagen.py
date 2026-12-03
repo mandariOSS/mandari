@@ -203,7 +203,7 @@ def _anlage(kontext: Kontext, kennung: Any) -> SessionFile:
     session_file: SessionFile = kontext.hole(queryset, kennung, meldung=UNBEKANNT)
     if bearbeitungsrecht(session_file) not in kontext.rechte:
         raise CommandError.of(403, "keine-berechtigung", FEHLENDES_RECHT)
-    if not file_service.non_public_allowed(set(kontext.rechte), session_file):
+    if not file_service.non_public_allowed(kontext.rechte, session_file):
         raise CommandError.of(404, "nicht-gefunden", UNBEKANNT)
     if file_service.is_public_protocol_file(session_file):
         raise CommandError.of(403, "keine-berechtigung", file_service.PROTOCOL_FILE_MESSAGE)
@@ -219,7 +219,7 @@ def _ziel(kontext: Kontext, art: str, kennung: Any) -> Any:
         queryset = SessionMeeting.objects.filter(tenant=kontext.tenant)
     else:
         queryset = SessionAgendaItem.objects.filter(meeting__tenant=kontext.tenant)
-    ziel = queryset.visible_to(set(kontext.rechte)).filter(pk=kennung).first()
+    ziel = queryset.visible_to(kontext.rechte).filter(pk=kennung).first()
     if ziel is None:
         raise CommandError.of(404, "nicht-gefunden", ZIEL_UNBEKANNT)
     return ziel

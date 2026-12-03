@@ -26,6 +26,15 @@ werden als ADR unter [`docs/adr/`](adr/) festgehalten. Wie wir planen und auslie
   hinzu. `scripts/check_ris_access_ratchet.py` zählt die verbliebenen Direktzugriffe außerhalb von
   `hub` und `insight_core` je Datei (Baseline `scripts/ris_access_baseline.json`); sie dürfen nur
   sinken, nach einem Abbau `--update` im selben PR.
+- **Session-Rechte nur über die zentrale Prüfung:** Ob jemand Nichtöffentliches sieht oder ein Recht an einem Objekt
+  ausüben darf, entscheidet `apps/session/rechte/pruefung.py` (`darf()`, Listenfilter, darauf `visible_to()` in
+  `visibility.py`), nicht eine eigene Bedingung auf `is_public` oder auf die Häkchen der Rolle
+  ([ADR Rechte mit Geltungsbereich](adr/20261003-rechte-mit-geltungsbereich.md)). Views nutzen
+  `self.session_permissions`, Befehle `kontext.rechte` (beide ein `Zugriff`); eine Kopie mit `set(...)` verliert die
+  Geltungsbereiche. `scripts/check_session_rechte_ratchet.py` zählt direkte Ö/NÖ-Prüfungen und Rollenrechte am
+  Rechtekatalog vorbei je Datei (Baseline `scripts/session_rechte_baseline.json`); sie dürfen nur sinken, nach einem
+  Abbau `--update` im selben PR. Die CI vergleicht die Baseline zusätzlich mit der des Zielzweigs (`--basis`): Ihre
+  Summe darf nicht steigen.
 - **Ereignisse veröffentlicht nur der Eigentümer:** Jeder Datenbestand hat genau einen Eigentümer, nur
   er schreibt. `publish()` für einen Ereignistyp steht nur im Paket, das sein Vertrag als `x-owner`
   nennt ([ADR Ereignisverträge](adr/20260929-ereignisvertraege.md)). `ris.*` gehört der Drehscheibe
@@ -160,14 +169,21 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 
 ### 4.2 Content-Security-Policy
 
-- **Policy:** `SECURE_CSP_REPORT_ONLY` in `mandari/mandari/settings.py` (Django 6). Der Browser meldet
-  Verstöße an `/csp-report/` (`apps/common/csp.py`, Logger `mandari.csp`, Zähler
-  `mandari_csp_violations_total{directive}`), blockiert aber nichts. Erzwungen wird bislang nur die
-  permissive Policy des Reverse Proxys (Issue #172). Die Betriebssicht steht in
-  [MONITORING.md](MONITORING.md).
-- **script-src:** `'self'`, Nonce, `'unsafe-eval'`. Der Nonce steht an allen Inline-Skripten
-  (`nonce="{{ csp_nonce }}"`, Kontextprozessor `django.template.context_processors.csp`).
-  `'unsafe-eval'` braucht Alpine (Ausdrücke in `x-data`, `@click`, `:class` …).
+- **Policy:** `CSP_RICHTLINIE` in `mandari/mandari/settings.py` (Django 6). Ohne `CSP_ERZWINGEN` geht sie als
+  `SECURE_CSP_REPORT_ONLY` hinaus: Der Browser meldet Verstöße an `/csp-report/` (`apps/common/csp.py`, Logger
+  `mandari.csp`, Zähler `mandari_csp_violations_total{directive}`), blockiert aber nichts, und erzwungen wird nur
+  die permissive Policy des Reverse Proxys (`Caddyfile`, `?Content-Security-Policy`: nur ohne Policy der
+  Anwendung). Mit `CSP_ERZWINGEN=1` erzwingt Django die Policy selbst (`SECURE_CSP`), der Proxy setzt keine mehr
+  (Issue #172). Die Betriebssicht steht in [MONITORING.md](MONITORING.md).
+- **script-src:** `'self'`, Nonce, `'wasm-unsafe-eval'`; ohne `'unsafe-inline'` und ohne `'unsafe-eval'`. Der
+  Nonce steht an allen Inline-Skripten (`nonce="{{ csp_nonce }}"`, Kontextprozessor
+  `django.template.context_processors.csp`). Alpine läuft als CSP-Build (`@alpinejs/csp`) und wertet Ausdrücke
+  ohne `eval` aus (Prüfung und Muster: Abschnitt 5.2). `'wasm-unsafe-eval'` braucht die Ende-zu-Ende-
+  Verschlüsselung (WebAssembly, #1697); es erlaubt kein `eval` von JavaScript.
+- **Admin:** Unfold bringt ein eigenes Alpine mit, das `eval` braucht. Unter `/admin/` gilt dieselbe Policy mit
+  `'unsafe-eval'` (`AdminCspMiddleware` in `apps/common/csp.py`, in `MIDDLEWARE` direkt nach der CSP-Middleware).
+- **Live-Seite:** `insight_core/views/live.py` ergänzt `frame-src` um die Player der Anbieter, erzwungen mit der
+  Policy der Anwendung bzw., solange sie nicht erzwingt, mit der des Proxys.
 - **style-src:** `'self'`, `'unsafe-inline'`. Alle `<style>`-Blöcke in Templates, die ein Browser erhält
   (Layouts, Admin, Entwicklungsseiten, PWA und die verbleibenden Seiten), tragen ebenfalls den Nonce.
   Wirksam wird das erst, wenn `style-src` einen Nonce verlangt.
@@ -262,6 +278,42 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   kommt als Vendor-Skript vor dem Modul.
 - **Tests:** Jede ausgelagerte Komponente bekommt einen E2E-Test mit der Fixture `problems`
   (`tests_e2e/conftest.py`: Alpine-Fehler, Ausnahmen, Serverfehler) und prüft die typische Bedienung.
+
+#### Ausdrücke für den CSP-Build von Alpine
+
+Die Policy kommt ohne `'unsafe-eval'` aus (#172): mandari nutzt den CSP-Build von Alpine (`@alpinejs/csp`,
+Import in `main.ts`, `work.ts` und dem Editor-Bundle), der Ausdrücke mit einem eigenen Parser statt mit `eval`
+auswertet. Was er nicht ausführen kann, scheitert erst im Browser (Konsolenfehler, die Fixture `problems` der
+E2E-Tests fängt sie). Er versteht nur einen
+einzelnen Ausdruck: Eigenschaften, Aufrufe, Operatoren (ohne `??`, `?.`, `+=`), Dreifachoperator, eine Zuweisung,
+Objekt- und Listenliterale. `npm run test:alpine-csp` lässt diesen Parser über alle Alpine-Attribute der
+Templates laufen; die Baseline `scripts/alpine_csp_baseline.json` steht auf 0, jeder Fund lässt die CI scheitern
+(mit `-- --liste` alle Funde). Die Prüfung meldet auch `x-data` mit Namen, die nicht per `Alpine.data`
+registriert sind (globale Funktionen aus Inline-Skripten findet der Build nicht).
+
+| Statt | CSP-tauglich |
+|---|---|
+| `a(); b()`, `if (x) { … }` | Methode der Komponente (`@click="speichernUndSchliessen"`); bedingt: `x && tuWas()`, `ok && (offen = false)` |
+| Pfeilfunktion (`$watch('x', v => …)`, `.then(() => …)`) | in `init()` bzw. in einer Methode der Komponente |
+| Template-Literal, `encodeURIComponent` | `'/work/' + slug + '/'`, `$url(basis, { q: suche })` |
+| Methoden in Inline-`x-data` | `Alpine.data()`-Komponente in `frontend/alpine/` |
+| `localStorage`, `JSON`, `Math`, `Date`, `window` … | Feld oder Getter der Komponente; Dunkelmodus `x-data="hellDunkel"` |
+| `window.location.href = …`, `history.back()` | `$gehe(url)`, `data-action="back"` |
+| `navigator.clipboard.writeText(…).then(…)` | `$kopieren(text)` (ohne Text: Adresse der Seite), setzt `copied` für 2 s |
+| `document.getElementById('d').showModal()` | `$dialogOeffnen('d', 'feld-id')` |
+| `offen = false; $dispatch('x')` im Aufklappmenü | `x-data="menue"`, `@click="melden('x', { … })"`, `dialog('d')`, `dann('methode', …)`, `setzen('feld', wert)` |
+| `window.location.search = …` | `$sucheSetzen(wert)` |
+| `confirmAction({…}).then(ok => ok && $el.submit())` | `$bestaetigtAbsenden({…})` (ohne Formular das umgebende) |
+| `[a, b].filter(Boolean).join(', ')` | `$aufzaehlen([a, b])` |
+| `x?.y` | `x && x.y` |
+| `$el.value = …`, `$refs.x.files = …` | Methode der Komponente (Zuweisungen an DOM-Objekte sperrt der Build) |
+| `x-html` | `x-ki-html` (Markdown einer KI-Antwort), `x-bereinigt-html` (HTML einer KI-Antwort), `x-server-html` (HTML der eigenen Anwendung, unverändert) |
+| Ausdrücke an `<iframe>` (`:src`, `@load`) | `x-data="eingebettet" data-quelle="pfad" data-laden="feld"` legt das iframe an (Dokumentansicht: `dokumentRahmen`), `noeRahmen` setzt `src` |
+| `x-data="komponente()"` aus einem Inline-Skript | `Alpine.data('komponente', …)` (im Inline-Skript bei `alpine:init`), `x-data="komponente"` |
+
+Die Bausteine `hellDunkel`, `seitenleiste`, `dateiAblage`, `menue`, `eingebettet`, `$kopieren`, `$dialogOeffnen`,
+`$url`, `$gehe`, `$sucheSetzen`, `$dateinamen`, `$bestaetigtAbsenden`, `$aufzaehlen`, `x-ki-html`, `x-bereinigt-html`
+und `x-server-html` stehen in `frontend/js/alpine/csp-helfer.ts`.
 
 ### 5.3 E-Mails
 

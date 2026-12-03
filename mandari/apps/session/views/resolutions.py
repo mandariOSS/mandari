@@ -41,8 +41,7 @@ from .nexturl import safe_next_url
 
 def _get_meeting(view, meeting_id):
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
-    if not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True)
+    qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=meeting_id)
 
 
@@ -50,8 +49,7 @@ def _get_item(view, item_id):
     qs = SessionAgendaItem.objects.filter(meeting__tenant=view.session_tenant).select_related(
         "meeting__organization", "meeting__tenant"
     )
-    if not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True, meeting__is_public=True)
+    qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=item_id)
 
 
@@ -212,7 +210,7 @@ class ResolutionMeetingPdfView(SessionViewMixin, TemplateView):
 
     def get(self, request, *args, **kwargs):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
-        include_np = self.has_permission("view_non_public_meetings")
+        include_np = self.session_permissions.sieht_noe_sitzung(meeting)
 
         items = list(
             meeting.agenda_items.filter(vote_result__in=resolution_service.DECIDED_RESULTS)
@@ -261,7 +259,7 @@ class ResolutionExtractPdfView(SessionViewMixin, TemplateView):
                 tenant_slug=self.session_tenant.slug,
                 meeting_id=item.meeting_id,
             )
-        include_np = self.has_permission("view_non_public_meetings")
+        include_np = self.session_permissions.sieht_noe_sitzung(item.meeting)
         pdf_bytes = resolution_service.build_extract_pdf(
             [item], internal=include_np, permissions=self.session_permissions
         )
