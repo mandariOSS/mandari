@@ -64,7 +64,7 @@ from apps.session.models import (
     SessionVote,
 )
 from apps.session.protokolldienst import meldungen as protokolldienst
-from apps.session.rechte.pruefung import als_zugriff
+from apps.session.rechte.pruefung import als_zugriff, zugriff_fuer
 from apps.session.services import attendance_service, participation_service, protocol_lock, voting_service
 
 #: Recht, das Cockpit zu steuern (Sitzungsleitung, Protokollführung)
@@ -169,7 +169,6 @@ def meeting_for_viewer(user: Any, tenant_slug: str, meeting_id: str) -> Any:
     nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Eine ID, die keine UUID ist, findet keine Sitzung.
     """
     from apps.common.params import uuid_param
-    from apps.session.permissions import SessionPermissionChecker
 
     if not getattr(user, "is_authenticated", False):
         return None
@@ -178,12 +177,14 @@ def meeting_for_viewer(user: Any, tenant_slug: str, meeting_id: str) -> Any:
         return None
     session_user = (
         SessionUser.objects.filter(user=user, tenant__slug=tenant_slug, tenant__is_active=True, is_active=True)
+        .select_related("tenant")
         .prefetch_related("roles")
         .first()
     )
     if session_user is None:
         return None
-    permissions = SessionPermissionChecker(session_user).permissions
+    # Wie die Seite: der Zugriff der Person nach der zentralen Prüfung (#773)
+    permissions = zugriff_fuer(session_user)
     if VIEW_PERMISSION not in permissions:
         return None
     return (
