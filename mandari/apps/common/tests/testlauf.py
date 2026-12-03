@@ -200,10 +200,12 @@ class _Aufteilung:
             weg = [item for item in items if datei_der_kennung(item.nodeid) not in eigene]
             if weg:
                 config.hook.pytest_deselected(items=weg)
-            # sorted() ist stabil: Tests einer Datei behalten ihre Reihenfolge
-            items[:] = laengste_zuerst(
-                [item for item in items if datei_der_kennung(item.nodeid) in eigene], reihenfolge
-            )
+            items[:] = [item for item in items if datei_der_kennung(item.nodeid) in eigene]
+            # Längste Dateien zuerst nur für "Test" (--dist loadfile). Die Migrationstests verteilt worksteal anfangs in
+            # zusammenhängenden Blöcken: Vorn sortiert, bekäme ein Worker die beiden längsten Tests nacheinander.
+            if not migrationen:
+                # sorted() ist stabil: Tests einer Datei behalten ihre Reihenfolge
+                items[:] = laengste_zuerst(items, reihenfolge)
         worker = getattr(config, "workerinput", {}).get("workerid")
         if self.protokoll is not None and worker in (None, "gw0"):
             _json_schreiben(
