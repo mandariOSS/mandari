@@ -31,6 +31,7 @@ from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from apps.common.einmalig import EinmaligMixin
 from apps.tresor import dienst
 from apps.tresor.models import Personenschluessel, Vernichtung
 from apps.tresor.router import tresor_datenbank
@@ -39,8 +40,15 @@ from apps.tresor.router import tresor_datenbank
 INHABER_GELOESCHT = {Vernichtung.Anlass.KONTO_GELOESCHT, Vernichtung.Anlass.PERSON_GELOESCHT}
 
 
-class Command(BaseCommand):
+class Command(EinmaligMixin, BaseCommand):
     help = "Tresor und Hauptdatenbank abgleichen: Vernichtungen nachholen, Löschungen nach Wiederherstellungen halten"
+    sperre = "tresor_abgleich"
+    sperre_ttl = 900
+
+    def liest_nur(self, options: dict[str, Any]) -> bool:
+        # Nur der stündliche Teil (--nur-vernichten --apply) läuft als Zeitplan im Worker; Zählen und der volle
+        # Abgleich nach einer Wiederherstellung laufen immer von Hand
+        return not (options.get("apply") and options.get("nur_vernichten"))
 
     def add_arguments(self, parser: Any) -> None:
         parser.add_argument("--apply", action="store_true", help="abgleichen statt nur zählen")

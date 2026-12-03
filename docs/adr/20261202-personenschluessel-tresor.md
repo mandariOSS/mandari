@@ -155,7 +155,7 @@ erst danach wird der Schlüssel vernichtet. Die Löschfristen führt das Löschk
 
 - **Vernichtung vormerken, dann ausführen:** Die Löschung schreibt den Auftrag in derselben Transaktion ins
   Sicherheitsprotokoll; nach dem Commit vernichtet der Tresor den Schlüssel. Scheitert das, holt
-  `tresor_abgleich --nur-vernichten --apply` (stündlich) es nach.
+  `tresor_abgleich --nur-vernichten --apply` (stündlich als Zeitplan im Worker) es nach.
 - **Kennung nur einmal schreibbar:** `save()` schreibt die Kennung am Inhaber nur beim Anlegen; eine veraltete Instanz
   kann sie weder leeren noch eine vernichtete zurückschreiben.
 - **Keine Doppelvergabe:** Vor der Vergabe prüft der Tresor, dass kein Inhaber die Kennung schon trägt (nach dem

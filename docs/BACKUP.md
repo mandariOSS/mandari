@@ -694,7 +694,8 @@ Sicherungen nur, wenn die Schlüssel **nicht** in den Sicherungen dieser Seite l
   einen eigenen Tresor einrichtet, zieht die Schlüssel mit `python manage.py tresor_umzug --apply` um.
 - **Vernichtungen nachholen:** Eine Löschung merkt die Vernichtung in derselben Transaktion im Sicherheitsprotokoll vor
   und führt sie nach dem Commit im Tresor aus. War der Tresor in dem Moment nicht erreichbar, holt
-  `python manage.py tresor_abgleich --nur-vernichten --apply` sie nach; der Befehl gehört stündlich in den Cron.
+  `python manage.py tresor_abgleich --nur-vernichten --apply` sie nach; er läuft stündlich als Zeitplan im Worker
+  (`befehl:tresor_abgleich`, `apps/common/schedules.py`).
 - **Ausfall des Tresors:** Felder mit Personenschlüssel zeigen dann leer an; Anmeldung und Listen laufen weiter, und
   Speichern behält den gespeicherten Geheimtext.
 - **Wechsel des Hauptschlüssels:** Der Tresor wird als letzte Datenbank in einer eigenen Transaktion umgestellt.

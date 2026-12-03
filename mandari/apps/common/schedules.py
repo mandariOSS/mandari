@@ -38,6 +38,11 @@ def registrieren(ziel: ScheduleRegistry | None = None) -> None:
     befehl_als_zeitplan("sitzungen_aufraeumen", crontab="25 4 * * *", zeitgrenze=1800, ziel=ziel)
     # Demo-Organisationen nach ihrer Laufzeit sperren, Daten bleiben (Issue #1406)
     befehl_als_zeitplan("demo_ablauf", crontab="5 * * * *", zeitgrenze=600, ziel=ziel)
+    # Vorgemerkte Vernichtungen von Personenschlüsseln nachholen, falls der Schlüsseltresor beim Löschen nicht
+    # erreichbar war (Issue #1696, docs/BACKUP.md)
+    befehl_als_zeitplan(
+        "tresor_abgleich", crontab="17 * * * *", argumente=["--nur-vernichten", "--apply"], zeitgrenze=600, ziel=ziel
+    )
 
     # Dokument-Cache (docs/FILE_CACHE.md): stündlich die neuesten fehlenden Dateien nachladen. Die
     # Zeitgrenze liegt unter dem Abstand, damit ein abgebrochener Lauf den nächsten nicht sperrt.
