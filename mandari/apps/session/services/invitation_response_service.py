@@ -652,7 +652,7 @@ class PersonStatus:
 
     @property
     def role(self) -> str:
-        return self.latest.membership_role
+        return str(self.latest.membership_role)
 
     @property
     def mail_rows(self) -> list[SessionInvitationRecipient]:

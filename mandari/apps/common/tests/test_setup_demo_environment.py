@@ -189,7 +189,7 @@ class TestBasisdemo:
         vorlage = next(
             p
             for p in SessionPaper.objects.exclude(source_application=None).select_related("source_application")
-            if p.source_application.title == DEMO_ANTRAG_TRINKBRUNNEN
+            if p.source_application is not None and p.source_application.title == DEMO_ANTRAG_TRINKBRUNNEN
         )
 
         self.aufbauen()
