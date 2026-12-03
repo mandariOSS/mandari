@@ -148,7 +148,10 @@ class TestEineKoerperschaft:
         welt = _welt(zweite=False)
         antwort = welt.client.post(welt.url("/organizations/create/"), {**GREMIUM, "name": "Bauausschuss"})
         assert antwort.status_code == 302
-        assert SessionOrganization.objects.get(tenant=welt.tenant, name="Bauausschuss").body == welt.samtgemeinde
+        assert (
+            filtern(SessionOrganization.objects, tenant=welt.tenant, name="Bauausschuss").get().body
+            == welt.samtgemeinde
+        )
 
     def test_mehrere_ohne_eigene_abfrage(self) -> None:
         # Die Zahl der Körperschaften lädt der Mandant mit (SessionMixin) – ohne zweite Körperschaft keine Abfrage
@@ -263,7 +266,7 @@ class TestAnlegen:
             {**GREMIUM, "name": "Verwaltungsausschuss MD", "body": str(welt.mitglied.pk)},
         )
         assert antwort.status_code == 302
-        neu = SessionOrganization.objects.get(tenant=welt.tenant, name="Verwaltungsausschuss MD")
+        neu = filtern(SessionOrganization.objects, tenant=welt.tenant, name="Verwaltungsausschuss MD").get()
         assert neu.body == welt.mitglied
 
     def test_nachzuegler_gremium_mit_sitzungen_bleibt_in_der_standardkoerperschaft(self) -> None:
@@ -290,7 +293,7 @@ class TestAnlegen:
             {**GREMIUM, "name": "Bauamt", "organization_type": "department", "body": str(welt.mitglied.pk)},
         )
         assert antwort.status_code == 302
-        assert SessionOrganization.objects.get(tenant=welt.tenant, name="Bauamt").body == welt.samtgemeinde
+        assert filtern(SessionOrganization.objects, tenant=welt.tenant, name="Bauamt").get().body == welt.samtgemeinde
         # Ein Gremium der Mitgliedsgemeinde mit Sitzungen wird nicht still zum Amt der Verwaltung
         _sitzung(welt.rat_md, "Sitzung Rat Musterdorf")
         fehler = welt.client.post(
@@ -322,7 +325,7 @@ class TestAnlegen:
             {**GREMIUM, "name": "Untergeschoben", "body": str(body_service.default_body(fremd).pk)},
         )
         assert antwort.status_code == 200
-        assert not SessionOrganization.objects.filter(name="Untergeschoben").exists()
+        assert not filtern(SessionOrganization.objects, name="Untergeschoben").exists()
 
     def test_vorlage_folgt_dem_gremium_oder_der_auswahl(self) -> None:
         welt = _welt()
@@ -446,7 +449,7 @@ class TestNummernkreise:
             },
         )
         assert antwort.status_code == 302
-        kreis = SessionNumberRange.objects.get(tenant=welt.tenant, name="Vorlagen Musterdorf")
+        kreis = filtern(SessionNumberRange.objects, tenant=welt.tenant, name="Vorlagen Musterdorf").get()
         assert kreis.body == welt.mitglied
         vorlage = _vorlage(welt.rat_md, "Dorfplatz")
         from apps.session.services import numbering_service
@@ -466,7 +469,7 @@ class TestNummernkreise:
                 "body": str(fremd.pk),
             },
         )
-        assert not SessionNumberRange.objects.filter(name="Untergeschoben").exists()
+        assert not filtern(SessionNumberRange.objects, name="Untergeschoben").exists()
 
 
 # =============================================================================
@@ -516,7 +519,7 @@ class TestVerwaltung:
             },
         )
         assert antwort.status_code == 302
-        neu = SessionBody.objects.get(tenant=welt.tenant, name="Gemeinde Beispielhausen")
+        neu = filtern(SessionBody.objects, tenant=welt.tenant, name="Gemeinde Beispielhausen").get()
         assert (neu.slug, neu.parent, neu.is_default) == ("bh", welt.samtgemeinde, False)
         assert SessionAuditLog.objects.filter(tenant=welt.tenant, model_name="SessionBody", object_id=neu.pk).exists()
 

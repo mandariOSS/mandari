@@ -250,7 +250,7 @@ def _konten(
     (Umfang „Freigaben“ und „Arbeitsvorrat“). ``konten`` merkt sich das Konto je Rolle für ``vorher``.
     """
     konten: dict[str, SessionUser] = {}
-    aemter = list(SessionOrganization.objects.filter(tenant=tenant, name__in=("Bauamt", "Rechtsamt")))
+    aemter = list(filtern(SessionOrganization.objects, tenant=tenant, name__in=("Bauamt", "Rechtsamt")))
     heute = timezone.localdate()
 
     def client_fuer(raum: SessionTenant, rolle: str) -> Client:
@@ -468,7 +468,9 @@ def test_aktionen_wirken_wie_bisher() -> None:
     client = client_fuer(tenant, "Administrator")
     _vorher(welt, konten)("Administrator", "zu_pruefen")
     bruecke = welt["vorlage_obj"]
-    station = SessionCosignature.objects.get(paper=bruecke, department__name="Bauamt")
+    station = SessionCosignature.objects.get(
+        paper=bruecke, department__in=filtern(SessionOrganization.objects, tenant=tenant, name="Bauamt")
+    )
     antwort = client.post(
         reverse(
             "session:cosignature_action", kwargs={"tenant_slug": tenant.slug, "cosign_id": station.pk, "action": "sign"}

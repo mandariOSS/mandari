@@ -10,6 +10,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common import csv_safety
+from apps.common.feldverschluesselung import sortiert
 
 from .. import audit
 from ..models import SessionOrganization
@@ -60,7 +61,7 @@ class ReportsView(SessionViewMixin, TemplateView):
                 "year": year,
                 "years": report_service.available_years(tenant),
                 "organization": organization,
-                "organizations": SessionOrganization.objects.filter(tenant=tenant, is_active=True).order_by("name"),
+                "organizations": sortiert(SessionOrganization.objects.filter(tenant=tenant, is_active=True), "name"),
                 "attendance": report_service.attendance_stats(
                     tenant, year, organization, include_non_public=include_np
                 ),

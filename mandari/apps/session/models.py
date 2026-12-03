@@ -808,13 +808,16 @@ class SessionBody(Mandantenbezug, models.Model):
         related_name="bodies",
         verbose_name="Mandant",
     )
-    name = models.CharField(max_length=255, verbose_name="Name", help_text="z. B. „Gemeinde Musterdorf“")
-    short_name = models.CharField(
+    name = VerschluesseltesTextfeld(
+        max_length=255, verbose_name="Name", help_text="z. B. „Gemeinde Musterdorf“", einzeilig=True
+    )
+    short_name = VerschluesseltesTextfeld(
         max_length=50,
         blank=True,
         default="",
         verbose_name="Kurzname",
         help_text="z. B. „MD“; Wert des Platzhalters {koerperschaft} in Nummernkreisen",
+        einzeilig=True,
     )
     slug = models.SlugField(
         max_length=100,
@@ -876,7 +879,7 @@ class SessionBody(Mandantenbezug, models.Model):
         db_table = "session_bodies"
         verbose_name = "Körperschaft"
         verbose_name_plural = "Körperschaften"
-        ordering = ["-is_default", "name"]
+        ordering = ["-is_default", "created_at"]  # Name verschlüsselt (#1695): nach dem Laden sortieren
         constraints = [
             models.UniqueConstraint(fields=["tenant", "slug"], name="uniq_session_body_slug"),
             # Genau eine Standardkörperschaft je Mandant (höchstens eine per Datenbank, mindestens eine per
@@ -1756,8 +1759,8 @@ class SessionOrganization(Mandantenbezug, models.Model):
     )
 
     # Basic info
-    name = models.CharField(max_length=500, verbose_name="Name")
-    short_name = models.CharField(max_length=100, blank=True, verbose_name="Kurzname")
+    name = VerschluesseltesTextfeld(max_length=500, verbose_name="Name", einzeilig=True)
+    short_name = VerschluesseltesTextfeld(max_length=100, blank=True, verbose_name="Kurzname", einzeilig=True)
     # Ortsrat bzw. Stadtbezirksrat, Gruppe und Jugendbeteiligungsgremium seit Issue #757 (z. B. §§ 36, 57, 90
     # NKomVG). Der Hauptausschuss ist ein Ausschuss mit der gesetzlichen Ausschussart „Hauptausschuss“; seinen
     # gesetzlichen Namen je Körperschaftstyp liefert das Landesprofil (state_law_service.legal_designation).
@@ -1925,7 +1928,7 @@ class SessionOrganization(Mandantenbezug, models.Model):
         db_table = "session_organizations"
         verbose_name = "Gremium"
         verbose_name_plural = "Gremien"
-        ordering = ["name"]
+        ordering = ["created_at"]  # Name verschlüsselt (#1695): nach dem Laden sortieren (sortiert())
 
     def __str__(self):
         return self.name
@@ -3195,7 +3198,7 @@ class SessionResolutionForwarding(Mandantenbezug, models.Model):
 # =============================================================================
 
 
-class SessionNumberRange(models.Model):
+class SessionNumberRange(Mandantenbezug, models.Model):
     """
     Nummernkreis für Vorlagen bzw. Drucksachen eines Mandanten (Issue #150).
 
@@ -3217,6 +3220,9 @@ class SessionNumberRange(models.Model):
         ("release", "Bei der Freigabe"),
     ]
 
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
         SessionTenant,
@@ -3235,8 +3241,8 @@ class SessionNumberRange(models.Model):
         verbose_name="Körperschaft",
         help_text="Leer: gilt für alle Körperschaften ohne eigenen Nummernkreis",
     )
-    name = models.CharField(
-        max_length=100, verbose_name="Bezeichnung", help_text="z. B. Drucksachen, Anträge der Politik"
+    name = VerschluesseltesTextfeld(
+        max_length=100, verbose_name="Bezeichnung", help_text="z. B. Drucksachen, Anträge der Politik", einzeilig=True
     )
     prefix = models.CharField(
         max_length=20, blank=True, verbose_name="Präfix", help_text="Wert des Platzhalters {prefix}"
@@ -3273,7 +3279,7 @@ class SessionNumberRange(models.Model):
         db_table = "session_number_ranges"
         verbose_name = "Nummernkreis"
         verbose_name_plural = "Nummernkreise"
-        ordering = ["order", "name"]
+        ordering = ["order", "created_at"]  # Bezeichnung verschlüsselt (#1695)
 
     def __str__(self):
         return f"{self.name} ({self.pattern})"
@@ -3893,13 +3899,16 @@ class SessionSubmissionUpload(Mandantenbezug, models.Model):
 # =============================================================================
 
 
-class SessionLegislativeTerm(models.Model):
+class SessionLegislativeTerm(Mandantenbezug, models.Model):
     """
     Wahlperiode eines Mandanten (Issue #35).
 
     Wird in der Session-OParl-API als ``legislativeTerm`` am Body
     ausgeliefert. Pflege unter Einstellungen → Wahlperioden.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
@@ -3909,7 +3918,9 @@ class SessionLegislativeTerm(models.Model):
         verbose_name="Mandant",
     )
 
-    name = models.CharField(max_length=255, verbose_name="Name", help_text="z. B. Wahlperiode 2025–2030")
+    name = VerschluesseltesTextfeld(
+        max_length=255, verbose_name="Name", help_text="z. B. Wahlperiode 2025–2030", einzeilig=True
+    )
     # Nummer der Wahlperiode für Drucksachennummern wie „22-0593“ (Platzhalter {wp}, Issue #150)
     number = models.PositiveSmallIntegerField(
         null=True,
@@ -3934,7 +3945,7 @@ class SessionLegislativeTerm(models.Model):
         db_table = "session_legislative_terms"
         verbose_name = "Wahlperiode"
         verbose_name_plural = "Wahlperioden"
-        ordering = ["-start_date", "name"]
+        ordering = ["-start_date", "created_at"]  # Name verschlüsselt (#1695)
 
     def __str__(self):
         return f"{self.name} ({self.tenant.name})"
@@ -4795,7 +4806,7 @@ class SessionAllowanceRate(models.Model):
         verbose_name = "Entschädigungssatz"
         verbose_name_plural = "Entschädigungssätze"
         unique_together = ["organization", "role"]
-        ordering = ["organization__name", "role"]
+        ordering = ["organization__created_at", "role"]  # Gremienname verschlüsselt (#1695)
 
     def __str__(self):
         return f"{self.organization.name} / {self.get_role_display()}: {self.amount} {self.currency}"
@@ -6343,7 +6354,7 @@ class SessionCosignature(Mandantenbezug, models.Model):
 # =============================================================================
 
 
-class SessionStandardAgendaItem(models.Model):
+class SessionStandardAgendaItem(Mandantenbezug, models.Model):
     """
     Standard-Tagesordnungspunkt (Issue #85).
 
@@ -6356,6 +6367,9 @@ class SessionStandardAgendaItem(models.Model):
         ("start", "Am Anfang"),
         ("end", "Am Ende"),
     ]
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
@@ -6373,7 +6387,7 @@ class SessionStandardAgendaItem(models.Model):
         verbose_name="Gremium",
         help_text="Leer = gilt für alle Gremien",
     )
-    name = models.CharField(max_length=500, verbose_name="Betreff")
+    name = VerschluesseltesTextfeld(max_length=500, verbose_name="Betreff", einzeilig=True)
     # Art des TOP, den die Sitzung erhält (Issue #757), z. B. Einwohnerfragestunde
     kind = models.CharField(
         max_length=30,
@@ -6394,7 +6408,7 @@ class SessionStandardAgendaItem(models.Model):
         db_table = "session_standard_agenda_items"
         verbose_name = "Standard-Tagesordnungspunkt"
         verbose_name_plural = "Standard-Tagesordnungspunkte"
-        ordering = ["placement", "order", "name"]
+        ordering = ["placement", "order", "created_at"]  # Betreff verschlüsselt (#1695)
 
     def __str__(self):
         return self.name

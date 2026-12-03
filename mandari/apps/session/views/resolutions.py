@@ -26,6 +26,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common import csv_safety
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
@@ -150,9 +151,9 @@ class ResolutionRegisterView(SessionViewMixin, TemplateView):
         context.update(
             {
                 "items": items,
-                "organizations": SessionOrganization.objects.filter(
-                    tenant=self.session_tenant, is_active=True
-                ).order_by("name"),
+                "organizations": sortiert(
+                    SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+                ),
                 # Alle Jahre, nicht nur die gefilterten – sonst ließe sich das Jahr nicht mehr wechseln
                 "years": _register_years(alle),
                 # Der Export liefert, was die Seite zeigt

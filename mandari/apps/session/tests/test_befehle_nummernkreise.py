@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from django.core.cache import cache
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.befehle import nummernkreise as nk
 from apps.session.models import SessionAuditLog, SessionNumberCounter, SessionNumberRange, SessionTenant
 from apps.session.services import numbering_service
@@ -111,7 +111,7 @@ def test_kreis_anlegen_und_aendern_ueber_beide_wege(tenant: SessionTenant, verwa
         paper_types=["report", "unbekannt"],
         is_active="on",
     )
-    rng = SessionNumberRange.objects.get(tenant=tenant, name="Mitteilungen")
+    rng = filtern(SessionNumberRange.objects, tenant=tenant, name="Mitteilungen").get()
     assert meldungen == [f"Nummernkreis „Mitteilungen“ gespeichert – nächste Nummer {numbering_service.preview(rng)}."]
     assert (rng.paper_types, rng.is_active, rng.sub_pattern) == (["report"], True, "{parent}.{sub}")
 

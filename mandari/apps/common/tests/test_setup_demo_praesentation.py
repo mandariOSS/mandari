@@ -442,7 +442,9 @@ class TestReset:
         # Die Basisbesetzung des Hauptausschusses bleibt, die Zusatzmitglieder der Präsentation sind wieder weg
         # (die übrigen Sitze besetzt der Musterstadt-Bestand, apps/common/demo_stadt.py)
         ha = set(
-            a.organizations.get(name=drehbuch.GREMIUM_HA).memberships.values_list("person__family_name", flat=True)
+            filtern(a.organizations, name=drehbuch.GREMIUM_HA)
+            .get()
+            .memberships.values_list("person__family_name", flat=True)
         )
         assert {"Amberg", "Erden", "Birkholz"} <= ha
         assert not ha & {"Dahl", "Grote", "Heller"}

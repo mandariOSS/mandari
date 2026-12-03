@@ -45,7 +45,7 @@ from django.db import transaction
 from django.utils import timezone
 
 # Reservierte Slugs aus derselben Quelle wie die Middleware, damit beide nicht auseinanderlaufen
-from apps.common.feldverschluesselung import mit_adresse
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit, mit_adresse
 from apps.session.middleware import RESERVED_SLUGS
 
 if TYPE_CHECKING:
@@ -547,9 +547,11 @@ def _ensure_roles(tenant: SessionTenant, result: ProvisioningResult) -> None:
 def _ensure_term(tenant: SessionTenant, spec: TenantSpec, result: ProvisioningResult) -> None:
     from apps.session.models import SessionLegislativeTerm
 
-    term, angelegt = SessionLegislativeTerm.objects.update_or_create(
+    term, angelegt = aktualisieren_oder_anlegen(
+        SessionLegislativeTerm.objects,
+        "name",
+        spec.term_name,
         tenant=tenant,
-        name=spec.term_name,
         defaults={"number": spec.term_number, "start_date": spec.term_start, "end_date": spec.term_end},
     )
     nummer = f" (Nr. {term.number})" if term.number else ""
@@ -607,10 +609,16 @@ def apply_template(body: Any, vorlage: GremienVorlage) -> list[str]:
         if gremium.invitation_days is not None:
             defaults["invitation_period_days"] = gremium.invitation_days
         # Vorhanden ist ein gleichnamiges Gremium der Körperschaft (ohne Angabe: Standardkörperschaft)
-        organization = (
-            SessionOrganization.objects.filter(body_service.body_q(body), tenant=tenant, name=gremium.name)
-            .order_by("created_at")
-            .first()
+        # Name verschlüsselt (#1695): verglichen nach dem Laden, das älteste zuerst
+        organization = next(
+            (
+                vorhanden
+                for vorhanden in SessionOrganization.objects.filter(body_service.body_q(body), tenant=tenant).order_by(
+                    "created_at"
+                )
+                if vorhanden.name == gremium.name
+            ),
+            None,
         )
         angelegt = organization is None
         if organization is None:
@@ -639,12 +647,21 @@ def apply_template(body: Any, vorlage: GremienVorlage) -> list[str]:
         for gremium, organization in gremien:
             if gremium.organization_type != top.organization_type:
                 continue
-            _, angelegt = SessionStandardAgendaItem.objects.get_or_create(
-                tenant=tenant,
-                organization=organization,
-                name=top.name,
-                defaults={"kind": top.kind, "placement": "start", "order": 10, "is_public": True},
+            # Betreff verschlüsselt (#1695): vorhanden ist, was nach dem Entschlüsseln gleich heißt
+            vorhanden = erster_mit(
+                SessionStandardAgendaItem.objects.filter(tenant=tenant, organization=organization), "name", top.name
             )
+            angelegt = vorhanden is None
+            if vorhanden is None:
+                SessionStandardAgendaItem.objects.create(
+                    tenant=tenant,
+                    organization=organization,
+                    name=top.name,
+                    kind=top.kind,
+                    placement="start",
+                    order=10,
+                    is_public=True,
+                )
             if angelegt:
                 tops.append(f"{top.name} ({organization.name})")
     if tops:

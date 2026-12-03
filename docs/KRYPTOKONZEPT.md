@@ -415,6 +415,12 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   viele Mandanten läuft (Leitstelle), liest `treffer_im_speicher(…, grenze=…)` in der Reihenfolge der Liste und
   hört nach so vielen Treffern auf, wie die Liste zeigt. Die Vorlagenart von Fassung und Mitzeichnungsregel ist
   kein Inhalt, sondern ein Schlüssel aus denselben festen Auswahlwerten wie bei der Vorlage (`VORLAGENARTEN`).
+- **Namen der Stammdaten in Session** (`session.0082`): Name und Kurzname von Körperschaft und Gremium, Name von
+  Wahlperiode, Nummernkreis und Standard-TOP. Auch ein Gremienname kann den Inhalt verraten (Arbeitskreise,
+  Findungs- und Personalkommissionen). `Meta.ordering` sortiert nach Anlage statt nach Namen; Auswahlfelder und
+  Übersichten sortieren nach dem Laden (`sortiert()`, `auswahl_sortieren()`, für Körperschaften
+  `body_service.rangfolge()`: Standard zuerst, dann nach Namen). Der Slug der Körperschaft bleibt Kennung im
+  Klartext (Adresse der Seite).
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

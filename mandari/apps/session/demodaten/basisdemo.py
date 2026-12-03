@@ -125,9 +125,11 @@ def musterstadt_anlegen(
         ("bauausschuss", "Ausschuss für Bauen und Verkehr", "committee"),
     ]
     for key, name, org_type in session_org_def:
-        s_orgs[key], _ = SessionOrganization.objects.update_or_create(
+        s_orgs[key], _ = aktualisieren_oder_anlegen(
+            SessionOrganization.objects,
+            "name",
+            name,
             tenant=tenant,
-            name=name,
             defaults={
                 "organization_type": org_type,
                 "oparl_organization": gremien[key],
@@ -259,9 +261,11 @@ def musterstadt_anlegen(
 
     # Ämterstruktur + Mitzeichnung (Issue #81): Kämmerei als Amt,
     # Mitzeichnungsregel „nur bei finanziellen Auswirkungen"
-    kaemmerei, _ = SessionOrganization.objects.update_or_create(
+    kaemmerei, _ = aktualisieren_oder_anlegen(
+        SessionOrganization.objects,
+        "name",
+        "Kämmerei (Demo)",
         tenant=tenant,
-        name="Kämmerei (Demo)",
         defaults={"organization_type": "department", "is_active": True},
     )
     SessionCosignatureRule.objects.update_or_create(

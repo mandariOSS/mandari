@@ -14,7 +14,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.views.generic import TemplateView
 
-from apps.common.feldverschluesselung import treffer_im_speicher
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.common.params import text_param
 
 from ..models import (
@@ -213,9 +213,9 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                 "total": total,
                 "result_limit": RESULT_LIMIT,
                 "filters": filters,
-                "organizations": SessionOrganization.objects.filter(
-                    tenant=self.session_tenant, is_active=True
-                ).order_by("name"),
+                "organizations": sortiert(
+                    SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+                ),
                 "terms": SessionLegislativeTerm.objects.filter(tenant=self.session_tenant).order_by("-start_date"),
                 "kind_choices": [
                     ("", "Alles"),

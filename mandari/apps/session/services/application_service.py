@@ -513,4 +513,4 @@ class ApplicationService:
             tenant=tenant,
             is_active=True,
             organization_type__in=["committee", "council", "advisory"],
-        ).order_by("name")
+        ).order_by("created_at")  # Name verschlüsselt (#1695): sortiert wird für die Anzeige

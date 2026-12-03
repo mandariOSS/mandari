@@ -594,7 +594,7 @@ class SessionOrganizationAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
 
     list_display = ["name", "tenant", "organization_type", "member_count", "is_active"]
     list_filter = ["tenant", "organization_type", "is_active"]
-    search_fields = ["name", "short_name"]
+    search_fields = ["tenant__name"]  # Name ist verschlüsselt (#1695)
     # NOTE: No membership inline - protects personal data
 
     fieldsets = (
@@ -720,7 +720,7 @@ class SessionMeetingAdmin(ModelAdmin):
         "attendance_count",
     ]
     list_filter = ["tenant", "organization", "meeting_state", "is_public", "cancelled"]
-    search_fields = ["organization__name"]  # Name ist verschlüsselt (#1695)
+    search_fields = ["tenant__name"]  # Namen von Sitzung und Gremium sind verschlüsselt (#1695)
     form = SessionMeetingAdminForm
     date_hierarchy = "start"
     inlines = [SessionAgendaItemInline]  # Attendance inline removed for privacy
@@ -958,7 +958,7 @@ class SessionLegislativeTermAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
 
     list_display = ["name", "tenant", "start_date", "end_date"]
     list_filter = ["tenant"]
-    search_fields = ["name"]
+    search_fields = ["tenant__name"]  # Name ist verschlüsselt (#1695)
 
     delete_blocked_message = (
         "Wahlperioden mit zugeordneten Sitzungen oder Besetzungen lassen sich nicht löschen – wie im Sitzungsdienst."
@@ -989,7 +989,7 @@ class SessionConsultationAdmin(ModelAdmin):
 
     list_display = ["paper", "order", "organization", "role", "authoritative", "result", "meeting"]
     list_filter = ["role", "authoritative", "result", "paper__tenant"]
-    search_fields = ["paper__reference", "organization__name"]  # Betreff ist verschlüsselt (#1695)
+    search_fields = ["paper__reference"]  # Betreff und Gremienname sind verschlüsselt (#1695)
     raw_id_fields = ["paper", "organization", "meeting", "agenda_item"]
     ordering = ["paper", "order"]
 

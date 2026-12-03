@@ -24,7 +24,7 @@ def standard_items_for(meeting: SessionMeeting):
     return (
         SessionStandardAgendaItem.objects.filter(tenant=meeting.tenant, is_active=True)
         .filter(Q(organization__isnull=True) | Q(organization=meeting.organization))
-        .order_by("placement", "order", "name")
+        .order_by("placement", "order", "created_at")  # Betreff verschlüsselt (#1695)
     )
 
 

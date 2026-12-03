@@ -107,7 +107,19 @@ def bodies(tenant: SessionTenant, *, include_inactive: bool = False) -> QuerySet
     qs = SessionBody.objects.filter(tenant_id=tenant.pk)
     if not include_inactive:
         qs = qs.filter(is_active=True)
-    return qs.order_by("-is_default", "name")
+    # Name verschlüsselt (#1695): für die Anzeige über rangfolge() sortieren
+    return qs.order_by("-is_default", "created_at")
+
+
+def rangfolge(koerperschaften: Iterable[SessionBody]) -> list[SessionBody]:
+    """Standardkörperschaft zuerst, dann nach Namen (entschlüsselt, ohne Groß- und Kleinschreibung)."""
+    return sorted(koerperschaften, key=lambda body: (not body.is_default, str(body.name or "").casefold()))
+
+
+def auswahl_sortieren(field: Any) -> None:
+    """Auswahlfeld der Körperschaften in der ``rangfolge``; erst nach Queryset und ``empty_label`` aufrufen."""
+    leer = [("", field.empty_label)] if getattr(field, "empty_label", None) is not None else []
+    field.choices = [*leer, *((body.pk, field.label_from_instance(body)) for body in rangfolge(field.queryset))]
 
 
 def selectable(tenant: SessionTenant, current_id: Any = None) -> QuerySet[SessionBody]:
@@ -117,7 +129,7 @@ def selectable(tenant: SessionTenant, current_id: Any = None) -> QuerySet[Sessio
     condition = Q(is_active=True)
     if current_id is not None:
         condition |= Q(pk=current_id)
-    return SessionBody.objects.filter(condition, tenant_id=tenant.pk).order_by("-is_default", "name")
+    return SessionBody.objects.filter(condition, tenant_id=tenant.pk).order_by("-is_default", "created_at")
 
 
 def has_multiple(tenant: SessionTenant) -> bool:
@@ -231,7 +243,7 @@ def choice(tenant: SessionTenant, slug: str = "") -> BodyChoice:
     count = getattr(tenant, "active_body_count", None)
     if count is not None and count < 2:
         return BodyChoice()
-    items = tuple(bodies(tenant))
+    items = tuple(rangfolge(bodies(tenant)))
     if len(items) < 2:
         return BodyChoice()
     selected = next((body for body in items if body.slug == slug), None) if slug else None

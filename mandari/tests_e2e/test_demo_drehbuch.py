@@ -158,7 +158,7 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     verwaltung.click("a:has-text('In Vorlage umwandeln')")
     verwaltung.wait_for_url(re.compile(r"/convert/$"))
     wait_for_bundle(verwaltung)
-    hauptausschuss = SessionOrganization.objects.get(tenant__slug=A, name=drehbuch.GREMIUM_HA)
+    hauptausschuss = filtern(SessionOrganization.objects, tenant__slug=A, name=drehbuch.GREMIUM_HA).get()
     # Das Zielgremium aus der Einreichung ist als federführendes Gremium vorausgewählt
     expect(verwaltung.locator("#id_main_organization")).to_have_value(str(hauptausschuss.id))
     # Die Vorlagenart folgt der Antragsart und bestimmt den Nummernkreis

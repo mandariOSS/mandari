@@ -109,14 +109,16 @@ class TestSessionBestand:
         assert not SessionProtocol.objects.filter(meeting__in=kommend).exists()
 
     def test_besetzung_rat_ausschuesse_und_fraktionen(self, demo: Any) -> None:
-        rat = SessionOrganization.objects.get(tenant__slug=DEMO_SESSION_SLUG, name="Rat der Stadt Musterstadt")
+        rat = filtern(
+            SessionOrganization.objects, tenant__slug=DEMO_SESSION_SLUG, name="Rat der Stadt Musterstadt"
+        ).get()
         ratsmitglieder = [p for p in PERSONEN if p.rat]
         assert rat.memberships.count() == len(ratsmitglieder)
         assert rat.memberships.get(role="chair").person.email == PERSON[BUERGERMEISTERIN].email
         for gremium in GREMIEN:
             if gremium.key == "rat":
                 continue
-            org = SessionOrganization.objects.get(tenant__slug=DEMO_SESSION_SLUG, name=gremium.name)
+            org = filtern(SessionOrganization.objects, tenant__slug=DEMO_SESSION_SLUG, name=gremium.name).get()
             assert org.memberships.count() == gremium.sitze, gremium.name
         assert (
             SessionOrganization.objects.filter(tenant__slug=DEMO_SESSION_SLUG, organization_type="faction").count() == 5
@@ -149,7 +151,8 @@ class TestSessionBestand:
     def test_kaemmerei_zeichnet_vorlagen_mit_kosten_mit(self, demo: Any) -> None:
         mit_kosten = [v for v in demo.vorgaenge if v.kosten and not v.von_fraktion]
         assert SessionCosignature.objects.filter(
-            paper__reference__in=[v.nummer for v in mit_kosten], department__name="Kämmerei (Demo)"
+            paper__reference__in=[v.nummer for v in mit_kosten],
+            department__in=filtern(SessionOrganization.objects, name="Kämmerei (Demo)"),
         ).count() == len(mit_kosten)
 
     def test_basisdemo_bleibt_unberuehrt(self, demo: Any) -> None:

@@ -76,7 +76,9 @@ class BodyListView(SessionViewMixin, TemplateView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         tenant = cast(SessionTenant, self.session_tenant)
-        context["bodies"] = list(body_service.bodies(tenant, include_inactive=True).select_related("parent"))
+        context["bodies"] = body_service.rangfolge(
+            body_service.bodies(tenant, include_inactive=True).select_related("parent")
+        )
         return context
 
 

@@ -58,7 +58,7 @@ class OrganizationListView(BodyFilterMixin, SessionViewMixin, ListView):
         qs = super().get_queryset()
         # Aktive Mitglieder nach derselben Regel wie Ladung und Anwesenheit (laufend heute, Person aktiv)
         active = membership_service.active_q(timezone.localdate(), "memberships__")
-        qs = qs.annotate(member_count=Count("memberships", filter=active, distinct=True)).order_by("name")
+        qs = qs.annotate(member_count=Count("memberships", filter=active, distinct=True))
 
         # Körperschaft (Issue #756): Filter und Anzeige erst ab der zweiten aktiven Körperschaft
         if self.body_choice.active:
@@ -84,7 +84,8 @@ class OrganizationListView(BodyFilterMixin, SessionViewMixin, ListView):
             )
             qs = qs.filter(Exists(in_term)) if term_uuid else qs.none()
 
-        return qs
+        # Name verschlüsselt (#1695): nach dem Laden sortiert; die Seiten teilt der Paginator aus der Liste
+        return sortiert(qs, "name")
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
