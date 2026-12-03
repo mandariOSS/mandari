@@ -337,7 +337,8 @@ class RoleAdmin(ModelAdmin):
         "permission_count",
     ]
     list_filter = ["is_admin", "is_system_role", "organization"]
-    search_fields = ["name", "organization__name"]
+    # Rollennamen verschlüsselt (#1695): gesucht wird nach der Organisation
+    search_fields = ["organization__name"]
     filter_horizontal = ["permissions"]
 
     fieldsets = (

@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from django.urls import reverse
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import OrganizationFactory, RoleFactory
 from apps.tenants.models import AdministrationContact, CouncilParty, Topic
 from apps.work.organization import einstellungen, selectors
@@ -233,7 +233,7 @@ def test_themen_ohne_tasks_manage(org: Any, rollen: dict[str, Any], client_for: 
     assert client.post(pfad, {"action": "add_label", "name": "Presse", "color": "green"}).status_code == 403
     assert not TaskLabel.objects.filter(organization=org).exists()
     assert client.post(pfad, {"name": "Verkehr", "color": "blue"}).status_code == 302
-    assert Topic.objects.filter(organization=org, name="Verkehr").exists()
+    assert filtern(Topic.objects, organization=org, name="Verkehr").exists()
 
 
 def test_label_einer_fremden_organisation(org: Any, admin: Any, client_for: Any) -> None:
@@ -263,7 +263,7 @@ def test_verwaltungskontakte_auf_eigener_seite(org: Any, admin: Any, leser: Any,
         pfad, {"action": "add_admin_contact", "contact_label": "Kämmerei", "contact_email": "kaemmerei@example.org"}
     )
     assert antwort["Location"] == pfad
-    kontakt = AdministrationContact.objects.get(organization=org, label="Kämmerei")
+    kontakt = filtern(AdministrationContact.objects, organization=org, label="Kämmerei").get()
     client.post(pfad, {"action": "delete_admin_contact", "contact_id": str(kontakt.id)})
     assert not AdministrationContact.objects.filter(id=kontakt.id).exists()
     # Nur die Kontakte: Aktionen der Ratsfraktionen nimmt die Seite nicht an

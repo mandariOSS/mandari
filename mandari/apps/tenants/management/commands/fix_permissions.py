@@ -33,7 +33,7 @@ from django.db import transaction
 from django.db.models import Count, QuerySet
 
 from apps.accounts.models import User
-from apps.common.feldverschluesselung import sortiert
+from apps.common.feldverschluesselung import erster_mit, sortiert
 from apps.common.permissions import DEFAULT_ROLES, PERMISSIONS, PermissionChecker
 from apps.tenants.models import Membership, Organization, Permission, Role
 
@@ -120,7 +120,7 @@ class Command(BaseCommand):
 
     def _role_to_assign(self, org: Organization, name: str) -> Role:
         """Rolle für ``--assign-role`` vor jeder Änderung prüfen."""
-        role = Role.objects.filter(organization=org, name=name).first()
+        role = erster_mit(Role.objects.filter(organization=org), "name", name)
         if role is None:
             raise CommandError(f"Rolle '{name}' gibt es in '{org.slug}' nicht.")
         if role.is_admin:

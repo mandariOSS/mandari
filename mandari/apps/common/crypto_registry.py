@@ -430,6 +430,34 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionInvitation", "email", paths=_SESSION),
 )
 
+# --- Verwaltung: Organisationsdaten (Issue #1695, Schritt 2f); die Organisation mit ihrem eigenen Schlüssel ----------
+ENCRYPTED_FIELDS += (
+    *_text(
+        "tenants.Organization",
+        "address",
+        "administration_email",
+        "ai_anzeigename",
+        "ai_base_url",
+        "ai_model",
+        "ai_verarbeitungsort",
+        "coalition_name",
+        "contact_email",
+        "contact_phone",
+        "description",
+        "smtp_from_email",
+        "smtp_from_name",
+        "smtp_host",
+        "smtp_username",
+        "website",
+        paths=(SELF,),
+    ),
+    *_text("tenants.Organization", "settings", paths=(SELF,), form=Speicherform.JSON),
+    *_text("tenants.Role", "name", "description", paths=_ORG),
+    *_text("tenants.Topic", "name", paths=_ORG),
+    *_text("tenants.AdministrationContact", "label", "email", paths=_ORG),
+    *_text("tenants.CouncilParty", "name", "short_name", "email", "contact_name", "contact_phone", paths=_ORG),
+)
+
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",

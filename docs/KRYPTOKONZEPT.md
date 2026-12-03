@@ -391,6 +391,13 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   unter den offenen Einladungen, und das nach dem Entschlüsseln (`mit_adresse(queryset, adresse)`, ohne Rand und
   Schreibweise). Es sind wenige Zeilen, deshalb gibt es keinen zusätzlichen Index; ein nicht lesbarer
   Mandantenschlüssel bricht die Suche ab, statt eine Einladung zu übergehen (verwaiste Konten bleiben dann stehen).
+- **Die Organisation selbst** (`tenants.Organization`) verschlüsselt ihre Inhalte mit dem eigenen Schlüssel
+  (`paths=(SELF,)`): Beschreibung, Kontakt, Anschrift, Website, Absender und Zugang des eigenen Mailservers, eigene
+  KI-Anbindung, Einstellungen. Der Name bleibt Klartext (Kundenname für Betrieb und Abrechnung). Eine neue
+  Organisation bekommt ihren Schlüssel schon beim Anlegen (`Organization.save()`), damit diese Felder beim ersten
+  Speichern verschlüsselt werden können. Folge für das Löschen per Schlüssel (#1697): Wer den Schlüssel einer
+  Organisation vernichtet, muss auch ihre Zeile löschen oder leeren. Sonst scheitert jedes Laden der Organisation
+  an ihren eigenen Feldern.
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

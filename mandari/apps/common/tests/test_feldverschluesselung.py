@@ -286,7 +286,9 @@ def test_in_transaktionen_einmal_geladen(org: Any, django_assert_max_num_queries
 
 def test_zurueckgerollter_schluessel_wird_nicht_weiterverwendet() -> None:
     """Entsteht ein Mandantenschlüssel in einem Sicherungspunkt, der zurückrollt, liest der Rest neu."""
-    neue = fabrik.OrganizationFactory()
+    # Organisation aus der Zeit vor dem Schlüssel beim Anlegen: eigene Felder noch Klartext, kein Schlüssel (#1695)
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        neue = fabrik.OrganizationFactory()
     type(neue).objects.filter(pk=neue.pk).update(encryption_key=None)
     neue.refresh_from_db()
     cache_leeren()

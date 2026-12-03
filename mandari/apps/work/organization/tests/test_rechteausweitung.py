@@ -58,7 +58,7 @@ def _konto(email: str) -> User:
 @pytest.fixture
 def rollen(org: Any) -> dict[str, Role]:
     # Die Standardrollen legt ein Signal beim Anlegen der Organisation an
-    admin_rolle = Role.objects.get(organization=org, name="Administrator")
+    admin_rolle = filtern(Role.objects, organization=org, name="Administrator").get()
     assert admin_rolle.is_admin
     return {
         "admin": admin_rolle,
@@ -222,7 +222,7 @@ def test_rollenverwaltung_ohne_admin_setzt_kein_is_admin(org: Any, gf: Membershi
         {"name": "Kasse", "is_admin": "on", "permissions": ["dashboard.view"]},
     )
 
-    assert not Role.objects.filter(organization=org, name="Neu", is_admin=True).exists()
+    assert not filtern(Role.objects, organization=org, name="Neu", is_admin=True).exists()
     beisitz.refresh_from_db()
     assert beisitz.is_admin is False
 
@@ -251,7 +251,7 @@ def test_rollenverwaltung_nur_mit_eigenen_rechten_und_nicht_an_der_eigenen_rolle
 
     assert set(beisitz.permissions.values_list("codename", flat=True)) == {"dashboard.view"}
     assert "faction.view_non_public" not in set(eigene.permissions.values_list("codename", flat=True))
-    assert not Role.objects.filter(organization=org, name="Hintertür").exists()
+    assert not filtern(Role.objects, organization=org, name="Hintertür").exists()
 
     # Im eigenen Rahmen bleibt die Rollenverwaltung möglich
     client.post(

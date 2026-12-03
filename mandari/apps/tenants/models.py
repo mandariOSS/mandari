@@ -18,12 +18,17 @@ import uuid
 from typing import Any
 
 from django.conf import settings as django_settings
-from django.core.validators import validate_email
+from django.core.validators import URLValidator, validate_email
 from django.db import models
 from django.utils.text import slugify
 
-from apps.common.encryption import exclude_key_fields_from_save
-from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
+from apps.common.encryption import encrypt_key, exclude_key_fields_from_save, generate_key
+from apps.common.feldverschluesselung import (
+    Mandantenbezug,
+    VerschluesseltesJSONFeld,
+    VerschluesseltesTextfeld,
+    erster_mit,
+)
 from apps.common.ki_anbieter import ANBIETER_VORLAGEN, auswahl_organisation
 from apps.common.permissions import DEFAULT_ROLES, PERMISSIONS
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
@@ -157,7 +162,9 @@ class Organization(models.Model):
     # Basic info
     name = models.CharField(max_length=200, verbose_name="Name")
     slug = models.SlugField(max_length=100, unique=True, verbose_name="URL-Slug")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    # Inhalte der Organisation mit dem eigenen Mandantenschlüssel verschlüsselt (#1695); der Name bleibt Klartext
+    # (Kundenname für Betrieb und Abrechnung)
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # === DUAL GROUPING ===
 
@@ -227,24 +234,32 @@ class Organization(models.Model):
 
     # === CONTACT ===
 
-    contact_email = models.EmailField(blank=True, verbose_name="Kontakt-E-Mail")
-    contact_phone = models.CharField(max_length=50, blank=True, verbose_name="Telefon")
-    website = models.URLField(blank=True, verbose_name="Website")
-    address = models.TextField(blank=True, verbose_name="Adresse")
+    contact_email = VerschluesseltesTextfeld(
+        max_length=254, blank=True, verbose_name="Kontakt-E-Mail", einzeilig=True, validators=[validate_email]
+    )
+    contact_phone = VerschluesseltesTextfeld(max_length=50, blank=True, verbose_name="Telefon", einzeilig=True)
+    website = VerschluesseltesTextfeld(
+        max_length=200, blank=True, verbose_name="Website", einzeilig=True, validators=[URLValidator()]
+    )
+    address = VerschluesseltesTextfeld(blank=True, verbose_name="Adresse")
 
     # Administration contact for motion submissions
-    administration_email = models.EmailField(
+    administration_email = VerschluesseltesTextfeld(
+        max_length=254,
         blank=True,
         verbose_name="Verwaltungs-E-Mail",
         help_text="Standard-E-Mail für Anträge an die Verwaltung",
+        einzeilig=True,
+        validators=[validate_email],
     )
 
     # Coalition configuration
-    coalition_name = models.CharField(
+    coalition_name = VerschluesseltesTextfeld(
         max_length=200,
         blank=True,
         verbose_name="Koalitionsname",
         help_text="z.B. 'Ampel', 'Rot-Grün'",
+        einzeilig=True,
     )
 
     # === SMTP (for sending emails from org domain) ===
@@ -269,13 +284,13 @@ class Organization(models.Model):
         help_text="Deaktiviert: Der Versand schlägt bei SMTP-Fehlern sichtbar fehl",
     )
 
-    smtp_host = models.CharField(max_length=200, blank=True)
+    smtp_host = VerschluesseltesTextfeld(max_length=200, blank=True, einzeilig=True)
     smtp_port = models.PositiveIntegerField(default=587)
-    smtp_username = models.CharField(max_length=200, blank=True)
+    smtp_username = VerschluesseltesTextfeld(max_length=200, blank=True, einzeilig=True)
     smtp_password_encrypted = models.BinaryField(blank=True, null=True)
     smtp_use_tls = models.BooleanField(default=True)
-    smtp_from_email = models.EmailField(blank=True)
-    smtp_from_name = models.CharField(max_length=200, blank=True)
+    smtp_from_email = VerschluesseltesTextfeld(max_length=254, blank=True, einzeilig=True, validators=[validate_email])
+    smtp_from_name = VerschluesseltesTextfeld(max_length=200, blank=True, einzeilig=True)
 
     # === AI Provider Settings (Work DMS) ===
     # Eigene KI-Konfiguration der Organisation (Issue #950): wirkt nur mit eigenem Schlüssel und nur, wenn der
@@ -299,34 +314,40 @@ class Organization(models.Model):
             "KI-Einstellungen der Plattform."
         ),
     )
-    ai_base_url = models.URLField(
+    ai_base_url = VerschluesseltesTextfeld(
+        max_length=200,
         blank=True,
         verbose_name="KI API Base URL",
         help_text=(
             "Leer: Basis-URL der Vorlage. Beim eigenen Endpunkt Pflicht. Nur https, nur Hosts aus KI_ERLAUBTE_HOSTS."
         ),
+        einzeilig=True,
+        validators=[URLValidator()],
     )
-    ai_anzeigename = models.CharField(
+    ai_anzeigename = VerschluesseltesTextfeld(
         max_length=100,
         blank=True,
         default="",
         db_default="",
         verbose_name="KI-Anzeigename",
         help_text="Name des Anbieters in Hinweisen. Leer: Name der Vorlage; beim eigenen Endpunkt Pflicht.",
+        einzeilig=True,
     )
-    ai_verarbeitungsort = models.CharField(
+    ai_verarbeitungsort = VerschluesseltesTextfeld(
         max_length=200,
         blank=True,
         default="",
         db_default="",
         verbose_name="KI-Verarbeitungsort",
         help_text="Etwa: Rechenzentren in Deutschland (EU). Leer: Angabe der Vorlage; beim eigenen Endpunkt Pflicht.",
+        einzeilig=True,
     )
-    ai_model = models.CharField(
+    ai_model = VerschluesseltesTextfeld(
         max_length=100,
         default="openai/gpt-oss-120b",
         verbose_name="KI-Modell",
         help_text="Modellname beim gewählten Anbieter (nur mit eigenem KI API Key).",
+        einzeilig=True,
     )
     ai_api_key_encrypted = models.BinaryField(
         blank=True,
@@ -382,7 +403,7 @@ class Organization(models.Model):
 
     # === SETTINGS ===
 
-    settings = models.JSONField(default=dict, blank=True, verbose_name="Einstellungen")
+    settings = VerschluesseltesJSONFeld(default=dict, blank=True, verbose_name="Einstellungen")
     publish_protocols = models.BooleanField(
         default=False,
         verbose_name="Protokolle veröffentlichen",
@@ -541,6 +562,9 @@ class Organization(models.Model):
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.slug:
             self.slug = slugify(self.name)
+        if self._state.adding and not self.encryption_key:
+            # Eigene Felder sind mit dem eigenen Schlüssel verschlüsselt (#1695): eine neue Organisation bringt ihn mit
+            self.encryption_key = encrypt_key(generate_key())
         # Schlüsselspalten nie über ein allgemeines save() zurückschreiben (Schlüsselwechsel)
         super().save(*args, **exclude_key_fields_from_save(self, kwargs))
 
@@ -748,7 +772,7 @@ class Permission(models.Model):
             cls.objects.update_or_create(codename=codename, defaults={"name": name, "category": category})
 
 
-class Role(models.Model):
+class Role(Mandantenbezug, models.Model):
     """
     Role with permissions for an organization.
 
@@ -756,13 +780,17 @@ class Role(models.Model):
     for each new organization.
     """
 
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.ForeignKey(
         Organization, on_delete=models.CASCADE, related_name="roles", verbose_name="Organisation"
     )
 
-    name = models.CharField(max_length=100, verbose_name="Name")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    # Name und Beschreibung verschlüsselt (#1695): eindeutig je Organisation prüft der Befehl, sortiert wird im Speicher
+    name = VerschluesseltesTextfeld(max_length=100, verbose_name="Name", einzeilig=True)
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Permissions
     permissions = models.ManyToManyField(Permission, blank=True, related_name="roles", verbose_name="Berechtigungen")
@@ -785,8 +813,7 @@ class Role(models.Model):
     class Meta:
         verbose_name = "Rolle"
         verbose_name_plural = "Rollen"
-        unique_together = ["organization", "name"]
-        ordering = ["-priority", "name"]
+        ordering = ["-priority", "created_at"]
 
     def __str__(self):
         return f"{self.name} ({self.organization.name})"
@@ -803,7 +830,7 @@ class Role(models.Model):
 
         for _role_key, role_config in DEFAULT_ROLES.items():
             # Check if role already exists
-            existing = cls.objects.filter(organization=organization, name=role_config["name"]).first()
+            existing = erster_mit(cls.objects.filter(organization=organization), "name", role_config["name"])
 
             if existing:
                 # Update existing role
@@ -885,7 +912,7 @@ class Role(models.Model):
         """
         created_roles = []
         for role_config in DEFAULT_ROLES.values():
-            if cls.objects.filter(organization=organization, name=role_config["name"]).exists():
+            if erster_mit(cls.objects.filter(organization=organization), "name", role_config["name"]) is not None:
                 continue
             role = cls.objects.create(
                 organization=organization,
@@ -903,7 +930,7 @@ class Role(models.Model):
         return created_roles
 
 
-class Topic(models.Model):
+class Topic(Mandantenbezug, models.Model):
     """
     Themenkatalog einer Organisation.
 
@@ -930,6 +957,9 @@ class Topic(models.Model):
     # Rotations-Palette für automatisch angelegte Themen (Datenmigration, get_or_create)
     COLOR_PALETTE = ["blue", "green", "amber", "purple", "teal", "pink", "orange", "indigo"]
 
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.ForeignKey(
         Organization,
@@ -937,7 +967,8 @@ class Topic(models.Model):
         related_name="topics",
         verbose_name="Organisation",
     )
-    name = models.CharField(max_length=100, verbose_name="Name")
+    # Name verschlüsselt (#1695): eindeutig je Organisation prüft der Befehl, sortiert wird nach ``sort_order``
+    name = VerschluesseltesTextfeld(max_length=100, verbose_name="Name", einzeilig=True)
     color = models.CharField(max_length=20, choices=COLOR_CHOICES, default="blue", verbose_name="Farbe")
     sort_order = models.IntegerField(default=0, verbose_name="Sortierung")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -945,8 +976,7 @@ class Topic(models.Model):
     class Meta:
         verbose_name = "Thema"
         verbose_name_plural = "Themen"
-        unique_together = [["organization", "name"]]
-        ordering = ["sort_order", "name"]
+        ordering = ["sort_order", "created_at"]
 
     def __str__(self):
         return self.name
@@ -1251,13 +1281,16 @@ class UserInvitation(Mandantenbezug, HashedTokenMixin, models.Model):
         return invitation
 
 
-class AdministrationContact(models.Model):
+class AdministrationContact(Mandantenbezug, models.Model):
     """
     Verwaltungs-E-Mail-Empfänger für Anträge/Änderungsanträge.
 
     Mehrere Empfänger pro Organisation möglich (z.B. Ratsbüro, OB-Büro).
     Anträge werden immer an alle hinterlegten Kontakte versendet.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -1268,8 +1301,11 @@ class AdministrationContact(models.Model):
         verbose_name="Organisation",
     )
 
-    label = models.CharField(max_length=200, verbose_name="Bezeichnung", help_text="z.B. Ratsbüro, OB-Büro")
-    email = models.EmailField(verbose_name="E-Mail")
+    # Bezeichnung und Adresse verschlüsselt (#1695)
+    label = VerschluesseltesTextfeld(
+        max_length=200, verbose_name="Bezeichnung", help_text="z.B. Ratsbüro, OB-Büro", einzeilig=True
+    )
+    email = VerschluesseltesTextfeld(max_length=254, verbose_name="E-Mail", einzeilig=True, validators=[validate_email])
     order = models.IntegerField(default=0, verbose_name="Reihenfolge")
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1277,19 +1313,22 @@ class AdministrationContact(models.Model):
     class Meta:
         verbose_name = "Verwaltungskontakt"
         verbose_name_plural = "Verwaltungskontakte"
-        ordering = ["order", "label"]
+        ordering = ["order", "created_at"]
 
     def __str__(self):
         return f"{self.label} <{self.email}>"
 
 
-class CouncilParty(models.Model):
+class CouncilParty(Mandantenbezug, models.Model):
     """
     Council party/faction for coalition management.
 
     Represents a political party/faction in the local council.
     Used for sharing motions with coalition partners.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -1300,13 +1339,21 @@ class CouncilParty(models.Model):
         verbose_name="Organisation",
     )
 
-    name = models.CharField(max_length=200, verbose_name="Name")
-    short_name = models.CharField(max_length=20, verbose_name="Kurzname")
+    # Verschlüsselt (#1695): den eindeutigen Kurznamen prüft der Befehl, sortiert wird im Speicher
+    name = VerschluesseltesTextfeld(max_length=200, verbose_name="Name", einzeilig=True)
+    short_name = VerschluesseltesTextfeld(max_length=20, verbose_name="Kurzname", einzeilig=True)
 
     # Contact information
-    email = models.EmailField(blank=True, verbose_name="E-Mail", help_text="E-Mail für Antragsversand")
-    contact_name = models.CharField(max_length=200, blank=True, verbose_name="Ansprechpartner")
-    contact_phone = models.CharField(max_length=50, blank=True, verbose_name="Telefon")
+    email = VerschluesseltesTextfeld(
+        max_length=254,
+        blank=True,
+        verbose_name="E-Mail",
+        help_text="E-Mail für Antragsversand",
+        einzeilig=True,
+        validators=[validate_email],
+    )
+    contact_name = VerschluesseltesTextfeld(max_length=200, blank=True, verbose_name="Ansprechpartner", einzeilig=True)
+    contact_phone = VerschluesseltesTextfeld(max_length=50, blank=True, verbose_name="Telefon", einzeilig=True)
 
     # Branding
     color = models.CharField(max_length=7, default="#6b7280", verbose_name="Farbe")
@@ -1323,8 +1370,7 @@ class CouncilParty(models.Model):
     class Meta:
         verbose_name = "Ratsfraktion"
         verbose_name_plural = "Ratsfraktionen"
-        ordering = ["coalition_order", "name"]
-        unique_together = [["organization", "short_name"]]
+        ordering = ["coalition_order", "created_at"]
 
     def __str__(self):
         coalition = " (Koalition)" if self.is_coalition_member else ""

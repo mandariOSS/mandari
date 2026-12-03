@@ -54,7 +54,7 @@ def fraktion(org: Any, make_member: Any) -> dict[str, Any]:
     from apps.tenants.models import Role
 
     gf = DEFAULT_ROLES["managing_director"]
-    geschaeftsfuehrung = Role.objects.filter(organization=org, name=gf["name"]).first() or cast(Any, RoleFactory)(
+    geschaeftsfuehrung = filtern(Role.objects, organization=org, name=gf["name"]).first() or cast(Any, RoleFactory)(
         organization=org, name=gf["name"], permissions=list(cast(list[str], gf["permissions"]))
     )
     admin_gf = person(org, make_member, "Gerd", "Admin", [], is_admin=True)
