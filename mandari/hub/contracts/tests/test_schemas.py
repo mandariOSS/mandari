@@ -69,6 +69,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "attendance.response_recorded": (EVENT, "apps.session", frozenset({PB})),
     "session.allowance.approved": (EVENT, "apps.session", frozenset({PB})),
     "session.payment.exported": (EVENT, "apps.session", frozenset({PB})),
+    "session.grant.changed": (EVENT, "apps.session", frozenset({PB})),
     "work.document.status_changed": (EVENT, "apps.work", frozenset({INTERN})),
     "work.document.commented": (EVENT, "apps.work", frozenset({INTERN})),
     "work.document.assigned": (EVENT, "apps.work", frozenset({INTERN})),
