@@ -140,6 +140,9 @@ def _lauf(
         (arbeit / ".env").write_text(env_datei, encoding="utf-8")
     for name, inhalt in (dateien or {}).items():
         (arbeit / name).write_text(inhalt, encoding="utf-8")
+        if name.endswith(".sh"):
+            # Skripte wie backup.sh prüft der Installer mit -x
+            (arbeit / name).chmod(0o755)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name, inhalt in (("docker", FAKE_DOCKER), ("crontab", FAKE_CRONTAB)):
