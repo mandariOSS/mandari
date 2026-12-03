@@ -377,6 +377,7 @@ def register() -> None:
         laufende_sitzung,
         mitglieder,
         nichtoeffentliche_unterlagen,
+        organisationsfreigaben,
         persoenlich,
         profil,
         protokoll,

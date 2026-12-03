@@ -321,7 +321,7 @@ eingespielt werden soll:
 2. `python manage.py inhalte_verschluesseln --rueckwaerts` (verweigert ohne Schritt 1).
 3. `python manage.py inhalte_verschluesseln --dry-run`: „verschl.“ muss überall 0 sein. Sonst schreibt noch ein Dienst
    mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
-4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0101`, `session.0073`, `tenants.0035`) ändern nur den
+4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0102`, `session.0073`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
 
 ### 1.3 Schnittstelle für Suche und KI
@@ -619,6 +619,13 @@ Der zweite Faktor ist bewusst **nicht** im Django-Admin sichtbar. Ein Zurückset
 erfolgt über `manage.py reset_two_factor --reason`, wobei der Anlass protokolliert
 wird; ins Protokoll gelangt dabei nur die Anzahl entfernter Einträge, nie ein
 Datensatz.
+
+**Freigaben an andere Organisationen** (Work, Issue #582, ADR
+[Freigabe an andere Organisationen](adr/20261203-freigabe-an-organisationen.md)): Eine Freigabe ist eine
+Berechtigung, kein Schlüssel. Geteilte Dokumente bleiben unter dem Mandantenschlüssel der Eigentümerin; die
+Anwendung entschlüsselt sie für Mitglieder der empfangenden Organisation erst nach der Rechteprüfung, wie für die
+eigenen Mitglieder. Kein Mandantenschlüssel wird weitergegeben, nichts wird umgeschlüsselt oder kopiert; ein
+Entzug braucht deshalb kein Umschlüsseln.
 
 ## 7. Notfallvorsorge
 
