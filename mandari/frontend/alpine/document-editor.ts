@@ -2509,10 +2509,12 @@ export const documentEditor = defineComponent(() => {
       const nachricht = this.chatMessages[index]
       if (!nachricht?.einfuegen || !editor || editor.isDestroyed) return
       if (!editor.isEditable) {
-        showToast('Direkt übernehmen geht nur beim Bearbeiten. Sie können die Antwort kopieren.', 'info')
+        showToast('Übernehmen geht nur beim Bearbeiten. Sie können die Antwort kopieren.', 'info')
         return
       }
-      editor.chain().focus().insertContent(bereinigeKiHtml(nachricht.einfuegen)).run()
+      // An der Schreibmarke: Eine Markierung (etwa für „Als Vorschlag“) wird nicht überschrieben
+      const ende = editor.state.selection.to
+      editor.chain().focus().setTextSelection(ende).insertContent(bereinigeKiHtml(nachricht.einfuegen)).run()
       nachricht.einfuegen = null
       nachricht.vorschlag = null
       this.chatMessages.push({ role: 'ai', content: 'Die Antwort steht mit Quellenverzeichnis an der Schreibmarke.' })

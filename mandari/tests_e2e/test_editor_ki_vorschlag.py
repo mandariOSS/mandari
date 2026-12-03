@@ -142,6 +142,9 @@ class TestKiAlsVorschlag:
         assert ki.anfragen[-1]["selected_text"] == [""] and ki.anfragen[-1]["text"] == [""]
         _zweiten_absatz_markieren(page)
         antwort.get_by_role("button", name="Als Vorschlag").click()
+        expect(page.locator(".chat-message.ai", has_text="wartet auf Ihre Entscheidung")).to_be_visible()
+        # Der Rand steht neben dem Text, sobald der KI-Bereich zu ist
+        page.locator(".ke-panel").get_by_role("button", name="Schließen").click()
 
         karte = page.locator("[data-rand-karte]", has_text="Quellen: [1] Radweg an der Musterstraße")
         expect(karte).to_be_visible()

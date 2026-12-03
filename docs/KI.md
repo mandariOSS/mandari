@@ -200,13 +200,13 @@ Server liest sie bei dieser Aktion nicht. Die Antwort rendert der Server (`_ki_r
 wird sie wie jedes KI-Ergebnis (#1584) zum „Änderungsvorschlag der KI“ am Rand: Die Person markiert danach die Stelle,
 an der die Antwort stehen soll, und wählt „Als Vorschlag“; der Vorschlag ersetzt die Stelle durch die Antwort in einem
 Absatz, mit Fußnoten und „Quellen: [1] …“ samt öffentlicher Adresse (`Belegt.vorschlagstext`, höchstens 10.000
-Zeichen), die Zeile „Belegprüfung“ steht als Notiz daran. Die Markierung geht dabei nicht an den KI-Dienst.
-„Direkt übernehmen“ (im bisherigen Editor „Übernehmen“) setzt die Antwort an der Schreibmarke ein, mit Fußnoten als
-`[1]` und einem Quellenverzeichnis mit den Adressen der öffentlichen Seiten im Bürgerportal (`Belegt.editor_html`,
-Platzhalter hervorgehoben), nur im Modus „Bearbeiten“. Jede übernommene Antwort bringt ihr eigenes Verzeichnis ab [1]
-mit; wer zwei Antworten übernimmt, gleicht die Nummern selbst an. „Kopieren“ legt denselben Text in die
-Zwischenablage. Liefern die Ratsdaten zur Frage nichts, zeigt die Antwort nur die offenen Punkte und lässt sich nicht
-übernehmen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
+Zeichen, sonst gibt es nur „Direkt übernehmen“), die Zeile „Belegprüfung“ steht als Notiz daran. Die Markierung
+geht dabei nicht an den KI-Dienst. „Direkt übernehmen“ (im bisherigen Editor „Übernehmen“) setzt die Antwort an der
+Schreibmarke ein, ohne eine Markierung zu überschreiben, mit Fußnoten als `[1]` und einem Quellenverzeichnis mit den
+Adressen der öffentlichen Seiten im Bürgerportal (`Belegt.editor_html`, Platzhalter hervorgehoben), nur im Modus
+„Bearbeiten“. Jede übernommene Antwort bringt ihr eigenes Verzeichnis ab [1] mit; wer zwei Antworten übernimmt,
+gleicht die Nummern selbst an. „Kopieren“ legt denselben Text in die Zwischenablage. Liefern die Ratsdaten zur Frage
+nichts, zeigt die Antwort nur die offenen Punkte und lässt sich nicht übernehmen. Endpunkt, Grenzen, Kontingent und Filter sind die der Fragen; gespeichert wird nur der Verbrauch.
 
 ## 4. MCP-Server
 
