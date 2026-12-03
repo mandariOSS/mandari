@@ -96,9 +96,15 @@ def test_administration(personen: dict[str, SessionUser]) -> None:
     assert not ist_administration(None)
 
 
+def _rolle(tenant: Any, name: str) -> SessionRole:
+    """Rolle mit diesem Namen; er ist verschlüsselt (#1695), deshalb nach dem Laden verglichen."""
+    (rolle,) = [rolle for rolle in SessionRole.objects.filter(tenant=tenant) if rolle.name == name]
+    return rolle
+
+
 def test_mehrere_rollen_einmal_getroffen(personen: dict[str, SessionUser]) -> None:
     konto = personen["freigabe"]
-    konto.roles.add(SessionRole.objects.get(tenant=konto.tenant, name="admin"))
+    konto.roles.add(_rolle(konto.tenant, "admin"))
     treffer = list(SessionUser.objects.filter(rolle_mit_recht_q("vorlage.freigeben")).distinct())
     bisher = list(SessionUser.objects.filter(Q(roles__is_admin=True) | Q(roles__can_approve_papers=True)).distinct())
     assert sorted(str(k.pk) for k in treffer) == sorted(str(k.pk) for k in bisher)
@@ -108,6 +114,6 @@ def test_mehrere_rollen_einmal_getroffen(personen: dict[str, SessionUser]) -> No
 def test_frisch_haengt_nicht_am_vorgeladenen_stand(personen: dict[str, SessionUser]) -> None:
     konto = SessionUser.objects.prefetch_related("roles").get(pk=personen["admin"].pk)
     assert ist_administration(konto)
-    SessionRole.objects.filter(tenant=konto.tenant, name="admin").update(is_admin=False)
+    SessionRole.objects.filter(pk=_rolle(konto.tenant, "admin").pk).update(is_admin=False)
     assert ist_administration(konto)  # vorgeladener Stand
     assert not ist_administration(konto, frisch=True)
