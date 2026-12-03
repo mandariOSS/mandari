@@ -20,7 +20,7 @@
 {# TOP in der laufenden Sitzung hinzufügen (Issue #1166): leise Zeile wie die TOPs, öffnet den Dialog aus _top_neu.html #}
 <div class="fs-tl-neu">
     <button type="button" class="wf-tl-zeile formal" aria-haspopup="dialog" aria-controls="fs-top-neu" data-testid="fs-top-neu-oeffnen"
-            @click="document.getElementById('fs-top-neu').showModal(); document.getElementById('fs-top-neu-titel').focus()">
+            @click="$dialogOeffnen('fs-top-neu', 'fs-top-neu-titel')">
         <span class="nr" aria-hidden="true"><i data-lucide="plus"></i></span>
         <span class="titel">TOP hinzufügen …</span>
         <span class="stand"></span>
