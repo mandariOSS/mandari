@@ -2239,6 +2239,7 @@ def current_legislative_term_start(body: OParlBody | uuid.UUID, on: date) -> dat
 # Zahlen der Startseite und der offenen Zahlen (``/api/stats/``)
 # -----------------------------------------------------------------------------
 
+
 def public_counts_by_body(kind: str) -> dict[str, int]:
     """
     Nicht gelöschte Vorlagen (``papers``), Gremien (``organizations``) oder Sitzungen (``meetings``) bzw. Personen mit
@@ -2317,7 +2318,7 @@ def has_current_membership(on: date, *, exclude: Q | None = None) -> Exists:
 # -----------------------------------------------------------------------------
 
 
-def visible_memberships(person: object = None) -> QuerySet[OParlMembership]:
+def visible_memberships(person: OParlPerson | uuid.UUID | OuterRef | None = None) -> QuerySet[OParlMembership]:
     """
     Sichtbare Mitgliedschaften: ohne gelöschte Mitgliedschaften und Gremien und ohne von mandari Session
     zurückgenommene Gremien (Issue #841). Mit ``person`` nur die einer Person (Objekt, Kennung oder
