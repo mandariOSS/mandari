@@ -422,7 +422,10 @@ def _open_vote_item(meeting: SessionMeeting) -> SessionAgendaItem | None:
 
 
 def _hidden(item: SessionAgendaItem, permissions: Collection[str]) -> bool:
-    """Nichtöffentlicher TOP, den die Person ohne NÖ-Recht nicht sieht."""
+    """
+    Nichtöffentlicher TOP, den die Person ohne NÖ-Recht nicht sieht. Die Sperren folgen der Sicht (auch über einen
+    Geltungsbereich, #773); das Recht zu steuern (``conduct_meetings``) kommt weiter nur aus Rollen im ganzen Mandanten.
+    """
     return not item.is_public and not als_zugriff(permissions).sieht_noe_sitzung(item.meeting)
 
 

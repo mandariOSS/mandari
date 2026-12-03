@@ -75,3 +75,27 @@ def test_ohne_schalter_wie_bisher(tenant: SessionTenant, aufbau: dict[str, Any])
     assert _namen(client.get(f"{BASE}/{tenant.slug}/papers/")) == set()
     sitzungen = _namen(client.get(f"{BASE}/{tenant.slug}/meetings/"))
     assert sitzungen == {"MG-OE", "SG-OE"}
+
+
+def test_access_token_der_person_liest_nie_nichtoeffentliches_im_bereich(
+    tenant: SessionTenant, aufbau: dict[str, Any]
+) -> None:
+    """Ein Access-Token (OIDC) im Namen einer Person mit NÖ-Recht im Bereich liest nur Öffentliches."""
+    from apps.accounts.oidc import catalog
+    from apps.accounts.tests import oidc_hilfen as h
+    from apps.session.models import SessionUser
+
+    rollen = aufbau["rollen"]
+    konto = _konto(tenant, rollen["viewer"], _rolle(tenant, "access_api"))
+    zuweisungen.zuweisen(konto, rollen["clerk"], bereich_art=GREMIUM, bereich_kennung=aufbau["mg_rat"].pk)
+    assert isinstance(konto, SessionUser)
+    with h.eingeschaltet():
+        app = h.anwendung(name="Ratsapp Bereich", scopes=["openid", catalog.SESSION_LESEN])[0]
+        token = h.access_token(app, konto.user, scope=f"openid {catalog.SESSION_LESEN}")
+        kopf = {"Authorization": f"Bearer {token}"}
+        sitzungen = Client().get(f"{BASE}/{tenant.slug}/meetings/", headers=kopf)
+        vorlagen = Client().get(f"{BASE}/{tenant.slug}/papers/", headers=kopf)
+    assert sitzungen.status_code == 200, sitzungen.content
+    assert not {"MG-NOE", "GEMEINSAM-NOE", "SG-NOE", "AUSSCHUSS-NOE"} & _namen(sitzungen)
+    assert vorlagen.status_code == 200, vorlagen.content
+    assert "SACHGEBIET-NOE" not in _namen(vorlagen)

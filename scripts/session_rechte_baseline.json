@@ -55,7 +55,7 @@
     "apps/session/views/files.py": 4,
     "apps/session/views/invitations.py": 2,
     "apps/session/views/meetings.py": 5,
-    "apps/session/views/paper_versions.py": 10,
+    "apps/session/views/paper_versions.py": 9,
     "apps/session/views/papers.py": 3,
     "apps/session/views/protocols.py": 5,
     "apps/session/views/reports.py": 2,
