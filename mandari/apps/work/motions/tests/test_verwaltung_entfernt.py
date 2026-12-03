@@ -31,6 +31,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import fuer_massenschreiben
 from apps.session.commands import token_actor_ref
 from apps.session.models import SessionAPIToken, SessionApplication, SessionFile, SessionTenant
 from apps.work.befehle import einreichung
@@ -706,9 +707,11 @@ def test_vormerkung_und_wiederholung_ueber_dieselbe_verbindung(
     assert ris_submission.can_submit(antrag, autorin) == (True, "")
     assert not administration_feedback.remote_due().exists()
     if geaendert:
-        Motion.objects.filter(pk=antrag.pk).update(
-            title="Radweg Hauptstraße (geändert)", updated_at=timezone.now() + timedelta(seconds=1)
-        )
+        # Der Titel ist verschlüsselt (#1695): ohne save() nur über bulk_update mit vorher verschlüsseltem Wert
+        antrag.title = "Radweg Hauptstraße (geändert)"
+        antrag.updated_at = timezone.now() + timedelta(seconds=1)
+        fuer_massenschreiben([antrag], ["title"])
+        Motion.objects.bulk_update([antrag], ["title", "updated_at"])
         antrag = Motion.objects.get(pk=antrag.pk)
         assert ris_submission.idempotency_key(antrag) != schluessel
     gegenstelle.clear()
