@@ -23,6 +23,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.accounts.two_factor_policy import two_factor_reasons
 from apps.accounts.views import LoginView
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -330,7 +331,13 @@ def test_jeder_aufruf_ist_ein_lesezugriff_je_mandant(welt: Welt) -> None:
     assert SessionAuditLog.objects.filter(model_name="SessionTenantGroup", action="view").count() == 2
     # Die Suche ist ein eigener Lesezugriff, mit Trefferzahl, ohne Suchbegriff
     client.get("/session/leitstelle/bezirke/suche/?q=Marktplatz")
-    suche = SessionAuditLog.objects.get(model_name="SessionTenantGroup", tenant=welt.sued, changes__ansicht="Suche")
+    suche = SessionAuditLog.objects.get(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(model_name="SessionTenantGroup", tenant=welt.sued),
+            "changes",
+            lambda w: (w or {}).get("ansicht") == ("Suche"),
+        )
+    )
     assert suche.changes["treffer"] == 1
     assert "Marktplatz" not in str(suche.changes)
     # Auch wenn der Mandant Lesezugriffe sonst nicht protokolliert
@@ -339,7 +346,11 @@ def test_jeder_aufruf_ist_ein_lesezugriff_je_mandant(welt: Welt) -> None:
     SessionTenantGroupMembership.objects.create(group=welt.gruppe, user=anderer)
     _client(anderer).get("/session/leitstelle/bezirke/")
     uebersichten = SessionAuditLog.objects.filter(
-        model_name="SessionTenantGroup", tenant=welt.nord, action="view", changes__ansicht="Übersicht"
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(model_name="SessionTenantGroup", tenant=welt.nord, action="view"),
+            "changes",
+            lambda w: (w or {}).get("ansicht") == ("Übersicht"),
+        )
     )
     assert uebersichten.count() == 2
 
@@ -347,17 +358,41 @@ def test_jeder_aufruf_ist_ein_lesezugriff_je_mandant(welt: Welt) -> None:
 def test_leitstellen_rechte_stehen_im_protokoll_der_mandanten(welt: Welt) -> None:
     neu = _nutzer("neu@example.org")
     mitgliedschaft = SessionTenantGroupMembership.objects.create(group=welt.gruppe, user=neu)
-    erteilt = list(SessionAuditLog.objects.filter(action="permissions_changed", changes__konto="neu@example.org"))
+    erteilt = list(
+        SessionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(action="permissions_changed"),
+                "changes",
+                lambda w: (w or {}).get("konto") == ("neu@example.org"),
+            )
+        )
+    )
     assert {e.tenant_id for e in erteilt} == {welt.nord.pk, welt.sued.pk}
     assert {e.changes["vorgang"] for e in erteilt} == {"Leitstellen-Zugang erteilt"}
     mitgliedschaft.delete()
     entzogen = SessionAuditLog.objects.filter(
-        action="permissions_changed", changes__vorgang="Leitstellen-Zugang entzogen", changes__konto="neu@example.org"
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(
+                pk__in=pks_wo(
+                    SessionAuditLog.objects.filter(action="permissions_changed"),
+                    "changes",
+                    lambda w: (w or {}).get("vorgang") == ("Leitstellen-Zugang entzogen"),
+                )
+            ),
+            "changes",
+            lambda w: (w or {}).get("konto") == ("neu@example.org"),
+        )
     )
     assert entzogen.count() == 2
     zweite = SessionTenantGroup.objects.create(name="G2", slug="g2")
     SessionTenantGroupTenant.objects.create(group=zweite, tenant=welt.fremd)
-    zugeordnet = SessionAuditLog.objects.get(tenant=welt.fremd, changes__vorgang="Mandant der Leitstelle zugeordnet")
+    zugeordnet = SessionAuditLog.objects.get(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=welt.fremd),
+            "changes",
+            lambda w: (w or {}).get("vorgang") == ("Mandant der Leitstelle zugeordnet"),
+        )
+    )
     assert zugeordnet.changes["leitstelle_konten"] == []
 
 
@@ -391,7 +426,13 @@ def test_admin_pflegt_die_gruppe_und_das_protokoll_nennt_den_admin(welt: Welt) -
     assert antwort.status_code == 302, antwort.content.decode()[:2000]
     gruppe = SessionTenantGroup.objects.get(slug="stadtgruppe")
     assert list(gruppe.tenants.all()) == [welt.fremd]
-    erteilt = SessionAuditLog.objects.get(tenant=welt.fremd, changes__vorgang="Leitstellen-Zugang erteilt")
+    erteilt = SessionAuditLog.objects.get(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=welt.fremd),
+            "changes",
+            lambda w: (w or {}).get("vorgang") == ("Leitstellen-Zugang erteilt"),
+        )
+    )
     assert erteilt.changes["konto"] == "neue-leitstelle@example.org"
     assert erteilt.changes["geaendert_von"] == "plattform@example.org"
 

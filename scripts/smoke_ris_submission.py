@@ -55,6 +55,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAPIToken,
     SessionApplication,
@@ -160,7 +161,9 @@ resp = c_clerk.post(
     follow=True,
 )
 page = html(resp)
-token_obj = SessionAPIToken.objects.get(tenant=tenant, name="Fraktion Zukunft")
+token_obj = SessionAPIToken.objects.get(
+    pk__in=pks_wo(SessionAPIToken.objects.filter(tenant=tenant), "name", lambda w: w == ("Fraktion Zukunft"))
+)
 import re  # noqa: E402
 
 m = re.search(r'id="new-token"[^>]*>([0-9a-f]{64})<', page)
@@ -382,7 +385,9 @@ c_admin.post(
         "confirm": "on",
     },
 )
-app2 = SessionApplication.objects.get(title="Anfrage Straßenbeleuchtung")
+app2 = SessionApplication.objects.get(
+    pk__in=pks_wo(SessionApplication.objects.filter(), "title", lambda w: w == ("Anfrage Straßenbeleuchtung"))
+)
 check("Zweite Eingangsnummer fortlaufend", app2.reference.endswith("0002"), app2.reference)
 c_clerk.post(
     f"{SESSION}/applications/{app2.id}/process/", {"status": "rejected", "processing_notes": "Nicht zuständig."}

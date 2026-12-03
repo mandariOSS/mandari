@@ -443,8 +443,9 @@ class SessionRoleAdmin(ModelAdmin):
 
     list_display = ["name", "tenant", "is_admin", "is_system_role", "priority"]
     list_filter = ["tenant", "is_admin", "is_system_role"]
-    search_fields = ["name", "tenant__name"]
-    ordering = ["tenant__name", "-priority", "name"]
+    # Der Name ist verschlüsselt (#1695): keine Suche und Sortierung danach in der Datenbank
+    search_fields = ["tenant__name"]
+    ordering = ["tenant__name", "-priority", "created_at"]
 
     fieldsets = (
         (None, {"fields": ("tenant", "name", "description")}),
@@ -1022,7 +1023,7 @@ class SessionApplicationAdmin(ModelAdmin):
         "submitted_at",
     ]
     list_filter = ["tenant", "application_type", "status", "is_urgent"]
-    search_fields = ["reference", "title"]  # Personal data removed from search
+    search_fields = ["reference"]  # Titel und Einreicher sind verschlüsselt (#1695)
     date_hierarchy = "submitted_at"
     readonly_fields = ["reference", "submitted_at"]
     actions = ["mark_received", "mark_in_review", "mark_accepted", "mark_rejected"]
@@ -1221,7 +1222,7 @@ class SessionAuditLogAdmin(ImmutableAdminMixin, ModelAdmin):
 
     list_display = ["created_at", "action", "model_name", "object_repr"]
     list_filter = ["tenant", "action", "model_name", "created_at"]
-    search_fields = ["object_repr"]  # Removed user search
+    search_fields = ["tenant__name"]  # Objektbeschreibung ist verschlüsselt (#1695)
     date_hierarchy = "created_at"
     readonly_fields = [
         "tenant",
@@ -1302,7 +1303,7 @@ class SessionAPITokenAdmin(ModelAdmin):
         "can_read_meetings",
         "can_read_papers",
     ]
-    search_fields = ["name", "tenant__name", "token_prefix"]
+    search_fields = ["tenant__name", "token_prefix"]  # Name ist verschlüsselt (#1695)
     readonly_fields = [
         "token",
         "token_prefix",

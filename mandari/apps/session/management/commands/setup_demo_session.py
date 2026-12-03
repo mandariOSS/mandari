@@ -67,6 +67,7 @@ from apps.common.demo_stadt import (
     stabil,
     stadtplan,
 )
+from apps.common.feldverschluesselung import pks_mit
 from hub.ris import selectors as ris
 
 if TYPE_CHECKING:
@@ -239,9 +240,8 @@ class Command(BaseCommand):
         # Angehängte TOPs in den Sitzungen der Basisdemo (kommend, nicht gesperrt)
         SessionAgendaItem.objects.filter(meeting__tenant=self.mandant, paper__in=vorlagen).delete()
         vorlagen.delete()
-        SessionApplication.objects.filter(
-            tenant=self.mandant, title__in=titel, reference__regex=BESTAND_NUMMER_RE
-        ).delete()
+        antraege = SessionApplication.objects.filter(tenant=self.mandant, reference__regex=BESTAND_NUMMER_RE)
+        SessionApplication.objects.filter(pk__in=pks_mit(antraege, "title", titel)).delete()
 
     def _organisation(self, name: str, **felder: Any) -> SessionOrganization:
         """Gremium, Fraktion oder Amt über den Namen holen oder anlegen; bestehende bleiben unverändert."""

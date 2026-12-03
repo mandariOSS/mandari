@@ -137,7 +137,11 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     vorsitz.click("button:has-text('Jetzt einreichen')")
     vorsitz.wait_for_url(re.compile(rf"/documents/{antrag.id}/$"))
     wait_for_bundle(vorsitz)
-    eingang = SessionApplication.objects.get(tenant__slug=A, title=drehbuch.ANTRAG_TITEL)
+    eingang = SessionApplication.objects.get(
+        pk__in=pks_wo(
+            SessionApplication.objects.filter(tenant__slug=A), "title", lambda w: w == (drehbuch.ANTRAG_TITEL)
+        )
+    )
     assert re.fullmatch(r"A/\d{4}/\d{4}", eingang.reference)
     expect(vorsitz.locator("a[title='Status bei der Verwaltung']")).to_contain_text(eingang.reference)
     bildschirmfoto(vorsitz, "1-eingangsnummer")

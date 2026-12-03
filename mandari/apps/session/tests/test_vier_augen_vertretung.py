@@ -23,6 +23,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import audit
 from apps.session.models import (
@@ -390,7 +391,13 @@ class TestVertretung:
         _aktion(_client(vertretung), paper, "reject", comment="Bitte Kosten ergänzen")
         paper.refresh_from_db()
         assert paper.status == "draft"
-        eintrag = SessionAuditLog.objects.filter(object_id=paper.id, changes__has_key="zurueckweisungs_kommentar").get()
+        eintrag = SessionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(object_id=paper.id),
+                "changes",
+                lambda w: isinstance(w, dict) and ("zurueckweisungs_kommentar") in w,
+            )
+        ).get()
         assert eintrag.on_behalf_of == leitung
 
     def test_ohne_vertretung_keine_zusaetzliche_abfrage(self, django_assert_num_queries: Any) -> None:
@@ -581,7 +588,13 @@ class TestArbeitsvorrat:
         assert "in Vertretung für kaemmerin@example.org" in _meldungen(response)
         station.refresh_from_db()
         assert station.status == "signed" and station.decided_by == vertretung
-        eintrag = SessionAuditLog.objects.filter(object_id=paper.id, changes__has_key="mitzeichnung").get()
+        eintrag = SessionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(object_id=paper.id),
+                "changes",
+                lambda w: isinstance(w, dict) and ("mitzeichnung") in w,
+            )
+        ).get()
         assert eintrag.on_behalf_of == kaemmerin
 
 

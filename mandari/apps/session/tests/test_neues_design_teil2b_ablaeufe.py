@@ -23,7 +23,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import verschluesseln
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -354,7 +354,11 @@ def test_gleichstand_der_ablaeufe_fuer_alle_rollen() -> None:
     assert welt["erwartet_2b"] <= gezeigt(gesehen), sorted(welt["erwartet_2b"] - gezeigt(gesehen))
     # … samt den Merkmalen: Rückfrage beim Abbrechen und Erinnern, gesperrter Versand ohne Empfänger
     merkmale = {(methode, adresse): m for (methode, adresse, _), m in gesehen.items()}
-    offen = SessionCircularResolution.objects.get(tenant=tenant, title="Zuschuss Sportverein")
+    offen = SessionCircularResolution.objects.get(
+        pk__in=pks_wo(
+            SessionCircularResolution.objects.filter(tenant=tenant), "title", lambda w: w == ("Zuschuss Sportverein")
+        )
+    )
     abschluss = reverse("session:circular_close", kwargs={"tenant_slug": tenant.slug, "circular_id": offen.pk})
     assert "data-confirm=Umlauf wirklich abbrechen?" in merkmale[("POST", abschluss)]
     erinnern = reverse(

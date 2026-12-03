@@ -33,6 +33,7 @@ from django.test import Client, override_settings
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.common.tests.festgeschriebene_testdaten import sicherheitsprotokoll_zuruecksetzen
 from apps.session.models import (
@@ -549,7 +550,9 @@ def _build_world() -> World:
     # Vertretungen (Issue #222): Nutzer-IDs für die Mutations-Prüfung
     world.ids["admin_a"] = SessionUser.objects.get(tenant=tenant_a, user__email="admin-a@example.org").id
     world.ids["person_user_a"] = SessionUser.objects.get(tenant=tenant_a, user__email="nichts@example.org").id
-    world.ids["role_admin_a"] = SessionRole.objects.get(tenant=tenant_a, name="rolle_admin-a").id
+    world.ids["role_admin_a"] = SessionRole.objects.get(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant_a), "name", lambda w: w == ("rolle_admin-a"))
+    ).id
     return world
 
 
@@ -866,7 +869,11 @@ def test_role_escalation_without_admin_is_refused(world: World) -> None:
     client = world.clients["manage_users"]
     client.post(world.url("/settings/roles/save/"), {"name": "Hintertuer", "is_admin": "1"})
     client.post(world.url("/settings/roles/save/"), {"name": "Revision", "can_view_audit_log": "1"})
-    assert not SessionRole.objects.filter(tenant=world.tenant_a, name__in=["Hintertuer", "Revision"]).exists()
+    assert not SessionRole.objects.filter(
+        pk__in=pks_wo(
+            SessionRole.objects.filter(tenant=world.tenant_a), "name", lambda w: w in (["Hintertuer", "Revision"])
+        )
+    ).exists()
     target = SessionUser.objects.get(tenant=world.tenant_a, user__email="nur-manage-users@example.org")
     client.post(world.url(f"/settings/users/{target.id}/roles/"), {"roles": [str(world.ids["role_admin_a"])]})
     assert not target.roles.filter(is_admin=True).exists(), "Admin-Rolle selbst zugewiesen"

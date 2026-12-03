@@ -152,7 +152,7 @@ def _fields(paper: SessionPaper) -> dict[str, Any]:
 
 def _entries(paper: SessionPaper) -> list[dict[str, Any]]:
     """Anlagen der Vorlage mit ihrem aktuellen Inhalt (Bestand wird dabei nachträglich erfasst)."""
-    files = paper.files.order_by("created_at", "name").prefetch_related(
+    files = paper.files.order_by("created_at", "pk").prefetch_related(
         Prefetch("versions", queryset=SessionFileVersion.objects.select_related("blob").order_by("-number"))
     )
     entries = []

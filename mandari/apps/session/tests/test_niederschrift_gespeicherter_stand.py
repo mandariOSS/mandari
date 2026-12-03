@@ -20,6 +20,7 @@ from unittest import mock
 import pytest
 from django.contrib.messages import get_messages
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.session import audit
 from apps.session.models import (
     SessionAgendaItem,
@@ -57,7 +58,15 @@ def _gespeichert(w: Welt) -> SessionProtocol:
 
 
 def _oeffentliche_dateien(w: Welt) -> list[SessionFile]:
-    return list(SessionFile.objects.filter(meeting=w.sitzung, name=protocol_publication.PUBLIC_FILE_NAME))
+    return list(
+        SessionFile.objects.filter(
+            pk__in=pks_wo(
+                SessionFile.objects.filter(meeting=w.sitzung),
+                "name",
+                lambda w: w == (protocol_publication.PUBLIC_FILE_NAME),
+            )
+        )
+    )
 
 
 class _Anfrage:

@@ -25,6 +25,7 @@ from apps.common.demo_daten import (
     DEMO_USERS,
     termin_am_sitzungstag,
 )
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen
 from apps.session.models import (
     SessionAgendaItem,
     SessionApplication,
@@ -300,9 +301,11 @@ def musterstadt_anlegen(
     ]
     applications: dict[str, SessionApplication] = {}
     for title, app_type, status, justification, resolution, financial in applications_def:
-        application, _ = SessionApplication.objects.update_or_create(
+        application, _ = aktualisieren_oder_anlegen(
+            SessionApplication.objects,
+            "title",
+            title,
             tenant=tenant,
-            title=title,
             defaults={
                 "application_type": app_type,
                 "status": status,

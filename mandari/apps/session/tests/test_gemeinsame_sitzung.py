@@ -19,6 +19,7 @@ from django.db import transaction
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -211,7 +212,11 @@ def test_zuordnung_steht_im_protokoll_und_aendert_updated_at(welt: Welt) -> None
     assert _frisch(welt.meeting).updated_at >= vorher
     welt.meeting.joint_organizations.clear()
     entfernt = SessionAuditLog.objects.filter(
-        tenant=welt.tenant, model_name="SessionMeeting", changes__weitere_gremien__has_key="entfernt"
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=welt.tenant, model_name="SessionMeeting"),
+            "changes",
+            lambda w: ((w or {}).get("weitere_gremien") or {}).get("has_key") == ("entfernt"),
+        )
     )
     assert entfernt.exists()
 

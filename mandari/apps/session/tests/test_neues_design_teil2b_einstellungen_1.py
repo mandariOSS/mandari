@@ -28,6 +28,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import einstellungen
 from apps.session.models import (
@@ -147,7 +148,9 @@ def _welt(tenant: SessionTenant) -> dict[str, Any]:
     kaemmerei = SessionRole.objects.create(
         tenant=tenant, name="Kämmerei", description="Nur Sitzungsgelder", can_manage_allowances=True, color="#0f766e"
     )
-    sachbearbeitung = SessionRole.objects.get(tenant=tenant, name="Sachbearbeiter")
+    sachbearbeitung = SessionRole.objects.get(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Sachbearbeiter"))
+    )
     mit_namen = SessionUser.objects.create(
         user=cast(Any, UserFactory)(email="anna@example.org", first_name="Anna", last_name="Amberg"),
         tenant=tenant,
@@ -299,7 +302,9 @@ def test_einladen_mit_fehlern_und_erfolg_im_neuen_rahmen() -> None:
         assert antwort.redirect_chain[-1][0] == adresse
         assert SEITEN["einladen"] in _vorlagen(antwort)
         assert any(meldung in text for text in _meldungen(antwort)), _meldungen(antwort)
-    rolle = SessionRole.objects.get(tenant=tenant, name="Lesezugriff")
+    rolle = SessionRole.objects.get(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Lesezugriff"))
+    )
     antwort = client.post(adresse, {"email": "Dora@Example.org", "roles": [str(rolle.pk)]}, follow=True)
     assert antwort.redirect_chain[-1][0] == _adresse(tenant, "users")
     assert SEITEN["benutzer"] in _vorlagen(antwort)

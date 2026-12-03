@@ -17,6 +17,7 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionDelegation,
@@ -86,23 +87,39 @@ def _rolle_speichern(client: Client, tenant: SessionTenant, **daten: str) -> Any
 
 def test_keine_admin_rolle_ohne_admin_recht(tenant: SessionTenant, verwaltung: SessionUser) -> None:
     _rolle_speichern(_client(verwaltung), tenant, name="Hintertür", is_admin="1")
-    assert not SessionRole.objects.filter(tenant=tenant, is_admin=True, name="Hintertür").exists()
+    assert not SessionRole.objects.filter(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant, is_admin=True), "name", lambda w: w == ("Hintertür"))
+    ).exists()
 
 
 def test_keine_kontrollrechte_ohne_admin_recht(tenant: SessionTenant, verwaltung: SessionUser) -> None:
     _rolle_speichern(_client(verwaltung), tenant, name="Revision", can_view_audit_log="1", can_export_audit_log="1")
-    assert not SessionRole.objects.filter(tenant=tenant, name="Revision", can_view_audit_log=True).exists()
-    assert not SessionRole.objects.filter(tenant=tenant, name="Revision", can_export_audit_log=True).exists()
+    assert not SessionRole.objects.filter(
+        pk__in=pks_wo(
+            SessionRole.objects.filter(tenant=tenant, can_view_audit_log=True), "name", lambda w: w == ("Revision")
+        )
+    ).exists()
+    assert not SessionRole.objects.filter(
+        pk__in=pks_wo(
+            SessionRole.objects.filter(tenant=tenant, can_export_audit_log=True), "name", lambda w: w == ("Revision")
+        )
+    ).exists()
 
 
 def test_keine_fremden_rechte_in_neuer_rolle(tenant: SessionTenant, verwaltung: SessionUser) -> None:
     _rolle_speichern(_client(verwaltung), tenant, name="Freigabe", can_approve_papers="1", can_view_papers="1")
-    assert not SessionRole.objects.filter(tenant=tenant, name="Freigabe", can_approve_papers=True).exists()
+    assert not SessionRole.objects.filter(
+        pk__in=pks_wo(
+            SessionRole.objects.filter(tenant=tenant, can_approve_papers=True), "name", lambda w: w == ("Freigabe")
+        )
+    ).exists()
 
 
 def test_eigene_rechte_bleiben_vergebbar(tenant: SessionTenant, verwaltung: SessionUser) -> None:
     _rolle_speichern(_client(verwaltung), tenant, name="Sachbearbeitung", can_view_papers="1", can_edit_papers="1")
-    rolle = SessionRole.objects.get(tenant=tenant, name="Sachbearbeitung")
+    rolle = SessionRole.objects.get(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Sachbearbeitung"))
+    )
     assert rolle.can_view_papers and rolle.can_edit_papers and not rolle.is_admin
 
 
@@ -133,8 +150,12 @@ def test_fremde_rechte_nicht_entziehbar(tenant: SessionTenant, verwaltung: Sessi
 def test_admin_vergibt_admin_und_kontrollrechte(tenant: SessionTenant, admin: SessionUser) -> None:
     _rolle_speichern(_client(admin), tenant, name="Revision", can_view_audit_log="1", can_export_audit_log="1")
     _rolle_speichern(_client(admin), tenant, name="Zweitadmin", is_admin="1")
-    assert SessionRole.objects.get(tenant=tenant, name="Revision").can_export_audit_log
-    assert SessionRole.objects.get(tenant=tenant, name="Zweitadmin").is_admin
+    assert SessionRole.objects.get(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Revision"))
+    ).can_export_audit_log
+    assert SessionRole.objects.get(
+        pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Zweitadmin"))
+    ).is_admin
 
 
 # =============================================================================

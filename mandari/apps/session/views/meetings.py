@@ -400,7 +400,7 @@ class MeetingDetailView(SessionViewMixin, DetailView):
 
         # Files — NÖ-Anlagen nur für Berechtigte sichtbar
         # Ohne erkannten Text: Die Liste zeigt Name, Art und Größe
-        files = meeting.files.defer("text_content").order_by("name")
+        files = meeting.files.defer("text_content").order_by("created_at")
         if not self.has_permission("view_non_public_meetings"):
             files = files.filter(is_public=True)
         context["files"] = list(files)

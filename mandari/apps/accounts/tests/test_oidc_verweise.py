@@ -17,6 +17,7 @@ from django.urls import reverse
 
 from apps.accounts.models import User
 from apps.accounts.tests import oidc_hilfen as h
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import SessionRole, SessionTenant, SessionUser
 from apps.tenants.models import Organization
@@ -75,7 +76,11 @@ def _session(neues_design: bool) -> tuple[Client, str]:
     SessionRole.create_default_roles(tenant)
     user = cast(Any, UserFactory)()
     session_user = SessionUser.objects.create(user=user, tenant=tenant)
-    session_user.roles.add(SessionRole.objects.get(tenant=tenant, name="Administrator"))
+    session_user.roles.add(
+        SessionRole.objects.get(
+            pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Administrator"))
+        )
+    )
     client = Client()
     client.force_login(user)
     return client, reverse("session:dashboard", kwargs={"tenant_slug": tenant.slug})

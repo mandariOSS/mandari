@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from apps.common.demo_daten import ist_sitzungstag
 from apps.common.demo_daten import ostersonntag as _ostersonntag
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.management.commands import setup_demo_environment as basisdemo
 from apps.common.management.commands.setup_demo_environment import (
     DEMO_ANKUENDIGUNG,
@@ -136,7 +137,13 @@ class TestBasisdemo:
 
     def test_antrag_steht_auf_der_tagesordnung_der_ratssitzung(self) -> None:
         self.aufbauen()
-        antrag = SessionApplication.objects.get(tenant__slug=DEMO_SESSION_SLUG, title=DEMO_ANTRAG_TRINKBRUNNEN)
+        antrag = SessionApplication.objects.get(
+            pk__in=pks_wo(
+                SessionApplication.objects.filter(tenant__slug=DEMO_SESSION_SLUG),
+                "title",
+                lambda w: w == (DEMO_ANTRAG_TRINKBRUNNEN),
+            )
+        )
         assert antrag.status == "converted"
         vorlage = SessionPaper.objects.get(source_application=antrag)
         assert vorlage.status == "scheduled"
@@ -179,7 +186,13 @@ class TestBasisdemo:
 
         self.aufbauen()
         assert {m.__name__: m._default_manager.count() for m in modelle} == vorher
-        antrag = SessionApplication.objects.get(tenant__slug=DEMO_SESSION_SLUG, title=DEMO_ANTRAG_TRINKBRUNNEN)
+        antrag = SessionApplication.objects.get(
+            pk__in=pks_wo(
+                SessionApplication.objects.filter(tenant__slug=DEMO_SESSION_SLUG),
+                "title",
+                lambda w: w == (DEMO_ANTRAG_TRINKBRUNNEN),
+            )
+        )
         assert antrag.status == "converted"
         assert SessionPaper.objects.get(source_application=antrag).pk == vorlage.pk
         assert SessionAgendaItem.objects.get(paper=vorlage).meeting.name == DEMO_RATSSITZUNG

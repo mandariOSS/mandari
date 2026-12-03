@@ -24,6 +24,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAPIToken,
@@ -448,7 +449,9 @@ def test_neuer_token_steht_genau_einmal_da() -> None:
     treffer = re.search(r'<code id="new-token" x-ref="token"[^>]*>([^<]+)</code>', html)
     assert treffer is not None, "Token fehlt"
     roh = treffer.group(1)
-    token = SessionAPIToken.objects.get(tenant=tenant, name="Fraktion Grün")
+    token = SessionAPIToken.objects.get(
+        pk__in=pks_wo(SessionAPIToken.objects.filter(tenant=tenant), "name", lambda w: w == ("Fraktion Grün"))
+    )
     assert token.token == SessionAPIToken.hash_token(roh) and token.can_read_meetings and not token.can_read_papers
     assert 'data-testid="neuer-token"' in html and "Kopieren" in html
     # Der Token steht nur im Code-Feld, nicht zusätzlich in einem Skriptattribut

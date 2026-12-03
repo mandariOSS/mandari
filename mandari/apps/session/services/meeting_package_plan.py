@@ -30,6 +30,7 @@ from typing import Any, cast
 from django.db.models import prefetch_related_objects
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
 from apps.session.models import (
     SessionAgendaItem,
     SessionFile,
@@ -325,10 +326,8 @@ def build_plan(meeting: SessionMeeting, variant: str) -> MeetingPackagePlan:
     prefetch_related_objects(list(papers.values()), "lead_department")
 
     paper_files: dict[Any, list[SessionFile]] = {}
-    for session_file in (
-        SessionFile.objects.filter(tenant_id=tenant_id, paper_id__in=list(papers))
-        .select_related("paper")
-        .order_by("name", "created_at")
+    for session_file in sortiert(
+        SessionFile.objects.filter(tenant_id=tenant_id, paper_id__in=list(papers)).select_related("paper"), "name"
     ):
         if file_service.file_visible(permissions, session_file):
             paper_files.setdefault(session_file.paper_id, []).append(session_file)
@@ -339,7 +338,7 @@ def build_plan(meeting: SessionMeeting, variant: str) -> MeetingPackagePlan:
             tenant_id=tenant_id, agenda_item_id__in=[item.pk for item in active], paper__isnull=True
         )
         .select_related("agenda_item__meeting")
-        .order_by("name", "created_at")
+        .order_by("created_at")
     ):
         if file_service.file_visible(permissions, session_file):
             item_files.setdefault(session_file.agenda_item_id, []).append(session_file)
@@ -350,7 +349,7 @@ def build_plan(meeting: SessionMeeting, variant: str) -> MeetingPackagePlan:
             tenant_id=tenant_id, meeting=meeting, paper__isnull=True, agenda_item__isnull=True
         )
         .select_related("meeting")
-        .order_by("name", "created_at")
+        .order_by("created_at")
         if file_service.file_visible(permissions, session_file)
     ]
 

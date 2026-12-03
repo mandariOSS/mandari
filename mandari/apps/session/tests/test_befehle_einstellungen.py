@@ -31,6 +31,7 @@ from apps.accounts.models import User
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import einstellungen as e
@@ -221,7 +222,16 @@ class TestZweiFaktor:
 
         assert erste.status_code == zweite.status_code == 201
         assert (erste.json()["data"]["status"], zweite.json()["data"]["status"]) == ("eingeschaltet", "unveraendert")
-        assert SessionAuditLog.objects.filter(tenant=tenant, changes__has_key="require_2fa").count() == 1
+        assert (
+            SessionAuditLog.objects.filter(
+                pk__in=pks_wo(
+                    SessionAuditLog.objects.filter(tenant=tenant),
+                    "changes",
+                    lambda w: isinstance(w, dict) and ("require_2fa") in w,
+                )
+            ).count()
+            == 1
+        )
 
     def test_ohne_recht(self, tenant: SessionTenant) -> None:
         leser = konto(tenant, can_view_meetings=True)[0]
