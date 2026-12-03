@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.organization_share.revoke:v1",
+  "title": "Freigabe an eine Organisation entziehen",
+  "description": "Entzieht eine Freigabe eines Dokuments oder Ordners an eine andere Organisation (Issue #582); sie wirkt beim nächsten Aufruf nicht mehr. Nötig ist das Recht zum Teilen am Dokument, die Verwaltung des Ordners oder „Gastzugänge und Freigaben verwalten“. Steht im Prüfprotokoll beider Organisationen. Recht in der Organisation: Dokumente teilen oder Gastzugänge und Freigaben verwalten. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "share"
+  ],
+  "properties": {
+    "share": {
+      "title": "Freigabe",
+      "description": "Kennung der Freigabe an die andere Organisation.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

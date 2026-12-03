@@ -1,0 +1,9 @@
+{# Eingehende Freigabe entfernen (Befehl work.organization_share.decline), nur mit „Gastzugänge und Freigaben verwalten“ #}
+{% if darf_verwalten %}
+<form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="aktion" value="entfernen">
+    <input type="hidden" name="share" value="{{ freigabe.id }}">
+    <c-ui.button type="submit" variant="ghost" size="sm" icon="x">Entfernen<span class="sr-only">: {% if freigabe.motion_id %}{{ freigabe.motion.title }}{% else %}{{ freigabe.folder.name }}{% endif %}</span></c-ui.button>
+</form>
+{% endif %}
