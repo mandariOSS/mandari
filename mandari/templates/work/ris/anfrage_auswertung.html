@@ -36,7 +36,7 @@ Themen dann nur dieses Monats. Schlagworte erscheinen erst ab zwei Entwürfen.
             <tbody class="divide-y divide-gray-200 dark:divide-gray-800 text-sm tabular-nums">
                 {% for m in uebersicht.monate %}
                 <tr{% if uebersicht.gewaehlt == m.monat %} class="bg-band-grau"{% endif %}>
-                    <td class="px-3 py-2"><a href="?monat={{ m.monat|date:'Y-m' }}" class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4"{% if uebersicht.gewaehlt == m.monat %} aria-current="true"{% endif %}>{{ m.monat|date:"F Y" }}</a></td>
+                    <td class="px-3 py-2"><c-ui.textlink href="?monat={{ m.monat|date:'Y-m' }}" aria-current="{% if uebersicht.gewaehlt == m.monat %}true{% else %}false{% endif %}">{{ m.monat|date:"F Y" }}</c-ui.textlink></td>
                     <td class="px-3 py-2 text-right">{{ m.buerger }}</td>
                     <td class="px-3 py-2 text-right">{{ m.presse }}</td>
                     <td class="px-3 py-2 text-right">{{ m.mit_offenen_punkten }}</td>
@@ -53,7 +53,7 @@ Themen dann nur dieses Monats. Schlagworte erscheinen erst ab zwei Entwürfen.
             {% include "work/ris/partials/auswertung_themen.html" with themen=uebersicht.themen %}
         </c-rahmen.abschnitt>
         <c-rahmen.abschnitt titel="Dazu reichten die Ratsdaten nicht" titel_id="offen-titel" zusatz="{{ zeitraum }}" data-testid="auswertung-offen">
-            <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">Themen der Entwürfe, bei denen offene Punkte blieben: Hier fehlen Beschlüsse oder Unterlagen in den Ratsdaten.</p>
+            <c-rahmen.satz eng>Themen der Entwürfe, bei denen offene Punkte blieben: Hier fehlen Beschlüsse oder Unterlagen in den Ratsdaten.</c-rahmen.satz>
             {% include "work/ris/partials/auswertung_themen.html" with themen=uebersicht.themen_offen %}
         </c-rahmen.abschnitt>
         {% endwith %}
