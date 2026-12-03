@@ -126,6 +126,7 @@ def _alle_ereignisse() -> list[tuple[str, Any]]:
         "Datei ersetzt": ris_events.file_events(cid(FILE), datei | {"size": 2000}, Prior(datei)),
         "Datei umbenannt": ris_events.file_events(cid(FILE), datei | {"name": "Anlage A"}, Prior(datei)),
         "Datei erstmals an einer Vorlage": ris_events.file_events(cid(FILE), datei, Prior(datei), paper_id=vorlage_id),
+        "Datei ergänzt (Text, Seitenzahl, Prüfsumme)": ris_events.enriched_events(cid(FILE)),
         "Text erkannt": ris_events.text_extracted_events(cid(FILE), "tesseract", 18342),
         "Text erkannt, Verfahren nicht darstellbar": ris_events.text_extracted_events(cid(FILE), "OCR (alt)", None),
         "Gremium neu": ris_events.organization_events(cid(ORG), gremium, None),
@@ -175,7 +176,7 @@ EREIGNISSE = _alle_ereignisse()
 
 def test_jeder_weg_bildet_ein_ereignis() -> None:
     namen = {name for name, _ in EREIGNISSE}
-    assert len(namen) == 39 + len(ris_events.AGGREGATE_TYPES)
+    assert len(namen) == 40 + len(ris_events.AGGREGATE_TYPES)
     # Wechsel in den nichtöffentlichen Teil: Rücknahme für öffentliche Empfänger und die Änderung selbst
     assert [e.type for name, e in EREIGNISSE if name == "Punkt wird nichtöffentlich"] == [
         "ris.object.depublished",
@@ -270,6 +271,20 @@ def test_gremium_und_person_nur_bei_fachlicher_aenderung() -> None:
     assert ris_events.person_events(cid(PERSON), person | {"title": None}, Prior(person)) == []
     (umbenannt,) = ris_events.organization_events(cid(ORG), gremium | {"name": "Rat der Stadt"}, Prior(gremium))
     assert umbenannt.payload == {"organization": str(cid(ORG)), "change": "changed", "changed": ["name"]}
+
+
+def test_ergaenzte_angaben_einer_datei_wie_in_der_anwendung() -> None:
+    """Ingestor und Anwendung (``hub.ris.anreicherung``) melden ergänzte Angaben einer Datei gleich (Issue #1229)."""
+    from hub.ris import anreicherung
+
+    (ereignis,) = ris_events.enriched_events(cid(FILE))
+    assert ereignis.payload == anreicherung.file_payload(cid(FILE))
+    assert (ereignis.type, ereignis.visibility, ereignis.aggregate_type) == (
+        anreicherung.FILE_CHANGED,
+        "oeffentlich",
+        "File",
+    )
+    assert ris_events.ENRICHED == anreicherung.ENRICHED
 
 
 def test_texterkennung_wie_im_auftrag_der_anwendung() -> None:

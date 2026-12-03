@@ -28,6 +28,8 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
+from hub.ris import anreicherung
+
 from ..models import OParlAgendaItem, OParlConsultation, OParlFile, OParlPaper, withdrawn_q
 
 #: Länge des gespeicherten Anbieterhinweises (``OParlPaper.summary_hinweis``)
@@ -55,14 +57,21 @@ def discard_for_files(file_ids: Iterable[uuid.UUID], *, dry_run: bool = False) -
     )
     if dry_run:
         return betroffen.count()
-    return betroffen.update(
-        summary=None,
-        summary_hinweis="",
-        summary_einfach=None,
-        summary_stand="",
-        summary_prompt_fassung=0,
-        finanzcheck=None,
-    )
+    with transaction.atomic():
+        mit_zusammenfassung = list(
+            betroffen.select_for_update().filter(summary__isnull=False).values_list("pk", flat=True)
+        )
+        anzahl = betroffen.update(
+            summary=None,
+            summary_hinweis="",
+            summary_einfach=None,
+            summary_stand="",
+            summary_prompt_fassung=0,
+            finanzcheck=None,
+        )
+        # ``mandari:summary`` entfällt in der Ausgabe (Issue #1229); der Finanzcheck steht nicht darin
+        anreicherung.papers(mit_zusammenfassung, anreicherung.SUMMARY_FIELDS)
+    return anzahl
 
 
 # =============================================================================
@@ -429,4 +438,7 @@ def speichern(
             summary_stand=(stand or "")[:STAND_LAENGE],
             summary_prompt_fassung=max(0, int(prompt_fassung or 0)),
         )
+        if vorgang.summary != zusammenfassung:
+            # ``mandari:summary`` der Schnittstelle ändert sich (Issue #1229)
+            anreicherung.papers([vorgang_id], anreicherung.SUMMARY_FIELDS)
     return True
