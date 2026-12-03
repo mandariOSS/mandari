@@ -1293,6 +1293,13 @@ PROTOKOLLDIENST_ERLAUBTE_HOSTS = [
 ]
 # http zu diesen Hosts nur mit dieser ausdrücklichen Freigabe: Der API-Schlüssel ginge im Klartext über das Netz
 PROTOKOLLDIENST_HTTP_ERLAUBT = os.environ.get("PROTOKOLLDIENST_HTTP_ERLAUBT", "false").lower() in ("1", "true", "yes")
+# Anmeldedienst je Session-Mandant (Single Sign-on, Issue #95, apps/session/sso): Hosts im eigenen Netz, die Mandanten
+# als Identitätsdienst eintragen dürfen (kommagetrennt). Andere Hosts nur öffentlich und über https.
+SSO_ERLAUBTE_HOSTS = [h.strip().lower() for h in os.environ.get("SSO_ERLAUBTE_HOSTS", "").split(",") if h.strip()]
+# http zu diesen Hosts nur mit dieser Freigabe (Entwicklung und Rauchtest): Codes und Tokens gingen im Klartext
+SSO_HTTP_ERLAUBT = os.environ.get("SSO_HTTP_ERLAUBT", "false").lower() in ("1", "true", "yes")
+# Programm xmlsec1 für SAML (Signaturprüfung); leer: im Suchpfad
+SAML_XMLSEC1 = os.environ.get("SAML_XMLSEC1", "")
 _TASK_BACKENDS = {
     "immediate": "django.tasks.backends.immediate.ImmediateBackend",
     "journal": "apps.events.tasks_backend.JournalBackend",

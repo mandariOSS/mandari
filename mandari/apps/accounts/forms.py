@@ -98,6 +98,16 @@ class LoginForm(forms.Form):
                     code="inactive",
                 )
 
+            # Konto eines Anmeldedienstes (Single Sign-on, Issue #95): kein Passwort, solange der Dienst an ist –
+            # sonst wirkte eine Sperre beim Identitätsdienst nicht. Erst nach dem richtigen Passwort, wie oben.
+            from . import anbindungen
+
+            dienst = anbindungen.anmeldedienst(self.user_cache)
+            if dienst:
+                raise ValidationError(
+                    f"Dieses Konto meldet sich über „{dienst}“ an, nicht mit Passwort.", code="anmeldedienst"
+                )
+
             # Demo-Organisation (Issue #1406): Wer nur noch über eine abgelaufene Demo Zugang hätte, meldet sich
             # nicht mehr an. Erst nach dem richtigen Passwort, damit der Hinweis nichts über fremde Konten verrät.
             from apps.tenants import demo
@@ -128,6 +138,22 @@ class PasswordResetForm(DjangoPasswordResetForm):
         ),
         label="E-Mail-Adresse",
     )
+
+    def get_users(self, email: str) -> Any:
+        """
+        Wie Django (aktive Konten mit Passwort), dazu Konten ohne Passwort, für die ein Fachmodul es erlaubt: etwa
+        Konten eines Anmeldedienstes, nachdem der Mandant ihn abgeschaltet hat (Issue #95).
+        """
+        from . import anbindungen
+
+        yield from super().get_users(email)
+        for user in User.objects.filter(email__iexact=email, is_active=True):
+            if (
+                not user.has_usable_password()
+                and user.email.lower() == email.lower()
+                and anbindungen.passwort_setzen_erlaubt(user)
+            ):
+                yield user
 
     def send_mail(
         self,

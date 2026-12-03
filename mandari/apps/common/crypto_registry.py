@@ -164,6 +164,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("session.SessionAttendance", "response_reason_encrypted", paths=("meeting__tenant",)),
     # Anbindung an einen Protokolldienst: dessen API-Schlüssel und Vorschläge für die Niederschrift
     *_tenant("session.SessionProtokolldienst", "api_key_encrypted", paths=_SESSION),
+    # Anmeldedienst (Single Sign-on, Issue #95): Client-Secret beim Identitätsdienst des Mandanten
+    *_tenant("session.SessionAnmeldedienst", "oidc_client_secret_encrypted", paths=_SESSION),
     *_tenant(
         "session.SessionNiederschriftVorschlag",
         "draft_text_encrypted",
