@@ -76,6 +76,8 @@ namen = [
     # Formulare: Feldprüfungen clean_<feld>, Haken eigener Felder
     "clean_*",
     "has_changed",
+    # Passwort-Zurücksetzen: PasswordResetForm.save() ruft get_users(email) (Konten über den Blind-Index, #1696)
+    "get_users",
     # Views (django.views.generic) und Mixins
     "get_form_class",
     "get_form_kwargs",
