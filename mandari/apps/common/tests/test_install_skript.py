@@ -480,3 +480,18 @@ def test_ungueltiger_mailserver_bricht_vor_jeder_aenderung_ab(
     assert lauf.rc == 1, lauf.ausgabe
     assert meldung in lauf.ausgabe and "nichts verändert" in lauf.ausgabe
     assert not (lauf.arbeit / ".env").exists()
+
+
+def test_sicherung_in_der_crontab_auch_ohne_vorhandene_crontab(tmp_path: Path) -> None:
+    """Frischer Server: crontab -l endet mit 1. Der Installer brach daran unter set -e ab (CI-Job, Issue #962)."""
+    lauf = _lauf(
+        tmp_path,
+        "--unattended",
+        umgebung={"DOMAIN": "localhost", **ADMIN},
+        dateien={"backup.sh": "#!/usr/bin/env bash\nexit 0\n"},
+    )
+
+    assert lauf.rc == 0, lauf.ausgabe
+    assert "Tägliches Backup eingerichtet" in lauf.ausgabe
+    crontab = (tmp_path / "crontab").read_text(encoding="utf-8")
+    assert "./backup.sh --quiet" in crontab
