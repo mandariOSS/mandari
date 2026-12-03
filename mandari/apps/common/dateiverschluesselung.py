@@ -209,17 +209,23 @@ def _dateischluessel(modell: type[models.Model]) -> dict[str, str]:
     }
 
 
-def _schluessel_mitspeichern(sender: type[models.Model], update_fields: Any = None, **kwargs: Any) -> None:
+def _schluessel_mitspeichern(
+    sender: type[models.Model], instance: models.Model, update_fields: Any = None, **kwargs: Any
+) -> None:
     """
-    ``save(update_fields=[…])`` mit einem verschlüsselten Dateifeld, aber ohne seine Schlüsselspalte, schriebe die neue
-    Datei ohne ihren Datenschlüssel: Sie wäre nicht mehr lesbar. Deshalb ein Fehler, bevor etwas geschrieben wird.
+    ``save(update_fields=[…])`` mit einer **neuen** Datei in einem verschlüsselten Dateifeld, aber ohne seine
+    Schlüsselspalte, schriebe die neue Datei ohne ihren Datenschlüssel: Sie wäre nicht mehr lesbar. Deshalb ein Fehler,
+    bevor etwas geschrieben wird. Ein unverändertes Feld in der Liste (etwa aus ``update_or_create``, das jedes Feld
+    mit eigenem ``pre_save`` mitschreibt) ist harmlos.
     """
     if not update_fields:
         return
     fehlend = [
         spalte
         for feld, spalte in _dateischluessel(sender).items()
-        if feld in update_fields and spalte not in update_fields
+        if feld in update_fields
+        and spalte not in update_fields
+        and not getattr(getattr(instance, feld, None), "_committed", True)
     ]
     if fehlend:
         raise ValueError(

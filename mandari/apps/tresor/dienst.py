@@ -41,8 +41,10 @@ CACHE_SEKUNDEN = 60
 SICHERUNG_ABSTAND = timedelta(minutes=5)
 
 #: Inhaber eines Personenschlüssels in der Hauptdatenbank (Spalte ``personenschluessel``) → Anlass der Vernichtung,
-#: wenn er gelöscht wird (``signals.py``). Wer hier fehlt, dessen Schlüssel hielte ``tresor_abgleich`` für verwaist;
-#: der Test ``test_jeder_inhaber_ist_bekannt`` prüft alle Modelle mit ``PersonenschluesselFeld``.
+#: wenn er gelöscht wird (``signals.py``). Wer hier fehlt, dessen Schlüssel würde beim Löschen nicht vernichtet, und
+#: nach einer Wiederherstellung des Tresors erkennten weder ``schluessel_vergeben`` noch ``tresor_abgleich`` ihn als
+#: vergeben (er ginge ein zweites Mal hinaus). Der Test ``test_jeder_inhaber_eines_personenschluessels_ist_dem_tresor_bekannt``
+#: prüft alle Modelle mit ``PersonenschluesselFeld``.
 INHABER: dict[str, str] = {
     "accounts.User": Vernichtung.Anlass.KONTO_GELOESCHT,
     "session.SessionPerson": Vernichtung.Anlass.PERSON_GELOESCHT,

@@ -37,7 +37,8 @@ def ip_als_inet(apps, schema_editor) -> None:
         schema_editor,
         models.TextField(blank=True, null=True),
         models.GenericIPAddressField(blank=True, null=True),
-        '"ip_address"::inet',
+        # Leerer Text war in der alten Spalte NULL
+        """NULLIF("ip_address", '')::inet""",
     )
 
 

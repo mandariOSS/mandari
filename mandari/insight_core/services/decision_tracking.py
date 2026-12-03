@@ -32,6 +32,7 @@ from django.utils import timezone
 
 from apps.common import mail
 from apps.common.email import render_email
+from apps.common.feldverschluesselung import Unlesbar
 from hub.ris import selectors as ris
 
 from ..models import DecisionSubscription, OParlAgendaItem, abo_email_index
@@ -271,7 +272,8 @@ def _send(subject: str, template: str, context: dict, recipient: str) -> bool:
             to=[recipient],
         )
     except Exception as exc:  # Mailfehler dürfen die Seite nicht brechen
-        logger.warning("Beschluss-Abo-Mail an %s fehlgeschlagen: %s", recipient, exc)
+        # Ohne Adresse und Fehlertext (er kann die Adresse enthalten): Sie ist verschlüsselt gespeichert (#1696)
+        logger.warning("Beschluss-Abo-Mail fehlgeschlagen", extra={"fehler": type(exc).__name__})
         return False
 
 
@@ -313,6 +315,10 @@ def notify_status_change(item, old_status: str | None, old_public_note: str | No
     titel = oeffentlicher_name(item)
     sent = 0
     for subscription in subscriptions:
+        if isinstance(subscription.email, Unlesbar) or not subscription.email:
+            # Schlüssel der Adresse gerade nicht zu haben (Tresor): ohne Adresse, aber nicht unbemerkt
+            logger.warning("Beschluss-Abo ohne lesbare Adresse übersprungen", extra={"abo": str(subscription.pk)})
+            continue
         ok = _send(
             subject=f"Neuer Stand: {label} — {titel}"[:150],
             template="emails/decisions/status.html",

@@ -31,6 +31,7 @@ from mandari_oparl.ids import IdBases, canonical_id
 from apps.common.feldverschluesselung import (
     SELBST,
     PersonenschluesselFeld,
+    Unlesbar,
     VerschluesseltesTextfeld,
     blind_index_plattform,
 )
@@ -3128,7 +3129,8 @@ class DecisionSubscription(models.Model):
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Index der Adresse immer mitschreiben, auch am Dienst vorbei (Admin, Shell)."""
-        if "email" in self.get_deferred_fields():
+        if "email" in self.get_deferred_fields() or isinstance(self.email, Unlesbar):
+            # Adresse nicht geladen oder ihr Schlüssel gerade nicht zu haben: Index bleibt wie gespeichert
             super().save(*args, **kwargs)
             return
         self.email_index = abo_email_index(self.email)

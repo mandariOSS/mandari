@@ -402,8 +402,9 @@ wird erst gelöscht, wenn das neue samt Schlüssel gespeichert ist. Logos der Pa
 (`tenants.PartyGroup`) gehören zur Plattform und bleiben unverschlüsselt, ebenso das öffentlich gezeigte Logo des
 Session-Mandanten (Grund „Öffentlich“).
 
-`save(update_fields=[…])` mit einem verschlüsselten Dateifeld, aber ohne dessen Spalte `<feld>_schluessel`, bricht
-mit einem Fehler ab, bevor etwas geschrieben wird: Sonst stünde die neue Datei ohne ihren Datenschlüssel in der
+`save(update_fields=[…])` mit einer neuen Datei in einem verschlüsselten Dateifeld, aber ohne dessen Spalte
+`<feld>_schluessel`, bricht mit einem Fehler ab, bevor etwas geschrieben wird (ein unverändertes Feld in der Liste,
+etwa aus `update_or_create`, ist harmlos): Sonst stünde die neue Datei ohne ihren Datenschlüssel in der
 Datenbank und wäre verloren. Wer eine Datei über das Feld löscht oder ihren Namen leert („Löschen“-Haken im
 Formular), leert beim Speichern auch die Schlüsselspalte; die Rückweg-Sperre zählt nur Zeilen mit Datei.
 `dateien_verschluesseln` hält neue Dateinamen in der Länge der Spalte und lässt eine Zeile, die die Datenbank abweist,
@@ -444,8 +445,10 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   über den Blind-Index `email_index` der klein geschriebenen Adresse wiedergefunden, eindeutig je
   Tagesordnungspunkt. Für den Bestand trägt `inhalte_verschluesseln` ihn nach; bis dahin vergleicht das Eintragen
   die wenigen Abos ohne Index nach dem Entschlüsseln. Die Admin-Suche der Kontaktanfragen vergleicht im Speicher.
-  Alle Inhaber eines Personenschlüssels stehen in einer Liste (`apps/tresor/dienst.py`, `INHABER`); sonst hielte
-  `tresor_abgleich` ihre Schlüssel für verwaist. Ein Test prüft jedes Modell mit `PersonenschluesselFeld`.
+  Alle Inhaber eines Personenschlüssels stehen in einer Liste (`apps/tresor/dienst.py`, `INHABER`); sonst würde
+  ihr Schlüssel beim Löschen nicht vernichtet und nach einer Wiederherstellung des Tresors nicht als vergeben erkannt.
+  Ein Test prüft jedes Modell mit `PersonenschluesselFeld`. Eine Adresse, deren Schlüssel gerade nicht zu haben ist,
+  bekommt keine Statusmail (Warnung im Log) und behält beim Speichern ihren Index.
 - **Einladungen** (Work und Session): Die Adresse ist mit dem Mandantenschlüssel verschlüsselt. Gesucht wird nur
   unter den offenen Einladungen, und das nach dem Entschlüsseln (`mit_adresse(queryset, adresse)`, ohne Rand und
   Schreibweise). Es sind wenige Zeilen, deshalb gibt es keinen zusätzlichen Index; ein nicht lesbarer
