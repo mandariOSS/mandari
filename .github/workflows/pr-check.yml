@@ -1990,8 +1990,10 @@ jobs:
             bash deploy/backup/tests/pitr-rundlauf.sh
           fi
 
-      # Schlüsseltresor (Issue #1696): eigene Sicherung, Markierung, Frist, Zurückspielen, kein WAL-Archiv
+      # Schlüsseltresor (Issue #1696): eigene Sicherung, Markierung, Frist, Zurückspielen, kein WAL-Archiv.
+      # Unabhängig von der Ablage der Zeitpunkt-Probe, deshalb nur einmal.
       - name: Rundlauf Schlüsseltresor
+        if: matrix.ablage == 'restic'
         run: bash deploy/tresor/tests/rundlauf.sh
 
   # ===========================================================================
