@@ -464,7 +464,7 @@ def filtern(quelle: Any, **lookups: Any) -> models.QuerySet[Any]:
     ``startswith``, ``in`` …, ohne Weg über Fremdschlüssel) prüft die Funktion nach dem Entschlüsseln, alle anderen
     die Datenbank. Gedacht für Tests, Demodaten und kleine, schon eingegrenzte Mengen.
     """
-    queryset = quelle.all() if hasattr(quelle, "all") else quelle._default_manager.all()
+    queryset: models.QuerySet[Any] = quelle.all() if hasattr(quelle, "all") else quelle._default_manager.all()
     modell = queryset.model
     datenbank: dict[str, Any] = {}
     speicher: list[tuple[str, Any, Any]] = []
