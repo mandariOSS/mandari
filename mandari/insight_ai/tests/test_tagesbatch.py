@@ -171,7 +171,8 @@ class TestTexterkennungPflicht:
                 {
                     "text_extraction_status": "pending",
                     "local_status": "missing",
-                    "source_missing_since": timezone.now(),
+                    # Zeitwert als Funktion: erst im Test rechnen (test_testdaten_ohne_importdatum.py)
+                    "source_missing_since": timezone.now,
                 },
                 "",
             ),
@@ -180,7 +181,7 @@ class TestTexterkennungPflicht:
     def test_wartegrund(self, kommune: OParlBody, felder: dict[str, Any], grund: str, settings: Any) -> None:
         settings.TEXT_EXTRACTION_RUNNER = "worker"
         vorgang = _vorgang(kommune)
-        self._zweite_anlage(vorgang, **felder)
+        self._zweite_anlage(vorgang, **{feld: wert() if callable(wert) else wert for feld, wert in felder.items()})
         assert summary_store.tagesbatch_wartet(vorgang, verortung=False) == grund
 
     def test_mit_dem_ingestor_wartet_jede_ausstehende_erkennung(self, kommune: OParlBody, settings: Any) -> None:

@@ -159,7 +159,8 @@ liegen bei D3 und D4 (Ingestor über die Drehscheibe, Bürgerportal nach A11), n
   eingeschalteten Moduls, die Tabellen eines abgeschalteten lesen (Bestand in `module-unabhaengig`, etwa
   „Ladungen der Verwaltung“ in Work), zeigen dann nichts.
 - Der Katalog muss gepflegt werden: Neue Stellen, die ein anderes Modul voraussetzen, gehören in dessen `code`.
-- Der Job „Installationsprofile“ braucht je Profil einen Läufer mit PostgreSQL (vier Läufer je Änderung am Code).
+- Der Job „Installationsprofile“ braucht einen Läufer mit PostgreSQL; die vier Profile migrieren darin gleichzeitig,
+  jedes in seiner eigenen Datenbank (anfangs je Profil ein Läufer, zusammengelegt mit Issue #1113).
 
 ## Prüfung (Fitnessfunktion)
 
