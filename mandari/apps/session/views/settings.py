@@ -409,6 +409,29 @@ class UserListView(SessionViewMixin, ListView):
         return context
 
 
+class ScopedPermissionsView(SessionViewMixin, View):
+    """
+    Schalter „Rechte mit Geltungsbereich“ (Issue #775): Befehl ``session.scoped_permissions.save``, nur für die
+    Administration des Mandanten (prüft der Befehl).
+    """
+
+    permission_required = "manage_users"
+    http_method_names = ["post"]
+
+    def post(self, request, tenant_slug):
+        an = request.POST.get("enabled") == "1"
+        ergebnis = ausfuehren(request, einstellungen.GELTUNGSBEREICH, {"enabled": an})
+        if not ergebnis.ok:
+            messages.error(request, ergebnis.meldung)
+        elif an:
+            messages.success(request, "Rechte mit Geltungsbereich sind eingeschaltet.")
+        else:
+            messages.success(
+                request, "Rechte mit Geltungsbereich sind ausgeschaltet; es gelten nur die Rollen im ganzen Mandanten."
+            )
+        return redirect("session:users", tenant_slug=tenant_slug)
+
+
 class UserInviteView(SessionViewMixin, TemplateView):
     """Benutzer per E-Mail einladen (mit vorbelegten Rollen)."""
 

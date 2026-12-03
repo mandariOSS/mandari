@@ -221,6 +221,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.invitation.withdraw": (COMMAND, "apps.session", frozenset({PB})),
     "session.invitation.accept": (COMMAND, "apps.session", frozenset({PB})),
     "session.user.assign_roles": (COMMAND, "apps.session", frozenset({PB})),
+    "session.scoped_permissions.save": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.user.deactivate": (COMMAND, "apps.session", frozenset({PB})),
     "session.user.reactivate": (COMMAND, "apps.session", frozenset({PB})),
     # Sitzungen, Tagesordnung und Sitzungscockpit (Issue #1589)

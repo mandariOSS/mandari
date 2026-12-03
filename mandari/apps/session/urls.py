@@ -865,6 +865,11 @@ urlpatterns = [
         name="users",
     ),
     path(
+        "<slug:tenant_slug>/settings/users/geltungsbereich/",
+        views.ScopedPermissionsView.as_view(),
+        name="settings_scoped_permissions",
+    ),
+    path(
         "<slug:tenant_slug>/settings/users/invite/",
         views.UserInviteView.as_view(),
         name="user_invite",
