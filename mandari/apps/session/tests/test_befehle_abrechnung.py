@@ -61,7 +61,11 @@ pytestmark = pytest.mark.django_db
 BERLIN = ZoneInfo("Europe/Berlin")
 IBAN = "DE89370400440532013000"
 IBAN_KASSE = "DE02120300000000202051"
-HEUTE = timezone.localdate()
+
+
+def heute() -> date:
+    """Heute, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate()
 
 
 @pytest.fixture(autouse=True)
@@ -138,11 +142,14 @@ def kasse() -> Kasse:
         rat=rat,
         lauf=konto(tenant, can_manage_allowances=True),
         pruefung=konto(tenant, can_manage_allowances=True),
-        tag=HEUTE - timedelta(days=10),
+        tag=heute() - timedelta(days=10),
     )
 
 
-MONAT = {"year": HEUTE.year, "month": HEUTE.month}
+def monat() -> dict[str, int]:
+    """Der laufende Monat als Inhalt der Monatsbefehle, bei jedem Aufruf neu (siehe ``heute``)."""
+    tag = heute()
+    return {"year": tag.year, "month": tag.month}
 
 
 def _formular(
@@ -229,7 +236,7 @@ class TestOberflaeche:
         assert set(SessionAllowance.objects.values_list("status", flat=True)) == {"approved"}
 
         antwort, meldungen = _formular(pruefung, kasse.tenant, "allowance_export_sepa", kasse.zeitraum)
-        referenz = f"SG-{HEUTE.year}-0001"
+        referenz = f"SG-{heute().year}-0001"
         assert antwort.status_code == 200 and antwort["Content-Type"] == "application/xml"
         assert antwort["Content-Disposition"] == f'attachment; filename="{referenz}-pain001.xml"'
         datei = antwort.content.decode()
@@ -317,35 +324,35 @@ class TestOberflaeche:
         kasse.pauschale("Amsel")
         kasse.pauschale("Buchfink", iban="")
         lauf, pruefung = kasse.lauf[0], kasse.pruefung[0]
-        zurueck = f"?year={HEUTE.year}&month={HEUTE.month}"
+        zurueck = f"?year={heute().year}&month={heute().month}"
 
-        antwort, meldungen = _formular(lauf, kasse.tenant, "monthly_generate", MONAT)
+        antwort, meldungen = _formular(lauf, kasse.tenant, "monthly_generate", monat())
         assert antwort["Location"].endswith(zurueck)
-        assert meldungen == [f"Monatslauf {HEUTE:%m/%Y}: 2 Posten erzeugt, 0 bereits vorhanden."]
+        assert meldungen == [f"Monatslauf {heute():%m/%Y}: 2 Posten erzeugt, 0 bereits vorhanden."]
         assert _eintrag(kasse.tenant, "create").changes == {
-            "monatslauf": f"{HEUTE:%m/%Y}",
+            "monatslauf": f"{heute():%m/%Y}",
             "neu": 2,
             "weg": "oberflaeche",
         }
 
-        _, meldungen = _formular(lauf, kasse.tenant, "monthly_approve", MONAT)
+        _, meldungen = _formular(lauf, kasse.tenant, "monthly_approve", monat())
         assert meldungen[0].startswith("2 Posten nicht genehmigt: Wer den Monatslauf erzeugt")
-        _, meldungen = _formular(pruefung, kasse.tenant, "monthly_approve", MONAT)
-        assert meldungen == [f"2 Posten für {HEUTE:%m/%Y} genehmigt."]
+        _, meldungen = _formular(pruefung, kasse.tenant, "monthly_approve", monat())
+        assert meldungen == [f"2 Posten für {heute():%m/%Y} genehmigt."]
         assert _eintrag(kasse.tenant, "approve").changes == {
-            "monat": f"{HEUTE:%m/%Y}",
+            "monat": f"{heute():%m/%Y}",
             "genehmigt": 2,
             "weg": "oberflaeche",
         }
 
-        antwort, _ = _formular(pruefung, kasse.tenant, "monthly_export_csv", MONAT)
+        antwort, _ = _formular(pruefung, kasse.tenant, "monthly_export_csv", monat())
         assert antwort.status_code == 200 and "Buchfink" in antwort.content.decode("utf-8-sig")
         assert _eintrag(kasse.tenant, "download").changes["export"] == "monatspauschalen_csv"
 
-        antwort, meldungen = _formular(pruefung, kasse.tenant, "monthly_export_sepa", MONAT)
-        referenz = f"SG-{HEUTE.year}-0001"
+        antwort, meldungen = _formular(pruefung, kasse.tenant, "monthly_export_sepa", monat())
+        referenz = f"SG-{heute().year}-0001"
         assert antwort.status_code == 200
-        assert antwort["Content-Disposition"] == f'attachment; filename="pauschalen-{HEUTE:%Y-%m}-{referenz}.xml"'
+        assert antwort["Content-Disposition"] == f'attachment; filename="pauschalen-{heute():%Y-%m}-{referenz}.xml"'
         assert "Monatspauschale" in antwort.content.decode()
         assert meldungen == [
             "Ohne IBAN übersprungen: P Buchfink",
@@ -354,10 +361,10 @@ class TestOberflaeche:
         assert _eintrag(kasse.tenant, "download").changes["referenz"] == referenz
 
         offen = SessionMonthlyAllowance.objects.get(person__family_name="Buchfink")
-        _, meldungen = _formular(pruefung, kasse.tenant, "monthly_cancel", {"allowance_id": str(offen.pk), **MONAT})
-        assert meldungen == [f"Posten „Fraktionsvorsitz“ für {offen.person.display_name} ({HEUTE:%m/%Y}) storniert."]
+        _, meldungen = _formular(pruefung, kasse.tenant, "monthly_cancel", {"allowance_id": str(offen.pk), **monat()})
+        assert meldungen == [f"Posten „Fraktionsvorsitz“ für {offen.person.display_name} ({heute():%m/%Y}) storniert."]
         bezahlt = SessionMonthlyAllowance.objects.get(person__family_name="Amsel")
-        _, meldungen = _formular(pruefung, kasse.tenant, "monthly_cancel", {"allowance_id": str(bezahlt.pk), **MONAT})
+        _, meldungen = _formular(pruefung, kasse.tenant, "monthly_cancel", {"allowance_id": str(bezahlt.pk), **monat()})
         assert meldungen == [a.POSTEN_NICHT_STORNIERBAR]
         assert SessionMonthlyAllowance.objects.get(pk=bezahlt.pk).status == "paid"
 
@@ -398,7 +405,7 @@ class TestSchnittstelle:
         assert export.status_code == 201, export.content
         buchfink = SessionPerson.objects.get(family_name="Buchfink")
         assert export.json()["data"] == {
-            "referenz": f"SG-{HEUTE.year}-0001",
+            "referenz": f"SG-{heute().year}-0001",
             "transaktionen": 1,
             "positionen": 1,
             "summe": "35.00",
@@ -417,25 +424,25 @@ class TestSchnittstelle:
         abgelehnt = api(pruefung, kasse.tenant, a.STORNIEREN, {"allowance": str(bezahlt.pk)})
         assert abgelehnt.status_code == 409 and abgelehnt.json()["detail"] == a.POSITION_NICHT_STORNIERBAR
 
-        jahr = api(pruefung, kasse.tenant, a.JAHR_CSV_EXPORT, {"year": HEUTE.year})
-        assert jahr.status_code == 201 and jahr.json()["data"] == {"jahr": HEUTE.year}
+        jahr = api(pruefung, kasse.tenant, a.JAHR_CSV_EXPORT, {"year": heute().year})
+        assert jahr.status_code == 201 and jahr.json()["data"] == {"jahr": heute().year}
 
     def test_monatspauschalen(self, kasse: Kasse) -> None:
         kasse.pauschale("Amsel")
         lauf, pruefung = kasse.lauf[0], kasse.pruefung[0]
 
-        antwort = api(lauf, kasse.tenant, a.MONATSLAUF, MONAT)
+        antwort = api(lauf, kasse.tenant, a.MONATSLAUF, monat())
         assert antwort.status_code == 201 and antwort.json()["data"] == {"erzeugt": 1, "vorhanden": 0}
-        assert api(lauf, kasse.tenant, a.MONATSLAUF, MONAT).json()["data"] == {"erzeugt": 0, "vorhanden": 1}
-        genehmigt = api(pruefung, kasse.tenant, a.MONAT_GENEHMIGEN, MONAT)
+        assert api(lauf, kasse.tenant, a.MONATSLAUF, monat()).json()["data"] == {"erzeugt": 0, "vorhanden": 1}
+        genehmigt = api(pruefung, kasse.tenant, a.MONAT_GENEHMIGEN, monat())
         assert genehmigt.json()["data"] == {"genehmigt": 1, "vier_augen_gesperrt": 0}
-        assert api(pruefung, kasse.tenant, a.MONAT_CSV_EXPORT, MONAT).json()["data"] == {"positionen": 1}
+        assert api(pruefung, kasse.tenant, a.MONAT_CSV_EXPORT, monat()).json()["data"] == {"positionen": 1}
 
-        export = api(pruefung, kasse.tenant, a.MONAT_SEPA_EXPORT, MONAT)
+        export = api(pruefung, kasse.tenant, a.MONAT_SEPA_EXPORT, monat())
         assert export.status_code == 201
-        assert export.json()["data"]["referenz"] == f"SG-{HEUTE.year}-0001"
+        assert export.json()["data"]["referenz"] == f"SG-{heute().year}-0001"
         posten = SessionMonthlyAllowance.objects.get()
-        assert (posten.status, posten.export_reference) == ("paid", f"SG-{HEUTE.year}-0001")
+        assert (posten.status, posten.export_reference) == ("paid", f"SG-{heute().year}-0001")
         # Die Lesefunktion baut dieselbe Datei aus den gekennzeichneten Posten
         datei = allowance_service.exported_sepa_xml(kasse.tenant, posten.export_reference, kind="pauschale")
         assert IBAN in datei.decode() and "Monatspauschale" in datei.decode()
@@ -446,7 +453,7 @@ class TestSchnittstelle:
     def test_ohne_auftraggeberkonto_409(self, kasse: Kasse) -> None:
         kasse.tenant.settings = {"allowances": {"debtor_iban": "DE00 1234"}}
         kasse.tenant.save()
-        for befehl, inhalt in ((a.SEPA_EXPORT, kasse.inhalt), (a.MONAT_SEPA_EXPORT, MONAT)):
+        for befehl, inhalt in ((a.SEPA_EXPORT, kasse.inhalt), (a.MONAT_SEPA_EXPORT, monat())):
             antwort = api(kasse.pruefung[0], kasse.tenant, befehl, inhalt)
             assert antwort.status_code == 409, befehl
             assert antwort.json()["detail"].startswith("SEPA-Export nicht möglich — IBAN oder BIC")
@@ -465,12 +472,12 @@ def _inhalte(kasse: Kasse) -> dict[str, dict[str, Any]]:
         a.STORNIEREN: {"allowance": str(uuid.uuid4())},
         a.SEPA_EXPORT: kasse.inhalt,
         a.CSV_EXPORT: kasse.inhalt,
-        a.JAHR_CSV_EXPORT: {"year": HEUTE.year},
-        a.MONATSLAUF: MONAT,
-        a.MONAT_GENEHMIGEN: MONAT,
+        a.JAHR_CSV_EXPORT: {"year": heute().year},
+        a.MONATSLAUF: monat(),
+        a.MONAT_GENEHMIGEN: monat(),
         a.MONAT_STORNIEREN: {"monthly_allowance": str(uuid.uuid4())},
-        a.MONAT_SEPA_EXPORT: MONAT,
-        a.MONAT_CSV_EXPORT: MONAT,
+        a.MONAT_SEPA_EXPORT: monat(),
+        a.MONAT_CSV_EXPORT: monat(),
     }
 
 
@@ -489,7 +496,7 @@ def test_objekte_anderer_mandanten_404(kasse: Kasse) -> None:
     position = SessionAllowance.objects.create(attendance=anwesenheit, amount=Decimal("35.00"))
     zuordnung = kasse.pauschale("Buchfink")
     posten = SessionMonthlyAllowance.objects.create(
-        tenant=kasse.tenant, person=zuordnung.person, rate=zuordnung.rate, period=HEUTE.replace(day=1), amount=1
+        tenant=kasse.tenant, person=zuordnung.person, rate=zuordnung.rate, period=heute().replace(day=1), amount=1
     )
     fremd = SessionTenant.objects.create(name="Stadt Fremdstadt", slug="fremdstadt")
     fremde_kasse = konto(fremd, can_manage_allowances=True)[0]
@@ -513,7 +520,7 @@ def test_ungueltiger_inhalt_422(kasse: Kasse) -> None:
         assert antwort.json()["errors"][0]["pointer"] == "/period_end"
 
     for befehl, inhalt in (
-        (a.MONATSLAUF, {"year": HEUTE.year, "month": 13}),
+        (a.MONATSLAUF, {"year": heute().year, "month": 13}),
         (a.MONATSLAUF, {"year": 1999, "month": 1}),
         (a.CSV_EXPORT, {**kasse.inhalt, "status": "irgendwas"}),
         (a.LAUF, {"period_start": "gestern", "period_end": kasse.inhalt["period_end"]}),
@@ -546,9 +553,9 @@ def test_ereignisse_genehmigt_und_exportiert(kasse: Kasse) -> None:
     anwesenheit = kasse.anwesend("Amsel")
     zuordnung = kasse.pauschale("Buchfink")
     api(kasse.lauf[0], kasse.tenant, a.LAUF, kasse.inhalt)
-    api(kasse.lauf[0], kasse.tenant, a.MONATSLAUF, MONAT)
+    api(kasse.lauf[0], kasse.tenant, a.MONATSLAUF, monat())
     api(kasse.pruefung[0], kasse.tenant, a.GENEHMIGEN, kasse.inhalt)
-    api(kasse.pruefung[0], kasse.tenant, a.MONAT_GENEHMIGEN, MONAT)
+    api(kasse.pruefung[0], kasse.tenant, a.MONAT_GENEHMIGEN, monat())
 
     position = SessionAllowance.objects.get()
     posten = SessionMonthlyAllowance.objects.get()
@@ -570,11 +577,11 @@ def test_ereignisse_genehmigt_und_exportiert(kasse: Kasse) -> None:
     assert {e.actor_ref for e in genehmigt.values()} == {f"user:{kasse.pruefung[0].pk}"}
 
     api(kasse.pruefung[0], kasse.tenant, a.SEPA_EXPORT, kasse.inhalt)
-    api(kasse.pruefung[0], kasse.tenant, a.MONAT_SEPA_EXPORT, MONAT)
+    api(kasse.pruefung[0], kasse.tenant, a.MONAT_SEPA_EXPORT, monat())
     exportiert = sorted(Event.objects.filter(type=a.EXPORTIERT), key=lambda e: e.payload["reference"])
     assert [e.payload for e in exportiert] == [
-        {"reference": f"SG-{HEUTE.year}-0001", "kind": "sitzungsgeld", "allowances": [str(position.pk)]},
-        {"reference": f"SG-{HEUTE.year}-0002", "kind": "pauschale", "allowances": [str(posten.pk)]},
+        {"reference": f"SG-{heute().year}-0001", "kind": "sitzungsgeld", "allowances": [str(position.pk)]},
+        {"reference": f"SG-{heute().year}-0002", "kind": "pauschale", "allowances": [str(posten.pk)]},
     ]
     assert exportiert[0].aggregate_type == "Export" and exportiert[0].aggregate_id != exportiert[1].aggregate_id
 

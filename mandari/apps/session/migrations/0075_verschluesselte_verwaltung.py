@@ -38,7 +38,7 @@ def ip_als_inet(modell, tabelle, spalte):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("session", "0073_personenschluessel"),
+        ("session", "0074_personenschluessel"),
     ]
 
     operations = [
