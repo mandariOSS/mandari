@@ -324,6 +324,15 @@ eingespielt werden soll:
 4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0102`, `session.0073`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
 
+Wer die Migrationen selbst zurücknimmt (`migrate <app> <ältere Nummer>`), macht aus den Textspalten wieder
+`varchar(n)`. PostgreSQL kürzt dabei Geheimtext und zu lange Klartexte ohne Fehler. Deshalb endet jede
+Verschlüsselungsmigration mit einer Rückweg-Sperre (`apps/common/migration_rueckweg.py`, `rueckweg_sperre`). Sie
+bricht ab, solange in einem ihrer Felder noch Geheimtext steht oder ein einzeiliger Wert länger als `max_length` ist.
+Genannt werden nur Modell und Feld. Der Test `test_migration_rueckweg.py` prüft, dass keine Migration ohne Sperre
+ein Feld umstellt. `tresor.0001` bricht zurück ab, solange der Tresor vergebene Personenschlüssel hält (die Tabelle
+zu löschen wäre das Löschen jeder Person). `work.0103` hängt deshalb an `accounts.0015`: Wer den Personenschlüssel
+des Kontos zurücknimmt, nimmt vorher die Felder zurück, die mit ihm verschlüsselt sind.
+
 **Stand Schritt 3 (Dezember 2026):** Dateien bekommen einen Umschlag (`mandari/apps/common/dateiverschluesselung.py`).
 Erste Gruppe: Anhänge von Aufgaben, Fraktions-TOPs, Support-Tickets und Dokumenten, Unterlagen der
 Sitzungsvorbereitung und Briefköpfe.
