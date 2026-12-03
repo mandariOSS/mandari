@@ -1,5 +1,5 @@
 {
-  "gesamt": 122,
+  "gesamt": 116,
   "dateien": {
     "templates/work/meetings/partials/_prepare_anhaenge.html": 1,
     "templates/work/meetings/partials/_prepare_main.html": 1,
@@ -38,12 +38,6 @@
     "templates/work/motions/partials/neu/_blattkopf.html": 3,
     "templates/work/motions/partials/neu/_kopf.html": 1,
     "templates/work/motions/partials/neu/_menues.html": 13,
-    "templates/work/motions/partials/neu/_werkzeug.html": 9,
-    "templates/work/motions/settings/letterheads.html": 1,
-    "templates/work/motions/settings/neu/_briefkopf.html": 1,
-    "templates/work/motions/settings/neu/_typ.html": 1,
-    "templates/work/motions/settings/neu/_vorlage.html": 1,
-    "templates/work/motions/settings/templates.html": 1,
-    "templates/work/motions/settings/types.html": 1
+    "templates/work/motions/partials/neu/_werkzeug.html": 9
   }
 }

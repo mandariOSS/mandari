@@ -331,7 +331,8 @@ def test_beide_rahmen_zeigen_knopf_und_dialog(
     html = _detail(client_for(vorsitz.user), sitzung)
 
     assert ('data-rahmen="neu"' in html) is neuer_rahmen
-    assert "$dispatch('open-delete-meeting')" in html
+    # Bisheriger Rahmen löst das Ereignis direkt aus, der neue über das Menü (menue.melden, CSP-Build #172)
+    assert "$dispatch('open-delete-meeting')" in html or "melden('open-delete-meeting')" in html
     assert 'id="delete-meeting-modal"' in html
     assert 'id="delete-item-modal"' in html
     assert "Sitzung unwiderruflich löschen?" not in html
