@@ -38,6 +38,7 @@ der bisherigen Liste hatte keinen Auslöser und fehlt hier; geteilt wird im Edit
                 <li class="flex items-center gap-1.5"><i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i><a href="?ordner={{ crumb.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" class="hover:text-primary-700 hover:underline underline-offset-4">{{ crumb.name }}</a></li>
                 {% endfor %}
                 <li class="flex items-center gap-1.5"><i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i><span aria-current="page" class="font-medium text-gray-900 dark:text-white">{{ current_folder.name }}</span></li>
+                {% if ordner_teilen_erlaubt %}<li class="ml-2"><c-ui.textlink href="{% url 'work:folder_organisationen' org_slug=organization.slug folder_id=current_folder.id %}">Mit anderen Organisationen teilen</c-ui.textlink></li>{% endif %}
             </ol>
         </nav>
         {% endif %}

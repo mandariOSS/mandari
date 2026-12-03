@@ -1763,6 +1763,8 @@ class FactionAuditLog(Mandantenbezug, models.Model):
         ("schedule_changed", "Sitzungsreihe geändert"),
         # Export (PDF/DOCX) oder Anhang eines Dokuments durch einen Gast (Issue #582)
         ("guest_download", "Dokument von Gast heruntergeladen"),
+        # Export oder Anhang eines geteilten Dokuments durch eine andere Organisation (Issue #582)
+        ("external_download", "Dokument von anderer Organisation heruntergeladen"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

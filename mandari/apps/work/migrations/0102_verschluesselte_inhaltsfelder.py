@@ -6,7 +6,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("work", "0100_ordner_ki_quelle"),
+        ("work", "0101_freigabe_an_organisationen"),
     ]
 
     operations = [
