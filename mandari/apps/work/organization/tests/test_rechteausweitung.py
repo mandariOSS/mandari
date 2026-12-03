@@ -18,6 +18,7 @@ import pytest
 from django.urls import reverse
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import MembershipFactory, PermissionFactory, RoleFactory, UserFactory
 from apps.tenants.models import Membership, Role, UserInvitation
 from apps.work.organization import services
@@ -108,7 +109,7 @@ def test_einladung_nur_mit_rollen_im_eigenen_rahmen(
     with pytest.raises(ServiceError):
         services.invite_member(org, vorsitz.user, "neu@example.org", [str(rollen[rolle].id)], "")
 
-    assert not UserInvitation.objects.filter(organization=org, email="neu@example.org").exists()
+    assert not filtern(UserInvitation.objects, organization=org, email="neu@example.org").exists()
 
 
 @pytest.mark.django_db
@@ -118,8 +119,8 @@ def test_einladung_mit_rolle_im_eigenen_rahmen_und_durch_admin(
     services.invite_member(org, vorsitz.user, "neu@example.org", [str(rollen["beisitz"].id)], "")
     services.invite_member(org, admin.user, "admin2@example.org", [str(rollen["admin"].id)], "")
 
-    assert UserInvitation.objects.get(email="neu@example.org").roles.get() == rollen["beisitz"]
-    assert UserInvitation.objects.get(email="admin2@example.org").roles.get() == rollen["admin"]
+    assert filtern(UserInvitation.objects, email="neu@example.org").get().roles.get() == rollen["beisitz"]
+    assert filtern(UserInvitation.objects, email="admin2@example.org").get().roles.get() == rollen["admin"]
 
 
 @pytest.mark.django_db

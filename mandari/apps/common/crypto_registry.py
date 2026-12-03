@@ -424,6 +424,12 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionPerson", "title", "given_name", "family_name", "form_of_address", paths=_SESSION),
 )
 
+# --- Verwaltung: Einladungen (Issue #1695, Schritt 2f); gesucht wird unter den offenen nach dem Laden ---------------
+ENCRYPTED_FIELDS += (
+    *_text("tenants.UserInvitation", "email", paths=_ORG),
+    *_text("session.SessionInvitation", "email", paths=_SESSION),
+)
+
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",

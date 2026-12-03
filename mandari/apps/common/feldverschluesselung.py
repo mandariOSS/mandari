@@ -693,6 +693,24 @@ def filtern(quelle: Any, **lookups: Any) -> models.QuerySet[Any]:
     return queryset.filter(pk__in=treffer)
 
 
+def mit_adresse[M: models.Model](
+    queryset: models.QuerySet[M], adresse: str | None, *, feld: str = "email"
+) -> models.QuerySet[M]:
+    """
+    Zeilen des schon eingegrenzten Querysets (etwa offene Einladungen), deren verschlüsselte Adresse ``adresse`` ist,
+    ohne Rand und ohne Beachtung der Groß- und Kleinschreibung (statt ``filter(email__iexact=…)``). Verglichen wird
+    nach dem Entschlüsseln; ist ein Mandantenschlüssel nicht lesbar, bricht die Suche mit ``DecryptionError`` ab,
+    statt die Zeile still zu übergehen.
+    """
+    gesucht = (adresse or "").strip().casefold()
+    if not gesucht:
+        return queryset.none()
+    treffer = [
+        pk for pk, wert in queryset.order_by().values_list("pk", feld) if str(wert or "").strip().casefold() == gesucht
+    ]
+    return queryset.filter(pk__in=treffer)
+
+
 def pks_wo(queryset: models.QuerySet[Any], feld: str, bedingung: Any) -> list[Any]:
     """Kennungen der Zeilen, deren entschlüsseltes ``feld`` die ``bedingung`` erfüllt."""
     return [pk for pk, wert in queryset.order_by().values_list("pk", feld) if bedingung(wert)]

@@ -18,7 +18,6 @@
   "session.SessionCosignatureRule.paper_type",
   "session.SessionFile.file",
   "session.SessionFileBlob.file",
-  "session.SessionInvitation.email",
   "session.SessionLegislativeTerm.name",
   "session.SessionMeeting.cancellation_reason",
   "session.SessionMeeting.locality",
@@ -89,6 +88,5 @@
   "tenants.Role.description",
   "tenants.Role.name",
   "tenants.Topic.name",
-  "tenants.UserInvitation.email",
   "work.Notification.metadata"
 ]

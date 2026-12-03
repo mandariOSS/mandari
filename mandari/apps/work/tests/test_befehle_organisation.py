@@ -28,6 +28,7 @@ from apps.accounts.models import User
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, PermissionFactory, UserFactory
 from apps.tenants.models import Membership, Role, Topic, UserInvitation
 from apps.work import befehle
@@ -413,7 +414,7 @@ class TestEinladungen:
 
         assert antwort.url == reverse("work:members", kwargs={"org_slug": org.slug})
         assert ("success", "Einladung an neu@example.org wurde versendet.") in _meldungen(antwort)
-        einladung = UserInvitation.objects.get(organization=org, email="neu@example.org")
+        einladung = filtern(UserInvitation.objects, organization=org, email="neu@example.org").get()
         assert einladung.message == "Hallo"
         assert [nachricht.to for nachricht in mail.outbox] == [["neu@example.org"]]
 
@@ -423,7 +424,7 @@ class TestEinladungen:
             _api(verwaltung.user, org, einladungen.EINLADEN, {"email": "neu@example.org", "roles": [str(beisitz.pk)]})
         )
 
-        einladung = UserInvitation.objects.get(organization=org, email="neu@example.org")
+        einladung = filtern(UserInvitation.objects, organization=org, email="neu@example.org").get()
         assert quittung["reference"] == str(einladung.pk)
         assert quittung["data"] == {"result": "eingeladen", "mail": True}
         assert list(einladung.roles.all()) == [beisitz]

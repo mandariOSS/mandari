@@ -16,7 +16,7 @@ from django.contrib.messages import constants as message_levels
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import PermissionFactory
 from apps.tenants.models import CouncilParty, Membership, Role, UserInvitation
 from apps.work.notifications.models import Notification
@@ -51,7 +51,7 @@ def test_invite_member_creates_invitation_and_blocks_duplicates(org: Any, admin:
 
     message = services.invite_member(org, admin.user, "neu@example.org", [str(role.id)], "Willkommen")
     assert message == "Einladung an neu@example.org wurde versendet."
-    invitation = UserInvitation.objects.get(organization=org, email="neu@example.org")
+    invitation = filtern(UserInvitation.objects, organization=org, email="neu@example.org").get()
     assert list(invitation.roles.all()) == [role]
     assert selectors.find_pending_invitation(org, "neu@example.org") == invitation
     assert list(selectors.pending_invitations(org)) == [invitation]

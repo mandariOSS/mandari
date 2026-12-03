@@ -45,6 +45,7 @@ from django.db import transaction
 from django.utils import timezone
 
 # Reservierte Slugs aus derselben Quelle wie die Middleware, damit beide nicht auseinanderlaufen
+from apps.common.feldverschluesselung import mit_adresse
 from apps.session.middleware import RESERVED_SLUGS
 
 if TYPE_CHECKING:
@@ -706,8 +707,9 @@ def _ensure_admin(tenant: SessionTenant, email: str, result: ProvisioningResult)
         return
 
     offen = (
-        SessionInvitation.objects.filter(
-            tenant=tenant, email__iexact=email, accepted_at__isnull=True, expires_at__gt=timezone.now()
+        mit_adresse(
+            SessionInvitation.objects.filter(tenant=tenant, accepted_at__isnull=True, expires_at__gt=timezone.now()),
+            email,
         )
         .order_by("-created_at")
         .first()

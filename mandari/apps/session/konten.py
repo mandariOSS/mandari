@@ -27,11 +27,13 @@ def zugang(user: Any) -> bool:
 
 def offene_einladung(email: str, jetzt: datetime) -> bool:
     """Wartet eine gültige Einladung in einen Session-Mandanten auf die Adresse (verwaiste Konten)?"""
+    from apps.common.feldverschluesselung import mit_adresse
+
     from .models import SessionInvitation
 
-    return SessionInvitation.objects.filter(
-        accepted_at__isnull=True, expires_at__gt=jetzt, email__iexact=email
-    ).exists()
+    # Adressen verschlüsselt (#1695): Vergleich nach dem Laden
+    offen = SessionInvitation.objects.filter(accepted_at__isnull=True, expires_at__gt=jetzt)
+    return mit_adresse(offen, email).exists()
 
 
 def zweitfaktor_gruende(user: Any) -> list[str]:

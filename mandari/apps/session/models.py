@@ -1208,7 +1208,7 @@ class SessionUser(models.Model):
         return self.roles.filter(is_admin=True).exists()
 
 
-class SessionInvitation(HashedTokenMixin, models.Model):
+class SessionInvitation(Mandantenbezug, HashedTokenMixin, models.Model):
     """
     Einladung eines Benutzers in einen Session-Mandanten (Issue #27).
 
@@ -1220,6 +1220,9 @@ class SessionInvitation(HashedTokenMixin, models.Model):
     in der Einladungsmail. Erneutes Senden erzeugt einen neuen Link.
     """
 
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     tenant = models.ForeignKey(
@@ -1229,7 +1232,8 @@ class SessionInvitation(HashedTokenMixin, models.Model):
         verbose_name="Mandant",
     )
 
-    email = models.EmailField(verbose_name="E-Mail")
+    # Adresse verschlüsselt (#1695): gesucht wird unter den offenen Einladungen nach dem Laden (``mit_adresse``)
+    email = VerschluesseltesTextfeld(max_length=254, verbose_name="E-Mail", einzeilig=True, validators=[validate_email])
     token = models.CharField(
         max_length=64, unique=True, default=unusable_token_hash, editable=False, verbose_name="Token (SHA-256)"
     )

@@ -28,7 +28,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import einstellungen
 from apps.session.models import (
@@ -310,7 +310,7 @@ def test_einladen_mit_fehlern_und_erfolg_im_neuen_rahmen() -> None:
     assert SEITEN["benutzer"] in _vorlagen(antwort)
     html = antwort.content.decode()
     assert "dora@example.org" in html[html.index('data-testid="offene-einladungen"') :]
-    assert SessionInvitation.objects.get(tenant=tenant, email="dora@example.org").roles.get() == rolle
+    assert filtern(SessionInvitation.objects, tenant=tenant, email="dora@example.org").get().roles.get() == rolle
 
 
 # =============================================================================

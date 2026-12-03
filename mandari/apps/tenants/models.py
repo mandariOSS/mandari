@@ -18,6 +18,7 @@ import uuid
 from typing import Any
 
 from django.conf import settings as django_settings
+from django.core.validators import validate_email
 from django.db import models
 from django.utils.text import slugify
 
@@ -1162,8 +1163,9 @@ class UserInvitation(Mandantenbezug, HashedTokenMixin, models.Model):
         verbose_name="Organisation",
     )
 
-    # Invitation details
-    email = models.EmailField(verbose_name="E-Mail")
+    # Invitation details; Adresse verschlüsselt (#1695): gesucht wird unter den offenen Einladungen nach dem Laden
+    # (``mit_adresse``)
+    email = VerschluesseltesTextfeld(max_length=254, verbose_name="E-Mail", einzeilig=True, validators=[validate_email])
     token = models.CharField(
         max_length=64, unique=True, default=unusable_token_hash, editable=False, verbose_name="Token (SHA-256)"
     )

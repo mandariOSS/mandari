@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from apps.common.feldverschluesselung import filtern
 from apps.tenants.models import UserInvitation
 from hub.commands import channel, get_dispatcher
 
@@ -96,11 +97,11 @@ class TestEinladung:
 
         assert antwort.status_code == 403, antwort.content
         assert antwort.json()["detail"] == channel.NUR_PERSON_MELDUNG
-        assert not UserInvitation.objects.filter(organization=org, email="neu@example.org").exists()
+        assert not filtern(UserInvitation.objects, organization=org, email="neu@example.org").exists()
 
     def test_mit_der_browser_sitzung_der_person(self, org: Any, make_member: Any) -> None:
         admin = make_member(org, permissions=["members.invite"])
         antwort = api(admin.user, org, "work.invitation.create", {"email": "neu@example.org"})
 
         assert antwort.status_code == 201, antwort.content
-        assert UserInvitation.objects.filter(organization=org, email="neu@example.org").exists()
+        assert filtern(UserInvitation.objects, organization=org, email="neu@example.org").exists()

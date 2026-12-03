@@ -19,7 +19,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from apps.accounts.models import EmailVerificationToken, TwoFactorDevice, User, UserSession
-from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
+from apps.common.feldverschluesselung import filtern, sortiert, treffer_im_speicher
 from apps.tenants.models import (
     AdministrationContact,
     CouncilParty,
@@ -696,8 +696,12 @@ def pending_invitations(organization: Organization) -> QuerySet[UserInvitation]:
 
 def find_pending_invitation(organization: Organization, email: str) -> UserInvitation | None:
     """Offene, nicht abgelaufene Einladung für eine E-Mail-Adresse."""
-    return UserInvitation.objects.filter(
-        organization=organization, email=email, accepted_at__isnull=True, expires_at__gt=timezone.now()
+    # Adresse verschlüsselt (#1695): Vergleich nach dem Laden
+    return filtern(
+        UserInvitation.objects.filter(
+            organization=organization, accepted_at__isnull=True, expires_at__gt=timezone.now()
+        ),
+        email=email,
     ).first()
 
 

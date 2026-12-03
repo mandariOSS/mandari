@@ -25,7 +25,7 @@ from django.views.generic import (
 )
 
 from apps.accounts.services import SessionService
-from apps.common.feldverschluesselung import sortiert
+from apps.common.feldverschluesselung import mit_adresse, sortiert
 from apps.common.params import uuid_param
 from hub.commands import ausfuehren as befehl_ausfuehren
 
@@ -487,11 +487,13 @@ class UserDeactivateView(SessionViewMixin, View):
             return redirect("session:users", tenant_slug=tenant_slug)
 
         # Adressen der Einladungen, die mit der Deaktivierung verfallen (die Quittung nennt nur Kennungen)
+        offene_des_mandanten = SessionInvitation.objects.filter(tenant=self.session_tenant, accepted_at__isnull=True)
+        an_die_person = list(mit_adresse(offene_des_mandanten, target.user.email).values_list("pk", flat=True))
         offene = {
             str(kennung): email
-            for kennung, email in SessionInvitation.objects.filter(tenant=self.session_tenant, accepted_at__isnull=True)
-            .filter(Q(email__iexact=target.user.email) | Q(invited_by=target))
-            .values_list("pk", "email")
+            for kennung, email in offene_des_mandanten.filter(
+                Q(pk__in=an_die_person) | Q(invited_by=target)
+            ).values_list("pk", "email")
         }
         ergebnis = ausfuehren(request, benutzer.DEAKTIVIEREN, {"user": str(target.pk)})
         if not ergebnis.ok or ergebnis.quittung is None:
