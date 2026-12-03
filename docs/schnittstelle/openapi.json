@@ -20308,6 +20308,83 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.encrypted_agenda_item_note.create/v1": {
+      "post": {
+        "operationId": "befehl_work_encrypted_agenda_item_note_create_v1",
+        "summary": "Verschlüsselt zur Diskussion eines TOPs beitragen",
+        "description": "Beitrag zur Diskussion eines Tagesordnungspunkts, Ende-zu-Ende verschlüsselt (Megolm-Chiffrat und Kennung aus dem Browser); bei einem TOP mit Vorlage ein Kommentar zur Vorlage. Sichtbar für die Organisation. Recht in der Organisation: Sitzungen vorbereiten; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben und die Person zur Gruppe gehören, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter source, ob der Beitrag am TOP oder an der Vorlage hängt. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.encrypted_agenda_item_note.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.encrypted_agenda_item_note.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.encrypted_comment.create/v1": {
       "post": {
         "operationId": "befehl_work_encrypted_comment_create_v1",
@@ -66715,6 +66792,54 @@
         "examples": [
           {
             "vault": "{\"v\":1,\"kdf\":\"HKDF-SHA-256\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"iv\":\"AAAAAAAAAAAAAAAA\",\"ciphertext\":\"AAAA\"}"
+          }
+        ]
+      },
+      "befehl.work.encrypted_agenda_item_note.create.v1": {
+        "title": "Verschlüsselt zur Diskussion eines TOPs beitragen",
+        "description": "Beitrag zur Diskussion eines Tagesordnungspunkts, Ende-zu-Ende verschlüsselt (Megolm-Chiffrat und Kennung aus dem Browser); bei einem TOP mit Vorlage ein Kommentar zur Vorlage. Sichtbar für die Organisation. Recht in der Organisation: Sitzungen vorbereiten; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben und die Person zur Gruppe gehören, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter source, ob der Beitrag am TOP oder an der Vorlage hängt. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item",
+          "comment",
+          "ciphertext"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "Tagesordnungspunkt",
+            "description": "Kennung des Tagesordnungspunkts.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "comment": {
+            "title": "Beitrag",
+            "description": "Kennung des neuen Beitrags, im Browser erzeugt und mitverschlüsselt.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "ciphertext": {
+            "title": "Chiffrat",
+            "description": "JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 65536,
+            "x-content": true
+          },
+          "is_decision": {
+            "title": "Position der Fraktion",
+            "description": "Als Position der Fraktion markieren.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+            "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\"}"
           }
         ]
       },

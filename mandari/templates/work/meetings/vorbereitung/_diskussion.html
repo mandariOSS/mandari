@@ -34,11 +34,15 @@ WebSocket, sonst alle 5 Sekunden. Neuester Beitrag oben, Eingabe unten fest. Ent
     <textarea id="beitrag-neu" rows="3" class="wf-eingabe" x-model="newComment" placeholder="Beitrag für die Fraktion (Enter sendet)"
               @keydown.enter="kommentarTaste"></textarea>
     <div class="vb-schreiben-fuss">
+        {% if prepare_config.e2e.aktiv %}
+        <span class="vb-klein-label" data-e2e-thread><i data-lucide="lock" aria-hidden="true"></i>Ende-zu-Ende verschlüsselt, für die Organisation</span>
+        {% else %}
         <label class="vb-klein-label">Sichtbar für
             <select id="thread-visibility" class="wf-eingabe wf-auswahl klein" x-model="commentVisibility">
                 {% for code, label in visibility_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
             </select>
         </label>
+        {% endif %}
         <label class="wf-haken" title="Beitrag als Position der Fraktion markieren">
             <input type="checkbox" x-model="commentIsPosition"> Position der Fraktion
         </label>

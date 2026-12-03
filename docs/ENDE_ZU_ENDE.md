@@ -15,6 +15,12 @@ ADR Ende-zu-Ende-Verschlüsselung (`docs/adr/20261202-ende-zu-ende-verschluessel
     bleiben Dokumenttext. Gäste und Mitglieder anderer Organisationen gehören nicht zur Gruppe und kommentieren wie
     bisher. Der Editor bekommt je Kommentar `e2e` (Ereignis, Art, Stelle, Autor) und entschlüsselt im Browser
     (`frontend/e2e/kommentare.ts`); die Randspalte zeichnet der Server mit `work/e2e/_kommentar.html`.
+  - Diskussion der Sitzungsvorbereitung: Beiträge am TOP (`AgendaItemNote`) und Kommentare an der Vorlage
+    (`PaperComment`). Mitglieder der Gruppe schreiben nur über `work.encrypted_agenda_item_note.create` (die Seite
+    sendet `e2e: true` an `/meetings/<Sitzung>/notes/<TOP>/`); `work.agenda_item_note.create` und
+    `work.paper_comment.create` lehnen ihren Klartext ab (409). Sichtbar ist ein verschlüsselter Beitrag immer für die
+    Organisation; „Beratende Gremien“ bietet die Seite dann nicht an. Thread und Live-Verbindung liefern je Beitrag
+    `e2e`, der Browser prüft gegen den gewählten TOP bzw. dessen Vorlage.
 - **Schalter je Organisation:** `E2ERaum.aktiv`, gesetzt mit `work.organization.configure_encryption`
   (Organisationseinstellungen bearbeiten). Seite für alle Mitglieder mit „Aufgaben anzeigen“: `/work/<org>/e2e/`.
 - **Gruppe:** aktive Mitgliedschaften (keine Gäste) mit einem der Rechte `tasks.view`, `motions.view` oder

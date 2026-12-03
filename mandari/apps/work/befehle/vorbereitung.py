@@ -39,7 +39,7 @@ from hub.commands import CommandError, HandlerResult
 from ..meetings import selectors, services
 from ..meetings.serializers import TRUE_VALUES
 from ..meetings.services import PreparationError
-from . import Kontext, befehl, formulare
+from . import Kontext, befehl, e2e, formulare
 from ._dienste import nicht_gefunden, verweigert
 
 NOTIZEN_SPEICHERN: Final = "work.meeting_preparation.update_notes"
@@ -50,6 +50,7 @@ NOTIZ_SPEICHERN: Final = "work.agenda_private_note.save"
 REDEBEITRAG_SPEICHERN: Final = "work.agenda_speech_note.save"
 REDEBEITRAG_LOESCHEN: Final = "work.agenda_speech_note.delete"
 BEITRAG_SCHREIBEN: Final = "work.agenda_item_note.create"
+VERSCHLUESSELT_SCHREIBEN: Final = "work.encrypted_agenda_item_note.create"
 BEITRAG_LOESCHEN: Final = "work.agenda_item_note.delete"
 KOMMENTAR_SCHREIBEN: Final = "work.paper_comment.create"
 KOMMENTAR_LOESCHEN: Final = "work.paper_comment.delete"
@@ -68,6 +69,11 @@ TOP_UNBEKANNT: Final = "Der Tagesordnungspunkt ist nicht bekannt."
 VORLAGE_UNBEKANNT: Final = "Die Vorlage ist nicht bekannt."
 DATEI_UNBEKANNT: Final = "Die Datei ist nicht bekannt."
 BEITRAG_UNBEKANNT: Final = "Der Beitrag ist nicht bekannt."
+#: Ende-zu-Ende-Verschlüsselung eingeschaltet (Issue #1697): Mitglieder der Gruppe schreiben nur verschlüsselt
+NUR_VERSCHLUESSELT: Final = (
+    "Diese Organisation verschlüsselt die Diskussion Ende-zu-Ende; mandari nimmt Ihre Beiträge nur verschlüsselt an."
+)
+BEITRAG_VORHANDEN: Final = "Einen Beitrag mit dieser Kennung gibt es schon."
 KOMMENTAR_UNBEKANNT: Final = "Der Kommentar ist nicht bekannt."
 ANLAGE_UNBEKANNT: Final = "Die Anlage ist nicht bekannt."
 ANMERKUNG_UNBEKANNT: Final = "Die Anmerkung ist nicht bekannt."
@@ -346,9 +352,18 @@ def redebeitrag_loeschen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
+def _klartext_gesperrt(kontext: Kontext) -> None:
+    """Wer zur Gruppe der Ende-zu-Ende-Verschlüsselung gehört, schreibt nur verschlüsselt (Issue #1697)."""
+    from ..e2e import dienste as e2e_dienste
+
+    if e2e_dienste.ist_aktiv(kontext.organization) and e2e_dienste.darf_teilnehmen(kontext.membership):
+        raise CommandError.of(409, "ende-zu-ende", NUR_VERSCHLUESSELT)
+
+
 @befehl(BEITRAG_SCHREIBEN, recht=VORBEREITEN)
 def beitrag_schreiben(kontext: Kontext) -> HandlerResult:
     """Beitrag zur Diskussion eines TOPs; bei einem TOP mit Vorlage ein Kommentar zur Vorlage."""
+    _klartext_gesperrt(kontext)
     top = _top(kontext)
     angaben = {
         "content": kontext.inhalt["content"],
@@ -359,6 +374,44 @@ def beitrag_schreiben(kontext: Kontext) -> HandlerResult:
         beitrag = services.create_thread_note(kontext.organization, top.meeting, top, kontext.membership, angaben)
     eintrag = selectors.thread_entry(kontext.organization, beitrag["source"], beitrag["id"])
     kontext.protokoll("create", eintrag, beschreibung=BEITRAG, sichtbarkeit=beitrag["visibility"])
+    return kontext.quittung(eintrag, source=beitrag["source"])
+
+
+@befehl(VERSCHLUESSELT_SCHREIBEN, recht=VORBEREITEN, nur_person=e2e.NUR_PERSON)
+def verschluesselt_schreiben(kontext: Kontext) -> HandlerResult:
+    """
+    Ende-zu-Ende verschlüsselter Beitrag zur Diskussion eines TOPs (Issue #1697): Megolm-Chiffrat und Kennung aus dem
+    Browser; bei einem TOP mit Vorlage ein Kommentar zur Vorlage. Sichtbar immer für die Organisation („Alle
+    beratenden Gremien“ verließe sie). Prüfprotokoll und Quittung ohne Inhalt.
+    """
+    import uuid
+
+    from ..e2e import dienste as e2e_dienste
+    from ..e2e.models import matrix_kennung
+    from ..meetings.models import AgendaItemNote, PaperComment
+
+    top = _top(kontext)
+    with e2e.fachfehler():
+        e2e_dienste.pruefe_teilnahme(kontext.organization, kontext.membership)
+        inhalt = e2e_dienste.kommentar_pruefen(
+            e2e_dienste.json_aus(kontext.inhalt["ciphertext"], e2e_dienste.MAX_KOMMENTAR)
+        )
+    kennung = uuid.UUID(str(kontext.inhalt["comment"]))
+    if AgendaItemNote.objects.filter(pk=kennung).exists() or PaperComment.objects.filter(pk=kennung).exists():
+        raise CommandError.of(409, "schon-vorhanden", BEITRAG_VORHANDEN)
+    angaben = {"content": "", "visibility": "organization", "is_decision": kontext.inhalt.get("is_decision", False)}
+    with _dienstfehler("ciphertext"):
+        beitrag = services.create_thread_note(
+            kontext.organization,
+            top.meeting,
+            top,
+            kontext.membership,
+            angaben,
+            kennung=kennung,
+            e2e_inhalt={"absender": matrix_kennung(kontext.membership.pk), "inhalt": inhalt},
+        )
+    eintrag = selectors.thread_entry(kontext.organization, beitrag["source"], beitrag["id"])
+    kontext.protokoll("create", eintrag, beschreibung="Verschlüsselter " + BEITRAG, sichtbarkeit="organization")
     return kontext.quittung(eintrag, source=beitrag["source"])
 
 
@@ -377,6 +430,7 @@ def beitrag_loeschen(kontext: Kontext) -> HandlerResult:
 @befehl(KOMMENTAR_SCHREIBEN, recht=VORBEREITEN)
 def kommentar_schreiben(kontext: Kontext) -> HandlerResult:
     """Kommentar zu einer Vorlage der Körperschaften der Organisation (gremienübergreifend)."""
+    _klartext_gesperrt(kontext)
     with nicht_gefunden(VORLAGE_UNBEKANNT):
         vorlage = selectors.get_org_paper_or_404(kontext.organization, kontext.inhalt["paper"])
     angaben = {

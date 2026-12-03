@@ -1083,7 +1083,7 @@ class DsgvoExportService:
         agenda_notes = [
             {
                 "agenda_item": str(n.agenda_item),
-                "content": _safe_decrypt(n, "content"),
+                "content": E2E_HINWEIS if n.e2e_inhalt else _safe_decrypt(n, "content"),
                 "visibility": n.visibility,
                 "is_decision": n.is_decision,
                 "created_at": _dt(n.created_at),
@@ -1120,7 +1120,7 @@ class DsgvoExportService:
         paper_comments = [
             {
                 "paper": str(c.paper),
-                "content": _safe_decrypt(c, "content"),
+                "content": E2E_HINWEIS if c.e2e_inhalt else _safe_decrypt(c, "content"),
                 "visibility": c.visibility,
                 "is_recommendation": c.is_recommendation,
                 "created_at": _dt(c.created_at),

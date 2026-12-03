@@ -96,6 +96,15 @@ text = """Die Antwort auf eine Frage unter der Suche sieht jetzt aus wie ein Ant
 [[eintrag]]
 datum = 2026-12-02
 version = ""
+bereich = "sitzungen"
+titel = "Die Diskussion zur Sitzung lässt sich Ende-zu-Ende verschlüsseln."
+text = """Ist die Ende-zu-Ende-Verschlüsselung Ihrer Organisation eingeschaltet, verschlüsselt Ihr Browser auch \
+die Beiträge im Reiter „Diskussion“ eines Tagesordnungspunkts. Sie sind dann für Ihre Organisation sichtbar; \
+für beratende Gremien anderer Sitzungen lassen sie sich nicht freigeben."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
 bereich = "dokumente"
 titel = "Kommentare an Dokumenten lassen sich Ende-zu-Ende verschlüsseln."
 text = """Hat Ihre Organisation die Ende-zu-Ende-Verschlüsselung eingeschaltet, verschlüsselt der Editor \

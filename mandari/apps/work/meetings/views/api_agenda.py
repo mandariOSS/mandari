@@ -221,8 +221,19 @@ class AgendaNotesAPIView(WorkViewMixin, View):
         meeting = selectors.get_meeting_or_404(bodies, self.kwargs["meeting_id"])
         agenda_item = selectors.get_agenda_item_or_404(self.kwargs["item_id"], meeting)
 
-        inhalt = befehle.inhalt_beitrag(agenda_item.id, request_payload(request))
-        ergebnis = ausfuehren(request, befehle.BEITRAG_SCHREIBEN, inhalt)
+        angaben = request_payload(request)
+        if angaben.get("e2e"):
+            # Ende-zu-Ende verschlüsselt (Issue #1697): Chiffrat und Kennung aus dem Browser, kein Klartext
+            inhalt = {
+                "agenda_item": str(agenda_item.id),
+                "comment": str(angaben.get("comment", "")),
+                "ciphertext": str(angaben.get("ciphertext", "")),
+                "is_decision": bool(angaben.get("is_decision")),
+            }
+            ergebnis = ausfuehren(request, befehle.VERSCHLUESSELT_SCHREIBEN, inhalt)
+        else:
+            inhalt = befehle.inhalt_beitrag(agenda_item.id, angaben)
+            ergebnis = ausfuehren(request, befehle.BEITRAG_SCHREIBEN, inhalt)
         if ergebnis.quittung is None:
             return befehl_fehler(ergebnis)
         quelle = str(ergebnis.quittung.data.get("source", ""))
