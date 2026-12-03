@@ -34,7 +34,7 @@ def anfordern(kontext: Kontext) -> HandlerResult:
         "tenant", "organization", "legislative_term"
     )
     meeting: SessionMeeting = kontext.hole(sichtbar, kontext.inhalt["meeting"], meldung=UNBEKANNT)
-    fassungen = variants_for(set(kontext.rechte), meeting)
+    fassungen = variants_for(kontext.rechte, meeting)
     if not fassungen:
         raise CommandError.of(403, "keine-berechtigung", KEINE_MAPPE)
     variante = kontext.inhalt["variant"]
