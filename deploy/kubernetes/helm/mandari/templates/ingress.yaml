@@ -58,12 +58,12 @@ metadata:
   labels:
     {{- include "mandari.labels" . | nindent 4 }}
 spec:
-  # Datenbank, Cache und Suchindex nehmen nur Verbindungen aus dieser Installation an.
+  # Datenbank, Cache, Suchindex und Gotenberg nehmen nur Verbindungen aus dieser Installation an.
   podSelector:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [postgres, redis, elasticsearch]
+        values: [postgres, redis, elasticsearch, gotenberg]
       - key: app.kubernetes.io/instance
         operator: In
         values: [{{ .Release.Name }}]

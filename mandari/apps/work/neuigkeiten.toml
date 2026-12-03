@@ -39,6 +39,20 @@ text = """Unter „Verbundene Anwendungen“ in Ihrem Personenmenü und auf Ihre
 
 [[eintrag]]
 datum = 2026-12-02
+version = ""
+bereich = "dokumente"
+titel = "Die Schreibhilfe sucht Fakten aus den Ratsdaten, mit Fundstellen."
+text = """Im KI-Bereich des Editors schalten Sie „Aus den Ratsdaten antworten“ ein und stellen Ihre Frage. Die Antwort nennt ihre Fundstellen als Fußnoten, zeigt, wozu die Ratsdaten nichts liefern, und lässt sich mit Quellenverzeichnis an der Schreibmarke einfügen. An den KI-Dienst geht nur Ihre Frage, nicht Ihr Dokument."""
+
+[[eintrag]]
+datum = 2026-12-02
+version = ""
+bereich = "recherche"
+titel = "Fragen an die Ratsdaten antworten mit Fußnoten und Belegprüfung."
+text = """Die Antwort auf eine Frage unter der Suche sieht jetzt aus wie ein Antwortentwurf: Fundstellen als Fußnoten, offene Punkte getrennt und darüber die Zeile „Belegprüfung“, die zeigt, welche Absätze belegt sind und welche Sie prüfen sollten."""
+
+[[eintrag]]
+datum = 2026-12-02
 version = "0.14.3"
 bereich = "sitzungen"
 titel = "Ihre Position zu einem Tagesordnungspunkt tippen Sie auch frei ein."
