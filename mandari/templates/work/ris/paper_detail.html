@@ -203,6 +203,21 @@
         </div>
         {% endif %}
 
+        {% if aehnliche_vorgaenge %}
+        {% comment %}Inhaltlich verwandte Vorgänge aus der Suche nach Bedeutung (Issue #1694){% endcomment %}
+        <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+            <h3 class="font-semibold text-gray-900 dark:text-white mb-4">Ähnliche Vorgänge</h3>
+            <ul class="space-y-3 text-sm" data-testid="aehnliche-vorgaenge">
+                {% for vorgang in aehnliche_vorgaenge %}
+                <li class="wrap-break-word">
+                    <a href="{% url 'work:ris_paper_detail' org_slug=organization.slug paper_id=vorgang.pk %}" class="font-medium text-gray-900 dark:text-white hover:underline">{{ vorgang.name|default:vorgang.reference|truncatechars:120 }}</a>
+                    <span class="block text-xs text-gray-500 dark:text-gray-400">{{ vorgang.paper_type|default:"Vorgang" }}{% if vorgang.reference %} · {{ vorgang.reference }}{% endif %}{% if vorgang.date %} · {{ vorgang.date|date:"d.m.Y" }}{% endif %}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
         <!-- Quick Actions -->
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
             <h3 class="font-semibold text-gray-900 dark:text-white mb-4">Aktionen</h3>
