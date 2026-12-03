@@ -2762,6 +2762,7 @@ export const documentEditor = defineComponent(() => {
       this.menueSchliessen()
       const ziel = (this as unknown as Record<string, unknown>)[methode]
       if (typeof ziel === 'function') ziel.apply(this, argumente)
+      else console.error(`Alpine Expression Error: ${methode} is not defined (ausMenue)`)
     },
 
     /** Menüpunkt: Menü schließen und ein Feld setzen (Dialog öffnen, Dunkelmodus des Rahmens) */

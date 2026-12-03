@@ -207,6 +207,7 @@ export const menue = defineComponent(() => ({
     this.offen = false
     const ziel = (this as unknown as Record<string, unknown>)[methode]
     if (typeof ziel === 'function') ziel.apply(this, argumente)
+    else console.error(`Alpine Expression Error: ${methode} is not defined (menue.dann)`)
   },
 
   /** Menü schließen und ein Feld der umgebenden Komponente setzen (`@click="setzen('showImageModal', true)"`). */
@@ -222,6 +223,7 @@ export const menue = defineComponent(() => ({
     this.$nextTick(() => {
       const ziel = (this as unknown as Record<string, unknown>)[methode]
       if (typeof ziel === 'function') ziel.apply(this, argumente)
+      else console.error(`Alpine Expression Error: ${methode} is not defined (menue.umschaltenUnd)`)
     })
   },
 }))

@@ -301,10 +301,11 @@ function baumPruefen(knoten, funde) {
       if (ziel?.type === 'MemberExpression') {
         let wurzel = ziel
         while (wurzel.type === 'MemberExpression') wurzel = wurzel.object
-        // `$event.detail` ist ein gewöhnliches Objekt (htmx-Konfiguration), kein DOM-Objekt
+        // `$event.detail.x = …` trifft ein gewöhnliches Objekt (htmx-Konfiguration); tiefer (`detail.elt.…`) kann DOM sein
         const kette = []
         for (let k = ziel; k.type === 'MemberExpression'; k = k.object) kette.unshift(k.computed ? '' : k.property.name)
-        const istDetail = wurzel.type === 'Identifier' && wurzel.name === '$event' && kette[0] === 'detail'
+        const istDetail =
+          wurzel.type === 'Identifier' && wurzel.name === '$event' && kette[0] === 'detail' && kette.length === 2
         if (wurzel.type === 'Identifier' && DOM_WURZELN.has(wurzel.name) && !istDetail) {
           funde.add('Zuweisung an ein DOM-Objekt')
         }
