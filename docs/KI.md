@@ -234,8 +234,11 @@ vergeben darf, wer die Organisationseinstellungen bearbeiten darf (Befehl `work.
   aktiven Mitglieds (kein Gast) an die eingeschaltete Adresse der Organisation geht und laut `Authentication-Results`
   des eigenen Mailservers echt ist (DMARC oder DKIM der Absenderdomain), höchstens 50 je Organisation und 20 je Person
   und Tag; sehen kann die Anfrage nur, wer sie weitergeleitet hat (Hinweis in Work, keine Mail).
-- **Löschen.** Nach dem Entwurf, mit „Verwerfen“ (Befehl `work.inquiry.dismiss`) oder spätestens nach 30 Tagen; im
-  Postfach löscht der Abruf jede Nachricht, auch abgelehnte.
+- **Löschen.** Sofort nach dem Entwurf und mit „Verwerfen“ (Befehl `work.inquiry.dismiss`). Nach 30 Tagen zeigt die
+  Seite eine Anfrage nicht mehr; gelöscht wird sie beim nächsten Lauf von `befehl:anfragen_abholen` (alle fünf Minuten,
+  ohne Postfach täglich um 04:35). Im Postfach löscht der Abruf jede bearbeitete Nachricht, auch abgelehnte, und
+  Nachrichten über 2 MB ungelesen. Nennt der Server keine Größe, liefert er keinen Inhalt oder scheitert die
+  Verarbeitung, bleibt die Nachricht für höchstens drei Abrufe im Postfach und wird dann gelöscht.
 
 ### Auswertung der Anfragen
 
