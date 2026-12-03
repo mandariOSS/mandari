@@ -459,6 +459,16 @@ FAELLE = [
         status=302,
     ),
     Fall(
+        antrag_freigaben.ORDNER_KI_QUELLE,
+        lambda w: {"folder": w.k("ordner2"), "source": True},
+        lambda w: (
+            _url(w, "document_folder_update", folder_id=w.ordner2.pk),
+            {"name": "Leer", "ki_quelle_angezeigt": "1", "ki_quelle": "on"},
+        ),
+        lambda w: DocumentFolder.objects.filter(pk=w.ordner2.pk, ki_quelle=True).exists(),
+        status=302,
+    ),
+    Fall(
         antrag_freigaben.ORDNER_LOESCHEN,
         lambda w: {"folder": w.k("ordner2")},
         lambda w: (_url(w, "document_folder_delete", folder_id=w.ordner2.pk), {}),
@@ -586,7 +596,7 @@ def test_jeder_befehl_hat_einen_fall_und_ist_freigegeben() -> None:
     }
     eigene = {name for (name, _version), handler in get_dispatcher().handlers.items() if handler.__module__ in module}
     assert set(BEFEHLE) == eigene
-    assert len(BEFEHLE) == len(set(BEFEHLE)) == 41
+    assert len(BEFEHLE) == len(set(BEFEHLE)) == 42
     assert all(get_dispatcher().exposure(name, 1) == befehle.FREIGABE for name in BEFEHLE)
 
 

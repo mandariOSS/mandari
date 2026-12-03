@@ -437,6 +437,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.folder.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.folder.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.folder.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.folder.set_ki_source": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.foldershare.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.foldershare.save": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.foldershare.update": (COMMAND, "apps.work", frozenset({INTERN})),

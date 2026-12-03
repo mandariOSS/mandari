@@ -37,6 +37,10 @@
     {
       "name": "Protokolldienst",
       "description": "Rückweg eines angebundenen Protokolldienstes je Session-Mandant: freigegebene Entwürfe der Niederschrift je TOP als Vorschlag für die Protokollführung, dazu der Ereignisfeed der Sitzungen (Planung, Ablauf im Cockpit, Ergebnisse, Rückmeldung zu den Vorschlägen; nur Öffentliches). Anmeldung mit einem an den Mandanten gebundenen Dienstkonto (Scopes niederschrift:vorschlagen und sitzungsereignisse:lesen)."
+    },
+    {
+      "name": "Work",
+      "description": "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten und die Aufgaben, die sie sehen darf; nie Nichtöffentliches. Scope work:lesen; geschrieben wird über die Befehle von Work (work:schreiben)."
     }
   ],
   "paths": {
@@ -13899,6 +13903,35 @@
         ]
       }
     },
+    "/api/mandari/v1/work/": {
+      "get": {
+        "operationId": "apps_work_abfragen_organisationen",
+        "summary": "Meine Organisationen",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrganisationen"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.absence.cancel/v1": {
       "post": {
         "operationId": "befehl_work_absence_cancel_v1",
@@ -24418,6 +24451,83 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.folder.set_ki_source/v1": {
+      "post": {
+        "operationId": "befehl_work_folder_set_ki_source_v1",
+        "summary": "Ordner als Quelle für Entwürfe freigeben",
+        "description": "Gibt einen Ordner als Quelle für KI-Entwürfe frei oder nimmt die Freigabe zurück (Wissensbasis der Fraktion). Freigegeben dürfen Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und darunter an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder Schreibhilfe danach suchen; nie Entwürfe, private oder zurückgezogene Dokumente. Wirksam nur mit einem KI-Endpunkt, der für Inhalte der Organisation zugelassen ist. „Nichtöffentliche Vorgänge“ und Ordner darunter lassen sich nicht freigeben (422). Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.folder.set_ki_source",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.folder.set_ki_source.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.folder.update/v1": {
       "post": {
         "operationId": "befehl_work_folder_update_v1",
@@ -32517,6 +32627,92 @@
         },
         "tags": [
           "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{organisation}/aufgaben/": {
+      "get": {
+        "operationId": "apps_work_abfragen_aufgaben",
+        "summary": "Aufgaben einer Organisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "meine",
+            "schema": {
+              "default": false,
+              "description": "Nur eigene, zugewiesene und geteilte Aufgaben",
+              "title": "Meine",
+              "type": "boolean"
+            },
+            "required": false,
+            "description": "Nur eigene, zugewiesene und geteilte Aufgaben"
+          },
+          {
+            "in": "query",
+            "name": "erledigte",
+            "schema": {
+              "default": false,
+              "description": "Auch erledigte Aufgaben",
+              "title": "Erledigte",
+              "type": "boolean"
+            },
+            "required": false,
+            "description": "Auch erledigte Aufgaben"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkAufgaben"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
         ]
       }
     },
@@ -51487,6 +51683,231 @@
         "title": "VorschlaegeIn",
         "type": "object"
       },
+      "WorkAufgabe": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "type": "string"
+          },
+          "status": {
+            "description": "todo, in_progress oder done",
+            "title": "Status",
+            "type": "string"
+          },
+          "prioritaet": {
+            "description": "urgent, high, medium oder low",
+            "title": "Prioritaet",
+            "type": "string"
+          },
+          "erledigt": {
+            "title": "Erledigt",
+            "type": "boolean"
+          },
+          "erledigt_am": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erledigt Am"
+          },
+          "faellig_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faellig Am"
+          },
+          "sichtbarkeit": {
+            "description": "private, shared oder organization",
+            "title": "Sichtbarkeit",
+            "type": "string"
+          },
+          "zustaendig": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der zuständigen Person",
+            "title": "Zustaendig"
+          },
+          "meine": {
+            "description": "Die Person hat sie angelegt, ist zuständig oder hat sie geteilt bekommen",
+            "title": "Meine",
+            "type": "boolean"
+          },
+          "geaendert_am": {
+            "format": "date-time",
+            "title": "Geaendert Am",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "titel",
+          "beschreibung",
+          "status",
+          "prioritaet",
+          "erledigt",
+          "erledigt_am",
+          "faellig_am",
+          "sichtbarkeit",
+          "zustaendig",
+          "meine",
+          "geaendert_am"
+        ],
+        "title": "WorkAufgabe",
+        "type": "object"
+      },
+      "WorkAufgaben": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkAufgabe"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/WorkSeite"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "WorkAufgaben",
+        "type": "object"
+      },
+      "WorkOrganisation": {
+        "properties": {
+          "kurzname": {
+            "description": "Kurzname wie in /work/<kurzname>/ und in den Adressen der Befehle",
+            "title": "Kurzname",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "gast": {
+            "description": "Gastzugang (ohne Rechte in der Organisation)",
+            "title": "Gast",
+            "type": "boolean"
+          },
+          "rollen": {
+            "items": {
+              "$ref": "#/components/schemas/WorkRolle"
+            },
+            "title": "Rollen",
+            "type": "array"
+          },
+          "rechte": {
+            "description": "Wirksame Rechte der Person (Rechtemodell von Work)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Rechte",
+            "type": "array"
+          },
+          "befehle": {
+            "description": "Präfix der Befehle dieser Organisation",
+            "title": "Befehle",
+            "type": "string"
+          },
+          "aufgaben": {
+            "description": "Adresse der Aufgaben dieser Organisation",
+            "title": "Aufgaben",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kurzname",
+          "name",
+          "gast",
+          "rollen",
+          "rechte",
+          "befehle",
+          "aufgaben"
+        ],
+        "title": "WorkOrganisation",
+        "type": "object"
+      },
+      "WorkOrganisationen": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkOrganisation"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "WorkOrganisationen",
+        "type": "object"
+      },
+      "WorkRolle": {
+        "properties": {
+          "name": {
+            "description": "Name der Rolle in der Organisation",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "WorkRolle",
+        "type": "object"
+      },
+      "WorkSeite": {
+        "properties": {
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "WorkSeite",
+        "type": "object"
+      },
       "befehl.attendance.respond.v1": {
         "title": "Zu- oder Absage zur Sitzung",
         "description": "Eine geladene Person sagt zu oder ab, optional mit Vertretungswunsch. Derselbe Befehl auf allen Wegen der Person: source portal (Standard) die angemeldete Person für sich selbst (mandari Work, Profil Einreichung, Schnittstelle), source link mit dem Token des persönlichen Rückmeldelinks. Einträge des Sitzungsdienstes laufen über session.invitation.record_response; source staff ergibt 422. Rückmeldungen sind bis Sitzungsbeginn möglich, nie bei abgesagten Sitzungen (409). Eine Zusage enthält weder Grund noch Vertretung; sie entlastet eine schon angefragte Stellvertretung, eine Absage mit Vertretungswunsch fragt die hinterlegte Stellvertretung an. Die Quittung nennt die benachrichtigten Personen (benachrichtigt) und die Zahl der Anfragen per Brief (per_brief). Handler: apps.session. Der Grund einer Absage ist Inhalt (x-content): Der Eigentümer speichert ihn verschlüsselt und zeigt ihn nur dem Sitzungsdienst.",
@@ -67090,6 +67511,38 @@
         "examples": [
           {
             "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.folder.set_ki_source.v1": {
+        "title": "Ordner als Quelle für Entwürfe freigeben",
+        "description": "Gibt einen Ordner als Quelle für KI-Entwürfe frei oder nimmt die Freigabe zurück (Wissensbasis der Fraktion). Freigegeben dürfen Abschnitte der Dokumente, die die ganze Organisation sieht, in diesem Ordner und darunter an den KI-Dienst gehen, wenn Antwortentwurf, Fragen an die Ratsdaten oder Schreibhilfe danach suchen; nie Entwürfe, private oder zurückgezogene Dokumente. Wirksam nur mit einem KI-Endpunkt, der für Inhalte der Organisation zugelassen ist. „Nichtöffentliche Vorgänge“ und Ordner darunter lassen sich nicht freigeben (422). Eigene Ordner verwaltet, wer Dokumente anlegen darf, fremde nur mit dem Recht Organisation bearbeiten. Recht in der Organisation: Dokumente anlegen oder Organisation bearbeiten. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "source"
+        ],
+        "properties": {
+          "folder": {
+            "title": "Ordner",
+            "description": "Kennung des Ordners.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "title": "Als Quelle freigegeben",
+            "description": "true gibt den Ordner frei, false nimmt die Freigabe zurück.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "folder": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "source": true
           }
         ]
       },

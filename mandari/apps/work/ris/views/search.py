@@ -16,7 +16,7 @@ from apps.common.mixins import WorkViewMixin
 from apps.work.rahmen import neues_design
 from insight_core.services.search_filters import SearchQuery
 
-from .. import fragen, selectors, services, suche
+from .. import fragen, selectors, services, suche, wissensbasis
 from ._mixins import RISBodiesMixin
 
 
@@ -132,6 +132,9 @@ class RISSearchView(RISBodiesMixin, WorkViewMixin, TemplateView):
             # Das Fragefeld steht nur auf der ganzen Seite; Ausschnitte (Live-Suche je Tastendruck) brauchen weder
             # Schlüssel noch Kontingent
             context["fragen_verfuegbar"] = fragen.verfuegbar(self.organization)
+            context["eigene_quellen"] = context["fragen_verfuegbar"] and wissensbasis.verfuegbar(
+                self.organization, self.membership
+            )
         if suche.zu_kurz(params):
             context["suche_leer"] = True
             return context

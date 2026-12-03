@@ -287,6 +287,10 @@ nicht sehen darf, fehlt in Listen und Einbettungen und ergibt am Objekt 404.
 **Dienste je Mandant** (Scope `sitzung:lesen`, Client Credentials mit `private_key_jwt`): Die Anwendung ist an genau
 einen Session-Mandanten gebunden und liest alles Nichtöffentliche dieses Mandanten, nie das eines anderen (403).
 
+**Bereich der Anwendung:** Wie an allen Eingängen der Schnittstelle gilt eine Anwendung, die eine Kommune selbst
+registriert hat, nur bei dieser Kommune (403 „Die Anwendung ist für eine andere Kommune registriert.“). Den Scope
+`ratsdaten:nichtoeffentlich` können solche Anwendungen heute nicht erhalten; die Prüfung steht trotzdem am Eingang.
+
 **Antworten** tragen `Cache-Control: private, no-store` und `Vary: Authorization`, keine CORS-Freigabe und keinen
 `ETag`. Fehler kommen als `application/problem+json`:
 

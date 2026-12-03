@@ -10,7 +10,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("session", "0071_protokolldienst"),
+        ("session", "0072_oeffentlich_geaendert"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

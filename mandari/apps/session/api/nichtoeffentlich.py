@@ -21,6 +21,8 @@ im Header ``Authorization: Bearer``:
 - **Dienst:** Client Credentials mit ``private_key_jwt``, Scope ``sitzung:lesen`` und Bindung an genau diesen
   Mandanten (``session-mandant:<Kennung>``, ``apps.accounts.oidc.bindings``). Er liest alles Nichtöffentliche des
   Mandanten außer Arbeitsständen, nie einen anderen Mandanten.
+- **Bereich der Anwendung** (#1591): Eine Anwendung, die eine Kommune registriert hat, gilt nur bei dieser Kommune
+  (``OAuthAccess.allows``), wie an allen anderen Eingängen der Schnittstelle.
 
 **Antworten** tragen ``Cache-Control: private, no-store`` und ``Vary: Authorization``, kein CORS und keinen ``ETag``.
 Fehler kommen nach RFC 9457, bei 401 und 403 mit ``WWW-Authenticate`` nach RFC 6750 und RFC 9728. Objekte, die der
@@ -279,6 +281,14 @@ def zugang(request: HttpRequest, tenant: Any) -> Zugang:
                 headers={"WWW-Authenticate": _bearer(request, tenant, error="invalid_token")},
             )
         ) from None
+
+    if not access.allows(bindings.TENANT, str(tenant.pk)):
+        # Eine Anwendung, die eine Kommune registriert hat, gilt nur bei ihr (#1591), wie in Session-API v1, Profil
+        # Einreichung und Befehlen. Heute erreicht keine solche Anwendung diese Ausgabe (der Scope ist für sie nicht
+        # registrierbar); die Regel gilt trotzdem an jedem Eingang
+        raise Abgelehnt(
+            problem(request, 403, "Die Anwendung ist für eine andere Kommune registriert.", kind="keine-berechtigung")
+        )
 
     def fehlender_scope(scope: str) -> Abgelehnt:
         return Abgelehnt(

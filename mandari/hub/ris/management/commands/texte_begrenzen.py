@@ -35,6 +35,7 @@ from django.db.models.signals import post_save
 from django.utils import timezone
 from mandari_dokumente import MAX_TEXT_CHARS, truncation_note
 
+from hub.ris import anreicherung
 from insight_core.models import OParlFile
 
 #: Felder, die das Kürzen ändert (für die Empfänger von ``post_save``, wie bei der Texterkennung)
@@ -104,6 +105,9 @@ def _kuerzen(model: type[Model], kennungen: Sequence[Any]) -> list[Any]:
         geaendert = list(zu_lang.select_for_update().values_list("pk", flat=True))
         if geaendert:
             zu_lang.filter(pk__in=geaendert).update(**werte)
+            if model is OParlFile:
+                # Die Schnittstelle gibt den Text aus (Issue #1229)
+                anreicherung.files(geaendert)
     return geaendert
 
 

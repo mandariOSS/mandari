@@ -352,7 +352,7 @@ class ConnectedApplicationsView(LoginRequiredMixin, View):
 
     def get(self, request: HttpRequest) -> HttpResponse:
         context = {
-            "applications": selectors.connected_applications(request.user),
+            "applications": selectors.connected_applications(request.user, with_uses=True),
             # Rückweg zur Konto- oder Profilseite, von der die Person kam (wie bei den Sicherheitsschlüsseln)
             "next": safe_next_url(request, request.GET.get("next")),
         }
@@ -376,6 +376,20 @@ authorize = only_when_enabled(AuthorizeView.as_view())
 token = only_when_enabled(TokenView.as_view())
 revoke = only_when_enabled(RevokeView.as_view())
 introspect = only_when_enabled(IntrospectView.as_view())
-userinfo = only_when_enabled(dot_views.UserInfoView.as_view())
+
+
+class UserInfoView(dot_views.UserInfoView):  # type: ignore[misc]  # Bibliothek ohne Typen
+    """``userinfo`` nur mit dem Token im Header oder im Formular, nie in der Adresse (RFC 6750, 2.3)."""
+
+    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
+        if "access_token" in request.GET:
+            return JsonResponse(
+                {"error": "invalid_request", "error_description": "Access tokens are not accepted in the URL."},
+                status=400,
+            )
+        return cast(HttpResponseBase, super().dispatch(request, *args, **kwargs))
+
+
+userinfo = only_when_enabled(UserInfoView.as_view())
 jwks = only_when_enabled(dot_views.JwksInfoView.as_view())
 discovery = only_when_enabled(DiscoveryView.as_view())

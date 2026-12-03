@@ -5,6 +5,7 @@ High-performance async database operations with proper upsert support.
 Uses PostgreSQL ON CONFLICT for efficient insert-or-update operations.
 """
 
+import contextlib
 import logging
 import os
 from collections import Counter
@@ -282,18 +283,29 @@ FILE_FIELDS: Final[dict[type, tuple[str, ...]]] = {
 
 def _stamp_update(model: type, update_set: dict[str, Any], *, keep: bool) -> dict[str, Any]:
     """
-    ``oparl_modified`` und ``updated_at`` im ``update_set`` eines Upserts: Ändert er nichts, was ein Empfänger erfahren
-    würde (``ris_events.unchanged``), bleiben beide stehen (Issue #1229).
+    ``oparl_modified``, ``public_modified_at`` und ``updated_at`` im ``update_set`` eines Upserts (Issue #1229).
 
-    Die Schnittstelle gibt ``modified`` aus diesen Spalten aus. Manche Quellen stempeln ``modified`` bei jedem Abruf
-    neu, und ohne eigene Angabe der Quelle zählt ``updated_at``; jeder Vollabgleich verschöbe ``modified`` sonst ohne
-    Ereignis. Das Profil Änderungsfeed von kommParl verlangt für jede Änderung von ``modified`` einen Eintrag. Ob der
-    Abgleich ein Objekt neu schreiben muss, vergleicht er mit dem ``modified`` der Quelle in ``raw_json``
-    (``batch_check_entities_exist``), nicht mit der Spalte.
+    Die Schnittstelle gibt ``modified`` aus ``oparl_modified`` aus (Zeitstempel der Quelle), ohne ihn aus
+    ``public_modified_at``: dem Zeitpunkt, zu dem der Abgleich die Zeile zuletzt mit einem Ereignis geschrieben hat.
+    Das Profil Änderungsfeed von kommParl verlangt für jede Änderung von ``modified`` einen Eintrag.
+
+    - Ändert der Upsert nichts, was ein Empfänger erfahren würde (``ris_events.unchanged``, ``keep``), bleiben
+      ``oparl_modified`` und ``updated_at`` stehen: Manche Quellen stempeln ``modified`` bei jedem Abruf neu. Eine
+      Zeile ohne ``public_modified_at`` (Altbestand) hält das ``modified`` fest, das die Schnittstelle bisher ausgab
+      (``updated_at``).
+    - Sonst ist ``public_modified_at`` jetzt.
+
+    ``updated_at`` stempeln auch Arbeiten an der Zeile, die nichts an der Ausgabe ändern (Status der Texterkennung,
+    Verortung, Löschabgleich); deshalb zählt es für ``modified`` nicht mehr. ``oparl_modified`` bleibt der Zeitstempel
+    der Quelle: Der Abgleich vergleicht damit (gestrichene Beratungen, Löschabgleich). Ob er ein Objekt neu schreiben
+    muss, vergleicht er mit dem ``modified`` der Quelle in ``raw_json`` (``batch_check_entities_exist``).
     """
     if keep:
         update_set["oparl_modified"] = model.oparl_modified  # type: ignore[attr-defined]
+        update_set["public_modified_at"] = func.coalesce(model.public_modified_at, model.updated_at)  # type: ignore[attr-defined]
         update_set["updated_at"] = model.updated_at  # type: ignore[attr-defined]
+    else:
+        update_set["public_modified_at"] = func.now()
     return update_set
 
 
@@ -1649,7 +1661,7 @@ class DatabaseStorage:
         await session.execute(
             update(model)
             .where(model.id == row_id)  # type: ignore[attr-defined]
-            .values(oparl_modified=modified, updated_at=func.now())
+            .values(oparl_modified=modified, public_modified_at=func.now(), updated_at=func.now())
         )
 
     async def _prior(self, session: AsyncSession, model: type, external_id: str) -> ris_events.Prior | None:
@@ -1712,6 +1724,7 @@ class DatabaseStorage:
         source_id = origin.source_id
         if source_id is None:
             return
+        drafts = await self._without_hidden_agenda_items(session, drafts)
         now = datetime.now(UTC)
         occurred_at = modified if modified is not None and modified.utcoffset() is not None and modified <= now else now
         await events.publish_many(
@@ -1734,6 +1747,49 @@ class DatabaseStorage:
         )
         for draft in drafts:
             metrics.record_event_published(draft.type, origin.label)
+
+    async def _without_hidden_agenda_items(
+        self, session: AsyncSession, drafts: list[ris_events.Draft]
+    ) -> list[ris_events.Draft]:
+        """
+        Ein öffentliches Ereignis nennt keinen nichtöffentlichen Tagesordnungspunkt (Issue #1229): ``agenda_item`` und
+        ``previous_agenda_item`` in der Nutzlast fallen weg, wenn der Punkt im Bestand nichtöffentlich ist. Betrifft
+        etwa Beratungen an solchen Punkten; die Ereignisse des Punkts selbst gehen nur an nichtöffentliche Empfänger.
+        Ein Punkt, den der Bestand noch nicht kennt, bleibt genannt (eine Beratung kommt oft vor ihrem Punkt). Eine
+        Abfrage je Aufruf, nur wenn ein öffentliches Ereignis einen Punkt nennt.
+        """
+        keys = ("agenda_item", "previous_agenda_item")
+        named: set[UUID] = set()
+        for draft in drafts:
+            if draft.visibility != ris_events.OEFFENTLICH or draft.aggregate_type == "AgendaItem":
+                continue
+            for key in keys:
+                value = draft.payload.get(key)
+                if not value:
+                    continue
+                with contextlib.suppress(ValueError):
+                    named.add(UUID(str(value)))
+        if not named:
+            return drafts
+        rows = await session.execute(
+            select(OParlAgendaItem.id).where(OParlAgendaItem.id.in_(named), OParlAgendaItem.public.is_(False))
+        )
+        hidden_items = {str(row[0]) for row in rows}
+        if not hidden_items:
+            return drafts
+        result: list[ris_events.Draft] = []
+        for draft in drafts:
+            hidden = [
+                key
+                for key in keys
+                if draft.visibility == ris_events.OEFFENTLICH
+                and draft.aggregate_type != "AgendaItem"
+                and str(draft.payload.get(key) or "") in hidden_items
+            ]
+            if hidden:
+                draft = replace(draft, payload={k: v for k, v in draft.payload.items() if k not in hidden})
+            result.append(draft)
+        return result
 
     async def _body_of_meeting(self, session: AsyncSession, meeting_id: UUID | None) -> UUID | None:
         """Kommune einer Sitzung (zwischengespeichert bis zum Ende des Zyklus)."""
@@ -1813,6 +1869,7 @@ class DatabaseStorage:
                 file_list_url=body.file_list_url,
                 oparl_created=body.oparl_created,
                 oparl_modified=body.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=body.raw_json,
                 # Nur beim Anlegen; update_set lässt die Spalte aus (ENRICHMENT_FIELDS)
                 is_listed=lists_new_bodies(sync_config),
@@ -2133,6 +2190,7 @@ class DatabaseStorage:
                 location_address=meeting.location_address,
                 oparl_created=meeting.oparl_created,
                 oparl_modified=meeting.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=meeting.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -2316,6 +2374,7 @@ class DatabaseStorage:
                 date=paper.date,
                 oparl_created=paper.oparl_created,
                 oparl_modified=paper.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=paper.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -2601,6 +2660,7 @@ class DatabaseStorage:
                 phone=person.phone,
                 oparl_created=person.oparl_created,
                 oparl_modified=person.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=person.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -2665,6 +2725,7 @@ class DatabaseStorage:
                 website=org.website,
                 oparl_created=org.oparl_created,
                 oparl_modified=org.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=org.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -2947,6 +3008,7 @@ class DatabaseStorage:
                 resolution_text=item.resolution_text,
                 oparl_created=item.oparl_created,
                 oparl_modified=item.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=item.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -3019,8 +3081,9 @@ class DatabaseStorage:
         Eine vorhandene Datei schreibt nur ihre eigene Quelle (``_owned_by_source_of``), sonst ``ForeignObjectError``.
         ``paper_id``, ``meeting_id`` und ``agenda_item_id`` kommen aus Verweisen, die nur in der eigenen Quelle
         auflösen; ohne Angabe bleibt ein vorhandener Bezug stehen. Hängt die Datei an einem nichtöffentlichen Punkt
-        (``agenda_item_public``), geht ihr Ereignis nur an Empfänger der Sichtbarkeit ``nichtoeffentlich``: Es nennt
-        die Kennung des Punkts.
+        (``agenda_item_public``), ist ihr Ereignis trotzdem öffentlich, nennt den Punkt aber nicht
+        (``ris_events.without_agenda_item``): Die Schnittstelle gibt die Datei aus, und der Änderungsfeed muss sie
+        nennen (Issue #1229).
 
         Hängt die Datei an einer anderen Vorlage oder Sitzung, bleibt sie dort, solange diese sie nennt
         (``_keep_parents``). Sonst wechselt sie, und das Ereignis nennt die frühere (``previous_paper`` bzw.
@@ -3048,6 +3111,7 @@ class DatabaseStorage:
                 file_date=file.date,
                 oparl_created=file.oparl_created,
                 oparl_modified=file.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=file.raw_json,
                 text_extraction_status="pending",
                 created_at=func.now(),
@@ -3094,6 +3158,11 @@ class DatabaseStorage:
                 ),
             )
             _stamp_update(OParlFile, update_set, keep=keep)
+            if keep:
+                # Größe und Format ergänzt die Ablage der Anwendung (mit Ereignis); ein Abgleich ohne Änderung der
+                # Quelle setzt sie nicht ohne Ereignis zurück (Issue #1229)
+                update_set["size"] = OParlFile.size
+                update_set["mime_type"] = OParlFile.mime_type
 
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
@@ -3117,7 +3186,7 @@ class DatabaseStorage:
                     agenda_item_public
                     and await self._agenda_item_public(session, body_id, agenda_item_id, file.raw_json or {})
                 ):
-                    drafts = [replace(draft, visibility=ris_events.NICHTOEFFENTLICH) for draft in drafts]
+                    drafts = [ris_events.without_agenda_item(draft) for draft in drafts]
                 drafts = [await self._without_hidden_previous(session, body_id, draft) for draft in drafts]
                 await self._emit(session, body_id, drafts, file.oparl_modified)
             await session.commit()
@@ -3290,8 +3359,8 @@ class DatabaseStorage:
         """
         Gespeicherten Dateien, die ein Punkt nur als Verweis nennt, den Bezug zum Punkt (und, wenn leer, zur Sitzung)
         geben; ein vorhandener Bezug zu einem Punkt bleibt. Nur Dateien derselben Quelle; mit ``ris.file.changed``
-        (``added``, neue Zugehörigkeit, Sitzung aus der Zeile), in einer Transaktion. Ein nichtöffentlicher Punkt
-        meldet nur an Empfänger der Sichtbarkeit ``nichtoeffentlich``.
+        (``added``, neue Zugehörigkeit, Sitzung aus der Zeile), in einer Transaktion. Bei einem nichtöffentlichen
+        Punkt nennt das (öffentliche) Ereignis den Punkt nicht (``ris_events.without_agenda_item``, Issue #1229).
         """
         async with self.get_session() as session:
             result = await session.execute(
@@ -3327,7 +3396,7 @@ class DatabaseStorage:
                         agenda_item_id=item_id,
                     )
                 if drafts and not (public and await self._agenda_item_public(session, body_id, item_id, {})):
-                    drafts = [replace(draft, visibility=ris_events.NICHTOEFFENTLICH) for draft in drafts]
+                    drafts = [ris_events.without_agenda_item(draft) for draft in drafts]
                 await self._emit(session, body_id, drafts, None)
             await session.commit()
 
@@ -3355,6 +3424,7 @@ class DatabaseStorage:
                 geojson=location.geojson,
                 oparl_created=location.oparl_created,
                 oparl_modified=location.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=location.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -3421,6 +3491,7 @@ class DatabaseStorage:
                 authoritative=consultation.authoritative,
                 oparl_created=consultation.oparl_created,
                 oparl_modified=consultation.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=consultation.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -3991,6 +4062,7 @@ class DatabaseStorage:
                 end_date=membership.end_date,
                 oparl_created=membership.oparl_created,
                 oparl_modified=membership.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=membership.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -4066,6 +4138,7 @@ class DatabaseStorage:
                 end_date=term.end_date,
                 oparl_created=term.oparl_created,
                 oparl_modified=term.oparl_modified,
+                public_modified_at=func.now(),
                 raw_json=term.raw_json,
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -4391,7 +4464,9 @@ class DatabaseStorage:
         Abbrüche bleiben gezählt.
 
         Liegt ein Text vor (``completed`` mit ``text_content``), meldet ``ris.file.text_extracted`` das in
-        derselben Transaktion (Issue #821): Wer auf das Ereignis hin den Bestand liest, sieht den Text.
+        derselben Transaktion (Issue #821): Wer auf das Ereignis hin den Bestand liest, sieht den Text. Schreibt die
+        Erkennung Text, Seitenzahl oder Prüfsumme, die die Schnittstelle ausgibt, meldet das öffentlich
+        ``ris.file.changed`` mit ``enriched`` (Issue #1229); bloße Statuswechsel melden nichts.
 
         Gespeichert werden höchstens ``MAX_TEXT_CHARS`` Zeichen; die Texterkennung kürzt schon selbst, hier gilt die
         Grenze auch für Texte, die an ihr vorbei kommen (Schnitt vermerkt in ``text_extraction_error``).
@@ -4414,6 +4489,9 @@ class DatabaseStorage:
             values: dict = {
                 "text_extraction_status": status,
                 "text_extraction_started_at": None,
+                # ``modified`` einer Zeile ohne Zeitstempel der Quelle bleibt, was die Schnittstelle bisher ausgab
+                # (``_stamp_update``): Der Status der Erkennung ändert die Ausgabe nicht (Issue #1229)
+                "public_modified_at": func.coalesce(OParlFile.public_modified_at, OParlFile.updated_at),
                 "updated_at": func.now(),
             }
             if undo_attempt:
@@ -4434,10 +4512,40 @@ class DatabaseStorage:
             if status == "completed":
                 values["text_extracted_at"] = datetime.now(UTC)
 
+            # Was die Schnittstelle bisher ausgab: gemeldet wird nur eine Änderung (Issue #1229)
+            vorher = (
+                await session.execute(
+                    select(
+                        OParlFile.text_content, OParlFile.page_count, OParlFile.sha256_hash, OParlFile.deleted
+                    ).where(OParlFile.id == file_id)
+                )
+            ).first()
             stmt = update(OParlFile).where(OParlFile.id == file_id).values(**values).returning(OParlFile.body_id)
             body_id = (await session.execute(stmt)).scalar_one_or_none()
-            if status == "completed" and text_content and await self._events_for(session, body_id):
-                drafts = ris_events.text_extracted_events(file_id, method, len(text_content))
+            enriched = (
+                vorher is not None
+                and not vorher.deleted
+                and any(
+                    neu is not None and neu != alt
+                    for neu, alt in (
+                        (values.get("text_content"), vorher.text_content),
+                        (page_count, vorher.page_count),
+                        (sha256_hash, vorher.sha256_hash),
+                    )
+                )
+            )
+            if (enriched or (status == "completed" and text_content)) and await self._events_for(session, body_id):
+                if enriched:
+                    # Mit dem Ereignis rückt ``modified`` einer Datei ohne Zeitstempel der Quelle vor (Issue #1229):
+                    # Abnehmer mit ``modified_since`` finden den ergänzten Text
+                    await session.execute(
+                        update(OParlFile)
+                        .where(OParlFile.id == file_id, OParlFile.oparl_modified.is_(None))
+                        .values(public_modified_at=func.now())
+                    )
+                drafts = ris_events.enriched_events(file_id) if enriched else []
+                if status == "completed" and text_content:
+                    drafts += ris_events.text_extracted_events(file_id, method, len(text_content))
                 await self._emit(session, body_id, drafts)
             await session.commit()
 

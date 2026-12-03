@@ -165,7 +165,11 @@ def verschieben(kontext: Kontext) -> HandlerResult:
     ziel = zielordner(kontext, kontext.inhalt.get("folder"))
     # „Nichtöffentliche Vorgänge“: weder heraus noch hinein (#873); in einen für Gäste freigegebenen Ordner nur mit
     # Freigaberecht
-    grund = motion.folder_move_denied(ziel) or motion.guest_folder_move_denied(ziel, kontext.membership)
+    grund = (
+        motion.folder_move_denied(ziel)
+        or motion.guest_folder_move_denied(ziel, kontext.membership)
+        or motion.ki_folder_move_denied(ziel, kontext.membership)
+    )
     if grund:
         raise CommandError.of(403, "keine-berechtigung", grund)
     motion.folder = ziel
