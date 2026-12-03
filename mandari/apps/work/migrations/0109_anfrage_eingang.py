@@ -11,7 +11,7 @@ import apps.common.encryption
 class Migration(migrations.Migration):
     dependencies = [
         ("tenants", "0034_ki_credits_monat"),
-        ("work", "0101_anfragestatistik"),
+        ("work", "0108_anfragestatistik"),
     ]
 
     operations = [
