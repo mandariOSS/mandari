@@ -9001,7 +9001,7 @@ Beispiel 1:
 
 ### work.document.record_submission v1
 
-**Einreichung am Dokument festhalten.** Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
+**Einreichung am Dokument festhalten.** Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email); bei einer Verwaltung in einer anderen mandari-Installation mit via entfernt, festgehalten nur durch die Person, die eben eingereicht hat, und nur, wenn die Verbindung der Organisation den Rückmeldestand des Antrags abrufen kann (sonst 404; lehnt die andere Installation den Token ab, 409; nicht erreichbar 503). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -9011,8 +9011,8 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
-| `submission` | ja | Zeichenkette (uuid) | Kennung des Antrags in Session bzw. der Einreichung per E-Mail. |
-| `via` | nein | Code: `session`, `email` | Weg der Einreichung; ohne Angabe session. |
+| `submission` | ja | Zeichenkette (uuid) | Kennung des Antrags in Session (auch in einer anderen Installation) bzw. der Einreichung per E-Mail. |
+| `via` | nein | Code: `session`, `email`, `entfernt` | Weg der Einreichung; ohne Angabe session. entfernt: bei einer Verwaltung in einer anderen mandari-Installation (Issue #542). |
 
 Beispiel 1:
 
@@ -13147,7 +13147,7 @@ Beispiel 1:
 
 ### work.submission_connection.connect v1
 
-**Mit der Verwaltung verbinden.** Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Gespeichert ist nur der Hash des Tokens; die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+**Mit der Verwaltung verbinden.** Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Arbeitet die Verwaltung in einer anderen mandari-Installation, nennt address deren Adresse (https, kein internes Netz): Dann prüft Work Adresse und Token dort und legt den Token mit dem Schlüssel der Organisation verschlüsselt ab, weil er bei jedem Aufruf mitgeht. Sonst ist nur der Hash des Tokens gespeichert. Die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant, wie tenant_ref bei einer anderen Installation). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -13157,12 +13157,22 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `token` | ja | Zeichenkette (höchstens 256 Zeichen) | Einreichungs-Token der Verwaltung, 64 Zeichen. |
+| `address` | nein | Zeichenkette (höchstens 300 Zeichen) | Nur wenn die Verwaltung eine andere mandari-Installation nutzt: deren Adresse, z. B. https://ris.stadt.example (Issue #542). |
 
 Beispiel 1:
 
 ```json
 {
   "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a",
+  "address": "https://ris.musterstadt.example"
 }
 ```
 

@@ -20,6 +20,7 @@ stehen in der gemeinsamen Beschreibung:
 | Adresse | Beschreibung |
 |---|---|
 | `/api/v1/session/` | [Session-API v1](#session-api-v1), auch in der gemeinsamen Beschreibung |
+| `/api/v1/befehle/` | [Befehle zwischen Installationen](#befehle-zwischen-installationen-542): Work einer anderen Installation reicht bei dieser Session ein; Vertrag sind die Schemas im Register, keine eigene Beschreibung |
 | `/api/mandari/v1/<bereich>/<mandant>/befehle/` | [Befehle](#befehle-1588): jede Änderung als Befehl, auch in der gemeinsamen Beschreibung |
 | `/api/mandari/v1/work/` | Abfragen von Work im Namen einer Person (`work:lesen`): Organisationen, Aufgaben ([Eigene Anwendungen](schnittstelle/eigene-anwendungen.md)), auch in der gemeinsamen Beschreibung |
 | `/api/public/v1/` | öffentliche Fraktions-API (Token je Organisation), eigene Beschreibung; öffentliche Doku: docs.mandari.de/work/fraktions-api/ |
@@ -227,9 +228,11 @@ Listen unterstützen `limit` (1–200, Standard 100) und `offset`; `meta.total` 
 
 `GET …/applications/{id}/feedback/` liefert Eingangsnummer und Status, die Vorlage (`converted`,
 `public`, `reference` nur bei veröffentlichter Vorlage), die Stationen der Beratungsfolge und den
-Beschluss. Es gelten die Ö/NÖ-Regeln der OParl-Schnittstelle: Eine nicht-öffentliche Station trägt
-nur `order`, `public: false` und `label: "nicht-öffentlich beraten"`; der Beschluss stammt nur aus
-einer öffentlichen, entscheidenden Station. Bearbeitungsnotizen und andere Interna der Verwaltung
+Beschluss, dazu den Namen der Verwaltung (`tenant_name`). Es gelten die Ö/NÖ-Regeln der OParl-Schnittstelle: Eine
+nicht-öffentliche Station trägt nur `order`, `public: false` und `label: "nicht-öffentlich beraten"`; der Beschluss
+stammt nur aus einer öffentlichen, entscheidenden Station. Öffentliche Stationen tragen eine stabile Kennung (`key`)
+und die Kennung ihrer Sitzung (`meeting`), der Beschluss die Kennung seiner Station (`station`): Damit meldet eine
+andere Installation jeden Termin und jedes Ergebnis genau einmal (#542). Bearbeitungsnotizen und andere Interna der Verwaltung
 werden nie ausgeliefert. Anträge anderer Tokens bzw. Organisationen antworten mit 404. Die Antwort
 auf `…/applications/submit/` enthält die URL unter `feedback`.
 
@@ -247,8 +250,31 @@ ergeben 422 mit `errors` (`type` `befehl`). `co_signers` bleibt Text bis 5000 Ze
 gespeichert. Ein Zielgremium, das es beim Mandanten nicht gibt, bleibt unbeachtet; ein inaktives Zielgremium wird
 ebenfalls übergangen, der Antrag geht dann ohne Zielgremium ein.
 
-Externe Work-Installationen reichen über diesen Endpunkt mit einem API-Token des Mandanten ein. Neue Anwendungen
-nutzen das [Profil Einreichung](#profil-einreichung-1228) mit Anmeldung über den OpenID-Connect-Anbieter.
+Andere Werkzeuge reichen über diesen Endpunkt mit einem API-Token des Mandanten ein. mandari Work einer anderen
+Installation nutzt den [Weg zwischen Installationen](#befehle-zwischen-installationen-542), neue Anwendungen das
+[Profil Einreichung](#profil-einreichung-1228) mit Anmeldung über den OpenID-Connect-Anbieter.
+
+### Befehle zwischen Installationen (#542)
+
+Läuft mandari Work in einer anderen Installation als die Session der Verwaltung, sendet Work dieselben Befehle wie im
+selben Prozess, nur mit dem `HttpClient` (`hub.commands.clients`, [ADR A6](adr/20260929-befehle-synchron.md)). Die
+Verwaltung stellt der Fraktion dafür ein Einreichungs-Token aus (Einstellungen › Datenschutz und Zugänge, „Anträge
+einreichen“); die Fraktion trägt in Work die Adresse der Installation und das Token ein.
+
+| Adresse | Inhalt |
+|---|---|
+| `GET /api/v1/befehle/` | Verbindung prüfen: `mandant` (wie `tenant_ref`, `session:<uuid>`), `name`, `kurzname`, `befehle` und `rueckmeldung` (Adresse des Rückmeldestands mit `{id}`) |
+| `POST /api/v1/befehle/<befehl>/v<version>` | `submission.submit` und `submission.withdraw`, Inhalt wie im Register (`hub/contracts/schemas`), mit Anlagen als `multipart/form-data` |
+
+- **Anmeldung:** `Authorization: Bearer <Einreichungs-Token>`, Regeln wie in der Session-API v1: gültig, Mandant
+  aktiv, „Anträge einreichen“ (sonst 403), erlaubte IP-Adressen (403), Ratenlimit des Tokens (429 mit
+  `Retry-After`). Access-Tokens des OpenID-Connect-Anbieters gelten hier nicht.
+- **Mandant und Auslöser** stehen im Token (`system:session.api-token.<Kennung>`), nie in der Anfrage. Ein
+  abweichender Header `Mandari-Tenant` und andere Befehle ergeben 403. Die Einreichung gehört zum Token; eine
+  Organisation der anderen Installation kennt Session nicht.
+- **`Idempotency-Key` ist Pflicht** (400 ohne). Eine Wiederholung mit demselben Schlüssel liefert dieselbe Quittung,
+  derselbe Schlüssel mit anderem Inhalt 422. Erfolg 201 mit der Quittung, Fehler nach RFC 9457.
+- **Rückmeldestand** mit demselben Token über die Session-API v1 (Adresse aus `rueckmeldung`).
 
 ### Anmeldung an der Session-API v1
 
