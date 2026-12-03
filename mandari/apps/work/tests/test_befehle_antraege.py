@@ -621,7 +621,7 @@ def test_jeder_befehl_hat_einen_fall_und_ist_freigegeben() -> None:
     }
     eigene = {name for (name, _version), handler in get_dispatcher().handlers.items() if handler.__module__ in module}
     assert set(BEFEHLE) == eigene
-    assert len(BEFEHLE) == len(set(BEFEHLE)) == 42
+    assert len(BEFEHLE) == len(set(BEFEHLE)) == 43
     assert all(get_dispatcher().exposure(name, 1) == befehle.FREIGABE for name in BEFEHLE)
 
 
