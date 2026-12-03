@@ -34,10 +34,15 @@ Ohne Endung entscheidet der `Accept`-Kopf (Vorgabe Turtle); die Antwort nennt di
 `Content-Location` und trägt `Vary: Accept`. Jede Antwort verweist im `Link`-Kopf (`rel="alternate"`) auf alle
 drei Formen. Unbekannte Endungen ergeben `404`.
 
-Die Adressen bauen auf `SITE_URL` auf, nicht auf dem Host der Anfrage. Sie sind zugleich die Kennungen der
-Kataloge; die Kennungen der Datensätze sind Hash-Adressen im Katalog der Kommune
-(`…/body/<uuid>/catalog#sitzungen`). Ein Datensatz hat im Gesamtkatalog und im Katalog seiner Kommune dieselbe
-Kennung; Portale erkennen ihn so wieder.
+Die Adressen bauen auf `SITE_URL` auf, nicht auf dem Host der Anfrage. Die Kennungen der Kataloge bilden sich aus
+denselben Pfaden auf der **festgeschriebenen Basisadresse** der Installation (Issue #733,
+[ADR kanonisches Modell](adr/20260929-kanonisches-modell.md)); die Kennungen der Datensätze sind Hash-Adressen im
+Katalog der Kommune (`…/body/<uuid>/catalog#sitzungen`, ebenso `dct:identifier`). Solange `SITE_URL` gleich der
+Basis ist (auf mandari.de: `https://mandari.de`), ist die Kennung eines Katalogs zugleich seine Adresse. Zieht die
+Installation auf eine andere Domain um, bleiben die Kennungen; abgerufen wird unter der neuen Domain
+(Zugriffsadressen, Webseiten, `Link`, `Content-Location`), und die alte Domain sollte auf die neue weiterleiten.
+Portale erkennen ihre Datensätze so wieder, statt jeden doppelt zu führen. Ein Datensatz hat im Gesamtkatalog und
+im Katalog seiner Kommune dieselbe Kennung.
 
 ## Inhalt je Kommune
 
@@ -178,6 +183,35 @@ das sie dort verlöre, würde ihre Datensätze löschen.
 Ein vorgeschalteter Reverse-Proxy muss `/data/dcat/*` an die Anwendung weiterreichen; das `Caddyfile` der
 Community Edition tut das. Installationen mit eigener Proxy-Konfiguration tragen den Pfad dort nach.
 
+## Einschalten auf mandari.de
+
+Was im Code fehlte (Kennungen aus der festgeschriebenen Basis, Herausgeber und Kontakt, SHACL-Prüfung in der CI,
+HVD-Entscheidung), ist erledigt. Der Betrieb schaltet in dieser Reihenfolge ein:
+
+1. **Umgebung der Anwendung** (Web und Worker):
+
+   ```bash
+   DCAT_ENABLED=true
+   DCAT_PUBLISHER_NAME=mandari
+   DCAT_PUBLISHER_URL=https://mandari.de
+   DCAT_CONTACT_EMAIL=hello@mandari.de   # dasselbe Funktionspostfach wie System.contactEmail der Schnittstelle
+   ```
+
+   `DCAT_CONTRIBUTOR_ID` bleibt leer bis Schritt 5.
+2. **Proxy:** `/data/dcat/*` an die Anwendung weiterreichen (im `Caddyfile` der Community Edition schon enthalten;
+   auf mandari.de zusätzlich in der eigenen Proxy-Konfiguration prüfen).
+3. **Prüfen:** `curl -sI https://mandari.de/data/dcat/catalog.ttl` (200, `text/turtle`), `…/catalog.jsonld` und
+   `…/catalog.rdf`; in der Ausgabe Herausgeber „mandari“, Kontakt `mailto:hello@mandari.de`, Kennungen unter
+   `https://mandari.de/data/dcat/…`, keine Kommune ohne offene Lizenz. Danach den Gesamtkatalog und einen
+   Kommunenkatalog im [DCAT-AP.de-Validator](https://www.itb.ec.europa.eu/shacl/dcat-ap.de/upload) (Profil
+   „DCAT-AP.de 3.0 – Spezifikation“) hochladen; erwartet: keine Verstöße (die CI prüft dieselben Regeln).
+4. **Testharvest** mit einem CKAN samt ckanext-dcat in einer Testumgebung (Harvest-Quelle „DCAT RDF Harvester“ mit
+   `https://mandari.de/data/dcat/catalog.ttl`).
+5. **Anmeldung als Datenbereitsteller** (Außenkontakt, macht Sven): bei Open.NRW *oder* GovData, nicht bei beiden
+   (Open.NRW leitet an GovData weiter, sonst entstehen Dubletten). Harvesting-Quelle:
+   `https://mandari.de/data/dcat/catalog`. Die vergebene Kennung als `DCAT_CONTRIBUTOR_ID` eintragen
+   (`http://dcat-ap.de/def/contributors/…`) und die Anwendung neu starten.
+
 ## So sammelt ein Datenportal den Katalog ein
 
 1. **Vorher prüfen:** Katalog unter `/data/dcat/catalog.ttl` abrufen und im
@@ -212,9 +246,16 @@ Community Edition tut das. Installationen mit eigener Proxy-Konfiguration tragen
 
 ## Nicht enthalten
 
-- **HVD-Kennzeichnung** (`dcatap:applicableLegislation`, `dcatap:hvdCategory`): Ratsinformationen gehören zu
-  keiner Kategorie der Durchführungsverordnung (EU) 2023/138 über hochwertige Datensätze; der Katalog kennzeichnet
-  deshalb nichts.
+- **HVD-Kennzeichnung** (`dcatap:applicableLegislation`, `dcatap:hvdCategory`): Die Durchführungsverordnung
+  (EU) 2023/138 über hochwertige Datensätze kennt sechs Kategorien: Georaum, Erdbeobachtung und Umwelt, Meteorologie,
+  Statistik, Unternehmen und Eigentümerschaft von Unternehmen, Mobilität. Sitzungen, Vorlagen, Beschlüsse und Gremien
+  gehören zu keiner davon, auch nicht die Orte, die mandari aus Vorlagen erkennt (sie sind keine amtlichen
+  Geobasisdaten wie Verwaltungseinheiten, Adressen oder Flurstücke). Eine Kennzeichnung ohne Grundlage verfälschte
+  die Auswertungen der Portale und die Berichte der Mitgliedstaaten; der Katalog kennzeichnet deshalb nichts als HVD
+  (Test `test_keine_hvd_kennzeichnung`). Kommt ein Datensatz hinzu, der in eine Kategorie fällt, bekommt er
+  `dcatap:applicableLegislation <http://data.europa.eu/eli/reg_impl/2023/138/oj>` und `dcatap:hvdCategory` aus dem
+  Vokabular der HVD-Kategorien des Amts für Veröffentlichungen der EU; dann gehören die SHACL-Regeln von DCAT-AP HVD
+  in die Prüfung.
 - CKAN-kompatible Lese-API, schema.org-Angaben in den Seiten des Bürgerportals und eine Fehlerliste der
   SHACL-Prüfung in der Oberfläche (weitere Teile von #104).
 - Blättern (Hydra): Ein Katalog einer Kommune hat drei Datensätze, der Gesamtkatalog drei je Kommune.
@@ -225,7 +266,7 @@ Community Edition tut das. Installationen mit eigener Proxy-Konfiguration tragen
 |---|---|
 | `hub/adapters/dcat/vokabular.py` | kontrollierte Vokabulare, Zuordnung der Lizenzen, Raumbezug |
 | `hub/adapters/dcat/katalog.py` | Katalogmodell und die drei Datensätze einer Kommune (ohne Django und RDF) |
-| `hub/adapters/dcat/adressen.py` | Basis der Adressen, Prüfung fremder Webadressen und E-Mail-Adressen |
+| `hub/adapters/dcat/adressen.py` | Basis der Adressen und der Kennungen, Prüfung fremder Webadressen und E-Mail-Adressen |
 | `hub/adapters/dcat/rdf.py` | Serialisierung als Turtle, RDF/XML und JSON-LD |
 | `hub/adapters/dcat/http.py` | Formen, Inhaltsaushandlung, Zwischenspeicher, Absagen |
 | `hub/adapters/dcat/aggregator.py` | Kataloge des Aggregators, Routen in `urls.py` |
