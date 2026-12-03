@@ -161,4 +161,11 @@ __all__ = [
     "_get_org_folder_or_404",
 ]
 
+from .organisationen import (  # noqa: E402,F401
+    GeteilterAnhangView,
+    GeteiltesDokumentExportView,
+    GeteiltesDokumentView,
+    MitUnsGeteiltView,
+    TeilenMitOrganisationenView,
+)
 from .ris import MotionSubmitToAdministrationView  # noqa: E402,F401
