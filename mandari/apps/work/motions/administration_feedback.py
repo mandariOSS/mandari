@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from django.db.models import Case, CharField, F, OuterRef, Q, QuerySet, Subquery, Value, When
-from django.db.models.fields.json import KT
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
@@ -296,7 +296,9 @@ def with_administration_reference(queryset: QuerySet[Motion]) -> QuerySet[Motion
         .values("published_reference")[:1]
     )
     # Andere Installation (Issue #542): Nummer aus dem zuletzt abgerufenen Stand, nur bei veröffentlichter Vorlage
-    remote_reference = KT("remote_submission__feedback__paper__reference")
+    # Über F() statt KT("remote_submission__feedback__…"): KT löst eine rückwärtige 1:1-Beziehung auf deren
+    # Primärschlüssel auf und wendet die Schlüssel darauf an (PostgreSQL: „operator does not exist: uuid #>>“)
+    remote_reference = KeyTextTransform("reference", KeyTransform("paper", F("remote_submission__feedback")))
     return queryset.annotate(
         administration_reference=Coalesce(
             Subquery(first_paper, output_field=CharField()), remote_reference, output_field=CharField()
