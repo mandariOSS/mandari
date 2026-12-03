@@ -68,6 +68,15 @@ Symbole, persönlich oder am Telefon: Beide öffnen die Seite, eine Person start
 an. Stimmen die Symbole überein, ist das Mitglied bestätigt; der Vergleich der Sicherheitsnummer bleibt möglich."""
 
 [[eintrag]]
+datum = 2026-12-03
+version = "0.14.4"
+bereich = "ueberall"
+titel = "Diese Version bereitet den Umzug der KI zu Hetzner vor."
+text = """An der Bedienung von Work ändert sich nichts. Mit dieser Version können die KI-Funktionen bei Hetzner in \
+Rechenzentren in der Europäischen Union laufen. Außerdem stören Wartungsaufgaben am Morgen den Betrieb nicht mehr, \
+und wer eine Einreichung über den Link in der E-Mail bestätigt, kommt wieder in jedem Browser durch."""
+
+[[eintrag]]
 datum = 2026-12-02
 version = ""
 bereich = "person"
