@@ -126,3 +126,12 @@ Alpine.data('sitzungsKalender', sitzungsKalender)
 import { terminVorschlaege } from '../alpine/termin-umfrage'
 
 Alpine.data('terminVorschlaege', terminVorschlaege)
+
+// ---- Ende-zu-Ende-Verschlüsselung (#1697): Kommentare, Eingabe, Einrichtung; Bibliothek erst bei Bedarf ----------
+import { e2eEinrichtung, e2eKommentar, e2eKommentarFormular } from '../alpine/e2e'
+import { abmeldenBeobachten } from '../e2e/lokal'
+
+Alpine.data('e2eKommentar', e2eKommentar)
+Alpine.data('e2eKommentarFormular', e2eKommentarFormular)
+Alpine.data('e2eEinrichtung', e2eEinrichtung)
+abmeldenBeobachten()

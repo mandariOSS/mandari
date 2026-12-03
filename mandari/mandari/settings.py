@@ -97,6 +97,12 @@ from apps.common.module import startseite as _startseite  # noqa: E402
 
 MANDARI_MODULE = _module_aus_umgebung(os.environ)
 
+# Prozessrolle des Webprozesses (Issue #1593, apps/common/prozessrolle.py): web-app (Standard) beantwortet alle
+# Adressen, web-public nur die des Bürgerportals (eigener Dienst mit eigenem Pool und eigenen Grenzen)
+from apps.common import prozessrolle as _prozessrolle  # noqa: E402
+
+PROZESSROLLE = _prozessrolle.aus_umgebung(os.environ, MANDARI_MODULE)
+
 
 # Application definition
 
@@ -237,6 +243,8 @@ MIDDLEWARE = [
 ]
 # Middleware abgeschalteter Module entfällt: Sie leitete in deren Adressen weiter (Issue #1594)
 MIDDLEWARE = [eintrag for eintrag in MIDDLEWARE if _module_fuer(eintrag) <= MANDARI_MODULE]
+# Rolle web-public: Grenze auf die Adressen des Bürgerportals vor Sitzung und Anmeldung (apps/common/prozessrolle.py)
+MIDDLEWARE = _prozessrolle.middleware(MIDDLEWARE, PROZESSROLLE)
 
 # Wartungsmodus (apps/common/maintenance.py, Issue #588): Der Schalter in den Systemeinstellungen
 # wirkt nur, wenn die Durchsetzung an ist. Die Tests schalten sie ab (jede Anfrage läse sonst die
@@ -1005,6 +1013,10 @@ INSIGHT_CHAT_DAILY_MAX_CALLS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_CALLS"
 INSIGHT_CHAT_DAILY_MAX_TOKENS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_TOKENS", "1000000"))
 # Höchstens so viele Antworten des KI-Assistenten laufen zugleich (Belegung vor dem Anbieteraufruf)
 INSIGHT_CHAT_MAX_CONCURRENT = int(os.environ.get("INSIGHT_CHAT_MAX_CONCURRENT", "8"))
+# KI-Assistent im Bürgerportal ein oder aus (Issue #1767), unabhängig von Zusammenfassungen und KI-Verortung, die am
+# Schalter „KI im Bürgerportal aktiviert“ der KI-Einstellungen hängen. Aus: keine Antworten, die Seite meldet „nicht
+# verfügbar“, kein Eintrag in der Navigation.
+INSIGHT_KI_ASSISTENT = os.environ.get("INSIGHT_KI_ASSISTENT", "true").lower() in ("true", "1", "yes")
 # Adresssuche der Nachbarschaftsseite ohne Straßenverzeichnis: Abrufe beim Geokodierdienst je Aufrufer und insgesamt
 # je Minute (Treffer aus dem Cache zählen nicht)
 INSIGHT_PHOTON_PER_IP_MINUTE = int(os.environ.get("INSIGHT_PHOTON_PER_IP_MINUTE", "25"))

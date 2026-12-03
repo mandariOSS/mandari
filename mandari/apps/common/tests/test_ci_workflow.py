@@ -424,6 +424,24 @@ def test_migrationstests_im_eigenen_job() -> None:
     assert "postgres" in job["services"]
 
 
+def test_migrationstests_in_teilen_nach_den_gewaehlten_laufzeiten() -> None:
+    """Issue #1113: zwei Teile mit denselben Laufzeiten wie "Test"; jeder Teil legt sein eigenes Protokoll ab."""
+    job = _jobs()["migrationstests"]
+    teile = job["strategy"]["matrix"]["teil"]
+    assert teile == list(range(1, len(teile) + 1)) and len(teile) >= 2
+    assert job["strategy"]["fail-fast"] is False
+    aufruf = _pytest_aufruf("migrationstests")
+    assert f"--teil=${{{{ matrix.teil }}}}/{len(teile)}" in aufruf and '--testdauern="$TESTDAUERN"' in aufruf
+    holen = [s for s in job["steps"] if "--nach-kennung" in s.get("run", "")]
+    assert len(holen) == 1 and holen[0]["env"]["KENNUNG"] == "${{ needs.changes.outputs.testdauern }}"
+    assert job["permissions"]["actions"] == "read"
+    ablegen = [s for s in job["steps"] if str(s.get("with", {}).get("name", "")).startswith("testteil-")]
+    assert len(ablegen) == 1 and ablegen[0]["with"]["name"] == "testteil-migrationstests-${{ matrix.teil }}"
+    # Test-Ergebnis sammelt alle Protokolle, auch die der Teile der Migrationstests
+    sammeln = [s for s in _jobs()["test-ergebnis"]["steps"] if s.get("with", {}).get("pattern") == "testteil-*"]
+    assert len(sammeln) == 1
+
+
 def test_test_ergebnis_prueft_coverage_auch_ohne_migrationsjob() -> None:
     """Ohne !cancelled() übersprünge GitHub den Job mit dem nicht nötigen Migrationsjob – samt Coverage-Grenze."""
     job = _jobs()["test-ergebnis"]
