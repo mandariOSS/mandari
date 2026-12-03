@@ -5,6 +5,7 @@ Mitglieder, eingebettet auf der Einladungsseite, im Briefkopf über das Feld gel
 
 from __future__ import annotations
 
+import importlib
 import io
 import re
 from pathlib import Path
@@ -15,7 +16,7 @@ from django.core import mail
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import Client
+from django.test import Client, override_settings
 from django.urls import reverse
 from PIL import Image
 
@@ -153,6 +154,86 @@ def test_briefkopf_liest_das_logo_ueber_das_feld(org: Organization) -> None:
     _logo_hochladen(org)
     briefkopf = OrganizationLetterhead.objects.create(organization=org, name="Standard", header_logo_enabled=True)
     assert _logo_daten(briefkopf) == PNG
+
+
+def test_nie_ueber_die_medienadresse(org: Organization, make_member: Any, client_for: Any) -> None:
+    """Auch Altbestand im Klartext (vor ``dateien_verschluesseln``) geht nicht über ``/media/`` hinaus."""
+    name = org.logo.storage.save("organizations/logos/alt.png", ContentFile(PNG))
+    adresse = f"/media/{name}"
+
+    assert Client().get(adresse).status_code == 404
+    assert client_for(make_member(org).user).get(adresse).status_code == 404
+
+
+def test_loeschen_haken_nimmt_den_datenschluessel_mit(org: Organization) -> None:
+    """Der „Löschen“-Haken im Formular (Admin) leert nur den Namen; der Datenschlüssel darf nicht stehen bleiben."""
+    gespeichert = _logo_hochladen(org)
+    Organization._meta.get_field("logo").save_form_data(gespeichert, False)
+    gespeichert.save()
+
+    danach = Organization.objects.get(pk=org.pk)
+    assert not danach.logo and danach.logo_schluessel is None
+
+
+def test_rueckweg_sperre_zaehlt_nur_dateien() -> None:
+    """Ein Datenschlüssel ohne Datei hält ``tenants.0038`` nicht auf, eine verschlüsselte Datei schon."""
+    from django.apps import apps
+
+    from apps.common.migration_rueckweg import befunde
+
+    migration = importlib.import_module("apps.tenants.migrations.0038_verschluesseltes_logo").Migration
+    operationen = migration.operations[:-1]
+    ohne = Organization.objects.create(name="Ohne Datei", slug="ohne-datei")
+    Organization.objects.filter(pk=ohne.pk).update(logo="", logo_schluessel=b"x")  # Stand vor diesem Fix
+    assert befunde("tenants", operationen, apps) == []
+
+    Organization.objects.create(
+        name="Mit Datei", slug="mit-datei", logo="organizations/logos/a.png", logo_schluessel=b"x"
+    )
+    assert befunde("tenants", operationen, apps) == ["Organization.logo: Dateien noch verschlüsselt"]
+
+
+def test_altes_logo_erst_nach_dem_speichern_geloescht(
+    org: Organization, django_capture_on_commit_callbacks: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    erstes = _logo_hochladen(org)
+    alter_name = str(erstes.logo.name)
+
+    def scheitert(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("Datenbank weg")
+
+    monkeypatch.setattr(services, "_save_organization", scheitert)
+    with pytest.raises(RuntimeError):
+        _logo_hochladen(Organization.objects.get(pk=org.pk))
+    assert erstes.logo.storage.exists(alter_name)  # die Organisation zeigt weiter darauf
+    assert Organization.objects.get(pk=org.pk).logo.read() == PNG
+
+    monkeypatch.undo()
+    with django_capture_on_commit_callbacks(execute=True):
+        zweites = _logo_hochladen(Organization.objects.get(pk=org.pk))
+    assert zweites.logo.name != alter_name
+    assert not erstes.logo.storage.exists(alter_name)
+
+
+def test_bestand_mit_langem_namen_bleibt_in_der_spalte(org: Organization) -> None:
+    """Der neue Name ist der alte mit Zusatz: Er darf die Spalte (100 Zeichen) nicht sprengen, auch nach dem Rückweg."""
+    laenge = Organization._meta.get_field("logo").max_length
+    assert laenge is not None
+    name = org.logo.storage.save("organizations/logos/" + "l" * 76 + ".png", ContentFile(PNG))
+    assert len(name) == laenge
+    Organization.objects.filter(pk=org.pk).update(logo=name, logo_schluessel=None)
+
+    call_command("dateien_verschluesseln", "--feld", "tenants.Organization.logo", stdout=io.StringIO())
+    verschluesselt = Organization.objects.get(pk=org.pk)
+    assert verschluesselt.logo_schluessel and len(str(verschluesselt.logo.name)) <= laenge
+
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        call_command(
+            "dateien_verschluesseln", "--feld", "tenants.Organization.logo", "--rueckwaerts", stdout=io.StringIO()
+        )
+    zurueck = Organization.objects.get(pk=org.pk)
+    assert zurueck.logo_schluessel is None and len(str(zurueck.logo.name)) <= laenge
+    assert zurueck.logo.read() == PNG
 
 
 def test_bestand_wird_verschluesselt(org: Organization) -> None:

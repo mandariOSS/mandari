@@ -396,13 +396,18 @@ deshalb verschlüsselt wie die Anhänge (`VerschluesseltesBildfeld`, Spalte `log
 sie über `/work/<organisation>/logo/` (`work:organization_logo`): nur an Mitglieder, auch an Gäste und
 Mitgliedschaften im Auslauf, nur wenn der Inhalt an der Signatur ein Rasterbild ist, mit `Cache-Control: private`.
 Die Adresse (`Organization.logo_url`) wechselt mit jedem Hochladen. Die Einladungsseite (noch kein Mitglied) bettet
-das Logo als `data:`-Adresse ein; Briefkopf-Export (PDF, DOCX) liest es über das Feld. Logos der Parteien
+das Logo als `data:`-Adresse ein; Briefkopf-Export (PDF, DOCX) liest es über das Feld. Unter `/media/` sind
+`organizations/logos/` geschützt, auch für Altbestand im Klartext vor `dateien_verschluesseln`. Ein ersetztes Logo
+wird erst gelöscht, wenn das neue samt Schlüssel gespeichert ist. Logos der Parteien
 (`tenants.PartyGroup`) gehören zur Plattform und bleiben unverschlüsselt, ebenso das öffentlich gezeigte Logo des
 Session-Mandanten (Grund „Öffentlich“).
 
 `save(update_fields=[…])` mit einem verschlüsselten Dateifeld, aber ohne dessen Spalte `<feld>_schluessel`, bricht
 mit einem Fehler ab, bevor etwas geschrieben wird: Sonst stünde die neue Datei ohne ihren Datenschlüssel in der
-Datenbank und wäre verloren. Wer eine Datei über das Feld löscht, leert auch die Schlüsselspalte.
+Datenbank und wäre verloren. Wer eine Datei über das Feld löscht oder ihren Namen leert („Löschen“-Haken im
+Formular), leert beim Speichern auch die Schlüsselspalte; die Rückweg-Sperre zählt nur Zeilen mit Datei.
+`dateien_verschluesseln` hält neue Dateinamen in der Länge der Spalte und lässt eine Zeile, die die Datenbank abweist,
+unverändert (als Fehler gemeldet, die übrigen laufen weiter).
 
 ### 1.3 Schnittstelle für Suche und KI
 

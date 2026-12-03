@@ -2235,17 +2235,20 @@ def update_general_settings(
     if secondary_color and HEX_COLOR_RE.match(secondary_color):
         organization.secondary_color = secondary_color
         felder.append("secondary_color")
+    altes_logo = str(organization.logo.name or "")
+    speicher = organization.logo.storage
     if logo is not None:
         _pruefe_bild(logo, "Logo")
-        if organization.logo:
-            organization.logo.delete(save=False)
         organization.logo = logo
         felder += ["logo", "logo_schluessel"]  # das Logo liegt verschlüsselt, sein Datenschlüssel gehört dazu
     if remove_logo and organization.logo:
-        organization.logo.delete(save=False)
-        organization.logo = None
+        organization.logo = None  # leert beim Speichern auch den Datenschlüssel
         felder += ["logo", "logo_schluessel"]
     _save_organization(organization, update_fields=felder)
+    if altes_logo and altes_logo != str(organization.logo.name or ""):
+        # Erst wenn das neue Logo samt Schlüssel gespeichert ist: Scheitert das Verschlüsseln oder die Datenbank,
+        # zeigt die Organisation weiter auf ihr bisheriges Logo
+        transaction.on_commit(lambda: speicher.delete(altes_logo))
 
 
 def update_contact_settings(

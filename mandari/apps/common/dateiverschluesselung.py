@@ -174,6 +174,14 @@ class VerschluesseltesDateifeld(models.FileField):
             raise ValueError(f"{self.feldname}: kein Mandant – get_encryption_organization() fehlt oder ist leer.")
         return TenantEncryption(mandant)
 
+    def pre_save(self, model_instance: models.Model, add: bool) -> Any:
+        datei = super().pre_save(model_instance, add)
+        if not datei:
+            # Ohne Datei kein Datenschlüssel: Der „Löschen“-Haken im Formular leert nur den Namen. Die Schlüsselspalte
+            # steht nach dem Dateifeld und wird deshalb danach gelesen
+            setattr(model_instance, self.schluessel_attname, None)
+        return datei
+
     def einpacken(self, instance: models.Model, datenschluessel: bytes) -> bytes:
         """Datenschlüssel mit dem Mandantenschlüssel einpacken (Format der Binärfelder, ``rotate_encryption``)."""
         return self._verschluesselung(instance).encrypt_bytes(datenschluessel)
