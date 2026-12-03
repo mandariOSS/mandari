@@ -22,7 +22,7 @@ from apps.common.params import uuid_param
 from hub.ris import selectors as ris_selectors
 
 from .. import throttle
-from ..models import OParlPerson, PublicQuestion
+from ..models import PublicQuestion
 from ..services import personen_liste, personen_sichtbarkeit, question_service
 from ._helpers import ActiveBodyRequiredMixin, get_active_body, link_confirmation
 
@@ -271,7 +271,9 @@ class AskQuestionView(QuestionsEnabledRequiredMixin, FormView):
 
     def dispatch(self, request, *args, **kwargs):
         self.active_body = get_active_body(request)
-        self.person = get_object_or_404(OParlPerson, pk=kwargs["pk"], deleted=False)
+        self.person = ris_selectors.existing_persons_by_ids([kwargs["pk"]]).first()
+        if self.person is None:
+            raise Http404
         if self.active_body and self.person.body_id != self.active_body.id:
             raise Http404
         if not question_service.is_mandate_holder(self.person) or not personen_sichtbarkeit.ist_oeffentlich(

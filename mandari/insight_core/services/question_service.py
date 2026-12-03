@@ -107,13 +107,12 @@ def mandate_memberships(person_ref):
     Hauptorgan (ohne Verwaltungs-/Protokollrollen). ``person_ref`` kann eine
     Person oder ein OuterRef("pk") sein.
     """
-    from ..models import OParlMembership, withdrawn_q
+    from hub.ris import selectors as ris_selectors
 
     faction = _faction_org_q()
     qs = (
         # Nur sichtbare Mitgliedschaften: ohne gelöschte Mitgliedschaften und Gremien und ohne zurückgenommene
-        OParlMembership.objects.filter(person=person_ref, deleted=False, organization__deleted=False)
-        .exclude(withdrawn_q("organization"))
+        ris_selectors.visible_memberships_of(person_ref)
         .filter(_active_membership_q())
         .filter(faction | _council_org_q())
     )
@@ -129,10 +128,10 @@ def is_mandate_holder(person) -> bool:
 
 def mandate_holders_queryset(body):
     """Alle aktuellen Mandatsträger:innen einer Kommune."""
-    from ..models import OParlPerson
+    from hub.ris import selectors as ris_selectors
 
     return (
-        OParlPerson.objects.filter(body=body, deleted=False)
+        ris_selectors.existing_persons([body])
         .annotate(has_mandate=Exists(mandate_memberships(OuterRef("pk"))))
         .filter(has_mandate=True)
     )
@@ -143,14 +142,9 @@ def _faction_memberships() -> Any:
     Laufende, sichtbare Fraktionsmitgliedschaften: ohne gelöschte Mitgliedschaften und Fraktionen und ohne von
     mandari Session zurückgenommene Fraktionen (Issue #841 – vorher erschienen sie als Fraktion der Person).
     """
-    from ..models import OParlMembership, withdrawn_q
+    from hub.ris import selectors as ris_selectors
 
-    return (
-        OParlMembership.objects.filter(deleted=False, organization__deleted=False)
-        .filter(_active_membership_q())
-        .filter(_faction_org_q())
-        .exclude(withdrawn_q("organization"))
-    )
+    return ris_selectors.visible_memberships().filter(_active_membership_q()).filter(_faction_org_q())
 
 
 def get_faction(person: Any) -> Any:
@@ -181,12 +175,11 @@ def get_faction_map(persons) -> dict:
 
 def get_council_role(person) -> str | None:
     """Rolle im Hauptorgan (z. B. „Ratsmitglied“), falls vorhanden."""
-    from ..models import OParlMembership, withdrawn_q
+    from hub.ris import selectors as ris_selectors
 
     m = (
         # Nur sichtbare Mitgliedschaften (wie die Fraktion der Person, Issue #841)
-        OParlMembership.objects.filter(person=person, deleted=False, organization__deleted=False)
-        .exclude(withdrawn_q("organization"))
+        ris_selectors.visible_memberships_of(person)
         .filter(_active_membership_q())
         .filter(_council_org_q())
         .exclude(role__isnull=True)
@@ -278,11 +271,10 @@ def get_topic_counts(body) -> list[dict]:
 
 def get_top_recipients(body, limit: int = 5):
     """Mandatsträger:innen mit den meisten veröffentlichten Fragen, nur mit laufendem Amt (Issue #1560)."""
-    from ..models import OParlPerson
-    from .personen_sichtbarkeit import nur_oeffentliche
+    from hub.ris import selectors as ris_selectors
 
     return (
-        nur_oeffentliche(OParlPerson.objects.filter(body=body))
+        ris_selectors.public_persons([body])
         .annotate(
             question_count=Count("public_questions", filter=Q(public_questions__status="published")),
             answered_count=Count(

@@ -134,6 +134,26 @@ def test_aufteilung_mit_einem_teil_und_mehr_teilen_als_dateien() -> None:
     assert testlauf.aufteilen({"a.py": 1}, {}, 1.0, 3) == [["a.py"], [], []]
 
 
+def test_jeder_teil_beginnt_mit_seinen_laengsten_dateien() -> None:
+    """Issue #1113: Mit --no-loadscope-reorder gehen die Dateien in dieser Reihenfolge an die xdist-Worker."""
+    dateien = {"a.py": 3, "b.py": 1, "c.py": 2, "d.py": 1, "e.py": 4}
+    dauern = {"a.py": 10.0, "b.py": 300.0, "c.py": 5.0, "d.py": 80.0}
+    for teil in testlauf.aufteilen(dateien, dauern, 2.0, 2):
+        gewicht = testlauf.gewichte(dateien, dauern, 2.0)
+        assert [gewicht[d] for d in teil] == sorted((gewicht[d] for d in teil), reverse=True)
+
+
+class _Item:
+    def __init__(self, nodeid: str) -> None:
+        self.nodeid = nodeid
+
+
+def test_laengste_zuerst_behaelt_die_reihenfolge_in_der_datei() -> None:
+    items = [_Item(k) for k in ("a.py::t1", "b.py::t1", "a.py::t2", "c.py::t1", "b.py::t2")]
+    geordnet = testlauf.laengste_zuerst(cast(Any, items), ["b.py", "a.py", "c.py"])
+    assert [i.nodeid for i in geordnet] == ["b.py::t1", "b.py::t2", "a.py::t1", "a.py::t2", "c.py::t1"]
+
+
 def test_gespeicherte_laufzeiten_decken_die_testdateien_ab() -> None:
     dauern, je_test = testlauf.dauern_lesen(testlauf.DAUERN_DATEI)
     assert testlauf.DAUERN_DATEI.is_file(), "mandari/testdauern.json fehlt (Grundlage von --teil)"

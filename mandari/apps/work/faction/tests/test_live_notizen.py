@@ -260,6 +260,65 @@ def test_zustand_verschluesselt_und_notizen_im_bisherigen_feld(vorsitz: Any, top
 
 
 @pytest.mark.django_db(transaction=True)
+def test_speichern_laeuft_ueber_den_befehl(vorsitz: Any, top: Any) -> None:
+    """Jede Änderung in Work ist ein Befehl (Issue #1590): auch das Speichern aus dem Live-Mitschreiben."""
+    from apps.events.models import IdempotencyKey
+    from apps.work.befehle.laufende_sitzung import NOTIZEN
+
+    async def lauf() -> None:
+        kommunikator, _, _ = await _verbinden(vorsitz.user, top)
+        await kommunikator.send_json_to({"type": "yjs_save", "data": _b64(ZUSTAND), "html": "<p>Befehl</p>"})
+        await _bis(kommunikator, "yjs_saved")
+        await kommunikator.disconnect()
+
+    asyncio.run(lauf())
+
+    eintrag = IdempotencyKey.objects.get(label=NOTIZEN)
+    assert eintrag.scope.startswith(f"org:{top.meeting.organization_id}")
+    assert str(vorsitz.user.pk) in eintrag.scope
+    top.refresh_from_db()
+    assert sitzung.notizen(top) == "<p>Befehl</p>"
+
+
+def _consumer(membership: Any, item: FactionAgendaItem, basis: str | None) -> ProtokollNotizenConsumer:
+    consumer = ProtokollNotizenConsumer()
+    consumer.item_id = str(item.pk)
+    consumer.membership = membership
+    consumer.basis = basis
+    return consumer
+
+
+@pytest.mark.django_db(transaction=True)
+def test_abweichung_nach_speichern_ohne_verbindung(vorsitz: Any, top: Any) -> None:
+    """Hat jemand ohne Verbindung gespeichert, lehnt der Befehl mit 409 ab: alle Editoren bauen neu auf."""
+    from asgiref.sync import async_to_sync
+
+    sitzung.notizen_speichern(top, "<p>Aus dem Formular</p>", basis=None, membership=vorsitz)
+    consumer = _consumer(vorsitz, top, sitzung.fingerabdruck(""))
+
+    ergebnis = async_to_sync(consumer._persistieren)(_b64(ZUSTAND), "<p>Live</p>")
+
+    assert ergebnis == {"abweichung": True, "html": "<p>Aus dem Formular</p>"}
+    top.refresh_from_db()
+    assert sitzung.notizen(top) == "<p>Aus dem Formular</p>"
+    assert not FactionNotesState.objects.filter(item=top).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_nichtoeffentlicher_top_prueft_der_befehl_bei_jedem_speichern(vorsitz: Any, noe_top: Any) -> None:
+    """Wer nicht mehr vereidigt ist, speichert nichts, auch mit offener Verbindung und Protokollrecht."""
+    from asgiref.sync import async_to_sync
+
+    consumer = _consumer(vorsitz, noe_top, None)
+    assert async_to_sync(consumer._persistieren)(_b64(ZUSTAND), "<p>Vorher</p>") is not None
+    _vereidigung_entziehen(vorsitz)
+
+    assert async_to_sync(consumer._persistieren)(_b64(ZUSTAND), "<p>Geheim</p>") is None
+    noe_top.refresh_from_db()
+    assert sitzung.notizen(noe_top) == "<p>Vorher</p>"
+
+
+@pytest.mark.django_db(transaction=True)
 def test_nur_ein_editor_fuellt_den_leeren_zustand(vorsitz: Any, make_member: Any, org: Any, top: Any) -> None:
     sitzung.notizen_speichern(top, "<p>Vorhanden</p>", basis=None, membership=vorsitz)
     schrift = make_member(org, ["faction.view_public", "protocols.edit"], email="schrift@example.org")
