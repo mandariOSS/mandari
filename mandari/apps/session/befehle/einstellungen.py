@@ -28,6 +28,7 @@ from django.utils import timezone
 from hub.commands import CommandError, HandlerResult
 from hub.commands.channel import current_channel
 
+from .. import hub_events
 from ..models import SessionAPIToken, SessionTenant
 from ..services import oparl_access, portal_publication, privacy_service
 from . import MANDANT_UNBEKANNT, Kontext, befehl
@@ -121,8 +122,12 @@ def umsetzungsstand(kontext: Kontext) -> HandlerResult:
     if tenant.implementation_publish == veroeffentlichen:
         return kontext.quittung(tenant, status=UNVERAENDERT)
     alt = tenant.implementation_publish
-    tenant.implementation_publish = veroeffentlichen
-    tenant.save(update_fields=["implementation_publish", "updated_at"])
+    # Der Schalter gilt für alle Beschlüsse zugleich: deren Umsetzungsstand erscheint im Änderungsfeed bzw. geht daraus
+    # zurück (Issue #1229)
+    with hub_events.track(tenant) as tracked:
+        tracked.implementation_items()
+        tenant.implementation_publish = veroeffentlichen
+        tenant.save(update_fields=["implementation_publish", "updated_at"])
     kontext.protokoll(
         "publish" if veroeffentlichen else "update",
         tenant,

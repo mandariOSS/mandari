@@ -42,6 +42,8 @@ WORKER_LIVE_CONTAINER="${COMPOSE_PROJECT_NAME}-worker-live"
 # Passwortrichtlinie der Anwendung (AUTH_PASSWORD_VALIDATORS in mandari/settings.py): mindestens 12 Zeichen.
 # createsuperuser --noinput prüft das nicht, deshalb prüft der Installer selbst (Issue #962).
 ADMIN_PASSWORD_MIN_LENGTH=12
+# Höchstens so viele Quellen aktiviert die Auswahl im Installer auf einmal (Issue #962); weitere im Admin einzeln
+MAX_SOURCES_AT_INSTALL=10
 
 # Passphrase, mit der backup.sh die .env verschlüsselt mitsichert (Vorgabe von backup.sh, Issue #962)
 BACKUP_PASSPHRASE_DEFAULT_FILE=".backup-passphrase"
@@ -466,6 +468,8 @@ configure_interactively() {
         break
     done
 
+    configure_smtp
+
     # Advanced options
     echo ""
     read -p "Configure advanced options? [y/N]: " advanced
@@ -487,6 +491,105 @@ configure_interactively() {
         REDIS_MAXMEMORY="256mb"
         INGESTOR_INTERVAL="15"
     fi
+}
+
+# =============================================================================
+# Mailserver (optional, Issue #962)
+# =============================================================================
+# Ohne Mailserver verschickt mandari keine Mails (Einladungen, Passwort vergessen, Benachrichtigungen). Leer lassen
+# überspringt; eintragen lässt er sich auch später im Admin (Systemeinstellungen) oder mit EMAIL_* in der .env.
+# Unbeaufsichtigt gelten EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD und DEFAULT_FROM_EMAIL
+# aus der Umgebung.
+configure_smtp() {
+    echo ""
+    log "Mailserver (optional)"
+    echo "  Ohne Mailserver gehen keine Einladungen und keine Links zum Zurücksetzen des Passworts hinaus."
+    read -r -p "  SMTP-Server (leer = später einrichten): " EMAIL_HOST
+    [ -z "$EMAIL_HOST" ] && return 0
+    while true; do
+        read -r -p "  Port [587]: " EMAIL_PORT
+        EMAIL_PORT="${EMAIL_PORT:-587}"
+        smtp_port_gueltig "$EMAIL_PORT" && break
+        warn "Der Port ist eine Zahl von 1 bis 65535 (587 = STARTTLS, 465 = SSL)."
+    done
+    if [ "$EMAIL_PORT" != "465" ] && [ "$EMAIL_PORT" != "587" ]; then
+        read -r -p "  Verschlüsselung: STARTTLS (s), SSL (l) oder keine (k) [s]: " verschluesselung
+        case "${verschluesselung:-s}" in
+            [lL]) EMAIL_USE_TLS=false; EMAIL_USE_SSL=true ;;
+            [kK]) EMAIL_USE_TLS=false; EMAIL_USE_SSL=false ;;
+            *) EMAIL_USE_TLS=true; EMAIL_USE_SSL=false ;;
+        esac
+    fi
+    read -r -p "  Benutzername: " EMAIL_HOST_USER
+    # IFS= und -r: Leerzeichen am Rand und Backslashes gehören zum Passwort
+    IFS= read -r -s -p "  Passwort: " EMAIL_HOST_PASSWORD
+    echo ""
+    if ! smtp_wert_schreibbar "$EMAIL_HOST_PASSWORD" || ! smtp_wert_schreibbar "$EMAIL_HOST_USER"; then
+        warn "Benutzername oder Passwort mit ' oder \\ am Ende lassen sich nicht in die .env schreiben;"
+        warn "bitte nach der Installation im Admin unter den Systemeinstellungen eintragen."
+        EMAIL_HOST_USER=""
+        EMAIL_HOST_PASSWORD=""
+    fi
+    local vorgabe="noreply@${DOMAIN}"
+    [ "$DOMAIN" = "localhost" ] && vorgabe=""
+    read -r -p "  Absender [${vorgabe:-leer}]: " DEFAULT_FROM_EMAIL
+    DEFAULT_FROM_EMAIL="${DEFAULT_FROM_EMAIL:-$vorgabe}"
+    return 0
+}
+
+# Port des Mailservers: Zahl von 1 bis 65535 (settings.py liest ihn mit int())
+smtp_port_gueltig() {
+    [[ "$1" =~ ^[0-9]{1,5}$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+# Wert in einfachen Anführungszeichen der .env: ohne ' und ohne \ am Ende (sonst liest Compose die Zeile nicht)
+smtp_wert_schreibbar() {
+    [[ "$1" != *"'"* ]] && [[ "$1" != *\\ ]]
+}
+
+# Unbeaufsichtigt: Angaben aus der Umgebung vor jeder Änderung prüfen
+smtp_aus_umgebung_pruefen() {
+    [ -z "${EMAIL_HOST:-}" ] && return 0
+    smtp_port_gueltig "${EMAIL_PORT:-587}" \
+        || error "EMAIL_PORT muss eine Zahl von 1 bis 65535 sein. Es wurde nichts verändert."
+    if ! smtp_wert_schreibbar "${EMAIL_HOST_PASSWORD:-}" || ! smtp_wert_schreibbar "${EMAIL_HOST_USER:-}"; then
+        error "EMAIL_HOST_USER und EMAIL_HOST_PASSWORD dürfen kein ' enthalten und nicht auf \\ enden (.env). Es wurde nichts verändert."
+    fi
+    return 0
+}
+
+# Zeilen der .env für den Mailserver: 465 = SSL, sonst STARTTLS
+smtp_env_lines() {
+    if [ -z "${EMAIL_HOST:-}" ]; then
+        cat << 'EOF'
+# Ohne Mailserver verschickt mandari keine Mails. Hier einkommentieren oder im Admin unter den
+# Systemeinstellungen eintragen (dort hat der Eintrag Vorrang). Weitere Variablen: .env.example
+# EMAIL_HOST=smtp.example.com
+# EMAIL_PORT=587
+# EMAIL_HOST_USER=
+# EMAIL_HOST_PASSWORD=
+# EMAIL_USE_TLS=true
+# DEFAULT_FROM_EMAIL=noreply@example.com
+EOF
+        return 0
+    fi
+    # Verschlüsselung: ausdrücklich gesetzt (Rückfrage oder Umgebung), sonst nach dem Port (465 = SSL)
+    local port="${EMAIL_PORT:-587}" tls="${EMAIL_USE_TLS:-}" ssl="${EMAIL_USE_SSL:-}"
+    if [ -z "$tls" ] && [ -z "$ssl" ]; then
+        if [ "$port" = "465" ]; then tls=false; ssl=true; else tls=true; ssl=false; fi
+    fi
+    tls="${tls:-false}"
+    ssl="${ssl:-false}"
+    cat << EOF
+# Mailserver der Plattform (Systemeinstellungen im Admin haben Vorrang). Prüfen: manage.py doctor --nur smtp
+EMAIL_HOST=${EMAIL_HOST}
+EMAIL_PORT=${port}
+EMAIL_HOST_USER='${EMAIL_HOST_USER:-}'
+EMAIL_HOST_PASSWORD='${EMAIL_HOST_PASSWORD:-}'
+EMAIL_USE_TLS=${tls}
+EMAIL_USE_SSL=${ssl}
+DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-}
+EOF
 }
 
 # =============================================================================
@@ -565,16 +668,9 @@ INGESTOR_CONCURRENT=10
 IMAGE_TAG=${IMAGE_TAG}
 
 # =============================================================================
-# Optional: Email Configuration
+# Email Configuration
 # =============================================================================
-# Ohne Mailserver verschickt mandari keine Mails. Hier einkommentieren oder im Admin unter den
-# Systemeinstellungen eintragen (dort hat der Eintrag Vorrang). Weitere Variablen: .env.example
-# EMAIL_HOST=smtp.example.com
-# EMAIL_PORT=587
-# EMAIL_HOST_USER=
-# EMAIL_HOST_PASSWORD=
-# EMAIL_USE_TLS=true
-# DEFAULT_FROM_EMAIL=noreply@example.com
+$(smtp_env_lines)
 EOF
 
     # Secure the file
@@ -643,12 +739,19 @@ setup_cron_backup() {
     if [ -x "./backup.sh" ]; then
         mkdir -p "$SCRIPT_DIR/logs"
         local cron_line="0 2 * * * cd $SCRIPT_DIR && ./backup.sh --quiet >> $SCRIPT_DIR/logs/backup.log 2>&1"
+        # crontab -l endet mit 1, solange das Konto keine Crontab hat (frischer Server): unter set -e und pipefail
+        # brach der Installer sonst hier still ab (Issue #962, gefunden vom CI-Job „Compose-Installation“).
         # Ohne -q, damit grep die Eingabe zu Ende liest (pipefail, siehe defined_services in update.sh)
-        if crontab -l 2>/dev/null | grep "mandari.*backup" > /dev/null; then
+        if ! command -v crontab &>/dev/null; then
+            warn "crontab fehlt: die tägliche Sicherung bitte selbst einplanen (DEPLOYMENT.md, „Sicherung“):"
+            echo "    $cron_line"
+        elif { crontab -l 2>/dev/null || true; } | grep "mandari.*backup" > /dev/null; then
             info "Tägliches Backup bereits in Crontab eingerichtet"
-        else
-            (crontab -l 2>/dev/null; echo "$cron_line") | crontab -
+        elif { crontab -l 2>/dev/null || true; echo "$cron_line"; } | crontab -; then
             log "Tägliches Backup eingerichtet (2:00 Uhr)"
+        else
+            warn "Crontab nicht geschrieben: die tägliche Sicherung bitte selbst einplanen:"
+            echo "    $cron_line"
         fi
     fi
 }
@@ -842,50 +945,35 @@ configure_oparl_sources() {
         return
     fi
 
+    # Alle bekannten Quellen inaktiv anlegen; aktiviert wird nur, was ausdrücklich gewählt ist (Issue #962)
+    run_step "OParl-Quellen importieren" docker exec "$APP_CONTAINER" python manage.py import_oparl_sources
+    local anzahl
+    anzahl=$(docker exec "$APP_CONTAINER" python manage.py shell -c \
+        "from insight_core.models import OParlSource; print(OParlSource.objects.count())" 2>/dev/null | tail -n 1) || true
+
     echo ""
     log "OParl-Quellen konfigurieren"
     echo "============================================"
     echo ""
     echo "  Mandari synchronisiert Ratsinformationen über den OParl-Standard."
-    echo "  Verfügbar: 111 Kommunen aus ganz Deutschland."
+    echo "  Bekannt sind ${anzahl:-mehrere} Quellen aus ganz Deutschland, alle zunächst inaktiv."
     echo ""
-    echo -e "  ${CYAN}1)${NC} Alle Quellen aktivieren (111 Kommunen)"
-    echo -e "  ${CYAN}2)${NC} Nur Großstädte (10 Kommunen)"
-    echo -e "  ${CYAN}3)${NC} Einzelne Kommunen auswählen"
-    echo -e "  ${CYAN}4)${NC} Überspringen (später im Admin aktivieren)"
+    echo "  Bitte nur Kommunen aktivieren, deren Abruf geklärt ist: Manche Betreiber sperren"
+    echo "  automatisierte Abrufe oder erlauben sie nur zu bestimmten Zeiten. Der Ingestor fragt"
+    echo "  höchstens INGESTOR_SYNC_POOL_SIZE Quellen zugleich ab (Standard 4), jede in ihrem Takt."
     echo ""
-    read -p "  Auswahl [4]: " oparl_choice
+    echo -e "  ${CYAN}1)${NC} Einzelne Kommunen auswählen"
+    echo -e "  ${CYAN}2)${NC} Überspringen, später im Admin aktivieren (empfohlen)"
+    echo ""
+    read -p "  Auswahl [2]: " oparl_choice
 
-    # Import all sources (inactive by default)
-    run_step "OParl-Quellen importieren" docker exec "$APP_CONTAINER" python manage.py import_oparl_sources
-
-    case "${oparl_choice:-4}" in
+    case "${oparl_choice:-2}" in
         1)
-            run_step "Alle Quellen aktivieren" docker exec "$APP_CONTAINER" python manage.py shell -c "
-from insight_core.models import OParlSource
-n = OParlSource.objects.all().update(is_active=True)
-print(f'{n} Quellen aktiviert')
-"
-            ;;
-        2)
-            run_step "Großstädte aktivieren" docker exec "$APP_CONTAINER" python manage.py shell -c "
-from insight_core.models import OParlSource
-names = [
-    'Stadt Köln', 'Landeshauptstadt Düsseldorf', 'Stadt Dresden',
-    'Stadt Leipzig', 'Stadt Wuppertal', 'Stadt Münster',
-    'Stadt Braunschweig', 'Stadt Krefeld', 'Stadt Freiburg',
-    'München Transparent',
-]
-n = OParlSource.objects.filter(name__in=names).update(is_active=True)
-print(f'{n} Großstadt-Quellen aktiviert')
-"
-            ;;
-        3)
             select_individual_sources
             ;;
-        4|"")
-            info "OParl-Quellen können später im Admin aktiviert werden."
-            info "  Admin: https://${DOMAIN}/admin/insight_core/oparlsource/"
+        *)
+            info "OParl-Quellen können später im Admin einzeln aktiviert werden:"
+            info "  https://${DOMAIN}/admin/insight_core/oparlsource/"
             ;;
     esac
 }
@@ -906,8 +994,8 @@ for i, s in enumerate(OParlSource.objects.order_by('name'), 1):
 "
 
     echo ""
-    echo "  Eingabe: Nummern kommagetrennt, Bereiche oder einzeln"
-    echo "  Beispiele: '1,3,5'  '1-10'  '42'  '1-5,8,12-15'"
+    echo "  Eingabe: Nummern kommagetrennt, Bereiche oder einzeln (höchstens ${MAX_SOURCES_AT_INSTALL} Quellen)"
+    echo "  Beispiele: '1,3,5'  '1-4'  '42'"
     echo ""
     read -p "  Auswahl: " source_selection
 
@@ -918,11 +1006,13 @@ for i, s in enumerate(OParlSource.objects.order_by('name'), 1):
 
     echo ""
     # Activate selected sources via environment variable (safe from injection)
-    docker exec -e SELECTION="$source_selection" "$APP_CONTAINER" python manage.py shell -c "
+    docker exec -e SELECTION="$source_selection" -e HOECHSTENS="$MAX_SOURCES_AT_INSTALL" "$APP_CONTAINER" \
+        python manage.py shell -c "
 import os
 from insight_core.models import OParlSource
 
 selection = os.environ.get('SELECTION', '')
+hoechstens = int(os.environ.get('HOECHSTENS', '10'))
 sources = list(OParlSource.objects.order_by('name'))
 indices = set()
 
@@ -930,20 +1020,23 @@ for part in selection.replace(' ', '').split(','):
     if '-' in part:
         try:
             start, end = part.split('-', 1)
-            for i in range(int(start), int(end) + 1):
+            for i in range(int(start), min(int(end), len(sources)) + 1):
                 indices.add(i)
         except ValueError:
             pass
     elif part.isdigit():
         indices.add(int(part))
 
+gueltig = sorted(idx for idx in indices if 1 <= idx <= len(sources))
+if len(gueltig) > hoechstens:
+    print(f'  Nur die ersten {hoechstens} von {len(gueltig)} gewählten Quellen; weitere bitte im Admin einzeln.')
+    gueltig = gueltig[:hoechstens]
 activated = 0
-for idx in sorted(indices):
-    if 1 <= idx <= len(sources):
-        sources[idx - 1].is_active = True
-        sources[idx - 1].save(update_fields=['is_active', 'updated_at'])
-        print(f'  ✓ {sources[idx - 1].name}')
-        activated += 1
+for idx in gueltig:
+    sources[idx - 1].is_active = True
+    sources[idx - 1].save(update_fields=['is_active', 'updated_at'])
+    print(f'  ✓ {sources[idx - 1].name}')
+    activated += 1
 
 print(f'\n  {activated} Quelle(n) aktiviert.')
 "
@@ -1124,6 +1217,8 @@ Optionen:
                              ADMIN_EMAIL, ADMIN_PASSWORD, TZ, ...). Bricht mit Exit-Code 1 ab,
                              wenn in diesem Verzeichnis bereits eine Installation liegt oder
                              ADMIN_PASSWORD kürzer als 12 Zeichen ist. ACME_EMAIL ist optional.
+                             Mailserver optional: EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER,
+                             EMAIL_HOST_PASSWORD, EMAIL_USE_TLS/EMAIL_USE_SSL, DEFAULT_FROM_EMAIL.
   --reinstall-destroy-data   Nur mit --unattended: eine bestehende Installation verwerfen und
                              neu aufsetzen. LÖSCHT ALLE DATEN (Datenbank, Uploads, Dokument-Cache,
                              Suchindex, Zertifikate) und erzeugt neue Schlüssel. Interaktiv
@@ -1199,6 +1294,7 @@ main() {
         IMAGE_TAG="${IMAGE_TAG:-latest}"
         ADMIN_EMAIL="${ADMIN_EMAIL:-}"
         ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
+        smtp_aus_umgebung_pruefen
         log "Running in unattended mode"
     else
         configure_interactively

@@ -15,6 +15,7 @@ Zentrale Logik für:
 """
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -185,13 +186,13 @@ def transition_for(protocol: SessionProtocol, action: str) -> str | None:
     return transition[1] if protocol.status in sources else None
 
 
-def approval_candidates(meeting: SessionMeeting, *, include_non_public: bool):
+def approval_candidates(meeting: SessionMeeting, *, permissions: Collection[str]):
     """
     TOPs „Genehmigung der Niederschrift“ der Folgesitzungen desselben Gremiums (Issue #318).
 
     Angeboten werden TOPs, deren Betreff „Niederschrift“ oder „Protokoll“ enthält, aus den nächsten
-    Sitzungen des Gremiums; nichtöffentliche nur mit NÖ-Recht (der NÖ-Teil einer Niederschrift
-    wird im NÖ-Teil der Folgesitzung genehmigt).
+    Sitzungen des Gremiums; nichtöffentliche nur, soweit die Person sie sehen darf (zentrale Prüfung je TOP, #773;
+    der NÖ-Teil einer Niederschrift wird im NÖ-Teil der Folgesitzung genehmigt).
     """
     meeting_ids = list(
         SessionMeeting.objects.filter(
@@ -209,16 +210,16 @@ def approval_candidates(meeting: SessionMeeting, *, include_non_public: bool):
         .select_related("meeting")
         .order_by("meeting__start", "order", "number")
     )
-    if not include_non_public:
-        qs = qs.filter(is_public=True, meeting__is_public=True)
-    return qs
+    return qs.visible_to(permissions)
 
 
-def _select_approval_item(meeting: SessionMeeting, raw: str, *, include_non_public: bool) -> SessionAgendaItem | None:
+def _select_approval_item(
+    meeting: SessionMeeting, raw: str, *, permissions: Collection[str]
+) -> SessionAgendaItem | None:
     item_id = uuid_param(raw)
     if item_id is None:
         return None
-    return approval_candidates(meeting, include_non_public=include_non_public).filter(pk=item_id).first()
+    return approval_candidates(meeting, permissions=permissions).filter(pk=item_id).first()
 
 
 def perform_action(
@@ -228,12 +229,10 @@ def perform_action(
     user: Any,
     data: Any,
     request: Any = None,
-    include_non_public: bool = False,
+    permissions: Collection[str] = frozenset(),
 ) -> str:
     """Workflow-Schritt ausführen (:func:`perform_step`); liefert die Erfolgsmeldung für die Oberfläche."""
-    return perform_step(
-        protocol, action, user=user, data=data, request=request, include_non_public=include_non_public
-    ).meldung
+    return perform_step(protocol, action, user=user, data=data, request=request, permissions=permissions).meldung
 
 
 def perform_step(
@@ -243,7 +242,7 @@ def perform_step(
     user: Any,
     data: Any,
     request: Any = None,
-    include_non_public: bool = False,
+    permissions: Collection[str] = frozenset(),
 ) -> Schritt:
     """
     Workflow-Schritt ausführen (siehe ``_perform_action``) und an die Drehscheibe melden (Issue #535): Prüfung und
@@ -259,9 +258,7 @@ def perform_step(
     with transaction.atomic(), hub_events.track(meeting.tenant) as tracked:
         lock_protocol(protocol)
         tracked.protocol(meeting)
-        return _perform_action(
-            protocol, action, user=user, data=data, request=request, include_non_public=include_non_public
-        )
+        return _perform_action(protocol, action, user=user, data=data, request=request, permissions=permissions)
 
 
 def _perform_action(
@@ -271,7 +268,7 @@ def _perform_action(
     user: Any,
     data: Any,
     request: Any = None,
-    include_non_public: bool = False,
+    permissions: Collection[str] = frozenset(),
 ) -> Schritt:
     """
     Workflow-Schritt ausführen: submit, reject, approve, publish, unpublish.
@@ -338,7 +335,7 @@ def _perform_action(
         protocol.approved_at = now
         # Genehmigungsweg festhalten (Issue #525): übersteht Rücknahme und erneute Veröffentlichung
         protocol.approval_mode = SessionTenant.PROTOCOL_APPROVAL_FOLLOW_UP
-        item = _select_approval_item(meeting, str(data.get("approval_item", "")), include_non_public=include_non_public)
+        item = _select_approval_item(meeting, str(data.get("approval_item", "")), permissions=permissions)
         if item is not None:
             protocol.approval_agenda_item = item
             protocol.approval_meeting = item.meeting
@@ -349,9 +346,8 @@ def _perform_action(
                 candidates = SessionMeeting.objects.filter(
                     pk=approval_meeting_id, tenant_id=meeting.tenant_id, organization_id=meeting.organization_id
                 )
-                # Nichtöffentliche Folgesitzungen nur mit NÖ-Sichtrecht (wie die Auswahl der TOPs)
-                if not include_non_public:
-                    candidates = candidates.filter(is_public=True)
+                # Nichtöffentliche Folgesitzungen nur, soweit sichtbar (wie die Auswahl der TOPs, #773)
+                candidates = candidates.visible_to(permissions)
                 protocol.approval_meeting = candidates.first()
         note = str(data.get("approval_note", "")).strip()[:500]
         if note:
