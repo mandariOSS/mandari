@@ -76,9 +76,12 @@ def katalog_adresse() -> str:
     return f"{adressen.site()}{reverse('dcat:catalog')}"
 
 
-def katalog_kennung() -> str:
-    """Kennung des Gesamtkatalogs: seine Adresse auf der festgeschriebenen Basis (``adressen.kennungsbasis``)."""
-    return f"{adressen.kennungsbasis()}{reverse('dcat:catalog')}"
+def katalog_kennung(kennungsbasis: str | None = None) -> str:
+    """
+    Kennung des Gesamtkatalogs: seine Adresse auf der festgeschriebenen Basis (``adressen.kennungsbasis``). Wer
+    mehrere Kennungen bildet, bestimmt die Basis einmal und reicht sie durch (eine Abfrage statt einer je Kennung).
+    """
+    return f"{kennungsbasis or adressen.kennungsbasis()}{reverse('dcat:catalog')}"
 
 
 def kommunen_adresse(pk: uuid.UUID | str) -> str:
@@ -86,25 +89,25 @@ def kommunen_adresse(pk: uuid.UUID | str) -> str:
     return f"{adressen.site()}{reverse('dcat:body_catalog', kwargs={'pk': pk})}"
 
 
-def kommunen_kennung(pk: uuid.UUID | str) -> str:
+def kommunen_kennung(pk: uuid.UUID | str, kennungsbasis: str | None = None) -> str:
     """Kennung des Katalogs einer Kommune; Basis der Kennungen ihrer Datensätze."""
-    return f"{adressen.kennungsbasis()}{reverse('dcat:body_catalog', kwargs={'pk': pk})}"
+    return f"{kennungsbasis or adressen.kennungsbasis()}{reverse('dcat:body_catalog', kwargs={'pk': pk})}"
 
 
-def betreiber() -> Stelle:
+def betreiber(kennungsbasis: str | None = None) -> Stelle:
     """Der Betreiber der Installation: Herausgeber aller Datensätze des Aggregators."""
     return Stelle(
-        uri=f"{katalog_kennung()}#herausgeber",
+        uri=f"{katalog_kennung(kennungsbasis)}#herausgeber",
         name=str(getattr(settings, "DCAT_PUBLISHER_NAME", "") or "mandari"),
         homepage=adressen.webadresse(getattr(settings, "DCAT_PUBLISHER_URL", "")) or adressen.site(),
     )
 
 
-def kontakt() -> Kontakt:
+def kontakt(kennungsbasis: str | None = None) -> Kontakt:
     """Kontaktstelle des Betreibers: Funktionsadresse (``DCAT_CONTACT_EMAIL``) und Webseite."""
-    stelle = betreiber()
+    stelle = betreiber(kennungsbasis)
     return Kontakt(
-        uri=f"{katalog_kennung()}#kontakt",
+        uri=f"{katalog_kennung(kennungsbasis)}#kontakt",
         name=stelle.name,
         email=adressen.email(str(getattr(settings, "DCAT_CONTACT_EMAIL", "") or "")),
         url=stelle.homepage,
@@ -117,11 +120,11 @@ def _bereitsteller() -> str | None:
     return wert if wert.startswith("http://dcat-ap.de/def/contributors/") else None
 
 
-def _dienst(datensaetze: tuple[katalog.Datensatz, ...]) -> Dienst:
+def _dienst(datensaetze: tuple[katalog.Datensatz, ...], kennungsbasis: str) -> Dienst:
     uris = BestandUris(settings.OPARL_BASE_URL, settings.SITE_URL)
-    stelle = betreiber()
+    stelle = betreiber(kennungsbasis)
     return Dienst(
-        uri=f"{katalog_kennung()}#oparl",
+        uri=f"{katalog_kennung(kennungsbasis)}#oparl",
         titel=f"OParl-Schnittstelle ({stelle.name})",
         beschreibung=(
             "Lesende, anonyme Schnittstelle nach OParl 1.1 über die Ratsinformationen aller angebundenen "
@@ -129,7 +132,7 @@ def _dienst(datensaetze: tuple[katalog.Datensatz, ...]) -> Dienst:
         ),
         endpunkt=uris.system(),
         herausgeber=stelle,
-        kontakt=kontakt(),
+        kontakt=kontakt(kennungsbasis),
         datensaetze=tuple(d.uri for d in datensaetze),
     )
 
@@ -160,7 +163,9 @@ def _webseite(body: OParlBody) -> str | None:
     return f"{adressen.site()}{reverse('insight_core:insight:set_body', kwargs={'body_id': body.id})}"
 
 
-def angebot(body: OParlBody, state: publication.BodyState | None = None) -> Angebot | None:
+def angebot(
+    body: OParlBody, state: publication.BodyState | None = None, kennungsbasis: str | None = None
+) -> Angebot | None:
     """
     Was der Aggregator von einer Kommune anbietet – ohne Kennzahlen (``kennzahlen``); ``None`` ohne
     zuordenbare offene Lizenz.
@@ -168,8 +173,9 @@ def angebot(body: OParlBody, state: publication.BodyState | None = None) -> Ange
     lizenz = _lizenz(body)
     if lizenz is None:
         return None
+    kennungsbasis = kennungsbasis or adressen.kennungsbasis()
     uris = BestandUris(settings.OPARL_BASE_URL, settings.SITE_URL)
-    basis = kommunen_kennung(body.id)
+    basis = kommunen_kennung(body.id, kennungsbasis)
     feed = changes.enabled() and body.is_listed
     # Sitzungskalender des Bürgerportals; ohne Bürgerportal keiner (Issue #1594)
     kalender = (
@@ -180,7 +186,7 @@ def angebot(body: OParlBody, state: publication.BodyState | None = None) -> Ange
     return Angebot(
         basis=basis,
         kommune=body.name,
-        herausgeber=betreiber(),
+        herausgeber=betreiber(kennungsbasis),
         lizenz=lizenz,
         listen={
             katalog.LISTE_SITZUNGEN: uris.list(body.id, "meetings"),
@@ -188,9 +194,9 @@ def angebot(body: OParlBody, state: publication.BodyState | None = None) -> Ange
             katalog.LISTE_GREMIEN: uris.list(body.id, "organizations"),
             katalog.LISTE_PERSONEN: uris.list(body.id, "people"),
         },
-        dienst=f"{katalog_kennung()}#oparl",
+        dienst=f"{katalog_kennung(kennungsbasis)}#oparl",
         urheber=Stelle(uri=f"{basis}#kommune", name=body.name, homepage=adressen.webadresse(body.website)),
-        kontakt=kontakt(),
+        kontakt=kontakt(kennungsbasis),
         raum=vokabular.raumbezug(body.ags, body.rgs),
         veroeffentlicht=body.created_at,
         webseite=_webseite(body),
@@ -273,8 +279,9 @@ def _weiterleitung(slug: str, endung: str | None) -> HttpResponse:
 # =============================================================================
 
 
-def kommunenkatalog(body: OParlBody, angebot: Angebot) -> Katalog:
+def kommunenkatalog(body: OParlBody, angebot: Angebot, kennungsbasis: str | None = None) -> Katalog:
     """Der Katalog einer Kommune mit ihren drei Datensätzen."""
+    kennungsbasis = kennungsbasis or adressen.kennungsbasis()
     datensaetze = katalog.datensaetze(replace(angebot, kennzahlen=kennzahlen(body.id)))
     return Katalog(
         uri=angebot.basis,
@@ -287,7 +294,7 @@ def kommunenkatalog(body: OParlBody, angebot: Angebot) -> Katalog:
         ),
         herausgeber=angebot.herausgeber,
         datensaetze=datensaetze,
-        dienste=(_dienst(datensaetze),),
+        dienste=(_dienst(datensaetze, kennungsbasis),),
         homepage=angebot.webseite,
         lizenz=angebot.lizenz,
         raum=angebot.raum,
@@ -297,6 +304,7 @@ def kommunenkatalog(body: OParlBody, angebot: Angebot) -> Katalog:
 
 def gesamtkatalog() -> Katalog:
     """Alle gelisteten Kommunen mit zuordenbarer Lizenz in einem Katalog (dieselben Datensätze und Kennungen)."""
+    kennungsbasis = adressen.kennungsbasis()
     states = publication.states()
     datensaetze: list[katalog.Datensatz] = []
     seit: list[datetime] = []
@@ -304,14 +312,14 @@ def gesamtkatalog() -> Katalog:
         state = states.get(str(body.id))
         if (state is not None and state.withdrawn) or session_mandant(body):
             continue
-        eintrag = angebot(body, state)
+        eintrag = angebot(body, state, kennungsbasis)
         if eintrag is None:
             continue
         datensaetze.extend(katalog.datensaetze(replace(eintrag, kennzahlen=kennzahlen(body.id))))
         seit.append(body.created_at)
-    stelle = betreiber()
+    stelle = betreiber(kennungsbasis)
     return Katalog(
-        uri=katalog_kennung(),
+        uri=katalog_kennung(kennungsbasis),
         titel=f"Offene Ratsinformationen ({stelle.name})",
         beschreibung=(
             f"Katalog der offenen Ratsinformationen aller Kommunen, die {stelle.name} veröffentlicht: je Kommune "
@@ -320,7 +328,7 @@ def gesamtkatalog() -> Katalog:
         ),
         herausgeber=stelle,
         datensaetze=tuple(datensaetze),
-        dienste=(_dienst(tuple(datensaetze)),),
+        dienste=(_dienst(tuple(datensaetze), kennungsbasis),),
         homepage=stelle.homepage,
         veroeffentlicht=min(seit, default=None),
     )
@@ -374,7 +382,8 @@ def body_catalog_view(request: HttpRequest, pk: uuid.UUID, endung: str | None = 
         )
     if body is None or body.deleted or not body.is_listed:
         return error_response(404, "Kommune (Body) nicht gefunden.")
-    eintrag = angebot(body, state)
+    kennungsbasis = adressen.kennungsbasis()
+    eintrag = angebot(body, state, kennungsbasis)
     if eintrag is None:
         return http.problem_antwort(request, 404, "keine-lizenz", OHNE_LIZENZ)
     return http.katalog_antwort(
@@ -382,5 +391,5 @@ def body_catalog_view(request: HttpRequest, pk: uuid.UUID, endung: str | None = 
         adresse=kommunen_adresse(pk),
         endung=endung,
         schluessel=f"body:{pk}:{state.mode if state else '-'}",
-        bauen=lambda: kommunenkatalog(body, eintrag),
+        bauen=lambda: kommunenkatalog(body, eintrag, kennungsbasis),
     )

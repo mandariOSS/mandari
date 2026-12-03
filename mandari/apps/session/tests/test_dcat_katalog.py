@@ -135,7 +135,13 @@ def test_kennungen_aus_der_festgeschriebenen_basis(tenant: SessionTenant) -> Non
     basis = f"https://alt.example{KATALOG}"
     assert (URIRef(basis), RDF.type, DCAT.Catalog) in g
     assert g.value(URIRef(f"{basis}#sitzungen"), DCTERMS.identifier) == Literal(f"{basis}#sitzungen")
+    # Alle eigenen Knoten (Datensätze, Distributionen, Herausgeber, Kontakt, Dienst) unter der Basis
+    eigene = {str(s) for s in g.subjects() if isinstance(s, URIRef) and "/api/dcat/" in str(s)}
+    assert {f"{basis}#herausgeber", f"{basis}#kontakt", f"{basis}#oparl"} <= eigene
+    assert all(k.startswith("https://alt.example/") for k in eigene)
+    # Abrufbares unter der aktuellen Domain
     assert {str(o) for o in g.objects(None, DCAT.accessURL)} >= {f"{OPARL}meetings/"}
+    assert g.value(URIRef(f"{basis}#oparl"), DCAT.endpointURL) == URIRef(OPARL)
     assert f"<{SITE}{KATALOG}.ttl>" in Client().get(f"{KATALOG}.ttl")["Link"]
 
 
@@ -260,6 +266,11 @@ def test_aggregator_leitet_auf_den_katalog_des_mandanten_weiter(spiegel: OParlBo
         assert antwort.status_code == 302, pfad
         assert antwort["Location"] == ziel
         assert antwort["Cache-Control"] == "max-age=3600"
+    # Weitergeleitet wird unter der aktuellen Domain, auch wenn die Basis der Kennungen eine andere ist (Issue #733)
+    from apps.common.models import IdentifierBase
+
+    IdentifierBase.objects.update_or_create(pk=1, defaults={"url": "https://alt.example"})
+    assert Client().get(f"/data/dcat/body/{spiegel.pk}/catalog.ttl")["Location"] == f"{SITE}{KATALOG}.ttl"
 
 
 @pytest.mark.parametrize("aenderung", [{"is_listed": False}, {"deleted": True}])

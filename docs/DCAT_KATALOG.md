@@ -194,15 +194,22 @@ HVD-Entscheidung), ist erledigt. Der Betrieb schaltet in dieser Reihenfolge ein:
    DCAT_ENABLED=true
    DCAT_PUBLISHER_NAME=mandari
    DCAT_PUBLISHER_URL=https://mandari.de
-   DCAT_CONTACT_EMAIL=hello@mandari.de   # dasselbe Funktionspostfach wie System.contactEmail der Schnittstelle
+   DCAT_CONTACT_EMAIL=hello@mandari.de
    ```
+
+   Die Kontaktadresse ist dasselbe Funktionspostfach wie `System.contactEmail` der Schnittstelle. Keine Kommentare
+   hinter den Werten: In einer `--env-file` oder `EnvironmentFile` würden sie Teil des Werts, und der Katalog liefe
+   ohne Kontaktadresse.
 
    `DCAT_CONTRIBUTOR_ID` bleibt leer bis Schritt 5.
 2. **Proxy:** `/data/dcat/*` an die Anwendung weiterreichen (im `Caddyfile` der Community Edition schon enthalten;
    auf mandari.de zusätzlich in der eigenen Proxy-Konfiguration prüfen).
-3. **Prüfen:** `curl -sI https://mandari.de/data/dcat/catalog.ttl` (200, `text/turtle`), `…/catalog.jsonld` und
-   `…/catalog.rdf`; in der Ausgabe Herausgeber „mandari“, Kontakt `mailto:hello@mandari.de`, Kennungen unter
-   `https://mandari.de/data/dcat/…`, keine Kommune ohne offene Lizenz. Danach den Gesamtkatalog und einen
+3. **Prüfen:** `curl -sI https://mandari.de/data/dcat/catalog.ttl` (200, `text/turtle`), ebenso `…/catalog.jsonld`
+   und `…/catalog.rdf`. Den Inhalt mit `curl -s https://mandari.de/data/dcat/catalog.ttl` ansehen: Herausgeber
+   „mandari“, Kontakt `mailto:hello@mandari.de`, Kennungen unter `https://mandari.de/data/dcat/…` (stehen sie unter
+   einer anderen Adresse, etwa `http://localhost:8000`, ist die Basis der Kennungen falsch festgeschrieben: erst
+   klären, dann einschalten, denn Portale behalten die Kennungen), keine Kommune ohne offene Lizenz. Danach den
+   Gesamtkatalog und einen
    Kommunenkatalog im [DCAT-AP.de-Validator](https://www.itb.ec.europa.eu/shacl/dcat-ap.de/upload) (Profil
    „DCAT-AP.de 3.0 – Spezifikation“) hochladen; erwartet: keine Verstöße (die CI prüft dieselben Regeln).
 4. **Testharvest** mit einem CKAN samt ckanext-dcat in einer Testumgebung (Harvest-Quelle „DCAT RDF Harvester“ mit

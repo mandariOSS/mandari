@@ -514,8 +514,9 @@ def test_zwischenspeicher_spart_die_abfragen(welt: dict[str, Any]) -> None:
         with CaptureQueriesContext(connection) as abfragen:
             zweite = Client().get(_pfad(welt["body"]))
     assert zweite.content == erste.content
-    # Nur noch Kommune und Veröffentlichungsstand, keine Kennzahlen mehr
+    # Nur noch Kommune, Veröffentlichungsstand und Basis der Kennungen, keine Kennzahlen mehr
     assert not any("oparl_meetings" in q["sql"] for q in abfragen.captured_queries)
+    assert sum("identifierbase" in q["sql"].lower() for q in abfragen.captured_queries) <= 1
 
 
 def test_json_ld_mit_kontext(welt: dict[str, Any]) -> None:
