@@ -232,7 +232,13 @@ def log_second_factor_failed(request: Any, user: Any) -> None:
 
 def on_user_logged_in(sender: Any, request: Any = None, user: Any = None, **kwargs: Any) -> None:
     if user is not None:
-        record("login", request, user=user)
+        # Anmeldung über einen Anmeldedienst (Issue #95): die Ansicht nennt ihn in ``request.anmeldegrund``, nach dem
+        # zweiten Schritt steht er in der Sitzung
+        from .anmeldeschritt import ANMELDEGRUND
+
+        sitzung = getattr(request, "session", None)
+        aus_sitzung = sitzung.pop(ANMELDEGRUND, "") if sitzung is not None else ""
+        record("login", request, user=user, reason=str(getattr(request, "anmeldegrund", "") or aus_sitzung or ""))
 
 
 def on_user_logged_out(sender: Any, request: Any = None, user: Any = None, **kwargs: Any) -> None:

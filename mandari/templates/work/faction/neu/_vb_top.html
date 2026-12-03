@@ -36,14 +36,14 @@ der Abdeckung, bis Nichtöffentliches eingeblendet ist (Sichtschutz für ganz Wo
         {% endif %}
         <span class="fs-top-anh">{% if z.unterlagen %}<i data-lucide="paperclip" aria-hidden="true"></i>{{ z.unterlagen|length }}<span class="sr-only"> Unterlagen</span>{% endif %}</span>
         {% if can_edit %}
-        <div class="wf-menue-anker" x-data="{ offen: false }" @click.outside="offen = false" @keydown.escape="offen = false">
+        <div class="wf-menue-anker" x-data="menue" @click.outside="offen = false" @keydown.escape="offen = false">
             <button type="button" class="wf-knopf wf-leise wf-ik wf-klein" aria-haspopup="menu" :aria-expanded="offen ? 'true' : 'false'" @click="offen = !offen" aria-label="Aktionen für TOP {{ item.number }}">
                 <i data-lucide="ellipsis" aria-hidden="true"></i>
             </button>
             <div class="wf-menue rechts" role="menu" x-show="offen" x-cloak>
-                <button type="button" role="menuitem" @click="offen = false; $dispatch('open-item-panel', { id: '{{ item.pk }}' })"><i data-lucide="panel-right" aria-hidden="true"></i>Unterlagen und Weiteres …</button>
+                <button type="button" role="menuitem" @click="melden('open-item-panel', { id: '{{ item.pk }}' })"><i data-lucide="panel-right" aria-hidden="true"></i>Unterlagen und Weiteres …</button>
                 {% if not item.is_approval_item and not z.unter %}
-                <button type="button" role="menuitem" @click="offen = false; $dispatch('open-add-sub', { parent_id: '{{ item.pk }}', visibility: '{{ item.visibility|escapejs }}' })"><i data-lucide="plus" aria-hidden="true"></i>Unterpunkt …</button>
+                <button type="button" role="menuitem" @click="melden('open-add-sub', { parent_id: '{{ item.pk }}', visibility: '{{ item.visibility|escapejs }}' })"><i data-lucide="plus" aria-hidden="true"></i>Unterpunkt …</button>
                 {% endif %}
                 {% if z.verschiebbar %}
                 {% if not z.erster %}
@@ -59,7 +59,7 @@ der Abdeckung, bis Nichtöffentliches eingeblendet ist (Sichtschutz für ganz Wo
                 {% endif %}
                 {% endif %}
                 {% if not item.is_approval_item %}
-                <button type="button" role="menuitem" aria-haspopup="dialog" aria-controls="delete-item-modal" @click="offen = false; $dispatch('open-delete-item', { id: '{{ item.pk }}', title: '{{ item.title|escapejs }}' })"><i data-lucide="trash-2" aria-hidden="true"></i>Löschen …</button>
+                <button type="button" role="menuitem" aria-haspopup="dialog" aria-controls="delete-item-modal" @click="melden('open-delete-item', { id: '{{ item.pk }}', title: '{{ item.title|escapejs }}' })"><i data-lucide="trash-2" aria-hidden="true"></i>Löschen …</button>
                 {% endif %}
             </div>
         </div>

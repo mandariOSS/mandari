@@ -12,7 +12,7 @@ anlegen (für die Organisation sichtbar, mit TOP und Sitzung verknüpft).
                    :title="a.canToggle ? 'Als erledigt markieren' : 'Abhaken können Erstellende, Zuständige und wer Aufgaben verwalten darf'">
             <span class="was">
                 <span x-text="a.title"></span>
-                <small x-text="[a.assignee ? 'für ' + a.assignee : '', a.due ? 'fällig ' + a.due : ''].filter(Boolean).join(', ')"></small>
+                <small x-text="$aufzaehlen([a.assignee ? 'für ' + a.assignee : '', a.due ? 'fällig ' + a.due : ''])"></small>
             </span>
             <a class="wf-textlink klein" :href="a.url" :aria-label="'In Aufgaben öffnen: ' + a.title">In Aufgaben</a>
         </li>

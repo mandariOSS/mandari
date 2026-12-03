@@ -19,15 +19,15 @@ from django.views.decorators.csrf import csrf_exempt
 
 from apps.common.api.deprecation import Deprecation
 from apps.common.params import date_param, uuid_param
+from apps.session.api.v1.endpoints import lesbare_vorlagen
 from apps.session.models import (
     SessionAPIToken,
     SessionApplication,
     SessionMeeting,
-    SessionPaper,
     SessionTenant,
 )
-from apps.session.oparl_publication import visible_papers
 from apps.session.permissions import SessionPermissionChecker
+from apps.session.rechte.pruefung import Zugriff, zugriff_fuer
 from hub.ris.canonical import iso, iso_date
 
 
@@ -200,13 +200,14 @@ class SessionMeetingListAPIView(SessionAPIMixin, View):
         session_user = self.get_session_user(request, tenant)
         self.require_reader(request, tenant, "meetings")
 
-        # Determine what meetings to show
-        if session_user and self.check_permission(session_user, "view_non_public_meetings"):
-            meetings = SessionMeeting.objects.filter(tenant=tenant)
-        else:
-            meetings = SessionMeeting.objects.filter(tenant=tenant, is_public=True)
-
-        meetings = list(meetings.select_related("organization").order_by("-start")[:100])
+        # Ö/NÖ über die zentrale Prüfung wie in der Session-API v1 und der Oberfläche (#773)
+        zugriff = zugriff_fuer(session_user) if session_user else Zugriff()
+        # Weitere Gremien gemeinsamer Sitzungen nur laden, wenn es welche gibt (Geltungsbereich, Issue #317)
+        meetings = list(
+            SessionMeeting.with_joint_flag(
+                SessionMeeting.objects.filter(tenant=tenant).visible_to(zugriff).select_related("organization")
+            ).order_by("-start")[:100]
+        )
 
         data = []
         for meeting in meetings:
@@ -226,11 +227,7 @@ class SessionMeetingListAPIView(SessionAPIMixin, View):
             }
 
             # Add non-public fields for authorized users
-            if (
-                session_user
-                and self.check_permission(session_user, "view_non_public_meetings")
-                and not meeting.is_public
-            ):
+            if session_user and not meeting.is_public and zugriff.sieht_noe_sitzung(meeting):
                 item["internal_notes"] = (
                     meeting.get_internal_notes_decrypted() if hasattr(meeting, "get_internal_notes_decrypted") else None
                 )
@@ -268,14 +265,13 @@ class SessionPaperListAPIView(SessionAPIMixin, View):
         self.require_reader(request, tenant, "papers")
 
         # Ohne NÖ-Leserecht gilt die Veröffentlichungsregel der OParl-Schnittstelle:
-        # öffentlich UND freigegeben (Entwürfe und Vorlagen in Prüfung sind Verwaltungsinterna).
-        if session_user and self.check_permission(session_user, "view_non_public_papers"):
-            papers = SessionPaper.objects.filter(tenant=tenant)
-        else:
-            papers = visible_papers(tenant)
-
+        # öffentlich UND freigegeben (Entwürfe und Vorlagen in Prüfung sind Verwaltungsinterna); mit NÖ-Recht wie in
+        # der Session-API v1 über die zentrale Prüfung (#773)
+        zugriff = zugriff_fuer(session_user) if session_user else Zugriff()
         papers = list(
-            papers.select_related("main_organization", "originator_organization").order_by("-date", "-created_at")[:100]
+            lesbare_vorlagen(tenant, zugriff)
+            .select_related("main_organization", "originator_organization")
+            .order_by("-date", "-created_at")[:100]
         )
 
         data = []
@@ -297,7 +293,7 @@ class SessionPaperListAPIView(SessionAPIMixin, View):
             }
 
             # Add non-public content for authorized users
-            if session_user and self.check_permission(session_user, "view_non_public_papers"):
+            if session_user and zugriff.sieht_noe_vorlage(paper):
                 item["main_text"] = paper.main_text
                 item["resolution_text"] = paper.resolution_text
 

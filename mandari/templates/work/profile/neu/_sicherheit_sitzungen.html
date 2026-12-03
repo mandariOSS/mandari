@@ -7,7 +7,7 @@ Kontext: sessions (mit is_current).
     {% if sessions|length > 1 %}
     <c-slot name="link">
         <form method="post" x-data
-              @submit.prevent="confirmAction({ title: 'Alle Sitzungen beenden', message: 'Alle anderen Sitzungen werden sofort beendet, verbundene Anwendungen müssen Sie erneut fragen. Sie bleiben nur auf diesem Gerät angemeldet.', confirmText: 'Alle beenden', variant: 'warning' }).then(ok => ok && $el.submit())">
+              @submit.prevent="$bestaetigtAbsenden({ title: 'Alle Sitzungen beenden', message: 'Alle anderen Sitzungen werden sofort beendet, verbundene Anwendungen müssen Sie erneut fragen. Sie bleiben nur auf diesem Gerät angemeldet.', confirmText: 'Alle beenden', variant: 'warning' })">
             {% csrf_token %}
             <input type="hidden" name="action" value="revoke_all_sessions">
             <button type="submit" class="font-medium text-red-700 dark:text-red-400 hover:underline underline-offset-4">Alle anderen beenden</button>
@@ -25,7 +25,7 @@ Kontext: sessions (mit is_current).
             </div>
             {% if not session.is_current %}
             <form method="post" x-data
-                  @submit.prevent="confirmAction({ title: 'Sitzung beenden', message: 'Diese Sitzung auf „{{ session.device_name|default:'Unbekanntes Gerät'|escapejs }}“ wird sofort beendet.', confirmText: 'Beenden', variant: 'warning' }).then(ok => ok && $el.submit())">
+                  @submit.prevent="$bestaetigtAbsenden({ title: 'Sitzung beenden', message: 'Diese Sitzung auf „{{ session.device_name|default:'Unbekanntes Gerät'|escapejs }}“ wird sofort beendet.', confirmText: 'Beenden', variant: 'warning' })">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="revoke_session">
                 <input type="hidden" name="session_key" value="{{ session.session_key }}">

@@ -46,6 +46,7 @@ from apps.session.models import (
     SessionTenant,
     SessionUser,
 )
+from apps.session.rechte.pruefung import als_zugriff
 from hub.commands import Command, CommandError, HandlerResult, Problem, command_handler
 from hub.ris.session_events import DRAFT_ACCEPTED, DRAFT_PROPOSED, DRAFT_REJECTED
 
@@ -257,7 +258,7 @@ def _laden(meeting: SessionMeeting, vorschlag_id: Any, permissions: Collection[s
     )
     if vorschlag is None or vorschlag.status != Vorschlag.OFFEN:
         raise VorschlagError("Den Vorschlag gibt es nicht mehr oder er ist schon entschieden.")
-    if not _oeffentlich(vorschlag.agenda_item) and "view_non_public_meetings" not in permissions:
+    if not _oeffentlich(vorschlag.agenda_item) and not als_zugriff(permissions).sieht_noe_niederschrift(meeting):
         raise VorschlagError("Den Vorschlag gibt es nicht mehr oder er ist schon entschieden.")
     return vorschlag
 
