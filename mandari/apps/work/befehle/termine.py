@@ -9,7 +9,8 @@ Befehle, die sie aufrufen. Alle verlangen „Öffentliche Sitzungen anzeigen“ 
 - **Termine:** ``work.appointment.create`` (Recht „Termine im Kalender anlegen“), ``.update`` und ``.delete`` (wer
   angelegt hat oder alle Termine verwaltet), ``.respond`` (nur die eigene Einladung).
 - **Terminumfragen:** ``work.appointment_poll.create`` (Recht „Termine im Kalender anlegen“), ``.respond`` (die
-  Gefragten), ``.add_proposal``, ``.decide`` und ``.delete`` (wer angelegt hat oder alle Termine verwaltet).
+  Gefragten), ``.add_proposal``, ``.decide``, ``.delete``, ``.share_link`` und ``.revoke_link`` (Link für Gäste ohne
+  Konto) (wer angelegt hat oder alle Termine verwaltet). Gäste antworten ohne Befehl über ``apps.work.termine.gaeste``.
 
 Ein Termin oder eine Umfrage, die die Person nicht sieht, ist 404. Benachrichtigungen gehen wie bisher erst nach dem
 Commit hinaus (``apps.work.termine.meldungen``). Das Prüfprotokoll nennt nur Art und Kennung, nie Titel oder Texte.
@@ -37,6 +38,8 @@ UMFRAGE_ANTWORTEN: Final = "work.appointment_poll.respond"
 UMFRAGE_ERGAENZEN: Final = "work.appointment_poll.add_proposal"
 UMFRAGE_FESTLEGEN: Final = "work.appointment_poll.decide"
 UMFRAGE_LOESCHEN: Final = "work.appointment_poll.delete"
+UMFRAGE_LINK: Final = "work.appointment_poll.share_link"
+UMFRAGE_LINK_WIDERRUFEN: Final = "work.appointment_poll.revoke_link"
 GERAET_ANLEGEN: Final = "work.calendar_device.create"
 GERAET_ENTFERNEN: Final = "work.calendar_device.delete"
 
@@ -56,6 +59,9 @@ NICHT_GEFRAGT: Final = (
     "nennt keinen Vorschlag der Umfrage."
 )
 NICHT_FESTGELEGT: Final = "Der Vorschlag ließ sich nicht festlegen."
+UMFRAGE_KEIN_LINK: Final = "Keine Berechtigung, Gäste zu dieser Terminumfrage einzuladen."
+LINK_GESCHLOSSEN: Final = "Die Umfrage ist abgeschlossen; ein Link für Gäste ist nicht mehr möglich."
+LINK_NUR_PERSON: Final = "Den Link für Gäste erzeugt nur die Person selbst, nicht eine Anwendung in ihrem Namen."
 GERAET_UNBEKANNT: Final = "Dieser Zugang ist nicht bekannt."
 GERAET_NAME_FEHLT: Final = "Bitte geben Sie dem Zugang einen Namen, etwa „iPhone“."
 GERAET_NUR_PERSON: Final = (
@@ -92,6 +98,7 @@ UMFRAGE_ZUM_FORMULAR: Final = {
     "ask": "wen",
     "meeting_type": "meeting_type",
     "asked": "gefragte",
+    "results_visibility": "ergebnis_sichtbar",
 }
 UMFRAGE_ZUM_VERTRAG: Final = {formular: vertrag for vertrag, formular in UMFRAGE_ZUM_FORMULAR.items()}
 #: Teile eines Vorschlags im Vertrag -> Formularfelder (Zeilen der neuen Umfrage, Ergänzen)
@@ -288,6 +295,36 @@ def umfrage_loeschen(kontext: Kontext) -> HandlerResult:
     kontext.protokoll("delete", gefunden, beschreibung="Terminumfrage")
     gefunden.delete()
     return quittung
+
+
+@befehl(UMFRAGE_LINK, recht=SEHEN, nur_person=LINK_NUR_PERSON)
+def umfrage_link(kontext: Kontext) -> HandlerResult:
+    """
+    Link für Gäste ohne Konto einschalten (Issue #1489); ein neuer Link ersetzt den bisherigen. Der Link ist signiert
+    (``apps.work.termine.gaeste``), es wird kein Token gespeichert. Die Quittung sagt, ob es schon einen Link gab
+    (``renewed``).
+    """
+    from ..termine import gaeste
+
+    gefunden = _umfrage(kontext, bearbeiten=UMFRAGE_KEIN_LINK)
+    if gefunden.abgeschlossen_am is not None:
+        raise CommandError.rule(LINK_GESCHLOSSEN)
+    erneuert = gefunden.gast_link_seit is not None
+    gaeste.link_setzen(gefunden)
+    kontext.protokoll("update", gefunden, beschreibung="Terminumfrage", gast_link="erneuert" if erneuert else "neu")
+    return kontext.quittung(gefunden, renewed=erneuert)
+
+
+@befehl(UMFRAGE_LINK_WIDERRUFEN, recht=SEHEN)
+def umfrage_link_widerrufen(kontext: Kontext) -> HandlerResult:
+    """Link für Gäste widerrufen; auch die eigenen Links der Gäste gelten nicht mehr, ihre Antworten bleiben."""
+    from ..termine import gaeste
+
+    gefunden = _umfrage(kontext, bearbeiten=UMFRAGE_KEIN_LINK)
+    widerrufen = gaeste.link_widerrufen(gefunden)
+    if widerrufen:
+        kontext.protokoll("update", gefunden, beschreibung="Terminumfrage", gast_link="widerrufen")
+    return kontext.quittung(gefunden, revoked=widerrufen)
 
 
 # =============================================================================

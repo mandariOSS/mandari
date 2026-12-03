@@ -133,6 +133,7 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("work.Termin", "description_encrypted", "ical_uid_encrypted", "ical_name_encrypted", paths=_ORG),
     *_tenant("work.KalenderGeraet", "name_encrypted", paths=("membership__organization",)),
     *_tenant("work.Terminumfrage", "description_encrypted", paths=_ORG),
+    *_tenant("work.UmfrageGast", "name_encrypted", paths=("umfrage__organization",)),
     # --- Session (Verwaltungs-RIS) ---------------------------------------------------------------
     *_tenant(
         "session.SessionPerson",
