@@ -6,14 +6,13 @@ Server-Side Rendering mit Django Templates + HTMX.
 """
 
 from django.core.paginator import Paginator
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.views.generic import TemplateView
 
 from apps.common.feldverschluesselung import treffer_im_speicher
+from hub.ris import selectors as ris_selectors
 
-from ..models import (
-    OParlBody,
-)
 from ._helpers import get_active_body
 
 # =============================================================================
@@ -69,7 +68,9 @@ class PublicProtocolListView(TemplateView):
 
         # Get body from URL slug
         body_slug = kwargs.get("body_slug")
-        body = get_object_or_404(OParlBody, slug=body_slug) if body_slug else get_active_body(self.request)
+        body = ris_selectors.body_by_slug(body_slug) if body_slug else get_active_body(self.request)
+        if body_slug and body is None:
+            raise Http404("Kommune nicht gefunden")
 
         if not body:
             context["protocols"] = []

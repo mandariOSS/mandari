@@ -6,7 +6,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("session", "0074_verschluesselte_verwaltung"),
+        ("session", "0075_verschluesselte_verwaltung"),
     ]
 
     operations = [

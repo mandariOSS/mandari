@@ -10,7 +10,7 @@ Rechte aus einer Vertretung zählen dabei nicht.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any, cast
 
 import pytest
@@ -31,7 +31,10 @@ from apps.session.permissions import SessionPermissionChecker
 
 pytestmark = pytest.mark.django_db
 
-HEUTE = timezone.localdate()
+
+def heute() -> date:
+    """Heute, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate()
 
 
 ALLE_RECHTE = [field.name for field in SessionRole._meta.concrete_fields if field.name.startswith("can_")]
@@ -243,8 +246,8 @@ def _vertretung_eintragen(client: Client, tenant: SessionTenant, principal: Sess
         {
             "principal": str(principal.id),
             "deputy": str(deputy.id),
-            "start_date": HEUTE.isoformat(),
-            "end_date": (HEUTE + timedelta(days=7)).isoformat(),
+            "start_date": heute().isoformat(),
+            "end_date": (heute() + timedelta(days=7)).isoformat(),
             "scopes": ["approvals", "worklist", "notifications"],
         },
     )

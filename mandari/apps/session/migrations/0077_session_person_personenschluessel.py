@@ -9,7 +9,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("session", "0075_konto_sortierung"),
+        ("session", "0076_konto_sortierung"),
     ]
 
     operations = [
