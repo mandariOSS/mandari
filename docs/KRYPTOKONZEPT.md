@@ -493,8 +493,9 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   (`INSIGHT_SEARCH_PER_IP_MINUTE`, Vorgabe 20 je Minute); darüber sucht Insight nur noch nach der Beschlussnummer
   bzw. findet keine Protokolle und sagt das.
 - **Mandanten anlegen:** Organisation und Session-Mandant verschlüsseln eigene Felder mit dem eigenen Schlüssel. Ihn
-  legt `save()` an und ebenso `bulk_create()` (`MandantenManager`); `bulk_create(update_conflicts=True)` wird
-  abgewiesen, weil die bestehende Zeile ihren Schlüssel behielte. Frühere URL- und E-Mail-Felder behalten im
+  legt `save()` an und ebenso `bulk_create()` (`MandantenManager`); `bulk_create()` mit `update_conflicts` oder
+  `ignore_conflicts` wird abgewiesen, weil die bestehende Zeile ihren Schlüssel behielte; `post_save` (etwa die
+  Standardrollen) läuft bei `bulk_create()` wie immer nicht. Frühere URL- und E-Mail-Felder behalten im
   Formular `forms.URLField` (ergänzt `https://`) bzw. `forms.EmailField`.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten
   Schlüssel nicht mehr passend. Sie müssen sich aus den Inhalten neu aufbauen lassen; `rotate_encryption` sendet

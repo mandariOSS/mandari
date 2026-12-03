@@ -210,16 +210,27 @@ class MandantenQuerySet(models.QuerySet[Any]):
     ihren eigenen Schlüssel mit, sonst scheiterte das Verschlüsseln ihrer eigenen Felder (#1695).
     """
 
-    def bulk_create(self, objs: Any, *args: Any, **kwargs: Any) -> list[Any]:
-        if kwargs.get("update_conflicts"):
-            # Bei einem Konflikt bliebe der Schlüssel der bestehenden Zeile, ihre Felder stünden dann unter dem neuen
-            # Schlüssel und wären unlesbar
-            raise ValueError("Mandanten nicht über bulk_create(update_conflicts=True) schreiben, sondern über save().")
+    def bulk_create(
+        self,
+        objs: Any,
+        batch_size: int | None = None,
+        ignore_conflicts: bool = False,
+        update_conflicts: bool = False,
+        update_fields: Any = None,
+        unique_fields: Any = None,
+    ) -> list[Any]:
+        if update_conflicts or ignore_conflicts:
+            # Bei einem Konflikt bliebe der Schlüssel der bestehenden Zeile: update_conflicts schriebe ihre Felder unter
+            # dem neuen Schlüssel (unlesbar), ignore_conflicts ließe das zurückgegebene Objekt mit einem Schlüssel
+            # zurück, den die Datenbank nie bekam – was danach damit verschlüsselt wird, wäre unlesbar
+            raise ValueError("Mandanten nicht über bulk_create mit Konfliktbehandlung schreiben, sondern über save().")
         objs = list(objs)
         for obj in objs:
             if not obj.encryption_key:
                 obj.encryption_key = encrypt_key(generate_key())
-        return super().bulk_create(objs, *args, **kwargs)
+        return super().bulk_create(
+            objs, batch_size=batch_size, update_fields=update_fields, unique_fields=unique_fields
+        )
 
 
 MandantenManager = models.Manager.from_queryset(MandantenQuerySet)

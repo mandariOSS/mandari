@@ -44,13 +44,35 @@ def test_bulk_create_bringt_den_eigenen_schluessel_mit(modell: type[models.Model
 
 def test_bulk_create_mit_update_conflicts_abgewiesen() -> None:
     """Bei einem Konflikt bliebe der alte Schlüssel, die neuen Werte stünden unter einem anderen: unlesbar."""
-    with pytest.raises(ValueError, match="update_conflicts"):
+    with pytest.raises(ValueError, match="Konfliktbehandlung"):
         Organization.objects.bulk_create(
             [Organization(name="A", slug="konflikt")],
             update_conflicts=True,
             unique_fields=["slug"],
             update_fields=["website"],
         )
+    # Auch positionsweise übergeben (Signatur von Django: objs, batch_size, ignore_conflicts, update_conflicts, …)
+    with pytest.raises(ValueError, match="Konfliktbehandlung"):
+        Organization.objects.bulk_create([Organization(name="A", slug="konflikt")], None, False, True)
+
+
+def test_bulk_create_mit_ignore_conflicts_abgewiesen() -> None:
+    """Übersprungene Zeile: Das Objekt trüge einen Schlüssel, den die Datenbank nie bekam."""
+    vorhanden = Organization.objects.create(name="Bestand", slug="bestand")
+    schluessel = vorhanden.encryption_key
+    with pytest.raises(ValueError, match="Konfliktbehandlung"):
+        Organization.objects.bulk_create(
+            [Organization(pk=vorhanden.pk, name="X", slug="bestand")], ignore_conflicts=True
+        )
+    assert Organization.objects.get(pk=vorhanden.pk).encryption_key == schluessel
+
+
+def test_bulk_create_behaelt_einen_gesetzten_schluessel() -> None:
+    vorlage = Organization.objects.create(name="Vorlage", slug="vorlage")
+    (neu,) = Organization.objects.bulk_create(
+        [Organization(name="Kopie", slug="kopie", encryption_key=vorlage.encryption_key)]
+    )
+    assert Organization.objects.get(pk=neu.pk).encryption_key == vorlage.encryption_key
 
 
 class _Formular(forms.ModelForm):  # type: ignore[type-arg]
