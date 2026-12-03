@@ -13,14 +13,14 @@ def rueckweg_pruefen(apps, schema_editor):
     SessionInvitation = apps.get_model("session", "SessionInvitation")
     if SessionInvitation.objects.filter(email__startswith="enc:v1:").exists():
         raise RuntimeError(
-            "session.0078 zurück: Adressen von Einladungen sind noch verschlüsselt. "
+            "session.0079 zurück: Adressen von Einladungen sind noch verschlüsselt. "
             "Erst mit FELDVERSCHLUESSELUNG=aus manage.py inhalte_verschluesseln --rueckwaerts ausführen."
         )
 
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0077_session_person_personenschluessel"),
+        ("session", "0078_session_person_personenschluessel"),
     ]
 
     operations = [

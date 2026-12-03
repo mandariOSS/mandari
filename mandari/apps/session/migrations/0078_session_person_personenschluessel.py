@@ -23,14 +23,14 @@ def rueckweg_pruefen(apps, schema_editor):
         bedingung |= models.Q(**{f"{feld}__startswith": "enc:v1:"})
     if SessionPerson.objects.filter(bedingung).exists():
         raise RuntimeError(
-            "session.0077 zurück: Kontakt-, Bank- oder Namensangaben sind noch verschlüsselt bzw. in den neuen Feldern. "
+            "session.0078 zurück: Kontakt-, Bank- oder Namensangaben sind noch verschlüsselt bzw. in den neuen Feldern. "
             "Erst mit FELDVERSCHLUESSELUNG=aus manage.py inhalte_verschluesseln --rueckwaerts ausführen."
         )
 
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0076_konto_sortierung"),
+        ("session", "0077_konto_sortierung"),
     ]
 
     operations = [

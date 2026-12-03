@@ -5,7 +5,7 @@ from django.db.models.functions import Length
 
 import apps.common.feldverschluesselung
 
-#: Verschlüsselte Titel je Modell (session.0081); alle einzeilig, der Rückweg begrenzt die Spalte wieder auf 500
+#: Verschlüsselte Titel je Modell (session.0082); alle einzeilig, der Rückweg begrenzt die Spalte wieder auf 500
 TEXTFELDER = {
     "SessionAgendaItem": ("name",),
     "SessionMeeting": ("name",),
@@ -32,14 +32,14 @@ def rueckweg_pruefen(apps, schema_editor):
                 befunde.append(f"{modell}.{feld} länger als 500 Zeichen")
     if befunde:
         raise RuntimeError(
-            f"session.0081 zurück: {'; '.join(befunde)}. Erst mit FELDVERSCHLUESSELUNG=aus manage.py "
+            f"session.0082 zurück: {'; '.join(befunde)}. Erst mit FELDVERSCHLUESSELUNG=aus manage.py "
             "inhalte_verschluesseln --rueckwaerts ausführen und zu lange Titel kürzen."
         )
 
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0080_verschluesselte_inhaltstexte"),
+        ("session", "0081_verschluesselte_inhaltstexte"),
     ]
 
     operations = [
