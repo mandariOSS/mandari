@@ -663,9 +663,9 @@ export const documentEditor = defineComponent(() => {
       // Ende-zu-Ende verschlüsselte Kommentare im Browser entschlüsseln (Issue #1697); die Randspalte zeichnet der
       // Server, dort entschlüsselt die Komponente e2eKommentar
       if (config.e2e && this.inlineCommentsData.some((c) => c.e2e || c.replies.some((a) => a.e2e))) {
-        const org = config.e2e.org
+        const { org, ort } = config.e2e
         void import('../e2e/kommentare').then(({ kommentareEntschluesseln }) =>
-          kommentareEntschluesseln(org, this.inlineCommentsData),
+          kommentareEntschluesseln(org, this.inlineCommentsData, () => ({ art: 'dokument', ort })),
         )
       }
       // Aktionen der Seitenleiste laden neu: vorher sichern und ohne Rückfrage gehen (#1018)

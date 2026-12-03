@@ -64,8 +64,18 @@ export async function kommentarVerschluesseln(
   return null
 }
 
-/** Einträge (und ihre Antworten) mit `e2e` entschlüsseln; der Text landet in `content`, nur als Text anzuzeigen. */
-export async function kommentareEntschluesseln(org: string, eintraege: E2EEintrag[]): Promise<void> {
+/**
+ * Einträge (und ihre Antworten) mit `e2e` entschlüsseln; der Text landet in `content`, nur als Text anzuzeigen.
+ *
+ * `erwartet` nennt die Stelle, an der die Oberfläche den Eintrag gerade zeigt (das geöffnete Dokument, der gewählte
+ * TOP), nicht die Angabe des Servers zum Eintrag: Nur so fällt auf, wenn der Server ein Chiffrat an eine andere
+ * Stelle setzt.
+ */
+export async function kommentareEntschluesseln(
+  org: string,
+  eintraege: E2EEintrag[],
+  erwartet: (eintrag: E2EEintrag) => Ort,
+): Promise<void> {
   const alle: E2EEintrag[] = []
   for (const eintrag of eintraege) {
     if (eintrag.e2e) alle.push(eintrag)
@@ -87,11 +97,7 @@ export async function kommentareEntschluesseln(org: string, eintraege: E2EEintra
       continue
     }
     try {
-      const ergebnis = await maschine.entschluesseln(
-        angaben.ereignis,
-        { art: angaben.art, ort: angaben.ort },
-        angaben.kommentar,
-      )
+      const ergebnis = await maschine.entschluesseln(angaben.ereignis, erwartet(eintrag), angaben.kommentar)
       if (ergebnis.code === FALSCHER_ABSENDER || (angaben.autor && ergebnis.absender !== angaben.autor)) {
         eintrag.e2e_hinweis = 'Der Absender lässt sich nicht bestätigen. Der Kommentar wird nicht angezeigt.'
         eintrag.content = eintrag.e2e_hinweis
