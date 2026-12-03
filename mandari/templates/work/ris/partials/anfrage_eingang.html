@@ -5,8 +5,7 @@ Verwaltung (organization.edit) Ein, Aus und neue Adresse. Kontext: eingang (Anfr
 eingang_verwalten, eingegangen (Liste aus eingang.offene). Nur, wenn die Installation einen Eingang hat.
 {% endcomment %}
 {% load befehle %}
-<section aria-labelledby="eingang-titel" class="xl:col-start-2" data-testid="anfrage-eingang">
-    <h2 id="eingang-titel" class="text-base font-semibold text-gray-900 dark:text-white">Weitergeleitete Anfragen</h2>
+<c-rahmen.abschnitt titel="Weitergeleitete Anfragen" titel_id="eingang-titel" class="xl:col-start-2" data-testid="anfrage-eingang">
     {% if eingang and eingang.aktiv %}
     <p class="mt-1 text-sm text-gray-800 dark:text-gray-200">Leiten Sie eine Anfrage aus Ihrem Mailprogramm weiter an <span class="font-mono text-[0.8125rem] break-all" data-testid="anfrage-eingang-adresse">{{ eingang_adresse }}</span>, von der Adresse, mit der Sie sich bei mandari anmelden. Sie erscheint nach einigen Minuten hier, nur für Sie und ohne KI-Aufruf.</p>
     {% elif eingang_verwalten %}
@@ -18,7 +17,7 @@ eingang_verwalten, eingegangen (Liste aus eingang.offene). Nur, wenn die Install
     <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 text-sm" data-testid="anfrage-eingegangen">
         {% for eintrag in eingegangen %}
         <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-            <span class="min-w-0 flex-1 wrap-break-word">{{ eintrag.betreff }}<span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ eintrag.eingegangen_am|date:"d.m.Y, H:i" }} Uhr</span></span>
+            <span class="flex min-w-0 flex-1 flex-col wrap-break-word">{{ eintrag.betreff }}<time datetime="{{ eintrag.eingegangen_am|date:'c' }}" class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ eintrag.eingegangen_am|date:"d.m.Y, H:i" }} Uhr</time></span>
             <c-ui.button href="?eingang={{ eintrag.id }}" size="sm" variant="secondary" aria-label="„{{ eintrag.betreff }}“ ins Formular übernehmen">Übernehmen</c-ui.button>
             <form method="post" action="{% url 'work:ris_anfrage_eingang_verwerfen' org_slug=organization.slug %}" id="eingang-verwerfen-{{ eintrag.id }}">
                 {% csrf_token %}
@@ -60,4 +59,4 @@ eingang_verwalten, eingegangen (Liste aus eingang.offene). Nur, wenn die Install
     </div>
     {% endif %}
     <p class="mt-2 text-[0.8125rem] text-gray-600 dark:text-gray-400">Angenommen werden nur Weiterleitungen von den Anmeldeadressen Ihrer Mitglieder. Kontaktdaten, zitierte Zeilen und die Signatur entfernt mandari vor dem Speichern; nach dem Entwurf oder spätestens nach 30 Tagen ist die Anfrage gelöscht.</p>
-</section>
+</c-rahmen.abschnitt>
