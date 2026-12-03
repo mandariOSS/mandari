@@ -159,6 +159,54 @@ Für den Aggregator wie bei Feed und Snapshot (`insight_core/publication.py`):
 Eine vorübergehend abgeschaltete Kommune bleibt im Gesamtkatalog: Nicht erreichbar ist nicht gelöscht. Ein Portal,
 das sie dort verlöre, würde ihre Datensätze löschen.
 
+## CKAN-kompatible Lese-Endpunkte
+
+Viele Werkzeuge im Open-Data-Umfeld sprechen die [Action-API von CKAN](https://docs.ckan.org/en/2.10/api/) statt
+DCAT. Für sie gibt es dieselben Datensätze des Gesamtkatalogs noch einmal in dieser Form – keine eigene
+Schnittstelle, sondern eine zweite Darstellung desselben Katalogmodells (`hub/adapters/dcat/ckan.py`, ADR
+„eine Schnittstelle“, Grundsatz 4). Es gelten dieselben Regeln: `DCAT_ENABLED`, Lizenz, Veröffentlichungsstand,
+keine Personendaten, Session-Mandanten mit eigenem Katalog fehlen wie im Gesamtkatalog.
+
+Adressen: `/data/ckan/api/3/action/<aktion>`, ebenso `/data/ckan/api/action/<aktion>`. Ein CKAN-Werkzeug bekommt
+als Adresse des Portals `https://<installation>/data/ckan`. Angaben als Abfrage (`GET`) oder als JSON im Rumpf
+(`POST`, wie `ckanapi`).
+
+| Aktion | Angaben | Ergebnis |
+|---|---|---|
+| `package_list` | `limit`, `offset` | Namen der Pakete |
+| `package_show` | `id` (Kennung oder Name) | Paket mit Ressourcen |
+| `package_search` | `q`, `fq`, `rows` (Vorgabe 10, höchstens 1000), `start`, `sort`, `facet.field`, `facet.limit` | `count`, `results`, `facets`, `search_facets` |
+| `organization_list` | `all_fields`, `sort` (`name`, `title`, `package_count`), `limit`, `offset` | Namen bzw. Organisationen mit `package_count` |
+| `organization_show` | `id` (Kennung oder Name), `include_datasets` | Organisation |
+| `resource_show` | `id` | Ressource |
+| `status_show`, `help_show` | –, `name` | Fassung der Action-API (2.10), Kurzbeschreibung einer Aktion |
+
+- **Abbildung:** Datensatz = Paket, Distribution = Ressource, Kommune (Urheber) = Organisation. Herausgeber
+  (Betreiber) und Kontakt stehen in `maintainer`, `maintainer_email` und `extras`. Paket- und Ressourcenkennung sind
+  `uuid5` (URL-Namensraum) aus der Kennung im Katalog, also ebenso dauerhaft; der Name eines Pakets ist
+  `<Organisation>-<Datensatz>` (etwa `muenster-vorlagen`), der Name einer Organisation der Kurzname der Kommune im
+  Bürgerportal, ohne ihn ihre Kennung. `license_id` und `license_url` sind die Adresse aus der Lizenzliste von
+  DCAT-AP.de (wie bei GovData), `format` der Kurzname aus dem Vokabular der EU (`JSON`, `ICS`).
+- **Suche:** `q` – alle Wörter müssen in Name, Titel, Beschreibung, Schlagworten oder Organisation vorkommen
+  (`*:*` oder leer: alle); `feld:wert` in `q` wirkt wie in `fq`. `fq` – `feld:wert` (auch in Anführungszeichen, mit
+  `-` verneint, `A OR B` für eines von beiden, Klammern erlaubt) für `organization`, `owner_org`, `tags`,
+  `res_format`, `license_id`, `name`, `id`, dazu Zeitbereiche wie beim Harvester von CKAN
+  (`metadata_modified:[2026-12-01T00:00:00Z TO *]`). `dataset_type:dataset`, `state:active`, `capacity:public` und
+  `private:false` gelten für jedes Paket. `sort` – `id`, `name`, `title_string`, `metadata_modified`,
+  `metadata_created`, je `asc`/`desc`; `score` hat keine Wirkung. Der Harvester von ckanext-harvest
+  (`CKANHarvester`: `rows=100`, `sort=id asc`, Zeitfilter, mehrere Organisationen mit `OR`) funktioniert so.
+- **Grenzen:** Texte (`q`, `fq`, `sort`, `id`) höchstens 2.000 Zeichen und 20 Teile, `facet.field` höchstens 20
+  Felder, Rumpf höchstens 64 KB (`413`), `rows` höchstens 1.000; `facet.limit=-1` heißt alle. Anderes ergibt `400`
+  mit `Validation Error` (CKAN selbst antwortet dabei mit `409`; `ckanapi` wertet nur `__type` aus).
+- **Schlagworte** sind für CKAN bereinigt (nur Buchstaben, Ziffern, Leerzeichen, `-`, `_`, `.`): Aus „Stadt Halle
+  (Saale)“ wird „Stadt Halle Saale“, sonst lehnte ein harvestendes CKAN das Paket ab.
+- **Antworten** in der Hülle von CKAN (`help`, `success`, `result` bzw. `error` mit `__type`): `404`
+  (`Not Found Error`, auch ausgeschaltet), `400` (unbekannte Aktion, ungültige Angabe), `405` mit `Allow`, `413`,
+  `429` mit `Retry-After`. `ETag` und `304` bei `GET`/`HEAD` wie beim Katalog, CORS offen. Die Ratenbegrenzung
+  zählt zusammen mit der OParl-Schnittstelle je Adresse (`OPARL_API_RATE_LIMIT`). Der Bestand liegt
+  `DCAT_CACHE_SECONDS` lang im Cache; mit `0` baut jeder Aufruf ihn neu (vier Abfragen je Kommune), das ist nur zum
+  Testen gedacht.
+
 ## HTTP
 
 - `ETag` über den Inhalt, `Cache-Control: no-cache`, `If-None-Match` ergibt `304`.
@@ -180,8 +228,8 @@ das sie dort verlöre, würde ihre Datensätze löschen.
 | `DCAT_CONTRIBUTOR_ID` | leer | Kennung des Betreibers bei GovData (`http://dcat-ap.de/def/contributors/…`); andere Werte werden nicht ausgegeben. Session-Mandanten tragen ihre eigene Kennung (siehe oben). |
 | `DCAT_CACHE_SECONDS` | `300` | Zwischenspeicher der fertigen Kataloge (0 = aus) |
 
-Ein vorgeschalteter Reverse-Proxy muss `/data/dcat/*` an die Anwendung weiterreichen; das `Caddyfile` der
-Community Edition tut das. Installationen mit eigener Proxy-Konfiguration tragen den Pfad dort nach.
+Ein vorgeschalteter Reverse-Proxy muss `/data/dcat/*` und `/data/ckan/*` an die Anwendung weiterreichen; das
+`Caddyfile` der Community Edition tut das. Installationen mit eigener Proxy-Konfiguration tragen den Pfad dort nach.
 
 ## Einschalten auf mandari.de
 
@@ -202,8 +250,8 @@ HVD-Entscheidung), ist erledigt. Der Betrieb schaltet in dieser Reihenfolge ein:
    ohne Kontaktadresse.
 
    `DCAT_CONTRIBUTOR_ID` bleibt leer bis Schritt 5.
-2. **Proxy:** `/data/dcat/*` an die Anwendung weiterreichen (im `Caddyfile` der Community Edition schon enthalten;
-   auf mandari.de zusätzlich in der eigenen Proxy-Konfiguration prüfen).
+2. **Proxy:** `/data/dcat/*` und `/data/ckan/*` an die Anwendung weiterreichen (im `Caddyfile` der Community
+   Edition enthalten; auf mandari.de zusätzlich in der eigenen Proxy-Konfiguration prüfen).
 3. **Prüfen:** `curl -sI https://mandari.de/data/dcat/catalog.ttl` (200, `text/turtle`), ebenso `…/catalog.jsonld`
    und `…/catalog.rdf`. Den Inhalt mit `curl -s https://mandari.de/data/dcat/catalog.ttl` ansehen: Herausgeber
    „mandari“, Kontakt `mailto:hello@mandari.de`, Kennungen unter `https://mandari.de/data/dcat/…` (stehen sie unter
@@ -213,7 +261,8 @@ HVD-Entscheidung), ist erledigt. Der Betrieb schaltet in dieser Reihenfolge ein:
    Kommunenkatalog im [DCAT-AP.de-Validator](https://www.itb.ec.europa.eu/shacl/dcat-ap.de/upload) (Profil
    „DCAT-AP.de 3.0 – Spezifikation“) hochladen; erwartet: keine Verstöße (die CI prüft dieselben Regeln).
 4. **Testharvest** mit einem CKAN samt ckanext-dcat in einer Testumgebung (Harvest-Quelle „DCAT RDF Harvester“ mit
-   `https://mandari.de/data/dcat/catalog.ttl`).
+   `https://mandari.de/data/dcat/catalog.ttl`). Die CKAN-Endpunkte kurz prüfen:
+   `curl -s 'https://mandari.de/data/ckan/api/3/action/package_search?q=Münster&rows=1'`.
 5. **Anmeldung als Datenbereitsteller** (Außenkontakt, macht Sven): bei Open.NRW *oder* GovData, nicht bei beiden
    (Open.NRW leitet an GovData weiter, sonst entstehen Dubletten). Harvesting-Quelle:
    `https://mandari.de/data/dcat/catalog`. Die vergebene Kennung als `DCAT_CONTRIBUTOR_ID` eintragen
@@ -263,8 +312,8 @@ HVD-Entscheidung), ist erledigt. Der Betrieb schaltet in dieser Reihenfolge ein:
   `dcatap:applicableLegislation <http://data.europa.eu/eli/reg_impl/2023/138/oj>` und `dcatap:hvdCategory` aus dem
   Vokabular der HVD-Kategorien des Amts für Veröffentlichungen der EU; dann gehören die SHACL-Regeln von DCAT-AP HVD
   in die Prüfung.
-- CKAN-kompatible Lese-API, schema.org-Angaben in den Seiten des Bürgerportals und eine Fehlerliste der
-  SHACL-Prüfung in der Oberfläche (weitere Teile von #104).
+- schema.org-Angaben in den Seiten des Bürgerportals und eine Fehlerliste der SHACL-Prüfung in der Oberfläche
+  (weitere Teile von #104).
 - Blättern (Hydra): Ein Katalog einer Kommune hat drei Datensätze, der Gesamtkatalog drei je Kommune.
 
 ## Code
@@ -277,5 +326,6 @@ HVD-Entscheidung), ist erledigt. Der Betrieb schaltet in dieser Reihenfolge ein:
 | `hub/adapters/dcat/rdf.py` | Serialisierung als Turtle, RDF/XML und JSON-LD |
 | `hub/adapters/dcat/http.py` | Formen, Inhaltsaushandlung, Zwischenspeicher, Absagen |
 | `hub/adapters/dcat/aggregator.py` | Kataloge des Aggregators, Routen in `urls.py` |
+| `hub/adapters/dcat/ckan.py` | CKAN-kompatible Lese-Endpunkte über den Gesamtkatalog, Routen in `ckan_urls.py` |
 | `apps/session/api/dcat.py` | Katalog je Session-Mandant (das Fachmodul legt fest, was öffentlich ist) |
 | `scripts/dcat_shacl.py` | SHACL-Prüfung in der CI |

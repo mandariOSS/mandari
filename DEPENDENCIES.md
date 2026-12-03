@@ -87,6 +87,7 @@ anyio, zipp); die Begründung steht als Kommentar in `mandari/pyproject.toml`.
 | **TipTap** | Editor für Anträge und Notizen | MIT | [tiptap.dev](https://tiptap.dev) |
 | **Yjs** (mit y-websocket, y-indexeddb) | Gemeinsames Bearbeiten in Echtzeit | MIT | [yjs.dev](https://yjs.dev) |
 | **pdf.js** | PDF-Anzeige | Apache-2.0 | [mozilla.github.io/pdf.js](https://mozilla.github.io/pdf.js/) |
+| **matrix-sdk-crypto-wasm** (mit vodozemac) | Ende-zu-Ende-Verschlüsselung im Browser (Olm/Megolm) | Apache-2.0 | [github.com/matrix-org/matrix-sdk-crypto-wasm](https://github.com/matrix-org/matrix-sdk-crypto-wasm) |
 | **jsdiff** | Textvergleich | BSD-3-Clause | [github.com/kpdecker/jsdiff](https://github.com/kpdecker/jsdiff) |
 | **Leaflet** | Karten | BSD-2-Clause | [leafletjs.com](https://leafletjs.com) |
 | **Chart.js** | Diagramme | MIT | [chartjs.org](https://chartjs.org) |

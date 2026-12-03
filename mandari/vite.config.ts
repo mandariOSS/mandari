@@ -46,6 +46,9 @@ export default defineConfig({
       },
     },
   },
+  // Die Krypto der Ende-zu-Ende-Verschlüsselung lädt ihr WebAssembly über import.meta.url; vorgebündelt fände der
+  // Dev-Server die Datei nicht (#1697)
+  optimizeDeps: { exclude: ['@matrix-org/matrix-sdk-crypto-wasm'] },
   server: {
     host: 'localhost',
     port: 5173,
