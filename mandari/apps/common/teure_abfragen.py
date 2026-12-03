@@ -24,11 +24,21 @@ SORTIERUNG = {
     "gelesen": "shared_blks_read",
 }
 
+#: Je ``queryid`` zusammengefasst: pg_stat_statements führt eine Abfrageform je Datenbankrolle (und oberster Ebene)
+#: getrennt; mit mehreren Rollen überschrieben sich die Einträge sonst im Vergleich. ORDER BY nennt die Ausgabespalte.
 ABFRAGE = """
-SELECT queryid, calls, total_exec_time, mean_exec_time, rows, shared_blks_hit, shared_blks_read, query
+SELECT queryid,
+       sum(calls) AS calls,
+       sum(total_exec_time) AS total_exec_time,
+       coalesce(sum(total_exec_time) / nullif(sum(calls), 0), 0) AS mean_exec_time,
+       sum(rows) AS rows,
+       sum(shared_blks_hit) AS shared_blks_hit,
+       sum(shared_blks_read) AS shared_blks_read,
+       min(query) AS query
 FROM pg_stat_statements
 WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
   AND queryid IS NOT NULL
+GROUP BY queryid
 ORDER BY {spalte} DESC
 """
 
@@ -150,18 +160,25 @@ class Veraenderung:
 
 
 def vergleichen(alt: Stand, neu: Stand) -> tuple[list[Veraenderung], bool]:
-    """Zuwachs je Abfrage von ``alt`` nach ``neu`` in der Reihenfolge von ``neu``.
+    """Zuwachs je Abfrage von ``alt`` nach ``neu`` in der Reihenfolge der Zeit im Zeitraum.
 
-    Zählt die Statistik in ``neu`` weniger Aufrufe als in ``alt`` (zurückgesetzt, Neustart ohne Sicherung), gilt der
-    neue Stand allein; der zweite Rückgabewert sagt das.
+    Zurückgesetzt ist die Statistik, wenn PostgreSQL einen anderen Zeitpunkt des Zurücksetzens nennt (ab Version 14);
+    dann gilt der neue Stand allein, und der zweite Rückgabewert sagt das. Ohne diese Angabe gilt sie als
+    zurückgesetzt, wenn die gemeinsamen Abfragen zusammen weniger Aufrufe haben als vorher. Hat eine einzelne Abfrage
+    weniger Aufrufe als vorher, hat PostgreSQL ihren Eintrag verdrängt (``pg_stat_statements.max``) und neu begonnen:
+    Sie zählt im Zeitraum mit ihrem neuen Stand.
     """
     vorher = {a.queryid: a for a in alt.abfragen}
-    zurueckgesetzt = alt.seit != neu.seit or any(
-        a.aufrufe < vorher[a.queryid].aufrufe for a in neu.abfragen if a.queryid in vorher
-    )
+    if alt.seit and neu.seit:
+        zurueckgesetzt = alt.seit != neu.seit
+    else:
+        gemeinsam = [a for a in neu.abfragen if a.queryid in vorher]
+        zurueckgesetzt = sum(a.aufrufe for a in gemeinsam) < sum(vorher[a.queryid].aufrufe for a in gemeinsam)
     ergebnis = []
     for a in neu.abfragen:
         b = None if zurueckgesetzt else vorher.get(a.queryid)
+        if b is not None and a.aufrufe < b.aufrufe:
+            b = None  # verdrängt und neu begonnen
         aufrufe = a.aufrufe - (b.aufrufe if b else 0)
         gesamt = a.gesamt_ms - (b.gesamt_ms if b else 0.0)
         ergebnis.append(

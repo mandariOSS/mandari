@@ -55,8 +55,13 @@ class Command(BaseCommand):
                 f"Erweiterung angelegt? Siehe DEPLOYMENT.md, „Teuerste Abfragen“. Meldung: {exc}"
             ) from exc
         if options["ablegen"]:
-            options["ablegen"].write_text(stand.als_json(), encoding="utf-8")
-            self.stderr.write(f"{len(stand.abfragen)} Abfragen in {options['ablegen']} abgelegt")
+            ziel: Path = options["ablegen"]
+            try:
+                ziel.parent.mkdir(parents=True, exist_ok=True)
+                ziel.write_text(stand.als_json(), encoding="utf-8")
+            except OSError as exc:
+                raise CommandError(f"Stand nicht ablegbar unter {ziel}: {exc}") from exc
+            self.stderr.write(f"{len(stand.abfragen)} Abfragen in {ziel} abgelegt")
         if alt is not None:
             self.stdout.write(teure_abfragen.vergleichstabelle(alt, stand, options["anzahl"]))
         else:

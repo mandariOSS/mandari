@@ -72,15 +72,32 @@ def test_vergleich_zeigt_den_zuwachs_im_zeitraum() -> None:
     assert "| 1 | 5,0 | 50 | 10,00 | 100,00 | 1 |" in text and "| neu |" in text
 
 
-@pytest.mark.parametrize("seit_neu", ["2026-12-02T00:00:00+00:00", "2026-12-01T00:00:00+00:00"])
-def test_vergleich_nach_zuruecksetzen_nimmt_den_neuen_stand_allein(seit_neu: str) -> None:
-    alt = _stand(_abfrage(1, 100, 1000.0))
-    # Neuer Zeitpunkt des Zurücksetzens oder (ohne Angabe von PostgreSQL) weniger Aufrufe als vorher
-    neu = _stand(_abfrage(1, 3 if seit_neu == alt.seit else 300, 30.0), seit=seit_neu)
+def test_vergleich_nach_zuruecksetzen_nimmt_den_neuen_stand_allein() -> None:
+    alt = _stand(_abfrage(1, 100, 1000.0), _abfrage(2, 50, 50.0))
+    neu = _stand(_abfrage(1, 300, 30.0), _abfrage(2, 60, 60.0), seit="2026-12-02T00:00:00+00:00")
     veraenderungen, zurueckgesetzt = teure_abfragen.vergleichen(alt, neu)
     assert zurueckgesetzt
-    assert veraenderungen[0].gesamt_ms == 30.0
+    assert {v.abfrage.queryid: v.aufrufe for v in veraenderungen} == {1: 300, 2: 60}
     assert "zurückgesetzt" in teure_abfragen.vergleichstabelle(alt, neu, anzahl=5)
+
+
+def test_verdraengter_eintrag_ist_kein_zuruecksetzen() -> None:
+    """Bei vollem Speicher wirft PostgreSQL seltene Einträge hinaus; kehrt die Abfrage zurück, zählt sie neu ab 1."""
+    alt = _stand(_abfrage(1, 100, 1000.0), _abfrage(2, 50, 50.0))
+    neu = _stand(_abfrage(1, 150, 1500.0), _abfrage(2, 3, 6.0))
+    veraenderungen, zurueckgesetzt = teure_abfragen.vergleichen(alt, neu)
+    assert not zurueckgesetzt
+    zuwachs = {v.abfrage.queryid: (v.aufrufe, v.gesamt_ms) for v in veraenderungen}
+    assert zuwachs == {1: (50, 500.0), 2: (3, 6.0)}
+    assert "zurückgesetzt" not in teure_abfragen.vergleichstabelle(alt, neu, anzahl=5)
+
+
+def test_ohne_zeitpunkt_des_zuruecksetzens_entscheidet_die_summe() -> None:
+    alt = _stand(_abfrage(1, 100, 1000.0), _abfrage(2, 50, 50.0), seit=None)
+    nur_eine_verdraengt = _stand(_abfrage(1, 150, 1500.0), _abfrage(2, 3, 6.0), seit=None)
+    alle_weniger = _stand(_abfrage(1, 4, 40.0), _abfrage(2, 3, 6.0), seit=None)
+    assert not teure_abfragen.vergleichen(alt, nur_eine_verdraengt)[1]
+    assert teure_abfragen.vergleichen(alt, alle_weniger)[1]
 
 
 def test_stand_als_json_und_zurueck(tmp_path: Path) -> None:
@@ -103,15 +120,43 @@ def test_sortierung_nur_aus_der_festen_liste() -> None:
 
 
 @pytest.mark.django_db
-def test_befehl_ohne_postgres_oder_ohne_bibliothek_meldet_verstaendlich() -> None:
-    with pytest.raises(CommandError) as fehler:
-        call_command("teure_abfragen", stdout=StringIO(), stderr=StringIO())
-    meldung = str(fehler.value)
-    if connection.vendor == "postgresql":
-        # In der CI ist die Bibliothek nicht vorgeladen (wie ein Server ohne die Einstellung)
-        assert "shared_preload_libraries" in meldung
+def test_befehl_ohne_postgres_oder_ohne_bibliothek_meldet_verstaendlich(tmp_path: Path) -> None:
+    ausgabe = StringIO()
+    ziel = tmp_path / "neu" / "stand.json"
+    try:
+        call_command("teure_abfragen", "--ablegen", str(ziel), stdout=ausgabe, stderr=StringIO())
+    except CommandError as fehler:
+        if connection.vendor == "postgresql":
+            # Ohne vorgeladene Bibliothek (wie die CI und ein Server ohne die Einstellung)
+            assert "shared_preload_libraries" in str(fehler)
+        else:
+            assert "nur mit PostgreSQL" in str(fehler)
     else:
-        assert "nur mit PostgreSQL" in meldung
+        # PostgreSQL mit geladener Bibliothek: Tabelle und abgelegter Stand, auch in ein neues Verzeichnis
+        assert connection.vendor == "postgresql" and "| # | Gesamt s |" in ausgabe.getvalue()
+        assert Stand.aus_json(ziel).datenbank
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("sortierung", sorted(teure_abfragen.SORTIERUNG))
+def test_abfrage_ist_fuer_postgres_gueltig(sortierung: str) -> None:
+    """PostgreSQL prüft Syntax und Spalten, bevor es ohne geladene Bibliothek abbricht: Auch die CI belegt so die SQL."""
+    from django.db import DatabaseError, transaction
+
+    if connection.vendor != "postgresql":
+        pytest.skip("nur gegen PostgreSQL (CI)")
+    try:
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+    except DatabaseError:
+        pytest.skip("Erweiterung hier nicht anlegbar")
+    try:
+        with transaction.atomic():
+            stand = teure_abfragen.lesen(connection, sortierung, datetime.now(tz=UTC))
+    except DatabaseError as fehler:
+        assert "must be loaded via" in str(fehler), fehler
+    else:
+        assert stand.datenbank
 
 
 def test_befehl_lehnt_unlesbaren_stand_ab(tmp_path: Path) -> None:
