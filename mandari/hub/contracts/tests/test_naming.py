@@ -354,6 +354,8 @@ BEFEHLE = [
     "work.appointment_poll.delete",
     "work.appointment_poll.share_link",
     "work.appointment_poll.revoke_link",
+    "work.calendar_device.create",
+    "work.calendar_device.delete",
     "work.support_ticket.create",
     "work.support_ticket.reply",
     "work.support_ticket.close",
