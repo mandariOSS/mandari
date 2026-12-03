@@ -162,7 +162,7 @@ class Command(BaseCommand):
             f"{' (Trockenlauf)' if dry_run else ''}"
         )
         if unlesbar:
-            # Sonst gingen die Werte mit dem Zurücknehmen von session.0077 verloren
+            # Sonst gingen die Werte mit dem Zurücknehmen von session.0078 verloren
             raise CommandError(
                 f"{len(unlesbar)} Werte nicht lesbar (Schlüsseltresor?), z. B. Personen {', '.join(sorted(set(unlesbar))[:5])}"
             )

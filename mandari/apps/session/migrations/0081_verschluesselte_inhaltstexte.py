@@ -6,7 +6,7 @@ from django.db.models.functions import Cast, Length
 
 import apps.common.feldverschluesselung
 
-#: Verschlüsselte Textfelder je Modell (session.0080)
+#: Verschlüsselte Textfelder je Modell (session.0081)
 TEXTFELDER = {
     "SessionAgendaItem": ("implementation_public_note", "implementation_recipient", "protocol_note", "resolution_text"),
     "SessionMeeting": (
@@ -70,14 +70,14 @@ def rueckweg_pruefen(apps, schema_editor):
                 befunde.append(f"{modell}.{feld} länger als {laenge} Zeichen")
     if befunde:
         raise RuntimeError(
-            f"session.0080 zurück: {'; '.join(befunde)}. Erst mit FELDVERSCHLUESSELUNG=aus manage.py "
+            f"session.0081 zurück: {'; '.join(befunde)}. Erst mit FELDVERSCHLUESSELUNG=aus manage.py "
             "inhalte_verschluesseln --rueckwaerts ausführen und zu lange Werte kürzen."
         )
 
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0079_verschluesselte_mandantendaten"),
+        ("session", "0080_verschluesselte_mandantendaten"),
     ]
 
     operations = [

@@ -32,7 +32,7 @@ from apps.tresor.models import Personenschluessel
 pytestmark = pytest.mark.django_db
 
 IBAN = "DE89370400440532013000"
-MIGRATION = "apps.session.migrations.0077_session_person_personenschluessel"
+MIGRATION = "apps.session.migrations.0078_session_person_personenschluessel"
 
 
 @pytest.fixture(autouse=True)
