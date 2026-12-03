@@ -8,7 +8,7 @@ from apps.common.migration_rueckweg import rueckweg_sperre
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("work", "0102_verschluesselte_inhaltsfelder"),
+        ("work", "0110_verschluesselte_inhaltsfelder"),
         # Personenschlüssel des Kontos (User.personenschluessel): accounts.0015 nicht ohne diese zurücknehmen
         ("accounts", "0015_personenschluessel"),
     ]

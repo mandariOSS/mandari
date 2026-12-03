@@ -99,7 +99,7 @@ def test_einladungen_an_die_person_werden_verworfen(org: Organization) -> None:
     ("migration", "modell"),
     [
         ("apps.tenants.migrations.0036_verschluesselte_einladungsadressen", UserInvitation),
-        ("apps.session.migrations.0078_verschluesselte_einladungsadressen", SessionInvitation),
+        ("apps.session.migrations.0079_verschluesselte_einladungsadressen", SessionInvitation),
     ],
 )
 def test_migration_sperrt_den_rueckweg(
