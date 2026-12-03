@@ -545,6 +545,13 @@ erfolgt über `manage.py reset_two_factor --reason`, wobei der Anlass protokolli
 wird; ins Protokoll gelangt dabei nur die Anzahl entfernter Einträge, nie ein
 Datensatz.
 
+**Freigaben an andere Organisationen** (Work, Issue #582, ADR
+[Freigabe an andere Organisationen](adr/20261203-freigabe-an-organisationen.md)): Eine Freigabe ist eine
+Berechtigung, kein Schlüssel. Geteilte Dokumente bleiben unter dem Mandantenschlüssel der Eigentümerin; die
+Anwendung entschlüsselt sie für Mitglieder der empfangenden Organisation erst nach der Rechteprüfung, wie für die
+eigenen Mitglieder. Kein Mandantenschlüssel wird weitergegeben, nichts wird umgeschlüsselt oder kopiert; ein
+Entzug braucht deshalb kein Umschlüsseln.
+
 ## 7. Notfallvorsorge
 
 **Der Verlust des Hauptschlüssels bedeutet den unwiederbringlichen Verlust aller

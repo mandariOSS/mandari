@@ -58,6 +58,13 @@ Kontext: folder_entries, current_folder, root_document_count, filter_query, can_
             {% empty %}
             <p class="px-2 py-1 text-xs text-gray-400">Noch keine Ordner.</p>
             {% endfor %}
+            {% if zeige_mit_uns_geteilt %}
+            <a href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}"
+               class="mt-2 flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                <i data-lucide="users" class="w-4 h-4 shrink-0 text-gray-400"></i>
+                <span class="flex-1 truncate">Mit uns geteilt</span>
+            </a>
+            {% endif %}
         </nav>
     </div>
 </aside>
