@@ -662,3 +662,28 @@ def test_reiter_aus_der_adresse_nur_aus_der_festen_liste(
     gewaehlt = _seite(client_for, welt.vorsitz, name, {"tab": bekannt}, **kwargs)
     assert gewaehlt.context["active_tab"] == bekannt
     assert f"x-data=\"{{ tab: '{bekannt}' }}\"" in gewaehlt.content.decode()
+
+
+@pytest.mark.parametrize("neu", [True, False], ids=["neu", "bisher"])
+def test_aehnliche_vorgaenge_in_beiden_erscheinungsbildern(
+    welt: Welt, client_for: Any, monkeypatch: pytest.MonkeyPatch, neu: bool
+) -> None:
+    """Issue #1694: inhaltlich verwandte Vorgänge der Kommunen der Fraktion, nur die, die es dort gibt."""
+    from insight_search.vektor import suche as vektorsuche
+
+    aufrufe: list[list[str] | None] = []
+
+    def aehnliche(vorgang_id: Any, body_ids: list[str] | None, limit: int = 5) -> list[str]:
+        aufrufe.append(body_ids)
+        return [str(welt.zweite.pk), str(uuid.uuid4())]
+
+    monkeypatch.setattr(vektorsuche, "aehnliche_vorgaenge", aehnliche)
+    welt.org.work_new_design = neu
+    welt.org.save(update_fields=["work_new_design"])
+
+    html = _seite(client_for, welt.leser, "work:ris_paper_detail", paper_id=welt.vorlage.pk).content.decode()
+
+    assert 'data-testid="aehnliche-vorgaenge"' in html
+    ziel = reverse("work:ris_paper_detail", kwargs={"org_slug": welt.org.slug, "paper_id": welt.zweite.pk})
+    assert ziel in html
+    assert aufrufe and str(welt.vorlage.body_id) in (aufrufe[0] or [])

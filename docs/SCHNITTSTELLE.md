@@ -27,7 +27,8 @@ stehen in der gemeinsamen Beschreibung:
 | `/api/insight/ki-bewertungen/` | Bewertungen der KI-Zusammenfassungen für das System des Betreibers ([Provisioning-API](#weitere-abrufe-mit-dem-schlüssel-der-version-2)) |
 | `/api/stats/`, `/api/contact/` | Zahlen und Kontaktformular für die Website |
 
-Außerhalb von `/api/` liegen der Datenkatalog (`/data/dcat/`, [DCAT_KATALOG.md](DCAT_KATALOG.md)), der
+Außerhalb von `/api/` liegen der Datenkatalog (`/data/dcat/`, dazu dieselben Datensätze über CKAN-kompatible
+Lese-Endpunkte unter `/data/ckan/`, [DCAT_KATALOG.md](DCAT_KATALOG.md)), der
 OpenID-Connect-Anbieter (`/oauth/`, [Anmeldung](schnittstelle/anmeldung.md)) und der MCP-Server (`/insight/mcp`).
 Auch sie stehen nicht in der gemeinsamen Beschreibung.
 

@@ -69,6 +69,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "attendance.response_recorded": (EVENT, "apps.session", frozenset({PB})),
     "session.allowance.approved": (EVENT, "apps.session", frozenset({PB})),
     "session.payment.exported": (EVENT, "apps.session", frozenset({PB})),
+    "session.grant.changed": (EVENT, "apps.session", frozenset({PB})),
     "work.document.status_changed": (EVENT, "apps.work", frozenset({INTERN})),
     "work.document.commented": (EVENT, "apps.work", frozenset({INTERN})),
     "work.document.assigned": (EVENT, "apps.work", frozenset({INTERN})),
@@ -379,6 +380,17 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.task.toggle_completion": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.share": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.comment": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_device.upload_keys": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_device.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_key.claim": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_identity.upload": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_to_device.send": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_to_device.acknowledge": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_backup.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_backup.store_keys": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_vault.store": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.task.add_encrypted_comment": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.organization.configure_encryption": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.toggle_label": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.import_from_protocol": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.import": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -399,6 +411,10 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.appointment_poll.add_proposal": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.decide": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment_poll.share_link": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment_poll.revoke_link": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.calendar_device.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.calendar_device.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.reply": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.close": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -708,6 +724,18 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/description",
     ],
     "work.task.comment": ["#/properties/content"],
+    "work.e2e_device.upload_keys": ["#/properties/keys"],
+    "work.e2e_key.claim": ["#/properties/request"],
+    "work.e2e_identity.upload": [
+        "#/properties/signing_keys",
+        "#/properties/signatures",
+        "#/properties/password",
+    ],
+    "work.e2e_to_device.send": ["#/properties/messages"],
+    "work.e2e_backup.create": ["#/properties/auth_data", "#/properties/password"],
+    "work.e2e_backup.store_keys": ["#/properties/rooms"],
+    "work.e2e_vault.store": ["#/properties/vault", "#/properties/password"],
+    "work.task.add_encrypted_comment": ["#/properties/ciphertext"],
     "work.task.import": [
         "#/properties/filename",
         "#/properties/content",
@@ -720,7 +748,10 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/location",
         "#/properties/video_url",
         "#/properties/description",
+        "#/properties/calendar_uid",
+        "#/properties/calendar_resource",
     ],
+    "work.calendar_device.create": ["#/properties/name"],
     "work.appointment.update": [
         "#/properties/title",
         "#/properties/location",
@@ -1049,6 +1080,34 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.task.comment": {
         "#/properties/content": 10000,
     },
+    "work.e2e_device.upload_keys": {
+        "#/properties/keys": 200000,
+    },
+    "work.e2e_key.claim": {
+        "#/properties/request": 200000,
+    },
+    "work.e2e_identity.upload": {
+        "#/properties/signing_keys": 20000,
+        "#/properties/signatures": 200000,
+        "#/properties/password": 1000,
+    },
+    "work.e2e_to_device.send": {
+        "#/properties/messages": 1000000,
+    },
+    "work.e2e_backup.create": {
+        "#/properties/auth_data": 4000,
+        "#/properties/password": 1000,
+    },
+    "work.e2e_backup.store_keys": {
+        "#/properties/rooms": 2000000,
+    },
+    "work.e2e_vault.store": {
+        "#/properties/vault": 16384,
+        "#/properties/password": 1000,
+    },
+    "work.task.add_encrypted_comment": {
+        "#/properties/ciphertext": 65536,
+    },
     "work.task.import": {
         "#/properties/filename": 255,
         "#/properties/content": 5242880,
@@ -1069,6 +1128,11 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/location": 500,
         "#/properties/video_url": 500,
         "#/properties/description": 5000,
+        "#/properties/calendar_uid": 255,
+        "#/properties/calendar_resource": 255,
+    },
+    "work.calendar_device.create": {
+        "#/properties/name": 100,
     },
     "work.appointment.update": {
         "#/properties/title": 200,

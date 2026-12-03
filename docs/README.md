@@ -66,6 +66,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 |-------|--------|-------------------|
 | `ACCOUNT_SECURITY.md` | Zwei-Faktor-Pflicht, Sicherheitsschlüssel, Admin-Netze, Sicherheitshinweise | [Konto und Sicherheit](https://docs.mandari.de/work/konto-und-sicherheit/) |
 | `KRYPTOKONZEPT.md` | Kryptokonzept nach BSI CON.1 und TR-02102: Verfahren, Schlüssel, Schlüsselwechsel | – |
+| `ENDE_ZU_ENDE.md` | Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben: Schlüsseldienst, Befehle, Browser-Modul, Betrieb | – |
 | `PROTOKOLLIERUNG.md` | alle Protokolle mit Fristen: Systemprotokolle und fachliches Audit-Log mit Hash-Kette | [Datenschutz](https://docs.mandari.de/datenschutz/) |
 | `DATENSCHUTZ.md` | Muster-AVV, technische und organisatorische Maßnahmen, Löschkonzept | [Datenschutz](https://docs.mandari.de/datenschutz/) |
 

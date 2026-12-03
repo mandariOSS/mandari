@@ -1,0 +1,8 @@
+{{- if .Values.webPublic.enabled }}
+{{- /*
+Prozessrolle web-public (Issue #1593, apps/common/prozessrolle.py): eigener Webprozess nur für das Bürgerportal, mit
+eigener Zahl an Pods, eigenem Datenbank-Pool und eigenen Grenzen. Der Ingress schickt ihm die Adressen des Portals
+(/insight, /public), alles andere bleibt bei der Anwendung. Pod wie die Anwendung (templates/_webrolle.tpl).
+*/ -}}
+{{ include "mandari.webRolle" (dict "root" . "komponente" "web-public" "name" (printf "%s-web-public" (include "mandari.fullname" .)) "werte" .Values.webPublic "rolle" "web-public") }}
+{{- end }}

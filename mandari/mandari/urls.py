@@ -125,6 +125,7 @@ def work_seiten() -> list[URLPattern | URLResolver]:
     """Work (Arbeitsbereich der Organisationen), Teilnahmenachweise und persönlicher Kalender."""
     from apps.work.faction.views.certificates import CertificateVerifyView
     from apps.work.faction.views.feeds import PersonalCalendarFeedView
+    from apps.work.termine.caldav import CalDAVAuffindenView, CalDAVView
 
     return [
         path("work/", include("apps.work.urls", namespace="work")),
@@ -132,6 +133,12 @@ def work_seiten() -> list[URLPattern | URLResolver]:
         path("nachweis/<slug:token>/", CertificateVerifyView.as_view(), name="certificate_verify"),
         # Persönlicher iCal-Feed (Issue #70) — opakes Token, ohne Login (Kalender-Clients können sich nicht anmelden)
         path("kalender/feed/<slug:token>.ics", PersonalCalendarFeedView.as_view(), name="personal_calendar_feed"),
+        # Abgleich mit dem eigenen Kalenderprogramm über CalDAV (Issue #1489, Schritt 3) – Zugang je Gerät
+        path(".well-known/caldav", CalDAVAuffindenView.as_view(), name="caldav_auffinden"),
+        path("caldav/", CalDAVView.as_view(ebene="wurzel"), name="caldav_wurzel"),
+        path("caldav/<uuid:mitglied>/", CalDAVView.as_view(ebene="heim"), name="caldav_heim"),
+        path("caldav/<uuid:mitglied>/termine/", CalDAVView.as_view(ebene="kalender"), name="caldav_kalender"),
+        path("caldav/<uuid:mitglied>/termine/<str:datei>", CalDAVView.as_view(ebene="termin"), name="caldav_termin"),
     ]
 
 
@@ -194,6 +201,8 @@ urlpatterns = [
     path("oparl/", include("hub.api.urls", namespace="oparl_api")),
     # Katalog der offenen Ratsinformationen nach DCAT-AP.de für Datenportale (Issue #104)
     path("data/dcat/", include("hub.adapters.dcat.urls", namespace="dcat")),
+    # CKAN-kompatible Lese-Endpunkte über denselben Katalog (Issue #104)
+    path("data/ckan/", include("hub.adapters.dcat.ckan_urls", namespace="ckan")),
     # Authentication (login, logout, password reset)
     path("accounts/", include("apps.accounts.urls", namespace="accounts")),
     # OpenID-Connect-Anbieter (Issue #1206): /oauth/… und /.well-known/openid-configuration; ohne

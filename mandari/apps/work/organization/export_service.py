@@ -23,6 +23,8 @@ NO_ACCESS_TASK = "[Aufgabe, auf die kein Zugriff mehr besteht]"
 NO_ACCESS_DOCUMENT = "[Dokument, auf das kein Zugriff mehr besteht]"
 NO_ACCESS_ITEM = "[nichtöffentlicher Tagesordnungspunkt]"
 NO_ACCESS_MEETING = "[Sitzung, die nicht mehr sichtbar ist]"
+#: Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): lesbar nur im Browser der Mitglieder
+E2E_HINWEIS = "[Ende-zu-Ende verschlüsselt, lesbar nur in mandari auf den eigenen Geräten]"
 
 
 # =============================================================================
@@ -383,9 +385,11 @@ IM_EXPORT: dict[str, str] = {
     "MemberAbsence.membership": "absences",
     "Termin.created_by": "termine.created",
     "TerminTeilnahme.membership": "termine.invitations",
+    "E2EGeraet.membership": "e2e_geraete",
     "Terminumfrage.created_by": "termine.polls_created",
     "UmfrageTeilnahme.membership": "termine.polls_asked",
     "VorschlagAntwort.membership": "termine.polls_asked",
+    "KalenderGeraet.membership": "termine.calendar_devices",
     "MemberChangeRequest.requester": "change_requests",
     "Notification.recipient": "notifications",
     "NotificationPreference.membership": "notifications.preferences",
@@ -399,6 +403,18 @@ IM_EXPORT: dict[str, str] = {
 
 #: Bewusst nicht exportierte Verweise mit Begründung
 NICHT_IM_EXPORT: dict[str, str] = {
+    "E2ESignierschluessel.membership": (
+        "Öffentliche Cross-Signing-Schlüssel der Ende-zu-Ende-Verschlüsselung (Issue #1697); sie sagen über die "
+        "Person nichts aus, ihre Geräte stehen unter e2e_geraete."
+    ),
+    "E2ESicherung.membership": (
+        "Schlüsselsicherung der Ende-zu-Ende-Verschlüsselung, im Browser verschlüsselt; lesbar nur mit der "
+        "Wiederherstellungs-Passphrase der Person, nicht für den Server."
+    ),
+    "E2ETresor.membership": (
+        "Tresor der Ende-zu-Ende-Verschlüsselung, im Browser mit der Wiederherstellungs-Passphrase verschlüsselt; "
+        "der Server kann ihn nicht lesen."
+    ),
     "TaskComment.author": (
         "Altmodell: Aufgabenkommentare liegen seit Migration 0027 als Aufgaben-Aktivität (Typ Kommentar) "
         "vor und stehen von dort mit Inhalt bei den Aufgaben."
@@ -448,6 +464,7 @@ class DsgvoExportService:
             "meetings": self._collect_meeting_data(membership, organization),
             "absences": self._collect_absences(membership, organization),
             "termine": self._collect_termine(membership, organization),
+            "e2e_geraete": self._collect_e2e_geraete(membership),
             "change_requests": self._collect_change_requests(membership, organization),
             "notifications": self._collect_notifications(membership),
             "support": self._collect_support(membership, organization),
@@ -605,7 +622,9 @@ class DsgvoExportService:
         ).order_by("created_at")
         comments_by_task: dict[Any, list[dict]] = {}
         for c in own_comments:
-            comments_by_task.setdefault(c.task_id, []).append({"content": c.content, "created_at": _dt(c.created_at)})
+            # Ende-zu-Ende verschlüsselt (Issue #1697): Der Server kennt den Text nicht, die Auskunft nennt das
+            inhalt = E2E_HINWEIS if c.e2e_inhalt else c.content
+            comments_by_task.setdefault(c.task_id, []).append({"content": inhalt, "created_at": _dt(c.created_at)})
 
         shared_ids = set(
             # Freigaben gelten nur für geteilte Aufgaben; Zeilen aus einer früheren Freigabe zählen nicht, weder für
@@ -1166,6 +1185,24 @@ class DsgvoExportService:
         ]
 
     # -------------------------------------------------------------------------
+    # Geräte der Ende-zu-Ende-Verschlüsselung (Issue #1697)
+    # -------------------------------------------------------------------------
+
+    def _collect_e2e_geraete(self, membership) -> list[dict]:
+        """Eingerichtete Geräte: Bezeichnung, Kennung, eingerichtet und zuletzt gesehen (ohne Schlüssel)."""
+        from apps.work.e2e.models import E2EGeraet
+
+        return [
+            {
+                "device": geraet.bezeichnung or geraet.device_id,
+                "device_id": geraet.device_id,
+                "created_at": _dt(geraet.angelegt_am),
+                "last_seen_at": _dt(geraet.zuletzt_am),
+            }
+            for geraet in E2EGeraet.objects.filter(membership=membership).order_by("angelegt_am")
+        ]
+
+    # -------------------------------------------------------------------------
     # Eigene Termine im Kalender (Issue #1489)
     # -------------------------------------------------------------------------
 
@@ -1173,7 +1210,14 @@ class DsgvoExportService:
         """Selbst angelegte Termine und Terminumfragen mit Inhalt, Einladungen und Antworten der Person."""
         from django.db.models import Count
 
-        from apps.work.termine.models import Termin, TerminTeilnahme, Terminumfrage, UmfrageTeilnahme, VorschlagAntwort
+        from apps.work.termine.models import (
+            KalenderGeraet,
+            Termin,
+            TerminTeilnahme,
+            Terminumfrage,
+            UmfrageTeilnahme,
+            VorschlagAntwort,
+        )
 
         angelegt = (
             Termin.objects.filter(created_by=membership, organization=organization)
@@ -1248,6 +1292,15 @@ class DsgvoExportService:
                 )
                 .select_related("umfrage")
                 .order_by("-created_at")
+            ],
+            # Zugänge für Kalenderprogramme (CalDAV, Issue #1489): Name und Zeiten, nie ein Passwort
+            "calendar_devices": [
+                {
+                    "name": _safe_decrypt(geraet, "name"),
+                    "created_at": wann(geraet.created_at),
+                    "last_used": wann(geraet.zuletzt_genutzt),
+                }
+                for geraet in KalenderGeraet.objects.filter(membership=membership).order_by("created_at")
             ],
         }
 

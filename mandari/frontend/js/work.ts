@@ -80,6 +80,7 @@ import { registerNoeStore } from '../alpine/noe-sichtschutz'
 registerNoeStore(Alpine)
 
 // ---- Neuer Rahmen (#852): Leiste, Raum-Dialog, Blatt „Mehr“, Glocke, Personenmenü -----------------
+import { workAltRahmen } from '../alpine/dokument-ansicht'
 import { workGlocke, workGruppe, workNeu, workPerson, workRahmen } from '../alpine/work-rahmen'
 
 Alpine.data('workRahmen', workRahmen)
@@ -87,6 +88,8 @@ Alpine.data('workGruppe', workGruppe)
 Alpine.data('workGlocke', workGlocke)
 Alpine.data('workPerson', workPerson)
 Alpine.data('workNeu', workNeu)
+// Bisheriger Rahmen (templates/work/base_work_alt.html): Seitenleiste und Dokumentansicht, vorher Inline-Objekt (#172)
+Alpine.data('workAltRahmen', workAltRahmen)
 
 // ---- Anzeige automatisch speichernder htmx-Formulare (Aufgaben-Panel, #854) ----------------------
 import { autosaveAnzeige } from '../alpine/autosave-anzeige'
@@ -112,3 +115,12 @@ Alpine.data('sitzungsKalender', sitzungsKalender)
 import { terminVorschlaege } from '../alpine/termin-umfrage'
 
 Alpine.data('terminVorschlaege', terminVorschlaege)
+
+// ---- Ende-zu-Ende-Verschlüsselung (#1697): Kommentare, Eingabe, Einrichtung; Bibliothek erst bei Bedarf ----------
+import { e2eEinrichtung, e2eKommentar, e2eKommentarFormular } from '../alpine/e2e'
+import { abmeldenBeobachten } from '../e2e/lokal'
+
+Alpine.data('e2eKommentar', e2eKommentar)
+Alpine.data('e2eKommentarFormular', e2eKommentarFormular)
+Alpine.data('e2eEinrichtung', e2eEinrichtung)
+abmeldenBeobachten()

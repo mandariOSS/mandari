@@ -4,7 +4,9 @@
 # Automatic HTTPS via Let's Encrypt (HTTP-01 Challenge)
 #
 # Routing:
-#   /insight/*, /work/*, /session/*, /accounts/*, /admin/*, /api/*, /oparl/*, /ladung/*, /data/dcat/*, /csp-report/* … → Mandari (Django)
+#   /insight/*, /public/*, /sitemap-insight-*                     → PORTAL_UPSTREAMS (Vorgabe: Mandari wie bisher;
+#                                                                    mit der Prozessrolle web-public dorthin, Issue #1593)
+#   /work/*, /session/*, /accounts/*, /admin/*, /api/*, /oparl/*, /ladung/*, /data/dcat/*, /data/ckan/*, /csp-report/* … → Mandari (Django)
 #   /*  (everything else)                                          → Website (Wagtail)
 #
 # Requirements:
@@ -21,6 +23,47 @@
 	# ohne ACME_EMAIL leer, dann ohne Adresse. Caddy setzt {$…} vor dem Einlesen ein, auch als ganze Zeile.
 	# Keine Platzhalter wie admin@example.com: Let's Encrypt lehnt sie ab (Issue #962).
 	{$ACME_EMAIL_OPTION}
+}
+
+# =============================================================================
+# Weiterleitung an die Anwendung: dieselben Einstellungen für mandari und die Prozessrolle web-public (Issue #1593)
+# =============================================================================
+(anwendung) {
+	header_up X-Forwarded-Proto {scheme}
+	header_up X-Real-IP {remote_host}
+	header_up Host {host}
+	header_up Connection {header.Connection}
+	header_up Upgrade {header.Upgrade}
+
+	# Zero-Downtime: Requests puffern während Container-Swap (~3-5s)
+	lb_try_duration 15s
+	lb_try_interval 250ms
+	fail_duration 10s
+
+	# Upstream Health-Check
+	health_uri /health/
+	health_interval 5s
+	health_timeout 3s
+	health_headers {
+		Host {$DOMAIN:localhost}
+	}
+
+	# Dokumente aus der Ablage (docs/FILE_CACHE.md, „Auslieferung über den Webserver“, #785):
+	# Django prüft Zugriff und Sperre und antwortet mit X-Accel-Redirect, Caddy liefert die
+	# Bytes (Range/206, ETag). Nur Antworten von Django lösen das aus, nie Anfragen von außen.
+	# Typ, Anzeigeart, nosniff und Sandbox kommen aus der Antwort von Django; file_server
+	# bestimmt den Typ dann nicht nach der Dateiendung (sonst liefen HTML/SVG im Ursprung).
+	# Wirkt erst mit FILE_ACCEL_REDIRECT=true und der Ablage unter OPARL_FILES_MOUNT (read-only).
+	@dokument header X-Accel-Redirect /_mandari/dateien/*
+	handle_response @dokument {
+		root * {$OPARL_FILES_MOUNT:/srv/mandari-files}
+		copy_response_headers {
+			include Content-Type Content-Disposition X-Content-Type-Options Content-Security-Policy Cache-Control X-Robots-Tag X-Mandari-Cache X-Request-ID
+		}
+		rewrite * {rp.header.X-Accel-Redirect}
+		uri strip_prefix /_mandari/dateien
+		file_server
+	}
 }
 
 # =============================================================================
@@ -77,6 +120,23 @@
 	}
 
 	# =========================================================================
+	# Bürgerportal: eigene Prozessrolle web-public (Issue #1593, DEPLOYMENT.md, „Eigene Prozessrolle für das
+	# Bürgerportal“). PORTAL_UPSTREAMS nennt die Ziele, das erste gesunde gewinnt (lb_policy first). Vorgabe
+	# "mandari:8000": wie bisher. Mit "web-public:8000 mandari:8000" gehen die Seiten an web-public und, fällt es
+	# aus, an mandari. Die Pfade sind die des Moduls Bürgerportal (apps/common/module.py); sie stehen auch in
+	# @mandari, dieser Block kommt aber zuerst. Steht vor @mandari, damit er Vorrang hat.
+	# =========================================================================
+	@portal {
+		path /insight/* /public/* /sitemap-insight-*
+	}
+	handle @portal {
+		reverse_proxy {$PORTAL_UPSTREAMS:mandari:8000} {
+			lb_policy first
+			import anwendung
+		}
+	}
+
+	# =========================================================================
 	# Mandari Core (Django) - explicit paths
 	# =========================================================================
 	@mandari {
@@ -85,8 +145,10 @@
 		path /oparl/* /nachweis/* /kalender/* /feedback/* /csp-report/*
 		# Rückmeldelinks aus Ladungsmails (#225, #634); test_caddy_routen.py gleicht die Liste mit mandari/urls.py ab
 		path /ladung/*
-		# Katalog der offenen Ratsinformationen nach DCAT-AP.de für Datenportale (#104)
-		path /data/dcat/*
+		# Abgleich mit dem eigenen Kalenderprogramm über CalDAV (#1489), mit Auffinden über /.well-known/caldav
+		path /caldav/* /.well-known/caldav
+		# Katalog der offenen Ratsinformationen nach DCAT-AP.de für Datenportale und CKAN-kompatible Lese-Endpunkte (#104)
+		path /data/dcat/* /data/ckan/*
 		# OpenID-Connect-Anbieter (#1206), ohne OIDC_PROVIDER_ENABLED antwortet die Anwendung mit 404; Metadaten der
 		# nichtöffentlichen Ausgabe als geschützte Ressource (RFC 9728, #565)
 		path /oauth/* /.well-known/openid-configuration /.well-known/oauth-protected-resource/*
@@ -99,41 +161,7 @@
 	}
 	handle @mandari {
 		reverse_proxy mandari:8000 {
-			header_up X-Forwarded-Proto {scheme}
-			header_up X-Real-IP {remote_host}
-			header_up Host {host}
-			header_up Connection {header.Connection}
-			header_up Upgrade {header.Upgrade}
-
-			# Zero-Downtime: Requests puffern während Container-Swap (~3-5s)
-			lb_try_duration 15s
-			lb_try_interval 250ms
-			fail_duration 10s
-
-			# Upstream Health-Check
-			health_uri /health/
-			health_interval 5s
-			health_timeout 3s
-			health_headers {
-				Host {$DOMAIN:localhost}
-			}
-
-			# Dokumente aus der Ablage (docs/FILE_CACHE.md, „Auslieferung über den Webserver“, #785):
-			# Django prüft Zugriff und Sperre und antwortet mit X-Accel-Redirect, Caddy liefert die
-			# Bytes (Range/206, ETag). Nur Antworten von Django lösen das aus, nie Anfragen von außen.
-			# Typ, Anzeigeart, nosniff und Sandbox kommen aus der Antwort von Django; file_server
-			# bestimmt den Typ dann nicht nach der Dateiendung (sonst liefen HTML/SVG im Ursprung).
-			# Wirkt erst mit FILE_ACCEL_REDIRECT=true und der Ablage unter OPARL_FILES_MOUNT (read-only).
-			@dokument header X-Accel-Redirect /_mandari/dateien/*
-			handle_response @dokument {
-				root * {$OPARL_FILES_MOUNT:/srv/mandari-files}
-				copy_response_headers {
-					include Content-Type Content-Disposition X-Content-Type-Options Content-Security-Policy Cache-Control X-Robots-Tag X-Mandari-Cache X-Request-ID
-				}
-				rewrite * {rp.header.X-Accel-Redirect}
-				uri strip_prefix /_mandari/dateien
-				file_server
-			}
+			import anwendung
 		}
 	}
 
