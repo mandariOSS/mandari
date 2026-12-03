@@ -442,3 +442,53 @@ def test_schnappschuss_und_aenderungen_danach(org: Any, make_member: Any) -> Non
     SuchEintrag.objects.filter(organization=org).update(geaendert=timezone.now() - timedelta(days=3))
     SuchSchnappschuss.objects.filter(organization=org).update(stand=timezone.now())
     assert ablage.grabsteine_aufraeumen() == 1
+
+
+def test_lokale_einbettung_aus_der_vektorsuche(monkeypatch: pytest.MonkeyPatch, settings: Any) -> None:
+    """Standard-Anschluss an den lokalen Dienst aus #1694: Abschnitte von dort, Suchanfrage mit kurzer Zeitgrenze,
+    nach einem Fehler eine Pause statt Warten bei jeder Suche."""
+    import sys
+    import types
+
+    aufrufe: list[dict[str, Any]] = []
+
+    class Dienst:
+        modell = "BAAI/bge-m3"
+
+        def einbetten(self, texte: list[str], *, timeout: float | None = None) -> list[list[float]]:
+            aufrufe.append({"texte": texte, "timeout": timeout})
+            if texte == ["kaputt"]:
+                raise OSError("Dienst weg")
+            return [[1.0, 0.0] for _ in texte]
+
+    einbettung_modul = types.ModuleType("insight_search.vektor.einbettung")
+    einbettung_modul.lokaler_dienst = lambda: Dienst()  # type: ignore[attr-defined]
+    abschnitte_modul = types.ModuleType("insight_search.vektor.abschnitte")
+    abschnitte_modul.zerlege = lambda text: [types.SimpleNamespace(anfang=0, ende=len(text), text=text)]  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "insight_search.vektor.einbettung", einbettung_modul)
+    monkeypatch.setitem(sys.modules, "insight_search.vektor.abschnitte", abschnitte_modul)
+    monkeypatch.setattr(bedeutung, "_pause_bis", 0.0)
+    settings.WORK_SUCHE_EINBETTUNG = "apps.work.suche.bedeutung.lokale_einbettung"
+    bedeutung.einbettung.cache_clear()
+
+    vektoren, modell = bedeutung.vektoren("Radwege an Schulen", "Antrag")
+    assert modell == "BAAI/bge-m3" and len(vektoren) == 1
+    assert aufrufe[-1] == {"texte": ["Antrag\nRadwege an Schulen"], "timeout": None}
+    assert bedeutung.abfragevektor("Radweg")[0] == [1.0, 0.0]
+    assert aufrufe[-1]["timeout"] == bedeutung.ANFRAGE_TIMEOUT
+    assert bedeutung.abfragevektor("kaputt")[0] is None
+    zahl = len(aufrufe)
+    assert bedeutung.abfragevektor("Radweg")[0] is None  # Pause: kein erneuter Aufruf
+    assert len(aufrufe) == zahl
+    settings.WORK_SUCHE_EINBETTUNG = "aus"
+    bedeutung.einbettung.cache_clear()
+    assert bedeutung.einbettung() is None
+
+
+def test_ende_zu_ende_kommentare_nie_im_index() -> None:
+    from types import SimpleNamespace
+
+    from apps.work.suche.arten import NACH_ART
+
+    kommentar = SimpleNamespace(activity_type="comment", e2e_inhalt={"inhalt": "…"}, content="Klartext", task_id="1")
+    assert NACH_ART["aufgabe_kommentar"].inhalt(kommentar) is None

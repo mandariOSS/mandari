@@ -913,7 +913,13 @@ if WORK_SUCHE not in ("aus", "aktiv"):
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("WORK_SUCHE muss aus oder aktiv sein.")
-WORK_SUCHE_EINBETTUNG = os.environ.get("WORK_SUCHE_EINBETTUNG", "").strip()
+# Einbettung für die Bedeutung: Standard ist der lokale Dienst aus #1694 (VEKTOR_LOKAL_URL), "aus" schaltet sie ab
+WORK_SUCHE_EINBETTUNG = (
+    os.environ.get("WORK_SUCHE_EINBETTUNG", "apps.work.suche.bedeutung.lokale_einbettung").strip()
+    or "apps.work.suche.bedeutung.lokale_einbettung"
+)
+# Mindest-Kosinus eines Treffers nach Bedeutung (bge-m3, normierte Vektoren)
+WORK_SUCHE_SCHWELLE = float(os.environ.get("WORK_SUCHE_SCHWELLE", "0.5"))
 WORK_SUCHE_SPEICHER_MB = int(os.environ.get("WORK_SUCHE_SPEICHER_MB", "512"))
 WORK_SUCHE_LEERLAUF_MINUTEN = int(os.environ.get("WORK_SUCHE_LEERLAUF_MINUTEN", "30"))
 WORK_SUCHE_OCR_SEITEN = int(os.environ.get("WORK_SUCHE_OCR_SEITEN", "50"))

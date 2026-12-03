@@ -432,7 +432,8 @@ Entscheidung, Sicherheit und Messung: [ADR Suche über eigene Inhalte](adr/20261
   „Bürger“), Wortanfänge und Teile zusammengesetzter Wörter („Radweg“ findet „Schulradwegekonzept“), ein Tippfehler,
   genaue Wortfolgen in Anführungszeichen. Der Titel zählt mehr als der Text; wer alle Suchwörter enthält, steht vorn.
 - **Bedeutung:** kommunale Synonyme (`insight_search.synonyms`) und, wenn eine Einbettung eingerichtet ist
-  (`WORK_SUCHE_EINBETTUNG`, nur Modelle im eigenen Betrieb), thematisch ähnliche Inhalte. Beide Ranglisten werden
+  (Standard: der lokale Dienst der Vektorsuche, `VEKTOR_LOKAL_URL`; nur Modelle im eigenen Betrieb), thematisch
+  ähnliche Inhalte. Die Suchanfrage wird dafür nie zwischengespeichert. Beide Ranglisten werden
   verschmolzen (Reciprocal Rank Fusion). Treffer nur über die Bedeutung tragen „ähnliches Thema“.
 - **Gruppen:** Reiter je Bereich mit Zahl; auf „Alles“ je Bereich die ersten fünf Treffer, darunter die ersten
   Treffer der Ratsdaten (dieselbe Suche wie die Recherche) mit dem Weg zur Recherche.
@@ -466,7 +467,8 @@ der Warteschlange `ocr` (`worker-heavy`). Ein Prozess lädt den Bestand einer Or
 | Einstellung | Bedeutung |
 |---|---|
 | `WORK_SUCHE` | `aus` (Standard): keine Ereignisse, kein Index, Strg K öffnet die Recherche. `aktiv`: Ereignisse, Abonnement, Seite |
-| `WORK_SUCHE_EINBETTUNG` | Pfad einer Funktion, die eine Einbettung nach `apps.work.suche.bedeutung.Einbettung` liefert; leer = ohne Vektoren |
+| `WORK_SUCHE_EINBETTUNG` | Standard: der lokale Dienst der Vektorsuche (`VEKTOR_LOKAL_URL`); ohne ihn oder mit `aus` ohne Vektoren. Sonst Pfad einer Funktion, die eine Einbettung nach `apps.work.suche.bedeutung.Einbettung` liefert |
+| `WORK_SUCHE_SCHWELLE` | Mindest-Kosinus eines Treffers nach Bedeutung (Standard 0,5) |
 | `WORK_SUCHE_SPEICHER_MB` | Speicher je Anwendungsprozess für entschlüsselte Bestände (Standard 512) |
 | `WORK_SUCHE_LEERLAUF_MINUTEN` | ungenutzte Bestände verwirft der Prozess nach dieser Zeit (Standard 30) |
 | `WORK_SUCHE_OCR_SEITEN` | höchstens so viele Seiten einer Datei erkennen (Standard 50) |

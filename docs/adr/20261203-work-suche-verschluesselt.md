@@ -60,7 +60,8 @@ im Arbeitsspeicher der Anwendung. Rechte zur Suchzeit mit den Abfragen der Ansic
    `ocr` (`worker-heavy`) mit der gemeinsamen Texterkennung, nur im eigenen Betrieb. Er landet ausschließlich im
    verschlüsselten Index, nie als Klartextspalte.
 6. **Bedeutung.** Kommunale Synonyme immer; Vektoren nur mit einer Einbettung aus dem eigenen Betrieb
-   (`WORK_SUCHE_EINBETTUNG`, die Einbettung von #1694; eine Einbettung, die nicht `lokal` meldet, wird abgelehnt).
+   (Standard: der lokale Dienst und die Abschnitte von #1694, `VEKTOR_LOKAL_URL`; eine Einbettung, die nicht `lokal`
+   meldet, wird abgelehnt). Anders als im Bürgerportal wird der Vektor einer Suchanfrage nicht in Valkey gehalten.
    Weder Inhalte noch Suchanfragen gehen an Dritte. Vektoren liegen als Vorzeichenbits (Vorauswahl über die
    Hamming-Distanz) und 8-Bit-Werte (genauer Kosinus) im verschlüsselten Suchteil.
 7. **Ende-zu-Ende-Inhalte** (#1697) indiziert der Server nicht; sie durchsucht der Browser mit seinen Schlüsseln.

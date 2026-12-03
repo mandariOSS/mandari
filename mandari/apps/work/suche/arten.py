@@ -276,7 +276,8 @@ def _aufgaben_sichtbar(membership: Any, kennungen: list[str]) -> dict[str, Sicht
 
 
 def _aufgabe_kommentar(a: Any) -> Inhalt | None:
-    if a.activity_type != "comment" or not (a.content or "").strip():
+    # Ende-zu-Ende verschlüsselte Kommentare (#1697) liest nur der Browser; der Server indexiert sie nie
+    if a.activity_type != "comment" or getattr(a, "e2e_inhalt", None) or not (a.content or "").strip():
         return None
     return Inhalt(
         "",
