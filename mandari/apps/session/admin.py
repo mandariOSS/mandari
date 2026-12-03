@@ -12,6 +12,8 @@ This ensures data isolation between tenants and prevents Django admins
 from accessing personal information.
 """
 
+from typing import Any
+
 from django import forms
 from django.contrib import admin, messages
 from django.db import models, transaction
@@ -101,6 +103,80 @@ def _usage_lines(label: str, queryset, describe=str) -> list[str]:
     if total > _USAGE_LIMIT:
         lines.append(f"{label}: … und {total - _USAGE_LIMIT} weitere")
     return lines
+
+
+class EreignisseImAdminMixin:
+    """
+    Änderungen im Admin melden dieselben Ereignisse wie die Befehle der Schnittstelle (Änderungsfeed, Issue #1229).
+
+    Vor dem Speichern, dem Speichern der Inlines und dem Löschen beobachtet ``beobachten`` die betroffenen Objekte;
+    ``hub_events.track`` schreibt am Ende die Ereignisse. Ist die Erfassung für den Mandanten aus, ändert sich nichts.
+    """
+
+    def ereignis_mandant(self, obj: Any) -> Any:
+        """Mandant, dessen Ereignisse die Änderung betrifft; ``None``: keine Erfassung."""
+        return getattr(obj, "tenant", None)
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        """Betroffene Objekte beobachten (vor der Änderung)."""
+        raise NotImplementedError
+
+    def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
+        """Was die Inlines ändern (vor ``save_related``); ohne Inlines nichts."""
+
+    def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
+        from . import hub_events
+
+        tenant = self.ereignis_mandant(obj)
+        if tenant is None:
+            super().save_model(request, obj, form, change)  # type: ignore[misc]
+            return
+        with hub_events.track(tenant) as tracked:
+            self.beobachten(tracked, obj, created=not change)
+            super().save_model(request, obj, form, change)  # type: ignore[misc]
+
+    def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: bool) -> None:
+        from . import hub_events
+
+        tenant = self.ereignis_mandant(form.instance)
+        if tenant is None:
+            super().save_related(request, form, formsets, change)  # type: ignore[misc]
+            return
+        with hub_events.track(tenant) as tracked:
+            self.beobachten_inlines(tracked, form.instance)
+            super().save_related(request, form, formsets, change)  # type: ignore[misc]
+
+    def delete_model(self, request: HttpRequest, obj: Any) -> None:
+        from . import hub_events
+
+        tenant = self.ereignis_mandant(obj)
+        if tenant is None:
+            super().delete_model(request, obj)  # type: ignore[misc]
+            return
+        with hub_events.track(tenant) as tracked:
+            self.beobachten(tracked, obj, created=False)
+            self.beobachten_inlines(tracked, obj)
+            super().delete_model(request, obj)  # type: ignore[misc]
+
+    def delete_queryset(self, request: HttpRequest, queryset: Any) -> None:
+        """Sammel-Löschen: je Mandant eine Erfassung (eine Auswahl im Admin kann mehrere Mandanten enthalten)."""
+        from . import hub_events
+
+        je_mandant: dict[Any, tuple[Any, list[Any]]] = {}
+        for obj in queryset:
+            tenant = self.ereignis_mandant(obj)
+            if tenant is not None:
+                je_mandant.setdefault(tenant.pk, (tenant, []))[1].append(obj)
+        erfasst = [obj.pk for _tenant, objs in je_mandant.values() for obj in objs]
+        for tenant, objs in je_mandant.values():
+            with hub_events.track(tenant) as tracked:
+                for obj in objs:
+                    self.beobachten(tracked, obj, created=False)
+                    self.beobachten_inlines(tracked, obj)
+                super().delete_queryset(request, queryset.filter(pk__in=[obj.pk for obj in objs]))  # type: ignore[misc]
+        rest = queryset.exclude(pk__in=erfasst)
+        if rest.exists():
+            super().delete_queryset(request, rest)  # type: ignore[misc]
 
 
 class DeleteOnlyUnusedMixin:
@@ -548,7 +624,7 @@ class SessionRoleAdmin(ModelAdmin):
 
 
 @admin.register(SessionOrganization)
-class SessionOrganizationAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionOrganizationAdmin(EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin):
     """
     Admin for Session organizations (committee structure).
 
@@ -559,6 +635,9 @@ class SessionOrganizationAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
     Tagesordnung, Anwesenheit und Niederschrift, Beratungsstationen, Umlaufbeschlüsse und
     Mitzeichnungen mit. Gremien, die nicht mehr tagen, werden deaktiviert.
     """
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.organization(obj, created=created)
 
     delete_blocked_message = (
         "Gremien mit Sitzungen, Beratungsfolgen, Umlaufbeschlüssen oder Mitzeichnungen lassen sich nicht "
@@ -700,13 +779,19 @@ class SessionMeetingAdminForm(forms.ModelForm):
 
 
 @admin.register(SessionMeeting)
-class SessionMeetingAdmin(ModelAdmin):
+class SessionMeetingAdmin(EreignisseImAdminMixin, ModelAdmin):
     """
     Admin for Session meetings.
 
     NOTE: Attendance records are NOT shown here to protect personal data.
     Attendance is managed through the Session portal.
     """
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.meeting(obj, created=created)
+
+    def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
+        tracked.agenda(obj)
 
     list_display = [
         "name",
@@ -862,7 +947,7 @@ class SessionFileInline(TabularInline):
 
 
 @admin.register(SessionPaper)
-class SessionPaperAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionPaperAdmin(EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin):
     """
     Admin for Session papers.
 
@@ -872,6 +957,13 @@ class SessionPaperAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
     seine Vorlage und die Station der Beratungsfolge ihr Ergebnis – bei genehmigter Niederschrift
     lehnt das Modell das ohnehin ab.
     """
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.paper(obj, created=created)
+
+    def beobachten_inlines(self, tracked: Any, obj: Any) -> None:
+        # Anlagen im Inline: ``paper`` beobachtet sie mit
+        tracked.paper(obj)
 
     delete_blocked_message = (
         "Vorlagen, die auf einer Tagesordnung stehen, lassen sich nicht löschen. Nehmen Sie die Vorlage "
@@ -947,12 +1039,15 @@ class SessionPaperAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
 
 
 @admin.register(SessionLegislativeTerm)
-class SessionLegislativeTermAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionLegislativeTermAdmin(EreignisseImAdminMixin, DeleteOnlyUnusedMixin, ModelAdmin):
     """
     Admin für Wahlperioden (werden über die OParl-API als legislativeTerm ausgeliefert).
 
     Löschen wie im Sitzungsdienst (``TermDeleteView``) nur ohne zugeordnete Sitzungen und Besetzungen.
     """
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.legislative_term(obj, created=created)
 
     list_display = ["name", "tenant", "start_date", "end_date"]
     list_filter = ["tenant"]
@@ -982,8 +1077,15 @@ class SessionLegislativeTermAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
 
 
 @admin.register(SessionConsultation)
-class SessionConsultationAdmin(ModelAdmin):
+class SessionConsultationAdmin(EreignisseImAdminMixin, ModelAdmin):
     """Admin für Beratungsstationen (Beratungsfolge einer Vorlage)."""
+
+    def ereignis_mandant(self, obj: Any) -> Any:
+        return obj.paper.tenant if obj.paper_id else None
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        # Die Beratungsfolge beobachtet ``paper`` mit (auch die Beratung in einer Sitzung)
+        tracked.paper(obj.paper)
 
     list_display = ["paper", "order", "organization", "role", "authoritative", "result", "meeting"]
     list_filter = ["role", "authoritative", "result", "paper__tenant"]
@@ -1159,12 +1261,18 @@ class SessionApplicationAdmin(ModelAdmin):
 
 
 @admin.register(SessionProtocol)
-class SessionProtocolAdmin(ModelAdmin):
+class SessionProtocolAdmin(EreignisseImAdminMixin, ModelAdmin):
     """
     Admin for Session protocols.
 
     NOTE: Workflow data (created_by, approved_by) hidden for privacy.
     """
+
+    def ereignis_mandant(self, obj: Any) -> Any:
+        return obj.meeting.tenant if obj.meeting_id else None
+
+    def beobachten(self, tracked: Any, obj: Any, *, created: bool) -> None:
+        tracked.protocol(obj.meeting)
 
     list_display = ["meeting", "status", "approved_at"]
     list_filter = ["status", "meeting__tenant"]
