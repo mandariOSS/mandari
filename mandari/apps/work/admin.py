@@ -10,6 +10,7 @@ Provides admin interfaces for:
 
 from django import forms
 from django.contrib import admin
+from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.html import format_html, mark_safe
@@ -877,25 +878,28 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
             is_internal = request.POST.get("is_internal") == "on"
 
             if content:
-                msg = SupportTicketMessage(
-                    ticket=ticket,
-                    author_staff=request.user,
-                    is_internal=is_internal,
-                )
-                msg.set_content_encrypted(content)
-                msg.save()
+                from apps.work.notifications.services import NotificationHub
+                from apps.work.support import ereignisse as support_ereignisse
 
-                if not is_internal:
-                    if ticket.status == "open":
-                        ticket.status = "waiting"
-                        ticket.save()
+                # Antwort, Status und Ereignis zusammen: Scheitert das Ereignis, bleibt auch keine Antwort ohne
+                # Benachrichtigung stehen (Issue #529)
+                with transaction.atomic():
+                    msg = SupportTicketMessage(
+                        ticket=ticket,
+                        author_staff=request.user,
+                        is_internal=is_internal,
+                    )
+                    msg.set_content_encrypted(content)
+                    msg.save()
 
-                    from apps.work.notifications.services import NotificationHub
-                    from apps.work.support import ereignisse as support_ereignisse
+                    if not is_internal:
+                        if ticket.status == "open":
+                            ticket.status = "waiting"
+                            ticket.save()
 
-                    # Über das Abonnement benachrichtigung (aktiv) im Worker, sonst hier (Issue #529)
-                    if not support_ereignisse.beantwortet(ticket, msg):
-                        NotificationHub.notify_support_ticket_reply(ticket, msg, is_staff_reply=True)
+                        # Über das Abonnement benachrichtigung (aktiv) im Worker, sonst hier
+                        if not support_ereignisse.beantwortet(ticket, msg):
+                            NotificationHub.notify_support_ticket_reply(ticket, msg, is_staff_reply=True)
 
                 django_messages.success(
                     request,
