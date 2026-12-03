@@ -27,6 +27,11 @@ NO_ACCESS_MEETING = "[Sitzung, die nicht mehr sichtbar ist]"
 E2E_HINWEIS = "[Ende-zu-Ende verschlüsselt, lesbar nur in mandari auf den eigenen Geräten]"
 
 
+def _kommentartext(kommentar: Any) -> str:
+    """Text eines Kommentars für die Auskunft; Ende-zu-Ende verschlüsselte nennt sie nur als solche (Issue #1697)."""
+    return E2E_HINWEIS if getattr(kommentar, "e2e_inhalt", None) else str(kommentar.content or "")
+
+
 # =============================================================================
 # Einordnung aller Personenbezüge in Work
 # =============================================================================
@@ -744,7 +749,7 @@ class DsgvoExportService:
                             }
                             for r in MotionRevision.objects.filter(motion=m, changed_by=membership).order_by("version")
                         ],
-                        "comments": [{"content": c.content, "created_at": _dt(c.created_at)} for c in comments],
+                        "comments": [{"content": _kommentartext(c), "created_at": _dt(c.created_at)} for c in comments],
                         "approvals": [],
                         "shares": [],
                         "documents": [],
@@ -781,7 +786,7 @@ class DsgvoExportService:
                     ],
                     "comments": [
                         {
-                            "content": c.content,
+                            "content": _kommentartext(c),
                             "created_at": _dt(c.created_at),
                         }
                         for c in comments
@@ -854,7 +859,7 @@ class DsgvoExportService:
         for c in comments:
             comments_by_motion.setdefault(c.motion_id, []).append(
                 {
-                    "content": c.content,
+                    "content": _kommentartext(c),
                     "selected_text": c.selected_text or "",
                     "is_resolved": c.is_resolved,
                     "created_at": _dt(c.created_at),
@@ -1078,7 +1083,7 @@ class DsgvoExportService:
         agenda_notes = [
             {
                 "agenda_item": str(n.agenda_item),
-                "content": _safe_decrypt(n, "content"),
+                "content": E2E_HINWEIS if n.e2e_inhalt else _safe_decrypt(n, "content"),
                 "visibility": n.visibility,
                 "is_decision": n.is_decision,
                 "created_at": _dt(n.created_at),
@@ -1115,7 +1120,7 @@ class DsgvoExportService:
         paper_comments = [
             {
                 "paper": str(c.paper),
-                "content": _safe_decrypt(c, "content"),
+                "content": E2E_HINWEIS if c.e2e_inhalt else _safe_decrypt(c, "content"),
                 "visibility": c.visibility,
                 "is_recommendation": c.is_recommendation,
                 "created_at": _dt(c.created_at),

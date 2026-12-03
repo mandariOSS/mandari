@@ -858,7 +858,12 @@ class NotificationHub:
             if prev.author is not None:  # Kommentare ehemaliger Mitglieder
                 recipients.setdefault(prev.author_id, prev.author)
 
-        excerpt = " ".join((comment.content or "").split())[:140]
+        # Ende-zu-Ende verschlüsselt (Issue #1697): kein Text in App und Mail
+        excerpt = (
+            "Verschlüsselter Kommentar"
+            if getattr(comment, "e2e_inhalt", None)
+            else " ".join((comment.content or "").split())[:140]
+        )
         if actor is None:
             actor_name = "Jemand"
         elif hasattr(actor.user, "get_display_name"):
