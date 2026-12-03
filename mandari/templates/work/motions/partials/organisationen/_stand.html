@@ -1,0 +1,3 @@
+{# Freigabe an eine Organisation entziehen (Befehl work.organization_share.revoke), mit Stand der Freigabe; Kontext: freigabe, adresse (optional) #}
+{% load member_tags %}
+<p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if mit_empfaenger %}An {{ freigabe.recipient.name }}, l{% else %}L{% endif %}esen{% if not freigabe.allow_download %}, ohne Herunterladen{% endif %}. Geteilt am {{ freigabe.created_at|date:"d.m.Y" }}{% if freigabe.created_by %} von {{ freigabe.created_by|member_name }}{% endif %}{% if freigabe.expires_at %}, {% if freigabe.is_expired %}abgelaufen am{% else %}gilt bis{% endif %} {{ freigabe.expires_at|date:"d.m.Y" }}{% endif %}.</p>

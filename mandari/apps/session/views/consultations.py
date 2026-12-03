@@ -43,8 +43,7 @@ class ConsultationBaseView(SessionViewMixin, View):
 
     def get_paper(self, paper_id):
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
-        if not self.has_permission("view_non_public_papers"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         return get_object_or_404(qs, pk=paper_id)
 
     def get_consultation(self, consultation_id):

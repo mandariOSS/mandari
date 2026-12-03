@@ -260,6 +260,8 @@ die diese Person nennen, im Journal geleert.
 | `work.appointment_poll.decide` | Befehl | 1 | `apps.work` | intern | Terminumfrage festlegen |
 | `work.appointment_poll.delete` | Befehl | 1 | `apps.work` | intern | Terminumfrage löschen |
 | `work.appointment_poll.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Terminumfrage antworten |
+| `work.appointment_poll.revoke_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage widerrufen |
+| `work.appointment_poll.share_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage einschalten |
 | `work.approval.decide` | Befehl | 1 | `apps.work` | intern | Freigabe entscheiden |
 | `work.approval.request` | Befehl | 1 | `apps.work` | intern | Freigabe anfragen |
 | `work.calendar_feed.regenerate` | Befehl | 1 | `apps.work` | personenbezogen | Kalender-Feed erneuern |
@@ -309,6 +311,15 @@ die diese Person nennen, im Journal geleert.
 | `work.documenttype.create` | Befehl | 1 | `apps.work` | intern | Dokumenttyp anlegen |
 | `work.documenttype.delete` | Befehl | 1 | `apps.work` | intern | Dokumenttyp löschen |
 | `work.documenttype.update` | Befehl | 1 | `apps.work` | intern | Dokumenttyp ändern |
+| `work.e2e_backup.create` | Befehl | 1 | `apps.work` | intern | Schlüsselsicherung anlegen (Ende-zu-Ende) |
+| `work.e2e_backup.store_keys` | Befehl | 1 | `apps.work` | intern | Sitzungen sichern (Ende-zu-Ende) |
+| `work.e2e_device.delete` | Befehl | 1 | `apps.work` | intern | Gerät entfernen (Ende-zu-Ende) |
+| `work.e2e_device.upload_keys` | Befehl | 1 | `apps.work` | intern | Geräteschlüssel hochladen (Ende-zu-Ende) |
+| `work.e2e_identity.upload` | Befehl | 1 | `apps.work` | intern | Identität hochladen (Ende-zu-Ende) |
+| `work.e2e_key.claim` | Befehl | 1 | `apps.work` | intern | Einmalschlüssel abholen (Ende-zu-Ende) |
+| `work.e2e_to_device.acknowledge` | Befehl | 1 | `apps.work` | intern | Empfang bestätigen (Ende-zu-Ende) |
+| `work.e2e_to_device.send` | Befehl | 1 | `apps.work` | intern | Nachricht an Geräte senden (Ende-zu-Ende) |
+| `work.e2e_vault.store` | Befehl | 1 | `apps.work` | intern | Tresor speichern (Ende-zu-Ende) |
 | `work.factionagendaitem.accept` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschlag aufnehmen |
 | `work.factionagendaitem.add_in_session` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP in der laufenden Sitzung ergänzen |
 | `work.factionagendaitem.add_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis am TOP ergänzen |
@@ -418,6 +429,7 @@ die diese Person nennen, im Journal geleert.
 | `work.notification.mark_seen` | Befehl | 1 | `apps.work` | intern | Benachrichtigung als gelesen markieren |
 | `work.notification_preference.update` | Befehl | 1 | `apps.work` | personenbezogen | Benachrichtigungen einstellen |
 | `work.organization.assign_parties` | Befehl | 1 | `apps.work` | intern | Parteizugehörigkeit festlegen |
+| `work.organization.configure_encryption` | Befehl | 1 | `apps.work` | intern | Ende-zu-Ende-Verschlüsselung einstellen |
 | `work.organization.configure_faction_meetings` | Befehl | 1 | `apps.work` | intern | Fraktionssitzungen einstellen |
 | `work.organization.configure_registration` | Befehl | 1 | `apps.work` | intern | Selbstregistrierung einstellen |
 | `work.organization.rename_coalition` | Befehl | 1 | `apps.work` | intern | Koalition benennen |
@@ -427,6 +439,9 @@ die diese Person nennen, im Journal geleert.
 | `work.organization.update_contact` | Befehl | 1 | `apps.work` | intern | Kontaktdaten der Organisation ändern |
 | `work.organization.update_mail_delivery` | Befehl | 1 | `apps.work` | personenbezogen | E-Mail-Versand einstellen |
 | `work.organization.update_security` | Befehl | 1 | `apps.work` | intern | Anmeldesicherheit ändern |
+| `work.organization_share.create` | Befehl | 1 | `apps.work` | intern | Mit einer anderen Organisation teilen |
+| `work.organization_share.decline` | Befehl | 1 | `apps.work` | intern | Eingehende Freigabe entfernen |
+| `work.organization_share.revoke` | Befehl | 1 | `apps.work` | intern | Freigabe an eine Organisation entziehen |
 | `work.paper_comment.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorlage kommentieren |
 | `work.paper_comment.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Kommentar zu einer Vorlage löschen |
 | `work.profile.follow_committees` | Befehl | 1 | `apps.work` | personenbezogen | Meine Gremien festlegen |
@@ -454,6 +469,7 @@ die diese Person nennen, im Journal geleert.
 | `work.support_ticket.create` | Befehl | 1 | `apps.work` | intern | Support-Ticket anlegen |
 | `work.support_ticket.reopen` | Befehl | 1 | `apps.work` | intern | Support-Ticket wieder öffnen |
 | `work.support_ticket.reply` | Befehl | 1 | `apps.work` | intern | Auf ein Support-Ticket antworten |
+| `work.task.add_encrypted_comment` | Befehl | 1 | `apps.work` | intern | Aufgabe verschlüsselt kommentieren |
 | `work.task.assigned` | Ereignis | 1 | `apps.work` | intern | Aufgabe zugewiesen |
 | `work.task.change_status` | Befehl | 1 | `apps.work` | intern | Status einer Aufgabe ändern |
 | `work.task.comment` | Befehl | 1 | `apps.work` | intern | Aufgabe kommentieren |
@@ -7937,6 +7953,7 @@ Beispiel 1:
 | `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort des späteren Termins. |
 | `description` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung; sie liegt verschlüsselt. |
 | `answer_by` | nein | Zeichenkette oder null (date) | Frist für die Antworten. |
+| `results_visibility` | nein | Code: `immer`, `nach_antwort`, `nach_frist` | Wann Gefragte und Gäste die Antworten der anderen sehen: immer, erst nach der eigenen Antwort oder erst nach der Antwortfrist; ohne Angabe immer. Bei „immer“ sehen Gäste ohne Konto die Zahl der Antworten je Vorschlag schon vor ihrer eigenen Antwort. Wer die Umfrage ändern darf, sieht sie immer. |
 | `ask` | nein | Code: `alle`, `art`, `auswahl` | Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; ohne Angabe alle. |
 | `meeting_type` | nein | Zeichenkette oder null (uuid) | Sitzungsart, deren Teilnehmende gefragt werden. |
 | `asked` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Gefragten bei ausgewählten Mitgliedern. |
@@ -8057,6 +8074,48 @@ Beispiel 1:
       "choice": "notfalls"
     }
   ]
+}
+```
+
+### work.appointment_poll.revoke_link v1
+
+**Link für Gäste einer Terminumfrage widerrufen.** Widerruft den Link für Gäste einer Terminumfrage (Issue #1489); auch die eigenen Links der Gäste gelten danach nicht mehr, ihre Antworten bleiben in der Umfrage. Die Quittung sagt unter revoked, ob es einen Link gab. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.revoke_link/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.revoke_link/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.appointment_poll.share_link v1
+
+**Link für Gäste einer Terminumfrage einschalten.** Schaltet einen Link ein, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Der Link ist signiert, gespeichert wird kein Token; die Seite der Umfrage zeigt ihn allen, die sie ändern dürfen. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.share_link/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.share_link/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 
@@ -9229,6 +9288,211 @@ Beispiel 1:
   "document_type": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "name": "Haushaltsantrag",
   "is_default": true
+}
+```
+
+### work.e2e_backup.create v1
+
+**Schlüsselsicherung anlegen (Ende-zu-Ende).** Legt eine neue Version der Schlüsselsicherung der eigenen Identität an (room_keys/version) und entfernt frühere Versionen. Die Quittung nennt unter version die neue Version. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_backup.create/v1.json`](../mandari/hub/contracts/schemas/work.e2e_backup.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `algorithm` | ja | Code: `m.megolm_backup.v1.curve25519-aes-sha2` | Verfahren der Sicherung. |
+| `auth_data` | ja, Inhalt | Zeichenkette (höchstens 4000 Zeichen) | JSON-Text mit public_key und signatures des öffentlichen Sicherungsschlüssels. |
+| `password` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden. |
+
+Beispiel 1:
+
+```json
+{
+  "algorithm": "m.megolm_backup.v1.curve25519-aes-sha2",
+  "auth_data": "{\"public_key\":\"hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo\",\"signatures\":{}}"
+}
+```
+
+### work.e2e_backup.store_keys v1
+
+**Sitzungen sichern (Ende-zu-Ende).** Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_backup.store_keys/v1.json`](../mandari/hub/contracts/schemas/work.e2e_backup.store_keys/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `version` | ja | Ganzzahl (1 bis 2147483647) | Version der Sicherung. |
+| `rooms` | ja, Inhalt | Zeichenkette (höchstens 2000000 Zeichen) | JSON-Text {Raum: {"sessions": {Sitzung: eingepackte Sitzung}}}. |
+
+Beispiel 1:
+
+```json
+{
+  "version": 1,
+  "rooms": "{\"!kommentare-3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"sessions\":{}}}"
+}
+```
+
+### work.e2e_device.delete v1
+
+**Gerät entfernen (Ende-zu-Ende).** Entfernt ein eigenes Gerät samt seinen Schlüsseln und wartenden Nachrichten; die übrigen Geräte der Gruppe wechseln danach den Gruppenschlüssel. Nur Eigenes der Person (aktive Mitgliedschaft genügt), auch bei ausgeschalteter Verschlüsselung. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_device.delete/v1.json`](../mandari/hub/contracts/schemas/work.e2e_device.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device_id` | ja | Zeichenkette (höchstens 64 Zeichen) | Kennung des Geräts (Browser-Profil), vom Gerät selbst erzeugt, etwa ABCDEFGHIJ. |
+
+Beispiel 1:
+
+```json
+{
+  "device_id": "ABCDEFGHIJ"
+}
+```
+
+### work.e2e_device.upload_keys v1
+
+**Geräteschlüssel hochladen (Ende-zu-Ende).** Lädt öffentliche Geräteschlüssel, Einmal- und Ersatzschlüssel eines Geräts der eigenen Identität hoch (Format der Matrix-Schnittstelle, keys/upload). Ein neues Gerät entsteht mit seinen Geräteschlüsseln. Die Quittung nennt unter one_time_key_counts die Zahl freier Einmalschlüssel je Algorithmus. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_device.upload_keys/v1.json`](../mandari/hub/contracts/schemas/work.e2e_device.upload_keys/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device_id` | ja | Zeichenkette (höchstens 64 Zeichen) | Kennung des Geräts (Browser-Profil), vom Gerät selbst erzeugt, etwa ABCDEFGHIJ. |
+| `display_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Name des Geräts für die eigene Geräteliste, etwa Firefox unter Windows. |
+| `keys` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | JSON-Text mit device_keys, one_time_keys und fallback_keys (nur öffentliche Schlüssel). |
+
+Beispiel 1:
+
+```json
+{
+  "device_id": "ABCDEFGHIJ",
+  "display_name": "Firefox unter Windows",
+  "keys": "{\"one_time_keys\":{\"signed_curve25519:AAAAAQ\":{\"key\":\"zKbLg+NrIjpnagy+pIY6uPL4ZwEG2v+8F9lmgsnlZzs\",\"signatures\":{}}}}"
+}
+```
+
+### work.e2e_identity.upload v1
+
+**Identität hochladen (Ende-zu-Ende).** Lädt die öffentlichen Cross-Signing-Schlüssel der eigenen Identität (keys/device_signing/upload) und Signaturen der eigenen Identität an eigenen Geräten oder am Hauptschlüssel eines anderen Mitglieds der Gruppe (keys/signatures/upload) hoch. Mindestens eines der beiden Felder. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_identity.upload/v1.json`](../mandari/hub/contracts/schemas/work.e2e_identity.upload/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `signing_keys` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | JSON-Text mit master_key, self_signing_key und user_signing_key. |
+| `signatures` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | JSON-Text {Identität: {Gerät oder Schlüssel: signiertes Objekt}}. |
+| `password` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden. |
+
+Beispiel 1:
+
+```json
+{
+  "signatures": "{\"@3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"ABCDEFGHIJ\":{\"signatures\":{}}}}"
+}
+```
+
+### work.e2e_key.claim v1
+
+**Einmalschlüssel abholen (Ende-zu-Ende).** Holt je angefragtem Gerät der Gruppe einen Einmalschlüssel (sonst den Ersatzschlüssel), um eine Olm-Sitzung zu beginnen (keys/claim). Die Quittung nennt unter one_time_keys die öffentlichen Schlüssel; eine Wiederholung mit demselben Idempotenzschlüssel erhält dieselben. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_key.claim/v1.json`](../mandari/hub/contracts/schemas/work.e2e_key.claim/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `request` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | JSON-Text {"one_time_keys": {Identität: {Gerät: "signed_curve25519"}}}. |
+
+Beispiel 1:
+
+```json
+{
+  "request": "{\"one_time_keys\":{\"@3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"ABCDEFGHIJ\":\"signed_curve25519\"}}}"
+}
+```
+
+### work.e2e_to_device.acknowledge v1
+
+**Empfang bestätigen (Ende-zu-Ende).** Bestätigt den Empfang der Nachrichten eines eigenen Geräts bis einschließlich einer Nummer; sie entfallen auf dem Server. Die Quittung nennt unter count die Zahl entfernter Nachrichten. Nur Eigenes der Person (aktive Mitgliedschaft genügt), auch bei ausgeschalteter Verschlüsselung. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_to_device.acknowledge/v1.json`](../mandari/hub/contracts/schemas/work.e2e_to_device.acknowledge/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device_id` | ja | Zeichenkette (höchstens 64 Zeichen) | Kennung des Geräts (Browser-Profil), vom Gerät selbst erzeugt, etwa ABCDEFGHIJ. |
+| `up_to` | ja | Ganzzahl (0 bis 9223372036854775807) | Höchste Nummer der verarbeiteten Nachrichten (aus der Abfrage). |
+
+Beispiel 1:
+
+```json
+{
+  "device_id": "ABCDEFGHIJ",
+  "up_to": 42
+}
+```
+
+### work.e2e_to_device.send v1
+
+**Nachricht an Geräte senden (Ende-zu-Ende).** Stellt Nachrichten an Geräte der Gruppe zu (sendToDevice): Olm-Chiffrat mit Gruppenschlüsseln oder Schritte einer Verifizierung, die kein Geheimnis enthalten. Die Quittung nennt unter count die Zahl zugestellter Nachrichten. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_to_device.send/v1.json`](../mandari/hub/contracts/schemas/work.e2e_to_device.send/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `event_type` | ja | Code: `m.room.encrypted`, `m.room_key.withheld`, `m.room_key_request`, `m.secret.request`, `m.key.verification.request`, `m.key.verification.ready`, `m.key.verification.start`, `m.key.verification.accept`, `m.key.verification.key`, `m.key.verification.mac`, `m.key.verification.cancel`, `m.key.verification.done` | Art der Nachricht im Matrix-Format. |
+| `messages` | ja, Inhalt | Zeichenkette (höchstens 1000000 Zeichen) | JSON-Text {Identität: {Gerät oder *: Inhalt}}. |
+
+Beispiel 1:
+
+```json
+{
+  "event_type": "m.room.encrypted",
+  "messages": "{\"@3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c:e2e.mandari\":{\"ABCDEFGHIJ\":{\"algorithm\":\"m.olm.v1.curve25519-aes-sha2\",\"ciphertext\":{}}}}"
+}
+```
+
+### work.e2e_vault.store v1
+
+**Tresor speichern (Ende-zu-Ende).** Legt den im Browser verschlüsselten Tresor der eigenen Identität ab (private Cross-Signing-Schlüssel und Sicherungsschlüssel, AES-256-GCM mit einem Schlüssel aus der Wiederherstellungs-Passphrase). Der Server kennt die Passphrase nie. Bestehende Schlüssel ersetzt nur, wer sein Passwort mitschickt (sonst 403). Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_vault.store/v1.json`](../mandari/hub/contracts/schemas/work.e2e_vault.store/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `vault` | ja, Inhalt | Zeichenkette (höchstens 16384 Zeichen) | JSON-Text mit v, kdf, salt, iv und ciphertext. |
+| `password` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Passwort des eigenen Kontos; nur nötig, wenn bestehende Schlüssel ersetzt werden. |
+
+Beispiel 1:
+
+```json
+{
+  "vault": "{\"v\":1,\"kdf\":\"HKDF-SHA-256\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"iv\":\"AAAAAAAAAAAAAAAA\",\"ciphertext\":\"AAAA\"}"
 }
 ```
 
@@ -12017,6 +12281,27 @@ Beispiel 1:
 }
 ```
 
+### work.organization.configure_encryption v1
+
+**Ende-zu-Ende-Verschlüsselung einstellen.** Schaltet die Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben ein oder aus. Eingeschaltet nimmt mandari Kommentare nur noch als Chiffrat aus dem Browser an; gespeicherte Kommentare bleiben, wie sie sind. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Nur von der Person selbst (403 für Anwendungen). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.configure_encryption/v1.json`](../mandari/hub/contracts/schemas/work.organization.configure_encryption/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `e2e_comments` | ja | Wahrheitswert | Kommentare an Aufgaben nur noch Ende-zu-Ende verschlüsselt. |
+
+Beispiel 1:
+
+```json
+{
+  "e2e_comments": true
+}
+```
+
 ### work.organization.configure_faction_meetings v1
 
 **Fraktionssitzungen einstellen.** Speichert die Einstellungen der Fraktionssitzungen: Einladung, Erinnerungen, Protokoll, öffentliche Protokolle, Beschlussfähigkeit und erster TOP. Mit fields nur die genannten Einstellungen; alle anderen bleiben, ungültige Werte: 422 unzulaessig mit dem Satz der Seite. Ohne fields das ganze Formular wie bisher: fehlende Schalter sind aus, ungültige Werte bleiben unbeachtet, Stunden außerhalb der Grenzen werden begrenzt. Öffentliche Protokolle nur mit dem Recht „Protokolle veröffentlichen“. Recht in der Organisation: Fraktionssitzungen vollständig verwalten (inkl. Status). Handler: apps.work.
@@ -12267,6 +12552,87 @@ Beispiel 1:
 ```json
 {
   "require_2fa": true
+}
+```
+
+### work.organization_share.create v1
+
+**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation zum Lesen frei (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog) oder eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner); genau eines von beiden. Besteht die Freigabe schon, ändert der Befehl Ablauf und Herunterladen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Gastzugänge und Freigaben verwalten“). Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization_share.create/v1.json`](../mandari/hub/contracts/schemas/work.organization_share.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | nein | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `folder` | nein | Zeichenkette (uuid) | Kennung des Ordners; die Freigabe gilt auch für Unterordner und für die organisationsweiten Dokumente darin sowie die geteilten Dokumente der freigebenden Person, nie für private. |
+| `organization` | nein | Zeichenkette (uuid) | Kennung der empfangenden Organisation aus der Suche im Teilen-Dialog (nur Organisationen derselben Partei). |
+| `short_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname der empfangenden Organisation, wie in deren Adresse /work/&lt;kurzname&gt;/; für Organisationen außerhalb der eigenen Partei. |
+| `expires_on` | nein | Zeichenkette oder null (date) | Letzter Tag der Freigabe; null oder ohne Angabe ohne Ablauf. |
+| `allow_download` | nein | Wahrheitswert | Mitglieder der empfangenden Organisation dürfen exportieren (PDF, Word) und Anhänge laden; ohne Angabe bleibt der bisherige Wert (neu: erlaubt). |
+| `make_shared` | nein | Wahrheitswert | Bei einem privaten Dokument nötig: Es wird dabei auf „Geteilt“ gestellt und ist dann auch über Ordner-Freigaben der Person lesbar. Ohne diese Bestätigung ergibt ein privates Dokument 422. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "organization": "7a1e2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "folder": "5b2d7c1e-8f3a-4e9b-a4c6-1d2e3f4a5b6c",
+  "short_name": "partner-fraktion",
+  "expires_on": "2027-03-31",
+  "allow_download": false
+}
+```
+
+### work.organization_share.decline v1
+
+**Eingehende Freigabe entfernen.** Entfernt eine Freigabe, die eine andere Organisation mit dieser Organisation geteilt hat (Issue #582): Das Dokument oder der Ordner erscheint nicht mehr unter „Mit uns geteilt“. Die teilende Organisation sieht im Prüfprotokoll, dass die Freigabe von hier entfernt wurde. Recht in der Organisation: Gastzugänge und Freigaben verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization_share.decline/v1.json`](../mandari/hub/contracts/schemas/work.organization_share.decline/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `share` | ja | Zeichenkette (uuid) | Kennung der eingehenden Freigabe. |
+
+Beispiel 1:
+
+```json
+{
+  "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.organization_share.revoke v1
+
+**Freigabe an eine Organisation entziehen.** Entzieht eine Freigabe eines Dokuments oder Ordners an eine andere Organisation (Issue #582); sie wirkt beim nächsten Aufruf nicht mehr. Nötig ist das Recht zum Teilen am Dokument, die Verwaltung des Ordners oder „Gastzugänge und Freigaben verwalten“. Steht im Prüfprotokoll beider Organisationen. Recht in der Organisation: Dokumente teilen oder Gastzugänge und Freigaben verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization_share.revoke/v1.json`](../mandari/hub/contracts/schemas/work.organization_share.revoke/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `share` | ja | Zeichenkette (uuid) | Kennung der Freigabe an die andere Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 
@@ -12918,6 +13284,31 @@ Beispiel 1:
 {
   "support_ticket": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "content": "Der Fehler tritt nur bei langen Dokumenten auf."
+}
+```
+
+### work.task.add_encrypted_comment v1
+
+**Aufgabe verschlüsselt kommentieren.** Kommentiert eine Aufgabe Ende-zu-Ende verschlüsselt: Megolm-Chiffrat aus dem Browser, die Kennung des Kommentars erzeugt der Browser und verschlüsselt sie mit. Beteiligte werden ohne Text benachrichtigt. Recht in der Organisation: Aufgaben anzeigen, dazu Zugriff auf die Aufgabe; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter comment die Kennung. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.task.add_encrypted_comment/v1.json`](../mandari/hub/contracts/schemas/work.task.add_encrypted_comment/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `task` | ja | Zeichenkette (uuid) | Kennung der Aufgabe. |
+| `comment` | ja | Zeichenkette (uuid) | Kennung des neuen Kommentars, im Browser erzeugt. |
+| `ciphertext` | ja, Inhalt | Zeichenkette (höchstens 65536 Zeichen) | JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id. |
+
+Beispiel 1:
+
+```json
+{
+  "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+  "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\",\"device_id\":\"ABCDEFGHIJ\"}"
 }
 ```
 
