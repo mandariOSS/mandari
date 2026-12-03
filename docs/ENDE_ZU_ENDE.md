@@ -1,7 +1,7 @@
 # Ende-zu-Ende-Verschlüsselung
 
 Was im Code steht. Entscheidung, Bedrohungsmodell und Abwägung MLS gegen Olm/Megolm:
-ADR Ende-zu-Ende-Verschlüsselung (`docs/adr/20261202-ende-zu-ende-verschluesselung.md`) (Issue #1697).
+[ADR Ende-zu-Ende-Verschlüsselung](adr/20261202-ende-zu-ende-verschluesselung.md) (Issue #1697).
 
 ## Umfang
 
