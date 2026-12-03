@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from django.utils import timezone
 
+from apps.common.audit_core import MASKED
 from apps.common.feldverschluesselung import pks_wo
 from apps.session import audit
 from apps.session.models import (
@@ -68,9 +69,11 @@ def test_texte_von_top_und_niederschrift_stehen_nicht_im_diff() -> None:
     assert eintrag.changes["votes_no"] == {"alt": 0, "neu": 3}
     eintrag = _letzter(w, "SessionProtocol")
     assert eintrag.changes["content"] == GEAENDERT
-    assert eintrag.changes["chair_name"] == {"alt": "Vera Vorsitz", "neu": "Viktor Vorsitz"}
+    # Der Name der Sitzungsleitung ist verschlüsselt (#1695) und steht damit ebenfalls nicht im Diff
+    assert eintrag.changes["chair_name"] == {"alt": MASKED, "neu": MASKED}
     werte = _protokollwerte(w)
     assert MARKE not in werte and "GEHEIMBESCHLUSS" not in werte and "GEHEIMNOTIZ" not in werte
+    assert "Viktor Vorsitz" not in werte
 
 
 def test_texte_von_vorlage_und_anlage_stehen_nicht_im_diff() -> None:
