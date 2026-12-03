@@ -188,14 +188,24 @@ als Adresse des Portals `https://<installation>/data/ckan`. Angaben als Abfrage 
   Bürgerportal, ohne ihn ihre Kennung. `license_id` und `license_url` sind die Adresse aus der Lizenzliste von
   DCAT-AP.de (wie bei GovData), `format` der Kurzname aus dem Vokabular der EU (`JSON`, `ICS`).
 - **Suche:** `q` – alle Wörter müssen in Name, Titel, Beschreibung, Schlagworten oder Organisation vorkommen
-  (`*:*` oder leer: alle). `fq` – `feld:wert` (auch in Anführungszeichen, mit `-` verneint) für `organization`,
-  `tags`, `res_format`, `license_id`, `name`, `id`, dazu Zeitbereiche wie beim Harvester von CKAN
-  (`metadata_modified:[2026-12-01T00:00:00Z TO *]`). `sort` – `name`, `title_string`, `metadata_modified`,
-  `metadata_created`, je `asc`/`desc`; `score` hat keine Wirkung. Anderes ergibt `400` mit `Validation Error`.
+  (`*:*` oder leer: alle); `feld:wert` in `q` wirkt wie in `fq`. `fq` – `feld:wert` (auch in Anführungszeichen, mit
+  `-` verneint, `A OR B` für eines von beiden, Klammern erlaubt) für `organization`, `owner_org`, `tags`,
+  `res_format`, `license_id`, `name`, `id`, dazu Zeitbereiche wie beim Harvester von CKAN
+  (`metadata_modified:[2026-12-01T00:00:00Z TO *]`). `dataset_type:dataset`, `state:active`, `capacity:public` und
+  `private:false` gelten für jedes Paket. `sort` – `id`, `name`, `title_string`, `metadata_modified`,
+  `metadata_created`, je `asc`/`desc`; `score` hat keine Wirkung. Der Harvester von ckanext-harvest
+  (`CKANHarvester`: `rows=100`, `sort=id asc`, Zeitfilter, mehrere Organisationen mit `OR`) funktioniert so.
+- **Grenzen:** Texte (`q`, `fq`, `sort`, `id`) höchstens 2.000 Zeichen und 20 Teile, `facet.field` höchstens 20
+  Felder, Rumpf höchstens 64 KB (`413`), `rows` höchstens 1.000; `facet.limit=-1` heißt alle. Anderes ergibt `400`
+  mit `Validation Error` (CKAN selbst antwortet dabei mit `409`; `ckanapi` wertet nur `__type` aus).
+- **Schlagworte** sind für CKAN bereinigt (nur Buchstaben, Ziffern, Leerzeichen, `-`, `_`, `.`): Aus „Stadt Halle
+  (Saale)“ wird „Stadt Halle Saale“, sonst lehnte ein harvestendes CKAN das Paket ab.
 - **Antworten** in der Hülle von CKAN (`help`, `success`, `result` bzw. `error` mit `__type`): `404`
-  (`Not Found Error`, auch ausgeschaltet), `400` (unbekannte Aktion, ungültige Angabe), `429` mit `Retry-After`.
-  `ETag` und `304` wie beim Katalog, CORS offen, Ratenbegrenzung wie die OParl-Schnittstelle. Der Bestand liegt
-  `DCAT_CACHE_SECONDS` lang im Cache.
+  (`Not Found Error`, auch ausgeschaltet), `400` (unbekannte Aktion, ungültige Angabe), `405` mit `Allow`, `413`,
+  `429` mit `Retry-After`. `ETag` und `304` bei `GET`/`HEAD` wie beim Katalog, CORS offen. Die Ratenbegrenzung
+  zählt zusammen mit der OParl-Schnittstelle je Adresse (`OPARL_API_RATE_LIMIT`). Der Bestand liegt
+  `DCAT_CACHE_SECONDS` lang im Cache; mit `0` baut jeder Aufruf ihn neu (vier Abfragen je Kommune), das ist nur zum
+  Testen gedacht.
 
 ## HTTP
 

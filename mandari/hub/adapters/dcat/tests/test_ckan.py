@@ -223,3 +223,115 @@ def test_zwischenspeicher_spart_die_abfragen() -> None:
             _aufruf("package_show", id="musterstadt-gremien")
         # Nur der Veröffentlichungsstand (Teil des Schlüssels), nicht der Bestand
         assert len(abfragen) <= 2, [q["sql"] for q in abfragen.captured_queries]
+
+
+# =============================================================================
+# Harvester von ckanext-harvest, Grenzen, Kleinigkeiten (Prüfung PR #1740)
+# =============================================================================
+
+
+def _zweite_kommune(name: str = "Stadt Halle (Saale)", slug: str = "halle") -> OParlBody:
+    return OParlBody.objects.create(
+        external_id=f"https://{slug}.example/oparl/body/1",
+        source=OParlSource.objects.create(name=name, url=f"https://{slug}.example/oparl/system"),
+        name=name,
+        slug=slug,
+        license="https://creativecommons.org/licenses/by/4.0/",
+    )
+
+
+def test_aufruffolge_des_harvesters() -> None:
+    """``CKANHarvester``: ``rows=100&start=…&sort=id asc``, bis eine Seite leer ist; dazu Zeitfilter und ``OR``."""
+    _zweite_kommune()
+    erste = _aufruf("package_search", rows=100, start=0, sort="id asc")
+    assert erste["count"] == 6
+    kennungen = [paket["id"] for paket in erste["results"]]
+    assert kennungen == sorted(kennungen)
+    assert _aufruf("package_search", rows=100, start=100, sort="id asc")["results"] == []
+    neu = _aufruf(
+        "package_search",
+        rows=100,
+        start=0,
+        sort="id asc",
+        fq="organization:musterstadt metadata_modified:[2026-08-15T00:00:00.123456Z TO *]",
+    )
+    assert [paket["name"] for paket in neu["results"]] == ["musterstadt-sitzungen"]
+    for fq in ("organization:musterstadt OR organization:halle", "(organization:musterstadt OR organization:halle)"):
+        assert _aufruf("package_search", fq=fq, rows=100)["count"] == 6, fq
+    assert _aufruf("package_search", fq="-organization:halle", rows=100)["count"] == 3
+    assert (
+        _aufruf("package_search", fq="+dataset_type:dataset +state:active capacity:public private:false")["count"] == 6
+    )
+    assert _aufruf("package_search", fq="state:deleted")["count"] == 0
+    assert _aufruf("package_search", fq=f"owner_org:{_kommune().pk}")["count"] == 3
+
+
+def test_feld_in_q_wirkt_wie_ein_filter() -> None:
+    assert [p["name"] for p in _aufruf("package_search", q="tags:Wahlperiode")["results"]] == ["musterstadt-gremien"]
+    # Kein bekanntes Feld: ein gewöhnliches Wort
+    assert _aufruf("package_search", q="https://nirgendwo.example")["count"] == 0
+
+
+def test_schlagworte_fuer_ckan_bereinigt() -> None:
+    _zweite_kommune()
+    paket = _aufruf("package_show", id="halle-vorlagen")
+    namen = {tag["name"] for tag in paket["tags"]}
+    assert "Stadt Halle Saale" in namen and "Stadt Halle (Saale)" not in namen
+    assert paket["organization"]["title"] == "Stadt Halle (Saale)"
+
+
+@pytest.mark.parametrize(
+    ("angaben", "feld"),
+    [
+        ({"fq": "a" * 2001}, "fq"),
+        ({"q": "wort " * 21}, "q"),
+        ({"fq": " ".join(["-id:x"] * 21)}, "fq"),
+        ({"facet.field": json.dumps([f"f{i}" for i in range(21)])}, "facet.field"),
+        ({"fq": 'tags:"offen'}, "fq"),
+        ({"fq": "organization:x OR"}, "fq"),
+    ],
+)
+def test_grenzen_der_angaben(angaben: dict[str, str], feld: str) -> None:
+    fehler = _aufruf("package_search", 400, **angaben)
+    assert fehler["__type"] == "Validation Error" and feld in fehler
+
+
+def test_grosser_oder_kaputter_rumpf() -> None:
+    gross = Client().post(f"{AKTION}/package_search", data="{" + " " * 70_000 + "}", content_type="application/json")
+    assert gross.status_code == 413 and json.loads(gross.content)["success"] is False
+    tief = Client().post(f"{AKTION}/package_search", data="[" * 60_000, content_type="application/json")
+    assert tief.status_code == 400 and json.loads(tief.content)["error"]["__type"] == "Bad Request"
+    for wert in ("Infinity", "1e999", "2.5", "true"):
+        antwort = Client().post(f"{AKTION}/package_search", data=f'{{"rows": {wert}}}', content_type="application/json")
+        assert antwort.status_code == 400, wert
+        assert json.loads(antwort.content)["error"]["__type"] == "Validation Error"
+
+
+def test_facet_limit_minus_eins_heisst_alle() -> None:
+    ergebnis = _aufruf("package_search", **{"facet.field": '["tags", "tags"]', "facet.limit": "-1"})
+    assert len(ergebnis["facets"]["tags"]) > 10 and list(ergebnis["facets"]) == ["tags"]
+
+
+def test_head_post_mit_etag_und_405() -> None:
+    assert Client().head(f"{AKTION}/package_list").status_code == 200
+    etag = Client().get(f"{AKTION}/package_list")["ETag"]
+    post = Client().post(f"{AKTION}/package_list", data="{}", content_type="application/json", HTTP_IF_NONE_MATCH=etag)
+    assert post.status_code == 200, "bedingt nur bei GET und HEAD"
+    verboten = Client().put(f"{AKTION}/package_list")
+    assert verboten.status_code == 405 and "GET" in verboten["Allow"]
+    assert _aufruf("help_show", 404, name="package_create")["__type"] == "Not Found Error"
+
+
+def test_organization_list_sortiert_und_geblaettert() -> None:
+    _zweite_kommune(name="Gemeinde Altdorf", slug="altdorf")
+    assert _aufruf("organization_list") == ["altdorf", "musterstadt"]
+    assert _aufruf("organization_list", sort="title desc") == ["musterstadt", "altdorf"]
+    assert _aufruf("organization_list", limit=1, offset=1) == ["musterstadt"]
+    assert _aufruf("organization_list", 400, sort="beliebt asc")["__type"] == "Validation Error"
+
+
+def test_nicht_gelistete_kommune_fehlt() -> None:
+    OParlBody.objects.filter(slug="musterstadt").update(is_listed=False)
+    assert _aufruf("package_list") == []
+    assert _aufruf("organization_list") == []
+    assert _aufruf("package_show", 404, id="musterstadt-sitzungen")["__type"] == "Not Found Error"

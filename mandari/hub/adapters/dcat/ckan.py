@@ -58,9 +58,16 @@ ROWS_VORGABE: Final = 10
 ROWS_HOECHSTENS: Final = 1000
 #: Felder, nach denen ``package_search`` filtern (``fq``) und Facetten bilden kann
 FACETTEN: Final = ("organization", "tags", "res_format", "license_id")
-_FILTERFELDER: Final = (*FACETTEN, "name", "id", "metadata_modified", "metadata_created")
-#: Sortierfelder von ``package_search`` (``score`` hat keine Wirkung: Treffer sind ungewichtet)
+_FILTERFELDER: Final = (*FACETTEN, "owner_org", "name", "id", "metadata_modified", "metadata_created")
+#: Grenzen der Angaben (Schutz vor teuren Anfragen): Zeichen je Text, Teile je ``q``/``fq``/Liste, Rumpf in Bytes
+_TEXT_LAENGE: Final = 2000
+_TEILE_HOECHSTENS: Final = 20
+_RUMPF_HOECHSTENS: Final = 64 * 1024
+_ZAHL_STELLEN: Final = 12
+#: Sortierfelder von ``package_search`` (``score`` hat keine Wirkung: Treffer sind ungewichtet); ``id`` braucht der
+#: Harvester von CKAN (``sort=id asc``)
 _SORTIERUNG: Final = {
+    "id": "id",
     "name": "name",
     "title_string": "title",
     "title": "title",
@@ -69,12 +76,14 @@ _SORTIERUNG: Final = {
 }
 
 _IANA: Final = "https://www.iana.org/assignments/media-types/"
+#: Zeichen, die CKAN in Schlagworten nicht annimmt (``tag_name_validator``)
+_NICHT_IM_SCHLAGWORT: Final = re.compile(r"[^\w \-.]")
 _HILFE: Final = {
     "package_list": "Namen aller Pakete (Datensätze); limit, offset.",
     "package_show": "Ein Paket mit Ressourcen; id: Kennung oder Name.",
     "package_search": (
-        "Pakete suchen; q (Wörter, alle müssen vorkommen), fq (feld:wert, auch metadata_modified:[von TO bis]), rows, "
-        "start, sort, facet.field, facet.limit."
+        "Pakete suchen; q (Wörter, alle müssen vorkommen, auch feld:wert), fq (feld:wert, mit - verneint, A OR B, "
+        "auch metadata_modified:[von TO bis]), rows, start, sort, facet.field, facet.limit."
     ),
     "organization_list": "Organisationen (Kommunen); all_fields, sort, limit, offset.",
     "organization_show": "Eine Organisation; id: Kennung oder Name; include_datasets.",
@@ -204,13 +213,23 @@ def _extras(datensatz: Datensatz) -> list[dict[str, str]]:
     return [{"key": schluessel, "value": wert} for schluessel, wert in sorted(werte.items()) if wert]
 
 
+def _schlagwort(wort: str) -> str:
+    """
+    Schlagwort, wie CKAN es annimmt (Buchstaben, Ziffern, Leerzeichen, ``-``, ``_``, ``.``; 2 bis 100 Zeichen): Ein
+    harvestendes CKAN lehnte das Paket sonst ab, etwa wegen der Klammern in „Stadt Halle (Saale)“. Leer, wenn nichts
+    bleibt.
+    """
+    bereinigt = " ".join(_NICHT_IM_SCHLAGWORT.sub(" ", wort).split())[:100].strip()
+    return bereinigt if len(bereinigt) >= 2 else ""
+
+
 def _paket(organisation: dict[str, Any], schluessel: str, datensatz: Datensatz) -> dict[str, Any]:
     paket_id = _kennung(datensatz.uri)
     ressourcen = [
         _ressource(paket_id, position, datensatz, distribution)
         for position, distribution in enumerate(datensatz.distributionen)
     ]
-    schlagworte = list(dict.fromkeys(datensatz.schlagworte))
+    schlagworte = list(dict.fromkeys(filter(None, (_schlagwort(wort) for wort in datensatz.schlagworte))))
     kontakt = datensatz.kontakt
     return {
         "id": paket_id,
@@ -277,16 +296,21 @@ def bestand() -> Bestand:
 # =============================================================================
 
 
-def _zahl(angaben: Mapping[str, Any], feld: str, vorgabe: int, hoechstens: int | None = None) -> int:
+def _zahl(
+    angaben: Mapping[str, Any], feld: str, vorgabe: int, hoechstens: int | None = None, *, mindestens: int = 0
+) -> int:
+    """Ganze Zahl aus einer Angabe (Zahl im JSON oder Text); Kommazahlen, Wahrheitswerte und Unendliches nicht."""
     wert = angaben.get(feld)
     if wert in (None, ""):
         return vorgabe
+    if isinstance(wert, bool) or not isinstance(wert, int | str) or len(str(wert)) > _ZAHL_STELLEN:
+        raise _ungueltig(feld, "Ganze Zahl erwartet.")
     try:
         zahl = int(wert)
-    except (TypeError, ValueError):
+    except ValueError:
         raise _ungueltig(feld, "Ganze Zahl erwartet.") from None
-    if zahl < 0:
-        raise _ungueltig(feld, "Zahl ab 0 erwartet.")
+    if zahl < mindestens:
+        raise _ungueltig(feld, f"Zahl ab {mindestens} erwartet.")
     return min(zahl, hoechstens) if hoechstens is not None else zahl
 
 
@@ -297,33 +321,50 @@ def _wahr(angaben: Mapping[str, Any], feld: str) -> bool:
     return str(wert or "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def _text(angaben: Mapping[str, Any], feld: str) -> str:
+def _text(angaben: Mapping[str, Any], feld: str, *, laenge: int = _TEXT_LAENGE) -> str:
+    """Text einer Angabe, höchstens ``laenge`` Zeichen (länger: ``400``)."""
     wert = angaben.get(feld)
-    return wert.strip() if isinstance(wert, str) else ("" if wert is None else str(wert))
+    text = wert.strip() if isinstance(wert, str) else ("" if wert is None else str(wert))
+    if len(text) > laenge:
+        raise _ungueltig(feld, f"Höchstens {laenge} Zeichen.")
+    return text
 
 
 def _liste(angaben: Mapping[str, Any], feld: str) -> list[str]:
-    """Liste als JSON (``["a","b"]``) oder einzelner Wert."""
+    """Liste als JSON (``["a","b"]``) oder einzelner Wert, ohne Doppelte, höchstens ``_TEILE_HOECHSTENS``."""
     wert = angaben.get(feld)
     if wert in (None, ""):
         return []
     if isinstance(wert, list):
-        return [str(element) for element in wert]
-    try:
-        gelesen = json.loads(str(wert))
-    except ValueError:
-        return [str(wert)]
-    if isinstance(gelesen, list):
-        return [str(element) for element in gelesen]
-    return [str(gelesen)]
+        werte = [str(element) for element in wert]
+    else:
+        text = _text(angaben, feld)
+        try:
+            gelesen = json.loads(text)
+        except (ValueError, RecursionError):
+            gelesen = text
+        werte = [str(element) for element in gelesen] if isinstance(gelesen, list) else [str(gelesen)]
+    werte = list(dict.fromkeys(werte))
+    if len(werte) > _TEILE_HOECHSTENS:
+        raise _ungueltig(feld, f"Höchstens {_TEILE_HOECHSTENS} Einträge.")
+    return werte
 
 
 # =============================================================================
 # Suche
 # =============================================================================
 
-#: Ein Filter in ``fq``: ``[+|-]feld:wert``, der Wert ohne Leerzeichen, in Anführungszeichen oder als Bereich
-_FILTER: Final = re.compile(r'(?P<zeichen>[+-]?)(?P<feld>[A-Za-z_]+):(?P<wert>\[[^\]]*\]|"[^"]*"|\S+)')
+#: Ein Filter: ``[+|-]feld:wert``, der Wert ohne Leerzeichen, in Anführungszeichen oder als Bereich ``[… TO …]``
+_FILTER: Final = re.compile(r'(?P<zeichen>[+-]?)(?P<feld>[A-Za-z_]+):(?P<wert>\[[^\]]*\]|"[^"]*"|[^\s"\[\]]+)')
+#: Filter, die für jedes Paket hier gelten (alle sind öffentliche, aktive Datensätze): Feld → Wert
+_IMMER: Final = {
+    "dataset_type": "dataset",
+    "type": "dataset",
+    "state": "active",
+    "capacity": "public",
+    "private": "false",
+}
+type _Pruefung = Callable[[Mapping[str, Any]], bool]
 
 
 def _werte_im_feld(paket: Mapping[str, Any], feld: str) -> list[str]:
@@ -357,26 +398,96 @@ def _bereich(text: str, feld: str) -> tuple[str | None, str | None]:
     return grenzen[0], grenzen[1]
 
 
-def _filter(fq: str) -> list[Callable[[Mapping[str, Any]], bool]]:
-    pruefungen: list[Callable[[Mapping[str, Any]], bool]] = []
-    rest = _FILTER.sub("", fq).replace("AND", "").strip()
-    if rest:
-        raise _ungueltig("fq", f"Nicht verstanden: {rest!r}. Erlaubt: feld:wert für {', '.join(_FILTERFELDER)}.")
-    for treffer in _FILTER.finditer(fq):
-        feld, wert, ausschliessen = treffer["feld"], treffer["wert"], treffer["zeichen"] == "-"
-        if feld not in _FILTERFELDER:
-            raise _ungueltig("fq", f"Unbekanntes Feld {feld!r}. Erlaubt: {', '.join(_FILTERFELDER)}.")
-        if wert.startswith("["):
-            if feld not in ("metadata_modified", "metadata_created"):
-                raise _ungueltig("fq", f"Bereiche nur für metadata_modified und metadata_created, nicht für {feld}.")
-            pruefung = _im_bereich(feld, *_bereich(wert, feld))
+def _zerlegen(text: str, feld: str) -> list[str]:
+    """
+    Text in Teile an Leerzeichen, wobei Anführungszeichen und ``[…]`` zusammenhalten; Klammern um Gruppen fallen weg
+    (``(organization:a OR organization:b)``). Ein Durchgang über den Text, ohne Rückverfolgung.
+    """
+    teile: list[str] = []
+    aktuell: list[str] = []
+    schluss = ""
+    for zeichen in text:
+        if schluss:
+            aktuell.append(zeichen)
+            if zeichen == schluss:
+                schluss = ""
+        elif zeichen == '"':
+            aktuell.append(zeichen)
+            schluss = '"'
+        elif zeichen == "[":
+            aktuell.append(zeichen)
+            schluss = "]"
+        elif zeichen.isspace() or zeichen in "()":
+            if aktuell:
+                teile.append("".join(aktuell))
+                aktuell = []
         else:
-            pruefung = _gleich(feld, wert.strip('"').casefold())
-        pruefungen.append(_verneint(pruefung) if ausschliessen else pruefung)
-    return pruefungen
+            aktuell.append(zeichen)
+    if schluss:
+        raise _ungueltig(feld, "Anführungszeichen bzw. Klammer [ nicht geschlossen.")
+    if aktuell:
+        teile.append("".join(aktuell))
+    if len(teile) > _TEILE_HOECHSTENS:
+        raise _ungueltig(feld, f"Höchstens {_TEILE_HOECHSTENS} Teile.")
+    return teile
 
 
-def _im_bereich(feld: str, von: str | None, bis: str | None) -> Callable[[Mapping[str, Any]], bool]:
+def _einzelfilter(teil: str, feld_der_angabe: str) -> _Pruefung:
+    treffer = _FILTER.fullmatch(teil)
+    if treffer is None:
+        raise _ungueltig(
+            feld_der_angabe, f"Nicht verstanden: {teil!r}. Erlaubt: feld:wert für {', '.join(_FILTERFELDER)}."
+        )
+    feld, wert, ausschliessen = treffer["feld"], treffer["wert"], treffer["zeichen"] == "-"
+    if feld in _IMMER:
+        pruefung = _immer(wert.strip('"').casefold() == _IMMER[feld])
+    elif feld not in _FILTERFELDER:
+        raise _ungueltig(feld_der_angabe, f"Unbekanntes Feld {feld!r}. Erlaubt: {', '.join(_FILTERFELDER)}.")
+    elif wert.startswith("["):
+        if feld not in ("metadata_modified", "metadata_created"):
+            raise _ungueltig(
+                feld_der_angabe, f"Bereiche nur für metadata_modified und metadata_created, nicht für {feld}."
+            )
+        pruefung = _im_bereich(feld, *_bereich(wert, feld))
+    else:
+        pruefung = _gleich(feld, wert.strip('"').casefold())
+    return _verneint(pruefung) if ausschliessen else pruefung
+
+
+def _filter(fq: str) -> list[_Pruefung]:
+    """
+    ``fq`` als Liste von Prüfungen, die alle gelten müssen. ``AND`` und ``+`` sind ohne Wirkung, ``A OR B`` verbindet
+    die Filter links und rechts (wie der Harvester von CKAN für mehrere Organisationen).
+    """
+    gruppen: list[list[_Pruefung]] = []
+    oder = False
+    for teil in _zerlegen(fq, "fq"):
+        if teil == "AND":
+            continue
+        if teil == "OR":
+            if not gruppen:
+                raise _ungueltig("fq", "OR braucht links einen Filter.")
+            oder = True
+            continue
+        pruefung = _einzelfilter(teil, "fq")
+        if oder:
+            gruppen[-1].append(pruefung)
+            oder = False
+        else:
+            gruppen.append([pruefung])
+    if oder:
+        raise _ungueltig("fq", "OR braucht rechts einen Filter.")
+    return [gruppe[0] if len(gruppe) == 1 else _eines_von(gruppe) for gruppe in gruppen]
+
+
+def _immer(ergebnis: bool) -> _Pruefung:
+    def pruefung(_paket: Mapping[str, Any]) -> bool:
+        return ergebnis
+
+    return pruefung
+
+
+def _im_bereich(feld: str, von: str | None, bis: str | None) -> _Pruefung:
     def pruefung(paket: Mapping[str, Any]) -> bool:
         zeit = str(paket.get(feld) or "")
         return bool(zeit) and (von is None or zeit >= von) and (bis is None or zeit <= bis)
@@ -384,18 +495,42 @@ def _im_bereich(feld: str, von: str | None, bis: str | None) -> Callable[[Mappin
     return pruefung
 
 
-def _gleich(feld: str, gesucht: str) -> Callable[[Mapping[str, Any]], bool]:
+def _gleich(feld: str, gesucht: str) -> _Pruefung:
     def pruefung(paket: Mapping[str, Any]) -> bool:
         return any(wert.casefold() == gesucht for wert in _werte_im_feld(paket, feld))
 
     return pruefung
 
 
-def _verneint(pruefung: Callable[[Mapping[str, Any]], bool]) -> Callable[[Mapping[str, Any]], bool]:
+def _verneint(pruefung: _Pruefung) -> _Pruefung:
     def nicht(paket: Mapping[str, Any]) -> bool:
         return not pruefung(paket)
 
     return nicht
+
+
+def _eines_von(pruefungen: list[_Pruefung]) -> _Pruefung:
+    def oder(paket: Mapping[str, Any]) -> bool:
+        return any(pruefung(paket) for pruefung in pruefungen)
+
+    return oder
+
+
+def _suche(q: str) -> tuple[list[str], list[_Pruefung]]:
+    """``q`` in Wörter (alle müssen vorkommen) und Filter in Feldschreibweise (``tags:Vorlage``, wie in ``fq``)."""
+    if q in ("", "*:*", "*"):
+        return [], []
+    woerter: list[str] = []
+    filter_: list[_Pruefung] = []
+    for teil in _zerlegen(q, "q"):
+        if teil in ("AND", "OR"):
+            continue
+        treffer = _FILTER.fullmatch(teil) if ":" in teil else None
+        if treffer is not None and (treffer["feld"] in _FILTERFELDER or treffer["feld"] in _IMMER):
+            filter_.append(_einzelfilter(teil, "q"))
+        else:
+            woerter.append(teil.strip('"').casefold())
+    return woerter, filter_
 
 
 def _suchtext(paket: Mapping[str, Any]) -> str:
@@ -406,10 +541,13 @@ def _suchtext(paket: Mapping[str, Any]) -> str:
 
 def _sortieren(pakete: list[dict[str, Any]], sort: str) -> list[dict[str, Any]]:
     schluessel: list[tuple[str, bool]] = []
-    for teil in (s.strip() for s in sort.split(",") if s.strip()):
+    teile = [s.strip() for s in sort.split(",") if s.strip()]
+    if len(teile) > len(_SORTIERUNG) + 1:
+        raise _ungueltig("sort", "Zu viele Sortierfelder.")
+    for teil in teile:
         feld, _, richtung = teil.partition(" ")
         richtung = richtung.strip().lower() or "asc"
-        if feld == "score":
+        if feld == "score" and richtung in ("asc", "desc"):
             continue
         if feld not in _SORTIERUNG or richtung not in ("asc", "desc"):
             raise _ungueltig("sort", f"Sortierung {teil!r} nicht möglich. Erlaubt: {', '.join(_SORTIERUNG)} asc|desc.")
@@ -427,6 +565,7 @@ def _sortierwert(feld: str) -> Callable[[Mapping[str, Any]], str]:
 
 
 def _facetten(treffer: list[dict[str, Any]], felder: list[str], grenze: int) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Facetten je Feld, die häufigsten zuerst; ``grenze`` ``-1``: alle (wie in CKAN)."""
     facets: dict[str, Any] = {}
     search_facets: dict[str, Any] = {}
     for feld in felder:
@@ -478,18 +617,22 @@ def package_show(angaben: Mapping[str, Any]) -> Any:
 
 
 def package_search(angaben: Mapping[str, Any]) -> Any:
-    pakete = list(bestand().pakete)
-    q = _text(angaben, "q")
-    if q and q not in ("*:*", "*"):
-        woerter = [wort.casefold() for wort in q.split()]
-        pakete = [paket for paket in pakete if all(wort in _suchtext(paket) for wort in woerter)]
-    for pruefung in _filter(_text(angaben, "fq")):
-        pakete = [paket for paket in pakete if pruefung(paket)]
+    # Erst alle Angaben prüfen, dann den Bestand laden
+    woerter, filter_aus_q = _suche(_text(angaben, "q"))
+    pruefungen = [*filter_aus_q, *_filter(_text(angaben, "fq"))]
     sort = _text(angaben, "sort") or "score desc, metadata_modified desc"
-    pakete = _sortieren(pakete, sort)
     start = _zahl(angaben, "start", 0)
     zeilen = _zahl(angaben, "rows", ROWS_VORGABE, ROWS_HOECHSTENS)
-    facets, search_facets = _facetten(pakete, _liste(angaben, "facet.field"), _zahl(angaben, "facet.limit", 50))
+    facettenfelder = _liste(angaben, "facet.field")
+    facettengrenze = _zahl(angaben, "facet.limit", 50, mindestens=-1)
+    pakete = list(bestand().pakete)
+    if woerter:
+        texte = {paket["id"]: _suchtext(paket) for paket in pakete}
+        pakete = [paket for paket in pakete if all(wort in texte[paket["id"]] for wort in woerter)]
+    for pruefung in pruefungen:
+        pakete = [paket for paket in pakete if pruefung(paket)]
+    pakete = _sortieren(pakete, sort)
+    facets, search_facets = _facetten(pakete, facettenfelder, facettengrenze)
     return {
         "count": len(pakete),
         "sort": sort,
@@ -599,16 +742,28 @@ def _antwort(aktion: str, *, ergebnis: Any = None, absage: AbsageError | None = 
 
 
 def _angaben(request: HttpRequest) -> dict[str, Any]:
-    """Parameter aus der Abfrage, bei ``POST`` dazu aus dem JSON-Rumpf (der Rumpf gewinnt)."""
+    """Parameter aus der Abfrage, bei ``POST`` dazu aus dem JSON-Rumpf (der Rumpf gewinnt, höchstens 64 KB)."""
     angaben: dict[str, Any] = {schluessel: request.GET.get(schluessel) for schluessel in request.GET}
-    if request.method == "POST" and request.body:
-        try:
-            rumpf = json.loads(request.body)
-        except ValueError:
-            raise AbsageError(400, "Bad Request", message="Rumpf ist kein JSON.") from None
-        if not isinstance(rumpf, dict):
-            raise AbsageError(400, "Bad Request", message="Rumpf muss ein JSON-Objekt sein.")
-        angaben.update(rumpf)
+    if request.method != "POST":
+        return angaben
+    try:
+        laenge = int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        laenge = 0
+    if laenge > _RUMPF_HOECHSTENS:
+        raise AbsageError(413, "Bad Request", message=f"Rumpf größer als {_RUMPF_HOECHSTENS // 1024} KB.")
+    rumpf_bytes = request.read(_RUMPF_HOECHSTENS + 1)
+    if len(rumpf_bytes) > _RUMPF_HOECHSTENS:
+        raise AbsageError(413, "Bad Request", message=f"Rumpf größer als {_RUMPF_HOECHSTENS // 1024} KB.")
+    if not rumpf_bytes:
+        return angaben
+    try:
+        rumpf = json.loads(rumpf_bytes)
+    except (ValueError, RecursionError):
+        raise AbsageError(400, "Bad Request", message="Rumpf ist kein JSON.") from None
+    if not isinstance(rumpf, dict):
+        raise AbsageError(400, "Bad Request", message="Rumpf muss ein JSON-Objekt sein.")
+    angaben.update(rumpf)
     return angaben
 
 
@@ -622,7 +777,11 @@ def action_view(request: HttpRequest, aktion: str) -> HttpResponseBase:
         response["Access-Control-Allow-Headers"] = "*"
         return response
     if request.method not in ("GET", "HEAD", "POST"):
-        return _antwort(aktion, absage=AbsageError(405, "Bad Request", message="Nur lesende Aktionen (GET oder POST)."))
+        response = _antwort(
+            aktion, absage=AbsageError(405, "Bad Request", message="Nur lesende Aktionen (GET oder POST).")
+        )
+        response["Allow"] = "GET, HEAD, POST, OPTIONS"
+        return response
     if not http.enabled():
         return _antwort(
             aktion, absage=AbsageError(404, "Not Found Error", message="Der Datenkatalog ist nicht eingeschaltet.")
@@ -640,6 +799,8 @@ def action_view(request: HttpRequest, aktion: str) -> HttpResponseBase:
         )
         return _antwort(aktion, absage=absage)
     try:
-        return conditional(request, _antwort(aktion, ergebnis=funktion(_angaben(request))))
+        antwort = _antwort(aktion, ergebnis=funktion(_angaben(request)))
     except AbsageError as absage:
         return _antwort(aktion, absage=absage)
+    # Bedingt (ETag, 304) nur für lesende Methoden; ein POST mit If-None-Match ergäbe sonst 412
+    return conditional(request, antwort) if request.method in ("GET", "HEAD") else antwort
