@@ -2516,10 +2516,6 @@ class AdministrationConnection(models.Model):
             return None
         return SessionAPIToken.objects.filter(token=self.token_hash, tenant_id=self.tenant_id).first()
 
-    def set_remote_token(self, raw_token: str) -> None:
-        """Token der anderen Installation verschlüsselt ablegen (Mandantenschlüssel der Organisation)."""
-        self.token_encrypted = TenantEncryption(self.organization).encrypt(raw_token)
-
     def get_remote_token(self) -> str:
         """Token der anderen Installation im Klartext; leer ohne Token."""
         if not self.token_encrypted:
