@@ -536,8 +536,8 @@ Fitnessfunktionen, aus denen ein Teil der Zahlen stammt (Spalte „Quelle“).
 
 ### 5.1 Letzte Erhebung
 
-Erhoben am 3. Dezember 2026 am Stand `99ecc6de` (`dev`) mit #1730, Anlass: Bürgerportal liest über die Fassade
-(K5b). Gegenüber dem 30. November (`31ac351e`, #1648) hat sich nur K5b geändert.
+Erhoben am 3. Dezember 2026 am Stand `3a299a44` (`dev`) mit #1730, Anlass: Bürgerportal liest über die Fassade
+(K5b). Gegenüber dem 30. November (`31ac351e`, #1648) und dem 2. Dezember (#1712) hat sich nur K5b geändert.
 
 | Nr. | Kennzahl | Wert | Ziel | Quelle |
 |---|---|---:|---:|---|
@@ -618,7 +618,7 @@ aufsetzt, und den Pull Request, dessen Änderungen mitgezählt sind. K8 trägt e
 | 2026-11-28 | `c33c6126` + #1607 | Befehlsschicht, K9 neu | 56 | 4 | 7 | 34 | 6 | 0 | 124 | – | 0 | 13 | 54 | – | 204 |
 | 2026-11-30 | `31ac351e` + #1648 | Demo- und Lastdaten über die Module | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
 | 2026-12-02 | `99ecc6de` + #1712 | Bewertung der Dienst-Kandidaten, Arbeitsliste Stufe 2 | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 39 | 0 | 0 | 33 | – | 0 |
-| 2026-12-03 | `99ecc6de` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
+| 2026-12-03 | `3a299a44` + #1730 | Bürgerportal über die Fassade, K5b null | 3 | 4 | 7 | 33 | 5 | 0 | 44 | 0 | 0 | 0 | 33 | – | 0 |
 
 ### 5.3 Zählregeln
 
