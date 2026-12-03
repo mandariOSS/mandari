@@ -212,7 +212,7 @@ format_js = false
 # scripts/import_linter_baseline.json).
 # Importe innerhalb von Funktionen zählen mit. insight_ai, insight_search und insight_sync gehören bis zu
 # ihrer Auflösung zur Drehscheibe (oparl_api ist in hub.api aufgegangen); apps.provisioning (Mandanten
-# anlegen) zur Plattform.
+# anlegen) und apps.tresor (Schlüsseltresor, #1696) zur Plattform.
 root_packages = ["apps", "hub", "insight_core", "insight_ai", "insight_search", "insight_sync"]
 
 [[tool.importlinter.contracts]]
@@ -224,7 +224,7 @@ type = "layers"
 layers = [
     "apps.session : apps.work : (apps.portal)",
     "hub : insight_core : insight_ai : insight_search : insight_sync",
-    "apps.events : apps.common : apps.accounts : apps.tenants : apps.provisioning",
+    "apps.events : apps.common : apps.accounts : apps.tenants : apps.provisioning : apps.tresor",
 ]
 ignore_imports = [
     # Tests sind ausgenommen: Sie prüfen modulübergreifend und erzeugen keine Kopplung im Betrieb.
