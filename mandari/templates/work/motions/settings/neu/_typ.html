@@ -14,7 +14,7 @@ bisher). Für die Übersicht der Dokumente und die Liste der Dokumenttypen. Kont
     </div>
     <div class="flex items-center gap-1">
         <form method="post" action="{% url 'work:document_type_delete' org_slug=organization.slug type_id=type.id %}"
-              x-data @submit.prevent="confirmAction({title: 'Dokumenttyp löschen', message: 'Möchten Sie diesen Dokumenttyp wirklich löschen?', confirmText: 'Löschen', variant: 'danger'}).then(ok => ok && $el.submit())">
+              x-data @submit.prevent="$bestaetigtAbsenden({title: 'Dokumenttyp löschen', message: 'Möchten Sie diesen Dokumenttyp wirklich löschen?', confirmText: 'Löschen', variant: 'danger'})">
             {% csrf_token %}
             <c-ui.button type="submit" size="sm" variant="ghost" icon="trash-2" class="text-red-700 dark:text-red-400">Löschen<span class="sr-only">: {{ type.name }}</span></c-ui.button>
         </form>

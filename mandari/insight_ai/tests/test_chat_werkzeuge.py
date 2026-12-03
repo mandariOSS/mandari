@@ -62,6 +62,8 @@ def test_werkzeuge_sind_openai_funktionen() -> None:
         "personen",
         "dokumente_suchen",
         "dokument_abschnitt",
+        "fundstellen_nach_bedeutung",
+        "aehnliche_vorgaenge",
     } == TOOL_NAMES
     for tool in TOOLS:
         assert tool["type"] == "function"

@@ -35,7 +35,8 @@ from typing import TYPE_CHECKING, Any, cast
 from django.db.models import Exists, F, OuterRef, Q, QuerySet
 from django.utils import timezone
 
-from apps.session.permissions import grantable_permissions, is_admin_user, role_permissions
+from apps.session.permissions import grantable_permissions, role_permissions
+from apps.session.rechte.rollen import ist_administration
 
 if TYPE_CHECKING:
     from apps.session.models import SessionDelegation, SessionTenant, SessionUser
@@ -220,7 +221,7 @@ def _check_scope_of_creator(
     created_by: SessionUser | None, *, principal: SessionUser, deputy: SessionUser, scopes: set[str]
 ) -> None:
     """Keine Rechteausweitung über Vertretungen (nur Administratoren tragen beliebig ein)."""
-    if created_by is None or is_admin_user(created_by):
+    if created_by is None or ist_administration(created_by):
         return
     if deputy.pk == created_by.pk:
         raise DelegationError(

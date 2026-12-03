@@ -189,7 +189,7 @@
 
     <!-- Image Insert Modal -->
     {% if can_edit %}
-    <div x-show="showImageModal" x-cloak class="image-modal-backdrop" @click.self="showImageModal = false; imageUrl = ''; imageAlt = ''">
+    <div x-show="showImageModal" x-cloak class="image-modal-backdrop" @click.self="bildDialogSchliessen">
         <div class="image-modal" @click.stop>
             <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-4">Bild einfügen</h3>
             <div class="space-y-3">
@@ -208,7 +208,7 @@
                 </div>
             </div>
             <div class="flex justify-end gap-2 mt-4">
-                <button type="button" @click="showImageModal = false; imageUrl = ''; imageAlt = ''"
+                <button type="button" @click="bildDialogSchliessen"
                         class="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600">
                     Abbrechen
                 </button>
@@ -226,7 +226,7 @@
     <div x-show="aiPreviewActive" x-cloak
          class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
          @click.self="closeAiPreview()"
-         @keydown.escape.window="if (aiPreviewActive) closeAiPreview()">
+         @keydown.escape.window="aiPreviewActive && closeAiPreview()">
         <div role="dialog" aria-modal="true" aria-label="KI-Vorschau" x-trap.inert.noscroll="aiPreviewActive"
              class="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden m-4 flex flex-col">
             <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-primary-50 dark:bg-primary-900/20">
@@ -258,20 +258,20 @@
                 </div>
                 <div class="prose dark:prose-invert max-w-none p-4 bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 min-h-[200px]">
                     <template x-if="previewMode === 'suggested'">
-                        <div x-html="aiPreviewContent" class="whitespace-pre-wrap"></div>
+                        <div x-bereinigt-html="aiPreviewContent" class="whitespace-pre-wrap"></div>
                     </template>
                     <template x-if="previewMode === 'original'">
-                        <div x-html="aiOriginalContent" class="whitespace-pre-wrap"></div>
+                        <div x-bereinigt-html="aiOriginalContent" class="whitespace-pre-wrap"></div>
                     </template>
                     <template x-if="previewMode === 'diff'">
                         <div>
                             <div class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 rounded-sm border-l-4 border-red-400">
                                 <span class="text-xs font-medium text-red-600 dark:text-red-400">Entfernt</span>
-                                <div x-html="aiOriginalContent" class="mt-1 text-sm line-through opacity-70"></div>
+                                <div x-bereinigt-html="aiOriginalContent" class="mt-1 text-sm line-through opacity-70"></div>
                             </div>
                             <div class="p-3 bg-green-50 dark:bg-green-900/20 rounded-sm border-l-4 border-green-400">
                                 <span class="text-xs font-medium text-green-600 dark:text-green-400">Hinzugefügt</span>
-                                <div x-html="aiPreviewContent" class="mt-1 text-sm"></div>
+                                <div x-bereinigt-html="aiPreviewContent" class="mt-1 text-sm"></div>
                             </div>
                         </div>
                     </template>

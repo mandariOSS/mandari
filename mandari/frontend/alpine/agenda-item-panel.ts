@@ -57,6 +57,12 @@ export const agendaItemPanel = defineComponent(() => ({
     this.actionUrl = readJsonScript<AgendaItemPanelConfig>(CONFIG_ID)?.actionUrl ?? ''
   },
 
+  /** Ein Ereignis für einen Dialog der Seite auslösen (Unterpunkt, Löschen) und das Panel schließen. */
+  weiterAn(name: string, detail?: unknown) {
+    this.$dispatch(name, detail)
+    this.$dispatch('close-item-panel')
+  },
+
   togglePaperSearch() {
     this.showPaperSearch = !this.showPaperSearch
     if (this.showPaperSearch) this.$nextTick(() => this.$refs.paperSearchInput?.focus())

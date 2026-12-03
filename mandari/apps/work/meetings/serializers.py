@@ -62,6 +62,21 @@ def is_pdf_file(mime_type: str | None, *names: str | None) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def e2e_angaben(eintrag: Any, art: str, ort: Any) -> dict[str, Any] | None:
+    """
+    Verschlüsselter Beitrag für den Browser (Issue #1697): Ereignis im Matrix-Format, Art, Stelle und Autor. Die
+    Oberfläche prüft gegen die Stelle, an der sie den Beitrag zeigt, nicht gegen diese Angabe.
+    """
+    from apps.work.e2e.dienste import ereignis_fuer
+    from apps.work.e2e.models import matrix_kennung
+
+    ereignis = ereignis_fuer(eintrag, eintrag.organization_id)
+    if ereignis is None:
+        return None
+    autor = matrix_kennung(eintrag.author_id) if eintrag.author_id else ""
+    return {"ereignis": ereignis, "art": art, "ort": str(ort), "kommentar": str(eintrag.pk), "autor": autor}
+
+
 def serialize_paper_comment_as_note(comment: PaperComment, membership: Membership) -> dict[str, Any]:
     """
     PaperComment im Format des TOP-Diskussions-Threads serialisieren.
@@ -73,6 +88,8 @@ def serialize_paper_comment_as_note(comment: PaperComment, membership: Membershi
     return {
         "id": str(comment.id),
         "content": decrypted(comment, "content"),
+        # Ende-zu-Ende verschlüsselt (Issue #1697): der Browser entschlüsselt und füllt ``content``
+        "e2e": e2e_angaben(comment, "vorgang", comment.paper_id),
         "is_decision": comment.is_recommendation,
         "is_recommendation": comment.is_recommendation,
         "is_pinned": False,
@@ -93,6 +110,7 @@ def serialize_paper_comment(comment: PaperComment, membership: Membership) -> di
     return {
         "id": str(comment.id),
         "content": decrypted(comment, "content"),
+        "e2e": e2e_angaben(comment, "vorgang", comment.paper_id),
         "visibility": comment.visibility,
         "visibility_display": comment.get_visibility_display(),
         "is_recommendation": comment.is_recommendation,
@@ -117,6 +135,7 @@ def serialize_agenda_note(
     return {
         "id": str(note.id),
         "content": decrypted(note, "content"),
+        "e2e": e2e_angaben(note, "notiz", note.agenda_item_id),
         "is_decision": note.is_decision,
         "is_recommendation": note.is_decision,
         "is_pinned": note.is_pinned,
@@ -469,6 +488,12 @@ def serialize_prepared_item(
     }
 
 
+def _e2e_aktiv(organization: Organization, membership: Membership | None) -> bool:
+    from apps.work.e2e import dienste
+
+    return bool(membership is not None and dienste.ist_aktiv(organization) and dienste.darf_teilnehmen(membership))
+
+
 def build_prepare_config(
     *,
     organization: Organization,
@@ -493,6 +518,8 @@ def build_prepare_config(
 
     return {
         "orgSlug": organization.slug,
+        # Ende-zu-Ende-Verschlüsselung der Diskussion (Issue #1697): aktiv = diese Person schreibt nur verschlüsselt
+        "e2e": {"aktiv": _e2e_aktiv(organization, membership), "org": organization.slug},
         "meetingId": str(meeting.id),
         "orgId": str(organization.id),
         "accountId": account_id,

@@ -135,7 +135,10 @@ class TestOberflaeche:
             _url(org, antrag), {**ris_submission.build_prefill(antrag), "application_type": "motion", "confirm": "on"}
         )
         assert antwort.status_code == 200
-        assert "Im Status „Freigegeben“ kann nicht eingereicht werden." in meldungen(antwort)
+        # Die Verwaltung hat den Antrag schon: Die Meldung nennt dazu die Eingangsnummer (#542)
+        (meldung,) = meldungen(antwort)
+        assert meldung.startswith("Im Status „Freigegeben“ kann nicht eingereicht werden. Der Antrag ist bei der ")
+        assert "Eingangsnummer A/" in meldung
         antrag.refresh_from_db()
         assert antrag.session_application is None and antrag.status == "approved"
 

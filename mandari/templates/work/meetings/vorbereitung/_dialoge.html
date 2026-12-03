@@ -7,7 +7,7 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
         <h2 id="sitzungsnotizen-titel">Sitzungsnotizen</h2>
         <p class="leise">Allgemeines zur ganzen Sitzung, für die gesamte Organisation sichtbar. Wird automatisch gespeichert.</p>
         <textarea class="wf-eingabe vb-dialog-text" x-model="orgNotes" aria-labelledby="sitzungsnotizen-titel"
-                  @input="queue('org-notes', () => saveOrgNotes())"
+                  @input="orgNotizenGeaendert()"
                   placeholder="Organisatorisches, Absprachen, Hinweise zur ganzen Sitzung"></textarea>
         <div class="wf-dialog-fuss">
             <span class="leise" x-text="speicherText"></span>
@@ -23,7 +23,7 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
             <button type="button" class="wf-knopf wf-leise wf-ik" @click="showSummary = false" aria-label="Schließen"><i data-lucide="x" aria-hidden="true"></i></button>
         </div>
         <p class="leise" x-show="summaryLoading">Zusammenfassung wird geladen …</p>
-        <div x-show="!summaryLoading" x-html="summaryHtml"></div>
+        <div x-show="!summaryLoading" x-server-html="summaryHtml"></div>
     </div>
 </c-ui.alpine-modal>
 
@@ -76,7 +76,7 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
             <h2 id="verknuepfen-titel">Dokument als Redebeitrag verknüpfen</h2>
             <button type="button" class="wf-knopf wf-leise wf-ik" @click="docModalOpen = false" aria-label="Schließen"><i data-lucide="x" aria-hidden="true"></i></button>
         </div>
-        <input type="search" class="wf-eingabe" x-model="docQuery" @input="queue('doc-search', () => searchDocs(), 300)"
+        <input type="search" class="wf-eingabe" x-model="docQuery" @input="dokumentSucheGeaendert"
                placeholder="Dokument suchen" aria-label="Dokument suchen">
         <ul class="wf-treffer">
             <template x-for="doc in docResults" :key="doc.id">
@@ -107,9 +107,9 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
                 {% endfor %}
                 <input type="text" class="wf-eingabe" :class="{ gewaehlt: istAndere, 'fs-noe': noeVerdeckt(selectedItem) }" aria-label="Andere Position (eigener Text oder Vorschlag)"
                        placeholder="Andere …" list="vb-andere-vorschlaege-blatt" maxlength="{{ position_text_max }}" autocomplete="off"
-                       x-effect="if (document.activeElement !== $el) $el.value = andereText"
+                       x-effect="andereFeldAbgleichen($el)"
                        :readonly="noeVerdeckt(selectedItem)"
-                       @change="setzeAndere($event.target.value); $event.target.value = andereText" @focusout="$el.value = andereText" data-eigene-position>
+                       @change="andereGeaendert" @focusout="andereFeldAbgleichen($el, true)" data-eigene-position>
                 <datalist id="vb-andere-vorschlaege-blatt">
                     {% for code, label in positionen_andere %}<option value="{{ label }}"></option>{% endfor %}
                 </datalist>
@@ -117,7 +117,7 @@ als Redebeitrag verknüpfen; dazu das Blatt „Position“ am Handy. Fokusfalle 
             <label class="wf-haken">
                 <input type="checkbox" x-model="selectedItem.isFinal" @change="endgueltigSetzen()"> Position ist endgültig
             </label>
-            <button type="button" class="wf-textlink" @click="schliesseBlatt(); reiterWaehlen('begruendung')">Begründung schreiben</button>
+            <button type="button" class="wf-textlink" @click="zurBegruendung">Begründung schreiben</button>
         </div>
     </template>
 </section>

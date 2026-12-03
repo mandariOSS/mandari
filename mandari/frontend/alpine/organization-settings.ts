@@ -69,6 +69,20 @@ export const logoPreview = defineComponent(() => ({
     this.removeLogo = false
     this.previewUrl = URL.createObjectURL(file)
   },
+
+  /** Logo entfernen bzw. das Entfernen zurücknehmen; beim Entfernen fällt auch eine neu gewählte Datei weg. */
+  entfernenUmschalten() {
+    this.removeLogo = !this.removeLogo
+    if (!this.removeLogo) return
+    this.previewUrl = ''
+    const feld = this.$refs.logoInput as HTMLInputElement | undefined
+    if (feld) feld.value = ''
+  },
+
+  /** Klick auf die Vorschau öffnet die Dateiauswahl, solange das Logo nicht zum Entfernen vorgemerkt ist. */
+  dateiWaehlen() {
+    if (!this.removeLogo) (this.$refs.logoInput as HTMLInputElement | undefined)?.click()
+  },
 }))
 
 export const permissionsManager = defineComponent(() => {
