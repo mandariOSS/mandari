@@ -141,6 +141,10 @@ def teilen(kontext: Kontext) -> HandlerResult:
                 raise CommandError.of(409, GAESTE_WAEHLEN_ART, satz, guests=namen)
             if wahl == freigaben.GUEST_SHARES_REVOKE:
                 freigaben.revoke_shares(gast_freigaben)
+            # Freigaben an andere Organisationen enden mit „Privat“ immer (privat heißt privat, Issue #582)
+            from .organisationsfreigaben import bei_privat_entziehen
+
+            bei_privat_entziehen(kontext, motion)
         vorher = motion.visibility
         motion.visibility = sichtbarkeit
         # Nur die Sichtbarkeit: Ein gleichzeitig geänderter Status oder Ordner bleibt, wie er ist
