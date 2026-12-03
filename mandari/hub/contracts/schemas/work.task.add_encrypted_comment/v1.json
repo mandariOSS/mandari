@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.task.add_encrypted_comment:v1",
+  "title": "Aufgabe verschlüsselt kommentieren",
+  "description": "Kommentiert eine Aufgabe Ende-zu-Ende verschlüsselt: Megolm-Chiffrat aus dem Browser, die Kennung des Kommentars erzeugt der Browser und verschlüsselt sie mit. Beteiligte werden ohne Text benachrichtigt. Recht in der Organisation: Aufgaben anzeigen, dazu Zugriff auf die Aufgabe; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter comment die Kennung. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task",
+    "comment",
+    "ciphertext"
+  ],
+  "properties": {
+    "task": {
+      "title": "Aufgabe",
+      "description": "Kennung der Aufgabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "comment": {
+      "title": "Kommentar",
+      "description": "Kennung des neuen Kommentars, im Browser erzeugt.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "ciphertext": {
+      "title": "Chiffrat",
+      "description": "JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 65536,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "task": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+      "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\",\"device_id\":\"ABCDEFGHIJ\"}"
+    }
+  ]
+}

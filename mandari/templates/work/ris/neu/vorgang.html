@@ -68,6 +68,19 @@ Seite bleibt work/ris/paper_detail.html.
             <p class="mt-2 text-sm text-gray-700 dark:text-gray-300">Zu diesem Vorgang sind keine Dokumente veröffentlicht.</p>
             {% endif %}
         </c-rahmen.abschnitt>
+        {% if aehnliche_vorgaenge %}
+        {% comment %}Inhaltlich verwandte Vorgänge aus der Suche nach Bedeutung (Issue #1694){% endcomment %}
+        <c-rahmen.abschnitt titel="Ähnliche Vorgänge" titel_id="aehnliche-titel" class="mt-8">
+            <ul class="mt-1 space-y-2 text-sm" data-testid="aehnliche-vorgaenge">
+                {% for vorgang in aehnliche_vorgaenge %}
+                <li class="wrap-break-word">
+                    <a href="{% url 'work:ris_paper_detail' org_slug=organization.slug paper_id=vorgang.pk %}" class="font-medium text-gray-900 dark:text-white underline-offset-4 hover:underline">{{ vorgang.name|default:vorgang.reference|truncatechars:140 }}</a>
+                    <span class="block text-xs text-gray-600 dark:text-gray-400">{{ vorgang.paper_type|default:"Vorgang" }}{% if vorgang.reference %} · {{ vorgang.reference }}{% endif %}{% if vorgang.date %} · {{ vorgang.date|date:"d.m.Y" }}{% endif %}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </c-rahmen.abschnitt>
+        {% endif %}
     </div>
 
     <c-rahmen.abschnitt titel="Beratungsverlauf" titel_id="verlauf-titel" class="min-w-0 lg:col-start-1 lg:row-start-2 min-[1600px]:col-start-2 min-[1600px]:row-start-1">

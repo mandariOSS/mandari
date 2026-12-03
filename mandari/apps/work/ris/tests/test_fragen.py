@@ -274,6 +274,8 @@ def test_ohne_javascript_eigene_seite_get_fuehrt_zur_suche(
 
     seite = client.post(adresse, {"frage": "Welche Sitzungen finden diese Woche statt?"}).content.decode()
     assert "<html" in seite and "Frage an die Ratsdaten" in seite and "Zur Suche" in seite
+    # Im neuen Erscheinungsbild wie die übrigen Seiten (Kopfband, Zahl der Seiten ohne Umstellung: 0, Issue #951)
+    assert 'data-gestaltung="neu"' in seite
 
     zurueck = client.get(adresse)
     assert zurueck.status_code == 302 and zurueck["Location"] == reverse(

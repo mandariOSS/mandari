@@ -79,6 +79,11 @@ BETREIBER = "vom Betreiber vergeben (Abrechnung, Bereitstellung); keine Daten de
 KUNDENNAME = "Name des Kunden: für Betrieb, Abrechnung und Unterstützung durch den Betreiber nötig"
 OEFFENTLICH = "öffentlich ausgeliefert, auch ohne Anmeldung (Bürgerportal, Anmeldeseiten); kein vertraulicher Inhalt"
 
+ENDE_ZU_ENDE = (
+    "Ende-zu-Ende-Verschlüsselung (Issue #1697): Chiffrat, öffentlicher Schlüssel oder Kennung des Protokolls; "
+    "den Klartext kennen nur die Geräte der Mitglieder"
+)
+
 #: Inhaltsfelder, die bewusst im Klartext bleiben – jeweils mit Grund
 KLARTEXT_BEGRUENDET: dict[str, str] = {
     # --- common -----------------------------------------------------------------------------------------------
@@ -100,6 +105,29 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "tenants.Role.color": DARSTELLUNG,
     "tenants.UserInvitation.token": PRUEFWERT,
     # --- work -------------------------------------------------------------------------------------------------
+    # Ende-zu-Ende-Verschlüsselung (Issue #1697, docs/ENDE_ZU_ENDE.md): Der Server speichert und verteilt nur
+    # Chiffrat und öffentliche Schlüssel; serverseitig zu verschlüsseln brächte keinen Schutz.
+    "work.E2EAenderung.kennung": ENDE_ZU_ENDE,
+    "work.E2EEinmalschluessel.key_id": ENDE_ZU_ENDE,
+    "work.E2EEinmalschluessel.schluessel": ENDE_ZU_ENDE,
+    "work.E2EGeraet.bezeichnung": TECHNIK,
+    "work.E2EGeraet.device_id": ENDE_ZU_ENDE,
+    "work.E2EGeraet.schluessel": ENDE_ZU_ENDE,
+    "work.E2EGeraeteNachricht.absender": ENDE_ZU_ENDE,
+    "work.E2EGeraeteNachricht.inhalt": ENDE_ZU_ENDE,
+    "work.E2EGeraeteNachricht.typ": TECHNIK,
+    "work.E2ESicherung.algorithmus": TECHNIK,
+    "work.E2ESicherung.auth_data": ENDE_ZU_ENDE,
+    "work.E2ESicherungsSitzung.daten": ENDE_ZU_ENDE,
+    "work.E2ESicherungsSitzung.raum": ENDE_ZU_ENDE,
+    "work.E2ESicherungsSitzung.sitzung": ENDE_ZU_ENDE,
+    "work.E2ESignierschluessel.schluessel": ENDE_ZU_ENDE,
+    "work.E2ETresor.inhalt": ENDE_ZU_ENDE,
+    "work.TaskActivity.e2e_inhalt": ENDE_ZU_ENDE,
+    "work.AgendaItemNote.e2e_inhalt": ENDE_ZU_ENDE,
+    "work.E2ETresor.vorher": ENDE_ZU_ENDE,
+    "work.MotionComment.e2e_inhalt": ENDE_ZU_ENDE,
+    "work.PaperComment.e2e_inhalt": ENDE_ZU_ENDE,
     "work.AdministrationConnection.token_hash": PRUEFWERT,
     "work.AdministrationConnection.token_prefix": PRUEFWERT,
     "work.AgendaSupplementaryDocument.mime_type": TECHNIK,
@@ -144,6 +172,21 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "session.SessionAllowance.currency": SCHALTER,
     "session.SessionAllowance.export_reference": KENNUNG,
     "session.SessionAllowanceRate.currency": SCHALTER,
+    # Anmeldedienst (Single Sign-on, Issue #95): Einrichtung, die das Programm bei jeder Anmeldung auswertet, und
+    # Kennungen des Identitätsdienstes; das Client-Secret ist verschlüsselt
+    "session.SessionAnmeldedienst.display_name": DARSTELLUNG,
+    "session.SessionAnmeldedienst.oidc_issuer": KENNUNG,
+    "session.SessionAnmeldedienst.oidc_client_id": KENNUNG,
+    "session.SessionAnmeldedienst.oidc_scopes": SCHALTER,
+    "session.SessionAnmeldedienst.saml_metadata_url": KENNUNG,
+    "session.SessionAnmeldedienst.saml_metadata": TECHNIK,
+    "session.SessionAnmeldedienst.saml_idp_entity_id": KENNUNG,
+    "session.SessionAnmeldedienst.email_attribute": SCHALTER,
+    "session.SessionAnmeldedienst.groups_attribute": SCHALTER,
+    "session.SessionAnmeldedienst.allowed_domains": SCHALTER,
+    "session.SessionAnmeldedienst.confirmed_domains": BETREIBER,
+    "session.SessionAnmeldedienst.group_roles": SCHALTER,
+    "session.SessionAnmeldedienst.mfa_values": SCHALTER,
     "session.SessionApplication.reference": KENNUNG,
     "session.SessionApplication.content_digest": PRUEFWERT,
     "session.SessionAuditLog.model_name": PROTOKOLL,
@@ -180,6 +223,10 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "session.SessionProtokolldienstMeldung.error_code": TECHNIK,
     "session.SessionReminderLog.dedup_key": TECHNIK,
     "session.SessionRole.color": DARSTELLUNG,
+    # Konto beim Anmeldedienst: Aussteller und Kennung zum Nachschlagen bei der Anmeldung, zuletzt vergebene Rollen
+    "session.SessionSsoKonto.issuer": KENNUNG,
+    "session.SessionSsoKonto.subject": KENNUNG,
+    "session.SessionSsoKonto.roles": TECHNIK,
     "session.SessionSubmissionUpload.client_id": TECHNIK,
     "session.SessionSubmissionUpload.mime_type": TECHNIK,
     "session.SessionSubmissionUpload.sha256": PRUEFWERT,

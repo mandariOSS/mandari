@@ -239,7 +239,7 @@ def test_aufruf_allein_bestaetigt_nichts(welt: Welt) -> None:
 
     assert response.status_code == 200
     assert "Sitzung des Hauptausschusses" in response.content.decode()
-    assert response["Cache-Control"] == "no-store" and response["Referrer-Policy"] == "no-referrer"
+    assert response["Cache-Control"] == "no-store" and response["Referrer-Policy"] == "same-origin"
     recipient.refresh_from_db()
     assert recipient.acknowledged_at is None
     assert not SessionAttendance.objects.filter(meeting=welt.meeting, person=welt.member).exists()

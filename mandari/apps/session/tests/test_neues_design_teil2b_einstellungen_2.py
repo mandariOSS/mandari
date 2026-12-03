@@ -186,6 +186,7 @@ def _welt(tenant: SessionTenant) -> dict[str, Any]:
         ("GET", _adresse(tenant, "privacy_notice")),
         ("SKRIPT", f"/session/{tenant.slug}/persons/{{person}}/auskunft.json"),
         ("POST", _adresse(tenant, "settings_api_tokens_create")),
+        ("POST", _adresse(tenant, "settings_api_tokens_renew", token_id=aktiv.pk)),
         ("POST", _adresse(tenant, "settings_api_tokens_revoke", token_id=aktiv.pk)),
     }
     # Fassungen des Landesrechts als Links mit Stichtag (NI)
@@ -341,6 +342,7 @@ def test_reiter_und_unterpunkte_je_rolle() -> None:
             "Datenschutz",
             "Einreichungs-Zugänge",
             "Protokolldienst",
+            "Anmeldedienst (SSO)",
         ], name
 
     # Die übrigen Standardrollen öffnen die Seiten nicht (Recht „Einstellungen verwalten“)

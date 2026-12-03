@@ -94,10 +94,9 @@ class AxeResult:
 @pytest.fixture
 def axe(page: Any) -> Callable[[], AxeResult]:
     """Führt axe-core auf der aktuellen Seite aus und liefert die Verstöße."""
-    script = AXE_PATH.read_text(encoding="utf-8")
 
     def run() -> AxeResult:
-        page.add_script_tag(content=script)
+        axe_einspielen(page)
         result = page.evaluate(
             "async () => await axe.run(document, { resultTypes: ['violations'], "
             "runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })"
@@ -311,6 +310,25 @@ def session_user(db: Any) -> Iterator[tuple[Any, str]]:
 # ---- Browserfehler und Alpine-Komponenten (gemeinsam für die Seitenkomponenten-Tests) ----
 
 ALPINE_ERROR_MARKERS = ("Alpine Expression Error", "is not defined")
+#: Verstöße gegen die Content-Security-Policy (auch Report-Only) schreibt ein Init-Skript als Konsolenmeldung (#172)
+CSP_MARKER = "CSP-Verstoß:"
+#: Skripte, die der Test selbst einspielt (axe-core per add_script_tag), sind Inline-Skripte ohne Nonce: Ihr Verstoß
+#: zählt nicht (window.__testSkripte, siehe axe_einspielen).
+_CSP_MELDEN = (
+    "document.addEventListener('securitypolicyviolation', (e) => {"
+    " if (e.effectiveDirective === 'script-src-elem' && e.blockedURI === 'inline' && window.__testSkripte > 0) {"
+    " window.__testSkripte -= 1; return }"
+    f" console.error('{CSP_MARKER} ' + e.effectiveDirective + ' ' + e.blockedURI + ' ' + (e.sourceFile || '') + ':'"
+    " + e.lineNumber) })"
+)
+
+
+def axe_einspielen(page: Any) -> None:
+    """axe-core in die Seite laden; den Verstoß des eingespielten Inline-Skripts meldet die Fixture problems nicht."""
+    page.evaluate("() => { window.__testSkripte = (window.__testSkripte || 0) + 1 }")
+    page.add_script_tag(content=AXE_PATH.read_text(encoding="utf-8"))
+
+
 ADMIN_PASSWORD = "E2e-Admin-Passwort-123456"
 
 
@@ -321,9 +339,10 @@ class BrowserProblems:
     alpine: list[str] = field(default_factory=list)
     exceptions: list[str] = field(default_factory=list)
     server_errors: list[str] = field(default_factory=list)
+    csp: list[str] = field(default_factory=list)
 
     def assert_clean(self, where: str) -> None:
-        found = [*self.alpine, *self.exceptions, *self.server_errors]
+        found = [*self.alpine, *self.exceptions, *self.server_errors, *self.csp]
         assert not found, f"{where}: {len(found)} Probleme\n" + "\n".join(found[:15])
 
 
@@ -332,13 +351,17 @@ def problems(page: Any, live_server: Any) -> BrowserProblems:
     collected = BrowserProblems()
 
     def on_console(message: Any) -> None:
-        if any(marker in message.text for marker in ALPINE_ERROR_MARKERS):
+        if message.text.startswith(CSP_MARKER):
+            collected.csp.append(message.text)
+        elif any(marker in message.text for marker in ALPINE_ERROR_MARKERS):
             collected.alpine.append(message.text.splitlines()[0])
 
     def on_response(response: Any) -> None:
         if response.status >= 500 and response.url.startswith(live_server.url):
             collected.server_errors.append(f"HTTP {response.status} {response.url}")
 
+    # Jeder Test mit dieser Fixture prüft zugleich die Policy ohne unsafe-eval (Alpine als CSP-Build, #172)
+    page.add_init_script(_CSP_MELDEN)
     page.on("console", on_console)
     page.on("pageerror", lambda error: collected.exceptions.append(f"Ausnahme: {error}"))
     page.on("response", on_response)

@@ -31,6 +31,7 @@ from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlsplit
 
 from apps.common.api.idempotency import FORM_FIELD
+from apps.work.tests.gleichstand import alpine_aufrufe
 
 #: Felder, deren Wert je Aufruf neu ist und im Vergleich nicht zählt
 SCHUTZFELDER = frozenset({"csrfmiddlewaretoken", FORM_FIELD})
@@ -56,6 +57,16 @@ _KEINE_AKTION = {
     "close",
     "getElementById",
     "querySelector",
+    # Bausteine für den CSP-Build von Alpine (#172); Umwege über Menüs löst alpine_aufrufe auf
+    "$dialogOeffnen",
+    "dialog",
+    "melden",
+    "setzen",
+    "dann",
+    "umschaltenUnd",
+    "ausMenue",
+    "ausMenueSetzen",
+    "ausMenueMelden",
 }
 _AUFRUF = re.compile(r"([A-Za-z_$][\w$]*)\s*\(")
 _VARIANTE = re.compile(r"variant:\s*'(\w+)'")
@@ -86,8 +97,8 @@ class _Sammler(HTMLParser):
     def _alpine(self, a: dict[str, str]) -> None:
         for name, wert in a.items():
             if name.startswith(("@", "x-on:")) or name in ("x-init", "x-effect"):
-                self.kennungen |= {f"aufruf:{f}" for f in _AUFRUF.findall(wert) if f not in _KEINE_AKTION}
-        if "x-data" in a and re.fullmatch(r"[A-Za-z_]\w*", a["x-data"].strip()):
+                self.kennungen |= {f"aufruf:{f}" for f in alpine_aufrufe(wert, _KEINE_AKTION)}
+        if "x-data" in a and re.fullmatch(r"[A-Za-z_]\w*", a["x-data"].strip()) and a["x-data"].strip() != "menue":
             self.kennungen.add(f"komponente:{a['x-data'].strip()}")
         self.kennungen |= {f"modell:{w.strip()}" for n, w in a.items() if n.split(".")[0] == "x-model" and w.strip()}
         if a.get("x-ref"):
@@ -128,7 +139,8 @@ class _Sammler(HTMLParser):
             for name in sorted(k for k in a if k.startswith("data-confirm-")):
                 merkmale.append(f"rueckfrage:{name}" + (f"={a[name]}" if name == "data-confirm-variant" else ""))
             absenden = a.get("@submit.prevent", "") + a.get("x-on:submit.prevent", "")
-            if "confirmAction" in absenden:
+            # Rückfrage per confirmAction, CSP-tauglich als $bestaetigtAbsenden (frontend/js/alpine/csp-helfer.ts, #172)
+            if "confirmAction" in absenden or "$bestaetigtAbsenden" in absenden:
                 variante = _VARIANTE.search(absenden)
                 merkmale.append(f"rueckfrage:confirmAction:{variante.group(1) if variante else ''}")
             if "data-submit-once" in a:
