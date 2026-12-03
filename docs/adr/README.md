@@ -33,6 +33,7 @@ Dateiname `JJJJMMTT-kurztitel.md`. Status: vorgeschlagen, angenommen, abgelöst.
 | [20261202-personenschluessel-tresor.md](20261202-personenschluessel-tresor.md) | Schlüssel je Person in einem eigenen Tresor: Löschen wirkt auch in den Sicherungen | angenommen |
 | [20261202-ende-zu-ende-verschluesselung.md](20261202-ende-zu-ende-verschluesselung.md) | Ende-zu-Ende-Verschlüsselung in Organisationen: Olm/Megolm aus der Matrix-Krypto, MLS als späterer Weg | angenommen |
 | [20261203-work-suche-verschluesselt.md](20261203-work-suche-verschluesselt.md) | Suche über die eigenen Inhalte einer Organisation: Index verschlüsselt je Organisation, Suche im Speicher, Rechte zur Suchzeit | angenommen |
+| [20261203-freigabe-an-organisationen.md](20261203-freigabe-an-organisationen.md) | Freigabe an andere Organisationen: Autorisierung beim Eigentümer, Schlüssel bleibt bei der Eigentümerin | angenommen |
 
 Die Einträge „Datendrehscheibe A1–A11“ gehören zusammen (Epic #476); die Reihenfolge der Nummern entspricht den Abhängigkeiten.
 
