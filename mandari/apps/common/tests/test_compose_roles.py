@@ -27,10 +27,15 @@ def test_rollen_decken_alle_dienste_genau_einmal() -> None:
 
 
 def test_basisdatei_bleibt_profilfrei() -> None:
-    """Außer den optionalen Diensten (PgBouncer, #1060) startet die Basisdatei alles ohne Profil."""
+    """Außer den optionalen Diensten (PgBouncer #1060, Gotenberg #1584, web-public #1593) startet sie alles ohne Profil."""
     modul = _lade_skript()
     basis = modul._lade(modul.BASIS)["services"]
-    assert modul.OPTIONAL == {"pgbouncer": ["pgbouncer"], "gotenberg": ["pdf"], "einbettung": ["vektor"]}
+    assert modul.OPTIONAL == {
+        "pgbouncer": ["pgbouncer"],
+        "gotenberg": ["pdf"],
+        "einbettung": ["vektor"],
+        "web-public": ["web-public"],
+    }
     assert basis and all("profiles" not in d for n, d in basis.items() if n not in modul.OPTIONAL)
     assert basis["pgbouncer"]["profiles"] == ["pgbouncer"]
     assert {
@@ -461,9 +466,15 @@ def test_pgbouncer_nur_fuer_die_anwendung() -> None:
     # Ohne depends_on auf pgbouncer: depends_on.required bräuchte Compose ab 2.20, auch ohne Profil
     assert "pgbouncer" not in anwendung["depends_on"]
 
+    # Die Prozessrolle web-public (#1593) ist ein Webprozess wie die Anwendung: dieselbe Datenbankverbindung
+    portal = basis["web-public"]["environment"]
+    assert {k: portal[k] for k in ("DATABASE_URL", "DB_PGBOUNCER", "DB_DIRECT_URL")} == {
+        k: app[k] for k in ("DATABASE_URL", "DB_PGBOUNCER", "DB_DIRECT_URL")
+    }
+
     # Alle anderen bleiben direkt, auch wenn sie die Umgebung über YAML-Anker erben
     for name, dienst in basis.items():
-        if name in ("mandari", "pgbouncer"):
+        if name in ("mandari", "web-public", "pgbouncer"):
             continue
         umgebung = dienst.get("environment") or {}
         url = umgebung.get("DATABASE_URL") or umgebung.get("WEBSITE_DATABASE_URL")
@@ -489,6 +500,48 @@ def test_rollen_mit_pgbouncer_nur_die_anwendung() -> None:
     daten = modul._lade(modul.ROLLEN["data"])["services"]["pgbouncer"]
     assert daten["ports"] == ["${DATA_BIND:?DATA_BIND (private Adresse) fehlt}:6432:5432"], "nur an DATA_BIND"
     assert "image" not in daten, "Image nur in der Basisdatei"
+
+
+def test_prozessrolle_web_public_fuer_das_buergerportal() -> None:
+    """
+    Issue #1593: Dienst web-public wie die Anwendung (Image, Umgebung, Ablagen, Liveness), aber mit eigener Rolle,
+    eigenem Pool, eigenen Prozessen und eigener Speichergrenze; nur mit Profil. Caddy schickt ihm das Portal erst, wenn
+    PORTAL_UPSTREAMS ihn nennt.
+    """
+    modul = _lade_skript()
+    basis = modul._lade(modul.BASIS)["services"]
+    portal, anwendung = basis["web-public"], basis["mandari"]
+
+    assert portal["profiles"] == ["web-public"]
+    assert portal["image"] == anwendung["image"]
+    assert portal["env_file"] == anwendung["env_file"]
+    assert portal["volumes"] == anwendung["volumes"]
+    assert portal["healthcheck"]["test"] == anwendung["healthcheck"]["test"]
+    assert portal["labels"] == anwendung["labels"], "autoheal wie die Anwendung"
+    eigen = {"PROZESSROLLE", "DB_POOL_MAX", "APP_PROCESSES"}
+    assert {k: v for k, v in portal["environment"].items() if k not in eigen} == {
+        k: v for k, v in anwendung["environment"].items() if k not in eigen
+    }
+    assert portal["environment"]["PROZESSROLLE"] == "web-public"
+    assert portal["environment"]["DB_POOL_MAX"] == "${WEB_PUBLIC_DB_POOL_MAX:-10}"
+    assert portal["environment"]["APP_PROCESSES"] == "${WEB_PUBLIC_PROCESSES:-1}"
+    assert portal["mem_limit"] == "${WEB_PUBLIC_MEM_LIMIT:-1g}"
+    assert "PROZESSROLLE" not in anwendung["environment"], "die Anwendung bleibt web-app"
+
+    # Caddy: Vorgabe wie bisher, die Anwendung
+    assert basis["caddy"]["environment"]["PORTAL_UPSTREAMS"] == "${PORTAL_UPSTREAMS:-mandari:8000}"
+    caddyfile = (SKRIPT.parents[1] / "Caddyfile").read_text(encoding="utf-8")
+    assert "reverse_proxy {$PORTAL_UPSTREAMS:mandari:8000} {\n\t\t\tlb_policy first" in caddyfile
+    assert caddyfile.index("handle @portal") < caddyfile.index("handle @mandari"), "Portal vor dem Rest"
+    portal_pfade = re.search(r"@portal \{\n\s*path ([^\n]+)\n", caddyfile)
+    assert portal_pfade and portal_pfade.group(1).split() == ["/insight/*", "/public/*", "/sitemap-insight-*"]
+
+    # Mehrere Server: auf den web-Servern mit denselben Verbindungen wie mandari, sonst aus
+    web = modul._lade(modul.ROLLEN["web"])["services"]
+    for name in ("DATABASE_URL", "DB_PGBOUNCER", "DB_DIRECT_URL", "REDIS_URL", "ELASTICSEARCH_URL"):
+        assert web["web-public"]["environment"][name] == web["mandari"]["environment"][name], name
+    for rolle in ("data", "worker"):
+        assert modul._lade(modul.ROLLEN[rolle])["services"]["web-public"]["profiles"] == ["aus"]
 
 
 def test_worker_lebt_meldung_erreicht_den_worker() -> None:

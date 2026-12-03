@@ -45,6 +45,9 @@ services:
     profiles: ["aus"]
   mandari:
     profiles: ["aus"]
+  # Prozessrolle web-public (Profil web-public, Issue #1593) läuft auf den web-Servern
+  web-public:
+    profiles: !override ["aus"]
   website:
     profiles: ["aus"]
   ingestor:

@@ -357,9 +357,9 @@ def test_unbeaufsichtigte_installation_bis_zum_ende(tmp_path: Path) -> None:
     assert protokoll.count("passwort-in-umgebung=ja") == 2, protokoll
 
     # Die Prüfung am Ende nennt jeden Dienst außer den optionalen (PgBouncer, Gotenberg für PDFs, #1584, Einbettungen
-    # der Vektorsuche, #1694), auch die Worker
+    # der Vektorsuche, #1694, Prozessrolle web-public, #1593), auch die Worker
     geprueft = {z.split()[-1] for z in lauf.aufrufe if z.startswith("inspect --format={{.State.Status}}")}
-    optional = {"mandari-pgbouncer", "mandari-gotenberg", "mandari-einbettung"}
+    optional = {"mandari-pgbouncer", "mandari-gotenberg", "mandari-einbettung", "mandari-web-public"}
     assert geprueft == _compose_container() - optional, geprueft
     assert "Worker Live" in lauf.ausgabe
     # Hinweise für den ersten Login
