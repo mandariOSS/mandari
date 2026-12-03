@@ -850,16 +850,14 @@ def abgelaufene_vorherige_loeschen() -> int:
 
     from django.utils import timezone
 
-    abgelaufen = E2ETresor.objects.filter(vorher__isnull=False, vorher_bis__lt=timezone.now()).select_related(
-        "membership"
-    )
+    jetzt = timezone.now()
     anzahl = 0
-    for tresor in abgelaufen:
-        vorherige_verwerfen(tresor.membership)
-        anzahl += 1
+    abgelaufen = E2ETresor.objects.filter(vorher__isnull=False, vorher_bis__lt=jetzt)
+    for membership_id in abgelaufen.values_list("membership_id", flat=True):
+        anzahl += _abgelaufene_verwerfen(membership_id)
     # Frühere Sicherung ohne früheren Tresor (Neueinrichten nach dem Anlegen der Sicherung abgebrochen): ohne Tresor
     # nicht zu öffnen, nach der Frist weg
-    grenze = timezone.now() - timedelta(days=AUFBEWAHRUNG_VORHER_TAGE)
+    grenze = jetzt - timedelta(days=AUFBEWAHRUNG_VORHER_TAGE)
     mit_vorher = E2ETresor.objects.filter(vorher__isnull=False).values("membership_id")
     for sicherung in (
         E2ESicherung.objects.filter(angelegt_am__lt=grenze)
@@ -867,10 +865,36 @@ def abgelaufene_vorherige_loeschen() -> int:
         .select_related("membership")
     ):
         aktuelle = aktuelle_sicherung(sicherung.membership)
-        if aktuelle is not None and aktuelle.pk != sicherung.pk:
+        if aktuelle is not None and aktuelle.pk != sicherung.pk and not _neu_eingerichtet(aktuelle, jetzt):
             sicherung.delete()
             anzahl += 1
     return anzahl
+
+
+def _neu_eingerichtet(aktuelle: E2ESicherung, jetzt: Any) -> bool:
+    """
+    Die aktuelle Sicherung ist jünger als ein Tag: Vielleicht läuft gerade ein Neueinrichten (Sicherung angelegt, Tresor
+    noch nicht gespeichert). Dann bleibt die bisherige Sicherung, sie wird gleich die frühere.
+    """
+    from datetime import timedelta
+
+    return bool(aktuelle.angelegt_am > jetzt - timedelta(days=1))
+
+
+@transaction.atomic
+def _abgelaufene_verwerfen(membership_id: Any) -> int:
+    """Frühere Sicherung und Tresor einer Person verwerfen, wenn die Frist unter Sperre noch immer um ist."""
+    from django.utils import timezone
+
+    jetzt = timezone.now()
+    tresor = E2ETresor.objects.select_for_update().filter(membership_id=membership_id).first()
+    if tresor is None or not tresor.vorher or tresor.vorher_bis is None or tresor.vorher_bis >= jetzt:
+        return 0
+    aktuelle = aktuelle_sicherung(tresor.membership)
+    if aktuelle is not None and _neu_eingerichtet(aktuelle, jetzt):
+        return 0
+    vorherige_verwerfen(tresor.membership)
+    return 1
 
 
 @transaction.atomic

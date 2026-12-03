@@ -3672,6 +3672,17 @@ export const documentEditor = defineComponent(() => {
       if (!config.e2e?.aktiv) return
       event.preventDefault()
       const formular = event.target as HTMLFormElement
+      // Doppelklick während des Verschlüsselns: nur einmal senden
+      if (formular.dataset.sendet) return
+      formular.dataset.sendet = '1'
+      try {
+        await this._antwortSenden(formular)
+      } finally {
+        delete formular.dataset.sendet
+      }
+    },
+
+    async _antwortSenden(formular: HTMLFormElement): Promise<void> {
       const daten = new URLSearchParams()
       for (const [name, wert] of new FormData(formular)) if (typeof wert === 'string') daten.append(name, wert)
       const text = (daten.get('content') || '').trim()

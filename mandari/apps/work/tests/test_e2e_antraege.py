@@ -276,6 +276,7 @@ def test_zeitplan_loescht_abgelaufene_fruehere_sicherung(aktiv: Any, anna: Any, 
     E2ETresor.objects.create(
         organization=aktiv, membership=anna, inhalt=tresor, vorher=tresor, vorher_bis=timezone.now() - timedelta(days=1)
     )
+    E2ESicherung.objects.filter(membership=anna).update(angelegt_am=timezone.now() - timedelta(days=31))
     # Ohne früheren Tresor (Neueinrichten nach dem Anlegen der Sicherung abgebrochen), älter als die Frist
     ben = make_member(aktiv, ["tasks.view"], email="ben-zeitplan@example.org")
     for version in (1, 2):
@@ -294,7 +295,23 @@ def test_zeitplan_loescht_abgelaufene_fruehere_sicherung(aktiv: Any, anna: Any, 
             auth_data=auth,
         )
 
+    # Frist um, aber die aktuelle Sicherung ist frisch: Vielleicht läuft gerade ein Neueinrichten, nichts löschen
+    dora = make_member(aktiv, ["tasks.view"], email="dora-zeitplan@example.org")
+    for version in (1, 2):
+        E2ESicherung.objects.create(
+            organization=aktiv,
+            membership=dora,
+            version=version,
+            algorithmus=dienste.SICHERUNG_VERFAHREN,
+            auth_data=auth,
+        )
+    E2ETresor.objects.create(
+        organization=aktiv, membership=dora, inhalt=tresor, vorher=tresor, vorher_bis=timezone.now() - timedelta(days=1)
+    )
+
     assert e2e_fruehere_sicherungen_loeschen.call() == {"personen": 2}
+    assert E2ETresor.objects.get(membership=dora).vorher == tresor
+    assert E2ESicherung.objects.filter(membership=dora).count() == 2
     assert E2ETresor.objects.get(membership=anna).vorher is None
     assert list(E2ESicherung.objects.filter(membership=anna).values_list("version", flat=True)) == [2]
     assert list(E2ESicherung.objects.filter(membership=ben).values_list("version", flat=True)) == [2]

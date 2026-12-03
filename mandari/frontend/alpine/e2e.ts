@@ -238,7 +238,9 @@ export const e2eEinrichtung = defineComponent(() => ({
         await this.vergleichWeiter()
       })
     } catch (fehler) {
-      this.fehler = meldungAus(fehler)
+      // Ohne laufenden Vergleich fragt die Seite nur still nach (etwa während eine Aktion die Maschine neu lädt)
+      if (laufend) this.fehler = meldungAus(fehler)
+      else console.warn('Ende-zu-Ende-Verschlüsselung: Abfrage gescheitert', fehler)
     } finally {
       this.imTakt = false
     }
@@ -483,8 +485,15 @@ export const e2eEinrichtung = defineComponent(() => ({
    */
   async arbeiten(ablauf: () => Promise<void>, imVergleich = false): Promise<void> {
     if (laufend && !imVergleich) {
-      this.fehler = 'Bitte beenden Sie zuerst den Emoji-Vergleich.'
-      return
+      if (this.vergleich?.schritt !== 'anfrage') {
+        this.fehler = 'Bitte beenden Sie zuerst den Emoji-Vergleich.'
+        return
+      }
+      // Eine eingegangene, noch nicht angenommene Anfrage: ablehnen (die andere Seite erfährt es) und weitermachen
+      const anfrage = laufend
+      laufend = null
+      this.vergleich = null
+      await nacheinander(() => anfrage.abbrechen()).catch(() => undefined)
     }
     this.arbeitet = true
     this.fehler = ''

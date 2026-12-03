@@ -134,6 +134,29 @@ def test_kommentar_an_der_vorlage(
     assert kommentar.visibility == "organization"
 
 
+def test_seite_und_server_nehmen_dieselbe_vorlage(body: OParlBody, sitzung: OParlMeeting) -> None:
+    """Zwei Vorlagen an einem TOP: Die erste der Seite ist die, an die der Server die Diskussion hängt."""
+    from apps.work.meetings import selectors
+
+    agenda_item = OParlAgendaItem.objects.create(
+        external_id=f"{RIS}/e2e/agenda/3", meeting=sitzung, number="3", name="Haushalt", order=3
+    )
+    # In umgekehrter Reihenfolge der Kennungen angelegt: Die Reihenfolge der Abfrage allein entschiede anders
+    for kennung, name in (("ffffffff-0000-4000-8000-000000000001", "B"), ("00000000-0000-4000-8000-000000000002", "A")):
+        vorlage = OParlPaper.objects.create(external_id=f"{RIS}/e2e/paper/{name}", body=body, name=name)
+        OParlConsultation.objects.create(
+            id=uuid.UUID(kennung),
+            external_id=f"{RIS}/e2e/consultation/{name}",
+            body=body,
+            paper=vorlage,
+            agenda_item_external_id=agenda_item.external_id,
+            meeting_external_id=sitzung.external_id,
+        )
+    erste = selectors.prefetch_papers_for_agenda_items([agenda_item])[agenda_item.id][0]
+    assert erste == selectors.get_primary_paper_for_item(agenda_item)
+    assert erste.name == "A"
+
+
 def test_vorlage_des_browsers_muss_stimmen(
     aktiv: Any, mitglied: Any, top: OParlAgendaItem, top_mit_vorlage: tuple[OParlAgendaItem, OParlPaper]
 ) -> None:

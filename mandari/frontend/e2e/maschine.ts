@@ -782,7 +782,8 @@ export class E2EMaschine {
       // und neu bewerten, statt „Gerät unbekannt“ zu melden
       if (ergebnis.shieldState(false).code === k.ShieldStateCode.UnknownDevice) {
         await this.m.updateTrackedUsers([new k.UserId(ergebnis.sender.toString())])
-        await this.ausgehend()
+        // Schon verfolgte Mitglieder ändert das nicht: neue Geräte kommen über den Abruf der Änderungen
+        await this.synchronisierenJetzt()
         ergebnis = await this.m.decryptRoomEvent(JSON.stringify(ereignis), this.raum, einstellungen)
       }
       const klar = JSON.parse(ergebnis.event) as { type?: string; content?: Record<string, unknown> }

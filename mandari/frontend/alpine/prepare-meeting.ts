@@ -1243,8 +1243,13 @@ export const preparationApp = defineComponent(() => {
      */
     _threadEntschluesseln(item: PreparedItem): void {
       const neu: ThreadNote[] = []
+      // Gelesenes gilt nur für dieselbe Stelle und dieselbe Kennzeichnung „Position der Fraktion“
+      const schluessel = (note: ThreadNote): string => {
+        const ort = this._e2eOrt(item, note)
+        return `${note.id}|${ort.art}|${ort.ort}|${note.is_decision ? 1 : 0}`
+      }
       for (const note of this.thread.filter((n) => n.e2e)) {
-        const bekannt = gelesen.get(note.id)
+        const bekannt = gelesen.get(schluessel(note))
         if (bekannt && (bekannt.ok || Date.now() - bekannt.zeit < NEU_VERSUCHEN_NACH)) {
           note.content = bekannt.content
           note.e2e_hinweis = bekannt.hinweis
@@ -1260,7 +1265,7 @@ export const preparationApp = defineComponent(() => {
         for (const note of neu) {
           const hinweis = note.e2e_hinweis || ''
           const ok = !hinweis || note.content !== hinweis
-          gelesen.set(note.id, { content: note.content, hinweis, ok, zeit: Date.now() })
+          gelesen.set(schluessel(note), { content: note.content, hinweis, ok, zeit: Date.now() })
         }
       })
     },
