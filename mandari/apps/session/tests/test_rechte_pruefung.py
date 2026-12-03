@@ -114,12 +114,12 @@ def _ref_file_q(permissions: Collection[str]) -> Q:
 
 
 def _ref_file_visible(permissions: Collection[str], f: SessionFile) -> bool:
-    if f.paper_id:
+    if f.paper is not None:
         base, np, parent_public = "view_papers", "view_non_public_papers", f.paper.is_public
-    elif f.agenda_item_id:
+    elif f.agenda_item is not None:
         base, np = "view_meetings", "view_non_public_meetings"
         parent_public = f.agenda_item.is_public and f.agenda_item.meeting.is_public
-    elif f.meeting_id:
+    elif f.meeting is not None:
         base, np, parent_public = "view_meetings", "view_non_public_meetings", f.meeting.is_public
     elif f.application_id:
         base, np, parent_public = "view_applications", "view_applications", False
