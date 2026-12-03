@@ -9,6 +9,7 @@ nutzen ``same-origin``: Die Adresse mit dem Token geht weiter nie an fremde Seit
 from __future__ import annotations
 
 import pytest
+from django.http import HttpRequest, HttpResponse
 from django.middleware.csrf import CsrfViewMiddleware, get_token
 from django.test import Client, RequestFactory
 from django.urls import reverse
@@ -30,5 +31,9 @@ def test_django_lehnt_origin_null_ab() -> None:
     token = get_token(anfrage)
     anfrage.COOKIES["csrftoken"] = token
     anfrage.META["HTTP_X_CSRFTOKEN"] = token
-    antwort = CsrfViewMiddleware(lambda r: None).process_view(anfrage, lambda r: None, (), {})
+
+    def ansicht(_anfrage: HttpRequest) -> HttpResponse:
+        return HttpResponse()
+
+    antwort = CsrfViewMiddleware(ansicht).process_view(anfrage, ansicht, (), {})
     assert antwort is not None and antwort.status_code == 403
