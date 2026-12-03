@@ -19,6 +19,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import fuer_massenschreiben
 from apps.work.faction.models import FactionAuditLog
 from apps.work.termine import caldav_zugang
 from apps.work.termine.models import KalenderGeraet, Termin
@@ -236,6 +237,11 @@ def test_abfrage_und_abruf_ohne_beschreibung(org: Any, vera: Any) -> None:
 # =============================================================================
 
 
+def _mit_titel(titel: str) -> list[Termin]:
+    """Termine mit diesem Titel; er ist verschlüsselt (#1695), deshalb nach dem Laden verglichen."""
+    return [termin for termin in Termin.objects.all() if termin.title == titel]
+
+
 def test_anlegen_aendern_loeschen(org: Any, vera: Any) -> None:
     _, passwort = _zugang(vera)
     tag = (timezone.localdate() + timedelta(days=5)).strftime("%Y%m%d")
@@ -255,7 +261,7 @@ def test_anlegen_aendern_loeschen(org: Any, vera: Any) -> None:
         HTTP_IF_NONE_MATCH="*",
     )
     assert neu.status_code == 201, neu.content
-    termin = Termin.objects.get(title="Pressegespräch")
+    (termin,) = _mit_titel("Pressegespräch")
     assert termin.visibility == Termin.PRIVAT and termin.created_by == vera and termin.location == "Bürgerbüro"
     assert timezone.localtime(termin.start).strftime("%H:%M") == "10:00"
     assert timezone.localtime(termin.end).strftime("%H:%M") == "11:30"
@@ -336,7 +342,7 @@ def test_ganztaegig_ueber_mehrere_tage(vera: Any) -> None:
         content_type="text/calendar",
     )
     assert antwort.status_code == 201, antwort.content
-    termin = Termin.objects.get(title="Klausur")
+    (termin,) = _mit_titel("Klausur")
     assert termin.all_day
     assert timezone.localtime(termin.end).date() == erster + timedelta(days=2)
 
@@ -480,7 +486,10 @@ def test_zeitraum_grenzen(org: Any, vera: Any) -> None:
 
 def test_ort_und_zeitstempel(org: Any, vera: Any) -> None:
     termin = _termin(org, vera, "Videokonferenz")
-    Termin.objects.filter(pk=termin.pk).update(location="", video_url="https://meet.example.org/raum")
+    termin.location, termin.video_url = "", "https://meet.example.org/raum"
+    # Ort und Videolink sind verschlüsselt (#1695): ohne save() nur über bulk_update mit vorher verschlüsseltem Wert
+    fuer_massenschreiben([termin], ["location", "video_url"])
+    Termin.objects.bulk_update([termin], ["location", "video_url"])
     _, passwort = _zugang(vera)
     adresse = f"{_kalender(vera)}{termin.pk}.ics"
     erster = _dav(vera, passwort, "GET", adresse).content
