@@ -45,6 +45,8 @@ transitiver Pakete hängt als Stückliste an jedem Release (Abschnitt
 | **av** | Einzelbilder aus HLS-Übertragungen für die Live-Übertragung; bringt FFmpeg (LGPL) im Wheel mit | BSD-3-Clause |
 | **cryptography** | Feldverschlüsselung (AES-256-GCM) | Apache-2.0 / BSD-3-Clause |
 | **webauthn** | Sicherheitsschlüssel und Passkeys (WebAuthn/FIDO2) | BSD-3-Clause |
+| **joserfc** | Single Sign-on je Session-Mandant: Prüfung der ID-Tokens (OpenID Connect) | BSD-3-Clause |
+| **pysaml2** | Single Sign-on je Session-Mandant über SAML 2.0; bringt xmlschema und elementpath (MIT) mit, prüft Signaturen mit dem Systemprogramm xmlsec1 | Apache-2.0 |
 | **css-inline**, **html2text** | E-Mails: CSS-Inliner und Textfassung | MIT, GPL-3.0-or-later |
 | **pypdf** | PDF-Textebene | BSD-3-Clause |
 | **pypdfium2** | PDF-Seitenanalyse und Rendern (PDFium) | Apache-2.0 / BSD-3-Clause |

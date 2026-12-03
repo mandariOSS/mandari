@@ -219,6 +219,7 @@ die diese Person nennen, im Journal geleert.
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
 | `session.sepa_debtor.save` | Befehl | 1 | `apps.session` | intern | Auftraggeberkonto für den SEPA-Export setzen |
+| `session.sso.configure` | Befehl | 1 | `apps.session` | intern | Anmeldedienst (Single Sign-on) einrichten |
 | `session.standard_agenda_item.create` | Befehl | 1 | `apps.session` | intern | Standard-TOP anlegen |
 | `session.standard_agenda_item.delete` | Befehl | 1 | `apps.session` | intern | Standard-TOP löschen |
 | `session.standard_agenda_item.update` | Befehl | 1 | `apps.session` | intern | Standard-TOP ändern |
@@ -6890,6 +6891,70 @@ Beispiel 1:
 }
 ```
 
+### session.sso.configure v1
+
+**Anmeldedienst (Single Sign-on) einrichten.** Die Verwaltung richtet die Anmeldung über den Identitätsdienst des Mandanten ein (OpenID Connect oder SAML 2.0) und schaltet sie ein oder aus. Einschalten geht nur vollständig: OpenID Connect mit Aussteller, Client-ID und Client-Secret, SAML mit Metadaten des Identitätsdienstes, dazu mindestens eine erlaubte E-Mail-Domain und eine Rolle aus einer Gruppe oder als Rolle ohne passende Gruppe. Ohne oidc_client_secret bleibt das gespeicherte; Session gibt es nie zurück. Adressen brauchen https und einen öffentlichen Host; Hosts im eigenen Netz gibt nur der Betrieb frei. Recht im Mandanten: Einstellungen verwalten; nur die Person selbst, keine Anwendung. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.sso.configure/v1.json`](../mandari/hub/contracts/schemas/session.sso.configure/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `enabled` | ja | Wahrheitswert | Eingeschaltet melden sich Personen über den Anmeldedienst an; verknüpfte Konten nur noch dort. |
+| `protocol` | ja | Code: `oidc`, `saml` | oidc für OpenID Connect, saml für SAML 2.0. |
+| `display_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Etwa „Anmeldung der Stadtverwaltung“. |
+| `oidc_issuer` | nein | Zeichenkette (höchstens 300 Zeichen) | Adresse des Ausstellers; die Discovery liegt darunter unter /.well-known/openid-configuration. |
+| `oidc_client_id` | nein | Zeichenkette (höchstens 255 Zeichen) | Client-ID von mandari beim Anmeldedienst. |
+| `oidc_client_secret` | nein | Zeichenkette (höchstens 1000 Zeichen) | Client-Secret von mandari beim Anmeldedienst; verschlüsselt gespeichert und nie zurückgegeben. |
+| `oidc_scopes` | nein | Zeichenkette (höchstens 300 Zeichen) | Durch Leerzeichen getrennt; openid ist immer dabei. Ohne Angabe openid email profile. |
+| `saml_metadata_url` | nein | Zeichenkette (höchstens 500 Zeichen) | Adresse der SAML-Metadaten des Identitätsdienstes; Session ruft sie beim Einschalten ab, wenn saml_metadata fehlt. |
+| `saml_metadata` | nein | Zeichenkette (höchstens 2097152 Zeichen) | SAML-Metadaten des Identitätsdienstes; ersetzen die gespeicherten. Genau ein Identitätsdienst mit Anmeldeendpunkt und Signaturschlüssel. |
+| `email_attribute` | nein | Zeichenkette (höchstens 200 Zeichen) | Claim (OIDC) bzw. Attribut (SAML) mit der E-Mail-Adresse; ohne Angabe email. |
+| `groups_attribute` | nein | Zeichenkette (höchstens 200 Zeichen) | Claim bzw. Attribut mit den Gruppen; ohne Angabe groups. |
+| `allowed_domains` | nein | Liste aus Zeichenkette (höchstens 253 Zeichen) (0 bis 50 Einträge) | Nur Personen mit Adressen dieser Domains erhalten beim ersten Login ein Konto oder eine Verknüpfung. |
+| `create_accounts` | nein | Wahrheitswert | Ohne Angabe ja. |
+| `group_roles` | nein | Liste aus Objekt (0 bis 200 Einträge) | Je Gruppe (genauer Name beim Anmeldedienst) eine Rolle dieses Mandanten. |
+| `group_roles[].group` | ja | Zeichenkette (höchstens 300 Zeichen) |  |
+| `group_roles[].role` | ja | Zeichenkette (uuid) |  |
+| `default_role` | nein | Zeichenkette (höchstens 36 Zeichen) | Kennung einer Rolle dieses Mandanten; leer: ohne passende Gruppe kein Zugang. |
+| `mfa_from_idp` | nein | Wahrheitswert | Belegt der Anmeldedienst eine Anmeldung mit mehreren Faktoren (amr mit mfa oder einer der mfa_values), entfällt der zweite Faktor von mandari für diesen Mandanten. Ohne Beleg bleibt er. |
+| `mfa_values` | nein | Liste aus Zeichenkette (höchstens 300 Zeichen) (0 bis 10 Einträge) | acr-Werte (OIDC) bzw. Authentifizierungskontexte (SAML), die eine Anmeldung mit mehreren Faktoren belegen. |
+| `max_session_hours` | nein | Ganzzahl (1 bis 24) | Stunden, danach meldet sich die Person neu beim Anmeldedienst an. |
+
+Beispiel 1:
+
+```json
+{
+  "enabled": true,
+  "protocol": "oidc",
+  "display_name": "Anmeldung der Stadtverwaltung",
+  "oidc_issuer": "https://login.example.org/realms/verwaltung",
+  "oidc_client_id": "mandari",
+  "oidc_client_secret": "beispiel-secret",
+  "allowed_domains": [
+    "stadt-musterstadt.de"
+  ],
+  "group_roles": [
+    {
+      "group": "ris-sachbearbeitung",
+      "role": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "enabled": false,
+  "protocol": "saml",
+  "saml_metadata_url": "https://login.example.org/federationmetadata.xml"
+}
+```
+
 ### session.standard_agenda_item.create v1
 
 **Standard-TOP anlegen.** Die Verwaltung legt einen Standard-Tagesordnungspunkt an, der in neue Tagesordnungen kommt. Ohne Angabe gilt er für alle Gremien, am Anfang, öffentlich und aktiv. Ein Betreff aus Leerzeichen oder ein unbekanntes Gremium ergibt 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -8936,7 +9001,7 @@ Beispiel 1:
 
 ### work.document.record_submission v1
 
-**Einreichung am Dokument festhalten.** Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
+**Einreichung am Dokument festhalten.** Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email); bei einer Verwaltung in einer anderen mandari-Installation mit via entfernt, festgehalten nur durch die Person, die eben eingereicht hat, und nur, wenn die Verbindung der Organisation den Rückmeldestand des Antrags abrufen kann (sonst 404; lehnt die andere Installation den Token ab, 409; nicht erreichbar 503). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8946,8 +9011,8 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
-| `submission` | ja | Zeichenkette (uuid) | Kennung des Antrags in Session bzw. der Einreichung per E-Mail. |
-| `via` | nein | Code: `session`, `email` | Weg der Einreichung; ohne Angabe session. |
+| `submission` | ja | Zeichenkette (uuid) | Kennung des Antrags in Session (auch in einer anderen Installation) bzw. der Einreichung per E-Mail. |
+| `via` | nein | Code: `session`, `email`, `entfernt` | Weg der Einreichung; ohne Angabe session. entfernt: bei einer Verwaltung in einer anderen mandari-Installation (Issue #542). |
 
 Beispiel 1:
 
@@ -13082,7 +13147,7 @@ Beispiel 1:
 
 ### work.submission_connection.connect v1
 
-**Mit der Verwaltung verbinden.** Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Gespeichert ist nur der Hash des Tokens; die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+**Mit der Verwaltung verbinden.** Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Arbeitet die Verwaltung in einer anderen mandari-Installation, nennt address deren Adresse (https, kein internes Netz): Dann prüft Work Adresse und Token dort und legt den Token mit dem Schlüssel der Organisation verschlüsselt ab, weil er bei jedem Aufruf mitgeht. Sonst ist nur der Hash des Tokens gespeichert. Die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant, wie tenant_ref bei einer anderen Installation). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -13092,12 +13157,22 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `token` | ja | Zeichenkette (höchstens 256 Zeichen) | Einreichungs-Token der Verwaltung, 64 Zeichen. |
+| `address` | nein | Zeichenkette (höchstens 300 Zeichen) | Nur wenn die Verwaltung eine andere mandari-Installation nutzt: deren Adresse, z. B. https://ris.stadt.example (Issue #542). |
 
 Beispiel 1:
 
 ```json
 {
   "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a",
+  "address": "https://ris.musterstadt.example"
 }
 ```
 

@@ -12794,6 +12794,83 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.sso.configure/v1": {
+      "post": {
+        "operationId": "befehl_session_sso_configure_v1",
+        "summary": "Anmeldedienst (Single Sign-on) einrichten",
+        "description": "Die Verwaltung richtet die Anmeldung über den Identitätsdienst des Mandanten ein (OpenID Connect oder SAML 2.0) und schaltet sie ein oder aus. Einschalten geht nur vollständig: OpenID Connect mit Aussteller, Client-ID und Client-Secret, SAML mit Metadaten des Identitätsdienstes, dazu mindestens eine erlaubte E-Mail-Domain und eine Rolle aus einer Gruppe oder als Rolle ohne passende Gruppe. Ohne oidc_client_secret bleibt das gespeicherte; Session gibt es nie zurück. Adressen brauchen https und einen öffentlichen Host; Hosts im eigenen Netz gibt nur der Betrieb frei. Recht im Mandanten: Einstellungen verwalten; nur die Person selbst, keine Anwendung. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.sso.configure",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.sso.configure.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.standard_agenda_item.create/v1": {
       "post": {
         "operationId": "befehl_session_standard_agenda_item_create_v1",
@@ -18433,7 +18510,7 @@
       "post": {
         "operationId": "befehl_work_document_record_submission_v1",
         "summary": "Einreichung am Dokument festhalten",
-        "description": "Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email); bei einer Verwaltung in einer anderen mandari-Installation mit via entfernt, festgehalten nur durch die Person, die eben eingereicht hat, und nur, wenn die Verbindung der Organisation den Rückmeldestand des Antrags abrufen kann (sonst 404; lehnt die andere Installation den Token ab, 409; nicht erreichbar 503). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.document.record_submission",
         "security": [
           {
@@ -31047,7 +31124,7 @@
       "post": {
         "operationId": "befehl_work_submission_connection_connect_v1",
         "summary": "Mit der Verwaltung verbinden",
-        "description": "Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Gespeichert ist nur der Hash des Tokens; die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Arbeitet die Verwaltung in einer anderen mandari-Installation, nennt address deren Adresse (https, kein internes Netz): Dann prüft Work Adresse und Token dort und legt den Token mit dem Schlüssel der Organisation verschlüsselt ab, weil er bei jedem Aufruf mitgeht. Sonst ist nur der Hash des Tokens gespeichert. Die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant, wie tenant_ref bei einer anderen Installation). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.submission_connection.connect",
         "security": [
           {
@@ -48430,6 +48507,18 @@
             "title": "Id",
             "type": "string"
           },
+          "tenant_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der Verwaltung (Mandant)",
+            "title": "Tenant Name"
+          },
           "reference": {
             "description": "Eingangsnummer",
             "title": "Reference",
@@ -48935,6 +49024,18 @@
       },
       "FeedbackDecision": {
         "properties": {
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung der Station, aus der das Ergebnis stammt",
+            "title": "Station"
+          },
           "result": {
             "enum": [
               "approved",
@@ -49027,6 +49128,18 @@
       "FeedbackStation": {
         "description": "Station der Beratungsfolge. Nicht-öffentliche Stationen tragen nur ``order``, ``public`` und ``label``.",
         "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stabile Kennung der Station (Beratung oder Tagesordnungspunkt), nur bei öffentlichen",
+            "title": "Key"
+          },
           "order": {
             "title": "Order",
             "type": "integer"
@@ -49046,6 +49159,18 @@
             ],
             "description": "„nicht-öffentlich beraten“ bei nicht-öffentlichen Stationen",
             "title": "Label"
+          },
+          "meeting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung der Sitzung, nur bei öffentlichen Stationen mit Termin",
+            "title": "Meeting"
           },
           "organization": {
             "anyOf": [
@@ -61613,6 +61738,184 @@
           }
         ]
       },
+      "befehl.session.sso.configure.v1": {
+        "title": "Anmeldedienst (Single Sign-on) einrichten",
+        "description": "Die Verwaltung richtet die Anmeldung über den Identitätsdienst des Mandanten ein (OpenID Connect oder SAML 2.0) und schaltet sie ein oder aus. Einschalten geht nur vollständig: OpenID Connect mit Aussteller, Client-ID und Client-Secret, SAML mit Metadaten des Identitätsdienstes, dazu mindestens eine erlaubte E-Mail-Domain und eine Rolle aus einer Gruppe oder als Rolle ohne passende Gruppe. Ohne oidc_client_secret bleibt das gespeicherte; Session gibt es nie zurück. Adressen brauchen https und einen öffentlichen Host; Hosts im eigenen Netz gibt nur der Betrieb frei. Recht im Mandanten: Einstellungen verwalten; nur die Person selbst, keine Anwendung. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "protocol"
+        ],
+        "properties": {
+          "enabled": {
+            "title": "Eingeschaltet",
+            "description": "Eingeschaltet melden sich Personen über den Anmeldedienst an; verknüpfte Konten nur noch dort.",
+            "type": "boolean"
+          },
+          "protocol": {
+            "title": "Verfahren",
+            "description": "oidc für OpenID Connect, saml für SAML 2.0.",
+            "type": "string",
+            "enum": [
+              "oidc",
+              "saml"
+            ]
+          },
+          "display_name": {
+            "title": "Name auf dem Anmeldeknopf",
+            "description": "Etwa „Anmeldung der Stadtverwaltung“.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "oidc_issuer": {
+            "title": "Aussteller (Issuer)",
+            "description": "Adresse des Ausstellers; die Discovery liegt darunter unter /.well-known/openid-configuration.",
+            "type": "string",
+            "maxLength": 300
+          },
+          "oidc_client_id": {
+            "title": "Client-ID",
+            "description": "Client-ID von mandari beim Anmeldedienst.",
+            "type": "string",
+            "maxLength": 255
+          },
+          "oidc_client_secret": {
+            "title": "Client-Secret",
+            "description": "Client-Secret von mandari beim Anmeldedienst; verschlüsselt gespeichert und nie zurückgegeben.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "oidc_scopes": {
+            "title": "Scopes",
+            "description": "Durch Leerzeichen getrennt; openid ist immer dabei. Ohne Angabe openid email profile.",
+            "type": "string",
+            "maxLength": 300
+          },
+          "saml_metadata_url": {
+            "title": "Adresse der Metadaten",
+            "description": "Adresse der SAML-Metadaten des Identitätsdienstes; Session ruft sie beim Einschalten ab, wenn saml_metadata fehlt.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "saml_metadata": {
+            "title": "Metadaten (XML)",
+            "description": "SAML-Metadaten des Identitätsdienstes; ersetzen die gespeicherten. Genau ein Identitätsdienst mit Anmeldeendpunkt und Signaturschlüssel.",
+            "type": "string",
+            "maxLength": 2097152
+          },
+          "email_attribute": {
+            "title": "Angabe für die E-Mail-Adresse",
+            "description": "Claim (OIDC) bzw. Attribut (SAML) mit der E-Mail-Adresse; ohne Angabe email.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "groups_attribute": {
+            "title": "Angabe für die Gruppen",
+            "description": "Claim bzw. Attribut mit den Gruppen; ohne Angabe groups.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "allowed_domains": {
+            "title": "Erlaubte E-Mail-Domains",
+            "description": "Nur Personen mit Adressen dieser Domains erhalten beim ersten Login ein Konto oder eine Verknüpfung.",
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 253
+            }
+          },
+          "create_accounts": {
+            "title": "Konten beim ersten Login anlegen",
+            "description": "Ohne Angabe ja.",
+            "type": "boolean"
+          },
+          "group_roles": {
+            "title": "Rollen aus Gruppen",
+            "description": "Je Gruppe (genauer Name beim Anmeldedienst) eine Rolle dieses Mandanten.",
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "group",
+                "role"
+              ],
+              "properties": {
+                "group": {
+                  "title": "Gruppe",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "role": {
+                  "title": "Rolle",
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "default_role": {
+            "title": "Rolle ohne passende Gruppe",
+            "description": "Kennung einer Rolle dieses Mandanten; leer: ohne passende Gruppe kein Zugang.",
+            "type": "string",
+            "maxLength": 36
+          },
+          "mfa_from_idp": {
+            "title": "Mehr-Faktor-Anmeldung anerkennen",
+            "description": "Belegt der Anmeldedienst eine Anmeldung mit mehreren Faktoren (amr mit mfa oder einer der mfa_values), entfällt der zweite Faktor von mandari für diesen Mandanten. Ohne Beleg bleibt er.",
+            "type": "boolean"
+          },
+          "mfa_values": {
+            "title": "Werte für eine Mehr-Faktor-Anmeldung",
+            "description": "acr-Werte (OIDC) bzw. Authentifizierungskontexte (SAML), die eine Anmeldung mit mehreren Faktoren belegen.",
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "max_session_hours": {
+            "title": "Höchstdauer einer Anmeldung",
+            "description": "Stunden, danach meldet sich die Person neu beim Anmeldedienst an.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24
+          }
+        },
+        "examples": [
+          {
+            "enabled": true,
+            "protocol": "oidc",
+            "display_name": "Anmeldung der Stadtverwaltung",
+            "oidc_issuer": "https://login.example.org/realms/verwaltung",
+            "oidc_client_id": "mandari",
+            "oidc_client_secret": "beispiel-secret",
+            "allowed_domains": [
+              "stadt-musterstadt.de"
+            ],
+            "group_roles": [
+              {
+                "group": "ris-sachbearbeitung",
+                "role": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+              }
+            ]
+          },
+          {
+            "enabled": false,
+            "protocol": "saml",
+            "saml_metadata_url": "https://login.example.org/federationmetadata.xml"
+          }
+        ]
+      },
       "befehl.session.standard_agenda_item.create.v1": {
         "title": "Standard-TOP anlegen",
         "description": "Die Verwaltung legt einen Standard-Tagesordnungspunkt an, der in neue Tagesordnungen kommt. Ohne Angabe gilt er für alle Gremien, am Anfang, öffentlich und aktiv. Ein Betreff aus Leerzeichen oder ein unbekanntes Gremium ergibt 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
@@ -65250,7 +65553,7 @@
       },
       "befehl.work.document.record_submission.v1": {
         "title": "Einreichung am Dokument festhalten",
-        "description": "Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.",
+        "description": "Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email); bei einer Verwaltung in einer anderen mandari-Installation mit via entfernt, festgehalten nur durch die Person, die eben eingereicht hat, und nur, wenn die Verbindung der Organisation den Rückmeldestand des Antrags abrufen kann (sonst 404; lehnt die andere Installation den Token ab, 409; nicht erreichbar 503). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "intern",
@@ -65269,17 +65572,18 @@
           },
           "submission": {
             "title": "Einreichung",
-            "description": "Kennung des Antrags in Session bzw. der Einreichung per E-Mail.",
+            "description": "Kennung des Antrags in Session (auch in einer anderen Installation) bzw. der Einreichung per E-Mail.",
             "type": "string",
             "format": "uuid"
           },
           "via": {
             "title": "Weg",
-            "description": "Weg der Einreichung; ohne Angabe session.",
+            "description": "Weg der Einreichung; ohne Angabe session. entfernt: bei einer Verwaltung in einer anderen mandari-Installation (Issue #542).",
             "type": "string",
             "enum": [
               "session",
-              "email"
+              "email",
+              "entfernt"
             ]
           }
         },
@@ -72275,7 +72579,7 @@
       },
       "befehl.work.submission_connection.connect.v1": {
         "title": "Mit der Verwaltung verbinden",
-        "description": "Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Gespeichert ist nur der Hash des Tokens; die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
+        "description": "Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Arbeitet die Verwaltung in einer anderen mandari-Installation, nennt address deren Adresse (https, kein internes Netz): Dann prüft Work Adresse und Token dort und legt den Token mit dem Schlüssel der Organisation verschlüsselt ab, weil er bei jedem Aufruf mitgeht. Sonst ist nur der Hash des Tokens gespeichert. Die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant, wie tenant_ref bei einer anderen Installation). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "intern",
@@ -72290,11 +72594,21 @@
             "description": "Einreichungs-Token der Verwaltung, 64 Zeichen.",
             "type": "string",
             "maxLength": 256
+          },
+          "address": {
+            "title": "Adresse der Installation",
+            "description": "Nur wenn die Verwaltung eine andere mandari-Installation nutzt: deren Adresse, z. B. https://ris.stadt.example (Issue #542).",
+            "type": "string",
+            "maxLength": 300
           }
         },
         "examples": [
           {
             "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+          },
+          {
+            "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a",
+            "address": "https://ris.musterstadt.example"
           }
         ]
       },

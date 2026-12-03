@@ -21,24 +21,59 @@ def test_csp_middleware_directly_after_security_middleware():
     mw = settings.MIDDLEWARE
     sec = mw.index("django.middleware.security.SecurityMiddleware")
     assert mw[sec + 1] == "django.middleware.csp.ContentSecurityPolicyMiddleware"
+    # Die Policy des Admins setzt die Middleware danach: Die Antwort erreicht sie vor der CSP-Middleware
+    assert mw[sec + 2] == "apps.common.csp.AdminCspMiddleware"
 
 
 def test_csp_report_only_policy_is_strict_on_frames_and_objects():
-    policy = settings.SECURE_CSP_REPORT_ONLY
+    policy = settings.CSP_RICHTLINIE
     # Nur eigene Seiten dürfen einbetten (Dokumentvorschau), fremde nie
     assert policy["frame-ancestors"] == [CSP.SELF]
     assert CSP.SELF in policy["frame-src"]
     assert policy["object-src"] == [CSP.NONE]
     assert CSP.NONCE in policy["script-src"]
-    # unsafe-eval nur für Alpine bis zum CSP-Build (#172); Inline-Skripte bleiben ohne Nonce verboten
+    # Skripte ohne unsafe-inline und ohne unsafe-eval (Alpine als CSP-Build, #172); WebAssembly für die
+    # Ende-zu-Ende-Verschlüsselung (#1697) erlaubt kein eval von JavaScript
     assert CSP.UNSAFE_INLINE not in policy["script-src"]
-    # WebAssembly der Ende-zu-Ende-Verschlüsselung (#1697), unabhängig von unsafe-eval
+    assert CSP.UNSAFE_EVAL not in policy["script-src"]
     assert CSP.WASM_UNSAFE_EVAL in policy["script-src"]
+
+
+def test_csp_ohne_schalter_nur_report_only():
+    # Erzwungen wird erst mit CSP_ERZWINGEN=1 (nach der Messung in Produktion), bis dahin nur gemeldet
+    assert settings.CSP_ERZWINGEN is False
+    assert settings.SECURE_CSP == {}
+    assert settings.SECURE_CSP_REPORT_ONLY == settings.CSP_RICHTLINIE
 
 
 def test_csp_connect_src_allows_only_own_origin():
     # Karten nutzen den eigenen Kachel-Proxy; externe Verbindungsziele nur mit tatsächlichem Nutzer im Browser (#614)
-    assert settings.SECURE_CSP_REPORT_ONLY["connect-src"] == [CSP.SELF]
+    assert settings.CSP_RICHTLINIE["connect-src"] == [CSP.SELF]
+
+
+def _durch_beide_middlewares(pfad: str) -> HttpResponse:
+    from apps.common.csp import AdminCspMiddleware
+
+    middleware = ContentSecurityPolicyMiddleware(AdminCspMiddleware(lambda request: HttpResponse("")))
+    return middleware(RequestFactory().get(pfad))
+
+
+@pytest.mark.parametrize("erzwingen", [False, True])
+def test_admin_bekommt_unsafe_eval_nur_unter_admin(erzwingen: bool) -> None:
+    """Unfold bringt ein Alpine mit eval mit: nur unter /admin/ 'unsafe-eval', überall sonst nicht (#172)."""
+    richtlinie = settings.CSP_RICHTLINIE
+    header = "Content-Security-Policy" if erzwingen else "Content-Security-Policy-Report-Only"
+    andere = "Content-Security-Policy-Report-Only" if erzwingen else "Content-Security-Policy"
+    with override_settings(
+        SECURE_CSP=richtlinie if erzwingen else {}, SECURE_CSP_REPORT_ONLY={} if erzwingen else richtlinie
+    ):
+        admin = _durch_beide_middlewares("/admin/work/organization/")
+        seite = _durch_beide_middlewares("/insight/")
+    assert "'unsafe-eval'" in admin[header] and "'wasm-unsafe-eval'" in admin[header]
+    assert andere not in admin.headers
+    assert "'unsafe-eval'" not in seite[header].replace("'wasm-unsafe-eval'", "")
+    # Die Einstellung selbst bleibt unverändert
+    assert CSP.UNSAFE_EVAL not in richtlinie["script-src"]
 
 
 def test_password_policy_requires_twelve_characters():

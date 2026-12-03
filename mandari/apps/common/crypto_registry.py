@@ -106,6 +106,25 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     # Postausgang des Mail-Dienstes (Issue #528): Mails einer Organisation bis zum Versand, mit Anhängen
     *_tenant("common.MailOutbox", "payload_encrypted", paths=_ORG, batch_size=_LARGE),
     # --- Work ----------------------------------------------------------------------------------
+    # Einreichungs-Token einer Verwaltung in einer anderen Installation (Issue #542)
+    *_tenant(
+        "work.AdministrationConnection",
+        "token_encrypted",
+        "remote_url_encrypted",
+        "remote_tenant_encrypted",
+        "remote_tenant_name_encrypted",
+        "remote_feedback_url_encrypted",
+        paths=_ORG,
+    ),
+    # Einreichung bei einer Verwaltung in einer anderen Installation (Issue #542)
+    *_tenant(
+        "work.RemoteSubmission",
+        "remote_url_encrypted",
+        "reference_encrypted",
+        "tenant_name_encrypted",
+        "feedback_encrypted",
+        paths=("motion__organization",),
+    ),
     *_tenant("work.FactionMeeting", "protocol_encrypted", paths=_ORG),
     *_tenant(
         "work.FactionAgendaItem",
@@ -164,6 +183,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("session.SessionAttendance", "response_reason_encrypted", paths=("meeting__tenant",)),
     # Anbindung an einen Protokolldienst: dessen API-Schlüssel und Vorschläge für die Niederschrift
     *_tenant("session.SessionProtokolldienst", "api_key_encrypted", paths=_SESSION),
+    # Anmeldedienst (Single Sign-on, Issue #95): Client-Secret beim Identitätsdienst des Mandanten
+    *_tenant("session.SessionAnmeldedienst", "oidc_client_secret_encrypted", paths=_SESSION),
     *_tenant(
         "session.SessionNiederschriftVorschlag",
         "draft_text_encrypted",
