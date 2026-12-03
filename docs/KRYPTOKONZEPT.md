@@ -545,6 +545,12 @@ erfolgt über `manage.py reset_two_factor --reason`, wobei der Anlass protokolli
 wird; ins Protokoll gelangt dabei nur die Anzahl entfernter Einträge, nie ein
 Datensatz.
 
+**Admin-Protokoll** (`django_admin_log`, Teil von #1695): Django trüge bei jeder Änderung im Admin die Bezeichnung
+des Objekts (`str(obj)`) ein, bei verschlüsselten Inhalten also Klartext. `apps/common/admin_protokoll.py` ersetzt
+das für alle Modelle durch Art und Kennung und nimmt die Bezeichnungen von Inline-Objekten aus der Änderungsnachricht;
+`manage.py admin_protokoll_neutralisieren` setzt den Bestand ebenso. Ältere Sicherungen enthalten die Bezeichnungen,
+bis ihre Aufbewahrungsfrist abläuft.
+
 **Freigaben an andere Organisationen** (Work, Issue #582, ADR
 [Freigabe an andere Organisationen](adr/20261203-freigabe-an-organisationen.md)): Eine Freigabe ist eine
 Berechtigung, kein Schlüssel. Geteilte Dokumente bleiben unter dem Mandantenschlüssel der Eigentümerin; die
