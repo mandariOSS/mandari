@@ -146,12 +146,16 @@ def termin_anlegen(kontext: Kontext) -> HandlerResult:
     daten = _formulardaten(kontext.inhalt, TERMIN_ZUM_FORMULAR, {"visibility": Termin.ALLE})
     form = termine.TerminForm(_als_formular(daten), membership=kontext.membership)
     formulare.pruefen(form, TERMIN_ZUM_VERTRAG)
-    termin = form.speichern(termine.neu(kontext.organization, kontext.membership))
     # Aus einem Kalenderprogramm (CalDAV): dessen Kennung und Dateiname, verschlüsselt (Issue #1489, Schritt 3)
-    if kontext.inhalt.get("calendar_uid") or kontext.inhalt.get("calendar_resource"):
+    uid = str(kontext.inhalt.get("calendar_uid") or "")
+    datei = str(kontext.inhalt.get("calendar_resource") or "")
+    if datei and (fehler := termine.dateiname_fehler(kontext.organization.pk, datei)):
+        raise CommandError.rule(fehler, "calendar_resource")
+    termin = form.speichern(termine.neu(kontext.organization, kontext.membership))
+    if uid or datei:
         ablage: Any = termin
-        ablage.set_ical_uid_encrypted(str(kontext.inhalt.get("calendar_uid") or ""))
-        ablage.set_ical_name_encrypted(str(kontext.inhalt.get("calendar_resource") or ""))
+        ablage.set_ical_uid_encrypted(uid)
+        ablage.set_ical_name_encrypted(datei)
         termin.save(update_fields=["ical_uid_encrypted", "ical_name_encrypted"])
     kontext.protokoll("create", termin, beschreibung="Termin", sichtbarkeit=termin.visibility)
     return kontext.quittung(termin)

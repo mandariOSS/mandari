@@ -53,6 +53,8 @@ from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlP
 PERSOENLICH = {
     "AgendaPrivateNote.author",
     "DataExport.membership",
+    # Zugang eines Kalenderprogramms (CalDAV, Issue #1489): gehört nur der Person und endet mit ihr
+    "KalenderGeraet.membership",
     "MemberAbsence.membership",
     "MemberChangeRequest.requester",
     "Notification.recipient",

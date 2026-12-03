@@ -47,6 +47,8 @@ ERWARTET = {
     "work.application.lock",
     "work.application.renew_secret",
     "work.application.unlock",
+    "work.calendar_device.create",
+    "work.calendar_device.delete",
     "work.calendar_feed.regenerate",
     "work.data_export.create",
     "work.data_export.delete",

@@ -88,6 +88,7 @@ def _vevent_lines(
     status: str = "CONFIRMED",
     url: str = "",
     all_day: bool = False,
+    dtstamp: datetime | None = None,
 ) -> list[str]:
     """
     Zeilen eines einzelnen VEVENT (gemeinsam für Einzel-ICS und Feeds); ``url`` ist die Seite des Termins.
@@ -98,7 +99,7 @@ def _vevent_lines(
     lines = [
         "BEGIN:VEVENT",
         f"UID:{_escape(uid)}",
-        f"DTSTAMP:{_format_dt(timezone.now())}",
+        f"DTSTAMP:{_format_dt(dtstamp or timezone.now())}",
         f"DTSTART;VALUE=DATE:{_format_tag(start)}" if all_day else f"DTSTART:{_format_dt(start)}",
     ]
     if end is not None:

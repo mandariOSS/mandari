@@ -22,10 +22,10 @@ from apps.work.befehle import ausfuehren
 from apps.work.befehle import termine as befehle
 
 from . import caldav_zugang
-from .models import KalenderGeraet
 
-#: Sitzungsschlüssel: Passwort eines eben angelegten Zugangs, einmal angezeigt
-NEUES_PASSWORT: Final = "work_caldav_neues_passwort"
+#: Sitzungsschlüssel: Kennung eines eben angelegten Zugangs, dessen Passwort die Seite einmal zeigt (das Passwort
+#: selbst liegt nicht in der Sitzung)
+NEUER_ZUGANG: Final = "work_caldav_neuer_zugang"
 
 
 class KalenderAbgleichView(WorkViewMixin, TemplateView):
@@ -39,18 +39,17 @@ class KalenderAbgleichView(WorkViewMixin, TemplateView):
         context: dict[str, Any] = oben.get_context_data(**kwargs)
         ansicht: Any = self
         membership = ansicht.membership
-        neu = self.request.session.pop(NEUES_PASSWORT, None)
+        geraete = caldav_zugang.eigene(membership)
+        kennung = str(self.request.session.pop(NEUER_ZUGANG, "") or "")
+        neu = next((geraet for geraet in geraete if str(geraet.pk) == kennung), None)
         context.update(
             {
                 "active_nav": "meetings",
                 "server": f"{str(getattr(settings, 'SITE_URL', '')).rstrip('/')}/caldav/",
                 "benutzername": membership.user.email,
-                "geraete": [
-                    {"geraet": geraet, "name": caldav_zugang.name(geraet)}
-                    for geraet in caldav_zugang.eigene(membership)
-                ],
-                "neues_passwort": neu.get("passwort", "") if isinstance(neu, dict) else "",
-                "neuer_name": neu.get("name", "") if isinstance(neu, dict) else "",
+                "geraete": [{"geraet": geraet, "name": caldav_zugang.name(geraet)} for geraet in geraete],
+                "neues_passwort": caldav_zugang.passwort(neu) if neu is not None else "",
+                "neuer_name": caldav_zugang.name(neu) if neu is not None else "",
             }
         )
         return context
@@ -67,8 +66,7 @@ class KalenderAbgleichView(WorkViewMixin, TemplateView):
             name = str(request.POST.get("name", "")).strip()[:100]
             ergebnis = ausfuehren(request, befehle.GERAET_ANLEGEN, {"name": name})
             if ergebnis.ok and ergebnis.quittung is not None:
-                geraet = KalenderGeraet.objects.get(pk=ergebnis.quittung.reference, membership=ansicht.membership)
-                request.session[NEUES_PASSWORT] = {"passwort": caldav_zugang.passwort(geraet), "name": name}
+                request.session[NEUER_ZUGANG] = str(ergebnis.quittung.reference)
             else:
                 messages.error(request, ergebnis.meldung)
         return redirect("work:kalender_abgleich", org_slug=ansicht.organization.slug)

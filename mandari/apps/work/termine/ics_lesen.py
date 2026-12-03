@@ -108,7 +108,7 @@ def _zeitpunkt(eigenschaft: _Eigenschaft) -> tuple[datetime | date, bool]:
     zone = eigenschaft.parameter.get("TZID", "")
     try:
         bewusst = naiv.replace(tzinfo=ZoneInfo(zone)) if zone else timezone.make_aware(naiv)
-    except (ZoneInfoNotFoundError, ValueError):
+    except (ZoneInfoNotFoundError, ValueError, OSError):
         bewusst = timezone.make_aware(naiv)
     return timezone.localtime(bewusst), False
 
@@ -133,9 +133,18 @@ def lesen(daten: bytes) -> GelesenerTermin:
     if len(daten) > MAX_BYTES:
         raise TerminUnpassendError("Die Datei ist zu groß.")
     try:
-        text = daten.decode("utf-8")
+        # „utf-8-sig“: Eine Byte-Reihenfolge-Marke am Anfang (manche Programme schreiben sie) wird übergangen
+        text = daten.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise TerminUnpassendError("Die Datei ist nicht in UTF-8.") from None
+    try:
+        return _termin(text)
+    except (OverflowError, OSError):
+        # Zeitpunkte am Rand des Kalenders oder riesige Dauern (P99999999W)
+        raise TerminUnpassendError("Der Zeitpunkt des Termins ist nicht lesbar.") from None
+
+
+def _termin(text: str) -> GelesenerTermin:
     termine: list[list[_Eigenschaft]] = []
     tiefe: list[str] = []
     for zeile in _entfalten(text):

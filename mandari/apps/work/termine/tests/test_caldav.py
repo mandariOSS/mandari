@@ -127,9 +127,11 @@ def test_optionen_ohne_anmeldung() -> None:
     assert antwort.status_code == 200 and "calendar-access" in antwort["DAV"]
 
 
-def test_auffinden_ueber_well_known() -> None:
-    antwort = Client().get("/.well-known/caldav")
-    assert antwort.status_code in (301, 302) and antwort["Location"] == "/caldav/"
+@pytest.mark.parametrize("methode", ["GET", "PROPFIND"])
+def test_auffinden_ueber_well_known(methode: str) -> None:
+    # Kalenderprogramme fragen mit PROPFIND (RFC 6764); jede Methode wird weitergeleitet
+    antwort = Client().generic(methode, "/.well-known/caldav", PROPFIND_KALENDER, content_type=XML)
+    assert antwort.status_code == 301 and antwort["Location"] == "/caldav/"
 
 
 def test_anmeldung(vera: Any, karim: Any) -> None:
@@ -164,7 +166,8 @@ def test_sperre_nach_fehlversuchen(vera: Any) -> None:
     for _ in range(caldav_zugang.FEHLER):
         _dav(vera, "falsch", "PROPFIND", "/caldav/")
     _, passwort = _zugang(vera)
-    assert _dav(vera, passwort, "PROPFIND", "/caldav/").status_code == 429
+    gesperrt = _dav(vera, passwort, "PROPFIND", "/caldav/")
+    assert gesperrt.status_code == 429 and int(gesperrt["Retry-After"]) > 0
 
 
 # =============================================================================
@@ -380,6 +383,121 @@ def test_rechte_wie_in_work(org: Any, vera: Any, karim: Any) -> None:
     assert anlegen.status_code == 403
     fremd.refresh_from_db()
     assert fremd.title == "Veras Termin" and Termin.objects.count() == 1
+
+
+RECHTE = b"""<?xml version="1.0"?>
+<d:propfind xmlns:d="DAV:"><d:prop><d:current-user-privilege-set/><d:getetag/></d:prop></d:propfind>"""
+
+
+def test_rechte_im_kalender(org: Any, vera: Any, karim: Any) -> None:
+    eigen = _termin(org, vera, "Veras Termin")
+    # Karim darf nicht anlegen: Der Kalender meldet nur Lesen, damit das Programm kein Bearbeiten anbietet
+    _, passwort = _zugang(karim)
+    text = _dav(karim, passwort, "PROPFIND", _kalender(karim), RECHTE, HTTP_DEPTH="1").content.decode()
+    assert "<d:read" in text and "<d:write" not in text and "<d:bind" not in text
+    _, passwort = _zugang(vera)
+    text = _dav(vera, passwort, "PROPFIND", _kalender(vera), RECHTE, HTTP_DEPTH="1").content.decode()
+    assert "<d:bind" in text and f"{eigen.pk}.ics" in text
+    termin = _dav(vera, passwort, "PROPFIND", f"{_kalender(vera)}{eigen.pk}.ics", RECHTE).content.decode()
+    assert "<d:write-content" in termin
+
+
+def test_dateiname_in_der_organisation_eindeutig(org: Any, vera: Any, make_member: Any) -> None:
+    # Gleiche Dateinamen würden in den Kalendern der anderen einen Termin verdecken
+    lena = make_member(org, ANLEGEN, first_name="Lena", last_name="Lang", email="lena@example.org")
+    veras = _termin(org, vera, "Veras Notiz", Termin.PRIVAT)
+    _, passwort_vera = _zugang(vera)
+    tag = (timezone.localdate() + timedelta(days=5)).strftime("%Y%m%d")
+    zeiten = (f"DTSTART:{tag}T080000Z", f"DTEND:{tag}T090000Z")
+    angelegt = _dav(
+        vera,
+        passwort_vera,
+        "PUT",
+        f"{_kalender(vera)}geheim.ics",
+        _ics("geheim@vera", "Geheim", *zeiten),
+        content_type="text/calendar",
+    )
+    assert angelegt.status_code == 201
+    _, passwort = _zugang(lena)
+    for name in ("geheim.ics", f"{veras.pk}.ics"):
+        antwort = _dav(
+            lena,
+            passwort,
+            "PUT",
+            f"{_kalender(lena)}{name}",
+            _ics(f"{name}@lena", "Lenas Termin", *zeiten),
+            content_type="text/calendar",
+        )
+        assert antwort.status_code == 403, name
+    assert not Termin.objects.filter(created_by=lena).exists()
+    # Kennungen müssen nur im eigenen Kalender eindeutig sein: Veras private Kennung verrät nichts
+    gleiche_uid = _dav(
+        lena,
+        passwort,
+        "PUT",
+        f"{_kalender(lena)}lena.ics",
+        _ics("geheim@vera", "Lenas Termin", *zeiten),
+        content_type="text/calendar",
+    )
+    assert gleiche_uid.status_code == 201
+
+
+def test_adresse_kodiert_und_if_match_stern(org: Any, vera: Any) -> None:
+    _, passwort = _zugang(vera)
+    tag = (timezone.localdate() + timedelta(days=5)).strftime("%Y%m%d")
+    adresse = f"{_kalender(vera)}mein%20termin.ics"
+    ics = _ics("leer@telefon", "Mit Leerzeichen", f"DTSTART:{tag}T080000Z", f"DTEND:{tag}T090000Z")
+    assert _dav(vera, passwort, "PUT", adresse, ics, content_type="text/calendar").status_code == 201
+    text = _dav(vera, passwort, "PROPFIND", _kalender(vera), RECHTE, HTTP_DEPTH="1").content.decode()
+    assert "mein%20termin.ics" in text
+    # „If-Match: *“ heißt: nur ändern, wenn es ihn gibt
+    stern = _dav(vera, passwort, "PUT", adresse, ics, content_type="text/calendar", HTTP_IF_MATCH="*")
+    assert stern.status_code == 204
+
+
+def test_abfrage_nach_aufgaben_leer(org: Any, vera: Any) -> None:
+    _termin(org, vera, "Klausur")
+    _, passwort = _zugang(vera)
+    bericht = b"""<?xml version="1.0"?>
+<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:prop><d:getetag/></d:prop>
+  <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"/></c:comp-filter></c:filter>
+</c:calendar-query>"""
+    text = _dav(vera, passwort, "REPORT", _kalender(vera), bericht, HTTP_DEPTH="1").content.decode()
+    assert "<d:response" not in text
+
+
+def test_zeitraum_grenzen(org: Any, vera: Any) -> None:
+    from apps.work.termine.caldav import _im_zeitraum
+
+    termin = _termin(org, vera, "Klausur")
+    assert termin.end is not None
+    # Endet der Termin genau zum Beginn des Zeitraums, überschneidet er ihn nicht (RFC 4791, 9.9)
+    assert not _im_zeitraum(termin, termin.end, None)
+    assert _im_zeitraum(termin, termin.end - timedelta(minutes=1), None)
+    assert not _im_zeitraum(termin, None, termin.start)
+
+
+def test_ort_und_zeitstempel(org: Any, vera: Any) -> None:
+    termin = _termin(org, vera, "Videokonferenz")
+    Termin.objects.filter(pk=termin.pk).update(location="", video_url="https://meet.example.org/raum")
+    _, passwort = _zugang(vera)
+    adresse = f"{_kalender(vera)}{termin.pk}.ics"
+    erster = _dav(vera, passwort, "GET", adresse).content
+    # Kein erfundener Ort; derselbe Stand liefert dieselben Bytes (DTSTAMP aus der letzten Änderung)
+    assert b"LOCATION" not in erster
+    assert _dav(vera, passwort, "GET", adresse).content == erster
+
+
+def test_ics_lesen_grenzfaelle() -> None:
+    from apps.work.termine import ics_lesen
+
+    tag = (timezone.localdate() + timedelta(days=5)).strftime("%Y%m%d")
+    mit_marke = b"\xef\xbb\xbf" + _ics("bom@telefon", "Mit Marke", f"DTSTART:{tag}T080000Z", f"DTEND:{tag}T090000Z")
+    assert ics_lesen.lesen(mit_marke).titel == "Mit Marke"
+    riesig = _ics("lang@telefon", "Lang", f"DTSTART:{tag}T080000Z", "DURATION:P99999999W")
+    with pytest.raises(ics_lesen.TerminUnpassendError):
+        ics_lesen.lesen(riesig)
 
 
 # =============================================================================

@@ -31,12 +31,12 @@ import logging
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any, Final
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 from xml.etree import ElementTree as ET  # noqa: S405 – nur zum Schreiben; gelesen wird mit defusedxml
 
 from defusedxml import ElementTree as SicheresET
 from django.conf import settings
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponsePermanentRedirect
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
@@ -100,7 +100,9 @@ class _Sammlung:
     @property
     def termine(self) -> list[Termin]:
         if self._termine is None:
-            self._termine = list(termine.sichtbare(self.membership).order_by("start"))
+            self._termine = list(
+                termine.sichtbare(self.membership).select_related("organization").order_by("start", "created_at")
+            )
         return self._termine
 
     def name(self, termin: Termin) -> str:
@@ -110,21 +112,22 @@ class _Sammlung:
 
     def nach_namen(self) -> dict[str, Termin]:
         if self._namen is None:
-            self._namen = {self.name(termin): termin for termin in self.termine}
+            # Bei gleichem Namen (sollte nicht vorkommen, ``dateiname_frei``) gilt der ältere Termin
+            namen: dict[str, Termin] = {}
+            for termin in sorted(self.termine, key=lambda t: t.created_at):
+                namen.setdefault(self.name(termin), termin)
+            self._namen = namen
         return self._namen
 
     def finden(self, name: str) -> Termin | None:
         return self.nach_namen().get(name)
 
     def uid_vergeben(self, uid: str) -> bool:
-        """Trägt schon ein Termin der Organisation diese Kennung? (auch einer, den die Person nicht sieht)"""
-        for termin in Termin.objects.filter(
-            organization_id=self.membership.organization_id, ical_uid_encrypted__isnull=False
-        ):
-            ablage: Any = termin
-            if ablage.get_ical_uid_decrypted() == uid:
-                return True
-        return False
+        """
+        Trägt schon ein Termin in diesem Kalender (den Terminen, die die Person sieht) diese Kennung? Eindeutig muss
+        sie nur je Kalender sein (RFC 4791, 5.3.2); Termine, die die Person nicht sieht, bleiben unerwähnt.
+        """
+        return any(_uid(termin) == uid for termin in self.termine)
 
     def ctag(self) -> str:
         teile = "|".join(f"{termin.pk}:{termin.updated_at.isoformat()}" for termin in self.termine)
@@ -152,8 +155,10 @@ def _ics(termin: Termin) -> bytes:
             "start": termin.start,
             "end": termin.end,
             "all_day": termin.all_day,
-            "location": termin.location or ("Online" if termin.video_url else ""),
+            "location": termin.location,
             "url": f"{basis}/work/{slug}/termine/{termin.pk}/",
+            # Stabil je Fassung: Dasselbe ETag liefert immer denselben Inhalt
+            "dtstamp": termin.updated_at,
         }
     )
 
@@ -161,6 +166,17 @@ def _ics(termin: Termin) -> bytes:
 # =============================================================================
 # Ansicht
 # =============================================================================
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class CalDAVAuffindenView(View):
+    """
+    ``/.well-known/caldav`` (RFC 6764, 5): Kalenderprogramme fragen hier mit PROPFIND oder GET nach dem Einstieg. Jede
+    Methode wird auf ``/caldav/`` weitergeleitet; eine ``RedirectView`` kennte PROPFIND nicht (405).
+    """
+
+    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+        return HttpResponsePermanentRedirect("/caldav/")
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -177,16 +193,18 @@ class CalDAVView(View):
         if request.method == "OPTIONS":
             return self._optionen()
         if caldav_zugang.gesperrt(request):
-            return HttpResponse("Zu viele Fehlversuche.", status=429, content_type="text/plain; charset=utf-8")
+            gesperrt = HttpResponse("Zu viele Fehlversuche.", status=429, content_type="text/plain; charset=utf-8")
+            gesperrt["Retry-After"] = str(caldav_zugang.FEHLER_FENSTER)
+            return gesperrt
         geraet = caldav_zugang.anmelden(request)
         if geraet is None:
-            antwort = HttpResponse("Anmeldung nötig.", status=401, content_type="text/plain; charset=utf-8")
-            antwort["WWW-Authenticate"] = REALM
-            return antwort
+            anmelden = HttpResponse("Anmeldung nötig.", status=401, content_type="text/plain; charset=utf-8")
+            anmelden["WWW-Authenticate"] = REALM
+            return anmelden
         mitglied = kwargs.get("mitglied")
         if mitglied is not None and str(mitglied) != str(geraet.membership_id):
             return HttpResponse(status=403)
-        if int(request.META.get("CONTENT_LENGTH") or 0) > MAX_BYTES:
+        if int(request.META.get("CONTENT_LENGTH") or 0) > MAX_BYTES or len(request.body) > MAX_BYTES:
             return HttpResponse(status=413)
         self.geraet = geraet
         self.sammlung = _Sammlung(geraet.membership)
@@ -216,7 +234,7 @@ class CalDAVView(View):
         return f"{self._heim()}termine/"
 
     def _termin_adresse(self, termin: Termin) -> str:
-        return f"{self._kalender()}{self.sammlung.name(termin)}"
+        return f"{self._kalender()}{quote(self.sammlung.name(termin), safe='@+=')}"
 
     # -------------------------------------------------------------------------
     # PROPFIND
@@ -275,7 +293,7 @@ class CalDAVView(View):
             _q(DAV, "displayname"): f"Termine {organisation.name}",
             _q(CAL, "supported-calendar-component-set"): _komponenten(),
             _q(CS, "getctag"): self.sammlung.ctag(),
-            _q(DAV, "current-user-privilege-set"): _rechte(),
+            _q(DAV, "current-user-privilege-set"): _rechte(self._darf_anlegen()),
             _q(DAV, "owner"): _href(self._heim()),
             _q(DAV, "supported-report-set"): _berichte(),
             **self._gemeinsam(),
@@ -286,7 +304,12 @@ class CalDAVView(View):
             _q(DAV, "resourcetype"): [],
             _q(DAV, "getetag"): _etag(termin),
             _q(DAV, "getcontenttype"): "text/calendar; charset=utf-8; component=vevent",
+            _q(DAV, "current-user-privilege-set"): _rechte(termine.darf_aendern(self.geraet.membership, termin)),
         }
+
+    def _darf_anlegen(self) -> bool:
+        """Darf die Person im Kalender anlegen (wie „Termin anlegen“ in Work)? Sonst meldet er nur Lesen."""
+        return bool(termine.darf_anlegen(self.geraet.membership))
 
     def _antwort(
         self, wurzel: ET.Element, adresse: str, vorhanden: dict[str, Any], gewuenscht: list[str] | None
@@ -330,6 +353,10 @@ class CalDAVView(View):
                 self._objekt(wurzel, termin, mit_daten)
             return _xml(wurzel)
         if art == _q(CAL, "calendar-query"):
+            # Nur Termine (VEVENT); eine Abfrage nach Aufgaben oder anderem liefert nichts
+            komponenten = {element.get("name", "").upper() for element in anfrage.iter(_q(CAL, "comp-filter"))}
+            if komponenten - {"VCALENDAR", "VEVENT"}:
+                return _xml(wurzel)
             von, bis = _zeitraum(anfrage)
             for termin in self.sammlung.termine:
                 if _im_zeitraum(termin, von, bis):
@@ -388,7 +415,7 @@ class CalDAVView(View):
             inhalt |= {"visibility": Termin.PRIVAT, "calendar_uid": gelesen.uid, "calendar_resource": name}
             ergebnis = ausfuehren(request, befehle.TERMIN_ANLEGEN, inhalt)
             return _befehl_antwort(ergebnis, 201)
-        if neu_verlangt or (passt and passt.strip() != _etag(termin)):
+        if neu_verlangt or not _passt(passt, termin):
             return HttpResponse(status=412)
         if not termine.darf_aendern(self.geraet.membership, termin):
             return _fehler(403, DAV, "need-privileges", "Diesen Termin dürfen Sie nicht ändern.")
@@ -404,8 +431,7 @@ class CalDAVView(View):
         termin = self.sammlung.finden(str(kwargs["datei"]))
         if termin is None:
             return HttpResponse(status=404)
-        passt = request.META.get("HTTP_IF_MATCH")
-        if passt and passt.strip() != _etag(termin):
+        if not _passt(request.META.get("HTTP_IF_MATCH"), termin):
             return HttpResponse(status=412)
         if not termine.darf_aendern(self.geraet.membership, termin):
             return _fehler(403, DAV, "need-privileges", "Diesen Termin dürfen Sie nicht löschen.")
@@ -463,11 +489,20 @@ def _komponenten() -> ET.Element:
     return element
 
 
-def _rechte() -> ET.Element:
+def _rechte(schreiben: bool) -> ET.Element:
+    """Rechte der Person: immer lesen, schreiben nur, wenn sie darf (sonst bieten Programme Bearbeiten erst an)."""
     element = ET.Element(_q(DAV, "current-user-privilege-set"))
-    for recht in ("read", "write", "write-content", "bind", "unbind"):
+    for recht in ("read", "write", "write-content", "bind", "unbind") if schreiben else ("read",):
         ET.SubElement(ET.SubElement(element, _q(DAV, "privilege")), _q(DAV, recht))
     return element
+
+
+def _passt(if_match: str | None, termin: Termin) -> bool:
+    """``If-Match``: ohne Angabe oder ``*`` passend, sonst ein ETag der Liste."""
+    if not if_match:
+        return True
+    werte = {wert.strip() for wert in if_match.split(",")}
+    return "*" in werte or _etag(termin) in werte
 
 
 def _berichte() -> ET.Element:
@@ -528,7 +563,10 @@ def _zeitraum(anfrage: Any) -> tuple[datetime | None, datetime | None]:
 
 
 def _im_zeitraum(termin: Termin, von: datetime | None, bis: datetime | None) -> bool:
-    ende = termin.end or termin.start
-    if von is not None and ende < von:
-        return False
+    """Überschneidet der Termin den Zeitraum (RFC 4791, 9.9)? Ein Termin, der genau zum Beginn endet, nicht."""
+    if von is not None:
+        if termin.end is not None and termin.end <= von:
+            return False
+        if termin.end is None and termin.start < von:
+            return False
     return not (bis is not None and termin.start >= bis)
