@@ -180,6 +180,22 @@ def inhalt_beitrag(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
     return inhalt
 
 
+def inhalt_verschluesselt(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Inhalt von ``work.encrypted_agenda_item_note.create``, wenn die Seite verschlüsselt sendet (``e2e``).
+
+    Ende-zu-Ende verschlüsselt (Issue #1697): Chiffrat und Kennung kommen aus dem Browser, kein Klartext. Ohne ``e2e``
+    ``None``: Dann ist es ein Beitrag im Klartext (``inhalt_beitrag``).
+    """
+    if not angaben.get("e2e"):
+        return None
+    return {
+        "agenda_item": str(top),
+        "comment": _text(angaben.get("comment", "")),
+        "ciphertext": _text(angaben.get("ciphertext", "")),
+        "is_decision": _haken(angaben.get("is_decision", False)),
+    }
+
+
 def inhalt_kommentar(vorlage: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
     """Inhalt von ``work.paper_comment.create``; ohne Sichtbarkeit gilt die Organisation."""
     inhalt: dict[str, Any] = {

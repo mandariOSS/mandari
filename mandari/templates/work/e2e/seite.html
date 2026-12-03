@@ -13,9 +13,9 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
 {% block work_content %}
 <div class="max-w-3xl space-y-8 text-sm text-gray-700 dark:text-gray-300" x-data="e2eEinrichtung" data-org="{{ organization.slug }}" data-e2e-seite>
     <p class="max-w-prose leading-relaxed">
-        Kommentare an Aufgaben sind dann nur auf den Geräten der Mitglieder lesbar, nicht auf dem Server und nicht für
-        den Betrieb von mandari. Titel und Beschreibung der Aufgabe, wer wann kommentiert hat und die Mitgliederliste
-        bleiben für den Server sichtbar.
+        Kommentare an Aufgaben und Dokumenten sowie die Diskussion in der Sitzungsvorbereitung sind dann nur auf den Geräten der Mitglieder lesbar, nicht auf dem Server und nicht für den
+        Betrieb von mandari. Aufgaben, Dokumente und Tagesordnung selbst, wer wann kommentiert hat und die
+        Mitgliederliste bleiben für den Server sichtbar.
     </p>
 
     {% if darf_einstellen %}
@@ -23,7 +23,7 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
         <form method="post" class="flex flex-wrap items-center gap-x-3 gap-y-2">
             {% csrf_token %}{% idempotenzschluessel %}
             {% if e2e_aktiv %}
-            <p>Eingeschaltet: Kommentare an Aufgaben nimmt mandari nur noch verschlüsselt an.</p>
+            <p>Eingeschaltet: Kommentare an Aufgaben und Dokumenten sowie die Diskussion in der Sitzungsvorbereitung nimmt mandari nur noch verschlüsselt an.</p>
             <input type="hidden" name="e2e_comments" value="0">
             <c-ui.button type="submit" variant="secondary" size="sm">Ausschalten</c-ui.button>
             {% else %}
