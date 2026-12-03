@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from typing import Annotated, Any, cast
 from uuid import UUID
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.http import HttpRequest
 from django.urls import reverse
 from ninja import Header, Query, Router
@@ -28,6 +28,7 @@ from apps.session.models import (
     SessionTenant,
 )
 from apps.session.oparl_publication import visible_papers
+from apps.session.rechte.pruefung import Zugriff, vorlagen_der_bereiche_q
 from hub.commands import CommandError
 
 from .auth import BearerOrSession, Principal, client_ip, resolve_principal
@@ -54,6 +55,22 @@ def get_tenant(tenant_slug: str) -> SessionTenant:
     if tenant is None:
         raise Problem(404, f"Mandant „{tenant_slug}“ nicht gefunden.", kind="nicht-gefunden")
     return tenant
+
+
+def lesbare_vorlagen(tenant: SessionTenant, zugriff: Zugriff) -> QuerySet[SessionPaper]:
+    """
+    Vorlagen der Schnittstelle (zentrale Prüfung, #773): mit dem NÖ-Recht im ganzen Mandanten alle, auch Entwürfe, wie
+    bisher; sonst die veröffentlichten (öffentlich und freigegeben) und, bei eingeschaltetem Schalter, die Vorlagen der
+    eigenen Geltungsbereiche (Körperschaft, federführendes Amt). Auch für die abgekündigte Session-API.
+    """
+    alle = SessionPaper.objects.filter(tenant=tenant)
+    if zugriff.alle_noe_vorlagen:
+        return alle
+    veroeffentlicht = cast(QuerySet[SessionPaper], cast(Any, visible_papers)(tenant))
+    bereich = vorlagen_der_bereiche_q(zugriff.vorlage_koerperschaften, zugriff.vorlage_aemter, ())
+    if bereich is None:
+        return veroeffentlicht
+    return alle.filter(Q(pk__in=veroeffentlicht.values("pk")) | bereich)
 
 
 def require_reader(tenant: SessionTenant, principal: Principal, tenant_slug: str, area: str | None = None) -> None:
@@ -151,10 +168,8 @@ def meetings(
     principal = resolve_principal(request, tenant, "meetings")
     limit = _limit(principal, limit)
     require_reader(tenant, principal, tenant_slug, "meetings")
-    non_public = principal.has_permission("view_non_public_meetings")
-    qs = SessionMeeting.objects.filter(tenant=tenant)
-    if not non_public:
-        qs = qs.filter(is_public=True)
+    zugriff = principal.zugriff
+    qs = SessionMeeting.objects.filter(tenant=tenant).visible_to(zugriff)
     rows, total = _page(
         qs.select_related("organization").prefetch_related("joint_organizations").order_by("-start"), limit, offset
     )
@@ -174,9 +189,9 @@ def meetings(
         }
         # Interne Notizen nur für angemeldete Personen mit NÖ-Recht, nie für API-Token
         if (
-            non_public
-            and principal.session_user is not None
+            principal.session_user is not None
             and not meeting.is_public
+            and zugriff.sieht_noe_sitzung(meeting)
             and hasattr(meeting, "get_internal_notes_decrypted")
         ):
             item["internal_notes"] = meeting.get_internal_notes_decrypted()
@@ -204,10 +219,8 @@ def papers(
     principal = resolve_principal(request, tenant, "papers")
     limit = _limit(principal, limit)
     require_reader(tenant, principal, tenant_slug, "papers")
-    non_public = principal.has_permission("view_non_public_papers")
-    qs: QuerySet[SessionPaper] = (
-        SessionPaper.objects.filter(tenant=tenant) if non_public else cast(Any, visible_papers)(tenant)
-    )
+    zugriff = principal.zugriff
+    qs = lesbare_vorlagen(tenant, zugriff)
     rows, total = _page(
         qs.select_related("main_organization", "originator_organization").order_by("-date", "-created_at"),
         limit,
@@ -225,14 +238,13 @@ def papers(
             "is_public": paper.is_public,
             "main_organization": _org(paper.main_organization),
         }
-        if non_public:
+        if zugriff.sieht_noe_vorlage(paper):
             item["main_text"] = paper.main_text
             item["resolution_text"] = paper.resolution_text
         data.append(item)
-    if non_public:
-        _log_non_public_reads(
-            request, tenant, principal, [p for p in rows if not p.is_public], "Vorlagen", "nichtöffentliche Vorlagen"
-        )
+    _log_non_public_reads(
+        request, tenant, principal, [p for p in rows if not p.is_public], "Vorlagen", "nichtöffentliche Vorlagen"
+    )
     return {"data": data, "meta": _meta(total, limit, offset, principal)}
 
 
