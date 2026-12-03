@@ -665,15 +665,20 @@ def pks_mit(queryset: models.QuerySet[Any], feld: str, werte: Any) -> list[Any]:
     return [pk for pk, wert in queryset.order_by().values_list("pk", feld) if wert in menge]
 
 
-def erster_mit(queryset: models.QuerySet[Any], feld: str, wert: Any) -> Any:
+def erster_mit[M: models.Model](queryset: models.QuerySet[M], feld: str, wert: Any) -> M | None:
     """Erste Zeile mit diesem entschlüsselten Wert oder ``None`` (statt ``filter(feld=wert).first()``)."""
     treffer = pks_mit(queryset, feld, [wert])
     return queryset.filter(pk=treffer[0]).first() if treffer else None
 
 
-def aktualisieren_oder_anlegen(
-    manager: Any, feld: str, wert: Any, *, defaults: dict[str, Any] | None = None, **lookup: Any
-) -> tuple[Any, bool]:
+def aktualisieren_oder_anlegen[M: models.Model](
+    manager: models.Manager[M] | models.QuerySet[M],
+    feld: str,
+    wert: Any,
+    *,
+    defaults: dict[str, Any] | None = None,
+    **lookup: Any,
+) -> tuple[M, bool]:
     """``update_or_create`` mit einem verschlüsselten Feld als Schlüssel (Vergleich nach dem Entschlüsseln)."""
     objekt = erster_mit(manager.filter(**lookup), feld, wert)
     if objekt is None:
