@@ -372,6 +372,8 @@ def import_protocol_entries(organization: Organization, membership: Membership, 
             priority="medium",
             position=selectors.next_position(organization, "todo"),
             related_faction_meeting=entry.meeting,
+            # Wie die Einzelübernahme: Aufgaben aus einem nichtöffentlichen TOP bleiben im nichtöffentlichen Teil
+            related_faction_agenda_item=entry.agenda_item,
             related_protocol_entry=entry,
         )
         log_activity(task, membership, "created")

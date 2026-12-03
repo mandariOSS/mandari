@@ -35,6 +35,15 @@ class Base(DeclarativeBase):
     pass
 
 
+class ModifiedWithEvent:
+    """
+    Spalte aller Objekte des RIS-Bestands: letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat
+    (``modified`` ohne Zeitstempel der Quelle, Issue #1229; ``database._stamp_update``).
+    """
+
+    public_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class OParlSource(Base):
     """A registered OParl data source (e.g., a city's RIS API)."""
 
@@ -82,7 +91,7 @@ class OParlSource(Base):
     bodies: Mapped[list["OParlBody"]] = relationship(back_populates="source", cascade="all, delete-orphan")
 
 
-class OParlBody(Base):
+class OParlBody(Base, ModifiedWithEvent):
     """A body/municipality (Kommune/Körperschaft)."""
 
     __tablename__ = "oparl_bodies"
@@ -147,7 +156,7 @@ class OParlBody(Base):
     )
 
 
-class OParlMeeting(Base):
+class OParlMeeting(Base, ModifiedWithEvent):
     """A meeting (Sitzung)."""
 
     __tablename__ = "oparl_meetings"
@@ -197,7 +206,7 @@ class OParlMeeting(Base):
     files: Mapped[list["OParlFile"]] = relationship(back_populates="meeting", cascade="all, delete-orphan")
 
 
-class OParlPaper(Base):
+class OParlPaper(Base, ModifiedWithEvent):
     """A paper/document (Vorlage/Vorgang)."""
 
     __tablename__ = "oparl_papers"
@@ -259,7 +268,7 @@ class OParlPaper(Base):
     )
 
 
-class OParlPerson(Base):
+class OParlPerson(Base, ModifiedWithEvent):
     """A person (council member)."""
 
     __tablename__ = "oparl_persons"
@@ -301,7 +310,7 @@ class OParlPerson(Base):
     memberships: Mapped[list["OParlMembership"]] = relationship(back_populates="person", cascade="all, delete-orphan")
 
 
-class OParlOrganization(Base):
+class OParlOrganization(Base, ModifiedWithEvent):
     """An organization (Gremium/Fraktion)."""
 
     __tablename__ = "oparl_organizations"
@@ -345,7 +354,7 @@ class OParlOrganization(Base):
     )
 
 
-class OParlAgendaItem(Base):
+class OParlAgendaItem(Base, ModifiedWithEvent):
     """An agenda item (Tagesordnungspunkt)."""
 
     __tablename__ = "oparl_agenda_items"
@@ -412,7 +421,7 @@ class OParlFileBlob(Base):
     remote_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class OParlFile(Base):
+class OParlFile(Base, ModifiedWithEvent):
     """A file/document attachment."""
 
     __tablename__ = "oparl_files"
@@ -502,7 +511,7 @@ class OParlFile(Base):
     meeting: Mapped["OParlMeeting | None"] = relationship(back_populates="files")
 
 
-class OParlLocation(Base):
+class OParlLocation(Base, ModifiedWithEvent):
     """A location."""
 
     __tablename__ = "oparl_locations"
@@ -542,7 +551,7 @@ class OParlLocation(Base):
     body: Mapped["OParlBody | None"] = relationship(back_populates="locations")
 
 
-class OParlConsultation(Base):
+class OParlConsultation(Base, ModifiedWithEvent):
     """A consultation."""
 
     __tablename__ = "oparl_consultations"
@@ -585,7 +594,7 @@ class OParlConsultation(Base):
     paper: Mapped["OParlPaper | None"] = relationship(back_populates="consultations")
 
 
-class OParlMembership(Base):
+class OParlMembership(Base, ModifiedWithEvent):
     """A membership (Person in Organization)."""
 
     __tablename__ = "oparl_memberships"
@@ -627,7 +636,7 @@ class OParlMembership(Base):
     organization: Mapped["OParlOrganization | None"] = relationship(back_populates="memberships")
 
 
-class OParlLegislativeTerm(Base):
+class OParlLegislativeTerm(Base, ModifiedWithEvent):
     """A legislative term (Wahlperiode)."""
 
     __tablename__ = "oparl_legislative_terms"
