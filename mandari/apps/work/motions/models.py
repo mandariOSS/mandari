@@ -508,9 +508,15 @@ class DocumentFolder(models.Model):
         return self.ki_quelle or any(ancestor.ki_quelle for ancestor in self.get_ancestors())
 
     def is_shared_with_guests(self) -> bool:
-        """Ist dieser Ordner (direkt oder über einen übergeordneten Ordner) für Gäste freigegeben?"""
+        """
+        Ist dieser Ordner (direkt oder über einen übergeordneten Ordner) für Gäste oder andere Organisationen
+        freigegeben (Issue #582)? Verschieben dorthin ist dann eine Freigabe.
+        """
         folder_ids = [self.id, *(ancestor.id for ancestor in self.get_ancestors())]
-        return FolderGuestShare.objects.filter(folder_id__in=folder_ids).exists()
+        return (
+            FolderGuestShare.objects.filter(folder_id__in=folder_ids).exists()
+            or OrganizationShare.objects.filter(folder_id__in=folder_ids).exists()
+        )
 
     def guest_move_denied(self, new_parent: "DocumentFolder | None", membership) -> str:
         """
@@ -531,6 +537,9 @@ class DocumentFolder(models.Model):
             .exclude(folder_id__in=old_ids)
             .values_list("created_by_id", flat=True)
         )
+        # Ordner-Freigaben an andere Organisationen (Issue #582): Person der Freigabe über ihre Mitgliedschaft
+        organisationen = OrganizationShare.objects.filter(folder_id__in=new_ids).exclude(folder_id__in=old_ids)
+        creators |= set(organisationen.values_list("created_by__user_id", flat=True))
         if not creators:
             return ""
         folder_ids = [self.id, *(folder.id for folder in self.get_descendants())]
@@ -838,10 +847,12 @@ KI_FOLDER_MOVE_DENIED = (
 
 #: Feste Meldungen zu Ordnern, die für Gäste freigegeben sind (Issue #582)
 GUEST_FOLDER_MOVE_DENIED = (
-    "Dieser Ordner ist für Gäste freigegeben. Dorthin verschiebt nur, wer das Dokument freigeben darf."
+    "Dieser Ordner ist für Gäste oder andere Organisationen freigegeben. Dorthin verschiebt nur, wer das Dokument "
+    "freigeben darf."
 )
 GUEST_FOLDER_SUBTREE_DENIED = (
-    "Der Zielordner ist für Gäste freigegeben, und dieser Ordner enthält Dokumente, die Sie nicht freigeben dürfen."
+    "Der Zielordner ist für Gäste oder andere Organisationen freigegeben, und dieser Ordner enthält Dokumente, die "
+    "Sie nicht freigeben dürfen."
 )
 
 
@@ -1622,8 +1633,14 @@ class Motion(EncryptionMixin, models.Model):
             if share.motion_id:
                 if self.visibility != "private":
                     result.append(share)
-            elif self._folder_share_applies(share.created_by.user_id if share.created_by else None):
-                result.append(share)
+            else:
+                freigebend = share.created_by.user_id if share.created_by else None
+                # Entwürfe gehen über einen Ordner nur nach außen, wenn die freigebende Person sie selbst schreibt
+                entwurf_anderer = self.status == "draft" and (
+                    freigebend is None or self.author is None or self.author.user_id != freigebend
+                )
+                if self._folder_share_applies(freigebend) and not entwurf_anderer:
+                    result.append(share)
         return result
 
     def _external_access_level(self, membership) -> str:
@@ -2290,6 +2307,9 @@ def shared_with_q(membership) -> models.Q | None:
             applies = models.Q(visibility="organization")
             if user_id is not None:
                 applies |= models.Q(visibility="shared", author__user_id=user_id)
+            # Entwürfe nur, wenn die freigebende Person sie selbst schreibt (wie Motion._external_shares)
+            eigene_entwuerfe = models.Q(author__user_id=user_id) if user_id is not None else models.Q(pk__in=[])
+            applies &= ~models.Q(status="draft") | eigene_entwuerfe
             condition |= models.Q(organization_id=org_id, folder_id__in=subtrees[folder_id]) & applies
     return condition
 

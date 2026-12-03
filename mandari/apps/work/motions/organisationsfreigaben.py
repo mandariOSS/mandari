@@ -42,6 +42,29 @@ SPIEGEL_EINGANG: Final = "Eingehende Freigabe einer anderen Organisation"
 #: Recht, mit dem eine Organisation ihre Freigaben verwaltet (ausgehend und eingehend) und benachrichtigt wird
 VERWALTEN: Final = "guests.manage"
 
+#: Höchstens so viele neue Freigaben an Organisationen je Organisation in 24 Stunden (gegen Massenversand von
+#: Mitteilungen über Kurznamen)
+NEUE_JE_TAG: Final = 50
+
+
+class _OhneAnfrage:
+    """
+    Anfrage ohne Angaben für Einträge über die Mandantengrenze: Das Prüfprotokoll der anderen Organisation erhält weder
+    IP-Adresse noch Browserkennung der handelnden Person (``audit.log_event`` nähme sie sonst aus der Anfrage).
+    """
+
+    META: dict[str, str] = {}
+    membership = None
+
+
+OHNE_ANFRAGE: Final = _OhneAnfrage()
+
+
+def zu_viele_neue(organization: Any) -> bool:
+    """Hat die Organisation in den letzten 24 Stunden schon ``NEUE_JE_TAG`` Freigaben an Organisationen angelegt?"""
+    seit = timezone.now() - dt.timedelta(hours=24)
+    return OrganizationShare.objects.filter(organization=organization, created_at__gte=seit).count() >= NEUE_JE_TAG
+
 
 def partei_wurzeln(organization: Any) -> set[Any]:
     """Kennungen der obersten Parteien (Wurzeln im Parteibaum) aller Parteien der Organisation."""
@@ -231,6 +254,7 @@ def spiegel(share: OrganizationShare, aktion: str, **angaben: Any) -> None:
         organization=share.recipient,
         membership=None,
         changes={"von": share.organization.name, "art": "Ordner" if share.folder_id else "Dokument", **angaben},
+        request=OHNE_ANFRAGE,
         object_repr=SPIEGEL_EINGANG,
     )
 

@@ -75,10 +75,14 @@ ist.
 
 ### 3. Was eine Freigabe erfasst
 
-- Ein **Dokument**, solange es nicht privat ist. Wer ein privates Dokument teilt, stellt es dabei auf „Geteilt“; wird
-  es wieder privat, enden seine Freigaben an Organisationen (Prüfprotokoll).
+- Ein **Dokument**, solange es nicht privat ist. Ein privates Dokument wird nur nach ausdrücklicher Bestätigung auf
+  „Geteilt“ gestellt, weil es dann auch über Ordner-Freigaben der Person lesbar wird; wird es wieder privat, enden
+  seine Freigaben an Organisationen (Prüfprotokoll).
 - Ein **Ordner** samt Unterordnern, auch künftigen: die organisationsweiten Dokumente darin und die geteilten
-  Dokumente der freigebenden Person, nie private (Regel wie bei Ordner-Freigaben an Gäste).
+  Dokumente der freigebenden Person, nie private (Regel wie bei Ordner-Freigaben an Gäste). Entwürfe gehen über einen
+  Ordner nur nach außen, wenn die freigebende Person sie selbst schreibt.
+- Wer ein Dokument oder einen Ordner in einen geteilten Ordner verschiebt, gibt es frei; das darf nur, wer es auch
+  teilen darf (wie bei Ordnern für Gäste).
 - Nie „Nichtöffentliche Vorgänge“ (#873), nie Dokumente im Papierkorb.
 - **Stufe:** zunächst nur Lesen. Kommentieren und Bearbeiten über Organisationsgrenzen brauchen den Editor und die
   Live-Bearbeitung im Kontext von B und folgen in einem eigenen Schritt.
@@ -89,7 +93,9 @@ ist.
   nächsten Aufruf nicht mehr. B kann eingehende Freigaben selbst entfernen (`work.organization_share.decline`).
 - Ein Ablaufdatum (`expires_at`) wirkt sofort in jeder Abfrage.
 - Anlegen, Ändern, Entziehen und Entfernen stehen im Prüfprotokoll von A (Hash-Kette) und als Spiegel ohne Titel im
-  Prüfprotokoll von B. Die Mitglieder von B mit „Gastzugänge und Freigaben verwalten“ werden benachrichtigt; die
+  Prüfprotokoll von B. Einträge über die Mandantengrenze tragen keine IP-Adresse und keine Browserkennung der
+  handelnden Person. Je Organisation entstehen höchstens 50 neue Freigaben in 24 Stunden (gegen Massenversand von
+  Mitteilungen über Kurznamen). Die Mitglieder von B mit „Gastzugänge und Freigaben verwalten“ werden benachrichtigt; die
   Mitteilung nennt Titel, Organisation und Stufe, nie den Inhalt.
 
 ### 5. Eine Zugriffsregel

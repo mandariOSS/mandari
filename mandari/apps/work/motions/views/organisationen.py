@@ -130,9 +130,11 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
             inhalt["organization"] = request.POST["organization"]
         elif request.POST.get("short_name", "").strip():
             inhalt["short_name"] = request.POST["short_name"].strip()
-        if request.POST.get("expires_on"):
-            inhalt["expires_on"] = request.POST["expires_on"]
+        # Leer heißt ohne Ablauf; so lässt sich eine abgelaufene Freigabe durch erneutes Teilen wieder öffnen
+        inhalt["expires_on"] = request.POST.get("expires_on") or None
         inhalt["allow_download"] = request.POST.get("allow_download") == "1"
+        if motion is not None and request.POST.get("make_shared") == "1":
+            inhalt["make_shared"] = True
         ergebnis = ausfuehren(request, BEFEHL_ANLEGEN, inhalt)
         _meldung(request, ergebnis, "Geteilt. Die Organisation findet es unter „Mit uns geteilt“.")
         return redirect(self._adresse())
@@ -251,6 +253,8 @@ class _GeteiltesDokumentMixin:
             organization=motion.organization,
             membership=None,
             changes={"art": art, "organisation": self.organization.name, **angaben},
+            # Keine IP-Adresse und Browserkennung der lesenden Person ins Protokoll der Eigentümerin
+            request=dienst.OHNE_ANFRAGE,
             is_internal=False,
             object_repr="Dokument",
         )

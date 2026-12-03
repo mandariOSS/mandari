@@ -29,7 +29,7 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
     </c-rahmen.abschnitt>
 
     <c-rahmen.abschnitt titel="Organisation hinzufügen" titel_id="hinzufuegen-titel" class="mt-8">
-        <c-rahmen.satz eng>Mitglieder der Organisation lesen {% if ziel_ordner %}die Dokumente des Ordners{% else %}das Dokument{% endif %} in ihrem Arbeitsbereich, mit ihren eigenen Rechten dort. Gäste der Organisation sehen nichts.{% if ziel_dokument and ziel_dokument.visibility == "private" %} Das Dokument ist privat und wird beim Teilen auf „Geteilt“ gestellt.{% endif %}</c-rahmen.satz>
+        <c-rahmen.satz eng>Mitglieder der Organisation lesen {% if ziel_ordner %}die Dokumente des Ordners{% else %}das Dokument{% endif %} in ihrem Arbeitsbereich, mit ihren eigenen Rechten dort. Gäste der Organisation sehen nichts.</c-rahmen.satz>
         {% if mit_partei %}
         <form method="get" action="{{ adresse }}" role="search" aria-label="Organisationen Ihrer Partei suchen" class="mt-4 flex flex-wrap items-center gap-2 max-w-xl">
             <c-form.suche id="organisation-suche" wert="{{ suche }}" label="Organisation Ihrer Partei suchen" platzhalter="Organisation Ihrer Partei, mindestens 3 Zeichen" class="flex-1 min-w-56" />
@@ -67,6 +67,10 @@ die Befehle work.organization_share.create und .revoke (TeilenMitOrganisationenV
                 <c-form.field name="expires_on" id="gilt-bis" type="date" label="Gilt bis (optional)" dicht />
                 <c-form.checkbox name="allow_download" id="herunterladen" value="1" checked dicht class="min-h-9" label="Herunterladen erlauben (PDF, Word, Anhänge)" />
             </div>
+            {% if ziel_dokument and ziel_dokument.visibility == "private" %}
+            <c-form.checkbox name="make_shared" id="auf-geteilt" value="1" dicht data-testid="auf-geteilt"
+                             label="Das Dokument ist privat. Beim Teilen auf „Geteilt“ stellen: Dann lesen auch Gäste und Organisationen mit, für die Sie einen Ordner darüber freigegeben haben." />
+            {% endif %}
             <c-ui.button type="submit" size="sm" icon="share-2">Zum Lesen teilen</c-ui.button>
         </form>
     </c-rahmen.abschnitt>

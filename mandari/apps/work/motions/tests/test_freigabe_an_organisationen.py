@@ -95,7 +95,9 @@ def welt(tmp_path: Any) -> Any:
         dokumente = {
             "direkt": _dokument(a, autor, "Radweg", "shared"),
             "privat_direkt": _dokument(a, autor, "Notiz", "shared"),
-            "org_im_ordner": _dokument(a, vorsitz_a, "Haushaltsrede", "organization", unterordner),
+            "org_im_ordner": _dokument(
+                a, vorsitz_a, "Haushaltsrede", "organization", unterordner, status="internal_review"
+            ),
             "privat_im_ordner": _dokument(a, autor, "Entwurf privat", "private", ordner),
             "geteilt_eigen": _dokument(a, autor, "Antrag Kita", "shared", ordner),
             "geteilt_fremd": _dokument(a, vorsitz_a, "Vorsitz intern", "shared", ordner),
@@ -272,12 +274,73 @@ def test_nichtoeffentliche_vorgaenge_nie(welt: Welt) -> None:
 # =============================================================================
 
 
-def test_privates_dokument_wird_geteilt(welt: Welt) -> None:
+def test_privates_dokument_nur_mit_bestaetigung(welt: Welt) -> None:
     motion = _dokument(welt.a, welt.autor, "Privat", "private")
-    assert _teilen(welt, document=str(motion.pk), organization=str(welt.b.pk)).status_code in (200, 201)
+    assert _teilen(welt, document=str(motion.pk), organization=str(welt.b.pk)).status_code == 422
+    motion.refresh_from_db()
+    assert motion.visibility == "private" and not OrganizationShare.objects.exists()
+    antwort = _teilen(welt, document=str(motion.pk), organization=str(welt.b.pk), make_shared=True)
+    assert antwort.status_code in (200, 201)
     motion.refresh_from_db()
     assert motion.visibility == "shared"
     assert motion.access_level(welt.leser_b) == "view"
+
+
+def test_entwuerfe_anderer_nicht_ueber_ordner(welt: Welt) -> None:
+    """Eine Ordner-Freigabe gibt Entwürfe nur nach außen, wenn die freigebende Person sie selbst schreibt."""
+    fremd = _dokument(welt.a, welt.vorsitz_a, "Entwurf Vorsitz", "organization", welt.ordner, status="draft")
+    eigen = _dokument(welt.a, welt.autor, "Entwurf eigen", "organization", welt.ordner, status="draft")
+    _geteilt(welt)
+    assert fremd.access_level(welt.leser_b) == "none"
+    assert eigen.access_level(welt.leser_b) == "view"
+    liste = set(Motion.shared_with(welt.leser_b).values_list("id", flat=True))
+    assert eigen.pk in liste and fremd.pk not in liste
+
+
+def test_verschieben_in_geteilten_ordner_braucht_freigaberecht(welt: Welt) -> None:
+    _geteilt(welt)
+    bearbeiter = _mitglied(welt.a, "motions.view", "motions.view_drafts", "motions.edit", "motions.edit_all")
+    motion = _dokument(welt.a, welt.autor, "Außerhalb", "organization")
+    assert motion.can_edit(bearbeiter) and not motion.can_share(bearbeiter)
+    assert motion.guest_folder_move_denied(welt.unterordner, bearbeiter)
+    antwort = _api(
+        bearbeiter, "work.document.move_selection", {"documents": [str(motion.pk)], "folder": str(welt.unterordner.pk)}
+    )
+    assert antwort.status_code in (200, 201) and antwort.json()["data"]["moved"] == 0
+    neuer_ordner = DocumentFolder.objects.create(organization=welt.a, name="Neu", created_by=welt.autor)
+    _dokument(welt.a, welt.vorsitz_a, "Im neuen Ordner", "organization", neuer_ordner)
+    assert neuer_ordner.guest_move_denied(welt.ordner, bearbeiter)
+
+
+def test_erneut_teilen_ohne_datum_hebt_ablauf_auf(welt: Welt) -> None:
+    _geteilt(welt)
+    OrganizationShare.objects.update(expires_at=timezone.now() - dt.timedelta(days=1))
+    client = Client()
+    client.force_login(welt.autor.user)
+    motion = welt.dokumente["direkt"]
+    adresse = reverse("work:document_organisationen", kwargs={"org_slug": welt.a.slug, "motion_id": motion.pk})
+    client.post(adresse, {"aktion": "anlegen", "organization": str(welt.b.pk), "expires_on": "", "allow_download": "1"})
+    assert OrganizationShare.objects.get(motion=motion).expires_at is None
+    assert motion.access_level(welt.leser_b) == "view"
+
+
+def test_keine_ip_ueber_die_mandantengrenze(welt: Welt) -> None:
+    client = Client(REMOTE_ADDR="203.0.113.7", HTTP_USER_AGENT="Testbrowser")
+    client.force_login(welt.autor.user)
+    motion = welt.dokumente["direkt"]
+    adresse = reverse("work:document_organisationen", kwargs={"org_slug": welt.a.slug, "motion_id": motion.pk})
+    client.post(adresse, {"aktion": "anlegen", "organization": str(welt.b.pk), "allow_download": "1"})
+    spiegel = FactionAuditLog.objects.get(organization=welt.b, model_name="OrganizationShare")
+    assert spiegel.ip_address is None and spiegel.user_agent == ""
+
+
+def test_mengengrenze(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dienst, "NEUE_JE_TAG", 1)
+    assert _teilen(welt, document=str(welt.dokumente["direkt"].pk), organization=str(welt.b.pk)).status_code in (
+        200,
+        201,
+    )
+    assert _teilen(welt, folder=str(welt.ordner.pk), organization=str(welt.b.pk)).status_code == 422
 
 
 def test_protokoll_und_benachrichtigung(welt: Welt) -> None:

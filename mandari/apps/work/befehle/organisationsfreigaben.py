@@ -43,6 +43,13 @@ NICHT_IM_VERZEICHNIS: Final = (
 )
 NICHT_TEILBAR: Final = "Nichtöffentliche Unterlagen lassen sich nicht teilen."
 ABLAUF_VERGANGEN: Final = "Das Datum liegt in der Vergangenheit."
+PRIVAT_BESTAETIGEN: Final = (
+    "Das Dokument ist privat. Teilen setzt „Geteilt“ voraus; bitte bestätigen Sie das (make_shared). Dann lesen auch "
+    "Gäste und Organisationen mit, für die Sie einen Ordner über dem Dokument freigegeben haben."
+)
+ZU_VIELE: Final = (
+    "Ihre Organisation hat heute schon sehr viele Freigaben angelegt. Bitte versuchen Sie es morgen erneut."
+)
 FREIGABE_UNBEKANNT: Final = "Die Freigabe ist nicht bekannt."
 
 
@@ -104,7 +111,10 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     ablauf = _ablauf(kontext)
 
     if motion is not None and motion.visibility == "private":
-        # Privat heißt privat: Wer ein privates Dokument teilt, stellt es bewusst auf „Geteilt“
+        # Privat heißt privat: Wer ein privates Dokument teilt, stellt es ausdrücklich auf „Geteilt“ (das öffnet es auch
+        # über Ordner-Freigaben der Person)
+        if not kontext.inhalt.get("make_shared"):
+            raise CommandError.rule(PRIVAT_BESTAETIGEN, "make_shared")
         motion.visibility = "shared"
         motion.save(update_fields=["visibility", "updated_at"])
         kontext.protokoll("update", motion, beschreibung=DOKUMENT, sichtbarkeit="shared")
@@ -115,6 +125,8 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         .first()
     )
     if freigabe is None:
+        if dienst.zu_viele_neue(kontext.organization):
+            raise CommandError.rule(ZU_VIELE)
         freigabe = OrganizationShare(
             organization=kontext.organization,
             motion=motion,
@@ -194,6 +206,7 @@ def entfernen(kontext: Kontext) -> HandlerResult:
         organization=freigabe.organization,
         membership=None,
         changes={**dienst.angaben(freigabe), "entfernt_von": "empfangende Organisation"},
+        request=dienst.OHNE_ANFRAGE,
     )
     freigabe.delete()
     return quittung
