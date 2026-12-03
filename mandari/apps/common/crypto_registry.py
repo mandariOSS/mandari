@@ -397,7 +397,7 @@ ENCRYPTED_FIELDS += (
     ),
     *_text("session.SessionMonthlyRate", "legal_basis", "name", paths=_SESSION),
     *_text("session.SessionNiederschriftVorschlag", "vote_result", paths=("meeting__tenant",)),
-    *_text("session.SessionPaperVersionFile", "name", paths=("blob__tenant",)),
+    *_text("session.SessionPaperVersionFile", "name", paths=("version__tenant",)),
     *_text(
         "session.SessionProtocol", "approval_note", "chair_name", "content", "recorder_name", paths=("meeting__tenant",)
     ),

@@ -125,7 +125,10 @@ def _frisch(tenant: SessionTenant) -> SessionTenant:
 
 
 def _letzter_eintrag(tenant: SessionTenant, **filter: Any) -> SessionAuditLog:
-    eintrag = SessionAuditLog.objects.filter(tenant=tenant, **filter).order_by("-seq").first()
+    # Die Änderungen sind verschlüsselt (#1695): der Schlüssel wird nach dem Laden geprüft
+    schluessel = filter.pop("changes__has_key", None)
+    eintraege = SessionAuditLog.objects.filter(tenant=tenant, **filter).order_by("-seq")
+    eintrag = next((e for e in eintraege if schluessel is None or schluessel in (e.changes or {})), None)
     assert eintrag is not None
     return eintrag
 

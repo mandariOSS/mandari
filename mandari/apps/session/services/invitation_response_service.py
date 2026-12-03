@@ -33,6 +33,7 @@ from django.utils import timezone
 
 from apps.common import mail
 from apps.common.email import render_email
+from apps.common.feldverschluesselung import sortiert
 from apps.session import audit
 from apps.session.models import (
     SessionAttendance,
@@ -612,12 +613,14 @@ def substitution_requests(attendance: SessionAttendance | None) -> list[SessionI
     """Vertretungsanfragen, die nach der Absage dieser Person verschickt wurden (für die Rückmeldeseite)."""
     if attendance is None or not attendance.substitute_requested or attendance.substitutes_notified_at is None:
         return []
-    return list(
+    # Der Name ist verschlüsselt (#1695): sortiert wird nach dem Laden
+    return sortiert(
         SessionInvitationRecipient.objects.filter(
             dispatch__meeting_id=attendance.meeting_id,
             dispatch__dispatch_type="substitution",
             substitute_for_id=attendance.person_id,
-        ).order_by("name")
+        ),
+        "name",
     )
 
 
@@ -717,7 +720,7 @@ def meeting_overview(meeting: SessionMeeting, *, include_reasons: bool) -> Meeti
     recipients = list(
         SessionInvitationRecipient.objects.filter(dispatch__meeting=meeting)
         .select_related("dispatch", "person", "substitute_for")
-        .order_by("dispatch__sent_at", "name")
+        .order_by("dispatch__sent_at", "created_at")  # Name verschlüsselt (#1695)
     )
     attendances = {
         a.person_id: a

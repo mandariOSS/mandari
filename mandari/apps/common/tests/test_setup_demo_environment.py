@@ -182,7 +182,12 @@ class TestBasisdemo:
         )
         self.aufbauen()
         vorher = {m.__name__: m._default_manager.count() for m in modelle}
-        vorlage = SessionPaper.objects.get(source_application__title=DEMO_ANTRAG_TRINKBRUNNEN)
+        # Der Titel ist verschlüsselt (#1695): verglichen wird nach dem Laden
+        vorlage = next(
+            p
+            for p in SessionPaper.objects.exclude(source_application=None).select_related("source_application")
+            if p.source_application.title == DEMO_ANTRAG_TRINKBRUNNEN
+        )
 
         self.aufbauen()
         assert {m.__name__: m._default_manager.count() for m in modelle} == vorher

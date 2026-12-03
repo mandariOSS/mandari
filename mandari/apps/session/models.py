@@ -5120,7 +5120,7 @@ class SessionPaperVersionFile(Mandantenbezug, ImmutableRecord):
     """
 
     #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
-    mandanten_pfad = "blob__tenant"
+    mandanten_pfad = "version__tenant"  # der Blob kann fehlen (Anlage nicht mehr im Speicher)
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     version = models.ForeignKey(
@@ -6415,7 +6415,10 @@ class SessionAPIToken(Mandantenbezug, models.Model):
     def record_usage(self, ip_address: str = None):
         """Record token usage."""
         self.last_used_at = timezone.now()
-        self.last_used_ip = ip_address
+        # Nur gültige Adressen, normalisiert (früher prüfte das die inet-Spalte; verschlüsselt ist es Text, #1695)
+        from apps.common.audit_chain import normalize_ip
+
+        self.last_used_ip = normalize_ip(ip_address)
         self.usage_count += 1
         self.save(update_fields=["last_used_at", "last_used_ip", "usage_count"])
 

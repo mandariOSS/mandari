@@ -20,7 +20,7 @@ from unittest import mock
 import pytest
 from django.contrib.messages import get_messages
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import fuer_update, pks_wo
 from apps.session import audit
 from apps.session.models import (
     SessionAgendaItem,
@@ -102,7 +102,9 @@ def test_genehmigung_sieht_die_bearbeitung_nach_dem_laden() -> None:
 def test_workflow_schritt_schreibt_nur_seine_felder() -> None:
     w = welt(status="review", four_eyes=True)
     protokoll = _lesestand(w)
-    SessionProtocol.objects.filter(pk=protokoll.pk).update(content_edited_by=w.zweite, content="Neuer Stand")
+    SessionProtocol.objects.filter(pk=protokoll.pk).update(
+        content_edited_by=w.zweite, **fuer_update(protokoll, {"content": "Neuer Stand"})
+    )
 
     protocol_service.perform_action(protokoll, "approve", user=w.genehmiger, data={})
 
@@ -198,7 +200,9 @@ def test_erneuerung_nimmt_den_stand_unter_der_sperre() -> None:
     protocol_service.perform_action(_lesestand(w), "publish", user=w.genehmiger, data={})
     assert "Radweg Hauptstraße" in _oeffentliche_dateien(w)[0].text_content
     # Eine Änderung am allgemeinen Teil stößt die Erneuerung an …
-    SessionProtocol.objects.filter(pk=w.protokoll.pk).update(chair_name="Viktor Vorsitz")
+    SessionProtocol.objects.filter(pk=w.protokoll.pk).update(
+        **fuer_update(w.protokoll, {"chair_name": "Viktor Vorsitz"})
+    )
     echt = protocol_service.build_protocol_pdf
     aufrufe: list[int] = []
 

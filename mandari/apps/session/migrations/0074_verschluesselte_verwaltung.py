@@ -30,7 +30,7 @@ def ip_als_inet(modell, tabelle, spalte):
     def rueckwaerts(apps, schema_editor):
         alt = models.TextField(blank=True, null=True)
         neu = models.GenericIPAddressField(blank=True, null=True)
-        _spalte_aendern(apps, schema_editor, modell, tabelle, spalte, alt, neu, f'"{spalte}"::inet')
+        _spalte_aendern(apps, schema_editor, modell, tabelle, spalte, alt, neu, f"NULLIF(\"{spalte}\", '')::inet")
 
     return rueckwaerts
 

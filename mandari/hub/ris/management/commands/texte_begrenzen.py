@@ -57,8 +57,22 @@ def _modelle() -> list[tuple[str, type[Model]]]:
     return [("oparl_files", OParlFile), ("session_files", django_apps.get_model("session", "SessionFile"))]
 
 
+def _verschluesselt(model: type[Model]) -> bool:
+    """Text mit dem Mandantenschlüssel verschlüsselt (Session-Anlagen, #1695): gemessen und gekürzt nach dem Laden."""
+    from apps.common.feldverschluesselung import VERSCHLUESSELTE_FELDKLASSEN
+
+    return isinstance(model._meta.get_field("text_content"), VERSCHLUESSELTE_FELDKLASSEN)
+
+
 def _ueber_der_grenze(model: type[Model]) -> list[tuple[Any, int]]:
     """(Kennung, Zeichen) der Dateien mit mehr als ``MAX_TEXT_CHARS`` Zeichen Text, längste zuerst."""
+    if _verschluesselt(model):
+        lang = [
+            (pk, len(text))
+            for pk, text in model._default_manager.values_list("pk", "text_content").iterator(chunk_size=200)
+            if text and len(text) > MAX_TEXT_CHARS
+        ]
+        return sorted(lang, key=lambda zeile: -zeile[1])
     # Vorfilter in Bytes: Mehr Zeichen als die Grenze hat nur, wer mindestens so viele Bytes hat
     kandidaten = list(
         model._default_manager.alias(laenge_bytes=_Bytes("text_content"))
@@ -87,6 +101,17 @@ def _kuerzen(model: type[Model], kennungen: Sequence[Any]) -> list[Any]:
     Texte der Dateien in der Datenbank auf ``MAX_TEXT_CHARS`` Zeichen kürzen, nur solange sie länger sind (Bedingung
     im ``UPDATE``). Rückgabe: Kennungen der geänderten Dateien.
     """
+    if _verschluesselt(model):
+        # In der Datenbank gekürzt wäre der Geheimtext zerstört: nach dem Laden kürzen, beim Speichern verschlüsseln
+        geaendert_: list[Any] = []
+        with transaction.atomic():
+            for datei in model._default_manager.select_for_update().filter(pk__in=list(kennungen)):
+                text = getattr(datei, "text_content", "") or ""
+                if len(text) > MAX_TEXT_CHARS:
+                    datei.text_content = text[:MAX_TEXT_CHARS]
+                    datei.save(update_fields=["text_content", "updated_at"])
+                    geaendert_.append(datei.pk)
+        return geaendert_
     werte: dict[str, Any] = {"text_content": Substr("text_content", 1, MAX_TEXT_CHARS), "updated_at": timezone.now()}
     if model is OParlFile:
         vermerk = truncation_note(MAX_TEXT_CHARS)

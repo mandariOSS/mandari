@@ -169,8 +169,7 @@ paper.resolution_text = "Der Rat möge beschließen."
 paper.save()
 check(
     "Audit: Beschlusstext-Änderung erzeugt Eintrag",
-    entries(paper, "update").filter(changes__has_key="resolution_text").exists()
-    or any("resolution_text" in e.changes for e in entries(paper, "update")),
+    any("resolution_text" in e.changes for e in entries(paper, "update")),
 )
 
 paper.status = "approved"
