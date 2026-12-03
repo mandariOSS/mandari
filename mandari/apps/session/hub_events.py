@@ -46,14 +46,15 @@ from __future__ import annotations
 import logging
 import traceback
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Final
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import F, Max, Q
+from django.utils import timezone
 
 from apps.session import oparl_publication
 from apps.session.models import (
@@ -70,7 +71,7 @@ from apps.session.models import (
     SessionTenant,
 )
 from hub.live import ereignisse as live
-from hub.ris.mapping.session import SessionUris
+from hub.ris.mapping.session import SessionUris, public_modified
 from hub.ris.retraction import Draft
 from hub.ris.session_events import (
     AgendaItemState,
@@ -95,6 +96,20 @@ from hub.ris.session_events import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Objekte der Schnittstelle mit ``public_modified_at`` und ``nonpublic_updated_at`` je Art ihrer Adresse
+STAMPED: Final[dict[str, type[Any]]] = {
+    "body": SessionTenant,
+    "legislativeterm": SessionLegislativeTerm,
+    "organization": SessionOrganization,
+    "person": SessionPerson,
+    "membership": SessionOrganizationMembership,
+    "meeting": SessionMeeting,
+    "agendaitem": SessionAgendaItem,
+    "paper": SessionPaper,
+    "consultation": SessionConsultation,
+    "file": SessionFile,
+}
 
 AUS: Final = "aus"
 SCHATTEN: Final = "schatten"
@@ -154,6 +169,21 @@ class Reader:
     def __init__(self, tenant: Any) -> None:
         self.tenant_id = tenant.pk
         self.open = interface_open(tenant)
+        #: Je gelesenem Objekt (Art der Adresse, Kennung): ``updated_at`` und ``modified`` beim ersten Lesen (vor der
+        #: Änderung) und ``updated_at`` beim letzten (danach), für ``Tracker._stamp``
+        self.first: dict[tuple[str, uuid.UUID], tuple[Any, Any]] = {}
+        self.last: dict[tuple[str, uuid.UUID], Any] = {}
+
+    def _note(self, kind: str, obj: Any) -> None:
+        key = (kind, obj.pk)
+        self.first.setdefault(key, (obj.updated_at, public_modified(obj)))
+        self.last[key] = obj.updated_at
+
+    def _seen(self, kind: str, objects: Iterable[Any]) -> Iterator[Any]:
+        """Die Objekte durchreichen und ihre Zeitstempel festhalten (``first``, ``last``)."""
+        for obj in objects:
+            self._note(kind, obj)
+            yield obj
 
     def is_published(self, obj: Any) -> bool:
         """Liefert die Schnittstelle das Objekt aus (``oparl_publication``, nur bei freigeschalteter Schnittstelle)?"""
@@ -175,7 +205,10 @@ class Reader:
         meetings = SessionMeeting.objects.filter(tenant_id=self.tenant_id, pk__in=ids).prefetch_related(
             "joint_organizations"
         )
-        return {meeting.pk: meeting_state(meeting, is_published=self.is_published) for meeting in meetings}
+        return {
+            meeting.pk: meeting_state(meeting, is_published=self.is_published)
+            for meeting in self._seen("meeting", meetings)
+        }
 
     def protocols(self, meeting_ids: set[uuid.UUID]) -> dict[uuid.UUID, tuple[ProtocolState, bool]]:
         """Niederschriften der Sitzungen (Schlüssel: Sitzung) und ob die Sitzung öffentlich ist."""
@@ -186,16 +219,19 @@ class Reader:
             .select_related("meeting", "public_file")
             .annotate(last_correction_at=Max("corrections__applied_at", filter=Q(corrections__status="applied")))
         )
-        return {
-            p.meeting_id: (protocol_state(p, interface_open=self.open), self.open and bool(p.meeting.is_public))
-            for p in protocols
-        }
+        found = {}
+        for p in protocols:
+            if p.public_file_id and p.public_file is not None:
+                # Die öffentliche Fassung ist eine Datei der Sitzung (eigene Meldung)
+                self._note("file", p.public_file)
+            found[p.meeting_id] = (protocol_state(p, interface_open=self.open), self.open and bool(p.meeting.is_public))
+        return found
 
     def papers(self, ids: set[uuid.UUID]) -> dict[uuid.UUID, PaperState]:
         if not ids:
             return {}
         papers = SessionPaper.objects.filter(tenant_id=self.tenant_id, pk__in=ids)
-        return {paper.pk: paper_state(paper, is_published=self.is_published) for paper in papers}
+        return {paper.pk: paper_state(paper, is_published=self.is_published) for paper in self._seen("paper", papers)}
 
     def body(self) -> RecordState | None:
         """
@@ -203,7 +239,10 @@ class Reader:
         nach dem gespeicherten Stand ausliefert.
         """
         tenant = SessionTenant.objects.filter(pk=self.tenant_id).first()
-        return None if tenant is None else body_state(tenant, published=interface_open(tenant))
+        if tenant is None:
+            return None
+        self._note("body", tenant)
+        return body_state(tenant, published=interface_open(tenant))
 
     def load(self, kind: str, scope: Q) -> dict[uuid.UUID, Any]:
         """Zustände der Sammlung ``kind`` (``KINDS``) im Bereich ``scope``."""
@@ -221,27 +260,29 @@ class Reader:
         """Stammdaten des Mandanten; die Schnittstelle liefert sie alle aus, sobald sie freigeschaltet ist."""
         if kind == "legislativeterm":
             terms = SessionLegislativeTerm.objects.filter(tenant_id=self.tenant_id).filter(scope)
-            return {term.pk: legislative_term_state(term, published=self.open) for term in terms}
+            return {term.pk: legislative_term_state(term, published=self.open) for term in self._seen(kind, terms)}
         if kind == "organization":
             orgs = SessionOrganization.objects.filter(tenant_id=self.tenant_id).filter(scope)
-            return {org.pk: organization_state(org, published=self.open) for org in orgs}
+            return {org.pk: organization_state(org, published=self.open) for org in self._seen(kind, orgs)}
         if kind == "person":
             persons = SessionPerson.objects.filter(tenant_id=self.tenant_id).filter(scope)
-            return {person.pk: person_state(person, published=self.open) for person in persons}
+            return {person.pk: person_state(person, published=self.open) for person in self._seen(kind, persons)}
         memberships = SessionOrganizationMembership.objects.filter(organization__tenant_id=self.tenant_id).filter(scope)
-        return {m.pk: membership_state(m, published=self.open) for m in memberships}
+        return {m.pk: membership_state(m, published=self.open) for m in self._seen(kind, memberships)}
 
     def _items(self, scope: Q) -> dict[uuid.UUID, AgendaItemState]:
         items = (
             SessionAgendaItem.objects.filter(meeting__tenant_id=self.tenant_id)
             .filter(scope)
             .select_related("meeting__tenant", "paper", "consultation")
+            # Einzelstimmen für die Erweiterungen des Zustands (``mandari:rollCall``), in einer Abfrage
+            .prefetch_related("votes")
         )
         return {
             item.pk: agenda_item_state(
                 item, is_published=self.is_published, implementation_public=self.implementation_public
             )
-            for item in items
+            for item in self._seen("agendaitem", items)
         }
 
     def _consultations(self, scope: Q) -> dict[uuid.UUID, ConsultationState]:
@@ -250,7 +291,10 @@ class Reader:
             .filter(scope)
             .select_related("paper", "meeting", "agenda_item__meeting")
         )
-        return {c.pk: consultation_state(c, is_published=self.is_published) for c in consultations}
+        return {
+            c.pk: consultation_state(c, is_published=self.is_published)
+            for c in self._seen("consultation", consultations)
+        }
 
     def _files(self, scope: Q) -> dict[uuid.UUID, FileState]:
         """Anlagen an Vorlagen, Sitzungen und TOPs; ohne die öffentliche Fassung der Niederschrift (eigene Meldung)."""
@@ -263,7 +307,7 @@ class Reader:
             # Der Zustand braucht den erkannten Text nicht
             .defer("text_content")
         )
-        return {f.pk: file_state(f, is_published=self.is_published) for f in files}
+        return {f.pk: file_state(f, is_published=self.is_published) for f in self._seen("file", files)}
 
 
 # =============================================================================
@@ -515,7 +559,10 @@ class Tracker:
         return self.reader.load(kind, self._scopes[kind] | Q(pk__in=list(self._before[kind])))
 
     def flush(self) -> int:
-        """Zustand danach lesen, Ereignisse bilden und schreiben (in der laufenden Transaktion)."""
+        """
+        Zustand danach lesen, Ereignisse bilden und schreiben (in der laufenden Transaktion); danach ``modified`` der
+        Schnittstelle festhalten (``_stamp``).
+        """
         written = 0
 
         def write() -> None:
@@ -540,6 +587,7 @@ class Tracker:
                 drafts.extend(events.protocol_drafts(before_protocol, after_protocol, meeting_full=full))
             drafts.extend(self._explicit)
             written = events.publish(drafts)
+            self._stamp(drafts)
             for event_type, broadcast, payload in self._course:
                 live.sitzung_melden(
                     event_type,
@@ -552,6 +600,33 @@ class Tracker:
 
         self._guard("Schreiben", write)
         return written
+
+    def _stamp(self, drafts: list[Draft]) -> None:
+        """
+        ``modified`` der Schnittstelle zu dieser Änderung festhalten (Issue #1229, ``mapping.session.public_modified``),
+        in derselben Transaktion:
+
+        - Objekte, die der Änderungsfeed zu den Ereignissen nennt (``SessionEvents.announced``): ``modified`` ist jetzt
+          (``updated_at``, eine frühere Markierung entfällt).
+        - Objekte, die sich geändert haben (``updated_at`` vor und nach der Änderung verschieden), ohne dass der Feed
+          sie nennt: Die Änderung ist nicht öffentlich. ``public_modified_at`` hält das ``modified`` davor fest,
+          ``nonpublic_updated_at`` das jetzige ``updated_at``; solange sich nichts weiter ändert, bleibt ``modified``.
+
+        Änderungen ohne Erfassung (Verwaltung, Wartung) verschieben ``updated_at`` und zeigen sich wie bisher.
+        """
+        announced = self.events.announced(drafts)
+        now = timezone.now()
+        shown: dict[str, list[uuid.UUID]] = {}
+        for (kind, key), (updated_before, modified_before) in self.reader.first.items():
+            ref = self.events.body_id if kind == "body" else self.events.ref(kind, key)
+            if ref in announced:
+                shown.setdefault(kind, []).append(key)
+            elif self.reader.last.get((kind, key), updated_before) != updated_before:
+                STAMPED[kind].objects.filter(pk=key).update(
+                    public_modified_at=modified_before, nonpublic_updated_at=F("updated_at")
+                )
+        for kind, keys in shown.items():
+            STAMPED[kind].objects.filter(pk__in=keys).update(updated_at=now, nonpublic_updated_at=None)
 
 
 #: Laufende Erfassung (je Thread bzw. Kontext): Innere ``track`` schließen sich ihr an

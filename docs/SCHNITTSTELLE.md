@@ -40,18 +40,21 @@ verwirrt Anwendungen, die Objekte an ihrer `id` erkennen. Der Einstieg ist desha
 verweist mit `system` auf das System des Aggregators (`/oparl/v1/system`).
 
 `kommparl:conformsTo` nennt nur Kennungen, deren Anforderungen die Installation vollständig erfüllt (kommParl,
-Kapitel 5): heute `https://schema.kommparl.de/0.1/`. Dieselbe Grundliste steht seit #1216 am `System` beider
+Kapitel 5): die Fassung `https://schema.kommparl.de/0.1/`, mit eingeschaltetem Änderungsfeed auch die Profile
+Änderungsfeed und Snapshot. Dieselbe Grundliste steht seit #1216 am `System` beider
 OParl-Ausgaben (`hub.api.kommparl.conforms_to`). Session ergänzt sie um die Profile Einreichung (bei eingeschaltetem
 OpenID-Connect-Anbieter) und Nichtöffentliches (bei `OPARL_NONPUBLIC_ENABLED`), siehe unten. Die Profile Änderungsfeed
-und Snapshot kämen hinzu, sobald die Installation den Feed anbietet (`OPARL_CHANGES_ENABLED`) und sie vollständig
-erfüllt sind (`PROFILES_FULFILLED`). Seit #1229 nennt der Feed auch das einbettende Objekt, wenn sich ein eingebettetes
+und Snapshot nennen beide Ausgaben, wenn die Installation den Feed anbietet (`OPARL_CHANGES_ENABLED`, alle
+Muss-Anforderungen erfüllt, `PROFILES_FULFILLED`); die Session-Schnittstelle nur, wenn der Mandant seine Änderungen selbst
+meldet (`SESSION_EVENTS=aktiv`). Seit #1229 nennt der Feed auch das einbettende Objekt, wenn sich ein eingebettetes
 ändert (Profil Änderungsfeed, Abschnitt „Vollständigkeit und Reihenfolge“; ADR A10, Nachtrag #1229), und jede
 Änderung des Bestands ergibt ein öffentliches Ereignis: auch Angaben, die mandari selbst ergänzt (erkannter Text,
 Seitenzahl, Größe und Prüfsumme einer Datei, Zusammenfassung und Antragsteller einer Vorlage; `hub.ris.anreicherung`,
 `ris.file.changed` mit `enriched`), und Dateien an nichtöffentlichen Tagesordnungspunkten (öffentliches Ereignis ohne
 den Punkt). `modified` des Bestands ändert sich nur mit einem Ereignis; ohne Zeitstempel der Quelle gilt die letzte
-Änderung mit Ereignis (`public_modified_at`, `manage.py modified_festschreiben` für Altbestand). Offen bleibt unter #1229: Die
-Session-Schnittstelle ändert `modified` auch bei Änderungen, die nicht öffentlich sind. Das Profil Snapshot setzt das Profil Änderungsfeed voraus.
+Änderung mit Ereignis (`public_modified_at`, `manage.py modified_festschreiben` für Altbestand). In der
+Session-Schnittstelle verschiebt eine erfasste Änderung, die nicht öffentlich ist, `modified` nicht
+(`mapping.session.public_modified`). Das Profil Snapshot setzt das Profil Änderungsfeed voraus.
 
 Die Fassung verlangt unter anderem jeden Zeitpunkt als `yyyy-mm-ddThh:mm:ss±hh:mm` (Kapitel „JSON-Ausgabe“). Beide
 Ausgaben geben Zeitpunkte deshalb auf die Sekunde aus (`hub.ris.canonical.iso`), und die Konformitätsprüfung der Tests

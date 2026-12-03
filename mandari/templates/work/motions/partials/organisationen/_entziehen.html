@@ -1,0 +1,7 @@
+{# Knopf „Entziehen“ einer Freigabe an eine Organisation (Befehl work.organization_share.revoke); Kontext: freigabe, adresse (optional) #}
+<form method="post"{% if adresse %} action="{{ adresse }}"{% endif %}>
+    {% csrf_token %}
+    <input type="hidden" name="aktion" value="entziehen">
+    <input type="hidden" name="share" value="{{ freigabe.id }}">
+    <c-ui.button type="submit" variant="ghost" size="sm" icon="x" class="text-red-700 dark:text-red-400">Entziehen<span class="sr-only">: {{ freigabe.recipient.name }}</span></c-ui.button>
+</form>
