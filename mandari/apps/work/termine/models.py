@@ -90,7 +90,7 @@ class Termin(EncryptionMixin, models.Model):
         indexes = [models.Index(fields=["organization", "start"], name="work_termin_org_start")]
 
     def __str__(self) -> str:
-        return self.title
+        return str(self.title)
 
     def get_encryption_organization(self) -> Any:
         return self.organization
@@ -181,7 +181,7 @@ class Terminumfrage(EncryptionMixin, models.Model):
         indexes = [models.Index(fields=["organization", "abgeschlossen_am"], name="work_umfrage_org_offen")]
 
     def __str__(self) -> str:
-        return self.title
+        return str(self.title)
 
     def get_encryption_organization(self) -> Any:
         return self.organization
