@@ -38,6 +38,13 @@ titel = "Termine gleichen sich mit Ihrem Kalenderprogramm ab, in beide Richtunge
 text = """Unter „Kalenderprogramme verbinden“ legen Sie für Ihr Handy oder Thunderbird einen Zugang an. Danach erscheinen Ihre Termine dort, und was Sie im Kalenderprogramm anlegen oder ändern, steht auch in mandari. Den Weg finden Sie im Profil beim Kalender-Abruf."""
 
 [[eintrag]]
+datum = 2026-12-03
+version = ""
+bereich = "dokumente"
+titel = "Dokumente und Ordner lassen sich mit anderen Organisationen teilen."
+text = """Im Teilen-Dialog finden Sie „Mit anderen Organisationen teilen“. Organisationen Ihrer Partei suchen Sie dort nach Namen, andere wie einen Koalitionspartner erreichen Sie über deren Kurznamen. Die andere Organisation liest unter „Mit uns geteilt“, Sie können die Freigabe jederzeit entziehen."""
+
+[[eintrag]]
 datum = 2026-12-02
 version = ""
 bereich = "person"
