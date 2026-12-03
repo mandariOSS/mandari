@@ -11,6 +11,7 @@ from django.db import connection
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import URLPattern, URLResolver, include, path, re_path
+from django.views.generic import RedirectView
 
 from apps.accounts.views import admin_login_redirect
 from apps.common import csp, health, metrics, module
@@ -125,6 +126,7 @@ def work_seiten() -> list[URLPattern | URLResolver]:
     """Work (Arbeitsbereich der Organisationen), Teilnahmenachweise und persönlicher Kalender."""
     from apps.work.faction.views.certificates import CertificateVerifyView
     from apps.work.faction.views.feeds import PersonalCalendarFeedView
+    from apps.work.termine.caldav import CalDAVView
 
     return [
         path("work/", include("apps.work.urls", namespace="work")),
@@ -132,6 +134,12 @@ def work_seiten() -> list[URLPattern | URLResolver]:
         path("nachweis/<slug:token>/", CertificateVerifyView.as_view(), name="certificate_verify"),
         # Persönlicher iCal-Feed (Issue #70) — opakes Token, ohne Login (Kalender-Clients können sich nicht anmelden)
         path("kalender/feed/<slug:token>.ics", PersonalCalendarFeedView.as_view(), name="personal_calendar_feed"),
+        # Abgleich mit dem eigenen Kalenderprogramm über CalDAV (Issue #1489, Schritt 3) – Zugang je Gerät
+        path(".well-known/caldav", RedirectView.as_view(url="/caldav/", permanent=False), name="caldav_auffinden"),
+        path("caldav/", CalDAVView.as_view(ebene="wurzel"), name="caldav_wurzel"),
+        path("caldav/<uuid:mitglied>/", CalDAVView.as_view(ebene="heim"), name="caldav_heim"),
+        path("caldav/<uuid:mitglied>/termine/", CalDAVView.as_view(ebene="kalender"), name="caldav_kalender"),
+        path("caldav/<uuid:mitglied>/termine/<str:datei>", CalDAVView.as_view(ebene="termin"), name="caldav_termin"),
     ]
 
 

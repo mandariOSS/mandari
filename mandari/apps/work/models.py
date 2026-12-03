@@ -61,6 +61,7 @@ from apps.work.tasks.models import (
 
 # Eigene Termine im Kalender (Issue #1489)
 from apps.work.termine.models import (
+    KalenderGeraet,
     Termin,
     TerminTeilnahme,
     Terminumfrage,
@@ -100,6 +101,7 @@ __all__ = [
     "Terminvorschlag",
     "UmfrageTeilnahme",
     "VorschlagAntwort",
+    "KalenderGeraet",
     # Support
     "SupportTicket",
     "SupportTicketMessage",

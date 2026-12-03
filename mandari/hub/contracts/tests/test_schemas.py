@@ -398,6 +398,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.appointment_poll.add_proposal": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.decide": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.calendar_device.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.calendar_device.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.reply": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.close": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -715,7 +717,10 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/location",
         "#/properties/video_url",
         "#/properties/description",
+        "#/properties/calendar_uid",
+        "#/properties/calendar_resource",
     ],
+    "work.calendar_device.create": ["#/properties/name"],
     "work.appointment.update": [
         "#/properties/title",
         "#/properties/location",
@@ -1059,6 +1064,11 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/location": 500,
         "#/properties/video_url": 500,
         "#/properties/description": 5000,
+        "#/properties/calendar_uid": 255,
+        "#/properties/calendar_resource": 255,
+    },
+    "work.calendar_device.create": {
+        "#/properties/name": 100,
     },
     "work.appointment.update": {
         "#/properties/title": 200,

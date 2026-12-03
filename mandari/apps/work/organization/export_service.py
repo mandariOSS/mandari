@@ -376,6 +376,7 @@ IM_EXPORT: dict[str, str] = {
     "Terminumfrage.created_by": "termine.polls_created",
     "UmfrageTeilnahme.membership": "termine.polls_asked",
     "VorschlagAntwort.membership": "termine.polls_asked",
+    "KalenderGeraet.membership": "termine.calendar_devices",
     "MemberChangeRequest.requester": "change_requests",
     "Notification.recipient": "notifications",
     "NotificationPreference.membership": "notifications.preferences",
@@ -1163,7 +1164,14 @@ class DsgvoExportService:
         """Selbst angelegte Termine und Terminumfragen mit Inhalt, Einladungen und Antworten der Person."""
         from django.db.models import Count
 
-        from apps.work.termine.models import Termin, TerminTeilnahme, Terminumfrage, UmfrageTeilnahme, VorschlagAntwort
+        from apps.work.termine.models import (
+            KalenderGeraet,
+            Termin,
+            TerminTeilnahme,
+            Terminumfrage,
+            UmfrageTeilnahme,
+            VorschlagAntwort,
+        )
 
         angelegt = (
             Termin.objects.filter(created_by=membership, organization=organization)
@@ -1238,6 +1246,15 @@ class DsgvoExportService:
                 )
                 .select_related("umfrage")
                 .order_by("-created_at")
+            ],
+            # Zugänge für Kalenderprogramme (CalDAV, Issue #1489): Name und Zeiten, nie ein Passwort
+            "calendar_devices": [
+                {
+                    "name": _safe_decrypt(geraet, "name"),
+                    "created_at": wann(geraet.created_at),
+                    "last_used": wann(geraet.zuletzt_genutzt),
+                }
+                for geraet in KalenderGeraet.objects.filter(membership=membership).order_by("created_at")
             ],
         }
 

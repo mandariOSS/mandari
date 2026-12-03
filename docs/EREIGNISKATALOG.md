@@ -259,6 +259,8 @@ die diese Person nennen, im Journal geleert.
 | `work.appointment_poll.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Terminumfrage antworten |
 | `work.approval.decide` | Befehl | 1 | `apps.work` | intern | Freigabe entscheiden |
 | `work.approval.request` | Befehl | 1 | `apps.work` | intern | Freigabe anfragen |
+| `work.calendar_device.create` | Befehl | 1 | `apps.work` | intern | Zugang für ein Kalenderprogramm anlegen |
+| `work.calendar_device.delete` | Befehl | 1 | `apps.work` | intern | Zugang für ein Kalenderprogramm entfernen |
 | `work.calendar_feed.regenerate` | Befehl | 1 | `apps.work` | personenbezogen | Kalender-Feed erneuern |
 | `work.change_request.approve` | Befehl | 1 | `apps.work` | personenbezogen | Änderungsantrag genehmigen |
 | `work.change_request.reject` | Befehl | 1 | `apps.work` | personenbezogen | Änderungsantrag ablehnen |
@@ -7676,6 +7678,8 @@ Beispiel 1:
 | `invitees` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Eingeladenen; neu Eingeladene werden benachrichtigt, Abgewählte fallen weg. |
 | `visibility` | nein | Code: `organization`, `meeting_type`, `private` | Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder nur die Person und die Eingeladenen; ohne Angabe alle Mitglieder. |
 | `meeting_type` | nein | Zeichenkette oder null (uuid) | Sitzungsart, deren Teilnehmende den Termin sehen (bei dieser Sichtbarkeit nötig). |
+| `calendar_uid` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Kennung (UID) des Termins in einem Kalenderprogramm, das über CalDAV abgleicht; liegt verschlüsselt. |
+| `calendar_resource` | nein, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Name der Datei des Termins beim Abgleich über CalDAV; liegt verschlüsselt. |
 
 Beispiel 1:
 
@@ -7996,6 +8000,48 @@ Beispiel 1:
   "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "approver": "8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f",
   "approval_type": "chair"
+}
+```
+
+### work.calendar_device.create v1
+
+**Zugang für ein Kalenderprogramm anlegen.** Legt einen eigenen Zugang für den Abgleich über CalDAV an (Issue #1489): Benutzername ist die E-Mail-Adresse des Kontos, das Passwort ist signiert und wird nicht gespeichert; die Seite zeigt es einmal. Der Zugang erlaubt nur den Kalender der Organisation. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen. Die Quittung nennt die Kennung des Zugangs. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.calendar_device.create/v1.json`](../mandari/hub/contracts/schemas/work.calendar_device.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `name` | ja, Inhalt | Zeichenkette (höchstens 100 Zeichen) | Name des Geräts oder Programms, etwa „iPhone“; liegt verschlüsselt. |
+
+Beispiel 1:
+
+```json
+{
+  "name": "iPhone"
+}
+```
+
+### work.calendar_device.delete v1
+
+**Zugang für ein Kalenderprogramm entfernen.** Entfernt einen eigenen Zugang für den Abgleich über CalDAV (Issue #1489); sein Passwort gilt sofort nicht mehr. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Ein fremder oder unbekannter Zugang ist 404. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.calendar_device.delete/v1.json`](../mandari/hub/contracts/schemas/work.calendar_device.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Zugangs. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 

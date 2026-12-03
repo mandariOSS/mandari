@@ -76,6 +76,10 @@ class Termin(EncryptionMixin, models.Model):
         related_name="angelegte_termine",
         verbose_name="Angelegt von",
     )
+    # Abgleich über CalDAV (Issue #1489, Schritt 3): Kennung (UID) und Name der Datei, die ein Kalenderprogramm für einen
+    # dort angelegten Termin gewählt hat. Verschlüsselt wie alle Inhalte; leer bei Terminen aus Work.
+    ical_uid_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Kennung im Kalenderprogramm")
+    ical_name_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Dateiname im Kalenderprogramm")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -254,3 +258,32 @@ class VorschlagAntwort(models.Model):
 
     def __str__(self) -> str:
         return f"{self.vorschlag}: {self.get_wahl_display()}"
+
+
+class KalenderGeraet(EncryptionMixin, models.Model):
+    """
+    Zugang eines Kalenderprogramms für den Abgleich über CalDAV (Issue #1489, Schritt 3).
+
+    Je Gerät ein eigener Zugang: Benutzername ist die E-Mail-Adresse, das Passwort ist mit ``SECRET_KEY`` über die
+    Kennung des Zugangs signiert (``apps.work.termine.caldav_zugang``), es wird nicht gespeichert. Entfernen beendet
+    den Zugang sofort. Der Name (etwa „iPhone“) liegt verschlüsselt.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    membership = models.ForeignKey(
+        "tenants.Membership", on_delete=models.CASCADE, related_name="kalender_geraete", verbose_name="Mitglied"
+    )
+    name_encrypted = EncryptedTextField(verbose_name="Name")
+    created_at = models.DateTimeField(auto_now_add=True)
+    zuletzt_genutzt = models.DateTimeField(blank=True, null=True, verbose_name="Zuletzt genutzt")
+
+    class Meta:
+        verbose_name = "Kalenderprogramm (CalDAV)"
+        verbose_name_plural = "Kalenderprogramme (CalDAV)"
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"Kalenderprogramm {self.pk}"
+
+    def get_encryption_organization(self) -> Any:
+        return self.membership.organization
