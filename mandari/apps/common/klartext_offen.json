@@ -1,12 +1,4 @@
 [
-  "insight_core.ContactRequest.admin_notes",
-  "insight_core.ContactRequest.email",
-  "insight_core.ContactRequest.ip_address",
-  "insight_core.ContactRequest.message",
-  "insight_core.ContactRequest.name",
-  "insight_core.ContactRequest.organization_name",
-  "insight_core.ContactRequest.user_agent",
-  "insight_core.DecisionSubscription.email",
   "session.SessionFile.file",
   "session.SessionFileBlob.file",
   "session.SessionMeetingPackage.pdf_file",

@@ -47,6 +47,7 @@ class Vernichtung(models.Model):
         KONTO_GELOESCHT = "konto_geloescht", "Konto gelöscht"
         PERSON_GELOESCHT = "person_geloescht", "Person gelöscht"
         LOESCHFRIST = "loeschfrist", "Löschfrist abgelaufen"
+        BUERGERDATEN_GELOESCHT = "buergerdaten_geloescht", "Bürgerdaten gelöscht"
         ABGLEICH = "abgleich", "Abgleich nach Wiederherstellung"
 
     schluessel_id = models.UUIDField(primary_key=True, verbose_name="Schlüsselkennung")

@@ -27,13 +27,14 @@ import re
 from typing import Any
 
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.common import mail
 from apps.common.email import render_email
 from hub.ris import selectors as ris
 
-from ..models import DecisionSubscription, OParlAgendaItem
+from ..models import DecisionSubscription, OParlAgendaItem, abo_email_index
 
 logger = logging.getLogger(__name__)
 
@@ -335,12 +336,37 @@ def notify_status_change(item, old_status: str | None, old_public_note: str | No
 # geschrieben, nie in den Views (Kennzahl K9).
 
 
+def _abo_zur_adresse(item: Any, email: str) -> DecisionSubscription | None:
+    """
+    Abo dieser Adresse zum Tagesordnungspunkt: über den Blind-Index (die Adresse ist verschlüsselt, Issue #1696).
+    Abos aus der Zeit davor haben noch keinen Index, bis ``inhalte_verschluesseln`` ihn nachträgt; sie sind wenige
+    je Tagesordnungspunkt und werden nach dem Entschlüsseln verglichen.
+    """
+    index = abo_email_index(email)
+    treffer = DecisionSubscription.objects.filter(agenda_item=item, email_index=index).first() if index else None
+    if treffer is not None:
+        return treffer
+    gesucht = str(email or "").strip().lower()
+    for abo in DecisionSubscription.objects.filter(agenda_item=item, email_index__isnull=True):
+        if str(abo.email).strip().lower() == gesucht:
+            return abo
+    return None
+
+
 def abo_eintragen(item: Any, email: str) -> tuple[DecisionSubscription, bool]:
     """
     Abo anlegen oder wieder anstoßen; ``True``, wenn es schon bestätigt und aktiv war (dann bleibt es unverändert und
     löst keine Mail aus). Ein beendetes oder unbestätigtes Abo gilt erst wieder mit der Bestätigung aus dem Postfach.
     """
-    subscription, created = DecisionSubscription.objects.get_or_create(agenda_item=item, email=email)
+    subscription = _abo_zur_adresse(item, email)
+    created = subscription is None
+    if subscription is None:
+        try:
+            with transaction.atomic():
+                subscription = DecisionSubscription.objects.create(agenda_item=item, email=email)
+        except IntegrityError:  # gleichzeitig angelegt (eindeutig je Tagesordnungspunkt und Index der Adresse)
+            subscription = DecisionSubscription.objects.get(agenda_item=item, email_index=abo_email_index(email))
+            created = False
     aktiv = not created and subscription.confirmed and subscription.unsubscribed_at is None
     if not created and not aktiv:
         subscription.unsubscribed_at = None

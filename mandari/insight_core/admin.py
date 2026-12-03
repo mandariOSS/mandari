@@ -23,12 +23,14 @@ from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action
 
 from apps.common.admin_mixins import (
+    GeheimtextNichtSortierbarMixin,
     NoAddAdminMixin,
     ReadOnlyAdminMixin,
     confirm_before_change,
     confirm_selected,
     status_text,
 )
+from apps.common.feldverschluesselung import treffer_im_speicher
 
 from .models import (
     ChatUsage,
@@ -1497,8 +1499,11 @@ from .models import ContactRequest
 
 
 @admin.register(ContactRequest)
-class ContactRequestAdmin(ModelAdmin):
-    """Admin for public contact form submissions."""
+class ContactRequestAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
+    """
+    Admin for public contact form submissions. Kontaktdaten und Nachricht sind je Anfrage verschlüsselt (Issue
+    #1696): Die Suche vergleicht sie nach dem Entschlüsseln im Speicher, Spalten mit ihnen sind nicht sortierbar.
+    """
 
     list_display = [
         "created_at",
@@ -1510,6 +1515,18 @@ class ContactRequestAdmin(ModelAdmin):
     ]
     list_filter = ["status", "subject", "notification_sent", "confirmation_sent", "created_at"]
     search_fields = ["name", "email", "organization_name", "message"]
+    #: Höchstens so viele Treffer der Suche (gelesen wird bis dahin, neueste zuerst)
+    SUCHE_GRENZE = 500
+
+    def get_search_results(self, request: Any, queryset: Any, search_term: str) -> tuple[Any, bool]:
+        begriff = search_term.strip()
+        if not begriff:
+            return queryset, False
+        treffer = treffer_im_speicher(
+            queryset.order_by("-created_at"), begriff, *self.search_fields, grenze=self.SUCHE_GRENZE
+        )
+        return queryset.filter(pk__in=treffer), False
+
     readonly_fields = [
         "id",
         "created_at",

@@ -432,6 +432,15 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   (`telefon`, `anschrift`, `kontoinhaber`, `iban`, `bic`; die binäre Altablage `*_encrypted` zieht
   `inhalte_verschluesseln` um). Namen, Titel und Anrede mit dem Mandantenschlüssel: Sie bleiben nach dem
   Löschlauf für ausgeschiedene Personen lesbar, weil Niederschriften und Abrechnungen sie aufbewahren.
+- **Bürgerdaten in Insight** (Issue #1696): Kontaktanfragen (Name, Adresse, Organisation, Nachricht, interne
+  Notizen, IP-Adresse, Browser) und Beschluss-Abos (Adresse) haben je Datensatz einen eigenen Personenschlüssel im
+  Tresor (`person=SELBST`, Migration `insight_core.0080`). Wird eine Anfrage oder ein Abo gelöscht, auch als
+  Kaskade mit dem Tagesordnungspunkt, wird sein Schlüssel vernichtet (Anlass „Bürgerdaten gelöscht“). Ein Abo wird
+  über den Blind-Index `email_index` der klein geschriebenen Adresse wiedergefunden, eindeutig je
+  Tagesordnungspunkt. Für den Bestand trägt `inhalte_verschluesseln` ihn nach; bis dahin vergleicht das Eintragen
+  die wenigen Abos ohne Index nach dem Entschlüsseln. Die Admin-Suche der Kontaktanfragen vergleicht im Speicher.
+  Alle Inhaber eines Personenschlüssels stehen in einer Liste (`apps/tresor/dienst.py`, `INHABER`); sonst hielte
+  `tresor_abgleich` ihre Schlüssel für verwaist. Ein Test prüft jedes Modell mit `PersonenschluesselFeld`.
 - **Einladungen** (Work und Session): Die Adresse ist mit dem Mandantenschlüssel verschlüsselt. Gesucht wird nur
   unter den offenen Einladungen, und das nach dem Entschlüsseln (`mit_adresse(queryset, adresse)`, ohne Rand und
   Schreibweise). Es sind wenige Zeilen, deshalb gibt es keinen zusätzlichen Index; ein nicht lesbarer
