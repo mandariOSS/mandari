@@ -25,11 +25,9 @@ from django.views.generic import TemplateView
 
 from ..befehle import ausfuehren, rollen
 from ..models import SessionRole, SessionUser
-from ..permissions import (
-    SessionViewMixin,
-    is_admin_user,
-)
+from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
+from ..rechte.rollen import ist_administration
 from ..services.role_service import permission_fields
 
 
@@ -80,7 +78,7 @@ class RoleListView(SessionViewMixin, TemplateView):
                 # Serverseitig angekreuzt (vorher Inline-Skript mit JSON-Liste, #172)
                 "edit_role_permissions": set(edit_role_permissions),
                 "permission_groups": permission_fields(),
-                "grants_everything": is_admin_user(self.session_user),
+                "grants_everything": ist_administration(self.session_user),
             }
         )
         return context

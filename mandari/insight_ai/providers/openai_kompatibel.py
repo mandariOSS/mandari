@@ -180,7 +180,7 @@ class OpenAIKompatiblerProvider(AbstractAIProvider):
             "model": modell,
             "messages": nachrichten,
             # max_tokens, bei Anbietern, die es nicht beachten, auch max_completion_tokens
-            **self.endpunkt.laengengrenze(max_tokens),
+            **self.endpunkt.laengengrenze(max_tokens, modell),
             "temperature": temperature,
             "stream": False,
         }
@@ -247,7 +247,7 @@ class OpenAIKompatiblerProvider(AbstractAIProvider):
             payload: dict[str, Any] = {
                 "model": modell,
                 "messages": messages,
-                **self.endpunkt.laengengrenze(max_tokens),
+                **self.endpunkt.laengengrenze(max_tokens, modell),
                 "temperature": temperature,
                 "stream": False,
             }

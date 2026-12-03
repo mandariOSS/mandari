@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from django.urls import reverse
+from django.utils.safestring import SafeString
 
 from apps.common.ki_anbieter import KiEndpunkt
 from apps.work.motions.models import Motion, OrganizationAITokenUsage
@@ -148,6 +149,11 @@ def test_schreibhilfe_recherchiert_nur_mit_der_frage(
     assert "/work/" not in daten["einfuegen"] and "<sup" not in daten["einfuegen"]
     assert daten["text"].endswith(f"Quellen\n[1] Radweg an der Musterstraße\n    {oeffentlich}")
     assert "/work/" not in daten["text"]
+    # Als Änderungsvorschlag am Rand: ein Absatz mit Fußnoten und Quellen, die Belegprüfung als Notiz
+    vorschlag = daten["vorschlag"]
+    assert "\n" not in vorschlag and "[1]" in vorschlag and "/work/" not in vorschlag
+    assert vorschlag.endswith(f"Quellen: [1] Radweg an der Musterstraße, {oeffentlich}")
+    assert daten["notiz"] == "Recherche in den Ratsdaten. Belegprüfung: 1 belegt · 1 bitte prüfen · 1 Fundstelle"
     # Verbrauch zählt wie bei jeder Frage
     assert OrganizationAITokenUsage.get_tokens_used(org, OrganizationAITokenUsage.PERIOD_MONTH) > 0
 
@@ -203,6 +209,26 @@ def test_nur_offene_punkte_sind_eine_antwort(
         .json()
     )
     assert "Zu den Kosten des Radwegs" in daten["html"] and daten["einfuegen"] == "" and daten["text"] == ""
+    assert daten["vorschlag"] == "" and daten["notiz"] == ""
+
+
+def test_vorschlagstext_in_einem_absatz_und_mit_grenze() -> None:
+    def absatz(text: str, *, liste: bool = False) -> belege.Absatz:
+        return belege.Absatz(html=SafeString(text), text=text, text_belegt=text, liste=liste, belege=1)
+
+    antwort = belege.Belegt(
+        absaetze=[absatz("Der Rat hat beschlossen [1]."), absatz("Erster Punkt\nmit Umbruch [2].", liste=True)],
+        fundstellen=[
+            belege.Fundstelle(1, "Radweg", "paper", "/work/x/ris/papers/1/", "https://ratsdaten.example/v/1/"),
+            belege.Fundstelle(2, "Satzung", "eigen", "/work/x/documents/2/"),
+        ],
+    )
+    assert antwort.vorschlagstext(1000) == (
+        "Der Rat hat beschlossen [1]. Erster Punkt mit Umbruch [2]. "
+        "Quellen: [1] Radweg, https://ratsdaten.example/v/1/; [2] Satzung"
+    )
+    # Zu lang für einen Vorschlag: dann bleibt nur „Direkt übernehmen“
+    assert antwort.vorschlagstext(20) == ""
 
 
 def _kontext() -> belege.BelegToolContext:

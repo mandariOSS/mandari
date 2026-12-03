@@ -48,7 +48,7 @@
         }
     </style>
 </head>
-<body x-data="teleprompter()" class="min-h-screen">
+<body x-data="teleprompter" class="min-h-screen">
     <!-- Controls -->
     <div class="fixed top-0 left-0 right-0 p-4 bg-linear-to-b from-black to-transparent z-50"
          :class="showControls ? 'opacity-100' : 'opacity-0'"
@@ -107,7 +107,7 @@ Gehen Sie zurück zur Sitzungsvorbereitung und erstellen Sie Redenotizen für di
         <div class="text-white/60 text-sm">Geschätzte Dauer</div>
         <div class="text-white text-xl font-mono"
              x-data="{ s: {{ speech_note.estimated_duration|default:0 }} }"
-             x-text="Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' min'"></div>
+             x-text="dauerText(s)"></div>
     </div>
     {% endif %}
 
@@ -188,9 +188,16 @@ Gehen Sie zurück zur Sitzungsvorbereitung und erstellen Sie Redenotizen für di
 
                 decreaseFontSize() {
                     this.fontSize = Math.max(50, this.fontSize - 10);
+                },
+
+                /** Dauer in Sekunden als „m:ss min“ */
+                dauerText(sekunden) {
+                    return Math.floor(sekunden / 60) + ':' + String(sekunden % 60).padStart(2, '0') + ' min';
                 }
             }
         }
+        // Im CSP-Build von Alpine findet x-data nur registrierte Komponenten, keine globalen Funktionen (#172)
+        document.addEventListener('alpine:init', () => window.Alpine.data('teleprompter', teleprompter));
     </script>
 </body>
 </html>

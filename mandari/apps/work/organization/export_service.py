@@ -23,6 +23,13 @@ NO_ACCESS_TASK = "[Aufgabe, auf die kein Zugriff mehr besteht]"
 NO_ACCESS_DOCUMENT = "[Dokument, auf das kein Zugriff mehr besteht]"
 NO_ACCESS_ITEM = "[nichtöffentlicher Tagesordnungspunkt]"
 NO_ACCESS_MEETING = "[Sitzung, die nicht mehr sichtbar ist]"
+#: Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): lesbar nur im Browser der Mitglieder
+E2E_HINWEIS = "[Ende-zu-Ende verschlüsselt, lesbar nur in mandari auf den eigenen Geräten]"
+
+
+def _kommentartext(kommentar: Any) -> str:
+    """Text eines Kommentars für die Auskunft; Ende-zu-Ende verschlüsselte nennt sie nur als solche (Issue #1697)."""
+    return E2E_HINWEIS if getattr(kommentar, "e2e_inhalt", None) else str(kommentar.content or "")
 
 
 # =============================================================================
@@ -367,6 +374,7 @@ IM_EXPORT: dict[str, str] = {
     "MotionComment.author": "motions / document_involvement",
     "Motion.responsible": "document_involvement",
     "Motion.contributors": "document_involvement",
+    "RemoteSubmission.eingereicht_von": "document_involvement",
     "FactionAttendance.membership": "faction_attendance",
     "FactionAgendaItem.proposed_by": "faction.proposals",
     "FactionProtocolEntry.speaker": "faction.protocol_entries",
@@ -383,9 +391,11 @@ IM_EXPORT: dict[str, str] = {
     "MemberAbsence.membership": "absences",
     "Termin.created_by": "termine.created",
     "TerminTeilnahme.membership": "termine.invitations",
+    "E2EGeraet.membership": "e2e_geraete",
     "Terminumfrage.created_by": "termine.polls_created",
     "UmfrageTeilnahme.membership": "termine.polls_asked",
     "VorschlagAntwort.membership": "termine.polls_asked",
+    "KalenderGeraet.membership": "termine.calendar_devices",
     "MemberChangeRequest.requester": "change_requests",
     "Notification.recipient": "notifications",
     "NotificationPreference.membership": "notifications.preferences",
@@ -394,11 +404,24 @@ IM_EXPORT: dict[str, str] = {
     "DataExport.membership": "account_extras.data_exports",
     "CalendarFeedToken.user": "account_extras.calendar_feed",
     "ArticleFeedback.user": "account_extras.knowledge_base_feedback",
+    "EingegangeneAnfrage.weitergeleitet_von": "account_extras.forwarded_inquiries",
     **{vermerk.ref: "vermerke" for vermerk in VERMERKE},
 }
 
 #: Bewusst nicht exportierte Verweise mit Begründung
 NICHT_IM_EXPORT: dict[str, str] = {
+    "E2ESignierschluessel.membership": (
+        "Öffentliche Cross-Signing-Schlüssel der Ende-zu-Ende-Verschlüsselung (Issue #1697); sie sagen über die "
+        "Person nichts aus, ihre Geräte stehen unter e2e_geraete."
+    ),
+    "E2ESicherung.membership": (
+        "Schlüsselsicherung der Ende-zu-Ende-Verschlüsselung, im Browser verschlüsselt; lesbar nur mit der "
+        "Wiederherstellungs-Passphrase der Person, nicht für den Server."
+    ),
+    "E2ETresor.membership": (
+        "Tresor der Ende-zu-Ende-Verschlüsselung, im Browser mit der Wiederherstellungs-Passphrase verschlüsselt; "
+        "der Server kann ihn nicht lesen."
+    ),
     "TaskComment.author": (
         "Altmodell: Aufgabenkommentare liegen seit Migration 0027 als Aufgaben-Aktivität (Typ Kommentar) "
         "vor und stehen von dort mit Inhalt bei den Aufgaben."
@@ -448,6 +471,7 @@ class DsgvoExportService:
             "meetings": self._collect_meeting_data(membership, organization),
             "absences": self._collect_absences(membership, organization),
             "termine": self._collect_termine(membership, organization),
+            "e2e_geraete": self._collect_e2e_geraete(membership),
             "change_requests": self._collect_change_requests(membership, organization),
             "notifications": self._collect_notifications(membership),
             "support": self._collect_support(membership, organization),
@@ -557,8 +581,12 @@ class DsgvoExportService:
         ]
 
     def _collect_account_extras(self, user, membership) -> dict:
-        """Kalender-Abo (ohne Zugangsschlüssel), eigene Datenexporte, Rückmeldungen zur Wissensdatenbank."""
+        """
+        Kalender-Abo (ohne Zugangsschlüssel), eigene Datenexporte, Rückmeldungen zur Wissensdatenbank und
+        weitergeleitete Anfragen, die noch auf einen Entwurf warten (Issue #1488, Schritt 5).
+        """
         from apps.work.faction.models import CalendarFeedToken
+        from apps.work.models import EingegangeneAnfrage
         from apps.work.organization.models import DataExport
         from apps.work.support.models import ArticleFeedback
 
@@ -585,6 +613,16 @@ class DsgvoExportService:
                 }
                 for f in ArticleFeedback.objects.filter(user=user).select_related("article").order_by("-created_at")
             ],
+            "forwarded_inquiries": [
+                {
+                    "subject": a.get_betreff_decrypted() or "",
+                    "text": a.get_text_decrypted() or "",
+                    "received_at": _dt(a.eingegangen_am),
+                }
+                for a in EingegangeneAnfrage.objects.filter(weitergeleitet_von=membership).select_related(
+                    "organization"
+                )
+            ],
         }
 
     # -------------------------------------------------------------------------
@@ -605,7 +643,9 @@ class DsgvoExportService:
         ).order_by("created_at")
         comments_by_task: dict[Any, list[dict]] = {}
         for c in own_comments:
-            comments_by_task.setdefault(c.task_id, []).append({"content": c.content, "created_at": _dt(c.created_at)})
+            # Ende-zu-Ende verschlüsselt (Issue #1697): Der Server kennt den Text nicht, die Auskunft nennt das
+            inhalt = E2E_HINWEIS if c.e2e_inhalt else c.content
+            comments_by_task.setdefault(c.task_id, []).append({"content": inhalt, "created_at": _dt(c.created_at)})
 
         shared_ids = set(
             # Freigaben gelten nur für geteilte Aufgaben; Zeilen aus einer früheren Freigabe zählen nicht, weder für
@@ -724,7 +764,7 @@ class DsgvoExportService:
                             }
                             for r in MotionRevision.objects.filter(motion=m, changed_by=membership).order_by("version")
                         ],
-                        "comments": [{"content": c.content, "created_at": _dt(c.created_at)} for c in comments],
+                        "comments": [{"content": _kommentartext(c), "created_at": _dt(c.created_at)} for c in comments],
                         "approvals": [],
                         "shares": [],
                         "documents": [],
@@ -761,7 +801,7 @@ class DsgvoExportService:
                     ],
                     "comments": [
                         {
-                            "content": c.content,
+                            "content": _kommentartext(c),
                             "created_at": _dt(c.created_at),
                         }
                         for c in comments
@@ -802,12 +842,18 @@ class DsgvoExportService:
     def _collect_document_involvement(self, membership, organization) -> list:
         """
         Dokumente anderer, an denen die Person beteiligt ist: Federführung, Mitarbeit, eigene
-        Kommentare und Freigabe-Entscheidungen. Den Dokumentinhalt enthält nur der Abschnitt
-        der eigenen Dokumente.
+        Kommentare und Freigabe-Entscheidungen, Einreichung bei einer Verwaltung in einer anderen
+        Installation. Den Dokumentinhalt enthält nur der Abschnitt der eigenen Dokumente.
         """
         from django.db.models import Q
 
-        from apps.work.motions.models import Motion, MotionApproval, MotionComment, exclude_sworn_in_only
+        from apps.work.motions.models import (
+            Motion,
+            MotionApproval,
+            MotionComment,
+            RemoteSubmission,
+            exclude_sworn_in_only,
+        )
 
         # Nichtöffentliche Unterlagen nur, solange die Person vereidigt ist (Issue #873)
         comments = exclude_sworn_in_only(
@@ -828,7 +874,7 @@ class DsgvoExportService:
         for c in comments:
             comments_by_motion.setdefault(c.motion_id, []).append(
                 {
-                    "content": c.content,
+                    "content": _kommentartext(c),
                     "selected_text": c.selected_text or "",
                     "is_resolved": c.is_resolved,
                     "created_at": _dt(c.created_at),
@@ -846,6 +892,11 @@ class DsgvoExportService:
                 }
             )
 
+        eingereicht = set(
+            RemoteSubmission.objects.filter(eingereicht_von=membership, motion__organization=organization).values_list(
+                "motion_id", flat=True
+            )
+        )
         motions = (
             exclude_sworn_in_only(Motion.objects.filter(organization=organization), membership)
             .exclude(author=membership)
@@ -854,6 +905,7 @@ class DsgvoExportService:
                 | Q(contributors=membership)
                 | Q(id__in=list(comments_by_motion))
                 | Q(id__in=list(approvals_by_motion))
+                | Q(id__in=list(eingereicht))
             )
             .distinct()
             .order_by("-created_at")
@@ -866,6 +918,8 @@ class DsgvoExportService:
                 roles.append("Federführung")
             if m.id in contributor_ids:
                 roles.append("Mitarbeit")
+            if m.id in eingereicht:
+                roles.append("Eingereicht bei einer Verwaltung")
             # Eigene Kommentare und Entscheidungen gehören zur Auskunft; Titel und Status nur, solange die Person
             # das Dokument noch sehen darf (Freigabe entzogen oder Dokument inzwischen privat)
             zugriff = m.can_access(membership)
@@ -1044,7 +1098,7 @@ class DsgvoExportService:
         agenda_notes = [
             {
                 "agenda_item": str(n.agenda_item),
-                "content": _safe_decrypt(n, "content"),
+                "content": E2E_HINWEIS if n.e2e_inhalt else _safe_decrypt(n, "content"),
                 "visibility": n.visibility,
                 "is_decision": n.is_decision,
                 "created_at": _dt(n.created_at),
@@ -1081,7 +1135,7 @@ class DsgvoExportService:
         paper_comments = [
             {
                 "paper": str(c.paper),
-                "content": _safe_decrypt(c, "content"),
+                "content": E2E_HINWEIS if c.e2e_inhalt else _safe_decrypt(c, "content"),
                 "visibility": c.visibility,
                 "is_recommendation": c.is_recommendation,
                 "created_at": _dt(c.created_at),
@@ -1166,6 +1220,24 @@ class DsgvoExportService:
         ]
 
     # -------------------------------------------------------------------------
+    # Geräte der Ende-zu-Ende-Verschlüsselung (Issue #1697)
+    # -------------------------------------------------------------------------
+
+    def _collect_e2e_geraete(self, membership) -> list[dict]:
+        """Eingerichtete Geräte: Bezeichnung, Kennung, eingerichtet und zuletzt gesehen (ohne Schlüssel)."""
+        from apps.work.e2e.models import E2EGeraet
+
+        return [
+            {
+                "device": geraet.bezeichnung or geraet.device_id,
+                "device_id": geraet.device_id,
+                "created_at": _dt(geraet.angelegt_am),
+                "last_seen_at": _dt(geraet.zuletzt_am),
+            }
+            for geraet in E2EGeraet.objects.filter(membership=membership).order_by("angelegt_am")
+        ]
+
+    # -------------------------------------------------------------------------
     # Eigene Termine im Kalender (Issue #1489)
     # -------------------------------------------------------------------------
 
@@ -1173,7 +1245,14 @@ class DsgvoExportService:
         """Selbst angelegte Termine und Terminumfragen mit Inhalt, Einladungen und Antworten der Person."""
         from django.db.models import Count
 
-        from apps.work.termine.models import Termin, TerminTeilnahme, Terminumfrage, UmfrageTeilnahme, VorschlagAntwort
+        from apps.work.termine.models import (
+            KalenderGeraet,
+            Termin,
+            TerminTeilnahme,
+            Terminumfrage,
+            UmfrageTeilnahme,
+            VorschlagAntwort,
+        )
 
         angelegt = (
             Termin.objects.filter(created_by=membership, organization=organization)
@@ -1248,6 +1327,15 @@ class DsgvoExportService:
                 )
                 .select_related("umfrage")
                 .order_by("-created_at")
+            ],
+            # Zugänge für Kalenderprogramme (CalDAV, Issue #1489): Name und Zeiten, nie ein Passwort
+            "calendar_devices": [
+                {
+                    "name": _safe_decrypt(geraet, "name"),
+                    "created_at": wann(geraet.created_at),
+                    "last_used": wann(geraet.zuletzt_genutzt),
+                }
+                for geraet in KalenderGeraet.objects.filter(membership=membership).order_by("created_at")
             ],
         }
 

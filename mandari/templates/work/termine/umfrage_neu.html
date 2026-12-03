@@ -114,6 +114,15 @@ Kontext: UmfrageNeuView (apps/work/termine/umfrage_views.py): form (UmfrageForm 
                     </ul>
                 </div>
             </section>
+            <section aria-labelledby="umfrage-ergebnis-h" data-testid="umfrage-ergebnis-sichtbar">
+                <h2 id="umfrage-ergebnis-h">Antworten der anderen</h2>
+                <c-form.select name="ergebnis_sichtbar" id="umfrage-ergebnis" label="Sichtbar für Gefragte und Gäste" dicht>
+                    {% for wert, text in form.fields.ergebnis_sichtbar.choices %}
+                    <option value="{{ wert }}" {% if form.ergebnis_sichtbar.value == wert %}selected{% endif %}>{{ text }}</option>
+                    {% endfor %}
+                </c-form.select>
+                <p class="fs-meta" data-testid="umfrage-ergebnis-hinweis">Sie selbst sehen alle Antworten. Bei „Immer“ sehen Gefragte die Antworten der anderen und Gäste die Zahl der Zusagen je Vorschlag schon vor ihrer eigenen Antwort. Gäste ohne Konto laden Sie nach dem Start über einen Link ein.</p>
+            </section>
             <section class="tu-absenden">
                 <button type="submit" class="wf-knopf wf-haupt">Umfrage starten</button>
                 <a class="wf-textlink" href="{% url 'work:meetings_calendar' org_slug=organization.slug %}">Abbrechen</a>

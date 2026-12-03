@@ -199,6 +199,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `SessionAgendaItem` | `resolution_text_encrypted`, `protocol_note_encrypted` | `number` (Kennung), `resolution_number` (Kennung) | `name`, `withdrawn_reason`, `resolution_text`, `protocol_note`, `implementation_recipient`, `implementation_note`, `implementation_public_note` |
 | `SessionAllowance` | – | `currency` (Schalter), `export_reference` (Kennung) | `notes` |
 | `SessionAllowanceRate` | – | `currency` (Schalter) | – |
+| `SessionAnmeldedienst` | `oidc_client_secret_encrypted` | `display_name` (Darstellung), `oidc_issuer` (Kennung), `oidc_client_id` (Kennung), `oidc_scopes` (Schalter), `saml_metadata_url` (Kennung), `saml_metadata` (Technik), `saml_idp_entity_id` (Kennung), `email_attribute` (Schalter), `groups_attribute` (Schalter), `allowed_domains` (Schalter), `confirmed_domains` (Betreiber), `group_roles` (Schalter), `mfa_values` (Schalter) | – |
 | `SessionApplication` | `additional_info_encrypted` | `reference` (Kennung), `content_digest` (Prüfwert) | `title`, `justification`, `resolution_proposal`, `financial_impact`, `submitter_name`, `submitter_email`, `submitter_phone`, `co_signers`, `processing_notes`, `urgency_reason` |
 | `SessionAttendance` | `response_reason_encrypted` | – | `interruptions`, `notes`, `excuse_reason` |
 | `SessionAttendanceDisruption` | – | – | `note` |
@@ -238,6 +239,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `SessionResolutionForwarding` | – | – | `recipient`, `note` |
 | `SessionRole` | – | `color` (Darstellung) | `name`, `description` |
 | `SessionRoleAssignment` | – | – | `note` |
+| `SessionSsoKonto` | – | `issuer` (Kennung), `subject` (Kennung), `roles` (Technik) | – |
 | `SessionStandardAgendaItem` | – | – | `name` |
 | `SessionSubmissionUpload` | – | `client_id` (Technik), `mime_type` (Technik), `sha256` (Prüfwert), `used_for_key` (Technik) | `name`, `file` |
 | `SessionTenant` | – | `name` (Kundenname), `slug` (Kennung), `ags` (Kennung), `primary_color` (Darstellung), `secondary_color` (Darstellung), `dcat_contributor_id` (Kennung), `reminder_settings` (Schalter) | `short_name`, `description`, `logo`, `contact_email`, `contact_phone`, `website`, `address`, `settings`, `oparl_license`, `reference_label`, `hybrid_basis_reference` |
@@ -676,6 +678,12 @@ Der zweite Faktor ist bewusst **nicht** im Django-Admin sichtbar. Ein Zurückset
 erfolgt über `manage.py reset_two_factor --reason`, wobei der Anlass protokolliert
 wird; ins Protokoll gelangt dabei nur die Anzahl entfernter Einträge, nie ein
 Datensatz.
+
+**Admin-Protokoll** (`django_admin_log`, Teil von #1695): Django trüge bei jeder Änderung im Admin die Bezeichnung
+des Objekts (`str(obj)`) ein, bei verschlüsselten Inhalten also Klartext. `apps/common/admin_protokoll.py` ersetzt
+das für alle Modelle durch Art und Kennung und nimmt die Bezeichnungen von Inline-Objekten aus der Änderungsnachricht;
+`manage.py admin_protokoll_neutralisieren` setzt den Bestand ebenso. Ältere Sicherungen enthalten die Bezeichnungen,
+bis ihre Aufbewahrungsfrist abläuft.
 
 **Freigaben an andere Organisationen** (Work, Issue #582, ADR
 [Freigabe an andere Organisationen](adr/20261203-freigabe-an-organisationen.md)): Eine Freigabe ist eine

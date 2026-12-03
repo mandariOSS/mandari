@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.calendar_device.delete:v1",
+  "title": "Zugang für ein Kalenderprogramm entfernen",
+  "description": "Entfernt einen eigenen Zugang für den Abgleich über CalDAV (Issue #1489); sein Passwort gilt sofort nicht mehr. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Ein fremder oder unbekannter Zugang ist 404. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device"
+  ],
+  "properties": {
+    "device": {
+      "title": "Zugang",
+      "description": "Kennung des Zugangs.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "device": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}

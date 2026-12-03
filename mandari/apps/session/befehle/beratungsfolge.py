@@ -338,7 +338,7 @@ def _sitzung(kontext: Kontext, kennung: Any, organization: SessionOrganization) 
     """Zielsitzung: im Mandanten, für die Person sichtbar und eine Sitzung des Gremiums (auch gemeinsame, Issue #317)."""
     if not kennung:
         return None
-    meeting = SessionMeeting.objects.filter(pk=kennung, tenant=kontext.tenant).visible_to(set(kontext.rechte)).first()
+    meeting = SessionMeeting.objects.filter(pk=kennung, tenant=kontext.tenant).visible_to(kontext.rechte).first()
     if meeting is None:
         raise CommandError.rule(SITZUNG_UNBEKANNT, "meeting")
     if organization.id not in meeting.participating_organization_ids:

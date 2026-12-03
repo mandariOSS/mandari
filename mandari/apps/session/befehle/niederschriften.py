@@ -34,6 +34,7 @@ from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
 from ..models import SessionMeeting, SessionProtocol, SessionProtocolCorrection
+from ..rechte.pruefung import als_zugriff
 from ..services import (
     four_eyes_service,
     participation_service,
@@ -65,7 +66,6 @@ SCHRITTE: Final = {
 ANLEGEN_RECHT: Final = "create_protocols"
 BEARBEITEN_RECHT: Final = "edit_protocols"
 GENEHMIGEN_RECHT: Final = "approve_protocols"
-NOE: Final = "view_non_public_meetings"
 
 SITZUNG_UNBEKANNT: Final = "Die Sitzung ist nicht bekannt."
 KEINE_NIEDERSCHRIFT: Final = "Für diese Sitzung existiert noch kein Protokoll."
@@ -141,10 +141,11 @@ def bearbeiten(kontext: Kontext) -> HandlerResult:
     wird nie überschrieben. Die TOPs lädt der Befehl erst unter der Sperre (Issue #140).
     """
     inhalt = kontext.inhalt
-    noe = NOE in kontext.rechte
+    sitzung = _sitzung(kontext)
+    # Nichtöffentliche Teile nur, wer sie an dieser Sitzung sehen darf (zentrale Prüfung, #773)
+    noe = als_zugriff(kontext.rechte).sieht_noe_niederschrift(sitzung)
     if not noe and ("content_np" in inhalt or any("protocol_note_np" in top for top in inhalt.get("items", ()))):
         raise CommandError.of(403, "keine-berechtigung", NOE_OHNE_RECHT)
-    sitzung = _sitzung(kontext)
     protokoll = _niederschrift(sitzung)
     meldungen: list[dict[str, str]] = []
     # Drehscheibe (Issue #535): Ergebnisse, Summen und Beschlusstexte der TOPs
@@ -267,7 +268,7 @@ def _schritt(kontext: Kontext, action: str, daten: Mapping[str, Any]) -> Handler
     protokoll = _niederschrift(sitzung)
     try:
         schritt = protocol_service.perform_step(
-            protokoll, action, user=kontext.session_user, data=daten, include_non_public=NOE in kontext.rechte
+            protokoll, action, user=kontext.session_user, data=daten, permissions=kontext.rechte
         )
     except protocol_service.WorkflowError as exc:
         raise CommandError.of(409, "schritt-nicht-moeglich", exc.user_message) from None
@@ -319,8 +320,8 @@ def zuruecknehmen(kontext: Kontext) -> HandlerResult:
 def berichtigen(kontext: Kontext) -> HandlerResult:
     """Berichtigung beantragen; ohne Vier-Augen-Prinzip sofort wirksam."""
     inhalt = kontext.inhalt
-    noe = NOE in kontext.rechte
     sitzung = _sitzung(kontext)
+    noe = als_zugriff(kontext.rechte).sieht_noe_niederschrift(sitzung)
     protokoll = SessionProtocol.objects.select_related("meeting__tenant").filter(meeting=sitzung).first()
     ziel = inhalt["target"]
     item = None
@@ -379,9 +380,9 @@ def _berichtigung(kontext: Kontext) -> SessionProtocolCorrection:
         sperren=True,
         protocol__meeting=sitzung,
     )
-    if NOE not in kontext.rechte and not protocol_correction_service.currently_public(
-        berichtigung, berichtigung.protocol
-    ):
+    if not als_zugriff(kontext.rechte).sieht_noe_niederschrift(
+        sitzung
+    ) and not protocol_correction_service.currently_public(berichtigung, berichtigung.protocol):
         raise CommandError.of(404, "nicht-gefunden", BERICHTIGUNG_UNBEKANNT)
     return berichtigung
 

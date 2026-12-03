@@ -1,0 +1,23 @@
+{% extends "accounts/base_auth.html" %}
+{% comment %}
+Gescheiterte Anmeldung über den Anmeldedienst eines Mandanten (Issue #95, apps/session/sso/views.py). Kontext: tenant,
+meldung (feste Meldung ohne Werte aus der Antwort des Anmeldedienstes), dienst (oder None).
+{% endcomment %}
+
+{% block title %}Anmeldung nicht möglich{% endblock %}
+{% block header_title %}Anmeldung nicht möglich{% endblock %}
+{% block header_subtitle %}{{ tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <p role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/30 dark:text-red-300" data-testid="sso-fehler">{{ meldung }}</p>
+    <div class="flex flex-wrap gap-3 text-sm">
+        {% if dienst and dienst.enabled %}
+        <a href="{% url 'session:sso_anmelden' tenant_slug=tenant.slug %}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Erneut mit {{ dienst.display_name }} anmelden</a>
+        {% endif %}
+        <a href="{% url 'accounts:login' %}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Zur Anmeldung von mandari</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}
