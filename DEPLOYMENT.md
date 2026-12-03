@@ -1725,6 +1725,29 @@ Hand der Admin unter „KI-Guthaben-Buchungen“. Mit `KI_CREDITS_KAUFEN_URL` (h
 Organisation › KI-Credits den Knopf „Credits nachkaufen“. Organisationen mit eigenem KI-Schlüssel verbrauchen keine
 Credits.
 
+**Eingang per Weiterleitung für „Anfrage beantworten“ (Issue #1488, Schritt 5):** Mitglieder leiten Bürger- und
+Presseanfragen an eine Adresse ihrer Organisation weiter; Work holt sie per IMAP ab. Dafür braucht es ein Postfach mit
+Unteradressen (`lokal+kennung@domain`, bei Stalwart Standard) und diese Variablen:
+
+| Variable | Bedeutung |
+|---|---|
+| `WORK_ANFRAGEN_ADRESSE` | Adresse des Postfachs, etwa `anfragen@mandari.de`; Organisationen bekommen `anfragen+<kennung>@mandari.de` |
+| `WORK_ANFRAGEN_IMAP_HOST`, `WORK_ANFRAGEN_IMAP_PORT` | IMAP-Server, nur über TLS (Standard 993), Zertifikat wird geprüft |
+| `WORK_ANFRAGEN_IMAP_BENUTZER`, `WORK_ANFRAGEN_IMAP_PASSWORT` | Zugang zum Postfach (Geheimnis, nur in der Umgebung) |
+| `WORK_ANFRAGEN_IMAP_ORDNER` | Ordner im Postfach, Standard `INBOX` |
+| `WORK_ANFRAGEN_PRUEFER` | Kennung (authserv-id) des eigenen Mailservers in `Authentication-Results`, etwa `mail.mandari.de` |
+
+Fehlt eine Angabe, gibt es keinen Eingang, und die Seite zeigt ihn nicht. **Das Postfach dient nur diesem Zweck:** Der
+Zeitplan `befehl:anfragen_abholen` holt alle fünf Minuten jede noch nicht gelöschte Nachricht, legt angenommene
+verschlüsselt ab und löscht jede bearbeitete im Postfach, auch abgelehnte (Nachrichten über 2 MB ungelesen; eine
+Nachricht, deren Verarbeitung scheitert, bleibt für höchstens drei Versuche liegen). Angenommen wird nur, was von der
+Anmeldeadresse eines aktiven Mitglieds an die eingeschaltete Adresse der Organisation geht und laut
+`Authentication-Results` des eigenen Servers (`WORK_ANFRAGEN_PRUEFER`) DMARC für die Absenderdomain bestanden oder
+eine gültige DKIM-Signatur der Absenderdomain hat; höchstens 50 je Organisation und 20 je Person und Tag. Es zählt
+nur die oberste dieser Kopfzeilen: Der Mailserver muss sie für jede eingehende Nachricht oben setzen (Stalwart tut
+das) und sollte mitgeschickte Kopfzeilen mit seiner Kennung entfernen. Work antwortet nie auf Nachrichten. Ohne Postfach läuft der Zeitplan nur täglich um 04:35
+und löscht alte Anfragen.
+
 **Zusammenfassungen mit der Claude API (Anthropic, Issue #1208):** Nur die Zusammenfassungen im Bürgerportal
 können statt des Endpunkts oben die Claude API nutzen (Standardmodell `claude-haiku-5-5`). KI-Assistent und
 KI-Verortung bleiben beim Endpunkt oben. Anthropic verarbeitet auch außerhalb der EU (USA). Deshalb eignet sich der
@@ -2145,6 +2168,7 @@ Ausgabe steht im Protokoll des Workers (`docker compose logs worker`).
 | `befehl:cleanup_orphaned_accounts` | täglich 03:45 | verwaiste Konten nach Frist löschen (Issue #238) |
 | `befehl:sitzungen_aufraeumen` | täglich 04:25 | abgelaufene Sitzungen in Blöcken löschen (Issue #1091) |
 | `befehl:chat_nutzung_aufraeumen` | täglich 04:35 | Nutzung des KI-Assistenten im Bürgerportal nach acht Tagen löschen, alte Fragetexte leeren (Issue #1767) |
+| `befehl:anfragen_abholen` | alle 5 Minuten, ohne Postfach täglich 04:35 | weitergeleitete Anfragen aus dem Postfach holen (`WORK_ANFRAGEN_*`, Issue #1488), Anfragen nach 30 Tagen und Zeilen der Auswertung nach 13 Monaten löschen |
 | `befehl:demo_ablauf` | stündlich :05 | Demo-Organisationen nach ihrer Laufzeit sperren (Daten bleiben, Issue #1406), mit `DEMO_LOESCHFRIST_TAGE` (leer = nie löschen) die Administratoren 7 Tage und 24 Stunden vor der Löschung erinnern und nicht verlängerte Demos nach der Frist endgültig löschen (höchstens 5 je Lauf, Issue #1575). Hinweis „Demozeit abgelaufen“: Adresse `DEMO_KONTAKT_EMAIL` (leer: Absender der Plattform), Buchungslink `DEMO_VERLAENGERN_URL` (leer: kein Knopf) |
 | `befehl:cache_files` | stündlich :40 | Dokument-Cache: `--limit 400`, liegen gebliebene Abrufe freigeben, fällige Wiederholungen und neueste fehlende Dateien zuerst, je Quelle höchstens `DOCUMENT_FETCH_MAX_QUEUED` (`docs/FILE_CACHE.md`) |
 | `befehl:loeschabgleich` | stündlich :15 | Löschabgleich der Dokumente mit den Quellen (Issue #787, `docs/FILE_CACHE.md`; vor dem ersten Lauf `loeschabgleich --robots` ansehen) |
@@ -2209,7 +2233,7 @@ läuft ohne Doppelläufe und ohne Lücke:
 
    ```bash
    crontab -l > ~/crontab-vor-zeitplaenen-$(date +%Y%m%d).txt
-   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages)' | crontab -
+   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|anfragen_abholen|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages)' | crontab -
    crontab -l | grep 'manage\.py' || echo "keine Verwaltungsbefehle mehr in der Crontab"
    ```
 

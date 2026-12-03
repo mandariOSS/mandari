@@ -404,6 +404,7 @@ IM_EXPORT: dict[str, str] = {
     "DataExport.membership": "account_extras.data_exports",
     "CalendarFeedToken.user": "account_extras.calendar_feed",
     "ArticleFeedback.user": "account_extras.knowledge_base_feedback",
+    "EingegangeneAnfrage.weitergeleitet_von": "account_extras.forwarded_inquiries",
     **{vermerk.ref: "vermerke" for vermerk in VERMERKE},
 }
 
@@ -580,8 +581,12 @@ class DsgvoExportService:
         ]
 
     def _collect_account_extras(self, user, membership) -> dict:
-        """Kalender-Abo (ohne Zugangsschlüssel), eigene Datenexporte, Rückmeldungen zur Wissensdatenbank."""
+        """
+        Kalender-Abo (ohne Zugangsschlüssel), eigene Datenexporte, Rückmeldungen zur Wissensdatenbank und
+        weitergeleitete Anfragen, die noch auf einen Entwurf warten (Issue #1488, Schritt 5).
+        """
         from apps.work.faction.models import CalendarFeedToken
+        from apps.work.models import EingegangeneAnfrage
         from apps.work.organization.models import DataExport
         from apps.work.support.models import ArticleFeedback
 
@@ -607,6 +612,16 @@ class DsgvoExportService:
                     "created_at": _dt(f.created_at),
                 }
                 for f in ArticleFeedback.objects.filter(user=user).select_related("article").order_by("-created_at")
+            ],
+            "forwarded_inquiries": [
+                {
+                    "subject": a.get_betreff_decrypted() or "",
+                    "text": a.get_text_decrypted() or "",
+                    "received_at": _dt(a.eingegangen_am),
+                }
+                for a in EingegangeneAnfrage.objects.filter(weitergeleitet_von=membership).select_related(
+                    "organization"
+                )
             ],
         }
 

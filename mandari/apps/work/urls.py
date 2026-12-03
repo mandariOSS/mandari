@@ -781,6 +781,12 @@ urlpatterns = [
         ris_views.RISAnfrageAuswertungView.as_view(),
         name="ris_anfrage_auswertung",
     ),
+    path("<slug:org_slug>/ris/anfrage/eingang/", ris_views.RISAnfrageEingangView.as_view(), name="ris_anfrage_eingang"),
+    path(
+        "<slug:org_slug>/ris/anfrage/eingang/verwerfen/",
+        ris_views.RISAnfrageEingangVerwerfenView.as_view(),
+        name="ris_anfrage_eingang_verwerfen",
+    ),
     path(
         "<slug:org_slug>/ris/anfrage/dokument/",
         ris_views.RISAnfrageDokumentView.as_view(),

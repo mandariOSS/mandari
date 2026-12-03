@@ -132,7 +132,8 @@ class AnfrageStatistik(EncryptionMixin, models.Model):
     Bewusst ohne Anfrage, Entwurf, Anrede, Person, Zeitpunkt und ohne die offenen Punkte selbst (Sätze aus einer Anfrage
     können Namen tragen): Eine Zeile sammelt alle Entwürfe eines Monats. Die Schlagworte nennt das Modell (Zeile
     ``THEMEN:``), nur aus dem festen Katalog (``apps.work.ris.auswertung.THEMEN_KATALOG``); sie liegen verschlüsselt
-    wie jeder Inhalt der Organisation (#1695). Zeilen älter als 13 Monate löscht jede Erfassung.
+    wie jeder Inhalt der Organisation (#1695). Zeilen älter als 13 Monate löschen jede Erfassung und der Zeitplan
+    ``befehl:anfragen_abholen``.
     """
 
     ARTEN = (("buerger", "Bürgeranfrage"), ("presse", "Presseanfrage"))
@@ -177,3 +178,68 @@ class AnfrageStatistik(EncryptionMixin, models.Model):
 
     def zaehler_setzen(self, feld: str, werte: dict[str, int]) -> None:
         getattr(self, f"set_{feld}_encrypted")(json.dumps(werte, ensure_ascii=False, sort_keys=True))
+
+
+class AnfrageEingang(models.Model):
+    """
+    Adresse der Organisation für weitergeleitete Anfragen (Issue #1488, Schritt 5): ``<lokal>+<kennung>@<domain>`` zu
+    ``WORK_ANFRAGEN_ADRESSE``. Die Kennung ist zufällig (UUID, in der Adresse als 32 Hexziffern) und lässt sich erneuern,
+    wenn die Adresse in falsche Hände geraten ist; die alte gilt dann nicht mehr.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.OneToOneField(
+        "tenants.Organization", on_delete=models.CASCADE, related_name="anfrage_eingang", verbose_name="Organisation"
+    )
+    kennung = models.UUIDField("Kennung", default=uuid.uuid4, unique=True)
+    aktiv = models.BooleanField("Aktiv", default=True)
+    angelegt_am = models.DateTimeField("Angelegt am", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Eingang für Anfragen"
+        verbose_name_plural = "Eingänge für Anfragen"
+
+    def __str__(self) -> str:
+        return f"Eingang {self.organization_id} ({'aktiv' if self.aktiv else 'aus'})"
+
+
+class EingegangeneAnfrage(EncryptionMixin, models.Model):
+    """
+    Eine weitergeleitete Anfrage, bis die Person, die sie weitergeleitet hat, daraus einen Entwurf erstellt oder sie
+    verwirft (Issue #1488, Schritt 5). Betreff und Text liegen verschlüsselt; Absender der ursprünglichen Mail und
+    Anhänge speichert Work nicht. Spätestens nach ``eingang.AUFBEWAHRUNG_TAGE`` Tagen löscht der Abruf sie.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        "tenants.Organization",
+        on_delete=models.CASCADE,
+        related_name="eingegangene_anfragen",
+        verbose_name="Organisation",
+    )
+    weitergeleitet_von = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.CASCADE,
+        related_name="weitergeleitete_anfragen",
+        verbose_name="Weitergeleitet von",
+    )
+    betreff_encrypted = EncryptedTextField(verbose_name="Betreff")
+    text_encrypted = EncryptedTextField(verbose_name="Text")
+    #: Prüfsumme der Message-ID (die ersten 128 Bit von SHA-256): Dieselbe Nachricht entsteht nur einmal, auch wenn der
+    #: Abruf sie zweimal sieht
+    nachricht = models.UUIDField("Nachricht")
+    eingegangen_am = models.DateTimeField("Eingegangen am", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Eingegangene Anfrage"
+        verbose_name_plural = "Eingegangene Anfragen"
+        ordering = ["-eingegangen_am"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "nachricht"], name="work_eingeganganfrage_einmal"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Anfrage vom {self.eingegangen_am:%d.%m.%Y}"
+
+    def get_encryption_organization(self) -> Any:
+        return self.organization

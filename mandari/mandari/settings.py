@@ -296,6 +296,19 @@ PROVISIONING_V2_ALLOWED_NETWORKS = [
 # Wo Organisationen KI-Credits nachkaufen (Issue #1641), etwa die Seite im Kundenportal des Betreibers. Work hängt
 # ``?organisation=<Provisioning-Referenz>`` an, wenn die Organisation eine hat. Leer: kein Knopf „Credits nachkaufen“.
 KI_CREDITS_KAUFEN_URL = os.environ.get("KI_CREDITS_KAUFEN_URL", "").strip()
+# Eingang per Weiterleitung für „Anfrage beantworten“ (Issue #1488, Schritt 5): Mitglieder leiten Bürger- und
+# Presseanfragen an ``<lokaler Teil>+<Kennung der Organisation>@<Domain>`` dieser Adresse weiter (Unteradressen am
+# Postfach). Work holt die Nachrichten per IMAP über TLS ab (Zeitplan ``befehl:anfragen_abholen``, alle fünf Minuten)
+# und löscht sie danach im Postfach. Leer = kein Eingang.
+WORK_ANFRAGEN_ADRESSE = os.environ.get("WORK_ANFRAGEN_ADRESSE", "").strip().lower()
+WORK_ANFRAGEN_IMAP_HOST = os.environ.get("WORK_ANFRAGEN_IMAP_HOST", "").strip()
+WORK_ANFRAGEN_IMAP_PORT = int(os.environ.get("WORK_ANFRAGEN_IMAP_PORT", "993"))
+WORK_ANFRAGEN_IMAP_BENUTZER = os.environ.get("WORK_ANFRAGEN_IMAP_BENUTZER", "").strip()
+WORK_ANFRAGEN_IMAP_PASSWORT = os.environ.get("WORK_ANFRAGEN_IMAP_PASSWORT", "")
+WORK_ANFRAGEN_IMAP_ORDNER = os.environ.get("WORK_ANFRAGEN_IMAP_ORDNER", "INBOX").strip() or "INBOX"
+# Kennung (authserv-id) des eigenen Mailservers in ``Authentication-Results``: Angenommen wird nur, was er als echt
+# bestätigt (DMARC oder DKIM der Absenderdomain). Ohne Kennung gibt es keinen Eingang.
+WORK_ANFRAGEN_PRUEFER = os.environ.get("WORK_ANFRAGEN_PRUEFER", "").strip().lower()
 # Woher check_service_levels die Metriken der laufenden Instanz holt (leer = Fehlerquote nicht prüfen).
 # Der Abruf setzt den Host-Header auf den ersten Eintrag aus ALLOWED_HOSTS, damit Django die
 # Loopback-Adresse nicht mit 400 abweist.
