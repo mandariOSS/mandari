@@ -131,9 +131,10 @@ def test_jobs_fragen_nur_vorhandene_bereiche_ab() -> None:
     assert abgefragt <= ausgaben, f"Unbekannte Bereiche: {sorted(abgefragt - ausgaben)}"
 
 
-#: Ausgaben mit eigener Regel außerhalb der Schleife über die Bereiche: die CodeQL-Sprachliste und der
-#: Kubernetes-Rauchtest (Issue #963), der weder dem Sicherheitsnetz noch der Merge-Queue folgt
-_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest"}
+#: Ausgaben mit eigener Regel außerhalb der Schleife über die Bereiche: die CodeQL-Sprachliste, der
+#: Kubernetes-Rauchtest (Issue #963), der weder dem Sicherheitsnetz noch der Merge-Queue folgt, und die Kennung
+#: des Artefakts mit den Laufzeiten für die Aufteilung von "Test" (Issue #1113)
+_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "testdauern"}
 
 
 def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
@@ -236,6 +237,57 @@ def test_e2e_in_der_merge_queue_bei_jeder_aenderung_am_anwendungscode(tmp_path: 
     assert _ergebnis_schritt_ausfuehren(tmp_path / "pr", "pull_request", anwendungscode)["e2e"] == "false"
     # Ohne Anwendungscode (Text, Ingestor, reine Tests) auch in der Queue nicht
     assert _ergebnis_schritt_ausfuehren(tmp_path / "text", "merge_group", '{"test": "true"}')["e2e"] == "false"
+
+
+def _codeql_sprachen(tmp_path: Path, ereignis: str, filter_json: str) -> list[str]:
+    bash = _bash()
+    if bash is None or shutil.which("jq") is None:
+        pytest.skip("bash oder jq nicht vorhanden (in der CI beides da)")
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    skript = tmp_path / "ergebnis.sh"
+    skript.write_text(_schritt("changes", "ergebnis")["run"], encoding="utf-8", newline="\n")
+    ausgabe = tmp_path / "output"
+    env = {
+        **os.environ,
+        "EREIGNIS": ereignis,
+        "ZIELZWEIG": "dev",
+        "FILTER": filter_json,
+        "MIGRATIONSTESTS": "",
+        "CODEQL_ERWEITERT": "true",
+        "GITHUB_OUTPUT": str(ausgabe),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+    }
+    subprocess.run([bash, "-e", str(skript)], env=env, check=True, capture_output=True, timeout=60)  # noqa: S603
+    werte = dict(zeile.split("=", 1) for zeile in ausgabe.read_text(encoding="utf-8").splitlines())
+    sprachen: list[str] = json.loads(werte["codeql"])
+    return sprachen
+
+
+def test_codeql_im_pull_request_aber_nicht_in_der_merge_queue(tmp_path: Path) -> None:
+    """Issue #1113: In der Queue hält CodeQL keinen Merge auf, kostete aber Runner und warf Einträge hinaus."""
+    python = '{"codeql_python": "true", "codeql_js": "true"}'
+    assert _codeql_sprachen(tmp_path / "pr", "pull_request", python) == ["javascript-typescript", "python"]
+    assert _codeql_sprachen(tmp_path / "queue", "merge_group", python) == []
+    # Auch das Sicherheitsnetz (Änderung an .github/) startet CodeQL in der Queue nicht
+    assert _codeql_sprachen(tmp_path / "netz", "merge_group", '{"sicherheitsnetz": "true"}') == []
+    assert "actions" in _codeql_sprachen(tmp_path / "netz-pr", "pull_request", '{"sicherheitsnetz": "true"}')
+
+
+def test_installationsprofile_in_einem_job_mit_allen_profilen() -> None:
+    """Issue #1113: Die vier Profile migrieren gleichzeitig auf einem Runner statt auf vier."""
+    job = _jobs()["installationsprofile"]
+    assert "strategy" not in job
+    assert job["env"]["PROFILE"].split() == ["alle", "session", "work", "portal"]
+    skripte = "\n".join(s.get("run", "") for s in job["steps"])
+    for befehl in ("manage.py check", "manage.py migrate", "manage.py collectstatic", "installationsprofil_pruefen"):
+        assert befehl in skripte, f"{befehl} fehlt im Job Installationsprofile"
+    for profil, schalter in {
+        "alle": "session=an; work=an; portal=an",
+        "session": "session=an",
+        "work": "work=an",
+        "portal": "portal=an",
+    }.items():
+        assert f"{profil}) {schalter}" in skripte
 
 
 @pytest.mark.parametrize("ereignis", ["pull_request", "merge_group"])

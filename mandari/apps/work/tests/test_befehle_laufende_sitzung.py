@@ -354,6 +354,31 @@ def test_handler_ist_die_fachfunktion_und_freigegeben(name: str) -> None:
 # =============================================================================
 
 
+def test_notizen_mit_zustand_des_editors(welt: Welt) -> None:
+    """Das Live-Mitschreiben speichert über denselben Befehl, mit dem Zustand des gemeinsamen Editors (Issue #1590)."""
+    import base64
+
+    from apps.work.faction.models import FactionNotesState
+
+    client = _client(welt.vorsitz.user)
+    zustand = b"yjs-zustand-" + bytes(range(32))
+
+    response = _api(
+        client,
+        welt.org,
+        ls.NOTIZEN,
+        {**_am_top(welt), "html": "<p>Live</p>", "state": base64.b64encode(zustand).decode()},
+    )
+
+    assert response.status_code == 201, response.content
+    item = FactionAgendaItem.objects.get(pk=welt.item.pk)
+    assert sitzung.notizen(item) == "<p>Live</p>"
+    gespeichert = FactionNotesState.objects.get(item=item)
+    gespeichert.item = item
+    assert gespeichert.get_state() == zustand
+    assert gespeichert.stand == response.json()["data"]["stand"] == sitzung.fingerabdruck("<p>Live</p>")
+
+
 class TestAblehnungen:
     def test_andere_organisation(self, welt: Welt, make_member: Any) -> None:
         from apps.common.tests.factories import OrganizationFactory
@@ -387,6 +412,16 @@ class TestAblehnungen:
         assert leer.json()["detail"] == ls.AUFGABE_FEHLT
         assert leer.json()["type"].endswith("/unzulaessig")
         assert not Task.objects.filter(organization=welt.org).exists()
+
+    def test_zustand_des_editors_muss_lesbar_sein(self, welt: Welt) -> None:
+        client = _client(welt.vorsitz.user)
+
+        response = _api(client, welt.org, ls.NOTIZEN, {**_am_top(welt), "html": "<p>A</p>", "state": "kein base64!"})
+
+        assert response.status_code == 422
+        assert response.json()["detail"] == ls.ZUSTAND_UNGUELTIG
+        assert response.json()["errors"][0]["pointer"] == "/state"
+        assert sitzung.notizen(FactionAgendaItem.objects.get(pk=welt.item.pk)) == ""
 
     def test_nichtoeffentlicher_top_nur_fuer_vereidigte(self, welt: Welt, make_member: Any) -> None:
         intern = FactionAgendaItem.objects.create(
@@ -496,6 +531,30 @@ def test_vorlage_ausserhalb_der_kommunen_nennt_keine_vorlage(welt: Welt) -> None
         url, {"action": "vorlage", "item_id": str(welt.item.pk), "paper_id": inhalt["paper"]}
     )
     assert seite.status_code == 404
+
+
+def test_zustand_des_editors_nicht_von_anwendungen(welt: Welt) -> None:
+    """Den Zustand des gemeinsamen Editors speichert nur das Live-Mitschreiben, nie eine Anwendung (Issue #1590)."""
+    import base64
+
+    app = h.anwendung(name="Fraktionsapp", scopes=["openid", catalog.WORK_SCHREIBEN])[0]
+    with h.eingeschaltet():
+        enable_2fa(welt.vorsitz.user)
+        token = h.access_token(app, welt.vorsitz.user, scope=f"openid {catalog.WORK_SCHREIBEN}")
+        inhalt = {**_am_top(welt), "html": "<p>App</p>"}
+        mit_zustand = _api(
+            Client(),
+            welt.org,
+            ls.NOTIZEN,
+            {**inhalt, "state": base64.b64encode(b"zustand").decode()},
+            Authorization=f"Bearer {token}",
+        )
+        ohne_zustand = _api(Client(), welt.org, ls.NOTIZEN, inhalt, Authorization=f"Bearer {token}")
+
+    assert mit_zustand.status_code == 422
+    assert mit_zustand.json()["detail"] == ls.ZUSTAND_NUR_LIVE
+    assert ohne_zustand.status_code == 201, ohne_zustand.content
+    assert sitzung.notizen(FactionAgendaItem.objects.get(pk=welt.item.pk)) == "<p>App</p>"
 
 
 def test_rollen_mit_access_token_und_im_aenderungsprotokoll(welt: Welt) -> None:
