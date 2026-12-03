@@ -223,7 +223,7 @@ def rollen_zuweisen(kontext: Kontext) -> HandlerResult:
     if not _im_umfang(kontext.session_user, set(alte_rollen) ^ set(rollen)):
         raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
     # Schutz: Der letzte Administrator darf sich nicht selbst entmachten
-    if ist_administration(ziel) and not any(rolle.is_admin for rolle in rollen) and not _weitere_admins(kontext, ziel):
+    if ist_administration(ziel, frisch=True) and not any(rolle.is_admin for rolle in rollen) and not _weitere_admins(kontext, ziel):
         raise CommandError.of(409, "letzter-administrator", LETZTER_ADMIN)
     ziel.roles.set(rollen)
     from .. import audit
@@ -247,7 +247,7 @@ def deaktivieren(kontext: Kontext) -> HandlerResult:
     if not ziel.is_active:
         return kontext.quittung(ziel, status="unveraendert", zurueckgezogen=[])
     # Schutz: letzter aktiver Admin bleibt
-    if ist_administration(ziel) and not _weitere_admins(kontext, ziel):
+    if ist_administration(ziel, frisch=True) and not _weitere_admins(kontext, ziel):
         raise CommandError.of(409, "letzter-administrator", LETZTER_AKTIVER_ADMIN)
     ziel.is_active = False
     ziel.save()

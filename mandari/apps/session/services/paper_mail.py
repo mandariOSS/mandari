@@ -18,7 +18,6 @@ from collections.abc import Iterable
 from typing import Any
 
 from django.conf import settings
-from django.db.models import Q
 from django.urls import reverse
 
 from ..models import SessionPaper, SessionTenant, SessionUser

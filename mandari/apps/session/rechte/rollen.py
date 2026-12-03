@@ -20,19 +20,24 @@ from django.db.models import Q
 from . import katalog
 
 
-def ist_administration(session_user: Any) -> bool:
-    """Hat die Person eine Administrator-Rolle? (nutzt vorgeladene Rollen)"""
+def ist_administration(session_user: Any, *, frisch: bool = False) -> bool:
+    """
+    Hat die Person eine Administrator-Rolle? Nutzt vorgeladene Rollen; ``frisch`` fragt immer die Datenbank – für
+    Schutzregeln wie den letzten Administrator-Zugang, die nicht an einem älteren Stand hängen dürfen.
+    """
     if not session_user:
         return False
+    if frisch:
+        return bool(session_user.roles.filter(is_admin=True).exists())
     return any(rolle.is_admin for rolle in session_user.roles.all())
 
 
-def administration_q(prefix: str = "") -> Q:
-    """Suchbedingung auf ``SessionUser`` (mit ``prefix`` auf einem Modell, das auf ihn verweist): Administrator-Rolle."""
-    return Q(**{f"{prefix}roles__is_admin": True})
+def administration_q() -> Q:
+    """Suchbedingung auf ``SessionUser``: Administrator-Rolle."""
+    return Q(roles__is_admin=True)
 
 
-def rolle_mit_recht_q(*rechte: str, prefix: str = "") -> Q:
+def rolle_mit_recht_q(*rechte: str) -> Q:
     """
     Suchbedingung auf ``SessionUser``: Eine Rolle der Person gewährt mindestens eines der Katalogrechte – über das
     Häkchen, aus dem das Recht folgt, oder über die Administrator-Vollmacht (nicht für Kontrollrechte).
@@ -45,9 +50,9 @@ def rolle_mit_recht_q(*rechte: str, prefix: str = "") -> Q:
         raise ValueError(f"Unbekannte oder keine Rechte: {', '.join(unbekannt) or '–'}")
     teile: list[Q] = []
     if any(recht in katalog.ADMIN_RECHTE for recht in rechte):
-        teile.append(administration_q(prefix))
+        teile.append(administration_q())
     herkuenfte = sorted({herkunft for recht in rechte if (herkunft := katalog.KATALOG[recht].herkunft)})
-    teile.extend(Q(**{f"{prefix}roles__can_{herkunft}": True}) for herkunft in herkuenfte)
+    teile.extend(Q(**{f"roles__can_{herkunft}": True}) for herkunft in herkuenfte)
     if not teile:
         raise ValueError(f"Kein Häkchen und keine Vollmacht gewähren {', '.join(rechte)}")
     bedingung = teile[0]

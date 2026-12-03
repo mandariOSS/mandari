@@ -136,7 +136,7 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
         paper__status="review",
         status="pending",
     )
-    if not ist_administration(session_user):
+    if not ist_administration(session_user, frisch=True):
         from .delegation_service import SCOPE_WORKLIST, principals
 
         represented = principals(session_user, SCOPE_WORKLIST)

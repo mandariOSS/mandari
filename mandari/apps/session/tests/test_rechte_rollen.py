@@ -94,3 +94,20 @@ def test_administration(personen: dict[str, SessionUser]) -> None:
         assert ist_administration(konto) is (name == "admin")
         assert is_admin_user(konto) is (name == "admin")
     assert not ist_administration(None)
+
+
+def test_mehrere_rollen_einmal_getroffen(personen: dict[str, SessionUser]) -> None:
+    konto = personen["freigabe"]
+    konto.roles.add(SessionRole.objects.get(tenant=konto.tenant, name="admin"))
+    treffer = list(SessionUser.objects.filter(rolle_mit_recht_q("vorlage.freigeben")).distinct())
+    bisher = list(SessionUser.objects.filter(Q(roles__is_admin=True) | Q(roles__can_approve_papers=True)).distinct())
+    assert sorted(str(k.pk) for k in treffer) == sorted(str(k.pk) for k in bisher)
+    assert sum(1 for k in treffer if k.pk == konto.pk) == 1
+
+
+def test_frisch_haengt_nicht_am_vorgeladenen_stand(personen: dict[str, SessionUser]) -> None:
+    konto = SessionUser.objects.prefetch_related("roles").get(pk=personen["admin"].pk)
+    assert ist_administration(konto)
+    SessionRole.objects.filter(tenant=konto.tenant, name="admin").update(is_admin=False)
+    assert ist_administration(konto)  # vorgeladener Stand
+    assert not ist_administration(konto, frisch=True)

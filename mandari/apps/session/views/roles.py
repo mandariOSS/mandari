@@ -26,8 +26,8 @@ from django.views.generic import TemplateView
 from ..befehle import ausfuehren, rollen
 from ..models import SessionRole, SessionUser
 from ..permissions import SessionViewMixin
-from ..rechte.rollen import ist_administration
 from ..rahmen import neues_design
+from ..rechte.rollen import ist_administration
 from ..services.role_service import permission_fields
 
 

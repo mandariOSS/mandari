@@ -19,7 +19,12 @@ from apps.accounts.anbindungen import anmelden as _anmelden
 
 #: Katalogrechte, mit denen ein Zugang einen zweiten Faktor verlangt: Verwaltung (auch über die Administrator-Vollmacht)
 #: und die Kontrollrechte am Prüfprotokoll
-ZWEITFAKTOR_RECHTE: Final = ("konto.verwalten", "einstellung.verwalten", "pruefprotokoll.sehen", "pruefprotokoll.exportieren")
+ZWEITFAKTOR_RECHTE: Final = (
+    "konto.verwalten",
+    "einstellung.verwalten",
+    "pruefprotokoll.sehen",
+    "pruefprotokoll.exportieren",
+)
 
 
 def zugang(user: Any) -> bool:
