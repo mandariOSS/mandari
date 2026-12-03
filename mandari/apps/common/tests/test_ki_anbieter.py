@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -151,7 +152,16 @@ class TestPositivliste:
 
     def test_vorlagen(self) -> None:
         """Nebius ist seit #1046 wieder eine Vorlage (ohne Freigabe); Anthropic, OpenAI und Mistral nicht."""
-        assert set(ANBIETER_VORLAGEN) == {"stackit", "ionos", "scaleway", "ovh", "deutschlandgpt", "nebius", "eigener"}
+        assert set(ANBIETER_VORLAGEN) == {
+            "hetzner",
+            "stackit",
+            "ionos",
+            "scaleway",
+            "ovh",
+            "deutschlandgpt",
+            "nebius",
+            "eigener",
+        }
         for vorlage in ANBIETER_VORLAGEN.values():
             assert "anthropic" not in vorlage.basis_url and "api.openai.com" not in vorlage.basis_url
             assert "mistral" not in vorlage.basis_url and "mistral" not in vorlage.anzeigename.lower()
@@ -163,6 +173,7 @@ class TestVorlagen:
     def test_verarbeitungsorte(self) -> None:
         orte = {anbieter: vorlage.verarbeitungsort for anbieter, vorlage in ANBIETER_VORLAGEN.items()}
         assert orte == {
+            "hetzner": "Eigene Rechenzentren von Hetzner, Verarbeitung nur in der EU – laut Anbieter",
             "stackit": "Rechenzentren in Deutschland und Österreich (EU)",
             "ionos": "Rechenzentren in Deutschland (EU)",
             "scaleway": "Speicherung in Paris, Frankreich, Verarbeitung in Europa (EU) – laut Anbieter",
@@ -189,6 +200,38 @@ class TestVorlagen:
         with override_settings(KI_ERLAUBTE_HOSTS=[host]):
             assert ki_anbieter.vorlage_nutzbar(anbieter) is True
             assert pruefe_basis_url(basis) == basis
+
+    def test_hetzner_mit_stufen(self) -> None:
+        """Hetzner: OpenAI-kompatibel, Modelle der drei Stufen mit Listenpreisen ohne Umsatzsteuer."""
+        vorlage = ANBIETER_VORLAGEN["hetzner"]
+        assert (vorlage.anzeigename, vorlage.vertragspartner) == ("Hetzner Inference API", "Hetzner Online GmbH")
+        assert vorlage.basis_url == "https://inference.hetzner.com/v1"
+        assert vorlage.auch_max_completion_tokens is False
+        stufen = {s.stufe: (s.modell, s.preis.eingabe, s.preis.ausgabe) for s in vorlage.stufen}
+        assert stufen == {
+            Stufe.HOCH: ("zai-org/GLM-5.3", Decimal("0.63"), Decimal("2.52")),
+            Stufe.MITTEL: ("zai-org/GLM-5.3-Flash", Decimal("0.10"), Decimal("0.40")),
+            Stufe.NIEDRIG: ("Aleph-Alpha/Kolibri-1", Decimal("0.07"), Decimal("0.28")),
+        }
+        assert ki_anbieter.vorlage_nutzbar("hetzner") is False
+        with override_settings(KI_ERLAUBTE_HOSTS=["inference.hetzner.com"]):
+            assert ki_anbieter.vorlage_nutzbar("hetzner") is True
+
+    def test_stufen_nur_mit_vollstaendigen_vorschlaegen(self) -> None:
+        """Eine Vorlage schlägt alle drei Stufen vor oder keine; Preise nie negativ."""
+        for anbieter, vorlage in ANBIETER_VORLAGEN.items():
+            if not vorlage.stufen:
+                continue
+            assert sorted(s.stufe for s in vorlage.stufen) == sorted(Stufe), anbieter
+            for vorschlag in vorlage.stufen:
+                assert vorschlag.modell.strip() == vorschlag.modell and vorschlag.modell, anbieter
+                assert vorschlag.preis.eingabe >= 0 and vorschlag.preis.ausgabe >= 0, anbieter
+        # Die Standardpreise der KI-Einstellungen sind die Listenpreise der Scaleway-Vorlage
+        for vorschlag in ANBIETER_VORLAGEN["scaleway"].stufen:
+            stufe = vorschlag.stufe.value
+            standard = AISettings()
+            assert getattr(standard, f"preis_{stufe}_eingabe") == vorschlag.preis.eingabe
+            assert getattr(standard, f"preis_{stufe}_ausgabe") == vorschlag.preis.ausgabe
 
     def test_anzeigenamen(self) -> None:
         assert ANBIETER_VORLAGEN["ovh"].anzeigename == "OVHcloud AI Endpoints"
@@ -231,12 +274,23 @@ class TestVorlagen:
         assert ki_anbieter.auch_max_completion_tokens(STACKIT_HOST) is False
         assert ki_anbieter.auch_max_completion_tokens("") is False
 
-    def test_denkaufwand_nur_fuer_scaleway(self) -> None:
-        """Denkende Modelle bei Scaleway antworten ohne ``reasoning_effort`` leer (Issue #1641)."""
+    def test_denkaufwand_bei_scaleway_und_hetzner(self) -> None:
+        """
+        Denkende Modelle antworten ohne ``reasoning_effort`` leer: bei Scaleway (Issue #1641), bei Hetzner denken die
+        GLM-Modelle ohne Angabe auf der höchsten Stufe.
+        """
         mit = {anbieter: vorlage.denkaufwand for anbieter, vorlage in ANBIETER_VORLAGEN.items() if vorlage.denkaufwand}
-        assert mit == {"scaleway": "low"}
+        assert mit == {"scaleway": "low", "hetzner": "low"}
         assert ki_anbieter.denkaufwand("api.scaleway.ai") == "low"
+        assert ki_anbieter.denkaufwand("inference.hetzner.com") == "low"
         assert ki_anbieter.denkaufwand(STACKIT_HOST) == "" and ki_anbieter.denkaufwand("") == ""
+
+    def test_denkaufwand_je_modell_nur_kolibri_bei_hetzner(self) -> None:
+        """Kolibri 1 denkt auf „low“ zu lang, GLM kennt „none“ nicht (Issue #1757): Abweichung nur je Modell."""
+        mit = {a: v.denkaufwand_je_modell for a, v in ANBIETER_VORLAGEN.items() if v.denkaufwand_je_modell}
+        assert mit == {"hetzner": (("aleph-alpha/kolibri", "none"),)}
+        assert ki_anbieter.denkaufwand_je_modell("inference.hetzner.com") == (("aleph-alpha/kolibri", "none"),)
+        assert ki_anbieter.denkaufwand_je_modell("api.scaleway.ai") == ()
 
 
 # =============================================================================
@@ -286,6 +340,22 @@ class TestEndpunkt:
             denkaufwand="low",
         )
         assert denkend.laengengrenze(180) == {"max_tokens": 180, "reasoning_effort": "low"}
+
+    def test_laengengrenze_mit_denkaufwand_je_modell(self) -> None:
+        endpunkt = KiEndpunkt(
+            anbieter="hetzner",
+            anzeigename="H",
+            verarbeitungsort="EU",
+            base_url="https://inference.hetzner.com/v1",
+            api_key=SCHLUESSEL,
+            modell="Aleph-Alpha/Kolibri-1",
+            ausweichmodell="zai-org/GLM-5.3-Flash",
+            denkaufwand="low",
+            denkaufwand_je_modell=(("aleph-alpha/kolibri", "none"),),
+        )
+        assert endpunkt.laengengrenze(180) == {"max_tokens": 180, "reasoning_effort": "none"}
+        assert endpunkt.laengengrenze(180, "zai-org/GLM-5.3-Flash") == {"max_tokens": 180, "reasoning_effort": "low"}
+        assert endpunkt.denkaufwand_fuer(" ALEPH-ALPHA/Kolibri-2 ") == "none"
 
     def test_einwilligungskennung_je_anbieter_host_name_und_ort(self) -> None:
         basis = KiHinweis(anbieter="stackit", anzeigename="STACKIT", verarbeitungsort="Deutschland", host="a.example")
@@ -378,6 +448,25 @@ class TestAufloesung:
             assert hoch is not None and (hoch.modell, hoch.denkaufwand) == ("glm-5.3", "low")
             portal = endpunkt_fuer_insight()
             assert portal is not None and portal.laengengrenze(10)["reasoning_effort"] == "low"
+
+    def test_hetzner_mit_denkaufwand_je_stufe(self) -> None:
+        with override_settings(KI_ERLAUBTE_HOSTS=["inference.hetzner.com"]):
+            _ki(
+                provider="hetzner",
+                model_name="zai-org/GLM-5.3-Flash",
+                modell_hoch="zai-org/GLM-5.3",
+                modell_niedrig="Aleph-Alpha/Kolibri-1",
+            )
+            for stufe, modell, aufwand in (
+                (Stufe.HOCH, "zai-org/GLM-5.3", "low"),
+                (Stufe.MITTEL, "zai-org/GLM-5.3-Flash", "low"),
+                (Stufe.NIEDRIG, "Aleph-Alpha/Kolibri-1", "none"),
+            ):
+                endpunkt = endpunkt_fuer_work(stufe=stufe)
+                assert endpunkt is not None and endpunkt.base_url == "https://inference.hetzner.com/v1"
+                assert endpunkt.modell == modell
+                assert endpunkt.laengengrenze(50) == {"max_tokens": 50, "reasoning_effort": aufwand}
+                assert endpunkt.anzeigename == "Hetzner Inference API"
 
     def test_work_und_buergerportal(self) -> None:
         _ki(insight_model="modell-b", fallback_model="modell-c", insight_max_output_tokens=1234)

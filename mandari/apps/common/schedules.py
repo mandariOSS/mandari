@@ -36,6 +36,8 @@ def registrieren(ziel: ScheduleRegistry | None = None) -> None:
     befehl_als_zeitplan("cleanup_orphaned_accounts", crontab="45 3 * * *", zeitgrenze=1800, ziel=ziel)
     # Abgelaufene Sitzungen löschen (Issue #1091): Django räumt django_session nicht selbst auf
     befehl_als_zeitplan("sitzungen_aufraeumen", crontab="25 4 * * *", zeitgrenze=1800, ziel=ziel)
+    # Nutzung des KI-Assistenten nach acht Tagen löschen, keine Fragetexte (Issue #1767)
+    befehl_als_zeitplan("chat_nutzung_aufraeumen", crontab="35 4 * * *", zeitgrenze=1800, ziel=ziel)
     # Demo-Organisationen nach ihrer Laufzeit sperren, Daten bleiben (Issue #1406)
     befehl_als_zeitplan("demo_ablauf", crontab="5 * * * *", zeitgrenze=600, ziel=ziel)
 

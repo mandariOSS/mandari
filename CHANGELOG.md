@@ -6,6 +6,22 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.14.4] – 2026-12-03
+
+### Sicherheit
+- Bürgerportal, KI-Assistent: Fragen werden nicht mehr gespeichert (#1767). Bisher lagen die ersten 500 Zeichen jeder Frage mit IP-Adresse, Sitzung und Konto ohne Löschfrist in der Chat-Nutzung. Jetzt bleiben nur Sitzung, Adresse, Konto und Verbrauch für die Nutzungsgrenze, und zwar acht Tage; danach löscht sie der tägliche Zeitplan `befehl:chat_nutzung_aufraeumen` (04:35), der auch die alten Fragetexte leert. Die Prüfung auf doppelte Fragen vergleicht Prüfsummen, die eine Stunde im Cache liegen. Neue Einstellung `INSIGHT_KI_ASSISTENT` (Standard an) schaltet nur den Assistenten ab, ohne Navigationseintrag und ohne Antworten; Zusammenfassungen und KI-Verortung hängen weiter am Schalter „KI im Bürgerportal“.
+
+### Hinzugefügt
+- KI-Anbieter: Vorlage „Hetzner Inference API“ (Hetzner Online GmbH, `inference.hetzner.com`, OpenAI-kompatibel; #1689). Laut Anbieter laufen die Modelle in eigenen Rechenzentren von Hetzner, verarbeitet wird nur in der EU, Anfragen und Antworten speichert Hetzner nicht. Wie jede Vorlage wirkt sie erst, wenn der Host in `KI_ERLAUBTE_HOSTS` steht. Anfragen dorthin tragen `reasoning_effort: low`, weil die GLM-Modelle ohne Angabe auf der höchsten Stufe denken und die Antwortlänge aufbrauchen; Kolibri 1 bekommt `none`, weil es schon auf „low“ Hunderte Token lang denkt und bei kurzen Aufgaben leer antwortet (#1757). Vorlagen können den Denkaufwand dafür je Modell festlegen, das gilt auch für das Ausweichmodell im Bürgerportal. Vorlagen können jetzt Modelle und Listenpreise für die Modellstufen in Work vorschlagen (Hetzner: GLM 5.3 für „hoch“, GLM 5.3 Flash für „mittel“, Kolibri 1 von Aleph Alpha für „niedrig“; Scaleway: die bisherigen Standardwerte). `manage.py ki_anbieter einrichten --vorlage hetzner --stufen-der-vorlage` übernimmt Modelle und Preise aller drei Stufen in einem Schritt; mit `--vorlage` und ohne `--modell` gilt das Modell der Stufe „mittel“ auch für Work. Die Übersicht des Befehls nennt die Preise der Stufen, und nach einem Anbieterwechsel ohne `--stufen-der-vorlage` weist der Befehl darauf hin, dass die Preise der Stufen noch für den bisherigen Anbieter gelten.
+
+### Geändert
+- KI-Verbindungsprüfung: Bei HTTP 401 heißt es jetzt „Schlüssel abgelehnt (HTTP 401) oder Modellname beim Anbieter unbekannt“, weil manche Anbieter (etwa Hetzner) so auch auf einen unbekannten Modellnamen antworten (#1689).
+
+### Behoben
+- Rückmeldung zur Ladung per Mail-Link und Eingangsbestätigung einer Einreichung per E-Mail scheiterten beim Absenden an der CSRF-Prüfung (#1765): Die Seiten sendeten `Referrer-Policy: no-referrer`, Browser schicken dann `Origin: null`, und Django lehnt das ab. Jetzt `same-origin`; die Adresse mit dem Token geht weiter nie an fremde Seiten.
+- Installer (`install.sh`): Auf einem frischen Server brach die Installation nach „Passphrase für die Sicherung angelegt“ ohne Meldung ab (#962). `crontab -l` endet mit 1, solange das Konto keine Crontab hat; unter `set -e` beendete das den Installer, bevor die tägliche Sicherung eingetragen und die Zusammenfassung gezeigt war. Gefunden bei einer frischen Testinstallation. Ohne `crontab` nennt der Installer jetzt die Zeile zum Einplanen von Hand. Ebenso stand die Website auf einem frischen Server zunächst als „unhealthy“ in der Zusammenfassung: Ihr erster Start legt die Seiten an und dauert Minuten, der Healthcheck in `docker-compose.yml` gab ihr nur 20 Sekunden (jetzt 300).
+- Betrieb, Worker: Höchstens zwei Verwaltungsbefehle (Zeitpläne `befehl:…`) laufen gleichzeitig als eigener Prozess, weitere warten bis zu 15 Minuten auf einen freien Platz; die Wartezeit geht von ihrer Zeitgrenze ab (#1690). Jeder Befehl lädt Django ganz (rund 220 MB). Am 02.12.2026 starteten um 07:15 Uhr vier zugleich, der Worker überschritt seine Speichergrenze von 1 GB, der Kernel beendete ihn, und die vier Läufe endeten als gescheitert. Einstellbar mit `EVENTS_BEFEHLE_PARALLEL` (Standard 2).
+
 ## [0.14.3] – 2026-12-02
 
 ### Sicherheit

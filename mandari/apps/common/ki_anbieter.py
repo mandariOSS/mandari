@@ -109,6 +109,15 @@ class Preis:
 
 
 @dataclass(frozen=True)
+class StufenModell:
+    """Vorschlag einer Vorlage für eine Modellstufe in Work: Modell beim Anbieter und sein Listenpreis (netto)."""
+
+    stufe: Stufe
+    modell: str
+    preis: Preis
+
+
+@dataclass(frozen=True)
 class AnbieterVorlage:
     """
     Bekannter OpenAI-kompatibler Anbieter: Anzeige, Vertragspartner, Verarbeitungsort, Standard-Basis-URL.
@@ -116,7 +125,10 @@ class AnbieterVorlage:
     Der Verarbeitungsort erscheint in Einwilligung und Hinweisen; er nennt nur, was eine Quelle des Anbieters
     belegt (Fundstelle als Kommentar an der Vorlage). ``auch_max_completion_tokens``: Der Anbieter beachtet
     ``max_tokens`` nicht, die Antwortlänge geht zusätzlich als ``max_completion_tokens`` mit. ``denkaufwand``: Wert
-    für ``reasoning_effort`` in jeder Anfrage; leer schickt das Feld nicht.
+    für ``reasoning_effort`` in jeder Anfrage; leer schickt das Feld nicht. ``denkaufwand_je_modell``: Paare aus
+    Anfang des Modellnamens (klein geschrieben) und eigenem Wert, die für passende Modelle vor ``denkaufwand``
+    gelten. ``stufen``: Modelle und Listenpreise für die Modellstufen in Work, die ``ki_anbieter einrichten
+    --stufen-der-vorlage`` übernimmt.
     """
 
     anzeigename: str
@@ -125,11 +137,36 @@ class AnbieterVorlage:
     basis_url: str
     auch_max_completion_tokens: bool = False
     denkaufwand: str = ""
+    denkaufwand_je_modell: tuple[tuple[str, str], ...] = ()
+    stufen: tuple[StufenModell, ...] = ()
 
 
 #: Vorlagen für die Auswahl im Admin. Nutzbar ist eine Vorlage nur, wenn ihr Host ausdrücklich in der
 #: Positivliste ``KI_ERLAUBTE_HOSTS`` steht; eine Vorlage allein gibt keinen Host frei.
 ANBIETER_VORLAGEN: dict[str, AnbieterVorlage] = {
+    # Hetzner Online GmbH, Gunzenhausen. „Sämtliche im Rahmen des Inference-Dienstes verarbeiteten Daten werden
+    # ausschließlich innerhalb der Europäischen Union (EU) verarbeitet“, Anfragen und Antworten werden nicht
+    # gespeichert (hetzner.com/de/legal/privacy-policy, Abschnitt 4.5.2), „Die Modelle laufen ausnahmslos in unseren
+    # eigenen Rechenzentren“ (hetzner.com/de/ai/inference-api), Stand 12/2026. Ohne ``reasoning_effort`` denken die
+    # GLM-Modelle auf der höchsten Stufe („max“) und können die ganze Antwortlänge verbrauchen; sie kennen „low“,
+    # „high“ und „max“, ein unbekannter Wert wie „none“ wird stillschweigend „max“. Kolibri 1 kennt „none“ bis „max“
+    # (docs.hetzner.com/de/ai/inference-api/models/models-and-licences), denkt aber schon auf „low“ 200 bis 500 Token
+    # lang und antwortet bei den kurzen Längen der Stufe „niedrig“ leer; mit „none“ antwortet es sofort (geprüft
+    # 03.12.2026, Issue #1757). Ein unbekannter Modellname ergibt dort HTTP 401, nicht 404. Preise: Listenpreise je
+    # Million Token ohne Umsatzsteuer, Stand 12/2026 (die Produktseite nennt sie mit 19 % Umsatzsteuer).
+    "hetzner": AnbieterVorlage(
+        anzeigename="Hetzner Inference API",
+        vertragspartner="Hetzner Online GmbH",
+        verarbeitungsort="Eigene Rechenzentren von Hetzner, Verarbeitung nur in der EU – laut Anbieter",
+        basis_url="https://inference.hetzner.com/v1",
+        denkaufwand="low",
+        denkaufwand_je_modell=(("aleph-alpha/kolibri", "none"),),
+        stufen=(
+            StufenModell(Stufe.HOCH, "zai-org/GLM-5.3", Preis(Decimal("0.63"), Decimal("2.52"))),
+            StufenModell(Stufe.MITTEL, "zai-org/GLM-5.3-Flash", Preis(Decimal("0.10"), Decimal("0.40"))),
+            StufenModell(Stufe.NIEDRIG, "Aleph-Alpha/Kolibri-1", Preis(Decimal("0.07"), Decimal("0.28"))),
+        ),
+    ),
     # Nicht als Standard vorgesehen; wirkt nur nach ausdrücklicher Freigabe des Hosts
     "stackit": AnbieterVorlage(
         anzeigename="STACKIT AI Model Serving",
@@ -155,6 +192,12 @@ ANBIETER_VORLAGEN: dict[str, AnbieterVorlage] = {
         # Denken und antworten leer (geprüft 30.11.2026, Issue #1641). „low“ nehmen alle Modelle an, „none“ lehnt
         # gpt-oss-120b mit HTTP 400 ab.
         denkaufwand="low",
+        # Listenpreise je Million Token ohne Umsatzsteuer, Stand 11/2026 (Standardwerte der KI-Einstellungen)
+        stufen=(
+            StufenModell(Stufe.HOCH, "glm-5.3", Preis(Decimal("1.80"), Decimal("5.50"))),
+            StufenModell(Stufe.MITTEL, "deepseek-v4.1-flash-1017", Preis(Decimal("0.60"), Decimal("1.80"))),
+            StufenModell(Stufe.NIEDRIG, "gpt-oss-120b", Preis(Decimal("0.15"), Decimal("0.60"))),
+        ),
     ),
     # Vorbereitet, nicht freigegeben: Die schriftliche Zusage zum Verarbeitungsort steht aus. Der Ort ist bisher
     # nur eine Angabe des Anbieters (Dokumentation), keine Zusage im Vertrag.
@@ -286,6 +329,14 @@ def denkaufwand(host: str) -> str:
     return ""
 
 
+def denkaufwand_je_modell(host: str) -> tuple[tuple[str, str], ...]:
+    """Abweichender ``reasoning_effort`` einzelner Modelle am Host (Anfang des Modellnamens, Wert)."""
+    for vorlage in ANBIETER_VORLAGEN.values():
+        if vorlage.denkaufwand_je_modell and vorlage.basis_url and gepruefter_host(vorlage.basis_url) == host:
+            return vorlage.denkaufwand_je_modell
+    return ()
+
+
 def wirksamer_host(anbieter: str, url: str) -> str | None:
     """Host, an den die Aufrufe gingen: eingetragene Basis-URL, sonst die der Vorlage; ohne Vorlage ``None``."""
     if (anbieter or "") not in ANBIETER_VORLAGEN:
@@ -396,6 +447,8 @@ class KiEndpunkt:
     auch_max_completion_tokens: bool = False
     #: ``reasoning_effort`` je Anfrage (leer: Feld nicht schicken), siehe ``AnbieterVorlage.denkaufwand``
     denkaufwand: str = ""
+    #: Abweichungen je Modell, siehe ``AnbieterVorlage.denkaufwand_je_modell``
+    denkaufwand_je_modell: tuple[tuple[str, str], ...] = ()
     #: Modellstufe der Aufgabe in Work (leer außerhalb von Work)
     stufe: str = ""
     #: Preis der Stufe für die KI-Credits; ``None``: nicht über Credits abgerechnet (eigener Schlüssel der
@@ -425,16 +478,27 @@ class KiEndpunkt:
             anbieter=self.anbieter, anzeigename=self.anzeigename, verarbeitungsort=self.verarbeitungsort, host=self.host
         )
 
-    def laengengrenze(self, max_tokens: int) -> dict[str, int | str]:
+    def denkaufwand_fuer(self, modell: str = "") -> str:
+        """``reasoning_effort`` für das Modell der Anfrage (leer: das Modell des Endpunkts)."""
+        name = (modell or self.modell).strip().lower()
+        for anfang, aufwand in self.denkaufwand_je_modell:
+            if name.startswith(anfang):
+                return aufwand
+        return self.denkaufwand
+
+    def laengengrenze(self, max_tokens: int, modell: str = "") -> dict[str, int | str]:
         """
         Felder der Antwortlänge für die Anfrage: ``max_tokens``, bei Bedarf auch ``max_completion_tokens`` und
         ``reasoning_effort`` (begrenzt, wie viel der Länge ein denkendes Modell fürs Denken verbraucht).
+
+        ``modell``: Modell der Anfrage, wenn es nicht das des Endpunkts ist (Ausweichmodell, Verbindungsprüfung).
         """
         felder: dict[str, int | str] = {"max_tokens": max_tokens}
         if self.auch_max_completion_tokens:
             felder["max_completion_tokens"] = max_tokens
-        if self.denkaufwand:
-            felder["reasoning_effort"] = self.denkaufwand
+        aufwand = self.denkaufwand_fuer(modell)
+        if aufwand:
+            felder["reasoning_effort"] = aufwand
         return felder
 
 
@@ -477,6 +541,7 @@ def _endpunkt_oder_grund(
         max_output_tokens=max(0, int(max_output_tokens or 0)),
         auch_max_completion_tokens=auch_max_completion_tokens(gepruefter_host(geprueft) or ""),
         denkaufwand=denkaufwand(gepruefter_host(geprueft) or ""),
+        denkaufwand_je_modell=denkaufwand_je_modell(gepruefter_host(geprueft) or ""),
     )
 
 
@@ -814,8 +879,11 @@ def _bewerte_antwort(antwort: httpx.Response) -> tuple[str, str]:
         if isinstance(daten, dict) and isinstance(daten.get("choices"), list):
             return "ok", "Verbindung in Ordnung"
         return "format", "Antwort ohne OpenAI-kompatibles Format (HTTP 200): Basis-URL prüfen"
-    if status in (401, 403):
-        return "schluessel", f"Schlüssel abgelehnt (HTTP {status})"
+    if status == 401:
+        # Manche Anbieter (etwa Hetzner) antworten so auch auf einen unbekannten Modellnamen
+        return "schluessel", "Schlüssel abgelehnt (HTTP 401) oder Modellname beim Anbieter unbekannt"
+    if status == 403:
+        return "schluessel", "Schlüssel abgelehnt (HTTP 403)"
     if status == 404:
         return "nicht_gefunden", "Modell oder Schnittstelle nicht gefunden (HTTP 404): Modellname und Basis-URL prüfen"
     if status in (400, 422):
@@ -850,7 +918,7 @@ def pruefe_verbindung(
         "model": modell,
         "messages": [{"role": "user", "content": _PRUEF_NACHRICHT}],
         "stream": False,
-        **endpunkt.laengengrenze(1),
+        **endpunkt.laengengrenze(1, modell),
     }
     kopf = {"Authorization": f"Bearer {endpunkt.api_key}", "Content-Type": "application/json"}
     zeit = httpx.Timeout(zeitgrenze, connect=min(5.0, zeitgrenze))

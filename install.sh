@@ -643,12 +643,19 @@ setup_cron_backup() {
     if [ -x "./backup.sh" ]; then
         mkdir -p "$SCRIPT_DIR/logs"
         local cron_line="0 2 * * * cd $SCRIPT_DIR && ./backup.sh --quiet >> $SCRIPT_DIR/logs/backup.log 2>&1"
+        # crontab -l endet mit 1, solange das Konto keine Crontab hat (frischer Server): unter set -e und pipefail
+        # brach der Installer sonst hier still ab (Issue #962, gefunden vom CI-Job „Compose-Installation“).
         # Ohne -q, damit grep die Eingabe zu Ende liest (pipefail, siehe defined_services in update.sh)
-        if crontab -l 2>/dev/null | grep "mandari.*backup" > /dev/null; then
+        if ! command -v crontab &>/dev/null; then
+            warn "crontab fehlt: die tägliche Sicherung bitte selbst einplanen (DEPLOYMENT.md, „Sicherung“):"
+            echo "    $cron_line"
+        elif { crontab -l 2>/dev/null || true; } | grep "mandari.*backup" > /dev/null; then
             info "Tägliches Backup bereits in Crontab eingerichtet"
-        else
-            (crontab -l 2>/dev/null; echo "$cron_line") | crontab -
+        elif { crontab -l 2>/dev/null || true; echo "$cron_line"; } | crontab -; then
             log "Tägliches Backup eingerichtet (2:00 Uhr)"
+        else
+            warn "Crontab nicht geschrieben: die tägliche Sicherung bitte selbst einplanen:"
+            echo "    $cron_line"
         fi
     fi
 }

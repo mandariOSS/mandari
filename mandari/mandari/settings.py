@@ -999,6 +999,10 @@ INSIGHT_CHAT_DAILY_MAX_CALLS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_CALLS"
 INSIGHT_CHAT_DAILY_MAX_TOKENS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_TOKENS", "1000000"))
 # Höchstens so viele Antworten des KI-Assistenten laufen zugleich (Belegung vor dem Anbieteraufruf)
 INSIGHT_CHAT_MAX_CONCURRENT = int(os.environ.get("INSIGHT_CHAT_MAX_CONCURRENT", "8"))
+# KI-Assistent im Bürgerportal ein oder aus (Issue #1767), unabhängig von Zusammenfassungen und KI-Verortung, die am
+# Schalter „KI im Bürgerportal aktiviert“ der KI-Einstellungen hängen. Aus: keine Antworten, die Seite meldet „nicht
+# verfügbar“, kein Eintrag in der Navigation.
+INSIGHT_KI_ASSISTENT = os.environ.get("INSIGHT_KI_ASSISTENT", "true").lower() in ("true", "1", "yes")
 # Adresssuche der Nachbarschaftsseite ohne Straßenverzeichnis: Abrufe beim Geokodierdienst je Aufrufer und insgesamt
 # je Minute (Treffer aus dem Cache zählen nicht)
 INSIGHT_PHOTON_PER_IP_MINUTE = int(os.environ.get("INSIGHT_PHOTON_PER_IP_MINUTE", "25"))
@@ -1212,6 +1216,9 @@ DCAT_CACHE_SECONDS = int(os.environ.get("DCAT_CACHE_SECONDS", "300"))
 EVENTS_SCHEDULES_DISABLED = [
     name.strip() for name in os.environ.get("EVENTS_SCHEDULES_DISABLED", "").split(",") if name.strip()
 ]
+# Höchstens so viele Verwaltungsbefehle (befehl:…) laufen je Worker-Prozess gleichzeitig als eigener Prozess; jeder
+# lädt Django ganz (rund 220 MB). Vier zugleich sprengten am 02.12.2026 die Speichergrenze des Workers (Issue #1690).
+EVENTS_BEFEHLE_PARALLEL = max(1, int(os.environ.get("EVENTS_BEFEHLE_PARALLEL", "2")))
 
 # Hintergrundaufträge über die Tasks-Schnittstelle von Django
 # https://docs.djangoproject.com/en/stable/topics/tasks/ und docs/adr/20260929-auftraege-und-zeitplaene.md
