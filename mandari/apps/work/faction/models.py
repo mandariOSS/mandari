@@ -19,6 +19,7 @@ from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from apps.common import formatting
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
 from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
@@ -2040,8 +2041,11 @@ class FactionPublicApiAccess(models.Model):
         return [origin.strip().rstrip("/") for origin in normalized.split(",") if origin.strip()]
 
 
-class FactionAgendaItemAttachment(AttachmentDisplayMixin, models.Model):
+class FactionAgendaItemAttachment(Mandantenbezug, AttachmentDisplayMixin, models.Model):
     """Datei-Anhang eines Fraktions-TOPs."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "agenda_item__meeting__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     agenda_item = models.ForeignKey(
@@ -2050,7 +2054,9 @@ class FactionAgendaItemAttachment(AttachmentDisplayMixin, models.Model):
         related_name="attachments",
         verbose_name="TOP",
     )
-    file = models.FileField(upload_to=faction_attachment_path, verbose_name="Datei")
+    file = VerschluesseltesDateifeld(upload_to=faction_attachment_path, verbose_name="Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
     filename = models.CharField(max_length=255, verbose_name="Dateiname")
     mime_type = models.CharField(max_length=100, blank=True, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")

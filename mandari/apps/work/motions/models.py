@@ -25,6 +25,7 @@ from django.db import models
 from django.db.models import F
 from django.utils import timezone
 
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import DecryptionError, EncryptedTextField, EncryptionMixin, TenantEncryption
 from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.common.formatting import member_name
@@ -107,7 +108,7 @@ class OrganisationsBriefkoepfe(models.Manager["OrganizationLetterhead"]):
         return super().get_queryset().filter(dokument__isnull=True)
 
 
-class OrganizationLetterhead(models.Model):
+class OrganizationLetterhead(Mandantenbezug, models.Model):
     """
     Letterhead for document exports.
 
@@ -116,6 +117,9 @@ class OrganizationLetterhead(models.Model):
     - generated: The letterhead is rendered from the organization's
       corporate design (logo, colors) plus the fields below.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     KIND_CHOICES = [
         ("pdf", "PDF-Datei"),
@@ -143,7 +147,9 @@ class OrganizationLetterhead(models.Model):
     )
 
     # The PDF file (only for kind=pdf)
-    pdf_file = models.FileField(upload_to=letterhead_path, blank=True, null=True, verbose_name="PDF-Datei")
+    pdf_file = VerschluesseltesDateifeld(upload_to=letterhead_path, blank=True, null=True, verbose_name="PDF-Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    pdf_file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
 
     # === Generated letterhead (kind=generated) ===
     header_logo_enabled = models.BooleanField(
@@ -2325,7 +2331,7 @@ def shared_with_q(membership: Any) -> models.Q | None:
     return condition
 
 
-class MotionDocument(AttachmentDisplayMixin, models.Model):
+class MotionDocument(Mandantenbezug, AttachmentDisplayMixin, models.Model):
     """
     Anhang eines Dokuments (Import oder eigener Upload, #584).
 
@@ -2334,11 +2340,16 @@ class MotionDocument(AttachmentDisplayMixin, models.Model):
     Download-View. Bei der Einreichung gehen die Anhänge an die Verwaltung mit.
     """
 
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     motion = models.ForeignKey(Motion, on_delete=models.CASCADE, related_name="documents", verbose_name="Antrag")
 
-    file = models.FileField(upload_to=motion_document_path, verbose_name="Datei")
+    file = VerschluesseltesDateifeld(upload_to=motion_document_path, verbose_name="Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
     filename = models.CharField(max_length=255, verbose_name="Dateiname")
     mime_type = models.CharField(max_length=100, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")

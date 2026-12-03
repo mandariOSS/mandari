@@ -107,7 +107,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 
 | Abgeleitete Daten | Stand |
 |---|---|
-| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Klartext, Schritt 3 |
+| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Work-Anhänge, Unterlagen und Briefköpfe mit Umschlag je Datei (Schritt 3); Session-Dateien, Sitzungspakete, Exporte und Profilbilder folgen |
 | Extrahierter Text von Dateien (`text_content`) | Klartext, Schritt 2 (offene Liste) |
 | Dokumente samt Fassungen und gemeinsamer Bearbeitung (Editor-Zustand) | verschlüsselt (`Motion`, `MotionRevision`, `FactionNotesState`); Titel, Zusammenfassung und Kommentare offen |
 | Postausgang (Mails mit Anhängen bis zum Versand) | verschlüsselt |
@@ -334,6 +334,33 @@ Genannt werden nur Modell und Feld. Der Test `test_migration_rueckweg.py` prüft
 ein Feld umstellt. `tresor.0001` bricht zurück ab, solange der Tresor vergebene Personenschlüssel hält (die Tabelle
 zu löschen wäre das Löschen jeder Person). `work.0111` hängt deshalb an `accounts.0015`: Wer den Personenschlüssel
 des Kontos zurücknimmt, nimmt vorher die Felder zurück, die mit ihm verschlüsselt sind.
+
+**Stand Schritt 3 (Dezember 2026):** Dateien bekommen einen Umschlag (`mandari/apps/common/dateiverschluesselung.py`).
+Erste Gruppe: Anhänge von Aufgaben, Fraktions-TOPs, Support-Tickets und Dokumenten, Unterlagen der
+Sitzungsvorbereitung und Briefköpfe.
+
+- Je Datei ein zufälliger Datenschlüssel (256 Bit). Im Datei- bzw. Objektspeicher liegt
+  `MANDARI-ENC1\n ‖ AES-256-GCM(Datenschlüssel, Inhalt)`, das Feld (`app.Modell.feld`) als zusätzliche
+  authentifizierte Daten. Der Datenschlüssel steht, eingepackt mit dem Mandantenschlüssel, in der Spalte
+  `<feld>_schluessel` neben dem Dateifeld (Migration `work.0112`).
+- Ein Wechsel des Mandantenschlüssels packt nur diese Spalte neu ein (sie steht im Verzeichnis wie jedes Binärfeld);
+  die Dateien bleiben unverändert.
+- Lesen über das Feld (`open("rb")`, `read()`, `chunks()`, Auslieferung über `attachment_response`) liefert Klartext,
+  auch für Dateien aus der Zeit davor (ohne Kennzeichen). Die Datei wird zum Lesen ganz in den Speicher geladen.
+- Wer am Feld vorbei direkt in den Speicher schreibt (`storage.save`), schreibt Klartext.
+
+Bestand umstellen, nach dem Deploy im Anwendungscontainer: `python manage.py dateien_verschluesseln --dry-run`, dann
+ohne `--dry-run`, dann erneut `--dry-run` („Klartext“ 0). Jede Datei wird unter einem neuen Namen geschrieben; der
+Datensatz wird nur umgestellt, wenn er noch auf die alte Datei zeigt. Die alte Datei wird erst gelöscht, wenn kein
+Datensatz sie mehr nennt. Rückweg wie bei den Feldern: `FELDVERSCHLUESSELUNG=aus` für alle Dienste, dann
+`dateien_verschluesseln --rueckwaerts`, Trockenlauf prüfen – **erst danach** die Migration `work.0112` zurücknehmen
+(sie löscht die Spalten mit den Datenschlüsseln; ihre Rückweg-Sperre bricht ab, solange dort noch ein Schlüssel
+steht). Eine Sicherung des Dateispeichers vor dem Lauf gehört dazu.
+
+Ob eine Datei verschlüsselt ist, entscheidet die Schlüsselspalte, nicht der Dateianfang: Ist ein Datenschlüssel
+gesetzt, muss die Datei dazu passen, sonst wird sie nicht ausgeliefert (404) und der Befehl meldet sie als Fehler. Wer
+im Speicher eine Datei durch eigenen Klartext ersetzt, kann sie so nicht als echt ausliefern lassen. Grenze: Zum Lesen
+wird die Datei ganz in den Speicher geladen; ein abschnittsweises Format für sehr große Dateien folgt bei Bedarf.
 
 ### 1.3 Schnittstelle für Suche und KI
 

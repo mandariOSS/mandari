@@ -14,6 +14,7 @@ import uuid
 
 from django.db import models
 
+from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
 from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.work.files import meeting_document_path
@@ -726,7 +727,9 @@ class AgendaSupplementaryDocument(Mandantenbezug, models.Model):
     url = models.URLField(blank=True, verbose_name="URL")
 
     # Für Datei-Uploads
-    file = models.FileField(upload_to=meeting_document_path, blank=True, verbose_name="Datei")
+    file = VerschluesseltesDateifeld(upload_to=meeting_document_path, blank=True, verbose_name="Datei")
+    # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
     filename = models.CharField(max_length=255, blank=True, verbose_name="Dateiname")
     mime_type = models.CharField(max_length=100, blank=True, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")
