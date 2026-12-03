@@ -6,7 +6,7 @@ from django.db.models.functions import Cast
 
 import apps.common.feldverschluesselung
 
-#: Verschlüsselte Textfelder des Session-Mandanten (session.0079)
+#: Verschlüsselte Textfelder des Session-Mandanten (session.0080)
 TEXTFELDER = (
     "address",
     "contact_email",
@@ -45,14 +45,14 @@ def rueckweg_pruefen(apps, schema_editor):
         verschluesselt.append("SessionProtokolldienstMeldung")
     if verschluesselt:
         raise RuntimeError(
-            f"session.0079 zurück: noch verschlüsselt in {', '.join(verschluesselt)}. "
+            f"session.0080 zurück: noch verschlüsselt in {', '.join(verschluesselt)}. "
             "Erst mit FELDVERSCHLUESSELUNG=aus manage.py inhalte_verschluesseln --rueckwaerts ausführen."
         )
 
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0078_verschluesselte_einladungsadressen"),
+        ("session", "0079_verschluesselte_einladungsadressen"),
     ]
 
     operations = [
