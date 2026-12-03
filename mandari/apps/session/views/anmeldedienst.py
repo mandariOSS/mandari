@@ -16,6 +16,7 @@ from django.http import HttpRequest, HttpResponseBase
 from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.hilfe import docs_url
 
 from ..befehle import anmeldedienst as befehle
@@ -71,7 +72,8 @@ class AnmeldedienstEinstellungenView(SessionViewMixin, TemplateView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         dienst = einstellungen.fuer_mandant(self.tenant)
-        rollen = list(SessionRole.objects.filter(tenant=self.tenant).order_by("name"))
+        # Rollennamen sind verschlüsselt (#1695): nach dem Entschlüsseln sortiert
+        rollen = sortiert(SessionRole.objects.filter(tenant=self.tenant), "name")
         context.update(
             {
                 "dienst": dienst,
