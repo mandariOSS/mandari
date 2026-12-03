@@ -78,6 +78,11 @@ PROTOKOLL = "Glied der Hash-Kette des Prüfprotokolls oder Art des Eintrags; kei
 BETREIBER = "vom Betreiber vergeben (Abrechnung, Bereitstellung); keine Daten der Organisation"
 KUNDENNAME = "Name des Kunden: für Betrieb, Abrechnung und Unterstützung durch den Betreiber nötig"
 
+ENDE_ZU_ENDE = (
+    "Ende-zu-Ende-Verschlüsselung (Issue #1697): Chiffrat, öffentlicher Schlüssel oder Kennung des Protokolls; "
+    "den Klartext kennen nur die Geräte der Mitglieder"
+)
+
 #: Inhaltsfelder, die bewusst im Klartext bleiben – jeweils mit Grund
 KLARTEXT_BEGRUENDET: dict[str, str] = {
     # --- common -----------------------------------------------------------------------------------------------
@@ -99,6 +104,25 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "tenants.Role.color": DARSTELLUNG,
     "tenants.UserInvitation.token": PRUEFWERT,
     # --- work -------------------------------------------------------------------------------------------------
+    # Ende-zu-Ende-Verschlüsselung (Issue #1697, docs/ENDE_ZU_ENDE.md): Der Server speichert und verteilt nur
+    # Chiffrat und öffentliche Schlüssel; serverseitig zu verschlüsseln brächte keinen Schutz.
+    "work.E2EAenderung.kennung": ENDE_ZU_ENDE,
+    "work.E2EEinmalschluessel.key_id": ENDE_ZU_ENDE,
+    "work.E2EEinmalschluessel.schluessel": ENDE_ZU_ENDE,
+    "work.E2EGeraet.bezeichnung": TECHNIK,
+    "work.E2EGeraet.device_id": ENDE_ZU_ENDE,
+    "work.E2EGeraet.schluessel": ENDE_ZU_ENDE,
+    "work.E2EGeraeteNachricht.absender": ENDE_ZU_ENDE,
+    "work.E2EGeraeteNachricht.inhalt": ENDE_ZU_ENDE,
+    "work.E2EGeraeteNachricht.typ": TECHNIK,
+    "work.E2ESicherung.algorithmus": TECHNIK,
+    "work.E2ESicherung.auth_data": ENDE_ZU_ENDE,
+    "work.E2ESicherungsSitzung.daten": ENDE_ZU_ENDE,
+    "work.E2ESicherungsSitzung.raum": ENDE_ZU_ENDE,
+    "work.E2ESicherungsSitzung.sitzung": ENDE_ZU_ENDE,
+    "work.E2ESignierschluessel.schluessel": ENDE_ZU_ENDE,
+    "work.E2ETresor.inhalt": ENDE_ZU_ENDE,
+    "work.TaskActivity.e2e_inhalt": ENDE_ZU_ENDE,
     "work.AdministrationConnection.token_hash": PRUEFWERT,
     "work.AdministrationConnection.token_prefix": PRUEFWERT,
     "work.AgendaSupplementaryDocument.mime_type": TECHNIK,
