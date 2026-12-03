@@ -3,7 +3,7 @@
 
 {% block title %}{% firstof seo.title paper.reference paper.titel_oeffentlich %}{% endblock %}
 {# Ohne Zusatz: Der Titel nennt die Kommune schon, die Marke steht in og:site_name (Issue #939) #}
-{% block title_suffix %}{% endblock %}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
 
 {% block extra_head %}
 {% if paper_locations or plan_areas %}

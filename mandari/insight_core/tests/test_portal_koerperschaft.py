@@ -68,7 +68,8 @@ class TestEinstieg:
         assert "/media/bodies/logos/nord.svg" in seite
         assert "--portal-accent: #0f766e" in seite
         # Die Übersicht nennt die Kommune im Titel genau einmal (Issue #914), ohne Zusatz „| mandari Insight“
-        # (Issue #939: höchstens 70 Zeichen); das Portal bleibt Name der Website
+        # (Issue #939: höchstens 70 Zeichen) und ohne „| mandari“ (Issue #1309: nur ohne eigene Marke des Portals);
+        # das Portal bleibt Name der Website
         assert "<title>Ratsinformationen Musterstadt-Nord – Sitzungen, Vorlagen, Beschlüsse</title>" in seite
         assert '<meta property="og:site_name" content="Musterstadt-Nord">' in seite
         assert antwort.context["available_bodies"] == [kommunen["nord"]]

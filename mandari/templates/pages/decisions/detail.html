@@ -6,7 +6,7 @@ Session oder aus dem RIS-Bestand (Issue #538, dort ohne Zuständigkeit).
 
 {% block title %}{% if seo.title %}{{ seo.title }}{% else %}{{ titel|default:item.name }} – Umsetzungsstand{% endif %}{% endblock %}
 {# Ohne Zusatz: Der Titel nennt die Kommune schon, die Marke steht in og:site_name (Issue #939) #}
-{% block title_suffix %}{% endblock %}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
 
 {% block content %}
 <div class="max-w-4xl">

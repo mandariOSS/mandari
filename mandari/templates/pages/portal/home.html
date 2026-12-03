@@ -3,7 +3,7 @@
 
 {% block title %}{% if active_body %}{{ seo.title }}{% else %}mandari Insight{% endif %}{% endblock %}
 {# Stadtseite ohne Zusatz (Issue #939); ohne Kommune heißt der Titel schon „mandari Insight“ #}
-{% block title_suffix %}{% endblock %}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
 
 {% block meta_description %}{% if active_body %}{{ seo.description }}{% else %}Kommunalpolitische Transparenz: Ratsinformationen durchsuchen und verstehen.{% endif %}{% endblock %}
 
