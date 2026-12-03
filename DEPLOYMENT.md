@@ -398,6 +398,7 @@ alle Optionen. Verschlüsselte Sicherung an zwei Standorten mit restic: [docs/BA
 | Dokument-Cache (`/app/files`, Volume `mandari_files`) | `files.tar` | `--no-files` bzw. `BACKUP_NO_FILES=true` |
 | Konfiguration (`.env`) | `config.env.enc`, nur verschlüsselt | ohne Passphrase ausgelassen |
 | Suchindex, Redis, TLS-Zertifikate | nicht enthalten | Index wird bei der Wiederherstellung neu aufgebaut, Caddy holt neue Zertifikate |
+| Vektoren der Suche (Tabelle `suche_abschnitt`, nur die Daten) | nicht enthalten | abgeleitet; nach der Wiederherstellung `vektorindex aufbauen` und `einbetten` („Vektorsuche“) |
 
 Die Datei-Volumes liest ein kurzlebiger Container des Anwendungsdienstes (`docker compose run`),
 also mit denselben Volumes bzw. Bind-Mounts wie im Betrieb. Der Dokument-Cache kann je Kommune
@@ -1093,6 +1094,7 @@ Auftrag an, auch mit mehreren Workern; ein verpasster Termin wird einmal nachgeh
 | `apps.work.schedules.fraktionsprotokolle_versenden` | alle `FACTION_PROTOCOL_INTERVAL_MINUTES` (15) min | automatischer Protokollversand, wenn die Organisation ihn eingeschaltet hat |
 | `apps.work.schedules.terminumfragen_erinnern` | alle `WORK_POLL_REMINDER_INTERVAL_MINUTES` (60) min | Terminumfragen: Endet die Antwortfrist morgen oder heute, bekommen die Gefragten ohne Antwort eine Erinnerung, einmal je Umfrage (Issue #1489) |
 | `apps.work.schedules.mitgliedschaften_auslaufen` | alle `WORK_MEMBER_EXPIRY_INTERVAL_MINUTES` (60) min | Mitgliedschaften „Nur Lesen, Löschung nach 30 Tagen“: Erinnerungen 7 und 3 Tage vorher, Löschung am Löschtag (Issue #1237) |
+| `apps.work.schedules.verwaltung_rueckmeldungen_abrufen` | alle `WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES` (15) min | Rückmeldestand von Einreichungen bei einer Verwaltung in einer anderen mandari-Installation über deren Session-API v1, mit Wartezeiten der Gegenstelle (Issue #542) |
 | `apps.events.schedules.idempotenzschluessel_aufraeumen` | täglich 03:40 | Idempotenzschlüssel nach `EVENTS_IDEMPOTENCY_RETENTION_DAYS` |
 | `apps.events.schedules.auftraege_aufraeumen` | täglich 03:50 | beendete Aufträge: erledigte nach `EVENTS_TASKS_DONE_RETENTION_DAYS` (14), tote und fehlgeschlagene nach `EVENTS_TASKS_DEAD_RETENTION_DAYS` (90) Tagen |
 | `befehl:events_purge` | täglich 04:10, nur mit `EVENTS_JOURNAL_PURGE_ENABLED` (Standard aus) | Journal nach `EVENTS_JOURNAL_RETENTION_DAYS` (90), nie über den kleinsten Cursor; `docs/MONITORING.md`, „Nachspielen und Aufräumen des Journals“ |
@@ -1421,6 +1423,67 @@ Es gibt keinen neuen Index und keine Neuindizierung. Abbildung, Schattenindizes 
 unberührt. **Rückfall:** `SEARCH_RANKING=v1` in der `.env`, dann `docker compose up -d mandari worker`.
 **Messen** (nur lesend, gibt nur Zahlen und Aktenzeichen aus):
 `docker exec mandari python manage.py suchqualitaet messen --ranking v1 --ranking v2`.
+
+### Vektorsuche und hybride Suche (`VEKTORSUCHE`, `SUCHE_HYBRID`)
+
+Die Suche findet neben Wörtern auch die Bedeutung: „Radwege an Schulen“ findet „Sichere Schulwege für den
+Fahrradverkehr“. Vorgänge, Sitzungen und der Text der Texterkennung der Dateien (vollständig) stehen in Abschnitten
+mit je einem Vektor in PostgreSQL (pgvector); Bürgerportal und Recherche in Work mischen die Treffer nach Bedeutung
+per Rangfusion zu den Wörtern, an Vorgängen stehen „Ähnliche Vorgänge“, der KI-Assistent hat die Werkzeuge
+`fundstellen_nach_bedeutung` und `aehnliche_vorgaenge`. Entscheidung und Messung:
+[docs/adr/20261203-vektorsuche.md](docs/adr/20261203-vektorsuche.md).
+
+| Einstellung | Bedeutung |
+|---|---|
+| `POSTGRES_IMAGE` | `ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7`: dasselbe PostgreSQL 16 auf Alpine mit pgvector (`deploy/postgres`); Standard bleibt `postgres:16-alpine` |
+| `VEKTORSUCHE` | `aus` (Standard) oder `aktiv`: Abonnement `vektorindex` hält Abschnitte und Vektoren aktuell |
+| `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent |
+| `VEKTOR_LOKAL_URL` | eigener Einbettungsdienst, etwa `http://einbettung:80/v1` (Profil `vektor`); bettet die Suchanfragen ein |
+| `VEKTOR_DOKUMENTE` | `lokal` (Standard) oder `anbieter`: Dokumente über den KI-Anbieter des Bürgerportals (nur öffentliche Daten) |
+| `VEKTOR_ANBIETER_MODELL` | Name des Einbettungsmodells beim Anbieter, Standard `bge-m3` |
+| `VEKTOR_MODELL`, `VEKTOR_DIMENSIONEN` | Modell der gespeicherten Vektoren (`bge-m3`, `1024`); ein Wechsel bettet alles neu ein |
+| `SUCHE_HYBRID_GEWICHT` | Gewicht der Bedeutung in der Rangfusion, Standard `1.0` |
+| `COMPOSE_PROFILES=vektor` | startet den Dienst `einbettung` (text-embeddings-inference mit bge-m3 auf dem Prozessor) |
+
+Suchanfragen verlassen den Betrieb nie: Sie bettet nur der eigene Dienst ein. Dokumente des Ratsinformationssystems
+sind öffentlich und dürfen über den KI-Anbieter laufen (`VEKTOR_DOKUMENTE=anbieter`, Host in `KI_ERLAUBTE_HOSTS`,
+„KI im Bürgerportal“ an); für die Erstbefüllung ist das Stunden statt Monate.
+
+**Platz und Speicher:** je Abschnitt rund 3,4 KB auf der Platte (Vektor als `halfvec`, Vorzeichen-Bits, HNSW-Index
+über die Bits), ein Abschnitt je rund 1.000 Zeichen Text. Vorher schätzen:
+`SELECT sum(least(length(text_content), 5000000)) / 1000 AS abschnitte FROM oparl_files WHERE NOT deleted AND
+text_extraction_status = 'completed';` (dazu ein Abschnitt je Vorgang und Sitzung). Der Index über die Bits
+(rund 0,4 KB je Abschnitt) sollte in den Arbeitsspeicher von PostgreSQL passen. Der Dienst `einbettung` braucht
+rund 3 GB Arbeitsspeicher (`EINBETTUNG_MEM_LIMIT`, Standard 4g) und 2 Kerne (`EINBETTUNG_CPUS`).
+
+**Einschalten:**
+
+1. Image wechseln: `POSTGRES_IMAGE=ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7` in die `.env`,
+   `docker compose up -d postgres` (startet nur die Datenbank neu, Sekunden; Datenverzeichnis und Sortierung
+   bleiben, weil beide Images Alpine sind), dann `docker compose run --rm mandari python manage.py vektorindex
+   einrichten` (Erweiterung, Spalten, Index; dasselbe macht die Migration, wenn pgvector beim Migrieren schon da ist).
+2. Einbettungsdienst: `COMPOSE_PROFILES=vektor` (mit anderen Profilen kommagetrennt) und
+   `VEKTOR_LOKAL_URL=http://einbettung:80/v1`, `docker compose up -d einbettung` (lädt beim ersten Start das Modell,
+   2,3 GB), danach `manage.py vektorindex pruefen`. Für die Dokumente optional `VEKTOR_DOKUMENTE=anbieter`.
+3. `VEKTORSUCHE=aktiv`, Anwendung und Worker neu starten. Das Abonnement beginnt am Ende des Journals. Es gleicht
+   erst ab (Abschnitte schreiben und löschen) und bettet dann ein; ist der Dienst gerade nicht erreichbar, wartet die
+   Zustellung, fehlt er oder lehnt er ab, bleiben Abschnitte ausstehend, und der Zeitplan `vektorindex_nachholen`
+   (alle 15 Minuten, höchstens 200 Objekte) holt sie nach.
+4. Bestand: als eigener Prozess (nicht im Worker) `manage.py vektorindex aufbauen` (schreibt nur Abschnitte, ohne
+   Einbettung) und danach `manage.py vektorindex einbetten --parallel 4`. Beides lässt sich abbrechen und neu
+   starten; `vektorindex status` zeigt Fortschritt und Platz.
+5. Messen: `manage.py suchqualitaet bedeutung` (Pflichtfälle, nur Wörter gegen hybrid, unabhängig vom Schalter)
+   und `manage.py suchqualitaet messen` (wörtlicher Satz). Erst wenn hybrid bei den Pflichtfällen deutlich vorn
+   liegt und der wörtliche Satz nicht schlechter wird: `SUCHE_HYBRID=aktiv`, Anwendung neu starten.
+
+**Rückweg:** `SUCHE_HYBRID=aus` und Neustart (Suche wie vorher, sofort). Ganz zurück: `VEKTORSUCHE=aus`, Abonnement
+im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image kann bleiben (pgvector schadet nicht)
+oder mit `POSTGRES_IMAGE=postgres:16-alpine` zurück, nachdem die Spalten mit `ALTER TABLE suche_abschnitt DROP COLUMN
+bits, DROP COLUMN vektor` und `DROP EXTENSION vector` entfernt sind.
+
+**Sicherung:** Die tägliche Sicherung lässt die Daten von `suche_abschnitt` aus (abgeleitet, sonst einige Gigabyte je
+Dump); nach einer Wiederherstellung Schritt 4. Der Backup-Stack braucht dann dasselbe Image wie die Datenbank
+(`BACKUP_POSTGRES_IMAGE` in `deploy/backup/.env`), sonst scheitert der Wiederherstellungstest an der Erweiterung.
 
 ### Benachrichtigungen als Abonnement
 

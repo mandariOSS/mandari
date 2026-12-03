@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.calendar_device.create:v1",
+  "title": "Zugang für ein Kalenderprogramm anlegen",
+  "description": "Legt einen eigenen Zugang für den Abgleich über CalDAV an (Issue #1489): Benutzername ist die E-Mail-Adresse des Kontos, das Passwort ist signiert und wird nicht gespeichert; die Seite zeigt es einmal. Der Zugang erlaubt nur den Kalender der Organisation. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen. Die Quittung nennt die Kennung des Zugangs. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "title": "Name",
+      "description": "Name des Geräts oder Programms, etwa „iPhone“; liegt verschlüsselt.",
+      "type": "string",
+      "maxLength": 100,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "name": "iPhone"
+    }
+  ]
+}

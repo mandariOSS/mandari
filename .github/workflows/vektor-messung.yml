@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Vektorsuche messen
+
+# Messung zur Entscheidung Vektorsuche (Issue #1694, docs/adr/20261203-vektorsuche.md): pgvector im eigenen
+# Postgres-Image (deploy/postgres) gegen dense_vector/kNN in Elasticsearch 8.19 und die Einbettungsmodelle auf einem
+# öffentlichen Datensatz. Läuft nur von Hand oder per Push auf einen Zweig messung/vektorsuche*; die Ergebnisse
+# liegen als Artefakte am Lauf. Der Datensatz kommt über die öffentliche OParl-Schnittstelle von mandari
+# (gedrosselt unter dem Ratenlimit, rund 600 Anfragen).
+
+on:
+  workflow_dispatch:
+    inputs:
+      anzahl:
+        description: "Vektoren für die Skalierungsmessung"
+        default: "200000"
+  push:
+    branches: ["messung/vektorsuche*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vektor-messung-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ES_IMAGE: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+
+jobs:
+  skalierung:
+    name: pgvector gegen Elasticsearch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Postgres-Image mit pgvector bauen
+        run: docker build -t mandari-postgres:messung deploy/postgres
+
+      - name: PostgreSQL und Elasticsearch starten
+        run: |
+          set -euo pipefail
+          sudo sysctl -w vm.max_map_count=262144
+          docker run -d --name pg --network host --shm-size=2g -e POSTGRES_PASSWORD=messung \
+            mandari-postgres:messung postgres -c shared_buffers=2GB -c effective_cache_size=6GB \
+            -c maintenance_work_mem=2GB -c max_parallel_maintenance_workers=3 -c max_wal_size=8GB -c jit=off
+          docker run -d --name es --network host -e discovery.type=single-node -e xpack.security.enabled=false \
+            -e xpack.ml.enabled=false -e ES_JAVA_OPTS="-Xms2g -Xmx2g" "$ES_IMAGE"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Abhängigkeiten der Messung
+        run: pip install numpy "psycopg[binary]>=3.2" "elasticsearch>=8.15,<9"
+
+      - name: Auf die Dienste warten
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            if docker exec pg pg_isready -U postgres >/dev/null 2>&1 \
+              && curl -fsS "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          docker logs es | tail -50
+          exit 1
+
+      - name: Messen
+        env:
+          ANZAHL: ${{ inputs.anzahl || '200000' }}
+        run: |
+          set -euo pipefail
+          { lscpu; free -m; df -h /; } > maschine.txt
+          python scripts/vektorsuche_messung/skalierung.py --anzahl "$ANZAHL" \
+            --pg postgresql://postgres:messung@localhost:5432/postgres --es http://localhost:9200 \
+            --ausgabe skalierung.json
+          docker stats --no-stream >> maschine.txt
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: skalierung
+          path: |
+            skalierung.json
+            maschine.txt
+
+  daten:
+    name: Öffentlicher Datensatz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install httpx
+      - name: Vorgänge mit Dateitext abrufen (Münster)
+        run: |
+          python scripts/vektorsuche_messung/daten.py --kommune 3ae1b038-cf57-5305-a49b-83108c0d6b96 \
+            --seiten 5 --dateien 1 --vorgaben mandari/insight_search/bewertung/semantisch.json --ziel datensatz.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: datensatz
+          path: datensatz.json
+          retention-days: 7
+
+  qualitaet:
+    name: Qualität ${{ matrix.modell }}
+    needs: daten
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        modell: [bge-m3, qwen3-0.6b, granite-278m]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Elasticsearch starten (Wörter, BM25)
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          docker run -d --name es --network host -e discovery.type=single-node -e xpack.security.enabled=false \
+            -e xpack.ml.enabled=false -e ES_JAVA_OPTS="-Xms1g -Xmx1g" "$ES_IMAGE"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Abhängigkeiten (PyTorch nur CPU)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "sentence-transformers>=3.3" "transformers>=4.51" numpy "elasticsearch>=8.15,<9"
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: datensatz
+
+      - name: Messen
+        env:
+          MODELL: ${{ matrix.modell }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            curl -fsS "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null && break
+            sleep 5
+          done
+          { lscpu; free -m; } > "maschine-$MODELL.txt"
+          python scripts/vektorsuche_messung/qualitaet.py --datensatz datensatz.json --modell "$MODELL" \
+            --es http://localhost:9200 --ausgabe "qualitaet-$MODELL.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qualitaet-${{ matrix.modell }}
+          path: |
+            qualitaet-*.json
+            maschine-*.txt

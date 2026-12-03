@@ -369,6 +369,7 @@ IM_EXPORT: dict[str, str] = {
     "MotionComment.author": "motions / document_involvement",
     "Motion.responsible": "document_involvement",
     "Motion.contributors": "document_involvement",
+    "RemoteSubmission.eingereicht_von": "document_involvement",
     "FactionAttendance.membership": "faction_attendance",
     "FactionAgendaItem.proposed_by": "faction.proposals",
     "FactionProtocolEntry.speaker": "faction.protocol_entries",
@@ -389,6 +390,7 @@ IM_EXPORT: dict[str, str] = {
     "Terminumfrage.created_by": "termine.polls_created",
     "UmfrageTeilnahme.membership": "termine.polls_asked",
     "VorschlagAntwort.membership": "termine.polls_asked",
+    "KalenderGeraet.membership": "termine.calendar_devices",
     "MemberChangeRequest.requester": "change_requests",
     "Notification.recipient": "notifications",
     "NotificationPreference.membership": "notifications.preferences",
@@ -820,12 +822,18 @@ class DsgvoExportService:
     def _collect_document_involvement(self, membership, organization) -> list:
         """
         Dokumente anderer, an denen die Person beteiligt ist: Federführung, Mitarbeit, eigene
-        Kommentare und Freigabe-Entscheidungen. Den Dokumentinhalt enthält nur der Abschnitt
-        der eigenen Dokumente.
+        Kommentare und Freigabe-Entscheidungen, Einreichung bei einer Verwaltung in einer anderen
+        Installation. Den Dokumentinhalt enthält nur der Abschnitt der eigenen Dokumente.
         """
         from django.db.models import Q
 
-        from apps.work.motions.models import Motion, MotionApproval, MotionComment, exclude_sworn_in_only
+        from apps.work.motions.models import (
+            Motion,
+            MotionApproval,
+            MotionComment,
+            RemoteSubmission,
+            exclude_sworn_in_only,
+        )
 
         # Nichtöffentliche Unterlagen nur, solange die Person vereidigt ist (Issue #873)
         comments = exclude_sworn_in_only(
@@ -864,6 +872,11 @@ class DsgvoExportService:
                 }
             )
 
+        eingereicht = set(
+            RemoteSubmission.objects.filter(eingereicht_von=membership, motion__organization=organization).values_list(
+                "motion_id", flat=True
+            )
+        )
         motions = (
             exclude_sworn_in_only(Motion.objects.filter(organization=organization), membership)
             .exclude(author=membership)
@@ -872,6 +885,7 @@ class DsgvoExportService:
                 | Q(contributors=membership)
                 | Q(id__in=list(comments_by_motion))
                 | Q(id__in=list(approvals_by_motion))
+                | Q(id__in=list(eingereicht))
             )
             .distinct()
             .order_by("-created_at")
@@ -884,6 +898,8 @@ class DsgvoExportService:
                 roles.append("Federführung")
             if m.id in contributor_ids:
                 roles.append("Mitarbeit")
+            if m.id in eingereicht:
+                roles.append("Eingereicht bei einer Verwaltung")
             # Eigene Kommentare und Entscheidungen gehören zur Auskunft; Titel und Status nur, solange die Person
             # das Dokument noch sehen darf (Freigabe entzogen oder Dokument inzwischen privat)
             zugriff = m.can_access(membership)
@@ -1209,7 +1225,14 @@ class DsgvoExportService:
         """Selbst angelegte Termine und Terminumfragen mit Inhalt, Einladungen und Antworten der Person."""
         from django.db.models import Count
 
-        from apps.work.termine.models import Termin, TerminTeilnahme, Terminumfrage, UmfrageTeilnahme, VorschlagAntwort
+        from apps.work.termine.models import (
+            KalenderGeraet,
+            Termin,
+            TerminTeilnahme,
+            Terminumfrage,
+            UmfrageTeilnahme,
+            VorschlagAntwort,
+        )
 
         angelegt = (
             Termin.objects.filter(created_by=membership, organization=organization)
@@ -1284,6 +1307,15 @@ class DsgvoExportService:
                 )
                 .select_related("umfrage")
                 .order_by("-created_at")
+            ],
+            # Zugänge für Kalenderprogramme (CalDAV, Issue #1489): Name und Zeiten, nie ein Passwort
+            "calendar_devices": [
+                {
+                    "name": _safe_decrypt(geraet, "name"),
+                    "created_at": wann(geraet.created_at),
+                    "last_used": wann(geraet.zuletzt_genutzt),
+                }
+                for geraet in KalenderGeraet.objects.filter(membership=membership).order_by("created_at")
             ],
         }
 

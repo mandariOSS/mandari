@@ -27,6 +27,7 @@ PERSONENFELDER: dict[tuple[str, int], tuple[str, ...]] = {
     ("core.membership.changed", 1): ("user",),
     ("core.user.registered", 1): ("user",),
     ("session.allowance.approved", 1): ("person",),
+    ("session.grant.changed", 1): ("user", "session_user"),
 }
 #: Personenbezogene Ereignisse ohne Personenfeld, mit Grund
 OHNE_PERSONENFELD: dict[str, str] = {

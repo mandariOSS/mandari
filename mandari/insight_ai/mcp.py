@@ -44,7 +44,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from apps.common import module
 from hub.ris import selectors as ris
-from insight_ai.services.chat_tools import TOOLS, context_for, run_tool
+from insight_ai.services.chat_tools import context_for, run_tool, werkzeuge
 from insight_core import throttle
 
 logger = logging.getLogger(__name__)
@@ -157,7 +157,7 @@ def tool_definitions() -> list[dict[str, Any]]:
             "annotations": _ANNOTATIONS,
         }
     ]
-    for tool in TOOLS:
+    for tool in werkzeuge():
         function = tool["function"]
         parameters = function["parameters"]
         tools.append(
@@ -251,7 +251,7 @@ def _call_tool(params: Mapping[str, Any], link_base: str) -> dict[str, Any] | No
         arguments = {}
     if name == "kommunen":
         return _kommunen(arguments)
-    if not isinstance(name, str) or name not in {tool["function"]["name"] for tool in TOOLS}:
+    if not isinstance(name, str) or name not in {tool["function"]["name"] for tool in werkzeuge()}:
         return None
     body = ris.listed_body(str(arguments.get("kommune") or ""))
     ctx = context_for(body.pk, now=timezone.now(), link_base=link_base) if body is not None else None

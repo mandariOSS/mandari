@@ -69,6 +69,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "attendance.response_recorded": (EVENT, "apps.session", frozenset({PB})),
     "session.allowance.approved": (EVENT, "apps.session", frozenset({PB})),
     "session.payment.exported": (EVENT, "apps.session", frozenset({PB})),
+    "session.grant.changed": (EVENT, "apps.session", frozenset({PB})),
     "work.document.status_changed": (EVENT, "apps.work", frozenset({INTERN})),
     "work.document.commented": (EVENT, "apps.work", frozenset({INTERN})),
     "work.document.assigned": (EVENT, "apps.work", frozenset({INTERN})),
@@ -101,6 +102,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.protocol_service.configure": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.minutes_draft.accept": (COMMAND, "apps.session", frozenset({NOE})),
     "session.minutes_draft.reject": (COMMAND, "apps.session", frozenset({NOE})),
+    # Anmeldedienst (Single Sign-on, Issue #95)
+    "session.sso.configure": (COMMAND, "apps.session", frozenset({INTERN})),
     # Gremien, Besetzungen und Wahlperioden (Issue #1589)
     "session.membership.create": (COMMAND, "apps.session", frozenset({PB})),
     "session.membership.update": (COMMAND, "apps.session", frozenset({PB})),
@@ -215,6 +218,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.privacy_settings.save": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.privacy_purge.run": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.api_token.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.api_token.renew": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.api_token.revoke": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.invitation.create": (COMMAND, "apps.session", frozenset({PB})),
     "session.invitation.resend": (COMMAND, "apps.session", frozenset({PB})),
@@ -411,6 +415,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.appointment_poll.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.share_link": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.revoke_link": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.calendar_device.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.calendar_device.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.reply": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.close": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -744,7 +750,10 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/location",
         "#/properties/video_url",
         "#/properties/description",
+        "#/properties/calendar_uid",
+        "#/properties/calendar_resource",
     ],
+    "work.calendar_device.create": ["#/properties/name"],
     "work.appointment.update": [
         "#/properties/title",
         "#/properties/location",
@@ -1121,6 +1130,11 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/location": 500,
         "#/properties/video_url": 500,
         "#/properties/description": 5000,
+        "#/properties/calendar_uid": 255,
+        "#/properties/calendar_resource": 255,
+    },
+    "work.calendar_device.create": {
+        "#/properties/name": 100,
     },
     "work.appointment.update": {
         "#/properties/title": 200,

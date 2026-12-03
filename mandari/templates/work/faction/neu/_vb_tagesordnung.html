@@ -15,7 +15,7 @@ can_import_internal_documents, can_approve_proposals, pending_proposals).
     {% if ris_moeglich %}
     <button type="button" class="wf-knopf wf-klein fs-teil-aktion" aria-haspopup="dialog" data-testid="fs-ris-oeffnen"
             hx-post="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" hx-vals='{"action": "ris_auswahl"}'
-            hx-target="#fs-ris-inhalt" hx-swap="innerHTML" @click="document.getElementById('fs-ris').showModal()"><i data-lucide="list-plus" aria-hidden="true"></i>Aus Ratssitzung übernehmen …</button>
+            hx-target="#fs-ris-inhalt" hx-swap="innerHTML" @click="$dialogOeffnen('fs-ris')"><i data-lucide="list-plus" aria-hidden="true"></i>Aus Ratssitzung übernehmen …</button>
     {% endif %}
 </div>
 {% if can_edit %}<p class="sr-only" id="griff-hilfe">Mit Pfeil hoch oder runter verschieben, mit Pfeil rechts zum Unterpunkt des TOPs darüber machen, mit Pfeil links zum eigenen TOP. Oder mit der Maus ziehen{% if can_view_internal %}, auch in den anderen Teil der Tagesordnung{% endif %}; nach rechts gezogen wird der TOP zum Unterpunkt.</p>{% endif %}

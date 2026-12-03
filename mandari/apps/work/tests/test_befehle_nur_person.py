@@ -23,6 +23,7 @@ from .befehlshilfen import api, mit_token
 ERWARTET = {
     # Session
     "session.api_token.create",
+    "session.api_token.renew",
     "session.api_token.revoke",
     "session.delegation.create",
     "session.delegation.revoke",
@@ -37,6 +38,7 @@ ERWARTET = {
     "session.role.delete",
     "session.role.update",
     "session.sepa_debtor.save",
+    "session.sso.configure",
     "session.two_factor_policy.save",
     "session.user.assign_roles",
     "session.user.deactivate",
@@ -48,6 +50,8 @@ ERWARTET = {
     "work.application.renew_secret",
     "work.application.unlock",
     "work.appointment_poll.share_link",
+    "work.calendar_device.create",
+    "work.calendar_device.delete",
     "work.calendar_feed.regenerate",
     "work.data_export.create",
     "work.data_export.delete",

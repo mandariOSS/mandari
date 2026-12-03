@@ -32,7 +32,7 @@ Vorleser ersetzt, bis Nichtöffentliches eingeblendet ist (Sichtschutz für ganz
                 <template x-for="(cp, cpi) in verlauf" :key="cpi">
                     <li x-show="kopfOffen || cpi === 0">
                         <template x-if="cp.meeting_id">
-                            <a class="wo" :href="`/work/${orgSlug}/meetings/${cp.meeting_id}/prepare/`"
+                            <a class="wo" :href="vorbereitungUrl(cp.meeting_id)"
                                x-text="(cp.gremium || cp.sitzung) + (cp.datum_display ? ', ' + cp.datum_display : '')"></a>
                         </template>
                         <template x-if="!cp.meeting_id">
@@ -50,7 +50,7 @@ Vorleser ersetzt, bis Nichtöffentliches eingeblendet ist (Sichtschutz für ganz
                 <template x-for="(c, ci) in beratungsfolge" :key="ci">
                     <li :aria-current="c.isCurrent ? 'true' : null">
                         <template x-if="c.meetingId && !c.isCurrent">
-                            <a :href="`/work/${orgSlug}/meetings/${c.meetingId}/prepare/`"
+                            <a :href="vorbereitungUrl(c.meetingId)"
                                x-text="(c.organization || c.meetingName || 'Sitzung') + (c.meetingStart ? ', ' + c.meetingStart : '')"></a>
                         </template>
                         <template x-if="!c.meetingId || c.isCurrent">

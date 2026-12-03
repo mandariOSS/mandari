@@ -102,6 +102,7 @@ WORKDIR /app
 # tesseract-ocr: OCR
 # shared-mime-info: MIME-Type-Erkennung
 # curl: Health-Checks
+# xmlsec1: pysaml2 prüft damit die Signaturen der SAML-Anmeldung je Session-Mandant (Issue #95).
 # Vorher die Sicherheitsupdates von Debian einspielen: Das Basisimage wird nur gelegentlich neu gebaut,
 # Korrekturen (etwa für perl-base) kämen sonst erst mit dem nächsten Basisimage ins Laufzeitimage.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
@@ -115,6 +116,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     poppler-utils \
     tesseract-ocr \
     tesseract-ocr-deu \
+    xmlsec1 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
