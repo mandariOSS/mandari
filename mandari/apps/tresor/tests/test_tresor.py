@@ -268,3 +268,19 @@ def test_sicherheitsprotokoll_nennt_keine_personendaten(django_capture_on_commit
     eintrag = SecurityAuditLog.objects.get(details__aktion=dienst.AKTION_VERNICHTET)
     assert set(eintrag.details) == {"aktion", "schluessel", "anlass"}
     assert "4711" not in str(eintrag.details)
+
+
+def test_rueckweg_der_tresormigration_nur_ohne_vergebene_schluessel() -> None:
+    """Zurück löschte die Tabelle mit allen Personenschlüsseln (Verlust wie beim Löschen jeder Person)."""
+    from django.apps import apps as django_apps
+    from django.db import connection
+    from django.db.migrations.loader import MigrationLoader
+
+    sperre: Any = MigrationLoader(connection).disk_migrations[("tresor", "0001_tresor")].operations[-1]
+    editor: Any = type("Editor", (), {"connection": connection})()
+    dienst.vorrat_auffuellen()
+    sperre.reverse_code(django_apps, editor)  # nur Vorrat
+
+    dienst.schluessel_vergeben()
+    with pytest.raises(RuntimeError, match="1 vergebene Personenschlüssel"):
+        sperre.reverse_code(django_apps, editor)
