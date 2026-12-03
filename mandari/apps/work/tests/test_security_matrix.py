@@ -875,6 +875,8 @@ CASES: list[Case] = [
         },
     ),
     Case("organization", "update_security", data={"action": "update_security", "require_2fa": "on"}),
+    # Ende-zu-Ende-Verschlüsselung der Organisation ein- oder ausschalten (Issue #1697)
+    Case("e2e", data={"e2e_comments": "1"}),
     Case(
         "organization_faction_settings",
         "speichern",

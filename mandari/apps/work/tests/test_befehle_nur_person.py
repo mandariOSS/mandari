@@ -50,6 +50,15 @@ ERWARTET = {
     "work.calendar_feed.regenerate",
     "work.data_export.create",
     "work.data_export.delete",
+    "work.e2e_backup.create",
+    "work.e2e_backup.store_keys",
+    "work.e2e_device.delete",
+    "work.e2e_device.upload_keys",
+    "work.e2e_identity.upload",
+    "work.e2e_key.claim",
+    "work.e2e_to_device.acknowledge",
+    "work.e2e_to_device.send",
+    "work.e2e_vault.store",
     "work.guest.invite",
     "work.guest.resend_access",
     "work.invitation.cancel",
@@ -64,6 +73,7 @@ ERWARTET = {
     "work.membership.remove",
     "work.membership.schedule_deletion",
     "work.membership.update_permissions",
+    "work.organization.configure_encryption",
     "work.organization.configure_registration",
     "work.organization.transfer_ownership",
     "work.organization.update_mail_delivery",
@@ -77,6 +87,7 @@ ERWARTET = {
     "work.role.update",
     "work.submission_connection.connect",
     "work.submission_connection.disconnect",
+    "work.task.add_encrypted_comment",
 }
 
 

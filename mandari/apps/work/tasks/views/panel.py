@@ -293,10 +293,11 @@ class TaskPanelActionView(WorkViewMixin, View):
 
     def _handle_add_encrypted_comment(self, request, task):
         """Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): nur Chiffrat aus dem Browser, Kennung vom Browser."""
+        felder = request.POST.dict()
         inhalt = {
             "task": str(task.pk),
-            "comment": request.POST.get("comment", "").strip(),
-            "ciphertext": request.POST.get("ciphertext", ""),
+            "comment": felder.pop("comment", "").strip(),
+            "ciphertext": felder.pop("ciphertext", ""),
         }
         ergebnis = self._befehl(aufgaben.VERSCHLUESSELT_KOMMENTIEREN, inhalt)
         if not ergebnis.ok:
