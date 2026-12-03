@@ -1146,8 +1146,11 @@ jobs:
           coverage xml --data-file=.coverage -o coverage.xml
 
       # Laufzeiten für die Aufteilung späterer Läufe (Issue #1113): nur wenn jeder Test genau einmal lief und die
-      # Coverage-Grenze hält. Der Job "Geänderte Bereiche" nimmt das jüngste Artefakt eines Laufs auf dev oder main.
+      # Coverage-Grenze hält, und nur in Läufen auf dev oder main (nächtlicher Volllauf, push auf main). Nur deren
+      # Artefakte nimmt der Job "Geänderte Bereiche"; aus jedem Pull Request und Queue-Eintrag abgelegt, schöben sie
+      # das passende nach wenigen Stunden aus der Liste, die die API liefert.
       - name: Laufzeiten für die Aufteilung ablegen
+        if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
           name: testdauern

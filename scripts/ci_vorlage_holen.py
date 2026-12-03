@@ -30,6 +30,7 @@ import io
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -108,7 +109,7 @@ def entpacken(archiv: bytes, ziel: Path) -> list[str]:
 
 
 def _juengstes(name: str, repository: str, token: str) -> dict[str, Any] | None:
-    liste = json.loads(_abruf(f"{API}/repos/{repository}/actions/artifacts?name={name}&per_page=30", token))
+    liste = json.loads(_abruf(f"{API}/repos/{repository}/actions/artifacts?name={name}&per_page=100", token))
     return auswaehlen(liste.get("artifacts") or [])
 
 
@@ -141,12 +142,19 @@ def kennung(name: str, repository: str, token: str) -> str:
     return str(int(artefakt["id"]))
 
 
-def nach_kennung(artefakt_id: str, ziel: Path, repository: str, token: str, versuche: int = 3) -> str:
+#: Pausen zwischen den Versuchen von ``nach_kennung`` (Sekunden): kurze Störungen und Drosselung der API überbrücken
+PAUSEN = (5.0, 20.0)
+
+
+def nach_kennung(artefakt_id: str, ziel: Path, repository: str, token: str, pausen: tuple[float, ...] = PAUSEN) -> str:
     """Genau das Artefakt ``artefakt_id`` holen; scheitert laut (anders als ``holen``), wenn das nicht gelingt."""
     if not artefakt_id.isdigit():
         raise ValueError(f"Kennung eines Artefakts erwartet, nicht {artefakt_id!r}")
     letzter: Exception | None = None
-    for _ in range(versuche):
+    versuche = len(pausen) + 1
+    for versuch in range(versuche):
+        if versuch:
+            time.sleep(pausen[versuch - 1])
         try:
             artefakt = json.loads(_abruf(f"{API}/repos/{repository}/actions/artifacts/{artefakt_id}", token))
             if not vertrauenswuerdig(artefakt):

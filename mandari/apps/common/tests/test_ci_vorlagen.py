@@ -191,9 +191,15 @@ def test_nach_kennung_holt_genau_dieses_artefakt(tmp_path: Path) -> None:
 def test_nach_kennung_scheitert_laut(tmp_path: Path) -> None:
     """Fiele ein Teil still auf die eingecheckte Datei zurück, rechnete er eine andere Aufteilung als die übrigen."""
     modul = _modul()
-    with mock.patch.object(modul, "_abruf", side_effect=OSError("weg")) as abruf, pytest.raises(OSError):
+    with (
+        mock.patch.object(modul, "_abruf", side_effect=OSError("weg")) as abruf,
+        mock.patch.object(modul.time, "sleep") as pause,
+        pytest.raises(OSError),
+    ):
         modul.nach_kennung("12", tmp_path, "beispiel/projekt", "t")
+    # Drei Versuche mit wachsender Pause dazwischen
     assert abruf.call_count == 3
+    assert [aufruf.args[0] for aufruf in pause.call_args_list] == list(modul.PAUSEN)
     fremd = json.dumps({**_artefakt(head_repository_id=99), "id": 12}).encode()
     with mock.patch.object(modul, "_abruf", return_value=fremd), pytest.raises(ValueError, match="dev oder main"):
         modul.nach_kennung("12", tmp_path, "beispiel/projekt", "t")
@@ -219,8 +225,10 @@ def test_alle_teile_von_test_nutzen_die_einmal_gewaehlten_laufzeiten() -> None:
 
     ablegen = [s for s in jobs["test-ergebnis"]["steps"] if s.get("with", {}).get("name") == "testdauern"]
     assert len(ablegen) == 1 and ablegen[0]["with"]["path"].endswith("/testdauern.json")
-    # Nur nach bestandener Prüfung (Standardbedingung success()): unvollständige Laufzeiten nie ablegen
-    assert "if" not in ablegen[0]
+    # Nur in Läufen auf dev oder main, deren Artefakte die Auswahl annimmt; Artefakte aus Pull Requests und der Queue
+    # schöben das passende aus der ersten Seite der API. Ohne always()/!cancelled() gilt weiter success(): Unvollständige
+    # Laufzeiten werden nie abgelegt.
+    assert ablegen[0]["if"] == "github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'"
 
 
 # --- Abbild der PostgreSQL-Vorlage (scripts/testdb_vorlage.py) ----------------------------------------------
