@@ -482,6 +482,9 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.document_attachment.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.record_submission": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.risreassignment.revert": (COMMAND, "apps.work", frozenset({INTERN})),
+    # Eingang per Weiterleitung für „Anfrage beantworten“ (Issue #1488, Schritt 5)
+    "work.inquiryinbox.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.inquiry.dismiss": (COMMAND, "apps.work", frozenset({INTERN})),
     # Laufende Fraktionssitzung, Anlegen und nichtöffentliche Unterlagen (Issue #1590)
     "work.factionmeeting.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.factionagendaitem.update_notes": (COMMAND, "apps.work", frozenset({NOE})),

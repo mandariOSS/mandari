@@ -238,5 +238,5 @@ class EingegangeneAnfrage(EncryptionMixin, models.Model):
     def __str__(self) -> str:
         return f"Anfrage vom {self.eingegangen_am:%d.%m.%Y}"
 
-    def get_encryption_organization(self):
+    def get_encryption_organization(self) -> Any:
         return self.organization

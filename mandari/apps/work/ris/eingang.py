@@ -41,7 +41,7 @@ from datetime import datetime, timedelta
 from email.message import EmailMessage
 from email.utils import getaddresses
 from html import unescape
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from django.conf import settings
 from django.core.cache import cache
@@ -271,7 +271,7 @@ def verarbeiten(nachricht: EmailMessage, bericht: Bericht, *, now: datetime | No
         bericht.ablehnen("ohne Text")
         return
     kennung = str(nachricht.get("Message-ID") or "").strip() or f"{absender}|{text[:500]}"
-    anfrage = EingegangeneAnfrage(
+    anfrage: Any = EingegangeneAnfrage(
         organization=eingang.organization,
         weitergeleitet_von=mitglied,
         nachricht=hashlib.sha256(kennung.encode("utf-8", "replace")).hexdigest(),
@@ -355,7 +355,8 @@ def abholen(*, verbindung: Any = None) -> Bericht:
     bericht = Bericht()
     if verbindung is None and not konfiguriert():
         return bericht
-    imap = verbindung or imaplib.IMAP4_SSL(
+    # Kennungen bleiben Bytes wie in der Antwort des Servers; imaplib nimmt sie so an
+    imap: Any = verbindung or imaplib.IMAP4_SSL(
         settings.WORK_ANFRAGEN_IMAP_HOST,
         settings.WORK_ANFRAGEN_IMAP_PORT,
         ssl_context=ssl.create_default_context(),
@@ -378,7 +379,7 @@ def abholen(*, verbindung: Any = None) -> Bericht:
             roh = next((teil[1] for teil in teile if isinstance(teil, tuple) and len(teil) > 1), None)
             if roh:
                 try:
-                    verarbeiten(email.message_from_bytes(roh, policy=email.policy.default), bericht)  # type: ignore[arg-type]
+                    verarbeiten(email.message_from_bytes(roh, policy=email.policy.default), bericht)
                 except Exception:
                     logger.exception("Eingang für Anfragen: Nachricht nicht verarbeitet")
                     if _noch_einmal(roh):
@@ -411,7 +412,11 @@ def offene(membership: Any) -> list[Eintrag]:
     from .models import EingegangeneAnfrage
 
     return [
-        Eintrag(id=str(a.pk), betreff=a.get_betreff_decrypted() or "Ohne Betreff", eingegangen_am=a.eingegangen_am)
+        Eintrag(
+            id=str(a.pk),
+            betreff=cast(Any, a).get_betreff_decrypted() or "Ohne Betreff",
+            eingegangen_am=a.eingegangen_am,
+        )
         for a in EingegangeneAnfrage.objects.filter(
             organization=membership.organization, weitergeleitet_von=membership
         ).select_related("organization")[:20]
@@ -428,4 +433,4 @@ def zum_uebernehmen(membership: Any, kennung: str) -> tuple[str, str] | None:
         )
     except (EingegangeneAnfrage.DoesNotExist, ValueError, ValidationError):
         return None
-    return str(anfrage.pk), anfrage.get_text_decrypted() or ""
+    return str(anfrage.pk), cast(Any, anfrage).get_text_decrypted() or ""

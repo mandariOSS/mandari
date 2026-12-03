@@ -188,9 +188,9 @@ def test_abruf_nimmt_nur_echte_weiterleitungen_von_mitgliedern_an(
     # Im Postfach bleibt nichts liegen, und beim Eingang fragt niemand den KI-Dienst
     assert len(postfach.geloescht) == 7 and ki == []
     [anfrage] = EingegangeneAnfrage.objects.all()
-    assert anfrage.weitergeleitet_von == mitglied and anfrage.get_betreff_decrypted() == "Frage zum Radweg"
+    assert anfrage.weitergeleitet_von == mitglied and cast(Any, anfrage).get_betreff_decrypted() == "Frage zum Radweg"
     # Gespeichert wird nur bereinigter Text: ohne Kopfzeilen, Zitat, Signatur, Telefonnummer und Hausnummer
-    text = anfrage.get_text_decrypted()
+    text = cast(Any, anfrage).get_text_decrypted()
     assert "Was wurde zum Radweg" in text and "[entfernt]" in text
     for weg in ("0251 1234567", "max@example.org", "Weitergeleitete", "zitierte", "Beispielweg", "Musterstraße 12"):
         assert weg not in text
@@ -207,7 +207,7 @@ def test_abruf_nimmt_nur_echte_weiterleitungen_von_mitgliedern_an(
 def test_html_und_unteradresse_nur_im_delivered_to(neu: Any, mitglied: Any, briefkasten: Any) -> None:
     bericht = eingang.abholen(verbindung=Postfach(mail(eingang.adresse(briefkasten), html=True, kopf="Delivered-To")))
     assert bericht.angenommen == 1
-    assert "Was wurde zum Radweg" in EingegangeneAnfrage.objects.get().get_text_decrypted()
+    assert "Was wurde zum Radweg" in cast(Any, EingegangeneAnfrage.objects.get()).get_text_decrypted()
 
 
 def test_fehler_mitten_im_abruf_verliert_nichts(
