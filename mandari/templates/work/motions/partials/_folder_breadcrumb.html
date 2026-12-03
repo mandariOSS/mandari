@@ -1,6 +1,6 @@
 {% comment %}
 Breadcrumb (Ordner-Pfad) über der Dokumentenliste.
-Kontext: folder_breadcrumbs, current_folder, filter_query, organization
+Kontext: folder_breadcrumbs, current_folder, filter_query, organization, ordner_teilen_erlaubt
 {% endcomment %}
 <div class="flex items-center gap-1.5 mb-3 text-sm text-gray-500 dark:text-gray-400 flex-wrap">
     <a href="{% url 'work:documents' org_slug=organization.slug %}{% if filter_query %}?{{ filter_query }}{% endif %}"
@@ -15,5 +15,9 @@ Kontext: folder_breadcrumbs, current_folder, filter_query, organization
         <i data-lucide="folder" class="w-4 h-4 {% if current_folder.color %}text-{{ current_folder.color }}-500{% else %}text-gray-400{% endif %}"></i>
         {{ current_folder.name }}
     </span>
+    {% if ordner_teilen_erlaubt %}
+    <a href="{% url 'work:folder_organisationen' org_slug=organization.slug folder_id=current_folder.id %}"
+       class="ml-2 inline-flex items-center gap-1 text-primary-600 hover:underline"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>Mit anderen Organisationen teilen</a>
+    {% endif %}
     {% endif %}
 </div>

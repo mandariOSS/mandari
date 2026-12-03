@@ -328,6 +328,37 @@ urlpatterns = [
         motions_views.FolderGuestShareDownloadView.as_view(),
         name="document_folder_share_download",
     ),
+    # Freigaben an andere Organisationen (Issue #582)
+    path(
+        "<slug:org_slug>/documents/folders/<uuid:folder_id>/organisationen/",
+        motions_views.TeilenMitOrganisationenView.as_view(),
+        name="folder_organisationen",
+    ),
+    path(
+        "<slug:org_slug>/documents/<uuid:motion_id>/organisationen/",
+        motions_views.TeilenMitOrganisationenView.as_view(),
+        name="document_organisationen",
+    ),
+    path(
+        "<slug:org_slug>/mit-uns-geteilt/",
+        motions_views.MitUnsGeteiltView.as_view(),
+        name="organisationsfreigaben",
+    ),
+    path(
+        "<slug:org_slug>/mit-uns-geteilt/dokumente/<uuid:motion_id>/",
+        motions_views.GeteiltesDokumentView.as_view(),
+        name="geteiltes_dokument",
+    ),
+    path(
+        "<slug:org_slug>/mit-uns-geteilt/dokumente/<uuid:motion_id>/export/",
+        motions_views.GeteiltesDokumentExportView.as_view(),
+        name="geteiltes_dokument_export",
+    ),
+    path(
+        "<slug:org_slug>/mit-uns-geteilt/dokumente/<uuid:motion_id>/dateien/<uuid:document_id>/",
+        motions_views.GeteilterAnhangView.as_view(),
+        name="geteilter_anhang",
+    ),
     path(
         "<slug:org_slug>/documents/move-to-folder/",
         motions_views.MotionFolderMoveView.as_view(),
