@@ -6,7 +6,7 @@ bestätigt, die andere noch nicht). Die Symbole sind hier Inhalt, keine Dekorati
 <template x-if="vergleich">
     <c-rahmen.abschnitt titel="Emojis vergleichen" titel_id="e2e-vergleich-h" class="space-y-3" data-e2e-vergleich>
         <p x-show="vergleich.schritt === 'anfrage'" class="max-w-prose"><span x-text="vergleich.name"></span> möchte Emojis mit Ihnen vergleichen. Nehmen Sie nur an, wenn Sie gerade persönlich oder am Telefon miteinander sprechen.</p>
-        <p x-show="vergleich.schritt === 'wartet'" class="max-w-prose">Warten auf <span x-text="vergleich.name"></span> … Die Person öffnet dazu ebenfalls diese Seite und nimmt den Vergleich an.</p>
+        <p x-show="vergleich.schritt === 'wartet'" class="max-w-prose">Warten auf <span x-text="vergleich.name"></span> … Die Person öffnet dazu ebenfalls diese Seite und nimmt den Vergleich an. Lassen Sie dabei nur diesen Tab mit mandari offen.</p>
         <template x-if="vergleich.symbole.length">
             <div class="space-y-3">
                 <p class="max-w-prose">Sieht <span x-text="vergleich.name"></span> dieselben Symbole in derselben Reihenfolge?</p>

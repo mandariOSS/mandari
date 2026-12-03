@@ -13,7 +13,7 @@ import json
 import uuid
 from collections.abc import Iterator
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
@@ -118,7 +118,7 @@ def test_beitrag_am_top_ohne_vorlage(aktiv: Any, mitglied: Any, top: OParlAgenda
     notiz = AgendaItemNote.objects.get()
     assert notiz.ist_verschluesselt and notiz.visibility == "organization" and notiz.is_decision
     assert notiz.e2e_inhalt == {"absender": matrix_kennung(mitglied.pk), "inhalt": CHIFFRAT}
-    assert notiz.get_content_decrypted() == ""
+    assert cast(Any, notiz).get_content_decrypted() == ""
     eintrag = FactionAuditLog.objects.filter(organization=aktiv, action="create").latest("created_at")
     assert CHIFFRAT["ciphertext"] not in json.dumps(eintrag.changes)
 
@@ -132,6 +132,18 @@ def test_kommentar_an_der_vorlage(
     kommentar = PaperComment.objects.get()
     assert kommentar.paper_id == vorlage.pk and kommentar.ist_verschluesselt
     assert kommentar.visibility == "organization"
+
+
+def test_vorlage_des_browsers_muss_stimmen(
+    aktiv: Any, mitglied: Any, top: OParlAgendaItem, top_mit_vorlage: tuple[OParlAgendaItem, OParlPaper]
+) -> None:
+    """Der Browser bindet an die Vorlage, die er zeigt; weicht die des Servers ab, lieber 409 als unlesbar."""
+    agenda_item, vorlage = top_mit_vorlage
+    assert _verschluesselt(mitglied.user, aktiv, agenda_item, paper="").status_code == 409
+    assert _verschluesselt(mitglied.user, aktiv, top, paper=str(vorlage.pk)).status_code == 409
+    assert not PaperComment.objects.exists() and not AgendaItemNote.objects.exists()
+    assert _verschluesselt(mitglied.user, aktiv, agenda_item, paper=str(vorlage.pk)).status_code == 201
+    assert _verschluesselt(mitglied.user, aktiv, top, paper="").status_code == 201
 
 
 def test_thread_liefert_angaben_zum_entschluesseln(

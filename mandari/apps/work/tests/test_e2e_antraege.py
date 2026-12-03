@@ -35,7 +35,7 @@ CHIFFRAT = {
     "ciphertext": "AwgAEnACgAkLmt6qF84IK++J7UDH2Za1YVchHyprqTqsg",
     "session_id": "hOUL2nDjTsVBnoSw3ZHdi2Mzj1lzKiXOIlMNr6BTHeQ",
 }
-XHR = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+XHR: dict[str, Any] = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 CONFIG_RE = re.compile(r'<script[^>]*id="document-editor-config"[^>]*>(.*?)</script>', re.S)
 PASSWORT = "Konto-Passwort-fuer-Tests-123"
 
@@ -160,7 +160,9 @@ def test_editor_liefert_angaben_zum_entschluesseln(aktiv: Any, anna: Any, ben: A
         reverse("work:document_editor", kwargs={"org_slug": aktiv.slug, "motion_id": motion.id})
     )
     assert seite.status_code == 200
-    config = json.loads(CONFIG_RE.search(seite.content.decode()).group(1))
+    treffer = CONFIG_RE.search(seite.content.decode())
+    assert treffer is not None
+    config = json.loads(treffer.group(1))
     assert config["e2e"] == {"aktiv": True, "org": aktiv.slug, "ort": str(motion.pk)}
     eintrag = config["inlineComments"][0]
     assert eintrag["content"] == ""
@@ -176,7 +178,9 @@ def test_ohne_verschluesselung_bleibt_alles_wie_bisher(org: Any, anna: Any, moti
     seite = angemeldet(anna.user).get(
         reverse("work:document_editor", kwargs={"org_slug": org.slug, "motion_id": motion.id})
     )
-    config = json.loads(CONFIG_RE.search(seite.content.decode()).group(1))
+    treffer = CONFIG_RE.search(seite.content.decode())
+    assert treffer is not None
+    config = json.loads(treffer.group(1))
     assert config["e2e"]["aktiv"] is False
 
 
@@ -248,6 +252,53 @@ def test_fruehere_sicherung_verfaellt(aktiv: Any, anna: Any) -> None:
     )
     assert dienste.vorherige_sicherung(anna) is None
     assert E2ETresor.objects.get(membership=anna).vorher is None
+
+
+def test_zeitplan_loescht_abgelaufene_fruehere_sicherung(aktiv: Any, anna: Any, make_member: Any) -> None:
+    """Auch wer die Seite nicht mehr öffnet: Nach der Frist sind früherer Tresor und frühere Sicherung weg."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.work.e2e.models import E2ESicherung
+    from apps.work.schedules import e2e_fruehere_sicherungen_loeschen
+
+    tresor = {"v": 1, "kdf": "HKDF-SHA-256", "salt": "c2FsdA==", "iv": "aXY=", "ciphertext": "YWx0"}
+    auth = {"public_key": "cHVibGlj"}
+    for version in (1, 2):
+        E2ESicherung.objects.create(
+            organization=aktiv,
+            membership=anna,
+            version=version,
+            algorithmus=dienste.SICHERUNG_VERFAHREN,
+            auth_data=auth,
+        )
+    E2ETresor.objects.create(
+        organization=aktiv, membership=anna, inhalt=tresor, vorher=tresor, vorher_bis=timezone.now() - timedelta(days=1)
+    )
+    # Ohne früheren Tresor (Neueinrichten nach dem Anlegen der Sicherung abgebrochen), älter als die Frist
+    ben = make_member(aktiv, ["tasks.view"], email="ben-zeitplan@example.org")
+    for version in (1, 2):
+        E2ESicherung.objects.create(
+            organization=aktiv, membership=ben, version=version, algorithmus=dienste.SICHERUNG_VERFAHREN, auth_data=auth
+        )
+    E2ESicherung.objects.filter(membership=ben).update(angelegt_am=timezone.now() - timedelta(days=40))
+    # Noch in der Frist: bleibt
+    clara = make_member(aktiv, ["tasks.view"], email="clara-zeitplan@example.org")
+    for version in (1, 2):
+        E2ESicherung.objects.create(
+            organization=aktiv,
+            membership=clara,
+            version=version,
+            algorithmus=dienste.SICHERUNG_VERFAHREN,
+            auth_data=auth,
+        )
+
+    assert e2e_fruehere_sicherungen_loeschen.call() == {"personen": 2}
+    assert E2ETresor.objects.get(membership=anna).vorher is None
+    assert list(E2ESicherung.objects.filter(membership=anna).values_list("version", flat=True)) == [2]
+    assert list(E2ESicherung.objects.filter(membership=ben).values_list("version", flat=True)) == [2]
+    assert E2ESicherung.objects.filter(membership=clara).count() == 2
 
 
 def test_gruppe_umfasst_alle_inhaltsarten(aktiv: Any, make_member: Any) -> None:

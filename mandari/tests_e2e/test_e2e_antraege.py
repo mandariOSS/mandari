@@ -2,9 +2,9 @@
 """
 Ende-zu-Ende verschlüsselte Kommentare im Dokumenteditor (Issue #1697, Teil 2), echte Kryptografie im Browser.
 
-Zwei Mitglieder richten die Verschlüsselung ein. Ben antwortet am Rand des neuen Editors auf einen Kommentar und setzt
-einen neuen Inline-Kommentar; in der Datenbank steht nur Chiffrat. Anna öffnet das Dokument und liest beides
-entschlüsselt am Rand.
+Zwei Mitglieder richten die Verschlüsselung ein. Anna antwortet am Rand des neuen Editors auf einen Kommentar; in der
+Datenbank steht nur Chiffrat. Ben öffnet das Dokument, liest die Antwort entschlüsselt am Rand und antwortet über
+„Alle Kommentare“, ebenfalls verschlüsselt.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ INHALT = (
     f'<h2>Begründung</h2><p>Der Musterweg ist der <span data-comment-id="{MARK_ID}">Schulweg</span> vieler Kinder.</p>'
 )
 ANTWORT = "Vertraulich: Wir stimmen nur mit Änderung zu."
+LISTE = "Vertraulich: Ben schließt sich an."
 DESKTOP = {"width": 1440, "height": 900}
 
 
@@ -98,3 +99,17 @@ def test_antwort_am_rand_verschluesselt(new_context: Any, live_server: Any, org:
     karte_ben = seite_ben.locator(f'[data-rand-karte="{MARK_ID}"]')
     expect(karte_ben).to_contain_text("Ist das nicht zu spät?")
     expect(karte_ben).to_contain_text(ANTWORT, timeout=60000)
+
+    # Ben antwortet über „Alle Kommentare“: Das Formular der Liste sendet ebenfalls nur Chiffrat
+    seite_ben.get_by_text("Alle Kommentare (").click()
+    liste = seite_ben.locator("[data-kommentar-liste]")
+    liste.get_by_role("button", name="Antworten").first.click()
+    formular = liste.locator("form:has(textarea[name=content])").first
+    formular.locator("textarea[name=content]").fill(LISTE)
+    formular.locator("button[type=submit]").click()
+    # Anna hat sich nach Ben eingerichtet: Vor seinem ersten Senden fragt der Browser nach
+    seite_ben.get_by_role("button", name="Trotzdem senden").click()
+    expect(seite_ben.locator("[data-kommentar-liste]")).to_contain_text(LISTE, timeout=60000)
+    antwort_liste = MotionComment.objects.get(motion=motion, parent__isnull=False, author=ben)
+    assert antwort_liste.content == "" and antwort_liste.ist_verschluesselt
+    assert LISTE not in json.dumps(antwort_liste.e2e_inhalt, ensure_ascii=False)

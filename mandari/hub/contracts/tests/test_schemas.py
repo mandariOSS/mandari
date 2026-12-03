@@ -1338,6 +1338,8 @@ MUSTER: dict[str, int] = {
     "^[0-9a-f]{16}$": 16,  # Stand der Notizen eines TOPs (Fingerabdruck, Sitzungsansicht, Issue #1590)
     # Gruppe für Aufgaben aus dem TOP: alle, rolle:<Kennung> oder thema:<Kennung> (Issue #1590)
     "^(?:alle|(?:rolle|thema):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$": 42,
+    # Kennung einer Vorlage oder leer: Bindung eines Ende-zu-Ende verschlüsselten Beitrags (Issue #1697)
+    "^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$": 36,
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")

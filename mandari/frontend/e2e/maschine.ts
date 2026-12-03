@@ -55,10 +55,22 @@ export interface Mitglied {
   eingerichtet: boolean
 }
 
-/** Stelle eines Kommentars: Art des Inhalts und Kennung des Objekts, an dem er steht */
+/**
+ * Stelle eines Kommentars: Art des Inhalts und Kennung des Objekts, an dem er steht; `bezug` die genaue Stelle darin
+ * (`bezugFuer` in `kommentare.ts`, etwa Antwort auf, Marke, markierter Text). Alles wird mitverschlüsselt.
+ */
 export interface Ort {
   art: 'aufgabe' | 'dokument' | 'vorgang' | 'notiz'
   ort: string
+  bezug?: Record<string, string>
+}
+
+/** Gleiche genaue Stelle: dieselben Angaben, keine fehlt, keine kommt dazu. */
+function gleicherBezug(gelesen: unknown, erwartet: Record<string, string> = {}): boolean {
+  const angaben = gelesen && typeof gelesen === 'object' ? (gelesen as Record<string, unknown>) : {}
+  const schluessel = new Set([...Object.keys(angaben), ...Object.keys(erwartet)])
+  for (const name of schluessel) if (angaben[name] !== erwartet[name]) return false
+  return true
 }
 
 export interface Entschluesselt {
@@ -163,7 +175,13 @@ export class E2EMaschine {
    * Server entfernt wurde). Einmal je Seite.
    */
   static fuer(org: string, neu = false): Promise<E2EMaschine | null> {
-    if (neu) maschinen.delete(org)
+    if (neu) {
+      // Die vorige Maschine schließen, sobald ihre Abläufe fertig sind: Sonst holt sie weiter Nachrichten ab und hält
+      // die Verbindung zum Speicher der Bibliothek offen
+      const vorige = maschinen.get(org)
+      maschinen.delete(org)
+      if (vorige) void vorige.then((m) => m?.schliessen()).catch(() => undefined)
+    }
     let maschine = maschinen.get(org)
     if (!maschine) {
       maschine = E2EMaschine.oeffnen(org)
@@ -200,6 +218,11 @@ export class E2EMaschine {
     const maschine = new E2EMaschine(org, status, k, m, lokal)
     await maschine.synchronisieren()
     return maschine
+  }
+
+  /** Die Maschine schließen (nach den laufenden Abläufen); danach ist sie nicht mehr zu benutzen. */
+  schliessen(): Promise<void> {
+    return this.nacheinander(async () => this.m.close())
   }
 
   /**
@@ -708,7 +731,13 @@ export class E2EMaschine {
       const inhalt = await this.m.encryptRoomEvent(
         this.raum,
         KOMMENTAR_ART,
-        JSON.stringify({ text, art: ort.art, ort: ort.ort, kommentar }),
+        JSON.stringify({
+          text,
+          art: ort.art,
+          ort: ort.ort,
+          kommentar,
+          ...(ort.bezug && Object.keys(ort.bezug).length > 0 ? { bezug: ort.bezug } : {}),
+        }),
       )
       this.mitleserMerken(gruppe)
       try {
@@ -749,13 +778,24 @@ export class E2EMaschine {
           )
         }
       }
+      // Gerät des Absenders noch unbekannt (etwa ein Mitglied, das sich später eingerichtet hat): Schlüssel abfragen
+      // und neu bewerten, statt „Gerät unbekannt“ zu melden
+      if (ergebnis.shieldState(false).code === k.ShieldStateCode.UnknownDevice) {
+        await this.m.updateTrackedUsers([new k.UserId(ergebnis.sender.toString())])
+        await this.ausgehend()
+        ergebnis = await this.m.decryptRoomEvent(JSON.stringify(ereignis), this.raum, einstellungen)
+      }
       const klar = JSON.parse(ergebnis.event) as { type?: string; content?: Record<string, unknown> }
       const inhalt = klar.content || {}
+      // Erstes Format der Kommentare an Aufgaben: {"aufgabe", "kommentar", "text"}
+      const art = inhalt.art ?? (typeof inhalt.aufgabe === 'string' ? 'aufgabe' : undefined)
+      const stelle = inhalt.ort ?? inhalt.aufgabe
       if (
         klar.type !== KOMMENTAR_ART ||
-        inhalt.art !== ort.art ||
-        inhalt.ort !== ort.ort ||
-        inhalt.kommentar !== kommentar
+        art !== ort.art ||
+        stelle !== ort.ort ||
+        inhalt.kommentar !== kommentar ||
+        !gleicherBezug(inhalt.bezug, ort.bezug)
       ) {
         throw new E2EHinweis(
           'falsche-stelle',

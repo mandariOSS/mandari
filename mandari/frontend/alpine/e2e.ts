@@ -70,7 +70,18 @@ export const e2eKommentar = defineComponent(() => ({
         this.hinweis = 'Verschlüsselt. Richten Sie dieses Gerät ein, um den Kommentar zu lesen.'
         return
       }
-      const ort = { art: (daten.art || 'aufgabe') as Ort['art'], ort: daten.ort || '' }
+      const { bezugFuer } = await import('../e2e/kommentare')
+      const ort = {
+        art: (daten.art || 'aufgabe') as Ort['art'],
+        ort: daten.ort || '',
+        // Genaue Stelle, wie die Liste den Kommentar zeigt (unter welchem Kommentar, welche Marke, welcher Text)
+        bezug: await bezugFuer({
+          antwortAuf: daten.antwortAuf,
+          stelle: daten.stelle,
+          markiert: daten.markiert,
+          vorschlag: daten.vorschlag,
+        }),
+      }
       const ergebnis = await maschine.entschluesseln(ereignis, ort, daten.kommentar || '')
       // Absender, den die Bibliothek bestätigt, gegen das angezeigte Mitglied (aus der Aufgabe, nicht aus dem Chiffrat)
       if (ergebnis.code === FALSCHER_ABSENDER || (daten.autor && ergebnis.absender !== daten.autor)) {
@@ -79,6 +90,7 @@ export const e2eKommentar = defineComponent(() => ({
         return
       }
       this.text = ergebnis.text
+      if (!daten.autor) this.vermerk = 'Von einem ehemaligen Mitglied, Absender nicht geprüft'
       if (ergebnis.code === NICHT_GESICHERT) this.vermerk = 'Aus der Schlüsselsicherung, Echtheit nicht gesichert'
       else if (ergebnis.code === BESTAETIGUNG_VERLETZT) this.vermerk = 'Bestätigte Identität des Absenders geändert'
       else if (ergebnis.code === GERAET_UNBEKANNT || ergebnis.code === GERAET_UNSIGNIERT)
@@ -253,47 +265,55 @@ export const e2eEinrichtung = defineComponent(() => ({
   },
 
   async vergleichStarten(kennung: string): Promise<void> {
-    await this.arbeiten(() =>
-      nacheinander(async () => {
-        const { E2EMaschine } = await maschinenmodul()
-        const maschine = await E2EMaschine.fuer(this.org)
-        if (!maschine) throw new Error('Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung nicht eingerichtet.')
-        const { Vergleich } = await import('../e2e/vergleich')
-        if (laufend) await laufend.abbrechen()
-        laufend = await Vergleich.anfragen(maschine, kennung)
-        await this.vergleichWeiter()
-      }),
+    await this.arbeiten(
+      () =>
+        nacheinander(async () => {
+          const { E2EMaschine } = await maschinenmodul()
+          const maschine = await E2EMaschine.fuer(this.org)
+          if (!maschine) throw new Error('Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung nicht eingerichtet.')
+          const { Vergleich } = await import('../e2e/vergleich')
+          if (laufend) await laufend.abbrechen()
+          laufend = await Vergleich.anfragen(maschine, kennung)
+          await this.vergleichWeiter()
+        }),
+      true,
     )
   },
 
   async vergleichAnnehmen(): Promise<void> {
-    await this.arbeiten(() =>
-      nacheinander(async () => {
-        await laufend?.annehmen()
-        await this.vergleichWeiter()
-      }),
+    await this.arbeiten(
+      () =>
+        nacheinander(async () => {
+          await laufend?.annehmen()
+          await this.vergleichWeiter()
+        }),
+      true,
     )
   },
 
   async vergleichBestaetigen(): Promise<void> {
-    await this.arbeiten(() =>
-      nacheinander(async () => {
-        await laufend?.bestaetigen()
-        await this.vergleichWeiter()
-      }),
+    await this.arbeiten(
+      () =>
+        nacheinander(async () => {
+          await laufend?.bestaetigen()
+          await this.vergleichWeiter()
+        }),
+      true,
     )
   },
 
   /** Ablehnen, abbrechen oder „Stimmen nicht überein“ (`abweichend`): Die andere Seite erfährt es. */
   async vergleichAbbrechen(abweichend = false): Promise<void> {
-    await this.arbeiten(() =>
-      nacheinander(async () => {
-        const vergleich = laufend
-        laufend = null
-        this.vergleich = null
-        await vergleich?.abbrechen(abweichend)
-        if (abweichend) this.fehler = 'Die Symbole stimmten nicht überein. Niemand wurde bestätigt.'
-      }),
+    await this.arbeiten(
+      () =>
+        nacheinander(async () => {
+          const vergleich = laufend
+          laufend = null
+          this.vergleich = null
+          await vergleich?.abbrechen(abweichend)
+          if (abweichend) this.fehler = 'Die Symbole stimmten nicht überein. Niemand wurde bestätigt.'
+        }),
+      true,
     )
   },
 
@@ -457,7 +477,15 @@ export const e2eEinrichtung = defineComponent(() => ({
     })
   },
 
-  async arbeiten(ablauf: () => Promise<void>): Promise<void> {
+  /**
+   * Eine Aktion der Seite ausführen. Während eines Emoji-Vergleichs nur dessen eigene Schritte (`imVergleich`): Jede
+   * andere Aktion lädt die Maschine neu, und die neue holte die Nachrichten des Vergleichs ab.
+   */
+  async arbeiten(ablauf: () => Promise<void>, imVergleich = false): Promise<void> {
+    if (laufend && !imVergleich) {
+      this.fehler = 'Bitte beenden Sie zuerst den Emoji-Vergleich.'
+      return
+    }
     this.arbeitet = true
     this.fehler = ''
     this.meldung = ''

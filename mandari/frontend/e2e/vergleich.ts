@@ -47,6 +47,8 @@ export class Vergleich {
   symbole: Zeichen[] = []
   /** Bei `abgebrochen`: Satz für die Oberfläche */
   grund = ''
+  /** Ein Schritt ging nicht an den Schlüsseldienst: Die Bibliothek wiederholt ihn nicht, der Vergleich endet */
+  private gescheitert = false
 
   private constructor(maschine: E2EMaschine, kennung: string, anfragen: Krypto.VerificationRequest[]) {
     this.maschine = maschine
@@ -63,10 +65,6 @@ export class Vergleich {
   /** Eingegangene Anfragen anderer Mitglieder an dieses Gerät, noch unbeantwortet. */
   static eingegangen(maschine: E2EMaschine, kennungen: string[]): Vergleich[] {
     return maschine.vergleichEingegangen(kennungen).map((a) => new Vergleich(maschine, a.otherUserId.toString(), [a]))
-  }
-
-  get kennungDerAnfrage(): string {
-    return (this.anfrage || this.anfragen[0])?.flowId || ''
   }
 
   /** Eingegangene Anfrage annehmen (nur `m.sas.v1`). */
@@ -91,12 +89,24 @@ export class Vergleich {
 
   /** Einen Schritt weiter: Nachrichten abholen, Stand der Bibliothek auswerten, nötige Antworten senden. */
   async weiter(): Promise<Schritt> {
+    if (this.gescheitert) {
+      this.grund = 'Die Verbindung ist unterbrochen. Bitte den Vergleich neu starten.'
+      return 'abgebrochen'
+    }
     await this.maschine.synchronisieren()
     const k = this.maschine.k
     if (!this.anfrage) {
       const bereit = this.anfragen.find((a) => a.isReady() || a.phase() === k.VerificationRequestPhase.Transitioned)
       if (!bereit) {
         if (this.anfragen.every((a) => a.isCancelled() || a.timedOut())) return this.abgebrochen(this.anfragen[0])
+        // Beide haben gleichzeitig angefragt: Die Seite mit der kleineren Kennung nimmt die Anfrage der anderen an
+        const gegenueber = this.maschine.vergleichEingegangen([this.kennung])[0]
+        if (gegenueber && this.maschine.status.kennung < this.kennung) {
+          for (const eigene of this.anfragen) await this.senden(eigene.cancel())
+          this.anfragen = [gegenueber]
+          this.anfrage = gegenueber
+          await this.annehmen()
+        }
         return 'wartet'
       }
       // Ein Gerät hat angenommen: Anfragen an die übrigen Geräte zurückziehen
@@ -113,8 +123,9 @@ export class Vergleich {
       else if (anfrage.weStarted() && anfrage.isReady()) {
         const gestartet = await anfrage.startSas()
         if (gestartet) {
-          this.sas = gestartet[0]
+          // Erst nach dem Senden gilt der Vergleich als gestartet (scheitert es, endet der Vergleich)
           await this.senden(gestartet[1])
+          this.sas = gestartet[0]
         }
       }
     }
@@ -144,7 +155,16 @@ export class Vergleich {
     return 'abgebrochen'
   }
 
-  private senden(nachricht: Nachricht): Promise<void> {
-    return this.maschine.senden(nachricht)
+  private async senden(nachricht: Nachricht): Promise<void> {
+    try {
+      await this.maschine.senden(nachricht)
+    } catch (fehler) {
+      // Die Bibliothek hält den Schritt für gesendet; ohne ihn hinge der Vergleich bis zum Zeitablauf
+      this.gescheitert = true
+      for (const anfrage of this.anfrage ? [this.anfrage] : this.anfragen) {
+        if (!anfrage.isCancelled() && !anfrage.isDone()) anfrage.cancel()
+      }
+      throw fehler
+    }
   }
 }

@@ -201,6 +201,11 @@ export interface SicherungsAngebot {
 
 const CONFIG_ID = 'prepare-config'
 
+/** Entschlüsselte Beiträge der Diskussion (Issue #1697), je Kennung; nur im Speicher dieser Seite */
+const gelesen = new Map<string, { content: string; hinweis: string; ok: boolean; zeit: number }>()
+/** Nicht Lesbares (etwa Schlüssel noch nicht da) frühestens nach einer Minute erneut versuchen */
+const NEU_VERSUCHEN_NACH = 60_000
+
 /** Position „Andere“: eigener Text in `positionText` (`AgendaItemPosition.POSITION_TEXT_MAX`, 200 Zeichen) */
 export const EIGENE_POSITION = 'other'
 export const EIGENE_POSITION_MAX = 200
@@ -1194,14 +1199,17 @@ export const preparationApp = defineComponent(() => {
       if (config.e2e?.aktiv) {
         // Ende-zu-Ende verschlüsselt (Issue #1697): nur Chiffrat und Kennung gehen an den Server
         try {
-          const { kommentarVerschluesseln } = await import('../e2e/kommentare')
-          const ergebnis = await kommentarVerschluesseln(config.e2e.org, this._e2eOrt(item, null), text)
+          const { bezugFuer, kommentarVerschluesseln } = await import('../e2e/kommentare')
+          const ort = { ...this._e2eOrt(item, null), bezug: await bezugFuer({ entscheidung: this.commentIsPosition }) }
+          const ergebnis = await kommentarVerschluesseln(config.e2e.org, ort, text)
           if (!ergebnis) return
           angaben = {
             e2e: true,
             comment: ergebnis.kommentar,
             ciphertext: ergebnis.chiffrat,
             is_decision: this.commentIsPosition,
+            // Mit dieser Vorlage verschlüsselt (leer: am TOP); weicht die des Servers ab, lehnt er ab (409)
+            paper: ort.art === 'vorgang' ? ort.ort : '',
           }
         } catch (fehler) {
           showToast(fehler instanceof Error ? fehler.message : 'Verschlüsseln gescheitert.', 'error')
@@ -1228,14 +1236,33 @@ export const preparationApp = defineComponent(() => {
       return { art: 'notiz', ort: item.id }
     },
 
-    /** Verschlüsselte Beiträge des Threads im Browser entschlüsseln (der Text landet in `content`). */
+    /**
+     * Verschlüsselte Beiträge des Threads im Browser entschlüsseln (der Text landet in `content`). Gelesenes bleibt im
+     * Speicher der Seite: Die Ersatzabfrage lädt den Thread alle paar Sekunden neu, entschlüsselt wird nur Neues (nicht
+     * Lesbares frühestens nach einer Minute erneut).
+     */
     _threadEntschluesseln(item: PreparedItem): void {
-      const verschluesselt = this.thread.filter((n) => n.e2e)
-      if (verschluesselt.length === 0) return
+      const neu: ThreadNote[] = []
+      for (const note of this.thread.filter((n) => n.e2e)) {
+        const bekannt = gelesen.get(note.id)
+        if (bekannt && (bekannt.ok || Date.now() - bekannt.zeit < NEU_VERSUCHEN_NACH)) {
+          note.content = bekannt.content
+          note.e2e_hinweis = bekannt.hinweis
+        } else neu.push(note)
+      }
+      if (neu.length === 0) return
       const org = config.e2e?.org || config.orgSlug
-      void import('../e2e/kommentare').then(({ kommentareEntschluesseln }) =>
-        kommentareEntschluesseln(org, verschluesselt, (n) => this._e2eOrt(item, n as ThreadNote)),
-      )
+      void import('../e2e/kommentare').then(async ({ bezugFuer, kommentareEntschluesseln }) => {
+        await kommentareEntschluesseln(org, neu, async (n) => ({
+          ...this._e2eOrt(item, n as ThreadNote),
+          bezug: await bezugFuer({ entscheidung: Boolean((n as ThreadNote).is_decision) }),
+        }))
+        for (const note of neu) {
+          const hinweis = note.e2e_hinweis || ''
+          const ok = !hinweis || note.content !== hinweis
+          gelesen.set(note.id, { content: note.content, hinweis, ok, zeit: Date.now() })
+        }
+      })
     },
 
     async deleteComment(noteId: string): Promise<void> {

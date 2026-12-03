@@ -9609,6 +9609,7 @@ Beispiel 1:
 | `comment` | ja | Zeichenkette (uuid) | Kennung des neuen Beitrags, im Browser erzeugt und mitverschlüsselt. |
 | `ciphertext` | ja, Inhalt | Zeichenkette (höchstens 65536 Zeichen) | JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id. |
 | `is_decision` | nein | Wahrheitswert | Als Position der Fraktion markieren. |
+| `paper` | nein | Zeichenkette (Muster `^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$`, höchstens 36 Zeichen) | Kennung der Vorlage, an die der Browser den Beitrag gebunden hat (UUID; leer: Beitrag am TOP ohne Vorlage). Weicht sie von der Vorlage des TOPs ab, kommt 409, statt den Beitrag an einer Stelle zu speichern, an der ihn niemand lesen kann. |
 
 Beispiel 1:
 

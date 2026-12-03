@@ -664,8 +664,17 @@ export const documentEditor = defineComponent(() => {
       // Server, dort entschlüsselt die Komponente e2eKommentar
       if (config.e2e && this.inlineCommentsData.some((c) => c.e2e || c.replies.some((a) => a.e2e))) {
         const { org, ort } = config.e2e
-        void import('../e2e/kommentare').then(({ kommentareEntschluesseln }) =>
-          kommentareEntschluesseln(org, this.inlineCommentsData, () => ({ art: 'dokument', ort })),
+        void import('../e2e/kommentare').then(({ bezugFuer, kommentareEntschluesseln }) =>
+          kommentareEntschluesseln(org, this.inlineCommentsData, async (c, eltern) => ({
+            art: 'dokument',
+            ort,
+            // Genaue Stelle, wie der Rand sie zeigt: Antworten unter ihrem Kommentar, sonst Marke, Text, Vorschlag
+            bezug: await bezugFuer(
+              eltern
+                ? { antwortAuf: eltern.id }
+                : { stelle: c.mark_id, markiert: c.selected_text, vorschlag: c.vorschlag },
+            ),
+          })),
         )
       }
       // Aktionen der Seitenleiste laden neu: vorher sichern und ohne Rückfrage gehen (#1018)
@@ -3630,9 +3639,21 @@ export const documentEditor = defineComponent(() => {
         daten.set('comment', crypto.randomUUID())
         return true
       }
+      // Die Marke vergibt der Browser, damit sie mitverschlüsselt werden kann (sonst vergäbe sie der Server)
+      if (daten.get('selected_text')?.trim() && !daten.get('mark_id')) daten.set('mark_id', crypto.randomUUID())
       try {
-        const { kommentarVerschluesseln } = await import('../e2e/kommentare')
-        const ergebnis = await kommentarVerschluesseln(config.e2e.org, { art: 'dokument', ort: config.e2e.ort }, text)
+        const { bezugFuer, kommentarVerschluesseln } = await import('../e2e/kommentare')
+        const bezug = await bezugFuer({
+          antwortAuf: daten.get('parent'),
+          stelle: daten.get('selected_text')?.trim() ? daten.get('mark_id') : null,
+          markiert: daten.get('selected_text'),
+          vorschlag: daten.has('vorschlag') ? daten.get('vorschlag') : null,
+        })
+        const ergebnis = await kommentarVerschluesseln(
+          config.e2e.org,
+          { art: 'dokument', ort: config.e2e.ort, bezug },
+          text,
+        )
         if (!ergebnis) return false
         daten.set('comment', ergebnis.kommentar)
         daten.set('ciphertext', ergebnis.chiffrat)
@@ -3641,6 +3662,32 @@ export const documentEditor = defineComponent(() => {
         showToast(fehler instanceof Error ? fehler.message : 'Verschlüsseln gescheitert.', 'error')
         return false
       }
+    },
+
+    /**
+     * Antwortformular der Kommentarliste (`_comments_sidebar.html`): Schreibt diese Person verschlüsselt, sendet der
+     * Browser statt des Formulars Chiffrat und lädt die Liste neu; sonst geht das Formular wie bisher.
+     */
+    async antwortFormular(event: SubmitEvent): Promise<void> {
+      if (!config.e2e?.aktiv) return
+      event.preventDefault()
+      const formular = event.target as HTMLFormElement
+      const daten = new URLSearchParams()
+      for (const [name, wert] of new FormData(formular)) if (typeof wert === 'string') daten.append(name, wert)
+      const text = (daten.get('content') || '').trim()
+      if (!text || !(await this._e2eVorbereiten(daten, text))) return
+      try {
+        const response = await fetch(formular.action, { method: 'POST', headers: formHeaders(), body: daten })
+        const data: JsonResponse = await response.json().catch(() => ({}))
+        if (data.success) {
+          this.replyingToComment = null
+          await this.reloadCommentsSidebar()
+          return
+        }
+      } catch (error) {
+        console.error('Reply error:', error)
+      }
+      showToast('Fehler beim Speichern der Antwort.', 'error')
     },
 
     /** Antwort auf einen Inline-Kommentar speichern und lokal ergänzen */

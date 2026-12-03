@@ -83,8 +83,18 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 
 ## Browser
 
-- Der Klartext ist `{"aufgabe", "kommentar", "text"}`; ein Kommentar an fremder Stelle oder mit einem Absender, den
-  die Bibliothek nicht bestätigt (`MismatchedSender`, oder anders als das angezeigte Mitglied), wird nicht angezeigt.
+- Der Klartext ist `{"text", "art", "ort", "kommentar", "bezug"}`: Art des Inhalts (`aufgabe`, `dokument`,
+  `vorgang`, `notiz`), Kennung des Objekts, Kennung des Kommentars und die genaue Stelle darin (`bezugFuer` in
+  `kommentare.ts`): `antwort_auf` (Kommentar, unter dem eine Antwort steht), `stelle` (Marke im Dokument, vergibt bei
+  Verschlüsselung der Browser), `markiert` und `vorschlag` (SHA-256 des markierten Texts bzw. des Vorschlags, Leerraum
+  zusammengefasst), `entscheidung` (Position der Fraktion). Der Browser vergleicht alles mit dem, was die Oberfläche
+  zeigt; ein Kommentar an fremder Stelle oder mit einem Absender, den die Bibliothek nicht bestätigt
+  (`MismatchedSender`, oder anders als das angezeigte Mitglied), wird nicht angezeigt. Ohne angezeigtes Mitglied
+  (ehemaliges Mitglied) steht der Vermerk „Absender nicht geprüft“. Das erste Format der Aufgaben
+  (`{"aufgabe", "kommentar", "text"}`) liest der Browser weiter.
+- Diskussion der Sitzungsvorbereitung: Der Browser schickt die Vorlage mit, an die er den Beitrag bindet (`paper`);
+  ordnet der Server den TOP einer anderen Vorlage zu, lehnt er mit 409 ab, statt einen unlesbaren Beitrag zu speichern.
+  Entschlüsselte Beiträge hält die Seite im Speicher (die Ersatzabfrage lädt den Thread alle paar Sekunden neu).
 - Wer seit dem letzten Senden von diesem Gerät neu mitlesen kann, bestätigt die Person vor dem Senden
   („Trotzdem senden“); bis dahin gehen keine Schlüssel an Neue.
 - Abläufe laufen nacheinander, auch über Tabs hinweg (Web Locks); der Abruf holt, bis das Postfach leer ist.
@@ -105,6 +115,9 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   Dokumente) und unter `e2e_geraete` die eingerichteten Geräte ohne Schlüssel, auch in der HTML-Fassung.
 - Server-Suche und KI erreichen diese Inhalte nicht; KI nur mit Klartext aus dem Browser für eine Anfrage
   (`E2EMaschine.klartextFuerKi`, noch ohne Aufrufer).
+- Umhängen nach einer Neuveröffentlichung im RIS (`WORK_RIS_RELINK`, Standard aus): Verschlüsselte Beiträge am TOP
+  bzw. an der Vorlage sind an die bisherige Kennung gebunden und am Nachfolger nicht lesbar („gehört nicht an diese
+  Stelle“). Vor dem Einschalten bei Organisationen mit Ende-zu-Ende-Verschlüsselung klären.
 
 ## Betrieb
 
@@ -112,5 +125,9 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   die erzwungene Richtlinie des Reverse Proxy erlaubt heute `'unsafe-eval'`).
 - Das WebAssembly (`static/dist/assets/matrix_sdk_crypto_wasm_bg-*.wasm`, 4,9 MB, gepackt 1,8 MB) liefert
   WhiteNoise mit `application/wasm` aus; geladen wird es nur auf Seiten mit verschlüsselten Inhalten.
-- Tests: `apps/work/tests/test_befehle_e2e.py` (Server), `tests_e2e/test_e2e_kommentare.py` (Browser, echte
-  Kryptografie in mehreren Browserkontexten).
+- Zeitplan `apps.work.schedules.e2e_fruehere_sicherungen_loeschen` (alle `WORK_E2E_CLEANUP_INTERVAL_MINUTES`,
+  Standard 360 Minuten): frühere Schlüsselsicherung und früheren Tresor nach dem Neueinrichten nach 30 Tagen löschen,
+  auch wenn die Person die Seite nicht mehr öffnet.
+- Tests: `apps/work/tests/test_befehle_e2e.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py` (Server),
+  `tests_e2e/test_e2e_kommentare.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py`, `test_e2e_vergleich.py`
+  (Browser, echte Kryptografie in mehreren Browserkontexten).

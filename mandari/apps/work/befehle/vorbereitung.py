@@ -74,6 +74,7 @@ NUR_VERSCHLUESSELT: Final = (
     "Diese Organisation verschlüsselt die Diskussion Ende-zu-Ende; mandari nimmt Ihre Beiträge nur verschlüsselt an."
 )
 BEITRAG_VORHANDEN: Final = "Einen Beitrag mit dieser Kennung gibt es schon."
+ANDERE_VORLAGE: Final = "Die Vorlage dieses Tagesordnungspunkts hat sich geändert. Bitte laden Sie die Seite neu."
 KOMMENTAR_UNBEKANNT: Final = "Der Kommentar ist nicht bekannt."
 ANLAGE_UNBEKANNT: Final = "Die Anlage ist nicht bekannt."
 ANMERKUNG_UNBEKANNT: Final = "Die Anmerkung ist nicht bekannt."
@@ -188,12 +189,15 @@ def inhalt_verschluesselt(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any
     """
     if not angaben.get("e2e"):
         return None
-    return {
+    inhalt: dict[str, Any] = {
         "agenda_item": str(top),
         "comment": _text(angaben.get("comment", "")),
         "ciphertext": _text(angaben.get("ciphertext", "")),
         "is_decision": _haken(angaben.get("is_decision", False)),
     }
+    if "paper" in angaben:
+        inhalt["paper"] = _text(angaben.get("paper"))
+    return inhalt
 
 
 def inhalt_kommentar(vorlage: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
@@ -407,6 +411,12 @@ def verschluesselt_schreiben(kontext: Kontext) -> HandlerResult:
     from ..meetings.models import AgendaItemNote, PaperComment
 
     top = _top(kontext)
+    # Der Browser bindet den Beitrag an die Vorlage (oder den TOP), die er zeigt; hängt der Server ihn woanders an,
+    # wäre er für alle unlesbar
+    if "paper" in kontext.inhalt:
+        vorlage = selectors.get_primary_paper_for_item(top)
+        if str(kontext.inhalt["paper"] or "") != (str(vorlage.pk) if vorlage else ""):
+            raise CommandError.of(409, "andere-vorlage", ANDERE_VORLAGE)
     with e2e.fachfehler():
         e2e_dienste.pruefe_teilnahme(kontext.organization, kontext.membership)
         inhalt = e2e_dienste.kommentar_pruefen(

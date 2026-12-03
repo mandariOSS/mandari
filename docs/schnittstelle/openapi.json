@@ -66833,6 +66833,13 @@
             "title": "Position der Fraktion",
             "description": "Als Position der Fraktion markieren.",
             "type": "boolean"
+          },
+          "paper": {
+            "title": "Vorlage",
+            "description": "Kennung der Vorlage, an die der Browser den Beitrag gebunden hat (UUID; leer: Beitrag am TOP ohne Vorlage). Weicht sie von der Vorlage des TOPs ab, kommt 409, statt den Beitrag an einer Stelle zu speichern, an der ihn niemand lesen kann.",
+            "type": "string",
+            "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$",
+            "maxLength": 36
           }
         },
         "examples": [

@@ -3,10 +3,13 @@
 Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): Der Browser entschlüsselt (Alpine e2eKommentar,
 frontend/alpine/e2e.ts), prüft Art und Stelle und zeigt den Text nur als Text. Kontext: eintrag (TaskActivity oder
 MotionComment), art (aufgabe, dokument), ort (Kennung der Aufgabe bzw. des Dokuments), organization; optional
-klein (Antworten in der Randspalte).
+klein (Antworten in der Randspalte). Bei Kommentaren an Dokumenten die genaue Stelle, wie die Liste sie zeigt: Antwort
+auf, Marke, markierter Text, Vorschlag (der Browser vergleicht sie mit der mitverschlüsselten).
 {% endcomment %}
 <div x-data="e2eKommentar" data-org="{{ organization.slug }}" data-art="{{ art }}" data-ort="{{ ort }}" data-kommentar="{{ eintrag.id }}"
-     data-autor="{{ eintrag|e2e_autor }}" data-ereignis="{{ eintrag|e2e_ereignis:organization.id }}" data-e2e-kommentar>
+     data-autor="{{ eintrag|e2e_autor }}" data-ereignis="{{ eintrag|e2e_ereignis:organization.id }}" data-e2e-kommentar
+     {% if eintrag.parent_id %}data-antwort-auf="{{ eintrag.parent_id }}"{% endif %} {% if eintrag.mark_id %}data-stelle="{{ eintrag.mark_id }}"{% endif %}
+     {% if eintrag.selected_text %}data-markiert="{{ eintrag.selected_text }}"{% endif %} {% if eintrag.vorschlag is not None %}data-vorschlag="{{ eintrag.vorschlag }}"{% endif %}>
     <p class="{% if klein %}text-xs{% else %}text-sm{% endif %} text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line" x-show="zustand === 'ok'" x-text="text" x-cloak></p>
     <p class="text-sm text-gray-400 dark:text-gray-500" x-show="zustand === 'laden'">Wird entschlüsselt …</p>
     <p class="text-sm text-gray-500 dark:text-gray-400" x-show="zustand === 'fehler'" x-cloak>

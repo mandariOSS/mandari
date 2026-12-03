@@ -829,13 +829,11 @@ def vorherige_sicherung(membership: Any) -> dict[str, Any] | None:
     if tresor.vorher_bis is not None and tresor.vorher_bis < timezone.now():
         vorherige_verwerfen(membership)
         return None
+    fruehere = E2ESicherung.objects.filter(membership=membership)
     aktuelle = aktuelle_sicherung(membership)
-    frueher = (
-        E2ESicherung.objects.filter(membership=membership)
-        .exclude(pk=aktuelle.pk if aktuelle else None)
-        .order_by("-version")
-        .first()
-    )
+    if aktuelle is not None:
+        fruehere = fruehere.exclude(pk=aktuelle.pk)
+    frueher = fruehere.order_by("-version").first()
     return {
         "vault": tresor.vorher,
         "version": str(frueher.version) if frueher else None,
@@ -843,11 +841,46 @@ def vorherige_sicherung(membership: Any) -> dict[str, Any] | None:
     }
 
 
+def abgelaufene_vorherige_loeschen() -> int:
+    """
+    Zeitplan: frühere Sicherungen und Tresore, deren Frist um ist, löschen (auch wenn die Person die Seite nicht mehr
+    öffnet). Zählt die betroffenen Personen.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    abgelaufen = E2ETresor.objects.filter(vorher__isnull=False, vorher_bis__lt=timezone.now()).select_related(
+        "membership"
+    )
+    anzahl = 0
+    for tresor in abgelaufen:
+        vorherige_verwerfen(tresor.membership)
+        anzahl += 1
+    # Frühere Sicherung ohne früheren Tresor (Neueinrichten nach dem Anlegen der Sicherung abgebrochen): ohne Tresor
+    # nicht zu öffnen, nach der Frist weg
+    grenze = timezone.now() - timedelta(days=AUFBEWAHRUNG_VORHER_TAGE)
+    mit_vorher = E2ETresor.objects.filter(vorher__isnull=False).values("membership_id")
+    for sicherung in (
+        E2ESicherung.objects.filter(angelegt_am__lt=grenze)
+        .exclude(membership_id__in=mit_vorher)
+        .select_related("membership")
+    ):
+        aktuelle = aktuelle_sicherung(sicherung.membership)
+        if aktuelle is not None and aktuelle.pk != sicherung.pk:
+            sicherung.delete()
+            anzahl += 1
+    return anzahl
+
+
 @transaction.atomic
 def vorherige_verwerfen(membership: Any) -> None:
     """Frühere Sicherung und früheren Tresor löschen (die Person braucht sie nicht mehr, oder die Frist ist um)."""
+    fruehere = E2ESicherung.objects.filter(membership=membership)
     aktuelle = aktuelle_sicherung(membership)
-    E2ESicherung.objects.filter(membership=membership).exclude(pk=aktuelle.pk if aktuelle else None).delete()
+    if aktuelle is not None:
+        fruehere = fruehere.exclude(pk=aktuelle.pk)
+    fruehere.delete()
     E2ETresor.objects.filter(membership=membership).update(vorher=None, vorher_bis=None)
 
 
