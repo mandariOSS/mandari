@@ -653,6 +653,31 @@ def pks_wo(queryset: models.QuerySet[Any], feld: str, bedingung: Any) -> list[An
     return [pk for pk, wert in queryset.order_by().values_list("pk", feld) if bedingung(wert)]
 
 
+def pks_mit(queryset: models.QuerySet[Any], feld: str, werte: Any) -> list[Any]:
+    """Kennungen der Zeilen, deren entschlüsseltes ``feld`` einen der ``werte`` hat (statt ``filter(feld__in=…)``)."""
+    menge = set(werte)
+    return [pk for pk, wert in queryset.order_by().values_list("pk", feld) if wert in menge]
+
+
+def erster_mit(queryset: models.QuerySet[Any], feld: str, wert: Any) -> Any:
+    """Erste Zeile mit diesem entschlüsselten Wert oder ``None`` (statt ``filter(feld=wert).first()``)."""
+    treffer = pks_mit(queryset, feld, [wert])
+    return queryset.filter(pk=treffer[0]).first() if treffer else None
+
+
+def aktualisieren_oder_anlegen(
+    manager: Any, feld: str, wert: Any, *, defaults: dict[str, Any] | None = None, **lookup: Any
+) -> tuple[Any, bool]:
+    """``update_or_create`` mit einem verschlüsselten Feld als Schlüssel (Vergleich nach dem Entschlüsseln)."""
+    objekt = erster_mit(manager.filter(**lookup), feld, wert)
+    if objekt is None:
+        return manager.create(**lookup, **{feld: wert}, **(defaults or {})), True
+    for name, neu in (defaults or {}).items():
+        setattr(objekt, name, neu)
+    objekt.save()
+    return objekt, False
+
+
 def fuer_massenschreiben(objekte: Any, felder: Any) -> None:
     """
     Verschlüsselte Felder vor ``bulk_update()`` verschlüsseln (``bulk_update`` ruft ``pre_save`` nicht auf). Danach

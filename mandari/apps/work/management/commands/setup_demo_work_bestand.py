@@ -60,6 +60,7 @@ from apps.common.demo_stadt import (
     stadtplan,
     top_kennung,
 )
+from apps.common.feldverschluesselung import pks_mit
 from apps.tenants import schreiben
 from apps.tenants.models import Membership, Organization, Role
 from apps.work.meetings.models import (
@@ -1047,8 +1048,14 @@ class Command(BaseCommand):
             FileAnnotation.objects.filter(organization=org, oparl_file__external_id__startswith=datei),
             PaperComment.objects.filter(organization=org, paper__external_id__startswith=papier),
             MeetingPreparation.objects.filter(organization=org, meeting__external_id__startswith=sitzung),
-            Task.objects.filter(organization=org, title__in=self._alle_aufgabentitel()),
-            Motion.objects.filter(organization=org, title__in=self._alle_dokumenttitel()),
+            Task.objects.filter(
+                organization=org,
+                pk__in=pks_mit(Task.objects.filter(organization=org), "title", self._alle_aufgabentitel()),
+            ),
+            Motion.objects.filter(
+                organization=org,
+                pk__in=pks_mit(Motion.objects.filter(organization=org), "title", self._alle_dokumenttitel()),
+            ),
             MemberAbsence.objects.filter(organization=org, pk__in=self._demo_abwesenheiten(org)),
             Notification.objects.filter(recipient__organization=org, **{f"metadata__{MARKE}": True}),
         ):
@@ -1798,9 +1805,13 @@ class Command(BaseCommand):
                 gelesen=i > 0,
             )
         kommentiert = Motion.objects.filter(
-            organization=org, title__in=[d.titel for d in EIGENE_DOKUMENTE if d.kommentare]
+            organization=org,
+            pk__in=pks_mit(
+                Motion.objects.filter(organization=org), "title", [d.titel for d in EIGENE_DOKUMENTE if d.kommentare]
+            ),
         )
-        for i, motion in enumerate(kommentiert.order_by("title")[:3]):
+        # Titel verschlüsselt (#1695): nach dem Laden sortieren
+        for i, motion in enumerate(sorted(kommentiert, key=lambda m: m.title)[:3]):
             neu(
                 "vorsitz",
                 NotificationType.MOTION_COMMENT,

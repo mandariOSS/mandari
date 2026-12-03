@@ -29,7 +29,7 @@ from django.utils import timezone
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
-from apps.common.feldverschluesselung import filtern
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
 from apps.tenants.models import Topic
 from apps.work import befehle
@@ -227,7 +227,13 @@ FAELLE = [
         antraege.ANLEGEN,
         lambda w: {"title": "Neuer Antrag", "folder": w.k("ordner")},
         lambda w: (_url(w, "document_create"), {"title": "Neuer Antrag", "folder": w.k("ordner")}),
-        lambda w: Motion.objects.filter(title="Neuer Antrag", folder=w.ordner, author=w.vorstand).exists(),
+        lambda w: Motion.objects.filter(
+            folder=w.ordner,
+            author=w.vorstand,
+            pk__in=pks_wo(
+                Motion.objects.filter(folder=w.ordner, author=w.vorstand), "title", lambda w: w == "Neuer Antrag"
+            ),
+        ).exists(),
         status=302,
     ),
     Fall(
@@ -358,7 +364,7 @@ FAELLE = [
             _url(w, "document_checklist", motion_id=w.dokument.pk),
             {"action": "add", "title": "Deckung prüfen"},
         ),
-        lambda w: w.dokument.checklist_items.filter(title="Deckung prüfen", position=1).exists(),
+        lambda w: filtern(w.dokument.checklist_items, title="Deckung prüfen", position=1).exists(),
     ),
     Fall(
         antrag_details.PUNKT_UMSCHALTEN,

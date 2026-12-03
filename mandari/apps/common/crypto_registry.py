@@ -290,6 +290,21 @@ ENCRYPTED_FIELDS += (
     *_datei("work.OrganizationLetterhead", "pdf_file", paths=_ORG),
 )
 
+# --- Titel, Orte und Links in Work (Issue #1695, Schritt 2b) -------------------------------------------------------
+ENCRYPTED_FIELDS += (
+    *_text("work.Task", "title", paths=_ORG),
+    *_text("work.TaskChecklistItem", "title", paths=("task__organization",)),
+    *_text("work.Motion", "title", paths=_ORG),
+    *_text("work.MotionChecklistItem", "title", paths=("motion__organization",)),
+    *_text("work.FactionMeeting", "title", "location", "video_link", paths=_ORG),
+    *_text("work.Termin", "title", "location", "video_url", paths=_ORG),
+    *_text("work.Terminumfrage", "title", "location", paths=_ORG),
+    *_text("work.AgendaSupplementaryDocument", "title", "url", paths=_ORG),
+    *_text("work.SupportTicket", "subject", paths=_ORG),
+    *_text("work.Notification", "title", paths=("recipient__organization",)),
+    *_text("work.AgendaSpeechNote", "title", paths=_ORG),
+)
+
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",

@@ -13,6 +13,7 @@ from typing import Any, cast
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions.models import Motion, MotionDocument, OrganizationLetterhead
 
 pytestmark = pytest.mark.django_db
@@ -109,7 +110,14 @@ def test_antrags_import_ueberspringt_nicht_erlaubte_dateien(org: Any, make_membe
     response = client.post(url, {"import_files": [datei("antrag.exe", b"MZ")]}, follow=True)
     text = _seitentext(response)
     assert "übersprungen" in text or "Keine gültigen Dateien" in text
-    assert not Motion.objects.filter(organization=org, title__icontains="antrag.exe").exists()
+    assert not Motion.objects.filter(
+        organization=org,
+        pk__in=pks_wo(
+            Motion.objects.filter(organization=org),
+            "title",
+            lambda w: ("antrag.exe").casefold() in (w or "").casefold(),
+        ),
+    ).exists()
 
 
 # ---------------------------------------------------------------- Antragsdokument (DOCUMENTS, 50 MB)

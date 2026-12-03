@@ -141,9 +141,7 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         search = self.request.GET.get("q", "").strip()
         if search:
             # Die Zusammenfassung ist verschlüsselt (#1695): im Speicher suchen
-            motions = motions.filter(
-                Q(title__icontains=search) | Q(pk__in=treffer_im_speicher(motions, search, "summary"))
-            )
+            motions = motions.filter(pk__in=treffer_im_speicher(motions, search, "title", "summary"))
             context["search_query"] = search
 
         # Filter by author (only own motions)

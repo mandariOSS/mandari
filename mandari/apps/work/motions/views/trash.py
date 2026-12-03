@@ -8,7 +8,6 @@ import logging
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView, View
@@ -67,7 +66,7 @@ class MotionTrashView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         if search:
             # Die Zusammenfassung ist verschlüsselt (#1695): im Speicher suchen
             deleted_motions = deleted_motions.filter(
-                Q(title__icontains=search) | Q(pk__in=treffer_im_speicher(deleted_motions, search, "summary"))
+                pk__in=treffer_im_speicher(deleted_motions, search, "title", "summary")
             )
             context["search_query"] = search
 

@@ -29,6 +29,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.work.rahmen import neues_design
 from apps.work.sanitize import sanitize_editor_html
 
@@ -407,7 +408,9 @@ def unterlagen(item: FactionAgendaItem, membership: Membership) -> list[Unterlag
             ist_haupt = len(dateien) == 1 or bool(haupt and datei.external_id == haupt)
             titel = (paper.reference or paper.name or "Vorlage") if ist_haupt else (datei.name or datei.file_name)
             liste.append(Unterlage(f"r-{datei.pk}", "ris_datei", titel or "Datei", datei, paper))
-    for motion in cast(Any, faction_services).visible_linked_motions(item, membership).order_by("title"):
+    # Der Titel ist verschlüsselt (#1695): nach dem Laden sortieren
+    verknuepft = cast(Any, faction_services).visible_linked_motions(item, membership)
+    for motion in sorted(verknuepft, key=lambda m: (m.title or "").casefold()):
         liste.append(Unterlage(f"d-{motion.pk}", "dokument", motion.title or "Dokument", motion))
     for anlage in item.attachments.order_by("created_at"):
         liste.append(Unterlage(f"a-{anlage.pk}", "anlage", anlage.filename or "Anlage", anlage))
@@ -1376,7 +1379,8 @@ def dokumente_suchen(item: FactionAgendaItem, membership: Membership, text: str)
 
     qs = cast(Any, Motion).visible_to(membership).exclude(id__in=item.related_motions.values("id"))
     if text:
-        qs = qs.filter(title__icontains=text)
+        # Der Titel ist verschlüsselt (#1695): im Speicher suchen
+        qs = qs.filter(pk__in=treffer_im_speicher(qs, text, "title"))
     return [
         {"id": str(m.pk), "titel": m.title or "Dokument", "datum": m.updated_at.strftime("%d.%m.%Y")}
         for m in qs.order_by("-updated_at")[:SUCHE_TREFFER]

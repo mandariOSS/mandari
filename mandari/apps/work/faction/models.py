@@ -14,7 +14,7 @@ import uuid
 from datetime import timedelta
 from typing import Any, ClassVar
 
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, URLValidator
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
@@ -568,7 +568,7 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
     )
 
     # Basic info
-    title = models.CharField(max_length=200, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=200, verbose_name="Titel", einzeilig=True)
     description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
     meeting_number = models.PositiveIntegerField(
         default=0, verbose_name="Sitzungsnummer", help_text="Fortlaufende Nummer der Sitzung"
@@ -649,9 +649,11 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
     )
 
     # Location
-    location = models.CharField(max_length=500, blank=True, verbose_name="Ort")
+    location = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Ort", einzeilig=True)
     is_virtual = models.BooleanField(default=False, verbose_name="Online-Sitzung")
-    video_link = models.URLField(blank=True, verbose_name="Video-Link")
+    video_link = VerschluesseltesTextfeld(
+        blank=True, verbose_name="Video-Link", einzeilig=True, validators=[URLValidator()]
+    )
 
     # Status
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft", verbose_name="Status")

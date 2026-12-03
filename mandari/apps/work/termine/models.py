@@ -18,9 +18,11 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from django.core.validators import URLValidator
 from django.db import models
 
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
+from apps.common.feldverschluesselung import VerschluesseltesTextfeld
 
 
 class Termin(EncryptionMixin, models.Model):
@@ -39,13 +41,15 @@ class Termin(EncryptionMixin, models.Model):
     organization = models.ForeignKey(
         "tenants.Organization", on_delete=models.CASCADE, related_name="termine", verbose_name="Organisation"
     )
-    title = models.CharField(max_length=200, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=200, verbose_name="Titel", einzeilig=True)
     start = models.DateTimeField(verbose_name="Beginn")
     end = models.DateTimeField(blank=True, null=True, verbose_name="Ende")
     all_day = models.BooleanField(default=False, verbose_name="Ganztägig")
-    location = models.CharField(max_length=500, blank=True, verbose_name="Ort")
+    location = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Ort", einzeilig=True)
     description_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Beschreibung")
-    video_url = models.URLField(max_length=500, blank=True, verbose_name="Link zur Videokonferenz")
+    video_url = VerschluesseltesTextfeld(
+        max_length=500, blank=True, verbose_name="Link zur Videokonferenz", einzeilig=True, validators=[URLValidator()]
+    )
     # Bezug zu einer Fraktionssitzung (etwa das Vorgespräch); der Termin bleibt, wenn die Sitzung gelöscht wird
     faction_meeting = models.ForeignKey(
         "work.FactionMeeting",
@@ -139,8 +143,8 @@ class Terminumfrage(EncryptionMixin, models.Model):
     organization = models.ForeignKey(
         "tenants.Organization", on_delete=models.CASCADE, related_name="terminumfragen", verbose_name="Organisation"
     )
-    title = models.CharField(max_length=200, verbose_name="Titel")
-    location = models.CharField(max_length=500, blank=True, verbose_name="Ort")
+    title = VerschluesseltesTextfeld(max_length=200, verbose_name="Titel", einzeilig=True)
+    location = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Ort", einzeilig=True)
     description_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Beschreibung")
     antwort_bis = models.DateField(blank=True, null=True, verbose_name="Antwort bis")
     abgeschlossen_am = models.DateTimeField(blank=True, null=True, verbose_name="Abgeschlossen am")

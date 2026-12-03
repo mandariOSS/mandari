@@ -58,6 +58,7 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role  # noqa: E402
 from apps.work.motions.export_service import replace_placeholders  # noqa: E402
@@ -291,7 +292,9 @@ resp = c_admin.post(
     },
 )
 check("Dokument angelegt (302)", resp.status_code == 302, f"got {resp.status_code}")
-motion = Motion.objects.get(organization=org_a, title="Radweg Musterstraße")
+motion = Motion.objects.get(
+    pk__in=pks_wo(Motion.objects.filter(organization=org_a), "title", lambda w: w == ("Radweg Musterstraße"))
+)
 check("Briefkopf übernommen", motion.letterhead_id == lh_generated.id)
 check(
     "Platzhalter in Inhaltsvorlage ersetzt",

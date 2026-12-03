@@ -24,6 +24,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.management.commands import setup_demo_environment as basisdemo
 from apps.common.management.commands import setup_demo_praesentation as drehbuch
 from apps.common.management.commands.setup_demo_environment import DEMO_ORG_SLUG, DEMO_SESSION_SLUG, DEMO_USERS
@@ -212,7 +213,11 @@ class TestLeitstelleUndVerbindung:
 
     def test_antrag_laesst_sich_einreichen(self) -> None:
         ausfuehren("--profil", "stadtstaat")
-        antrag = Motion.objects.get(organization__slug=DEMO_ORG_SLUG, title=drehbuch.ANTRAG_TITEL)
+        antrag = Motion.objects.get(
+            pk__in=pks_wo(
+                Motion.objects.filter(organization__slug=DEMO_ORG_SLUG), "title", lambda w: w == drehbuch.ANTRAG_TITEL
+            )
+        )
         assert antrag.status == "draft"
         assert ris_submission.can_submit(antrag, vorsitz()) == (True, "")
         daten = ris_submission.build_prefill(antrag)
@@ -360,7 +365,11 @@ class TestSpiegel:
 
     def test_erneuter_lauf_setzt_die_probe_zurueck(self, django_capture_on_commit_callbacks: Any) -> None:
         ausfuehren("--profil", "stadtstaat")
-        antrag = Motion.objects.get(organization__slug=DEMO_ORG_SLUG, title=drehbuch.ANTRAG_TITEL)
+        antrag = Motion.objects.get(
+            pk__in=pks_wo(
+                Motion.objects.filter(organization__slug=DEMO_ORG_SLUG), "title", lambda w: w == drehbuch.ANTRAG_TITEL
+            )
+        )
         eingang = ris_submission.submit_motion(antrag, vorsitz(), ris_submission.build_prefill(antrag))
         top = top_jugendzentrum()
         with django_capture_on_commit_callbacks(execute=True):
@@ -394,7 +403,9 @@ class TestReset:
         assert "Präsentationsumgebung entfernt" in ausgabe
         assert not SessionTenant.objects.filter(slug=drehbuch.MANDANT_B_SLUG).exists()
         assert not User.objects.filter(email=drehbuch.LEITSTELLE["email"]).exists()
-        assert not Motion.objects.filter(title=drehbuch.ANTRAG_TITEL).exists()
+        assert not Motion.objects.filter(
+            pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == drehbuch.ANTRAG_TITEL)
+        ).exists()
         assert not AdministrationConnection.objects.exists()
         assert not SessionAPIToken.objects.filter(name=drehbuch.TOKEN_NAME).exists()
         assert not SessionMeeting.objects.filter(name__in=drehbuch.DREHBUCH_SITZUNGEN).exists()

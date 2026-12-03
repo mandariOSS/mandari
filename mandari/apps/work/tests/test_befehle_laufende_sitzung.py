@@ -35,6 +35,7 @@ from django.utils import timezone
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import pks_wo
 from apps.work import befehle
 from apps.work.befehle import fraktionssitzungen as fs
 from apps.work.befehle import laufende_sitzung as ls
@@ -218,7 +219,13 @@ FAELLE: list[Fall] = [
             },
         ),
         lambda w, i: Task.objects.filter(
-            related_faction_agenda_item=w.item, title="Stellungnahme", assigned_to=w.mitglied
+            related_faction_agenda_item=w.item,
+            assigned_to=w.mitglied,
+            pk__in=pks_wo(
+                Task.objects.filter(related_faction_agenda_item=w.item, assigned_to=w.mitglied),
+                "title",
+                lambda w: w == "Stellungnahme",
+            ),
         ).exists(),
     ),
     Fall(
@@ -471,7 +478,9 @@ def test_aufgaben_fuer_eine_gruppe_und_ohne_auswahl(welt: Welt) -> None:
 
     assert alle.status_code == selbst.status_code == 201
     assert len(alle.json()["data"]["tasks"]) == 2
-    zustaendig = Task.objects.get(title="Selbst erledigen").assigned_to_id
+    zustaendig = Task.objects.get(
+        pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Selbst erledigen")
+    ).assigned_to_id
     assert zustaendig == welt.vorsitz.pk
 
 

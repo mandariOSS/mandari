@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions.models import DocumentFolder, Motion, MotionTemplate, MotionType, OrganizationLetterhead
 from tests_e2e.conftest import ADMIN_PASSWORD, BrowserProblems, wait_for_bundle
 
@@ -88,7 +89,9 @@ def test_liste_ordner_ansicht_und_verschieben(
         leiste.get_by_role("button", name="Verschieben").click()
     assert antwort.value.ok, antwort.value.status
     page.wait_for_load_state("networkidle")
-    antrag = Motion.objects.get(title="Antrag: Musterweg (Demo)")
+    antrag = Motion.objects.get(
+        pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == "Antrag: Musterweg (Demo)")
+    )
     assert antrag.folder is not None and antrag.folder.name == "Haushalt 2027"
 
     # Filter senden bei Auswahl ab und behalten die Auswahl
@@ -150,7 +153,9 @@ def test_neues_dokument_mit_standardvorlage(
     expect(weiter).to_be_enabled()
     weiter.click()
     page.wait_for_url("**/documents/*/")
-    neu = Motion.objects.get(title="Anfrage zur Straßenbeleuchtung")
+    neu = Motion.objects.get(
+        pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == "Anfrage zur Straßenbeleuchtung")
+    )
     assert neu.document_type == art and neu.template is not None
     problems.assert_clean("Neues Dokument")
 
@@ -182,7 +187,7 @@ def test_briefkopf_folgt_der_vorlage(page: Any, live_server: Any, vorsitz: Any, 
     page.locator("#title").fill("Koalitionsantrag Radwege")
     page.get_by_role("button", name="Weiter zum Editor").click()
     page.wait_for_url("**/documents/*/")
-    neu = Motion.objects.get(title="Koalitionsantrag Radwege")
+    neu = Motion.objects.get(pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == "Koalitionsantrag Radwege"))
     assert neu.template == vorlage
     assert neu.letterhead == koalition
 

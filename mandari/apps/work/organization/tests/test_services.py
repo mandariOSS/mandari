@@ -298,7 +298,10 @@ def test_change_request_flow_with_escalation_guard(org: Any, admin: Any, editor:
     assert approved.status == "approved"
     assert approved.decided_by == admin
     assert list(member.roles.all()) == [admin_role]
-    assert Notification.objects.filter(recipient=member, title="Antrag genehmigt").exists()
+    assert Notification.objects.filter(
+        recipient=member,
+        pk__in=pks_wo(Notification.objects.filter(recipient=member), "title", lambda w: w == "Antrag genehmigt"),
+    ).exists()
 
     second = services.submit_change_request(org, member, "role_change", "Zurück", [str(plain_role.id)])
     rejected = services.reject_change_request(org, editor, second.id, "Nein")

@@ -34,6 +34,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.management.commands import setup_demo_praesentation as drehbuch
 from apps.common.management.commands.setup_demo_environment import DEMO_ORG_SLUG, DEMO_SESSION_SLUG, DEMO_USERS
 from apps.session.models import (
@@ -116,7 +117,11 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     # --- 1. Work: Der Vorsitz reicht den Antrag bei der Verwaltung ein ------------------------
     vorsitz = oeffnen("Vorsitz")
     login_via_form(vorsitz, basis, DEMO_USERS["vorsitz"]["email"], PASSWORT)
-    antrag = Motion.objects.get(organization__slug=DEMO_ORG_SLUG, title=drehbuch.ANTRAG_TITEL)
+    antrag = Motion.objects.get(
+        pk__in=pks_wo(
+            Motion.objects.filter(organization__slug=DEMO_ORG_SLUG), "title", lambda w: w == drehbuch.ANTRAG_TITEL
+        )
+    )
     vorsitz.goto(f"{basis}/work/{DEMO_ORG_SLUG}/documents/{antrag.id}/")
     wait_for_bundle(vorsitz)
     # Die Demo zeigt Work im neuen Erscheinungsbild (#852): Einreichen steht im Menü „Ablauf“ des Editors (#856)

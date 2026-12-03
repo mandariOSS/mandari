@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit, pks_mit
 from apps.tenants.models import Membership, Organization
 from apps.work.motions import ris_submission
 from apps.work.motions.models import AdministrationConnection, Motion
@@ -56,12 +57,13 @@ def verbindung_entfernen(fraktion: Organization, mandant_slug: str) -> int:
 
 def drehbuch_antrag(fraktion: Organization) -> Motion | None:
     """Der Drehbuch-Antrag der Fraktion, falls vorhanden."""
-    return Motion.objects.filter(organization=fraktion, title=ANTRAG_TITEL).first()
+    return erster_mit(Motion.objects.filter(organization=fraktion), "title", ANTRAG_TITEL)
 
 
 def drehbuch_antraege(fraktion: Organization) -> list[Motion]:
     """Drehbuch-Anträge der Fraktion, auch mit früherem Titel (zum Aufräumen)."""
-    return list(Motion.objects.filter(organization=fraktion, title__in=(ANTRAG_TITEL, *ANTRAG_TITEL_FRUEHER)))
+    alle = Motion.objects.filter(organization=fraktion)
+    return list(alle.filter(pk__in=pks_mit(alle, "title", (ANTRAG_TITEL, *ANTRAG_TITEL_FRUEHER))))
 
 
 def verwaltungsereignisse_entfernen(antrag: Motion) -> None:
@@ -76,9 +78,11 @@ def antrag_entfernen(antrag: Motion) -> None:
 
 def drehbuch_antrag_anlegen(fraktion: Organization, vorsitz: Membership) -> Motion:
     """Drehbuch-Antrag im Entwurf, ohne Einreichung; ein bestehender wird auf diesen Stand zurückgesetzt."""
-    antrag, _ = Motion.objects.update_or_create(
+    antrag, _ = aktualisieren_oder_anlegen(
+        Motion.objects,
+        "title",
+        ANTRAG_TITEL,
         organization=fraktion,
-        title=ANTRAG_TITEL,
         defaults={
             "motion_type": "motion",
             "status": "draft",

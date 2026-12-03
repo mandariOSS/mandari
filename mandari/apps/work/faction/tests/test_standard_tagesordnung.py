@@ -18,6 +18,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.faction.agenda import apply_standard_agenda
 from apps.work.faction.generation import generate_meetings_for_schedule
@@ -60,7 +61,9 @@ def _anlegen(client: Any, org: Any, **extra: str) -> FactionMeeting:
     data = {"title": "Fraktionssitzung", "start_date": "2030-03-04", "start_time": "18:00", **extra}
     response = client.post(reverse("work:faction", kwargs={"org_slug": org.slug}), data)
     assert response.status_code == 302
-    return FactionMeeting.objects.get(organization=org, title=data["title"])
+    return FactionMeeting.objects.get(
+        pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == data["title"])
+    )
 
 
 @pytest.mark.django_db

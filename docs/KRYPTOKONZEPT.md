@@ -273,8 +273,11 @@ Gruppe von 53 Feldern ist umgestellt: Freitexte in Work (Aufgabenbeschreibung un
 Zusammenfassung von Dokumenten, Freigaben, Vorlagen für Dokumente, Beschlüsse und Absagegründe der Fraktionssitzung,
 Abwesenheiten, Änderungsanträge, Nachrichten von Benachrichtigungen und Einladungen) und in Session (Begründung und
 Beschlussvorschlag eingereichter Anträge, Notizen zu Anwesenheit, Sitzungsgeld, Geräten und Rollen, Einladungstexte,
-Umlaufbeschlüsse, Textbausteine, Absetzungsgründe, Erledigungsvermerke). Titel, Namen und Felder, nach denen in der
-Datenbank gesucht oder sortiert wird, folgen in weiteren Gruppen.
+Umlaufbeschlüsse, Textbausteine, Absetzungsgründe, Erledigungsvermerke). Zweite Gruppe (17 Felder): Titel von Aufgaben,
+Dokumenten, Checklistenpunkten, Fraktionssitzungen, Terminen und Terminumfragen, Orte und Videolinks, Titel und Links
+der Sitzungsunterlagen, Betreffs von Support-Tickets, Titel von Benachrichtigungen und Redenotizen. Suchen und Sortieren
+nach diesen Titeln laufen im Speicher. Namen und Bezeichnungen, nach denen Formulare und Listen in der Datenbank
+sortieren (Ordner, Rollen, Dokumentarten, Vorlagen), folgen in einer weiteren Gruppe.
 
 #### Format
 

@@ -21,6 +21,7 @@ from typing import Any, cast
 
 import pytest
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions.models import Motion, MotionComment
 from tests_e2e.conftest import wait_for_bundle
 
@@ -119,7 +120,9 @@ class TestEditorSpeichern:
         wait_for_bundle(page)
         page.wait_for_selector(PROSEMIRROR)
         page.wait_for_function(f"() => {ALPINE_EDITOR}.collabEnabled === false")
-        motion = Motion.objects.get(title="Antrag Radweg Hauptstraße")
+        motion = Motion.objects.get(
+            pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == "Antrag Radweg Hauptstraße")
+        )
         assert motion.summary == "Kurzfassung des Antrags"
 
         expect(page.locator(STATUSBAR)).to_contain_text("Nicht gespeichert", use_inner_text=True)

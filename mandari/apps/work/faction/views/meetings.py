@@ -81,9 +81,7 @@ class FactionMeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         search = self.request.GET.get("q", "").strip()
         if search:
             # Die Beschreibung ist verschlüsselt (#1695): im Speicher suchen
-            meetings = meetings.filter(
-                Q(title__icontains=search) | Q(pk__in=treffer_im_speicher(meetings, search, "description"))
-            )
+            meetings = meetings.filter(pk__in=treffer_im_speicher(meetings, search, "title", "description"))
             context["search_query"] = search
 
         # Order
