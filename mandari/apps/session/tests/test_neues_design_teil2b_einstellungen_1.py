@@ -28,7 +28,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import filtern, pks_wo
+from apps.common.feldverschluesselung import filtern, fuer_update, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import einstellungen
 from apps.session.models import (
@@ -220,7 +220,8 @@ def _stand(tenant: SessionTenant, name: str) -> None:
         felder.update(STAENDE[name.removeprefix("allgemein_")])
     elif name == "veroeffentlichung_beenden_beendet":
         felder.update(STAENDE["beendet"])
-    SessionTenant.objects.filter(pk=tenant.pk).update(**felder)
+    # Lizenz verschlüsselt (#1695): als Geheimtext an save() vorbei
+    SessionTenant.objects.filter(pk=tenant.pk).update(**fuer_update(SessionTenant.objects.get(pk=tenant.pk), felder))
 
 
 def _kachel_ausnahmen(tenant: SessionTenant) -> set[Aktion]:
