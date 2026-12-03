@@ -314,6 +314,7 @@ die diese Person nennen, im Journal geleert.
 | `work.documenttype.delete` | Befehl | 1 | `apps.work` | intern | Dokumenttyp löschen |
 | `work.documenttype.update` | Befehl | 1 | `apps.work` | intern | Dokumenttyp ändern |
 | `work.e2e_backup.create` | Befehl | 1 | `apps.work` | intern | Schlüsselsicherung anlegen (Ende-zu-Ende) |
+| `work.e2e_backup.discard_previous` | Befehl | 1 | `apps.work` | intern | Frühere Schlüsselsicherung verwerfen (Ende-zu-Ende) |
 | `work.e2e_backup.store_keys` | Befehl | 1 | `apps.work` | intern | Sitzungen sichern (Ende-zu-Ende) |
 | `work.e2e_device.delete` | Befehl | 1 | `apps.work` | intern | Gerät entfernen (Ende-zu-Ende) |
 | `work.e2e_device.upload_keys` | Befehl | 1 | `apps.work` | intern | Geräteschlüssel hochladen (Ende-zu-Ende) |
@@ -322,6 +323,8 @@ die diese Person nennen, im Journal geleert.
 | `work.e2e_to_device.acknowledge` | Befehl | 1 | `apps.work` | intern | Empfang bestätigen (Ende-zu-Ende) |
 | `work.e2e_to_device.send` | Befehl | 1 | `apps.work` | intern | Nachricht an Geräte senden (Ende-zu-Ende) |
 | `work.e2e_vault.store` | Befehl | 1 | `apps.work` | intern | Tresor speichern (Ende-zu-Ende) |
+| `work.encrypted_agenda_item_note.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verschlüsselt zur Diskussion eines TOPs beitragen |
+| `work.encrypted_comment.create` | Befehl | 1 | `apps.work` | intern | Dokument verschlüsselt kommentieren |
 | `work.factionagendaitem.accept` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschlag aufnehmen |
 | `work.factionagendaitem.add_in_session` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP in der laufenden Sitzung ergänzen |
 | `work.factionagendaitem.add_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis am TOP ergänzen |
@@ -9393,6 +9396,23 @@ Beispiel 1:
 }
 ```
 
+### work.e2e_backup.discard_previous v1
+
+**Frühere Schlüsselsicherung verwerfen (Ende-zu-Ende).** Löscht die frühere Schlüsselsicherung und den früheren Tresor, die nach einem Neueinrichten 30 Tage bleiben. Nur Eigenes der Person (aktive Mitgliedschaft genügt). Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_backup.discard_previous/v1.json`](../mandari/hub/contracts/schemas/work.e2e_backup.discard_previous/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
+```
+
 ### work.e2e_backup.store_keys v1
 
 **Sitzungen sichern (Ende-zu-Ende).** Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
@@ -9571,6 +9591,65 @@ Beispiel 1:
 ```json
 {
   "vault": "{\"v\":1,\"kdf\":\"HKDF-SHA-256\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"iv\":\"AAAAAAAAAAAAAAAA\",\"ciphertext\":\"AAAA\"}"
+}
+```
+
+### work.encrypted_agenda_item_note.create v1
+
+**Verschlüsselt zur Diskussion eines TOPs beitragen.** Beitrag zur Diskussion eines Tagesordnungspunkts, Ende-zu-Ende verschlüsselt (Megolm-Chiffrat und Kennung aus dem Browser); bei einem TOP mit Vorlage ein Kommentar zur Vorlage. Sichtbar für die Organisation. Recht in der Organisation: Sitzungen vorbereiten; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben und die Person zur Gruppe gehören, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter source, ob der Beitrag am TOP oder an der Vorlage hängt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.encrypted_agenda_item_note.create/v1.json`](../mandari/hub/contracts/schemas/work.encrypted_agenda_item_note.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `comment` | ja | Zeichenkette (uuid) | Kennung des neuen Beitrags, im Browser erzeugt und mitverschlüsselt. |
+| `ciphertext` | ja, Inhalt | Zeichenkette (höchstens 65536 Zeichen) | JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id. |
+| `is_decision` | nein | Wahrheitswert | Als Position der Fraktion markieren. |
+| `paper` | nein | Zeichenkette (Muster `^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$`, höchstens 36 Zeichen) | Kennung der Vorlage, an die der Browser den Beitrag gebunden hat (UUID; leer: Beitrag am TOP ohne Vorlage). Weicht sie von der Vorlage des TOPs ab, kommt 409, statt den Beitrag an einer Stelle zu speichern, an der ihn niemand lesen kann. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+  "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\"}"
+}
+```
+
+### work.encrypted_comment.create v1
+
+**Dokument verschlüsselt kommentieren.** Kommentar, Antwort oder Änderungsvorschlag an einem Dokument, Ende-zu-Ende verschlüsselt (Megolm-Chiffrat aus dem Browser, Kennung vom Browser). Ein Vorschlag bleibt lesbar, verschlüsselt ist die Notiz dazu. Recht in der Organisation: Anträge kommentieren und Zugriff mindestens zum Kommentieren; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben und die Person zur Gruppe gehören, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter mark die Marke. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.encrypted_comment.create/v1.json`](../mandari/hub/contracts/schemas/work.encrypted_comment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `parent` | nein | Zeichenkette (uuid) | Kommentar desselben Dokuments, auf den geantwortet wird. |
+| `selected_text` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text der markierten Stelle (Inline-Kommentar). |
+| `selection_start` | nein | Ganzzahl (0 bis 2147483647) | Position im Text. |
+| `selection_end` | nein | Ganzzahl (0 bis 2147483647) | Position im Text. |
+| `mark` | nein | Zeichenkette (uuid) | Kennung der Marke im Editor; ohne Angabe eine neue. |
+| `suggestion` | nein, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Vorgeschlagener Ersatz für die markierte Stelle; leer streicht sie. |
+| `ai_generated` | nein | Wahrheitswert | Der Vorschlag stammt vom KI-Assistenten und wird so gekennzeichnet. |
+| `comment` | ja | Zeichenkette (uuid) | Kennung des neuen Kommentars, im Browser erzeugt und mitverschlüsselt. |
+| `ciphertext` | nein, Inhalt | Zeichenkette (höchstens 65536 Zeichen) | JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id; fehlt nur bei einem Vorschlag ohne Notiz. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+  "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\"}"
 }
 ```
 
@@ -12361,7 +12440,7 @@ Beispiel 1:
 
 ### work.organization.configure_encryption v1
 
-**Ende-zu-Ende-Verschlüsselung einstellen.** Schaltet die Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben ein oder aus. Eingeschaltet nimmt mandari Kommentare nur noch als Chiffrat aus dem Browser an; gespeicherte Kommentare bleiben, wie sie sind. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Nur von der Person selbst (403 für Anwendungen). Handler: apps.work.
+**Ende-zu-Ende-Verschlüsselung einstellen.** Schaltet die Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben und Dokumenten und der Diskussion in der Sitzungsvorbereitung ein oder aus. Eingeschaltet nimmt mandari Kommentare und Beiträge nur noch als Chiffrat aus dem Browser an; gespeicherte Kommentare bleiben, wie sie sind. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Nur von der Person selbst (403 für Anwendungen). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -12370,7 +12449,7 @@ Beispiel 1:
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
-| `e2e_comments` | ja | Wahrheitswert | Kommentare an Aufgaben nur noch Ende-zu-Ende verschlüsselt. |
+| `e2e_comments` | ja | Wahrheitswert | Kommentare und Beiträge der Diskussion nur noch Ende-zu-Ende verschlüsselt. |
 
 Beispiel 1:
 

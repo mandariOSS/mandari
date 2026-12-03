@@ -467,11 +467,12 @@ def test_sicherung_und_tresor(aktiv: Any, anna: Any) -> None:
     )
     veraltet = api(anna.user, aktiv, "work.e2e_backup.store_keys", {"version": int(erste), "rooms": json.dumps(raeume)})
     assert veraltet.status_code == 409
-    assert E2ESicherung.objects.filter(membership=anna).count() == 1
+    # Die bisherige bleibt als frühere Sicherung (Teil 2 von #1697)
+    assert E2ESicherung.objects.filter(membership=anna).count() == 2
 
     tresor = {"v": 1, "kdf": "HKDF-SHA-256", "salt": "c2FsdA==", "iv": "aXY=", "ciphertext": "Y2hpZmZyYXQ="}
     assert api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor)}).status_code == 201
-    assert client.get(f"/work/{aktiv.slug}/e2e/tresor/").json() == {"vault": tresor}
+    assert client.get(f"/work/{aktiv.slug}/e2e/tresor/").json()["vault"] == tresor
     # Ersetzen nur mit Passwort
     assert api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor)}).status_code == 403
     falsch = api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor), "password": "falsch"})

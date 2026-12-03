@@ -74,6 +74,41 @@ def _template_option(template) -> dict:
     }
 
 
+def e2e_daten(kommentar: Any, motion: Any) -> dict[str, Any] | None:
+    """Verschlüsselter Kommentar für den Browser: Ereignis, Stelle und angezeigter Autor (Issue #1697)."""
+    from apps.work.e2e.dienste import ereignis_fuer
+    from apps.work.e2e.models import matrix_kennung
+
+    ereignis = ereignis_fuer(kommentar, motion.organization_id)
+    if ereignis is None:
+        return None
+    autor = matrix_kennung(kommentar.author_id) if kommentar.author_id else ""
+    return {
+        "ereignis": ereignis,
+        "art": "dokument",
+        "ort": str(motion.pk),
+        "kommentar": str(kommentar.pk),
+        "autor": autor,
+    }
+
+
+def e2e_konfig(motion: Any, membership: Any) -> dict[str, Any]:
+    """
+    Schreibt diese Person im Editor verschlüsselt? Nur Mitglieder der Gruppe der eigenen Organisation. Den Schalter
+    liest sie aus der mit dem Dokument vorgeladenen Organisation (``organization__e2e_raum``), ohne eigene Abfrage.
+    """
+    from apps.work.e2e import dienste
+
+    raum = getattr(motion.organization, "e2e_raum", None)
+    aktiv = bool(
+        motion.organization_id == membership.organization_id
+        and raum is not None
+        and raum.aktiv
+        and dienste.darf_teilnehmen(membership)
+    )
+    return {"aktiv": aktiv, "org": motion.organization.slug, "ort": str(motion.pk)}
+
+
 class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     """Create a new document (Step 1: Basic data)."""
 
@@ -178,7 +213,12 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "documents"
 
-        motion = get_object_or_404(Motion, id=kwargs.get("motion_id"), organization=self.organization)
+        # Organisation samt Schalter der Ende-zu-Ende-Verschlüsselung in derselben Abfrage (``e2e_konfig``)
+        motion = get_object_or_404(
+            Motion.objects.select_related("organization__e2e_raum"),
+            id=kwargs.get("motion_id"),
+            organization=self.organization,
+        )
 
         access_level = self._get_access_level(motion)
         if access_level == "none":
@@ -225,6 +265,8 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                         "author_id": str(comment.author_id) if comment.author_id else "",
                         "mark_id": str(comment.mark_id),
                         "content": comment.content,
+                        # Ende-zu-Ende verschlüsselt (Issue #1697): der Browser entschlüsselt und füllt ``content``
+                        "e2e": e2e_daten(comment, motion),
                         "selected_text": comment.selected_text or "",
                         # Änderungsvorschlag (#856): Ersatz für die Stelle, None = gewöhnlicher Kommentar
                         "vorschlag": comment.vorschlag,
@@ -240,6 +282,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                             {
                                 "id": str(reply.id),
                                 "content": reply.content,
+                                "e2e": e2e_daten(reply, motion),
                                 "author_name": member_name(reply.author),
                                 "author_initials": member_initials(reply.author),
                                 "created_at": reply.created_at.isoformat(),
@@ -508,6 +551,8 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             "satzOhne": satz_konfig(None) if neu else None,
             "schriften": editor_schriften() if neu else None,
             "inlineComments": inline_comments_data,
+            # Ende-zu-Ende-Verschlüsselung der Kommentare (Issue #1697): Kommentare der Gruppe nur verschlüsselt
+            "e2e": e2e_konfig(motion, self.membership),
             # Ansicht des Editors: „neu“ (Kommentare am Rand, Ablauf in der Kopfzeile) oder „bisher“
             "ansicht": "neu" if neu else "bisher",
             "status": motion.status,
