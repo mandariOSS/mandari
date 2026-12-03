@@ -125,6 +125,26 @@ export function createNoeStore(): NoeStore {
 
 export function registerNoeStore(Alpine: AlpineType): void {
   Alpine.store('noe', createNoeStore())
+  Alpine.data('noeRahmen', noeRahmen)
+}
+
+/**
+ * Vorschau mit zwei Fassungen (Niederschrift zur Genehmigung): `<div x-data="noeRahmen">` um ein `<iframe>` mit
+ * `data-intern` und `data-oeffentlich`. Beim Ein- und Ausblenden lädt das iframe die passende Fassung. Der CSP-Build
+ * von Alpine wertet am iframe selbst keine Ausdrücke aus (Issue #172).
+ */
+export function noeRahmen() {
+  return {
+    init(this: { $el: HTMLElement; $watch: (pfad: string, rueckruf: (wert: boolean) => void) => void }) {
+      const rahmen = this.$el.querySelector('iframe')
+      if (!rahmen) return
+      const setzen = (sichtbar: boolean) => {
+        const ziel = sichtbar ? rahmen.dataset.intern : rahmen.dataset.oeffentlich
+        if (ziel && rahmen.getAttribute('src') !== ziel) rahmen.src = ziel
+      }
+      this.$watch('$store.noe.sichtbar', setzen)
+    },
+  }
 }
 
 /** Seite „Abgemeldet“: Cookie löschen und offene Tabs sofort verdecken (die nächste Anmeldung hat ohnehin eine neue Marke). */

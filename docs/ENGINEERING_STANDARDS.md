@@ -284,12 +284,16 @@ kommen ohne Funde aus.
 | `window.location.href = …`, `history.back()` | `$gehe(url)`, `data-action="back"` |
 | `navigator.clipboard.writeText(…).then(…)` | `$kopieren(text)` (ohne Text: Adresse der Seite), setzt `copied` für 2 s |
 | `document.getElementById('d').showModal()` | `$dialogOeffnen('d', 'feld-id')` |
+| `offen = false; $dispatch('x')` im Aufklappmenü | `x-data="menue"`, `@click="melden('x', { … })"` bzw. `@click="dialog('d')"` |
+| `confirmAction({…}).then(ok => ok && $el.submit())` | `$bestaetigtAbsenden({…})` (ohne Formular das umgebende) |
+| `[a, b].filter(Boolean).join(', ')` | `$aufzaehlen([a, b])` |
+| `x?.y` | `x && x.y` |
 | `$el.value = …`, `$refs.x.files = …` | Methode der Komponente (Zuweisungen an DOM-Objekte sperrt der Build) |
 | `x-html` | `x-ki-html` (Markdown einer KI-Antwort, bereinigt) oder eine Methode, die bereinigtes HTML setzt |
-| Ausdrücke an `<iframe>` (`:src`, `@load`) | Komponente legt das iframe an (`dokumentRahmen` in `frontend/alpine/dokument-ansicht.ts`) |
+| Ausdrücke an `<iframe>` (`:src`, `@load`) | Komponente legt das iframe an (`dokumentRahmen` in `frontend/alpine/dokument-ansicht.ts`) oder setzt `src` (`noeRahmen`) |
 
-Die Bausteine `hellDunkel`, `seitenleiste`, `dateiAblage`, `$kopieren`, `$dialogOeffnen`, `$url`, `$gehe`,
-`$dateinamen` und `x-ki-html` stehen in `frontend/js/alpine/csp-helfer.ts`.
+Die Bausteine `hellDunkel`, `seitenleiste`, `dateiAblage`, `menue`, `$kopieren`, `$dialogOeffnen`, `$url`, `$gehe`,
+`$dateinamen`, `$bestaetigtAbsenden`, `$aufzaehlen` und `x-ki-html` stehen in `frontend/js/alpine/csp-helfer.ts`.
 
 ### 5.3 E-Mails
 

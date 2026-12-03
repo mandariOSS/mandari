@@ -12,6 +12,8 @@
  *   Browser gemerkte `sidebarCollapsed`).
  * - `x-data="dateiAblage"`: Ablagefläche für Dateien (`dragging`, `fileCount`); `@drop.prevent="ablegen"` übernimmt
  *   die gezogenen Dateien in das Dateifeld `x-ref="fileInput"`.
+ * - `x-data="menue"`: Aufklappmenü (`offen`, `umschalten`, `schliessen`); `melden(name, detail)` und
+ *   `dialog(id)` schließen das Menü und lösen ein Ereignis aus bzw. öffnen einen Dialog.
  *
  * Magics
  * - `$kopieren(text?)`: Text (ohne Angabe die Adresse der Seite) in die Zwischenablage; setzt `copied` der
@@ -20,6 +22,9 @@
  * - `$url(basis, parameter)`: Adresse mit kodierten Suchparametern (statt Template-Literal und `encodeURIComponent`).
  * - `$gehe(url)`: zur Adresse wechseln (statt `window.location.href = …`).
  * - `$dateinamen(dateien)`: Namen einer `FileList` als Liste.
+ * - `$bestaetigtAbsenden(optionen, formular?)`: Bestätigungsdialog (`confirmAction`), bei „Ja“ das Formular absenden
+ *   (ohne Angabe das Formular, an dem der Ausdruck steht, bzw. das umgebende).
+ * - `$aufzaehlen(werte, trenner?)`: nicht leere Werte verbunden (Standard „, “).
  *
  * Direktiven
  * - `x-ki-html="ausdruck"`: Markdown einer KI-Antwort bereinigt als HTML (statt `x-html`, frontend/js/ki-ausgabe.ts).
@@ -29,6 +34,7 @@ import type { Alpine as AlpineTyp } from 'alpinejs'
 import { inZwischenablage } from '../actions'
 import { kiMarkdownHtml } from '../ki-ausgabe'
 import { defineComponent } from './component'
+import { type ConfirmOptions, confirmAction } from './confirm-dialog'
 
 /** So lange zeigt ein Kopieren-Knopf „Kopiert“. */
 export const KOPIERT_MS = 2000
@@ -95,11 +101,48 @@ export const dateiAblage = defineComponent(() => ({
   },
 }))
 
+/** `<dialog id>` modal öffnen (falls nicht schon offen), danach optional ein Feld fokussieren. */
+export function dialogOeffnen(id: string, fokusId?: string): void {
+  const dialog = document.getElementById(id)
+  if (dialog instanceof HTMLDialogElement && !dialog.open) dialog.showModal()
+  if (fokusId) document.getElementById(fokusId)?.focus()
+}
+
+/** Nicht leere Werte mit Trenner verbinden. */
+export function aufzaehlen(werte: unknown[], trenner = ', '): string {
+  return werte.filter(Boolean).join(trenner)
+}
+
+export const menue = defineComponent(() => ({
+  offen: false,
+
+  umschalten() {
+    this.offen = !this.offen
+  },
+
+  schliessen() {
+    this.offen = false
+  },
+
+  /** Menü schließen und ein Ereignis auslösen (`@click="melden('open-edit-meeting')"`). */
+  melden(name: string, detail?: unknown) {
+    this.offen = false
+    this.$dispatch(name, detail)
+  },
+
+  /** Menü schließen und einen Dialog öffnen. */
+  dialog(id: string, fokusId?: string) {
+    this.offen = false
+    dialogOeffnen(id, fokusId)
+  },
+}))
+
 /** Komponenten, Magics und Direktiven registrieren (vor `Alpine.start()`, siehe main.ts). */
 export function registriereCspHelfer(Alpine: AlpineTyp): void {
   Alpine.data('hellDunkel', hellDunkel)
   Alpine.data('seitenleiste', seitenleiste)
   Alpine.data('dateiAblage', dateiAblage)
+  Alpine.data('menue', menue)
 
   Alpine.magic('kopieren', (el) => (text?: string) => {
     void inZwischenablage(text ?? window.location.href).then((ok) => {
@@ -112,11 +155,16 @@ export function registriereCspHelfer(Alpine: AlpineTyp): void {
     })
   })
 
-  Alpine.magic('dialogOeffnen', () => (id: string, fokusId?: string) => {
-    const dialog = document.getElementById(id)
-    if (dialog instanceof HTMLDialogElement && !dialog.open) dialog.showModal()
-    if (fokusId) document.getElementById(fokusId)?.focus()
+  Alpine.magic('dialogOeffnen', () => dialogOeffnen)
+
+  Alpine.magic('bestaetigtAbsenden', (el) => (optionen: ConfirmOptions, formular?: HTMLFormElement) => {
+    const ziel = formular ?? (el instanceof HTMLFormElement ? el : el.closest('form'))
+    void confirmAction(optionen).then((ok) => {
+      if (ok) ziel?.submit()
+    })
   })
+
+  Alpine.magic('aufzaehlen', () => aufzaehlen)
 
   Alpine.magic('url', () => adresseMitParametern)
 

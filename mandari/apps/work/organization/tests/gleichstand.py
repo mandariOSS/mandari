@@ -128,7 +128,8 @@ class _Sammler(HTMLParser):
             for name in sorted(k for k in a if k.startswith("data-confirm-")):
                 merkmale.append(f"rueckfrage:{name}" + (f"={a[name]}" if name == "data-confirm-variant" else ""))
             absenden = a.get("@submit.prevent", "") + a.get("x-on:submit.prevent", "")
-            if "confirmAction" in absenden:
+            # Rückfrage per confirmAction, CSP-tauglich als $bestaetigtAbsenden (frontend/js/alpine/csp-helfer.ts, #172)
+            if "confirmAction" in absenden or "$bestaetigtAbsenden" in absenden:
                 variante = _VARIANTE.search(absenden)
                 merkmale.append(f"rueckfrage:confirmAction:{variante.group(1) if variante else ''}")
             if "data-submit-once" in a:

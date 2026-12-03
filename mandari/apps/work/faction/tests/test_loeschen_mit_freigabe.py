@@ -480,7 +480,7 @@ def test_reihe_dialog_nennt_folgen_und_pausieren(
     assert "Pausieren" in dialog
     assert 'value="delete_schedule"' in dialog
     assert 'x-data="deleteConfirmation"' in dialog
-    assert "confirmAction(" not in html
+    assert "confirmAction(" not in html and "$bestaetigtAbsenden(" not in html
 
 
 @pytest.mark.django_db
