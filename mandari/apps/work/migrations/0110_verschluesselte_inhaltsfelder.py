@@ -8,7 +8,7 @@ from apps.common.migration_rueckweg import rueckweg_sperre
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("work", "0101_freigabe_an_organisationen"),
+        ("work", "0109_anfrage_eingang"),
     ]
 
     operations = [

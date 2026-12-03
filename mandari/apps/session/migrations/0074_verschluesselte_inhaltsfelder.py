@@ -8,7 +8,7 @@ from apps.common.migration_rueckweg import rueckweg_sperre
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0072_oeffentlich_geaendert"),
+        ("session", "0073_anmeldedienst"),
     ]
 
     operations = [
