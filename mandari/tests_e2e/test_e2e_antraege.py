@@ -62,23 +62,28 @@ def test_antwort_am_rand_verschluesselt(new_context: Any, live_server: Any, org:
     motion.save()
     # Ein Kommentar von vor dem Einschalten bleibt lesbar, wie er ist
     MotionComment.objects.create(
-        motion=motion, author=anna, content="Ist das nicht zu spät?", selected_text="Schulweg", mark_id=uuid.UUID(MARK_ID)
+        motion=motion,
+        author=anna,
+        content="Ist das nicht zu spät?",
+        selected_text="Schulweg",
+        mark_id=uuid.UUID(MARK_ID),
     )
 
-    seite_anna = new_context().new_page()
-    seite_anna.set_viewport_size(DESKTOP)
-    login_per_cookie(seite_anna, live_server.url, anna.user.email, PASSWORD)
-    _einrichten(seite_anna, live_server, org)
+    # Ben richtet zuerst ein, dann Anna: Für Anna ist Ben dann schon in der Gruppe (keine Rückfrage beim Senden)
     seite_ben = new_context().new_page()
     seite_ben.set_viewport_size(DESKTOP)
     login_per_cookie(seite_ben, live_server.url, ben.user.email, PASSWORD)
     _einrichten(seite_ben, live_server, org)
+    seite_anna = new_context().new_page()
+    seite_anna.set_viewport_size(DESKTOP)
+    login_per_cookie(seite_anna, live_server.url, anna.user.email, PASSWORD)
+    _einrichten(seite_anna, live_server, org)
 
-    # Ben antwortet am Rand: verschlüsselt im Browser
+    # Anna (Autorin) antwortet am Rand: verschlüsselt im Browser
     url = f"{live_server.url}/work/{org.slug}/documents/{motion.id}/"
-    _oeffnen(seite_ben, url)
-    karte = seite_ben.locator(f'[data-rand-karte="{MARK_ID}"]')
-    seite_ben.locator(f'{PROSEMIRROR} [data-comment-id="{MARK_ID}"]').click()
+    _oeffnen(seite_anna, url)
+    karte = seite_anna.locator(f'[data-rand-karte="{MARK_ID}"]')
+    seite_anna.locator(f'{PROSEMIRROR} [data-comment-id="{MARK_ID}"]').click()
     karte.locator("textarea").fill(ANTWORT)
     karte.get_by_role("button", name="Antworten").click()
     expect(karte).to_contain_text(ANTWORT, timeout=60000)
@@ -86,8 +91,10 @@ def test_antwort_am_rand_verschluesselt(new_context: Any, live_server: Any, org:
     assert antwort.content == "" and antwort.ist_verschluesselt
     assert ANTWORT not in json.dumps(antwort.e2e_inhalt, ensure_ascii=False)
 
-    # Anna liest die Antwort am Rand, entschlüsselt in ihrem Browser
-    _oeffnen(seite_anna, url)
-    karte_anna = seite_anna.locator(f'[data-rand-karte="{MARK_ID}"]')
-    expect(karte_anna).to_contain_text("Ist das nicht zu spät?")
-    expect(karte_anna).to_contain_text(ANTWORT, timeout=60000)
+    # Ben (nur kommentieren, Editor lesend) liest die Antwort am Rand, entschlüsselt in seinem Browser
+    seite_ben.goto(url)
+    wait_for_bundle(seite_ben)
+    seite_ben.wait_for_selector(".content-readonly[data-ke-text]", timeout=15000)
+    karte_ben = seite_ben.locator(f'[data-rand-karte="{MARK_ID}"]')
+    expect(karte_ben).to_contain_text("Ist das nicht zu spät?")
+    expect(karte_ben).to_contain_text(ANTWORT, timeout=60000)
