@@ -1740,7 +1740,8 @@ Unteradressen (`lokal+kennung@domain`, bei Stalwart Standard) und diese Variable
 Fehlt eine Angabe, gibt es keinen Eingang, und die Seite zeigt ihn nicht. **Das Postfach dient nur diesem Zweck:** Der
 Zeitplan `befehl:anfragen_abholen` holt alle fünf Minuten jede noch nicht gelöschte Nachricht, legt angenommene
 verschlüsselt ab und löscht jede bearbeitete im Postfach, auch abgelehnte (Nachrichten über 2 MB ungelesen; eine
-Nachricht, deren Verarbeitung scheitert, bleibt für höchstens drei Versuche liegen). Angenommen wird nur, was von der
+Nachricht ohne Größenangabe oder Inhalt oder eine, deren Verarbeitung scheitert, bleibt für höchstens drei Versuche
+liegen). Bei jedem Lauf löscht er außerdem Anfragen, die älter als 30 Tage sind. Angenommen wird nur, was von der
 Anmeldeadresse eines aktiven Mitglieds an die eingeschaltete Adresse der Organisation geht und laut
 `Authentication-Results` des eigenen Servers (`WORK_ANFRAGEN_PRUEFER`) DMARC für die Absenderdomain bestanden oder
 eine gültige DKIM-Signatur der Absenderdomain hat; höchstens 50 je Organisation und 20 je Person und Tag. Es zählt
