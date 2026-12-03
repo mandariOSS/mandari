@@ -204,6 +204,27 @@ def exclude_key_fields_from_save(instance: models.Model, kwargs: dict[str, Any])
     return {**kwargs, "update_fields": names}
 
 
+class MandantenQuerySet(models.QuerySet[Any]):
+    """
+    ``bulk_create`` für Mandantenmodelle (Organisation, Session-Mandant): Jede neue Zeile bringt wie in ``save()``
+    ihren eigenen Schlüssel mit, sonst scheiterte das Verschlüsseln ihrer eigenen Felder (#1695).
+    """
+
+    def bulk_create(self, objs: Any, *args: Any, **kwargs: Any) -> list[Any]:
+        if kwargs.get("update_conflicts"):
+            # Bei einem Konflikt bliebe der Schlüssel der bestehenden Zeile, ihre Felder stünden dann unter dem neuen
+            # Schlüssel und wären unlesbar
+            raise ValueError("Mandanten nicht über bulk_create(update_conflicts=True) schreiben, sondern über save().")
+        objs = list(objs)
+        for obj in objs:
+            if not obj.encryption_key:
+                obj.encryption_key = encrypt_key(generate_key())
+        return super().bulk_create(objs, *args, **kwargs)
+
+
+MandantenManager = models.Manager.from_queryset(MandantenQuerySet)
+
+
 class TenantEncryption:
     """
     Encryption helper for tenant-specific data.
