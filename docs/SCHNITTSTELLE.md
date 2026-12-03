@@ -678,8 +678,8 @@ cd mandari && python manage.py schnittstelle_beschreibung --pruefen
   Stufe `ERR`) und prüft sie gegen OpenAPI 3.1. Eine brechende Änderung braucht eine neue Hauptversion im Pfad
   und eine Abkündigung nach [RELEASE_POLITIK.md](RELEASE_POLITIK.md#6-schnittstellen-und-abkündigung).
 - **Befehlsparität:** Jeder Befehl im Register (`hub/contracts/schemas`) braucht einen Endpunkt, der ihn in
-  `x-mandari-command` nennt; freigegebene Befehle bekommen ihn im Bereich „Befehle“ von selbst. Ausnahmen stehen in
-  `mandari/hub/api/openapi/befehle_ohne_endpunkt.json`; die Liste ist leer und darf nicht wachsen
-  (`scripts/check_schnittstelle.py --basis <stand>`). Die Session-API v1 setzt die
+  `x-mandari-command` nennt; freigegebene Befehle bekommen ihn im Bereich „Befehle“ von selbst. Ausnahmen gibt es
+  nicht (#1588, `scripts/check_schnittstelle.py`); Oberfläche und Schnittstelle laufen je Befehl durch denselben
+  Handler (`hub/api/tests/test_befehle_ein_weg.py`). Die Session-API v1 setzt die
   Erweiterung erst für die gemeinsame Beschreibung (`SESSION_V1_COMMANDS` in `apps/session/api/schnittstelle.py`),
   ihre eigene unter `/api/v1/session/openapi.json` bleibt unverändert.
