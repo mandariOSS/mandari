@@ -335,17 +335,17 @@ eingespielt werden soll:
 2. `python manage.py inhalte_verschluesseln --rueckwaerts` (verweigert ohne Schritt 1).
 3. `python manage.py inhalte_verschluesseln --dry-run`: „verschl.“ muss überall 0 sein. Sonst schreibt noch ein Dienst
    mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
-4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0102`, `session.0073`, `tenants.0035`) ändern nur den
+4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0110`, `session.0074`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
-   Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0077` (Session-Person), `tenants.0036` und
-   `session.0078` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
-   Verwaltungskontakte), `session.0079` (Session-Mandant, Protokolldienst) und `session.0080` (Inhalte in Session)
+   Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0078` (Session-Person), `tenants.0036` und
+   `session.0079` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
+   Verwaltungskontakte), `session.0080` (Session-Mandant, Protokolldienst) und `session.0081` (Inhalte in Session)
    lassen sich erst zurücknehmen, wenn
    Schritt 2 gelaufen ist. `tenants.0037` legt beim Zurücknehmen die Eindeutigkeit von Rollen- und Themennamen und
    Kurznamen der Ratsfraktionen je Organisation wieder als `unique_together` an; die Sperre bricht vorher ab, wenn ein
-   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0080` bricht außerdem ab, solange ein
+   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0081` bricht außerdem ab, solange ein
    einzeiliger Wert länger ist als seine frühere Spalte: Der Typwechsel zurück auf `varchar(n)` kürzte ihn still.
-   `session.0077` legt neue Spalten für Kontakt- und Bankdaten an, die das
+   `session.0078` legt neue Spalten für Kontakt- und Bankdaten an, die das
    Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
    solange noch verschlüsselte Werte stehen. Bei `FELDVERSCHLUESSELUNG=aus` schreibt die Session-Person Kontakt- und
    Bankdaten wieder mit dem Mandantenschlüssel in die bisherige Ablage, nie im Klartext.
@@ -356,7 +356,7 @@ Verschlüsselungsmigration mit einer Rückweg-Sperre (`apps/common/migration_rue
 bricht ab, solange in einem ihrer Felder noch Geheimtext steht oder ein einzeiliger Wert länger als `max_length` ist.
 Genannt werden nur Modell und Feld. Der Test `test_migration_rueckweg.py` prüft, dass keine Migration ohne Sperre
 ein Feld umstellt. `tresor.0001` bricht zurück ab, solange der Tresor vergebene Personenschlüssel hält (die Tabelle
-zu löschen wäre das Löschen jeder Person). `work.0103` hängt deshalb an `accounts.0015`: Wer den Personenschlüssel
+zu löschen wäre das Löschen jeder Person). `work.0111` hängt deshalb an `accounts.0015`: Wer den Personenschlüssel
 des Kontos zurücknimmt, nimmt vorher die Felder zurück, die mit ihm verschlüsselt sind.
 
 **Stand Schritt 3 (Dezember 2026):** Dateien bekommen einen Umschlag (`mandari/apps/common/dateiverschluesselung.py`).
@@ -366,7 +366,7 @@ Sitzungsvorbereitung und Briefköpfe.
 - Je Datei ein zufälliger Datenschlüssel (256 Bit). Im Datei- bzw. Objektspeicher liegt
   `MANDARI-ENC1\n ‖ AES-256-GCM(Datenschlüssel, Inhalt)`, das Feld (`app.Modell.feld`) als zusätzliche
   authentifizierte Daten. Der Datenschlüssel steht, eingepackt mit dem Mandantenschlüssel, in der Spalte
-  `<feld>_schluessel` neben dem Dateifeld (Migration `work.0104`).
+  `<feld>_schluessel` neben dem Dateifeld (Migration `work.0112`).
 - Ein Wechsel des Mandantenschlüssels packt nur diese Spalte neu ein (sie steht im Verzeichnis wie jedes Binärfeld);
   die Dateien bleiben unverändert.
 - Lesen über das Feld (`open("rb")`, `read()`, `chunks()`, Auslieferung über `attachment_response`) liefert Klartext,
@@ -377,7 +377,7 @@ Bestand umstellen, nach dem Deploy im Anwendungscontainer: `python manage.py dat
 ohne `--dry-run`, dann erneut `--dry-run` („Klartext“ 0). Jede Datei wird unter einem neuen Namen geschrieben; der
 Datensatz wird nur umgestellt, wenn er noch auf die alte Datei zeigt. Die alte Datei wird erst gelöscht, wenn kein
 Datensatz sie mehr nennt. Rückweg wie bei den Feldern: `FELDVERSCHLUESSELUNG=aus` für alle Dienste, dann
-`dateien_verschluesseln --rueckwaerts`, Trockenlauf prüfen – **erst danach** die Migration `work.0104` zurücknehmen
+`dateien_verschluesseln --rueckwaerts`, Trockenlauf prüfen – **erst danach** die Migration `work.0112` zurücknehmen
 (sie löscht die Spalten mit den Datenschlüsseln; ihre Rückweg-Sperre bricht ab, solange dort noch ein Schlüssel
 steht). Eine Sicherung des Dateispeichers vor dem Lauf gehört dazu.
 
@@ -429,7 +429,7 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   der Hybridregel und Einstellungen; Name und Slug bleiben Klartext (Kennung in Adressen und OParl). Mit dem
   Mandantenschlüssel verschlüsselt sind auch die Adresse des Protokolldienstes und die Nutzdaten seiner Meldungen,
   solange sie auf die Zustellung warten.
-- **Inhalte in Session** (`session.0080`): Sachverhalt, Beschlussvorschlag und finanzielle Auswirkungen der
+- **Inhalte in Session** (`session.0081`): Sachverhalt, Beschlussvorschlag und finanzielle Auswirkungen der
   Vorlagen und ihrer Fassungen, Beschlusstexte, Protokollvermerke und Umsetzungsangaben der Tagesordnungspunkte,
   Ort, Anschrift und Zugang der Sitzungen, Standardort und Turnus der Gremien, Ortsrecht der Körperschaft. Das gilt
   auch für öffentliche Vorlagen und Sitzungen: Öffentlich oder nicht entscheidet in Session ein Schalter je Zeile,
