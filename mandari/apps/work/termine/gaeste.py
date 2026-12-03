@@ -82,7 +82,7 @@ def link_widerrufen(umfrage: Terminumfrage) -> bool:
 
 def link_token(umfrage: Terminumfrage) -> str:
     """Signiertes Token des Links für Gäste (Kennung und Version der Umfrage)."""
-    return signing.dumps([str(umfrage.pk), umfrage.gast_link_version], salt=SALZ_LINK)
+    return signing.Signer(salt=SALZ_LINK).sign_object([str(umfrage.pk), umfrage.gast_link_version])
 
 
 def gast_token(gast: UmfrageGast) -> str:
@@ -90,7 +90,7 @@ def gast_token(gast: UmfrageGast) -> str:
     Signiertes Token des eigenen Links eines Gastes, gebunden an die Version des Links der Umfrage: Ein neuer Link oder
     der Widerruf beendet auch die eigenen Links der Gäste, ein später eingeschalteter Link belebt sie nicht wieder.
     """
-    return signing.dumps([str(gast.pk), gast.umfrage.gast_link_version], salt=SALZ_GAST)
+    return signing.Signer(salt=SALZ_GAST).sign_object([str(gast.pk), gast.umfrage.gast_link_version])
 
 
 def _adresse(name: str, token: str) -> str:
@@ -117,7 +117,8 @@ def _entpacken(token: object, salz: str) -> list[Any] | None:
     if not isinstance(token, str) or not token or len(token) > 256:
         return None
     try:
-        daten = signing.loads(token, salt=salz)
+        # Ohne Zeitstempel: Derselbe Link ergibt bei jeder Berechnung dieselbe Adresse
+        daten = signing.Signer(salt=salz).unsign_object(token)
     except signing.BadSignature:
         return None
     return daten if isinstance(daten, list) and len(daten) == 2 else None
