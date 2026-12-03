@@ -108,5 +108,6 @@ class Command(BaseCommand):
             if gescheitert:
                 self.stdout.write(
                     f"  Anlagen mit gescheitertem Abruf: {gescheitert} (missing: 404/410, error: sonstiger Fehler, "
-                    "refused: robots.txt oder HTML-Seite, erst nach Freigabe); neuer Versuch täglich um 20:00 Uhr"
+                    "refused: robots.txt oder HTML-Seite, erst nach Freigabe); missing und error versucht die "
+                    "Nacharbeit täglich um 20:00 Uhr, 30 Tage nach der Erfassung"
                 )

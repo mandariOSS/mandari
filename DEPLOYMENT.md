@@ -1655,7 +1655,7 @@ Verarbeitungsort. Die Datenschutzerklärung des Betreibers sollte Anthropic als 
 
    Ein Vorgang kommt erst, wenn der Text aller aktuellen Anlagen erkannt ist (Texterkennung ist Pflicht); am Abruf
    gescheiterte Anlagen dieser Kommunen macht der Lauf um 20:00 Uhr wieder fällig, auch nach 404/410 oder 401/403
-   (ein Versuch am Tag, höchstens 100 Tage zurück), und ihre Erkennung bekommt Vorrang (stündlich nach dem Lauf des
+   (ein Versuch am Tag, 30 Tage nach der Erfassung), und ihre Erkennung bekommt Vorrang (stündlich nach dem Lauf des
    Dokument-Caches, mit `TEXT_EXTRACTION_RUNNER=worker`). `tagesbatch liste` zeigt je Kommune, worauf die Vorgänge
    warten (`texterkennung`, `abruf`, `abruf_auf_anforderung` bei `file_downloads = "bei_bedarf"`, `verortung`) und
    wie viele Anlagen am Abruf gescheitert sind. Mit Prüfung der Verortung (Standard,

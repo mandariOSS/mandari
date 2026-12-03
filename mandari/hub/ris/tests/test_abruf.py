@@ -773,6 +773,33 @@ def test_faellig_machen_holt_fehlende_und_gescheiterte_zurueck() -> None:
     assert abruf.claim(fehler.pk, now=jetzt) is not None
 
 
+def test_faellig_machen_laesst_abgebrochene_alte_und_laufende() -> None:
+    body = _quelle()
+    jetzt = timezone.now()
+    spaeter = jetzt + timedelta(days=6)
+    # Wiederholt abgebrochen (release_stale): beendete sonst täglich einen Lauf
+    abgebrochen = _datei(body, local_status="error", fetch_error="abbruch", fetch_next_at=spaeter)
+    # Adresse, die sich ohne Änderung der Quelle nie abrufen lässt
+    adresse = _datei(body, local_status="error", fetch_error="adresse", fetch_next_at=spaeter)
+    # Länger als die Frist der Nacharbeit erfasst: wieder die gewöhnliche Tabelle
+    alt = _datei(body, alter=timedelta(days=40), local_status="missing", fetch_error="nicht_gefunden")
+    laeuft = _datei(body, local_status="fetching", fetch_next_at=jetzt + timedelta(minutes=10))
+
+    assert abruf.faellig_machen(OParlFile.objects.filter(body=body), now=jetzt).gesamt == 0
+    assert _abrufstand(abgebrochen) == ("error", spaeter)
+    assert _abrufstand(adresse) == ("error", spaeter)
+    assert _abrufstand(alt) == ("missing", None)
+    assert _abrufstand(laeuft) == ("fetching", jetzt + timedelta(minutes=10))
+
+
+def test_faellig_machen_je_quelle_begrenzt_neueste_zuerst() -> None:
+    body = _quelle()
+    dateien = [_datei(body, alter=timedelta(days=tage), local_status="missing") for tage in (3, 1, 2)]
+    stand = abruf.faellig_machen(OParlFile.objects.filter(body=body), je_quelle=2)
+    assert stand.fehlend == 2
+    assert [_abrufstand(d)[0] for d in dateien] == ["missing", "retry", "retry"]
+
+
 def test_faellig_machen_nur_fuer_abzulegende_dateien() -> None:
     nicht_gelistet = _quelle(gelistet=False)
     abgeschaltet = _quelle(sync_config={"file_downloads": False})

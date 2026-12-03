@@ -266,8 +266,6 @@ _ABGELEGT = "ok"
 _VERDRAENGT = "evicted"
 #: Fehlertexte eines gescheiterten Abrufs (``hub.ris.erkennung.DOWNLOAD_ERROR_PREFIX``): wird nachgearbeitet
 _ABRUFFEHLER = "Download"
-#: Im Abrufweg gescheitert (``hub.ris.abruf``): 404/410, sonstiger Fehler, Verweigerung (robots.txt, HTML-Seite)
-ABRUF_GESCHEITERT = ("missing", "error", "refused")
 
 #: Gründe, aus denen ein Vorgang vor dem Tagesbatch wartet (``tagesbatch_wartet``)
 WARTET_TEXTERKENNUNG = "texterkennung"
@@ -303,33 +301,43 @@ def tagesbatch_wartet(paper: OParlPaper, *, verortung: bool) -> str:
     """
     Worauf ein Vorgang vor dem Tagesbatch noch wartet; leer: bereit (Texterkennung ist Pflicht, Issue #1220).
 
-    - ``texterkennung``: Der Inhalt einer aktuellen Anlage ist abgelegt, ihre Erkennung steht aus oder läuft.
-    - ``abruf``: Der Inhalt einer Anlage fehlt noch: Der Abruf steht aus, wird wiederholt, oder er ist gescheitert
-      (``missing``, ``error``, ``refused`` bzw. alte Erkennungsfehler „Download …“). Gescheiterte Abrufe macht die
-      tägliche Nacharbeit wieder fällig (``abrufe_nacharbeiten``); Verweigerungen nur nach Freigabe.
-    - ``abruf_auf_anforderung``: wie ``abruf``, aber die Quelle holt Anlagen nur, wenn eine Person sie öffnet
-      (``file_downloads = "bei_bedarf"``, #1582); von selbst kommt der Text nicht.
+    - ``texterkennung``: Der Inhalt einer aktuellen Anlage ist abgelegt, ihre Erkennung steht aus oder läuft. Erkennt
+      der OCR-Worker des Ingestors den Text (``TEXT_EXTRACTION_RUNNER=ingestor``), gilt das für jede Anlage mit
+      ausstehender Erkennung: Er lädt sie selbst.
+    - ``abruf``: Der Inhalt einer Anlage fehlt noch und kommt von selbst (``hub.ris.erkennung.abruf_wartet``): Der
+      Abruf steht aus, läuft oder wird wiederholt, oder er ist gescheitert und die tägliche Nacharbeit versucht ihn
+      noch (``missing``/``error`` höchstens 30 Tage nach der Erfassung, ``abrufe_nacharbeiten``), oder er wartet in
+      derselben Frist auf eine Freigabe (``refused``). Dazu alte Erkennungsfehler „Download …“, solange der Vorgang
+      höchstens ``hub.ris.erkennung.NACHARBEIT_TAGE`` alt ist.
+    - ``abruf_auf_anforderung``: Die Quelle holt Anlagen nur, wenn eine Person sie öffnet (``file_downloads =
+      "bei_bedarf"``, #1582); von selbst kommt der Text nicht. Hält auf, solange der Vorgang höchstens
+      ``NACHARBEIT_TAGE`` alt ist.
     - ``verortung``: Mit ``verortung`` muss der automatische Verortungslauf nach dem letzten Text gelaufen sein, damit
       Claude die gefundenen Orte prüft und nicht einen alten Stand. Ist er älter, wird der Vorgang dafür wieder auf
       ``pending`` gesetzt (der Zeitplan ``verortung_automatisch`` holt ihn ab), außer die Orte stammen von der KI
       oder die KI fand keine (``no_locations``): Die ersetzte der automatische Lauf nicht, sie gelten als aktuell.
 
-    Ein fehlender Inhalt hält den Vorgang nur auf, solange er höchstens ``hub.ris.erkennung.NACHARBEIT_TAGE`` alt
-    ist, so lange wie die Nacharbeit ihn wiederholt; danach nicht mehr. Anlagen, die dauerhaft keinen Text liefern
-    (zu groß, nicht unterstützt, unlesbar, von der Obergrenze verdrängt, in der Quelle gelöscht oder gesperrt),
-    halten nichts auf.
+    Anlagen, die dauerhaft keinen Text liefern (zu groß, nicht unterstützt, unlesbar, von der Obergrenze verdrängt,
+    in der Quelle gelöscht oder gesperrt, nicht abzulegen, aufgegebener Abruf), halten nichts auf.
     """
     from django.db.models import Max
 
+    from hub.ris.erkennung import abruf_wartet
+
+    from .text_extraction_job import runner_is_worker
+
     dateien = OParlFile.objects.filter(paper=paper, deleted=False, source_missing_since__isnull=True)
     offen = dateien.filter(text_extraction_status__in=_TEXT_AUSSTEHEND).exclude(local_status=_VERDRAENGT)
-    if offen.filter(local_status=_ABGELEGT).exists():
+    if offen.filter(local_status=_ABGELEGT).exists() or (not runner_is_worker() and offen.exists()):
         return WARTET_TEXTERKENNUNG
-    if _abruf_wird_nachgearbeitet(paper) and (
-        offen.exists()
-        or dateien.filter(text_extraction_status="failed", text_extraction_error__startswith=_ABRUFFEHLER).exists()
+    nachgearbeitet = _abruf_wird_nachgearbeitet(paper)
+    if nachgearbeitet and _nur_auf_anforderung(paper) and offen.exists():
+        return WARTET_ABRUF_AUF_ANFORDERUNG
+    if abruf_wartet(offen) or (
+        nachgearbeitet
+        and dateien.filter(text_extraction_status="failed", text_extraction_error__startswith=_ABRUFFEHLER).exists()
     ):
-        return WARTET_ABRUF_AUF_ANFORDERUNG if _nur_auf_anforderung(paper) else WARTET_ABRUF
+        return WARTET_ABRUF
     if not verortung or paper.georef_status == "no_locations" or "ai" in (paper.georef_method or ""):
         return ""
     if paper.georef_status == "pending":
@@ -357,33 +365,26 @@ def abrufe_nacharbeiten(kommunen: Mapping[Any, date]) -> int:
     return sum(gesamt.get(art, 0) for art in (NACH_ERKENNUNG, NACH_ABRUF, NACH_WARTET)) + stand.abruf_faellig.gesamt
 
 
-def texterkennung_ausstehend(kommunen: Mapping[Any, date], *, limit: int) -> list[Any]:
+def texterkennung_ausstehend(kommunen: Mapping[Any, date], *, limit: int, ocr: int) -> list[Any]:
     """
-    Abgelegte Anlagen von Vorgängen der Kommunen im Tagesbatch, deren Erkennung aussteht, neueste zuerst
-    (``hub.ris.erkennung.tagesbatch_ausstehend``): Kandidaten für die Erkennung mit Vorrang (Issue #1220).
+    Abgelegte Anlagen von Vorgängen der Kommunen im Tagesbatch, deren Erkennung aussteht, neueste zuerst: höchstens
+    ``limit`` für die Textebene und ``ocr`` für die Erkennung aus dem Bild (``hub.ris.erkennung.tagesbatch_ausstehend``).
+    Kandidaten für die Erkennung mit Vorrang (Issue #1220).
     """
     from hub.ris.erkennung import tagesbatch_ausstehend
 
-    return tagesbatch_ausstehend(kommunen, limit=limit)
+    return tagesbatch_ausstehend(kommunen, limit=limit, ocr=ocr)
 
 
 def gescheiterte_abrufe(kommune_id: Any, ab: date) -> dict[str, int]:
     """
-    Anlagen von Vorgängen einer Kommune im Tagesbatch, deren Abruf gescheitert ist, je Zustand (``missing``,
-    ``error``, ``refused``), im Zeitraum der Nacharbeit (Ausgabe von ``manage.py tagesbatch liste``).
+    Anlagen von Vorgängen einer Kommune im Tagesbatch, deren Abruf gescheitert ist und deren Text deshalb fehlt, je
+    Zustand (``missing``, ``error``, ``refused``), im Zeitraum der Nacharbeit (Ausgabe von ``manage.py tagesbatch
+    liste``).
     """
-    from django.db.models import Count
+    from hub.ris.erkennung import gescheiterte_abrufe as zaehlen
 
-    from hub.ris.erkennung import tagesbatch_bereich
-
-    zeilen = (
-        OParlFile.objects.filter(tagesbatch_bereich({kommune_id: ab}))
-        .filter(deleted=False, source_missing_since__isnull=True, local_status__in=ABRUF_GESCHEITERT)
-        .order_by()
-        .values("local_status")
-        .annotate(anzahl=Count("pk"))
-    )
-    return {zeile["local_status"]: zeile["anzahl"] for zeile in zeilen}
+    return zaehlen({kommune_id: ab})
 
 
 def vorgaenge(kennungen: Iterable[Any]) -> QuerySet[OParlPaper]:

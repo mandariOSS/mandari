@@ -1130,21 +1130,60 @@ def _im_bereich(kommunen: Mapping[Any, date]) -> QuerySet[Any]:
     return OParlFile.objects.filter(tagesbatch_bereich(kommunen))
 
 
-def tagesbatch_ausstehend(kommunen: Mapping[Any, date], *, limit: int) -> list[Any]:
+def tagesbatch_ausstehend(kommunen: Mapping[Any, date], *, limit: int, ocr: int = 1) -> list[Any]:
     """
     Abgelegte Anlagen im Bereich des Tagesbatches (``tagesbatch_bereich``), deren erste Erkennung aussteht und die ein
-    Auftrag beanspruchen darf, neueste zuerst, höchstens ``limit``: Kandidaten für die Erkennung mit Vorrang
-    (``mit_vorrang_einplanen``, Issue #1220). Eine Neuerkennung mit neuerer Version ist kein Vorrang wert: Der Text
-    liegt dann schon vor.
+    Auftrag beanspruchen darf: Kandidaten für die Erkennung mit Vorrang (``mit_vorrang_einplanen``, Issue #1220).
+    Höchstens ``limit`` ohne Vermerk der ersten Stufe (Textebene, schnell) und ``ocr`` mit Vermerk (Erkennung aus dem
+    Bild, ein Platz), je die neuesten zuerst: So verdrängen viele Scans nicht die Anlagen, für die die Textebene reicht.
+    Eine Neuerkennung mit neuerer Version ist kein Vorrang wert: Der Text liegt dann schon vor.
     """
     if limit <= 0 or not kommunen:
         return []
-    return list(
+    auswahl = (
         _im_bereich(kommunen)
         .filter(claimable_q(), text_extraction_status=PENDING)
+        .alias(ocr_vermerkt=_ocr_vermerkt())
         .order_by("-created_at", "pk")
-        .values_list("pk", flat=True)[:limit]
     )
+    textebene = list(auswahl.filter(ocr_vermerkt=False).values_list("pk", flat=True)[:limit])
+    bild = list(auswahl.filter(ocr_vermerkt=True).values_list("pk", flat=True)[: max(0, ocr)])
+    return textebene + bild
+
+
+#: Abruf steht aus, läuft oder wird wiederholt: der Inhalt kommt von selbst
+_ABRUF_KOMMT: Final = (abruf.NONE, abruf.FETCHING, abruf.RETRY)
+
+
+def abruf_wartet(dateien: QuerySet[Any], *, now: datetime | None = None) -> bool:
+    """
+    Wartet eine der Dateien noch auf ihren Inhalt (Tagesbatch, Issue #1220)? Ja, wenn sie abgelegt wird
+    (``abruf.storable_q``) und der Abruf aussteht, läuft oder wiederholt wird, oder wenn er gescheitert ist und noch
+    nachgearbeitet wird (``abruf.nacharbeit_q``: ``missing``/``error`` höchstens ``abruf.NACHARBEIT_FRIST`` nach der
+    Erfassung) bzw. auf eine Freigabe wartet (``refused`` in derselben Frist). Nicht abzulegende Dateien (Quelle ohne
+    Dateiabruf, Altbestand vor dem Stichtag) warten auf nichts.
+    """
+    now = now or timezone.now()
+    kommt = Q(local_status__in=_ABRUF_KOMMT) | abruf.nacharbeit_q(now)
+    kommt |= Q(local_status=abruf.REFUSED, created_at__gte=now - abruf.NACHARBEIT_FRIST)
+    return dateien.filter(abruf.not_excluded_q()).filter(kommt).filter(abruf.storable_q()).exists()
+
+
+def gescheiterte_abrufe(kommunen: Mapping[Any, date]) -> dict[str, int]:
+    """
+    Anlagen im Bereich des Tagesbatches, deren Abruf gescheitert ist und deren Text deshalb fehlt, je Zustand
+    (``missing``, ``error``, ``refused``); nur Dateien, die abgelegt werden.
+    """
+    zeilen = (
+        _im_bereich(kommunen)
+        .filter(abruf.not_excluded_q())
+        .filter(local_status__in=[abruf.MISSING, abruf.ERROR, abruf.REFUSED], text_extraction_status=PENDING)
+        .filter(abruf.storable_q())
+        .order_by()
+        .values("local_status")
+        .annotate(anzahl=Count("pk"))
+    )
+    return {zeile["local_status"]: zeile["anzahl"] for zeile in zeilen}
 
 
 # =============================================================================

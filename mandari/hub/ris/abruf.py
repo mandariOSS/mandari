@@ -23,7 +23,7 @@ unverändert.
   6 h, 24 h und 72 h (``fetch_attempts``, ``fetch_next_at``), danach ``error`` bzw. bei 404/410 ``missing``.
 - ``missing``: 404/410 danach; der Löschabgleich übernimmt (er prüft auch nie abgelegte Dateien). Für Vorgänge
   der Kommunen im Tagesbatch der Zusammenfassungen macht die tägliche Nacharbeit sie wieder fällig
-  (``faellig_machen``, Issue #1220): ein Versuch am Tag.
+  (``faellig_machen``, Issue #1220): ein Versuch am Tag, 30 Tage nach unserer Erfassung.
 - ``refused``: robots.txt verbietet, oder die Quelle liefert eine HTML-Seite statt der Datei (Bot-Schutz).
   Zurück auf ``none`` nur nach Freigabe (``robots_override`` bzw. ``dokumentkette freigeben``). Bewusst nicht
   „gesperrt“ im Sinn des Löschabgleichs (#787).
@@ -1048,6 +1048,21 @@ def _kandidaten(body: Any, retry_errors: bool, retry_evicted: bool, limit: int) 
 # =============================================================================
 
 
+#: So lange nach unserer Erfassung (``created_at``) macht die Nacharbeit eine gescheiterte Datei täglich wieder fällig;
+#: danach gilt wieder die gewöhnliche Tabelle (``missing`` nur über den Löschabgleich, ``error`` wöchentlich)
+NACHARBEIT_FRIST: Final = timedelta(days=30)
+#: Fehlercodes, die die Nacharbeit nie wieder fällig macht: ein wiederholt abgebrochener Abruf (er beendete sonst
+#: täglich einen Lauf, ``release_stale``) und Adressen, die sich ohne Änderung der Quelle nie abrufen lassen
+NICHT_NACHARBEITEN: Final = frozenset({CODE_ABORTED, CODE_BAD_URL, CODE_NO_URL, CODE_BLOCKED_DESTINATION})
+
+
+def nacharbeit_q(now: datetime) -> Q:
+    """Gescheiterte Abrufe (``missing``, ``error``), die die Nacharbeit noch täglich versucht (ohne Blick auf Termine)."""
+    return Q(local_status__in=[MISSING, ERROR], created_at__gte=now - NACHARBEIT_FRIST) & ~Q(
+        fetch_error__in=NICHT_NACHARBEITEN
+    )
+
+
 @dataclass(frozen=True)
 class Faellig:
     """Gescheiterte Abrufe, die ``faellig_machen`` wieder fällig macht (bzw. ohne ``ausfuehren`` machen würde)."""
@@ -1062,36 +1077,69 @@ class Faellig:
         return self.fehlend + self.fehler
 
 
-def faellig_machen(dateien: QuerySet[Any], *, now: datetime | None = None, ausfuehren: bool = True) -> Faellig:
+def faellig_machen(
+    dateien: QuerySet[Any], *, now: datetime | None = None, ausfuehren: bool = True, je_quelle: int | None = None
+) -> Faellig:
     """
     Gescheiterte Abrufe einer Auswahl jetzt wieder fällig machen: die tägliche Nacharbeit für die Kommunen im
     Tagesbatch der Zusammenfassungen (Issue #1220, ``hub.ris.erkennung.nacharbeiten`` mit ``kommunen``).
 
     Viele Quellen stellen eine Anlage erst Tage nach dem Vorgang bereit. Der gewöhnliche Abruf wiederholt ``404``
     nur in der Frist ``NOT_FOUND_GRACE`` und sonstige Fehler wöchentlich (``ERROR_RETRY``); für diese Auswahl gilt
-    stattdessen ein Versuch je Nacharbeit, also einer am Tag:
+    stattdessen ein Versuch je Nacharbeit, also einer am Tag, solange die Datei höchstens ``NACHARBEIT_FRIST`` alt ist:
 
     - ``missing`` → ``retry``, fällig jetzt. Liefert die Quelle weiter ``404``, ist die Datei danach wieder
       ``missing`` (die Frist ist vorbei).
-    - ``error`` mit späterem Termin → fällig jetzt.
+    - ``error`` mit späterem Termin → fällig jetzt, außer nach wiederholtem Abbruch und bei Adressen, die sich nie
+      abrufen lassen (``NICHT_NACHARBEITEN``).
 
-    Unverändert bleiben geplante Wiederholungen (``retry``, Abstände bis 72 h), laufende Abrufe, Verweigerungen
-    (``refused``, nur nach Freigabe), zu große, verdrängte und abgelegte Dateien. Nur Dateien, die abgelegt werden
-    (``storable_q``), und keine ausgeschlossenen (gelöscht, gesperrt, geleert): Eine gesperrte Datei prüft der
-    Löschabgleich selbst erneut. Den Abruf übernimmt der nächste Lauf des Dokument-Caches (fällige Wiederholungen
-    zuerst, ``pending_queryset``). Ohne ``ausfuehren`` nur zählen.
+    Je Quelle höchstens ``je_quelle`` Dateien (Vorgabe ``DOCUMENT_FETCH_MAX_QUEUED``, so viele wie ein Lauf des
+    Dokument-Caches je Quelle abruft), die zuletzt erfassten zuerst. Unverändert bleiben geplante Wiederholungen
+    (``retry``, Abstände bis 72 h), laufende Abrufe, Verweigerungen (``refused``, nur nach Freigabe), zu große,
+    verdrängte und abgelegte Dateien. Nur Dateien, die abgelegt werden (``storable_q``), und keine ausgeschlossenen
+    (gelöscht, gesperrt, geleert): Eine gesperrte Datei prüft der Löschabgleich selbst erneut. Den Abruf übernimmt der
+    nächste Lauf des Dokument-Caches (fällige Wiederholungen zuerst, ``pending_queryset``). Ohne ``ausfuehren`` nur
+    zählen.
+
+    Geschrieben wird je Kennung mit dem Zustand in derselben Bedingung (nicht über eine Unterabfrage mit Verknüpfungen):
+    Beansprucht ein Abruf die Datei inzwischen, bleibt sie unberührt.
     """
     now = now or timezone.now()
-    auswahl = dateien.filter(not_excluded_q()).filter(storable_q())
-    fehlend = auswahl.filter(local_status=MISSING)
-    fehler = auswahl.filter(local_status=ERROR).filter(Q(fetch_next_at__gt=now) | Q(fetch_next_at__isnull=True))
+    grenze = max_queued() if je_quelle is None else max(0, je_quelle)
+    noch_nicht_faellig = Q(fetch_next_at__gt=now) | Q(fetch_next_at__isnull=True)
+    kandidaten = (
+        dateien.filter(not_excluded_q())
+        .filter(storable_q())
+        .filter(nacharbeit_q(now))
+        .filter(Q(local_status=MISSING) | noch_nicht_faellig)
+        .order_by("-created_at", "pk")
+        .values_list("pk", "local_status", "body__source_id")
+    )
+    je: Counter[Any] = Counter()
+    fehlend: list[Any] = []
+    fehler: list[Any] = []
+    for pk, status, quelle in kandidaten.iterator(chunk_size=1000):
+        if je[quelle] >= grenze:
+            continue
+        je[quelle] += 1
+        (fehlend if status == MISSING else fehler).append(pk)
     if not ausfuehren:
-        return Faellig(fehlend=fehlend.count(), fehler=fehler.count())
-    with transaction.atomic():
-        stand = Faellig(
-            fehlend=fehlend.update(local_status=RETRY, fetch_next_at=now),
-            fehler=fehler.update(fetch_next_at=now),
-        )
+        return Faellig(fehlend=len(fehlend), fehler=len(fehler))
+    anzahl_fehlend = anzahl_fehler = 0
+    for start in range(0, max(len(fehlend), len(fehler)), 1000):
+        with transaction.atomic():
+            anzahl_fehlend += (
+                OParlFile.objects.filter(pk__in=fehlend[start : start + 1000], local_status=MISSING)
+                .filter(not_excluded_q())
+                .update(local_status=RETRY, fetch_next_at=now)
+            )
+            anzahl_fehler += (
+                OParlFile.objects.filter(pk__in=fehler[start : start + 1000], local_status=ERROR)
+                .filter(not_excluded_q())
+                .filter(noch_nicht_faellig)
+                .update(fetch_next_at=now)
+            )
+    stand = Faellig(fehlend=anzahl_fehlend, fehler=anzahl_fehler)
     if stand.gesamt:
         logger.info(
             "Abruf: %d fehlende und %d gescheiterte Dateien wieder fällig (Nacharbeit)", stand.fehlend, stand.fehler
