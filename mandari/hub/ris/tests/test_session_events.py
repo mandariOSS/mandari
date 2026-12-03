@@ -488,3 +488,45 @@ def test_stammdaten_vor_der_freischaltung_nur_nichtoeffentlich(events: SessionEv
     # Die Körperschaft trägt die Kennung des Body der Schnittstelle
     assert umbenannt[0].payload == {"body": str(events.body_id), "change": "changed", "changed": ["name"]}
     _gueltig(neu + umbenannt)
+
+
+# =============================================================================
+# Welche Objekte der Feed nennt (Stempel für ``modified``, Issue #1229)
+# =============================================================================
+
+
+def test_announced_nennt_was_der_feed_nennt() -> None:
+    """
+    ``SessionEvents.announced``: das Objekt öffentlicher Ereignisse ``ris.*``, bei der Abstimmung den TOP, bei der
+    veröffentlichten Niederschrift auch die Datei; nichts aus nichtöffentlichen oder internen Ereignissen und nichts
+    ohne Eintrag im Feed (Ablauf im Cockpit).
+    """
+    from apps.events.models import Operation, Visibility
+    from hub.ris.retraction import Draft
+
+    sitzung, punkt, abstimmung, datei, geheim, ablauf = (uuid.uuid4() for _ in range(6))
+    entwuerfe = [
+        Draft("ris.meeting.changed", "Meeting", sitzung, Visibility.OEFFENTLICH, Operation.UPSERT, {}),
+        Draft(
+            "ris.voting.recorded",
+            "Voting",
+            abstimmung,
+            Visibility.OEFFENTLICH,
+            Operation.UPSERT,
+            {"voting": str(abstimmung), "agenda_item": str(punkt)},
+        ),
+        Draft(
+            "ris.protocol.published",
+            "Meeting",
+            sitzung,
+            Visibility.OEFFENTLICH,
+            Operation.UPSERT,
+            {"meeting": str(sitzung), "file": str(datei)},
+        ),
+        Draft("ris.agendaitem.changed", "AgendaItem", geheim, Visibility.NICHTOEFFENTLICH, Operation.UPSERT, {}),
+        Draft("ris.protocol.draft_proposed", "Protocol", uuid.uuid4(), Visibility.INTERN, Operation.UPSERT, {}),
+        Draft("ris.broadcast.paused", "Broadcast", ablauf, Visibility.OEFFENTLICH, Operation.UPSERT, {}),
+    ]
+
+    assert SessionEvents.announced(entwuerfe) == {sitzung, punkt, datei}
+    assert SessionEvents.announced([]) == set()

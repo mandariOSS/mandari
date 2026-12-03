@@ -112,13 +112,9 @@ def _ort_der_quelle(meeting: Any) -> dict[str, Any]:
         return ort
     if not isinstance(ort, str) or not ort:
         return {}
-    from ..models import OParlLocation
+    from hub.ris import selectors as ris_selectors
 
-    verknuepft = (
-        OParlLocation.objects.filter(external_id=ort, deleted=False)
-        .only("street_address", "postal_code", "locality", "room", "description")
-        .first()
-    )
+    verknuepft = ris_selectors.location_address(ort)
     if verknuepft is None:
         return {}
     return {

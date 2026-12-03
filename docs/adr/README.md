@@ -32,6 +32,7 @@ Dateiname `JJJJMMTT-kurztitel.md`. Status: vorgeschlagen, angenommen, abgelöst.
 | [20261128-api-first-ohne-ausnahme.md](20261128-api-first-ohne-ausnahme.md) | API-first ohne Ausnahme: Jede Datenänderung ist ein Befehl, die Oberfläche ein Client | angenommen |
 | [20261202-personenschluessel-tresor.md](20261202-personenschluessel-tresor.md) | Schlüssel je Person in einem eigenen Tresor: Löschen wirkt auch in den Sicherungen | angenommen |
 | [20261202-ende-zu-ende-verschluesselung.md](20261202-ende-zu-ende-verschluesselung.md) | Ende-zu-Ende-Verschlüsselung in Organisationen: Olm/Megolm aus der Matrix-Krypto, MLS als späterer Weg | angenommen |
+| [20261203-freigabe-an-organisationen.md](20261203-freigabe-an-organisationen.md) | Freigabe an andere Organisationen: Autorisierung beim Eigentümer, Schlüssel bleibt bei der Eigentümerin | angenommen |
 | [20261203-vektorsuche.md](20261203-vektorsuche.md) | Vektorsuche: pgvector in PostgreSQL, bge-m3, Rangfusion mit den Wörtern | angenommen |
 
 Die Einträge „Datendrehscheibe A1–A11“ gehören zusammen (Epic #476); die Reihenfolge der Nummern entspricht den Abhängigkeiten.
