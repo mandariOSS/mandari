@@ -29,7 +29,7 @@ AKTION = "/data/ckan/api/3/action"
 DL_BY = "http://dcat-ap.de/def/licenses/dl-by-de/2.0"
 
 
-def _aufruf(aktion: str, status: int = 200, **angaben: Any) -> Any:
+def _aufruf(aktion: str, status: int = 200, /, **angaben: Any) -> Any:
     antwort = Client().get(f"{AKTION}/{aktion}", angaben)
     assert antwort.status_code == status, (antwort.status_code, antwort.content[:500])
     assert antwort["Content-Type"] == "application/json; charset=utf-8"

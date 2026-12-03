@@ -369,22 +369,26 @@ def _filter(fq: str) -> list[Callable[[Mapping[str, Any]], bool]]:
         if wert.startswith("["):
             if feld not in ("metadata_modified", "metadata_created"):
                 raise _ungueltig("fq", f"Bereiche nur für metadata_modified und metadata_created, nicht für {feld}.")
-            von, bis = _bereich(wert, feld)
-
-            def im_bereich(paket: Mapping[str, Any], feld: str = feld, von: Any = von, bis: Any = bis) -> bool:
-                zeit = paket.get(feld) or ""
-                return bool(zeit) and (von is None or zeit >= von) and (bis is None or zeit <= bis)
-
-            pruefung = im_bereich
+            pruefung = _im_bereich(feld, *_bereich(wert, feld))
         else:
-            gesucht = wert.strip('"').casefold()
-
-            def gleich(paket: Mapping[str, Any], feld: str = feld, gesucht: str = gesucht) -> bool:
-                return any(w.casefold() == gesucht for w in _werte_im_feld(paket, feld))
-
-            pruefung = gleich
+            pruefung = _gleich(feld, wert.strip('"').casefold())
         pruefungen.append(_verneint(pruefung) if ausschliessen else pruefung)
     return pruefungen
+
+
+def _im_bereich(feld: str, von: str | None, bis: str | None) -> Callable[[Mapping[str, Any]], bool]:
+    def pruefung(paket: Mapping[str, Any]) -> bool:
+        zeit = str(paket.get(feld) or "")
+        return bool(zeit) and (von is None or zeit >= von) and (bis is None or zeit <= bis)
+
+    return pruefung
+
+
+def _gleich(feld: str, gesucht: str) -> Callable[[Mapping[str, Any]], bool]:
+    def pruefung(paket: Mapping[str, Any]) -> bool:
+        return any(wert.casefold() == gesucht for wert in _werte_im_feld(paket, feld))
+
+    return pruefung
 
 
 def _verneint(pruefung: Callable[[Mapping[str, Any]], bool]) -> Callable[[Mapping[str, Any]], bool]:
@@ -411,8 +415,15 @@ def _sortieren(pakete: list[dict[str, Any]], sort: str) -> list[dict[str, Any]]:
             raise _ungueltig("sort", f"Sortierung {teil!r} nicht möglich. Erlaubt: {', '.join(_SORTIERUNG)} asc|desc.")
         schluessel.append((_SORTIERUNG[feld], richtung == "desc"))
     for feld, absteigend in reversed(schluessel):
-        pakete = sorted(pakete, key=lambda paket, f=feld: str(paket.get(f) or ""), reverse=absteigend)
+        pakete = sorted(pakete, key=_sortierwert(feld), reverse=absteigend)
     return pakete
+
+
+def _sortierwert(feld: str) -> Callable[[Mapping[str, Any]], str]:
+    def wert(paket: Mapping[str, Any]) -> str:
+        return str(paket.get(feld) or "").casefold()
+
+    return wert
 
 
 def _facetten(treffer: list[dict[str, Any]], felder: list[str], grenze: int) -> tuple[dict[str, Any], dict[str, Any]]:
