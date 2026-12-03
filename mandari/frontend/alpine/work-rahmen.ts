@@ -9,9 +9,8 @@
 
 import { defineComponent } from '../js/alpine/component'
 import { csrfToken } from '../js/csrf'
+import { dokumentAnsichtZustand } from './dokument-ansicht'
 
-/** Nach dieser Zeit ohne Ladeereignis zeigt die Dokumentansicht einen Fehler statt eines Ladekreises. */
-export const DOC_TIMEOUT_MS = 30_000
 /** Abstand der Abfrage ungelesener Benachrichtigungen (wie im bisherigen Rahmen). */
 export const GLOCKE_INTERVALL_MS = 30_000
 
@@ -83,12 +82,7 @@ export const workRahmen = defineComponent(() => ({
   /** Kürzel aus einem einzelnen Zeichen; abschaltbar in der Übersicht, gemerkt je Browser (WCAG 2.1.4) */
   kuerzelAn: lesen('workKuerzelAus') !== 'true',
   _kuerzelAusloeser: null as HTMLElement | null,
-  docViewerUrl: '',
-  docViewerName: '',
-  docViewerMeta: '',
-  docViewerLoading: false,
-  docViewerError: false,
-  _docTimeout: undefined as ReturnType<typeof setTimeout> | undefined,
+  ...dokumentAnsichtZustand({ quelle: false }),
 
   init() {
     const html = this.$el as HTMLElement
@@ -198,21 +192,6 @@ export const workRahmen = defineComponent(() => ({
     this.raumOffen = false
     const ausloeser = this._raumAusloeser
     this.$nextTick(() => fokusZurueck(ausloeser))
-  },
-
-  openDoc(url: string, name?: string, meta?: string) {
-    this.docViewerUrl = url
-    this.docViewerName = name || 'Dokument'
-    this.docViewerMeta = meta || ''
-    this.docViewerLoading = true
-    this.docViewerError = false
-    clearTimeout(this._docTimeout)
-    this._docTimeout = setTimeout(() => {
-      if (this.docViewerLoading) {
-        this.docViewerLoading = false
-        this.docViewerError = true
-      }
-    }, DOC_TIMEOUT_MS)
   },
 }))
 
