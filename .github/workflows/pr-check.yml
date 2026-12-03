@@ -97,6 +97,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read   # Dateiliste des Pull Requests über die API
+      actions: read         # Kennung des Artefakts mit den Laufzeiten für die Aufteilung von "Test"
     outputs:
       qualitaet: ${{ steps.ergebnis.outputs.qualitaet }}
       verweise: ${{ steps.ergebnis.outputs.verweise }}
@@ -119,14 +120,26 @@ jobs:
       kubernetes_rauchtest: ${{ steps.ergebnis.outputs.kubernetes_rauchtest }}
       sicherung: ${{ steps.ergebnis.outputs.sicherung }}
       codeql: ${{ steps.ergebnis.outputs.codeql }}
+      testdauern: ${{ steps.testdauern.outputs.kennung }}
     steps:
       # Pull Request und Merge-Queue: Die Queue vergleicht per git mit ihrem Basisstand (merge_group.base_sha),
-      # der Schritt "Geänderte Migrationstests" liest die geänderten Testdateien.
+      # der Schritt "Geänderte Migrationstests" liest die geänderten Testdateien. In jedem Lauf: Der Schritt
+      # "Laufzeiten für die Aufteilung" braucht scripts/ci_vorlage_holen.py.
       - name: Checkout
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # Laufzeiten für die Aufteilung von "Test" (Issue #1113): das jüngste Artefakt "testdauern" eines vollständigen
+      # Laufs auf dev oder main (nächtlicher Volllauf). Die eingecheckte mandari/testdauern.json veraltete in vier
+      # Tagen so weit, dass ein Teil 15 und ein anderer 9 Minuten lief. Die Kennung legt dieser Job einmal für den
+      # ganzen Lauf fest: Alle Teile müssen dieselbe Aufteilung rechnen, sonst liefe ein Test doppelt oder gar nicht.
+      # Ohne Artefakt bleibt die Ausgabe leer, und die Teile nehmen die eingecheckte Datei.
+      - name: Laufzeiten für die Aufteilung wählen
+        id: testdauern
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_vorlage_holen.py --kennung testdauern >> "$GITHUB_OUTPUT"
 
       # some-with-excludes: Eine Datei zählt, wenn sie mindestens ein positives Muster trifft und
       # kein "!"-Muster. Neue Verzeichnisse lösen die Django-Tests deshalb im Zweifel aus.
@@ -337,9 +350,10 @@ jobs:
             kubernetes_rauchtest:
               - 'deploy/kubernetes/**'
               - 'install-k8s.sh'
-            # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303)
+            # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303) und Schlüsseltresor (#1696)
             sicherung:
               - 'deploy/backup/**'
+              - 'deploy/tresor/**'
             codeql_python:
               - '**/*.py'
             codeql_js:
@@ -441,7 +455,14 @@ jobs:
             echo "| $bereich | $e |" >> "$GITHUB_STEP_SUMMARY"
           done
 
-          if [ "${CODEQL_ERWEITERT:-}" = "true" ]; then
+          # CodeQL nicht in der Merge-Queue (Issue #1113): Die Befunde halten keinen Merge auf, der Pull Request hat
+          # seinen Stand schon analysiert, und der nächtliche Volllauf analysiert dev. In der Queue kostete die Analyse
+          # bis zu drei Runner je Eintrag, und ihr Hochladen scheiterte, sobald die Queue den Eintrag neu bildete
+          # ("ref … not found"); das warf den Pull Request aus der Queue.
+          if [ "$EREIGNIS" = "merge_group" ]; then
+            sprachen='[]'
+            echo "::notice::CodeQL läuft im Pull Request und im nächtlichen Volllauf, nicht in der Merge-Queue."
+          elif [ "${CODEQL_ERWEITERT:-}" = "true" ]; then
             py=$(ergebnis codeql_python)
             js=$(ergebnis codeql_js)
             # actions nur im Sicherheitsnetz: Workflow-Änderungen liegen unter .github/
@@ -851,18 +872,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Nur was die Tests aufrufen: Poppler (pdftoppm) und Tesseract. Die Entwicklerpakete von Cairo und Pango
+      # (libcairo2-dev, libpango1.0-dev, …) braucht kein Wheel; sie zogen rund 60 Pakete und 22 MB nach, und bei
+      # einem langsamen Spiegel dauerte der Schritt bis zu fünf Minuten (Issue #1113). man-db baut seinen Index
+      # nach der Installation sonst jedes Mal neu.
       - name: Install system dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libcairo2-dev \
-            libpango1.0-dev \
-            libffi-dev \
-            shared-mime-info \
-            pkg-config \
-            poppler-utils \
-            tesseract-ocr \
-            tesseract-ocr-deu
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 poppler-utils tesseract-ocr tesseract-ocr-deu
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -918,6 +936,21 @@ jobs:
           python scripts/testdb_vorlage.py --coverage "$RUNNER_TEMP/testteil/coverage-vorlage.daten"
           --aus-abbild "$RUNNER_TEMP/vorrat/testvorlage.dump"
 
+      # Die Laufzeiten, die der Job "Geänderte Bereiche" für diesen Lauf gewählt hat (Issue #1113). Scheitert der Abruf,
+      # bricht der Schritt ab: Mit der eingecheckten Datei rechnete dieser Teil eine andere Aufteilung als die übrigen.
+      - name: Laufzeiten für die Aufteilung holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KENNUNG: ${{ needs.changes.outputs.testdauern }}
+        run: |
+          if [ -n "$KENNUNG" ]; then
+            python scripts/ci_vorlage_holen.py --nach-kennung "$KENNUNG" "$RUNNER_TEMP/testdauern"
+            echo "TESTDAUERN=$RUNNER_TEMP/testdauern/testdauern.json" >> "$GITHUB_ENV"
+          else
+            echo "Kein Artefakt testdauern: Aufteilung nach mandari/testdauern.json"
+            echo "TESTDAUERN=$GITHUB_WORKSPACE/mandari/testdauern.json" >> "$GITHUB_ENV"
+          fi
+
       - name: Run tests
         env:
           MANDARI_TEST_DB_VORLAGE: mandari_testvorlage
@@ -928,10 +961,13 @@ jobs:
           # Parallel auf allen Kernen (pytest-xdist; je Worker eine Kopie der Vorlage), Tests einer Datei
           # bleiben auf einem Worker. --dist worksteal war im Messlauf nicht schneller und ließ zwei von der
           # Reihenfolge abhängige Tests scheitern (Issue #935). --durations zeigt die langsamsten Tests.
+          # --no-loadscope-reorder: Die Dateien gehen in der Reihenfolge von --teil an die Worker, die längste zuerst;
+          # pytest-xdist sortierte sonst nach der Zahl der Tests, und eine Datei von sechs Minuten mit wenigen Tests
+          # begann zuletzt (Issue #1113).
           # COVERAGE_CORE=sysmon braucht es nicht: coverage misst unter Python 3.14 von sich aus mit sys.monitoring.
           # Coverage-Gate (Issue #157) im Job "Test-Ergebnis" über alle Teile zusammen.
-          pytest -n auto --dist loadfile -m "not migrationen" --teil=${{ matrix.teil }}/3 \
-            --teil-protokoll="$RUNNER_TEMP/testteil" -q -rfE --durations=25 \
+          pytest -n auto --dist loadfile --no-loadscope-reorder -m "not migrationen" --teil=${{ matrix.teil }}/3 \
+            --testdauern="$TESTDAUERN" --teil-protokoll="$RUNNER_TEMP/testteil" -q -rfE --durations=25 \
             --cov=apps --cov=hub --cov=insight_core --cov-report= --ignore=tests_e2e
           mv .coverage "$RUNNER_TEMP/testteil/coverage-teil.daten"
 
@@ -990,10 +1026,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Nur Poppler und Tesseract, wie im Job "Test" (Issue #1113)
       - name: Install system dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libffi-dev shared-mime-info pkg-config poppler-utils tesseract-ocr tesseract-ocr-deu
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 poppler-utils tesseract-ocr tesseract-ocr-deu
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -1108,7 +1146,20 @@ jobs:
           coverage report --data-file=.coverage --fail-under=38
           coverage xml --data-file=.coverage -o coverage.xml
 
-      # Gemessene Laufzeiten für eine neue Aufteilung (mandari/testdauern.json ersetzen) und Coverage als XML
+      # Laufzeiten für die Aufteilung späterer Läufe (Issue #1113): nur wenn jeder Test genau einmal lief und die
+      # Coverage-Grenze hält, und nur in Läufen auf dev oder main (nächtlicher Volllauf, push auf main). Nur deren
+      # Artefakte nimmt der Job "Geänderte Bereiche"; aus jedem Pull Request und Queue-Eintrag abgelegt, schöben sie
+      # das passende nach wenigen Stunden aus der Liste, die die API liefert.
+      - name: Laufzeiten für die Aufteilung ablegen
+        if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: testdauern
+          path: ${{ runner.temp }}/testdauern.json
+          retention-days: 14
+          if-no-files-found: warn
+
+      # Gemessene Laufzeiten (auch für mandari/testdauern.json, den Ersatz ohne Artefakt) und Coverage als XML
       - name: Laufzeiten und Coverage ablegen
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -1173,10 +1224,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libffi-dev shared-mime-info pkg-config
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -1242,10 +1289,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Nur Poppler und Tesseract, wie im Job "Test" (Issue #1113)
       - name: Install system dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libffi-dev shared-mime-info pkg-config poppler-utils tesseract-ocr tesseract-ocr-deu
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 poppler-utils tesseract-ocr tesseract-ocr-deu
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -1377,26 +1426,24 @@ jobs:
   # Migrationen und manage.py installationsprofil_pruefen (Adressen, WebSocket, Zeitpläne, Abonnements,
   # Probeabrufe mit 404 für abgeschaltete Module, keine geladenen Einstiege abgeschalteter Module). Läuft bei jeder
   # Änderung am Anwendungscode (Bereich smoke). Die Vite-Dateien braucht keine geprüfte Seite (DJANGO_VITE_DEV_MODE).
+  #
+  # Ein Job für alle vier Profile (Issue #1113): früher je Profil ein Runner, rund drei Minuten, davon zwei für die
+  # Migrationen. Jetzt migrieren die vier Profile gleichzeitig, jedes in seiner eigenen Datenbank auf demselben
+  # PostgreSQL (vier Kerne); statische Dateien und die Prüfung folgen je Profil nacheinander, weil sie sich
+  # STATIC_ROOT teilen. Drei Runner weniger je Lauf, in der Merge-Queue wie im Pull Request. Systempakete braucht
+  # der Job nicht: Alle Python-Pakete kommen als fertige Wheels, und keine Prüfung ruft Poppler oder Tesseract auf.
   installationsprofile:
     name: Installationsprofile
     needs: changes
     if: needs.changes.outputs.smoke == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      # Jedes Profil läuft zu Ende, damit alle Befunde auf einmal sichtbar sind
-      fail-fast: false
-      matrix:
-        profil: [alle, session, work, portal]
     env:
-      DATABASE_URL: postgresql://test:test@localhost:5432/test
+      PROFILE: alle session work portal
       REDIS_URL: ''
       SECRET_KEY: ci-only-secret-key-not-for-production-0123456789abcdefghijklmnopqrstuvwxyz
       DEBUG: 'false'
       DJANGO_VITE_DEV_MODE: '1'
-      MODUL_SESSION: ${{ (matrix.profil == 'alle' || matrix.profil == 'session') && 'an' || 'aus' }}
-      MODUL_WORK: ${{ (matrix.profil == 'alle' || matrix.profil == 'work') && 'an' || 'aus' }}
-      MODUL_PORTAL: ${{ (matrix.profil == 'alle' || matrix.profil == 'portal') && 'an' || 'aus' }}
 
     services:
       postgres:
@@ -1418,11 +1465,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libffi-dev shared-mime-info pkg-config
-
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -1441,17 +1483,86 @@ jobs:
           echo "::add-mask::$schluessel"
           echo "ENCRYPTION_MASTER_KEY=$schluessel" >> "$GITHUB_ENV"
 
-      - name: Systemprüfung (manage.py check)
-        run: cd mandari && python manage.py check --fail-level ERROR
+      # Je Profil eine Datenbank und die Schalter der Module; die übrigen Schritte rufen Befehle über mit_profil auf
+      - name: Datenbanken und Schalter je Profil
+        run: |
+          set -euo pipefail
+          python - <<'EOF'
+          import os
+          import psycopg
 
-      - name: Migrationen
-        run: cd mandari && python manage.py migrate --noinput
+          with psycopg.connect("postgresql://test:test@localhost:5432/test", autocommit=True) as verbindung:
+              for profil in os.environ["PROFILE"].split():
+                  verbindung.execute(f'CREATE DATABASE "profil_{profil}"')
+          EOF
+          cat > "$RUNNER_TEMP/mit_profil.sh" <<'EOF'
+          # mit_profil PROFIL BEFEHL …: Befehl mit den Modulschaltern und der Datenbank des Profils ausführen
+          mit_profil() {
+            local profil=$1 session=aus work=aus portal=aus
+            shift
+            case "$profil" in
+              alle) session=an; work=an; portal=an ;;
+              session) session=an ;;
+              work) work=an ;;
+              portal) portal=an ;;
+              *) echo "::error::Unbekanntes Profil $profil" >&2; return 1 ;;
+            esac
+            MODUL_SESSION=$session MODUL_WORK=$work MODUL_PORTAL=$portal \
+              DATABASE_URL="postgresql://test:test@localhost:5432/profil_$profil" "$@"
+          }
+          EOF
 
-      - name: Statische Dateien (Manifest für DEBUG=false)
-        run: cd mandari && python manage.py collectstatic --noinput -v 0
+      - name: Systemprüfung und Migrationen (alle Profile gleichzeitig)
+        working-directory: mandari
+        run: |
+          set -uo pipefail
+          . "$RUNNER_TEMP/mit_profil.sh"
+          declare -A prozess
+          for profil in $PROFILE; do
+            (
+              set -e
+              mit_profil "$profil" python manage.py check --fail-level ERROR
+              mit_profil "$profil" python manage.py migrate --noinput
+            ) > "$RUNNER_TEMP/profil-$profil.log" 2>&1 &
+            prozess[$profil]=$!
+          done
+          gescheitert=""
+          for profil in $PROFILE; do
+            if wait "${prozess[$profil]}"; then ergebnis=bestanden; else ergebnis=gescheitert; gescheitert="$gescheitert $profil"; fi
+            echo "::group::Profil $profil: Systemprüfung und Migrationen ($ergebnis)"
+            tail -n 300 "$RUNNER_TEMP/profil-$profil.log"
+            echo "::endgroup::"
+          done
+          if [ -n "$gescheitert" ]; then
+            echo "::error::Systemprüfung oder Migrationen gescheitert für:$gescheitert (Protokoll in der Gruppe des Profils)"
+            exit 1
+          fi
 
+      # Statische Dateien (Manifest für DEBUG=false) und die Prüfung je Profil nacheinander: --clear, damit jedes
+      # Profil nur seine eigenen Dateien sieht wie früher auf einem eigenen Runner. Jedes Profil läuft zu Ende,
+      # damit alle Befunde auf einmal sichtbar sind.
       - name: Profil prüfen (Adressen, Zeitpläne, Abonnements, Probeabrufe, Einstiege)
-        run: cd mandari && python manage.py installationsprofil_pruefen
+        working-directory: mandari
+        run: |
+          set -uo pipefail
+          . "$RUNNER_TEMP/mit_profil.sh"
+          gescheitert=""
+          for profil in $PROFILE; do
+            echo "::group::Profil $profil"
+            if mit_profil "$profil" python manage.py collectstatic --noinput --clear -v 0 \
+              && mit_profil "$profil" python manage.py installationsprofil_pruefen; then
+              ergebnis=bestanden
+            else
+              ergebnis=gescheitert; gescheitert="$gescheitert $profil"
+            fi
+            echo "::endgroup::"
+            echo "| $profil | $ergebnis |" >> "$RUNNER_TEMP/profile.md"
+          done
+          { echo "### Installationsprofile"; echo "| Profil | Prüfung |"; echo "|---|---|"; cat "$RUNNER_TEMP/profile.md"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$gescheitert" ]; then
+            echo "::error::Installationsprofil nicht bestanden:$gescheitert"
+            exit 1
+          fi
 
   # ===========================================================================
   # OParl-Konformität: externer Validator gegen eine Testinstanz mit Demo-Daten
@@ -1479,10 +1590,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libffi-dev shared-mime-info pkg-config
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -1951,7 +2058,7 @@ jobs:
         run: deploy/kubernetes/rauchtest.sh --tag dev --domain mandari.localhost --ingress-port 8081
 
   # ===========================================================================
-  # Sicherung: Wiederherstellung auf einen Zeitpunkt im Rundlauf (Issue #1303)
+  # Sicherung: Wiederherstellung auf einen Zeitpunkt im Rundlauf (Issue #1303), Schlüsseltresor (#1696)
   # ===========================================================================
   # Der Backup-Stack aus deploy/backup gegen eine kleine Datenbank aus dem unveränderten
   # PostgreSQL-Image, ohne Zugriff auf echte Ablagen, für beide Ablagen der Zeitpunkt-
@@ -1981,10 +2088,10 @@ jobs:
       - name: Shell-Skripte (Syntax, ShellCheck)
         run: |
           set -euo pipefail
-          for skript in deploy/backup/scripts/*.sh deploy/backup/tests/*.sh; do
+          for skript in deploy/backup/scripts/*.sh deploy/backup/tests/*.sh deploy/tresor/scripts/*.sh deploy/tresor/tests/*.sh; do
             bash -n "$skript"
           done
-          shellcheck deploy/backup/scripts/*.sh deploy/backup/tests/*.sh
+          shellcheck deploy/backup/scripts/*.sh deploy/backup/tests/*.sh deploy/tresor/scripts/*.sh deploy/tresor/tests/*.sh
 
       - name: Rundlauf mit Zeitpunkt-Probe
         env:
@@ -1995,6 +2102,12 @@ jobs:
           else
             bash deploy/backup/tests/pitr-rundlauf.sh
           fi
+
+      # Schlüsseltresor (Issue #1696): eigene Sicherung, Markierung, Frist, Zurückspielen, kein WAL-Archiv.
+      # Unabhängig von der Ablage der Zeitpunkt-Probe, deshalb nur einmal.
+      - name: Rundlauf Schlüsseltresor
+        if: matrix.ablage == 'restic'
+        run: bash deploy/tresor/tests/rundlauf.sh
 
   # ===========================================================================
   # CodeQL (erweitertes Setup, nur für die betroffenen Sprachen)

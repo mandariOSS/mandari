@@ -56,22 +56,24 @@ OPARL_VERSION: Final = "https://schema.oparl.org/1.1/"
 OPARL_ERROR: Final = "https://schema.oparl.org/1.1/Error"
 
 #: Profile, deren Anforderungen beide OParl-Ausgaben vollständig erfüllen, wenn die Installation Änderungsfeed und
-#: Snapshot anbietet (``OPARL_CHANGES_ENABLED``). Nur sie nennt ``kommparl:conformsTo`` (Kapitel 5: nur vollständig
-#: erfüllte Kennungen). Heute keines. Erfüllt sind (#1229): Einträge für einbettende Objekte, auch die frühere Vorlage
-#: einer Datei; im Aggregator nur Ereignisse, die seinen Bestand ändern (``aggregator.BESTAND_PRODUCERS``), also erst,
-#: wenn die Änderung abrufbar ist; ``modified`` des Bestands nur mit einem Ereignis (Ingestor); nichtöffentliche
-#: Tagesordnungspunkte des Bestands mit ``deleted: true``; Session meldet auch Körperschaft, Wahlperioden, Gremien,
-#: Personen und Mitgliedschaften (#860, mit ``SESSION_EVENTS``); Angaben, die mandari selbst ergänzt (Text, Seitenzahl,
-#: Größe, Prüfsumme, Sperre einer Datei, Zusammenfassung und Antragsteller einer Vorlage), melden öffentliche
-#: Ereignisse (``hub.ris.anreicherung``, Ingestor ``enriched_events``); Dateien an nichtöffentlichen Tagesordnungspunkten
-#: öffentlich ohne den Punkt; ``modified`` des Bestands ohne Zeitstempel der Quelle ist die letzte Änderung mit
-#: Ereignis (``public_modified_at``, vom Abgleich gesetzt und ohne Ereignis festgehalten). Offen bleibt diese
-#: Muss-Anforderung des Abschnitts „Vollständigkeit und Reihenfolge“:
+#: Snapshot anbietet (``OPARL_CHANGES_ENABLED``); die Session-Schnittstelle nur, wenn der Mandant seine Änderungen
+#: selbst meldet (``SESSION_EVENTS`` aktiv). Nur sie nennt ``kommparl:conformsTo`` (Kapitel 5: nur vollständig erfüllte
+#: Kennungen). Erfüllt sind die Muss-Anforderungen des Abschnitts „Vollständigkeit und Reihenfolge“ (#1229):
 #:
-#: - Session stempelt ``modified`` auch bei Änderungen, die nicht öffentlich sind und kein Ereignis ergeben.
+#: - Einträge für einbettende Objekte, auch die frühere Vorlage einer Datei.
+#: - Einträge erst, wenn die Änderung abrufbar ist: Der Aggregator liest nur Ereignisse, die seinen Bestand ändern
+#:   (``aggregator.BESTAND_PRODUCERS``).
+#: - Jede Änderung eines öffentlichen Objekts ergibt ein öffentliches Ereignis: Session meldet auch Körperschaft,
+#:   Wahlperioden, Gremien, Personen und Mitgliedschaften (#860); Angaben, die mandari selbst ergänzt (Text,
+#:   Seitenzahl, Größe, Prüfsumme und Sperre einer Datei, Zusammenfassung und Antragsteller einer Vorlage), melden
+#:   ``hub.ris.anreicherung`` und der Ingestor (``enriched_events``); Dateien an nichtöffentlichen Tagesordnungspunkten
+#:   öffentlich ohne den Punkt; nichtöffentlich gewordene Tagesordnungspunkte des Bestands mit ``deleted: true``.
+#: - ``modified`` ändert sich nur mit einem Eintrag: im Bestand ohne Zeitstempel der Quelle die letzte Änderung mit
+#:   Ereignis (``public_modified_at``, vom Abgleich gesetzt und ohne Ereignis festgehalten); in Session verschiebt eine
+#:   erfasste Änderung, die nicht öffentlich ist, ``modified`` nicht (``mapping.session.public_modified``).
 #:
 #: Das Profil Snapshot setzt das Profil Änderungsfeed voraus.
-PROFILES_FULFILLED: Final[tuple[str, ...]] = ()
+PROFILES_FULFILLED: Final[tuple[str, ...]] = (PROFILE_CHANGES, PROFILE_SNAPSHOT)
 
 #: Eigenschaften mit Herstellerpräfix, z. B. ``mandari:slug``. ``kommparl:`` ist kein Herstellerpräfix: Solche
 #: Eigenschaften legt die Spezifikation fest, und sie sind nur erlaubt, wenn das Schema sie nennt.

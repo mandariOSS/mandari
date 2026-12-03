@@ -7,13 +7,13 @@ Server-Side Rendering mit Django Templates + HTMX.
 
 from django.db.models import Q, Value
 from django.db.models.functions import Coalesce, NullIf
+from django.http import Http404
 from django.utils import timezone
 from django.views.generic import DetailView, ListView
 
 from hub.ris import selectors as ris_selectors
 
 from ..models import (
-    OParlOrganization,
     withdrawn_q,
 )
 from ..ranking import sort_organizations_by_ranking
@@ -30,7 +30,6 @@ from ._withdrawn import withdrawn_response
 class OrganizationListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, BegrenzteSeitenMixin, ListView):
     """Liste aller Gremien mit Aktiv/Alle-Tabs."""
 
-    model = OParlOrganization
     template_name = "pages/organizations/list.html"
     context_object_name = "organizations"
     paginate_by = 50
@@ -102,9 +101,15 @@ class OrganizationListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, Begren
 class OrganizationDetailView(DetailView):
     """Detailseite eines Gremiums."""
 
-    model = OParlOrganization
     template_name = "pages/organizations/detail.html"
     context_object_name = "organization"
+
+    def get_object(self, queryset=None):
+        # In jedem Zustand: Zurückgenommenes zeigt ``get`` als solches an
+        organization = ris_selectors.organization_by_id(self.kwargs.get(self.pk_url_kwarg))
+        if organization is None:
+            raise Http404("Gremium nicht gefunden")
+        return organization
 
     def get(self, request, *args, **kwargs):
         # Von mandari Session zurückgenommen (gelöscht, Mandant deaktiviert): kein Inhalt
