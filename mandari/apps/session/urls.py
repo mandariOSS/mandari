@@ -875,6 +875,16 @@ urlpatterns = [
         name="user_roles_update",
     ),
     path(
+        "<slug:tenant_slug>/settings/users/<uuid:session_user_id>/zuweisungen/",
+        views.UserAssignmentsView.as_view(),
+        name="user_assignments",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/users/<uuid:session_user_id>/zuweisungen/<uuid:assignment_id>/aufheben/",
+        views.UserAssignmentRevokeView.as_view(),
+        name="user_assignment_revoke",
+    ),
+    path(
         "<slug:tenant_slug>/settings/users/<uuid:session_user_id>/deactivate/",
         views.UserDeactivateView.as_view(),
         name="user_deactivate",

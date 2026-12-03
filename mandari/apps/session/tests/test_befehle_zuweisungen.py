@@ -216,3 +216,58 @@ def test_deaktivierter_zugang(
     ziel.save(update_fields=["is_active"])
     antwort = api(admin, tenant, z.ANLEGEN, _inhalt(ziel, rollen["clerk"], scope_type="amt", scope_id=str(bauamt.pk)))
     assert antwort.status_code == 409
+
+
+# =============================================================================
+# Oberfläche: Einstellungen › Benutzer › Rechte mit Geltungsbereich
+# =============================================================================
+
+
+@pytest.mark.parametrize("neu", [False, True])
+def test_seite_zuweisen_und_aufheben(
+    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization, neu: bool
+) -> None:
+    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=neu)
+    admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant, rollen["viewer"])
+    client = Client()
+    client.force_login(admin.user)
+    seite = f"/session/{tenant.slug}/settings/users/{ziel.pk}/zuweisungen/"
+    inhalt = client.get(seite).content.decode()
+    assert "Rolle zuweisen" in inhalt and "Bauamt" in inhalt
+    # Administrator-Rollen stehen nicht zur Wahl
+    assert f'value="{rollen["admin"].pk}"' not in inhalt
+    assert (
+        f"/settings/users/{ziel.pk}/zuweisungen/"
+        in client.get(f"/session/{tenant.slug}/settings/users/").content.decode()
+    )
+
+    antwort = client.post(
+        seite,
+        {"role": str(rollen["clerk"].pk), "bereich": f"amt:{bauamt.pk}", "gueltig_bis": "", "note": "Zuständigkeit"},
+    )
+    assert antwort.status_code == 302
+    zuweisung = SessionRoleAssignment.objects.get(user=ziel, role=rollen["clerk"], revoked_at__isnull=True)
+    assert "Zuständigkeit" in client.get(seite).content.decode()
+
+    aufheben = f"/session/{tenant.slug}/settings/users/{ziel.pk}/zuweisungen/{zuweisung.pk}/aufheben/"
+    assert client.post(aufheben).status_code == 302
+    zuweisung.refresh_from_db()
+    assert zuweisung.revoked_at is not None
+
+
+@pytest.mark.parametrize("neu", [False, True])
+def test_seite_ohne_schalter_nur_hinweis(tenant: SessionTenant, rollen: dict[str, SessionRole], neu: bool) -> None:
+    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=neu, scoped_permissions_enabled=False)
+    admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant)
+    client = Client()
+    client.force_login(admin.user)
+    inhalt = client.get(f"/session/{tenant.slug}/settings/users/{ziel.pk}/zuweisungen/").content.decode()
+    assert "nicht eingeschaltet" in inhalt and "Rolle zuweisen" not in inhalt
+    assert "/zuweisungen/" not in client.get(f"/session/{tenant.slug}/settings/users/").content.decode()
+
+
+def test_seite_nur_mit_dem_recht_konten_zu_verwalten(tenant: SessionTenant, rollen: dict[str, SessionRole]) -> None:
+    lesend, ziel = _konto(tenant, rollen["viewer"]), _konto(tenant)
+    client = Client()
+    client.force_login(lesend.user)
+    assert client.get(f"/session/{tenant.slug}/settings/users/{ziel.pk}/zuweisungen/").status_code == 403
