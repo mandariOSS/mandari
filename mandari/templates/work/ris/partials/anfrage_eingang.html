@@ -2,7 +2,8 @@
 Eingang per Weiterleitung auf „Anfrage beantworten“ (Issue #1488, Schritt 5, apps.work.ris.eingang): Adresse der
 Organisation, die eigenen weitergeleiteten Anfragen mit „Übernehmen“ (füllt das Formular) und „Verwerfen“, für die
 Verwaltung (organization.edit) Ein, Aus und neue Adresse. Kontext: eingang (AnfrageEingang oder None), eingang_adresse,
-eingang_verwalten, eingegangen (Liste aus eingang.offene). Nur, wenn die Installation einen Eingang hat.
+eingang_verwalten, eingegangen (Liste aus eingang.offene, partials/anfrage_eingegangen.html). Nur, wenn die
+Installation einen Eingang hat.
 {% endcomment %}
 {% load befehle %}
 <c-rahmen.abschnitt titel="Weitergeleitete Anfragen" titel_id="eingang-titel" class="xl:col-start-2" data-testid="anfrage-eingang">
@@ -13,24 +14,7 @@ eingang_verwalten, eingegangen (Liste aus eingang.offene). Nur, wenn die Install
     {% else %}
     <p class="mt-1 text-sm text-gray-800 dark:text-gray-200">Der Eingang per Weiterleitung ist für Ihre Organisation nicht eingeschaltet.</p>
     {% endif %}
-    {% if eingegangen %}
-    <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 text-sm" data-testid="anfrage-eingegangen">
-        {% for eintrag in eingegangen %}
-        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-            <span class="flex min-w-0 flex-1 flex-col wrap-break-word">{{ eintrag.betreff }}<time datetime="{{ eintrag.eingegangen_am|date:'c' }}" class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ eintrag.eingegangen_am|date:"d.m.Y, H:i" }} Uhr</time></span>
-            <c-ui.button href="?eingang={{ eintrag.id }}" size="sm" variant="secondary" aria-label="„{{ eintrag.betreff }}“ ins Formular übernehmen">Übernehmen</c-ui.button>
-            <form method="post" action="{% url 'work:ris_anfrage_eingang_verwerfen' org_slug=organization.slug %}" id="eingang-verwerfen-{{ eintrag.id }}">
-                {% csrf_token %}
-                {% idempotenzschluessel %}
-                <input type="hidden" name="eingang" value="{{ eintrag.id }}">
-                <c-ui.button size="sm" variant="ghost" data-action="confirm-submit" data-target="#eingang-verwerfen-{{ eintrag.id }}"
-                    data-confirm-title="Anfrage verwerfen?" data-confirm-message="Die weitergeleitete Anfrage wird gelöscht." data-confirm-text="Verwerfen" data-confirm-variant="danger"
-                    aria-label="„{{ eintrag.betreff }}“ verwerfen">Verwerfen</c-ui.button>
-            </form>
-        </li>
-        {% endfor %}
-    </ul>
-    {% endif %}
+    {% include "work/ris/partials/anfrage_eingegangen.html" %}
     {% if eingang_verwalten %}
     <div class="mt-3 flex flex-wrap gap-2" data-testid="anfrage-eingang-verwalten">
         {% if eingang and eingang.aktiv %}
