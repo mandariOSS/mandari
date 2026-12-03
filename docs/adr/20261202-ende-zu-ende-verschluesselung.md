@@ -4,7 +4,8 @@
 - Datum: 2026-12-02
 - Issue: #1697 (Welle 0.15)
 - Bezug: [Kryptokonzept](../KRYPTOKONZEPT.md) (serverseitige Verschlüsselung mit Mandantenschlüssel),
-  #1695 (alle Inhalte einer Organisation serverseitig verschlüsselt), #1696 (Schlüssel je Person),
+  #1695 (alle Inhalte einer Organisation serverseitig verschlüsselt), #1696 ([Schlüssel je Person in einem eigenen Tresor](20261202-personenschluessel-tresor.md): Schlüssel auf dem
+  Server; dieses ADR betrifft die Schlüssel auf den Geräten),
   [API-first ohne Ausnahme](20261128-api-first-ohne-ausnahme.md),
   [Frontend: CSP in Stufen](20260909-frontend-komponenten-und-build.md)
 
