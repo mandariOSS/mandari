@@ -97,6 +97,8 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
             erledigt = ausfuehren(request, EINGANG_VERWERFEN, {"inquiry": eingang_id})
             if erledigt.ok:
                 context["eingegangen"] = eingang.offene(ansicht.membership)
+                # Per HTMX tauscht die Antwort nur den Entwurf aus: Liste und Formular außer der Reihe nachziehen
+                context["eingang_erledigt"] = bool(getattr(request, "htmx", False))
             else:
                 context["eingang_id"] = eingang_id
         elif eingang_id:
