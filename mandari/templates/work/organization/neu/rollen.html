@@ -44,7 +44,7 @@ Kontext: RoleListView.
                 </div>
                 {% if role.has_default_definition %}
                 <form method="post" action="{% url 'work:role_reset' org_slug=organization.slug role_id=role.id %}"
-                      x-data @submit.prevent="confirmAction({title: 'Auf Standard zurücksetzen', message: 'Die Berechtigungen der Rolle \'{{ role.name|escapejs }}\' werden auf die Standard-Definition zurückgesetzt. Eigene Anpassungen gehen verloren.', confirmText: 'Zurücksetzen', variant: 'warning'}).then(ok => ok && $el.submit())">
+                      x-data @submit.prevent="$bestaetigtAbsenden({title: 'Auf Standard zurücksetzen', message: 'Die Berechtigungen der Rolle \'{{ role.name|escapejs }}\' werden auf die Standard-Definition zurückgesetzt. Eigene Anpassungen gehen verloren.', confirmText: 'Zurücksetzen', variant: 'warning'})">
                     {% csrf_token %}
                     {% idempotenzschluessel %}
                     <c-ui.button type="submit" size="sm" variant="ghost" icon="rotate-ccw">Zurücksetzen<span class="sr-only"> auf den Standard: {{ role.name }}</span></c-ui.button>

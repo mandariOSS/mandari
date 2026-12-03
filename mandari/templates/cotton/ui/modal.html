@@ -15,7 +15,7 @@ Schließen: Elemente mit data-close-modal im Dialog, Escape, Klick auf den Hinte
     backdrop:bg-gray-900/50 backdrop:backdrop-blur-xs {{ class }}"
     x-data
     @click.self="$el.close()"
-    @click="if ($event.target.closest('[data-close-modal]')) $el.close()"
+    @click="$event.target.closest('[data-close-modal]') && $el.close()"
     {{ attrs }}>
     <div class="flex items-start justify-between gap-4 px-6 pt-6 pb-4 border-b border-gray-200 dark:border-gray-700">
         <h2 id="{{ id }}-title" class="text-lg font-semibold">{{ title }}</h2>

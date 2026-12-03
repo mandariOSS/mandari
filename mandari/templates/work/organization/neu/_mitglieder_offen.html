@@ -23,7 +23,7 @@ member_reject mit Begründung und Rückfrage). Kontext: pending_invitations, pen
                         <c-ui.button type="submit" variant="ghost" size="sm" icon="send">Erneut senden<span class="sr-only">: {{ invitation.email }}</span></c-ui.button>
                     </form>
                     <form method="post" action="{% url 'work:invitation_cancel' org_slug=organization.slug invitation_id=invitation.id %}"
-                          x-data @submit.prevent="confirmAction({title: 'Einladung zurückziehen', message: 'Möchten Sie die Einladung wirklich zurückziehen?', confirmText: 'Zurückziehen', variant: 'warning'}).then(ok => ok && $el.submit())">
+                          x-data @submit.prevent="$bestaetigtAbsenden({title: 'Einladung zurückziehen', message: 'Möchten Sie die Einladung wirklich zurückziehen?', confirmText: 'Zurückziehen', variant: 'warning'})">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="ghost" size="sm" icon="x" class="text-red-700 dark:text-red-400">Zurückziehen<span class="sr-only">: {{ invitation.email }}</span></c-ui.button>
@@ -49,7 +49,7 @@ member_reject mit Begründung und Rückfrage). Kontext: pending_invitations, pen
                         <c-ui.button type="submit" size="sm" variant="secondary" icon="check">Freischalten<span class="sr-only">: {{ membership.user.email }}</span></c-ui.button>
                     </form>
                     <form method="post" action="{% url 'work:member_reject' org_slug=organization.slug membership_id=membership.id %}" class="flex flex-wrap items-center gap-2"
-                          x-data @submit.prevent="confirmAction({title: 'Registrierung ablehnen', message: 'Die Anfrage wird gelöscht und die Person per E-Mail informiert.', confirmText: 'Ablehnen', variant: 'danger'}).then(ok => ok && $el.submit())">
+                          x-data @submit.prevent="$bestaetigtAbsenden({title: 'Registrierung ablehnen', message: 'Die Anfrage wird gelöscht und die Person per E-Mail informiert.', confirmText: 'Ablehnen', variant: 'danger'})">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
                         <label for="reason-{{ membership.id }}" class="sr-only">Begründung für {{ membership.user.email }} (optional)</label>

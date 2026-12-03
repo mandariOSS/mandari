@@ -44,7 +44,9 @@ def tenant_for_organization(organization: Organization) -> SessionTenant | None:
     )
     if connection is None or not _token_valid(connection):
         return None
-    tenant: SessionTenant = connection.tenant
+    # Verbindungen zu einer anderen Installation haben keinen Mandanten hier (Issue #542); der Filter oben schließt
+    # sie schon aus, der Typ kennt das aber nicht
+    tenant: SessionTenant | None = connection.tenant
     return tenant
 
 

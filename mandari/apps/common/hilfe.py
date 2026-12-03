@@ -42,6 +42,7 @@ SEITEN: dict[str, str] = {
     "faq": "work/haeufige-fragen/",
     "fraktions_api": "work/fraktions-api/",
     "eigene_anwendungen": "schnittstelle/eigene-anwendungen/",
+    "anmeldedienst": "session/anmeldedienst/",
     "termine_einbinden": "work/termine-einbinden/",
     "beschluesse": "work/beschluesse/",
     "datenschutz_avv": "datenschutz/avv-muster/",

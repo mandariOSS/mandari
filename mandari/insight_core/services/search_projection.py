@@ -197,6 +197,100 @@ def _iter_files(kennungen: list[uuid.UUID]) -> Iterator[tuple[uuid.UUID, dict[st
     Texte danach in Abschnitten von ``_CHUNK_FILES``. Je Block also 1 + höchstens 5 + Block/``_CHUNK_FILES``
     Abfragen, gleich an wie vielen Vorgängen und Sitzungen die Dateien hängen.
     """
+    for kennung, obj, kontext in _iter_file_objects(kennungen):
+        yield kennung, (None if obj is None else file_to_doc(_mit_suchtext(obj), context_info=kontext))
+
+
+def iter_files_with_text(ids: Iterable[uuid.UUID]) -> Iterator[tuple[uuid.UUID, dict[str, Any] | None, str | None]]:
+    """
+    Wie ``iter_documents("files", …)`` und dazu der Text der Datei, wie er im Bestand steht (auf
+    ``INDEX_TEXT_MAX_CHARS`` gekürzt, ohne weitere Bereinigung), für die Abschnitte der Vektorsuche (Issue #1694):
+    Ihre Lage im Text gilt so auch für ``file_text_spans``. Ohne Text im Suchdokument (etwa wegen Angaben zu
+    Privatpersonen im Vorgang) ist auch der Text ``None``.
+    """
+    for kennung, obj, kontext in _iter_file_objects(list(dict.fromkeys(ids))):
+        if obj is None:
+            yield kennung, None, None
+            continue
+        dokument = file_to_doc(_mit_suchtext(obj), context_info=kontext)
+        yield kennung, dokument, (obj.text_content or None) if dokument.get("text_content") else None
+
+
+def file_text_spans(spans: Iterable[tuple[uuid.UUID, int, int]]) -> dict[tuple[uuid.UUID, int, int], str]:
+    """
+    Ausschnitte ``text_content[anfang:ende]`` aus Dateien, die in den Suchindex gehören (Fundstellen der Vektorsuche,
+    Issue #1694); eine Abfrage für alle. Je Datei wird nur der Bereich gelesen, der ihre Ausschnitte umfasst.
+
+    Regeln wie im Suchdokument (``file_to_doc``): Dateien zurückgenommener Vorgänge und Sitzungen fehlen, ebenso
+    Ausschnitte bei kritischem Personenbezug nach Art und Titel des Vorgangs oder mit Angaben zu Privatpersonen im
+    Ausschnitt (Issue #1560). Angaben in einem anderen Dokument des Vorgangs prüft das Abonnement ``vektorindex``: Es
+    löscht dann die Abschnitte aller Dateien des Vorgangs. Die Prüfung aller Texte je Seite der Suche wäre zu teuer.
+    """
+    from django.db.models import Case, CharField, Value, When
+
+    from insight_core.models import withdrawn_q
+
+    bereiche: dict[uuid.UUID, tuple[int, int]] = {}
+    gewuenscht = list(dict.fromkeys(spans))
+    for kennung, anfang, ende in gewuenscht:
+        von, bis = bereiche.get(kennung, (anfang, ende))
+        bereiche[kennung] = (min(von, anfang), max(bis, ende))
+    if not bereiche:
+        return {}
+    teil = Case(
+        *(
+            When(pk=kennung, then=Substr("text_content", von + 1, max(0, bis - von)))
+            for kennung, (von, bis) in bereiche.items()
+        ),
+        default=Value(""),
+        output_field=CharField(),
+    )
+    dateien = (
+        _indexierbare_dateien()
+        .filter(pk__in=list(bereiche))
+        .exclude(withdrawn_q("paper"))
+        .exclude(withdrawn_q("meeting"))
+        .select_related("paper")
+        .defer("text_content", "raw_json")
+        .annotate(_teil=teil)
+    )
+    ergebnis: dict[tuple[uuid.UUID, int, int], str] = {}
+    for datei in dateien:
+        von = bereiche[datei.pk][0]
+        for kennung, anfang, ende in gewuenscht:
+            if kennung != datei.pk:
+                continue
+            text = (datei._teil or "")[anfang - von : ende - von]
+            paper = datei.paper if datei.paper_id else None
+            if text and not personenbezug.ohne_volltext(paper, [text], False):
+                ergebnis[(kennung, anfang, ende)] = text
+    return ergebnis
+
+
+def public_agenda_items(meeting_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[tuple[str, str]]]:
+    """
+    Öffentliche Tagesordnungspunkte je Sitzung als ``(Nummer, Name)`` in ihrer Reihenfolge (Abschnitte der
+    Vektorsuche, Issue #1694). Nichtöffentliche und gelöschte Punkte fehlen.
+    """
+    ergebnis: dict[uuid.UUID, list[tuple[str, str]]] = {}
+    zeilen = (
+        OParlAgendaItem.objects.filter(meeting_id__in=list(meeting_ids), public=True, deleted=False)
+        .order_by("meeting_id", "order", "number")
+        .values_list("meeting_id", "number", "name")
+    )
+    for meeting_id, nummer, name in zeilen:
+        if name:
+            ergebnis.setdefault(meeting_id, []).append((str(nummer or "").strip(), str(name).strip()))
+    return ergebnis
+
+
+def full_build_ids(index: str, body_ids: Iterable[uuid.UUID] = ()) -> Iterator[uuid.UUID]:
+    """Kennungen aller Objekte eines Index für einen Vollbau, auf Kommunen begrenzt (leer = alle), nach Kennung."""
+    yield from _bestand(index, body_ids).order_by("pk").values_list("pk", flat=True).iterator(chunk_size=_CHUNK * 10)
+
+
+def _iter_file_objects(kennungen: list[uuid.UUID]) -> Iterator[tuple[uuid.UUID, Any, dict[str, Any]]]:
+    """Dateien mit vorgeladenem, gekürztem Text und ihrem Kontext; ``None`` für Dateien außerhalb des Index."""
     for start in range(0, len(kennungen), _CHUNK):
         block = kennungen[start : start + _CHUNK]
         koepfe = {
@@ -209,7 +303,7 @@ def _iter_files(kennungen: list[uuid.UUID]) -> Iterator[tuple[uuid.UUID, dict[st
             for kennung in abschnitt:
                 obj = objekte.pop(kennung, None)
                 if obj is None:
-                    yield kennung, None
+                    yield kennung, None, {}
                     continue
                 kopf = koepfe.get(kennung)
                 if kopf is None or (kopf.paper_id, kopf.meeting_id) != (obj.paper_id, obj.meeting_id):
@@ -217,7 +311,7 @@ def _iter_files(kennungen: list[uuid.UUID]) -> Iterator[tuple[uuid.UUID, dict[st
                     kontext = file_contexts([obj]).get(kennung, {})
                 else:
                     kontext = kontexte.get(kennung, {})
-                yield kennung, file_to_doc(_mit_suchtext(obj), context_info=kontext)
+                yield kennung, obj, kontext
 
 
 def related_paper_ids(aggregate_type: str, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, uuid.UUID]:

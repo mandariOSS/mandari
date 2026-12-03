@@ -50,6 +50,13 @@ class SessionConfig(AppConfig):
 
         konten_anbinden()
 
+        # Anmeldedienst (Issue #95): nach dem zweiten Schritt von mandari die wartende Anmeldung übernehmen
+        from django.contrib.auth.signals import user_logged_in
+
+        from .sso import anmeldung_uebernehmen
+
+        user_logged_in.connect(anmeldung_uebernehmen, dispatch_uid="session_sso_anmeldung_uebernehmen")
+
         # Abgeschaltet (MODUL_SESSION=aus, Issue #1594): keine Befehle, keine Bereiche der Schnittstelle
         from apps.common import module
 

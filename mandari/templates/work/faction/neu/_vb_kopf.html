@@ -32,17 +32,17 @@ empfaenger, membership.
         {% endfor %}
     </ol>
     <div class="fs-kopf-aktionen">
-        <div class="wf-menue-anker" x-data="{ offen: false }" @click.outside="offen = false" @keydown.escape="offen = false">
+        <div class="wf-menue-anker" x-data="menue" @click.outside="offen = false" @keydown.escape="offen = false">
             <button type="button" class="wf-knopf wf-leise wf-ik" aria-haspopup="menu" aria-label="Weitere Aktionen"
                     :aria-expanded="offen ? 'true' : 'false'" @click="offen = !offen" data-testid="fs-weitere">
                 <i data-lucide="ellipsis" aria-hidden="true"></i>
             </button>
             <div class="wf-menue rechts" role="menu" x-show="offen" x-cloak>
                 {% if can_edit %}
-                <button type="button" role="menuitem" @click="offen = false; $dispatch('open-edit-meeting')"><i data-lucide="pencil" aria-hidden="true"></i>Sitzung bearbeiten …</button>
+                <button type="button" role="menuitem" @click="melden('open-edit-meeting')"><i data-lucide="pencil" aria-hidden="true"></i>Sitzung bearbeiten …</button>
                 {% endif %}
                 {% if eingeladen and darf_einladen and meeting.status in 'planned,invited' %}
-                <button type="button" role="menuitem" @click="offen = false; document.getElementById('fs-aktualisieren').showModal()"><i data-lucide="refresh-cw" aria-hidden="true"></i>Aktualisierung senden …</button>
+                <button type="button" role="menuitem" @click="dialog('fs-aktualisieren')"><i data-lucide="refresh-cw" aria-hidden="true"></i>Aktualisierung senden …</button>
                 {% endif %}
                 {% if meeting.status == 'draft' and can_edit %}
                 <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
@@ -54,7 +54,7 @@ empfaenger, membership.
                 </form>
                 {% endif %}
                 {% if can_manage_attendance %}
-                <button type="button" role="menuitem" @click="offen = false; $dispatch('open-add-attendee')"><i data-lucide="user-plus" aria-hidden="true"></i>Teilnehmer hinzufügen …</button>
+                <button type="button" role="menuitem" @click="melden('open-add-attendee')"><i data-lucide="user-plus" aria-hidden="true"></i>Teilnehmer hinzufügen …</button>
                 {% endif %}
                 {% if meeting.status != 'completed' and meeting.status != 'cancelled' %}
                 {% if meeting.is_virtual and meeting.video_link %}
@@ -88,7 +88,7 @@ empfaenger, membership.
                 </form>
                 {% endif %}
                 {% if can_delete %}
-                <button type="button" role="menuitem" aria-haspopup="dialog" aria-controls="delete-meeting-modal" @click="offen = false; $dispatch('open-delete-meeting')"><i data-lucide="trash-2" aria-hidden="true"></i>Sitzung löschen …</button>
+                <button type="button" role="menuitem" aria-haspopup="dialog" aria-controls="delete-meeting-modal" @click="melden('open-delete-meeting')"><i data-lucide="trash-2" aria-hidden="true"></i>Sitzung löschen …</button>
                 {% endif %}
             </div>
         </div>
@@ -100,7 +100,7 @@ empfaenger, membership.
     <p class="fs-info-text"><b>{{ info.fett }}</b> {{ info.text }}</p>
     <div class="fs-info-aktionen">
         {% if info.versand %}
-        <button type="button" class="wf-knopf wf-klein" @click="document.getElementById('fs-versand').showModal()" aria-haspopup="dialog"><i data-lucide="mail" aria-hidden="true"></i>Versandergebnis</button>
+        <button type="button" class="wf-knopf wf-klein" @click="$dialogOeffnen('fs-versand')" aria-haspopup="dialog"><i data-lucide="mail" aria-hidden="true"></i>Versandergebnis</button>
         {% endif %}
         {% if info.starten and can_start %}
         <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
@@ -111,7 +111,7 @@ empfaenger, membership.
         </form>
         {% endif %}
         {% if info.aktion == "einladen" %}
-        <button type="button" class="wf-knopf wf-klein" @click="document.getElementById('fs-einladen').showModal()" aria-haspopup="dialog">Jetzt einladen …</button>
+        <button type="button" class="wf-knopf wf-klein" @click="$dialogOeffnen('fs-einladen')" aria-haspopup="dialog">Jetzt einladen …</button>
         {% elif info.aktion == "freigeben" %}
         <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" data-confirm="Einladungsversand jetzt freigeben?">
             {% csrf_token %}
@@ -119,10 +119,10 @@ empfaenger, membership.
             <input type="hidden" name="action" value="release_invitations">
             <button type="submit" class="wf-knopf wf-klein wf-haupt">Versand freigeben</button>
         </form>
-        {% if darf_einladen %}<button type="button" class="wf-knopf wf-klein" @click="document.getElementById('fs-einladen').showModal()" aria-haspopup="dialog">Jetzt einladen …</button>{% endif %}
+        {% if darf_einladen %}<button type="button" class="wf-knopf wf-klein" @click="$dialogOeffnen('fs-einladen')" aria-haspopup="dialog">Jetzt einladen …</button>{% endif %}
         {% elif info.aktion == "aktualisieren" %}
         {# Beide Wege gleichwertig (Issue #1285): Eine Änderung nach dem Versand braucht keine E-Mail #}
-        <button type="button" class="wf-knopf wf-klein" @click="document.getElementById('fs-aktualisieren').showModal()" aria-haspopup="dialog">Aktualisierung senden …</button>
+        <button type="button" class="wf-knopf wf-klein" @click="$dialogOeffnen('fs-aktualisieren')" aria-haspopup="dialog">Aktualisierung senden …</button>
         <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">
             {% csrf_token %}
             {% idempotenzschluessel %}
@@ -130,11 +130,11 @@ empfaenger, membership.
             <button type="submit" class="wf-knopf wf-klein" data-testid="fs-ohne-aktualisierung">Ohne Aktualisierung übernehmen</button>
         </form>
         {% elif info.aktion == "bestaetigen" %}
-        <button type="button" class="wf-knopf wf-klein wf-haupt" @click="document.getElementById('fs-bestaetigen').showModal()" aria-haspopup="dialog">Anwesenheit bestätigen …</button>
+        <button type="button" class="wf-knopf wf-klein wf-haupt" @click="$dialogOeffnen('fs-bestaetigen')" aria-haspopup="dialog">Anwesenheit bestätigen …</button>
         {% elif info.aktion == "genehmigen" %}
-        <button type="button" class="wf-knopf wf-klein" @click="document.getElementById('fs-genehmigen').showModal()" aria-haspopup="dialog">Direkt genehmigen …</button>
+        <button type="button" class="wf-knopf wf-klein" @click="$dialogOeffnen('fs-genehmigen')" aria-haspopup="dialog">Direkt genehmigen …</button>
         {% elif info.aktion == "nachtrag" %}
-        <button type="button" class="wf-knopf wf-klein" @click="document.getElementById('fs-nachtrag').showModal()" aria-haspopup="dialog">Nachtrag erfassen</button>
+        <button type="button" class="wf-knopf wf-klein" @click="$dialogOeffnen('fs-nachtrag')" aria-haspopup="dialog">Nachtrag erfassen</button>
         {% elif info.aktion == "starten" %}
         {% if can_start %}
         <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}">

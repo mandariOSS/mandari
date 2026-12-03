@@ -201,6 +201,7 @@ class TestLeitstelleUndVerbindung:
     def test_fraktion_ist_mit_mandant_a_verbunden(self) -> None:
         ausfuehren("--profil", "stadtstaat")
         verbindung = AdministrationConnection.objects.get(organization__slug=DEMO_ORG_SLUG)
+        assert verbindung.tenant is not None
         assert verbindung.tenant.slug == DEMO_SESSION_SLUG
         assert ris_submission.connection_state(verbindung) == (True, "")
         token = cast(Any, verbindung).get_token()

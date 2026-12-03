@@ -98,6 +98,23 @@ def _robots_ohne_netz(request, monkeypatch):
     monkeypatch.setattr(robots, "_fetch", lambda url, *args, **kwargs: (404, b""))
 
 
+@pytest.fixture(autouse=True)
+def _migrationstests_im_klartext(request: pytest.FixtureRequest) -> Iterator[None]:
+    """
+    Migrationstests (Kennzeichen ``migrationen``, ``apps.common.tests.testlauf``) legen ihre Daten im Klartext an, wie
+    vor der Verschlüsselung (#1695): Sie spielen Migrationen zurück, und mit Geheimtext hielte die Rückweg-Sperre
+    (``apps/common/migration_rueckweg.py``) den Rückweg zu Recht an. Als automatische Fixture greift das vor den
+    Fixtures, die Daten anlegen.
+    """
+    if request.node.get_closest_marker("migrationen") is None:
+        yield
+        return
+    from django.test import override_settings
+
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        yield
+
+
 @pytest.fixture
 def echte_robots():
     """Echte robots.txt-Prüfung im Test; den Abruf (``robots._fetch``) bildet der Test selbst nach."""
