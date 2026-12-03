@@ -10,7 +10,7 @@ Kette. Jede Handlung aus einer Vertretung steht mit „in Vertretung für …“
 from __future__ import annotations
 
 import importlib
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, cast
@@ -52,7 +52,10 @@ from apps.session.services.four_eyes_service import PROCESS_PAPER, ApprovalError
 
 pytestmark = pytest.mark.django_db
 
-HEUTE = timezone.localdate()
+
+def heute() -> date:
+    """Heute, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate()
 
 
 # =============================================================================
@@ -80,8 +83,8 @@ def _client(session_user: SessionUser) -> Client:
 
 
 def _vertretung(principal: SessionUser, deputy: SessionUser, **kwargs: Any) -> SessionDelegation:
-    kwargs.setdefault("start_date", HEUTE)
-    kwargs.setdefault("end_date", HEUTE + timedelta(days=7))
+    kwargs.setdefault("start_date", heute())
+    kwargs.setdefault("end_date", heute() + timedelta(days=7))
     return SessionDelegation.objects.create(tenant=principal.tenant, principal=principal, deputy=deputy, **kwargs)
 
 
@@ -205,7 +208,7 @@ class TestVorlagenfreigabe:
         paper = _vorlage(tenant, _nutzer(tenant, "autorin"))
         sachbearbeitung = _nutzer(tenant, "sb", "edit_papers")
         with _Anfrage(sachbearbeitung):
-            paper.deadline = HEUTE
+            paper.deadline = heute()
             paper.save()
         paper.refresh_from_db()
         assert paper.content_edited_by is None
@@ -287,17 +290,20 @@ class TestVertretung:
         assert "in Vertretung für leitung@example.org".encode() in protokoll.content
 
     @pytest.mark.parametrize(
-        "zeitraum",
-        [
-            {"start_date": HEUTE - timedelta(days=10), "end_date": HEUTE - timedelta(days=1)},
-            {"start_date": HEUTE + timedelta(days=1), "end_date": HEUTE + timedelta(days=5)},
-            {"revoked_at": timezone.now()},
-        ],
+        ("beginn", "ende", "aufgehoben"),
+        [(-10, -1, False), (1, 5, False), (0, 7, True)],
         ids=["vergangen", "geplant", "aufgehoben"],
     )
-    def test_vertretung_wirkt_nur_im_zeitraum(self, zeitraum: dict[str, Any]) -> None:
+    def test_vertretung_wirkt_nur_im_zeitraum(self, beginn: int, ende: int, aufgehoben: bool) -> None:
+        """Tage ab heute erst im Test rechnen: Beim Sammeln über Mitternacht wäre „geplant“ sonst schon heute."""
         _tenant_, leitung, vertretung, paper = self._welt()
-        _vertretung(leitung, vertretung, **zeitraum)
+        _vertretung(
+            leitung,
+            vertretung,
+            start_date=heute() + timedelta(days=beginn),
+            end_date=heute() + timedelta(days=ende),
+            revoked_at=timezone.now() if aufgehoben else None,
+        )
 
         assert "approve_papers" not in SessionPermissionChecker(_frisch(vertretung)).permissions
         response = _aktion(_client(vertretung), paper, "approve")
@@ -321,10 +327,10 @@ class TestVertretung:
         fremde_leitung = _nutzer(fremd, "fremde-leitung", "approve_papers", admin=True)
         # Unmittelbar in der Datenbank angelegt (an allen Prüfungen vorbei): wirkt trotzdem nicht
         SessionDelegation.objects.create(
-            tenant=tenant, principal=fremde_leitung, deputy=vertretung, start_date=HEUTE, end_date=HEUTE
+            tenant=tenant, principal=fremde_leitung, deputy=vertretung, start_date=heute(), end_date=heute()
         )
         SessionDelegation.objects.create(
-            tenant=fremd, principal=fremde_leitung, deputy=vertretung, start_date=HEUTE, end_date=HEUTE
+            tenant=fremd, principal=fremde_leitung, deputy=vertretung, start_date=heute(), end_date=heute()
         )
 
         assert delegation_service.incoming(_frisch(vertretung)) == []
@@ -334,8 +340,8 @@ class TestVertretung:
                 tenant,
                 principal=fremde_leitung,
                 deputy=vertretung,
-                start_date=HEUTE,
-                end_date=HEUTE,
+                start_date=heute(),
+                end_date=heute(),
                 scopes=["approvals"],
                 created_by=None,
             )
@@ -546,7 +552,7 @@ class TestSitzungsgeld:
             tenant=tenant,
             person=person,
             rate=rate,
-            period=HEUTE.replace(day=1),
+            period=heute().replace(day=1),
             amount=rate.amount,
             created_by=approver,
         )
@@ -688,8 +694,8 @@ class TestEinstellungen:
             {
                 "principal": str(leitung.id),
                 "deputy": str(vertretung.id),
-                "start_date": HEUTE.isoformat(),
-                "end_date": (HEUTE + timedelta(days=14)).isoformat(),
+                "start_date": heute().isoformat(),
+                "end_date": (heute() + timedelta(days=14)).isoformat(),
                 "scopes": ["approvals", "notifications"],
             },
         )
@@ -731,8 +737,8 @@ class TestEinstellungen:
         post = {
             "principal": str(nutzer["leitung"].id),
             "deputy": str(nutzer[daten.get("deputy", "vertretung")].id),
-            "start_date": (HEUTE + timedelta(days=daten.get("start_date", 0))).isoformat(),
-            "end_date": (HEUTE + timedelta(days=daten.get("end_date", 7))).isoformat(),
+            "start_date": (heute() + timedelta(days=daten.get("start_date", 0))).isoformat(),
+            "end_date": (heute() + timedelta(days=daten.get("end_date", 7))).isoformat(),
             "scopes": daten.get("scopes", ["approvals"]),
         }
         response = _client(admin).post(f"/session/{tenant.slug}/settings/delegations/create/", post)
@@ -753,8 +759,8 @@ class TestEinstellungen:
             {
                 "principal": str(fremde[0].id),
                 "deputy": str(eigene.id),
-                "start_date": HEUTE.isoformat(),
-                "end_date": HEUTE.isoformat(),
+                "start_date": heute().isoformat(),
+                "end_date": heute().isoformat(),
                 "scopes": ["approvals"],
             },
         )
@@ -780,8 +786,8 @@ class TestEinstellungen:
             {
                 "principal": str(leitung.id),
                 "deputy": str(vertretung.id),
-                "start_date": HEUTE.isoformat(),
-                "end_date": HEUTE.isoformat(),
+                "start_date": heute().isoformat(),
+                "end_date": heute().isoformat(),
                 "scopes": ["approvals"],
             },
         )

@@ -139,11 +139,17 @@ def test_unbekannter_mandant(tenant: SessionTenant, token: tuple[SessionAPIToken
 
 @pytest.mark.parametrize(
     "aenderung",
-    [{"can_submit_applications": False}, {"is_active": False}, {"expires_at": timezone.now() - timedelta(days=1)}],
+    # Zeitwerte als Funktion: erst im Test rechnen, nicht beim Sammeln (test_testdaten_ohne_importdatum.py)
+    [
+        {"can_submit_applications": False},
+        {"is_active": False},
+        {"expires_at": lambda: timezone.now() - timedelta(days=1)},
+    ],
 )
 def test_token_ohne_einreichungsrecht_oder_abgelaufen(
     tenant: SessionTenant, token: tuple[SessionAPIToken, str], aenderung: dict[str, Any]
 ) -> None:
+    aenderung = {feld: wert() if callable(wert) else wert for feld, wert in aenderung.items()}
     SessionAPIToken.objects.filter(pk=token[0].pk).update(**aenderung)
     problem = _abgelehnt(_befehl(tenant, commands.token_actor_ref(token[0])))
     assert (problem.status, problem.kind) == (403, "keine-berechtigung")
