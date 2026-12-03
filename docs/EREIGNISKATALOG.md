@@ -257,6 +257,8 @@ die diese Person nennen, im Journal geleert.
 | `work.appointment_poll.decide` | Befehl | 1 | `apps.work` | intern | Terminumfrage festlegen |
 | `work.appointment_poll.delete` | Befehl | 1 | `apps.work` | intern | Terminumfrage löschen |
 | `work.appointment_poll.respond` | Befehl | 1 | `apps.work` | intern | Auf eine Terminumfrage antworten |
+| `work.appointment_poll.revoke_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage widerrufen |
+| `work.appointment_poll.share_link` | Befehl | 1 | `apps.work` | intern | Link für Gäste einer Terminumfrage setzen |
 | `work.approval.decide` | Befehl | 1 | `apps.work` | intern | Freigabe entscheiden |
 | `work.approval.request` | Befehl | 1 | `apps.work` | intern | Freigabe anfragen |
 | `work.calendar_feed.regenerate` | Befehl | 1 | `apps.work` | personenbezogen | Kalender-Feed erneuern |
@@ -7826,6 +7828,7 @@ Beispiel 1:
 | `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort des späteren Termins. |
 | `description` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung; sie liegt verschlüsselt. |
 | `answer_by` | nein | Zeichenkette oder null (date) | Frist für die Antworten. |
+| `results_visibility` | nein | Code: `immer`, `nach_antwort`, `nach_frist` | Wann Gefragte und Gäste die Antworten der anderen sehen: immer, erst nach der eigenen Antwort oder erst nach der Antwortfrist; ohne Angabe immer. Wer die Umfrage ändern darf, sieht sie immer. |
 | `ask` | nein | Code: `alle`, `art`, `auswahl` | Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; ohne Angabe alle. |
 | `meeting_type` | nein | Zeichenkette oder null (uuid) | Sitzungsart, deren Teilnehmende gefragt werden. |
 | `asked` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Gefragten bei ausgewählten Mitgliedern. |
@@ -7946,6 +7949,50 @@ Beispiel 1:
       "choice": "notfalls"
     }
   ]
+}
+```
+
+### work.appointment_poll.revoke_link v1
+
+**Link für Gäste einer Terminumfrage widerrufen.** Widerruft den Link für Gäste einer Terminumfrage (Issue #1489); auch die eigenen Links der Gäste gelten danach nicht mehr, ihre Antworten bleiben in der Umfrage. Die Quittung sagt unter revoked, ob es einen Link gab. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.revoke_link/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.revoke_link/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.appointment_poll.share_link v1
+
+**Link für Gäste einer Terminumfrage setzen.** Setzt einen Link, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Das Token erzeugt der Aufrufer, gespeichert wird nur sein Hash; die Adresse lautet /work/umfrage/antworten/&lt;token&gt;/. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.appointment_poll.share_link/v1.json`](../mandari/hub/contracts/schemas/work.appointment_poll.share_link/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `appointment_poll` | ja | Zeichenkette (uuid) | Kennung der Terminumfrage. |
+| `token` | ja | Zeichenkette (Muster `^[A-Za-z0-9_-]{8,255}$`) | Token des neuen Links, URL-tauglich, mindestens 32 Zeichen. |
+
+Beispiel 1:
+
+```json
+{
+  "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "token": "Q2hhbmdlTWVQbGVhc2UtVGhpc0lzQW5FeGFtcGxlVG9rZW4"
 }
 ```
 

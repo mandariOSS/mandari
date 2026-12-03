@@ -251,8 +251,8 @@ def uebersicht(umfrage: Terminumfrage, membership: Any) -> dict[str, Any]:
     from .gaeste import namen as gast_namen
 
     gaeste = gast_namen(list(umfrage.gaeste.all()))
-    for antwort in UmfrageGastAntwort.objects.filter(vorschlag__in=vorschlaege):
-        antworten[antwort.vorschlag_id][antwort.gast_id] = antwort.wahl
+    for gast_antwort in UmfrageGastAntwort.objects.filter(vorschlag__in=vorschlaege):
+        antworten[gast_antwort.vorschlag_id][gast_antwort.gast_id] = gast_antwort.wahl
     alle_namen = {**namen, **gaeste}
     am_tag = _am_selben_tag(umfrage, membership, vorschlaege)
 

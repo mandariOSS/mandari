@@ -31,6 +31,13 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-03
+version = ""
+bereich = "kalender"
+titel = "Terminumfragen erreichen auch Gäste ohne Konto."
+text = """In einer Terminumfrage erzeugen Sie unter „Gäste ohne Konto“ einen Link. Gäste antworten darüber mit ihrem Namen und sehen nur diese Umfrage. Beim Anlegen legen Sie fest, ob die Antworten der anderen sofort, erst nach der eigenen Antwort oder erst nach der Frist sichtbar sind."""
+
+[[eintrag]]
 datum = 2026-12-02
 version = ""
 bereich = "person"

@@ -125,7 +125,7 @@ class _GastSeite(View):
         }
         try:
             gespeichert = gaeste.antworten(umfrage_obj, request.POST.get("name", ""), wahlen, gast)
-        except gaeste.GastFehler as fehler:
+        except gaeste.AntwortAbgelehntError as fehler:
             kontext = _kontext(umfrage_obj, gast, fehler=str(fehler), eingabe_name=request.POST.get("name", ""))
             return self._render(request, kontext, status=422)
         neu = gast is None

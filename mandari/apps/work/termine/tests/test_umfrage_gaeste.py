@@ -79,6 +79,10 @@ def _anlegen(org: Any, mitglied: Any, **felder: Any) -> Terminumfrage:
     return form.speichern(org)
 
 
+def _erster(fertig: Terminumfrage) -> Any:
+    return fertig.vorschlaege.order_by("start").first()
+
+
 def _api(mitglied: Any, befehl: str, inhalt: dict[str, Any]) -> Any:
     client = Client()
     client.force_login(mitglied.user)
@@ -127,7 +131,9 @@ def test_link_nur_als_hash(org: Any, vera: Any, karim: Any) -> None:
 
 def test_link_nur_wer_aendern_darf(org: Any, vera: Any, karim: Any) -> None:
     fertig = _anlegen(org, vera)
-    antwort = _api(karim, "work.appointment_poll.share_link", {"appointment_poll": str(fertig.pk), "token": new_token()})
+    antwort = _api(
+        karim, "work.appointment_poll.share_link", {"appointment_poll": str(fertig.pk), "token": new_token()}
+    )
     assert antwort.status_code == 403
     adresse = reverse("work:terminumfrage_gaeste", kwargs={"org_slug": org.slug, "umfrage_id": fertig.pk})
     client = Client()
@@ -160,7 +166,7 @@ def test_neuer_link_ersetzt_den_alten(org: Any, vera: Any) -> None:
 
 def test_gast_antwortet_und_aendert(org: Any, vera: Any, karim: Any) -> None:
     fertig = _anlegen(org, vera)
-    VorschlagAntwort.objects.create(vorschlag=fertig.vorschlaege.first(), membership=karim, wahl="nein")
+    VorschlagAntwort.objects.create(vorschlag=_erster(fertig), membership=karim, wahl="nein")
     token = _link(org, vera, fertig)
     client = Client()
     seite = client.get(gaeste.link(token))
@@ -214,9 +220,7 @@ def test_nach_frist_und_abschluss_keine_antwort(org: Any, vera: Any) -> None:
     fertig = _anlegen(org, vera, antwort_bis=_tag(-1).isoformat())
     token = _link(org, vera, fertig)
     assert _antworten(Client(), gaeste.link(token), fertig, "Bea").status_code == 422
-    fertig.antwort_bis = None
-    fertig.abgeschlossen_am = timezone.now()
-    fertig.save()
+    Terminumfrage.objects.filter(pk=fertig.pk).update(antwort_bis=None, abgeschlossen_am=timezone.now())
     assert _antworten(Client(), gaeste.link(token), fertig, "Bea").status_code == 422
     assert not UmfrageGast.objects.exists()
 
@@ -262,13 +266,13 @@ def test_gesperrte_organisation(org: Any, vera: Any) -> None:
 def test_ergebnis_nach_eigener_antwort(org: Any, vera: Any, karim: Any) -> None:
     fertig = _anlegen(org, vera, ergebnis_sichtbar=Terminumfrage.ERGEBNIS_NACH_ANTWORT)
     assert fertig.ergebnis_sichtbar == Terminumfrage.ERGEBNIS_NACH_ANTWORT
-    VorschlagAntwort.objects.create(vorschlag=fertig.vorschlaege.first(), membership=vera, wahl="ja")
+    VorschlagAntwort.objects.create(vorschlag=_erster(fertig), membership=vera, wahl="ja")
     vorher = umfrage.uebersicht(fertig, karim)
     assert vorher["ergebnis_verborgen"] and vorher["personen"] == []
     assert all(zeile["ja"] == [] for zeile in vorher["zeilen"])
     # Wer die Umfrage ändern darf, sieht immer alles
     assert not umfrage.uebersicht(fertig, vera)["ergebnis_verborgen"]
-    VorschlagAntwort.objects.create(vorschlag=fertig.vorschlaege.first(), membership=karim, wahl="nein")
+    VorschlagAntwort.objects.create(vorschlag=_erster(fertig), membership=karim, wahl="nein")
     nachher = umfrage.uebersicht(fertig, karim)
     assert not nachher["ergebnis_verborgen"]
     assert any(zeile["ja"] for zeile in nachher["zeilen"])
@@ -276,14 +280,14 @@ def test_ergebnis_nach_eigener_antwort(org: Any, vera: Any, karim: Any) -> None:
 
 def test_ergebnis_nach_frist(org: Any, vera: Any, karim: Any) -> None:
     fertig = _anlegen(org, vera, ergebnis_sichtbar=Terminumfrage.ERGEBNIS_NACH_FRIST, antwort_bis=_tag(3).isoformat())
-    VorschlagAntwort.objects.create(vorschlag=fertig.vorschlaege.first(), membership=karim, wahl="ja")
+    VorschlagAntwort.objects.create(vorschlag=_erster(fertig), membership=karim, wahl="ja")
     assert umfrage.uebersicht(fertig, karim)["ergebnis_verborgen"]
     token = _link(org, vera, fertig)
     client = Client()
     antwort = _antworten(client, gaeste.link(token), fertig, "Bea")
     assert "Ja, " not in antwort.content.decode()  # keine Zahlen vor der Frist
-    fertig.antwort_bis = _tag(-1)
-    fertig.save()
+    Terminumfrage.objects.filter(pk=fertig.pk).update(antwort_bis=_tag(-1))
+    fertig.refresh_from_db()
     assert not umfrage.uebersicht(fertig, karim)["ergebnis_verborgen"]
     seite = client.get(gaeste.link(token)).content.decode()
     assert "2 Ja" in seite  # Karim und der Gast

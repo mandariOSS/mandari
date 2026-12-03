@@ -341,6 +341,8 @@ BEFEHLE = [
     "work.appointment_poll.add_proposal",
     "work.appointment_poll.decide",
     "work.appointment_poll.delete",
+    "work.appointment_poll.share_link",
+    "work.appointment_poll.revoke_link",
     "work.support_ticket.create",
     "work.support_ticket.reply",
     "work.support_ticket.close",

@@ -131,29 +131,31 @@ def ergebnis_sichtbar(umfrage: Terminumfrage, *, hat_geantwortet: bool) -> bool:
     return True
 
 
-class GastFehler(ValueError):
+class AntwortAbgelehntError(ValueError):
     """Antwort eines Gastes abgelehnt; der Text steht so auf der Seite."""
 
 
 @transaction.atomic
-def antworten(umfrage: Terminumfrage, name: str, wahlen: Mapping[str, str], gast: UmfrageGast | None = None) -> UmfrageGast:
+def antworten(
+    umfrage: Terminumfrage, name: str, wahlen: Mapping[str, str], gast: UmfrageGast | None = None
+) -> UmfrageGast:
     """
     Antwort eines Gastes speichern (``wahlen``: Kennung des Vorschlags → ja, notfalls oder nein). Ohne ``gast`` entsteht
-    ein neuer Gast; sein eigener Link steht danach einmal in ``plain_token``. Wirft ``GastFehler``.
+    ein neuer Gast; sein eigener Link steht danach einmal in ``plain_token``. Wirft ``AntwortAbgelehntError``.
     """
     from apps.work.faction import audit
 
     # Unter derselben Zeilensperre wie das Festlegen: nach dem Abschluss keine Antwort mehr
     umfrage = Terminumfrage.objects.select_for_update().select_related("organization").get(pk=umfrage.pk)
     if not nimmt_antworten(umfrage) or not umfrage.gast_token:
-        raise GastFehler(GESCHLOSSEN)
+        raise AntwortAbgelehntError(GESCHLOSSEN)
     name = " ".join(str(name or "").split())[:NAME_MAX]
     if not name:
-        raise GastFehler(NAME_FEHLT)
+        raise AntwortAbgelehntError(NAME_FEHLT)
     vorschlaege = {str(v.pk): v for v in umfrage.vorschlaege.all()}
     gueltig = {kennung: wahl for kennung, wahl in wahlen.items() if kennung in vorschlaege and wahl in WAHLEN}
     if not gueltig:
-        raise GastFehler(KEINE_WAHL)
+        raise AntwortAbgelehntError(KEINE_WAHL)
     neu = gast is None
     if gast is None:
         gast = UmfrageGast(umfrage=umfrage)
@@ -188,7 +190,7 @@ def zaehlen(umfrage: Terminumfrage) -> dict[Any, dict[str, int]]:
     """Je Vorschlag die Zahl der Antworten je Wahl, von Mitgliedern und Gästen (ohne Namen)."""
     zahlen: dict[Any, dict[str, int]] = {}
     for vorschlag in umfrage.vorschlaege.all():
-        zahlen[vorschlag.pk] = {wahl: 0 for wahl in WAHLEN}
+        zahlen[vorschlag.pk] = dict.fromkeys(WAHLEN, 0)
     for vorschlag_id, wahl in VorschlagAntwort.objects.filter(vorschlag__umfrage=umfrage).values_list(
         "vorschlag_id", "wahl"
     ):

@@ -148,6 +148,8 @@ PRUEFAKTIONEN = frozenset({"profile_requests:approve_request", "profile_requests
 NICHT_IN_MATRIX: dict[str, str] = {
     "accept_invitation": "öffentliche Annahme einer Einladung per Token, ohne Org-Slug",
     "submission_confirm": "öffentliche Eingangsbestätigung der Verwaltung per signiertem Token, ohne Org-Slug (#580)",
+    "umfrage_gast": "Terminumfrage für Gäste ohne Konto per Token, ohne Org-Slug (#1489)",
+    "umfrage_gast_antwort": "eigene Antwort eines Gastes in einer Terminumfrage per Token, ohne Org-Slug (#1489)",
 }
 
 #: Unterobjekte von Pfad-Objekten: bei fremden Pfad-Objekten stammen sie aus derselben Organisation wie der Pfad
@@ -816,6 +818,8 @@ CASES: list[Case] = [
         data={"vorschlag": "{vorschlag}", "als": "sitzung"},
     ),
     Case("terminumfrage_loeschen", path=UMFRAGE),
+    Case("terminumfrage_gaeste", "link", path=UMFRAGE, data={"aktion": "link"}),
+    Case("terminumfrage_gaeste", "widerrufen", path=UMFRAGE, data={"aktion": "widerrufen"}),
     Case("task_labels", data={"name": "Neu", "color": "green"}),
     Case("task_label_delete", path={"label_id": "label"}, method="delete"),
     Case(

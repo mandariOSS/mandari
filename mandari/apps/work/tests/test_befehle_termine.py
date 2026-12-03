@@ -357,6 +357,8 @@ class TestAblehnungen:
         (befehle_termine.UMFRAGE_ERGAENZEN, befehle_termine.umfrage_ergaenzen),
         (befehle_termine.UMFRAGE_FESTLEGEN, befehle_termine.umfrage_festlegen),
         (befehle_termine.UMFRAGE_LOESCHEN, befehle_termine.umfrage_loeschen),
+        (befehle_termine.UMFRAGE_LINK, befehle_termine.umfrage_link),
+        (befehle_termine.UMFRAGE_LINK_WIDERRUFEN, befehle_termine.umfrage_link_widerrufen),
     ],
 )
 def test_ein_weg_je_befehl(name: str, fachfunktion: Any) -> None:

@@ -25,7 +25,6 @@ from apps.work.rahmen import neues_design
 
 from . import termine, umfrage
 
-
 #: Sitzungsschlüssel: Link für Gäste, den die Seite genau einmal nach dem Erzeugen zeigt
 SITZUNG_NEUER_GASTLINK = "work_terminumfrage_neuer_gastlink"
 
@@ -130,9 +129,11 @@ class UmfrageView(WorkViewMixin, TemplateView):
         context.update(umfrage.sitzung_kontext(gefunden, eigene.membership))
         # Link für Gäste (Issue #1489): einmal nach dem Erzeugen sichtbar, danach nur noch der Stand
         neuer_link = self.request.session.pop(SITZUNG_NEUER_GASTLINK, None)
-        context["neuer_gast_link"] = neuer_link.get("url") if isinstance(neuer_link, dict) and neuer_link.get(
-            "umfrage"
-        ) == str(gefunden.pk) else ""
+        context["neuer_gast_link"] = (
+            neuer_link.get("url")
+            if isinstance(neuer_link, dict) and neuer_link.get("umfrage") == str(gefunden.pk)
+            else ""
+        )
         return context
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
@@ -262,9 +263,7 @@ class UmfrageGaesteView(WorkViewMixin, View):
                 messages.error(request, ergebnis.meldung)
         else:
             token = new_token()
-            ergebnis = ausfuehren(
-                request, befehle.UMFRAGE_LINK, {"appointment_poll": str(gefunden.pk), "token": token}
-            )
+            ergebnis = ausfuehren(request, befehle.UMFRAGE_LINK, {"appointment_poll": str(gefunden.pk), "token": token})
             if ergebnis.ok:
                 request.session[SITZUNG_NEUER_GASTLINK] = {"umfrage": str(gefunden.pk), "url": gaeste.link(token)}
             else:

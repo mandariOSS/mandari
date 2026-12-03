@@ -15,10 +15,10 @@ Einstellung der Umfrage, nie Namen. Kontext: apps/work/termine/gast_views.py (_k
 <div class="max-w-2xl mx-auto px-4 py-10">
     {% if state == "gedrosselt" %}
     <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Zu viele Anfragen</h1>
-    <p class="mt-2 text-sm text-gray-700 dark:text-gray-300">Bitte versuchen Sie es in einigen Minuten erneut.</p>
+    <c-rahmen.satz>Bitte versuchen Sie es in einigen Minuten erneut.</c-rahmen.satz>
     {% elif state != "ok" %}
     <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Link ungültig</h1>
-    <p class="mt-2 text-sm text-gray-700 dark:text-gray-300">Dieser Link zu einer Terminumfrage gilt nicht oder nicht mehr. Bitte fragen Sie bei der Person nach, die Sie eingeladen hat.</p>
+    <c-rahmen.satz>Dieser Link zu einer Terminumfrage gilt nicht oder nicht mehr. Bitte fragen Sie bei der Person nach, die Sie eingeladen hat.</c-rahmen.satz>
     {% else %}
     <p class="text-sm text-gray-600 dark:text-gray-400">Terminumfrage von {{ organisation }}</p>
     <h1 class="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{{ umfrage.title }}</h1>
@@ -54,9 +54,9 @@ Einstellung der Umfrage, nie Namen. Kontext: apps/work/termine/gast_views.py (_k
     <form method="post" class="mt-8" data-testid="gast-formular">
         {% csrf_token %}
         <fieldset {% if not offen %}disabled{% endif %}>
-            <legend class="text-base font-semibold text-gray-900 dark:text-white">Wann passt es Ihnen?</legend>
+            <legend><h2 class="text-base font-semibold text-gray-900 dark:text-white m-0">Wann passt es Ihnen?</h2></legend>
             {% if ergebnis_hinweis %}<p class="mt-1 text-sm text-gray-600 dark:text-gray-400">{{ ergebnis_hinweis }}</p>{% endif %}
-            <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+            <c-rahmen.liste class="mt-3">
                 {% for zeile in zeilen %}
                 <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3" data-testid="gast-vorschlag">
                     <div class="flex-1 min-w-[12rem]">
@@ -70,7 +70,7 @@ Einstellung der Umfrage, nie Namen. Kontext: apps/work/termine/gast_views.py (_k
                     </div>
                 </li>
                 {% endfor %}
-            </ul>
+            </c-rahmen.liste>
             <div class="mt-6 max-w-sm">
                 <c-form.field name="name" id="gast-name" label="Ihr Name" value="{% if eingabe_name %}{{ eingabe_name }}{% else %}{{ name }}{% endif %}" maxlength="{{ name_max }}" autocomplete="name" required dicht
                               help="Die Organisation sieht Ihren Namen mit Ihrer Antwort, andere Gäste sehen ihn nicht." />
