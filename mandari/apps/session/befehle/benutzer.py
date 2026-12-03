@@ -6,7 +6,7 @@ Benutzer und Einladungen als Befehle (Issues #27, #239, #1589; Befehlsschicht #1
   Frist, die sendende Person lädt danach ein) und ``.withdraw``.
 - **Annahme:** ``session.invitation.accept`` durch die eingeladene Person. Sie ist noch nicht im Mandanten und braucht
   dafür kein Recht; Nachweis ist das Token aus dem Link, die Anmeldung muss die Adresse der Einladung haben. Über
-  Anwendungen nur, wenn die Rollen der Einladung den API-Zugang umfassen (wie jeder Befehl über Anwendungen).
+  Anwendungen nur, wenn die Rollen des Zugangs danach den API-Zugang umfassen (wie jeder Befehl über Anwendungen).
 - **Zugänge:** ``session.user.assign_roles``, ``.deactivate`` (zieht offene Einladungen an und von der Person zurück)
   und ``.reactivate``.
 
@@ -138,6 +138,17 @@ def zurueckziehen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
+def _bereichszuweisungen_aufheben(zugang: SessionUser) -> None:
+    """Aktive Zuweisungen mit Geltungsbereich oder Frist eines Zugangs aufheben (bleiben als Nachweis, gemeldet)."""
+    from ..models import SessionRoleAssignment
+    from ..rechte import zuweisungen
+
+    for zuweisung in SessionRoleAssignment.objects.filter(user=zugang, revoked_at__isnull=True).exclude(
+        zuweisungen.spiegel_q()
+    ):
+        zuweisungen.aufheben(zuweisung)
+
+
 @command_handler(ANNEHMEN, 1, exposure=FREIGABE)
 def annehmen(command: Command) -> HandlerResult:
     """
@@ -176,6 +187,8 @@ def annehmen(command: Command) -> HandlerResult:
         user.email_verified = True
         user.save(update_fields=["email_verified"])
     zugang, neu = SessionUser.objects.get_or_create(user=user, tenant=tenant)
+    # Unter Sperre: Rollen und Status, die das Prüfprotokoll nennt, ändert niemand gleichzeitig (wie rollen_zuweisen)
+    zugang = SessionUser.objects.select_for_update(of=("self",)).get(pk=zugang.pk)
     war_aktiv = not neu and zugang.is_active
     zugang.is_active = True
     zugang.save()
@@ -183,12 +196,13 @@ def annehmen(command: Command) -> HandlerResult:
     eingeladen = list(einladung.roles.all())
     if war_aktiv:
         # Ein bestehender Zugang behält seine Rollen; die Einladung ergänzt sie (#775)
-        neue_rollen = alte_rollen + [r for r in eingeladen if r not in alte_rollen]
         zugang.roles.add(*eingeladen)
     else:
-        # Neuer oder deaktivierter Zugang: genau die Rollen der Einladung – frühere Rechte kommen nicht still zurück
-        neue_rollen = eingeladen
-        zugang.roles.set(neue_rollen)
+        # Neuer oder deaktivierter Zugang: genau die Rollen der Einladung – frühere Rechte kommen nicht still zurück,
+        # auch keine Zuweisungen mit Geltungsbereich oder Frist
+        zugang.roles.set(eingeladen)
+        _bereichszuweisungen_aufheben(zugang)
+    neue_rollen = list(zugang.roles.all())
     weg = current_channel().audit_details()
     # Annahme durch die eingeladene Person; die Rollen vergeben hat die einladende Person (Issue #221)
     einladende = einladung.invited_by if einladung.invited_by_id else None
@@ -212,7 +226,7 @@ def annehmen(command: Command) -> HandlerResult:
     einladung.save(update_fields=["accepted_at", "accepted_by"])
 
     if current_channel().kind == SCHNITTSTELLE:
-        # Wie jeder Befehl über Anwendungen: nur mit „API-Zugang“, hier aus den Rollen der Einladung
+        # Wie jeder Befehl über Anwendungen: nur mit „API-Zugang“ aus den Rollen des Zugangs nach der Annahme
         geprueft = annotate_active(SessionUser.objects.prefetch_related("roles")).get(pk=zugang.pk)
         if API_ZUGANG not in SessionPermissionChecker(geprueft).permissions:
             raise CommandError.of(403, "keine-berechtigung", KEIN_API_ZUGANG)

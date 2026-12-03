@@ -1860,7 +1860,7 @@ Beispiel 2:
 
 ### session.grant.changed v1
 
-**Rollenzuweisung geändert.** Eine Rollenzuweisung in Session hat begonnen, ist abgelaufen oder wurde aufgehoben (ADR „Rechte mit Geltungsbereich“, Issue #775). Ein Ereignis je Zuweisung, nicht je Recht; auch für die Zuweisungen, die die Rollen eines Kontos spiegeln. Nur Kennungen und Codes. Aggregat: RoleAssignment.
+**Rollenzuweisung geändert.** Eine Rollenzuweisung in Session wurde vergeben, ist abgelaufen oder wurde aufgehoben (ADR „Rechte mit Geltungsbereich“, Issue #775). Ein Ereignis je Zuweisung, nicht je Recht; auch für die Zuweisungen, die die Rollen eines Zugangs spiegeln. Ob ein Recht wirkt, hängt zusätzlich vom Zugang ab (deaktiviert, gelöscht): Diese Änderungen meldet das Ereignis nicht. Nur Kennungen und Codes. Aggregat: RoleAssignment.
 
 - Art: Ereignis
 - Eigentümer: `apps.session`
@@ -1870,12 +1870,13 @@ Beispiel 2:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `assignment` | ja | Zeichenkette (uuid) | Kennung der Zuweisung. |
-| `user` | ja, Person | Zeichenkette (uuid) | Konto der Person im Session-Mandanten (SessionUser). |
+| `user` | ja, Person | Zeichenkette (uuid) | Konto der Person (User). |
+| `session_user` | ja, Person | Zeichenkette (uuid) | Zugang der Person im Session-Mandanten (SessionUser). |
 | `role` | ja | Zeichenkette (uuid) | Kennung der Rolle. |
 | `scope_type` | ja | Code: `mandant`, `koerperschaft`, `gremium`, `amt` | Art des Geltungsbereichs: mandant (ganzer Mandant), koerperschaft, gremium oder amt. |
 | `scope_id` | nein | Zeichenkette (uuid) | Kennung des Geltungsbereichs; fehlt beim ganzen Mandanten. |
 | `source` | ja | Code: `manuell`, `mandat`, `stelle`, `vertretung`, `migration` | Quelle der Zuweisung: manuell, mandat, stelle, vertretung, migration. |
-| `change` | ja | Code: `granted`, `expired`, `revoked` | granted (begonnen), expired (abgelaufen), revoked (aufgehoben). |
+| `change` | ja | Code: `granted`, `expired`, `revoked` | granted (vergeben; ab wann sie wirkt, sagt valid_from), expired (abgelaufen), revoked (aufgehoben). |
 | `valid_from` | nein | Zeichenkette (date) | Beginn der Gültigkeit (einschließlich); fehlt bei sofortiger Wirkung. |
 | `valid_until` | nein | Zeichenkette (date) | Ende der Gültigkeit (einschließlich); fehlt bei unbefristeten Zuweisungen. |
 
@@ -1885,6 +1886,7 @@ Beispiel 1:
 {
   "assignment": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a",
   "user": "01234567-89ab-4cde-8f01-23456789abcd",
+  "session_user": "fedcba98-7654-4321-8fed-cba987654321",
   "role": "89abcdef-0123-4567-89ab-cdef01234567",
   "scope_type": "mandant",
   "source": "manuell",
@@ -1898,6 +1900,7 @@ Beispiel 2:
 {
   "assignment": "6c2e8b4f-3d5a-4f9b-8c7e-1a2b3c4d5e6f",
   "user": "01234567-89ab-4cde-8f01-23456789abcd",
+  "session_user": "fedcba98-7654-4321-8fed-cba987654321",
   "role": "89abcdef-0123-4567-89ab-cdef01234567",
   "scope_type": "amt",
   "scope_id": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
