@@ -9,7 +9,8 @@ spec:
   type: {{ .Values.service.type }}
   ports:
     - port: {{ .Values.service.port }}
-      targetPort: http
+      # Mit proxy.enabled über den Webserver im Pod (Scanner-Sperre, Header), sonst direkt zur Anwendung
+      targetPort: {{ ternary "proxy" "http" .Values.proxy.enabled }}
       protocol: TCP
       name: http
   selector:
@@ -40,8 +41,11 @@ spec:
         {{- include "mandari.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: app
       annotations:
-        # Neustart, wenn sich Zugangsdaten ändern
+        # Neustart, wenn sich Zugangsdaten oder die Regeln des Webservers ändern
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if .Values.proxy.enabled }}
+        checksum/proxy: {{ include (print $.Template.BasePath "/proxy.yaml") . | sha256sum }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "mandari.serviceAccountName" . }}
       {{- with .Values.image.pullSecrets }}
@@ -111,6 +115,54 @@ spec:
             failureThreshold: 3
           resources:
             {{- toYaml .Values.app.resources | nindent 12 }}
+        {{- if .Values.proxy.enabled }}
+        # Webserver vor der Anwendung (templates/proxy.yaml): Scanner-Sperre, Sicherheits-Header, Kompression,
+        # mit proxy.fileAccel die Auslieferung der Dokumente aus der Ablage (nur lesend)
+        - name: proxy
+          image: {{ .Values.proxy.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              # Das Programm im Image trägt die Datei-Capability cap_net_bind_service. Fehlt sie in der
+              # Begrenzungsmenge, verweigert der Kern den Start ("operation not permitted"); genutzt wird sie nicht
+              # (Port {{ .Values.proxy.port }}, kein Root).
+              add:
+                - NET_BIND_SERVICE
+          env:
+            # Caddy schreibt Zustand nach XDG_DATA_HOME und XDG_CONFIG_HOME; im Image gehören /data und /config root
+            - name: XDG_DATA_HOME
+              value: /tmp/caddy/data
+            - name: XDG_CONFIG_HOME
+              value: /tmp/caddy/config
+          ports:
+            - name: proxy
+              containerPort: {{ .Values.proxy.port }}
+              protocol: TCP
+          volumeMounts:
+            - name: proxy-config
+              mountPath: /etc/caddy
+              readOnly: true
+            {{- if .Values.proxy.fileAccel }}
+            - name: files
+              mountPath: /app/files
+              readOnly: true
+            {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: proxy
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: proxy
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.proxy.resources | nindent 12 }}
+        {{- end }}
       volumes:
         - name: media
           persistentVolumeClaim:
@@ -118,6 +170,11 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: {{ include "mandari.fullname" . }}-files
+        {{- if .Values.proxy.enabled }}
+        - name: proxy-config
+          configMap:
+            name: {{ include "mandari.fullname" . }}-proxy
+        {{- end }}
       {{- with .Values.app.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

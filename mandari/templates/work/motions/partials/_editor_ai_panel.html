@@ -1,7 +1,9 @@
 {% comment %}
 KI-Bereich des Dokumenteditors (Chat, Schnellaktionen, Kontingent). Vorschläge gelten für die markierte
 Stelle und ersetzen beim Übernehmen nur diese (frontend/editor/ai-range.ts, Teil von #856).
-Kontext: ai_available; Alpine-Komponente documentEditor.
+Kontext: ai_available, ki_ratsdaten (Recherche in den Ratsdaten, Issue #1488 Schritt 3); Alpine-Komponente
+documentEditor. Mit dem Schalter „Aus den Ratsdaten“ geht nur die Frage an den KI-Dienst; die Antwort rendert der Server
+(_ki_ratsdaten.html) und lässt sich mit Quellenverzeichnis an der Schreibmarke einfügen oder kopieren.
 Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); Alpine setzt das Attribut nur bei
 ``msg.role === 'ai'``, sonst entfällt es.
 {% endcomment %}
@@ -20,6 +22,7 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
                 <li>Stichpunkte ausformulieren</li>
                 <li>Formale Prüfung durchführen</li>
                 <li>Zusammenfassungen erstellen</li>
+                {% if ki_ratsdaten %}<li>Fakten aus den Ratsdaten mit Fundstellen heraussuchen</li>{% endif %}
             </ul>
         </div>
     </div>
@@ -54,6 +57,13 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
                                 class="px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600">
                             Verwerfen
                         </button>
+                    </div>
+                </template>
+                <template x-if="msg.role === 'ai' && (msg.einfuegen || msg.kopiertext)">
+                    <div class="mt-3 flex flex-wrap gap-2" data-testid="ki-ratsdaten-aktionen">
+                        <c-ui.button size="sm" x-show="msg.einfuegen" @click="kiBelegEinfuegen(index)">Einfügen</c-ui.button>
+                        <c-ui.button size="sm" variant="secondary" x-show="msg.kopiertext" @click="kiBelegKopieren(index)">Kopieren</c-ui.button>
+                        <c-ui.button size="sm" variant="ghost" @click="discardAiMessage(index)">Verwerfen</c-ui.button>
                     </div>
                 </template>
                 <template x-if="msg.role === 'ai' && msg.hint">
@@ -114,10 +124,17 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
 
 <!-- Chat Input -->
 <div class="chat-input-wrapper">
+    {% if ki_ratsdaten %}
+    <label class="mb-2 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer" data-testid="ki-ratsdaten-schalter">
+        <input type="checkbox" x-model="kiRatsdaten" class="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-sm border-gray-300 text-primary-600 focus:ring-primary-500">
+        <span>Aus den Ratsdaten antworten, mit Fundstellen. An den KI-Dienst geht nur Ihre Frage, nicht das Dokument.</span>
+    </label>
+    {% endif %}
     <div class="relative">
         <input type="text" x-model="userMessage"
                @keydown.enter="sendMessage()"
-               placeholder="Fragen Sie mich etwas..."
+               placeholder="Fragen Sie mich etwas..."{% if ki_ratsdaten %}
+               :placeholder="kiRatsdaten ? 'Was möchten Sie aus den Ratsdaten wissen?' : 'Fragen Sie mich etwas...'"{% endif %}
                class="w-full px-4 py-3 pr-12 bg-gray-100 dark:bg-gray-800 border-0 rounded-xl text-sm focus:ring-2 focus:ring-primary-500">
         <button type="button" @click="sendMessage()"
                 :disabled="!userMessage.trim() || aiLoading"
