@@ -302,12 +302,15 @@ def kommunenkatalog(body: OParlBody, angebot: Angebot, kennungsbasis: str | None
     )
 
 
-def gesamtkatalog() -> Katalog:
-    """Alle gelisteten Kommunen mit zuordenbarer Lizenz in einem Katalog (dieselben Datensätze und Kennungen)."""
-    kennungsbasis = adressen.kennungsbasis()
+def angebote(kennungsbasis: str | None = None) -> list[tuple[OParlBody, Angebot]]:
+    """
+    Was der Gesamtkatalog anbietet: gelistete Kommunen mit zuordenbarer Lizenz, ohne dauerhaft zurückgenommene und
+    ohne gespiegelte Session-Mandanten, mit Kennzahlen, nach Name. Auch Grundlage der CKAN-kompatiblen Lese-Endpunkte
+    (``hub.adapters.dcat.ckan``): dieselben Datensätze mit denselben Kennungen.
+    """
+    kennungsbasis = kennungsbasis or adressen.kennungsbasis()
     states = publication.states()
-    datensaetze: list[katalog.Datensatz] = []
-    seit: list[datetime] = []
+    ergebnis: list[tuple[OParlBody, Angebot]] = []
     for body in OParlBody.objects.listed().select_related("source").order_by("name", "id"):
         state = states.get(str(body.id))
         if (state is not None and state.withdrawn) or session_mandant(body):
@@ -315,7 +318,17 @@ def gesamtkatalog() -> Katalog:
         eintrag = angebot(body, state, kennungsbasis)
         if eintrag is None:
             continue
-        datensaetze.extend(katalog.datensaetze(replace(eintrag, kennzahlen=kennzahlen(body.id))))
+        ergebnis.append((body, replace(eintrag, kennzahlen=kennzahlen(body.id))))
+    return ergebnis
+
+
+def gesamtkatalog() -> Katalog:
+    """Alle gelisteten Kommunen mit zuordenbarer Lizenz in einem Katalog (dieselben Datensätze und Kennungen)."""
+    kennungsbasis = adressen.kennungsbasis()
+    datensaetze: list[katalog.Datensatz] = []
+    seit: list[datetime] = []
+    for body, eintrag in angebote(kennungsbasis):
+        datensaetze.extend(katalog.datensaetze(eintrag))
         seit.append(body.created_at)
     stelle = betreiber(kennungsbasis)
     return Katalog(
@@ -339,7 +352,7 @@ def gesamtkatalog() -> Katalog:
 # =============================================================================
 
 
-def _staende_kennung() -> str:
+def staende_kennung() -> str:
     """Kurzform der Veröffentlichungsstände aller Kommunen: Ein neuer Stand ergibt einen neuen Cache-Schlüssel."""
     staende = sorted((body_id, state.mode) for body_id, state in publication.states().items())
     return hashlib.sha256(repr(staende).encode()).hexdigest()[:16] if staende else "-"
@@ -354,7 +367,7 @@ def catalog_view(request: HttpRequest, endung: str | None = None) -> HttpRespons
         request,
         adresse=katalog_adresse(),
         endung=endung,
-        schluessel=f"alle:{_staende_kennung()}",
+        schluessel=f"alle:{staende_kennung()}",
         bauen=gesamtkatalog,
     )
 
