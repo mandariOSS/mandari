@@ -104,6 +104,7 @@ def _kuerzen(model: type[Model], kennungen: Sequence[Any]) -> list[Any]:
     if _verschluesselt(model):
         # In der Datenbank gekürzt wäre der Geheimtext zerstört: nach dem Laden kürzen, beim Speichern verschlüsseln
         geaendert_: list[Any] = []
+        datei: Any  # Dateimodelle verschiedener Apps, alle mit ``text_content``
         with transaction.atomic():
             for datei in model._default_manager.select_for_update().filter(pk__in=list(kennungen)):
                 text = getattr(datei, "text_content", "") or ""

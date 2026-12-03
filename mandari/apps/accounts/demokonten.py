@@ -53,7 +53,7 @@ def konto_ohne_anmeldung(email: str, *, first_name: str, last_name: str) -> User
 
     Ein bestehendes Konto mit nutzbarem Passwort verliert es; Name und Status kommen dann aus den Angaben.
     """
-    user = User.objects.find_by_email(email)
+    user: User | None = User.objects.find_by_email(email)
     angelegt = user is None
     if user is None:
         user = User.objects.create(email=email, first_name=first_name, last_name=last_name, email_verified=True)
