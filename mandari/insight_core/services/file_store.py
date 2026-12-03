@@ -229,6 +229,7 @@ def attach(file_obj: Any, source: Path, sha256: str, size: int, *, content_type:
             elif old_path and Path(old_path) != target and not in_blob_root(old_path):
                 # Kopie im bisherigen Layout; ein Pfad unter sha256/ ohne Referenz gehört anderen Dateien
                 _unlink_after_commit(old_path)
+        vorher = (file_obj.size, file_obj.sha256_hash, file_obj.mime_type)
         file_obj.blob_id = sha256
         file_obj.local_path = str(target)
         file_obj.local_size = size
@@ -258,6 +259,11 @@ def attach(file_obj: Any, source: Path, sha256: str, size: int, *, content_type:
             file_obj.mime_type = content_type.split(";")[0].strip()[:100]
             fields.append("mime_type")
         file_obj.save(update_fields=fields)
+        if (file_obj.size, file_obj.sha256_hash, file_obj.mime_type) != vorher:
+            from hub.ris import anreicherung
+
+            # Größe, Prüfsumme und Format gibt die Schnittstelle aus (Issue #1229)
+            anreicherung.files([file_obj.pk])
     return target
 
 

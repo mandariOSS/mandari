@@ -246,7 +246,8 @@ def _annotated(queryset: QuerySet[Any]) -> QuerySet[Any]:
     """Sortierung und Filter auf den zusammengeführten Zeitstempeln – passend zur Ausgabe."""
     annotated: QuerySet[Any] = queryset.annotate(
         sort_created=Coalesce("oparl_created", "created_at"),
-        sort_modified=Coalesce("oparl_modified", "updated_at"),
+        # Wie ``modified`` der Ausgabe (``bestand._timestamps``): Quelle, sonst letzte Änderung mit Ereignis (#1229)
+        sort_modified=Coalesce("oparl_modified", "public_modified_at", "updated_at"),
     ).order_by("sort_modified", "id")
     return annotated
 

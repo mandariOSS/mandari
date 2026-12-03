@@ -53,11 +53,12 @@ from urllib.parse import urlsplit
 
 import httpx
 from django.conf import settings
+from django.db import transaction
 from django.db.models import F, Q, QuerySet
 from django.utils import timezone
 from mandari_oparl.abgleich import GONE_STATUS, THROTTLE_STATUS, brake_engaged, looks_like_html
 
-from hub.ris import abruf
+from hub.ris import abruf, anreicherung
 
 from . import file_cache, file_robots, host_pacing, redirects, robots
 
@@ -135,17 +136,27 @@ def _forget_summary(file_obj: Any) -> None:
     from ..models import OParlPaper
 
     if file_obj.paper_id:
-        # Ohne Bedingung auf eine vorhandene Zusammenfassung, wie ``SourceDeletionModel._forget_summaries``: Das
-        # UPDATE trifft die Zeile des Vorgangs immer und wartet damit auf jemanden, der gerade eine Zusammenfassung
-        # speichert (``summary_store.sperren``); danach verwirft es auch die eben gespeicherte.
-        OParlPaper.objects.filter(pk=file_obj.paper_id).update(
-            summary=None,
-            summary_hinweis="",
-            summary_einfach=None,
-            summary_stand="",
-            summary_prompt_fassung=0,
-            finanzcheck=None,
-        )
+        with transaction.atomic():
+            # Ohne Bedingung auf eine vorhandene Zusammenfassung, wie ``SourceDeletionModel._forget_summaries``: Die
+            # Sperre trifft die Zeile des Vorgangs immer und wartet damit auf jemanden, der gerade eine Zusammenfassung
+            # speichert (``summary_store.sperren``); danach verwirft das UPDATE auch die eben gespeicherte.
+            hatte = (
+                OParlPaper.objects.select_for_update()
+                .filter(pk=file_obj.paper_id)
+                .values_list("summary", flat=True)
+                .first()
+            )
+            OParlPaper.objects.filter(pk=file_obj.paper_id).update(
+                summary=None,
+                summary_hinweis="",
+                summary_einfach=None,
+                summary_stand="",
+                summary_prompt_fassung=0,
+                finanzcheck=None,
+            )
+            if hatte is not None:
+                # ``mandari:summary`` entfällt in der Ausgabe (Issue #1229)
+                anreicherung.papers([file_obj.paper_id], anreicherung.SUMMARY_FIELDS)
 
 
 def _drop_from_index(file_obj: Any) -> None:
@@ -168,6 +179,8 @@ def mark_missing(file_obj: Any, now: datetime) -> bool:
     if marked:
         _drop_from_index(file_obj)
         _forget_summary(file_obj)
+        # Gesperrt: Die Ausgabe nennt keinen Text mehr (Issue #1229)
+        anreicherung.files([file_obj.pk])
         logger.info("Dokument %s: Quelle liefert es nicht mehr, gesperrt", file_obj.pk)
     return bool(marked)
 
@@ -189,6 +202,8 @@ def mark_present(file_obj: Any, now: datetime) -> None:
     if was_missing:
         # Speichern über das Modell: die Signale nehmen das Dokument wieder in die Suche auf
         file_obj.save(update_fields=fields)
+        # Entsperrt: Die Ausgabe nennt den Text wieder (Issue #1229)
+        anreicherung.files([file_obj.pk])
         logger.info("Dokument %s: Quelle liefert es wieder, Sperre aufgehoben", file_obj.pk)
     else:
         OParlFile.objects.filter(pk=file_obj.pk).update(source_checked_at=now)
@@ -234,6 +249,8 @@ def replace_content(file_obj: Any, source: IO[bytes], sha256: str, content_type:
     # Über das Modell speichern: das Signal nimmt den alten Text aus dem Suchindex
     file_obj.save(update_fields=fields)
     _forget_summary(file_obj)
+    # Prüfsumme, Text und Seitenzahl der Ausgabe ändern sich (Issue #1229)
+    anreicherung.files([file_obj.pk])
     logger.info("Dokument %s: Inhalt in der Quelle geändert, Kopie und Text ersetzt", file_obj.pk)
 
 
@@ -444,6 +461,7 @@ def verify(file_obj: Any, client: httpx.Client, *, now: datetime | None = None, 
             # Nichts von uns, das veraltet sein könnte: den Fingerabdruck merken, den Inhalt ablegen
             file_obj.sha256_hash = sha256
             file_obj.save(update_fields=["sha256_hash"])
+            anreicherung.files([file_obj.pk])
             mark_present(file_obj, now)
             _store_found(file_obj, tmp, content_type.split(";")[0].strip())
             return UNCHANGED
@@ -706,6 +724,8 @@ def _purge(file_obj: Any, now: datetime, results: Counter[str]) -> None:
         content_purged_at=now,
     )
     _forget_summary(file_obj)
+    # Ohne Seitenzahl in der Ausgabe (Issue #1229)
+    anreicherung.files([file_obj.pk])
     results["purged"] += 1
 
 

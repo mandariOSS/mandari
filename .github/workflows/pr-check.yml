@@ -230,6 +230,8 @@ jobs:
               - 'mandari/hub/api/openapi/operationen_ohne_scope.json'
               - 'mandari/hub/contracts/schemas/**'
               - 'scripts/check_schnittstelle.py'
+              # Beispiel einer eigenen Anwendung (Issue #1591): wird gegen die Beschreibung geprüft
+              - 'beispiele/**'
             # Beide OParl-Ausgaben samt allem, woraus sie ihre Objekte bauen (Modelle, Sichtbarkeit,
             # Demo-Daten der Testinstanz, Prüfskript)
             oparl:
@@ -1613,6 +1615,11 @@ jobs:
             python scripts/check_schnittstelle.py
           fi
 
+      # Das Beispiel einer eigenen Anwendung nutzt nur Operationen, die die Beschreibung nennt, mit den Scopes, die
+      # es anfordert (Issue #1591); nur Standardbibliothek, ohne Django
+      - name: Beispiel einer eigenen Anwendung gegen die Beschreibung
+        run: python -m unittest discover -s beispiele/eigene-anwendung -t beispiele/eigene-anwendung -v
+
       # Drittanbieter-Action auf den Commit gepinnt. review: false – die Beschreibungen verlassen die CI nicht;
       # github-token leer – kein Kommentar im Pull Request, die Befunde stehen im Protokoll.
       - name: Keine brechenden Änderungen gegenüber dem Basisstand (oasdiff)
@@ -1957,16 +1964,24 @@ jobs:
   # Sicherung: Wiederherstellung auf einen Zeitpunkt im Rundlauf (Issue #1303)
   # ===========================================================================
   # Der Backup-Stack aus deploy/backup gegen eine kleine Datenbank aus dem unveränderten
-  # PostgreSQL-Image und zwei lokale restic-Repositorys, ohne Zugriff auf echte Ablagen:
-  # Einrichtung der Datenbank ohne Neustart, WAL-Empfang, Basissicherung, Zeitpunkt-Probe mit
-  # zwei Markierungen (Befehl und Wiederherstellungstest), Aufbewahrung, Warnungen des Watchdogs.
-  # Ablauf: deploy/backup/tests/pitr-rundlauf.sh, Einzelprüfungen: deploy/backup/tests/pitr-einheiten.sh.
+  # PostgreSQL-Image, ohne Zugriff auf echte Ablagen, für beide Ablagen der Zeitpunkt-
+  # Wiederherstellung: restic (zwei lokale Repositorys) und s3 (WAL-G gegen einen
+  # S3-Testserver im Container). Einrichtung der Datenbank ohne Neustart, WAL-Empfang,
+  # Basissicherung, Zeitpunkt-Probe mit zwei Markierungen (Befehl und Wiederherstellungstest),
+  # Aufbewahrung, Warnungen des Watchdogs. Ablauf: deploy/backup/tests/pitr-rundlauf.sh bzw.
+  # pitr-s3-rundlauf.sh, Einzelprüfungen: deploy/backup/tests/pitr-einheiten.sh.
   sicherung:
+    # GitHub hängt die Ablage aus der Matrix selbst an (wie bei CodeQL ohne Ausdruck im Namen)
     name: Sicherung (Zeitpunkt-Probe)
     needs: changes
     if: needs.changes.outputs.sicherung == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Das Image baut WAL-G aus den Quellen (einige Minuten)
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        ablage: [restic, s3]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -1982,7 +1997,14 @@ jobs:
           shellcheck deploy/backup/scripts/*.sh deploy/backup/tests/*.sh
 
       - name: Rundlauf mit Zeitpunkt-Probe
-        run: bash deploy/backup/tests/pitr-rundlauf.sh
+        env:
+          ABLAGE: ${{ matrix.ablage }}
+        run: |
+          if [ "$ABLAGE" = s3 ]; then
+            bash deploy/backup/tests/pitr-s3-rundlauf.sh
+          else
+            bash deploy/backup/tests/pitr-rundlauf.sh
+          fi
 
   # ===========================================================================
   # Vektorsuche gegen PostgreSQL mit pgvector (Issue #1694)
