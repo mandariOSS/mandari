@@ -40,10 +40,9 @@ def registrieren(ziel: ScheduleRegistry | None = None) -> None:
     befehl_als_zeitplan("chat_nutzung_aufraeumen", crontab="35 4 * * *", zeitgrenze=1800, ziel=ziel)
     # Demo-Organisationen nach ihrer Laufzeit sperren, Daten bleiben (Issue #1406)
     befehl_als_zeitplan("demo_ablauf", crontab="5 * * * *", zeitgrenze=600, ziel=ziel)
-    # Weitergeleitete Anfragen abholen (Issue #1488, Schritt 5); ohne Postfach räumt er nur täglich auf
-    from apps.work.ris import eingang
-
-    takt = "*/5 * * * *" if eingang.konfiguriert() else "35 4 * * *"
+    # Weitergeleitete Anfragen abholen (Issue #1488, Schritt 5); ohne Postfach räumt er nur täglich auf. Die Plattform
+    # importiert Work nicht: Der Takt hängt am Postfach-Host, den vollständigen Eingang prüft der Befehl selbst.
+    takt = "*/5 * * * *" if getattr(settings, "WORK_ANFRAGEN_IMAP_HOST", "") else "35 4 * * *"
     befehl_als_zeitplan("anfragen_abholen", crontab=takt, zeitgrenze=240, ziel=ziel)
 
     # Dokument-Cache (docs/FILE_CACHE.md): stündlich die neuesten fehlenden Dateien nachladen. Die
