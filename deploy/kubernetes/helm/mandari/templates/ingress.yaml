@@ -29,6 +29,18 @@ spec:
     - host: {{ .Values.domain | quote }}
       http:
         paths:
+          {{- if .Values.webPublic.enabled }}
+          # Bürgerportal an die Prozessrolle web-public (Issue #1593); die längeren Pfade gewinnen vor "/"
+          {{- range list "/insight" "/public" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "mandari.fullname" $ }}-web-public
+                port:
+                  number: {{ $.Values.service.port }}
+          {{- end }}
+          {{- end }}
           - path: /
             pathType: Prefix
             backend:

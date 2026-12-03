@@ -97,6 +97,12 @@ from apps.common.module import startseite as _startseite  # noqa: E402
 
 MANDARI_MODULE = _module_aus_umgebung(os.environ)
 
+# Prozessrolle des Webprozesses (Issue #1593, apps/common/prozessrolle.py): web-app (Standard) beantwortet alle
+# Adressen, web-public nur die des Bürgerportals (eigener Dienst mit eigenem Pool und eigenen Grenzen)
+from apps.common import prozessrolle as _prozessrolle  # noqa: E402
+
+PROZESSROLLE = _prozessrolle.aus_umgebung(os.environ)
+
 
 # Application definition
 
@@ -235,6 +241,8 @@ MIDDLEWARE = [
 ]
 # Middleware abgeschalteter Module entfällt: Sie leitete in deren Adressen weiter (Issue #1594)
 MIDDLEWARE = [eintrag for eintrag in MIDDLEWARE if _module_fuer(eintrag) <= MANDARI_MODULE]
+# Rolle web-public: Grenze auf die Adressen des Bürgerportals vor Sitzung und Anmeldung (apps/common/prozessrolle.py)
+MIDDLEWARE = _prozessrolle.middleware(MIDDLEWARE, PROZESSROLLE)
 
 # Wartungsmodus (apps/common/maintenance.py, Issue #588): Der Schalter in den Systemeinstellungen
 # wirkt nur, wenn die Durchsetzung an ist. Die Tests schalten sie ab (jede Anfrage läse sonst die

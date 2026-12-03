@@ -4,19 +4,22 @@ WebSocket-Routen der eingeschalteten Module (``mandari/asgi.py``).
 
 Ein abgeschaltetes Modul (``apps.common.module``, Issue #1594) hat keine Routen; seine Consumer werden dann nicht
 einmal geladen. Reihenfolge wie bisher: Dokumente, Sitzungsvorbereitung und Fraktionssitzungen in Work, danach das
-Sitzungscockpit von Session.
+Sitzungscockpit von Session. Die Prozessrolle ``web-public`` (``apps.common.prozessrolle``) beantwortet nur das
+Bürgerportal und hat keine WebSocket-Routen.
 """
 
 from __future__ import annotations
 
 from django.urls import URLPattern, URLResolver
 
-from apps.common import module
+from apps.common import module, prozessrolle
 
 
 def websocket_urlpatterns() -> list[URLPattern | URLResolver]:
-    """Routen aller eingeschalteten Module."""
+    """Routen aller eingeschalteten Module; keine in der Prozessrolle ``web-public`` (das Portal hat keine)."""
     muster: list[URLPattern | URLResolver] = []
+    if prozessrolle.aktuelle() == prozessrolle.WEB_PUBLIC:
+        return muster
     if module.aktiv(module.WORK):
         from apps.work.faction.routing import websocket_urlpatterns as fraktion
         from apps.work.meetings.routing import websocket_urlpatterns as sitzungen

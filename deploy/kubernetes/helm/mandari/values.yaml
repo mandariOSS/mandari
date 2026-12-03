@@ -97,6 +97,25 @@ app:
   tolerations: []
   affinity: {}
 
+# Bürgerportal als eigene Prozessrolle web-public (Issue #1593, DEPLOYMENT.md, „Eigene Prozessrolle für das
+# Bürgerportal“) – optional. Eigene Pods mit demselben Image und derselben Umgebung wie die Anwendung, die nur die
+# Seiten des Bürgerportals beantworten (PROZESSROLLE=web-public). Der Ingress schickt ihnen /insight und /public;
+# Sitemaps, Anmeldung, Work, Session und Schnittstellen bleiben bei der Anwendung. Ohne enabled wie bisher.
+webPublic:
+  enabled: false
+  replicas: 1
+  # Datenbankverbindungen je Pod (DB_POOL_MAX); leer = Vorgabe der Anwendung (10)
+  dbPoolMax: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 2Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
 # Marketing-Website (Wagtail) – optional. Das Image lauscht auf Port 8001, läuft ohne eigenen
 # Benutzer (hier mit podSecurityContext als UID 1000) und schreibt nur nach /app/staticfiles
 # (emptyDir) und /app/media (eigenes Volume). Migrationen laufen im Migrations-Job.
