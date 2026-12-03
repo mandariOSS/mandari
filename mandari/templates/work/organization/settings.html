@@ -297,7 +297,7 @@
             {% endfor %}
         </ul>
         {% endif %}
-        {% if primary_party %}
+        {% if primary_party or linked_parties %}
         {% if can_edit %}
         <form method="post" class="mt-4 space-y-3" data-testid="parteisuche">
             {% csrf_token %}

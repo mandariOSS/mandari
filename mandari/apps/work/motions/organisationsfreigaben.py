@@ -15,7 +15,7 @@ Wen man finden kann
 Wer teilen und verwalten darf (Entscheidung 03.12.2026)
     Teilen nach außen ist ein Dokumentrecht: Teilen und eigene Freigaben entziehen braucht „Dokumente teilen“
     (``TEILEN``). Alle Freigaben der Organisation verwalten (fremde entziehen, eingehende ablehnen, Reiter
-    „Geteilt mit anderen“) braucht dazu „Gastzugänge und Freigaben verwalten“ (``VERWALTEN``); allein reicht dieses
+    „Von uns geteilt“) braucht dazu „Gastzugänge und Freigaben verwalten“ (``VERWALTEN``); allein reicht dieses
     Recht nicht (``verwaltet``).
 
 Wer benachrichtigt wird

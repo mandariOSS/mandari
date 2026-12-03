@@ -903,6 +903,7 @@ CASES: list[Case] = [
         },
     ),
     Case("organization", "update_security", data={"action": "update_security", "require_2fa": "on"}),
+    Case("organization", "update_discoverability", data={"action": "update_discoverability"}),
     Case(
         "organization_faction_settings",
         "speichern",

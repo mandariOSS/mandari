@@ -50,7 +50,7 @@ organization.edit nur lesend. Kommune, Partei und weitere Parteien sind immer nu
                 <dd>{% for linked_body in linked_bodies %}{{ linked_body.get_display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
                 {% endif %}
             </c-ui.angaben>
-            {% if primary_party %}{% include "work/organization/neu/_parteisuche.html" %}{% endif %}
+            {% if primary_party or linked_parties %}{% include "work/organization/neu/_parteisuche.html" %}{% endif %}
             <c-rahmen.satz>Kommune und Parteien sowie den Zugang zu weiteren Ratsinformationssystemen legt der mandari-Support fest. <c-ui.textlink href="{% url 'work:support' org_slug=organization.slug %}">Anfrage an den Support</c-ui.textlink></c-rahmen.satz>
         </c-rahmen.abschnitt>
     </div>

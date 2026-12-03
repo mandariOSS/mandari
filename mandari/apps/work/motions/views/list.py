@@ -261,9 +261,10 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Freigaben an andere Organisationen (Issue #582): „Mit uns geteilt“ und den geöffneten Ordner teilen
         from apps.work.befehle.antrag_freigaben import ordner_verwalten_erlaubt
 
+        from .. import organisationsfreigaben
         from ..models import OrganizationShare
 
-        context["zeige_mit_uns_geteilt"] = self.membership.has_permission("guests.manage") or (
+        context["zeige_mit_uns_geteilt"] = organisationsfreigaben.verwaltet(self.membership) or (
             OrganizationShare.objects.active().filter(recipient=self.organization).exists()
         )
         context["ordner_teilen_erlaubt"] = bool(
