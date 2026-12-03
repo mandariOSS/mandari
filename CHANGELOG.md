@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.14.4] – 2026-12-03
+
 ### Sicherheit
 - Bürgerportal, KI-Assistent: Fragen werden nicht mehr gespeichert (#1767). Bisher lagen die ersten 500 Zeichen jeder Frage mit IP-Adresse, Sitzung und Konto ohne Löschfrist in der Chat-Nutzung. Jetzt bleiben nur Sitzung, Adresse, Konto und Verbrauch für die Nutzungsgrenze, und zwar acht Tage; danach löscht sie der tägliche Zeitplan `befehl:chat_nutzung_aufraeumen` (04:35), der auch die alten Fragetexte leert. Die Prüfung auf doppelte Fragen vergleicht Prüfsummen, die eine Stunde im Cache liegen. Neue Einstellung `INSIGHT_KI_ASSISTENT` (Standard an) schaltet nur den Assistenten ab, ohne Navigationseintrag und ohne Antworten; Zusammenfassungen und KI-Verortung hängen weiter am Schalter „KI im Bürgerportal“.
 
