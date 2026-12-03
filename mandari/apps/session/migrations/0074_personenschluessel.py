@@ -6,7 +6,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0072_verschluesselte_inhaltsfelder"),
+        ("session", "0073_verschluesselte_inhaltsfelder"),
     ]
 
     operations = [

@@ -11,7 +11,7 @@ Vertretung bewirkt, prüft ``test_vier_augen_vertretung.py``.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -31,7 +31,11 @@ ALLE = [
     (fg.VERTRETUNG_EINTRAGEN, fg.vertretung_eintragen),
     (fg.VERTRETUNG_AUFHEBEN, fg.vertretung_aufheben),
 ]
-HEUTE = timezone.localdate()
+
+
+def heute() -> date:
+    """Heute, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate()
 
 
 @pytest.fixture(autouse=True)
@@ -123,7 +127,7 @@ def test_vertretung_eintragen_und_aufheben_ueber_beide_wege(tenant: SessionTenan
     benutzerverwaltung, _ = konto(tenant, can_manage_users=True)
     _, leitung = konto(tenant, can_approve_papers=True)
     _, vertretung = konto(tenant, can_approve_papers=True)
-    ende = HEUTE + timedelta(days=7)
+    ende = heute() + timedelta(days=7)
 
     antwort, meldungen = formular(
         benutzerverwaltung,
@@ -131,7 +135,7 @@ def test_vertretung_eintragen_und_aufheben_ueber_beide_wege(tenant: SessionTenan
         {
             "principal": str(leitung.pk),
             "deputy": str(vertretung.pk),
-            "start_date": HEUTE.isoformat(),
+            "start_date": heute().isoformat(),
             "end_date": ende.isoformat(),
             "scopes": ["approvals", "unbekannt"],
         },
@@ -149,7 +153,7 @@ def test_vertretung_eintragen_und_aufheben_ueber_beide_wege(tenant: SessionTenan
     inhalt = {
         "principal": str(leitung.pk),
         "deputy": str(vertretung.pk),
-        "start_date": HEUTE.isoformat(),
+        "start_date": heute().isoformat(),
         "end_date": ende.isoformat(),
         "scopes": ["worklist", "notifications"],
     }
@@ -166,7 +170,7 @@ def test_regeln_der_vertretung(tenant: SessionTenant, fremd: SessionTenant) -> N
     benutzerverwaltung, ich = konto(tenant, can_manage_users=True)
     _, leitung = konto(tenant, can_approve_papers=True)
     _, fremde = konto(fremd)
-    zeitraum = {"start_date": HEUTE.isoformat(), "end_date": (HEUTE + timedelta(days=3)).isoformat()}
+    zeitraum = {"start_date": heute().isoformat(), "end_date": (heute() + timedelta(days=3)).isoformat()}
 
     # Sich selbst als Vertretung trägt nur ein Administrator ein
     inhalt = {"principal": str(leitung.pk), "deputy": str(ich.pk), "scopes": ["worklist"], **zeitraum}
@@ -196,7 +200,7 @@ def test_vertretung_eines_anderen_mandanten(tenant: SessionTenant, fremd: Sessio
     _, a = konto(fremd)
     _, b = konto(fremd)
     fremde = SessionDelegation.objects.create(
-        tenant=fremd, principal=a, deputy=b, start_date=HEUTE, end_date=HEUTE + timedelta(days=1)
+        tenant=fremd, principal=a, deputy=b, start_date=heute(), end_date=heute() + timedelta(days=1)
     )
     benutzerverwaltung, _ = konto(tenant, can_manage_users=True)
     antwort = api(benutzerverwaltung, tenant, fg.VERTRETUNG_AUFHEBEN, {"delegation": str(fremde.pk)})
