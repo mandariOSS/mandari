@@ -151,7 +151,8 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Order
         order = self.request.GET.get("order", "-updated_at")
-        if order in ["-updated_at", "-created_at", "title", "-title", "due_date"]:
+        # Nicht nach Titel: Er ist verschlüsselt (#1695), die Datenbank sortierte nach Geheimtext
+        if order in ["-updated_at", "-created_at", "due_date"]:
             motions = motions.order_by(order)
 
         motions = motions.distinct()

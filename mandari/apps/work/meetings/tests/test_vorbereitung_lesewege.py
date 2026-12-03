@@ -17,6 +17,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.work.meetings import selectors, services
 from apps.work.meetings.models import AgendaItemNote
 from apps.work.meetings.serializers import build_prepare_config
@@ -145,7 +146,10 @@ def test_titel_des_verknuepften_dokuments_nur_mit_aktuellem_zugriff(
     assert _verweis(org, meeting, autorin, membership=autorin) == {"id": str(dokument.id), "title": DOKUMENT}
 
     # Die Kollegin stellt ihr Dokument privat: Die Verknüpfung bleibt, der Titel nicht
-    Motion.objects.filter(pk=dokument.pk).update(visibility="private", title=f"{DOKUMENT} (neue Fassung)")
+    Motion.objects.filter(pk=dokument.pk).update(
+        visibility="private",
+        title=verschluesseln(dokument.organization, "work.Motion.title", f"{DOKUMENT} (neue Fassung)"),
+    )
 
     assert DOKUMENT not in client_for(autorin.user).get(seite).content.decode()
     assert _verweis(org, meeting, autorin, membership=autorin) == {

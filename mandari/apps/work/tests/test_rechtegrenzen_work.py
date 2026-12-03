@@ -299,7 +299,11 @@ def test_export_nennt_stand_einer_aufgabe_nur_mit_zugriff(org: Any, make_member:
     dienst = export_service.DsgvoExportService()
 
     vorher = dienst._collect_tasks(person, org)
-    Task.objects.filter(pk=aufgabe.pk).update(visibility="private", title="GEHEIMER NEUER TITEL", status="done")
+    Task.objects.filter(pk=aufgabe.pk).update(
+        visibility="private",
+        title=verschluesseln(aufgabe.organization, "work.Task.title", "GEHEIMER NEUER TITEL"),
+        status="done",
+    )
     nachher = dienst._collect_tasks(person, org)
 
     assert [eintrag["title"] for eintrag in vorher] == ["Offene Aufgabe"]
@@ -322,7 +326,10 @@ def test_export_vermerke_nennen_aufgabentitel_nur_mit_zugriff(org: Any, make_mem
 
     assert bearbeitet() == ["Offene Aufgabe: Status geändert"]
 
-    Task.objects.filter(pk=aufgabe.pk).update(visibility="private", title="GEHEIMER NEUER TITEL")
+    Task.objects.filter(pk=aufgabe.pk).update(
+        visibility="private",
+        title=verschluesseln(aufgabe.organization, "work.Task.title", "GEHEIMER NEUER TITEL"),
+    )
 
     assert bearbeitet() == [export_service.NO_ACCESS_TASK]
     assert "GEHEIM" not in str(dienst._collect_vermerke(person, org))
@@ -353,7 +360,10 @@ def test_export_nennt_stand_eines_dokuments_nur_mit_zugriff(org: Any, make_membe
     dienst = export_service.DsgvoExportService()
 
     vorher = dienst._collect_document_involvement(person, org)
-    Motion.objects.filter(pk=dokument.pk).update(visibility="private", title="GEHEIMER NEUER TITEL")
+    Motion.objects.filter(pk=dokument.pk).update(
+        visibility="private",
+        title=verschluesseln(dokument.organization, "work.Motion.title", "GEHEIMER NEUER TITEL"),
+    )
     nachher = dienst._collect_document_involvement(person, org)
 
     assert [eintrag["title"] for eintrag in vorher] == ["Gemeinsamer Antrag"]
@@ -411,7 +421,9 @@ def test_export_nennt_stand_eigener_dokumente_nur_mit_zugriff(org: Any, make_mem
         rolle.permissions.remove(*Permission.objects.filter(codename="motions.view"))
     person = type(person).objects.get(pk=person.pk)
     geheim = verschluesseln(org, "work.Motion.summary", "GEHEIME Zusammenfassung")
-    Motion.objects.filter(pk=dokument.pk).update(title="GEHEIMER NEUER TITEL", summary=geheim)
+    Motion.objects.filter(pk=dokument.pk).update(
+        title=verschluesseln(org, "work.Motion.title", "GEHEIMER NEUER TITEL"), summary=geheim
+    )
     MotionRevision.objects.create(motion=dokument, version=2, changed_by=andere, change_summary="GEHEIME Änderung")
     nachher = dienst._collect_motions(person, org)
 

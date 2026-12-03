@@ -506,7 +506,8 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
         "category",
         "organization",
     )
-    search_fields = ("subject", "organization__name", "id")
+    # Der Betreff ist verschlüsselt (#1695): keine Suche und Sortierung in der Datenbank
+    search_fields = ("organization__name", "id")
     readonly_fields = (
         "id",
         "organization",
@@ -686,7 +687,6 @@ class SupportTicketAdmin(NoAddAdminMixin, ModelAdmin):
         return obj.subject
 
     subject_short.short_description = "Betreff"
-    subject_short.admin_order_field = "subject"
 
     def organization_name(self, obj):
         return obj.organization.name if obj.organization else "—"

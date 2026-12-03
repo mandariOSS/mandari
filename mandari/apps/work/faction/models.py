@@ -652,7 +652,7 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
     location = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Ort", einzeilig=True)
     is_virtual = models.BooleanField(default=False, verbose_name="Online-Sitzung")
     video_link = VerschluesseltesTextfeld(
-        blank=True, verbose_name="Video-Link", einzeilig=True, validators=[URLValidator()]
+        max_length=200, blank=True, verbose_name="Video-Link", einzeilig=True, validators=[URLValidator()]
     )
 
     # Status

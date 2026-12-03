@@ -103,16 +103,16 @@ class PublicProtocolListView(TemplateView):
             .order_by("-start")
         )
 
+        # Year filter (vor der Suche: sie entschlüsselt jede verbleibende Zeile)
+        year = self.request.GET.get("year")
+        if year:
+            protocols = protocols.filter(start__year=year)
+
         # Filter and search
         search = self.request.GET.get("q", "").strip()
         if search:
             # Die Beschreibung ist verschlüsselt (#1695): im Speicher suchen
             protocols = protocols.filter(pk__in=treffer_im_speicher(protocols, search, "title", "description"))
-
-        # Year filter
-        year = self.request.GET.get("year")
-        if year:
-            protocols = protocols.filter(start__year=year)
 
         # Pagination
         paginator = Paginator(protocols, 20)

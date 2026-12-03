@@ -475,6 +475,11 @@ def add_document_link(
     url = str(payload.get("url", "")).strip()
     if not _safe_link_url(url):
         raise PreparationError("Bitte eine Adresse mit http:// oder https:// angeben.")
+    # Die Längen begrenzte früher die Spalte; verschlüsselt ist sie ein Textfeld (#1695)
+    if len(title) > AgendaSupplementaryDocument._meta.get_field("title").max_length:
+        raise PreparationError("Der Titel ist zu lang.")
+    if len(url) > AgendaSupplementaryDocument._meta.get_field("url").max_length:
+        raise PreparationError("Die Adresse ist zu lang.")
     paper, share_across = resolve_paper_anchor(
         agenda_item, payload.get("paper_id"), payload.get("share_across_committees", False)
     )

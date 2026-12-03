@@ -317,7 +317,7 @@ def linkable_documents(membership: Membership, query: str, *, limit: int = 50) -
     )
     if query:
         # Der Titel ist verschlüsselt (#1695): im Speicher suchen
-        docs = docs.filter(pk__in=treffer_im_speicher(docs, query, "title"))
+        docs = docs.filter(pk__in=treffer_im_speicher(docs, query, "title", grenze=limit))
     return list(docs[:limit])
 
 

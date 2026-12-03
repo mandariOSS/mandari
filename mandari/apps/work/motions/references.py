@@ -125,7 +125,7 @@ def search_documents(motion: Motion, membership: Membership, query: str) -> list
         return []
     candidates = _selectable(membership).exclude(pk=motion.pk).exclude(parent_motion=motion).order_by("-updated_at")
     # Der Titel ist verschlüsselt (#1695): im Speicher suchen
-    candidates = candidates.filter(pk__in=treffer_im_speicher(candidates, query, "title"))
+    candidates = candidates.filter(pk__in=treffer_im_speicher(candidates, query, "title", grenze=RESULT_LIMIT))
     return list(candidates[:RESULT_LIMIT])
 
 

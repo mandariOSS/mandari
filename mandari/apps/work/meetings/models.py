@@ -718,7 +718,9 @@ class AgendaSupplementaryDocument(Mandantenbezug, models.Model):
     description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Für Links
-    url = VerschluesseltesTextfeld(blank=True, verbose_name="URL", einzeilig=True, validators=[URLValidator()])
+    url = VerschluesseltesTextfeld(
+        max_length=200, blank=True, verbose_name="URL", einzeilig=True, validators=[URLValidator()]
+    )
 
     # Für Datei-Uploads
     file = VerschluesseltesDateifeld(upload_to=meeting_document_path, blank=True, verbose_name="Datei")

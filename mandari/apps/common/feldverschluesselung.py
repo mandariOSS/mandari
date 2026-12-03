@@ -588,19 +588,25 @@ class VerschluesseltesJSONFeld(_VerschluesseltMixin, models.JSONField):
         return super().get_db_prep_save(value, connection)
 
 
-def treffer_im_speicher(queryset: models.QuerySet[Any], suchtext: str, *felder: str) -> list[Any]:
+def treffer_im_speicher(
+    queryset: models.QuerySet[Any], suchtext: str, *felder: str, grenze: int | None = None
+) -> list[Any]:
     """
     Kennungen der Zeilen, deren (entschlüsselte) Felder ``suchtext`` enthalten, ohne Groß- und Kleinschreibung.
 
     Ersatz für ``filter(feld__icontains=…)`` auf verschlüsselten Feldern: gelesen wird nur ``pk`` und die genannten
-    Felder des schon eingegrenzten Querysets (etwa einer Organisation), verglichen im Speicher.
+    Felder des schon eingegrenzten Querysets (etwa einer Organisation), verglichen im Speicher. Mit ``grenze`` (Suche
+    beim Tippen) endet das Lesen nach so vielen Treffern, in der Reihenfolge des Querysets.
     """
     nadel = suchtext.casefold()
-    return [
-        zeile[0]
-        for zeile in queryset.order_by().values_list("pk", *felder)
-        if any(nadel in str(wert or "").casefold() for wert in zeile[1:])
-    ]
+    zeilen = queryset if grenze else queryset.order_by()
+    treffer: list[Any] = []
+    for zeile in zeilen.values_list("pk", *felder).iterator(chunk_size=500):
+        if any(nadel in str(wert or "").casefold() for wert in zeile[1:]):
+            treffer.append(zeile[0])
+            if grenze and len(treffer) >= grenze:
+                break
+    return treffer
 
 
 #: Lookups, die :func:`filtern` nach dem Entschlüsseln prüft

@@ -31,6 +31,7 @@ class Migration(migrations.Migration):
             field=apps.common.feldverschluesselung.VerschluesseltesTextfeld(
                 blank=True,
                 einzeilig=True,
+                max_length=200,
                 validators=[django.core.validators.URLValidator()],
                 verbose_name="URL",
             ),
@@ -55,6 +56,7 @@ class Migration(migrations.Migration):
             field=apps.common.feldverschluesselung.VerschluesseltesTextfeld(
                 blank=True,
                 einzeilig=True,
+                max_length=200,
                 validators=[django.core.validators.URLValidator()],
                 verbose_name="Video-Link",
             ),
