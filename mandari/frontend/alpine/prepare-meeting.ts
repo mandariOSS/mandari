@@ -565,6 +565,111 @@ export const preparationApp = defineComponent(() => {
     /** Felder, die erst beim Verlassen speichern (neue Ansicht: „Andere …“), vor Wechsel oder Verlassen übernehmen */
     eingabenUebernehmen(): void {},
 
+    // ---------- Eingaben aus dem Template (CSP-Build von Alpine: ein Ausdruck, keine Pfeilfunktion, #172) ----------
+    /** Feld „Position“ (eigener Text) geändert */
+    positionTextGeaendert(): void {
+      const item = this.selectedItem
+      if (item)
+        this.queueItemSave('position-text', item, (it) =>
+          this.savePositionFields(it, { position_text: it.positionText }),
+        )
+    },
+
+    /** Begründung geändert; mit Feld und Höhe wächst es mit (bisheriges Erscheinungsbild) */
+    begruendungGeaendert(feld?: HTMLElement, maxRem?: number): void {
+      if (feld) this.autoGrow(feld, maxRem)
+      const item = this.selectedItem
+      if (item) this.queueItemSave('reasoning', item, (it) => this.savePositionFields(it, { reasoning: it.reasoning }))
+    },
+
+    /** Titel des Redebeitrags geändert */
+    redetitelGeaendert(): void {
+      const item = this.selectedItem
+      if (item) this.queueItemSave('speech-title', item, (it) => this.saveSpeechFields(it, { title: it.speechTitle }))
+    },
+
+    /** Private Notiz geändert; mit Feld und Höhe wächst es mit */
+    privateNotizGeaendert(feld?: HTMLElement, maxRem?: number): void {
+      if (feld) this.autoGrow(feld, maxRem)
+      const item = this.selectedItem
+      if (item) this.queueItemSave('private-note', item, (it) => this.savePrivateNote(it))
+    },
+
+    /** Notizen der Fraktion zur Sitzung geändert; mit Feld wächst es mit */
+    orgNotizenGeaendert(feld?: HTMLElement): void {
+      if (feld) this.autoGrow(feld)
+      this.queue('org-notes', () => this.saveOrgNotes())
+    },
+
+    /** Feld nach dem nächsten Rendern an den Inhalt anpassen (aufgeklappte Notizen) */
+    spaeterAnpassen(feld: HTMLElement): void {
+      this.$nextTick(() => this.autoGrow(feld))
+    },
+
+    /** Suche im Dialog „Dokument verknüpfen“ geändert */
+    dokumentSucheGeaendert(): void {
+      this.queue('doc-search', () => this.searchDocs(), 300)
+    },
+
+    /** Dialog „Dokument verknüpfen“ leer öffnen und die ersten Treffer laden */
+    dokumentWahlOeffnen(): void {
+      this.docModalOpen = true
+      this.docQuery = ''
+      this.docResults = []
+      void this.searchDocs()
+    },
+
+    /** Escape: Legende, Zusammenfassung, Dokumentwahl und Vorschau schließen */
+    ueberlagerungenSchliessen(): void {
+      this.showLegend = false
+      this.showSummary = false
+      this.docModalOpen = false
+      this.closePreview()
+    },
+
+    /** TOP am Handy wählen und zur Bearbeitung wechseln */
+    topMobilWaehlen(itemId: string): void {
+      this.selectItem(itemId)
+      this.mobileTab = 'main'
+    },
+
+    /** Anhang: PDFs in der Vorschau statt im neuen Tab */
+    anhangOeffnen(event: Event, doc: SupplementaryDoc): void {
+      if (!doc.is_pdf) return
+      event.preventDefault()
+      this.previewDoc(doc)
+    },
+
+    /** Enter sendet den Kommentar, Umschalt+Enter macht eine neue Zeile */
+    kommentarTaste(event: KeyboardEvent): void {
+      if (event.shiftKey) return
+      event.preventDefault()
+      void this.postComment()
+    },
+
+    /** Enter speichert die Anmerkung, Umschalt+Enter macht eine neue Zeile */
+    anmerkungTaste(event: KeyboardEvent): void {
+      if (event.shiftKey) return
+      event.preventDefault()
+      void this.addAnnotation()
+    },
+
+    /** Vorbereitung einer anderen Sitzung */
+    vorbereitungUrl(meetingId: string): string {
+      return `${base}/${meetingId}/prepare/`
+    },
+
+    /** Dokument in Work */
+    dokumentUrl(dokumentId: string): string {
+      return `/work/${this.orgSlug}/motions/${dokumentId}/`
+    },
+
+    /** Breite des Fortschrittsbalkens „positioniert“ */
+    get fortschrittStil(): { width: string } {
+      const anteil = this.items.length ? Math.round((this.positionedCount / this.items.length) * 100) : 0
+      return { width: `${anteil}%` }
+    },
+
     // Anstehende Debounce-Saves beim TOP-Wechsel NICHT verwerfen, sondern
     // sofort ausfuehren — die Callbacks halten ihre TOP-Referenz, sodass die
     // Eingabe am korrekten (alten) TOP gespeichert wird.

@@ -5,7 +5,7 @@ bisher. Kontext: folder_entries, current_folder, root_document_count, filter_que
 {% endcomment %}
 <div class="lg:hidden mb-4 flex items-end gap-2">
     <c-form.select name="ordner_auswahl" id="ordner-auswahl" label="Ordner" dicht class="flex-1 min-w-0"
-                   @change="window.location.search = $event.target.value">
+                   @change="$sucheSetzen($event.target.value)">
         <option value="?{{ filter_query }}" {% if not current_folder %}selected{% endif %}>Alle Dokumente ({{ root_document_count }})</option>
         {% for entry in folder_entries %}
         <option value="?ordner={{ entry.folder.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" {% if current_folder and current_folder.id == entry.folder.id %}selected{% endif %}>{% for _ in ''|center:entry.depth %}{% if not forloop.first %}—&nbsp;{% endif %}{% endfor %}{{ entry.folder.name }} ({{ entry.count }})</option>
