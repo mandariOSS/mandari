@@ -375,6 +375,9 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   Adresse mit einem zufälligen Schlüssel je Zweck (`common.Indexschluessel`, mit dem Hauptschlüssel eingepackt,
   `blind_index_plattform()`). Ein Wechsel des Hauptschlüssels packt ihn nur neu ein; die Indizes bleiben gültig.
   Namen und Adressen werden im Speicher sortiert (`sortiert(objekte, "user__last_name", …)`).
+  Grenze: Nach dem Löschen eines Kontos bleiben `email_index` (in den Sicherungen bis zu deren Frist) und der
+  Indexschlüssel bestehen. Die Adresse ist dann nicht mehr lesbar; wer Hauptschlüssel und Sicherung hat, könnte
+  aber eine vermutete Adresse daran prüfen.
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

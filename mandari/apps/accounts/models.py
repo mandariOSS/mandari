@@ -23,6 +23,7 @@ from apps.common.feldverschluesselung import (
     PRAEFIX,
     SELBST,
     PersonenschluesselFeld,
+    Unlesbar,
     VerschluesseltesTextfeld,
     blind_index_plattform,
 )
@@ -57,7 +58,11 @@ class UserManager(BaseUserManager):
     def mit_email(self, *emails: str | None) -> Any:
         """Konten mit diesen Adressen, ohne Beachtung der Groß-/Kleinschreibung (statt ``filter(email__iexact=…)``)."""
         indizes = [index for index in (self.email_index(email) for email in emails) if index]
-        return self.filter(email_index__in=indizes)
+        ohne = [k.pk for email in emails for k in self.ohne_index(self.normalize_email(email), schreibweise_egal=True)]
+        if not ohne:
+            return self.filter(email_index__in=indizes)
+        # Konten ohne Index (Bestand vor inhalte_verschluesseln, Schreibvarianten aus der Zeit vor #1397) zählen mit
+        return self.filter(models.Q(email_index__in=indizes) | models.Q(pk__in=ohne))
 
     def ohne_index(self, adresse: str, *, schreibweise_egal: bool = False) -> list[Any]:
         """
@@ -69,9 +74,9 @@ class UserManager(BaseUserManager):
             return []
         klartext = self.filter(email_index__isnull=True).exclude(email__startswith=PRAEFIX)
         treffer = list(klartext.filter(email__iexact=adresse) if schreibweise_egal else klartext.filter(email=adresse))
-        gesucht = adresse.casefold() if schreibweise_egal else adresse
+        gesucht = adresse.lower() if schreibweise_egal else adresse
         for konto in self.filter(email_index__isnull=True, email__startswith=PRAEFIX):
-            if (str(konto.email).casefold() if schreibweise_egal else konto.email) == gesucht:
+            if (str(konto.email).lower() if schreibweise_egal else konto.email) == gesucht:
                 treffer.append(konto)
         return treffer
 
@@ -212,6 +217,8 @@ class User(AbstractBaseUser, PermissionsMixin):
         nur, wenn die Adresse Großbuchstaben enthält: Der gewöhnliche Fall kostet keine Abfrage.
         """
         manager = type(self).objects
+        if isinstance(self.email, Unlesbar):
+            return  # Tresor gerade nicht erreichbar: Adresse und Index bleiben, wie sie sind
         wanted = manager.normalize_email(self.email)
         if wanted == self.email and not check_all and self.email_index:
             return
@@ -220,8 +227,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         if index and (manager.filter(email_index=index).exclude(pk=self.pk).exists() or andere_ohne_index):
             stored = None if self._state.adding else manager.filter(pk=self.pk).values_list("email", flat=True).first()
             if stored is not None and stored == self.email:
-                # Bestand aus der Zeit vor #1397 (accounts.0012 übersprungen): behält seine Schreibweise, ohne Index
-                self.email_index = None
+                # Bestand aus der Zeit vor #1397 (accounts.0012 übersprungen): behält seine Schreibweise; den Index
+                # behält nur, wer ihn schon trägt
+                if self.email_index != index:
+                    self.email_index = None
                 return
             raise ValidationError({"email": "Ein Konto mit dieser E-Mail-Adresse gibt es bereits."})
         self.email = wanted

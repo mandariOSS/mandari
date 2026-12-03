@@ -22,21 +22,23 @@ from .models import User
 
 def demokonto(email: str, *, first_name: str, last_name: str, passwort: str) -> User:
     """Anmeldbares Konto anlegen oder aktualisieren (aktiv, Adresse bestätigt) und sein Passwort setzen."""
-    user: User
-    user, _ = User.objects.update_or_create(
-        email=email,
-        defaults={"first_name": first_name, "last_name": last_name, "is_active": True, "email_verified": True},
-    )
+    # Die Adresse ist verschlüsselt (#1696): gefunden wird über den Blind-Index
+    user = User.objects.find_by_email(email) or User(email=email)
+    user.first_name, user.last_name, user.is_active, user.email_verified = first_name, last_name, True, True
+    user.save()
     passwort_setzen(user, passwort)
     return user
 
 
 def konto_holen_oder_anlegen(email: str, *, first_name: str, last_name: str) -> tuple[User, bool]:
     """Bestehendes Konto unverändert, sonst ein neues (aktiv, Adresse bestätigt); dazu, ob es neu ist."""
-    return User.objects.get_or_create(
-        email=email,
-        defaults={"first_name": first_name, "last_name": last_name, "is_active": True, "email_verified": True},
+    vorhanden = User.objects.find_by_email(email)
+    if vorhanden is not None:
+        return vorhanden, False
+    neu = User.objects.create(
+        email=email, first_name=first_name, last_name=last_name, is_active=True, email_verified=True
     )
+    return neu, True
 
 
 def passwort_setzen(user: User, passwort: str) -> None:
@@ -51,10 +53,10 @@ def konto_ohne_anmeldung(email: str, *, first_name: str, last_name: str) -> User
 
     Ein bestehendes Konto mit nutzbarem Passwort verliert es; Name und Status kommen dann aus den Angaben.
     """
-    user: User
-    user, angelegt = User.objects.get_or_create(
-        email=email, defaults={"first_name": first_name, "last_name": last_name, "email_verified": True}
-    )
+    user = User.objects.find_by_email(email)
+    angelegt = user is None
+    if user is None:
+        user = User.objects.create(email=email, first_name=first_name, last_name=last_name, email_verified=True)
     if angelegt or user.has_usable_password():
         user.set_unusable_password()
         user.first_name, user.last_name, user.is_active = first_name, last_name, True

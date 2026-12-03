@@ -74,7 +74,7 @@ class OrganizationAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Allow selecting any active user as owner
         # This enables initial setup before members are added
-        # Adresse verschlüsselt (#1696): nicht danach sortieren
+        # Adresse verschlüsselt (#1696): nicht danach sortieren; die Auswahl rendert der Admin als Kennungsfeld
         self.fields["owner"].queryset = User.objects.filter(is_active=True).order_by("-date_joined")
         self.fields["owner"].required = False
 

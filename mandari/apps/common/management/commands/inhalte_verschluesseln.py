@@ -139,8 +139,15 @@ class Command(BaseCommand):
             else:
                 uebersprungen += len(konten)
         if not dry_run:
-            for pk, index in neu.items():
-                User._base_manager.filter(pk=pk, email_index__isnull=True).update(email_index=index)
+            from django.db import IntegrityError
+
+            for pk, index in list(neu.items()):
+                try:
+                    with transaction.atomic():
+                        User._base_manager.filter(pk=pk, email_index__isnull=True).update(email_index=index)
+                except IntegrityError:  # inzwischen hat ein anderes Konto diese Adresse
+                    del neu[pk]
+                    uebersprungen += 1
         self.stdout.write(
             f"Konto-Adressen ohne Index: {ohne}, {'nachzutragen' if dry_run else 'nachgetragen'}: {len(neu)}, "
             f"ohne Index geblieben (gleiche Adresse in anderer Schreibweise): {uebersprungen}"

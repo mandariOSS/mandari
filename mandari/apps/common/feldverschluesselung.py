@@ -407,18 +407,25 @@ def blind_index_plattform(wert: str, *, zweck: str) -> str:
     from apps.common.encryption import encrypt_key, generate_key
     from apps.common.models import Indexschluessel
 
-    schluessel = _indexschluessel.get(zweck)
+    schluessel = _indexschluessel.get(zweck) or _transaktion.holen(("index", zweck))
     if schluessel is None:
         zeile = Indexschluessel.objects.filter(zweck=zweck).first()
+        neu_angelegt = zeile is None
         if zeile is None:
             try:
                 with transaction.atomic():
                     zeile = Indexschluessel.objects.create(zweck=zweck, eingepackt=encrypt_key(generate_key()))
             except IntegrityError:
                 zeile = Indexschluessel.objects.get(zweck=zweck)  # gleichzeitig angelegt
+                neu_angelegt = False
         schluessel = decrypt_key(bytes(zeile.eingepackt))
-        with _sperre:
-            _indexschluessel[zweck] = schluessel
+        if neu_angelegt and transaction.get_connection().in_atomic_block:
+            # Erst mit dem Commit gilt er: Rollt die äußere Transaktion zurück, verschwindet die Zeile, und ein
+            # prozessweit gemerkter Schlüssel passte zu keinem anderen Prozess mehr
+            _transaktion.ablegen(("index", zweck), schluessel)
+        else:
+            with _sperre:
+                _indexschluessel[zweck] = schluessel
     return hmac.new(schluessel, wert.encode("utf-8"), hashlib.sha256).hexdigest()
 
 

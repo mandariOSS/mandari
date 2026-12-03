@@ -5,10 +5,25 @@ import django.core.validators
 from django.db import migrations, models
 
 
+def rueckweg_pruefen(apps, schema_editor):
+    """Zurück nur mit Klartext: erst ``inhalte_verschluesseln --rueckwaerts`` (sonst bliebe Geheimtext stehen)."""
+    User = apps.get_model("accounts", "User")
+    bedingung = models.Q()
+    for feld in ("email", "first_name", "last_name"):
+        bedingung |= models.Q(**{f"{feld}__startswith": "enc:v1:"})
+    if User.objects.filter(bedingung).exists():
+        raise RuntimeError(
+            "accounts.0016 zurück: Adresse oder Namen sind noch verschlüsselt. Erst mit FELDVERSCHLUESSELUNG=aus "
+            "manage.py inhalte_verschluesseln --rueckwaerts ausführen."
+        )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("accounts", "0014_personenschluessel"),
+        ("accounts", "0015_personenschluessel"),
+        # Der Indexschlüssel gehört zu email_index: nie ohne ihn (#1696)
+        ("common", "0019_konto_personenschluessel"),
     ]
 
     operations = [
@@ -66,4 +81,6 @@ class Migration(migrations.Migration):
                 verbose_name="Nachname",
             ),
         ),
+        # Läuft beim Rückweg zuerst
+        migrations.RunPython(migrations.RunPython.noop, rueckweg_pruefen),
     ]
