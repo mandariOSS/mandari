@@ -9,15 +9,19 @@ nicht das des Samtgemeinderats. Ohne Schalter bleibt alles beim Alten (Sicherhei
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from django.test import Client
 
-from apps.session.models import SessionTenant
+from apps.session.models import SessionAgendaItem, SessionMeeting, SessionProtocol, SessionTenant
 from apps.session.rechte import zuweisungen
 from apps.session.rechte.bereiche import GREMIUM
-from apps.session.tests.test_rechte_pruefung import _konto, _rolle, aufbau_anlegen
+from apps.session.rechte.pruefung import zugriff_fuer
+from apps.session.services import protocol_service
+from apps.session.tests._befehle import api
+from apps.session.tests.test_rechte_pruefung import _frisch, _konto, _rolle, aufbau_anlegen
 
 pytestmark = pytest.mark.django_db
 
@@ -87,3 +91,39 @@ def test_ohne_schalter_wie_bisher(tenant: SessionTenant, aufbau: dict[str, Any],
     assert "MG-OE" in inhalt and "MG-NOE" not in inhalt
     assert client_mg.get(_url(tenant, f"/meetings/{aufbau['mg_noe'].pk}/")).status_code == 404
     assert "TOP-MG-NOE" not in client_mg.get(_url(tenant, f"/meetings/{aufbau['mg_oe'].pk}/")).content.decode()
+
+
+def test_niederschrift_im_bereich_bearbeiten_sonst_nicht(tenant: SessionTenant, aufbau: dict[str, Any]) -> None:
+    """Seite und Befehl prüfen gleich: das Nichtöffentliche der Niederschrift nur im Bereich (Befund der Prüfung)."""
+    rollen = aufbau["rollen"]
+    protokoll = _rolle(tenant, "view_meetings", "view_protocols", "create_protocols", "edit_protocols", "access_api")
+    konto = _konto(tenant, protokoll)
+    zuweisungen.zuweisen(konto, rollen["clerk"], bereich_art=GREMIUM, bereich_kennung=aufbau["mg_rat"].pk)
+    mg, sg = aufbau["mg_oe"], aufbau["sg_oe"]
+    for sitzung in (mg, sg):
+        assert api(konto, tenant, "session.protocol.create", {"meeting": str(sitzung.pk)}).status_code in (200, 201)
+    noe = {"content_np": "NOE-TEIL"}
+    assert api(konto, tenant, "session.protocol.update", {"meeting": str(mg.pk), **noe}).status_code in (200, 201)
+    assert SessionProtocol.objects.get(meeting=mg).get_content_decrypted() == "NOE-TEIL"
+    assert api(konto, tenant, "session.protocol.update", {"meeting": str(sg.pk), **noe}).status_code == 403
+
+
+def test_genehmigung_bietet_nur_sichtbare_tops_an(tenant: SessionTenant, aufbau: dict[str, Any]) -> None:
+    """Genehmigungs-TOPs der Folgesitzungen je TOP geprüft, nicht mit dem Recht der aktuellen Sitzung."""
+    rollen = aufbau["rollen"]
+    konto = _konto(tenant, rollen["viewer"])
+    zuweisungen.zuweisen(konto, rollen["clerk"], bereich_art=GREMIUM, bereich_kennung=aufbau["mg_rat"].pk)
+    z = zugriff_fuer(_frisch(konto))
+
+    def folgesitzung(gremium: str, start: Any) -> SessionAgendaItem:
+        sitzung = SessionMeeting.objects.create(
+            tenant=tenant, name=f"FOLGE-{gremium}", organization=aufbau[gremium], start=start, is_public=False
+        )
+        return SessionAgendaItem.objects.create(
+            meeting=sitzung, number="1", order=1, name="Genehmigung der Niederschrift", is_public=False
+        )
+
+    mg_top = folgesitzung("mg_rat", aufbau["mg_oe"].start + timedelta(days=30))
+    sg_top = folgesitzung("sg_rat", aufbau["sg_oe"].start + timedelta(days=30))
+    assert mg_top in protocol_service.approval_candidates(aufbau["mg_oe"], permissions=z)
+    assert sg_top not in protocol_service.approval_candidates(aufbau["sg_oe"], permissions=z)
