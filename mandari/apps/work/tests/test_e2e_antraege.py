@@ -104,6 +104,12 @@ def test_verschluesselter_kommentar_ueber_den_editor(
         assert "Verschlüsselter Kommentar" in nachricht.message
 
 
+def _mit_vorschlag(text: str) -> list[MotionComment]:
+    """Kommentare mit diesem Änderungsvorschlag; er ist mit dem Mandantenschlüssel verschlüsselt (#1695), deshalb nach
+    dem Laden verglichen statt in der Datenbank."""
+    return [kommentar for kommentar in MotionComment.objects.all() if kommentar.vorschlag == text]
+
+
 def test_antwort_und_vorschlag(aktiv: Any, ben: Any, motion: Motion) -> None:
     client = angemeldet(ben.user)
     verschluesselt(client, aktiv, motion, selected_text="Radweg", mark_id=str(uuid.uuid4()))
@@ -124,14 +130,14 @@ def test_antwort_und_vorschlag(aktiv: Any, ben: Any, motion: Motion) -> None:
         **XHR,
     )
     assert vorschlag.status_code == 200, vorschlag.content
-    eintrag = MotionComment.objects.get(vorschlag="Radweg mit Beleuchtung")
+    (eintrag,) = _mit_vorschlag("Radweg mit Beleuchtung")
     assert not eintrag.ist_verschluesselt and eintrag.content
     # Vorschlag mit Notiz: die Notiz ist verschlüsselt, der Vorschlag lesbar
     mit_notiz = verschluesselt(
         client, aktiv, motion, selected_text="Radweg", vorschlag="Radweg breiter", mark_id=str(uuid.uuid4())
     )
     assert mit_notiz.status_code == 200
-    eintrag = MotionComment.objects.get(vorschlag="Radweg breiter")
+    (eintrag,) = _mit_vorschlag("Radweg breiter")
     assert eintrag.ist_verschluesselt and eintrag.content == ""
 
 
