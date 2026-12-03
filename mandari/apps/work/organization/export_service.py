@@ -289,6 +289,16 @@ VERMERKE: tuple[Vermerk, ...] = (
         lambda o: f"{o.folder.name} ({o.get_level_display()})",
         select=("folder",),
     ),
+    # Freigaben an andere Organisationen (Issue #582)
+    Vermerk(
+        "OrganizationShare.created_by",
+        "Dokumente",
+        "Mit einer anderen Organisation geteilt",
+        "organization",
+        "created_at",
+        lambda o: f"{o.motion.title if o.motion_id else o.folder.name} an {o.recipient.name}",
+        select=("motion", "folder", "recipient"),
+    ),
     Vermerk(
         "DocumentFolder.created_by", "Dokumente", "Ordner angelegt", "organization", "created_at", lambda o: o.name
     ),

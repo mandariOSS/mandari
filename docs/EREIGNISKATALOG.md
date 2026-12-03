@@ -294,6 +294,7 @@ die diese Person nennen, im Journal geleert.
 | `work.document.record_submission` | Befehl | 1 | `apps.work` | intern | Einreichung am Dokument festhalten |
 | `work.document.restore` | Befehl | 1 | `apps.work` | intern | Dokument aus dem Papierkorb wiederherstellen |
 | `work.document.save` | Befehl | 1 | `apps.work` | intern | Dokument speichern |
+| `work.document.save_live` | Befehl | 1 | `apps.work` | intern | Stand der Live-Bearbeitung sichern |
 | `work.document.set_draft_mark` | Befehl | 1 | `apps.work` | intern | Dokument als Entwurf kennzeichnen |
 | `work.document.share` | Befehl | 1 | `apps.work` | intern | Dokument teilen |
 | `work.document.shared` | Ereignis | 1 | `apps.work` | intern | Dokument für eine Person freigegeben |
@@ -433,6 +434,9 @@ die diese Person nennen, im Journal geleert.
 | `work.organization.update_contact` | Befehl | 1 | `apps.work` | intern | Kontaktdaten der Organisation ändern |
 | `work.organization.update_mail_delivery` | Befehl | 1 | `apps.work` | personenbezogen | E-Mail-Versand einstellen |
 | `work.organization.update_security` | Befehl | 1 | `apps.work` | intern | Anmeldesicherheit ändern |
+| `work.organization_share.create` | Befehl | 1 | `apps.work` | intern | Mit einer anderen Organisation teilen |
+| `work.organization_share.decline` | Befehl | 1 | `apps.work` | intern | Eingehende Freigabe entfernen |
+| `work.organization_share.revoke` | Befehl | 1 | `apps.work` | intern | Freigabe an eine Organisation entziehen |
 | `work.paper_comment.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorlage kommentieren |
 | `work.paper_comment.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Kommentar zu einer Vorlage löschen |
 | `work.profile.follow_committees` | Befehl | 1 | `apps.work` | personenbezogen | Meine Gremien festlegen |
@@ -8851,6 +8855,41 @@ Beispiel 2:
 }
 ```
 
+### work.document.save_live v1
+
+**Stand der Live-Bearbeitung sichern.** Sichert aus der Live-Bearbeitung im Editor (WebSocket, Issue #1590) den Zustand des gemeinsamen Editors und den Text eines Dokuments der Fraktion in Work. Anders als work.document.save ohne Konfliktprüfung (der gemeinsame Editor führt die Änderungen zusammen) und ohne Aufforderung zum Neuladen; eine Fassung des Textes entsteht höchstens alle zehn Minuten und mit final, wenn die letzte Verbindung zum Dokument schließt. Der Text wird auf die Positivliste des Editors bereinigt; ein leerer Text ändert ihn nicht. Zustand und Text sichert nur, wer in der Live-Bearbeitung die Stufe Bearbeiten hat (mit Status-Sperre), geprüft auch unter der Zeilensperre des Dokuments; für final allein genügt Zugriff auf das Dokument. Recht in der Organisation: Dokumente ansehen; Gäste mit Freigabe zum Bearbeiten. Nur von der Person selbst aus der eigenen Oberfläche, nie über das Access-Token einer Anwendung (403); Anwendungen speichern mit work.document.save. Die Quittung nennt den Fingerabdruck des gespeicherten Textes. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.document.save_live/v1.json`](../mandari/hub/contracts/schemas/work.document.save_live/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `state` | nein, Inhalt | Zeichenkette (höchstens 16777216 Zeichen) | Zustand des gemeinsamen Editors (Yjs, base64); wird verschlüsselt gespeichert. Optional. Höchstens so groß wie eine Nachricht der Live-Bearbeitung (16 MiB). |
+| `content` | nein, Inhalt | Zeichenkette (höchstens 16777216 Zeichen) | Text des Dokuments als HTML des Editors, wie ihn der gemeinsame Editor gerade zeigt, mit eingebetteten Bildern. Optional. Höchstens so groß wie eine Nachricht der Live-Bearbeitung (16 MiB). |
+| `final` | nein | Wahrheitswert | Die letzte Verbindung zum Dokument schließt: Fassung des gespeicherten Textes ohne die Wartezeit von zehn Minuten, wenn er sich seit der letzten Fassung geändert hat. Dafür genügt Zugriff auf das Dokument, auch wenn es inzwischen gesperrt ist. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "state": "AQID",
+  "content": "<p>Der Rat möge beschließen …</p>"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "final": true
+}
+```
+
 ### work.document.set_draft_mark v1
 
 **Dokument als Entwurf kennzeichnen.** Kennzeichnet ein Dokument als Entwurf oder hebt die Kennzeichnung auf. Als Entwurf gekennzeichnet trägt jede Seite quer das Wasserzeichen „Entwurf“, im Editor und im PDF; der Text bleibt lesbar. Unabhängig vom Arbeitsstand des Dokuments. Recht in der Organisation: Eigene Anträge bearbeiten, dazu Bearbeitungszugriff auf das Dokument. Handler: apps.work.
@@ -9852,7 +9891,7 @@ Beispiel 2:
 
 ### work.factionagendaitem.update_notes v1
 
-**Notizen eines TOPs speichern.** Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Die Quittung nennt den neuen Stand. Handler: apps.work.
+**Notizen eines TOPs speichern.** Speichert die Notizen eines TOPs aus der Sitzungsansicht (Issue #874), bereinigt auf die Positivliste des Editors. base nennt den Stand beim Laden: Hat inzwischen jemand anders gespeichert, bleibt der gespeicherte Text und der Befehl lehnt mit 409 (konflikt) ab; das Problem nennt den aktuellen Stand (stand). Gleicher Text ist nie ein Konflikt. Neu erwähnte Personen werden benachrichtigt. Wer protokollieren darf (Ersteller:in, „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“ und die Schriftführung der Sitzung), während und nach der Sitzung, solange das Protokoll nicht genehmigt ist. Nichtöffentliche TOPs nur für Vereidigte (403). Das Live-Mitschreiben speichert mit state den Zustand des gemeinsamen Editors; maßgeblich ist dann der Stand, zu dem der gespeicherte Zustand gehört (ohne gespeicherten Zustand base). Die Quittung nennt den neuen Stand. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -9865,6 +9904,7 @@ Beispiel 2:
 | `meeting` | nein | Zeichenkette (uuid) | Kennung der Sitzung; mit Angabe gehört der TOP zu genau dieser Sitzung (sonst 404). |
 | `html` | ja, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Notizen als HTML des Editors; leer löscht sie. |
 | `base` | nein | Zeichenkette (Muster `^[0-9a-f]{16}$`) | Fingerabdruck der Notizen, von denen der Editor ausgeht (aus der letzten Quittung); ohne Angabe wird ohne Prüfung gespeichert. |
+| `state` | nein, Inhalt | Zeichenkette (höchstens 4000000 Zeichen) | Zustand des gemeinsamen Editors beim Live-Mitschreiben (Yjs, base64), wird verschlüsselt mit den Notizen gespeichert; optional. Nur aus der eigenen Oberfläche: Über das Access-Token einer Anwendung lehnt der Befehl ihn mit 422 ab. |
 
 Beispiel 1:
 
@@ -12357,6 +12397,87 @@ Beispiel 1:
 ```json
 {
   "require_2fa": true
+}
+```
+
+### work.organization_share.create v1
+
+**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation zum Lesen frei (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog) oder eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner); genau eines von beiden. Besteht die Freigabe schon, ändert der Befehl Ablauf und Herunterladen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Gastzugänge und Freigaben verwalten“). Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization_share.create/v1.json`](../mandari/hub/contracts/schemas/work.organization_share.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | nein | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `folder` | nein | Zeichenkette (uuid) | Kennung des Ordners; die Freigabe gilt auch für Unterordner und für die organisationsweiten Dokumente darin sowie die geteilten Dokumente der freigebenden Person, nie für private. |
+| `organization` | nein | Zeichenkette (uuid) | Kennung der empfangenden Organisation aus der Suche im Teilen-Dialog (nur Organisationen derselben Partei). |
+| `short_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Kurzname der empfangenden Organisation, wie in deren Adresse /work/&lt;kurzname&gt;/; für Organisationen außerhalb der eigenen Partei. |
+| `expires_on` | nein | Zeichenkette oder null (date) | Letzter Tag der Freigabe; null oder ohne Angabe ohne Ablauf. |
+| `allow_download` | nein | Wahrheitswert | Mitglieder der empfangenden Organisation dürfen exportieren (PDF, Word) und Anhänge laden; ohne Angabe bleibt der bisherige Wert (neu: erlaubt). |
+| `make_shared` | nein | Wahrheitswert | Bei einem privaten Dokument nötig: Es wird dabei auf „Geteilt“ gestellt und ist dann auch über Ordner-Freigaben der Person lesbar. Ohne diese Bestätigung ergibt ein privates Dokument 422. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "organization": "7a1e2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "folder": "5b2d7c1e-8f3a-4e9b-a4c6-1d2e3f4a5b6c",
+  "short_name": "partner-fraktion",
+  "expires_on": "2027-03-31",
+  "allow_download": false
+}
+```
+
+### work.organization_share.decline v1
+
+**Eingehende Freigabe entfernen.** Entfernt eine Freigabe, die eine andere Organisation mit dieser Organisation geteilt hat (Issue #582): Das Dokument oder der Ordner erscheint nicht mehr unter „Mit uns geteilt“. Die teilende Organisation sieht im Prüfprotokoll, dass die Freigabe von hier entfernt wurde. Recht in der Organisation: Gastzugänge und Freigaben verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization_share.decline/v1.json`](../mandari/hub/contracts/schemas/work.organization_share.decline/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `share` | ja | Zeichenkette (uuid) | Kennung der eingehenden Freigabe. |
+
+Beispiel 1:
+
+```json
+{
+  "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.organization_share.revoke v1
+
+**Freigabe an eine Organisation entziehen.** Entzieht eine Freigabe eines Dokuments oder Ordners an eine andere Organisation (Issue #582); sie wirkt beim nächsten Aufruf nicht mehr. Nötig ist das Recht zum Teilen am Dokument, die Verwaltung des Ordners oder „Gastzugänge und Freigaben verwalten“. Steht im Prüfprotokoll beider Organisationen. Recht in der Organisation: Dokumente teilen oder Gastzugänge und Freigaben verwalten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization_share.revoke/v1.json`](../mandari/hub/contracts/schemas/work.organization_share.revoke/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `share` | ja | Zeichenkette (uuid) | Kennung der Freigabe an die andere Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
 }
 ```
 
