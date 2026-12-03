@@ -746,18 +746,22 @@ def aktualisieren_oder_anlegen[M: models.Model](
     return objekt, False
 
 
+def _pfadwert(objekt: Any, pfad: str) -> Any:
+    """Wert eines Feldes, auch über Beziehungen (``person__family_name``); fehlt ein Glied, ``None``."""
+    for teil in pfad.split("__"):
+        if objekt is None:
+            return None
+        objekt = getattr(objekt, teil)
+    return objekt
+
+
 def sortiert[M: models.Model](objekte: Iterable[M], *felder: str) -> list[M]:
     """
     Nach entschlüsselten Feldern sortiert, ohne Groß- und Kleinschreibung (statt ``order_by(feld)``, das nach dem
-    Geheimtext sortierte). Für schon eingegrenzte, kleine Mengen: Listen in Formularen, Einstellungen, Gäste.
+    Geheimtext sortierte). Felder auch über Beziehungen (``person__family_name``). Für schon eingegrenzte, kleine
+    Mengen: Listen in Formularen, Einstellungen, Gäste.
     """
-
-    def wert(objekt: Any, pfad: str) -> str:
-        for teil in pfad.split("__"):
-            objekt = getattr(objekt, teil, None) if objekt is not None else None
-        return str(objekt or "").casefold()
-
-    return sorted(objekte, key=lambda objekt: tuple(wert(objekt, feld) for feld in felder))
+    return sorted(objekte, key=lambda objekt: tuple(str(_pfadwert(objekt, feld) or "").casefold() for feld in felder))
 
 
 def auswahl_sortieren(feld: Any, *felder: str) -> None:

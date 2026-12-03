@@ -17,6 +17,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
+from apps.common.dateiverschluesselung import MAGIE
 from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import SessionAPIToken, SessionFile, SessionRole, SessionTenant, SessionUser
@@ -89,7 +90,10 @@ def test_mehrere_dateien_hochladen_zufallsname_und_typ_vom_server(
     gespeichert = Path(speichername)
     assert speichername.startswith("motions/documents/")
     assert "Lageplan" not in gespeichert.name and gespeichert.suffix == ".pdf"
-    assert (ablage / speichername).read_bytes() == b"%PDF-1.4 Lageplan"
+    roh = (ablage / speichername).read_bytes()
+    assert roh.startswith(MAGIE) and b"Lageplan" not in roh  # im Speicher nur Geheimtext (#1695)
+    with lageplan.file.open("rb") as datei:
+        assert datei.read() == b"%PDF-1.4 Lageplan"
 
 
 def test_download_mit_originalnamen(org: Any, antrag: Motion, autorin: Any, client_for: Any) -> None:

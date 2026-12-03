@@ -86,7 +86,8 @@ def test_bisherige_ablage_wird_umgezogen(tenant: SessionTenant) -> None:
         phone_encrypted=alt.encrypt("0251 123"), bank_iban_encrypted=alt.encrypt(IBAN)
     )
     # Vor dem Umzug liest der Zugriff die bisherige Ablage
-    assert SessionPerson.objects.get(pk=person.pk).get_phone_decrypted() == "0251 123"
+    vorher: Any = SessionPerson.objects.get(pk=person.pk)
+    assert vorher.get_phone_decrypted() == "0251 123"
 
     assert "(Trockenlauf)" in _umzug(dry_run=True)
     assert _roh(person.pk, "telefon") == ""

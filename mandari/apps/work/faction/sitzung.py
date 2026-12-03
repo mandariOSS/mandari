@@ -1220,6 +1220,8 @@ def anwesenheit(meeting: FactionMeeting, *, mit_uebrigen: bool = False) -> Anwes
     )
     # Gästenamen sind verschlüsselt (#1695): sortiert wird nach dem Laden
     gaeste = sortiert([a for a in teilnahmen if a.is_guest], "guest_name")
+    # Namen verschlüsselt (#1696): die Niederschrift nennt Mitglieder nach Nachnamen, dann die Gäste
+    teilnahmen = [*mitglieder, *gaeste]
     aufteilung: list[tuple[str, str, list[Any]]]
     if meeting.abstimmungen_erlaubt:
         stimme = {a.pk: stimmberechtigt(a.membership) for a in mitglieder}
