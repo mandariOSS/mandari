@@ -185,15 +185,6 @@ def is_non_public(session_file: Any) -> bool:
     return not parent.is_public
 
 
-def non_public_permission(session_file: Any) -> str:
-    """NÖ-Sichtrecht, das eine nichtöffentliche Anlage bzw. eine Anlage an einem NÖ-Objekt verlangt."""
-    if is_application_file(session_file):
-        return "view_applications"
-    if session_file.paper_id or not (session_file.agenda_item_id or session_file.meeting_id):
-        return "view_non_public_papers"
-    return "view_non_public_meetings"
-
-
 def non_public_allowed(permissions: Set[str], session_file: Any) -> bool:
     """
     Darf, wer diese Rechte hat, die Anlage im Rahmen seines Fachrechts anfassen?
@@ -201,7 +192,9 @@ def non_public_allowed(permissions: Set[str], session_file: Any) -> bool:
     Nichtöffentliche Anlagen und Anlagen an nichtöffentlichen Vorlagen, Sitzungen oder TOPs nur mit
     dem passenden NÖ-Sichtrecht – das Bearbeitungsrecht allein genügt nicht.
     """
-    return not is_non_public(session_file) or non_public_permission(session_file) in permissions
+    from apps.session.rechte.pruefung import als_zugriff
+
+    return als_zugriff(permissions).sieht(session_file)
 
 
 def file_visible(permissions: Set[str], session_file: Any) -> bool:
@@ -209,33 +202,15 @@ def file_visible(permissions: Set[str], session_file: Any) -> bool:
     Darf, wer genau diese Berechtigungen hat, die Anlage sehen/herunterladen?
 
     Die eine Regel für Anlagen – Download-View und Sitzungsmappe (Issue #218) prüfen beide hiermit:
-    - Basis-Sichtberechtigung des Elternobjekts (view_papers/view_meetings)
-    - NÖ-Anlage oder NÖ-Elternobjekt (beim TOP auch die NÖ-Sitzung): zusätzlich die NÖ-Berechtigung
-    """
-    parent = file_parent(session_file)
-    if session_file.paper_id:
-        base_perm, np_perm = "view_papers", "view_non_public_papers"
-        parent_public = parent.is_public if parent else True
-    elif session_file.agenda_item_id:
-        base_perm, np_perm = "view_meetings", "view_non_public_meetings"
-        parent_public = (parent.is_public and parent.meeting.is_public) if parent else True
-    elif session_file.meeting_id:
-        base_perm, np_perm = "view_meetings", "view_non_public_meetings"
-        parent_public = parent.is_public if parent else True
-    elif is_application_file(session_file):
-        # Anträge sind intern: sichtbar mit dem Recht, Anträge zu sehen (#584)
-        base_perm, np_perm = "view_applications", "view_applications"
-        parent_public = False
-    else:
-        # Anlage ohne Elternobjekt: restriktiv behandeln
-        base_perm, np_perm = "view_papers", "view_non_public_papers"
-        parent_public = True
+    - Basis-Sichtberechtigung des Elternobjekts (view_papers/view_meetings, Anhang eines Antrags: view_applications)
+    - NÖ-Anlage oder NÖ-Elternobjekt (beim TOP auch die NÖ-Sitzung): zusätzlich die NÖ-Berechtigung bzw. deren
+      Geltungsbereich
 
-    if base_perm not in permissions:
-        return False
-    if not session_file.is_public or not parent_public:
-        return np_perm in permissions
-    return True
+    Die Regel selbst steht in der zentralen Prüfung (``Zugriff.sieht_anlage``, Issue #773).
+    """
+    from apps.session.rechte.pruefung import als_zugriff
+
+    return als_zugriff(permissions).sieht_anlage(session_file)
 
 
 def download_name(session_file: Any) -> str:
