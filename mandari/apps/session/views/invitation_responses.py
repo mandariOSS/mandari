@@ -48,7 +48,9 @@ PUBLIC_TEMPLATE = "session/public/invitation_response.html"
 def _no_store(response: HttpResponse) -> HttpResponse:
     """Token-Seiten weder zwischenspeichern noch indexieren, keinen Referrer weitergeben."""
     response["Cache-Control"] = "no-store"
-    response["Referrer-Policy"] = "no-referrer"
+    # same-origin statt no-referrer: Bei no-referrer senden Browser beim Absenden des Formulars „Origin: null“, und die
+    # CSRF-Prüfung lehnt die Rückmeldung ab. same-origin gibt die Adresse mit dem Token ebenfalls nie an fremde Seiten
+    response["Referrer-Policy"] = "same-origin"
     response["X-Robots-Tag"] = "noindex, nofollow"
     return response
 
