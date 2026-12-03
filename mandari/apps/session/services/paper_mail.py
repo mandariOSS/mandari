@@ -23,6 +23,7 @@ from django.urls import reverse
 
 from ..models import SessionPaper, SessionTenant, SessionUser
 from ..permissions import role_permissions
+from ..rechte.rollen import rolle_mit_recht_q
 from ..visibility import paper_visible
 from . import delegation_service
 
@@ -103,7 +104,7 @@ def approver_emails(tenant: SessionTenant, paper: SessionPaper, actor: SessionUs
     approvers = [
         su
         for su in SessionUser.objects.filter(tenant=tenant, is_active=True)
-        .filter(Q(roles__is_admin=True) | Q(roles__can_approve_papers=True))
+        .filter(rolle_mit_recht_q("vorlage.freigeben"))
         .select_related("user")
         .prefetch_related("roles")
         .distinct()

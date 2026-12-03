@@ -33,7 +33,8 @@ from hub.commands import Command, CommandError, HandlerResult, command_handler
 from hub.commands.channel import SCHNITTSTELLE, current_channel
 
 from ..models import SessionInvitation, SessionRole, SessionUser
-from ..permissions import grantable_permissions, is_admin_user, role_within_scope
+from ..permissions import grantable_permissions, role_within_scope
+from ..rechte.rollen import administration_q, ist_administration
 from ..services import user_invitations
 from . import API_ZUGANG, BEREICH, FREIGABE, KEIN_API_ZUGANG, MANDANT_UNBEKANNT, Kontext, _user_id, befehl
 
@@ -222,7 +223,7 @@ def rollen_zuweisen(kontext: Kontext) -> HandlerResult:
     if not _im_umfang(kontext.session_user, set(alte_rollen) ^ set(rollen)):
         raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
     # Schutz: Der letzte Administrator darf sich nicht selbst entmachten
-    if ziel.is_admin() and not any(rolle.is_admin for rolle in rollen) and not _weitere_admins(kontext, ziel):
+    if ist_administration(ziel) and not any(rolle.is_admin for rolle in rollen) and not _weitere_admins(kontext, ziel):
         raise CommandError.of(409, "letzter-administrator", LETZTER_ADMIN)
     ziel.roles.set(rollen)
     from .. import audit
@@ -246,7 +247,7 @@ def deaktivieren(kontext: Kontext) -> HandlerResult:
     if not ziel.is_active:
         return kontext.quittung(ziel, status="unveraendert", zurueckgezogen=[])
     # Schutz: letzter aktiver Admin bleibt
-    if ziel.is_admin() and not _weitere_admins(kontext, ziel):
+    if ist_administration(ziel) and not _weitere_admins(kontext, ziel):
         raise CommandError.of(409, "letzter-administrator", LETZTER_AKTIVER_ADMIN)
     ziel.is_active = False
     ziel.save()
@@ -289,14 +290,14 @@ def _rollen(kontext: Kontext, kennungen: Iterable[Any]) -> list[SessionRole]:
 def _im_umfang(session_user: Any, rollen: Iterable[SessionRole]) -> bool:
     """Darf die Person alle genannten Rollen zuweisen bzw. entziehen? (keine Rechteausweitung)"""
     vergebbar = grantable_permissions(session_user)
-    admin = is_admin_user(session_user)
+    admin = ist_administration(session_user)
     return all(role_within_scope(rolle, vergebbar, admin=admin) for rolle in rollen)
 
 
 def _weitere_admins(kontext: Kontext, ziel: SessionUser) -> bool:
     """Gibt es neben ``ziel`` einen aktiven Administrator im Mandanten?"""
     return (
-        SessionUser.objects.filter(tenant=kontext.tenant, is_active=True, roles__is_admin=True)
+        SessionUser.objects.filter(administration_q(), tenant=kontext.tenant, is_active=True)
         .exclude(pk=ziel.pk)
         .exists()
     )
