@@ -51,6 +51,11 @@ class WorkConfig(AppConfig):
 
         member_data.register()
 
+        # Mitgliedschaft deaktiviert: Geräte der Ende-zu-Ende-Verschlüsselung entfallen (Issue #1697)
+        from apps.work.e2e import signale as e2e_signale
+
+        e2e_signale.register()
+
         # Verknüpfungen mit Tagesordnungspunkten: fachlichen Anker beim Verknüpfen festhalten (Issue #547)
         from apps.work.ris import verknuepfungen
 

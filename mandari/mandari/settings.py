@@ -1438,7 +1438,9 @@ SECURE_CSP_REPORT_ONLY = {
     # Alpine wertet Inline-Ausdrücke per eval aus und braucht unsafe-eval, bis der Alpine-CSP-Build kommt (#172).
     # Ohne den Eintrag schickte jeder Seitenaufruf Dutzende gleichlautende Meldungen an /csp-report/
     # (im September 2026 knapp die Hälfte aller Anfragen); so melden die Browser nur echte Abweichungen.
-    "script-src": [CSP.SELF, CSP.NONCE, CSP.UNSAFE_EVAL],
+    # wasm-unsafe-eval: WebAssembly der Ende-zu-Ende-Verschlüsselung übersetzen (#1697); erlaubt kein eval von
+    # JavaScript und bleibt, wenn unsafe-eval mit dem Alpine-CSP-Build wegfällt
+    "script-src": [CSP.SELF, CSP.NONCE, CSP.UNSAFE_EVAL, CSP.WASM_UNSAFE_EVAL],
     "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],  # Inline-Styles bleiben bis zur Auslagerung erlaubt
     "img-src": [CSP.SELF, "data:", "https:", "blob:"],
     "font-src": [CSP.SELF, "data:"],
