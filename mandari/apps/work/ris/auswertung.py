@@ -234,10 +234,11 @@ def _zaehler_lesbar(zeile: Any, feld: str) -> dict[str, int]:
     from apps.common.encryption import DecryptionError
 
     try:
-        return zeile.zaehler(feld)
+        zaehler: dict[str, int] = zeile.zaehler(feld)
     except DecryptionError:
         logger.warning("Auswertung der Anfragen: Schlagworte einer Zeile nicht lesbar (%s)", zeile.pk)
         return {}
+    return zaehler
 
 
 def uebersicht(organization: Any, *, gewaehlt: date | None = None, now: datetime | None = None) -> Uebersicht:
