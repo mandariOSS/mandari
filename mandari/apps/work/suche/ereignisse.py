@@ -12,7 +12,8 @@ Aufbau (``work_suchindex aufbauen``) holt es nach.
 
 Nur mit ``WORK_SUCHE=aktiv`` (beim Start, wie das Abonnement); sonst verbindet Work keine Signale und schreibt kein
 Ereignis. Änderungen, die ``QuerySet.update`` statt ``save`` schreiben (Notizen der Fraktions-TOPs,
-``faction/sitzung.py`` und ``faction/kette.py``), melden sich selbst über ``melden``.
+``faction/sitzung.py`` und ``faction/kette.py``; Umhängen an neu veröffentlichte RIS-Objekte, ``ris/verknuepfungen.py``),
+melden sich selbst über ``melden`` bzw. ``melden_fuer``.
 
 Rechte ändern sich ohne Ereignis an diesem Inhalt (Freigabe, Rolle, Vereidigung): Die Suche prüft sie bei jeder
 Anfrage neu (``arten``), das Ereignis ist dafür nicht nötig.
@@ -21,6 +22,7 @@ Anfrage neu (``arten``), das Ereignis ist dafür nicht nötig.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from typing import Any, Final
 
 from django.conf import settings
@@ -101,6 +103,14 @@ def melden(instance: Any, *, geloescht: bool) -> bool:
         logger.exception("Suchindex: Ereignis zu %s %s nicht geschrieben", quelle.art, instance.pk)
         return False
     return True
+
+
+def melden_fuer(modell: Any, kennungen: Iterable[Any]) -> int:
+    """Nach ``QuerySet.update`` an Objekten einer Quelle: je Objekt ``work.content.changed``; Anzahl der Meldungen.
+    Modelle ohne Quelle und ``WORK_SUCHE=aus`` melden nichts."""
+    if not aktiv() or arten.NACH_MODELL.get(modell._meta.label_lower) is None:
+        return 0
+    return sum(melden(objekt, geloescht=False) for objekt in modell._default_manager.filter(pk__in=list(kennungen)))
 
 
 def _gespeichert(sender: Any, instance: Any, raw: bool = False, update_fields: Any = None, **_kwargs: Any) -> None:

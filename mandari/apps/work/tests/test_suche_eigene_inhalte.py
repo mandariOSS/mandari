@@ -498,3 +498,18 @@ def test_ende_zu_ende_kommentare_nie_im_index() -> None:
     assert NACH_ART["vorlagen_kommentar"].inhalt(SimpleNamespace(ist_verschluesselt=True, content="Klartext")) is None
     an_dokument = SimpleNamespace(ist_verschluesselt=True, motion=SimpleNamespace(status="draft"), content="Klartext")
     assert NACH_ART["dokument_kommentar"].inhalt(an_dokument) is None
+
+
+def test_melden_fuer_nach_queryset_update(org: Any, make_member: Any, settings: Any) -> None:
+    """``QuerySet.update`` (etwa das Umhängen an neu veröffentlichte RIS-Objekte) meldet sich über ``melden_fuer``."""
+    from apps.work.suche.models import SuchStand
+
+    person = make_member(org, ["tasks.view"])
+    aufgabe = Task.objects.create(organization=org, title="Alt", created_by=person, visibility="organization")
+    Event.objects.filter(type="work.content.changed").delete()
+    Task.objects.filter(pk=aufgabe.pk).update(title="Neu")
+    assert ereignisse.melden_fuer(Task, [aufgabe.pk]) == 1
+    assert Event.objects.filter(type="work.content.changed", payload__object=str(aufgabe.pk)).count() == 1
+    assert ereignisse.melden_fuer(SuchStand, [1]) == 0  # keine Quelle der Suche
+    settings.WORK_SUCHE = "aus"
+    assert ereignisse.melden_fuer(Task, [aufgabe.pk]) == 0
