@@ -210,6 +210,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Prüfprotokoll je Token (Issue #1591): nur Anfragen mit Access-Token des OIDC-Anbieters, ein Eintrag nach der Antwort
+    "apps.accounts.oidc.usage.TokenUseMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     # Wartungsmodus aus den Systemeinstellungen (Issue #588): 503 für Besucher, Admin bleibt erreichbar
     "apps.common.maintenance.MaintenanceModeMiddleware",
@@ -344,6 +346,8 @@ OIDC_ACCESS_TOKEN_SECONDS = int(os.environ.get("OIDC_ACCESS_TOKEN_SECONDS", "900
 OIDC_REFRESH_TOKEN_DAYS = int(os.environ.get("OIDC_REFRESH_TOKEN_DAYS", "30"))
 # Ratenbegrenzung am Token-Endpunkt: Anfragen je Minute und Adresse (IPv6 je /64-Netz), 0 = aus
 OIDC_TOKEN_RATE_LIMIT = int(os.environ.get("OIDC_TOKEN_RATE_LIMIT", "30"))
+# Prüfprotokoll je Token (Issue #1591, apps/accounts/oidc/usage.py): Frist der Einträge in Tagen
+OIDC_TOKEN_USE_RETENTION_DAYS = int(os.environ.get("OIDC_TOKEN_USE_RETENTION_DAYS", "90"))
 
 # Austauschbare Modelle der Bibliothek: von Anfang an eigene Modelle der Plattform (apps/accounts/oidc/models.py)
 OAUTH2_PROVIDER_APPLICATION_MODEL = "accounts.OAuthApplication"
@@ -1830,6 +1834,13 @@ UNFOLD = {
                         "title": _("Einstellungen"),
                         "icon": "settings",
                         "link": reverse_lazy("admin:common_sitesettings_changelist"),
+                    },
+                    {
+                        # Prüfungen von manage.py doctor auf Knopfdruck (Issue #964)
+                        "title": _("Integrationen"),
+                        "icon": "fact_check",
+                        "link": reverse_lazy("admin:common_integrationen"),
+                        "permission": "apps.events.admin.nur_administratoren",
                     },
                 ],
             },

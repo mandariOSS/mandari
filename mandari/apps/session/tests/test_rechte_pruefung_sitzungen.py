@@ -10,7 +10,7 @@ nicht das des Samtgemeinderats. Ohne Schalter bleibt alles beim Alten (Sicherhei
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.test import Client
@@ -104,7 +104,8 @@ def test_niederschrift_im_bereich_bearbeiten_sonst_nicht(tenant: SessionTenant, 
         assert api(konto, tenant, "session.protocol.create", {"meeting": str(sitzung.pk)}).status_code in (200, 201)
     noe = {"content_np": "NOE-TEIL"}
     assert api(konto, tenant, "session.protocol.update", {"meeting": str(mg.pk), **noe}).status_code in (200, 201)
-    assert SessionProtocol.objects.get(meeting=mg).get_content_decrypted() == "NOE-TEIL"
+    # Verschlüsselter Inhalt: Zugriffsmethode aus dem Verschlüsselungsmixin (ohne Typangabe)
+    assert cast(Any, SessionProtocol.objects.get(meeting=mg)).get_content_decrypted() == "NOE-TEIL"
     assert api(konto, tenant, "session.protocol.update", {"meeting": str(sg.pk), **noe}).status_code == 403
 
 

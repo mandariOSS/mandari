@@ -12,7 +12,7 @@ Nur bei eingeschaltetem Anbieter einbinden (oidc_provider_enabled).
         <div class="min-w-0 flex-1 basis-56 text-sm">
             <p class="font-medium wrap-break-word">{{ anwendung.name }}</p>
             {% if anwendung.registered_by %}<c-form.hinweis neben>Registriert von {{ anwendung.registered_by }}</c-form.hinweis>{% endif %}
-            <c-form.hinweis neben>Verbunden seit {{ anwendung.connected_since|date:"d.m.Y" }} · zuletzt {{ anwendung.last_issued|date:"d.m.Y H:i" }} Uhr</c-form.hinweis>
+            <c-form.hinweis neben>Verbunden seit {{ anwendung.connected_since|date:"d.m.Y" }} · zuletzt {{ anwendung.last_issued|date:"d.m.Y H:i" }} Uhr{% if anwendung.last_used %} · zuletzt genutzt {{ anwendung.last_used|date:"d.m.Y H:i" }} Uhr{% endif %}</c-form.hinweis>
         </div>
         <form method="post" action="{% url 'accounts:connected_applications' %}" data-confirm="Zugang von „{{ anwendung.name }}“ widerrufen? Die Anwendung muss Sie danach erneut fragen.">
             {% csrf_token %}

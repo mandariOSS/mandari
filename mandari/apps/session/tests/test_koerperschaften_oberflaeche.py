@@ -38,7 +38,11 @@ from apps.session.models import (
 from apps.session.services import body_service
 
 pytestmark = pytest.mark.django_db
-JAHR = timezone.localdate().year
+
+
+def jahr() -> int:
+    """Das laufende Jahr, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate().year
 
 
 @dataclass
@@ -372,7 +376,7 @@ class TestAnlegen:
         assert "Die Nummer kommt aus dem Nummernkreis der Körperschaft" in je_koerperschaft
         assert "Samtgemeinde Muster: beim Speichern vergeben (Nummernkreis „" in je_koerperschaft
         assert (
-            f"Gemeinde Musterdorf: beim Speichern vergeben (Nummernkreis „Musterdorf“, nächste MD/{JAHR}/001)"
+            f"Gemeinde Musterdorf: beim Speichern vergeben (Nummernkreis „Musterdorf“, nächste MD/{jahr()}/001)"
             in je_koerperschaft
         )
 

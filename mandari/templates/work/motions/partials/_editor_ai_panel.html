@@ -127,7 +127,7 @@ Antworten der KI tragen ``data-ai-generated`` (EU AI Act Art. 50, Issue #938); A
     {% if ki_ratsdaten %}
     <label class="mb-2 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer" data-testid="ki-ratsdaten-schalter">
         <input type="checkbox" x-model="kiRatsdaten" class="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-sm border-gray-300 text-primary-600 focus:ring-primary-500">
-        <span>Aus den Ratsdaten antworten, mit Fundstellen. An den KI-Dienst geht nur Ihre Frage, nicht das Dokument.</span>
+        <span>Aus den Ratsdaten antworten, mit Fundstellen. An den KI-Dienst geht nur Ihre Frage, nicht das Dokument{% if ki_eigene_quellen %}; die KI kann dazu Abschnitte aus Ordnern lesen, die Ihre Organisation als Quelle freigegeben hat{% endif %}.</span>
     </label>
     {% endif %}
     <div class="relative">
