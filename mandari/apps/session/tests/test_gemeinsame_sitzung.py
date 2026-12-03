@@ -215,7 +215,7 @@ def test_zuordnung_steht_im_protokoll_und_aendert_updated_at(welt: Welt) -> None
         pk__in=pks_wo(
             SessionAuditLog.objects.filter(tenant=welt.tenant, model_name="SessionMeeting"),
             "changes",
-            lambda w: ((w or {}).get("weitere_gremien") or {}).get("has_key") == ("entfernt"),
+            lambda w: "entfernt" in ((w or {}).get("weitere_gremien") or {}),
         )
     )
     assert entfernt.exists()
