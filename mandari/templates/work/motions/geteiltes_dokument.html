@@ -1,0 +1,15 @@
+{% extends "work/base_work.html" %}
+{# Geteiltes Dokument einer anderen Organisation lesen, bisheriges Erscheinungsbild (Issue #582); Inhalt: partials/organisationen/_geteiltes_dokument.html #}
+
+{% block page_title %}{{ motion.title }}{% endblock %}
+{% block header_title %}{{ motion.title }}{% endblock %}
+{% block header_subtitle %}
+<p class="work-page-subtitle">Von {{ eigentuemerin.name }} mit Ihrer Organisation geteilt, zum Lesen</p>
+{% endblock %}
+{% block header_actions %}
+<c-ui.button href="{% url 'work:organisationsfreigaben' org_slug=organization.slug %}" variant="secondary" size="sm" icon="arrow-left">Mit uns geteilt</c-ui.button>
+{% endblock %}
+
+{% block work_content %}
+{% include "work/motions/partials/organisationen/_geteiltes_dokument.html" %}
+{% endblock %}

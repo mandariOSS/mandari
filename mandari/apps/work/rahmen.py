@@ -192,6 +192,10 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "ris_meeting_detail": ("sitzungen", "alle_gremien", None),
     "faction": ("fraktionssitzungen", None, None),
     "guest_documents": ("dokumente", None, None),
+    # Freigaben an andere Organisationen (Issue #582)
+    "organisationsfreigaben": ("dokumente", None, "Mit uns geteilt"),
+    "geteiltes_dokument": ("dokumente", None, None),
+    "folder_organisationen": ("dokumente", None, None),
     "ris_overview": ("recherche", "uebersicht", None),
     "ris_search": ("recherche", "suche", None),
     "ris_anfrage": ("recherche", "anfrage", None),

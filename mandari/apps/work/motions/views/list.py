@@ -261,6 +261,20 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["ki_quellen_moeglich"] = context["ki_quellen_zugelassen"] or any(
             eintrag["folder"].ki_quelle for eintrag in context["folder_entries"]
         )
+        # Freigaben an andere Organisationen (Issue #582): „Mit uns geteilt“ und den geöffneten Ordner teilen
+        from apps.work.befehle.antrag_freigaben import ordner_verwalten_erlaubt
+
+        from ..models import OrganizationShare
+
+        context["zeige_mit_uns_geteilt"] = self.membership.has_permission("guests.manage") or (
+            OrganizationShare.objects.active().filter(recipient=self.organization).exists()
+        )
+        context["ordner_teilen_erlaubt"] = bool(
+            current_folder is not None
+            and not current_folder.is_sworn_in_only()
+            and self.membership.has_permission("motions.share")
+            and ordner_verwalten_erlaubt(self.membership, current_folder)
+        )
 
         # Aktive Filter (ohne ordner/page) für Ordner-Links erhalten
         preserved = self.request.GET.copy()
