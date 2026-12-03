@@ -42,7 +42,7 @@ def ip_als_inet(apps, schema_editor) -> None:
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("work", "0104_verschluesselte_titel"),
+        ("work", "0105_verschluesselte_titel"),
     ]
 
     operations = [

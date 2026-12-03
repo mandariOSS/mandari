@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# =============================================================================
+# Schlüsseltresor für Personenschlüssel (Issue #1696)
+# =============================================================================
+# Eigener PostgreSQL-Server für die Personenschlüssel und ihre eigene, kurze Sicherung – getrennt vom Hauptstack und
+# von der allgemeinen Sicherung (deploy/backup), damit ein vernichteter Schlüssel nicht in Dump, WAL-Archiv oder
+# restic-Sicherung der Hauptdatenbank weiterlebt. Entscheidung und Betrieb: docs/adr/20261202-personenschluessel-tresor.md,
+# Einrichtung: deploy/tresor/README.md.
+#
+#   - tresor-db: ohne WAL-Archiv und ohne Replikation; Daten auf einem eigenen kleinen Datenträger
+#     (TRESOR_DATEN_DIR), der von VM-Sicherungen ausgenommen ist (Proxmox: backup=0) und NICHT im restic-Pfad der
+#     allgemeinen Sicherung liegt.
+#   - tresor-sicherung: alle 15 Minuten pg_dump in zwei eigene restic-Repositorys, 7 Tage Frist. Der Dump liegt nur
+#     kurz im Arbeitsverzeichnis (TRESOR_ARBEIT_DIR, ebenfalls auf dem eigenen Datenträger).
+#
+# Die Marke .nobackup in diesem Verzeichnis hält die allgemeine Sicherung (deploy/backup sichert den ganzen Checkout)
+# von .env, Passwörtern und Arbeitsdateien des Tresors fern.
+#
+# Die Anwendung erreicht den Tresor über das Netz des Hauptstacks: TRESOR_DATABASE_URL in dessen .env, etwa
+#   TRESOR_DATABASE_URL=postgresql://tresor:<Passwort>@tresor-db:5432/tresor
+# =============================================================================
+name: ${TRESOR_COMPOSE_PROJECT:-mandari-tresor}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  tresor-db:
+    image: postgres:16-alpine
+    container_name: ${TRESOR_COMPOSE_PROJECT:-mandari-tresor}-db
+    restart: unless-stopped
+    mem_limit: 512m
+    # Kein WAL-Archiv, keine Replikation: wal_level=minimal schließt beides aus
+    command:
+      - postgres
+      - -c
+      - wal_level=minimal
+      - -c
+      - max_wal_senders=0
+      - -c
+      - archive_mode=off
+      - -c
+      - max_connections=${TRESOR_MAX_CONNECTIONS:-50}
+    environment:
+      POSTGRES_USER: ${TRESOR_PG_USER:-tresor}
+      POSTGRES_PASSWORD: ${TRESOR_PG_PASSWORD:?TRESOR_PG_PASSWORD fehlt (siehe .env.example)}
+      POSTGRES_DB: ${TRESOR_PG_DB:-tresor}
+    volumes:
+      # Ist der eigene Datenträger nicht eingehängt, fehlt das Verzeichnis und der Dienst startet nicht – statt auf der
+      # Systemplatte einen leeren Tresor anzulegen (create_host_path: false)
+      - type: bind
+        source: "${TRESOR_DATEN_DIR:?TRESOR_DATEN_DIR fehlt: Verzeichnis auf dem eigenen Datenträger}"
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+    networks:
+      - mandari
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TRESOR_PG_USER:-tresor} -d ${TRESOR_PG_DB:-tresor}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+
+  tresor-sicherung:
+    build:
+      context: .
+    image: ${TRESOR_COMPOSE_PROJECT:-mandari-tresor}-sicherung:local
+    container_name: ${TRESOR_COMPOSE_PROJECT:-mandari-tresor}-sicherung
+    # Fester Hostname: restic erkennt Sperren abgebrochener Läufe nach einem Neustart als veraltet
+    hostname: tresor
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on:
+      tresor-db:
+        condition: service_healthy
+    environment:
+      TZ: ${TRESOR_TZ:-Europe/Berlin}
+      TRESOR_CRON: "${TRESOR_CRON:-*/15 * * * *}"
+      TRESOR_CHECK_CRON: "${TRESOR_CHECK_CRON:-52 6 * * 0}"
+      TRESOR_KEEP_WITHIN: ${TRESOR_KEEP_WITHIN:-7d}
+      TRESOR_PG_DB: ${TRESOR_PG_DB:-tresor}
+      RESTIC_REPO_1: ${TRESOR_RESTIC_REPO_1:?TRESOR_RESTIC_REPO_1 fehlt (siehe .env.example)}
+      RESTIC_REPO_2: "${TRESOR_RESTIC_REPO_2:?TRESOR_RESTIC_REPO_2 fehlt, zwei Standorte (siehe .env.example)}"
+      RESTIC_PASSWORD_FILE: /run/secrets/restic_password
+      PGHOST: tresor-db
+      PGUSER: ${TRESOR_PG_USER:-tresor}
+      PGPASSWORD: ${TRESOR_PG_PASSWORD:?TRESOR_PG_PASSWORD fehlt (siehe .env.example)}
+    volumes:
+      - ${TRESOR_SSH_DIR:-./ssh}:/root/.ssh:ro
+      - ${TRESOR_PASSWORD_FILE:-./secrets/restic_password}:/run/secrets/restic_password:ro
+      - ${TRESOR_STATUS_DIR:-./status}:/status
+      # Arbeitsverzeichnis für den Dump: auf dem eigenen Datenträger, nie im Checkout
+      - type: bind
+        source: "${TRESOR_ARBEIT_DIR:?TRESOR_ARBEIT_DIR fehlt: Verzeichnis auf dem eigenen Datenträger}"
+        target: /work
+        bind:
+          create_host_path: false
+    networks:
+      - mandari
+    logging: *default-logging
+
+networks:
+  mandari:
+    external: true
+    name: ${MANDARI_NETZWERK:-mandari_mandari}
