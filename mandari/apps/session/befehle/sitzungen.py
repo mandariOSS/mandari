@@ -396,10 +396,12 @@ def ortsrecht_speichern(kontext: Kontext) -> HandlerResult:
         # Ohne Speichersignal: Der Eintrag unten nennt die geänderten Regeln einzeln; das Signal des Prüfprotokolls
         # schriebe sonst einen zweiten Eintrag für dieselbe Änderung
         jetzt = timezone.now()
-        # Ortsrecht verschlüsselt (#1695): ``fuer_update`` schreibt den Geheimtext und setzt die Werte an der Instanz
+        # Ortsrecht verschlüsselt (#1695): ``fuer_update`` schreibt den Geheimtext und setzt das Ortsrecht an der
+        # Instanz, den Änderungszeitpunkt setzen wir selbst
         SessionBody.objects.filter(pk=koerperschaft.pk).update(
             **fuer_update(koerperschaft, {"local_rules": nachher, "updated_at": jetzt})
         )
+        koerperschaft.updated_at = jetzt
         aenderungen = {
             name: {"alt": vorher.get(name, ""), "neu": nachher.get(name, "")}
             for name in sorted(set(vorher) | set(nachher))
