@@ -27,6 +27,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session import rahmen
 from apps.session.models import (
@@ -172,9 +173,10 @@ def _welt_2a(tenant: SessionTenant) -> dict[str, Any]:
     SessionApplication.objects.filter(pk=antrag.pk).update(
         target_organization=rat,
         is_urgent=True,
-        urgency_reason="Frist",
-        co_signers="Fraktion B",
-        processing_notes="Rückfrage",
+        # update() schreibt keinen Klartext in verschlüsselte Felder (#1695)
+        urgency_reason=verschluesseln(tenant, "session.SessionApplication.urgency_reason", "Frist"),
+        co_signers=verschluesseln(tenant, "session.SessionApplication.co_signers", "Fraktion B"),
+        processing_notes=verschluesseln(tenant, "session.SessionApplication.processing_notes", "Rückfrage"),
     )
     _anlage(tenant, "antrag.txt", application=antrag)
     umgewandelt = SessionApplication.objects.create(

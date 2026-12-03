@@ -29,6 +29,7 @@ from django.utils import timezone
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import MembershipFactory, OrganizationFactory, UserFactory
 from apps.tenants.models import Topic
 from apps.work import befehle
@@ -215,7 +216,8 @@ class Fall:
 
 
 def _neu(modell: Any, **filter: Any) -> Callable[[Welt], bool]:
-    return lambda w: modell.objects.filter(**filter).exists()
+    # filtern(): verschlüsselte Felder (#1695) werden nach dem Laden verglichen
+    return lambda w: filtern(modell.objects, **filter).exists()
 
 
 def _weg(name: str) -> Callable[[Welt], bool]:

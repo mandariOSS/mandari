@@ -419,21 +419,21 @@ class Command(BaseCommand):
                     defaults={"exception_type": "cancelled", "reason": "Feiertag (Demo)", "end_date": None},
                 )
         pause_beginn = _naechster_montag(heute + timedelta(days=21))
-        while (
-            FactionMeetingException.objects.filter(schedule=reihe, original_date=pause_beginn)
-            .exclude(reason=PAUSE)
-            .exists()
+        # Der Grund ist verschlüsselt (#1695): verglichen wird nach dem Laden
+        while any(
+            grund != PAUSE
+            for grund in FactionMeetingException.objects.filter(schedule=reihe, original_date=pause_beginn).values_list(
+                "reason", flat=True
+            )
         ):
             pause_beginn += timedelta(days=7)
-        FactionMeetingException.objects.update_or_create(
-            schedule=reihe,
-            reason=PAUSE,
-            defaults={
-                "exception_type": "cancelled",
-                "original_date": pause_beginn,
-                "end_date": pause_beginn + timedelta(days=7),
-            },
-        )
+        pause = next((a for a in FactionMeetingException.objects.filter(schedule=reihe) if a.reason == PAUSE), None)
+        if pause is None:
+            pause = FactionMeetingException(schedule=reihe, reason=PAUSE)
+        pause.exception_type = "cancelled"
+        pause.original_date = pause_beginn
+        pause.end_date = pause_beginn + timedelta(days=7)
+        pause.save()
         ergebnis = generate_meetings_for_schedule(reihe)
         self._zaehlen("Sitzungsreihe")
         self._zaehlen("Termine der Reihe (neu erzeugt)", ergebnis["created"] + ergebnis["cancelled"])

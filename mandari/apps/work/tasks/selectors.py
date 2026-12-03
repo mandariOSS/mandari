@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.tenants.models import Membership, Organization
 
 from .models import Task, TaskActivity, TaskLabel, TaskShare
@@ -241,7 +242,8 @@ def apply_board_filters(
 ) -> QuerySet[Task]:
     """Such- und Detailfilter des Boards auf ein Queryset anwenden."""
     if search:
-        tasks = tasks.filter(Q(title__icontains=search) | Q(description__icontains=search))
+        # Die Beschreibung ist verschlüsselt (#1695): im Speicher suchen, der Titel noch in der Datenbank
+        tasks = tasks.filter(Q(title__icontains=search) | Q(pk__in=treffer_im_speicher(tasks, search, "description")))
     if priority:
         tasks = tasks.filter(priority=priority)
     if label_id:

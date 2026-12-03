@@ -242,7 +242,8 @@ class TestKommentare:
         mark = page.locator(f"{PROSEMIRROR} [data-comment-id]")
         expect(mark).to_have_count(1)
         expect(page.locator(".editor-sidebar")).to_contain_text("Bitte Kosten prüfen")
-        comment = MotionComment.objects.get(motion=motion, content="Bitte Kosten prüfen")
+        # Der Kommentar ist verschlüsselt (#1695): Vergleich nach dem Laden
+        comment = next(k for k in MotionComment.objects.filter(motion=motion) if k.content == "Bitte Kosten prüfen")
         assert comment.selected_text.strip()
         assert str(comment.mark_id) == mark.get_attribute("data-comment-id")
         assert comment.is_resolved is False

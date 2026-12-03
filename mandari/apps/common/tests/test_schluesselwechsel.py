@@ -24,13 +24,15 @@ from cryptography.exceptions import InvalidTag
 from django.apps import apps
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import models
+from django.db.models.functions import Cast
 from django.test import override_settings
 from django.utils import timezone
 
 from apps.accounts.models import TwoFactorDevice, User
 from apps.accounts.services import TwoFactorService
 from apps.common import key_rotation
-from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, KeyKind
+from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, KeyKind, Speicherform
 from apps.common.encryption import TenantEncryption, aes_open, decode_master_key
 from apps.common.key_rotation import FieldReport, KeyRotation, RotationError, ScanResult, Status
 from apps.common.models import AISettings, SiteSettings, _decrypt_platform_secret, _encrypt_platform_secret
@@ -180,7 +182,13 @@ def _roh() -> dict[str, list[tuple[str, bytes | None]]]:
     """Gespeicherte Bytes aller eingetragenen Felder (zum Vergleich vorher/nachher)."""
     ergebnis = {}
     for entry in ENCRYPTED_FIELDS:
-        zeilen = apps.get_model(entry.model)._base_manager.values_list("pk", entry.field)
+        manager = apps.get_model(entry.model)._base_manager
+        if entry.form is Speicherform.BINAER:
+            zeilen = list(manager.values_list("pk", entry.field))
+        else:
+            # Transparent verschlüsselte Felder: den gespeicherten Text, nicht den beim Laden entschlüsselten Wert
+            roh = manager.annotate(_roh=Cast(entry.field, output_field=models.TextField()))
+            zeilen = [(pk, wert.encode() if wert is not None else None) for pk, wert in roh.values_list("pk", "_roh")]
         ergebnis[entry.label] = sorted((str(pk), bytes(wert) if wert is not None else None) for pk, wert in zeilen)
     return ergebnis
 

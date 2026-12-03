@@ -1,0 +1,513 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Transparent verschlüsselte Inhaltsfelder (Issue #1695, Schritt 2).
+
+Text- und JSON-Felder bleiben in ihrer Spalte; gespeichert wird statt des Klartexts ein Geheimtext mit Kennzeichen::
+
+    enc:v1:<art>:<mandant>:<Base64url(Nonce ‖ Geheimtext ‖ Tag)>
+
+``art`` ist ``o`` (Organisation, Work) oder ``s`` (Session-Mandant), ``mandant`` dessen Primärschlüssel (UUID als
+32 Hexzeichen). Verschlüsselt wird mit AES-256-GCM und dem Mandantenschlüssel; Feld und Mandant gehen als
+zusätzliche authentifizierte Daten ein. Ein Geheimtext lässt sich deshalb weder in ein anderes Feld noch zu einem
+anderen Mandanten kopieren.
+
+- **Lesen** (``from_db_value``) entschlüsselt beim Laden; auch ``values()``, ``values_list()`` und ``only()``
+  liefern Klartext. Werte ohne Kennzeichen sind Altbestand im Klartext und kommen unverändert zurück: Das macht die
+  Umstellung abwärtskompatibel.
+- **Schreiben** (``pre_save``) verschlüsselt mit dem Mandanten aus ``get_encryption_organization()`` der Instanz.
+  Das Attribut der Instanz bleibt Klartext.
+- ``QuerySet.update()`` und ``bulk_update()`` laufen nicht über ``pre_save``. Ein Klartext auf diesem Weg wird
+  abgewiesen (``KlartextSchreibError``); Code schreibt solche Felder über ``save()``.
+- ``filter(feld__icontains=…)`` und ``order_by("feld")`` arbeiten auf dem Geheimtext und sind deshalb sinnlos;
+  gefiltert und sortiert wird nach dem Laden. Für Gleichheit gibt es ``blind_index()``.
+- Mit ``FELDVERSCHLUESSELUNG = False`` (Rückweg, ``docs/KRYPTOKONZEPT.md``, Abschnitt 1.2) wird wieder Klartext
+  geschrieben; gelesen wird weiter beides.
+
+Entpackte Mandantenschlüssel hält jeder Prozess höchstens ``CACHE_SEKUNDEN`` im Speicher, nie im gemeinsamen
+Zwischenspeicher. Passt ein Schlüssel nicht, wird einmal neu geladen (Schlüsselwechsel in einem anderen Prozess).
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import hmac
+import json
+import logging
+import threading
+import time
+import uuid
+from dataclasses import dataclass
+from typing import Any, ClassVar
+
+from cryptography.exceptions import InvalidTag
+from django.apps import apps
+from django.conf import settings
+from django.core import validators
+from django.db import connection, models
+from django.dispatch import Signal
+
+from apps.common.encryption import DecryptionError, TenantEncryption, aes_open, aes_seal, decrypt_key
+
+logger = logging.getLogger(__name__)
+
+#: Kennzeichen eines Geheimtexts in einer Text- oder JSON-Spalte
+PRAEFIX = "enc:v1:"
+
+#: Art des Mandanten im Geheimtext → Modell
+ARTEN: dict[str, str] = {"o": "tenants.Organization", "s": "session.SessionTenant"}
+ART_VON_MODELL: dict[str, str] = {modell: art for art, modell in ARTEN.items()}
+
+#: So lange hält ein Prozess einen entpackten Mandantenschlüssel
+CACHE_SEKUNDEN = 60
+
+#: Nach einem Wechsel des Mandantenschlüssels (``rotate_encryption``) je Mandant gesendet: ``sender`` ist das
+#: Mandantenmodell, ``mandant_pk`` sein Primärschlüssel. Blind-Indizes und verschlüsselte Suchindizes, die aus dem
+#: alten Schlüssel abgeleitet sind, bauen sich daraufhin neu auf.
+mandantenschluessel_gewechselt = Signal()
+
+
+class KlartextSchreibError(ValueError):
+    """Ein verschlüsseltes Feld sollte über ``update()``/``bulk_update()`` Klartext bekommen."""
+
+
+@dataclass(frozen=True)
+class Geheimtext:
+    """Ein gespeicherter Geheimtext: Art und Kennung des Mandanten, Nonce ‖ Geheimtext ‖ Tag."""
+
+    art: str
+    ref: str
+    daten: bytes
+
+    @classmethod
+    def lesen(cls, wert: str) -> Geheimtext | None:
+        """``None`` für Klartext; ``DecryptionError`` für einen beschädigten Geheimtext."""
+        if not wert.startswith(PRAEFIX):
+            return None
+        try:
+            art, ref, kodiert = wert[len(PRAEFIX) :].split(":", 2)
+            daten = base64.urlsafe_b64decode(kodiert.encode("ascii"))
+        except (ValueError, UnicodeEncodeError, binascii.Error):
+            raise DecryptionError("Geheimtext beschädigt") from None
+        if art not in ARTEN or not ref:
+            raise DecryptionError("Geheimtext beschädigt")
+        return cls(art, ref, daten)
+
+    def text(self) -> str:
+        return f"{PRAEFIX}{self.art}:{self.ref}:{base64.urlsafe_b64encode(self.daten).decode('ascii')}"
+
+
+def ist_geheimtext(wert: Any) -> bool:
+    return isinstance(wert, str) and wert.startswith(PRAEFIX)
+
+
+def mandant_ref(mandant: models.Model) -> tuple[str, str]:
+    """(Art, Kennung) eines Mandanten für den Geheimtext."""
+    art = ART_VON_MODELL.get(mandant._meta.label)
+    if art is None or mandant.pk is None:
+        raise ValueError(f"{mandant._meta.label} ist kein gespeicherter Mandant.")
+    pk = mandant.pk
+    return art, pk.hex if isinstance(pk, uuid.UUID) else str(pk)
+
+
+def mandant_pk(art: str, ref: str) -> Any:
+    """Primärschlüssel aus der Kennung im Geheimtext."""
+    modell = apps.get_model(ARTEN[art])
+    if isinstance(modell._meta.pk, models.UUIDField):
+        return uuid.UUID(hex=ref)
+    return ref
+
+
+def zusatzdaten(feld: str, art: str, ref: str) -> bytes:
+    """Zusätzliche authentifizierte Daten: Feld (``app.Modell.feld``) und Mandant."""
+    return f"mandari-feld-v1|{feld}|{art}:{ref}".encode()
+
+
+# --- Schlüssel -------------------------------------------------------------------------------------------------
+
+_cache: dict[tuple[str, str], tuple[float, bytes | None, bytes | None]] = {}
+_sperre = threading.Lock()
+
+
+def _laden(art: str, ref: str) -> tuple[bytes | None, bytes | None]:
+    modell = apps.get_model(ARTEN[art])
+    zeile = (
+        modell._base_manager.filter(pk=mandant_pk(art, ref))
+        .values_list("encryption_key", "encryption_key_previous")
+        .first()
+    )
+    if zeile is None:
+        return None, None
+    schluessel: list[bytes | None] = []
+    for eingepackt in zeile:
+        if not eingepackt:
+            schluessel.append(None)
+            continue
+        try:
+            schluessel.append(decrypt_key(bytes(eingepackt)))
+        except InvalidTag:
+            logger.error("Mandantenschlüssel nicht lesbar", extra={"art": art, "mandant": ref})
+            schluessel.append(None)
+    return schluessel[0], schluessel[1]
+
+
+class Transaktionsspeicher:
+    """
+    Zwischenspeicher für Werte, die innerhalb einer offenen Transaktion gelesen wurden.
+
+    Ein dort gelesener Schlüssel kann gerade erst entstanden sein; rollt die Transaktion oder ein Sicherungspunkt
+    zurück, gäbe es ihn nie. Ein Eintrag gilt deshalb nur, solange der Stapel der ``atomic``-Blöcke, unter dem er
+    gelesen wurde, noch offen ist (dieselben Blockobjekte als Anfang des aktuellen Stapels). Nach Ende oder Rollback
+    des Blocks wird neu gelesen; andere Anfragen sehen den Eintrag nie. Je Datenbankverbindung (also je Thread).
+    """
+
+    ATTRIBUT = "_mandari_transaktionsspeicher"
+
+    def __init__(self, alias: str = "default") -> None:
+        self.alias = alias
+
+    def _verbindung(self) -> Any:
+        from django.db import connections
+
+        return connections[self.alias]
+
+    def holen(self, schluessel: Any) -> Any:
+        verbindung = self._verbindung()
+        eintrag = getattr(verbindung, self.ATTRIBUT, {}).get(schluessel)
+        if eintrag is None:
+            return None
+        stapel, wert = eintrag
+        aktuell = list(verbindung.atomic_blocks)
+        if len(stapel) <= len(aktuell) and all(a is b for a, b in zip(stapel, aktuell, strict=False)):
+            return wert
+        return None
+
+    def ablegen(self, schluessel: Any, wert: Any) -> None:
+        verbindung = self._verbindung()
+        speicher = verbindung.__dict__.setdefault(self.ATTRIBUT, {})
+        speicher[schluessel] = (tuple(verbindung.atomic_blocks), wert)
+
+    def verwerfen(self, schluessel: Any) -> None:
+        getattr(self._verbindung(), self.ATTRIBUT, {}).pop(schluessel, None)
+
+
+_transaktion = Transaktionsspeicher()
+
+
+def mandantenschluessel(art: str, ref: str, *, neu_laden: bool = False) -> tuple[bytes | None, bytes | None]:
+    """
+    (aktueller, vorheriger) Mandantenschlüssel: außerhalb von Transaktionen höchstens ``CACHE_SEKUNDEN`` aus dem
+    Prozessspeicher, innerhalb einer Transaktion aus dem :class:`Transaktionsspeicher` (nie in den Prozessspeicher, der
+    Schlüssel könnte zurückgerollt werden).
+    """
+    jetzt = time.monotonic()
+    if not neu_laden:
+        with _sperre:
+            eintrag = _cache.get((art, ref))
+        if eintrag is not None and jetzt - eintrag[0] < CACHE_SEKUNDEN:
+            return eintrag[1], eintrag[2]
+        if connection.in_atomic_block:
+            lokal = _transaktion.holen((art, ref))
+            if lokal is not None:
+                return lokal  # type: ignore[no-any-return]
+    if neu_laden:
+        with _sperre:
+            _cache.pop((art, ref), None)  # veralteter Eintrag (Schlüsselwechsel in einem anderen Prozess)
+    aktuell, vorher = _laden(art, ref)
+    if connection.in_atomic_block:
+        _transaktion.ablegen((art, ref), (aktuell, vorher))
+    else:
+        with _sperre:
+            _cache[(art, ref)] = (jetzt, aktuell, vorher)
+    return aktuell, vorher
+
+
+def cache_leeren() -> None:
+    """Zwischengespeicherte Mandantenschlüssel verwerfen (Tests, nach einem Schlüsselwechsel)."""
+    with _sperre:
+        _cache.clear()
+
+
+def _schreibschluessel(mandant: models.Model) -> bytes:
+    art, ref = mandant_ref(mandant)
+    aktuell, _vorher = mandantenschluessel(art, ref)
+    if aktuell is None:
+        # Noch kein Schlüssel: TenantEncryption legt ihn an, ohne einen bestehenden je zu überschreiben
+        aktuell = TenantEncryption(mandant).key
+        with _sperre:
+            _cache.pop((art, ref), None)
+        _transaktion.verwerfen((art, ref))
+    return aktuell
+
+
+# --- Ver- und Entschlüsseln -------------------------------------------------------------------------------------
+
+
+def verschluesseln(mandant: models.Model, feld: str, klartext: str) -> str:
+    """Klartext eines Felds (``app.Modell.feld``) als Geheimtext mit Kennzeichen."""
+    art, ref = mandant_ref(mandant)
+    daten = aes_seal(_schreibschluessel(mandant), klartext.encode("utf-8"), zusatzdaten(feld, art, ref))
+    return Geheimtext(art, ref, daten).text()
+
+
+def oeffnen(geheim: Geheimtext, feld: str, schluessel: tuple[bytes | None, ...]) -> bytes | None:
+    """Klartext-Bytes oder ``None``, wenn keiner der Schlüssel passt."""
+    aad = zusatzdaten(feld, geheim.art, geheim.ref)
+    for key in schluessel:
+        if key is None:
+            continue
+        try:
+            return aes_open(key, geheim.daten, aad)
+        except (InvalidTag, ValueError):
+            continue
+    return None
+
+
+def entschluesseln(feld: str, gespeichert: str) -> str:
+    """Gespeicherten Wert lesen: Geheimtext entschlüsseln, Klartext (Altbestand) unverändert."""
+    geheim = Geheimtext.lesen(gespeichert)
+    if geheim is None:
+        return gespeichert
+    for neu_laden in (False, True):
+        klartext = oeffnen(geheim, feld, mandantenschluessel(geheim.art, geheim.ref, neu_laden=neu_laden))
+        if klartext is not None:
+            try:
+                return klartext.decode("utf-8")
+            except UnicodeDecodeError:
+                break
+    raise DecryptionError(f"{feld}: Wert nicht lesbar (Schlüssel fehlt oder Daten verändert)")
+
+
+def blind_index(mandant: models.Model, wert: str, *, zweck: str) -> str:
+    """
+    Blind-Index für Gleichheit ohne Klartext: HMAC-SHA-256 des Werts mit einem Schlüssel, der zweckgebunden aus dem
+    Mandantenschlüssel abgeleitet ist. Normalisieren (etwa ``casefold()``, Leerzeichen) ist Sache des Aufrufers.
+    Nach einem Wechsel des Mandantenschlüssels ändern sich alle Indizes (Signal ``mandantenschluessel_gewechselt``).
+    """
+    abgeleitet = hmac.new(_schreibschluessel(mandant), f"mandari-blindindex-v1|{zweck}".encode(), hashlib.sha256)
+    return hmac.new(abgeleitet.digest(), wert.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+# --- Felder -------------------------------------------------------------------------------------------------------
+
+
+class Mandantenbezug:
+    """
+    Mandant einer Instanz über ``mandanten_pfad`` (Fremdschlüssel, mit ``__`` getrennt, wie im Verzeichnis
+    ``crypto_registry.py``). Für Modelle mit verschlüsselten Feldern, die kein eigenes
+    ``get_encryption_organization()`` haben.
+    """
+
+    mandanten_pfad: ClassVar[str]
+
+    def get_encryption_organization(self) -> Any:
+        ziel: Any = self
+        for teil in self.mandanten_pfad.split("__"):
+            ziel = getattr(ziel, teil, None)
+            if ziel is None:
+                return None
+        return ziel
+
+
+def _schreiben_aktiv() -> bool:
+    return bool(getattr(settings, "FELDVERSCHLUESSELUNG", True))
+
+
+def _ist_ausdruck(wert: Any) -> bool:
+    return hasattr(wert, "resolve_expression")
+
+
+class _VerschluesseltMixin:
+    """Gemeinsame Logik der verschlüsselten Text- und JSON-Felder."""
+
+    model: type[models.Model]
+    name: str
+    attname: str
+
+    @property
+    def feldname(self) -> str:
+        return f"{self.model._meta.label}.{self.name}"
+
+    def _mandant(self, instance: models.Model) -> models.Model:
+        hole = getattr(instance, "get_encryption_organization", None)
+        mandant: models.Model | None = hole() if callable(hole) else None
+        if mandant is None:
+            raise ValueError(f"{self.feldname}: kein Mandant – get_encryption_organization() fehlt oder ist leer.")
+        return mandant
+
+    def _schon_verschluesselt(self, wert: Any) -> bool:
+        """Ein gültiger Geheimtext dieses Felds (etwa nach ``fuer_massenschreiben``) wird nicht noch einmal verschlüsselt.
+        Eingetippter Text mit Kennzeichen lässt sich nicht öffnen und wird wie jeder Text verschlüsselt."""
+        if not ist_geheimtext(wert):
+            return False
+        try:
+            entschluesseln(self.feldname, wert)
+        except DecryptionError:
+            return False
+        return True
+
+    def _klartext_abweisen(self, wert: Any) -> None:
+        if _schreiben_aktiv():
+            raise KlartextSchreibError(
+                f"{self.feldname} ist verschlüsselt und wird nur über save() geschrieben, nicht über update() "
+                "oder bulk_update()."
+            )
+
+
+class VerschluesseltesTextfeld(_VerschluesseltMixin, models.TextField):  # type: ignore[type-arg]
+    """
+    Textfeld, das mit dem Mandantenschlüssel verschlüsselt gespeichert wird. Ersetzt ``CharField`` und ``TextField``;
+    ``max_length`` gilt weiter für Formulare und ``full_clean()``, nicht für die Spalte (der Geheimtext ist länger).
+    ``einzeilig=True`` (frühere ``CharField``) behält im Formular das einzeilige Eingabefeld.
+    """
+
+    description = "Text, verschlüsselt mit dem Mandantenschlüssel"
+
+    def __init__(self, *args: Any, einzeilig: bool = False, **kwargs: Any) -> None:
+        self.einzeilig = einzeilig
+        super().__init__(*args, **kwargs)
+        if self.max_length is not None:
+            self.validators.append(validators.MaxLengthValidator(self.max_length))
+
+    def deconstruct(self) -> Any:
+        name, path, args, kwargs = super().deconstruct()
+        if self.einzeilig:
+            kwargs["einzeilig"] = True
+        return name, path, args, kwargs
+
+    def formfield(self, **kwargs: Any) -> Any:
+        if self.einzeilig:
+            return models.Field.formfield(self, **{"max_length": self.max_length, **kwargs})
+        return super().formfield(**kwargs)
+
+    def from_db_value(self, value: Any, expression: Any, connection: Any) -> Any:
+        if value is None or value == "":
+            return value
+        return entschluesseln(self.feldname, value)
+
+    def pre_save(self, model_instance: models.Model, add: bool) -> Any:
+        wert = super().pre_save(model_instance, add)
+        if wert is None or wert == "" or _ist_ausdruck(wert):
+            return wert
+        if not _schreiben_aktiv() and not ist_geheimtext(wert):
+            return wert
+        if self._schon_verschluesselt(wert):
+            return wert
+        return verschluesseln(self._mandant(model_instance), self.feldname, str(wert))
+
+    def get_db_prep_save(self, value: Any, connection: Any) -> Any:
+        if isinstance(value, str) and value and not ist_geheimtext(value):
+            self._klartext_abweisen(value)
+        return super().get_db_prep_save(value, connection)
+
+
+class VerschluesseltesJSONFeld(_VerschluesseltMixin, models.JSONField):
+    """JSON-Feld, dessen Inhalt als ein verschlüsselter JSON-Text (ein JSON-String) gespeichert wird."""
+
+    description = "JSON, verschlüsselt mit dem Mandantenschlüssel"
+
+    def from_db_value(self, value: Any, expression: Any, connection: Any) -> Any:
+        python = super().from_db_value(value, expression, connection)
+        if ist_geheimtext(python):
+            return json.loads(entschluesseln(self.feldname, python), cls=self.decoder)
+        return python
+
+    def pre_save(self, model_instance: models.Model, add: bool) -> Any:
+        wert = super().pre_save(model_instance, add)
+        if wert is None or _ist_ausdruck(wert):
+            return wert
+        if not _schreiben_aktiv() and not ist_geheimtext(wert):
+            return wert
+        if self._schon_verschluesselt(wert):
+            return wert
+        klartext = json.dumps(wert, cls=self.encoder, ensure_ascii=False)
+        return verschluesseln(self._mandant(model_instance), self.feldname, klartext)
+
+    def get_db_prep_save(self, value: Any, connection: Any) -> Any:
+        if value is not None and not _ist_ausdruck(value) and not ist_geheimtext(value):
+            self._klartext_abweisen(value)
+        return super().get_db_prep_save(value, connection)
+
+
+def treffer_im_speicher(queryset: models.QuerySet[Any], suchtext: str, *felder: str) -> list[Any]:
+    """
+    Kennungen der Zeilen, deren (entschlüsselte) Felder ``suchtext`` enthalten, ohne Groß- und Kleinschreibung.
+
+    Ersatz für ``filter(feld__icontains=…)`` auf verschlüsselten Feldern: gelesen wird nur ``pk`` und die genannten
+    Felder des schon eingegrenzten Querysets (etwa einer Organisation), verglichen im Speicher.
+    """
+    nadel = suchtext.casefold()
+    return [
+        zeile[0]
+        for zeile in queryset.order_by().values_list("pk", *felder)
+        if any(nadel in str(wert or "").casefold() for wert in zeile[1:])
+    ]
+
+
+#: Lookups, die :func:`filtern` nach dem Entschlüsseln prüft
+_VERGLEICHE: dict[str, Any] = {
+    "exact": lambda w, x: w == x,
+    "iexact": lambda w, x: (w or "").casefold() == (x or "").casefold(),
+    "contains": lambda w, x: x in (w or ""),
+    "icontains": lambda w, x: (x or "").casefold() in (w or "").casefold(),
+    "startswith": lambda w, x: (w or "").startswith(x),
+    "istartswith": lambda w, x: (w or "").casefold().startswith((x or "").casefold()),
+    "endswith": lambda w, x: (w or "").endswith(x),
+    "in": lambda w, x: w in x,
+}
+
+
+def filtern(quelle: Any, **lookups: Any) -> models.QuerySet[Any]:
+    """
+    ``filter(**lookups)``, auch für verschlüsselte Felder: Bedingungen auf ihnen (``exact``, ``contains``,
+    ``startswith``, ``in`` …, ohne Weg über Fremdschlüssel) prüft die Funktion nach dem Entschlüsseln, alle anderen
+    die Datenbank. Gedacht für Tests, Demodaten und kleine, schon eingegrenzte Mengen.
+    """
+    queryset: models.QuerySet[Any] = quelle.all() if hasattr(quelle, "all") else quelle._default_manager.all()
+    modell = queryset.model
+    datenbank: dict[str, Any] = {}
+    speicher: list[tuple[str, Any, Any]] = []
+    for schluessel, wert in lookups.items():
+        name, _, art = schluessel.partition("__")
+        try:
+            feld = modell._meta.get_field(name)
+        except Exception:  # noqa: BLE001 - kein Feld dieses Modells: der Datenbank überlassen
+            feld = None
+        if isinstance(feld, VERSCHLUESSELTE_FELDKLASSEN) and (art or "exact") in _VERGLEICHE:
+            speicher.append((name, _VERGLEICHE[art or "exact"], wert))
+        else:
+            datenbank[schluessel] = wert
+    queryset = queryset.filter(**datenbank)
+    if not speicher:
+        return queryset
+    namen = [name for name, _vergleich, _wert in speicher]
+    treffer = [
+        zeile[0]
+        for zeile in queryset.order_by().values_list("pk", *namen)
+        if all(vergleich(zeile[i + 1], wert) for i, (_n, vergleich, wert) in enumerate(speicher))
+    ]
+    return queryset.filter(pk__in=treffer)
+
+
+def pks_wo(queryset: models.QuerySet[Any], feld: str, bedingung: Any) -> list[Any]:
+    """Kennungen der Zeilen, deren entschlüsseltes ``feld`` die ``bedingung`` erfüllt."""
+    return [pk for pk, wert in queryset.order_by().values_list("pk", feld) if bedingung(wert)]
+
+
+def fuer_massenschreiben(objekte: Any, felder: Any) -> None:
+    """
+    Verschlüsselte Felder vor ``bulk_update()`` verschlüsseln (``bulk_update`` ruft ``pre_save`` nicht auf). Danach
+    tragen die Instanzen den Geheimtext im Attribut; sie sind nur noch zum Schreiben gedacht.
+    """
+    for objekt in objekte:
+        for name in felder:
+            feld = objekt._meta.get_field(name)
+            if isinstance(feld, VERSCHLUESSELTE_FELDKLASSEN):
+                setattr(objekt, feld.attname, feld.pre_save(objekt, False))
+
+
+VERSCHLUESSELTE_FELDKLASSEN: tuple[type[models.Field[Any, Any]], ...] = (
+    VerschluesseltesTextfeld,
+    VerschluesseltesJSONFeld,
+)

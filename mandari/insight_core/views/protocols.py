@@ -11,6 +11,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from hub.ris import selectors as ris_selectors
 
 from ._helpers import get_active_body
@@ -107,7 +108,10 @@ class PublicProtocolListView(TemplateView):
         # Filter and search
         search = self.request.GET.get("q", "").strip()
         if search:
-            protocols = protocols.filter(Q(title__icontains=search) | Q(description__icontains=search))
+            # Die Beschreibung ist verschlüsselt (#1695): im Speicher suchen
+            protocols = protocols.filter(
+                Q(title__icontains=search) | Q(pk__in=treffer_im_speicher(protocols, search, "description"))
+            )
 
         # Year filter
         year = self.request.GET.get("year")

@@ -15,6 +15,7 @@ import uuid
 from django.db import models
 
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.work.files import meeting_document_path
 
 
@@ -649,7 +650,7 @@ class AgendaItemNote(EncryptionMixin, models.Model):
 # =============================================================================
 
 
-class AgendaSupplementaryDocument(models.Model):
+class AgendaSupplementaryDocument(Mandantenbezug, models.Model):
     """
     Ergänzendes Dokument zu einem TOP (org-weit).
 
@@ -658,6 +659,9 @@ class AgendaSupplementaryDocument(models.Model):
     - file: Hochgeladene Datei (PDF, DOCX etc.)
     - oparl: Referenz auf ein OParl-Dokument aus dem RIS
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     DOCUMENT_TYPE_CHOICES = [
         ("link", "Externer Link"),
@@ -716,7 +720,7 @@ class AgendaSupplementaryDocument(models.Model):
 
     # Gemeinsame Felder
     title = models.CharField(max_length=255, verbose_name="Titel")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Für Links
     url = models.URLField(blank=True, verbose_name="URL")

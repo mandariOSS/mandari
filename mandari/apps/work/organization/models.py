@@ -9,15 +9,19 @@ from datetime import timedelta
 from django.db import models
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 from apps.common.formatting import human_size
 
 
-class MemberChangeRequest(models.Model):
+class MemberChangeRequest(Mandantenbezug, models.Model):
     """
     Request from a member to change their roles, committees, or permissions.
 
     Admins can approve or reject these requests.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     REQUEST_TYPE_CHOICES = [
         ("role_change", "Rollenänderung"),
@@ -63,8 +67,8 @@ class MemberChangeRequest(models.Model):
     # role_change: {"requested_roles": [uuid, ...]}
     # committee_change: {"add_committees": [uuid, ...], "remove_committees": [uuid, ...]}
     # permission_request: {"requested_permissions": ["perm.code", ...]}
-    request_data = models.JSONField(default=dict, verbose_name="Antragsdaten")
-    reason = models.TextField(verbose_name="Begründung")
+    request_data = VerschluesseltesJSONFeld(default=dict, verbose_name="Antragsdaten")
+    reason = VerschluesseltesTextfeld(verbose_name="Begründung")
 
     # Decision
     decided_by = models.ForeignKey(
@@ -76,7 +80,7 @@ class MemberChangeRequest(models.Model):
         verbose_name="Entschieden von",
     )
     decided_at = models.DateTimeField(null=True, blank=True, verbose_name="Entschieden am")
-    decision_comment = models.TextField(blank=True, verbose_name="Entscheidungskommentar")
+    decision_comment = VerschluesseltesTextfeld(blank=True, verbose_name="Entscheidungskommentar")
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -94,10 +98,13 @@ class MemberChangeRequest(models.Model):
         return f"{self.get_request_type_display()} von {self.requester} ({self.get_status_display()})"
 
 
-class MemberAbsence(models.Model):
+class MemberAbsence(Mandantenbezug, models.Model):
     """
     Absence period for a member with optional deputy assignment.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -116,7 +123,7 @@ class MemberAbsence(models.Model):
 
     start_date = models.DateField(verbose_name="Von")
     end_date = models.DateField(verbose_name="Bis")
-    reason = models.CharField(max_length=500, blank=True, verbose_name="Grund")
+    reason = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Grund", einzeilig=True)
 
     # Deputy
     deputy = models.ForeignKey(

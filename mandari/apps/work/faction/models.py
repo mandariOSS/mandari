@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from apps.common import formatting
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 from apps.work.files import AttachmentDisplayMixin, faction_attachment_path
 
@@ -280,12 +281,15 @@ class FactionMeetingSchedule(models.Model):
         return bool(self.auto_invite and self.auto_invite_weekday is not None and self.auto_invite_time is not None)
 
 
-class FactionMeetingException(models.Model):
+class FactionMeetingException(Mandantenbezug, models.Model):
     """
     Exception to a meeting schedule.
 
     Used for cancellations, postponements, or special dates.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "schedule__organization"
 
     EXCEPTION_TYPE_CHOICES = [
         ("cancelled", "Abgesagt"),
@@ -319,7 +323,7 @@ class FactionMeetingException(models.Model):
     )
 
     exception_type = models.CharField(max_length=20, choices=EXCEPTION_TYPE_CHOICES, verbose_name="Art")
-    reason = models.CharField(max_length=500, blank=True, verbose_name="Grund")
+    reason = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Grund", einzeilig=True)
 
     # For rescheduled meetings
     new_date = models.DateField(blank=True, null=True, verbose_name="Neues Datum")
@@ -564,7 +568,7 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
 
     # Basic info
     title = models.CharField(max_length=200, verbose_name="Titel")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
     meeting_number = models.PositiveIntegerField(
         default=0, verbose_name="Sitzungsnummer", help_text="Fortlaufende Nummer der Sitzung"
     )
@@ -600,7 +604,9 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
     )
 
     # Ausfallgrund (Issue #61): warum der Termin ersatzlos entfällt
-    cancellation_reason = models.CharField(max_length=300, blank=True, verbose_name="Ausfallgrund")
+    cancellation_reason = VerschluesseltesTextfeld(
+        max_length=300, blank=True, verbose_name="Ausfallgrund", einzeilig=True
+    )
 
     # Timing
     start = models.DateTimeField(verbose_name="Beginn")
@@ -1140,7 +1146,7 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
         verbose_name="Geprüft von",
     )
     reviewed_at = models.DateTimeField(null=True, blank=True, verbose_name="Geprüft am")
-    rejection_reason = models.TextField(blank=True, verbose_name="Ablehnungsgrund")
+    rejection_reason = VerschluesseltesTextfeld(blank=True, verbose_name="Ablehnungsgrund")
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -1280,10 +1286,13 @@ class FactionNotesState(models.Model):
         self.yjs_encrypted = self._verschluesselung().encrypt_bytes(state)
 
 
-class FactionAttendance(MemberNameSnapshotMixin):
+class FactionAttendance(Mandantenbezug, MemberNameSnapshotMixin):
     """
     Attendance tracking for faction meetings.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "meeting__organization"
 
     MEMBER_NAME_SNAPSHOTS = {
         "membership": "member_name_snapshot",
@@ -1362,7 +1371,7 @@ class FactionAttendance(MemberNameSnapshotMixin):
     )
 
     # Response
-    response_message = models.TextField(blank=True, verbose_name="Nachricht", help_text="Begründung bei Absage")
+    response_message = VerschluesseltesTextfeld(blank=True, verbose_name="Nachricht", help_text="Begründung bei Absage")
     responded_at = models.DateTimeField(blank=True, null=True, verbose_name="Antwort am")
 
     # Versandergebnis der Einladung je Person (Issue #1071): Stand des letzten Versands (Erstversand oder
@@ -1609,12 +1618,15 @@ class FactionProtocolEntry(MemberNameSnapshotMixin, EncryptionMixin, models.Mode
         super().delete(*args, **kwargs)
 
 
-class FactionDecision(models.Model):
+class FactionDecision(Mandantenbezug, models.Model):
     """
     Voting result for a faction agenda item.
 
     Tracks the outcome of votes taken during the meeting.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "agenda_item__meeting__organization"
 
     RESULT_CHOICES = [
         ("accepted", "Angenommen"),
@@ -1637,12 +1649,12 @@ class FactionDecision(models.Model):
     result = models.CharField(max_length=20, choices=RESULT_CHOICES, verbose_name="Ergebnis")
 
     # Decision text (if different from agenda item)
-    decision_text = models.TextField(
+    decision_text = VerschluesseltesTextfeld(
         blank=True, verbose_name="Beschlusstext", help_text="Nur ausfüllen wenn abweichend vom TOP"
     )
 
     # Notes
-    notes = models.TextField(blank=True, verbose_name="Anmerkungen")
+    notes = VerschluesseltesTextfeld(blank=True, verbose_name="Anmerkungen")
 
     # Metadata
     recorded_by = models.ForeignKey(

@@ -1008,6 +1008,16 @@ class Command(BaseCommand):
             titel.add(_aenderungstitel(vorgang))
         return titel
 
+    @staticmethod
+    def _demo_abwesenheiten(org: Any) -> list[Any]:
+        """Abwesenheiten mit einem Grund aus den Demodaten; der Grund ist verschlüsselt, verglichen wird im Speicher."""
+        gruende = {a[3] for a in ABWESENHEITEN}
+        return [
+            pk
+            for pk, grund in MemberAbsence.objects.filter(organization=org).values_list("pk", "reason")
+            if grund in gruende
+        ]
+
     def _alle_aufgabentitel(self) -> set[str]:
         titel = {a[0] for a in AUFGABEN}
         for vorgang in self.voll.vorgaenge:
@@ -1039,7 +1049,7 @@ class Command(BaseCommand):
             MeetingPreparation.objects.filter(organization=org, meeting__external_id__startswith=sitzung),
             Task.objects.filter(organization=org, title__in=self._alle_aufgabentitel()),
             Motion.objects.filter(organization=org, title__in=self._alle_dokumenttitel()),
-            MemberAbsence.objects.filter(organization=org, reason__in=[a[3] for a in ABWESENHEITEN]),
+            MemberAbsence.objects.filter(organization=org, pk__in=self._demo_abwesenheiten(org)),
             Notification.objects.filter(recipient__organization=org, **{f"metadata__{MARKE}": True}),
         ):
             geloescht, _ = queryset.delete()

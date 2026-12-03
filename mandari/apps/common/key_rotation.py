@@ -29,7 +29,9 @@ Schlüssel.
 
 from __future__ import annotations
 
+import json
 import logging
+import uuid
 from collections import Counter
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass, field
@@ -43,6 +45,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.db import models, transaction
+from django.db.models.functions import Cast
 
 from apps.common.crypto_registry import (
     ENCRYPTED_FIELDS,
@@ -50,9 +53,11 @@ from apps.common.crypto_registry import (
     TENANT_MODELS,
     EncryptedField,
     KeyKind,
+    Speicherform,
     fields_of_kind,
 )
 from apps.common.encryption import (
+    DecryptionError,
     aes_open,
     aes_seal,
     decode_master_key,
@@ -60,6 +65,16 @@ from apps.common.encryption import (
     previous_master_key_materials,
     two_factor_fernet,
     two_factor_material_variants,
+)
+from apps.common.feldverschluesselung import (
+    ART_VON_MODELL,
+    ARTEN,
+    Geheimtext,
+    cache_leeren,
+    mandant_pk,
+    mandantenschluessel_gewechselt,
+    oeffnen,
+    zusatzdaten,
 )
 
 logger = logging.getLogger(__name__)
@@ -172,25 +187,77 @@ def _batches(
     extra: Sequence[str] = (),
     where: models.Q | None = None,
     size: int = BATCH_SIZE,
+    roh: bool = False,
 ) -> Iterator[list[tuple[Any, ...]]]:
-    """Zeilen mit gesetztem Feld, seitenweise nach Primärschlüssel (kein offener Cursor, wenig Speicher)."""
+    """
+    Zeilen mit gesetztem Feld, seitenweise nach Primärschlüssel (kein offener Cursor, wenig Speicher).
+
+    ``roh``: den gespeicherten Wert als Text, ohne die Entschlüsselung beim Laden (transparent verschlüsselte Felder).
+    """
     queryset = model._base_manager.filter(**{f"{field_name}__isnull": False})
     if where is not None:
         queryset = queryset.filter(where)
+    spalte = field_name
+    if roh:
+        queryset = queryset.annotate(_roh=Cast(field_name, output_field=models.TextField()))
+        spalte = "_roh"
     queryset = queryset.order_by("pk")
     last: Any = None
     while True:
         page = queryset if last is None else queryset.filter(pk__gt=last)
-        rows = list(page.values_list("pk", field_name, *extra)[:size])
+        rows = list(page.values_list("pk", spalte, *extra)[:size])
         if not rows:
             return
         yield rows
         last = rows[-1][0]
 
 
-def _store(model: type[models.Model], pk: Any, field_name: str, old: bytes, new: bytes) -> int:
+def _store(model: type[models.Model], pk: Any, field_name: str, old: Any, new: Any) -> int:
     """Nur schreiben, wenn der Wert noch der gelesene ist – eine zwischenzeitliche Änderung gewinnt."""
     return model._base_manager.filter(pk=pk, **{field_name: old}).update(**{field_name: new})
+
+
+@dataclass(frozen=True)
+class Rohwert:
+    """Gespeicherter Wert eines transparent verschlüsselten Felds: leer, Klartext oder Geheimtext."""
+
+    #: Wert, wie er für eine Bedingung auf die Spalte taugt (Text bzw. JSON-Wert)
+    vergleich: Any
+    geheim: Geheimtext | None
+    beschaedigt: bool = False
+
+    @property
+    def klartext(self) -> bool:
+        return self.geheim is None and not self.beschaedigt
+
+
+def rohwert(entry: EncryptedField, roh: Any) -> Rohwert | None:
+    """Gelesenen Text einer Text- oder JSON-Spalte einordnen; ``None`` für leere Werte."""
+    if roh is None or roh == "":
+        return None
+    vergleich: Any = roh
+    if entry.form is Speicherform.JSON:
+        try:
+            vergleich = json.loads(roh)
+        except ValueError:
+            return Rohwert(roh, None, beschaedigt=True)
+    if not isinstance(vergleich, str):
+        return Rohwert(vergleich, None)
+    try:
+        return Rohwert(vergleich, Geheimtext.lesen(vergleich))
+    except DecryptionError:
+        return Rohwert(vergleich, None, beschaedigt=True)
+
+
+def mandant_ref_von(label: str, pk: Any) -> tuple[str, str]:
+    """(Art, Kennung) wie im Geheimtext für einen Mandanten aus (Modell-Label, Primärschlüssel)."""
+    wert = _model(label)._meta.pk.to_python(pk)
+    return ART_VON_MODELL[label], wert.hex if isinstance(wert, uuid.UUID) else str(wert)
+
+
+def tenant_ref_von(geheim: Geheimtext) -> TenantRef:
+    """Mandant eines Geheimtexts als (Modell-Label, Primärschlüssel als Text), wie ``KeyRotation`` ihn führt."""
+    return ARTEN[geheim.art], str(mandant_pk(geheim.art, geheim.ref))
 
 
 class KeyRotation:
@@ -263,6 +330,15 @@ class KeyRotation:
                     continue
         return Status.UNREADABLE, None
 
+    @staticmethod
+    def _open_text(entry: EncryptedField, geheim: Geheimtext, keys: _TenantKeys | None) -> tuple[Status, bytes | None]:
+        if keys is not None:
+            for status, key in ((Status.CURRENT, keys.current), (Status.PREVIOUS, keys.previous)):
+                klartext = oeffnen(geheim, entry.label, (key,))
+                if klartext is not None:
+                    return status, klartext
+        return Status.UNREADABLE, None
+
     def _open(self, kind: KeyKind, data: bytes) -> tuple[Status, bytes | None]:
         if kind is KeyKind.TWO_FACTOR:
             return self._open_two_factor(data)
@@ -306,7 +382,26 @@ class KeyRotation:
         for entry in ENCRYPTED_FIELDS:
             report = FieldReport(entry)
             model = _model(entry.model)
-            if entry.kind is KeyKind.TENANT:
+            if entry.kind is KeyKind.TENANT and entry.form is not Speicherform.BINAER:
+                paths = _tenant_paths(entry)
+                extra = [path for path, _target in paths if path != SELF]
+                for rows in _batches(model, entry.field, extra, size=entry.batch_size, roh=True):
+                    for row in rows:
+                        wert = rohwert(entry, row[1])
+                        if wert is None:
+                            continue
+                        if wert.beschaedigt:
+                            status = Status.UNREADABLE
+                        elif wert.geheim is None:
+                            status = Status.PLAINTEXT
+                        else:
+                            keys = tenant_keys.get(tenant_ref_von(wert.geheim))
+                            status = self._open_text(entry, wert.geheim, keys)[0]
+                        tenant = self._tenant_of(paths, row)
+                        report.add(status, row[0])
+                        if tenant is not None:
+                            per_tenant.setdefault(tenant, Counter())[status] += 1
+            elif entry.kind is KeyKind.TENANT:
                 paths = _tenant_paths(entry)
                 extra = [path for path, _target in paths if path != SELF]
                 for rows in _batches(model, entry.field, extra, size=entry.batch_size):
@@ -408,6 +503,11 @@ class KeyRotation:
             where = models.Q()
             for path in matching:
                 where |= models.Q(**{path: pk})
+            if entry.form is not Speicherform.BINAER:
+                done, failed = self._reencrypt_text(entry, model, where, label, pk, keys)
+                rewritten += done
+                skipped += failed
+                continue
             for rows in _batches(model, entry.field, where=where, size=entry.batch_size):
                 for row_pk, value in rows:
                     data = _bytes(value)
@@ -420,6 +520,51 @@ class KeyRotation:
                         skipped += 1
                     elif status is Status.PREVIOUS and plaintext is not None:
                         rewritten += _store(model, row_pk, entry.field, data, aes_seal(keys.current, plaintext))
+        return rewritten, skipped
+
+    def _reencrypt_text(
+        self,
+        entry: EncryptedField,
+        model: type[models.Model],
+        where: models.Q,
+        label: str,
+        pk: Any,
+        keys: _TenantKeys,
+    ) -> tuple[int, int]:
+        """
+        Transparent verschlüsselte Werte eines Mandanten auf seinen aktuellen Schlüssel. Ein Wert, der noch einen
+        anderen Mandanten nennt (Datensatz umgehängt), wird mit dessen Schlüssel gelesen und für diesen Mandanten neu
+        verschlüsselt. Klartext bleibt stehen; ihn stellt ``inhalte_verschluesseln`` um.
+        """
+        assert keys.current is not None
+        art, ref = mandant_ref_von(label, pk)
+        eigener = (label, str(pk))
+        fremde: dict[TenantRef, _TenantKeys | None] = {}
+        rewritten = skipped = 0
+        for rows in _batches(model, entry.field, where=where, size=entry.batch_size, roh=True):
+            for row_pk, roh in rows:
+                wert = rohwert(entry, roh)
+                if wert is None or wert.klartext:
+                    continue
+                if wert.geheim is None:
+                    status, plaintext = Status.UNREADABLE, None
+                else:
+                    herkunft = tenant_ref_von(wert.geheim)
+                    if herkunft == eigener:
+                        status, plaintext = self._open_text(entry, wert.geheim, keys)
+                    else:
+                        if herkunft not in fremde:
+                            fremde[herkunft] = self._load_tenant_keys(herkunft[0], herkunft[1]).get(herkunft)
+                        status, plaintext = self._open_text(entry, wert.geheim, fremde[herkunft])
+                        if status is Status.CURRENT:
+                            status = Status.PREVIOUS  # gehört jetzt diesem Mandanten: neu verschlüsseln
+                if status is Status.UNREADABLE:
+                    if not self.ignore_unreadable:
+                        raise RotationError(f"{entry.label}: Wert nicht lesbar (Datensatz {row_pk}).")
+                    skipped += 1
+                elif status is Status.PREVIOUS and plaintext is not None:
+                    neu = Geheimtext(art, ref, aes_seal(keys.current, plaintext, zusatzdaten(entry.label, art, ref)))
+                    rewritten += _store(model, row_pk, entry.field, wert.vergleich, neu.text())
         return rewritten, skipped
 
     def _selected_tenants(self, *, in_progress: bool | None = None) -> Iterator[tuple[str, Any]]:
@@ -464,6 +609,7 @@ class KeyRotation:
                 rewritten, skipped = self._reencrypt_tenant(label, pk)
                 result.tenant_values_rewritten += rewritten
                 result.skipped_unreadable += skipped
+            self._gewechselt(label, pk)
 
     def finalize_tenants(self, result: RotationResult) -> None:
         """Nachzügler neu verschlüsseln und den vorherigen Mandantenschlüssel entfernen."""
@@ -476,6 +622,13 @@ class KeyRotation:
             result.tenant_values_rewritten += rewritten
             result.skipped_unreadable += skipped
             result.tenants_finalized += 1
+            self._gewechselt(label, pk)
+
+    @staticmethod
+    def _gewechselt(label: str, pk: Any) -> None:
+        """Zwischengespeicherte Schlüssel verwerfen und abgeleitete Indizes zum Neuaufbau auffordern."""
+        cache_leeren()
+        mandantenschluessel_gewechselt.send(sender=_model(label), mandant_pk=pk)
 
     # -- Gesamtablauf ---------------------------------------------------------------------------
 

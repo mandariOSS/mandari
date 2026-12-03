@@ -26,6 +26,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.common.encryption import DecryptionError, EncryptedTextField, EncryptionMixin, TenantEncryption
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.common.formatting import member_name
 from apps.work.files import AttachmentDisplayMixin, letterhead_path, motion_document_path
 
@@ -225,12 +226,15 @@ class OrganizationLetterhead(models.Model):
         return self.kind == "generated"
 
 
-class MotionTemplate(models.Model):
+class MotionTemplate(Mandantenbezug, models.Model):
     """
     Template for motions (e.g., official letter format).
 
     Templates can be linked to specific types and letterheads.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -263,24 +267,24 @@ class MotionTemplate(models.Model):
     )
 
     name = models.CharField(max_length=200, verbose_name="Name")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Initial content template (HTML/Markdown)
-    content_template = models.TextField(
+    content_template = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Inhaltsvorlage",
         help_text="Vorausgefüllter Inhalt für neue Dokumente",
     )
 
     # Structure hints for AI
-    structure_hints = models.TextField(
+    structure_hints = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Strukturhinweise",
         help_text="Hinweise für die KI-Unterstützung (z.B. Abschnitte, Formatierung)",
     )
 
     # Signature block
-    signature_block = models.TextField(blank=True, verbose_name="Signaturblock")
+    signature_block = VerschluesseltesTextfeld(blank=True, verbose_name="Signaturblock")
 
     # Sharing
     is_shared_party = models.BooleanField(default=False, verbose_name="Partei-weit teilen")
@@ -1022,7 +1026,7 @@ class Motion(EncryptionMixin, models.Model):
     )
 
     title = models.CharField(max_length=500, verbose_name="Titel")
-    summary = models.TextField(blank=True, verbose_name="Zusammenfassung", help_text="Öffentliche Kurzfassung")
+    summary = VerschluesseltesTextfeld(blank=True, verbose_name="Zusammenfassung", help_text="Öffentliche Kurzfassung")
 
     # Content (encrypted, stored as HTML from WYSIWYG editor)
     content_encrypted = EncryptedTextField(verbose_name="Inhalt")
@@ -1998,7 +2002,7 @@ class Motion(EncryptionMixin, models.Model):
         }
 
 
-class MotionShare(models.Model):
+class MotionShare(Mandantenbezug, models.Model):
     """
     Sharing configuration for a motion.
 
@@ -2009,6 +2013,10 @@ class MotionShare(models.Model):
     - Party: Share with all organizations in party hierarchy
     - Regional: Share with all organizations in same OParl Body
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py): die Organisation des
+    #: Dokuments, nicht ``organization`` (Ziel der Freigabe, bei Freigaben an Personen, Rollen und Gruppen leer)
+    mandanten_pfad = "motion__organization"
 
     SCOPE_CHOICES = [
         ("user", "Einzelner Benutzer"),
@@ -2083,7 +2091,9 @@ class MotionShare(models.Model):
         verbose_name="Erstellt von",
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    message = models.TextField(blank=True, verbose_name="Nachricht", help_text="Optionale Nachricht an den Empfänger")
+    message = VerschluesseltesTextfeld(
+        blank=True, verbose_name="Nachricht", help_text="Optionale Nachricht an den Empfänger"
+    )
     # Export (PDF/DOCX) und Anhänge für Gäste (Issue #582); für Mitglieder ohne Wirkung. Datenbank-Standardwert:
     # Bestehende Freigaben und eine ältere Version (Rückfall) behalten das bisherige Verhalten.
     allow_download = models.BooleanField(
@@ -2381,7 +2391,9 @@ class MotionRevision(EncryptionMixin, models.Model):
         related_name="motion_revisions",
         verbose_name="Geändert von",
     )
-    change_summary = models.CharField(max_length=500, blank=True, verbose_name="Änderungszusammenfassung")
+    change_summary = VerschluesseltesTextfeld(
+        max_length=500, blank=True, verbose_name="Änderungszusammenfassung", einzeilig=True
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -2402,12 +2414,15 @@ class MotionRevision(EncryptionMixin, models.Model):
         return self.motion.organization
 
 
-class MotionComment(models.Model):
+class MotionComment(Mandantenbezug, models.Model):
     """
     Inline comment on a motion (like Google Docs).
 
     Comments can be threaded (replies).
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -2426,21 +2441,21 @@ class MotionComment(models.Model):
     # Position in document (for inline comments)
     selection_start = models.PositiveIntegerField(null=True, blank=True, verbose_name="Auswahl Start")
     selection_end = models.PositiveIntegerField(null=True, blank=True, verbose_name="Auswahl Ende")
-    selected_text = models.TextField(blank=True, verbose_name="Ausgewählter Text")
+    selected_text = VerschluesseltesTextfeld(blank=True, verbose_name="Ausgewählter Text")
 
     # TipTap mark ID for inline comment highlighting
     mark_id = models.UUIDField(null=True, blank=True, verbose_name="Editor Mark ID")
 
     # Änderungsvorschlag (Teil von #856, Modus „Vorschlagen“, apps/work/motions/vorschlaege.py): vorgeschlagener
     # Ersatz für ``selected_text``; ``None`` = gewöhnlicher Kommentar, leer = Stelle streichen
-    vorschlag = models.TextField(null=True, blank=True, default=None, verbose_name="Vorgeschlagener Text")
+    vorschlag = VerschluesseltesTextfeld(null=True, blank=True, default=None, verbose_name="Vorgeschlagener Text")
     # Entscheidung über den Vorschlag: ``None`` = offen, ``True`` = angenommen, ``False`` = abgelehnt
     vorschlag_angenommen = models.BooleanField(null=True, blank=True, default=None, verbose_name="Vorschlag angenommen")
     # Den Vorschlag hat der KI-Assistent formuliert (Issue #1584); angelegt hat ihn ``author``, entscheiden tun Menschen
     ki_erzeugt = models.BooleanField(default=False, verbose_name="Von der KI vorgeschlagen")
 
     # Content
-    content = models.TextField(verbose_name="Kommentar")
+    content = VerschluesseltesTextfeld(verbose_name="Kommentar")
     # Ende-zu-Ende verschlüsselter Kommentar (Issue #1697): Megolm-Chiffrat und Absender; ``content`` bleibt dann leer
     # (bei einem Änderungsvorschlag ohne Notiz steht dort die Beschreibung aus dem Dokumenttext)
     e2e_inhalt = models.JSONField(null=True, blank=True, default=None, verbose_name="Ende-zu-Ende-Chiffrat")
@@ -2483,12 +2498,15 @@ class MotionComment(models.Model):
         return f"{member_name(self.author)}: {preview}"
 
 
-class MotionApproval(models.Model):
+class MotionApproval(Mandantenbezug, models.Model):
     """
     Approval workflow for motions.
 
     Tracks who needs to approve a motion and their decisions.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
 
     APPROVAL_TYPE_CHOICES = [
         ("chair", "Vorsitzende:r"),
@@ -2512,7 +2530,7 @@ class MotionApproval(models.Model):
 
     # Decision: None=pending, True=approved, False=rejected
     approved = models.BooleanField(null=True, default=None, verbose_name="Genehmigt")
-    comment = models.TextField(blank=True, verbose_name="Kommentar")
+    comment = VerschluesseltesTextfeld(blank=True, verbose_name="Kommentar")
 
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)

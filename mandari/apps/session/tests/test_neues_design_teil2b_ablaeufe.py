@@ -23,6 +23,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -161,7 +162,11 @@ def _welt_2b(tenant: SessionTenant) -> dict[str, Any]:
 
     # Anträge in allen Status; der offene mit Begründung und Beschlussvorschlag, einer dringend, einer mit Gremium
     antrag = welt["antrag_obj"]
-    SessionApplication.objects.filter(pk=antrag.pk).update(justification="Weil", resolution_proposal="Bänke")
+    # update() schreibt keinen Klartext in verschlüsselte Felder (#1695): vorab verschlüsseln
+    SessionApplication.objects.filter(pk=antrag.pk).update(
+        justification=verschluesseln(antrag.tenant, "session.SessionApplication.justification", "Weil"),
+        resolution_proposal=verschluesseln(antrag.tenant, "session.SessionApplication.resolution_proposal", "Bänke"),
+    )
     antraege = {"submitted": antrag}
     for status, extra in (
         ("received", {"is_urgent": True, "urgency_reason": "Frist"}),

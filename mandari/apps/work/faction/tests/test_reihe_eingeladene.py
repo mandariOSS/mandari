@@ -24,6 +24,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.work.faction import generation
 from apps.work.faction.models import (
     FactionAgendaItem,
@@ -237,7 +238,12 @@ def test_laufende_vergangene_und_von_hand_abgesagte_sitzungen_bleiben(
         status="ongoing", started_at=jetzt, invitation_sent=True, invitation_sent_at=jetzt
     )
     FactionMeeting.objects.filter(pk=abgesagt.pk).update(
-        status="cancelled", cancellation_reason="Krankheit", invitation_sent=True, invitation_sent_at=jetzt
+        status="cancelled",
+        cancellation_reason=verschluesseln(
+            abgesagt.organization, "work.FactionMeeting.cancellation_reason", "Krankheit"
+        ),
+        invitation_sent=True,
+        invitation_sent_at=jetzt,
     )
     gestern = timezone.localdate() - timedelta(days=1)
     beginn = timezone.make_aware(datetime.combine(gestern, time(18, 0)))

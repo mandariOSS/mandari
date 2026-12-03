@@ -92,7 +92,8 @@ Symbol), Technik (vom Programm erzeugt: MIME-Typ, Fehlerklasse, Auftrag), Schalt
 jeder Anfrage auswertet), Protokollkette (Hash-Kette des Prüfprotokolls), Betreiber (Abrechnung, Bereitstellung)
 und der Kundenname (für Betrieb, Abrechnung und Unterstützung nötig).
 
-**Stand 02.12.2026:**
+**Stand 02.12.2026** (vor Schritt 2; mit der ersten Feldgruppe aus Schritt 2 sind 95 Felder verschlüsselt und 221
+offen):
 
 | Bereich | verschlüsselt | Klartext mit Grund | noch offen |
 |---|---|---|---|
@@ -269,23 +270,90 @@ Trockenlauf und Zähler, nie Teil einer Schema-Migration. Ausgeführt wird sie i
 Der Schlüsselwechsel (`rotate_encryption`, Abschnitt 5) deckt jedes neu verschlüsselte Feld ab, weil jedes im
 Verzeichnis steht.
 
+**Stand Schritt 2 (Dezember 2026):** Die Technik ist da (`mandari/apps/common/feldverschluesselung.py`), die erste
+Gruppe von 53 Feldern ist umgestellt: Freitexte in Work (Aufgabenbeschreibung und -kommentare, Kommentare und
+Zusammenfassung von Dokumenten, Freigaben, Vorlagen für Dokumente, Beschlüsse und Absagegründe der Fraktionssitzung,
+Abwesenheiten, Änderungsanträge, Nachrichten von Benachrichtigungen und Einladungen) und in Session (Begründung und
+Beschlussvorschlag eingereichter Anträge, Notizen zu Anwesenheit, Sitzungsgeld, Geräten und Rollen, Einladungstexte,
+Umlaufbeschlüsse, Textbausteine, Absetzungsgründe, Erledigungsvermerke). Titel, Namen und Felder, nach denen in der
+Datenbank gesucht oder sortiert wird, folgen in weiteren Gruppen.
+
+#### Format
+
+```
+enc:v1:<art>:<mandant>:<Base64url(Nonce ‖ Geheimtext ‖ Tag)>
+```
+
+`art` ist `o` (Organisation) oder `s` (Session-Mandant), `mandant` dessen Kennung. AES-256-GCM mit dem
+Mandantenschlüssel; Feld (`app.Modell.feld`) und Mandant gehen als zusätzliche authentifizierte Daten ein, ein
+Geheimtext lässt sich also weder in ein anderes Feld noch zu einem anderen Mandanten kopieren. JSON-Felder speichern
+denselben Text als JSON-String. Werte ohne Kennzeichen sind Altbestand im Klartext und werden unverändert gelesen.
+
+Grenzen: Das Prüfprotokoll hat bis zur Umstellung alte und neue Werte dieser Felder im Klartext festgehalten; die
+Einträge bleiben (die Hash-Kette lässt sich nicht umschreiben) und laufen mit der Frist des Protokolls aus. Neue Einträge
+nennen nur, dass sich ein verschlüsseltes Feld geändert hat. Datenmigrationen (`RunPython`) mit historischen Modellen
+können diese Felder nicht schreiben (dort fehlt der Weg zum Mandanten); sie gehören in einen Befehl wie
+`inhalte_verschluesseln`. Fixtures (`loaddata`) mit Klartext in diesen Feldern werden abgewiesen.
+
+Für Entwickler: `VerschluesseltesTextfeld` (ersetzt `TextField` und, mit `einzeilig=True`, `CharField`) und
+`VerschluesseltesJSONFeld`; den Mandanten liefert `get_encryption_organization()` oder die Klasse `Mandantenbezug`
+mit `mandanten_pfad`. Eintrag im Verzeichnis mit `_text(…)`. `QuerySet.update()` und `bulk_update()` nehmen keinen
+Klartext an (`KlartextSchreibError`); `bulk_update` nach `fuer_massenschreiben()`. Suche im Speicher mit
+`treffer_im_speicher()`.
+
+#### Bestand umstellen (Betrieb)
+
+Nach dem Deploy, im Anwendungscontainer:
+
+1. `python manage.py inhalte_verschluesseln --dry-run` – zählt je Feld leer, Klartext, verschlüsselt, ohne Mandant
+   und unlesbar. „unlesbar“ muss 0 sein.
+2. `python manage.py inhalte_verschluesseln` – verschlüsselt den Klartext seitenweise (eine Transaktion je Seite,
+   jederzeit abbrechbar und wiederholbar; eine zwischenzeitliche Änderung der Anwendung gewinnt).
+3. Erneut `--dry-run`: „Klartext“ ist überall 0.
+
+Ausgegeben werden nur Anzahlen und Datensatzkennungen. Vor dem Lauf gehört wie immer eine frische Sicherung dazu.
+
+#### Rückweg
+
+Lesen versteht beides, deshalb ist ein Rückweg nur nötig, wenn ein Programmstand **vor** Schritt 2 wieder
+eingespielt werden soll:
+
+1. `FELDVERSCHLUESSELUNG=aus` in der Umgebung **aller** Dienste (Anwendung, alle Worker, Migrationsjob, Cron), neu
+   starten. Ab jetzt wird Klartext geschrieben.
+2. `python manage.py inhalte_verschluesseln --rueckwaerts` (verweigert ohne Schritt 1).
+3. `python manage.py inhalte_verschluesseln --dry-run`: „verschl.“ muss überall 0 sein. Sonst schreibt noch ein Dienst
+   mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
+4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0110`, `session.0074`, `tenants.0035`) ändern nur den
+   Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
+
+Wer die Migrationen selbst zurücknimmt (`migrate <app> <ältere Nummer>`), macht aus den Textspalten wieder
+`varchar(n)`. PostgreSQL kürzt dabei Geheimtext und zu lange Klartexte ohne Fehler. Deshalb endet jede
+Verschlüsselungsmigration mit einer Rückweg-Sperre (`apps/common/migration_rueckweg.py`, `rueckweg_sperre`). Sie
+bricht ab, solange in einem ihrer Felder noch Geheimtext steht oder ein einzeiliger Wert länger als `max_length` ist.
+Genannt werden nur Modell und Feld. Der Test `test_migration_rueckweg.py` prüft, dass keine Migration ohne Sperre
+ein Feld umstellt.
+
 ### 1.3 Schnittstelle für Suche und KI
 
 Funktionen, die Inhalte auswerten (Suche über eigene Inhalte #1698, KI), arbeiten auf dem Server mit
 entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext und protokollieren keine Inhalte.
 
-- **Lesen:** Verschlüsselte Felder liefern am Modell den Klartext (ab Schritt 2 auch die bisherigen
-  Klartextfelder, ohne Änderung am lesenden Code). Abfragen mit `filter(…__icontains=…)` oder `order_by()` auf
+- **Lesen:** Verschlüsselte Felder liefern am Modell, in `values()` und `values_list()` den Klartext (die
+  transparent verschlüsselten Felder aus Schritt 2 ohne Änderung am lesenden Code). Abfragen mit `filter(…__icontains=…)` oder `order_by()` auf
   verschlüsselten Feldern sind nicht möglich; gefiltert und sortiert wird nach dem Laden je Organisation.
 - **Abgeleitete Daten ablegen** (etwa ein Suchindex): als Binärwert, verschlüsselt mit dem Mandantenschlüssel über
   `TenantEncryption(organisation).encrypt_bytes()` und `decrypt_bytes()` (`apps/common/encryption.py`), Feld im
   Verzeichnis `crypto_registry.py` eintragen.
 - **Gleichheit ohne Klartext** (Blind-Index): HMAC-SHA-256 über den normalisierten Wert mit einem Schlüssel, der
-  zweckgebunden aus dem Mandantenschlüssel abgeleitet wird (`blind_index()` ab Schritt 2). Ein Blind-Index
-  verrät, welche Werte gleich sind, sonst nichts; er taugt nicht für Teilworte oder Sortierung.
+  zweckgebunden aus dem Mandantenschlüssel abgeleitet wird
+  (`apps.common.feldverschluesselung.blind_index(mandant, wert, zweck=…)`). Ein Blind-Index verrät, welche Werte
+  gleich sind, sonst nichts; er taugt nicht für Teilworte oder Sortierung.
+- **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
+  schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten
-  Schlüssel nicht mehr passend. Sie müssen sich aus den Inhalten neu aufbauen lassen; `rotate_encryption` meldet
-  den Wechsel je Mandant über ein Signal (ab Schritt 2).
+  Schlüssel nicht mehr passend. Sie müssen sich aus den Inhalten neu aufbauen lassen; `rotate_encryption` sendet
+  je Mandant das Signal `apps.common.feldverschluesselung.mandantenschluessel_gewechselt` (`sender` ist das
+  Mandantenmodell, `mandant_pk` die Kennung), nach dem neuen Schlüssel und nach dem Abschluss.
 
 ## 2. Eingesetzte Verfahren
 
@@ -471,7 +539,8 @@ gehört eine frische Datenbanksicherung dazu.
    verschlüsselt alle Inhalte neu. Der bisherige Schlüssel bleibt vorerst zum Lesen
    erhalten.
 3. Anwendung neu starten. Danach schreibt keine Instanz mehr mit einem Schlüssel, den sie
-   vor dem Wechsel geladen hat.
+   vor dem Wechsel geladen hat. (Entpackte Mandantenschlüssel hält ein Prozess höchstens 60 Sekunden; der
+   Neustart bleibt trotzdem Pflicht.)
 4. `python manage.py rotate_encryption --finalize` – verschlüsselt Nachzügler neu und
    löscht die bisherigen Mandantenschlüssel. Die Prüfung am Ende muss für beide
    Schlüsselarten 0 melden.

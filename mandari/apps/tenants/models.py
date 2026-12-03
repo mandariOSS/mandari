@@ -22,6 +22,7 @@ from django.db import models
 from django.utils.text import slugify
 
 from apps.common.encryption import exclude_key_fields_from_save
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
 from apps.common.ki_anbieter import ANBIETER_VORLAGEN, auswahl_organisation
 from apps.common.permissions import DEFAULT_ROLES, PERMISSIONS
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
@@ -1139,7 +1140,7 @@ class Membership(models.Model):
         return bool(checker.has_permission(permission))
 
 
-class UserInvitation(HashedTokenMixin, models.Model):
+class UserInvitation(Mandantenbezug, HashedTokenMixin, models.Model):
     """
     Invitation for a user to join an organization.
 
@@ -1148,6 +1149,9 @@ class UserInvitation(HashedTokenMixin, models.Model):
     Gespeichert wird nur der SHA-256-Hash des Tokens (apps/common/tokens.py); das Token steht einmal
     in der Einladungsmail. Erneutes Senden erzeugt einen neuen Link.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -1168,7 +1172,7 @@ class UserInvitation(HashedTokenMixin, models.Model):
     roles = models.ManyToManyField(Role, blank=True, related_name="invitations", verbose_name="Rollen")
 
     # Personal message
-    message = models.TextField(
+    message = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Nachricht",
         help_text="Persönliche Nachricht in der Einladungs-E-Mail",

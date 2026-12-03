@@ -468,7 +468,9 @@ def generate_allowances(tenant, period_start, period_end, *, organization=None, 
     existing_ids = set(existing.values_list("attendance_id", flat=True))
     revivable = {
         allowance.attendance_id: allowance
-        for allowance in existing.filter(status="cancelled", notes=AUTO_CANCEL_NOTE, export_reference="")
+        for allowance in existing.filter(status="cancelled", export_reference="")
+        # Die Notiz ist verschlüsselt (#1695): Vergleich nach dem Laden
+        if allowance.notes == AUTO_CANCEL_NOTE
     }
 
     new: list[Any] = []
