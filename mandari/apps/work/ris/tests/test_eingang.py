@@ -33,6 +33,7 @@ from insight_ai.tests.musterstadt import FakeSuche, baue_musterstadt
 pytestmark = pytest.mark.django_db
 
 ADRESSE = "anfragen@mandari.example"
+KENNUNG = uuid.UUID("0123456789abcdef0123456789abcdef")
 PRUEFER = "mail.mandari.example"
 
 
@@ -74,7 +75,7 @@ def mitglied(neu: Any, make_member: Any) -> Any:
 
 @pytest.fixture
 def briefkasten(neu: Any) -> Any:
-    return AnfrageEingang.objects.create(organization=neu, kennung="0123456789abcdef0123")
+    return AnfrageEingang.objects.create(organization=neu, kennung=KENNUNG)
 
 
 TEXT = (
@@ -147,11 +148,14 @@ class Postfach:
 
 
 def test_adresse_und_kennung(briefkasten: Any) -> None:
-    assert eingang.adresse(briefkasten) == "anfragen+0123456789abcdef0123@mandari.example"
-    assert eingang.kennung_aus("Anfragen+0123456789ABCDEF0123@Mandari.Example") == "0123456789abcdef0123"
+    assert eingang.adresse(briefkasten) == f"anfragen+{KENNUNG.hex}@mandari.example"
+    assert eingang.kennung_aus(f"Anfragen+{KENNUNG.hex.upper()}@Mandari.Example") == KENNUNG
     assert eingang.kennung_aus("anfragen@mandari.example") is None
-    assert eingang.kennung_aus("andere+0123456789abcdef0123@mandari.example") is None
-    assert eingang.kennung_aus("anfragen+0123456789abcdef0123@fremd.example") is None
+    assert eingang.kennung_aus(f"andere+{KENNUNG.hex}@mandari.example") is None
+    assert eingang.kennung_aus(f"anfragen+{KENNUNG.hex}@fremd.example") is None
+    assert eingang.kennung_aus(f"anfragen+{KENNUNG.hex[:20]}@mandari.example") is None
+    # Kennung und Prüfsumme sind UUIDs: kein neues Klartext-Inhaltsfeld (#1695)
+    assert isinstance(eingang.neue_kennung(), uuid.UUID)
 
 
 def test_abruf_nimmt_nur_echte_weiterleitungen_von_mitgliedern_an(

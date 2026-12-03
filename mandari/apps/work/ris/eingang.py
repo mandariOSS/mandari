@@ -33,9 +33,9 @@ import hashlib
 import imaplib
 import logging
 import re
-import secrets
 import ssl
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from email.message import EmailMessage
@@ -101,25 +101,25 @@ def _basis() -> tuple[str, str]:
     return lokal, domain
 
 
-def neue_kennung() -> str:
-    """Zufällige Kennung für die Adresse: 20 Kleinbuchstaben und Ziffern (80 Bit)."""
-    return secrets.token_hex(10)
+def neue_kennung() -> uuid.UUID:
+    """Zufällige Kennung für die Adresse (UUID, 122 Bit Zufall)."""
+    return uuid.uuid4()
 
 
 def adresse(eingang: Any) -> str:
-    """Adresse der Organisation zum Weiterleiten."""
+    """Adresse der Organisation zum Weiterleiten; die Kennung steht darin als 32 Hexziffern."""
     lokal, domain = _basis()
-    return f"{lokal}+{eingang.kennung}@{domain}"
+    return f"{lokal}+{uuid.UUID(str(eingang.kennung)).hex}@{domain}"
 
 
-def kennung_aus(empfaenger: str) -> str | None:
+def kennung_aus(empfaenger: str) -> uuid.UUID | None:
     """Kennung aus einer Empfängeradresse, wenn sie zum Eingang gehört; sonst ``None``."""
     lokal, domain = _basis()
     name, _at, ziel = empfaenger.strip().lower().partition("@")
     basis, plus, kennung = name.partition("+")
-    if ziel != domain or basis != lokal or not plus or not re.fullmatch(r"[0-9a-f]{20}", kennung):
+    if ziel != domain or basis != lokal or not plus or not re.fullmatch(r"[0-9a-f]{32}", kennung):
         return None
-    return kennung
+    return uuid.UUID(hex=kennung)
 
 
 def eingang_der(organization: Any) -> Any:
@@ -274,7 +274,7 @@ def verarbeiten(nachricht: EmailMessage, bericht: Bericht, *, now: datetime | No
     anfrage: Any = EingegangeneAnfrage(
         organization=eingang.organization,
         weitergeleitet_von=mitglied,
-        nachricht=hashlib.sha256(kennung.encode("utf-8", "replace")).hexdigest(),
+        nachricht=uuid.UUID(bytes=hashlib.sha256(kennung.encode("utf-8", "replace")).digest()[:16]),
     )
     betreff = _BETREFF_VORSATZ.sub("", " ".join(str(nachricht.get("Subject") or "").split()))[:MAX_BETREFF]
     anfrage.set_betreff_encrypted(bereinigen(betreff) or "Ohne Betreff")

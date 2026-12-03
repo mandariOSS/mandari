@@ -178,18 +178,19 @@ class AnfrageStatistik(EncryptionMixin, models.Model):
     def zaehler_setzen(self, feld: str, werte: dict[str, int]) -> None:
         getattr(self, f"set_{feld}_encrypted")(json.dumps(werte, ensure_ascii=False, sort_keys=True))
 
+
 class AnfrageEingang(models.Model):
     """
     Adresse der Organisation für weitergeleitete Anfragen (Issue #1488, Schritt 5): ``<lokal>+<kennung>@<domain>`` zu
-    ``WORK_ANFRAGEN_ADRESSE``. Die Kennung ist zufällig und lässt sich erneuern, wenn die Adresse in falsche Hände geraten
-    ist; die alte gilt dann nicht mehr.
+    ``WORK_ANFRAGEN_ADRESSE``. Die Kennung ist zufällig (UUID, in der Adresse als 32 Hexziffern) und lässt sich erneuern,
+    wenn die Adresse in falsche Hände geraten ist; die alte gilt dann nicht mehr.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.OneToOneField(
         "tenants.Organization", on_delete=models.CASCADE, related_name="anfrage_eingang", verbose_name="Organisation"
     )
-    kennung = models.CharField("Kennung", max_length=32, unique=True)
+    kennung = models.UUIDField("Kennung", default=uuid.uuid4, unique=True)
     aktiv = models.BooleanField("Aktiv", default=True)
     angelegt_am = models.DateTimeField("Angelegt am", auto_now_add=True)
 
@@ -223,8 +224,9 @@ class EingegangeneAnfrage(EncryptionMixin, models.Model):
     )
     betreff_encrypted = EncryptedTextField(verbose_name="Betreff")
     text_encrypted = EncryptedTextField(verbose_name="Text")
-    #: Prüfsumme der Message-ID: Dieselbe Nachricht entsteht nur einmal, auch wenn der Abruf sie zweimal sieht
-    nachricht = models.CharField("Nachricht", max_length=64)
+    #: Prüfsumme der Message-ID (die ersten 128 Bit von SHA-256): Dieselbe Nachricht entsteht nur einmal, auch wenn der
+    #: Abruf sie zweimal sieht
+    nachricht = models.UUIDField("Nachricht")
     eingegangen_am = models.DateTimeField("Eingegangen am", auto_now_add=True)
 
     class Meta:

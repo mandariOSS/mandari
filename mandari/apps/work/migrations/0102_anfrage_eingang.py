@@ -19,7 +19,7 @@ class Migration(migrations.Migration):
             name="AnfrageEingang",
             fields=[
                 ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ("kennung", models.CharField(max_length=32, unique=True, verbose_name="Kennung")),
+                ("kennung", models.UUIDField(default=uuid.uuid4, unique=True, verbose_name="Kennung")),
                 ("aktiv", models.BooleanField(default=True, verbose_name="Aktiv")),
                 ("angelegt_am", models.DateTimeField(auto_now_add=True, verbose_name="Angelegt am")),
                 (
@@ -40,7 +40,7 @@ class Migration(migrations.Migration):
                 ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ("betreff_encrypted", apps.common.encryption.EncryptedTextField(verbose_name="Betreff")),
                 ("text_encrypted", apps.common.encryption.EncryptedTextField(verbose_name="Text")),
-                ("nachricht", models.CharField(max_length=64, verbose_name="Nachricht")),
+                ("nachricht", models.UUIDField(verbose_name="Nachricht")),
                 ("eingegangen_am", models.DateTimeField(auto_now_add=True, verbose_name="Eingegangen am")),
                 (
                     "organization",
