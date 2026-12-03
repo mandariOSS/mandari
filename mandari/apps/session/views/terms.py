@@ -255,8 +255,7 @@ class ArchiveView(SessionViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        can_np_meetings = self.has_permission("view_non_public_meetings")
-        can_np_papers = self.has_permission("view_non_public_papers")
+        permissions = self.session_permissions
         # Vorlagen nur mit eigenem Sichtrecht: Zahl und Link führen sonst ins 403 der Vorlagenliste
         can_papers = self.has_permission("view_papers")
 
@@ -264,13 +263,11 @@ class ArchiveView(SessionViewMixin, TemplateView):
         rows = []
         for term in SessionLegislativeTerm.objects.filter(tenant=self.session_tenant):
             meetings = SessionMeeting.objects.filter(tenant=self.session_tenant).filter(meeting_term_filter(term))
-            if not can_np_meetings:
-                meetings = meetings.filter(is_public=True)
+            meetings = meetings.visible_to(permissions)
             paper_count = None
             if can_papers:
                 papers = SessionPaper.objects.filter(tenant=self.session_tenant).filter(term_date_filter(term))
-                if not can_np_papers:
-                    papers = papers.filter(is_public=True)
+                papers = papers.visible_to(permissions)
                 paper_count = papers.count()
             memberships = SessionOrganizationMembership.objects.filter(
                 organization__tenant=self.session_tenant, legislative_term=term

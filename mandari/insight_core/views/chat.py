@@ -33,9 +33,19 @@ EINWILLIGUNG = "chat_consent"
 logger = logging.getLogger(__name__)
 
 
+def assistent_an() -> bool:
+    """Ob der KI-Assistent eingeschaltet ist (``INSIGHT_KI_ASSISTENT``, Issue #1767), unabhängig vom Endpunkt."""
+    return bool(getattr(settings, "INSIGHT_KI_ASSISTENT", True))
+
+
+def _assistent_endpunkt() -> KiEndpunkt | None:
+    """Endpunkt des KI-Assistenten; ``None``, wenn er abgeschaltet oder kein Endpunkt eingerichtet ist."""
+    return endpunkt_fuer_insight() if assistent_an() else None
+
+
 def _ki_hinweis() -> KiHinweis | None:
     """Anbieter des KI-Assistenten (Anzeigename, Verarbeitungsort) aus der KI-Konfiguration; ohne Endpunkt ``None``."""
-    endpunkt = endpunkt_fuer_insight()
+    endpunkt = _assistent_endpunkt()
     return endpunkt.hinweis() if endpunkt is not None else None
 
 
@@ -69,6 +79,7 @@ class ChatView(ActiveBodyRequiredMixin, TemplateView):
         # Ohne freigegebenen Endpunkt kein Chat; Anbieter und Verarbeitungsort für die Einwilligung (Issue #950)
         hinweis = _ki_hinweis()
         ctx["ki_endpunkt"] = hinweis
+        ctx["ki_assistent_aus"] = not assistent_an()
         ctx["has_chat_consent"] = _hat_einwilligung(self.request, hinweis)
 
         from ..seo import get_page_seo
@@ -213,7 +224,7 @@ def chat_message(request):
 
     # 2. Handle consent-set request: gilt nur für den aktuell eingerichteten Anbieter. Der Endpunkt wird je
     # Anfrage genau einmal aufgelöst; Einwilligung und KI-Aufruf beziehen sich auf denselben Endpunkt.
-    endpunkt: KiEndpunkt | None = endpunkt_fuer_insight()
+    endpunkt: KiEndpunkt | None = _assistent_endpunkt()
     hinweis = endpunkt.hinweis() if endpunkt is not None else None
     if data.get("consent") is True:
         if hinweis is None:
@@ -295,7 +306,6 @@ def _anfrage_pruefen(
             session_key=session_key,
             ip_address=ip_address,
             user=user,
-            message=message[:500],
             filter_result="passed",
             tokens_used=0,
         )
@@ -324,7 +334,6 @@ def _anfrage_pruefen(
             session_key=session_key,
             ip_address=ip_address,
             user=user,
-            message=message[:500],
             filter_result=filter_result["filter_result"],
             tokens_used=0,
         )
@@ -390,7 +399,6 @@ def _antworten(
                 session_key=session_key,
                 ip_address=ip_address,
                 user=user,
-                message=message[:500],
                 filter_result="passed",
                 tokens_used=tokens,
                 prompt_tokens=prompt_tokens,
@@ -404,6 +412,10 @@ def _antworten(
                 "Pool erschöpft" if is_pool_exhausted(exc) else type(exc).__name__,
                 tokens,
             )
+        # Für die Prüfung auf doppelte Fragen nur eine Prüfsumme im Cache, nie der Fragetext (Issue #1767)
+        from insight_ai.services.chat_filters import beantwortet_merken
+
+        beantwortet_merken(message, session_key)
 
     # 6-7. Werkzeugrunden über die Ratsdaten der Kommune und Antwort
     # Außerhalb des try: Eine abgeschaltete Kommune endet mit dem Hinweis statt als interner Fehler

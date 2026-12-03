@@ -28,8 +28,9 @@ from django.views.generic.base import ContextMixin
 from .. import audit
 from ..befehle import ausfuehren, vorlagen
 from ..models import SessionPaper, SessionPaperVersion, SessionPaperVersionFile, SessionTenant, SessionUser
-from ..permissions import SessionPermissionChecker, SessionViewMixin
+from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
+from ..rechte.pruefung import Zugriff
 from ..services import file_service, file_version_service, paper_version_diff, paper_version_service
 
 _log_event = cast(Any, audit).log_event
@@ -48,13 +49,12 @@ class _PaperVersionView(SessionViewMixin, ContextMixin, View):
     def user(self) -> SessionUser:
         return cast(SessionUser, self.session_user)
 
-    def permissions(self) -> set[str]:
-        return cast(set[str], cast(Any, SessionPermissionChecker)(self.user).permissions)
+    def permissions(self) -> Zugriff:
+        """Zugriff der Person (zentrale Prüfung, #773), einmal je Anfrage."""
+        return self.session_permissions
 
     def get_paper(self) -> SessionPaper:
-        qs = SessionPaper.objects.filter(tenant=self.tenant)
-        if "view_non_public_papers" not in self.permissions():
-            qs = qs.filter(is_public=True)
+        qs = SessionPaper.objects.filter(tenant=self.tenant).visible_to(self.permissions())
         return get_object_or_404(qs, pk=self.kwargs["paper_id"])
 
     def get_version(self, paper: SessionPaper, number: Any) -> SessionPaperVersion:
