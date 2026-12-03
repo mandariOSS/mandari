@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.core.files.base import ContentFile
@@ -51,7 +51,7 @@ def anhang() -> TaskAttachment:
 
 
 def _roh(anhang: TaskAttachment) -> bytes:
-    with anhang.file.storage.open(anhang.file.name, "rb") as datei:
+    with anhang.file.storage.open(str(anhang.file.name), "rb") as datei:
         return bytes(datei.read())
 
 
@@ -69,7 +69,7 @@ def test_lesen_liefert_klartext(anhang: TaskAttachment) -> None:
         assert datei.read() == INHALT
     assert TaskAttachment.objects.get(pk=anhang.pk).file.read() == INHALT
     antwort = attachment_response(TaskAttachment.objects.get(pk=anhang.pk).file, "anlage.pdf")
-    assert b"".join(antwort.streaming_content) == INHALT
+    assert b"".join(cast(Any, antwort).streaming_content) == INHALT
 
 
 def test_altbestand_im_klartext_bleibt_lesbar(anhang: TaskAttachment) -> None:
@@ -134,7 +134,7 @@ def test_ersetzte_klartextdatei_wird_nicht_ausgeliefert(anhang: TaskAttachment) 
     from django.http import Http404
 
     geladen = TaskAttachment.objects.get(pk=anhang.pk)
-    pfad = Path(geladen.file.storage.path(geladen.file.name))
+    pfad = Path(geladen.file.storage.path(str(geladen.file.name)))
     pfad.write_bytes(b"%PDF manipuliert")
     with pytest.raises(Http404):
         attachment_response(TaskAttachment.objects.get(pk=anhang.pk).file, "anlage.pdf")

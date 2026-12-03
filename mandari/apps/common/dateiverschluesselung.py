@@ -22,7 +22,7 @@ from __future__ import annotations
 import io
 import logging
 import os
-from typing import Any
+from typing import Any, cast
 
 from django.conf import settings
 from django.core.files.base import ContentFile, File
@@ -102,8 +102,8 @@ class VerschluesselteDatei(FieldFile):
         muss die Datei verschlüsselt und unverändert sein. Wer im Speicher eine Datei durch Klartext ersetzt, bekommt
         keine Auslieferung. Ohne Datenschlüssel ist die Datei Altbestand im Klartext.
         """
-        self._require_file()
-        with self.storage.open(self.name, "rb") as roh:
+        cast(Any, self)._require_file()  # FieldFile: Fehler ohne Datei
+        with self.storage.open(cast(str, self.name), "rb") as roh:
             daten = roh.read()
         eingepackt = getattr(self.instance, self.field.schluessel_attname, None)
         if eingepackt:
@@ -126,9 +126,10 @@ class VerschluesselteDatei(FieldFile):
     def _del_file(self) -> None:
         del self._file
 
-    file = property(_get_file, _set_file, _del_file)  # type: ignore[assignment]
+    file = property(_get_file, _set_file, _del_file)
 
-    def open(self, mode: str = "rb") -> VerschluesselteDatei:
+    def open(self, mode: str | None = "rb", *args: Any, **kwargs: Any) -> VerschluesselteDatei:
+        mode = mode or "rb"
         if "w" in mode or "a" in mode or "+" in mode:
             raise ValueError("Verschlüsselte Dateien werden über save() geschrieben, nicht über open().")
         if getattr(self, "_file", None) is None or getattr(self._file, "closed", False):
@@ -138,7 +139,7 @@ class VerschluesselteDatei(FieldFile):
         return self
 
 
-class VerschluesseltesDateifeld(models.FileField):  # type: ignore[type-arg]
+class VerschluesseltesDateifeld(models.FileField):
     """
     Dateifeld mit Umschlag je Datei. Braucht im selben Modell die Spalte ``<name>_schluessel`` (``BinaryField``,
     nullbar) **nach** dem Dateifeld und den Mandanten über ``get_encryption_organization()``.
