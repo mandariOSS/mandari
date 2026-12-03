@@ -157,12 +157,18 @@ export function registriereCspHelfer(Alpine: AlpineTyp): void {
 
   Alpine.magic('dialogOeffnen', () => dialogOeffnen)
 
-  Alpine.magic('bestaetigtAbsenden', (el) => (optionen: ConfirmOptions, formular?: HTMLFormElement) => {
-    const ziel = formular ?? (el instanceof HTMLFormElement ? el : el.closest('form'))
-    void confirmAction(optionen).then((ok) => {
-      if (ok) ziel?.submit()
-    })
-  })
+  // Nur ohne zweites Argument das eigene bzw. umgebende Formular: Ist ein übergebenes Formular (etwa ein $refs) leer,
+  // wird nichts abgesendet statt eines anderen Formulars
+  Alpine.magic(
+    'bestaetigtAbsenden',
+    (el) =>
+      (optionen: ConfirmOptions, ...formular: (HTMLFormElement | undefined)[]) => {
+        const ziel = formular.length ? formular[0] : el instanceof HTMLFormElement ? el : el.closest('form')
+        void confirmAction(optionen).then((ok) => {
+          if (ok) ziel?.submit()
+        })
+      },
+  )
 
   Alpine.magic('aufzaehlen', () => aufzaehlen)
 
