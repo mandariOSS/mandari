@@ -47,6 +47,7 @@ ERWARTET = {
     "work.application.lock",
     "work.application.renew_secret",
     "work.application.unlock",
+    "work.appointment_poll.share_link",
     "work.calendar_feed.regenerate",
     "work.data_export.create",
     "work.data_export.delete",

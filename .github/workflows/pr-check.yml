@@ -2039,10 +2039,12 @@ jobs:
                 | pruefen "$werte ${modus:-(Installation)}"
             done
           done
-          # Website und Admin-Konto: zusätzliche Container im Migrations-Job; Gotenberg und Auslieferung über den Proxy
+          # Website und Admin-Konto: zusätzliche Container im Migrations-Job; Gotenberg und Auslieferung über den Proxy;
+          # Prozessrolle web-public mit eigenem Pool (Issue #1593)
           helm template mandari "$chart" -n mandari --set website.enabled=true --set website.host=www.example.org \
             --set adminUser.email=admin@example.org --set adminUser.password=x --is-upgrade \
-            --set gotenberg.enabled=true --set proxy.fileAccel=true | pruefen "Website, Gotenberg, Upgrade"
+            --set gotenberg.enabled=true --set proxy.fileAccel=true \
+            --set webPublic.enabled=true --set webPublic.dbPoolMax=20 | pruefen "Website, Gotenberg, web-public, Upgrade"
           # Ohne Proxy und ohne Sicherung: der Service zeigt direkt auf die Anwendung
           helm template mandari "$chart" -n mandari --set proxy.enabled=false --set backup.enabled=false \
             | pruefen "ohne Proxy und Sicherung"

@@ -2595,6 +2595,63 @@ Die Startzeile nennt die Rechnung („je Prozess bis zu DB_POOL_MAX=… Datenban
 Prozesse × Server. **Kubernetes (Helm):** Dort skaliert `app.replicas` die Pods, je Pod ein Prozess
 (`APP_PROCESSES` bleibt ungesetzt).
 
+## Eigene Prozessrolle für das Bürgerportal (Issue #1593)
+
+Ein Image, mehrere Rollen: Neben der Anwendung (`mandari`, Rolle `web-app`) kann ein eigener Dienst `web-public`
+die Seiten des Bürgerportals beantworten. Er hat einen eigenen Datenbank-Pool, eine eigene Zahl an Prozessen und
+eine eigene Speichergrenze. So halten viele Besucher oder Crawler im Portal die Arbeitsbereiche von Work und
+Session nicht auf, und umgekehrt. Ohne Einschalten bleibt alles wie bisher.
+
+| | `mandari` (`web-app`) | `web-public` |
+|---|---|---|
+| Adressen | alle | nur die des Bürgerportals (`/insight/`, `/public/`, `/sitemap-insight-…`) und die Betriebsadressen (`/health/`, `/metrics/`, `/static/`, `/media/`); alles andere 404, auch bei direktem Zugriff |
+| WebSocket | Work und Session | keine (das Portal hat keine) |
+| Prozesse, Pool, Speicher | `APP_PROCESSES`, `MANDARI_DB_POOL_MAX`, `MANDARI_MEM_LIMIT` | `WEB_PUBLIC_PROCESSES`, `WEB_PUBLIC_DB_POOL_MAX`, `WEB_PUBLIC_MEM_LIMIT` (Vorgaben 1, 10, `1g`) |
+| Datenbank, Cache, Sitzungen, Ablagen | gemeinsam | gemeinsam (über PgBouncer, wenn die Anwendung ihn nutzt) |
+
+Die Rolle stellt die Umgebungsvariable `PROZESSROLLE` ein (`web-app` oder `web-public`, `apps/common/prozessrolle.py`);
+die Systemprüfung meldet `web-public` ohne Bürgerportal (`MODUL_PORTAL=aus`). Anmeldung, Merkliste und Abos
+funktionieren über beide Rollen hinweg, weil beide dieselbe Sitzung lesen; Anmelden selbst geht über `mandari`.
+
+### Einschalten (Docker Compose)
+
+1. Verbindungsbudget prüfen: `web-public` belegt zusätzlich `WEB_PUBLIC_PROCESSES` × `WEB_PUBLIC_DB_POOL_MAX`
+   Verbindungen (Rechnung wie in „Mehrere Anwendungsprozesse“, „Verbindungsbudget“).
+2. In der `.env` ergänzen (mehrere Profile mit Komma, etwa `COMPOSE_PROFILES=pgbouncer,web-public`):
+   ```
+   COMPOSE_PROFILES=web-public
+   PORTAL_UPSTREAMS="web-public:8000 mandari:8000"
+   ```
+3. Dienst starten, dann Caddy mit der neuen Weiche: `docker compose up -d web-public` und, sobald er gesund ist
+   (`docker compose ps web-public`), `docker compose up -d caddy`.
+4. Prüfen: `docker compose ps web-public` zeigt `healthy`; Aufrufe von Seiten des Portals erscheinen in
+   `docker compose logs web-public`, `/work/` weiter in denen von `mandari`. Direkt am Dienst antwortet
+   `docker compose exec web-public curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/work/` mit 404.
+
+Caddy schickt die Adressen des Portals an das erste gesunde Ziel aus `PORTAL_UPSTREAMS` (`lb_policy first`, Prüfung
+über `/health/`). Fällt `web-public` aus oder wird neu erstellt, beantwortet `mandari` das Portal, bis er wieder
+gesund ist.
+
+**Rückweg:** `web-public` aus `COMPOSE_PROFILES` nehmen (die Zeile entfernen, wenn es das einzige Profil war) und
+`PORTAL_UPSTREAMS` entfernen, `docker compose up -d caddy`, dann `docker compose rm -sf web-public`.
+
+**Updates:** `update.sh` und `deploy/scripts/deploy.sh` bringen `web-public` direkt nach der Anwendung auf den neuen
+Stand und beim Rückfall mit ihr zurück, sobald Compose den Dienst kennt (Profil aktiv). Wird er nach dem Tausch nicht
+gesund, läuft das Update weiter, und `mandari` beantwortet das Portal.
+
+**Eigene Hosts (`PORTAL_HOSTS`):** Einen ganzen Host eines Portals nicht an `web-public` schicken, sondern wie im
+mitgelieferten Caddyfile nur dessen Portal-Adressen: `/robots.txt`, `/feedback/` oder das Manifest beantwortet nur
+`mandari`.
+
+**Mehrere Server:** `web-public` läuft mit `deploy/roles/web.yml` auf den web-Servern, mit denselben Verbindungen
+wie `mandari` (`DATA_HOST`, `DATA_PG_PORT`); auf data- und worker-Servern ist er aus. Im Verbindungsbudget zählen
+seine Pools je web-Server.
+
+**Kubernetes (Helm):** `webPublic.enabled=true` legt Deployment und Service `<release>-web-public` an (Pod wie die
+Anwendung, mit Webserver davor), `webPublic.replicas`, `webPublic.resources` und `webPublic.dbPoolMax` stellen
+Pods, Grenzen und Pool ein. Der Ingress schickt `/insight` und `/public` dorthin; die Sitemaps
+(`/sitemap-insight-…`) beantwortet weiter die Anwendung, weil ein Ingress nur ganze Pfadabschnitte vergleicht.
+
 ## Protokolle
 
 Container-Logs laufen auf Produktionshosts über `journald` (90 Tage, höchstens 8 GB,
