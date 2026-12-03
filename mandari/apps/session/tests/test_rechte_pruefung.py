@@ -61,7 +61,6 @@ from apps.session.visibility import (
 
 pytestmark = pytest.mark.django_db
 
-HEUTE = timezone.localdate()
 SICHTRECHTE = (
     "view_meetings",
     "view_non_public_meetings",
@@ -444,8 +443,12 @@ class TestSiehtNicht:
     def test_abgelaufen_und_kuenftig(self, tenant: SessionTenant, aufbau: dict[str, Any]) -> None:
         konto = _konto(tenant, aufbau["rollen"]["viewer"])
         clerk, bau = aufbau["rollen"]["clerk"], aufbau["bauamt"].pk
-        zuweisungen.zuweisen(konto, clerk, bereich_art=AMT, bereich_kennung=bau, gueltig_bis=HEUTE - timedelta(days=1))
-        zuweisungen.zuweisen(konto, clerk, bereich_art=AMT, bereich_kennung=bau, gueltig_von=HEUTE + timedelta(days=1))
+        zuweisungen.zuweisen(
+            konto, clerk, bereich_art=AMT, bereich_kennung=bau, gueltig_bis=timezone.localdate() - timedelta(days=1)
+        )
+        zuweisungen.zuweisen(
+            konto, clerk, bereich_art=AMT, bereich_kennung=bau, gueltig_von=timezone.localdate() + timedelta(days=1)
+        )
         z = zugriff_fuer(_frisch(konto))
         assert not darf(z, "vorlage.noe_sehen", aufbau["v_sach_noe"])
         assert aufbau["v_sach_noe"].pk not in _pks(SessionPaper.objects.visible_to(z))
@@ -521,7 +524,7 @@ class TestBefundeDerPruefung:
                 organization=aufbau[gremium],
                 title=f"UMLAUF-{gremium}",
                 resolution_text="x",
-                deadline=HEUTE,
+                deadline=timezone.localdate(),
                 is_public=False,
             )
 
