@@ -38,6 +38,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
@@ -687,6 +688,14 @@ def aktualisieren_oder_anlegen[M: models.Model](
         setattr(objekt, name, neu)
     objekt.save()
     return objekt, False
+
+
+def sortiert[M: models.Model](objekte: Iterable[M], *felder: str) -> list[M]:
+    """
+    Nach entschlüsselten Feldern sortiert, ohne Groß- und Kleinschreibung (statt ``order_by(feld)``, das nach dem
+    Geheimtext sortierte). Für schon eingegrenzte, kleine Mengen: Listen in Formularen, Einstellungen, Gäste.
+    """
+    return sorted(objekte, key=lambda objekt: tuple(str(getattr(objekt, feld) or "").casefold() for feld in felder))
 
 
 def fuer_massenschreiben(objekte: Any, felder: Any) -> None:
