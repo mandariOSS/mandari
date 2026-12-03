@@ -1553,7 +1553,9 @@ Einwilligung im KI-Assistenten nennt Anbieter und Verarbeitungsort aus dieser Ko
 Anbieter, dem zugestimmt wurde. An den Host der DeutschlandGPT-Vorlage geht die Antwortlänge zusätzlich als
 `max_completion_tokens`, weil die Schnittstelle `max_tokens` nicht beachtet. An die Hosts der Vorlagen Scaleway und
 Hetzner geht jede Anfrage mit `reasoning_effort: low`: Die denkenden Modelle (GLM 5.3, DeepSeek) verbrauchen sonst
-die ganze Antwortlänge fürs Denken und antworten leer. Hetzner meldet einen unbekannten Modellnamen mit HTTP 401;
+die ganze Antwortlänge fürs Denken und antworten leer. Ausnahme ist Kolibri 1 bei Hetzner: Es denkt schon auf
+„low“ Hunderte Token lang und bekommt deshalb `reasoning_effort: none` (GLM kennt „none“ nicht und dächte damit auf
+„max“). Das gilt je Modell, also auch für das Ausweichmodell und die Verbindungsprüfung. Hetzner meldet einen unbekannten Modellnamen mit HTTP 401;
 die Verbindungsprüfung nennt deshalb bei 401 „Schlüssel abgelehnt … oder Modellname beim Anbieter unbekannt“.
 
 Ein gespeicherter Schlüssel gehört zu seinem Anbieter: Wer im Admin den Anbieter wechselt (anderer Host oder
