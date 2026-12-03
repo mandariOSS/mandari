@@ -38,6 +38,7 @@ ADR Ende-zu-Ende-Verschlüsselung (`docs/adr/20261202-ende-zu-ende-verschluessel
 | `mandari/apps/work/e2e/views.py` | Abfragen unter `/work/<org>/e2e/` (`status/`, `sync/`, `schluessel/`, `mitglieder/`, `sicherung/`, `sicherung/sitzungen/`, `tresor/`) und die Seite |
 | `mandari/apps/work/e2e/signale.py` | Deaktivierung oder Auslauf: Geräte, Einmalschlüssel und wartende Nachrichten entfallen |
 | `mandari/frontend/e2e/maschine.ts` | `@matrix-org/matrix-sdk-crypto-wasm`: einrichten, wiederherstellen, verschlüsseln, entschlüsseln, Bestätigung |
+| `mandari/frontend/e2e/vergleich.ts` | Emoji-Vergleich (SAS, `m.sas.v1`) zweier Mitglieder über Nachrichten an Geräte |
 | `mandari/frontend/e2e/tresor.ts` | Tresor: `SecretsBundle` mit AES-256-GCM, Schlüssel per HKDF-SHA-256 aus der erzeugten Passphrase (160 Bit) |
 | `mandari/frontend/e2e/lokal.ts` | Gerätedaten in `localStorage`, Löschen des Speichers, „gemeinsam genutztes Gerät“ beim Abmelden |
 | `mandari/frontend/alpine/e2e.ts` | Komponenten `e2eKommentar`, `e2eKommentarFormular`, `e2eEinrichtung` |
@@ -87,6 +88,15 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 - Wer seit dem letzten Senden von diesem Gerät neu mitlesen kann, bestätigt die Person vor dem Senden
   („Trotzdem senden“); bis dahin gehen keine Schlüssel an Neue.
 - Abläufe laufen nacheinander, auch über Tabs hinweg (Web Locks); der Abruf holt, bis das Postfach leer ist.
+- Bestätigen: per Emoji-Vergleich (`vergleich.ts`) oder nach dem Vergleich der Sicherheitsnummer. Beim
+  Emoji-Vergleich öffnen beide die Seite; wer anfragt, schickt `m.key.verification.request` an jedes Gerät der anderen
+  Person, das erste Gerät, das annimmt, zählt (die übrigen Anfragen zieht der Browser zurück). Die Anfragende startet
+  SAS, die andere Seite nimmt an; nach dem Schlüsseltausch zeigen beide sieben Symbole (deutsche Namen nach dem Index
+  der Spezifikation). „Stimmen überein“ sendet den MAC; mit ihm bestätigt die Bibliothek Gerät und Hauptschlüssel der
+  anderen Person und lädt die Signatur mit dem eigenen Nutzer-Signierschlüssel hoch. „Stimmen nicht überein“ bricht
+  mit `m.mismatched_sas` ab. Der Server sieht nur die Nachrichten des Protokolls (öffentliche Schlüssel, Commitment,
+  MAC), nie die Symbole. Die Seite fragt alle sechs Sekunden nach Anfragen, während eines Vergleichs alle 1,5
+  Sekunden, und nur, solange sie sichtbar ist.
 
 ## Folgen für andere Funktionen
 

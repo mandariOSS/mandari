@@ -583,6 +583,36 @@ export class E2EMaschine {
     return gruppe
   }
 
+  /** Schritt eines Emoji-Vergleichs an den Schlüsseldienst senden (`vergleich.ts`); nur Nachrichten an Geräte. */
+  senden(anfrage: Krypto.ToDeviceRequest | Krypto.RoomMessageRequest | undefined): Promise<void> {
+    if (!anfrage || anfrage.type !== this.k.RequestType.ToDevice) return Promise.resolve()
+    return this.nacheinander(() => this.sende(anfrage as Krypto.ToDeviceRequest))
+  }
+
+  /** Emoji-Vergleich mit einem Mitglied anfragen: je eine Anfrage an jedes seiner Geräte. */
+  vergleichAnfragen(kennung: string): Promise<Krypto.VerificationRequest[]> {
+    return this.nacheinander(async () => {
+      await this.m.updateTrackedUsers([new this.k.UserId(kennung)])
+      await this.ausgehend()
+      const geraete = (await this.m.getUserDevices(new this.k.UserId(kennung))).devices()
+      if (geraete.length === 0) throw new E2EHinweis('kein-geraet', 'Für dieses Mitglied ist kein Gerät eingerichtet.')
+      const anfragen: Krypto.VerificationRequest[] = []
+      for (const geraet of geraete) {
+        const [anfrage, nachricht] = geraet.requestVerification([this.k.VerificationMethod.SasV1])
+        await this.sende(nachricht)
+        anfragen.push(anfrage)
+      }
+      return anfragen
+    })
+  }
+
+  /** Eingegangene, noch unbeantwortete Anfragen zum Emoji-Vergleich von diesen Mitgliedern. */
+  vergleichEingegangen(kennungen: string[]): Krypto.VerificationRequest[] {
+    return kennungen
+      .flatMap((kennung) => this.m.getVerificationRequests(new this.k.UserId(kennung)))
+      .filter((a) => !a.weStarted() && a.phase() === this.k.VerificationRequestPhase.Requested && !a.timedOut())
+  }
+
   /** Sicherheitsnummer verglichen: fremde Identität mit dem eigenen Nutzer-Signierschlüssel bestätigen. */
   bestaetigen(kennung: string): Promise<void> {
     return this.nacheinander(async () => {

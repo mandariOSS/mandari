@@ -1,0 +1,39 @@
+{% comment %}
+Emoji-Vergleich (work/e2e/seite.html, Alpine e2eEinrichtung, frontend/e2e/vergleich.ts): SAS-Verifizierung der
+Matrix-Krypto zwischen zwei Mitgliedern. Schritte: anfrage (eingegangen), wartet, emojis, bestaetigt (eigene Seite
+bestätigt, die andere noch nicht). Die Symbole sind hier Inhalt, keine Dekoration.
+{% endcomment %}
+<template x-if="vergleich">
+    <c-rahmen.abschnitt titel="Emojis vergleichen" titel_id="e2e-vergleich-h" class="space-y-3" data-e2e-vergleich>
+        <p x-show="vergleich.schritt === 'anfrage'" class="max-w-prose"><span x-text="vergleich.name"></span> möchte Emojis mit Ihnen vergleichen. Nehmen Sie nur an, wenn Sie gerade persönlich oder am Telefon miteinander sprechen.</p>
+        <p x-show="vergleich.schritt === 'wartet'" class="max-w-prose">Warten auf <span x-text="vergleich.name"></span> … Die Person öffnet dazu ebenfalls diese Seite und nimmt den Vergleich an.</p>
+        <template x-if="vergleich.symbole.length">
+            <div class="space-y-3">
+                <p class="max-w-prose">Sieht <span x-text="vergleich.name"></span> dieselben Symbole in derselben Reihenfolge?</p>
+                <ol class="flex flex-wrap gap-x-4 gap-y-3" data-e2e-symbole>
+                    <template x-for="(zeichen, i) in vergleich.symbole" :key="i">
+                        <li class="flex w-20 flex-col items-center text-center">
+                            <span class="text-3xl leading-none" x-text="zeichen.symbol" aria-hidden="true"></span>
+                            <span class="mt-1 text-xs text-gray-600 dark:text-gray-400" x-text="zeichen.name" data-e2e-symbolname></span>
+                        </li>
+                    </template>
+                </ol>
+            </div>
+        </template>
+        <p x-show="vergleich.schritt === 'bestaetigt'" class="max-w-prose">Warten, bis <span x-text="vergleich.name"></span> ebenfalls bestätigt …</p>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <template x-if="vergleich.schritt === 'anfrage'">
+                <c-ui.button size="sm" @click="vergleichAnnehmen()" ::disabled="arbeitet">Annehmen</c-ui.button>
+            </template>
+            <template x-if="vergleich.schritt === 'emojis'">
+                <c-ui.button size="sm" @click="vergleichBestaetigen()" ::disabled="arbeitet">Stimmen überein</c-ui.button>
+            </template>
+            <template x-if="vergleich.schritt === 'emojis'">
+                <c-ui.button size="sm" variant="secondary" @click="vergleichAbbrechen(true)" ::disabled="arbeitet">Stimmen nicht überein</c-ui.button>
+            </template>
+            <template x-if="vergleich.schritt !== 'emojis'">
+                <c-ui.button size="sm" variant="secondary" @click="vergleichAbbrechen()" ::disabled="arbeitet" x-text="vergleich.schritt === 'anfrage' ? 'Ablehnen' : 'Abbrechen'">Abbrechen</c-ui.button>
+            </template>
+        </div>
+    </c-rahmen.abschnitt>
+</template>

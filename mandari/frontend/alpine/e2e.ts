@@ -5,7 +5,9 @@
  *   Text nur als Text (`x-text`, nie als HTML). Prüft, dass er an diese Stelle gehört und vom genannten Mitglied stammt.
  * - `e2eKommentarFormular`: das Eingabefeld im Panel, wenn die Organisation verschlüsselt. Verschlüsselt vor dem
  *   Senden; der Server erhält nur Chiffrat (Panel-Aktion `add_encrypted_comment`).
- * - `e2eEinrichtung`: die Seite „Ende-zu-Ende-Verschlüsselung“ (einrichten, wiederherstellen, Geräte, Bestätigung).
+ * - `e2eEinrichtung`: die Seite „Ende-zu-Ende-Verschlüsselung“ (einrichten, wiederherstellen, Geräte, Bestätigung
+ *   per Sicherheitsnummer oder Emoji-Vergleich). Solange sie offen und sichtbar ist, fragt sie in kurzem Takt nach
+ *   Anfragen zum Emoji-Vergleich und führt einen laufenden Vergleich weiter (`../e2e/vergleich`).
  *
  * Die Bibliothek (WebAssembly) lädt erst, wenn eine dieser Komponenten sie braucht (`import()` von `../e2e/maschine`).
  */
@@ -14,6 +16,24 @@ import { defineComponent } from '../js/alpine/component'
 
 type Maschinenmodul = typeof import('../e2e/maschine')
 type Ort = import('../e2e/maschine').Ort
+type Vergleich = import('../e2e/vergleich').Vergleich
+type Zeichen = import('../e2e/vergleich').Zeichen
+
+/** Takt der Seite in Millisekunden; ohne laufenden Vergleich fragt sie nur jeden vierten Takt nach Anfragen */
+const TAKT = 1500
+const RUHETAKTE = 4
+
+/**
+ * Der laufende Emoji-Vergleich der Seite. Außerhalb von Alpine: Die Objekte der Bibliothek (WebAssembly) dürfen nicht
+ * in einen reaktiven Proxy. Schritte laufen nacheinander (Takt und Knöpfe greifen auf denselben Vergleich zu).
+ */
+let laufend: Vergleich | null = null
+let vergleichKette: Promise<unknown> = Promise.resolve()
+function nacheinander<T>(ablauf: () => Promise<T>): Promise<T> {
+  const ergebnis = vergleichKette.then(ablauf, ablauf)
+  vergleichKette = ergebnis.catch(() => undefined)
+  return ergebnis
+}
 
 let modul: Promise<Maschinenmodul> | null = null
 function maschinenmodul(): Promise<Maschinenmodul> {
@@ -162,6 +182,11 @@ export const e2eEinrichtung = defineComponent(() => ({
   gemeinsam: false,
   meldung: '',
   fehler: '',
+  /** Emoji-Vergleich für die Anzeige: mit wem, welcher Schritt, welche Symbole */
+  vergleich: null as { name: string; schritt: string; symbole: Zeichen[] } | null,
+  takt: 0,
+  takte: 0,
+  imTakt: false,
 
   /** Datum der Einrichtung eines Geräts („03.12.2026“); im Template ohne `new Date` (CSP-Build von Alpine, #172) */
   datum(iso: string): string {
@@ -173,6 +198,103 @@ export const e2eEinrichtung = defineComponent(() => ({
   async init(): Promise<void> {
     this.org = this.$el.dataset.org || ''
     await this.neuLaden()
+    this.takt = window.setInterval(() => void this.horchen(), TAKT)
+  },
+
+  destroy(): void {
+    window.clearInterval(this.takt)
+    laufend = null
+  },
+
+  /** Takt: laufenden Vergleich weiterführen, sonst gelegentlich nach eingegangenen Anfragen sehen. */
+  async horchen(): Promise<void> {
+    if (this.imTakt || this.laden || !this.eingerichtet || this.passphrase || document.hidden) return
+    this.takte += 1
+    if (!laufend && this.takte % RUHETAKTE !== 0) return
+    this.imTakt = true
+    try {
+      await nacheinander(async () => {
+        if (!laufend) {
+          const { E2EMaschine } = await maschinenmodul()
+          const maschine = await E2EMaschine.fuer(this.org)
+          if (!maschine) return
+          await maschine.synchronisieren()
+          const { Vergleich } = await import('../e2e/vergleich')
+          const andere = this.mitglieder.filter((m) => m.eingerichtet && !m.ich).map((m) => m.kennung)
+          laufend = Vergleich.eingegangen(maschine, andere)[0] || null
+        }
+        await this.vergleichWeiter()
+      })
+    } catch (fehler) {
+      this.fehler = meldungAus(fehler)
+    } finally {
+      this.imTakt = false
+    }
+  },
+
+  /** Den laufenden Vergleich einen Schritt weiterführen und die Anzeige nachziehen. */
+  async vergleichWeiter(): Promise<void> {
+    const vergleich = laufend
+    if (!vergleich) return
+    const schritt = await vergleich.weiter()
+    const name = this.mitglieder.find((m) => m.kennung === vergleich.kennung)?.name || 'Das Mitglied'
+    if (schritt === 'fertig' || schritt === 'abgebrochen') {
+      laufend = null
+      this.vergleich = null
+      if (schritt === 'abgebrochen') {
+        this.fehler = vergleich.grund
+        return
+      }
+      await this.neuLaden()
+      this.meldung = `Emojis stimmen überein: ${name} ist bestätigt.`
+      return
+    }
+    this.vergleich = { name, schritt, symbole: vergleich.symbole.map((z) => ({ ...z })) }
+  },
+
+  async vergleichStarten(kennung: string): Promise<void> {
+    await this.arbeiten(() =>
+      nacheinander(async () => {
+        const { E2EMaschine } = await maschinenmodul()
+        const maschine = await E2EMaschine.fuer(this.org)
+        if (!maschine) throw new Error('Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung nicht eingerichtet.')
+        const { Vergleich } = await import('../e2e/vergleich')
+        if (laufend) await laufend.abbrechen()
+        laufend = await Vergleich.anfragen(maschine, kennung)
+        await this.vergleichWeiter()
+      }),
+    )
+  },
+
+  async vergleichAnnehmen(): Promise<void> {
+    await this.arbeiten(() =>
+      nacheinander(async () => {
+        await laufend?.annehmen()
+        await this.vergleichWeiter()
+      }),
+    )
+  },
+
+  async vergleichBestaetigen(): Promise<void> {
+    await this.arbeiten(() =>
+      nacheinander(async () => {
+        await laufend?.bestaetigen()
+        await this.vergleichWeiter()
+      }),
+    )
+  },
+
+  /** Ablehnen, abbrechen oder „Stimmen nicht überein“ (`abweichend`): Die andere Seite erfährt es. */
+  async vergleichAbbrechen(abweichend = false): Promise<void> {
+    await this.arbeiten(() =>
+      nacheinander(async () => {
+        const vergleich = laufend
+        laufend = null
+        this.vergleich = null
+        await vergleich?.abbrechen(abweichend)
+        if (abweichend) this.fehler = 'Die Symbole stimmten nicht überein. Niemand wurde bestätigt.'
+      }),
+    )
   },
 
   async neuLaden(): Promise<void> {

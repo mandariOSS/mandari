@@ -59,6 +59,15 @@ titel = "Anträge reichen Sie auch bei einer Verwaltung mit eigener Installation
 text = """Arbeitet Ihre Verwaltung mit mandari in einer eigenen Installation, tragen Sie unter Einstellungen › Verwaltung neben dem Einreichungs-Token auch deren Adresse ein. Danach reichen Sie aus dem Editor ein wie gewohnt und sehen Eingangsnummer, Drucksachennummer, Beratungstermine und Beschluss am Dokument. Ist die Verbindung gestört, steht das in den Einstellungen."""
 
 [[eintrag]]
+datum = 2026-12-03
+version = ""
+bereich = "einstellungen"
+titel = "Mitglieder bestätigen einander per Emoji-Vergleich."
+text = """Auf der Seite „Ende-zu-Ende-Verschlüsselung“ vergleichen Sie mit einem anderen Mitglied sieben \
+Symbole, persönlich oder am Telefon: Beide öffnen die Seite, eine Person startet den Vergleich, die andere nimmt \
+an. Stimmen die Symbole überein, ist das Mitglied bestätigt; der Vergleich der Sicherheitsnummer bleibt möglich."""
+
+[[eintrag]]
 datum = 2026-12-02
 version = ""
 bereich = "person"

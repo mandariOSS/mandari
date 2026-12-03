@@ -84,6 +84,7 @@ Kontext: E2ESeiteView (apps/work/e2e/views.py): e2e_aktiv, darf_einstellen.
 
     <template x-if="eingerichtet && !passphrase">
         <div class="space-y-8">
+            {% include "work/e2e/_vergleich.html" %}
             <c-rahmen.abschnitt titel="Ihre Sicherheitsnummer" titel_id="e2e-nummer-h" class="space-y-2">
                 <p class="max-w-prose">Vergleichen Sie sie persönlich oder am Telefon mit anderen Mitgliedern. Stimmt sie überein, bestätigen diese Ihre Identität.</p>
                 <p class="font-mono text-gray-900 dark:text-white" x-text="nummer" data-e2e-nummer></p>
