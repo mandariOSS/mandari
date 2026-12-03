@@ -22,7 +22,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import fuer_update, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -768,8 +768,9 @@ def test_abschluss_der_erstladung_laesst_aenderungen_waehrend_des_versands_beste
     echt = invitation_response_service.send_invitation_mail
 
     def waehrend_des_versands(*args: Any, **kwargs: Any) -> Any:
-        # Eine zweite Person ändert die Sitzung, während die Mails hinausgehen
-        SessionMeeting.objects.filter(pk=welt.meeting.pk).update(**inzwischen)
+        # Eine zweite Person ändert die Sitzung, während die Mails hinausgehen (Ort und Absagegrund verschlüsselt)
+        andere = SessionMeeting.objects.get(pk=welt.meeting.pk)
+        SessionMeeting.objects.filter(pk=welt.meeting.pk).update(**fuer_update(andere, inzwischen))
         return echt(*args, **kwargs)
 
     monkeypatch.setattr(invitation_response_service, "send_invitation_mail", waehrend_des_versands)
