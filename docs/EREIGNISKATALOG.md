@@ -7832,7 +7832,7 @@ Beispiel 1:
 | `location` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Ort des späteren Termins. |
 | `description` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Beschreibung; sie liegt verschlüsselt. |
 | `answer_by` | nein | Zeichenkette oder null (date) | Frist für die Antworten. |
-| `results_visibility` | nein | Code: `immer`, `nach_antwort`, `nach_frist` | Wann Gefragte und Gäste die Antworten der anderen sehen: immer, erst nach der eigenen Antwort oder erst nach der Antwortfrist; ohne Angabe immer. Wer die Umfrage ändern darf, sieht sie immer. |
+| `results_visibility` | nein | Code: `immer`, `nach_antwort`, `nach_frist` | Wann Gefragte und Gäste die Antworten der anderen sehen: immer, erst nach der eigenen Antwort oder erst nach der Antwortfrist; ohne Angabe immer. Bei „immer“ sehen Gäste ohne Konto die Zahl der Antworten je Vorschlag schon vor ihrer eigenen Antwort. Wer die Umfrage ändern darf, sieht sie immer. |
 | `ask` | nein | Code: `alle`, `art`, `auswahl` | Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; ohne Angabe alle. |
 | `meeting_type` | nein | Zeichenkette oder null (uuid) | Sitzungsart, deren Teilnehmende gefragt werden. |
 | `asked` | nein | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Mitgliedschaften der Gefragten bei ausgewählten Mitgliedern. |

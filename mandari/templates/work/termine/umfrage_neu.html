@@ -121,7 +121,7 @@ Kontext: UmfrageNeuView (apps/work/termine/umfrage_views.py): form (UmfrageForm 
                     <option value="{{ wert }}" {% if form.ergebnis_sichtbar.value == wert %}selected{% endif %}>{{ text }}</option>
                     {% endfor %}
                 </c-form.select>
-                <p class="fs-meta">Sie selbst sehen alle Antworten. Gäste ohne Konto laden Sie nach dem Start über einen Link ein.</p>
+                <p class="fs-meta" data-testid="umfrage-ergebnis-hinweis">Sie selbst sehen alle Antworten. Bei „Immer“ sehen Gefragte die Antworten der anderen und Gäste die Zahl der Zusagen je Vorschlag schon vor ihrer eigenen Antwort. Gäste ohne Konto laden Sie nach dem Start über einen Link ein.</p>
             </section>
             <section class="tu-absenden">
                 <button type="submit" class="wf-knopf wf-haupt">Umfrage starten</button>

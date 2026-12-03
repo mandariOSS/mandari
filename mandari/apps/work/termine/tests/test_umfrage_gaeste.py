@@ -300,6 +300,8 @@ def test_seite_mit_gaesten_und_einstellung(org: Any, vera: Any, karim: Any) -> N
     client.force_login(vera.user)
     neu = client.get(reverse("work:terminumfrage_neu", kwargs={"org_slug": org.slug}))
     assert "Antworten der anderen" in neu.content.decode()
+    # Bei „Immer“ sehen Gäste die Zahlen vor ihrer Antwort (Entscheidung 03.12.2026), der Hilfetext sagt es
+    assert "Gäste die Zahl der Zusagen je Vorschlag" in neu.content.decode()
     fertig = _anlegen(org, vera, ergebnis_sichtbar=Terminumfrage.ERGEBNIS_NACH_ANTWORT)
     pfad = _link(org, vera, fertig)
     _antworten(Client(), pfad, fertig, "Bea Gast")
