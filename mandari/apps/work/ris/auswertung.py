@@ -11,7 +11,7 @@ Anfrage, der Entwurf, die Anrede, die offenen Punkte als Sätze, wer den Entwurf
 Schlagworte stammen aus dem Text des Modells und damit mittelbar aus der Anfrage. Gespeichert wird deshalb nur, was im
 festen ``THEMEN_KATALOG`` steht; ein Name, eine Straße oder ein Ort aus der Anfrage fällt immer weg. Die Seite zeigt
 ein Schlagwort erst, wenn es in mindestens ``MIN_ANZEIGE`` Entwürfen vorkommt. Zeilen älter als
-``AUFBEWAHRUNG_MONATE`` löscht ``aufraeumen`` bei jeder Erfassung.
+``AUFBEWAHRUNG_MONATE`` löscht ``aufraeumen`` bei jeder Erfassung und im Zeitplan ``befehl:anfragen_abholen``.
 
 Die Erfassung darf einen Entwurf nie verhindern: Scheitert sie, steht das im Log, und der Entwurf kommt trotzdem.
 """
