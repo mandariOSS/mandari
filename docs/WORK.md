@@ -236,6 +236,7 @@ Der Rückweg ist jederzeit derselbe Schalter.
 | Schalten und Stand | Verwaltungsbefehl `work_neues_design` (`apps/work/management/commands/work_neues_design.py`) |
 | Prüfen | `scripts/pruefe_work_design.py` (Playwright): alle Bereiche, fünf Rollen, fünf Breiten, Schalter an und aus; zählt Seiten ohne neue Gestaltung |
 | Stand je Seite | `data-gestaltung` am Hauptbereich im neuen Rahmen: `neu` setzt die Seite selbst (Block `gestaltung`), sonst `bisher` |
+| Bausteine | `scripts/check_work_bausteine_ratchet.py` (CI): Knöpfe, Flächen, Hinweise, Felder und Überlagerungen von Hand in den Vorlagen des neuen Erscheinungsbilds dürfen nur weniger werden |
 | Demo-Inhalte | `setup_demo_environment` ruft `setup_demo_work` auf (nächtlicher Neuaufbau der Demo) |
 
 ### Soll-Stand je Instanz
