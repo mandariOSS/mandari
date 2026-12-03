@@ -11,6 +11,7 @@ from typing import Any, cast
 from unittest import mock
 
 import pytest
+from django.test import override_settings
 
 from apps.common.encryption import TenantEncryption as _TenantEncryption
 from apps.common.encryption import decrypt_key
@@ -27,7 +28,10 @@ def _gespeichert(model: Any, pk: Any) -> bytes:
 
 
 def _ohne_schluessel(model: Any, **felder: str) -> tuple[Any, Any]:
-    objekt = model.objects.create(**felder)
+    # Ohne Feldverschlüsselung angelegt: Die eigenen Felder (etwa Einstellungen, #1695) wären mit dem Schlüssel
+    # verschlüsselt, den der Test gleich entfernt, und damit nicht mehr lesbar
+    with override_settings(FELDVERSCHLUESSELUNG=False):
+        objekt = model.objects.create(**felder)
     model.objects.filter(pk=objekt.pk).update(encryption_key=None)
     return model.objects.get(pk=objekt.pk), model.objects.get(pk=objekt.pk)
 
