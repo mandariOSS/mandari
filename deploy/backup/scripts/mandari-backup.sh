@@ -156,8 +156,9 @@ dump_databases() {
     pg_dumpall --globals-only -f "$DUMP_DIR/globals.sql" || return 1
     for db in $databases; do
         log "  pg_dump $db"
-        # Unkomprimiert: restic dedupliziert und komprimiert selbst
-        pg_dump -d "$db" --format=custom --compress=0 -f "$DUMP_DIR/$db.dump" || return 1
+        # Unkomprimiert: restic dedupliziert und komprimiert selbst. Ohne die Vektoren der Suche (abgeleitet, rund
+        # 3 KB je Abschnitt; nach einer Wiederherstellung baut manage.py vektorindex sie neu, docs/BACKUP.md)
+        pg_dump -d "$db" --format=custom --compress=0 --exclude-table-data=public.suche_abschnitt             -f "$DUMP_DIR/$db.dump" || return 1
     done
     du -sh "$DUMP_DIR"/* | sed 's/^/  /'
 }
@@ -288,8 +289,10 @@ cmd_restore_test() {
     log "  Datenbank nach $(( $(date +%s) - started )) s wiederhergestellt"
 
     log "  Zeilenzahlen der größten Tabellen (Toleranz $TOLERANCE_PERCENT %)"
+    # Ohne suche_abschnitt: Ihre Daten fehlen im Dump mit Absicht (abgeleitet, Vektorsuche)
     tables=$(psql -d "$db" -Atc \
-        "select format('%I.%I', schemaname, relname) from pg_stat_user_tables order by n_live_tup desc limit 8") ||
+        "select format('%I.%I', schemaname, relname) from pg_stat_user_tables
+          where relname <> 'suche_abschnitt' order by n_live_tup desc limit 8") ||
         restore_fail "Tabellenliste der Produktion nicht lesbar"
     [ -n "$tables" ] || restore_fail "Keine Tabellen in der Produktion gefunden"
     while IFS= read -r table; do

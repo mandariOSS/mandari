@@ -30,7 +30,12 @@ def test_basisdatei_bleibt_profilfrei() -> None:
     """Außer den optionalen Diensten (PgBouncer #1060, Gotenberg #1584, web-public #1593) startet sie alles ohne Profil."""
     modul = _lade_skript()
     basis = modul._lade(modul.BASIS)["services"]
-    assert modul.OPTIONAL == {"pgbouncer": ["pgbouncer"], "gotenberg": ["pdf"], "web-public": ["web-public"]}
+    assert modul.OPTIONAL == {
+        "pgbouncer": ["pgbouncer"],
+        "gotenberg": ["pdf"],
+        "einbettung": ["vektor"],
+        "web-public": ["web-public"],
+    }
     assert basis and all("profiles" not in d for n, d in basis.items() if n not in modul.OPTIONAL)
     assert basis["pgbouncer"]["profiles"] == ["pgbouncer"]
     assert {
@@ -630,6 +635,20 @@ def test_doku_der_dokumentkette_passt_zu_befehl_pruefungen_und_warteschlange_ocr
     steht = alle["MandariTexterkennungSteht"]["expr"]
     assert 'mandari_tasks_oldest_queued_seconds{queue=~"ocr|text"}' in steht
     assert 'mandari_tasks_running{queue=~"ocr|text"}' in steht
+
+
+def test_einbettung_optional_fest_und_ohne_zugriff_von_aussen() -> None:
+    """Issue #1694: Einbettungen der Vektorsuche nur mit Profil vektor, kein Port, feste Version und Modellstand."""
+    modul = _lade_skript()
+    dienst = modul._lade(modul.BASIS)["services"]["einbettung"]
+    assert dienst["profiles"] == ["vektor"]
+    assert "ports" not in dienst
+    assert dienst["networks"] == ["mandari"]
+    assert "no-new-privileges:true" in dienst["security_opt"]
+    assert dienst["image"].startswith("ghcr.io/huggingface/text-embeddings-inference:cpu-1.")
+    assert "--revision" in dienst["command"]
+    for rolle in ("data", "worker"):
+        assert modul._lade(modul.ROLLEN[rolle])["services"]["einbettung"]["profiles"] == ["aus"]
 
 
 def test_gotenberg_optional_und_ohne_zugriff_nach_aussen() -> None:

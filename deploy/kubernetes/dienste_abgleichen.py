@@ -52,6 +52,10 @@ AUSNAHMEN = {
         "Pooler nur für die Webanwendung auf einem Server (Profil pgbouncer). Im Cluster: verwaltete Datenbank mit "
         "eigenem Pooler oder ein eigener PgBouncer über externalDatabase.url (deploy/kubernetes/README.md)"
     ),
+    "einbettung": (
+        "Einbettungsdienst der Vektorsuche (Profil vektor, #1694), standardmäßig aus. Im Cluster: eigener "
+        "text-embeddings-inference-Dienst oder ein Anbieter, Adresse über VEKTOR_LOKAL_URL; ein Chart-Baustein folgt"
+    ),
 }
 
 #: Warteschlangen und Plätze je Worker: Compose-Dienst → Deployment im Chart

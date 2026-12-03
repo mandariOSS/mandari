@@ -91,6 +91,13 @@ neuen Gerät. Titel, Beschreibung und wer wann kommentiert hat, bleiben sichtbar
 
 [[eintrag]]
 datum = 2026-12-02
+version = ""
+bereich = "recherche"
+titel = "Die Recherche findet Vorgänge auch über ihre Bedeutung."
+text = """Suchen Sie nach „Radwege an Schulen“, findet die Recherche auch Vorlagen, die es anders sagen, etwa „Sichere Schulwege für den Fahrradverkehr“, und liest dafür auch den Text der Dokumente. Ihre Suchanfrage verlässt dabei den Betrieb nicht. An jedem Vorgang stehen ähnliche Vorgänge. Die Suche nach Bedeutung wird schrittweise eingeschaltet."""
+
+[[eintrag]]
+datum = 2026-12-02
 version = "0.14.3"
 bereich = "sitzungen"
 titel = "Ihre Position zu einem Tagesordnungspunkt tippen Sie auch frei ein."
