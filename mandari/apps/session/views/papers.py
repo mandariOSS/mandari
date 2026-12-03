@@ -450,6 +450,16 @@ class PaperChildCreateView(SessionViewMixin, View):
         return redirect("session:paper_edit", tenant_slug=tenant_slug, paper_id=child.id)
 
 
+def _auswahl_des_mandanten(form: Any, tenant: Any) -> None:
+    """Gremien, Urheber und federführendes Amt der Vorlage: nur aktive Einträge des Mandanten (Anlegen, Bearbeiten)."""
+    gremien = SessionOrganization.objects.filter(tenant=tenant, is_active=True)
+    form.fields["main_organization"].queryset = gremien
+    form.fields["originator_organization"].queryset = gremien
+    form.fields["originator_person"].queryset = SessionPerson.objects.filter(tenant=tenant, is_active=True)
+    auswahl_sortieren(form.fields["originator_person"], "family_name", "given_name")  # Namen verschlüsselt
+    form.fields["lead_department"].queryset = gremien.filter(organization_type="department")
+
+
 class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, CreateView):
     """Create a new paper."""
 
@@ -485,19 +495,7 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
-        form.fields["main_organization"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["originator_organization"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["originator_person"].queryset = SessionPerson.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        auswahl_sortieren(form.fields["originator_person"], "family_name", "given_name")  # Namen verschlüsselt
-        form.fields["lead_department"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True, organization_type="department"
-        )
+        _auswahl_des_mandanten(form, self.session_tenant)
         return self._prepare_body(self._prepare_numbering(form))
 
     def form_valid(self, form):
@@ -698,19 +696,7 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         form = super().get_form(form_class)
         # Stand vor dem Binden: Das Formular schreibt beim Prüfen in form.instance
         self.content_locked = paper_version_service.content_locked(form.instance)
-        form.fields["main_organization"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["originator_organization"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        form.fields["originator_person"].queryset = SessionPerson.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        )
-        auswahl_sortieren(form.fields["originator_person"], "family_name", "given_name")  # Namen verschlüsselt
-        form.fields["lead_department"].queryset = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True, organization_type="department"
-        )
+        _auswahl_des_mandanten(form, self.session_tenant)
         return self._prepare_body(self._prepare_numbering(form))
 
     def form_valid(self, form):

@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import Counter
-from typing import Any
+from typing import Any, cast
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -114,10 +114,14 @@ class Command(BaseCommand):
         Kontakt- und Bankdaten der Session-Person (Issue #1696): aus der bisherigen binären Ablage (Mandantenschlüssel)
         in die Felder mit dem Personenschlüssel – oder, mit ``--rueckwaerts``, zurück. Je Person eine Transaktion.
         """
+        from django.apps import apps
         from django.db.models import Q
 
         from apps.common.encryption import TenantEncryption
-        from apps.session.models import PERSON_UMZUG, SessionPerson
+
+        # Über die App-Registry statt per Import: Die Plattform importiert keine Fachmodule (import-linter)
+        SessionPerson: Any = apps.get_model("session", "SessionPerson")
+        PERSON_UMZUG: dict[str, str] = cast(Any, apps.get_app_config("session").models_module).PERSON_UMZUG
 
         if rueckwaerts:
             bedingung = Q()
