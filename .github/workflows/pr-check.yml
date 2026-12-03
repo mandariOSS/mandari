@@ -1947,16 +1947,24 @@ jobs:
   # Sicherung: Wiederherstellung auf einen Zeitpunkt im Rundlauf (Issue #1303)
   # ===========================================================================
   # Der Backup-Stack aus deploy/backup gegen eine kleine Datenbank aus dem unveränderten
-  # PostgreSQL-Image und zwei lokale restic-Repositorys, ohne Zugriff auf echte Ablagen:
-  # Einrichtung der Datenbank ohne Neustart, WAL-Empfang, Basissicherung, Zeitpunkt-Probe mit
-  # zwei Markierungen (Befehl und Wiederherstellungstest), Aufbewahrung, Warnungen des Watchdogs.
-  # Ablauf: deploy/backup/tests/pitr-rundlauf.sh, Einzelprüfungen: deploy/backup/tests/pitr-einheiten.sh.
+  # PostgreSQL-Image, ohne Zugriff auf echte Ablagen, für beide Ablagen der Zeitpunkt-
+  # Wiederherstellung: restic (zwei lokale Repositorys) und s3 (WAL-G gegen einen
+  # S3-Testserver im Container). Einrichtung der Datenbank ohne Neustart, WAL-Empfang,
+  # Basissicherung, Zeitpunkt-Probe mit zwei Markierungen (Befehl und Wiederherstellungstest),
+  # Aufbewahrung, Warnungen des Watchdogs. Ablauf: deploy/backup/tests/pitr-rundlauf.sh bzw.
+  # pitr-s3-rundlauf.sh, Einzelprüfungen: deploy/backup/tests/pitr-einheiten.sh.
   sicherung:
+    # GitHub hängt die Ablage aus der Matrix selbst an (wie bei CodeQL ohne Ausdruck im Namen)
     name: Sicherung (Zeitpunkt-Probe)
     needs: changes
     if: needs.changes.outputs.sicherung == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Das Image baut WAL-G aus den Quellen (einige Minuten)
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        ablage: [restic, s3]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -1972,7 +1980,14 @@ jobs:
           shellcheck deploy/backup/scripts/*.sh deploy/backup/tests/*.sh
 
       - name: Rundlauf mit Zeitpunkt-Probe
-        run: bash deploy/backup/tests/pitr-rundlauf.sh
+        env:
+          ABLAGE: ${{ matrix.ablage }}
+        run: |
+          if [ "$ABLAGE" = s3 ]; then
+            bash deploy/backup/tests/pitr-s3-rundlauf.sh
+          else
+            bash deploy/backup/tests/pitr-rundlauf.sh
+          fi
 
   # ===========================================================================
   # CodeQL (erweitertes Setup, nur für die betroffenen Sprachen)
