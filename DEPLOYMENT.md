@@ -306,6 +306,7 @@ ebenso und zeigt, was dort ankommt.
 | `umgebung` | `SECRET_KEY`, `ENCRYPTION_MASTER_KEY`, `DATABASE_URL`, `REDIS_URL` und `SITE_URL` sind gesetzt, keine trägt noch den Platzhalter aus `.env.example`, der Hauptschlüssel ist ein gültiger Schlüssel |
 | `umgebung-datei` | nur mit `--env-datei`: Jede Zuweisung der `.env` ist im Prozess angekommen und hat dort denselben Wert. Abweichen dürfen nur Werte, die `docker-compose.yml` selbst setzt. Ein anderer Wert heißt meist: Die Dienste wurden nach der Änderung nicht neu erstellt (`docker compose up -d`, ein `restart` liest die Datei nicht neu). Gemeldet werden nur Namen |
 | `datenbank` | Datenbank erreichbar |
+| `tresor` | Schlüsseltresor für Personenschlüssel (Issue #1696): eigener Tresor eingerichtet und erreichbar, Vorrat gesicherter Schlüssel; ohne eigenen Tresor Warnung, mit `TRESOR_PFLICHT=an` Fehler |
 | `cache` | Redis erreichbar (Leseprobe); ohne Redis übersprungen |
 | `smtp` | Mailserver der Plattform (Systemeinstellungen, sonst `EMAIL_*`): Verbindung, Verschlüsselung und Anmeldung, ohne eine Mail zu senden; ohne Mailserver übersprungen |
 | `objektspeicher` | mit `OBJ_ENABLED=true`: alle vier Zugangswerte gesetzt (sonst bleibt der Objektspeicher stillschweigend aus) und der Bucket antwortet auf `HeadBucket` |
