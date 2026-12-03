@@ -264,6 +264,9 @@ class AgendaItemState:
     #: Ist der Umsetzungsstand öffentlich? Nach der Regel der Beschlusskontrolle (Issue #48): Opt-in der Verwaltung
     #: am Mandanten und am Beschluss, angenommen, nicht abgesetzt, öffentlicher TOP einer öffentlichen Sitzung
     implementation_public: bool = False
+    #: Was die Schnittstelle am TOP zusätzlich ausgibt (``EXTENSION_FIELDS``): Abstimmung, Einzelstimmen, öffentlicher
+    #: Umsetzungsstand. Ändert es sich ohne eigenes Ereignis, meldet ``ris.agendaitem.changed`` den TOP (#1229)
+    extensions: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def withdrawn(self) -> bool:
@@ -351,6 +354,7 @@ def agenda_item_state(
         consultation = item.consultation
     except ObjectDoesNotExist:
         consultation = None
+    implementation_shown = bool(implementation_public(item))
     return AgendaItemState(
         id=item.pk,
         meeting_id=item.meeting_id,
@@ -360,8 +364,43 @@ def agenda_item_state(
         paper_published=bool(paper is not None and is_published(paper)),
         decision=decision,
         consultation_id=consultation.pk if consultation is not None else None,
-        implementation_public=bool(implementation_public(item)),
+        implementation_public=implementation_shown,
+        extensions=_extensions(item, implementation_shown),
     )
+
+
+#: Erweiterungen des TOP in der Schnittstelle (``SessionMapping.agenda_item``), Namen wie im Vertrag mit Unterstrich
+EXTENSION_FIELDS: Final = ("mandari_vote", "mandari_rollCall", "mandari_implementation")
+
+
+def _extensions(item: Any, implementation_shown: bool) -> dict[str, Any]:
+    """
+    Vergleichbare Werte der Erweiterungen, die die Schnittstelle am TOP ausgibt (``mandari:vote``, ``mandari:rollCall``,
+    ``mandari:implementation``): Summen auch bei Ergebnissen ohne Abstimmungsereignis (vertagt, zur Kenntnis genommen),
+    Einzelstimmen nach Person, Vermerk und Frist des Umsetzungsstands (Issue #1229). ``None``: nicht ausgegeben.
+    """
+    result = item.vote_result or PENDING
+    voted = result != PENDING
+    return {
+        "mandari_vote": (item.voting_method, result, item.votes_yes, item.votes_no, item.votes_abstain)
+        if voted
+        else None,
+        "mandari_rollCall": (
+            tuple(sorted((str(vote.person_id), str(vote.vote)) for vote in item.votes.all()))
+            if voted and item.voting_method == "roll_call"
+            else None
+        ),
+        "mandari_implementation": (
+            (
+                item.implementation_status,
+                item.implementation_deadline,
+                item.implementation_public_note or "",
+                item.implementation_updated_at,
+            )
+            if implementation_shown and item.implementation_status
+            else None
+        ),
+    }
 
 
 @dataclass(frozen=True)
@@ -790,9 +829,32 @@ class SessionEvents:
 
         drafts: list[Draft] = []
         for key in sorted(set(before) | set(after), key=position):
-            drafts.extend(self._agenda_item(before.get(key), after.get(key)))
-            drafts.extend(self._decision(before.get(key), after.get(key)))
+            item_drafts = self._agenda_item(before.get(key), after.get(key))
+            item_drafts += self._decision(before.get(key), after.get(key))
+            item_drafts += self._extension_drafts(before.get(key), after.get(key), item_drafts)
+            drafts.extend(item_drafts)
         return drafts
+
+    def _extension_drafts(
+        self, before: AgendaItemState | None, after: AgendaItemState | None, drafts: list[Draft]
+    ) -> list[Draft]:
+        """
+        Ändern sich nur Erweiterungen eines veröffentlichten TOP, die kein eigenes Ereignis haben (Summen bei „zur
+        Kenntnis genommen“, Einzelstimmen, Vermerk und Frist des Umsetzungsstands), meldet ``ris.agendaitem.changed``
+        den TOP öffentlich mit den Feldnamen (Issue #1229). Nennt schon ein öffentliches Ereignis den TOP, genügt es.
+        """
+        if before is None or after is None or not (before.published and after.published):
+            return []
+        names = [name for name in EXTENSION_FIELDS if before.extensions.get(name) != after.extensions.get(name)]
+        if not names:
+            return []
+        item = self.ref("agendaitem", after.id)
+        for draft in drafts:
+            if draft.visibility == Visibility.OEFFENTLICH and (
+                draft.aggregate_id == item or str(draft.payload.get("agenda_item")) == str(item)
+            ):
+                return []
+        return [self._item_draft(after, "changed", names, True)]
 
     def protocol_id(self, meeting_pk: Any) -> uuid.UUID:
         """
@@ -1412,3 +1474,40 @@ class SessionEvents:
             )
             written += 1
         return written
+
+    @staticmethod
+    def announced(drafts: Iterable[Draft]) -> set[uuid.UUID]:
+        """
+        Kanonische Kennungen der Objekte, die der Änderungsfeed zu diesen Entwürfen als geändert nennt
+        (``hub.api.changes``): das Objekt jedes öffentlichen Ereignisses ``ris.*``, bei einer Abstimmung der
+        Tagesordnungspunkt, der sie ausgibt (``CARRIERS``), bei der veröffentlichten Niederschrift auch ihre Datei
+        (``PAYLOAD_COMPANIONS``). Nur deren ``modified`` darf sich mit der Änderung ändern: Das Profil Änderungsfeed
+        verlangt für jede Änderung von ``modified`` einen Eintrag (Issue #1229, ``apps.session.hub_events``).
+        """
+        from hub.api import changes
+
+        found: set[uuid.UUID] = set()
+        for draft in drafts:
+            if draft.visibility != Visibility.OEFFENTLICH or not draft.type.startswith(changes.TYPE_PREFIX):
+                continue
+            payload = draft.payload if isinstance(draft.payload, dict) else {}
+            if draft.aggregate_type in changes.KINDS:
+                found.add(draft.aggregate_id)
+            elif draft.aggregate_type in changes.CARRIERS:
+                carrier = _as_uuid(payload.get(changes.CARRIERS[draft.aggregate_type][1]))
+                if carrier is not None:
+                    found.add(carrier)
+            for name, _kind in changes.PAYLOAD_COMPANIONS.get(draft.type, ()):
+                companion = _as_uuid(payload.get(name))
+                if companion is not None:
+                    found.add(companion)
+        return found
+
+
+def _as_uuid(value: Any) -> uuid.UUID | None:
+    if not value:
+        return None
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None

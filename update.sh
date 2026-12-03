@@ -800,6 +800,13 @@ run_step "Pre-Deploy Migrationen" docker compose run --rm --no-deps \
     mandari python manage.py safemigrate --noinput || \
     warn "  Pre-Deploy Migrationen fehlgeschlagen (möglicherweise bereits aktuell)"
 
+# Eigener Schlüsseltresor (Issue #1696, deploy/tresor/README.md): eigene Datenbank, eigener Migrationslauf
+if [[ "$(get_env_var TRESOR_DATABASE_URL)" =~ ^[\"\']?[a-z][a-z0-9+]*:// ]]; then
+    run_step "Tresor-Migrationen" docker compose run --rm --no-deps \
+        mandari python manage.py migrate --database tresor --noinput || \
+        warn "  Tresor-Migrationen fehlgeschlagen — ohne sie bekommen neue Personen keinen Schlüssel"
+fi
+
 run_step "Website-Migrationen" docker compose run --rm --no-deps \
     website python manage.py migrate --noinput || \
     warn "  Website-Migrationen fehlgeschlagen oder nicht nötig"
@@ -913,6 +920,14 @@ log "Phase 7: Verifikation"
 sleep 3
 
 verify_installation
+
+# Konfiguration und Integrationen (manage.py doctor, Issue #964): zeigt, was das Update an Einstellungen
+# verlangt oder was seitdem ausgefallen ist. Ein Fehler setzt das Update nicht zurück.
+echo ""
+log "Konfiguration und Integrationen prüfen (manage.py doctor)"
+if ! docker exec -i "$APP_CONTAINER" python manage.py doctor --zeitgrenze 15 --env-datei - < "$SCRIPT_DIR/.env" 2>&1 | tee -a "$UPDATE_LOG"; then
+    warn "  doctor meldet Fehler oder lief nicht (oben, jeweils mit Hinweis); das Update bleibt bestehen."
+fi
 
 # =============================================================================
 # Cleanup

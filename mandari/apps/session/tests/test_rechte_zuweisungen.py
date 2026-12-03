@@ -39,7 +39,10 @@ from apps.session.rechte import kern, zuweisungen
 from apps.session.rechte.aufloesung import zugriffskontext
 from apps.session.rechte.bereiche import AMT, GREMIUM, KOERPERSCHAFT, bereich, bereichsbaum
 
-HEUTE = timezone.localdate()
+
+def heute() -> date:
+    """Heute, bei jedem Aufruf neu: nicht beim Import rechnen (test_testdaten_ohne_importdatum.py)."""
+    return timezone.localdate()
 
 
 def _konto(tenant: SessionTenant, *rollen: SessionRole) -> SessionUser:
@@ -106,7 +109,7 @@ class TestKern:
                 kern.Zuweisung(rechte=frozenset({"a", "b"}), bereich=amt),
                 kern.Zuweisung(rechte=frozenset({"a"})),
             ],
-            HEUTE,
+            heute(),
             baum,
         )
         assert kontext.gilt_mandantenweit("a") and not kontext.bereiche_fuer("a")
@@ -285,7 +288,7 @@ class TestZuweisen:
         konto = _konto(tenant, rollen["viewer"])
         vorher = role_permissions(_frisch(konto))
         zuweisungen.zuweisen(konto, rollen["clerk"], bereich_art=AMT, bereich_kennung=aufbau["bauamt"].pk)
-        zuweisungen.zuweisen(konto, rollen["recorder"], gueltig_bis=HEUTE + timedelta(days=5))
+        zuweisungen.zuweisen(konto, rollen["recorder"], gueltig_bis=heute() + timedelta(days=5))
         assert list(konto.roles.all()) == [rollen["viewer"]]
         assert role_permissions(_frisch(konto)) == vorher
 
@@ -314,8 +317,8 @@ class TestZuweisen:
                 rollen["admin" if admin else "clerk"],
                 bereich_art=art,
                 bereich_kennung=kennung,
-                gueltig_von=HEUTE if bis_vor_von else None,
-                gueltig_bis=HEUTE - timedelta(days=1) if bis_vor_von else None,
+                gueltig_von=heute() if bis_vor_von else None,
+                gueltig_bis=heute() - timedelta(days=1) if bis_vor_von else None,
             )
 
     def test_administrator_nur_mandantenweit_unbefristet(
@@ -325,7 +328,7 @@ class TestZuweisen:
         with pytest.raises(ValueError):
             zuweisungen.zuweisen(konto, rollen["admin"], bereich_art=AMT, bereich_kennung=aufbau["bauamt"].pk)
         with pytest.raises(ValueError):
-            zuweisungen.zuweisen(konto, rollen["admin"], gueltig_bis=HEUTE)
+            zuweisungen.zuweisen(konto, rollen["admin"], gueltig_bis=heute())
 
     def test_rolle_und_bereich_aus_demselben_mandanten(
         self, tenant: SessionTenant, rollen: dict[str, SessionRole]
@@ -393,8 +396,8 @@ class TestZugriffskontext:
     def _zuweisungen(self, konto: SessionUser, rollen: dict[str, SessionRole], aufbau: dict[str, Any]) -> None:
         zuweisungen.zuweisen(konto, rollen["clerk"], bereich_art=AMT, bereich_kennung=aufbau["bauamt"].pk)
         zuweisungen.zuweisen(konto, rollen["clerk"], bereich_art=KOERPERSCHAFT, bereich_kennung=aufbau["mg"].pk)
-        zuweisungen.zuweisen(konto, rollen["recorder"], gueltig_von=HEUTE, gueltig_bis=HEUTE + timedelta(days=1))
-        zuweisungen.zuweisen(konto, rollen["clerk"], gueltig_von=HEUTE + timedelta(days=3))
+        zuweisungen.zuweisen(konto, rollen["recorder"], gueltig_von=heute(), gueltig_bis=heute() + timedelta(days=1))
+        zuweisungen.zuweisen(konto, rollen["clerk"], gueltig_von=heute() + timedelta(days=3))
 
     def test_ohne_schalter_genau_die_rollen(
         self, tenant: SessionTenant, rollen: dict[str, SessionRole], aufbau: dict[str, Any]
