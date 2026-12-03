@@ -216,14 +216,17 @@ def _funktionen(html: str, pfad: str) -> _Funktionen:
 #: Was die neue Vorlage bewusst nicht übernimmt (Begründung im Kommentar)
 AUSNAHMEN: dict[str, set[str]] = {
     # Der Teilen-Dialog der bisherigen Liste hatte keinen Auslöser (openShareModal ruft keine Vorlage auf); geteilt
-    # wird im Editor, die Endpunkte bleiben. $watch und die Modelle gehören zu diesem Dialog.
+    # wird im Editor, die Endpunkte bleiben. Die Komponente freigabeHerunterladen und die Modelle gehören zu diesem
+    # Dialog. $gehe öffnet in der bisherigen Raster- und Tabellenansicht den Editor per Klick auf die Zeile; die neue
+    # Liste verlinkt den Titel (CSP-Build, #172).
     "documents": {
         "closeShareModal",
-        "$watch",
+        "$gehe",
+        "komponente:freigabeHerunterladen",
         "modell:addUserEmail",
         "modell:herunterladen",
         "modell:shareVisibility",
-        "form:post:alpine:`/work/fraktion-test/documents/${shareMotionId}/share/update/`",
+        "form:post:alpine:'/work/fraktion-test/documents/' + shareMotionId + '/share/update/'",
     },
 }
 
@@ -251,7 +254,7 @@ def _gleichstand(client: Any, url: str, schluessel: str) -> tuple[_Funktionen, _
     fehlt += [f"Link {link}" for link in sorted(alt.links - jetzt.links) if link not in ausnahmen]
     fehlt += [f"Aktion {aktion}" for aktion in sorted(alt.aktionen - jetzt.aktionen) if aktion not in ausnahmen]
     fehlt += [f"Aufruf {aufruf}()" for aufruf in sorted(alt.aufrufe - jetzt.aufrufe) if aufruf not in ausnahmen]
-    fehlt += [f"Komponente {k}" for k in sorted(alt.komponenten - jetzt.komponenten)]
+    fehlt += [f"Komponente {k}" for k in sorted(alt.komponenten - jetzt.komponenten) if f"komponente:{k}" not in ausnahmen]
     fehlt += [f"JSON {j}" for j in sorted(alt.json_skripte - jetzt.json_skripte)]
     fehlt += [f"Modell {m}" for m in sorted(alt.modelle - jetzt.modelle) if f"modell:{m}" not in ausnahmen]
     fehlt += [f"Ref {r}" for r in sorted(alt.refs - jetzt.refs)]
