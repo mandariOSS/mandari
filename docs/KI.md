@@ -217,14 +217,14 @@ die offenen Punkte und lässt sich nicht einfügen. Endpunkt, Grenzen, Kontingen
 Schritt 6 von #1488 (`apps/work/ris/auswertung.py`, Seite „Auswertung“ neben „Anfrage beantworten“, Recht
 `ris.view`): Je Organisation, Monat und Art der Anfrage zählt eine Zeile (`AnfrageStatistik`) die Antwortentwürfe,
 die mit offenen Punkten und die Schlagworte, getrennt nach allen Entwürfen und denen mit offenen Punkten (wozu die
-Ratsdaten nicht reichten). Die Schlagworte nennt das Modell in einer letzten Zeile `THEMEN:` (ein bis drei Wörter);
-sie wird vor dem Aufbereiten aus der Antwort gelöst und steht nie im Brief.
+Ratsdaten nicht reichten). Die Schlagworte nennt das Modell in einer letzten Zeile `THEMEN:` (ein bis drei Themen
+aus dem festen Katalog `THEMEN_KATALOG`, etwa Radverkehr, Haushalt, Schule); sie wird vor dem Aufbereiten aus der
+Antwort gelöst und steht nie im Brief.
 
 Ohne Bezug zu Personen: Die Zeile kennt weder Anfrage noch Entwurf, Anrede, Person, Zeitpunkt noch die offenen Punkte
-als Sätze, nur den Monat. Ein Schlagwort ist ein einzelnes Wort aus Buchstaben (Bindestrich erlaubt); was die Filter
-des Bürgerportals als Kontaktdaten erkennen und was einer Anrede mit Namen gleicht, fällt weg. Die Seite zeigt ein
-Schlagwort erst ab zwei Entwürfen. Zeilen älter als 13 Monate löschen jede Erfassung und der Zeitplan
-`befehl:anfragen_abholen`. Die Erfassung kann einen Entwurf nie verhindern.
+als Sätze, nur den Monat. Gespeichert wird nur ein Thema aus dem Katalog; ein Name, eine Straße oder ein Ort aus der
+Anfrage fällt so immer weg. Die Seite zeigt ein Schlagwort erst ab zwei Entwürfen. Zeilen älter als 13 Monate löscht
+jede Erfassung. Die Erfassung kann einen Entwurf nie verhindern.
 
 ### Wissensbasis der Fraktion
 

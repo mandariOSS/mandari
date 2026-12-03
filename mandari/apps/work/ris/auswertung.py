@@ -8,10 +8,10 @@ Zeile ``THEMEN:`` des Modells, bei offenen Punkten auch als „Thema mit offenen
 Anfrage, der Entwurf, die Anrede, die offenen Punkte als Sätze, wer den Entwurf erstellt hat oder wann genau
 (``AnfrageStatistik``).
 
-Schlagworte stammen aus dem Text des Modells und damit mittelbar aus der Anfrage. Gespeichert wird deshalb je
-Schlagwort nur ein Wort aus Buchstaben (Bindestrich erlaubt), ohne Kontaktdaten und ohne Anrede; die Seite zeigt ein
-Schlagwort erst, wenn es in mindestens ``MIN_ANZEIGE`` Entwürfen vorkommt. Zeilen älter als ``AUFBEWAHRUNG_MONATE``
-löschen ``aufraeumen`` (bei jeder Erfassung und im Zeitplan ``befehl:anfragen_abholen``).
+Schlagworte stammen aus dem Text des Modells und damit mittelbar aus der Anfrage. Gespeichert wird deshalb nur, was im
+festen ``THEMEN_KATALOG`` steht; ein Name, eine Straße oder ein Ort aus der Anfrage fällt immer weg. Die Seite zeigt
+ein Schlagwort erst, wenn es in mindestens ``MIN_ANZEIGE`` Entwürfen vorkommt. Zeilen älter als
+``AUFBEWAHRUNG_MONATE`` löscht ``aufraeumen`` bei jeder Erfassung.
 
 Die Erfassung darf einen Entwurf nie verhindern: Scheitert sie, steht das im Log, und der Entwurf kommt trotzdem.
 """
@@ -42,17 +42,62 @@ THEMEN_ZEILE: Final = re.compile(
     r"^[ \t]*(?:#{1,6}[ \t]*)?\**[ \t]*THEMEN[ \t]*\**[ \t]*:[ \t]*\**[ \t]*(.*?)[ \t]*\**[ \t]*$",
     re.MULTILINE | re.IGNORECASE,
 )
-#: Anrede mit Namen: „Herr Müller“, „Hr. Müller“, „Frau Dr. Schulz“, „Familie Meier“
-_ANREDE: Final = re.compile(r"\b(?:Herrn?|Hr\.|Frau|Fr\.|Familie|Fam\.)\s*(?:Dr\.\s*|Prof\.\s*)?[A-ZÄÖÜ]", re.UNICODE)
-#: Ein Schlagwort: ein Wort aus Buchstaben, Bindestrich erlaubt („Radverkehr“, „Kita-Plätze“); keine Namen mit
-#: Vor- und Nachnamen, keine Ziffern, keine Satzzeichen
-_SCHLAGWORT: Final = re.compile(r"^[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß\-]{2,29}$")
+#: Feste Themen: Das Modell wählt aus dieser Liste, alles andere fällt weg. So kann kein Name, keine Straße und kein
+#: Ort aus einer Anfrage als Schlagwort gespeichert werden, und gleiche Themen heißen in jedem Entwurf gleich.
+THEMEN_KATALOG: Final = (
+    "Abfall",
+    "Bauen",
+    "Beteiligung",
+    "Digitalisierung",
+    "Energie",
+    "Feuerwehr",
+    "Friedhöfe",
+    "Gesundheit",
+    "Grünflächen",
+    "Haushalt",
+    "Integration",
+    "Jugend",
+    "Kinderbetreuung",
+    "Klimaschutz",
+    "Kultur",
+    "Lärm",
+    "Nahverkehr",
+    "Ordnung",
+    "Parken",
+    "Radverkehr",
+    "Schule",
+    "Senioren",
+    "Soziales",
+    "Sport",
+    "Stadtentwicklung",
+    "Steuern",
+    "Straßen",
+    "Tierschutz",
+    "Tourismus",
+    "Umwelt",
+    "Verkehr",
+    "Verwaltung",
+    "Wasser",
+    "Wirtschaft",
+    "Wohnen",
+)
+_KATALOG: Final = {thema.casefold(): thema for thema in THEMEN_KATALOG}
+_LISTENPUNKT: Final = re.compile(r"^\s*[-*•–]\s+(.*)$")
+
+
+def _katalog(text: str) -> str | None:
+    return _KATALOG.get(" ".join(text.strip(" .-–*").split()).casefold())
+
+
+def _stuecke(text: str) -> list[str]:
+    return [stueck.strip() for stueck in re.split(r"[,;]", text) if stueck.strip()]
 
 
 def themen_lesen(antwort: str) -> tuple[str, list[str]]:
     """
     Zeile ``THEMEN:`` aus der Antwort des Modells lösen (die letzte, falls mehrere): (Antwort ohne die Zeile,
-    Schlagworte wie geliefert). Folgen ihr Listenpunkte statt Kommas, gehören sie dazu.
+    Schlagworte wie geliefert). Folgen ihr Listenpunkte statt Kommas, gehören sie dazu; steht nach „THEMEN:“ nichts,
+    gehört die nächste Zeile dazu, wenn sie nur Themen aus dem Katalog nennt.
     """
     treffer = list(THEMEN_ZEILE.finditer(antwort or ""))
     if not treffer:
@@ -60,33 +105,35 @@ def themen_lesen(antwort: str) -> tuple[str, list[str]]:
     letzter = treffer[-1]
     teile = [letzter.group(1)]
     ende = letzter.end()
-    for zeile in antwort[ende:].split("\n")[1:]:
-        punkt = re.match(r"^\s*[-*•–]\s+(.*)$", zeile)
+    zeilen = antwort[ende:].split("\n")[1:]
+    if not letzter.group(1).strip():
+        # „THEMEN:“ allein, die Themen darunter (wie bei „OFFEN:“): Leerzeilen davor zählen mit, wenn sie folgt
+        leer = 0
+        while leer < len(zeilen) and not zeilen[leer].strip():
+            leer += 1
+        if leer < len(zeilen) and not _LISTENPUNKT.match(zeilen[leer]):
+            stuecke = _stuecke(zeilen[leer])
+            if stuecke and all(_katalog(stueck) for stueck in stuecke):
+                teile.append(zeilen[leer])
+                ende += sum(len(zeile) + 1 for zeile in zeilen[: leer + 1])
+                zeilen = zeilen[leer + 1 :]
+    for zeile in zeilen:
+        punkt = _LISTENPUNKT.match(zeile)
         if not punkt:
             break
         teile.append(punkt.group(1))
         ende += len(zeile) + 1
     ohne = re.sub(r"\n{3,}", "\n\n", antwort[: letzter.start()] + antwort[ende:]).strip()
-    return ohne, [stueck.strip() for teil in teile for stueck in re.split(r"[,;]", teil) if stueck.strip()]
-
-
-def _unbedenklich(text: str) -> bool:
-    """Kein Hinweis auf eine Person: keine Kontaktdaten (Filter des Bürgerportals), keine Anrede mit Namen."""
-    from insight_ai.services.chat_filters import PII_PATTERNS
-
-    return not _ANREDE.search(text) and not any(muster.search(text) for muster, _art in PII_PATTERNS)
+    return ohne, [stueck for teil in teile for stueck in _stuecke(teil)]
 
 
 def themen_bereinigen(themen: list[str]) -> list[str]:
-    """Höchstens drei Sachbegriffe aus je einem Wort, einheitlich geschrieben (erster Buchstabe groß); sonst nichts."""
+    """Höchstens drei Themen aus ``THEMEN_KATALOG``, so geschrieben wie dort; alles andere fällt weg."""
     ergebnis: list[str] = []
     for thema in themen:
-        wort = " ".join(thema.strip(" .-–").split())
-        if not _SCHLAGWORT.match(wort) or not _unbedenklich(wort):
-            continue
-        wort = wort[0].upper() + wort[1:]
-        if wort.lower() not in {vorhanden.lower() for vorhanden in ergebnis}:
-            ergebnis.append(wort)
+        treffer = _katalog(thema)
+        if treffer and treffer not in ergebnis:
+            ergebnis.append(treffer)
     return ergebnis[:MAX_THEMEN]
 
 
@@ -178,8 +225,19 @@ def monat_aus(abfrage: Mapping[str, Any]) -> date | None:
     try:
         jahr, monat = (int(teil) for teil in str(abfrage.get("monat", "")).split("-", 1))
         return date(jahr, monat, 1)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _zaehler_lesbar(zeile: Any, feld: str) -> dict[str, int]:
+    """Zähler einer Zeile für die Seite; lässt sie sich nicht entschlüsseln, fehlen nur ihre Schlagworte."""
+    from apps.common.encryption import DecryptionError
+
+    try:
+        return zeile.zaehler(feld)
+    except DecryptionError:
+        logger.warning("Auswertung der Anfragen: Schlagworte einer Zeile nicht lesbar (%s)", zeile.pk)
+        return {}
 
 
 def uebersicht(organization: Any, *, gewaehlt: date | None = None, now: datetime | None = None) -> Uebersicht:
@@ -200,8 +258,8 @@ def uebersicht(organization: Any, *, gewaehlt: date | None = None, now: datetime
     themen_offen: Counter[str] = Counter()
     for zeile in zeilen:
         if gewaehlt is None or zeile.monat == gewaehlt:
-            themen.update(zeile.zaehler("themen"))
-            themen_offen.update(zeile.zaehler("themen_offen"))
+            themen.update(_zaehler_lesbar(zeile, "themen"))
+            themen_offen.update(_zaehler_lesbar(zeile, "themen_offen"))
 
     def haeufig(zaehler: Counter[str]) -> list[tuple[str, int]]:
         return [(thema, zahl) for thema, zahl in zaehler.most_common(15) if zahl >= MIN_ANZEIGE]

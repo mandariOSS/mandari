@@ -131,8 +131,8 @@ class AnfrageStatistik(EncryptionMixin, models.Model):
 
     Bewusst ohne Anfrage, Entwurf, Anrede, Person, Zeitpunkt und ohne die offenen Punkte selbst (Sätze aus einer Anfrage
     können Namen tragen): Eine Zeile sammelt alle Entwürfe eines Monats. Die Schlagworte nennt das Modell (Zeile
-    ``THEMEN:``), je ein Wort, gefiltert (``apps.work.ris.auswertung``); sie liegen verschlüsselt wie jeder Inhalt der
-    Organisation (#1695). Zeilen älter als 13 Monate löscht jede Erfassung und der Zeitplan ``befehl:anfragen_abholen``.
+    ``THEMEN:``), nur aus dem festen Katalog (``apps.work.ris.auswertung.THEMEN_KATALOG``); sie liegen verschlüsselt
+    wie jeder Inhalt der Organisation (#1695). Zeilen älter als 13 Monate löscht jede Erfassung.
     """
 
     ARTEN = (("buerger", "Bürgeranfrage"), ("presse", "Presseanfrage"))

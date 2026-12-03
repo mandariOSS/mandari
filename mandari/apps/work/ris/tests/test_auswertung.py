@@ -78,21 +78,34 @@ def test_themen_ohne_personenbezug() -> None:
     # Klein geschrieben und als Liste darunter: gehört dazu und verschwindet aus dem Brief
     ohne, themen = auswertung.themen_lesen("Brief.\n\nThemen:\n- Radverkehr\n- Haushalt\n\nOFFEN: nichts")
     assert "Themen" not in ohne and "OFFEN: nichts" in ohne and themen == ["Radverkehr", "Haushalt"]
-    # Nur einzelne Wörter: Namen mit Vor- und Nachnamen, Anreden, Anschriften und Kontaktdaten fallen weg
+    # „THEMEN:“ allein, die Themen in der Zeile darunter: gehören dazu, wenn sie nur Themen des Katalogs nennt
+    ohne, themen = auswertung.themen_lesen("Brief.\n\nOFFEN: nichts\n\nTHEMEN:\nRadverkehr, Haushalt\n")
+    assert ohne == "Brief.\n\nOFFEN: nichts" and themen == ["Radverkehr", "Haushalt"]
+    ohne, themen = auswertung.themen_lesen("THEMEN:\n\nBitte prüfen Sie den Haushalt.")
+    assert ohne == "Bitte prüfen Sie den Haushalt." and themen == []
+    # Nur Themen aus dem Katalog: Namen (auch einzeln), Anreden, Straßen, Orte und Kontaktdaten fallen weg
     assert auswertung.themen_bereinigen(
         [
             "radverkehr",
             "Herr Petersen",
-            "Max Mustermann",
-            "Hr.Müller",
-            "Musterstraße 12",
+            "Petersen",
+            "Musterstraße",
+            "Münster",
             "Radverkehr",
-            "x",
+            "nichts",
             "info@example.org",
-            "Haushalt",
-            "Kita-Plätze",
+            "**Haushalt.**",
+            "Schule",
+            "Kultur",
         ]
-    ) == ["Radverkehr", "Haushalt", "Kita-Plätze"]
+    ) == ["Radverkehr", "Haushalt", "Schule"]
+    assert all(auswertung.themen_bereinigen([thema.upper()]) == [thema] for thema in auswertung.THEMEN_KATALOG)
+
+
+def test_gewaehlter_monat_nur_wenn_gueltig() -> None:
+    assert auswertung.monat_aus({"monat": "2026-11"}) == date(2026, 11, 1)
+    for wert in ("", "2026-13", "x-1", "99999999999999999999-01", "2026"):
+        assert auswertung.monat_aus({"monat": wert}) is None
 
 
 def test_erfassen_je_monat_und_art_und_alte_zeilen_entfallen(org: Any) -> None:
@@ -135,6 +148,11 @@ def test_erfassen_je_monat_und_art_und_alte_zeilen_entfallen(org: Any) -> None:
     assert dict(uebersicht.themen) == {"Radverkehr": 2, "Haushalt": 2}
     assert uebersicht.themen_offen == []
 
+    # Eine Zeile, die sich nicht entschlüsseln lässt, nimmt der Seite nur ihre Schlagworte
+    AnfrageStatistik.objects.filter(pk=zeile.pk).update(themen_encrypted=b"kaputt")
+    kaputt = auswertung.uebersicht(org, now=november)
+    assert [m.buerger for m in kaputt.monate] == [2] and dict(kaputt.themen) == {}
+
 
 def test_entwurf_erfasst_themen_und_der_brief_bleibt_ohne(
     org: Any, stadt: Musterstadt, make_member: Any, monkeypatch: pytest.MonkeyPatch
@@ -154,14 +172,14 @@ def test_entwurf_erfasst_themen_und_der_brief_bleibt_ohne(
 
 def test_seite_der_auswertung(org: Any, stadt: Musterstadt, make_member: Any, client_for: Any) -> None:
     auswertung.erfassen(org, "buerger", ["Radverkehr"], True)
-    auswertung.erfassen(org, "buerger", ["Radverkehr", "Schulbau"], True)
+    auswertung.erfassen(org, "buerger", ["Radverkehr", "Schule"], True)
     mitglied = make_member(org, ["ris.view"], email="seite@example.org")
     adresse = reverse("work:ris_anfrage_auswertung", kwargs={"org_slug": org.slug})
 
     html = client_for(mitglied.user).get(adresse).content.decode()
     assert 'data-testid="auswertung-monate"' in html
     offen = html[html.index('data-testid="auswertung-offen"') :]
-    assert "Radverkehr" in offen and "Schulbau" not in html  # Schulbau nur einmal: nicht gezeigt
+    assert "Radverkehr" in offen and "Schule" not in html  # Schule nur einmal: nicht gezeigt
     # Monat ohne Einträge: keine Schlagworte, die Tabelle bleibt
     leer = client_for(mitglied.user).get(adresse, {"monat": "2020-01"}).content.decode()
     assert "Noch kein Schlagwort aus mindestens zwei Entwürfen." in leer
