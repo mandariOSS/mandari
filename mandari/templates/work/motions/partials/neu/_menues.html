@@ -34,6 +34,7 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% partialdef datei %}
 {% if can_share %}
 <button type="button" role="menuitem" class="ke-mp" @click="menueSchliessen(); showShareModal = true"><i data-lucide="share-2" aria-hidden="true"></i>Teilen …</button>
+<a role="menuitem" class="ke-mp" href="{% url 'work:document_organisationen' org_slug=organization.slug motion_id=motion.id %}"><i data-lucide="building-2" aria-hidden="true"></i>Mit anderen Organisationen teilen</a>
 {% elif is_sworn_in_only %}
 <p class="ke-menue-hinweis"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich: nur vereidigte Mitglieder, keine Freigaben</p>
 {% endif %}
