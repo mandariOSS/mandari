@@ -423,7 +423,7 @@ class AISettingsAdmin(SingletonAdminMixin, ModelAdmin):
         (
             "Work",
             {
-                "fields": ("enabled", "model_name"),
+                "fields": ("enabled", "model_name", "work_eigene_quellen"),
                 "description": (
                     "Schreibhilfe und Co-Editor im Dokumenten-Editor. Organisationen mit eigenem Schlüssel "
                     "(Organization → KI) nutzen ihre eigene Konfiguration."
