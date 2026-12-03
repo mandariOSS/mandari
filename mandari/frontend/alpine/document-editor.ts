@@ -2756,6 +2756,76 @@ export const documentEditor = defineComponent(() => {
       this.menue = ''
     },
 
+    // ---------- Ausdrücke aus dem Template (CSP-Build von Alpine: ein Ausdruck je Handler, #172) ----------
+    /** Menüpunkt: Menü schließen, dann eine Methode des Editors aufrufen (`@click="ausMenue('save')"`) */
+    ausMenue(methode: string, ...argumente: unknown[]): void {
+      this.menueSchliessen()
+      const ziel = (this as unknown as Record<string, unknown>)[methode]
+      if (typeof ziel === 'function') ziel.apply(this, argumente)
+    },
+
+    /** Menüpunkt: Menü schließen und ein Feld setzen (Dialog öffnen, Dunkelmodus des Rahmens) */
+    ausMenueSetzen(feld: string, wert: unknown): void {
+      this.menueSchliessen()
+      ;(this as unknown as Record<string, unknown>)[feld] = wert
+    },
+
+    /** Menüpunkt: Menü schließen und einen Befehl an den Editor senden (Farbe, Tabelle) */
+    ausMenueMelden(name: string, detail?: unknown): void {
+      this.menueSchliessen()
+      this.$dispatch(name, detail)
+    },
+
+    /** Initialen einer Person in der Leiste der Mitarbeitenden („Anna Beispiel“ → „AB“) */
+    initialen(name: string): string {
+      return name
+        .split(/[\s@.]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((teil) => teil.charAt(0))
+        .join('')
+        .toUpperCase()
+    },
+
+    /** Schrift im Knopf „Schriftart“ in ihrer eigenen Gestalt */
+    schriftStil(name: string): { fontFamily: string } {
+      return { fontFamily: JSON.stringify(name) }
+    },
+
+    /** Schriften einer Art (ohne Serifen, mit Serifen, gleiche Zeichenbreite) für das Menü */
+    schriftenDerArt(art: string): SchriftEintrag[] {
+      return this.schriftListe.filter((schrift) => schrift.art === art)
+    },
+
+    /** Schriftgröße mit deutschem Komma („10,5“) */
+    punktText(pt: number): string {
+      return String(pt).replace('.', ',')
+    },
+
+    /** Werkzeugleiste beobachten, sobald sie gerendert ist */
+    werkzeugBeobachtenSpaeter(leiste: HTMLElement): void {
+      this.$nextTick(() => this.werkzeugBeobachten(leiste))
+    },
+
+    /** Dialog „Bild einfügen“ schließen und leeren */
+    bildDialogSchliessen(): void {
+      this.showImageModal = false
+      this.imageUrl = ''
+      this.imageAlt = ''
+    },
+
+    /** Suche: Groß- und Kleinschreibung beachten umschalten und neu suchen */
+    grossKleinUmschalten(): void {
+      this.searchMatchCase = !this.searchMatchCase
+      this.runSearch()
+    },
+
+    /** Verbleibende KI-Credits als Satz (leer ohne Grenze) */
+    get aiCreditsText(): string {
+      if (this.aiQuotaLimit === null) return ''
+      return `KI-Credits: ${Math.max(0, this.aiQuotaLimit - this.aiQuotaUsed).toLocaleString('de-DE')} übrig`
+    },
+
     /** Pfeiltasten in der Menüleiste und in geöffneten Menüs (Fokus wandert, Escape schließt) */
     menueTaste(event: KeyboardEvent): void {
       const target = event.target as HTMLElement | null

@@ -177,3 +177,21 @@ export const documentManager = defineComponent(() => {
     },
   }
 })
+
+/**
+ * Schalter „Herunterladen erlauben“ im Dialog „Freigeben“ (templates/work/motions/partials/_share_modal.html,
+ * Issue #582): Das Feld geht nur mit, wenn jemand den Schalter bedient hat; beim Öffnen des Dialogs steht er wieder
+ * auf „an“ und unberührt. Vorher Inline-Objekt mit Pfeilfunktion im `x-init` (CSP-Build, #172).
+ */
+export const freigabeHerunterladen = defineComponent(() => ({
+  herunterladen: true,
+  herunterladenGeaendert: false,
+
+  init() {
+    this.$watch('showShareModal', (offen: boolean) => {
+      if (!offen) return
+      this.herunterladen = true
+      this.herunterladenGeaendert = false
+    })
+  },
+}))

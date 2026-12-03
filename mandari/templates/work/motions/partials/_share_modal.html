@@ -33,11 +33,11 @@
 
         <!-- Body -->
         {# Ziel erst beim Absenden setzen (htmx:config-request): htmx merkt sich hx-post beim Einlesen, oft bevor Alpine es setzt; der leere Wert schickte die Freigabe an die Editorseite (#1018) #}
-        <form :action="`/work/{{ organization.slug }}/documents/${shareMotionId}/share/update/`"
+        <form :action="'/work/{{ organization.slug }}/documents/' + shareMotionId + '/share/update/'"
               method="post"
               hx-post
-              :hx-post="`/work/{{ organization.slug }}/documents/${shareMotionId}/share/update/`"
-              @htmx:config-request="$event.detail.path = `/work/{{ organization.slug }}/documents/${shareMotionId}/share/update/`"
+              :hx-post="'/work/{{ organization.slug }}/documents/' + shareMotionId + '/share/update/'"
+              @htmx:config-request="$event.detail.path = '/work/{{ organization.slug }}/documents/' + shareMotionId + '/share/update/'"
               hx-swap="none" data-vorher-sichern>
             {% csrf_token %}
             <div class="p-6 space-y-4">
@@ -142,8 +142,7 @@
                         </button>
                     </div>
                     {# Herunterladen (Issue #582): Das Feld geht nur mit, wenn jemand den Schalter bedient hat. So bleibt eine abgeschaltete Freigabe aus, wenn hier nur die Stufe geändert wird. #}
-                    <div x-data="{ herunterladen: true, herunterladenGeaendert: false }"
-                         x-init="$watch('showShareModal', offen => { if (offen) { herunterladen = true; herunterladenGeaendert = false } })">
+                    <div x-data="freigabeHerunterladen">
                         <input type="hidden" name="allow_download" value="1" disabled
                                :disabled="!herunterladenGeaendert" :value="herunterladen ? '1' : '0'">
                         <label class="flex items-center gap-2 mt-3 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
@@ -166,7 +165,7 @@
 
             <!-- Footer -->
             <div class="px-6 py-4 bg-gray-50 dark:bg-gray-900 flex items-center justify-between">
-                <a x-show="shareMotionId" :href="shareMotionId ? `/work/{{ organization.slug }}/documents/${shareMotionId}/` : '#'"
+                <a x-show="shareMotionId" :href="shareMotionId ? '/work/{{ organization.slug }}/documents/' + shareMotionId + '/' : '#'"
                    class="text-sm text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300">
                     Erweiterte Freigaben
                 </a>

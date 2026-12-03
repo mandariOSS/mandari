@@ -11,7 +11,7 @@
     <c-ui.empty-state icon="sparkles" title="Derzeit nicht verfügbar">Der KI-Assistent ist auf dieser Plattform nicht eingerichtet.</c-ui.empty-state>
 </div>
 {% else %}
-<div x-data="chatApp()" class="flex flex-col flex-1 min-h-0">
+<div x-data="chatApp" class="flex flex-col flex-1 min-h-0">
 
     {% include "partials/chat_einwilligung.html" %}
 
@@ -279,6 +279,8 @@ function chatApp() {
         }
     }
 }
+// Im CSP-Build von Alpine findet x-data nur registrierte Komponenten, keine globalen Funktionen (#172)
+document.addEventListener('alpine:init', () => window.Alpine.data('chatApp', chatApp));
 </script>
 {% endif %}
 {% endblock %}

@@ -54,7 +54,7 @@ Kontext: folder_color_choices, folder_entries
         <template x-if="folderModal.mode === 'edit'">
             <div class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
                 <form method="post" :action="folderModal.deleteAction"
-                      @submit="if (!confirm('Ordner wirklich löschen?')) $event.preventDefault()">
+                      data-confirm="Ordner wirklich löschen?">
                     {% csrf_token %}
                     <p class="text-xs text-gray-500 mb-2">
                         Beim Löschen wandern alle Inhalte (Dokumente und Unterordner) nach

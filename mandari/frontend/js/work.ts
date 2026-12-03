@@ -7,7 +7,7 @@
  * Registrierung auf Top-Level: main.ts startet Alpine erst bei DOMContentLoaded.
  */
 
-import Alpine from 'alpinejs'
+import Alpine from '@alpinejs/csp'
 
 // Beispiel: import { taskBoard } from '../alpine/task-board'
 // Alpine.data('taskBoard', taskBoard)
@@ -15,12 +15,14 @@ import Alpine from 'alpinejs'
 export { Alpine }
 
 // ---- Satz A (#174): Dokumentenliste, Aufgaben-Kanban, Konto-Sicherheit ----------
-import { documentManager } from '../alpine/document-manager'
+import { documentManager, freigabeHerunterladen } from '../alpine/document-manager'
 import { securitySettings } from '../alpine/security-settings'
 import { dropZone, kanbanBoard, labelPicker } from '../alpine/task-board'
 import { fileImportManager, importManager } from '../alpine/task-import'
 
 Alpine.data('documentManager', documentManager)
+// Schalter „Herunterladen“ im Dialog „Freigeben“ (Liste und Editor), vorher Inline-Objekt (#172)
+Alpine.data('freigabeHerunterladen', freigabeHerunterladen)
 Alpine.data('kanbanBoard', kanbanBoard)
 Alpine.data('dropZone', dropZone)
 Alpine.data('labelPicker', labelPicker)
@@ -46,6 +48,7 @@ import { factionDetail } from '../alpine/faction-detail'
 import { factionTitlePreview } from '../alpine/faction-title-preview'
 import { fsTagesordnung } from '../alpine/fs-tagesordnung'
 import { fsTopEntwurf } from '../alpine/fs-top-entwurf'
+import { iosInstallHint } from '../alpine/ios-hinweis'
 import { tagListe } from '../alpine/tag-liste'
 
 Alpine.data('agendaItemPanel', agendaItemPanel)
@@ -58,6 +61,8 @@ Alpine.data('fsTopEntwurf', fsTopEntwurf)
 Alpine.data('beschreibungGrenze', beschreibungGrenze)
 // Tags beim Anlegen einer Aufgabe, vorher Inline-Objekt mit JSON.parse (#172)
 Alpine.data('tagListe', tagListe)
+// Hinweis „Zum Home-Bildschirm“ in Safari auf iOS, vorher Inline-Skript (#172)
+Alpine.data('iosInstallHint', iosInstallHint)
 
 // ---- Ausgelagerte Inline-Skripte (#172, CSP ohne unsafe-inline) ----------------------------
 import { letterheadForm } from '../alpine/letterhead-form'

@@ -16,7 +16,7 @@ Die Namen der beiden Knöpfe beginnen mit ihrem sichtbaren Text (WCAG 2.5.3), da
         <div x-show="menue === 'typ'" x-cloak class="ke-menue" role="menu" aria-label="Dokumenttyp">
             {% for dt in document_types %}
             <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(documentTypeId === '{{ dt.id }}').toString()"
-                    @click="setDocumentType('{{ dt.id }}', '{{ dt.name|escapejs }}'); menueSchliessen()"><i data-lucide="{{ dt.icon|default:'file-text' }}" aria-hidden="true"></i>{{ dt.name }}</button>
+                    @click="ausMenue('setDocumentType', '{{ dt.id }}', '{{ dt.name|escapejs }}')"><i data-lucide="{{ dt.icon|default:'file-text' }}" aria-hidden="true"></i>{{ dt.name }}</button>
             {% empty %}
             <p class="ke-menue-hinweis">Keine Typen eingerichtet</p>
             {% endfor %}
@@ -29,10 +29,10 @@ Die Namen der beiden Knöpfe beginnen mit ihrem sichtbaren Text (WCAG 2.5.3), da
             <i data-lucide="file-badge" class="w-3.5 h-3.5" aria-hidden="true"></i><span x-text="letterheadName">{{ motion.letterhead.name|default:'Kein Briefpapier' }}</span><i data-lucide="chevron-down" class="w-3.5 h-3.5" aria-hidden="true"></i>
         </button>
         <div x-show="menue === 'briefpapier'" x-cloak class="ke-menue" role="menu" aria-label="Briefpapier">
-            <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(letterheadId === '').toString()" @click="setLetterhead('', 'Kein Briefpapier'); menueSchliessen()"><i data-lucide="file-x" aria-hidden="true"></i>Kein Briefpapier</button>
+            <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(letterheadId === '').toString()" @click="ausMenue('setLetterhead', '', 'Kein Briefpapier')"><i data-lucide="file-x" aria-hidden="true"></i>Kein Briefpapier</button>
             {% for lh in letterheads %}
             <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(letterheadId === '{{ lh.id }}').toString()"
-                    @click="setLetterhead('{{ lh.id }}', '{{ lh.name|escapejs }}'); menueSchliessen()"><i data-lucide="file-badge" aria-hidden="true"></i>{{ lh.name }}{% if lh.is_default %}<span class="ke-hinweis">Standard</span>{% endif %}</button>
+                    @click="ausMenue('setLetterhead', '{{ lh.id }}', '{{ lh.name|escapejs }}')"><i data-lucide="file-badge" aria-hidden="true"></i>{{ lh.name }}{% if lh.is_default %}<span class="ke-hinweis">Standard</span>{% endif %}</button>
             {% endfor %}
         </div>
     </div>

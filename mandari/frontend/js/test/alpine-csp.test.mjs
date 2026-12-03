@@ -52,7 +52,9 @@ const MIT_AUSDRUCK = new Set([
   'for',
   'id',
   'trap',
-  'ki-html', // eigene Direktive (frontend/js/alpine/csp-helfer.ts)
+  'ki-html', // eigene Direktiven (frontend/js/alpine/csp-helfer.ts)
+  'server-html',
+  'bereinigt-html',
 ])
 
 // Namen, die im CSP-Build nicht im Gültigkeitsbereich stehen. Bewusst ohne Namen, die auch Komponentenzustand
@@ -181,13 +183,37 @@ const TAG = /<([a-zA-Z][\w.:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g
 const ATTRIBUT = /(?:^|[\s\u0002])([^\s"'=<>/\u0001\u0002]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
 const ENTITAETEN = { '&quot;': '"', '&#34;': '"', '&#39;': "'", '&apos;': "'", '&lt;': '<', '&gt;': '>' }
 
-function htmlDateien(verzeichnis, ergebnis = []) {
+function htmlDateien(verzeichnis, ergebnis = [], endung = '.html') {
   for (const eintrag of readdirSync(verzeichnis, { withFileTypes: true })) {
     const pfad = join(verzeichnis, eintrag.name)
-    if (eintrag.isDirectory()) htmlDateien(pfad, ergebnis)
-    else if (eintrag.name.endsWith('.html')) ergebnis.push(pfad)
+    if (eintrag.isDirectory()) htmlDateien(pfad, ergebnis, endung)
+    else if (eintrag.name.endsWith(endung)) ergebnis.push(pfad)
   }
   return ergebnis
+}
+
+let registriert = null
+/**
+ * Namen, die per `Alpine.data('name', …)` registriert sind (TypeScript unter frontend/ und Inline-Skripte der
+ * Templates). Nur diese findet `x-data="name"` im CSP-Build; globale Funktionen aus Inline-Skripten nicht.
+ */
+function registrierteKomponenten() {
+  if (registriert) return registriert
+  registriert = new Set()
+  const dateien = [...htmlDateien(join(projectRoot, 'frontend'), [], '.ts'), ...htmlDateien(templates)]
+  for (const datei of dateien) {
+    for (const treffer of readFileSync(datei, 'utf8').matchAll(/Alpine\.data\(\s*['"]([\w$]+)['"]/g)) {
+      registriert.add(treffer[1])
+    }
+  }
+  return registriert
+}
+
+/** `x-data="name"` bzw. `x-data="name(…)"`: Name der Komponente, sonst null (Objektliteral). */
+function komponentenName(baum) {
+  if (baum.type === 'Identifier') return baum.name
+  if (baum.type === 'CallExpression' && baum.callee.type === 'Identifier') return baum.callee.name
+  return null
 }
 
 /**
@@ -275,7 +301,13 @@ function baumPruefen(knoten, funde) {
       if (ziel?.type === 'MemberExpression') {
         let wurzel = ziel
         while (wurzel.type === 'MemberExpression') wurzel = wurzel.object
-        if (wurzel.type === 'Identifier' && DOM_WURZELN.has(wurzel.name)) funde.add('Zuweisung an ein DOM-Objekt')
+        // `$event.detail` ist ein gewöhnliches Objekt (htmx-Konfiguration), kein DOM-Objekt
+        const kette = []
+        for (let k = ziel; k.type === 'MemberExpression'; k = k.object) kette.unshift(k.computed ? '' : k.property.name)
+        const istDetail = wurzel.type === 'Identifier' && wurzel.name === '$event' && kette[0] === 'detail'
+        if (wurzel.type === 'Identifier' && DOM_WURZELN.has(wurzel.name) && !istDetail) {
+          funde.add('Zuweisung an ein DOM-Objekt')
+        }
       }
       break
     }
@@ -301,7 +333,12 @@ export function ausdruckPruefen(art, ausdruck) {
   }
   const funde = new Set()
   try {
-    baumPruefen(parse(text), funde)
+    const baum = parse(text)
+    baumPruefen(baum, funde)
+    const name = art === 'data' ? komponentenName(baum) : null
+    if (name && name !== '__dj' && !registrierteKomponenten().has(name)) {
+      funde.add(`x-data „${name}“ nicht per Alpine.data registriert`)
+    }
     // x-model schreibt über `<ausdruck> = __placeholder` zurück (auch das darf kein DOM-Objekt treffen)
     if (art === 'model') baumPruefen(parse(`${text} = __placeholder`), funde)
   } catch (fehler) {

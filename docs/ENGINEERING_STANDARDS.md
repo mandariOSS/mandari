@@ -160,15 +160,21 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 
 ### 4.2 Content-Security-Policy
 
-- **Policy:** `SECURE_CSP_REPORT_ONLY` in `mandari/mandari/settings.py` (Django 6). Der Browser meldet
-  Verstöße an `/csp-report/` (`apps/common/csp.py`, Logger `mandari.csp`, Zähler
-  `mandari_csp_violations_total{directive}`), blockiert aber nichts. Erzwungen wird bislang nur die
-  permissive Policy des Reverse Proxys (Issue #172). Die Betriebssicht steht in
-  [MONITORING.md](MONITORING.md).
-- **script-src:** `'self'`, Nonce, `'unsafe-eval'`. Der Nonce steht an allen Inline-Skripten
-  (`nonce="{{ csp_nonce }}"`, Kontextprozessor `django.template.context_processors.csp`).
-  `'unsafe-eval'` braucht Alpine (Ausdrücke in `x-data`, `@click`, `:class` …), bis die Templates nur noch
-  Ausdrücke enthalten, die der CSP-Build von Alpine auswerten kann (Prüfung und Muster: Abschnitt 5.2).
+- **Policy:** `CSP_RICHTLINIE` in `mandari/mandari/settings.py` (Django 6). Ohne `CSP_ERZWINGEN` geht sie als
+  `SECURE_CSP_REPORT_ONLY` hinaus: Der Browser meldet Verstöße an `/csp-report/` (`apps/common/csp.py`, Logger
+  `mandari.csp`, Zähler `mandari_csp_violations_total{directive}`), blockiert aber nichts, und erzwungen wird nur
+  die permissive Policy des Reverse Proxys (`Caddyfile`, `?Content-Security-Policy`: nur ohne Policy der
+  Anwendung). Mit `CSP_ERZWINGEN=1` erzwingt Django die Policy selbst (`SECURE_CSP`), der Proxy setzt keine mehr
+  (Issue #172). Die Betriebssicht steht in [MONITORING.md](MONITORING.md).
+- **script-src:** `'self'`, Nonce, `'wasm-unsafe-eval'`; ohne `'unsafe-inline'` und ohne `'unsafe-eval'`. Der
+  Nonce steht an allen Inline-Skripten (`nonce="{{ csp_nonce }}"`, Kontextprozessor
+  `django.template.context_processors.csp`). Alpine läuft als CSP-Build (`@alpinejs/csp`) und wertet Ausdrücke
+  ohne `eval` aus (Prüfung und Muster: Abschnitt 5.2). `'wasm-unsafe-eval'` braucht die Ende-zu-Ende-
+  Verschlüsselung (WebAssembly, #1697); es erlaubt kein `eval` von JavaScript.
+- **Admin:** Unfold bringt ein eigenes Alpine mit, das `eval` braucht. Unter `/admin/` gilt dieselbe Policy mit
+  `'unsafe-eval'` (`AdminCspMiddleware` in `apps/common/csp.py`, in `MIDDLEWARE` direkt nach der CSP-Middleware).
+- **Live-Seite:** `insight_core/views/live.py` ergänzt `frame-src` um die Player der Anbieter, erzwungen mit der
+  Policy der Anwendung bzw., solange sie nicht erzwingt, mit der des Proxys.
 - **style-src:** `'self'`, `'unsafe-inline'`. Alle `<style>`-Blöcke in Templates, die ein Browser erhält
   (Layouts, Admin, Entwicklungsseiten, PWA und die verbleibenden Seiten), tragen ebenfalls den Nonce.
   Wirksam wird das erst, wenn `style-src` einen Nonce verlangt.
@@ -266,13 +272,15 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 
 #### Ausdrücke für den CSP-Build von Alpine
 
-Ziel ist eine Policy ohne `'unsafe-eval'` (#172). Dafür wechselt mandari auf den CSP-Build von Alpine
-(`@alpinejs/csp`), der Ausdrücke mit einem eigenen Parser statt mit `eval` auswertet. Er versteht nur einen
+Die Policy kommt ohne `'unsafe-eval'` aus (#172): mandari nutzt den CSP-Build von Alpine (`@alpinejs/csp`,
+Import in `main.ts`, `work.ts` und dem Editor-Bundle), der Ausdrücke mit einem eigenen Parser statt mit `eval`
+auswertet. Was er nicht ausführen kann, scheitert erst im Browser (Konsolenfehler, die Fixture `problems` der
+E2E-Tests fängt sie). Er versteht nur einen
 einzelnen Ausdruck: Eigenschaften, Aufrufe, Operatoren (ohne `??`, `?.`, `+=`), Dreifachoperator, eine Zuweisung,
 Objekt- und Listenliterale. `npm run test:alpine-csp` lässt diesen Parser über alle Alpine-Attribute der
-Templates laufen; die Zahl der untauglichen Ausdrücke je Template darf nur sinken (Baseline
-`scripts/alpine_csp_baseline.json`, mit `-- --liste` alle Funde, mit `-- --update` nachziehen). Neue Templates
-kommen ohne Funde aus.
+Templates laufen; die Baseline `scripts/alpine_csp_baseline.json` steht auf 0, jeder Fund lässt die CI scheitern
+(mit `-- --liste` alle Funde). Die Prüfung meldet auch `x-data` mit Namen, die nicht per `Alpine.data`
+registriert sind (globale Funktionen aus Inline-Skripten findet der Build nicht).
 
 | Statt | CSP-tauglich |
 |---|---|
@@ -284,16 +292,19 @@ kommen ohne Funde aus.
 | `window.location.href = …`, `history.back()` | `$gehe(url)`, `data-action="back"` |
 | `navigator.clipboard.writeText(…).then(…)` | `$kopieren(text)` (ohne Text: Adresse der Seite), setzt `copied` für 2 s |
 | `document.getElementById('d').showModal()` | `$dialogOeffnen('d', 'feld-id')` |
-| `offen = false; $dispatch('x')` im Aufklappmenü | `x-data="menue"`, `@click="melden('x', { … })"` bzw. `@click="dialog('d')"` |
+| `offen = false; $dispatch('x')` im Aufklappmenü | `x-data="menue"`, `@click="melden('x', { … })"`, `dialog('d')`, `dann('methode', …)`, `setzen('feld', wert)` |
+| `window.location.search = …` | `$sucheSetzen(wert)` |
 | `confirmAction({…}).then(ok => ok && $el.submit())` | `$bestaetigtAbsenden({…})` (ohne Formular das umgebende) |
 | `[a, b].filter(Boolean).join(', ')` | `$aufzaehlen([a, b])` |
 | `x?.y` | `x && x.y` |
 | `$el.value = …`, `$refs.x.files = …` | Methode der Komponente (Zuweisungen an DOM-Objekte sperrt der Build) |
-| `x-html` | `x-ki-html` (Markdown einer KI-Antwort, bereinigt) oder eine Methode, die bereinigtes HTML setzt |
-| Ausdrücke an `<iframe>` (`:src`, `@load`) | Komponente legt das iframe an (`dokumentRahmen` in `frontend/alpine/dokument-ansicht.ts`) oder setzt `src` (`noeRahmen`) |
+| `x-html` | `x-ki-html` (Markdown einer KI-Antwort), `x-bereinigt-html` (HTML einer KI-Antwort), `x-server-html` (HTML der eigenen Anwendung) |
+| Ausdrücke an `<iframe>` (`:src`, `@load`) | `x-data="eingebettet" data-quelle="pfad" data-laden="feld"` legt das iframe an (Dokumentansicht: `dokumentRahmen`), `noeRahmen` setzt `src` |
+| `x-data="komponente()"` aus einem Inline-Skript | `Alpine.data('komponente', …)` (im Inline-Skript bei `alpine:init`), `x-data="komponente"` |
 
-Die Bausteine `hellDunkel`, `seitenleiste`, `dateiAblage`, `menue`, `$kopieren`, `$dialogOeffnen`, `$url`, `$gehe`,
-`$dateinamen`, `$bestaetigtAbsenden`, `$aufzaehlen` und `x-ki-html` stehen in `frontend/js/alpine/csp-helfer.ts`.
+Die Bausteine `hellDunkel`, `seitenleiste`, `dateiAblage`, `menue`, `eingebettet`, `$kopieren`, `$dialogOeffnen`,
+`$url`, `$gehe`, `$sucheSetzen`, `$dateinamen`, `$bestaetigtAbsenden`, `$aufzaehlen`, `x-ki-html`, `x-bereinigt-html`
+und `x-server-html` stehen in `frontend/js/alpine/csp-helfer.ts`.
 
 ### 5.3 E-Mails
 
