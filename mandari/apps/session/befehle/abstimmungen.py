@@ -38,7 +38,7 @@ from ..models import (
     SessionVote,
 )
 from ..services import cockpit_service, participation_service, protocol_lock, voting_service
-from ..visibility import meeting_q
+from ..visibility import circular_q
 from . import Kontext, befehl
 
 ABSTIMMEN: Final = "session.voting.record"
@@ -226,7 +226,7 @@ def _vertagen(kontext: Kontext, item: SessionAgendaItem) -> HandlerResult:
 
 def _umlaeufe(kontext: Kontext) -> Any:
     """Umläufe des Mandanten; nichtöffentliche nur mit dem NÖ-Sichtrecht für Sitzungen."""
-    return SessionCircularResolution.objects.filter(meeting_q(kontext.rechte), tenant=kontext.tenant)
+    return SessionCircularResolution.objects.filter(circular_q(kontext.rechte), tenant=kontext.tenant)
 
 
 def _umlauf(kontext: Kontext) -> SessionCircularResolution:

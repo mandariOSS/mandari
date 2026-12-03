@@ -39,7 +39,10 @@ brechen sonst mit einer Meldung ab, bevor sie etwas verändern.
 (Beispiel im [README](README.md#installation)) und ist für Automatisierung gedacht. Er richtet nur
 eine **neue** Installation ein: Liegt im Verzeichnis bereits eine `.env`, bricht er mit Exit-Code 1
 ab, ohne Container, Daten oder Konfiguration anzufassen. Eine bestehende Installation wird mit
-`./update.sh` aktualisiert.
+`./update.sh` aktualisiert. Den Mailserver übernimmt er aus `EMAIL_HOST`, `EMAIL_PORT` (Standard 587; 465 = SSL,
+sonst STARTTLS, abweichend über `EMAIL_USE_TLS`/`EMAIL_USE_SSL`), `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` und
+`DEFAULT_FROM_EMAIL`; ohne `EMAIL_HOST` bleibt er für später offen. Benutzer und Passwort stehen in einfachen
+Anführungszeichen in der `.env` und dürfen deshalb kein `'` enthalten und nicht auf `\` enden.
 
 Soll eine Installation ohne Rückfragen verworfen und neu aufgesetzt werden (z. B. eine
 Testumgebung), muss das ausdrücklich angegeben werden:

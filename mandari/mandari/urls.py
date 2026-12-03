@@ -201,6 +201,8 @@ urlpatterns = [
     path("oparl/", include("hub.api.urls", namespace="oparl_api")),
     # Katalog der offenen Ratsinformationen nach DCAT-AP.de für Datenportale (Issue #104)
     path("data/dcat/", include("hub.adapters.dcat.urls", namespace="dcat")),
+    # CKAN-kompatible Lese-Endpunkte über denselben Katalog (Issue #104)
+    path("data/ckan/", include("hub.adapters.dcat.ckan_urls", namespace="ckan")),
     # Authentication (login, logout, password reset)
     path("accounts/", include("apps.accounts.urls", namespace="accounts")),
     # OpenID-Connect-Anbieter (Issue #1206): /oauth/… und /.well-known/openid-configuration; ohne

@@ -7,6 +7,18 @@ This allows accessing all models via `from apps.work.models import ...`
 
 # Meetings
 # Faction meetings
+# Ende-zu-Ende-Verschlüsselung (Issue #1697)
+from apps.work.e2e.models import (
+    E2EAenderung,
+    E2EEinmalschluessel,
+    E2EGeraet,
+    E2EGeraeteNachricht,
+    E2ERaum,
+    E2ESicherung,
+    E2ESicherungsSitzung,
+    E2ESignierschluessel,
+    E2ETresor,
+)
 from apps.work.faction.models import (
     FactionAgendaItem,
     FactionAttendance,
@@ -117,4 +129,14 @@ __all__ = [
     # RIS-Verknüpfungen
     "RisAnker",
     "RisNeuzuordnung",
+    # Ende-zu-Ende-Verschlüsselung
+    "E2EAenderung",
+    "E2EEinmalschluessel",
+    "E2EGeraet",
+    "E2EGeraeteNachricht",
+    "E2ERaum",
+    "E2ESicherung",
+    "E2ESicherungsSitzung",
+    "E2ESignierschluessel",
+    "E2ETresor",
 ]
