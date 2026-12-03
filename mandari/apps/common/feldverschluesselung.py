@@ -46,7 +46,8 @@ from cryptography.exceptions import InvalidTag
 from django.apps import apps
 from django.conf import settings
 from django.core import validators
-from django.db import connection, models
+from django.core.exceptions import FieldDoesNotExist, ValidationError
+from django.db import DataError, IntegrityError, connection, models, transaction
 from django.dispatch import Signal
 
 from apps.common.encryption import DecryptionError, TenantEncryption, aes_open, aes_seal, decrypt_key
@@ -460,6 +461,61 @@ class Mandantenbezug:
         return ziel
 
 
+class EindeutigVerschluesselt:
+    """
+    Ersatz für ``unique_together`` mit einem verschlüsselten Feld: Der Geheimtext ist bei jedem Speichern anders, die
+    Datenbank kann ihn nicht vergleichen. ``eindeutig_verschluesselt`` nennt je Regel ``(bereich, feld)``, etwa
+    ``("organization", "name")``; ``bereich`` ist ein Fremdschlüssel.
+
+    - ``save()`` sperrt die Zeile des Bereichs bis zum Ende der Transaktion und weist einen gleichen entschlüsselten
+      Wert ab wie zuvor die Datenbank (``IntegrityError``). Zwei gleichzeitige Anfragen legen so nicht doppelt an.
+    - ``validate_unique()`` meldet dasselbe in Formularen (etwa im Admin) als Fehler am Feld.
+
+    ``bulk_create()`` und ``QuerySet.update()`` prüfen nicht (wie ``save()`` mit ``update_fields`` ohne die Felder).
+    """
+
+    eindeutig_verschluesselt: ClassVar[tuple[tuple[str, str], ...]] = ()
+
+    def _schon_vergeben(self, bereich: str, feld: str) -> bool:
+        wert = getattr(self, feld)
+        if wert is None or isinstance(wert, Unlesbar):
+            return False
+        attname = self._meta.get_field(bereich).attname  # type: ignore[attr-defined]
+        andere = type(self)._base_manager.filter(**{attname: getattr(self, attname)}).exclude(pk=self.pk)  # type: ignore[attr-defined]
+        return bool(pks_mit(andere, feld, [wert]))
+
+    def validate_unique(self, exclude: Any = None) -> None:
+        super().validate_unique(exclude=exclude)  # type: ignore[misc]
+        fehler: dict[str, list[ValidationError]] = {}
+        for bereich, feld in self.eindeutig_verschluesselt:
+            if exclude and (bereich in exclude or feld in exclude):
+                continue
+            if self._schon_vergeben(bereich, feld):
+                meldung = self.unique_error_message(type(self), (bereich, feld))  # type: ignore[attr-defined]
+                fehler.setdefault(feld, []).append(meldung)
+        if fehler:
+            raise ValidationError(fehler)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        geaendert = kwargs.get("update_fields")
+        regeln = [
+            (bereich, feld)
+            for bereich, feld in self.eindeutig_verschluesselt
+            if geaendert is None or {bereich, feld} & set(geaendert)
+        ]
+        if not regeln:
+            super().save(*args, **kwargs)  # type: ignore[misc]
+            return
+        with transaction.atomic(using=kwargs.get("using")):
+            for bereich, feld in regeln:
+                fk = self._meta.get_field(bereich)  # type: ignore[attr-defined]
+                gesperrt = fk.related_model._base_manager.select_for_update().filter(pk=getattr(self, fk.attname))
+                list(gesperrt.values_list("pk", flat=True))
+                if self._schon_vergeben(bereich, feld):
+                    raise IntegrityError(f"{self._meta.label}: {feld} ist je {bereich} schon vergeben")  # type: ignore[attr-defined]
+            super().save(*args, **kwargs)  # type: ignore[misc]
+
+
 def _schreiben_aktiv() -> bool:
     return bool(getattr(settings, "FELDVERSCHLUESSELUNG", True))
 
@@ -528,7 +584,9 @@ class VerschluesseltesTextfeld(_VerschluesseltMixin, models.TextField):  # type:
     """
     Textfeld, das mit dem Mandantenschlüssel verschlüsselt gespeichert wird. Ersetzt ``CharField`` und ``TextField``;
     ``max_length`` gilt weiter für Formulare und ``full_clean()``, nicht für die Spalte (der Geheimtext ist länger).
-    ``einzeilig=True`` (frühere ``CharField``) behält im Formular das einzeilige Eingabefeld.
+    ``einzeilig=True`` (frühere ``CharField``) behält im Formular das einzeilige Eingabefeld und lässt beim Speichern
+    wie zuvor ``varchar(n)`` höchstens ``max_length`` Zeichen zu (``DataError``): Sonst stünde ein Wert in der
+    Datenbank, den der Rückweg auf ``varchar(n)`` still kürzte.
     """
 
     description = "Text, verschlüsselt mit dem Mandantenschlüssel"
@@ -565,10 +623,20 @@ class VerschluesseltesTextfeld(_VerschluesseltMixin, models.TextField):  # type:
         if wert is None or wert == "" or _ist_ausdruck(wert):
             return wert
         if not _schreiben_aktiv() and not ist_geheimtext(wert):
+            self._laenge_pruefen(wert)
             return wert
         if self._schon_verschluesselt(wert):
             return wert
+        self._laenge_pruefen(wert)
         return self.verschluesseln_fuer(model_instance, str(wert))
+
+    def _laenge_pruefen(self, wert: Any) -> None:
+        """Ein früheres ``CharField`` nimmt wie die alte Spalte höchstens ``max_length`` Zeichen auf (ohne den Wert zu nennen)."""
+        laenge = len(str(wert))
+        if self.einzeilig and self.max_length is not None and laenge > self.max_length:
+            raise DataError(
+                f"{self.feldname}: {laenge} Zeichen, höchstens {self.max_length} wie in der früheren Spalte"
+            )
 
     def get_db_prep_save(self, value: Any, connection: Any) -> Any:
         if isinstance(value, str) and value and not ist_geheimtext(value):
@@ -797,6 +865,23 @@ def fuer_update(objekt: models.Model, werte: dict[str, Any]) -> dict[str, Any]:
             setattr(objekt, feld.attname, wert)
             ergebnis[name] = feld.pre_save(objekt, False)
     return ergebnis
+
+
+def pfad_verschluesselt(model: type[models.Model], pfad: str) -> bool:
+    """Endet ``pfad`` (``feld``, ``-feld`` oder ``fk__feld``) auf einem verschlüsselten Feld?"""
+    ziel: Any = model
+    teile = pfad.lstrip("-").split("__")
+    for nummer, teil in enumerate(teile):
+        try:
+            feld = ziel._meta.get_field(teil)
+        except FieldDoesNotExist:
+            return False
+        if nummer == len(teile) - 1:
+            return isinstance(feld, VERSCHLUESSELTE_FELDKLASSEN)
+        if not feld.is_relation or feld.related_model is None:
+            return False
+        ziel = feld.related_model
+    return False
 
 
 VERSCHLUESSELTE_FELDKLASSEN: tuple[type[models.Field[Any, Any]], ...] = (
