@@ -350,9 +350,10 @@ jobs:
             kubernetes_rauchtest:
               - 'deploy/kubernetes/**'
               - 'install-k8s.sh'
-            # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303)
+            # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303) und Schlüsseltresor (#1696)
             sicherung:
               - 'deploy/backup/**'
+              - 'deploy/tresor/**'
             codeql_python:
               - '**/*.py'
             codeql_js:
@@ -2063,7 +2064,7 @@ jobs:
         run: deploy/kubernetes/rauchtest.sh --tag dev --domain mandari.localhost --ingress-port 8081
 
   # ===========================================================================
-  # Sicherung: Wiederherstellung auf einen Zeitpunkt im Rundlauf (Issue #1303)
+  # Sicherung: Wiederherstellung auf einen Zeitpunkt im Rundlauf (Issue #1303), Schlüsseltresor (#1696)
   # ===========================================================================
   # Der Backup-Stack aus deploy/backup gegen eine kleine Datenbank aus dem unveränderten
   # PostgreSQL-Image, ohne Zugriff auf echte Ablagen, für beide Ablagen der Zeitpunkt-
@@ -2093,10 +2094,10 @@ jobs:
       - name: Shell-Skripte (Syntax, ShellCheck)
         run: |
           set -euo pipefail
-          for skript in deploy/backup/scripts/*.sh deploy/backup/tests/*.sh; do
+          for skript in deploy/backup/scripts/*.sh deploy/backup/tests/*.sh deploy/tresor/scripts/*.sh deploy/tresor/tests/*.sh; do
             bash -n "$skript"
           done
-          shellcheck deploy/backup/scripts/*.sh deploy/backup/tests/*.sh
+          shellcheck deploy/backup/scripts/*.sh deploy/backup/tests/*.sh deploy/tresor/scripts/*.sh deploy/tresor/tests/*.sh
 
       - name: Rundlauf mit Zeitpunkt-Probe
         env:
@@ -2107,6 +2108,12 @@ jobs:
           else
             bash deploy/backup/tests/pitr-rundlauf.sh
           fi
+
+      # Schlüsseltresor (Issue #1696): eigene Sicherung, Markierung, Frist, Zurückspielen, kein WAL-Archiv.
+      # Unabhängig von der Ablage der Zeitpunkt-Probe, deshalb nur einmal.
+      - name: Rundlauf Schlüsseltresor
+        if: matrix.ablage == 'restic'
+        run: bash deploy/tresor/tests/rundlauf.sh
 
   # ===========================================================================
   # CodeQL (erweitertes Setup, nur für die betroffenen Sprachen)
