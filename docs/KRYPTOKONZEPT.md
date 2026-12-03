@@ -444,8 +444,10 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   über den Blind-Index `email_index` der klein geschriebenen Adresse wiedergefunden, eindeutig je
   Tagesordnungspunkt. Für den Bestand trägt `inhalte_verschluesseln` ihn nach; bis dahin vergleicht das Eintragen
   die wenigen Abos ohne Index nach dem Entschlüsseln. Die Admin-Suche der Kontaktanfragen vergleicht im Speicher.
-  Alle Inhaber eines Personenschlüssels stehen in einer Liste (`apps/tresor/dienst.py`, `INHABER`); sonst hielte
-  `tresor_abgleich` ihre Schlüssel für verwaist. Ein Test prüft jedes Modell mit `PersonenschluesselFeld`.
+  Alle Inhaber eines Personenschlüssels stehen in einer Liste (`apps/tresor/dienst.py`, `INHABER`); sonst würde
+  ihr Schlüssel beim Löschen nicht vernichtet und nach einer Wiederherstellung des Tresors nicht als vergeben erkannt.
+  Ein Test prüft jedes Modell mit `PersonenschluesselFeld`. Eine Adresse, deren Schlüssel gerade nicht zu haben ist,
+  bekommt keine Statusmail (Warnung im Log) und behält beim Speichern ihren Index.
 - **Einladungen** (Work und Session): Die Adresse ist mit dem Mandantenschlüssel verschlüsselt. Gesucht wird nur
   unter den offenen Einladungen, und das nach dem Entschlüsseln (`mit_adresse(queryset, adresse)`, ohne Rand und
   Schreibweise). Es sind wenige Zeilen, deshalb gibt es keinen zusätzlichen Index; ein nicht lesbarer

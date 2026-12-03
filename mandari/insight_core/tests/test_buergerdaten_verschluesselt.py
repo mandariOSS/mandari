@@ -18,7 +18,7 @@ from django.db.models.functions import Cast
 from django.test import RequestFactory, override_settings
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import PRAEFIX, PersonenschluesselFeld, entschluesseln
+from apps.common.feldverschluesselung import PRAEFIX, PersonenschluesselFeld, Unlesbar, entschluesseln
 from apps.session.models import SessionAgendaItem, SessionMeeting, SessionOrganization, SessionTenant
 from apps.tresor import dienst
 from apps.tresor.models import Personenschluessel, Vernichtung
@@ -138,3 +138,36 @@ def test_jeder_inhaber_eines_personenschluessels_ist_dem_tresor_bekannt() -> Non
         if any(isinstance(feld, PersonenschluesselFeld) for feld in modell._meta.concrete_fields)
     }
     assert inhaber == set(dienst.INHABER)
+
+
+@pytest.mark.parametrize(
+    ("weitergeleitet", "erwartet"),
+    [
+        ("192.0.2.7, 10.0.0.1", "192.0.2.7"),
+        ("2001:db8::1", "2001:db8::1"),
+        ("keine-ip-adresse", None),
+        (" , 192.0.2.1", None),
+    ],
+)
+def test_nur_gueltige_ip_adressen(weitergeleitet: str, erwartet: str | None) -> None:
+    """Die Spalte nimmt jetzt jeden Text an; der Rückweg wandelt sie wieder in ``inet``, das nur Adressen kennt."""
+    from insight_core.api import _get_client_ip
+
+    assert _get_client_ip(RequestFactory().get("/", HTTP_X_FORWARDED_FOR=weitergeleitet)) == erwartet
+
+
+def test_unlesbare_adresse_behaelt_ihren_index(punkt: SessionAgendaItem) -> None:
+    """Fehlt der Schlüssel nur vorübergehend (ohne Vernichtung), überschreibt ein Speichern weder Adresse noch Index."""
+    abo, _ = decision_tracking.abo_eintragen(punkt, "a@example.org")
+    kennung = DecisionSubscription.objects.get(pk=abo.pk).personenschluessel
+    roh = _roh(DecisionSubscription, abo.pk, "email")
+    Personenschluessel.objects.filter(pk=kennung).delete()
+    dienst.cache_leeren()
+
+    geladen = DecisionSubscription.objects.get(pk=abo.pk)
+    assert isinstance(geladen.email, Unlesbar)
+    geladen.save()
+
+    danach = DecisionSubscription._base_manager.get(pk=abo.pk)
+    assert danach.email_index == abo_email_index("a@example.org")
+    assert _roh(DecisionSubscription, abo.pk, "email") == roh

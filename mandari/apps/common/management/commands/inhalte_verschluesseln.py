@@ -175,9 +175,12 @@ class Command(BaseCommand):
         Zwei Abos desselben Tagesordnungspunkts, die sich nur in der Schreibweise unterscheiden, bekommen nicht beide
         einen Index; das zweite bleibt ohne und wird gemeldet (nur Anzahl).
         """
+        from django.apps import apps
         from django.db import IntegrityError
 
-        from insight_core.models import DecisionSubscription, abo_email_index
+        # Über die App-Registry: Die Plattform importiert keine Fachmodule (import-linter)
+        DecisionSubscription: Any = apps.get_model("insight_core", "DecisionSubscription")
+        abo_email_index = cast(Any, apps.get_app_config("insight_core").models_module).abo_email_index
 
         ohne = nachgetragen = uebersprungen = 0
         for pk, item_id, email in DecisionSubscription._base_manager.filter(email_index__isnull=True).values_list(
