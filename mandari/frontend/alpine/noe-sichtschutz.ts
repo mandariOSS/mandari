@@ -135,7 +135,11 @@ export function registerNoeStore(Alpine: AlpineType): void {
  */
 export function noeRahmen() {
   return {
-    init(this: { $el: HTMLElement; $watch: (pfad: string, rueckruf: (wert: boolean) => void) => void }) {
+    init(this: {
+      $el: HTMLElement
+      $store: { noe?: { sichtbar?: boolean } }
+      $watch: (pfad: string, rueckruf: (wert: boolean) => void) => void
+    }) {
       const rahmen = this.$el.querySelector('iframe')
       if (!rahmen) return
       const setzen = (sichtbar: boolean) => {
@@ -143,6 +147,9 @@ export function noeRahmen() {
         if (ziel && rahmen.getAttribute('src') !== ziel) rahmen.src = ziel
       }
       this.$watch('$store.noe.sichtbar', setzen)
+      // Beim Start abgleichen wie vorher :src (Server und Store können auseinanderliegen, etwa nach Verdecken in einem
+      // anderen Tab); dieselbe Adresse lädt nicht neu
+      setzen(Boolean(this.$store.noe?.sichtbar))
     },
   }
 }
