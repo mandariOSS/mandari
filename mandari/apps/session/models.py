@@ -1931,17 +1931,19 @@ class SessionPerson(EncryptionMixin, models.Model):
         verbose_name="OParl-Person",
     )
 
-    # Basic info
-    title = models.CharField(max_length=50, blank=True, verbose_name="Titel")
-    given_name = models.CharField(max_length=100, verbose_name="Vorname")
-    family_name = models.CharField(max_length=100, verbose_name="Nachname")
-    form_of_address = models.CharField(max_length=50, blank=True, verbose_name="Anrede")
+    # Basic info: mit dem Mandantenschlüssel verschlüsselt (Issue #1695). Nicht mit dem Personenschlüssel: Der Name
+    # bleibt nach dem Löschlauf für ausgeschiedene Personen lesbar (Aufbewahrung), Kontakt- und Bankdaten nicht.
+    title = VerschluesseltesTextfeld(max_length=50, blank=True, verbose_name="Titel", einzeilig=True)
+    given_name = VerschluesseltesTextfeld(max_length=100, verbose_name="Vorname", einzeilig=True)
+    family_name = VerschluesseltesTextfeld(max_length=100, verbose_name="Nachname", einzeilig=True)
+    form_of_address = VerschluesseltesTextfeld(max_length=50, blank=True, verbose_name="Anrede", einzeilig=True)
 
     # Contact
-    # E-Mail bleibt bewusst Klartext: Sie wird in der Personensuche gefiltert
-    # (PersonListView, email__icontains) und über die öffentliche OParl-API
-    # veröffentlicht, sofern die Person eingewilligt hat — verschlüsselte Felder sind nicht filterbar.
-    email = models.EmailField(blank=True, verbose_name="E-Mail")
+    # Mit dem Personenschlüssel verschlüsselt (Issue #1696); gesucht wird im Speicher, veröffentlicht (OParl) nur
+    # mit Einwilligung
+    email = VerschluesseltesTextfeld(
+        max_length=254, blank=True, verbose_name="E-Mail", einzeilig=True, validators=[validate_email], person=SELBST
+    )
     # Kontaktdaten veröffentlichen (Issue #319): Die E-Mail erscheint in der OParl-Schnittstelle (und damit
     # im Bürgerportal) nur mit Kennzeichen, Datum und Nachweis der Einwilligung. Telefon und Adresse werden
     # nie veröffentlicht. DB-seitige Defaults, damit ein älteres Image weiter Personen anlegen kann.
@@ -1967,13 +1969,28 @@ class SessionPerson(EncryptionMixin, models.Model):
         verbose_name="Nachweis der Einwilligung",
         help_text="z. B. „Schriftliche Erklärung, abgelegt in der Mandatsakte“",
     )
-    phone_encrypted = EncryptedTextField(verbose_name="Telefon (verschlüsselt)")
-    address_encrypted = EncryptedTextField(verbose_name="Adresse (verschlüsselt)")
-
-    # Bank details for allowances (AES-256-GCM, Tenant-Key)
-    bank_account_holder_encrypted = EncryptedTextField(verbose_name="Kontoinhaber (verschlüsselt)")
-    bank_iban_encrypted = EncryptedTextField(verbose_name="IBAN (verschlüsselt)")
-    bank_bic_encrypted = EncryptedTextField(verbose_name="BIC (verschlüsselt)")
+    # Bisherige Ablage (Mandantenschlüssel, binär): nur noch gelesen, bis inhalte_verschluesseln den Bestand in die
+    # Felder darunter umzieht; der Rückweg schreibt ihn zurück (Issue #1696)
+    phone_encrypted = EncryptedTextField(verbose_name="Telefon (bisherige Ablage)")
+    address_encrypted = EncryptedTextField(verbose_name="Adresse (bisherige Ablage)")
+    bank_account_holder_encrypted = EncryptedTextField(verbose_name="Kontoinhaber (bisherige Ablage)")
+    bank_iban_encrypted = EncryptedTextField(verbose_name="IBAN (bisherige Ablage)")
+    bank_bic_encrypted = EncryptedTextField(verbose_name="BIC (bisherige Ablage)")
+    # Kontakt- und Bankdaten mit dem Personenschlüssel (Issue #1696): nach dem Löschlauf auch in Sicherungen unlesbar.
+    # Gelesen und geschrieben über get_<feld>_decrypted() / set_<feld>_encrypted() wie bisher.
+    telefon = VerschluesseltesTextfeld(
+        blank=True, default="", db_default="", verbose_name="Telefon", einzeilig=True, person=SELBST
+    )
+    anschrift = VerschluesseltesTextfeld(blank=True, default="", db_default="", verbose_name="Adresse", person=SELBST)
+    kontoinhaber = VerschluesseltesTextfeld(
+        blank=True, default="", db_default="", verbose_name="Kontoinhaber", einzeilig=True, person=SELBST
+    )
+    iban = VerschluesseltesTextfeld(
+        blank=True, default="", db_default="", verbose_name="IBAN", einzeilig=True, person=SELBST
+    )
+    bic = VerschluesseltesTextfeld(
+        blank=True, default="", db_default="", verbose_name="BIC", einzeilig=True, person=SELBST
+    )
 
     # Zustellweg für Ladungen (Issue #225): E-Mail mit Unterlagen, Portal
     # (Hinweis-Mail ohne Anhänge, Unterlagen und Rückmeldung in mandari Work)
@@ -2021,9 +2038,10 @@ class SessionPerson(EncryptionMixin, models.Model):
         db_table = "session_persons"
         verbose_name = "Person"
         verbose_name_plural = "Personen"
-        ordering = ["family_name", "given_name"]
+        # Namen sind verschlüsselt (#1695): Listen sortieren nach dem Laden (sortiert())
+        ordering = ["created_at"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         if self.title:
             return f"{self.title} {self.given_name} {self.family_name}"
         return f"{self.given_name} {self.family_name}"
@@ -2042,6 +2060,42 @@ class SessionPerson(EncryptionMixin, models.Model):
     def published_email(self) -> str:
         """E-Mail für die öffentliche OParl-Schnittstelle – nur mit Einwilligung (Issue #319), sonst leer."""
         return self.email if self.contact_publish else ""
+
+
+#: Kontakt- und Bankdaten der Session-Person: bisherige binäre Ablage → neues Feld mit Personenschlüssel (#1696)
+PERSON_UMZUG: dict[str, str] = {
+    "phone_encrypted": "telefon",
+    "address_encrypted": "anschrift",
+    "bank_account_holder_encrypted": "kontoinhaber",
+    "bank_iban_encrypted": "iban",
+    "bank_bic_encrypted": "bic",
+}
+
+
+def _person_lesen(alt: str, neu: str) -> Any:
+    lese_alt = getattr(SessionPerson, f"get_{alt.removesuffix('_encrypted')}_decrypted")
+
+    def lesen(person: SessionPerson) -> str:
+        wert = getattr(person, neu)
+        if wert:
+            return str(wert)
+        return str(lese_alt(person) or "") if getattr(person, alt) else ""
+
+    return lesen
+
+
+def _person_schreiben(alt: str, neu: str) -> Any:
+    def schreiben(person: SessionPerson, klartext: str | None) -> None:
+        setattr(person, neu, klartext or "")
+        setattr(person, alt, None)  # die Kopie mit dem Mandantenschlüssel entfällt
+
+    return schreiben
+
+
+for _alt, _neu in PERSON_UMZUG.items():
+    _basis = _alt.removesuffix("_encrypted")
+    setattr(SessionPerson, f"get_{_basis}_decrypted", _person_lesen(_alt, _neu))
+    setattr(SessionPerson, f"set_{_basis}_encrypted", _person_schreiben(_alt, _neu))
 
 
 class SessionOrganizationMembership(models.Model):
@@ -4437,7 +4491,7 @@ class SessionAttendance(EncryptionMixin, models.Model):
         verbose_name = "Anwesenheit"
         verbose_name_plural = "Anwesenheiten"
         unique_together = ["meeting", "person"]
-        ordering = ["person__family_name"]
+        ordering = ["created_at"]  # Namen verschlüsselt (#1695)
 
     def __str__(self):
         return f"{self.person} - {self.meeting}: {self.status}"
@@ -5633,7 +5687,7 @@ class SessionMonthlyAllowance(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["person", "rate", "period"], name="uniq_session_monthly_allowance")
         ]
-        ordering = ["-period", "person__family_name"]
+        ordering = ["-period", "created_at"]  # Namen verschlüsselt (#1695)
 
     def __str__(self):
         return f"{self.person.display_name}: {self.rate.name} {self.period:%m/%Y}"
@@ -5904,7 +5958,7 @@ class SessionVote(models.Model):
         verbose_name = "Einzelstimme"
         verbose_name_plural = "Einzelstimmen"
         constraints = [models.UniqueConstraint(fields=["agenda_item", "person"], name="uniq_session_vote")]
-        ordering = ["person__family_name", "person__given_name"]
+        ordering = ["created_at"]  # Namen verschlüsselt (#1695)
 
     def __str__(self):
         return f"{self.person.display_name}: {self.get_vote_display()}"
@@ -6033,7 +6087,7 @@ class SessionCircularVote(models.Model):
         verbose_name = "Umlauf-Rücklauf"
         verbose_name_plural = "Umlauf-Rückläufe"
         constraints = [models.UniqueConstraint(fields=["circular", "person"], name="uniq_session_circular_vote")]
-        ordering = ["person__family_name", "person__given_name"]
+        ordering = ["created_at"]  # Namen verschlüsselt (#1695)
 
     def __str__(self):
         return f"{self.person.display_name}: {self.get_vote_display()}"

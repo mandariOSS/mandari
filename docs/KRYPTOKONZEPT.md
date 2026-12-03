@@ -378,6 +378,10 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   Grenze: Nach dem Löschen eines Kontos bleiben `email_index` (in den Sicherungen bis zu deren Frist) und der
   Indexschlüssel bestehen. Die Adresse ist dann nicht mehr lesbar; wer Hauptschlüssel und Sicherung hat, könnte
   aber eine vermutete Adresse daran prüfen.
+- **Session-Person** (Issue #1696): Adresse, Telefon, Anschrift und Bankverbindung mit dem Personenschlüssel
+  (`telefon`, `anschrift`, `kontoinhaber`, `iban`, `bic`; die binäre Altablage `*_encrypted` zieht
+  `inhalte_verschluesseln` um). Namen, Titel und Anrede mit dem Mandantenschlüssel: Sie bleiben nach dem
+  Löschlauf für ausgeschiedene Personen lesbar, weil Niederschriften und Abrechnungen sie aufbewahren.
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

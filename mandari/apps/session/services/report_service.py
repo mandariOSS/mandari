@@ -50,7 +50,7 @@ def attendance_stats(tenant, year, organization=None, *, include_non_public):
             excused=Count("id", filter=Q(status__in=("excused", "declined"))),
             absent=Count("id", filter=Q(status="absent")),
         )
-        .order_by("person__family_name", "person__given_name")
+        .order_by("person_id")
     )
     result = []
     for row in rows:
@@ -65,7 +65,7 @@ def attendance_stats(tenant, year, organization=None, *, include_non_public):
                 "rate": rate,
             }
         )
-    return result
+    return sorted(result, key=lambda zeile: str(zeile["name"]).casefold())  # Namen verschlüsselt (#1695)
 
 
 def meeting_stats(tenant, year, *, include_non_public):

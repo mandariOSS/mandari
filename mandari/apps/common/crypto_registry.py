@@ -270,6 +270,9 @@ ENCRYPTED_FIELDS += (
     # Adresse und Namen des Kontos; Anmeldung über den Blind-Index ``email_index`` (Issue #1696, Schritt 2)
     *_person("accounts.User", "email", "first_name", "last_name"),
     *_person("session.SessionPerson", "contact_consent_evidence"),
+    # Adresse, Kontakt- und Bankdaten der Session-Person (Issue #1696, zweiter Schritt); Namen mit dem
+    # Mandantenschlüssel (bleiben nach dem Löschlauf lesbar), siehe Schritt 2e
+    *_person("session.SessionPerson", "email", "telefon", "anschrift", "kontoinhaber", "iban", "bic"),
     *_person("work.MemberAbsence", "reason"),
     *_person("work.MemberChangeRequest", "reason", "decision_comment"),
     *_person("work.MemberChangeRequest", "request_data", form=Speicherform.JSON),
@@ -414,6 +417,11 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionRole", "description", "name", paths=_SESSION),
     *_text("session.SessionSubmissionUpload", "name", paths=_SESSION),
     *_text("session.SessionTextBlock", "title", paths=_SESSION),
+)
+
+# --- Session-Person: Namen (Issue #1695, Schritt 2e) ------------------------------------------------------------
+ENCRYPTED_FIELDS += (
+    *_text("session.SessionPerson", "title", "given_name", "family_name", "form_of_address", paths=_SESSION),
 )
 
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung

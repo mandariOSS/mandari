@@ -18,6 +18,7 @@ from django.views.generic import (
     UpdateView,
 )
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.params import uuid_param
 
 from ..befehle import ausfuehren
@@ -132,11 +133,11 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
         active = membership_service.active_q(today)
         memberships_qs = org.memberships.select_related("person", "substitute_for")
         if selected_term is not None:
-            context["memberships"] = memberships_qs.filter(legislative_term=selected_term).order_by(
-                "person__family_name"
+            context["memberships"] = sortiert(
+                memberships_qs.filter(legislative_term=selected_term), "person__family_name"
             )
         else:
-            context["memberships"] = memberships_qs.filter(active).order_by("person__family_name")
+            context["memberships"] = sortiert(memberships_qs.filter(active), "person__family_name")
         # Hauptausschuss (Issue #757): Vorsitz bei der bzw. dem HVB, stets nichtöffentlich
         context["main_committee_hint"] = state_law_service.main_committee_hint(org, list(context["memberships"]))
 
@@ -152,7 +153,7 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
             org.memberships.select_related("person")
             .filter(Q(end_date__lt=today) | Q(person__is_active=False, end_date__isnull=True))
             .exclude(start_date__gt=today)
-            .order_by(F("end_date").desc(nulls_last=True), "person__family_name")[:10]
+            .order_by(F("end_date").desc(nulls_last=True), "pk")[:10]
         )
 
         # Recent meetings – nichtöffentliche nur mit NÖ-Sichtrecht
@@ -177,9 +178,9 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
         # Besetzungs-Verwaltung
         context["can_manage"] = self.has_permission("manage_organizations")
         if context["can_manage"]:
-            context["available_persons"] = SessionPerson.objects.filter(
-                tenant=self.session_tenant, is_active=True
-            ).order_by("family_name", "given_name")
+            context["available_persons"] = sortiert(
+                SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True), "family_name", "given_name"
+            )
             context["membership_roles"] = org.memberships.model._meta.get_field("role").choices
             # Nachrücken: Wer schon laufend Mitglied ist, kommt als Nachrücker/in nicht in Frage
             context["current_member_ids"] = set(org.memberships.filter(active).values_list("person_id", flat=True))

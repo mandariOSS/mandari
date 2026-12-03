@@ -121,7 +121,13 @@ class TestSessionBestand:
         assert (
             SessionOrganization.objects.filter(tenant__slug=DEMO_SESSION_SLUG, organization_type="faction").count() == 5
         )
-        sachkundig = SessionPerson.objects.get(tenant__slug=DEMO_SESSION_SLUG, email=PERSON["sofia-sachkundig"].email)
+        sachkundig = SessionPerson.objects.get(
+            pk__in=pks_wo(
+                SessionPerson.objects.filter(tenant__slug=DEMO_SESSION_SLUG),
+                "email",
+                lambda w: w == (PERSON["sofia-sachkundig"].email),
+            )
+        )
         assert set(
             sachkundig.memberships.exclude(organization__organization_type="faction").values_list("role", flat=True)
         ) == {"expert_citizen"}

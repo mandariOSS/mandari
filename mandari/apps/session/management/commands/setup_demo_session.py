@@ -68,7 +68,7 @@ from apps.common.demo_stadt import (
     stabil,
     stadtplan,
 )
-from apps.common.feldverschluesselung import pks_mit
+from apps.common.feldverschluesselung import filtern, pks_mit
 from hub.ris import selectors as ris
 
 if TYPE_CHECKING:
@@ -304,7 +304,8 @@ class Command(BaseCommand):
             )
         )
         self.personen: dict[str, SessionPerson] = {
-            p.email: p for p in SessionPerson.objects.filter(tenant=self.mandant, email__in=[k.email for k in PERSONEN])
+            p.email: p
+            for p in filtern(SessionPerson.objects.filter(tenant=self.mandant), email__in=[k.email for k in PERSONEN])
         }
         for idx, person in enumerate(PERSONEN):
             if person.basis and person.email in self.personen:

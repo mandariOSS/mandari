@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import format_money
 from apps.common.pdf import html_to_pdf
 
@@ -274,8 +275,8 @@ class DeviceGrantCsvExportView(SessionViewMixin, View):
             SessionDeviceGrant.objects.filter(tenant=self.session_tenant)
             .exclude(status="cancelled")
             .select_related("person")
-            .order_by("person__family_name")
         )
+        grants = sortiert(grants, "person__family_name", "person__given_name")  # Namen verschlüsselt (#1695)
         if not grants:
             messages.warning(request, "Keine Zuschüsse vorhanden.")
             return redirect("session:devices", tenant_slug=tenant_slug)

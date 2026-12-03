@@ -61,6 +61,7 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.accounts.models import User  # noqa: E402
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
@@ -199,7 +200,7 @@ resp = admin.post(
     },
 )
 check("Person angelegt -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-person = SessionPerson.objects.get(tenant=tenant, family_name="Mustermann")
+person = SessionPerson.objects.get(pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Mustermann")))
 check("Telefon über Accessor entschlüsselbar", person.get_phone_decrypted() == "0251 4920")
 check("IBAN über Accessor entschlüsselbar", person.get_bank_iban_decrypted() == IBAN)
 
@@ -251,7 +252,7 @@ resp = admin.post(
     f"{base}/persons/create/",
     {"given_name": "Max", "family_name": "Beispiel", "email": "max@example.org", "is_active": "on"},
 )
-person2 = SessionPerson.objects.get(tenant=tenant, family_name="Beispiel")
+person2 = SessionPerson.objects.get(pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Beispiel")))
 
 # =============================================================================
 # Phase C: Besetzungs-CRUD + Nachrücker

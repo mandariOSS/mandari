@@ -673,7 +673,7 @@ def voting_members(circular: SessionCircularResolution):
             substitute_for__isnull=True,
         )
         .select_related("person")
-        .order_by("person__family_name", "person__given_name")
+        .order_by("person__created_at")  # Namen verschlüsselt (#1695)
     )
 
 

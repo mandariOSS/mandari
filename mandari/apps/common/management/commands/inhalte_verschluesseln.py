@@ -83,6 +83,8 @@ class Command(BaseCommand):
 
         if not rueckwaerts and (not options["feld"] or "accounts.User.email" in options["feld"]):
             self._email_indizes(bool(options["dry_run"]))
+        if not options["feld"]:
+            self._session_person_umzug(rueckwaerts, bool(options["dry_run"]))
 
         gesamt: Counter[str] = Counter()
         self.stdout.write(
@@ -106,6 +108,50 @@ class Command(BaseCommand):
         logger.warning("Inhalte umgestellt", extra={"modus": modus, **dict(gesamt)})
         if gesamt["unlesbar"]:
             raise CommandError("Unlesbare Werte gefunden (Kennungen oben). Stimmen die Schlüssel?")
+
+    def _session_person_umzug(self, rueckwaerts: bool, dry_run: bool) -> None:
+        """
+        Kontakt- und Bankdaten der Session-Person (Issue #1696): aus der bisherigen binären Ablage (Mandantenschlüssel)
+        in die Felder mit dem Personenschlüssel – oder, mit ``--rueckwaerts``, zurück. Je Person eine Transaktion.
+        """
+        from django.db.models import Q
+
+        from apps.common.encryption import TenantEncryption
+        from apps.session.models import PERSON_UMZUG, SessionPerson
+
+        if rueckwaerts:
+            bedingung = Q()
+            for neu in PERSON_UMZUG.values():
+                bedingung |= ~Q(**{neu: ""})
+        else:
+            bedingung = Q()
+            for alt in PERSON_UMZUG:
+                bedingung |= Q(**{f"{alt}__isnull": False})
+        kennungen = list(SessionPerson._base_manager.filter(bedingung).values_list("pk", flat=True))
+        if not dry_run:
+            for pk in kennungen:
+                with transaction.atomic():
+                    person = SessionPerson._base_manager.select_for_update().select_related("tenant").get(pk=pk)
+                    felder: list[str] = []
+                    for alt, neu in PERSON_UMZUG.items():
+                        basis = alt.removesuffix("_encrypted")
+                        if rueckwaerts:
+                            wert = str(getattr(person, neu) or "")
+                            if wert:
+                                setattr(person, alt, TenantEncryption(person.tenant).encrypt(wert))
+                                setattr(person, neu, "")
+                                felder += [alt, neu]
+                        elif getattr(person, alt):
+                            wert = getattr(person, f"get_{basis}_decrypted")()
+                            getattr(person, f"set_{basis}_encrypted")(wert)  # neues Feld, bisherige Ablage leer
+                            felder += [alt, neu]
+                    if felder:
+                        person.save(update_fields=felder)
+        richtung = "zurück in die bisherige Ablage" if rueckwaerts else "in die Felder mit Personenschlüssel"
+        self.stdout.write(
+            f"Session-Personen mit Kontakt- oder Bankdaten {richtung}: {len(kennungen)}"
+            f"{' (Trockenlauf)' if dry_run else ''}"
+        )
 
     def _email_indizes(self, dry_run: bool) -> None:
         """

@@ -396,7 +396,9 @@ def test_stammdaten_ereignisweg_gleicht_vollbau_und_spiegel(
 
     spec = _start(welt)
     tenant = welt.tenant
-    petra = SessionPerson.objects.get(tenant=tenant, family_name="Muster")
+    petra = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Muster"))
+    )
     periode = SessionLegislativeTerm.objects.get(tenant=tenant)
 
     def schritt(aenderung: Callable[[Any], None]) -> None:

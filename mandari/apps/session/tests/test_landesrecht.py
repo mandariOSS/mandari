@@ -25,6 +25,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import (
     SessionAgendaItem,
     SessionAttendance,
@@ -33,6 +34,7 @@ from apps.session.models import (
     SessionBody,
     SessionMeeting,
     SessionOrganization,
+    SessionPerson,
     SessionStateProfile,
     SessionStateProfileVersion,
 )
@@ -347,7 +349,9 @@ def test_einspruch_in_drei_varianten_und_einberufungsverlangen() -> None:
 
 
 def _rolle(w: Welt, name: str, rolle: str, *, remote: bool) -> SessionAttendance:
-    zeile = SessionAttendance.objects.get(meeting=w.sitzung, person__family_name=name)
+    zeile = SessionAttendance.objects.get(
+        meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name=name)
+    )
     zeile.role = rolle
     zeile.participation_mode = (
         SessionAttendance.PARTICIPATION_REMOTE if remote else SessionAttendance.PARTICIPATION_IN_PERSON
