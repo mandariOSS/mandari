@@ -18,6 +18,7 @@ Fachlogik steht hier, die Ansichten (``views.py``) lesen nur die Anfrage und ruf
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, time, timedelta
 from typing import Any, Final
 
@@ -81,6 +82,37 @@ def darf_aendern(membership: Any, termin: Termin) -> bool:
     if termin.created_by_id == membership.pk:
         return darf_anlegen(membership) or bool(membership.has_permission(VERWALTEN))
     return termin.visibility != Termin.PRIVAT and bool(membership.has_permission(VERWALTEN))
+
+
+#: Dateiname eines Termins im Kalenderprogramm: kein Schrägstrich, keine Steuerzeichen
+_DATEINAME = re.compile(r"[^/\\\x00-\x1f\x7f]{1,255}")
+DATEINAME_UNGUELTIG: Final = "Dieser Dateiname ist für einen Termin nicht möglich."
+DATEINAME_VERGEBEN: Final = "Diesen Dateinamen trägt in der Organisation schon ein Termin."
+
+
+def dateiname_fehler(organization_id: Any, name: str) -> str | None:
+    """
+    Warum ein Termin aus einem Kalenderprogramm (CalDAV) diesen Dateinamen nicht tragen kann, oder ``None``.
+
+    Der Name muss in der ganzen Organisation eindeutig sein, auch gegenüber Terminen, die die Person nicht sieht, und
+    gegenüber den Namen, die Termine ohne eigenen Namen tragen (``<Kennung>.ics``): Die Kalender der Mitglieder
+    überschneiden sich, und ein doppelter Name würde dort einen Termin verdecken.
+    """
+    import uuid
+
+    if not _DATEINAME.fullmatch(name) or name in (".", ".."):
+        return DATEINAME_UNGUELTIG
+    try:
+        kennung = uuid.UUID(name.removesuffix(".ics"))
+    except ValueError:
+        kennung = None
+    if kennung is not None and Termin.objects.filter(organization_id=organization_id, pk=kennung).exists():
+        return DATEINAME_VERGEBEN
+    for termin in Termin.objects.filter(organization_id=organization_id, ical_name_encrypted__isnull=False):
+        ablage: Any = termin
+        if ablage.get_ical_name_decrypted() == name:
+            return DATEINAME_VERGEBEN
+    return None
 
 
 def mitglieder(organization_id: Any) -> QuerySet[Any]:
