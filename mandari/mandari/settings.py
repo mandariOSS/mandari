@@ -101,7 +101,7 @@ MANDARI_MODULE = _module_aus_umgebung(os.environ)
 # Adressen, web-public nur die des Bürgerportals (eigener Dienst mit eigenem Pool und eigenen Grenzen)
 from apps.common import prozessrolle as _prozessrolle  # noqa: E402
 
-PROZESSROLLE = _prozessrolle.aus_umgebung(os.environ)
+PROZESSROLLE = _prozessrolle.aus_umgebung(os.environ, MANDARI_MODULE)
 
 
 # Application definition

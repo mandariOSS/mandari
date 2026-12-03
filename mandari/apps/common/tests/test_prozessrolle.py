@@ -18,6 +18,12 @@ def test_rolle_aus_der_umgebung() -> None:
     assert prozessrolle.aus_umgebung({"PROZESSROLLE": " Web-Public "}) == "web-public"
     with pytest.raises(ImproperlyConfigured, match="web-app oder web-public"):
         prozessrolle.aus_umgebung({"PROZESSROLLE": "worker"})
+    # Ohne Bürgerportal startet die Rolle nicht
+    alle = frozenset(module.MODULE)
+    assert prozessrolle.aus_umgebung({"PROZESSROLLE": "web-public"}, alle) == "web-public"
+    assert prozessrolle.aus_umgebung({}, frozenset({module.WORK})) == "web-app"
+    with pytest.raises(ImproperlyConfigured, match="MODUL_PORTAL"):
+        prozessrolle.aus_umgebung({"PROZESSROLLE": "web-public"}, alle - {module.PORTAL})
 
 
 @pytest.mark.parametrize(
@@ -25,6 +31,9 @@ def test_rolle_aus_der_umgebung() -> None:
     [
         ("/", True),
         ("/insight/", True),
+        # Ingress mit pathType Prefix: /insight ohne Schrägstrich, Django leitet weiter
+        ("/insight", True),
+        ("/public", True),
         ("/insight/vorgaenge/123/", True),
         ("/insight/k/musterstadt/", True),
         ("/public/protokolle/", True),
@@ -111,3 +120,8 @@ def test_anfragen_in_der_rolle_web_public(client, settings) -> None:  # type: ig
     assert client.get("/admin/").status_code == 404
     assert client.get("/accounts/login/").status_code == 404
     assert client.get("/health/live/").status_code == 200
+    # Seiten des Portals kommen durch: die Kommunenauswahl und die Weiterleitung ohne Schrägstrich
+    assert client.get("/insight/").status_code == 200
+    antwort = client.get("/insight")
+    assert antwort.status_code == 301
+    assert antwort["Location"].endswith("/insight/")

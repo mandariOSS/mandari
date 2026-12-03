@@ -104,7 +104,7 @@ app:
 webPublic:
   enabled: false
   replicas: 1
-  # Datenbankverbindungen je Pod (DB_POOL_MAX); leer = Vorgabe der Anwendung (10)
+  # Datenbankverbindungen je Pod (DB_POOL_MAX); leer = wie die Anwendung (Vorgabe 10 oder app.extraEnv)
   dbPoolMax: ""
   resources:
     requests:
@@ -114,6 +114,8 @@ webPublic:
       memory: 2Gi
   nodeSelector: {}
   tolerations: []
+  # Die Pods binden media und files ein wie die Anwendung. Mit persistence.accessMode ReadWriteOnce auf mehreren
+  # Knoten an die Anwendung binden (podAffinity wie bei worker.affinity) oder ReadWriteMany verwenden.
   affinity: {}
 
 # Marketing-Website (Wagtail) – optional. Das Image lauscht auf Port 8001, läuft ohne eigenen

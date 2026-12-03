@@ -7,6 +7,10 @@ nodeSelector, tolerations, affinity, wahlweise dbPoolMax), rolle (PROZESSROLLE, 
 */}}
 {{- define "mandari.webRolle" -}}
 {{- $root := .root -}}
+{{- /* Was die Rolle selbst setzt, kommt nicht noch einmal aus app.extraEnv (keine doppelten Namen) */ -}}
+{{- $ohne := list -}}
+{{- if .rolle }}{{ $ohne = append $ohne "PROZESSROLLE" }}{{ end -}}
+{{- if .werte.dbPoolMax }}{{ $ohne = append $ohne "DB_POOL_MAX" }}{{ end -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -74,7 +78,7 @@ spec:
           securityContext:
             {{- toYaml $root.Values.securityContext | nindent 12 }}
           env:
-            {{- include "mandari.appEnv" $root | nindent 12 }}
+            {{- include "mandari.appEnvMit" (dict "root" $root "ocrMemoryLimitMb" $root.Values.files.ocrMemoryLimitMb "ohne" $ohne) | nindent 12 }}
             {{- with .rolle }}
             # Prozessrolle (apps/common/prozessrolle.py): nur die Adressen des Bürgerportals
             - name: PROZESSROLLE

@@ -51,6 +51,10 @@ APP_IMAGE_SERVICES="worker worker-heavy worker-live"
 # Nicht definierte Dienste werden übersprungen.
 EARLY_WORKER_SERVICES="worker worker-heavy worker-live"
 
+# Weitere Webprozesse mit dem Anwendungs-Image (Prozessrolle web-public, Issue #1593): tauschen direkt nach der
+# Anwendung und mit ihr zurück. Nur, wenn Compose den Dienst kennt (Profil web-public aktiv).
+WEB_SERVICES="web-public"
+
 # Anwendungs-Images mit IMAGE_TAG; nur falls "docker compose config --images" nichts liefert
 APP_IMAGES_DEFAULT="ghcr.io/mandarioss/mandari ghcr.io/mandarioss/ingestor ghcr.io/mandarioss/website"
 RELEASES_URL="https://github.com/mandariOSS/mandari/releases"
@@ -418,6 +422,17 @@ start_early_workers() {
     done
 }
 
+# Weitere Webprozesse (WEB_SERVICES) wie die Anwendung tauschen. Wird einer nicht gesund, beantwortet die Anwendung
+# das Portal (zweites Ziel in PORTAL_UPSTREAMS); das Update bricht deshalb nicht ab.
+swap_web_services() {
+    local svc
+    for svc in $(defined_services "$WEB_SERVICES"); do
+        if ! swap_container "$svc" "${COMPOSE_PROJECT_NAME}-$svc" 45; then
+            warn "$svc nicht gesund — das Portal beantwortet mandari. Prüfe: docker logs ${COMPOSE_PROJECT_NAME}-$svc"
+        fi
+    done
+}
+
 # APP_IMAGE_SERVICES, die nicht schon als Worker gestartet wurden, auf das neue Image bringen
 update_app_image_services() {
     local svc
@@ -649,6 +664,7 @@ if [ "$DO_ROLLBACK" = true ]; then
 
     log "Container tauschen..."
     swap_container mandari mandari 45 || true
+    swap_web_services
     swap_container website mandari-website 30 || true
 
     # Ingestor, Worker und übrige Dienste mit dem Anwendungs-Image ebenfalls zurück
@@ -691,6 +707,8 @@ if [ "$DRY_RUN" = true ]; then
     info "Nach den Migrationen vor der Anwendung gestartet: ${CYAN}${dry_run_early:-keine}${NC}"
     dry_run_app_services=$(defined_services "$APP_IMAGE_SERVICES")
     info "Nach den Migrationen auf das neue Image: ${CYAN}${dry_run_app_services:-keine}${NC}"
+    dry_run_web=$(defined_services "$WEB_SERVICES")
+    info "Mit der Anwendung getauscht: ${CYAN}${dry_run_web:-keine}${NC}"
 
     echo ""
     dry_run_images=true
@@ -863,6 +881,9 @@ if [ -f "$SCRIPT_DIR/deploy/scripts/verify_deploy.py" ]; then
         error "Update fehlgeschlagen. Mandari auf vorherige Version zurückgesetzt. Prüfe: $UPDATE_LOG"
     fi
 fi
+
+# Prozessrolle web-public (Issue #1593): erst nach bestandener Prüfung der Anwendung auf den neuen Stand
+swap_web_services
 
 # Website (Wagtail)
 if ! swap_container website mandari-website 30; then

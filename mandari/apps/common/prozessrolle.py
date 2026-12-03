@@ -43,11 +43,17 @@ ROLLEN: Final = (WEB_APP, WEB_PUBLIC)
 BETRIEB: Final = ("health/", "metrics/", "static/", "media/")
 
 
-def aus_umgebung(umgebung: Mapping[str, str]) -> str:
-    """Rolle nach ``PROZESSROLLE`` in ``umgebung`` (für ``settings.PROZESSROLLE``); ohne Angabe ``web-app``."""
+def aus_umgebung(umgebung: Mapping[str, str], module_an: frozenset[str] | None = None) -> str:
+    """
+    Rolle nach ``PROZESSROLLE`` in ``umgebung`` (für ``settings.PROZESSROLLE``); ohne Angabe ``web-app``. Mit
+    ``module_an`` (``settings.MANDARI_MODULE``) startet ``web-public`` nicht ohne Bürgerportal: Der Dienst hätte
+    keine Adressen, und Daphne führt die Systemprüfung beim Start nicht aus.
+    """
     rolle = (umgebung.get("PROZESSROLLE") or WEB_APP).strip().lower()
     if rolle not in ROLLEN:
         raise ImproperlyConfigured(f"PROZESSROLLE muss {' oder '.join(ROLLEN)} sein, nicht {rolle!r}.")
+    if rolle == WEB_PUBLIC and module_an is not None and module.PORTAL not in module_an:
+        raise ImproperlyConfigured("PROZESSROLLE=web-public braucht das Bürgerportal (MODUL_PORTAL=an).")
     return rolle
 
 
@@ -62,9 +68,13 @@ def erlaubte_pfade() -> tuple[str, ...]:
 
 
 def erlaubt(pfad: str) -> bool:
-    """Beantwortet ``web-public`` diese Adresse (``request.path_info``)? Die Wurzel ``/`` leitet ins Portal weiter."""
+    """
+    Beantwortet ``web-public`` diese Adresse (``request.path_info``)? Die Wurzel ``/`` leitet ins Portal weiter, und
+    ``/insight`` ohne Schrägstrich gehört dazu (ein Ingress mit ``pathType: Prefix`` schickt es her; Django leitet auf
+    ``/insight/`` weiter).
+    """
     rest = pfad.lstrip("/")
-    return rest == "" or rest.startswith(erlaubte_pfade())
+    return rest == "" or f"{rest}/".startswith(erlaubte_pfade())
 
 
 class NurBuergerportalMiddleware:
