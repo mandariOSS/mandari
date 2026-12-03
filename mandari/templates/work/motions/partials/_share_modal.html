@@ -172,7 +172,7 @@
                         Erweiterte Freigaben
                     </a>
                     {# Freigaben an andere Organisationen (Issue #582) auf eigener Seite #}
-                    <a x-show="shareMotionId" :href="shareMotionId ? `/work/{{ organization.slug }}/documents/${shareMotionId}/organisationen/` : '#'"
+                    <a x-show="shareMotionId" :href="shareMotionId ? '/work/{{ organization.slug }}/documents/' + shareMotionId + '/organisationen/' : '#'"
                        class="text-sm text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300">
                         Mit anderen Organisationen teilen
                     </a>

@@ -43,7 +43,7 @@
         <form hx-post="{% url 'work:faction_item_panel_action' org_slug=org_slug meeting_id=meeting.id item_id=item.id %}"
               hx-vals='{"action": "create_task"}'
               hx-target="#agenda-panel-content" hx-swap="innerHTML"
-              @htmx:after-request="if($event.detail.successful) { showTaskForm = false; }"
+              @htmx:after-request="$event.detail.successful && (showTaskForm = false)"
               class="space-y-2 bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3">
             {% csrf_token %}
             {% idempotenzschluessel %}
@@ -109,7 +109,7 @@
             <i data-lucide="upload" class="w-4 h-4 text-gray-400"></i>
             <span class="text-xs text-gray-500">Datei hochladen...</span>
             <input type="file" name="file" class="hidden"
-                   @change="if($el.files.length) $el.closest('form').requestSubmit()">
+                   @change="$el.files.length && $el.closest('form').requestSubmit()">
         </label>
     </form>
     {% endif %}

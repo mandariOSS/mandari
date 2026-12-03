@@ -96,6 +96,11 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    erstellen. Der Token (64 Zeichen) wird genau einmal angezeigt und sicher übergeben.
    Technisch ist das ein `SessionAPIToken` mit `can_submit_applications`; gespeichert wird nur
    der SHA-256-Hash. Tokens lassen sich mit Ablaufdatum versehen und jederzeit zurückziehen.
+   Für einen Tokenwechsel erneuert die Verwaltung den Zugang (*Erneuern*, Befehl `session.api_token.renew`, #1723):
+   Derselbe Zugang bekommt ein neues Token, das bisherige gilt sofort nicht mehr. Einreichungen, die mit dem Zugang
+   eingingen, bleiben ihm zugeordnet; die Fraktion trägt nur das neue Token ein und sieht ihren Rückmeldestand
+   weiter, auch aus einer anderen mandari-Installation (#542). Zurückgezogene oder abgelaufene Zugänge lassen sich
+   nicht erneuern (409).
 2. **Fraktion** (Work): *Organisationseinstellungen → Verwaltung* → Token einfügen. Er wird
    sofort geprüft; es entsteht eine `AdministrationConnection` (Organisation ↔ Verwaltung,
    Token-Hash, Präfix). Recht: `faction.manage`.

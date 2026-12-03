@@ -40,11 +40,13 @@ Alpine.data('documentText', documentText)
 
 // ---- Satz B (#174): Fraktionssitzung, TOP-Panel, Fraktions-Einstellungen ----------
 import { agendaItemPanel } from '../alpine/agenda-item-panel'
+import { beschreibungGrenze } from '../alpine/beschreibung-grenze'
 import { deleteConfirmation } from '../alpine/delete-confirmation'
 import { factionDetail } from '../alpine/faction-detail'
 import { factionTitlePreview } from '../alpine/faction-title-preview'
 import { fsTagesordnung } from '../alpine/fs-tagesordnung'
 import { fsTopEntwurf } from '../alpine/fs-top-entwurf'
+import { tagListe } from '../alpine/tag-liste'
 
 Alpine.data('agendaItemPanel', agendaItemPanel)
 Alpine.data('deleteConfirmation', deleteConfirmation)
@@ -52,6 +54,10 @@ Alpine.data('factionDetail', factionDetail)
 Alpine.data('factionTitlePreview', factionTitlePreview)
 Alpine.data('fsTagesordnung', fsTagesordnung)
 Alpine.data('fsTopEntwurf', fsTopEntwurf)
+// Zähler unter der TOP-Beschreibung, vorher Inline-Objekt mit Methode (#172)
+Alpine.data('beschreibungGrenze', beschreibungGrenze)
+// Tags beim Anlegen einer Aufgabe, vorher Inline-Objekt mit JSON.parse (#172)
+Alpine.data('tagListe', tagListe)
 
 // ---- Ausgelagerte Inline-Skripte (#172, CSP ohne unsafe-inline) ----------------------------
 import { letterheadForm } from '../alpine/letterhead-form'
@@ -80,6 +86,7 @@ import { registerNoeStore } from '../alpine/noe-sichtschutz'
 registerNoeStore(Alpine)
 
 // ---- Neuer Rahmen (#852): Leiste, Raum-Dialog, Blatt „Mehr“, Glocke, Personenmenü -----------------
+import { workAltRahmen } from '../alpine/dokument-ansicht'
 import { workGlocke, workGruppe, workNeu, workPerson, workRahmen } from '../alpine/work-rahmen'
 
 Alpine.data('workRahmen', workRahmen)
@@ -87,6 +94,8 @@ Alpine.data('workGruppe', workGruppe)
 Alpine.data('workGlocke', workGlocke)
 Alpine.data('workPerson', workPerson)
 Alpine.data('workNeu', workNeu)
+// Bisheriger Rahmen (templates/work/base_work_alt.html): Seitenleiste und Dokumentansicht, vorher Inline-Objekt (#172)
+Alpine.data('workAltRahmen', workAltRahmen)
 
 // ---- Anzeige automatisch speichernder htmx-Formulare (Aufgaben-Panel, #854) ----------------------
 import { autosaveAnzeige } from '../alpine/autosave-anzeige'

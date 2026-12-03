@@ -409,7 +409,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
             context["freigabe"] = four_eyes_service.evaluate(four_eyes_service.PROCESS_PAPER, paper, self.session_user)
 
         # Fassungen (Issue #226): neueste und beschlossene Fassung für die Seitenleiste
-        context.update(paper_version_service.detail_context(paper, context["permission_checker"].permissions))
+        context.update(paper_version_service.detail_context(paper, permissions))
         return context
 
 

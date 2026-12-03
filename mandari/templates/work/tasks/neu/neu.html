@@ -82,7 +82,7 @@ Kontext: TaskCreateView; die bisherige Seite bleibt work/tasks/create.html.
     </fieldset>
 
     {{ form.tags_list|json_script:"task-tags" }}
-    <fieldset x-data="{ tags: JSON.parse(document.getElementById('task-tags').textContent), newTag: '' }">
+    <fieldset x-data="tagListe" data-quelle="task-tags">
         <c-form.beschriftung als="legend">Tags</c-form.beschriftung>
         <ul class="mt-2 flex flex-wrap gap-2" x-show="tags.length" x-cloak>
             <template x-for="(tag, index) in tags" :key="index">
@@ -94,11 +94,11 @@ Kontext: TaskCreateView; die bisherige Seite bleibt work/tasks/create.html.
         </ul>
         <div class="mt-2 flex gap-2 max-w-sm">
             <label for="aufgabe-tag" class="sr-only">Neuer Tag</label>
-            <input id="aufgabe-tag" type="text" x-model="newTag" @keydown.enter.prevent="if(newTag.trim()) { tags.push(newTag.trim()); newTag=''; }" placeholder="Neuer Tag"
+            <input id="aufgabe-tag" type="text" x-model="newTag" @keydown.enter.prevent="hinzufuegen" placeholder="Neuer Tag"
                    class="flex-1 min-w-0 h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
-            <c-ui.button variant="secondary" size="sm" @click="if(newTag.trim()) { tags.push(newTag.trim()); newTag=''; }">Hinzufügen</c-ui.button>
+            <c-ui.button variant="secondary" size="sm" @click="hinzufuegen">Hinzufügen</c-ui.button>
         </div>
-        <input type="hidden" name="tags" :value="JSON.stringify(tags)">
+        <input type="hidden" name="tags" :value="tagsJson">
     </fieldset>
 
     <div class="flex flex-wrap items-center gap-4 pt-2">
