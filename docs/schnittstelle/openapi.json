@@ -15703,6 +15703,160 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.appointment_poll.revoke_link/v1": {
+      "post": {
+        "operationId": "befehl_work_appointment_poll_revoke_link_v1",
+        "summary": "Link für Gäste einer Terminumfrage widerrufen",
+        "description": "Widerruft den Link für Gäste einer Terminumfrage (Issue #1489); auch die eigenen Links der Gäste gelten danach nicht mehr, ihre Antworten bleiben in der Umfrage. Die Quittung sagt unter revoked, ob es einen Link gab. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.appointment_poll.revoke_link",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.appointment_poll.revoke_link.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.appointment_poll.share_link/v1": {
+      "post": {
+        "operationId": "befehl_work_appointment_poll_share_link_v1",
+        "summary": "Link für Gäste einer Terminumfrage einschalten",
+        "description": "Schaltet einen Link ein, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Der Link ist signiert, gespeichert wird kein Token; die Seite der Umfrage zeigt ihn allen, die sie ändern dürfen. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.appointment_poll.share_link",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.appointment_poll.share_link.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.approval.decide/v1": {
       "post": {
         "operationId": "befehl_work_approval_decide_v1",
@@ -63139,6 +63293,16 @@
             ],
             "format": "date"
           },
+          "results_visibility": {
+            "title": "Antworten der anderen sichtbar",
+            "description": "Wann Gefragte und Gäste die Antworten der anderen sehen: immer, erst nach der eigenen Antwort oder erst nach der Antwortfrist; ohne Angabe immer. Bei „immer“ sehen Gäste ohne Konto die Zahl der Antworten je Vorschlag schon vor ihrer eigenen Antwort. Wer die Umfrage ändern darf, sieht sie immer.",
+            "type": "string",
+            "enum": [
+              "immer",
+              "nach_antwort",
+              "nach_frist"
+            ]
+          },
           "ask": {
             "title": "Wen fragen Sie?",
             "description": "Alle Mitglieder, die Teilnehmenden einer Sitzungsart oder ausgewählte Mitglieder; ohne Angabe alle.",
@@ -63366,6 +63530,56 @@
                 "choice": "notfalls"
               }
             ]
+          }
+        ]
+      },
+      "befehl.work.appointment_poll.revoke_link.v1": {
+        "title": "Link für Gäste einer Terminumfrage widerrufen",
+        "description": "Widerruft den Link für Gäste einer Terminumfrage (Issue #1489); auch die eigenen Links der Gäste gelten danach nicht mehr, ihre Antworten bleiben in der Umfrage. Die Quittung sagt unter revoked, ob es einen Link gab. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointment_poll"
+        ],
+        "properties": {
+          "appointment_poll": {
+            "title": "Terminumfrage",
+            "description": "Kennung der Terminumfrage.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.appointment_poll.share_link.v1": {
+        "title": "Link für Gäste einer Terminumfrage einschalten",
+        "description": "Schaltet einen Link ein, über den Gäste ohne Konto an der Terminumfrage teilnehmen (Issue #1489): Sie sehen nur diese Umfrage, nennen einen Namen und antworten je Vorschlag. Ein neuer Link ersetzt den bisherigen. Der Link ist signiert, gespeichert wird kein Token; die Seite der Umfrage zeigt ihn allen, die sie ändern dürfen. Die Quittung sagt unter renewed, ob es schon einen Link gab. Nur die Person selbst, nicht eine Anwendung in ihrem Namen. Recht in der Organisation: Öffentliche Sitzungen anzeigen; ändern darf, wer die Umfrage angelegt hat und weiter Termine anlegen darf, oder wer alle Termine verwaltet. Eine abgeschlossene Umfrage bekommt keinen Link (422). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointment_poll"
+        ],
+        "properties": {
+          "appointment_poll": {
+            "title": "Terminumfrage",
+            "description": "Kennung der Terminumfrage.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "appointment_poll": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
           }
         ]
       },

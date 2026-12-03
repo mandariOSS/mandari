@@ -410,6 +410,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.appointment_poll.add_proposal": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.decide": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.delete": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment_poll.share_link": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.appointment_poll.revoke_link": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.reply": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.close": (COMMAND, "apps.work", frozenset({INTERN})),
