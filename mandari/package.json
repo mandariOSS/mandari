@@ -24,6 +24,7 @@
     "@alpinejs/collapse": "^3.17.5",
     "@alpinejs/csp": "^3.17.5",
     "@alpinejs/focus": "^3.17.5",
+    "@matrix-org/matrix-sdk-crypto-wasm": "19.1.0",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-collaboration": "^3.35.1",
     "@tiptap/extension-collaboration-caret": "^3.35.1",

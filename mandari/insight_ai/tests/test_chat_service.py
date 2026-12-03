@@ -401,7 +401,8 @@ def test_zu_lange_nachricht_endet_vor_den_filtern(monkeypatch: pytest.MonkeyPatc
     assert fake.endpunkte == []
     nutzung = ChatUsage.objects.get()
     assert nutzung.filter_result == "spam_blocked"
-    assert len(nutzung.message) == 500
+    # Kein Fragetext in der Datenbank (Issue #1767)
+    assert nutzung.message == ""
 
 
 @pytest.mark.django_db(transaction=True)
@@ -641,3 +642,68 @@ def test_anbieter_ohne_werkzeuge_antwortet_trotzdem(monkeypatch: pytest.MonkeyPa
     assert ergebnis["response"] == "Allgemeine Antwort ohne Werkzeuge."
     assert [("tools" in a, a["model"]) for a in anfragen] == [(True, "modell"), (False, "modell")]
     assert ergebnis["rounds"] == 1 and ergebnis["prompt_tokens"] == 900 and ergebnis["tool_calls"] == []
+
+
+# --- KI-Assistent abschaltbar, keine Fragetexte (Issue #1767) ---------------------------------------------------
+
+
+def test_abgeschalteter_assistent_antwortet_nicht(
+    monkeypatch: pytest.MonkeyPatch, settings: Any, stadt: Musterstadt
+) -> None:
+    """Mit INSIGHT_KI_ASSISTENT=false gibt es keine Antwort, obwohl die KI im Bürgerportal eingerichtet ist."""
+    fake = anbieter(monkeypatch, "Antwort")
+    client, _ = _besucher_mit_einwilligung(stadt)
+    settings.INSIGHT_KI_ASSISTENT = False
+
+    antwort = _fragen(client, "Welche Gremien gibt es?")
+
+    assert (antwort.status_code, antwort.json()["error"]) == (503, "ai_unavailable")
+    assert fake.aufrufe == [] and not ChatUsage.objects.exists()
+    # Zusammenfassungen und Verortung hängen weiter am Endpunkt des Bürgerportals
+    assert endpunkt_fuer_insight() is not None
+
+
+def test_abgeschalteter_assistent_seite_und_navigation(settings: Any, stadt: Musterstadt) -> None:
+    _ki_einrichten()
+    client = Client()
+    sitzung = client.session
+    sitzung["active_body_id"] = str(stadt.body.pk)
+    sitzung.save()
+    chat = reverse("insight_core:insight:chat")
+
+    an = client.get(chat).content.decode()
+    settings.INSIGHT_KI_ASSISTENT = False
+    aus = client.get(chat).content.decode()
+
+    assert f'href="{chat}' in an and "derzeit abgeschaltet" not in an
+    assert "derzeit abgeschaltet" in aus
+    assert f'href="{chat}' not in aus
+
+
+def test_frage_wird_nicht_gespeichert_doppelte_frage_trotzdem_erkannt(
+    monkeypatch: pytest.MonkeyPatch, stadt: Musterstadt
+) -> None:
+    anbieter(monkeypatch, "Erste Antwort.", "Zweite Antwort.")
+    client, _ = _besucher_mit_einwilligung(stadt)
+
+    assert _fragen(client, "Welche Gremien gibt es?").status_code == 200
+    zweite = _fragen(client, "  Welche Gremien gibt es?  ")
+
+    assert zweite.status_code == 422 and "bereits gestellt" in zweite.json()["message"]
+    assert set(ChatUsage.objects.values_list("message", flat=True)) == {""}
+    assert _fragen(client, "Und welche Ausschüsse?").status_code == 200
+
+
+def test_aufraeumen_loescht_nach_acht_tagen_und_leert_alte_fragetexte() -> None:
+    from django.core.management import call_command
+
+    def eintrag(text: str) -> ChatUsage:
+        return ChatUsage.objects.create(session_key="s", ip_address="203.0.113.9", message=text, rounds=1)
+
+    alt = eintrag("alte Frage")
+    ChatUsage.objects.filter(pk=alt.pk).update(created_at=timezone.now() - timedelta(days=8, hours=1))
+    frisch = eintrag("frische Frage")
+
+    call_command("chat_nutzung_aufraeumen", "--trotz-zeitplan")
+
+    assert list(ChatUsage.objects.values_list("pk", "message")) == [(frisch.pk, "")]

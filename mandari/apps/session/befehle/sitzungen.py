@@ -361,7 +361,10 @@ def sitzungsformate_speichern(kontext: Kontext) -> HandlerResult:
         fehlend = [name for name in NACHWEIS if not getattr(mandant, name)]
         if fehlend:
             raise CommandError.rules([(name, NACHWEIS_UNVOLLSTAENDIG) for name in fehlend])
-    mandant.save()
+    # Angaben der Körperschaft für die Schnittstelle melden ihre Änderung (Änderungsfeed, Issue #1229)
+    with hub_events.track(mandant) as tracked:
+        tracked.body()
+        mandant.save()
     nachher = _stand(mandant)
     aenderungen = {
         name: {"alt": vorher[name], "neu": nachher[name]}
