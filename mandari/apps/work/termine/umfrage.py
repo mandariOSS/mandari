@@ -358,7 +358,7 @@ def sitzungsarten_zur_wahl(membership: Any) -> list[Any]:
     """Sitzungsarten, in denen die Sitzung entstehen kann: aktive, die das Mitglied sieht, die Standardart zuerst."""
     from apps.work.faction.sitzungsarten import sichtbare_arten
 
-    return list(sichtbare_arten(membership).filter(is_active=True).order_by("-is_default", "position", "name"))
+    return list(sichtbare_arten(membership).filter(is_active=True).order_by("-is_default", "position", "created_at"))
 
 
 @transaction.atomic
@@ -610,7 +610,7 @@ class UmfrageForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.membership = membership
         felder: Any = self.fields
-        arten = arten_mit_teilnahme(membership).filter(is_active=True).order_by("position", "name")
+        arten = arten_mit_teilnahme(membership).filter(is_active=True).order_by("position", "created_at")
         felder["meeting_type"].queryset = arten
         felder["gefragte"].queryset = termine.mitglieder(membership.organization_id).exclude(pk=membership.pk)
         self.arten = list(arten)

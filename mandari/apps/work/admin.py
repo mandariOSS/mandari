@@ -924,7 +924,8 @@ class FactionAgendaItemAttachmentAdmin(ReadOnlyAdminMixin, ModelAdmin):
 
     list_display = ("filename", "agenda_item", "file_size_display", "created_at")
     list_filter = ("created_at",)
-    search_fields = ("filename", "agenda_item__title")
+    # Dateiname und TOP-Titel sind verschlüsselt (#1695): Suche über die Organisation
+    search_fields = ("agenda_item__meeting__organization__name",)
     # Ohne Dateifeld: TOP-Anhänge gehen nur über die zugriffsgeprüfte Work-View hinaus (apps/work/files.py)
     exclude = ("file",)
     readonly_fields = ("id", "agenda_item", "filename", "mime_type", "file_size", "uploaded_by", "created_at")
@@ -951,11 +952,12 @@ class FactionMeetingTypeAdmin(NoAddAdminMixin, ModelAdmin):
 
     list_display = ("name", "organization", "is_default", "is_active", "number_start", "position")
     list_filter = ("is_default", "is_active", "participants_mode", "visibility", "agenda_mode")
-    search_fields = ("name", "organization__name", "organization__slug")
+    # Der Name ist verschlüsselt (#1695): keine Suche und Sortierung danach in der Datenbank
+    search_fields = ("organization__name", "organization__slug")
     list_select_related = ("organization",)
     raw_id_fields = ("participants_role", "participants_committee", "participants")
     readonly_fields = ("id", "organization", "is_default", "created_at")
-    ordering = ("organization__name", "position", "name")
+    ordering = ("organization__name", "position", "created_at")
 
     def has_delete_permission(self, request, obj=None):
         if obj is None or obj.is_default:

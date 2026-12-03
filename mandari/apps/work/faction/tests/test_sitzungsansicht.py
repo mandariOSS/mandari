@@ -19,7 +19,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.work.faction import sitzung
 from apps.work.faction.models import (
     FactionAgendaItem,
@@ -530,8 +530,8 @@ def test_anwesenheit_vor_ort_und_online(
     assert teilnahme.status == "excused"
     # Gäste
     client.post(url, {"action": "gast", "guest_name": "Gast aus der Musterstadt"})
-    assert sitzung_laeuft.attendances.filter(
-        is_guest=True, guest_name="Gast aus der Musterstadt", status="present"
+    assert filtern(
+        sitzung_laeuft.attendances, is_guest=True, guest_name="Gast aus der Musterstadt", status="present"
     ).exists()
     # Ungültige Kennung: Fehlermeldung statt Serverfehler
     assert (

@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.tenants.models import Organization
 from apps.work.faction import ratssitzung, vorbereiten
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionAuditLog, FactionMeeting
@@ -93,7 +93,7 @@ def _in_teil(
 
 def test_ziehen_in_den_nichtoeffentlichen_teil_nummeriert_beide_teile(welt: dict[str, Any], client_for: Any) -> None:
     meeting = welt["meeting"]
-    termine = meeting.agenda_items.get(title="Termine")
+    termine = filtern(meeting.agenda_items, title="Termine").get()
     antwort = _in_teil(welt, client_for, "vorsitz", welt["haupt"], "internal", "1")
     assert antwort.status_code == 200
 
@@ -121,7 +121,7 @@ def test_unterpunkte_gehen_in_den_nichtoeffentlichen_teil_mit_und_bleiben_dort(
 ) -> None:
     """Die Einladung listet öffentliche Unterpunkte auch unter einem nichtöffentlichen TOP (Issue #1160)."""
     meeting, haupt = welt["meeting"], welt["haupt"]
-    unter = meeting.agenda_items.get(title="Feuerwehrbedarfsplan")
+    unter = filtern(meeting.agenda_items, title="Feuerwehrbedarfsplan").get()
 
     _in_teil(welt, client_for, "vorsitz", haupt, "internal")
     unter.refresh_from_db()
@@ -139,7 +139,7 @@ def test_unterpunkte_gehen_in_den_nichtoeffentlichen_teil_mit_und_bleiben_dort(
 
 def test_unterpunkt_eines_nichtoeffentlichen_tops_wird_nicht_oeffentlich(welt: dict[str, Any], client_for: Any) -> None:
     meeting, haupt = welt["meeting"], welt["haupt"]
-    unter = meeting.agenda_items.get(title="Feuerwehrbedarfsplan")
+    unter = filtern(meeting.agenda_items, title="Feuerwehrbedarfsplan").get()
     _in_teil(welt, client_for, "vorsitz", haupt, "internal")
     url = reverse(
         "work:faction_item_panel_action",
@@ -167,7 +167,7 @@ def test_nichtoeffentlichen_top_ziehen_nur_fuer_vereidigte(
     welt: dict[str, Any], client_for: Any, make_member: Any
 ) -> None:
     welt["verwaltend"] = make_member(welt["org"], ["faction.view_public", "faction.manage"], email="nina@example.org")
-    geheim = welt["meeting"].agenda_items.get(title=basis.NOE_TITEL)
+    geheim = filtern(welt["meeting"].agenda_items, title=basis.NOE_TITEL).get()
     assert _in_teil(welt, client_for, "verwaltend", geheim, "public").status_code == 403
     geheim.refresh_from_db()
     assert geheim.visibility == "internal"
@@ -186,7 +186,7 @@ def test_ziehen_in_den_anderen_teil_nur_mit_recht_und_solange_die_sitzung_offen_
 
 
 def test_vorschlag_laesst_sich_nicht_in_den_anderen_teil_ziehen(welt: dict[str, Any], client_for: Any) -> None:
-    vorschlag = welt["meeting"].agenda_items.get(title="Radweg am Musterweg")
+    vorschlag = filtern(welt["meeting"].agenda_items, title="Radweg am Musterweg").get()
     _in_teil(welt, client_for, "vorsitz", vorschlag, "internal")
     vorschlag.refresh_from_db()
     assert vorschlag.visibility == "public" and vorschlag.proposal_status == "proposed"
@@ -219,7 +219,7 @@ def test_aenderungshistorie_sperrt_top_nach_dem_wechsel_in_den_nichtoeffentliche
 
 
 def test_neuer_titel_beim_wechsel_im_panel_steht_gesperrt_im_verlauf(welt: dict[str, Any], client_for: Any) -> None:
-    meeting, termine = welt["meeting"], welt["meeting"].agenda_items.get(title="Termine")
+    meeting, termine = welt["meeting"], filtern(welt["meeting"].agenda_items, title="Termine").get()
     url = reverse(
         "work:faction_item_panel_action",
         kwargs={"org_slug": welt["org"].slug, "meeting_id": meeting.pk, "item_id": termine.pk},
@@ -305,7 +305,7 @@ def _richtung(welt: dict[str, Any], client_for: Any, item: FactionAgendaItem, ri
 
 def test_ziehen_macht_top_zum_unterpunkt(welt: dict[str, Any], client_for: Any) -> None:
     meeting, haupt = welt["meeting"], welt["haupt"]
-    termine = meeting.agenda_items.get(title="Termine")
+    termine = filtern(meeting.agenda_items, title="Termine").get()
 
     assert _ziehen(welt, client_for, termine, haupt, "0").status_code == 200
     termine.refresh_from_db()
@@ -325,8 +325,8 @@ def test_ziehen_macht_top_zum_unterpunkt(welt: dict[str, Any], client_for: Any) 
 
 def test_unterpunkt_wird_eigener_top_oder_unterpunkt_eines_anderen(welt: dict[str, Any], client_for: Any) -> None:
     meeting, haupt = welt["meeting"], welt["haupt"]
-    unter = meeting.agenda_items.get(title="Feuerwehrbedarfsplan")
-    termine = meeting.agenda_items.get(title="Termine")
+    unter = filtern(meeting.agenda_items, title="Feuerwehrbedarfsplan").get()
+    termine = filtern(meeting.agenda_items, title="Termine").get()
 
     _ziehen(welt, client_for, unter, None, "1")
     unter.refresh_from_db()
@@ -344,8 +344,8 @@ def test_unterpunkt_wird_eigener_top_oder_unterpunkt_eines_anderen(welt: dict[st
 
 def test_nur_eine_ebene_und_nicht_unter_sich_selbst(welt: dict[str, Any], client_for: Any) -> None:
     meeting, haupt = welt["meeting"], welt["haupt"]
-    termine = meeting.agenda_items.get(title="Termine")
-    unter = meeting.agenda_items.get(title="Feuerwehrbedarfsplan")
+    termine = filtern(meeting.agenda_items, title="Termine").get()
+    unter = filtern(meeting.agenda_items, title="Feuerwehrbedarfsplan").get()
 
     # Ein TOP mit Unterpunkten wird kein Unterpunkt
     antwort = _ziehen(welt, client_for, haupt, termine)
@@ -354,7 +354,7 @@ def test_nur_eine_ebene_und_nicht_unter_sich_selbst(welt: dict[str, Any], client
     assert _ziehen(welt, client_for, termine, unter).status_code == 400
     assert _ziehen(welt, client_for, termine, termine).status_code == 400
     # Unter einen offenen Vorschlag auch nicht
-    vorschlag = meeting.agenda_items.get(title="Radweg am Musterweg")
+    vorschlag = filtern(meeting.agenda_items, title="Radweg am Musterweg").get()
     assert _ziehen(welt, client_for, termine, vorschlag).status_code == 403
     # Unter den Genehmigungs-TOP kommt nichts
     genehmigung = FactionAgendaItem.objects.create(
@@ -368,8 +368,8 @@ def test_nur_eine_ebene_und_nicht_unter_sich_selbst(welt: dict[str, Any], client
 
 def test_unterpunkt_eines_noe_tops_wird_nichtoeffentlich(welt: dict[str, Any], client_for: Any) -> None:
     meeting = welt["meeting"]
-    termine = meeting.agenda_items.get(title="Termine")
-    geheim = meeting.agenda_items.get(title=basis.NOE_TITEL)
+    termine = filtern(meeting.agenda_items, title="Termine").get()
+    geheim = filtern(meeting.agenda_items, title=basis.NOE_TITEL).get()
 
     # Auch ohne Angabe des Teils: Unter einem NÖ-TOP ist der Unterpunkt nichtöffentlich
     assert _ziehen(welt, client_for, termine, geheim).status_code == 200
@@ -381,8 +381,8 @@ def test_unterpunkt_eines_noe_tops_wird_nichtoeffentlich(welt: dict[str, Any], c
 def test_unterpunkt_unter_noe_top_nur_fuer_vereidigte(welt: dict[str, Any], client_for: Any, make_member: Any) -> None:
     welt["verwaltend"] = make_member(welt["org"], ["faction.view_public", "faction.manage"], email="nina@example.org")
     meeting = welt["meeting"]
-    termine = meeting.agenda_items.get(title="Termine")
-    geheim = meeting.agenda_items.get(title=basis.NOE_TITEL)
+    termine = filtern(meeting.agenda_items, title="Termine").get()
+    geheim = filtern(meeting.agenda_items, title=basis.NOE_TITEL).get()
     assert _ziehen(welt, client_for, termine, geheim, rolle="verwaltend").status_code == 403
     termine.refresh_from_db()
     assert termine.parent_id is None and termine.visibility == "public"
@@ -393,7 +393,7 @@ def test_noe_unterpunkt_eines_oeffentlichen_tops_bleibt_nichtoeffentlich(welt: d
     personal = FactionAgendaItem.objects.create(
         meeting=meeting, title="Personalie", number="1.2", visibility="internal", order=7, parent=haupt
     )
-    termine = meeting.agenda_items.get(title="Termine")
+    termine = filtern(meeting.agenda_items, title="Termine").get()
     # Unter einen anderen öffentlichen TOP gezogen: bleibt nichtöffentlich
     _ziehen(welt, client_for, personal, termine)
     personal.refresh_from_db()
@@ -413,7 +413,7 @@ def test_alter_oeffentlich_gespeicherter_unterpunkt_eines_noe_tops_bleibt_nichto
 ) -> None:
     """Altbestand: Unterpunkte eines NÖ-TOPs gelten als nichtöffentlich, auch wenn sie öffentlich gespeichert sind."""
     meeting = welt["meeting"]
-    geheim = meeting.agenda_items.get(title=basis.NOE_TITEL)
+    geheim = filtern(meeting.agenda_items, title=basis.NOE_TITEL).get()
     alt = FactionAgendaItem.objects.create(
         meeting=meeting, title="Kaufpreis", number="NÖ 1.1", visibility="public", order=7, parent=geheim
     )
@@ -433,7 +433,7 @@ def test_alter_oeffentlich_gespeicherter_unterpunkt_eines_noe_tops_bleibt_nichto
 
 def test_ungueltige_stelle_verschiebt_nichts(welt: dict[str, Any], client_for: Any) -> None:
     meeting, haupt = welt["meeting"], welt["haupt"]
-    termine = meeting.agenda_items.get(title="Termine")
+    termine = filtern(meeting.agenda_items, title="Termine").get()
     _ziehen(welt, client_for, termine, haupt, "abc")
     termine.refresh_from_db()
     assert termine.parent_id is None and termine.number == "2"
@@ -441,7 +441,7 @@ def test_ungueltige_stelle_verschiebt_nichts(welt: dict[str, Any], client_for: A
 
 def test_pfeiltasten_ruecken_ein_und_aus(welt: dict[str, Any], client_for: Any) -> None:
     meeting, haupt = welt["meeting"], welt["haupt"]
-    termine = meeting.agenda_items.get(title="Termine")
+    termine = filtern(meeting.agenda_items, title="Termine").get()
     presse = FactionAgendaItem.objects.create(meeting=meeting, title="Presse", number="3", visibility="public", order=8)
 
     # Rechts: letzter Unterpunkt des TOPs darüber
@@ -485,7 +485,7 @@ def test_menue_bietet_ein_und_ausruecken(welt: dict[str, Any], client_for: Any) 
 def test_ebene_wechseln_gilt_nach_dem_versand_als_aenderung(welt: dict[str, Any], client_for: Any) -> None:
     basis._einladen(welt, client_for)
     assert "Tagesordnung geändert." not in _html(_seite(welt, client_for, "vorsitz"))
-    _richtung(welt, client_for, welt["meeting"].agenda_items.get(title="Termine"), "in")
+    _richtung(welt, client_for, filtern(welt["meeting"].agenda_items, title="Termine").get(), "in")
     assert "Tagesordnung geändert." in _html(_seite(welt, client_for, "vorsitz"))
 
 

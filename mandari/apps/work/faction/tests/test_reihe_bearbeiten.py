@@ -198,7 +198,9 @@ def test_seltenerer_rhythmus_loescht_nichts_bearbeitetes(
 ) -> None:
     schedule = _reihe(org, django_capture_on_commit_callbacks)
     titel, vorsitz_gesetzt, ort = _termine(schedule)
-    FactionAgendaItem.objects.filter(meeting=titel, is_approval_item=True).update(title="Eigener erster Punkt")
+    FactionAgendaItem.objects.filter(meeting=titel, is_approval_item=True).update(
+        title=verschluesseln(org, "work.FactionAgendaItem.title", "Eigener erster Punkt")
+    )
     FactionMeeting.objects.filter(pk=vorsitz_gesetzt.pk).update(chaired_by=vorsitz)
     FactionMeeting.objects.filter(pk=ort.pk).update(
         location=verschluesseln(org, "work.FactionMeeting.location", "Rathaus")

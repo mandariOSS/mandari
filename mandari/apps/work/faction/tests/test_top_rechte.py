@@ -19,6 +19,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.common.permissions import DEFAULT_ROLES
 from apps.common.tests.factories import PermissionFactory
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting
@@ -88,8 +89,8 @@ def test_sachkundige_schlagen_nur_vor(rollen: dict[str, Any], sitzung: FactionMe
     _aktion(client_for, sachkundig, sitzung, action="propose", title="Radweg Südring", description="Bitte")
 
     assert direkt.status_code == 403
-    assert not sitzung.agenda_items.filter(title="Direkt").exists()
-    vorschlag = sitzung.agenda_items.get(title="Radweg Südring")
+    assert not filtern(sitzung.agenda_items, title="Direkt").exists()
+    vorschlag = filtern(sitzung.agenda_items, title="Radweg Südring").get()
     assert vorschlag.proposal_status == "proposed"
     assert vorschlag.proposed_by == sachkundig
 
@@ -140,7 +141,7 @@ def test_teil_der_tagesordnung_nur_aus_den_festen_werten(
 
     _aktion(client_for, mitglied, sitzung, action=aktion, title="Präpariert", visibility=fremd)
 
-    assert not sitzung.agenda_items.filter(title="Präpariert").exists()
+    assert not filtern(sitzung.agenda_items, title="Präpariert").exists()
     assert set(sitzung.agenda_items.values_list("visibility", flat=True)) <= {"public", "internal"}
     # Auch am Modell vorbei an den Wegen der Oberfläche
     with pytest.raises(ValueError, match="Teil der Tagesordnung"):
@@ -159,7 +160,7 @@ def test_ratsmitglieder_tragen_direkt_ein(rollen: dict[str, Any], sitzung: Facti
     assert seite.context["can_add_items"]
     assert "Öffentlicher TOP" in seite.content.decode()
     assert antwort.status_code == 302
-    eintrag = sitzung.agenda_items.get(title="Schulbau")
+    eintrag = filtern(sitzung.agenda_items, title="Schulbau").get()
     assert eintrag.proposal_status == "active"
     # Der offene Vorschlag zählt bei der Nummer nicht mit
     assert eintrag.number == "3"
@@ -231,7 +232,7 @@ def test_verschieben_ueberspringt_offene_vorschlaege(
     vorsitz = rollen["faction_chair"]
     _vorschlag(sitzung, rollen["expert_citizen"])
     _aktion(client_for, vorsitz, sitzung, action="add_item", title="Schulbau", visibility="public")
-    schulbau = sitzung.agenda_items.get(title="Schulbau")
+    schulbau = filtern(sitzung.agenda_items, title="Schulbau").get()
 
     _aktion(client_for, vorsitz, sitzung, action="move_item", item_id=str(schulbau.id), direction="up")
 
@@ -284,7 +285,7 @@ def test_noe_vorschlag_erreicht_vertretung_ohne_titel(
         visibility="internal",
     )
 
-    assert sitzung.agenda_items.filter(title="GEHEIMTITEL", proposal_status="proposed").exists()
+    assert filtern(sitzung.agenda_items, title="GEHEIMTITEL", proposal_status="proposed").exists()
     weitergeleitet = Notification.objects.get(recipient=vertretung)
     assert weitergeleitet.title == "[Vertretung] Neuer nicht-öffentlicher TOP-Vorschlag"
     texte = _texte_aller_benachrichtigungen()
@@ -419,7 +420,7 @@ def test_ratsmitglieder_tragen_in_abgeschlossene_sitzungen_nichts_ein(
 
     assert not seite.context["can_add_items"]
     assert antwort.status_code == 403
-    assert not sitzung.agenda_items.filter(title="Nachtrag").exists()
+    assert not filtern(sitzung.agenda_items, title="Nachtrag").exists()
 
 
 @pytest.mark.django_db
@@ -432,7 +433,7 @@ def test_vorschlaege_nur_vor_sitzungsbeginn(
 
     _aktion(client_for, rollen["expert_citizen"], sitzung, action="propose", title="Zu spät", description="")
 
-    assert not sitzung.agenda_items.filter(title="Zu spät").exists()
+    assert not filtern(sitzung.agenda_items, title="Zu spät").exists()
     assert not Notification.objects.exists()
 
 

@@ -580,12 +580,14 @@ class DocumentFolder(Mandantenbezug, models.Model):
         from django.db import transaction
 
         with transaction.atomic():
+            # Die Ordner der Organisation sperren: auch für die oberste Ebene, weil eindeutige Namen je Ebene nur
+            # clean() prüft (der Name ist verschlüsselt, #1695), zwei gleichzeitige Anlagen sonst beide durchkämen
+            list(
+                DocumentFolder.objects.select_for_update()
+                .filter(organization_id=self.organization_id)
+                .values_list("pk", flat=True)
+            )
             if self.parent_id is not None:
-                list(
-                    DocumentFolder.objects.select_for_update()
-                    .filter(organization_id=self.organization_id)
-                    .values_list("pk", flat=True)
-                )
                 self.parent = DocumentFolder.objects.get(pk=self.parent_id)
                 if mover is not None and not self._state.adding:
                     # Am gespeicherten Ordner prüfen: Dieser hier trägt schon den Zielordner, seine Vorfahren wären

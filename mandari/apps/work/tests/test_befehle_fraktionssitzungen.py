@@ -32,7 +32,7 @@ from django.utils import timezone
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import fuer_update, pks_wo
 from apps.work import befehle
 from apps.work.befehle import fraktionssitzungen as fs
 from apps.work.befehle import protokoll, tagesordnung
@@ -206,7 +206,8 @@ def _mit_anhang(w: Welt) -> dict[str, Any]:
 
 
 def _mit_link(w: Welt) -> dict[str, Any]:
-    FactionAgendaItem.objects.filter(pk=w.item.pk).update(reference_links=[{"label": "Rat", "url": "https://x.org"}])
+    links = [{"label": "Rat", "url": "https://x.org"}]
+    FactionAgendaItem.objects.filter(pk=w.item.pk).update(**fuer_update(w.item, {"reference_links": links}))
     return {"item": str(w.item.pk), "index": 0}
 
 

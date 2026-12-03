@@ -54,7 +54,7 @@ class TaskLabel(Mandantenbezug, models.Model):
     class Meta:
         verbose_name = "Aufgaben-Label"
         verbose_name_plural = "Aufgaben-Labels"
-        # Eindeutige Namen prüft clean() bzw. der Befehl: Der Name ist verschlüsselt (#1695)
+        # Eindeutige Namen prüft der Befehl label_anlegen unter einer Sperre: Der Name ist verschlüsselt (#1695)
         ordering = ["created_at"]
 
     def __str__(self):

@@ -18,7 +18,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.faction.agenda import apply_standard_agenda
 from apps.work.faction.generation import generate_meetings_for_schedule
@@ -78,7 +78,7 @@ def test_neue_sitzung_erhaelt_standard_tops_nach_dem_genehmigungs_top(
         ("NÖ 1", "Personalien", "internal"),
         ("3", "Termine", "public"),
     ]
-    assert meeting.agenda_items.get(title="Beschlüsse").standard_item == standard[0]
+    assert filtern(meeting.agenda_items, title="Beschlüsse").get().standard_item == standard[0]
     assert meeting.agenda_items.get(is_approval_item=True).standard_item is None
 
 
@@ -194,7 +194,7 @@ def test_uebernahme_ist_idempotent_und_laesst_abgesagte_aus(
     )
 
     assert apply_standard_agenda(meeting) == 3
-    meeting.agenda_items.filter(title="Termine").delete()
+    filtern(meeting.agenda_items, title="Termine").delete()
     assert apply_standard_agenda(meeting) == 0
     assert apply_standard_agenda(abgesagt) == 0
 
@@ -212,7 +212,7 @@ def test_entfernter_standard_top_bleibt_in_angelegten_sitzungen(
     client_for(vorsitz.user).post(url, {"section": "delete_standard_item", "item_id": str(standard[0].id)})
 
     assert not FactionStandardAgendaItem.objects.filter(id=standard[0].id).exists()
-    item = meeting.agenda_items.get(title="Beschlüsse")
+    item = filtern(meeting.agenda_items, title="Beschlüsse").get()
     assert item.standard_item is None
 
 
