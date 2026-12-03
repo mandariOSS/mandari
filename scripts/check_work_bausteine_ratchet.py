@@ -97,7 +97,11 @@ def messen(verbose: bool = False) -> dict[str, int]:
 
 def main(argv: list[str]) -> int:
     aktuell = messen(verbose="--verbose" in argv)
-    if not BASELINE.exists() or "--update" in argv:
+    if not BASELINE.exists() and "--update" not in argv:
+        # Ohne Baseline gäbe es nichts zu vergleichen: nicht still bestehen
+        print(f"{BASELINE} fehlt; mit --update anlegen und committen.")
+        return 1
+    if "--update" in argv:
         BASELINE.write_text(json.dumps(aktuell, indent=2) + "\n", encoding="utf-8")
         print("Baseline geschrieben:", json.dumps(aktuell))
         return 0
