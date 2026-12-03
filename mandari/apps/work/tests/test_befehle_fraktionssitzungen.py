@@ -350,14 +350,20 @@ FAELLE: list[Fall] = [
         fs.TEILNAHME_HINZUFUEGEN,
         lambda w: {**_m(w), "attendee_type": "guest", "guest_name": "Erika Gast"},
         _sitzung_aktion("add_attendee", attendee_type="guest", guest_name="Erika Gast"),
-        lambda w, i: FactionAttendance.objects.filter(meeting=w.meeting, guest_name="Erika Gast").exists(),
+        lambda w, i: FactionAttendance.objects.filter(
+            pk__in=pks_wo(
+                FactionAttendance.objects.filter(meeting=w.meeting), "guest_name", lambda w: w == ("Erika Gast")
+            )
+        ).exists(),
     ),
     # -- Tagesordnung
     Fall(
         tagesordnung.ANLEGEN,
         lambda w: {**_m(w), "title": "Klimaschutz", "visibility": "public"},
         _sitzung_aktion("add_item", title="Klimaschutz", visibility="public"),
-        lambda w, i: FactionAgendaItem.objects.filter(meeting=w.meeting, title="Klimaschutz").exists(),
+        lambda w, i: FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=w.meeting), "title", lambda w: w == ("Klimaschutz"))
+        ).exists(),
     ),
     Fall(
         tagesordnung.AENDERN,
@@ -381,7 +387,11 @@ FAELLE: list[Fall] = [
         tagesordnung.VORSCHLAGEN,
         lambda w: {**_m(w), "title": "Radweg Südring", "description": "Bitte beraten"},
         _sitzung_aktion("propose", title="Radweg Südring", description="Bitte beraten"),
-        lambda w, i: FactionAgendaItem.objects.filter(title="Radweg Südring", proposal_status="proposed").exists(),
+        lambda w, i: FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(
+                FactionAgendaItem.objects.filter(proposal_status="proposed"), "title", lambda w: w == ("Radweg Südring")
+            )
+        ).exists(),
     ),
     Fall(
         tagesordnung.ANNEHMEN,
@@ -640,7 +650,9 @@ class TestAblehnungen:
         assert ohne.json()["detail"] == "Keine Berechtigung zum Einreichen von Vorschlägen."
         assert zu_spaet.status_code == 409
         assert zu_spaet.json()["detail"] == tagesordnung.VORSCHLAEGE_ZU
-        assert not FactionAgendaItem.objects.filter(title="Radweg").exists()
+        assert not FactionAgendaItem.objects.filter(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(), "title", lambda w: w == ("Radweg"))
+        ).exists()
 
     def test_top_gehoert_zur_genannten_sitzung(self, welt: Welt) -> None:
         """Die Seite einer Sitzung ändert keinen TOP einer anderen Sitzung derselben Organisation."""
@@ -720,6 +732,8 @@ def test_beide_wege_ergeben_denselben_top(welt: Welt) -> None:
     _client(welt.vorsitz.user).post(url, {"action": "add_item", "title": "Gleich", "visibility": "public"})
     _api(_client(welt.vorsitz.user), welt.org, tagesordnung.ANLEGEN, {**_m(welt), "title": "Gleich"})
 
-    tops = FactionAgendaItem.objects.filter(meeting=welt.meeting, title="Gleich").order_by("order")
+    tops = FactionAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=welt.meeting), "title", lambda w: w == ("Gleich"))
+    ).order_by("order")
     assert [(t.visibility, t.parent_id, t.proposal_status) for t in tops] == [("public", None, "active")] * 2
     assert len({t.number for t in tops}) == 2

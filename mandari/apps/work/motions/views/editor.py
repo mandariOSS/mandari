@@ -90,14 +90,14 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Get custom document types for this organization
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
 
         # Get templates
         context["templates"] = (
             MotionTemplate.objects.filter(organization=self.organization, is_active=True)
             .select_related("motion_type", "letterhead")
-            .order_by("-is_default", "name")
+            .order_by("-is_default", "created_at")
         )
         # Für die Alpine-Komponente createMotion (json_script statt Inline-Skript, #172)
         context["template_options"] = [_template_option(template) for template in context["templates"]]
@@ -107,7 +107,7 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Get letterheads
         context["letterheads"] = OrganizationLetterhead.objects.filter(
             organization=self.organization, is_active=True
-        ).order_by("-is_default", "name")
+        ).order_by("-is_default", "created_at")
         # Standard-Briefkopf der Auswahl, solange keine Vorlage einen eigenen mitbringt (createMotion)
         default_letterhead = next((lh for lh in context["letterheads"] if lh.is_default), None)
         context["default_letterhead"] = str(default_letterhead.id) if default_letterhead else ""

@@ -49,10 +49,12 @@ def musterfraktion_inhalte(
     today = now.date()
 
     # --- Ordner + Gast-Freigabe -----------------------------------
-    folder, _ = DocumentFolder.objects.update_or_create(
+    folder, _ = aktualisieren_oder_anlegen(
+        DocumentFolder.objects,
+        "name",
+        "Öffentliche Unterlagen (Demo)",
         organization=org,
         parent=None,
-        name="Öffentliche Unterlagen (Demo)",
         defaults={"color": "blue", "created_by": vorsitz},
     )
     FolderGuestShare.objects.update_or_create(

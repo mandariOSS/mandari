@@ -107,9 +107,9 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
-from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
 from apps.common.encryption import TenantEncryption  # noqa: E402
+from apps.common.feldverschluesselung import filtern, pks_wo  # noqa: E402
 from apps.tenants.models import Membership, Organization, Permission, Role  # noqa: E402
 from apps.work.faction.generation import run_faction_schedule_pass  # noqa: E402
 from apps.work.faction.models import (  # noqa: E402
@@ -734,7 +734,13 @@ resp = chair.post(
         "default_location": "Fraktionsbüro",
     },
 )
-schedule = FactionMeetingSchedule.objects.filter(organization=org, name="Wöchentliche Fraktionssitzung").first()
+schedule = FactionMeetingSchedule.objects.filter(
+    pk__in=pks_wo(
+        FactionMeetingSchedule.objects.filter(organization=org),
+        "name",
+        lambda w: w == ("Wöchentliche Fraktionssitzung"),
+    )
+).first()
 check("Sitzungsreihe über UI angelegt", schedule is not None)
 check(
     "Termine sofort beim Anlegen erzeugt (Issue #896)",
@@ -1020,7 +1026,7 @@ resp = skb.post(
 )
 check(
     "Ö-Vorschlag durch Nicht-Vereidigten möglich",
-    meeting2.agenda_items.filter(proposal_status="proposed", title="OEFF-VORSCHLAG-OK").exists(),
+    filtern(meeting2.agenda_items, proposal_status="proposed", title="OEFF-VORSCHLAG-OK").exists(),
 )
 
 # NÖ-Vorschlag eines Vereidigten ist für unvereidigte Verwalter unsichtbar
@@ -1028,7 +1034,7 @@ resp = chair.post(
     f"{base}/faction/{meeting2.id}/action/",
     {"action": "propose", "title": "GEHEIM-VORSCHLAG-XI", "visibility": "internal"},
 )
-noe_proposal = meeting2.agenda_items.filter(proposal_status="proposed", title="GEHEIM-VORSCHLAG-XI").first()
+noe_proposal = filtern(meeting2.agenda_items, proposal_status="proposed", title="GEHEIM-VORSCHLAG-XI").first()
 check("NÖ-Vorschlag durch Vereidigten angelegt", noe_proposal is not None)
 
 resp = manager2.get(f"{base}/faction/{meeting2.id}/")
@@ -1303,7 +1309,7 @@ resp = chair.post(
 )
 check(
     "Neue TOPs zur aktuellen Sitzung möglich",
-    ml_b.agenda_items.filter(title="L-NEUER-TOP-WAEHREND-TOP1").exists(),
+    filtern(ml_b.agenda_items, title="L-NEUER-TOP-WAEHREND-TOP1").exists(),
 )
 
 # Vorprotokoll-Einträge der VORHERIGEN Sitzung vor der Genehmigung anpassbar
@@ -1611,8 +1617,8 @@ print()
 print("=== Phase O: Eigene Absender-Mail (SMTP gemockt) ===")
 
 from apps.common import mail as _mail_dienst  # noqa: E402
-from apps.common.org_email import OrgMailError  # noqa: E402
 from apps.common.mail_backends import build_backend as _build_backend  # noqa: E402
+from apps.common.org_email import OrgMailError  # noqa: E402
 
 org.mail_sender_mode = "smtp"
 org.smtp_host = "smtp.example.invalid"
@@ -1934,7 +1940,7 @@ check(
 )
 
 # Vorschlags-Entscheidung: Annahme benachrichtigt die vorschlagende Person
-pub_proposal = meeting2.agenda_items.filter(title="OEFF-VORSCHLAG-OK", proposal_status="proposed").first()
+pub_proposal = filtern(meeting2.agenda_items, title="OEFF-VORSCHLAG-OK", proposal_status="proposed").first()
 check("Offener Ö-Vorschlag vorhanden", pub_proposal is not None)
 resp = chair.post(
     f"{base}/faction/{meeting2.id}/action/",

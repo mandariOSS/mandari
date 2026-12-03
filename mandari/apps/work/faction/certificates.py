@@ -89,7 +89,8 @@ def bulk_confirmed_attendances(
             meeting__start__date__lte=period_end,
         )
         .select_related("membership__user", "meeting", "confirmed_final_by__user")
-        .order_by("membership__user__last_name", "membership__user__email", "member_name_snapshot", "meeting__start")
+        # Der gesicherte Name ehemaliger Mitglieder ist verschlüsselt (#1695): nicht danach sortieren
+        .order_by("membership__user__last_name", "membership__user__email", "meeting__start")
     )
 
 

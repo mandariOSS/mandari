@@ -16,6 +16,7 @@ from typing import Any, cast
 import pytest
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionMeeting
 from apps.work.faction.tests.test_sitzungsansicht import schalter_an
 from tests_e2e.conftest import wait_for_bundle
@@ -106,7 +107,11 @@ def test_top_hinzufuegen_in_der_laufenden_sitzung(
     expect(page.locator("#fs-top-titel")).to_contain_text("Dringlichkeitsantrag Schulbau")
     expect(page.get_by_role("dialog", name="TOP hinzufügen")).to_be_hidden()
     expect(page.locator("#fs-top-titel")).to_be_focused()
-    neu = FactionAgendaItem.objects.get(meeting=meeting, title="Dringlichkeitsantrag Schulbau")
+    neu = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(
+            FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Dringlichkeitsantrag Schulbau")
+        )
+    )
     assert re.search(rf"top={neu.pk}", page.url)
     zeile = tagesordnung.locator(f'[data-top-id="{neu.pk}"]')
     expect(zeile).to_have_attribute("aria-current", "true")
@@ -132,7 +137,9 @@ def test_top_hinzufuegen_in_der_laufenden_sitzung(
     page.get_by_role("dialog", name="TOP hinzufügen").get_by_role("button", name="Hinzufügen").click()
     expect(page.get_by_text("Die Sitzung läuft nicht mehr.")).to_be_visible()
     expect(page.get_by_role("dialog", name="TOP hinzufügen")).to_be_hidden()
-    assert not FactionAgendaItem.objects.filter(title="Zu spät").exists()
+    assert not FactionAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(), "title", lambda w: w == ("Zu spät"))
+    ).exists()
 
 
 def test_top_hinzufuegen_am_handy(
@@ -156,4 +163,9 @@ def test_top_hinzufuegen_am_handy(
     dialog.get_by_role("button", name="Hinzufügen").click()
     expect(page.locator("#fs-top-titel")).to_contain_text("TOP NÖ 2")
     expect(tagesordnung).to_be_hidden()
-    assert FactionAgendaItem.objects.get(title="Vertrauliche Personalfrage").visibility == "internal"
+    assert (
+        FactionAgendaItem.objects.get(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(), "title", lambda w: w == ("Vertrauliche Personalfrage"))
+        ).visibility
+        == "internal"
+    )

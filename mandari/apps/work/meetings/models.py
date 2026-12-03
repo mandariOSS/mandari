@@ -432,7 +432,7 @@ class AgendaSpeechNote(EncryptionMixin, models.Model):
 
     # Phase 1: alte Felder behalten, werden in Phase 3 entfernt
     title = VerschluesseltesTextfeld(max_length=200, blank=True, verbose_name="Titel", einzeilig=True)
-    content = models.TextField(blank=True, verbose_name="Redetext (alt)")
+    content = VerschluesseltesTextfeld(blank=True, verbose_name="Redetext (alt)")
     estimated_duration = models.PositiveIntegerField(default=0, verbose_name="Geschätzte Dauer (Sekunden)")
 
     # Neues verschlüsseltes Feld. Enthält seit dem Sitzungsvorbereitungs-Umbau
@@ -726,7 +726,7 @@ class AgendaSupplementaryDocument(Mandantenbezug, models.Model):
     file = VerschluesseltesDateifeld(upload_to=meeting_document_path, blank=True, verbose_name="Datei")
     # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
     file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
-    filename = models.CharField(max_length=255, blank=True, verbose_name="Dateiname")
+    filename = VerschluesseltesTextfeld(max_length=255, blank=True, verbose_name="Dateiname", einzeilig=True)
     mime_type = models.CharField(max_length=100, blank=True, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")
 

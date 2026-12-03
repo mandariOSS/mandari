@@ -205,8 +205,12 @@ class Command(BaseCommand):
     def _standard_tagesordnung(self, org: Organization) -> list[FactionStandardAgendaItem]:
         punkte = []
         for reihenfolge, (titel, sichtbarkeit) in enumerate(STANDARD_TAGESORDNUNG, start=1):
-            punkt, _ = FactionStandardAgendaItem.objects.update_or_create(
-                organization=org, title=titel, defaults={"visibility": sichtbarkeit, "order": reihenfolge}
+            punkt, _ = aktualisieren_oder_anlegen(
+                FactionStandardAgendaItem.objects,
+                "title",
+                titel,
+                organization=org,
+                defaults={"visibility": sichtbarkeit, "order": reihenfolge},
             )
             punkte.append(punkt)
         return punkte
@@ -338,7 +342,8 @@ class Command(BaseCommand):
         agenda.apply_standard_agenda(sitzung)
         self._anwesenheiten(sitzung, m)
 
-        politik = sitzung.agenda_items.get(title="Politische Arbeit", parent__isnull=True)
+        politik = erster_mit(sitzung.agenda_items.filter(parent__isnull=True), "title", "Politische Arbeit")
+        assert politik is not None, "Standard-Tagesordnung ohne „Politische Arbeit“"
         unterpunkte = [
             (
                 "Ratssitzung: Antrag Trinkwasserbrunnen",
@@ -355,9 +360,11 @@ class Command(BaseCommand):
         ]
         for nummer, (titel, dokumente, ris_top, beschreibung) in enumerate(unterpunkte, start=1):
             top = self._top("rat-3", ris_top)
-            punkt, _ = FactionAgendaItem.objects.update_or_create(
+            punkt, _ = aktualisieren_oder_anlegen(
+                FactionAgendaItem.objects,
+                "title",
+                titel,
                 meeting=sitzung,
-                title=titel,
                 defaults={
                     "parent": politik,
                     "visibility": "public",
@@ -371,21 +378,25 @@ class Command(BaseCommand):
             punkt.related_motions.set(dokumente)
             punkt.related_papers.set(ris.papers_of_agenda_item(top))
 
-        vertraulich, angelegt = FactionAgendaItem.objects.get_or_create(
-            meeting=sitzung,
-            title="Grundstücksangelegenheit Am Stadtpark",
-            defaults={"visibility": "internal", "order": agenda.next_order(sitzung)},
-        )
-        if angelegt:
+        vertraulich = erster_mit(sitzung.agenda_items.all(), "title", "Grundstücksangelegenheit Am Stadtpark")
+        if vertraulich is None:
+            vertraulich = FactionAgendaItem.objects.create(
+                meeting=sitzung,
+                title="Grundstücksangelegenheit Am Stadtpark",
+                visibility="internal",
+                order=agenda.next_order(sitzung),
+            )
             cast(Any, vertraulich).set_description_encrypted(
                 "Vertrauliche Vorlage der Verwaltung, nur für vereidigte Mitglieder."
             )
             vertraulich.save()
             agenda.renumber(sitzung, "internal")
 
-        FactionAgendaItem.objects.update_or_create(
+        aktualisieren_oder_anlegen(
+            FactionAgendaItem.objects,
+            "title",
+            "Bericht aus dem Ausschuss für Bauen und Verkehr",
             meeting=sitzung,
-            title="Bericht aus dem Ausschuss für Bauen und Verkehr",
             defaults={
                 "visibility": "public",
                 "proposal_status": "proposed",
@@ -399,9 +410,11 @@ class Command(BaseCommand):
         return sitzung
 
     def _reihe(self, org: Organization) -> FactionMeetingSchedule:
-        reihe, _ = FactionMeetingSchedule.objects.update_or_create(
+        reihe, _ = aktualisieren_oder_anlegen(
+            FactionMeetingSchedule.objects,
+            "name",
+            REIHE,
             organization=org,
-            name=REIHE,
             defaults={
                 "recurrence": "weekly",
                 "weekday": 0,

@@ -19,6 +19,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from apps.accounts.models import EmailVerificationToken, TwoFactorDevice, User, UserSession
+from apps.common.feldverschluesselung import sortiert
 from apps.tenants.models import (
     AdministrationContact,
     CouncilParty,
@@ -42,9 +43,7 @@ if TYPE_CHECKING:
         FolderGuestShare,
         Motion,
         MotionShare,
-        MotionTemplate,
         MotionType,
-        OrganizationLetterhead,
     )
     from insight_core.models import OParlBody, OParlOrganization, OParlPerson
 
@@ -140,7 +139,7 @@ def letterhead_overview(organization: Organization) -> dict[str, Any]:
 
     primary_letterhead = (
         OrganizationLetterhead.objects.filter(organization=organization, is_active=True)
-        .order_by("-is_default", "name")
+        .order_by("-is_default", "created_at")
         .first()
     )
     if primary_letterhead is None:
@@ -1102,21 +1101,18 @@ def document_settings_context(organization: Organization) -> dict[str, Any]:
     from apps.work.motions.models import MotionTemplate, MotionType, OrganizationLetterhead
 
     motion_types: QuerySet[MotionType] = MotionType.objects.filter(organization=organization).order_by(
-        "sort_order", "name"
+        "sort_order", "created_at"
     )
-    templates: QuerySet[MotionTemplate] = (
-        MotionTemplate.objects.filter(organization=organization).select_related("motion_type").order_by("name")
-    )
-    letterheads: QuerySet[OrganizationLetterhead] = OrganizationLetterhead.objects.filter(
-        organization=organization
-    ).order_by("name")
+    # Namen sind verschlüsselt (#1695): sortiert wird nach dem Laden
+    templates = sortiert(MotionTemplate.objects.filter(organization=organization).select_related("motion_type"), "name")
+    letterheads = sortiert(OrganizationLetterhead.objects.filter(organization=organization), "name")
     return {
         "motion_types": motion_types,
         "templates": templates,
         "letterheads": letterheads,
         "type_count": motion_types.count(),
-        "template_count": templates.count(),
-        "letterhead_count": letterheads.count(),
+        "template_count": len(templates),
+        "letterhead_count": len(letterheads),
     }
 
 

@@ -16,13 +16,16 @@ from typing import Any
 from django.db import models
 
 from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
-from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 from apps.common.formatting import member_name
 from apps.work.files import AttachmentDisplayMixin, task_attachment_path
 
 
-class TaskLabel(models.Model):
+class TaskLabel(Mandantenbezug, models.Model):
     """Farbiges Label für Aufgaben, pro Organisation."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     COLOR_CHOICES = [
         ("red", "Rot"),
@@ -44,15 +47,15 @@ class TaskLabel(models.Model):
         related_name="task_labels",
         verbose_name="Organisation",
     )
-    name = models.CharField(max_length=50, verbose_name="Name")
+    name = VerschluesseltesTextfeld(max_length=50, verbose_name="Name", einzeilig=True)
     color = models.CharField(max_length=20, choices=COLOR_CHOICES, default="blue", verbose_name="Farbe")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "Aufgaben-Label"
         verbose_name_plural = "Aufgaben-Labels"
-        unique_together = ["organization", "name"]
-        ordering = ["name"]
+        # Eindeutige Namen prüft clean() bzw. der Befehl: Der Name ist verschlüsselt (#1695)
+        ordering = ["created_at"]
 
     def __str__(self):
         return self.name
@@ -208,7 +211,7 @@ class Task(Mandantenbezug, models.Model):
     labels = models.ManyToManyField(TaskLabel, blank=True, related_name="tasks", verbose_name="Labels")
 
     # Tags (legacy, will be migrated to labels)
-    tags = models.JSONField(default=list, blank=True, verbose_name="Tags")
+    tags = VerschluesseltesJSONFeld(default=list, blank=True, verbose_name="Tags")
 
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
@@ -500,7 +503,7 @@ class TaskAttachment(Mandantenbezug, AttachmentDisplayMixin, models.Model):
     file = VerschluesseltesDateifeld(upload_to=task_attachment_path, verbose_name="Datei")
     # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
     file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
-    filename = models.CharField(max_length=255, verbose_name="Dateiname")
+    filename = VerschluesseltesTextfeld(max_length=255, verbose_name="Dateiname", einzeilig=True)
     mime_type = models.CharField(max_length=100, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")
     uploaded_by = models.ForeignKey(
@@ -559,7 +562,7 @@ class TaskActivity(Mandantenbezug, models.Model):
     )
     activity_type = models.CharField(max_length=30, choices=ACTIVITY_TYPES, verbose_name="Typ")
     content = VerschluesseltesTextfeld(blank=True, verbose_name="Inhalt")
-    details = models.JSONField(default=dict, blank=True, verbose_name="Details")
+    details = VerschluesseltesJSONFeld(default=dict, blank=True, verbose_name="Details")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -53,8 +53,8 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
-from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.tenants.models import Membership, Organization, Permission, Role  # noqa: E402
 from apps.work.motions.models import DocumentFolder, Motion, MotionShare  # noqa: E402
 
@@ -124,23 +124,33 @@ BASE = f"/work/{org_a.slug}/documents"
 print("=== 1. Baum & Tiefenlimit ===")
 resp = c_admin.post(f"{BASE}/folders/create/", {"name": "Ebene 1", "color": "blue"})
 check("Ordner anlegen (Redirect)", resp.status_code == 302, f"got {resp.status_code}")
-f1 = DocumentFolder.objects.get(organization=org_a, name="Ebene 1")
+f1 = DocumentFolder.objects.get(
+    pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Ebene 1"))
+)
 check("Ordner auf Wurzelebene (parent=None)", f1.parent is None and f1.color == "blue")
 check("created_by = Membership", f1.created_by_id == m_admin.id)
 
 resp = c_admin.post(f"{BASE}/folders/create/", {"name": "Ebene 2", "parent": str(f1.id)})
-f2 = DocumentFolder.objects.get(organization=org_a, name="Ebene 2")
+f2 = DocumentFolder.objects.get(
+    pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Ebene 2"))
+)
 resp = c_admin.post(f"{BASE}/folders/create/", {"name": "Ebene 3", "parent": str(f2.id)})
-f3 = DocumentFolder.objects.get(organization=org_a, name="Ebene 3")
+f3 = DocumentFolder.objects.get(
+    pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Ebene 3"))
+)
 resp = c_admin.post(f"{BASE}/folders/create/", {"name": "Ebene 4", "parent": str(f3.id)})
-f4 = DocumentFolder.objects.get(organization=org_a, name="Ebene 4")
+f4 = DocumentFolder.objects.get(
+    pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Ebene 4"))
+)
 check("Tiefe 4 erlaubt", f4.get_depth() == 4)
 
 # Tiefe 5 über die View: Fehlermeldung, kein Ordner
 resp = c_admin.post(f"{BASE}/folders/create/", {"name": "Ebene 5", "parent": str(f4.id)}, follow=True)
 check(
     "Tiefe 5 über View abgelehnt",
-    not DocumentFolder.objects.filter(organization=org_a, name="Ebene 5").exists()
+    not DocumentFolder.objects.filter(
+        pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Ebene 5"))
+    ).exists()
     and "Verschachtelungstiefe" in resp.content.decode(),
 )
 
@@ -171,7 +181,9 @@ check("Teilbaum-Verschiebung über Tiefenlimit abgelehnt", z1.parent is None)
 resp = c_admin.post(f"{BASE}/folders/{z1.id}/update/", {"name": "Zweig", "parent": str(f2.id)})
 z1.refresh_from_db()
 check("Teilbaum-Verschiebung innerhalb des Limits erlaubt", z1.parent_id == f2.id)
-DocumentFolder.objects.filter(organization=org_a, name="Zweig-Kind").delete()
+DocumentFolder.objects.filter(
+    pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Zweig-Kind"))
+).delete()
 z1.delete()
 
 # --- 2. unique-Name je Ebene ---------------------------------------------------
@@ -179,24 +191,41 @@ print("=== 2. Eindeutige Namen je Ebene ===")
 resp = c_admin.post(f"{BASE}/folders/create/", {"name": "Ebene 1"}, follow=True)
 check(
     "Doppelter Name auf Wurzelebene abgelehnt",
-    DocumentFolder.objects.filter(organization=org_a, name="Ebene 1").count() == 1,
+    DocumentFolder.objects.filter(
+        pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Ebene 1"))
+    ).count()
+    == 1,
 )
 resp = c_admin.post(f"{BASE}/folders/create/", {"name": "Ebene 2", "parent": str(f1.id)}, follow=True)
 check(
     "Doppelter Name im selben Ordner abgelehnt",
-    DocumentFolder.objects.filter(organization=org_a, name="Ebene 2").count() == 1,
+    DocumentFolder.objects.filter(
+        pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Ebene 2"))
+    ).count()
+    == 1,
 )
 # Gleicher Name in anderem Ordner ist ok
 resp = c_admin.post(f"{BASE}/folders/create/", {"name": "Ebene 2", "parent": str(f2.id)})
 check(
     "Gleicher Name auf anderer Ebene erlaubt",
-    DocumentFolder.objects.filter(organization=org_a, name="Ebene 2").count() == 2,
+    DocumentFolder.objects.filter(
+        pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Ebene 2"))
+    ).count()
+    == 2,
 )
-DocumentFolder.objects.filter(organization=org_a, name="Ebene 2", parent=f2).delete()
+DocumentFolder.objects.filter(
+    pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a, parent=f2), "name", lambda w: w == ("Ebene 2"))
+).delete()
 
 # Gleicher Name in anderer Organisation ist ok
 DocumentFolder.objects.create(organization=org_b, name="Ebene 1", created_by=m_foreign)
-check("Gleicher Name in anderer Org erlaubt", DocumentFolder.objects.filter(name="Ebene 1").count() == 2)
+check(
+    "Gleicher Name in anderer Org erlaubt",
+    DocumentFolder.objects.filter(
+        pk__in=pks_wo(DocumentFolder.objects.filter(), "name", lambda w: w == ("Ebene 1"))
+    ).count()
+    == 2,
+)
 
 # --- 3. Erstellen im gewählten Ordner ------------------------------------------
 print("=== 3. Erstellen im Ordner ===")
@@ -333,7 +362,9 @@ check("Wurzel-Ordner löschen -> Dokumente ohne Ordner", doc_tmp.folder_id is No
 print("=== 8. Verwaltungsrechte ===")
 # Mitglied (Admin-Rolle) darf eigene Ordner verwalten
 resp = c_member.post(f"{BASE}/folders/create/", {"name": "Mitglied-Ordner"})
-f_member = DocumentFolder.objects.get(organization=org_a, name="Mitglied-Ordner")
+f_member = DocumentFolder.objects.get(
+    pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Mitglied-Ordner"))
+)
 resp = c_member.post(f"{BASE}/folders/{f_member.id}/update/", {"name": "Mitglied-Ordner neu", "color": "green"})
 f_member.refresh_from_db()
 check("Eigenen Ordner umbenennen + Farbe", f_member.name == "Mitglied-Ordner neu" and f_member.color == "green")
@@ -353,7 +384,9 @@ check(
 resp = c_limited.post(f"{BASE}/folders/create/", {"name": "Limitiert-Ordner"})
 check(
     "Erstellrecht reicht zum Anlegen",
-    DocumentFolder.objects.filter(organization=org_a, name="Limitiert-Ordner").exists(),
+    DocumentFolder.objects.filter(
+        pk__in=pks_wo(DocumentFolder.objects.filter(organization=org_a), "name", lambda w: w == ("Limitiert-Ordner"))
+    ).exists(),
 )
 resp = c_admin.post(f"{BASE}/folders/{f_member.id}/update/", {"name": "Admin-Umbenannt"})
 f_member.refresh_from_db()
@@ -373,7 +406,10 @@ check("Gast-Editor: kein Ordner-Feld in der Sidebar", resp.status_code == 200 an
 resp = c_guest.post(f"{BASE}/folders/create/", {"name": "Gast-Ordner"})
 check(
     "Gast kann keine Ordner anlegen",
-    resp.status_code in (302, 403) and not DocumentFolder.objects.filter(name="Gast-Ordner").exists(),
+    resp.status_code in (302, 403)
+    and not DocumentFolder.objects.filter(
+        pk__in=pks_wo(DocumentFolder.objects.filter(), "name", lambda w: w == ("Gast-Ordner"))
+    ).exists(),
 )
 
 # --- 10. Org-Grenzen --------------------------------------------------------------

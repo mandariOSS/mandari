@@ -30,6 +30,7 @@ from typing import Any, Final, cast
 from django.core.exceptions import PermissionDenied
 from django.utils.datastructures import MultiValueDict
 
+from apps.common.feldverschluesselung import filtern
 from hub.commands import CommandError, HandlerResult
 
 from ..tasks import import_service, services
@@ -389,7 +390,10 @@ def label_anlegen(kontext: Kontext) -> HandlerResult:
     """
     form = TaskLabelForm({"name": kontext.inhalt["name"], "color": kontext.inhalt.get("color", "blue")})
     formulare.pruefen(form)
-    if TaskLabel.objects.filter(organization=kontext.organization, name__iexact=form.cleaned_data["name"]).exists():
+    # Der Name ist verschlüsselt (#1695): verglichen wird nach dem Laden
+    if filtern(
+        TaskLabel.objects.filter(organization=kontext.organization), name__iexact=form.cleaned_data["name"]
+    ).exists():
         raise CommandError.rule(LABEL_DOPPELT, "name")
     label = services.save_label(kontext.organization, form.save(commit=False))
     kontext.protokoll("create", label, beschreibung="Label für Aufgaben", farbe=label.color)

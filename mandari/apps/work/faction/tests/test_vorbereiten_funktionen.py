@@ -20,6 +20,7 @@ from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.tenants.models import Organization
 from apps.work.faction import ratssitzung, vorbereiten
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionAuditLog, FactionMeeting
@@ -65,7 +66,9 @@ def _oben(meeting: FactionMeeting) -> list[str]:
 def test_ziehen_setzt_top_an_die_stelle_und_nummeriert_neu(welt: dict[str, Any], client_for: Any) -> None:
     meeting = welt["meeting"]
     FactionAgendaItem.objects.create(meeting=meeting, title="Presse", number="3", visibility="public", order=6)
-    presse = FactionAgendaItem.objects.get(meeting=meeting, title="Presse")
+    presse = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Presse"))
+    )
     antwort = _post(
         welt,
         client_for,
@@ -226,7 +229,13 @@ def test_neuer_titel_beim_wechsel_im_panel_steht_gesperrt_im_verlauf(welt: dict[
 
     termine.refresh_from_db()
     assert termine.title == titel and termine.visibility == "internal" and termine.number == "NÖ 1"
-    eintraege = list(FactionAuditLog.objects.filter(object_id=termine.pk, object_repr__contains=titel))
+    eintraege = list(
+        FactionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                FactionAuditLog.objects.filter(object_id=termine.pk), "object_repr", lambda w: (titel) in (w or "")
+            )
+        )
+    )
     assert eintraege and all(eintrag.is_internal for eintrag in eintraege)
 
 
@@ -250,7 +259,9 @@ def test_ziehen_ans_ende_und_ungueltige_stelle(welt: dict[str, Any], client_for:
 
 def test_ziehen_nur_mit_recht(welt: dict[str, Any], client_for: Any) -> None:
     meeting = welt["meeting"]
-    termine = FactionAgendaItem.objects.get(meeting=meeting, title="Termine")
+    termine = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == ("Termine"))
+    )
     antwort = _post(
         welt, client_for, "rat", {"action": "move_item", "item_id": str(termine.pk), "direction": "to", "position": "0"}
     )

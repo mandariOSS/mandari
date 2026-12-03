@@ -213,7 +213,7 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Also get custom document types for this organization
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
 
         # Filter-Dropdowns: Themen und Mitglieder der Organisation

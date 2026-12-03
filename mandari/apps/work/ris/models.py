@@ -22,9 +22,14 @@ import uuid
 
 from django.db import models
 
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 
-class RisAnker(models.Model):
+
+class RisAnker(Mandantenbezug, models.Model):
     """Was eine Verknüpfung aus Work fachlich meinte: ein Tagesordnungspunkt, eine Vorlage, Sitzung oder Datei."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     ART_TOP = "top"
     ART_VORLAGE = "vorlage"
@@ -69,9 +74,13 @@ class RisAnker(models.Model):
     #: je Verknüpfung die Kennungen der Datensätze, die von einem früheren Stand stammen und deshalb nie
     #: automatisch umziehen (Gegenstück am Ziel, nach der letzten Bestätigung an einer noch gelisteten Zeile
     #: angelegt, von Hand zurückgedreht)
-    zurueckgelassen = models.JSONField("Zurückgelassen", default=dict, blank=True)
-    frueherer_titel = models.CharField(
-        "Früherer Titel", max_length=300, blank=True, help_text="Titel des Stands, von dem Zurückgelassenes stammt"
+    zurueckgelassen = VerschluesseltesJSONFeld("Zurückgelassen", default=dict, blank=True)
+    frueherer_titel = VerschluesseltesTextfeld(
+        "Früherer Titel",
+        max_length=300,
+        blank=True,
+        help_text="Titel des Stands, von dem Zurückgelassenes stammt",
+        einzeilig=True,
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

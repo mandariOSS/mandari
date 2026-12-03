@@ -19,20 +19,21 @@ import uuid
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 
+from django.core.validators import validate_email
 from django.db import models
 from django.db.models import F
 from django.utils import timezone
 
 from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import DecryptionError, EncryptedTextField, EncryptionMixin, TenantEncryption
-from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 from apps.common.formatting import member_name
 from apps.work.files import AttachmentDisplayMixin, letterhead_path, motion_document_path
 
 logger = logging.getLogger(__name__)
 
 
-class MotionType(models.Model):
+class MotionType(Mandantenbezug, models.Model):
     """
     Customizable motion/document type per organization.
 
@@ -45,6 +46,9 @@ class MotionType(models.Model):
     - etc.
     """
 
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     organization = models.ForeignKey(
@@ -54,9 +58,9 @@ class MotionType(models.Model):
         verbose_name="Organisation",
     )
 
-    name = models.CharField(max_length=100, verbose_name="Name")
+    name = VerschluesseltesTextfeld(max_length=100, verbose_name="Name", einzeilig=True)
     slug = models.SlugField(max_length=100, verbose_name="Kurzname")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Icon and color for UI
     icon = models.CharField(max_length=50, default="file-text", verbose_name="Icon (Lucide)")
@@ -74,7 +78,7 @@ class MotionType(models.Model):
 
     # Standard-Checkliste: Liste von Strings, wird beim Anlegen eines
     # Dokuments dieses Typs automatisch als Checklisten-Punkte erzeugt.
-    default_checklist = models.JSONField(
+    default_checklist = VerschluesseltesJSONFeld(
         default=list,
         blank=True,
         verbose_name="Standard-Checkliste",
@@ -92,7 +96,7 @@ class MotionType(models.Model):
     class Meta:
         verbose_name = "Dokumenttyp"
         verbose_name_plural = "Dokumenttypen"
-        ordering = ["sort_order", "name"]
+        ordering = ["sort_order", "created_at"]
         unique_together = [["organization", "slug"]]
 
     def __str__(self):
@@ -133,8 +137,8 @@ class OrganizationLetterhead(Mandantenbezug, models.Model):
         verbose_name="Organisation",
     )
 
-    name = models.CharField(max_length=200, verbose_name="Name")
-    description = models.TextField(blank=True, verbose_name="Beschreibung")
+    name = VerschluesseltesTextfeld(max_length=200, verbose_name="Name", einzeilig=True)
+    description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     kind = models.CharField(
         max_length=20,
@@ -155,18 +159,19 @@ class OrganizationLetterhead(Mandantenbezug, models.Model):
         verbose_name="Logo anzeigen",
         help_text="Nutzt das Logo der Organisation (bzw. der Parteigruppe)",
     )
-    sender_line = models.CharField(
+    sender_line = VerschluesseltesTextfeld(
         max_length=300,
         blank=True,
         verbose_name="Absenderzeile",
         help_text="Einzeilige Absenderzeile über dem Adressfeld, z. B. „Fraktion XYZ · Rathausplatz 1 · 12345 Stadt“",
+        einzeilig=True,
     )
-    address_block = models.TextField(
+    address_block = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Absenderblock",
         help_text="Absenderblock rechts oben (mehrzeilig)",
     )
-    footer_text = models.TextField(
+    footer_text = VerschluesseltesTextfeld(
         blank=True,
         verbose_name="Fußzeile",
         help_text="Fußzeile auf jeder Seite, z. B. Kontakt/Bank/Web; Angaben je Zeile mit · trennbar",
@@ -188,7 +193,7 @@ class OrganizationLetterhead(Mandantenbezug, models.Model):
     content_margin_bottom = models.PositiveIntegerField(default=30, verbose_name="Abstand unten (mm)")
 
     # Font settings
-    font_family = models.CharField(max_length=100, default="Arial", verbose_name="Schriftart")
+    font_family = VerschluesseltesTextfeld(max_length=100, default="Arial", verbose_name="Schriftart", einzeilig=True)
     font_size = models.PositiveIntegerField(default=11, verbose_name="Schriftgröße (pt)")
 
     # Status
@@ -207,7 +212,7 @@ class OrganizationLetterhead(Mandantenbezug, models.Model):
     )
     #: Genaue Maße des übernommenen Satzes (Ränder in mm als Gleitkomma, Seitengröße, Grundschrift, Seitenzahl,
     #: Hintergrundseite je Seite); leer bei Briefköpfen der Organisation (``satz.py``)
-    satz = models.JSONField(default=dict, blank=True, null=True, verbose_name="Satz")
+    satz = VerschluesseltesJSONFeld(default=dict, blank=True, null=True, verbose_name="Satz")
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -219,7 +224,7 @@ class OrganizationLetterhead(Mandantenbezug, models.Model):
     class Meta:
         verbose_name = "Briefkopf"
         verbose_name_plural = "Briefköpfe"
-        ordering = ["-is_default", "name"]
+        ordering = ["-is_default", "created_at"]
 
     def __str__(self):
         return f"{self.name} ({self.organization.name})"
@@ -270,7 +275,7 @@ class MotionTemplate(Mandantenbezug, models.Model):
         verbose_name="Briefkopf",
     )
 
-    name = models.CharField(max_length=200, verbose_name="Name")
+    name = VerschluesseltesTextfeld(max_length=200, verbose_name="Name", einzeilig=True)
     description = VerschluesseltesTextfeld(blank=True, verbose_name="Beschreibung")
 
     # Initial content template (HTML/Markdown)
@@ -303,14 +308,14 @@ class MotionTemplate(Mandantenbezug, models.Model):
     class Meta:
         verbose_name = "Dokumentvorlage"
         verbose_name_plural = "Dokumentvorlagen"
-        ordering = ["-is_default", "name"]
+        ordering = ["-is_default", "created_at"]
 
     def __str__(self):
         type_suffix = f" ({self.motion_type.name})" if self.motion_type else ""
         return f"{self.name}{type_suffix}"
 
 
-class DocumentFolder(models.Model):
+class DocumentFolder(Mandantenbezug, models.Model):
     """
     Ordner für die Dokument-Ablage (Baumstruktur, max. Tiefe 4).
 
@@ -332,6 +337,9 @@ class DocumentFolder(models.Model):
     Federführung und Mitarbeit. Der Ordner wird von Work angelegt, liegt auf der Wurzelebene und lässt sich
     weder umbenennen, verschieben, löschen noch freigeben.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     MAX_DEPTH = 4
 
@@ -361,7 +369,7 @@ class DocumentFolder(models.Model):
         verbose_name="Organisation",
     )
 
-    name = models.CharField(max_length=100, verbose_name="Name")
+    name = VerschluesseltesTextfeld(max_length=100, verbose_name="Name", einzeilig=True)
 
     # Baum: parent=None ist die Wurzelebene ("Alle Dokumente").
     # on_delete=SET_NULL nur als Fallback bei Queryset-Löschungen —
@@ -409,18 +417,10 @@ class DocumentFolder(models.Model):
     class Meta:
         verbose_name = "Dokumentordner"
         verbose_name_plural = "Dokumentordner"
-        ordering = ["position", "name"]
+        ordering = ["position", "created_at"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["organization", "parent", "name"],
-                name="uniq_document_folder_name_per_parent",
-            ),
-            # unique_together greift bei parent=NULL nicht — Wurzelebene separat absichern
-            models.UniqueConstraint(
-                fields=["organization", "name"],
-                condition=models.Q(parent__isnull=True),
-                name="uniq_document_folder_name_root",
-            ),
+            # Eindeutige Namen je Ebene prüft clean(): Der Name ist verschlüsselt (#1695), die Datenbank sähe nur
+            # Geheimtext mit zufälliger Nonce
             # Höchstens ein Ordner „Nichtöffentliche Vorgänge“ je Organisation
             models.UniqueConstraint(
                 fields=["organization"],
@@ -639,6 +639,13 @@ class DocumentFolder(models.Model):
                     )
                 seen.add(node.pk)
                 node = node.parent
+
+        # Ein Name je Ebene, wie früher der Datenbank-Constraint (genauer Vergleich); der Name ist verschlüsselt (#1695)
+        geschwister = DocumentFolder.objects.filter(organization_id=self.organization_id, parent_id=self.parent_id)
+        if self.pk:
+            geschwister = geschwister.exclude(pk=self.pk)
+        if self.name and self.name in set(geschwister.values_list("name", flat=True)):
+            raise ValidationError({"name": "Einen Ordner dieses Namens gibt es hier schon."})
 
         # Maximale Verschachtelungstiefe (inkl. eigenem Teilbaum beim Verschieben)
         parent_depth = self.parent.get_depth() if self.parent is not None else 0
@@ -1141,7 +1148,7 @@ class Motion(EncryptionMixin, models.Model):
     )
     # Deprecated: JSON-Tags, ersetzt durch topics (M2M auf tenants.Topic).
     # Wird nur noch für die Datenmigration behalten.
-    tags = models.JSONField(default=list, blank=True, verbose_name="Tags")
+    tags = VerschluesseltesJSONFeld(default=list, blank=True, verbose_name="Tags")
 
     # Zuständigkeiten
     responsible = models.ForeignKey(
@@ -2052,12 +2059,12 @@ class MotionDocument(Mandantenbezug, AttachmentDisplayMixin, models.Model):
     file = VerschluesseltesDateifeld(upload_to=motion_document_path, verbose_name="Datei")
     # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
     file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
-    filename = models.CharField(max_length=255, verbose_name="Dateiname")
+    filename = VerschluesseltesTextfeld(max_length=255, verbose_name="Dateiname", einzeilig=True)
     mime_type = models.CharField(max_length=100, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")
 
     # Extracted text for search
-    text_content = models.TextField(blank=True, verbose_name="Extrahierter Text")
+    text_content = VerschluesseltesTextfeld(blank=True, verbose_name="Extrahierter Text")
 
     # Metadata
     uploaded_by = models.ForeignKey(
@@ -2552,7 +2559,7 @@ def _confirmation_nonce() -> str:
     return secrets.token_hex(16)
 
 
-class MotionEmailSubmission(models.Model):
+class MotionEmailSubmission(Mandantenbezug, models.Model):
     """
     Einreichung eines Dokuments per E-Mail an die Verwaltungskontakte (Issue #580).
 
@@ -2560,6 +2567,9 @@ class MotionEmailSubmission(models.Model):
     Mailweg der Organisation an die gewählten Verwaltungskontakte. Festgehalten wird, wer wann
     an wen eingereicht hat; je Empfänger lässt sich der Eingang über einen Link bestätigen.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "motion__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     motion = models.ForeignKey(
@@ -2574,10 +2584,18 @@ class MotionEmailSubmission(models.Model):
         verbose_name="Eingereicht von",
     )
     # Name und Adresse zum Zeitpunkt der Einreichung (bleiben nach Austritt nachvollziehbar)
-    submitted_by_name = models.CharField(max_length=255, verbose_name="Name der einreichenden Person")
-    submitted_by_email = models.EmailField(blank=True, verbose_name="E-Mail der einreichenden Person")
-    subject = models.CharField(max_length=300, verbose_name="Betreff")
-    attachment_names = models.JSONField(default=list, blank=True, verbose_name="Anhänge")
+    submitted_by_name = VerschluesseltesTextfeld(
+        max_length=255, verbose_name="Name der einreichenden Person", einzeilig=True
+    )
+    submitted_by_email = VerschluesseltesTextfeld(
+        max_length=254,
+        blank=True,
+        verbose_name="E-Mail der einreichenden Person",
+        einzeilig=True,
+        validators=[validate_email],
+    )
+    subject = VerschluesseltesTextfeld(max_length=300, verbose_name="Betreff", einzeilig=True)
+    attachment_names = VerschluesseltesJSONFeld(default=list, blank=True, verbose_name="Anhänge")
     sent_at = models.DateTimeField(default=timezone.now, verbose_name="Versendet am")
 
     class Meta:
@@ -2593,15 +2611,18 @@ class MotionEmailSubmission(models.Model):
         return f"{self.subject} ({self.sent_at:%d.%m.%Y})"
 
 
-class MotionEmailRecipient(models.Model):
+class MotionEmailRecipient(Mandantenbezug, models.Model):
     """Empfänger einer Einreichung per E-Mail – mit Zustellung und Eingangsbestätigung (Issue #580)."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "submission__motion__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     submission = models.ForeignKey(
         MotionEmailSubmission, on_delete=models.CASCADE, related_name="recipients", verbose_name="Einreichung"
     )
-    label = models.CharField(max_length=200, verbose_name="Bezeichnung")
-    email = models.EmailField(verbose_name="E-Mail")
+    label = VerschluesseltesTextfeld(max_length=200, verbose_name="Bezeichnung", einzeilig=True)
+    email = VerschluesseltesTextfeld(max_length=254, verbose_name="E-Mail", einzeilig=True, validators=[validate_email])
     delivered = models.BooleanField(default=False, verbose_name="Versendet")
     # Nur in der Datenbank: Neu setzen macht den Bestätigungslink ungültig
     confirmation_nonce = models.CharField(max_length=32, default=_confirmation_nonce, editable=False)
@@ -2610,7 +2631,8 @@ class MotionEmailRecipient(models.Model):
     class Meta:
         verbose_name = "Empfänger der Einreichung"
         verbose_name_plural = "Empfänger der Einreichung"
-        ordering = ["label", "email"]
+        # Bezeichnung und Adresse sind verschlüsselt (#1695): Listen sortieren nach dem Laden (sortiert())
+        ordering = ["id"]
 
     def __str__(self):
         return f"{self.label} <{self.email}>"

@@ -14,14 +14,14 @@ import uuid
 from datetime import timedelta
 from typing import Any, ClassVar
 
-from django.core.validators import MinValueValidator, URLValidator
+from django.core.validators import MinValueValidator, URLValidator, validate_ipv46_address
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from apps.common import formatting
 from apps.common.dateiverschluesselung import VerschluesseltesDateifeld
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
-from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 from apps.work.files import AttachmentDisplayMixin, faction_attachment_path
 
@@ -36,7 +36,7 @@ def generate_opaque_token() -> str:
     return secrets.token_urlsafe(24)
 
 
-class FactionMeetingType(models.Model):
+class FactionMeetingType(Mandantenbezug, models.Model):
     """
     Sitzungsart einer Organisation (Issue #1231, Epic #1226), etwa „Fraktionssitzung“ oder eine Arbeitsgruppe.
 
@@ -51,6 +51,9 @@ class FactionMeetingType(models.Model):
     Beschlussfähigkeit (``voting_enabled``). Teilnehmende und Sichtbarkeit setzt Work durch (Issue #1239, nur über
     :mod:`apps.work.faction.sitzungsarten`).
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     DEFAULT_NAME = "Fraktionssitzung"
 
@@ -80,7 +83,7 @@ class FactionMeetingType(models.Model):
         related_name="faction_meeting_types",
         verbose_name="Organisation",
     )
-    name = models.CharField(max_length=200, verbose_name="Name")
+    name = VerschluesseltesTextfeld(max_length=200, verbose_name="Name", einzeilig=True)
     position = models.PositiveIntegerField(default=0, verbose_name="Reihenfolge")
     is_default = models.BooleanField(
         default=False,
@@ -135,7 +138,7 @@ class FactionMeetingType(models.Model):
     )
     non_public_enabled = models.BooleanField(default=True, verbose_name="Nichtöffentlicher Teil")
     voting_enabled = models.BooleanField(default=True, verbose_name="Abstimmungen und Beschlussfähigkeit")
-    settings = models.JSONField(
+    settings = VerschluesseltesJSONFeld(
         default=dict,
         blank=True,
         verbose_name="Regeln",
@@ -147,7 +150,7 @@ class FactionMeetingType(models.Model):
     class Meta:
         verbose_name = "Sitzungsart"
         verbose_name_plural = "Sitzungsarten"
-        ordering = ["position", "name"]
+        ordering = ["position", "created_at"]
         constraints = [
             models.UniqueConstraint(
                 fields=["organization"],
@@ -188,13 +191,16 @@ def assign_default_meeting_type(instance: Any) -> None:
         instance.meeting_type = FactionMeetingType.default_for(instance.organization_id)
 
 
-class FactionMeetingSchedule(models.Model):
+class FactionMeetingSchedule(Mandantenbezug, models.Model):
     """
     Recurring meeting schedule.
 
     Defines when faction meetings happen regularly
     (e.g., every Monday at 18:00).
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     RECURRENCE_CHOICES = [
         ("weekly", "Wöchentlich"),
@@ -223,7 +229,9 @@ class FactionMeetingSchedule(models.Model):
         verbose_name="Sitzungsart",
     )
 
-    name = models.CharField(max_length=200, verbose_name="Name", help_text="z.B. 'Wöchentliche Fraktionssitzung'")
+    name = VerschluesseltesTextfeld(
+        max_length=200, verbose_name="Name", help_text="z.B. 'Wöchentliche Fraktionssitzung'", einzeilig=True
+    )
 
     # Timing
     recurrence = models.CharField(
@@ -234,8 +242,10 @@ class FactionMeetingSchedule(models.Model):
     duration_minutes = models.PositiveIntegerField(default=120, verbose_name="Dauer (Minuten)")
 
     # Location defaults
-    default_location = models.CharField(max_length=500, blank=True, verbose_name="Standard-Ort")
-    default_video_link = models.URLField(blank=True, verbose_name="Standard-Video-Link")
+    default_location = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Standard-Ort", einzeilig=True)
+    default_video_link = VerschluesseltesTextfeld(
+        max_length=200, blank=True, verbose_name="Standard-Video-Link", einzeilig=True, validators=[URLValidator()]
+    )
 
     # Automatik der Reihe (Issue #871): Zu-/Absagen und automatische Einladung sind je Reihe
     # einschaltbar und standardmäßig aus. Die Datenbank-Vorgabe hält ältere Abbilder lauffähig.
@@ -331,8 +341,8 @@ class FactionMeetingException(Mandantenbezug, models.Model):
     new_time = models.TimeField(blank=True, null=True, verbose_name="Neue Uhrzeit")
 
     # Wer einen Termin gelöscht hat (nur bei „Gelöscht“, Issue #1071): Name zum Zeitpunkt des Löschens
-    created_by_name = models.CharField(
-        max_length=200, blank=True, default="", db_default="", verbose_name="Angelegt von"
+    created_by_name = VerschluesseltesTextfeld(
+        max_length=200, blank=True, default="", db_default="", verbose_name="Angelegt von", einzeilig=True
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -399,7 +409,7 @@ class FactionSuspensionRule(models.Model):
         return f"{self.schedule.name}: nach {self.ris_organization.name}"
 
 
-class FactionStandardAgendaItem(models.Model):
+class FactionStandardAgendaItem(Mandantenbezug, models.Model):
     """
     Punkt der Standard-Tagesordnung einer Organisation (Issue #872).
 
@@ -408,6 +418,9 @@ class FactionStandardAgendaItem(models.Model):
     letztes Protokoll genehmigen“ gehört nicht dazu: Ihn legt weiterhin der Genehmigungsablauf an
     (``FactionMeeting.create_approval_agenda_item``). Bestehende Sitzungen bleiben unverändert.
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     VISIBILITY_CHOICES = [
         ("public", "Öffentlich"),
@@ -430,7 +443,7 @@ class FactionStandardAgendaItem(models.Model):
         related_name="standard_agenda_items",
         verbose_name="Sitzungsart",
     )
-    title = models.CharField(max_length=500, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=500, verbose_name="Titel", einzeilig=True)
     visibility = models.CharField(
         max_length=20, choices=VISIBILITY_CHOICES, default="public", verbose_name="Sichtbarkeit"
     )
@@ -625,12 +638,13 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
         related_name="chaired_faction_meetings",
         verbose_name="Sitzungsleitung",
     )
-    chaired_by_name_snapshot = models.CharField(
+    chaired_by_name_snapshot = VerschluesseltesTextfeld(
         max_length=formatting.MEMBER_NAME_MAX_LENGTH,
         blank=True,
         default="",
         db_default="",
         verbose_name="Sitzungsleitung (Name, gesichert)",
+        einzeilig=True,
     )
     minute_taker = models.ForeignKey(
         "tenants.Membership",
@@ -640,12 +654,13 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
         related_name="minuted_faction_meetings",
         verbose_name="Schriftführung",
     )
-    minute_taker_name_snapshot = models.CharField(
+    minute_taker_name_snapshot = VerschluesseltesTextfeld(
         max_length=formatting.MEMBER_NAME_MAX_LENGTH,
         blank=True,
         default="",
         db_default="",
         verbose_name="Schriftführung (Name, gesichert)",
+        einzeilig=True,
     )
 
     # Location
@@ -1037,7 +1052,7 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
 
     # Item info
     number = models.CharField(max_length=20, verbose_name="TOP-Nr.", blank=True)
-    title = models.CharField(max_length=500, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=500, verbose_name="Titel", einzeilig=True)
 
     # Visibility - public or internal (non-public)
     visibility = models.CharField(
@@ -1113,7 +1128,7 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
     )
 
     # Reference links (internal/external documents)
-    reference_links = models.JSONField(
+    reference_links = VerschluesseltesJSONFeld(
         default=list,
         blank=True,
         verbose_name="Referenz-Links",
@@ -1326,17 +1341,18 @@ class FactionAttendance(Mandantenbezug, MemberNameSnapshotMixin):
         verbose_name="Mitglied",
     )
     # Name des Mitglieds, bleibt nach dem Entfernen der Mitgliedschaft erhalten (Issue #591)
-    member_name_snapshot = models.CharField(
+    member_name_snapshot = VerschluesseltesTextfeld(
         max_length=formatting.MEMBER_NAME_MAX_LENGTH,
         blank=True,
         default="",
         db_default="",
         verbose_name="Name des Mitglieds (gesichert)",
+        einzeilig=True,
     )
 
     # Guest support
     is_guest = models.BooleanField(default=False, verbose_name="Ist Gast")
-    guest_name = models.CharField(max_length=200, blank=True, verbose_name="Name des Gastes")
+    guest_name = VerschluesseltesTextfeld(max_length=200, blank=True, verbose_name="Name des Gastes", einzeilig=True)
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="invited", verbose_name="Status")
 
@@ -1365,12 +1381,13 @@ class FactionAttendance(Mandantenbezug, MemberNameSnapshotMixin):
         related_name="finally_confirmed_attendances",
         verbose_name="Final bestätigt von",
     )
-    confirmed_final_by_name_snapshot = models.CharField(
+    confirmed_final_by_name_snapshot = VerschluesseltesTextfeld(
         max_length=formatting.MEMBER_NAME_MAX_LENGTH,
         blank=True,
         default="",
         db_default="",
         verbose_name="Final bestätigt von (Name, gesichert)",
+        einzeilig=True,
     )
 
     # Response
@@ -1380,26 +1397,37 @@ class FactionAttendance(Mandantenbezug, MemberNameSnapshotMixin):
     # Versandergebnis der Einladung je Person (Issue #1071): Stand des letzten Versands (Erstversand oder
     # Aktualisierung). „Verschickt“ heißt an den Mailversand der Organisation übergeben; Fehler mit Grund.
     invitation_mailed_at = models.DateTimeField(blank=True, null=True, verbose_name="Einladung verschickt am")
-    invitation_error = models.CharField(
-        max_length=300, blank=True, default="", db_default="", verbose_name="Einladung nicht verschickt, Grund"
+    invitation_error = VerschluesseltesTextfeld(
+        max_length=300,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Einladung nicht verschickt, Grund",
+        einzeilig=True,
     )
     invitation_without_internal = models.BooleanField(
         default=False, db_default=False, verbose_name="Einladung ohne nichtöffentlichen Teil"
     )
     # Erinnerung an die offene Rückmeldung („Offene erinnern“, Issue #1071): Ergebnis wie beim Versand der Einladung
     rsvp_reminder_mailed_at = models.DateTimeField(blank=True, null=True, verbose_name="An Rückmeldung erinnert am")
-    rsvp_reminder_error = models.CharField(
-        max_length=300, blank=True, default="", db_default="", verbose_name="Erinnerung nicht verschickt, Grund"
+    rsvp_reminder_error = VerschluesseltesTextfeld(
+        max_length=300,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Erinnerung nicht verschickt, Grund",
+        einzeilig=True,
     )
     # Erinnerung an die Sitzung (Issue #1071, Standard 48 Stunden vorher): Ergebnis je Person; wer schon erinnert
     # wurde, bekommt keine zweite
     reminder_mailed_at = models.DateTimeField(blank=True, null=True, verbose_name="An die Sitzung erinnert am")
-    reminder_error = models.CharField(
+    reminder_error = VerschluesseltesTextfeld(
         max_length=300,
         blank=True,
         default="",
         db_default="",
         verbose_name="Erinnerung an die Sitzung nicht verschickt, Grund",
+        einzeilig=True,
     )
 
     # Check-in
@@ -1412,7 +1440,7 @@ class FactionAttendance(Mandantenbezug, MemberNameSnapshotMixin):
     class Meta:
         verbose_name = "Anwesenheit"
         verbose_name_plural = "Anwesenheiten"
-        ordering = ["is_guest", "membership__user__last_name", "guest_name"]
+        ordering = ["is_guest", "membership__user__last_name", "created_at"]
 
     def __str__(self):
         if self.is_guest:
@@ -1501,12 +1529,13 @@ class FactionProtocolEntry(MemberNameSnapshotMixin, EncryptionMixin, models.Mode
         verbose_name="Redner",
     )
     # Namen bleiben nach dem Entfernen der Mitgliedschaft erhalten (Issue #591)
-    speaker_name_snapshot = models.CharField(
+    speaker_name_snapshot = VerschluesseltesTextfeld(
         max_length=formatting.MEMBER_NAME_MAX_LENGTH,
         blank=True,
         default="",
         db_default="",
         verbose_name="Redner (Name, gesichert)",
+        einzeilig=True,
     )
 
     # Action item specifics
@@ -1518,12 +1547,13 @@ class FactionProtocolEntry(MemberNameSnapshotMixin, EncryptionMixin, models.Mode
         related_name="protocol_actions",
         verbose_name="Verantwortlich",
     )
-    action_assignee_name_snapshot = models.CharField(
+    action_assignee_name_snapshot = VerschluesseltesTextfeld(
         max_length=formatting.MEMBER_NAME_MAX_LENGTH,
         blank=True,
         default="",
         db_default="",
         verbose_name="Verantwortlich (Name, gesichert)",
+        einzeilig=True,
     )
     action_due_date = models.DateField(null=True, blank=True, verbose_name="Fällig bis")
     action_completed = models.BooleanField(default=False, verbose_name="Erledigt")
@@ -1686,7 +1716,7 @@ class FactionDecision(Mandantenbezug, models.Model):
         return self.result in ["accepted", "modified"]
 
 
-class FactionAuditLog(models.Model):
+class FactionAuditLog(Mandantenbezug, models.Model):
     """
     Änderungshistorie für Fraktionssitzungen (Issue #66).
 
@@ -1696,6 +1726,9 @@ class FactionAuditLog(models.Model):
     explizit für Spezial-Ereignisse (Einladungsversand, Genehmigung,
     Teilnahme-Änderungen, automatische Erzeugung/Ausfälle).
     """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
 
     ACTION_CHOICES = [
         ("create", "Erstellt"),
@@ -1750,12 +1783,14 @@ class FactionAuditLog(models.Model):
         related_name="faction_audit_entries",
         verbose_name="Mitglied",
     )
-    actor_label = models.CharField(max_length=200, blank=True, verbose_name="Akteur")
+    actor_label = VerschluesseltesTextfeld(max_length=200, blank=True, verbose_name="Akteur", einzeilig=True)
     # Unveränderliche Kopie der Membership-ID (Issue #221): ``membership`` wird beim Löschen
     # geleert und ist deshalb nicht Teil des Hashes, diese Referenz schon.
     membership_ref = models.UUIDField(blank=True, null=True, editable=False, verbose_name="Mitglied-Referenz")
-    ip_address = models.GenericIPAddressField(blank=True, null=True, verbose_name="IP-Adresse")
-    user_agent = models.TextField(blank=True, verbose_name="User-Agent")
+    ip_address = VerschluesseltesTextfeld(
+        blank=True, null=True, verbose_name="IP-Adresse", einzeilig=True, validators=[validate_ipv46_address]
+    )
+    user_agent = VerschluesseltesTextfeld(blank=True, verbose_name="User-Agent")
 
     # Aktion
     action = models.CharField(max_length=50, choices=ACTION_CHOICES, verbose_name="Aktion")
@@ -1763,7 +1798,9 @@ class FactionAuditLog(models.Model):
     # Betroffenes Objekt
     model_name = models.CharField(max_length=100, verbose_name="Modell")
     object_id = models.UUIDField(verbose_name="Objekt-ID")
-    object_repr = models.CharField(max_length=500, blank=True, verbose_name="Objekt-Beschreibung")
+    object_repr = VerschluesseltesTextfeld(
+        max_length=500, blank=True, verbose_name="Objekt-Beschreibung", einzeilig=True
+    )
 
     # Zugehörige Sitzung (für Deep-Links/Filter; nullable, überlebt Löschung nicht)
     meeting_id_ref = models.UUIDField(null=True, blank=True, verbose_name="Sitzungs-ID")
@@ -1773,7 +1810,7 @@ class FactionAuditLog(models.Model):
     is_internal = models.BooleanField(default=False, verbose_name="Nicht-öffentlicher Inhalt")
 
     # Änderungs-Diff (verschlüsselte Felder maskiert)
-    changes = models.JSONField(default=dict, blank=True, verbose_name="Änderungen")
+    changes = VerschluesseltesJSONFeld(default=dict, blank=True, verbose_name="Änderungen")
 
     # Zeitpunkt: setzt die Hash-Kette beim Schreiben (unter der Sperre des Kettenkopfs)
     created_at = models.DateTimeField(default=timezone.now, editable=False, verbose_name="Zeitpunkt")
@@ -2057,7 +2094,7 @@ class FactionAgendaItemAttachment(Mandantenbezug, AttachmentDisplayMixin, models
     file = VerschluesseltesDateifeld(upload_to=faction_attachment_path, verbose_name="Datei")
     # Eingepackter Datenschlüssel der Datei (Issue #1695, apps/common/dateiverschluesselung.py)
     file_schluessel = models.BinaryField(null=True, blank=True, editable=False)
-    filename = models.CharField(max_length=255, verbose_name="Dateiname")
+    filename = VerschluesseltesTextfeld(max_length=255, verbose_name="Dateiname", einzeilig=True)
     mime_type = models.CharField(max_length=100, blank=True, verbose_name="MIME-Typ")
     file_size = models.PositiveIntegerField(default=0, verbose_name="Dateigröße (Bytes)")
     uploaded_by = models.ForeignKey(

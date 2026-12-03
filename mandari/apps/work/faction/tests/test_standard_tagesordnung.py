@@ -176,7 +176,9 @@ def test_bestehende_sitzungen_bleiben_unveraendert(org: Any, vorsitz: Any, clien
 
     client_for(vorsitz.user).post(url, {"section": "add_standard_item", "title": "Termine"})
 
-    assert FactionStandardAgendaItem.objects.filter(organization=org, title="Termine").exists()
+    assert FactionStandardAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionStandardAgendaItem.objects.filter(organization=org), "title", lambda w: w == ("Termine"))
+    ).exists()
     assert _tagesordnung(bestehend) == [("1", "Haushalt", "public")]
 
 
@@ -223,7 +225,9 @@ def test_einstellungen_anlegen_verschieben_und_vorschlag_uebernehmen(org: Any, v
     titel = list(FactionStandardAgendaItem.objects.filter(organization=org).values_list("title", flat=True))
     assert titel == ["Beschlüsse", "Politische Arbeit", "Termine", "Presse und Social Media", "Sonstiges"]
 
-    termine = FactionStandardAgendaItem.objects.get(organization=org, title="Termine")
+    termine = FactionStandardAgendaItem.objects.get(
+        pk__in=pks_wo(FactionStandardAgendaItem.objects.filter(organization=org), "title", lambda w: w == ("Termine"))
+    )
     client.post(url, {"section": "move_standard_item", "item_id": str(termine.id), "direction": "up"})
     client.post(url, {"section": "add_standard_item", "title": "Personalien", "visibility": "internal"})
     client.post(url, {"section": "add_standard_suggestion"})
@@ -259,7 +263,9 @@ def test_nicht_oeffentliche_standard_tops_nur_fuer_vereidigte(
     assert "Personalien" not in html
     assert "1 nicht-öffentlicher Punkt" in html
     assert "Personalien" not in liste
-    assert not FactionStandardAgendaItem.objects.filter(title="Vertragssache").exists()
+    assert not FactionStandardAgendaItem.objects.filter(
+        pk__in=pks_wo(FactionStandardAgendaItem.objects.filter(), "title", lambda w: w == ("Vertragssache"))
+    ).exists()
     assert FactionStandardAgendaItem.objects.filter(id=standard[1].id).exists()
 
 

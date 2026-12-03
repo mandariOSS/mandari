@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import treffer_im_speicher
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.tenants.models import Membership, Organization
 
 from .models import Task, TaskActivity, TaskLabel, TaskShare
@@ -313,6 +313,11 @@ def labels_for_organization(organization: Organization) -> QuerySet[TaskLabel]:
     return TaskLabel.objects.filter(organization=organization)
 
 
+def labels_nach_name(organization: Organization) -> list[TaskLabel]:
+    """Labels der Organisation zum Anzeigen, nach Namen (verschlüsselt, #1695: sortiert nach dem Laden)."""
+    return sortiert(labels_for_organization(organization), "name")
+
+
 def find_label(organization: Organization, label_id: Any) -> TaskLabel:
     """Label der Organisation (etwa nach dem Anlegen über einen Befehl); sonst ``TaskLabel.DoesNotExist``."""
     return labels_for_organization(organization).get(pk=label_id)
@@ -325,7 +330,8 @@ def find_card(organization: Organization, task_id: Any) -> Task:
 
 def label_rows(organization: Organization) -> list[dict[str, Any]]:
     """Labels als flache Dicts (JSON-Antwort der Label-Verwaltung)."""
-    return [dict(row) for row in labels_for_organization(organization).values("id", "name", "color")]
+    zeilen = [dict(row) for row in labels_for_organization(organization).values("id", "name", "color")]
+    return sorted(zeilen, key=lambda zeile: str(zeile["name"] or "").casefold())
 
 
 def labels_by_name(organization: Organization) -> dict[str, TaskLabel]:

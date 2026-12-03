@@ -90,7 +90,7 @@ class TaskListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["quick_form"] = QuickTaskForm()
         context["members"] = selectors.active_members(self.organization)
         context["priority_choices"] = Task.PRIORITY_CHOICES
-        context["labels"] = selectors.labels_for_organization(self.organization)
+        context["labels"] = selectors.labels_nach_name(self.organization)
         context["auto_open_task_id"] = params.get("open", "")
         # Import (Datei/Protokolle) nur mit Erstell-Berechtigung anbieten
         context["can_import"] = self.has_permission("tasks.create")

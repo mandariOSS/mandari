@@ -38,6 +38,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
@@ -689,6 +690,14 @@ def aktualisieren_oder_anlegen[M: models.Model](
     return objekt, False
 
 
+def sortiert[M: models.Model](objekte: Iterable[M], *felder: str) -> list[M]:
+    """
+    Nach entschlüsselten Feldern sortiert, ohne Groß- und Kleinschreibung (statt ``order_by(feld)``, das nach dem
+    Geheimtext sortierte). Für schon eingegrenzte, kleine Mengen: Listen in Formularen, Einstellungen, Gäste.
+    """
+    return sorted(objekte, key=lambda objekt: tuple(str(getattr(objekt, feld) or "").casefold() for feld in felder))
+
+
 def fuer_massenschreiben(objekte: Any, felder: Any) -> None:
     """
     Verschlüsselte Felder vor ``bulk_update()`` verschlüsseln (``bulk_update`` ruft ``pre_save`` nicht auf). Danach
@@ -699,6 +708,20 @@ def fuer_massenschreiben(objekte: Any, felder: Any) -> None:
             feld = objekt._meta.get_field(name)
             if isinstance(feld, VERSCHLUESSELTE_FELDKLASSEN):
                 setattr(objekt, feld.attname, feld.pre_save(objekt, False))
+
+
+def fuer_update(objekt: models.Model, werte: dict[str, Any]) -> dict[str, Any]:
+    """
+    Werte für ``QuerySet.update()`` auf der Zeile von ``objekt``: verschlüsselte Felder als Geheimtext (``update`` ruft
+    ``pre_save`` nicht auf). Die Instanz trägt danach die neuen Werte im Klartext.
+    """
+    ergebnis = dict(werte)
+    for name, wert in werte.items():
+        feld = objekt._meta.get_field(name)
+        if isinstance(feld, VERSCHLUESSELTE_FELDKLASSEN):
+            setattr(objekt, feld.attname, wert)
+            ergebnis[name] = feld.pre_save(objekt, False)
+    return ergebnis
 
 
 VERSCHLUESSELTE_FELDKLASSEN: tuple[type[models.Field[Any, Any]], ...] = (

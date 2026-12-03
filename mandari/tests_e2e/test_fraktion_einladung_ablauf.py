@@ -336,7 +336,9 @@ def test_von_der_einladung_bis_zum_protokoll(
     page.wait_for_selector(NOTIZ, timeout=15000)
     meeting.refresh_from_db()
     assert meeting.status == "ongoing"
-    haushalt = FactionAgendaItem.objects.get(meeting=meeting, title=TOP_HAUSHALT)
+    haushalt = FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == (TOP_HAUSHALT))
+    )
     oeffnen(page, live_server, fraktion.org, meeting, haushalt)
     page.locator(NOTIZ).click()
     page.keyboard.type(NOTIZTEXT)
@@ -603,7 +605,12 @@ def test_vorschlag_nach_dem_versand(
     _neu_laden(seite)
     wait_for_component(seite, "fsTopEntwurf")
     expect(titel).to_have_value("")
-    assert FactionAgendaItem.objects.get(meeting=meeting, title=TOP_RADWEG).proposal_status == "proposed"
+    assert (
+        FactionAgendaItem.objects.get(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == (TOP_RADWEG))
+        ).proposal_status
+        == "proposed"
+    )
 
     # Verwaltung: auf der ersten Seite der Sitzung, ohne „Bearbeiten“
     page.set_viewport_size(BREIT)
@@ -618,7 +625,12 @@ def test_vorschlag_nach_dem_versand(
     expect(page.get_by_test_id("fs-to-kompakt")).to_contain_text(TOP_RADWEG)
     expect(page.get_by_test_id("fs-info")).to_contain_text("Tagesordnung geändert.")
     expect(page.get_by_test_id("fs-info").get_by_role("button", name="Aktualisierung senden")).to_be_visible()
-    assert FactionAgendaItem.objects.get(meeting=meeting, title=TOP_RADWEG).proposal_status == "active"
+    assert (
+        FactionAgendaItem.objects.get(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == (TOP_RADWEG))
+        ).proposal_status
+        == "active"
+    )
     problems.assert_clean("Vorschlag nach dem Versand")
 
 
@@ -657,7 +669,12 @@ def test_vereidigte_schlagen_nichtoeffentlich_vor(
 
     formular.get_by_role("button", name="Vorschlagen").click()
     expect(seite.get_by_test_id("fs-meine-vorschlaege")).to_contain_text(TOP_RADWEG)
-    assert FactionAgendaItem.objects.get(meeting=meeting, title=TOP_RADWEG).visibility == "internal"
+    assert (
+        FactionAgendaItem.objects.get(
+            pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == (TOP_RADWEG))
+        ).visibility
+        == "internal"
+    )
 
     page.set_viewport_size(BREIT)
     login(fraktion.vorsitz.user.email, PASSWORT)
