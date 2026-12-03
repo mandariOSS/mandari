@@ -108,7 +108,7 @@ from insight_core.services.text_extraction_job import (
     waiting_tasks,
 )
 
-from . import abruf
+from . import abruf, anreicherung
 
 if TYPE_CHECKING:
     from mandari_dokumente import ExtractionResult
@@ -826,7 +826,12 @@ def _sha256(datei: OParlFile, pfad: Path) -> str:
         for stueck in iter(lambda: quelle.read(1024 * 1024), b""):
             digest.update(stueck)
     berechnet = digest.hexdigest()
-    OParlFile.objects.filter(Q(sha256_hash__isnull=True) | Q(sha256_hash=""), pk=datei.pk).update(sha256_hash=berechnet)
+    with transaction.atomic():
+        if OParlFile.objects.filter(Q(sha256_hash__isnull=True) | Q(sha256_hash=""), pk=datei.pk).update(
+            sha256_hash=berechnet
+        ):
+            # ``mandari:sha256`` der Ausgabe ändert sich (Issue #1229)
+            anreicherung.files([datei.pk])
     return berechnet
 
 
@@ -834,7 +839,9 @@ def _speichern(datei: OParlFile, ergebnis: ExtractionResult, sha256: str) -> boo
     """
     Ergebnis bedingt speichern: nur, wenn ``sha256`` noch der Inhalt der Datei ist, sie noch beansprucht und nicht
     ausgeschlossen ist. Mit Text meldet ``ris.file.text_extracted`` das Ergebnis in derselben Transaktion; scheitert nur
-    das Ereignis, gilt das Ergebnis trotzdem (eigener Sicherungspunkt). Der Suchindex folgt nach dem Commit
+    das Ereignis, gilt das Ergebnis trotzdem (eigener Sicherungspunkt). Text und Seitenzahl gibt die Schnittstelle aus:
+    Ändert sich eins davon, meldet das öffentlich ``ris.file.changed`` mit ``enriched`` (``hub.ris.anreicherung``,
+    Issue #1229), auch ohne Text. Der Suchindex folgt nach dem Commit
     (Signal ``index_file``). Liefert eine Neuerkennung keinen Text, bleibt der bisherige stehen. Gespeichert werden
     höchstens ``mandari_dokumente.MAX_TEXT_CHARS`` Zeichen (``limit_text``, mit Vermerk), auch wenn das Ergebnis nicht
     aus der Bibliothek kommt.
@@ -863,6 +870,8 @@ def _speichern(datei: OParlFile, ergebnis: ExtractionResult, sha256: str) -> boo
     # IS NOT DISTINCT FROM: sha256_hash=<Wert> (nie leer, siehe _sha256)
     bedingung = Q(pk=datei.pk, sha256_hash=sha256, text_extraction_status=PROCESSING) & abruf.not_excluded_q()
     with transaction.atomic():
+        # Was die Schnittstelle bisher ausgab (Text, Seitenzahl): nur eine Änderung wird gemeldet (Issue #1229)
+        vorher = OParlFile.objects.filter(pk=datei.pk).values_list("text_content", "page_count").first()
         if not OParlFile.objects.filter(bedingung).update(**werte):
             _verwerfen(datei.pk)
             return False
@@ -877,6 +886,12 @@ def _speichern(datei: OParlFile, ergebnis: ExtractionResult, sha256: str) -> boo
             raw=False,
             using=router.db_for_write(OParlFile),
         )
+        nachher = (
+            werte.get("text_content", vorher[0] if vorher else None),
+            werte.get("page_count", vorher[1] if vorher else None),
+        )
+        if vorher is None or tuple(vorher) != nachher:
+            anreicherung.files([datei.pk])
         if ergebnis.text:
             try:
                 with transaction.atomic():
@@ -1020,9 +1035,13 @@ NACH_VERDRAENGT: Final = "verdraengt_unveraendert"
 
 @dataclass
 class Nacharbeit:
-    """Zahlen der Nacharbeit je Quelle (Kennung oder ``None`` ohne Quelle)."""
+    """
+    Zahlen der Nacharbeit je Quelle (Kennung oder ``None`` ohne Quelle); mit ``kommunen`` dazu die gescheiterten Abrufe,
+    die wieder fällig sind (``abruf.faellig_machen``).
+    """
 
     je_quelle: dict[Any, Counter[str]] = field(default_factory=dict)
+    abruf_faellig: abruf.Faellig = field(default_factory=abruf.Faellig)
 
     def gesamt(self) -> Counter[str]:
         summe: Counter[str] = Counter()
@@ -1044,18 +1063,16 @@ def nacharbeiten(
     Ohne ``ausfuehren`` nur zählen. Idempotent: Zurückgesetzte Dateien sind nicht mehr ``failed``.
 
     ``kommunen`` (Kennung der Kommune → Datum) beschränkt auf Anlagen von Vorgängen dieser Kommunen ab dem Datum,
-    höchstens ``NACHARBEIT_TAGE`` zurück: der tägliche Lauf für den Tagesbatch der Zusammenfassungen (Issue #1220).
-    Viele Quellen stellen Dateien erst nach den Vorgangsdaten bereit; der erste Abruf scheitert dann mit 404. Mit dem
-    OCR-Worker des Ingestors (``TEXT_EXTRACTION_RUNNER=ingestor``) lädt dieser die Datei dabei neu bei der Quelle, im
-    Takt der Quelle und höchstens einmal am Tag je Datei.
+    höchstens ``NACHARBEIT_TAGE`` zurück (``tagesbatch_bereich``): der tägliche Lauf für den Tagesbatch der
+    Zusammenfassungen (Issue #1220). Viele Quellen stellen Dateien erst nach den Vorgangsdaten bereit; der erste Abruf
+    scheitert dann mit 404. Mit dem OCR-Worker des Ingestors (``TEXT_EXTRACTION_RUNNER=ingestor``) lädt dieser die
+    Datei dabei neu bei der Quelle, im Takt der Quelle und höchstens einmal am Tag je Datei. Im Abrufweg der
+    Dokumentkette gescheiterte Abrufe dieser Anlagen (``missing``, ``error``) macht ``abruf.faellig_machen`` wieder
+    fällig: ein Versuch je Lauf statt erst nach einer Woche bzw. nur noch über den Löschabgleich.
     """
     auswahl = OParlFile.objects.filter(abruf.not_excluded_q())
     if kommunen is not None:
-        frueheste = timezone.localdate() - timedelta(days=NACHARBEIT_TAGE)
-        bereich = Q(pk__in=[])
-        for kommune, ab in kommunen.items():
-            bereich |= Q(paper__body_id=kommune, paper__date__gte=max(ab, frueheste), paper__deleted=False)
-        auswahl = auswahl.filter(bereich)
+        auswahl = auswahl.filter(tagesbatch_bereich(kommunen))
     auswahl = (
         auswahl.filter(text_extraction_status=FAILED, text_extraction_error__startswith=DOWNLOAD_ERROR_PREFIX)
         .select_related("body", "body__source")
@@ -1088,6 +1105,8 @@ def nacharbeiten(
         if ergebnis in gruppen:
             gruppen[ergebnis].append(datei.pk)
     if not ausfuehren:
+        if kommunen is not None:
+            stand.abruf_faellig = abruf.faellig_machen(_im_bereich(kommunen), ausfuehren=False)
         return stand
     jetzt = timezone.now()
     for ergebnis, ids in gruppen.items():
@@ -1104,8 +1123,82 @@ def nacharbeiten(
                     text_extraction_started_at=None,
                     updated_at=jetzt,
                 )
+    if kommunen is not None:
+        stand.abruf_faellig = abruf.faellig_machen(_im_bereich(kommunen), now=jetzt)
     logger.info("Dokumentkette nachgearbeitet: %s", dict(stand.gesamt()))
     return stand
+
+
+def tagesbatch_bereich(kommunen: Mapping[Any, date]) -> Q:
+    """
+    Anlagen von Vorgängen der Kommunen im Tagesbatch (Kennung der Kommune → Stichtag), höchstens ``NACHARBEIT_TAGE``
+    zurück; ohne Kommunen keine.
+    """
+    frueheste = timezone.localdate() - timedelta(days=NACHARBEIT_TAGE)
+    bereich = Q(pk__in=[])
+    for kommune, ab in kommunen.items():
+        bereich |= Q(paper__body_id=kommune, paper__date__gte=max(ab, frueheste), paper__deleted=False)
+    return bereich
+
+
+def _im_bereich(kommunen: Mapping[Any, date]) -> QuerySet[Any]:
+    return OParlFile.objects.filter(tagesbatch_bereich(kommunen))
+
+
+def tagesbatch_ausstehend(kommunen: Mapping[Any, date], *, limit: int, ocr: int = 1) -> list[Any]:
+    """
+    Abgelegte Anlagen im Bereich des Tagesbatches (``tagesbatch_bereich``), deren erste Erkennung aussteht und die ein
+    Auftrag beanspruchen darf: Kandidaten für die Erkennung mit Vorrang (``mit_vorrang_einplanen``, Issue #1220).
+    Höchstens ``limit`` ohne Vermerk der ersten Stufe (Textebene, schnell) und ``ocr`` mit Vermerk (Erkennung aus dem
+    Bild, ein Platz), je die neuesten zuerst: So verdrängen viele Scans nicht die Anlagen, für die die Textebene reicht.
+    Eine Neuerkennung mit neuerer Version ist kein Vorrang wert: Der Text liegt dann schon vor.
+    """
+    if limit <= 0 or not kommunen:
+        return []
+    auswahl = (
+        _im_bereich(kommunen)
+        .filter(claimable_q(), text_extraction_status=PENDING)
+        .alias(ocr_vermerkt=_ocr_vermerkt())
+        .order_by("-created_at", "pk")
+    )
+    textebene = list(auswahl.filter(ocr_vermerkt=False).values_list("pk", flat=True)[:limit])
+    bild = list(auswahl.filter(ocr_vermerkt=True).values_list("pk", flat=True)[: max(0, ocr)])
+    return textebene + bild
+
+
+#: Abruf steht aus, läuft oder wird wiederholt: der Inhalt kommt von selbst
+_ABRUF_KOMMT: Final = (abruf.NONE, abruf.FETCHING, abruf.RETRY)
+
+
+def abruf_wartet(dateien: QuerySet[Any], *, now: datetime | None = None) -> bool:
+    """
+    Wartet eine der Dateien noch auf ihren Inhalt (Tagesbatch, Issue #1220)? Ja, wenn sie abgelegt wird
+    (``abruf.storable_q``) und der Abruf aussteht, läuft oder wiederholt wird, oder wenn er gescheitert ist und noch
+    nachgearbeitet wird (``abruf.nacharbeit_q``: ``missing``/``error`` höchstens ``abruf.NACHARBEIT_FRIST`` nach der
+    Erfassung) bzw. auf eine Freigabe wartet (``refused`` in derselben Frist). Nicht abzulegende Dateien (Quelle ohne
+    Dateiabruf, Altbestand vor dem Stichtag) warten auf nichts.
+    """
+    now = now or timezone.now()
+    kommt = Q(local_status__in=_ABRUF_KOMMT) | abruf.nacharbeit_q(now)
+    kommt |= Q(local_status=abruf.REFUSED, created_at__gte=now - abruf.NACHARBEIT_FRIST)
+    return dateien.filter(abruf.not_excluded_q()).filter(kommt).filter(abruf.storable_q()).exists()
+
+
+def gescheiterte_abrufe(kommunen: Mapping[Any, date]) -> dict[str, int]:
+    """
+    Anlagen im Bereich des Tagesbatches, deren Abruf gescheitert ist und deren Text deshalb fehlt, je Zustand
+    (``missing``, ``error``, ``refused``); nur Dateien, die abgelegt werden.
+    """
+    zeilen = (
+        _im_bereich(kommunen)
+        .filter(abruf.not_excluded_q())
+        .filter(local_status__in=[abruf.MISSING, abruf.ERROR, abruf.REFUSED], text_extraction_status=PENDING)
+        .filter(abruf.storable_q())
+        .order_by()
+        .values("local_status")
+        .annotate(anzahl=Count("pk"))
+    )
+    return {zeile["local_status"]: zeile["anzahl"] for zeile in zeilen}
 
 
 # =============================================================================

@@ -21,7 +21,7 @@ from apps.common.formatting import MONTH_ABBREVIATIONS
 from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
-from ..models import OParlBody, OParlMeeting
+from ..models import OParlBody
 from ..services import indexierung, ortsschutz, sitzungsabbruch
 from ..services.ergebnis import angekuendigt, ergebnis
 from ..services.feed_eintraege import ANGEKUENDIGT_SATZ
@@ -37,7 +37,6 @@ from ._withdrawn import withdrawn_response
 class MeetingListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, BegrenzteSeitenMixin, ListView):
     """Liste aller Sitzungen."""
 
-    model = OParlMeeting
     template_name = "pages/meetings/list.html"
     context_object_name = "meetings"
     paginate_by = 25
@@ -265,7 +264,6 @@ _broadcast_info = ris_selectors.broadcast_info
 class MeetingDetailView(DetailView):
     """Detailseite einer Sitzung."""
 
-    model = OParlMeeting
     template_name = "pages/meetings/detail.html"
     context_object_name = "meeting"
 

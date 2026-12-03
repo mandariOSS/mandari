@@ -144,6 +144,9 @@ class SourceDeletionModel(CanonicalIdModel):
         null=True,
         choices=DELETION_REASON_CHOICES,
     )
+    #: Letzte Änderung, die der Abgleich mit einem Ereignis geschrieben hat: ``modified`` der Schnittstelle, wenn die
+    #: Quelle keinen Zeitstempel nennt (Issue #1229). Leer: ``updated_at``. Gilt für alle Objekte des Bestands.
+    public_modified_at = models.DateTimeField("Mit Ereignis geändert am", blank=True, null=True, editable=False)
 
     class Meta:
         abstract = True

@@ -60,13 +60,15 @@ from hub.commands import (
     Ergebnis,
     Exposure,
     HandlerResult,
+    InProcessClient,
     TenantArea,
     channel,
     command_handler,
     register_tenant_area,
 )
 from hub.commands import ausfuehren as _ausfuehren
-from hub.commands.channel import current_channel
+from hub.commands.channel import OBERFLAECHE, Channel, current_channel
+from hub.commands.channel import channel as befehlsweg
 from hub.commands.fachfunktion import hole_im_mandanten, person_aus, quittung_fuer, texte_aus
 
 #: Mandantenbereich der Adressen: ``/api/mandari/v1/work/<kurzname>/befehle/…``
@@ -305,6 +307,32 @@ def ausfuehren(
     return _ausfuehren(request, name, inhalt, mandant=f"{ART}:{organization.pk}", **optionen)
 
 
+def ausfuehren_fuer(
+    person: Any, organisation: Any, name: str, inhalt: Mapping[str, Any], *, version: int = 1
+) -> Ergebnis:
+    """
+    Befehl der eigenen Oberfläche ohne HTTP-Anfrage, etwa aus der WebSocket-Verbindung des Live-Mitschreibens
+    (:mod:`apps.work.faction.live`): für ``person`` in ``organisation`` (Organisation oder ihre Kennung), mit eigenem
+    Idempotenzschlüssel je Aufruf.
+    Rechte, Protokoll und Wirkung wie bei :func:`ausfuehren`.
+    """
+    command = Command(
+        name=name,
+        version=version,
+        body=inhalt,
+        idempotency_key=str(uuid.uuid4()),
+        tenant_ref=f"{ART}:{getattr(organisation, 'pk', organisation)}",
+        actor_ref=f"user:{person.pk}",
+        correlation_id=uuid.uuid4(),
+    )
+    try:
+        with befehlsweg(Channel(OBERFLAECHE)):
+            quittung = InProcessClient().send(command)
+    except CommandError as exc:
+        return Ergebnis(befehl=name, version=version, problem=exc.problem)
+    return Ergebnis(befehl=name, version=version, quittung=quittung)
+
+
 def _mandant(kurzname: str) -> uuid.UUID | None:
     from apps.tenants.models import Organization
 
@@ -326,7 +354,7 @@ def register() -> None:
     # Der Import registriert die Befehle (Organisation: einladungen, mitglieder, rollen, themen;
     # Fraktionssitzungen: fraktionssitzungen, laufende_sitzung, nichtoeffentliche_unterlagen, protokoll, tagesordnung;
     # Aufgaben, Termine, Support und Eigenes der Person: aufgaben, termine, support, persoenlich; Dokumente: antraege,
-    # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung;
+    # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung, Live-Bearbeitung dokument_live;
     # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; übrige Seiten
     # der Organisation und das Profil: stammdaten, rat_verwaltung, email_versand, schnittstelle, profil, datenschutz,
     # aenderungsantraege; Issue #1590)
@@ -339,6 +367,7 @@ def register() -> None:
         aufgaben,
         datenschutz,
         dokument_einstellungen,
+        dokument_live,
         dokumente,
         einladungen,
         einreichung,
@@ -348,6 +377,7 @@ def register() -> None:
         laufende_sitzung,
         mitglieder,
         nichtoeffentliche_unterlagen,
+        organisationsfreigaben,
         persoenlich,
         profil,
         protokoll,

@@ -273,6 +273,210 @@ eq "sein Anfang ist unverändert" "$(head -c 200000 "$PITR_RESTORE_DIR/wal/00000
 eq "Segmentgröße aus der Kennung" "$(pitr_segsize "$src")" 1048576
 eq "Segmentgröße ohne Kennung" "$(pitr_segsize "$TMP/fehlt")" 16777216
 
+echo "--- Kette ohne lokales WAL, aber mit Versand nach S3: Slot fehlt, neue Kette"
+rm -rf "$PITR_WAL_DIR"
+mkdir -p "$PITR_WAL_DIR"
+IDENT="7000000000000000001 16777216"
+SLOT=""
+DB_UP=1
+pitr_prepare_chain >/dev/null
+versandt=$(pitr_chain)
+echo 000000010000000000000007 > "$PITR_WAL_DIR/$versandt/.versendet"
+pitr_prepare_chain >/dev/null
+eq "alles versendet, Slot fehlt: neue Kette statt stiller Lücke" "$([ "$(pitr_chain)" != "$versandt" ] && echo ja)" ja
+
+# =============================================================================
+echo "--- Ablage in S3 (BACKUP_PITR_ZIEL=s3, WAL-G ersetzt)"
+PITR_ZIEL=s3
+eq "pitr_s3 erkennt die Einstellung" "$(pitr_s3 && echo ja)" ja
+iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S; }
+# Wie WAL-G backup-list --json --detail: Bruchteile von Sekunden und ein Abstand zu UTC
+backups_json() {
+    printf '['
+    printf '{"backup_name":"base_000000010000000000000010","time":"%s.5Z","wal_file_name":"000000010000000000000010",' "$(iso $((now - 9 * day)))"
+    printf '"finish_time":"%s.123456789Z","compressed_size":10485760,"system_identifier":7000000000000000001},' "$(iso $((now - 9 * day)))"
+    printf '{"backup_name":"base_000000010000000000000020","wal_file_name":"000000010000000000000020",'
+    printf '"finish_time":"%s+01:00"},' "$(iso $((now - 8 * day + 3600)))"
+    printf '{"backup_name":"base_000000010000000000000030","wal_file_name":"000000010000000000000030",'
+    printf '"finish_time":"%sZ"}]' "$(iso $((now - 1 * day)))"
+}
+backups_json > "$TMP/s3-db-111.json"
+printf '[{"backup_name":"base_000000020000000000000005","wal_file_name":"000000020000000000000005","finish_time":"%sZ"}]' \
+    "$(iso $((now - 3 * day)))" > "$TMP/s3-db-222.json"
+# Ein Ordner, den dieser Server nicht kennt (anderer Server unter demselben Präfix)
+printf '[{"backup_name":"base_000000010000000000000002","wal_file_name":"000000010000000000000002","finish_time":"%sZ"}]' \
+    "$(iso $((now - 20 * day)))" > "$TMP/s3-db-999.json"
+S3_FAIL=""
+walg() {
+    local cluster="$1"
+    shift
+    echo "${cluster:-/} $*" >> "$TMP/walg"
+    case "$*" in
+        "st ls")
+            [ "$S3_FAIL" != ls ] || return 1
+            printf 'type size last modified                  name\n'
+            printf 'dir  0    0001-01-01 00:00:00 +0000 UTC db-111/  \n'
+            printf 'dir  0    0001-01-01 00:00:00 +0000 UTC db-222/  \n'
+            printf 'dir  0    0001-01-01 00:00:00 +0000 UTC db-999/  \n'
+            printf 'obj  12   2026-12-01 10:00:00 +0000 UTC notiz.txt  \n'
+            ;;
+        "backup-list --json --detail") cat "$TMP/s3-$cluster.json" 2>/dev/null ;;
+        wal-push*)
+            if [ "$S3_FAIL" = "$(basename "$2")" ]; then
+                echo "ERROR: upload failed"
+                return 1
+            fi
+            echo "$cluster $(basename "$2") $(head -c 20 "$2")" >> "$TMP/gepusht"
+            ;;
+    esac
+}
+eq "Cluster aus st ls" "$(pitr_s3_clusters | tr '\n' ' ')" "db-111 db-222 db-999 "
+eq "Basissicherungen aus backup-list" "$(pitr_s3_base_list | awk '{printf "%s:%s:%s ", $1, $3, $4}')" \
+    "base_000000010000000000000010:db-111:000000010000000000000010 base_000000010000000000000020:db-111:000000010000000000000020 base_000000010000000000000030:db-111:000000010000000000000030 base_000000020000000000000005:db-222:000000020000000000000005 base_000000010000000000000002:db-999:000000010000000000000002 "
+eq "Ende in Sekunden, Bruchteile abgeschnitten" "$(pitr_s3_base_list | awk 'NR == 1 {print $2}')" "$((now - 9 * day))"
+eq "Ende mit Abstand zu UTC" "$(pitr_s3_base_list | awk 'NR == 2 {print $2}')" "$((now - 8 * day))"
+eq "Auswahl in S3: jüngste vor dem Zeitpunkt über alle Cluster" "$(pitr_pick_base s3 "$((now - 2 * day))" | cut -d' ' -f1)" \
+    base_000000020000000000000005
+S3_FAIL="ls"
+pitr_s3_base_list >/dev/null 2>&1
+eq "Ablage nicht lesbar: Fehler" "$?" 1
+S3_FAIL=""
+# Ein unlesbarer Eintrag macht die Liste für das Aufräumen unbrauchbar (streng gelesen); sonst
+# fehlt nur er
+cp "$TMP/s3-db-111.json" "$TMP/s3-db-111.gut"
+printf '[{"backup_name":"kaputt","wal_file_name":"x"},{"backup_name":"base_000000010000000000000040",' > "$TMP/s3-db-111.json"
+printf '"wal_file_name":"000000010000000000000040","finish_time":"%sZ"}]' "$(iso $((now - day)))" >> "$TMP/s3-db-111.json"
+pitr_s3_base_list db-111 >/dev/null 2>&1
+eq "unlesbarer Eintrag, streng gelesen: Liste scheitert" "$?" 1
+eq "unlesbarer Eintrag, sonst: nur der lesbare bleibt" "$(pitr_s3_base_list 2>/dev/null | grep -c base_000000010000000000000040)" 1
+mv "$TMP/s3-db-111.gut" "$TMP/s3-db-111.json"
+
+echo "--- Aufräumen in S3"
+rm -rf "$PITR_WAL_DIR"
+mkdir -p "$PITR_WAL_DIR/k1" "$PITR_WAL_DIR/k2"
+echo k2 > "$PITR_WAL_DIR/aktuell"
+echo "111 16777216" > "$PITR_WAL_DIR/k1/.kennung"
+echo "222 16777216" > "$PITR_WAL_DIR/k2/.kennung"
+# Die ältere Kette ist längst beendet: Nur der Ordner im Bucket hält sie noch
+touch -d "10 days ago" "$PITR_WAL_DIR/k1/.kennung"
+eq "bekannte Cluster aus den lokalen Ketten" "$(pitr_s3_known_clusters | tr '\n' ' ')" "db-111 db-222 "
+: > "$TMP/walg"
+pitr_s3_retention >/dev/null
+eq "Aufräumen meldet Erfolg" "$?" 0
+# Fenster 7 Tage: in db-111 fällt die Basissicherung von vor 9 Tagen, die von vor 8 Tagen bleibt
+# als Anker; db-222 (der laufende Cluster) behält seine; db-999 gehört nicht zu diesem Server
+eq "db-111: vor dem Anker löschen" "$(grep -c '^db-111 delete before base_000000010000000000000020 --confirm$' "$TMP/walg")" 1
+eq "Reste aufräumen je Cluster mit behaltener Basissicherung" "$(grep -c ' delete garbage --confirm$' "$TMP/walg")" 2
+eq "kein Cluster ganz gelöscht" "$(grep -c 'delete everything' "$TMP/walg")" 0
+eq "nie im obersten Ordner gelöscht" "$(grep -c '^/ delete' "$TMP/walg")" 0
+eq "fremder Ordner unberührt" "$(grep -c '^db-999 delete' "$TMP/walg")" 0
+eq "Kette eines noch vorhandenen älteren Clusters bleibt lokal" "$([ -d "$PITR_WAL_DIR/k1" ] && echo da)" da
+# Fenster null: In db-111 bleibt nichts, db-222 hält die neueste – der alte Cluster geht ganz
+PITR_KEEP_DAYS=0
+printf '[{"backup_name":"base_000000020000000000000005","wal_file_name":"000000020000000000000005","finish_time":"%sZ"}]' \
+    "$(iso $((now - 60)))" > "$TMP/s3-db-222.json"
+: > "$TMP/walg"
+pitr_s3_retention >/dev/null
+eq "älterer Cluster ohne behaltene Basissicherung: ganz entfernt" \
+    "$(grep -c '^db-111 delete everything FORCE --confirm$' "$TMP/walg") $(grep -c '^db-222 delete everything' "$TMP/walg")" "1 0"
+eq "fremder Ordner auch mit Fenster null unberührt" "$(grep -c '^db-999 delete' "$TMP/walg")" 0
+eq "Kette des entfernten Clusters lokal aufgeräumt" "$([ -d "$PITR_WAL_DIR/k1" ] && echo da || echo weg)" weg
+# Der laufende Cluster wird nie ganz gelöscht, auch ohne behaltene Basissicherung: db-111 läuft
+# (k2), db-222 (bekannt über k3) hält die neueste Basissicherung, in db-111 bleibt keine
+echo "111 16777216" > "$PITR_WAL_DIR/k2/.kennung"
+mkdir -p "$PITR_WAL_DIR/k3"
+echo "222 16777216" > "$PITR_WAL_DIR/k3/.kennung"
+: > "$TMP/walg"
+pitr_s3_retention >/dev/null
+eq "laufender Cluster bleibt, auch ohne behaltene Basissicherung" \
+    "$(grep -c '^db-111 delete everything' "$TMP/walg") $(grep -c '^db-111 delete garbage' "$TMP/walg")" "0 0"
+# Ohne irgendeine behaltene Basissicherung wird nichts ganz gelöscht, auch keine bekannten Cluster
+echo '[]' > "$TMP/s3-db-111.json"
+echo '[]' > "$TMP/s3-db-222.json"
+mkdir -p "$PITR_WAL_DIR/k1"
+echo "111 16777216" > "$PITR_WAL_DIR/k1/.kennung"
+echo "333 16777216" > "$PITR_WAL_DIR/k2/.kennung"
+eq "db-111 und db-222 sind bekannt" "$(pitr_s3_known_clusters | tr '\n' ' ')" "db-111 db-222 db-333 "
+: > "$TMP/walg"
+pitr_s3_retention >/dev/null
+eq "keine behaltene Basissicherung irgendwo: nichts ganz gelöscht" "$(grep -c 'delete everything' "$TMP/walg")" 0
+# Ein unlesbarer Eintrag in einem bekannten Cluster bricht das Aufräumen ab, in einem fremden nicht
+printf '[{"backup_name":"base_000000010000000000000040","wal_file_name":"000000010000000000000040"}]' \
+    > "$TMP/s3-db-111.json"
+: > "$TMP/walg"
+pitr_s3_retention >/dev/null 2>&1
+eq "unlesbarer Eintrag in bekanntem Cluster: Aufräumen scheitert, löscht nichts" \
+    "$? $(grep -c ' delete' "$TMP/walg")" "1 0"
+echo '[]' > "$TMP/s3-db-111.json"
+printf '[{"backup_name":"base_000000010000000000000002","wal_file_name":"000000010000000000000002"}]' \
+    > "$TMP/s3-db-999.json"
+eq "unlesbarer Eintrag in fremdem Cluster: Liste ohne ihn" "$(pitr_s3_base_list 2>/dev/null | grep -c .)" 0
+pitr_s3_retention >/dev/null 2>&1
+eq "unlesbarer Eintrag in fremdem Cluster: Aufräumen läuft" "$?" 0
+# shellcheck disable=SC2034  # gilt für die eingebundenen Funktionen
+PITR_KEEP_DAYS=7
+
+echo "--- Versand nach S3: Reihenfolge, löschen erst nach Erfolg, Stopp beim ersten Fehler"
+rm -rf "$PITR_WAL_DIR"
+mkdir -p "$PITR_WAL_DIR/k1" "$PITR_WAL_DIR/k2"
+echo k2 > "$PITR_WAL_DIR/aktuell"
+echo "111 16777216" > "$PITR_WAL_DIR/k1/.kennung"
+echo "222 16777216" > "$PITR_WAL_DIR/k2/.kennung"
+for seg in 000000010000000000000009 00000001000000000000000A; do echo "inhalt $seg" | gzip > "$PITR_WAL_DIR/k1/$seg.gz"; done
+for seg in 000000010000000000000003 000000010000000000000004; do echo "inhalt $seg" | gzip > "$PITR_WAL_DIR/k2/$seg.gz"; done
+echo "zeitlinie" > "$PITR_WAL_DIR/k2/00000002.history"
+echo "angefangen" | gzip > "$PITR_WAL_DIR/k2/000000020000000000000005.gz.partial"
+local_files() { (cd "$PITR_WAL_DIR" && find k* -type f ! -name '.*' | sort | tr '\n' ' '); }
+: > "$TMP/gepusht"
+S3_FAIL=000000010000000000000004
+pitr_s3_push_all
+eq "Fehler wird gemeldet" "$?" 1
+has "Fehlermeldung nennt das Segment" "$PITR_SHIP_ERROR" "wal-push 000000010000000000000004"
+eq "bis zum Fehler übertragen, entpackt und je Cluster" "$(cut -d' ' -f1-3 "$TMP/gepusht" | tr '\n' '|')" \
+    "db-111 000000010000000000000009 inhalt|db-111 00000001000000000000000A inhalt|db-222 000000010000000000000003 inhalt|"
+# Die beendete Kette k1 ist leer; in der laufenden bleibt das zuletzt versendete Segment liegen,
+# damit pg_receivewal nach einem Neustart dahinter fortsetzt
+eq "lokal: zuletzt versendetes Segment und der Rest" "$(local_files)" \
+    "k2/000000010000000000000003.gz k2/000000010000000000000004.gz k2/00000002.history k2/000000020000000000000005.gz.partial "
+eq "zuletzt versendet je Kette" "$(cat "$PITR_WAL_DIR/k1/.versendet") $(cat "$PITR_WAL_DIR/k2/.versendet")" \
+    "00000001000000000000000A 000000010000000000000003"
+eq "wartend: nur das nicht versendete Segment" "$(pitr_s3_pending "$PITR_WAL_DIR/k2" | xargs -n1 basename | tr '\n' ' ')" \
+    "000000010000000000000004.gz "
+has "Rückstand gezählt" "$(pitr_s3_backlog)" "1 Segmente"
+S3_FAIL=""
+: > "$TMP/gepusht"
+pitr_s3_push_all
+eq "nächster Lauf: Erfolg" "$?" 0
+eq "der Rest folgt in Reihenfolge, Timeline-Datei unkomprimiert" "$(cut -d' ' -f2-3 "$TMP/gepusht" | tr '\n' '|')" \
+    "000000010000000000000004 inhalt|00000002.history zeitlinie|"
+eq "lokal: das zuletzt versendete und das angefangene Segment" "$(local_files)" \
+    "k2/000000010000000000000004.gz k2/000000020000000000000005.gz.partial "
+eq "Arbeitsverzeichnis des Versands entfernt" "$([ -e "$PITR_WAL_DIR/.versand" ] && echo da || echo weg)" weg
+has "Rückstand gezählt" "$(pitr_s3_backlog)" "0 Segmente"
+: > "$TMP/gepusht"
+pitr_s3_push_all
+eq "nichts doppelt versendet" "$(grep -c . "$TMP/gepusht")" 0
+echo "inhalt" | gzip > "$PITR_WAL_DIR/k2/000000010000000000000006.gz"
+pitr_s3_push_all
+eq "neues Segment versendet, das vorige verschwindet" "$(local_files)" \
+    "k2/000000010000000000000006.gz k2/000000020000000000000005.gz.partial "
+
+echo "--- Umgebung für WAL-G"
+# shellcheck disable=SC2034  # gilt für die eingebundenen Funktionen
+BACKUP_PITR_S3_PREFIX="s3://eimer/pfad/"
+# shellcheck disable=SC2034
+BACKUP_PITR_S3_ENDPOINT="https://s3.example"
+vars=$(pitr_walg_vars db-1 /schluessel)
+has "Ordner des Clusters" "$vars" "WALG_S3_PREFIX=s3://eimer/pfad/db-1"
+has "oberster Ordner ohne Cluster" "$(pitr_walg_vars "")" "WALG_S3_PREFIX=s3://eimer/pfad
+"
+has "Schlüssel als Hex aus der Datei" "$vars" "WALG_LIBSODIUM_KEY_PATH=/schluessel"
+has "Überschreiben verhindert" "$vars" "WALG_PREVENT_WAL_OVERWRITE=true"
+has "Endpunkt" "$vars" "AWS_ENDPOINT=https://s3.example"
+eq "ohne Region keine Region" "$(grep -c '^AWS_REGION=' <<< "$vars")" 0
+# shellcheck disable=SC2034
+PITR_ZIEL=restic
+
 if [ "$failed" -ne 0 ]; then
     echo "Einzelprüfungen fehlgeschlagen"
     exit 1

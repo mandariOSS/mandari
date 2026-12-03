@@ -303,6 +303,10 @@ class SummaryService:
                     if self._text_changed_since(paper, started_at):
                         logger.info(f"Summary for paper {paper.id} not saved: new text since the start")
                     else:
+                        # Mit dem gesperrten Stand vergleichen, nicht mit dem vom Beginn: Eine Rücknahme kann ihn verworfen
+                        # haben (Issue #1229)
+                        gespeichert = type(paper).objects.filter(pk=paper.pk).values_list("summary", flat=True).first()
+                        geaendert = gespeichert != summary
                         paper.summary = summary
                         paper.summary_einfach = einfach or None
                         paper.summary_stand = vorbereitung.stand
@@ -316,6 +320,11 @@ class SummaryService:
                                 "summary_prompt_fassung",
                             ]
                         )
+                        if geaendert:
+                            from hub.ris import anreicherung
+
+                            # ``mandari:summary`` der Schnittstelle ändert sich (Issue #1229)
+                            anreicherung.papers([paper.pk], anreicherung.SUMMARY_FIELDS)
                         logger.info(f"Summary saved to paper {paper.id}")
 
             return summary

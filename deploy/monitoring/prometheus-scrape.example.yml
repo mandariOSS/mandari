@@ -39,6 +39,10 @@ scrape_configs:
       - targets: ["mandari-worker-heavy:9091"]
         labels:
           service: mandari-worker-heavy
+      # Live-Übertragungen (Dienst worker-live)
+      - targets: ["mandari-worker-live:9091"]
+        labels:
+          service: mandari-worker-live
 
   # Ingestor (Port laut ingestor/README, METRICS_PORT)
   - job_name: mandari-ingestor

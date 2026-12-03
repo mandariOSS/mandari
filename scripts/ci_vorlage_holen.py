@@ -15,6 +15,12 @@ Ein Pull Request aus einem Fork kann ein Artefakt gleichen Namens ablegen, sein 
 
 Das Skript scheitert nie: Ohne Artefakt, ohne Token oder bei einem Netzfehler endet es mit 0 und einer Meldung,
 und der Job migriert wie bisher. Braucht ``GH_TOKEN`` (Recht ``actions: read``) und ``GITHUB_REPOSITORY``.
+
+Ein Artefakt, das alle Jobs eines Laufs gleich verwenden müssen (Laufzeiten für die Aufteilung von "Test", Issue
+#1113), wählt ein Job einmal und die anderen holen genau dieses:
+
+    python scripts/ci_vorlage_holen.py --kennung NAME >> "$GITHUB_OUTPUT"      # kennung=<id> oder kennung=
+    python scripts/ci_vorlage_holen.py --nach-kennung ID ZIELVERZEICHNIS        # scheitert, wenn es nicht gelingt
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ import io
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -101,9 +108,13 @@ def entpacken(archiv: bytes, ziel: Path) -> list[str]:
     return sorted(namen)
 
 
+def _juengstes(name: str, repository: str, token: str) -> dict[str, Any] | None:
+    liste = json.loads(_abruf(f"{API}/repos/{repository}/actions/artifacts?name={name}&per_page=100", token))
+    return auswaehlen(liste.get("artifacts") or [])
+
+
 def holen(name: str, ziel: Path, repository: str, token: str) -> str:
-    liste = json.loads(_abruf(f"{API}/repos/{repository}/actions/artifacts?name={name}&per_page=30", token))
-    artefakt = auswaehlen(liste.get("artifacts") or [])
+    artefakt = _juengstes(name, repository, token)
     if artefakt is None:
         return f"Kein Artefakt {name} im Vorrat"
     archiv = _abruf(f"{API}/repos/{repository}/actions/artifacts/{artefakt['id']}/zip", token)
@@ -111,13 +122,64 @@ def holen(name: str, ziel: Path, repository: str, token: str) -> str:
     return f"Artefakt {name} vom {artefakt.get('created_at')} geholt: {', '.join(namen)}"
 
 
+def kennung(name: str, repository: str, token: str) -> str:
+    """Kennung des jüngsten vertrauenswürdigen Artefakts ``name``; leer, wenn es keins gibt oder die API nicht antwortet.
+
+    Für Artefakte, die mehrere Jobs eines Laufs gleich verwenden müssen (Laufzeiten für die Aufteilung von "Test",
+    Issue #1113): Ein Job wählt, die anderen holen genau dieses mit ``--nach-kennung``.
+    """
+    try:
+        artefakt = _juengstes(name, repository, token)
+    except (OSError, ValueError, KeyError, http.client.HTTPException) as fehler:
+        print(f"Artefakt {name} nicht ermittelt ({type(fehler).__name__}: {fehler})", file=sys.stderr)
+        return ""
+    if artefakt is None:
+        print(f"Kein Artefakt {name} im Vorrat", file=sys.stderr)
+        return ""
+    print(
+        f"Artefakt {name} vom {artefakt.get('created_at')} (Lauf {artefakt['workflow_run'].get('id')})", file=sys.stderr
+    )
+    return str(int(artefakt["id"]))
+
+
+#: Pausen zwischen den Versuchen von ``nach_kennung`` (Sekunden): kurze Störungen und Drosselung der API überbrücken
+PAUSEN = (5.0, 20.0)
+
+
+def nach_kennung(artefakt_id: str, ziel: Path, repository: str, token: str, pausen: tuple[float, ...] = PAUSEN) -> str:
+    """Genau das Artefakt ``artefakt_id`` holen; scheitert laut (anders als ``holen``), wenn das nicht gelingt."""
+    if not artefakt_id.isdigit():
+        raise ValueError(f"Kennung eines Artefakts erwartet, nicht {artefakt_id!r}")
+    letzter: Exception | None = None
+    versuche = len(pausen) + 1
+    for versuch in range(versuche):
+        if versuch:
+            time.sleep(pausen[versuch - 1])
+        try:
+            artefakt = json.loads(_abruf(f"{API}/repos/{repository}/actions/artifacts/{artefakt_id}", token))
+            if not vertrauenswuerdig(artefakt):
+                raise ValueError(f"Artefakt {artefakt_id} ist abgelaufen oder stammt nicht von dev oder main")
+            namen = entpacken(_abruf(f"{API}/repos/{repository}/actions/artifacts/{artefakt_id}/zip", token), ziel)
+            return f"Artefakt {artefakt.get('name')} vom {artefakt.get('created_at')} geholt: {', '.join(namen)}"
+        except (OSError, KeyError, http.client.HTTPException, zipfile.BadZipFile, json.JSONDecodeError) as fehler:
+            letzter = fehler
+    raise OSError(f"Artefakt {artefakt_id} nach {versuche} Versuchen nicht geholt: {letzter}")
+
+
 def main(argv: list[str]) -> int:
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    token = os.environ.get("GH_TOKEN", "")
+    if len(argv) == 2 and argv[0] == "--kennung":
+        # Ausgabe für $GITHUB_OUTPUT; ohne Repository oder Token bleibt die Kennung leer
+        print(f"kennung={kennung(argv[1], repository, token) if repository and token else ''}")
+        return 0
+    if len(argv) == 3 and argv[0] == "--nach-kennung":
+        print(nach_kennung(argv[1], Path(argv[2]), repository, token))
+        return 0
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
     name, ziel = argv[0], Path(argv[1])
-    repository = os.environ.get("GITHUB_REPOSITORY", "")
-    token = os.environ.get("GH_TOKEN", "")
     if not repository or not token:
         print("Vorrat übersprungen: GITHUB_REPOSITORY oder GH_TOKEN fehlt")
         return 0

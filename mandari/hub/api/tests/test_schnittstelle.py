@@ -6,8 +6,7 @@ Einstieg ``/api/`` und die eine OpenAPI-Beschreibung (Issue #1205).
 - Die Beschreibung umfasst Einstieg, OParl-Aggregator, OParl je Mandant (öffentlich und nichtöffentlich), Profil
   Einreichung und Session-API v1, ist gültig (alle Verweise auflösbar, Schemas nach JSON Schema 2020-12) und passt
   zu den echten Antworten der OParl-Ausgaben.
-- Die eingecheckte Datei ist aktuell, jeder registrierte Befehl hat einen Endpunkt oder steht in der
-  Ausnahmeliste.
+- Die eingecheckte Datei ist aktuell, jeder registrierte Befehl hat einen Endpunkt (keine Ausnahmen, #1588).
 - Die bestehenden Adressen unter ``/api/`` führen weiter zu denselben Endpunkten.
 """
 
@@ -16,7 +15,6 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -34,6 +32,7 @@ from apps.session.models import SessionMeeting, SessionOrganization, SessionPape
 from hub.api.entry import KOMMPARL_VERSION, description
 from hub.api.openapi import Area, commands_with_endpoint, operations, register_area
 from hub.api.openapi import registry as area_registry
+from hub.api.openapi.befehle import command_path as befehl_pfad
 from hub.api.openapi.build import COMMAND_EXTENSION, build_description, render
 from hub.commands import get_dispatcher
 from hub.contracts import COMMAND, get_registry
@@ -41,7 +40,6 @@ from hub.contracts.management.commands.schnittstelle_beschreibung import DESCRIP
 from insight_core.models import OParlBody, OParlMeeting, OParlOrganization, OParlPaper, OParlSource
 
 SITE = "https://mandari.example"
-EXCEPTIONS = Path(__file__).resolve().parent.parent / "openapi" / "befehle_ohne_endpunkt.json"
 
 
 @pytest.fixture(autouse=True)
@@ -101,6 +99,7 @@ class TestEinstieg:
             "session-v1",
             "befehle",
             "protokolldienst",
+            "work",
         ]
         assert bereiche["befehle"]["entry"] == f"{SITE}/api/mandari/v1/{{bereich}}/{{mandant}}/befehle/"
         assert bereiche["oparl-mandant-nichtoeffentlich"]["entry"] == (
@@ -171,6 +170,7 @@ class TestBeschreibung:
             "Session-API v1",
             "Befehle",
             "Protokolldienst",
+            "Work",
         ]
         for method, path, operation in operations(beschreibung):
             assert len(operation["tags"]) == 1 and operation["tags"][0] in tags, (method, path)
@@ -346,24 +346,40 @@ def test_keine_operation_faellt_unter_den_scannerfilter_des_proxys(beschreibung:
 
 
 class TestBefehlsparitaet:
-    def test_jeder_befehl_hat_einen_endpunkt_oder_steht_in_der_ausnahmeliste(
-        self, beschreibung: dict[str, Any]
-    ) -> None:
+    def test_jeder_befehl_hat_einen_endpunkt(self, beschreibung: dict[str, Any]) -> None:
+        """Ohne Ausnahmeliste (#1588): Ein Befehl ohne Endpunkt bricht ab, ebenso ein Endpunkt ohne Befehl."""
         befehle = {contract.name for contract in get_registry().contracts() if contract.kind == COMMAND}
         mit_endpunkt = set(commands_with_endpoint(beschreibung))
-        ausnahmen = json.loads(EXCEPTIONS.read_text(encoding="utf-8"))["befehle"]
-        assert ausnahmen == sorted(set(ausnahmen)), "Ausnahmeliste: sortiert und ohne Doppelte"
         assert mit_endpunkt <= befehle, f"Endpunkt nennt unbekannte Befehle: {sorted(mit_endpunkt - befehle)}"
-        fehlend = befehle - mit_endpunkt - set(ausnahmen)
+        fehlend = befehle - mit_endpunkt
         assert not fehlend, f"Befehle ohne Endpunkt (Endpunkt mit {COMMAND_EXTENSION} anbieten): {sorted(fehlend)}"
-        veraltet = set(ausnahmen) - (befehle - mit_endpunkt)
-        assert not veraltet, f"Aus der Ausnahmeliste streichen: {sorted(veraltet)}"
 
     def test_jeder_registrierte_handler_hat_eine_operation(self, beschreibung: dict[str, Any]) -> None:
-        """Befehlsschicht (#1588): Was die Installation ausführt, ist auch über die Schnittstelle erreichbar."""
-        handler = {name for name, _version in get_dispatcher().handlers}
-        fehlend = handler - set(commands_with_endpoint(beschreibung))
+        """
+        Befehlsschicht (#1588): Was die Installation ausführt, ist auch über die Schnittstelle erreichbar, je Version.
+
+        Freigegebene Befehle über ihre Operation im Bereich „Befehle“; nur Befehle von Diensten ohne Person (Rückweg
+        des Protokolldienstes) haben stattdessen einen eigenen Endpunkt.
+        """
+        dispatcher = get_dispatcher()
+        endpunkte = commands_with_endpoint(beschreibung)
+        fehlend = []
+        for name, version in dispatcher.handlers:
+            freigabe = dispatcher.exposure(name, version)
+            if freigabe is None:
+                if name not in endpunkte:
+                    fehlend.append(f"{name} v{version}")
+            elif befehl_pfad(freigabe.area, name, version) not in beschreibung["paths"]:
+                fehlend.append(f"{name} v{version}")
         assert not fehlend, f"Handler ohne Operation (mit Exposure registrieren): {sorted(fehlend)}"
+        ohne_freigabe = sorted(befehl for befehl in dispatcher.handlers if not dispatcher.exposure(*befehl))
+        assert ohne_freigabe == [("session.minutes_draft.propose", 1)]
+
+    def test_jeder_befehl_des_registers_hat_einen_handler(self) -> None:
+        """Kein Vertrag eines Befehls ohne Handler in der vollständigen Installation (sonst 501 auf jedem Weg)."""
+        vertraege = {(c.name, c.version) for c in get_registry().contracts() if c.kind == COMMAND}
+        fehlend = vertraege - set(get_dispatcher().handlers)
+        assert not fehlend, f"Verträge ohne Handler: {sorted(fehlend)}"
 
     def test_einreichung_ist_abgedeckt(self, beschreibung: dict[str, Any]) -> None:
         befehle = commands_with_endpoint(beschreibung)

@@ -296,8 +296,12 @@ async def test_datei_vor_dem_punkt_bekommt_den_bezug_ueber_den_verweis(speicher:
 
 
 @pytest.mark.integration
-async def test_datei_am_nichtoeffentlichen_punkt_meldet_nichtoeffentlich(schema: None) -> None:
-    """Das Ereignis nennt die Kennung des Punkts; ein nichtöffentlicher Punkt erscheint nicht im öffentlichen Strom."""
+async def test_datei_am_nichtoeffentlichen_punkt_meldet_oeffentlich_ohne_den_punkt(schema: None) -> None:
+    """
+    Die Schnittstelle gibt Dateien an nichtöffentlichen Punkten aus (an der Sitzung, unter ihrer Adresse); ihr Ereignis
+    ist deshalb öffentlich, nennt den Punkt aber nicht (Issue #1229). Ein nichtöffentlicher Punkt erscheint nicht im
+    öffentlichen Strom.
+    """
     storage = DatabaseStorage(DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1), events_enabled=True)
     await storage._engine.dispose()
     storage._engine = _engine()
@@ -316,10 +320,10 @@ async def test_datei_am_nichtoeffentlichen_punkt_meldet_nichtoeffentlich(schema:
             ereignisse = [(zeile[0], zeile[1]) for zeile in zeilen]
     finally:
         await storage.close()
-    am_punkt = [sicht for sicht, nutzlast in ereignisse if nutzlast.get("agenda_item")]
-    ohne_punkt = [sicht for sicht, nutzlast in ereignisse if not nutzlast.get("agenda_item")]
-    assert am_punkt == ["nichtoeffentlich"] * 3
-    assert ohne_punkt == ["oeffentlich"]
+    assert [sicht for sicht, _ in ereignisse] == ["oeffentlich"] * 4
+    assert not any("agenda_item" in nutzlast or "previous_agenda_item" in nutzlast for _, nutzlast in ereignisse)
+    # Die Dateien am Punkt nennen ihre Sitzung (der Feed nennt sie als einbettendes Objekt)
+    assert sum(1 for _, nutzlast in ereignisse if nutzlast.get("meeting")) == 4
 
 
 @pytest.mark.integration

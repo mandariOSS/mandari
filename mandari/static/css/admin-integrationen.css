@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * Admin-Seite „Integrationen“ (templates/admin/common/integrationen.html, Issue #964). Eigene Klassen: Unfold liefert
+ * nur die Tailwind-Klassen seiner eigenen Templates aus. Dunkles Erscheinungsbild über html.dark.
+ */
+.int-status { display: inline-block; min-width: 6.5rem; padding: 0.1rem 0.5rem; border-radius: 0.25rem; font-weight: 600; font-size: 0.8rem; text-align: center; }
+.int-status.ok { background: #dcfce7; color: #166534; }
+.int-status.warnung { background: #fef3c7; color: #92400e; }
+.int-status.fehler { background: #fee2e2; color: #991b1b; }
+.int-status.uebersprungen { background: #e5e7eb; color: #374151; }
+html.dark .int-status.ok { background: #14532d; color: #dcfce7; }
+html.dark .int-status.warnung { background: #78350f; color: #fef3c7; }
+html.dark .int-status.fehler { background: #7f1d1d; color: #fee2e2; }
+html.dark .int-status.uebersprungen { background: #374151; color: #e5e7eb; }
+.int-tabelle { width: 100%; border-collapse: collapse; }
+.int-tabelle td { vertical-align: top; padding: 0.6rem 0.75rem; }
+.int-tabelle tr + tr td { border-top: 1px solid rgba(127, 127, 127, 0.25); }
+.int-titel { font-weight: 600; }
+.int-liste { list-style: disc; margin: 0.25rem 0 0 1.25rem; }
+.int-klein { margin-top: 0.25rem; font-size: 0.85rem; opacity: 0.8; }
+.int-dauer { font-size: 0.85rem; opacity: 0.7; white-space: nowrap; }

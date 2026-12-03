@@ -151,6 +151,8 @@ class AIAssistantForm(forms.Form):
         ("expand", "Stichpunkte ausformulieren"),
         ("summary", "Zusammenfassung erstellen"),
         ("chat", "Dokumenten-Chat"),
+        # Recherche der Schreibhilfe (Issue #1488, Schritt 3): nur die Frage geht an den KI-Dienst
+        ("ratsdaten", "Recherche in den Ratsdaten"),
     ]
 
     action = forms.ChoiceField(choices=ACTION_CHOICES, widget=forms.HiddenInput())

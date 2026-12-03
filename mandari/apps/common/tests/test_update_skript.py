@@ -52,6 +52,10 @@ case "$1" in
     fi
     if [ "$2" = pull ] && [ -n "${FAKE_PULL_SCHEITERT:-}" ]; then exit 1; fi
     ;;
+  exec)
+    # FAKE_DOCTOR_FEHLER: manage.py doctor meldet Fehler (Exit 1)
+    case "$*" in *"manage.py doctor"*) if [ -n "${FAKE_DOCTOR_FEHLER:-}" ]; then echo "FEHLER  Mailversand" ; exit 1; fi ;; esac
+    ;;
   rm)
     # FAKE_RM_FEHLT: Den Container gibt es nicht (wie Docker: Fehler)
     if [ -n "${FAKE_RM_FEHLT:-}" ]; then echo "Error response from daemon: No such container" >&2; exit 1; fi
@@ -370,3 +374,15 @@ def test_ohne_laufende_anwendung_kein_hinweis(tmp_path: Path) -> None:
 
     assert ergebnis.returncode == 0, ergebnis.stderr
     assert ergebnis.stdout.strip() == "fertig"
+
+
+@pytest.mark.parametrize("doctor_fehler", [False, True])
+def test_doctor_am_ende_ein_fehler_kippt_das_update_nicht(tmp_path: Path, doctor_fehler: bool) -> None:
+    """Issue #964: Nach der Verifikation prüft manage.py doctor Konfiguration und Integrationen samt .env-Abgleich."""
+    lauf = _lauf_voll(tmp_path, env_zusatz={"FAKE_DOCTOR_FEHLER": "1"} if doctor_fehler else {})
+
+    assert lauf.rc == 0, lauf.ausgabe
+    doctor = _index(lauf.aufrufe, "manage.py doctor")
+    assert "--env-datei -" in lauf.aufrufe[doctor] and lauf.aufrufe[doctor].startswith("exec -i ")
+    assert doctor > _index(lauf.aufrufe, "migrate --noinput")
+    assert ("doctor meldet Fehler" in lauf.ausgabe) is doctor_fehler

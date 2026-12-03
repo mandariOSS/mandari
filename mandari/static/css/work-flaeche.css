@@ -259,16 +259,49 @@ select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var
   background: var(--wf-flaeche); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere;
 }
 .wf-blatt-text > * + * { margin-top: 12px; }
-.wf-blatt sup { margin-left: 2px; font-size: 11px; line-height: 0; }
-.wf-blatt sup a {
-  display: inline-block; min-width: 16px; padding: 0 3px; border-radius: 4px; background: var(--wf-work-flaeche);
-  color: var(--wf-work-text); font-weight: 600; line-height: 16px; text-align: center; text-decoration: none;
-}
-.wf-blatt sup a:hover { text-decoration: underline; }
-.wf-blatt mark { padding: 0 2px; border-radius: 3px; background: var(--wf-warn-flaeche); color: var(--wf-warn); }
 .wf-pruefen { margin-left: -14px; padding-left: 12px; border-left: 2px solid var(--wf-enth); }
 .wf-pruefen-grund { margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--wf-warn); }
 @media (max-width: 639px) {
   .wf-blatt { padding: 16px; }
   .wf-pruefen { margin-left: -10px; padding-left: 8px; }
 }
+
+/* ---------- Antworten mit Fundstellen (Issue #1488, Schritt 3) ----------
+   Dieselbe Darstellung für Antwortentwurf, „Fragen an die Ratsdaten“ und die Recherche der Schreibhilfe im Editor
+   (partials/beleg_*.html): Fußnoten als kleine Marken, Listen mit Punkt, darüber die Zeile „Belegprüfung“ in 13 px,
+   daneben bzw. darunter offene Punkte (Hinweisfläche) und das Verzeichnis. In schmalen Spalten (.wf-beleg-schmal,
+   KI-Bereich des Editors) ohne Einzug nach links. */
+.wf-beleg-text > * + * { margin-top: 10px; }
+.wf-beleg-text sup { margin-left: 2px; font-size: 11px; line-height: 0; }
+.wf-beleg-text sup a {
+  display: inline-block; min-width: 16px; padding: 0 3px; border-radius: 4px; background: var(--wf-work-flaeche);
+  color: var(--wf-work-text); font-weight: 600; line-height: 16px; text-align: center; text-decoration: none;
+}
+.wf-beleg-text sup a:hover { text-decoration: underline; }
+/* Fundstelle aus den eigenen Quellen der Fraktion (Wissensbasis, Schritt 4): Rahmen statt Fläche */
+.wf-beleg-text sup.wf-beleg-eigen a { background: none; box-shadow: inset 0 0 0 1px var(--wf-work); }
+.wf-beleg-text mark { padding: 0 2px; border-radius: 3px; background: var(--wf-warn-flaeche); color: var(--wf-warn); }
+.wf-beleg-liste { padding-left: 20px; list-style: disc; }
+.wf-beleg-liste > li + li { margin-top: 4px; }
+.wf-beleg-liste .wf-pruefen, .wf-beleg-schmal .wf-pruefen { margin-left: 0; padding-left: 8px; }
+.wf-beleg-pruefung { margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--wf-text2); }
+.wf-beleg-pruefung summary { cursor: pointer; width: fit-content; max-width: 100%; }
+.wf-beleg-pruefung summary:hover .wf-beleg-pruefung-titel { text-decoration: underline; text-underline-offset: 3px; }
+.wf-beleg-pruefung-titel { font-weight: 600; color: var(--wf-tinte); }
+.wf-beleg-pruefung-titel::after { content: ":"; }
+.wf-beleg-pruefung-teil::before { content: " · "; }
+.wf-beleg-pruefung-titel + .wf-beleg-pruefung-teil::before { content: " "; }
+.wf-beleg-pruefung-warn { font-weight: 600; color: var(--wf-warn); }
+.wf-beleg-pruefung p { max-width: 46rem; margin-top: 4px; }
+.wf-beleg-offen { padding: 12px 16px; border-radius: 6px; background: var(--wf-warn-flaeche); font-size: 14px; }
+.wf-beleg-offen h3, .wf-beleg-verzeichnis h3 { font-size: 14px; font-weight: 600; color: var(--wf-tinte); }
+.wf-beleg-offen ul { margin-top: 4px; padding-left: 20px; list-style: disc; }
+.wf-beleg-offen li + li { margin-top: 4px; }
+.wf-beleg-offen p { margin-top: 8px; font-size: 13px; color: var(--wf-text2); }
+/* In der Sprechblase des KI-Bereichs keine zweite Fläche (kein Kasten im Kasten), nur der Strich am Rand */
+.wf-beleg-schmal .wf-beleg-offen { padding: 0 0 0 10px; border-radius: 0; background: none; border-left: 2px solid var(--wf-enth); }
+.wf-beleg-verzeichnis { font-size: 14px; }
+.wf-beleg-verzeichnis ol, .wf-beleg-verzeichnis ul { margin-top: 4px; }
+.wf-beleg-verzeichnis ol > li { display: flex; gap: 8px; }
+.wf-beleg-verzeichnis li + li { margin-top: 8px; }
+.wf-beleg-nummer { width: 20px; flex: none; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--wf-tinte); }

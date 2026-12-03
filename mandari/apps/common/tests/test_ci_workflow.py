@@ -131,14 +131,20 @@ def test_jobs_fragen_nur_vorhandene_bereiche_ab() -> None:
     assert abgefragt <= ausgaben, f"Unbekannte Bereiche: {sorted(abgefragt - ausgaben)}"
 
 
+#: Ausgaben mit eigener Regel außerhalb der Schleife über die Bereiche: die CodeQL-Sprachliste, der
+#: Kubernetes-Rauchtest (Issue #963), der weder dem Sicherheitsnetz noch der Merge-Queue folgt, und die Kennung
+#: des Artefakts mit den Laufzeiten für die Aufteilung von "Test" (Issue #1113)
+_EIGENE_REGEL = {"codeql", "kubernetes_rauchtest", "testdauern"}
+
+
 def test_jeder_bereich_hat_filter_und_ausgabe() -> None:
-    ausgaben = set(_jobs()["changes"]["outputs"]) - {"codeql"}
+    ausgaben = set(_jobs()["changes"]["outputs"]) - _EIGENE_REGEL
     schleife = set(_bereiche_im_ergebnis_schritt())
     filter_ = set(_filter())
     assert schleife == ausgaben, "Ausgaben von changes und Schleife im Ergebnis-Schritt laufen auseinander"
     assert schleife <= filter_, f"Bereiche ohne Filter: {sorted(schleife - filter_)}"
-    # Übrige Filter: das Sicherheitsnetz und die CodeQL-Sprachen, die zur Sprachliste werden
-    assert filter_ - schleife == {"sicherheitsnetz", "codeql_python", "codeql_js"}
+    # Übrige Filter: das Sicherheitsnetz, die CodeQL-Sprachen, die zur Sprachliste werden, und der Rauchtest
+    assert filter_ - schleife == {"sicherheitsnetz", "codeql_python", "codeql_js", "kubernetes_rauchtest"}
 
 
 def test_pull_requests_ohne_workflow_weiten_pfadfilter() -> None:
@@ -233,6 +239,57 @@ def test_e2e_in_der_merge_queue_bei_jeder_aenderung_am_anwendungscode(tmp_path: 
     assert _ergebnis_schritt_ausfuehren(tmp_path / "text", "merge_group", '{"test": "true"}')["e2e"] == "false"
 
 
+def _codeql_sprachen(tmp_path: Path, ereignis: str, filter_json: str) -> list[str]:
+    bash = _bash()
+    if bash is None or shutil.which("jq") is None:
+        pytest.skip("bash oder jq nicht vorhanden (in der CI beides da)")
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    skript = tmp_path / "ergebnis.sh"
+    skript.write_text(_schritt("changes", "ergebnis")["run"], encoding="utf-8", newline="\n")
+    ausgabe = tmp_path / "output"
+    env = {
+        **os.environ,
+        "EREIGNIS": ereignis,
+        "ZIELZWEIG": "dev",
+        "FILTER": filter_json,
+        "MIGRATIONSTESTS": "",
+        "CODEQL_ERWEITERT": "true",
+        "GITHUB_OUTPUT": str(ausgabe),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+    }
+    subprocess.run([bash, "-e", str(skript)], env=env, check=True, capture_output=True, timeout=60)  # noqa: S603
+    werte = dict(zeile.split("=", 1) for zeile in ausgabe.read_text(encoding="utf-8").splitlines())
+    sprachen: list[str] = json.loads(werte["codeql"])
+    return sprachen
+
+
+def test_codeql_im_pull_request_aber_nicht_in_der_merge_queue(tmp_path: Path) -> None:
+    """Issue #1113: In der Queue hält CodeQL keinen Merge auf, kostete aber Runner und warf Einträge hinaus."""
+    python = '{"codeql_python": "true", "codeql_js": "true"}'
+    assert _codeql_sprachen(tmp_path / "pr", "pull_request", python) == ["javascript-typescript", "python"]
+    assert _codeql_sprachen(tmp_path / "queue", "merge_group", python) == []
+    # Auch das Sicherheitsnetz (Änderung an .github/) startet CodeQL in der Queue nicht
+    assert _codeql_sprachen(tmp_path / "netz", "merge_group", '{"sicherheitsnetz": "true"}') == []
+    assert "actions" in _codeql_sprachen(tmp_path / "netz-pr", "pull_request", '{"sicherheitsnetz": "true"}')
+
+
+def test_installationsprofile_in_einem_job_mit_allen_profilen() -> None:
+    """Issue #1113: Die vier Profile migrieren gleichzeitig auf einem Runner statt auf vier."""
+    job = _jobs()["installationsprofile"]
+    assert "strategy" not in job
+    assert job["env"]["PROFILE"].split() == ["alle", "session", "work", "portal"]
+    skripte = "\n".join(s.get("run", "") for s in job["steps"])
+    for befehl in ("manage.py check", "manage.py migrate", "manage.py collectstatic", "installationsprofil_pruefen"):
+        assert befehl in skripte, f"{befehl} fehlt im Job Installationsprofile"
+    for profil, schalter in {
+        "alle": "session=an; work=an; portal=an",
+        "session": "session=an",
+        "work": "work=an",
+        "portal": "portal=an",
+    }.items():
+        assert f"{profil}) {schalter}" in skripte
+
+
 @pytest.mark.parametrize("ereignis", ["pull_request", "merge_group"])
 @pytest.mark.parametrize(
     ("filter_json", "migrationstests", "erwartet"),
@@ -248,6 +305,42 @@ def test_migrationstests_im_pull_request_und_in_der_queue_nach_derselben_regel(
 ) -> None:
     werte = _ergebnis_schritt_ausfuehren(tmp_path, ereignis, filter_json, migrationstests)
     assert werte["migrationen"] == erwartet
+
+
+@pytest.mark.parametrize(
+    ("ereignis", "filter_json", "zielzweig", "erwartet"),
+    [
+        # Nachtlauf (workflow_dispatch auf dev) und Wochenlauf
+        ("workflow_dispatch", "{}", "", "true"),
+        ("schedule", "{}", "", "true"),
+        # Pull Request, der Chart oder Installer ändert
+        ("pull_request", '{"kubernetes": "true", "kubernetes_rauchtest": "true"}', "dev", "true"),
+        # Compose oder Dockerfile: nur die statische Prüfung, der Rauchtest nutzt veröffentlichte Images
+        ("pull_request", '{"kubernetes": "true"}', "dev", "false"),
+        # Sicherheitsnetz (Dependabot, .github/): kein Rauchtest
+        ("pull_request", '{"sicherheitsnetz": "true"}', "dev", "false"),
+        # Release-PR gegen main: ja; Merge-Queue und push auf main: nein
+        ("pull_request", '{"verweise": "true"}', "main", "true"),
+        ("merge_group", '{"kubernetes": "true", "kubernetes_rauchtest": "true"}', "", "false"),
+        ("push", "{}", "", "false"),
+    ],
+)
+def test_kubernetes_rauchtest_nach_eigener_regel(
+    tmp_path: Path, ereignis: str, filter_json: str, zielzweig: str, erwartet: str
+) -> None:
+    """Issue #963: Der Rauchtest mit k3d (rund 15 Minuten) läuft nachts und bei Änderungen am Chart."""
+    werte = _ergebnis_schritt_ausfuehren(tmp_path, ereignis, filter_json, zielzweig=zielzweig)
+    assert werte["kubernetes_rauchtest"] == erwartet
+
+
+def test_kubernetes_rauchtest_nutzt_das_skript_und_den_installer() -> None:
+    job = _jobs()["kubernetes-rauchtest"]
+    assert job["if"] == "needs.changes.outputs.kubernetes_rauchtest == 'true'"
+    schritte = " ".join(s.get("run", "") for s in job["steps"])
+    assert "deploy/kubernetes/rauchtest.sh" in schritte
+    assert "install-k8s.sh" in (REPO / "deploy" / "kubernetes" / "rauchtest.sh").read_text(encoding="utf-8")
+    # Feste Versionen mit Prüfsumme wie im Job "Kubernetes-Chart"
+    assert job["env"]["K3D_SHA256"] and job["env"]["HELM_SHA256"] == _jobs()["kubernetes"]["env"]["HELM_SHA256"]
 
 
 @pytest.mark.parametrize("ereignis", ["push", "schedule", "workflow_dispatch"])
@@ -469,16 +562,19 @@ def test_reuse_workflow_prueft_blockierend() -> None:
             "mandari/hub/contracts/schemas/ris.paper.changed/v1.json",
             {"qualitaet", "vertrag", "test", "smoke", "oparl", "schnittstelle"},
         ),
-        # Eingecheckte OpenAPI-Beschreibung, Prüfskript und Ausnahmeliste: Job "Schnittstelle" (Issue #1205)
+        # Eingecheckte OpenAPI-Beschreibung, Prüfskript und Liste ohne Scopes: Job "Schnittstelle" (Issue #1205)
         ("docs/schnittstelle/openapi.json", {"qualitaet", "test", "schnittstelle"}),
         ("scripts/check_schnittstelle.py", {"qualitaet", "test", "schnittstelle", "codeql_python"}),
         (
-            "mandari/hub/api/openapi/befehle_ohne_endpunkt.json",
+            "mandari/hub/api/openapi/operationen_ohne_scope.json",
             {"qualitaet", "test", "smoke", "oparl", "schnittstelle"},
         ),
         ("scripts/check_event_contracts.py", {"qualitaet", "vertrag", "test", "codeql_python"}),
         ("scripts/smoke_tombstones.py", {"qualitaet", "test", "smoke", "codeql_python"}),
         ("mandari/Dockerfile", {"qualitaet", "docker", "kubernetes"}),
+        # Chart und Installer: statische Prüfung und Rauchtest mit k3d (Issue #963)
+        ("deploy/kubernetes/helm/mandari/values.yaml", {"qualitaet", "test", "kubernetes", "kubernetes_rauchtest"}),
+        ("install-k8s.sh", {"qualitaet", "test", "kubernetes", "kubernetes_rauchtest"}),
         # Backup-Stack: Rundlauf mit Zeitpunkt-Probe (Issue #1303)
         ("deploy/backup/scripts/mandari-backup.sh", {"qualitaet", "test", "sicherung"}),
         ("deploy/backup/Dockerfile", {"qualitaet", "kubernetes", "sicherung"}),

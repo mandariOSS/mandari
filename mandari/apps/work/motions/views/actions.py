@@ -12,6 +12,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
+from django.template.loader import render_to_string
 from django.utils.http import content_disposition_header, url_has_allowed_host_and_scheme
 from django.views.generic import TemplateView, View
 
@@ -60,6 +61,8 @@ class MotionAIAssistantView(WorkViewMixin, View):
             return JsonResponse({"error": "Ungueltige Anfrage"}, status=400)
 
         action = form.cleaned_data["action"]
+        if action == "ratsdaten":
+            return self._ratsdaten(request, form.cleaned_data.get("instruction", ""), motion_ai_service)
         text = form.cleaned_data.get("text", "")
         instruction = form.cleaned_data.get("instruction", "")
         motion_type = form.cleaned_data.get("motion_type", "motion")
@@ -107,6 +110,39 @@ class MotionAIAssistantView(WorkViewMixin, View):
         except Exception as e:
             logger.exception(f"[MotionAI] Action failed: {e}")
             return JsonResponse({"error": "KI-Aktion fehlgeschlagen."}, status=500)
+
+    def _ratsdaten(self, request: Any, frage: str, dienst: MotionAIService) -> JsonResponse:
+        """
+        Recherche der Schreibhilfe in den öffentlichen Ratsdaten (Issue #1488, Schritt 3): dieselbe Antwort wie bei
+        „Fragen an die Ratsdaten“ (``apps.work.ris.fragen``), mit Fußnoten, offenen Punkten und Belegprüfung. An den
+        KI-Dienst geht nur die Frage, weder das Dokument noch die Markierung; mitgeschickter Text wird nicht gelesen.
+
+        Antwort: ``html`` (Darstellung im KI-Bereich, vom Server maskiert wie jede Seite), ``einfuegen`` (Absätze mit
+        ``[1]`` und Quellenverzeichnis mit öffentlichen Adressen, für den Editor bereinigt) und ``text`` (dasselbe als
+        Text zum Kopieren). Ist keine Antwort möglich, steht der Grund in ``hinweis``.
+        """
+        from apps.work.ris import fragen, selectors
+
+        if not self.membership.has_permission("ris.view"):
+            return JsonResponse({"error": "Ihnen fehlt das Recht, Ratsdaten zu sehen."}, status=403)
+        antwort = fragen.beantworten(
+            self.organization,
+            self.membership,
+            frage,
+            selectors.primary_body(self.organization),
+            zweck=fragen.SCHREIBHILFE,
+        )
+        inhalt: dict[str, Any] = {"success": True, "ai_generated": True, "quota": dienst.get_quota_status()}
+        if antwort.hinweis:
+            return JsonResponse({**inhalt, "hinweis": antwort.hinweis})
+        html = render_to_string(
+            "work/motions/partials/_ki_ratsdaten.html",
+            {"antwort": antwort, "praefix": f"ki-{uuid.uuid4().hex[:8]}"},
+            request=request,
+        )
+        if not antwort.absaetze:  # nur offene Punkte: nichts einzufügen
+            return JsonResponse({**inhalt, "html": html, "einfuegen": "", "text": ""})
+        return JsonResponse({**inhalt, "html": html, "einfuegen": antwort.editor_html(), "text": antwort.kopiertext()})
 
 
 class MotionCommentView(WorkViewMixin, View):

@@ -14,7 +14,7 @@ dem mandari-Stack.
 | Integritätsprüfung | sonntags 06:30 | `restic check`, liest rotierend ein Viertel der Daten zurück (alle Daten in vier Wochen) |
 | Wiederherstellungstest | am 3. jedes Monats, 04:30 | Hauptdatenbank in eine Wegwerf-Datenbank einspielen, Zeilenzahlen und Datei-Prüfsummen vergleichen |
 | Überwachung | stündlich (Host) | Mail bei Fehler, veralteter Sicherung, fehlgeschlagener Prüfung oder fehlgeschlagenem Test |
-| Zurück auf einen Zeitpunkt (wahlweise, `BACKUP_PITR=1`) | WAL fortlaufend, Basissicherung mit der täglichen Sicherung, WAL alle 15 Minuten außer Haus | physische Basissicherung und archiviertes Write-Ahead-Log; jeder Zeitpunkt der letzten 7 Tage ist erreichbar, siehe [Zurück auf einen Zeitpunkt](#zurück-auf-einen-zeitpunkt-point-in-time-recovery) |
+| Zurück auf einen Zeitpunkt (wahlweise, `BACKUP_PITR=1`) | WAL fortlaufend, Basissicherung mit der täglichen Sicherung, WAL alle 15 Minuten außer Haus (mit Ablage in S3 jede Minute) | physische Basissicherung und archiviertes Write-Ahead-Log; jeder Zeitpunkt der letzten 7 Tage ist erreichbar, siehe [Zurück auf einen Zeitpunkt](#zurück-auf-einen-zeitpunkt-point-in-time-recovery) und [Ablage in S3](#ablage-in-s3-backup_pitr_ziels3) |
 
 Zeitpläne und Aufbewahrung sind über die `.env` des Stacks einstellbar.
 
@@ -145,8 +145,8 @@ kommen die Warnungen zu WAL-Empfang, Slot und Basissicherung dazu
 | `check_ok` / `check_failed` | Ergebnis der letzten Integritätsprüfung |
 | `restore_test_ok` / `restore_test_failed` | Ergebnis des letzten Wiederherstellungstests, mit `BACKUP_PITR=1` einschließlich der Zeitpunkt-Probe |
 | `pitr_empfang_ok` / `pitr_empfang_failed` | nur mit `BACKUP_PITR=1`: Zustand von WAL-Empfang und Slot, geprüft mit jeder WAL-Übertragung |
-| `pitr_basis_last_success` / `pitr_basis_last_error` | letzte Basissicherung in allen Repositorys bzw. ihr Fehler |
-| `pitr_wal_last_success` / `pitr_wal_last_error` | letzte Übertragung des WAL-Archivs in alle Repositorys bzw. ihr Fehler |
+| `pitr_basis_last_success` / `pitr_basis_last_error` | letzte Basissicherung in allen Repositorys (bzw. in S3) oder ihr Fehler |
+| `pitr_wal_last_success` / `pitr_wal_last_error` | letzte Übertragung des WAL-Archivs in alle Repositorys (bzw. nach S3) oder ihr Fehler; mit S3 steht im Fehler, wie viel im Puffer wartet |
 | `pitr_kette_unterbrochen` | das WAL ließ sich nicht lückenlos fortsetzen; nennt Zeit und Grund |
 
 ## Bedienung
@@ -162,6 +162,10 @@ docker logs --tail 200 mandari-backup
 # nur mit BACKUP_PITR=1
 docker exec mandari-backup mandari-backup pitr-status        # WAL-Empfang, Ketten, Basissicherungen
 docker exec mandari-backup mandari-backup pitr --zeitpunkt "2026-11-10 16:54"   # Probe in einer Wegwerf-Instanz
+
+# nur mit BACKUP_PITR_ZIEL=s3
+docker exec mandari-backup mandari-backup pitr-s3-pruefen    # Werte, Schlüssel, Schreiben und Lesen im Bucket
+docker exec mandari-backup mandari-backup pitr-s3-entfernen db-<kennung> --wirklich   # fremden/alten Cluster-Ordner löschen
 ```
 
 Lange Läufe im Hintergrund starten, damit sie das Ende der SSH-Sitzung
@@ -269,6 +273,13 @@ So arbeitet es:
 In den Repositorys liegen diese Stände unter dem Namen `<BACKUP_HOSTNAME>-pitr`. Aufbewahrung und
 Wiederherstellungstest der täglichen Stände berühren sie nicht.
 
+**Zwei Ablagen.** So beschrieben arbeitet die Ablage `restic` (Standard): WAL und Basissicherungen gehen in
+dieselben Repositorys wie die tägliche Sicherung, und das lokale Archiv unter `pitr/` hält das WAL des ganzen
+Fensters. Bei viel WAL braucht das viel Platz auf dem Server. Mit `BACKUP_PITR_ZIEL=s3` gehen WAL und
+Basissicherungen stattdessen über WAL-G verschlüsselt in einen eigenen Bucket; lokal bleibt nur ein Puffer
+von wenigen Segmenten (Abschnitt [Ablage in S3](#ablage-in-s3-backup_pitr_ziels3)). Befehle, Runbook,
+Zeitpunkt-Probe und Watchdog sind für beide gleich.
+
 ### Wiederherstellungsziele
 
 | Fall | Höchstens verlorene Daten | Erreichbare Zeitpunkte |
@@ -276,6 +287,7 @@ Wiederherstellungstest der täglichen Stände berühren sie nicht.
 | Fehler in den Daten, Server läuft (versehentlich gelöscht, fehlerhafter Import) | nichts vor dem gewählten Zeitpunkt | jeder Zeitpunkt der letzten 7 Tage (`BACKUP_PITR_KEEP_DAYS`), auf die Sekunde, bis zur Gegenwart |
 | Datenbank zerstört, Verzeichnis `pitr/` erhalten | Sekunden: was der Empfänger bis zum Ausfall geschrieben hat | wie oben, bis zur letzten empfangenen Transaktion |
 | Server oder Standort verloren | der Takt der WAL-Übertragung, Standard 15 Minuten, zuzüglich ihrer Dauer; während Sicherung, Integritätsprüfung und Wiederherstellungstest deren Laufzeit | jeder Zeitpunkt der letzten 7 Tage bis zur letzten Übertragung |
+| Server oder Standort verloren, Ablage in S3 | das angefangene Segment: bis es voll ist oder der Takt `BACKUP_PITR_WAL_CRON` es abschließt (höchstens 15 Minuten), dazu bis zu einer Minute bis zum Versand; die restic-Läufe halten den Versand nicht auf | jeder Zeitpunkt der letzten 7 Tage bis zum zuletzt versendeten Segment |
 | ohne `BACKUP_PITR` | bis zu 24 Stunden | nur die nächtlichen Stände |
 
 Die Dauer einer Wiederherstellung hängt von der Größe der Datenbank und vom WAL seit der Basissicherung ab
@@ -416,6 +428,11 @@ Uhrzeit, die es nicht gibt, wird abgelehnt. Enthalten ist alles, was bis zu dies
    `BACKUP_RESTORE_TEST_DB`). Rückgabewert 0: Zeitpunkt erreicht. Rückgabewert 2: Das Archiv endet vor
    dem Zeitpunkt; der Stand reicht dann nur bis zur genannten Transaktion.
 
+   Mit Ablage in S3 kommt die Basissicherung über `wal-g backup-fetch` aus dem Bucket (`--repo` entfällt),
+   das WAL holt die Instanz bei Bedarf selbst mit `wal-g wal-fetch`; `--wal ablage` nimmt nur den Bucket,
+   ohne Angabe zuerst den lokalen Puffer. Scheitert das Holen aus S3 (nicht: Segment fehlt), endet der Befehl
+   mit einem Fehler, statt einen zu frühen Stand als „Archiv endet“ auszugeben.
+
 3. **Prüfen.** Mit `--behalten` läuft die Instanz weiter, erreichbar nur im Container:
 
    ```bash
@@ -465,7 +482,9 @@ Uhrzeit, die es nicht gibt, wird abgelehnt. Enthalten ist alles, was bis zu dies
 --behalten` braucht `BACKUP_PITR=1` nicht und holt Basissicherung und WAL aus dem Repository. Rollen
 (`pg_dumpall --globals-only`) und jede Datenbank dann aus der Wegwerf-Instanz statt aus den nächtlichen
 Dumps übernehmen. Danach die Datenbank neu einrichten (`scripts/pitr-db-einrichten.sh`) und PITR
-einschalten; es beginnt eine neue WAL-Kette mit eigener Basissicherung.
+einschalten; es beginnt eine neue WAL-Kette mit eigener Basissicherung. Mit Ablage in S3 braucht der neue
+Server dafür nur die Werte `BACKUP_PITR_ZIEL=s3` und `BACKUP_PITR_S3_*` und den Schlüssel
+`secrets/pitr_schluessel` aus der Verwahrung; die neue Datenbank bekommt einen eigenen Ordner im Bucket.
 
 ### Störungen
 
@@ -479,6 +498,179 @@ einschalten; es beginnt eine neue WAL-Kette mit eigener Basissicherung.
 - **Ausschalten.** `BACKUP_PITR=0`, `docker compose up -d`, und danach **den Slot löschen**, sonst hält die
   Datenbank bis zur Schutzgrenze WAL zurück (Name aus `BACKUP_PITR_SLOT`, Standard `mandari_pitr`):
   `select pg_drop_replication_slot('mandari_pitr');`
+
+### Ablage in S3 (`BACKUP_PITR_ZIEL=s3`)
+
+Mit der Ablage `restic` hält der Server das WAL des ganzen Fensters selbst vor. Bei 15 GB WAL am Tag und 7 Tagen
+sind das rund 45 GB unter `pitr/`, dazu die Zwischenablage der Basissicherung. Die Ablage in S3 legt beides
+direkt in einen eigenen Bucket; auf dem Server bleibt nur ein Puffer.
+
+**So arbeitet es:**
+
+- **Empfang wie bisher.** `pg_receivewal` empfängt das WAL über den Slot in den Puffer `pitr/wal/` (Ketten,
+  angefangenes Segment, Neustart und Prüfungen unverändert).
+- **Versand je Segment.** Jede Minute schiebt `mandari-backup pitr-versand` jedes fertige Segment in der
+  Reihenfolge seiner Namen mit `wal-g wal-push` in den Bucket und löscht es danach im Puffer; nur das zuletzt
+  versendete bleibt liegen, damit `pg_receivewal` nach einem Neustart dahinter fortsetzt. Beim ersten
+  Fehler hört der Lauf auf; der Rest bleibt im Puffer und folgt beim nächsten Lauf, also ohne Lücke. Der
+  Versand hat eine eigene Sperre und läuft auch, während die tägliche Sicherung, die Prüfung oder der
+  Wiederherstellungstest laufen. `BACKUP_PITR_WAL_CRON` schließt weiterhin alle 15 Minuten das angefangene
+  Segment ab und prüft Empfang und Slot.
+- **Basissicherung ohne Zwischenablage.** Nachts streamt `wal-g backup-push` die Datenbank über das
+  Replikationsprotokoll (`BASE_BACKUP`, dieselbe Rolle wie der Empfang) komprimiert und verschlüsselt in den
+  Bucket. Danach wird das letzte Segment abgeschlossen und versendet; erst dann meldet der Lauf Erfolg. Das
+  Datenbank-Image bleibt unverändert, es braucht weder `archive_command` noch einen Neustart und kein
+  eingehängtes Datenverzeichnis. WAL-G beginnt die Sicherung immer mit einem sofortigen Checkpoint;
+  `BACKUP_PITR_CHECKPOINT` wirkt nur mit restic.
+- **Ein Ordner je Datenbank-Cluster.** Unter `BACKUP_PITR_S3_PREFIX` liegt je Cluster ein Ordner
+  `db-<systemkennung>` mit `basebackups_005/` und `wal_005/`. Nach einem Neuaufbau oder Versionssprung beginnen
+  die Namen der Segmente von vorn; im eigenen Ordner überschreiben sie nichts (zusätzlich verweigert WAL-G das
+  Überschreiben eines vorhandenen Segments mit anderem Inhalt). **Ein Präfix gehört genau einem laufenden
+  Server.** Das Aufräumen fasst nur Cluster an, die der Server aus seinen lokalen Ketten kennt; Ordner, die er
+  nicht kennt, bleiben unberührt, bis `mandari-backup pitr-s3-entfernen db-<kennung> --wirklich` sie entfernt.
+- **Wiederherstellung.** `mandari-backup pitr --zeitpunkt …` wählt die jüngste Basissicherung vor dem Zeitpunkt
+  über alle Cluster, holt sie mit `wal-g backup-fetch` und lässt die Wegwerf-Instanz das WAL mit
+  `wal-g wal-fetch` (lädt voraus) selbst holen; Dateien aus dem lokalen Puffer gehen vor, ein angefangenes
+  Segment kommt zuletzt. So braucht die Wiederherstellung lokal nur die Größe der Datenbank, nicht das WAL.
+
+**Warum WAL-G.** Gefragt war ein Werkzeug, das ohne Eingriff in das Datenbank-Image direkt in S3 sichert.
+
+| Werkzeug | Basissicherung | WAL | Passt? |
+|---|---|---|---|
+| **WAL-G** (gewählt) | `backup-push` ohne Datenverzeichnis streamt über das Replikationsprotokoll | `wal-push` je Segment aus dem Puffer von `pg_receivewal` | ja: ein Programm im Sicherungscontainer, S3 mit eigenem Endpunkt, libsodium, zstd, Aufräumen mit `delete`, `wal-show`; Apache-2.0 |
+| pgBackRest | liest das Datenverzeichnis oder braucht pgBackRest auf dem Datenbank-Host | nur als `archive_command` im Datenbank-Container | nein: eigenes Datenbank-Image oder zweiter Dienst am Datenbank-Host |
+| Barman Cloud | `barman-cloud-backup` liest das Datenverzeichnis | nur als `archive_command` | nein: wie pgBackRest, dazu Python im Datenbank-Container |
+| restic (bisher) | wie oben | Stände des ganzen Archivs | für S3 ungeeignet: Ein Stand je Übertragung enthält das ganze lokale Archiv, ein einzelnes Segment lässt sich nicht gezielt holen oder löschen |
+
+WAL-G wird im Image aus den Quellen gebaut (feste Version und Commit, statisch gegen musl und libsodium), weil
+die veröffentlichten Programme gegen glibc gebaut sind und unter Alpine nicht laufen. Das PostgreSQL-Image des
+Sicherungscontainers bleibt Alpine: Ein physischer Stand muss mit derselben C-Bibliothek eingespielt werden wie
+die Datenbank, sonst stimmt die Sortierung der Indizes nicht.
+
+**Sicherheit und Prüfsummen.**
+
+- **Verschlüsselung mit eigenem Schlüssel vor der Übertragung.** Jedes Objekt (Segment, Teil einer
+  Basissicherung) wird erst komprimiert (`BACKUP_PITR_S3_KOMPRESSION`, Standard zstd), dann mit libsodium
+  (XChaCha20-Poly1305) verschlüsselt. Der Schlüssel liegt in `secrets/pitr_schluessel` (64 Hex-Zeichen) und
+  gehört wie das restic-Passwort zusätzlich in die Verwahrung außerhalb des Servers. Der Anbieter sieht nur
+  verschlüsselte Objekte. Ohne den Schlüssel sind die Stände nicht zu gebrauchen.
+- **Prüfsummen.** Die Verschlüsselung ist authentifiziert: Ein verändertes oder beschädigtes Objekt lässt sich
+  nicht entschlüsseln, die Wiederherstellung bricht dann mit Fehler ab. Bei der Übertragung prüft das
+  S3-Protokoll zusätzlich Prüfsummen (`BACKUP_PITR_S3_PRUEFSUMMEN`, Standard `when_supported`; nur falls der
+  Anbieter die neueren Prüfsummen-Kopfzeilen ablehnt, `when_required`). Die monatliche Zeitpunkt-Probe holt
+  die jüngste Basissicherung und das WAL bis heute aus dem Bucket und spielt sie ein: Das ist die Prüfung von
+  Ende zu Ende.
+- **Zugang.** Der S3-Schlüssel auf dem Server kann im Bucket schreiben und löschen. Bei Hetzner gilt ein
+  S3-Schlüssel für alle Buckets eines Projekts: Den Bucket deshalb in einem eigenen Projekt anlegen, damit der
+  Schlüssel nichts anderes erreicht. Der Bucket ist privat, ohne öffentliche Freigabe.
+
+**Einrichtung.**
+
+1. Bucket anlegen (privat), am besten in einem eigenen Projekt und an einem anderen Standort als der Server;
+   S3-Zugangsschlüssel für dieses Projekt erzeugen.
+2. Schlüssel erzeugen und außerhalb des Servers verwahren:
+
+   ```bash
+   cd deploy/backup
+   (umask 077; openssl rand -hex 32 > secrets/pitr_schluessel)
+   ```
+
+3. In der `.env` (Beispiel für Hetzner Object Storage in Nürnberg):
+
+   ```bash
+   BACKUP_PITR_ZIEL=s3
+   BACKUP_PITR_S3_PREFIX=s3://mandari-pitr/mandari01
+   BACKUP_PITR_S3_ENDPOINT=https://nbg1.your-objectstorage.com
+   BACKUP_PITR_S3_REGION=nbg1
+   BACKUP_PITR_S3_ACCESS_KEY=…
+   BACKUP_PITR_S3_SECRET_KEY=…
+   ```
+
+4. Image bauen und die Ablage prüfen, noch ohne PITR einzuschalten:
+
+   ```bash
+   docker compose build
+   docker compose run --rm backup mandari-backup pitr-s3-pruefen   # endet mit „Die Ablage ist bereit.“
+   ```
+
+5. Weiter wie unter [Einrichtung auf der Datenbankseite](#einrichtung-auf-der-datenbankseite): Skript
+   `scripts/pitr-db-einrichten.sh` (es gibt der Rolle zusätzlich `pg_read_all_settings`, weil WAL-G vor der
+   Basissicherung Einstellungen wie `data_directory` liest), dann `BACKUP_PITR=1` und `docker compose up -d`.
+   Die erste Basissicherung entsteht von selbst.
+
+Wechsel von `restic` zu `s3`: Der Versand nähme sonst das ganze lokale Archiv mit, also das WAL des Fensters,
+das ohne Basissicherung in S3 nutzlos ist. Deshalb vorher `mandari-backup pitr-wal` (letzte Übertragung in die
+Repositorys), dann `BACKUP_PITR=0`, `docker compose up -d`, den Slot löschen (siehe
+[Störungen](#störungen)) und `pitr/wal/` leeren; danach mit `BACKUP_PITR_ZIEL=s3` und `BACKUP_PITR=1` wie oben
+einschalten. Es beginnt eine neue Kette, die erste Basissicherung in S3 entsteht von selbst. Zeitpunkte
+zwischen der letzten Übertragung in die Repositorys und dem Ende dieser Basissicherung sind nicht erreichbar.
+Ältere holt `docker exec -e BACKUP_PITR_ZIEL=restic mandari-backup mandari-backup pitr --zeitpunkt … --wal ablage`
+aus den Repositorys zurück, solange das Fenster sie braucht. Die Stände `<BACKUP_HOSTNAME>-pitr` dort räumt
+danach niemand mehr auf: von Hand entfernen mit
+`mandari-backup restic N forget --host <BACKUP_HOSTNAME>-pitr --prune`.
+
+**Platzbedarf und Kosten.** Mit `D` = Größe der Datenbank, `W` = WAL je Tag (unkomprimiert), `N` = Fenster in
+Tagen. Die Faktoren für zstd sind Schätzwerte; `mandari-backup pitr-status` zeigt die Größe jeder
+Basissicherung in der Ablage, die Konsole des Anbieters die des Buckets.
+
+| Wo | Bedarf |
+|---|---|
+| Bucket, WAL | `(N + 2) × 0,3 × W` |
+| Bucket, Basissicherungen | `(N + 2) × 0,35 × D` (eine je Nacht im Fenster, der Anker davor, die der laufenden Nacht) |
+| `pitr/` auf dem Server | wenige Segmente; steht die Ablage, wächst der Puffer um das gzip-komprimierte WAL (rund `0,3 × W` je Tag) |
+| `work/` während einer Wiederherstellung | `D` |
+
+Beispiel eigener Betrieb (Dezember 2026: `D` = 19 GB, `W` = 15 GB, `N` = 7): rund 40 GB WAL und 60 GB
+Basissicherungen, zusammen **etwa 100 GB** (geschätzt 80 bis 120 GB). Bei Hetzner Object Storage liegt das
+im Grundpreis (laut Preisliste Dezember 2026 6,49 € im Monat ohne MwSt., darin 1 TB Speicher und 1 TB
+ausgehender Verkehr; ob er für ein eigenes Projekt noch einmal anfällt, vor dem Anlegen prüfen); eingehender
+Verkehr, der Verkehr innerhalb der Netzwerkzone eu-central und Anfragen kosten nichts. Der Versand
+macht rund 1.000 Uploads am Tag, die monatliche Probe lädt etwa eine Basissicherung und das WAL eines Tages
+herunter. Auf dem Server entfallen die rund 48 GB, die das Fenster mit `restic` unter `pitr/` bräuchte.
+
+**Aufbewahrung in S3.** Dieselbe Rechnung wie oben (`mandari-backup pitr-plan` zeigt sie), je Cluster umgesetzt
+mit WAL-G: `delete before <älteste behaltene Basissicherung>` entfernt ältere Basissicherungen und ihr WAL
+zusammen, `delete garbage` Reste abgebrochener Läufe und WAL vor der ältesten Basissicherung. Ein älterer
+Cluster verschwindet ganz (`delete everything`), sobald ein anderer Cluster eine behaltene Basissicherung hat;
+der laufende Cluster nie. Lokale Ketten, die ganz versendet sind, entfernt das Aufräumen, wenn sie älter als
+das Fenster sind.
+
+**Überwachung.** Zusätzlich zu den Meldungen oben: Schlägt der Versand fehl, nennt die Meldung den Grund und
+was im Puffer wartet; ohne erfolgreichen Versand seit `BACKUP_PITR_WAL_MAX_AGE_MINUTES` (mit S3 Standard
+30 Minuten) meldet der Watchdog „Das WAL-Archiv steht“. Eine Basissicherung, die älter als
+`BACKUP_PITR_BASE_MAX_AGE_HOURS` ist, meldet er wie bisher.
+
+**Störungen.**
+
+- **Bucket nicht erreichbar.** Der Puffer wächst, die Datenbank merkt nichts. Ist die Ablage wieder da, holt
+  der nächste Versand alles in der richtigen Reihenfolge nach. Reicht der Platz unter `pitr/` nicht, steht
+  der Empfang, und der Slot hält WAL bis zur Schutzgrenze zurück (siehe oben).
+- **Anbieter lehnt Uploads mit Prüfsummen ab** (Fehler zu `x-amz-checksum` oder `XAmzContentSHA256Mismatch`):
+  `BACKUP_PITR_S3_PRUEFSUMMEN=when_required`.
+- **Versand hängt an einem Segment, das es im Bucket schon mit anderem Inhalt gibt** (WAL-G verweigert das
+  Überschreiben): Die Datenbank hat einen schon versendeten Abschnitt des WAL neu geschrieben, etwa nach dem
+  Zurückrollen eines Snapshots der virtuellen Maschine. `pitr-neue-kette` hilft hier nicht, weil der Ordner des
+  Clusters derselbe bleibt: einen neuen Pfad in `BACKUP_PITR_S3_PREFIX` eintragen, `docker compose up -d`,
+  `mandari-backup pitr-neue-kette`; der alte Pfad bleibt für Zeitpunkte davor (mit `-e BACKUP_PITR_S3_PREFIX=…`
+  am Aufruf von `pitr`) und wird nach dem Fenster gelöscht.
+- **Server verloren, neuer Server mit demselben Präfix:** Er stellt aus dem Ordner des alten Clusters wieder
+  her ([Serververlust](#runbook-zurück-auf-einen-zeitpunkt)) und legt nach dem Einschalten einen eigenen an.
+  Den alten kennt er nicht aus einer lokalen Kette, das Aufräumen lässt ihn deshalb liegen: nach dem Fenster
+  mit `mandari-backup pitr-s3-entfernen db-<alte kennung> --wirklich` entfernen. Den alten Server vorher
+  sicher abschalten; zwei laufende Server unter einem Präfix stören sich beim Aufräumen.
+- **Schlüssel verloren:** Die Stände im Bucket sind unbrauchbar. Neuen Schlüssel erzeugen, einen neuen Pfad
+  in `BACKUP_PITR_S3_PREFIX` eintragen, `docker compose up -d` und mit `mandari-backup pitr-neue-kette` neu
+  beginnen; den alten Pfad danach im Bucket löschen. Bis die erste Basissicherung fertig ist, ist kein
+  Zeitpunkt erreichbar.
+
+### Was nicht ins WAL-Archiv darf
+
+Die Wiederherstellung auf einen Zeitpunkt arbeitet mit dem ganzen Datenbank-Cluster unter `BACKUP_PG_HOST`:
+Jede Datenbank darin steht im WAL-Archiv und in jeder Basissicherung, bis das Fenster sie entfernt, und in den
+täglichen Dumps 30 Tage. Ein Schlüsseltresor, dessen Inhalt nach einer Löschung aus allen Sicherungen
+verschwinden muss (Schlüssel je Person, Issue #1696), gehört deshalb nicht in diesen Cluster, sondern in einen
+eigenen Datenbank-Container oder einen eigenen Speicher außerhalb der unter `/source` eingehängten Pfade. Er
+bekommt eine eigene, kurze Sicherung (etwa 7 Tage); dieser Stack erfasst ihn dann weder im Dump noch im WAL.
 
 ## Grenzen
 

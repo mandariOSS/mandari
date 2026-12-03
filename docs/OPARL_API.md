@@ -104,7 +104,7 @@ Tagesordnungspunkte einer Kommune braucht, muss sie so nicht aus Sitzungen und V
 | `Body.legislativeTerm` | immer vorhanden (Pflichtfeld), ohne Wahlperiode als leere Liste |
 | `Body.membership`, `Body.agendaItem`, `Body.consultation`, `Body.file`, `Body.legislativeTermList` | URLs der externen Listen der sonst eingebetteten Objekte (Issue #1441) |
 | `System.license` | nur, wenn der Betreiber `OPARL_LICENSE_URL` setzt; sonst gilt die Lizenz der Kommune am Body |
-| `System.kommparl:conformsTo` | Kennungen aus kommParl, deren Anforderungen die Ausgabe vollständig erfüllt; bisher die Fassung `https://schema.kommparl.de/0.1/` (Abschnitt „Änderungsfeed“) |
+| `System.kommparl:conformsTo` | Kennungen aus kommParl, deren Anforderungen die Ausgabe vollständig erfüllt: die Fassung `https://schema.kommparl.de/0.1/`, mit eingeschaltetem Änderungsfeed auch die Profile Änderungsfeed und Snapshot (Abschnitt „Änderungsfeed“) |
 | Bedingte Anfragen | `ETag` an jeder erfolgreichen Antwort, `If-None-Match` ergibt `304` |
 
 Zuordnung von `organizationType` (Groß- und Kleinschreibung spielt keine Rolle):
@@ -297,8 +297,10 @@ mit seinem Cursor fort.
 
 Feed-Seite, Fehlerobjekt sowie Kopf- und Schlusszeile des Snapshots entsprechen den Schemas der Profile
 (`mandari/hub/api/kommparl/0.1/profiles/`); die Tests und der OParl-Validator der CI prüfen das. Das System nennt in
-`kommparl:conformsTo` bisher nur die Fassung `https://schema.kommparl.de/0.1/`, nicht die Profile: Einige
-Muss-Anforderungen des Profils Änderungsfeed sind noch offen (Einschränkungen unten, `docs/SCHNITTSTELLE.md`).
+`kommparl:conformsTo` die Fassung `https://schema.kommparl.de/0.1/` und, wenn die Installation den Feed anbietet
+(`OPARL_CHANGES_ENABLED`), die Profile `…/profile/changes` und `…/profile/snapshot`: Alle Muss-Anforderungen sind
+erfüllt (#1229, Einschränkungen unten). Die Session-Schnittstelle nennt sie nur, wenn der Mandant seine Änderungen selbst
+meldet (`SESSION_EVENTS=aktiv`); ohne das fehlen Änderungen aus Session im Feed nicht sicher.
 
 **Einbettende Objekte (nur nach kommParl, #1229):** Ändert sich ein Objekt, das ein anderes intern ausgibt, folgt
 im Feed nach kommParl ein Eintrag `upsert` für das einbettende Objekt: die Sitzung zu einem Tagesordnungspunkt (bei
@@ -504,12 +506,20 @@ leitet weiter.
   dem Abgleich, der es in den Bestand übernimmt; dessen Ereignis nennt es. So steht die Änderung unter `id`, sobald
   der Eintrag im Feed steht. Ein künftiger Erzeuger, der den Bestand aus den Ereignissen von Session fortschreibt
   (RIS-Projektor, Issue #537), muss seine Ereignisse ebenfalls unter der Quelle schreiben.
-- Noch offen für das Profil Änderungsfeed, deshalb nennt `kommparl:conformsTo` es noch nicht: Ergänzt die
-  Texterkennung `File.text`, gibt es keinen Eintrag (das Ereignis ist `intern`). Ereignisse zu Dateien an
-  nichtöffentlichen Tagesordnungspunkten gehen nur an nichtöffentliche Empfänger, der Aggregator gibt diese Dateien
-  aber aus. Angaben, die mandari selbst ergänzt (etwa `mandari:summary` und die Antragsteller einer Vorlage),
-  ändern sich ohne Ereignis. In der Session-Schnittstelle ändert sich `modified` auch bei Änderungen, die nicht
-  öffentlich sind.
+- Angaben, die mandari selbst ergänzt, ändern sich nur mit einem Eintrag (#1229): erkannter Text, Seitenzahl, Größe
+  und Prüfsumme einer Datei (auch ihre Sperre im Löschabgleich) melden die Datei, die KI-Zusammenfassung und die
+  Antragsteller einer Vorlage die Vorlage. Eine Datei an einem nichtöffentlichen Tagesordnungspunkt gibt der Aggregator
+  aus (an Vorlage und Sitzung); ihre Änderung nennt der Feed, den Punkt nicht.
+- `modified` ändert sich nur mit einem Eintrag. Nennt die Quelle keinen Zeitpunkt, gilt der, zu dem der Abgleich die
+  Zeile zuletzt mit einem Ereignis geschrieben hat (`public_modified_at`); Arbeiten an der Zeile ohne Änderung der
+  Ausgabe (Status der Texterkennung, Verortung) verschieben `modified` nicht mehr. Für Zeilen, die der Abgleich seitdem nicht geschrieben hat, hält
+  `manage.py modified_festschreiben --ausfuehren` das bisherige `modified` einmal fest (Abschnitt „Betrieb“).
+- Session-Schnittstelle: Eine erfasste Änderung, die nicht öffentlich ist (Sachverhalt, interne Angaben,
+  nichtöffentlicher Teil), verschiebt `modified` nicht mehr; das bisherige gilt weiter, bis sich das Objekt wieder ändert
+  (#1229). Jede andere Änderung zeigt sich wie bisher über `updated_at`, auch Änderungen ohne Ereignis (Verwaltung im
+  Admin, Wartung); so bleibt der Abgleich in den RIS-Bestand vollständig. Ohne Ereignisse von Session
+  (`SESSION_EVENTS` aus) gilt immer `updated_at`. Die Zeitfilter der Listen (`modified_since`) vergleichen `updated_at`,
+  das nie älter ist als `modified`; schlimmstenfalls kommen Objekte mit, deren `modified` älter ist.
 
 ### Snapshot: Einstieg mit Cursor-Übergabe
 
@@ -716,6 +726,19 @@ hält fest, was es gelöscht hat (`apps.events.pruning`) – nur daran erkennt d
 Zeilen fehlen können. Der Schlüssel der Cursor ist aus `SECRET_KEY` abgeleitet: Nach einem Wechsel des
 Schlüssels sind ausgegebene Cursor ungültig (`410`), und Abnehmer steigen über den Snapshot wieder ein; Schlüssel in
 Djangos `SECRET_KEY_FALLBACKS` gelten weiter.
+
+**`modified` der Session-Schnittstelle (ab 0.15, #1229):** Mit `SESSION_EVENTS` verschiebt eine erfasste Änderung, die
+die Öffentlichkeit nicht erfährt, `modified` nicht (Spalten `public_modified_at`, `nonpublic_updated_at`, Migration
+`session.0072`). Nichts nachzutragen: Ohne Markierung gilt wie bisher `updated_at`. Die Profile Änderungsfeed und
+Snapshot nennt die Session-Schnittstelle nur im aktiven Betrieb (`SESSION_EVENTS=aktiv`, nicht im Schattenbetrieb).
+
+**`modified` ohne Zeitstempel der Quelle (ab 0.15, #1229):** Nennt die Quelle für ein Objekt keinen `modified`, gab der
+Aggregator bisher `updated_at` aus, das auch Arbeiten ohne Änderung der Ausgabe stempeln (Texterkennung, Verortung,
+Löschabgleich). Seit 0.15 gilt `public_modified_at`: Der Abgleich setzt es, sobald er die Zeile mit einem Ereignis
+schreibt, und hält es sonst fest; `oparl_modified` bleibt der Zeitstempel der Quelle. Ingestor und Anwendung gehören
+zusammen auf 0.15 (die Migration `insight_core.0079` legt die Spalte an, bevor der Ingestor sie schreibt). Nach dem Update einmal `manage.py modified_festschreiben` (Probelauf, zählt je
+Tabelle) und `manage.py modified_festschreiben --ausfuehren` (stapelweise, `--stapel`, `--pause`) ausführen: Das
+schreibt das bisherige `modified` der übrigen Zeilen fest, ohne die Ausgabe zu ändern; idempotent.
 
 **Snapshot im Betrieb:** Ein Snapshot liest den ganzen öffentlichen Bestand einer Kommune. Er wird in
 eine temporäre Datei geschrieben (Platz im temporären Verzeichnis des Containers: bei großen Kommunen
