@@ -707,7 +707,7 @@ class SessionMeetingAdminForm(forms.ModelForm):
 
 
 @admin.register(SessionMeeting)
-class SessionMeetingAdmin(ModelAdmin):
+class SessionMeetingAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session meetings.
 
@@ -869,7 +869,7 @@ class SessionFileInline(TabularInline):
 
 
 @admin.register(SessionPaper)
-class SessionPaperAdmin(DeleteOnlyUnusedMixin, ModelAdmin):
+class SessionPaperAdmin(GeheimtextNichtSortierbarMixin, DeleteOnlyUnusedMixin, ModelAdmin):
     """
     Admin for Session papers.
 
