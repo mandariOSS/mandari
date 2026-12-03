@@ -12,8 +12,12 @@ This ensures data isolation between tenants and prevents Django admins
 from accessing personal information.
 """
 
+import uuid
+from typing import Any
+
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.options import csrf_protect_m
 from django.db import models, transaction
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404, redirect
@@ -439,12 +443,111 @@ class SessionTenantAdmin(ModelAdmin):
 
 @admin.register(SessionRole)
 class SessionRoleAdmin(ModelAdmin):
-    """Admin for Session roles (role definitions only, no user assignments)."""
+    """
+    Rollen der Session-Mandanten (nur Rollen, keine Zuweisungen an Personen).
+
+    Rollenpflege über denselben Dienst wie die Oberfläche (Issue #775): Anlegen, Ändern und Löschen laufen als Befehle
+    ``session.role.create``/``.update``/``.delete`` im Namen des eigenen Zugangs im Mandanten – mit denselben Regeln
+    (nur im eigenen Umfang, letzter Administrator-Zugang, keine Rolle mit Zuweisungen löschen) und mit Prüfprotokoll.
+    Ohne Zugang mit dem Recht „Benutzer verwalten“ im Mandanten weist der Befehl ab und nichts wird gespeichert.
+    Priorität und Farbe (ohne Rechtewirkung) speichert der Admin danach direkt; „Systemrolle“ ist nur lesbar.
+    """
 
     list_display = ["name", "tenant", "is_admin", "is_system_role", "priority"]
     list_filter = ["tenant", "is_admin", "is_system_role"]
     search_fields = ["name", "tenant__name"]
     ordering = ["tenant__name", "-priority", "name"]
+    readonly_fields = ["is_system_role"]
+    #: Kein Sammellöschen: jede Rolle einzeln über den Befehl
+    actions = None
+
+    _ABGEWIESEN = "_session_rolle_abgewiesen"
+
+    # Befehle laufen in ihrer eigenen Transaktion und nie in einer offenen (die Quittung ist festgeschrieben, bevor der
+    # Aufrufer sie erhält). Djangos Admin legt um Speichern und Löschen sonst eine eigene Transaktion.
+    @csrf_protect_m
+    def changeform_view(
+        self, request: HttpRequest, object_id: Any = None, form_url: str = "", extra_context: Any = None
+    ) -> Any:
+        return self._changeform_view(request, object_id, form_url, extra_context)
+
+    @csrf_protect_m
+    def delete_view(self, request: HttpRequest, object_id: Any, extra_context: Any = None) -> Any:
+        return self._delete_view(request, object_id, extra_context)
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
+        # Der Mandant einer bestehenden Rolle ändert sich nicht (der Befehl kennt keinen Wechsel)
+        felder = list(super().get_readonly_fields(request, obj))
+        return [*felder, "tenant"] if obj is not None else felder
+
+    def _befehl(self, request: HttpRequest, name: str, inhalt: dict[str, Any], tenant_id: Any) -> Any:
+        from hub.commands.oberflaeche import ausfuehren
+
+        ergebnis = ausfuehren(request, name, inhalt, mandant=f"session:{tenant_id}")
+        if not ergebnis.ok:
+            setattr(request, self._ABGEWIESEN, True)
+            messages.error(request, f"Nicht gespeichert: {ergebnis.meldung}")
+        return ergebnis
+
+    def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
+        from .befehle import rollen
+        from .services.role_service import permission_fields
+
+        felder = [feld for _gruppe, eintraege in permission_fields() for feld, _label in eintraege]
+        inhalt: dict[str, Any] = {
+            "name": obj.name,
+            "description": obj.description,
+            "is_admin": bool(obj.is_admin),
+            "permissions": [feld[4:] for feld in felder if getattr(obj, feld)],
+        }
+        if change:
+            ergebnis = self._befehl(request, rollen.AENDERN, {"role": str(obj.pk), **inhalt}, obj.tenant_id)
+        else:
+            ergebnis = self._befehl(request, rollen.ANLEGEN, inhalt, obj.tenant_id)
+        if not ergebnis.ok:
+            return
+        if not change:
+            obj.pk = uuid.UUID(ergebnis.quittung.reference)
+            obj._state.adding = False
+        # Darstellung ohne Rechtewirkung
+        SessionRole.objects.filter(pk=obj.pk).update(priority=obj.priority, color=obj.color)
+
+    def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: bool) -> None:
+        if not getattr(request, self._ABGEWIESEN, False):
+            super().save_related(request, form, formsets, change)
+
+    def delete_model(self, request: HttpRequest, obj: Any) -> None:
+        from .befehle import rollen
+
+        ergebnis = self._befehl(request, rollen.LOESCHEN, {"role": str(obj.pk)}, obj.tenant_id)
+        if ergebnis.ok:
+            # Admin-Verlauf erst nach dem Löschen (Django schreibt ihn sonst vorher, auch bei Abweisung)
+            super().log_deletions(request, [obj])
+
+    def log_addition(self, request: HttpRequest, obj: Any, message: Any) -> Any:
+        return None if getattr(request, self._ABGEWIESEN, False) else super().log_addition(request, obj, message)
+
+    def log_change(self, request: HttpRequest, obj: Any, message: Any) -> Any:
+        return None if getattr(request, self._ABGEWIESEN, False) else super().log_change(request, obj, message)
+
+    def log_deletions(self, request: HttpRequest, queryset: Any) -> Any:
+        # Siehe delete_model: der Verlauf entsteht dort, nur wenn der Befehl gelöscht hat
+        return None
+
+    def response_add(self, request: HttpRequest, obj: Any, post_url_continue: Any = None) -> Any:
+        if getattr(request, self._ABGEWIESEN, False):
+            return redirect(reverse("admin:session_sessionrole_add"))
+        return super().response_add(request, obj, post_url_continue)
+
+    def response_change(self, request: HttpRequest, obj: Any) -> Any:
+        if getattr(request, self._ABGEWIESEN, False):
+            return redirect(reverse("admin:session_sessionrole_change", args=[obj.pk]))
+        return super().response_change(request, obj)
+
+    def response_delete(self, request: HttpRequest, obj_display: Any, obj_id: Any) -> Any:
+        if getattr(request, self._ABGEWIESEN, False):
+            return redirect(reverse("admin:session_sessionrole_change", args=[obj_id]))
+        return super().response_delete(request, obj_display, obj_id)
 
     fieldsets = (
         (None, {"fields": ("tenant", "name", "description")}),
