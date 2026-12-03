@@ -1837,6 +1837,13 @@ UNFOLD = {
                         "icon": "settings",
                         "link": reverse_lazy("admin:common_sitesettings_changelist"),
                     },
+                    {
+                        # Prüfungen von manage.py doctor auf Knopfdruck (Issue #964)
+                        "title": _("Integrationen"),
+                        "icon": "fact_check",
+                        "link": reverse_lazy("admin:common_integrationen"),
+                        "permission": "apps.events.admin.nur_administratoren",
+                    },
                 ],
             },
         ],

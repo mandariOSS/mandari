@@ -19,8 +19,9 @@ sie anbietet – Änderungsfeed und Snapshot der Kommune sowie vorhandene Export
 Verwaltung), nie Personen. Die Ausgaben reichen nur Namen von Stellen und Funktionsadressen herein.
 
 Kennungen sind Hash-Adressen im Dokument des Katalogs der Kommune (``<katalog>#sitzungen``,
-``<katalog>#sitzungen-oparl``). Sie sind stabil, solange die Adresse des Katalogs gleich bleibt, und
-gleich, egal in welchem Katalog ein Datensatz erscheint – Portale erkennen ihn so wieder.
+``<katalog>#sitzungen-oparl``), gebildet aus der Kennung des Katalogs auf der festgeschriebenen Basis der
+Installation (``adressen.kennungsbasis``, Issue #733). Sie bleiben auch nach einem Domainwechsel und sind gleich,
+egal in welchem Katalog ein Datensatz erscheint – Portale erkennen ihn so wieder.
 """
 
 from __future__ import annotations
@@ -188,7 +189,8 @@ class Angebot:
     """
     Offene Daten einer Kommune, wie eine Ausgabe sie anbietet.
 
-    ``basis`` ist die Adresse des Katalogs der Kommune; aus ihr entstehen die Kennungen der Datensätze.
+    ``basis`` ist die Kennung des Katalogs der Kommune (auf der festgeschriebenen Basis, nicht unbedingt seine
+    heutige Adresse); aus ihr entstehen die Kennungen der Datensätze.
     ``listen`` nennt die Adressen der OParl-Listen (``meetings``, ``papers``, ``organizations``,
     ``people``), ``kennzahlen`` je Datensatz Zeitraum und letzte Änderung.
     """
