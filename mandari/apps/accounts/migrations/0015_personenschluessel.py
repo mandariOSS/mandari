@@ -6,7 +6,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("accounts", "0013_oidc_eigene_anwendungen"),
+        ("accounts", "0014_oidc_pruefprotokoll_je_token"),
     ]
 
     operations = [
