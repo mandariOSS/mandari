@@ -15,9 +15,11 @@
  */
 
 import type { Editor } from '@tiptap/core'
+import type { E2EAngaben } from '../e2e/kommentare'
 import type { FormatState } from '../editor/index'
 import { defineComponent } from '../js/alpine/component'
 import { confirmAction } from '../js/alpine/confirm-dialog'
+import { showToast } from '../js/alpine/toast'
 import {
   type AngebotenesFeld,
   beiAbmeldungSperren,
@@ -100,6 +102,8 @@ export interface PreparedItem {
 
 export interface PrepareConfig {
   orgSlug: string
+  /** Ende-zu-Ende-Verschlüsselung der Diskussion (Issue #1697): aktiv = diese Person schreibt nur verschlüsselt */
+  e2e?: { aktiv: boolean; org: string }
   meetingId: string
   /** Kennung des Kontos für die Sicherung im Browser (nie der Name) */
   accountId: string
@@ -121,6 +125,11 @@ type JsonResponse = JsonAntwort
 
 export interface ThreadNote {
   id: string
+  content: string
+  source?: string
+  /** Ende-zu-Ende verschlüsselt (Issue #1697): Angaben zum Entschlüsseln; `content` füllt der Browser */
+  e2e?: E2EAngaben | null
+  e2e_hinweis?: string
   [key: string]: unknown
 }
 
@@ -191,6 +200,11 @@ export interface SicherungsAngebot {
 }
 
 const CONFIG_ID = 'prepare-config'
+
+/** Entschlüsselte Beiträge der Diskussion (Issue #1697), je Kennung; nur im Speicher dieser Seite */
+const gelesen = new Map<string, { content: string; hinweis: string; ok: boolean; zeit: number }>()
+/** Nicht Lesbares (etwa Schlüssel noch nicht da) frühestens nach einer Minute erneut versuchen */
+const NEU_VERSUCHEN_NACH = 60_000
 
 /** Position „Andere“: eigener Text in `positionText` (`AgendaItemPosition.POSITION_TEXT_MAX`, 200 Zeichen) */
 export const EIGENE_POSITION = 'other'
@@ -1166,6 +1180,7 @@ export const preparationApp = defineComponent(() => {
         if (data && this.selectedItemId === item.id) {
           this.thread = data.notes || []
           item.notesCount = this.thread.length
+          this._threadEntschluesseln(item)
         }
       } finally {
         this.threadLoading = false
@@ -1174,17 +1189,85 @@ export const preparationApp = defineComponent(() => {
 
     async postComment(): Promise<void> {
       const item = this.selectedItem
-      if (!item || !this.newComment.trim()) return
-      const data = await this.apiSave(this.notesUrl(item), {
-        content: this.newComment.trim(),
+      const text = this.newComment.trim()
+      if (!item || !text) return
+      let angaben: Record<string, unknown> = {
+        content: text,
         visibility: this.commentVisibility,
         is_decision: this.commentIsPosition,
-      })
+      }
+      if (config.e2e?.aktiv) {
+        // Ende-zu-Ende verschlüsselt (Issue #1697): nur Chiffrat und Kennung gehen an den Server
+        try {
+          const { bezugFuer, kommentarVerschluesseln } = await import('../e2e/kommentare')
+          const ort = { ...this._e2eOrt(item, null), bezug: await bezugFuer({ entscheidung: this.commentIsPosition }) }
+          const ergebnis = await kommentarVerschluesseln(config.e2e.org, ort, text)
+          if (!ergebnis) return
+          angaben = {
+            e2e: true,
+            comment: ergebnis.kommentar,
+            ciphertext: ergebnis.chiffrat,
+            is_decision: this.commentIsPosition,
+            // Mit dieser Vorlage verschlüsselt (leer: am TOP); weicht die des Servers ab, lehnt er ab (409)
+            paper: ort.art === 'vorgang' ? ort.ort : '',
+          }
+        } catch (fehler) {
+          showToast(fehler instanceof Error ? fehler.message : 'Verschlüsseln gescheitert.', 'error')
+          return
+        }
+      }
+      const data = await this.apiSave(this.notesUrl(item), angaben)
       if (data?.success) {
         this.newComment = ''
         this.commentIsPosition = false
+        if (data.note && angaben.e2e) data.note.content = text
         this.addThreadEntry(data.note, item)
       }
+    },
+
+    /**
+     * Stelle eines Beitrags, wie die Oberfläche ihn gerade zeigt (Issue #1697): am TOP mit Vorlage die Vorlage, sonst
+     * der TOP. Nie die Angabe des Servers zum Beitrag, sonst fiele ein verschobenes Chiffrat nicht auf.
+     */
+    _e2eOrt(item: PreparedItem, note: ThreadNote | null): { art: 'vorgang' | 'notiz'; ort: string } {
+      if (note ? note.source === 'paper_comment' : item.paper) {
+        return { art: 'vorgang', ort: item.paper?.id || '' }
+      }
+      return { art: 'notiz', ort: item.id }
+    },
+
+    /**
+     * Verschlüsselte Beiträge des Threads im Browser entschlüsseln (der Text landet in `content`). Gelesenes bleibt im
+     * Speicher der Seite: Die Ersatzabfrage lädt den Thread alle paar Sekunden neu, entschlüsselt wird nur Neues (nicht
+     * Lesbares frühestens nach einer Minute erneut).
+     */
+    _threadEntschluesseln(item: PreparedItem): void {
+      const neu: ThreadNote[] = []
+      // Gelesenes gilt nur für dieselbe Stelle und dieselbe Kennzeichnung „Position der Fraktion“
+      const schluessel = (note: ThreadNote): string => {
+        const ort = this._e2eOrt(item, note)
+        return `${note.id}|${ort.art}|${ort.ort}|${note.is_decision ? 1 : 0}`
+      }
+      for (const note of this.thread.filter((n) => n.e2e)) {
+        const bekannt = gelesen.get(schluessel(note))
+        if (bekannt && (bekannt.ok || Date.now() - bekannt.zeit < NEU_VERSUCHEN_NACH)) {
+          note.content = bekannt.content
+          note.e2e_hinweis = bekannt.hinweis
+        } else neu.push(note)
+      }
+      if (neu.length === 0) return
+      const org = config.e2e?.org || config.orgSlug
+      void import('../e2e/kommentare').then(async ({ bezugFuer, kommentareEntschluesseln }) => {
+        await kommentareEntschluesseln(org, neu, async (n) => ({
+          ...this._e2eOrt(item, n as ThreadNote),
+          bezug: await bezugFuer({ entscheidung: Boolean((n as ThreadNote).is_decision) }),
+        }))
+        for (const note of neu) {
+          const hinweis = note.e2e_hinweis || ''
+          const ok = !hinweis || note.content !== hinweis
+          gelesen.set(schluessel(note), { content: note.content, hinweis, ok, zeit: Date.now() })
+        }
+      })
     },
 
     async deleteComment(noteId: string): Promise<void> {
@@ -1209,6 +1292,8 @@ export const preparationApp = defineComponent(() => {
       if (!note || this.thread.some((n) => n.id === note.id)) return
       this.thread.unshift(note)
       if (item) item.notesCount = this.thread.length
+      // Über die Live-Verbindung kommt nur Chiffrat: im Browser entschlüsseln
+      if (note.e2e && !note.content && item) this._threadEntschluesseln(item)
     },
 
     // ---------- Echtzeit: WebSocket + Polling-Fallback ----------

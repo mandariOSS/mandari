@@ -4,9 +4,9 @@ Fachlogik des Schlüsseldienstes (Issue #1697): prüft Form und Grenzen, speiche
 
 Der Server prüft nur die Form der Matrix-Nutzlasten (Kennungen der eigenen Identität, Typen, Größen) und die
 Mandantengrenze. Signaturen prüft er nicht: Das tun die Geräte selbst (``matrix-sdk-crypto``), denn ein Server, der
-prüft, könnte ebenso gut fälschen. Teilnehmen dürfen aktive Mitgliedschaften mit dem Recht „Aufgaben anzeigen“
-(``tasks.view``), solange die Organisation die Verschlüsselung eingeschaltet hat; nur sie erscheinen in Abfragen und
-erhalten Nachrichten.
+prüft, könnte ebenso gut fälschen. Teilnehmen dürfen aktive Mitgliedschaften (keine Gäste) mit einem der Rechte aus
+``RECHTE_GRUPPE``, solange die Organisation die Verschlüsselung eingeschaltet hat; nur sie erscheinen in Abfragen
+und erhalten Nachrichten.
 
 Fehler melden die Funktionen als ``E2EError`` mit festem Satz (nie mit Werten aus der Nutzlast); die Befehle machen
 daraus 422 bzw. 409.
@@ -38,8 +38,9 @@ from .models import (
     raum_kennung,
 )
 
-#: Recht, das zur Gruppe gehört: Die erste Inhaltsart sind Kommentare an Aufgaben
-RECHT: Final = "tasks.view"
+#: Zur Gruppe gehört, wer eines dieser Rechte hat: Kommentare an Aufgaben, an Dokumenten (Anträgen) und die
+#: Diskussion der Sitzungsvorbereitung. Gäste und Mitglieder anderer Organisationen gehören nicht dazu.
+RECHTE_GRUPPE: Final[tuple[str, ...]] = ("tasks.view", "motions.view", "meetings.prepare")
 #: Verfahren der Gruppe und der Sicherung (so speichert sie die Bibliothek)
 MEGOLM: Final = "m.megolm.v1.aes-sha2"
 SICHERUNG_VERFAHREN: Final = "m.megolm_backup.v1.curve25519-aes-sha2"
@@ -87,6 +88,8 @@ MAX_SIGNATUREN_JE_UNTERZEICHNER: Final = 8
 #: Nicht abgeholte Nachrichten und Einträge der Schlüsseländerungen verfallen nach so vielen Tagen
 AUFBEWAHRUNG_NACHRICHTEN_TAGE: Final = 30
 AUFBEWAHRUNG_AENDERUNGEN_TAGE: Final = 90
+#: Frühere Sicherung und früherer Tresor bleiben nach einem Neueinrichten so viele Tage (oder bis die Person verwirft)
+AUFBEWAHRUNG_VORHER_TAGE: Final = 30
 MAX_KOMMENTAR: Final = 65_536
 #: Gerätekennung: wie Matrix großgeschrieben und kurz, damit sie nie Freitext ist
 GERAET_RE: Final = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -137,8 +140,13 @@ def setze_aktiv(organization: Any, aktiv: bool) -> E2ERaum:
 
 
 def darf_teilnehmen(membership: Any) -> bool:
-    """Aktive Mitgliedschaft mit „Aufgaben anzeigen“ (Gäste haben keine Rechte und fallen damit heraus)."""
-    return bool(membership is not None and membership.is_active and membership.has_permission(RECHT))
+    """Aktive Mitgliedschaft (kein Gast) mit einem der Rechte aus ``RECHTE_GRUPPE``."""
+    return bool(
+        membership is not None
+        and membership.is_active
+        and not membership.is_guest
+        and any(membership.has_permission(recht) for recht in RECHTE_GRUPPE)
+    )
 
 
 def teilnehmer(organization: Any) -> list[Any]:
@@ -151,7 +159,7 @@ def teilnehmer(organization: Any) -> list[Any]:
         .prefetch_related("roles__permissions", "individual_permissions", "denied_permissions")
         .order_by("id")
     )
-    return [m for m in kandidaten if m.has_permission(RECHT)]
+    return [m for m in kandidaten if darf_teilnehmen(m)]
 
 
 def teilnehmer_nach_kennung(organization: Any) -> dict[str, Any]:
@@ -702,7 +710,8 @@ def sicherung_anlegen(
         raise E2EError(UNGUELTIG)
     bisher = E2ESicherung.objects.select_for_update().filter(membership=membership)
     version = (bisher.aggregate(m=Max("version"))["m"] or 0) + 1
-    bisher.delete()
+    # Die bisher neueste bleibt als frühere Sicherung (siehe ``AUFBEWAHRUNG_VORHER_TAGE``), ältere entfallen
+    bisher.filter(version__lt=version - 1).delete()
     E2ESicherung.objects.create(
         organization=organization, membership=membership, version=version, algorithmus=algorithmus, auth_data=auth
     )
@@ -787,14 +796,116 @@ def tresor_speichern(
             raise E2EError(UNGUELTIG)
     if tresor["kdf"] != "HKDF-SHA-256" or set(tresor) - {*TRESOR_FELDER, "aad"}:
         raise E2EError(UNGUELTIG)
-    E2ETresor.objects.update_or_create(
-        membership=membership, defaults={"organization": organization, "inhalt": dict(tresor)}
-    )
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    vorhanden = E2ETresor.objects.select_for_update().filter(membership=membership).first()
+    if vorhanden is None:
+        E2ETresor.objects.create(organization=organization, membership=membership, inhalt=dict(tresor))
+        return
+    # Den bisherigen Tresor nicht wegwerfen: Er öffnet mit der früheren Passphrase die frühere Sicherung
+    vorhanden.vorher = vorhanden.inhalt
+    vorhanden.vorher_bis = timezone.now() + timedelta(days=AUFBEWAHRUNG_VORHER_TAGE)
+    vorhanden.inhalt = dict(tresor)
+    vorhanden.save(update_fields=["vorher", "vorher_bis", "inhalt", "geaendert_am"])
 
 
 def tresor_lesen(membership: Any) -> dict[str, Any] | None:
     tresor = E2ETresor.objects.filter(membership=membership).first()
     return tresor.inhalt if tresor else None
+
+
+def vorherige_sicherung(membership: Any) -> dict[str, Any] | None:
+    """
+    Frühere Sicherung samt früherem Tresor nach einem Neueinrichten, solange sie gilt; abgelaufene verwirft die
+    Abfrage gleich mit.
+    """
+    from django.utils import timezone
+
+    tresor = E2ETresor.objects.filter(membership=membership).first()
+    if tresor is None or not tresor.vorher:
+        return None
+    if tresor.vorher_bis is not None and tresor.vorher_bis < timezone.now():
+        vorherige_verwerfen(membership)
+        return None
+    fruehere = E2ESicherung.objects.filter(membership=membership)
+    aktuelle = aktuelle_sicherung(membership)
+    if aktuelle is not None:
+        fruehere = fruehere.exclude(pk=aktuelle.pk)
+    frueher = fruehere.order_by("-version").first()
+    return {
+        "vault": tresor.vorher,
+        "version": str(frueher.version) if frueher else None,
+        "bis": tresor.vorher_bis.isoformat() if tresor.vorher_bis else None,
+    }
+
+
+def abgelaufene_vorherige_loeschen() -> int:
+    """
+    Zeitplan: frühere Sicherungen und Tresore, deren Frist um ist, löschen (auch wenn die Person die Seite nicht mehr
+    öffnet). Zählt die betroffenen Personen.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    jetzt = timezone.now()
+    anzahl = 0
+    abgelaufen = E2ETresor.objects.filter(vorher__isnull=False, vorher_bis__lt=jetzt)
+    for membership_id in abgelaufen.values_list("membership_id", flat=True):
+        anzahl += _abgelaufene_verwerfen(membership_id)
+    # Frühere Sicherung ohne früheren Tresor (Neueinrichten nach dem Anlegen der Sicherung abgebrochen): ohne Tresor
+    # nicht zu öffnen, nach der Frist weg
+    grenze = jetzt - timedelta(days=AUFBEWAHRUNG_VORHER_TAGE)
+    mit_vorher = E2ETresor.objects.filter(vorher__isnull=False).values("membership_id")
+    for sicherung in (
+        E2ESicherung.objects.filter(angelegt_am__lt=grenze)
+        .exclude(membership_id__in=mit_vorher)
+        .select_related("membership")
+    ):
+        aktuelle = aktuelle_sicherung(sicherung.membership)
+        if aktuelle is not None and aktuelle.pk != sicherung.pk and not _neu_eingerichtet(aktuelle, jetzt):
+            sicherung.delete()
+            anzahl += 1
+    return anzahl
+
+
+def _neu_eingerichtet(aktuelle: E2ESicherung, jetzt: Any) -> bool:
+    """
+    Die aktuelle Sicherung ist jünger als ein Tag: Vielleicht läuft gerade ein Neueinrichten (Sicherung angelegt, Tresor
+    noch nicht gespeichert). Dann bleibt die bisherige Sicherung, sie wird gleich die frühere.
+    """
+    from datetime import timedelta
+
+    return bool(aktuelle.angelegt_am > jetzt - timedelta(days=1))
+
+
+@transaction.atomic
+def _abgelaufene_verwerfen(membership_id: Any) -> int:
+    """Frühere Sicherung und Tresor einer Person verwerfen, wenn die Frist unter Sperre noch immer um ist."""
+    from django.utils import timezone
+
+    jetzt = timezone.now()
+    tresor = E2ETresor.objects.select_for_update().filter(membership_id=membership_id).first()
+    if tresor is None or not tresor.vorher or tresor.vorher_bis is None or tresor.vorher_bis >= jetzt:
+        return 0
+    aktuelle = aktuelle_sicherung(tresor.membership)
+    if aktuelle is not None and _neu_eingerichtet(aktuelle, jetzt):
+        return 0
+    vorherige_verwerfen(tresor.membership)
+    return 1
+
+
+@transaction.atomic
+def vorherige_verwerfen(membership: Any) -> None:
+    """Frühere Sicherung und früheren Tresor löschen (die Person braucht sie nicht mehr, oder die Frist ist um)."""
+    fruehere = E2ESicherung.objects.filter(membership=membership)
+    aktuelle = aktuelle_sicherung(membership)
+    if aktuelle is not None:
+        fruehere = fruehere.exclude(pk=aktuelle.pk)
+    fruehere.delete()
+    E2ETresor.objects.filter(membership=membership).update(vorher=None, vorher_bis=None)
 
 
 # =============================================================================

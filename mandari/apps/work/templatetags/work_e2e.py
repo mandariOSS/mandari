@@ -27,5 +27,5 @@ def e2e_autor(aktivitaet: Any) -> str:
     Kennung der Mitgliedschaft, die als Autor angezeigt wird (aus ``actor``, nicht aus dem Chiffrat). Der Browser
     vergleicht sie mit dem Absender, den die Bibliothek beim Entschlüsseln bestätigt; leer bei ehemaligen Mitgliedern.
     """
-    actor_id = getattr(aktivitaet, "actor_id", None)
-    return matrix_kennung(actor_id) if actor_id else ""
+    autor_id = getattr(aktivitaet, "actor_id", None) or getattr(aktivitaet, "author_id", None)
+    return matrix_kennung(autor_id) if autor_id else ""

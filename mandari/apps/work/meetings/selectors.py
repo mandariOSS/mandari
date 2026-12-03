@@ -154,10 +154,13 @@ def committee_name_for_meeting(meeting: OParlMeeting, org_cache: dict[str, str |
 
 
 def get_primary_paper_for_item(agenda_item: OParlAgendaItem | None) -> OParlPaper | None:
-    """Erste Vorlage eines TOPs (über OParlConsultation) oder None."""
+    """
+    Erste Vorlage eines TOPs (über OParlConsultation) oder None. Erste heißt: Beratung mit der kleinsten Kennung, wie die
+    erste Vorlage der Seite (``ris.preparation_papers_of_agenda_items``).
+    """
     if agenda_item is None or not agenda_item.external_id:
         return None
-    consultation = ris.consultations_of_agenda_items([agenda_item.external_id]).select_related("paper").first()
+    consultation = ris.first_consultation_of_agenda_item(agenda_item.external_id)
     if consultation is None:
         # Rückfall: die Beratung, die der TOP selbst nennt (Issue #1523)
         consultation = ris.consultation_named_by_agenda_item(agenda_item)

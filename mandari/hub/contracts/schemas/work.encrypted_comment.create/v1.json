@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.encrypted_comment.create:v1",
+  "title": "Dokument verschlüsselt kommentieren",
+  "description": "Kommentar, Antwort oder Änderungsvorschlag an einem Dokument, Ende-zu-Ende verschlüsselt (Megolm-Chiffrat aus dem Browser, Kennung vom Browser). Ein Vorschlag bleibt lesbar, verschlüsselt ist die Notiz dazu. Recht in der Organisation: Anträge kommentieren und Zugriff mindestens zum Kommentieren; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben und die Person zur Gruppe gehören, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter mark die Marke. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document",
+    "comment"
+  ],
+  "properties": {
+    "document": {
+      "title": "Dokument",
+      "description": "Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "parent": {
+      "title": "Antwort auf",
+      "description": "Kommentar desselben Dokuments, auf den geantwortet wird.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "selected_text": {
+      "title": "Markierte Stelle",
+      "description": "Text der markierten Stelle (Inline-Kommentar).",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "selection_start": {
+      "title": "Anfang der Markierung",
+      "description": "Position im Text.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "selection_end": {
+      "title": "Ende der Markierung",
+      "description": "Position im Text.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "mark": {
+      "title": "Marke",
+      "description": "Kennung der Marke im Editor; ohne Angabe eine neue.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "suggestion": {
+      "title": "Vorschlag",
+      "description": "Vorgeschlagener Ersatz für die markierte Stelle; leer streicht sie.",
+      "type": "string",
+      "maxLength": 10000,
+      "x-content": true
+    },
+    "ai_generated": {
+      "title": "Von der KI",
+      "description": "Der Vorschlag stammt vom KI-Assistenten und wird so gekennzeichnet.",
+      "type": "boolean"
+    },
+    "comment": {
+      "title": "Kommentar",
+      "description": "Kennung des neuen Kommentars, im Browser erzeugt und mitverschlüsselt.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "ciphertext": {
+      "title": "Chiffrat",
+      "description": "JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id; fehlt nur bei einem Vorschlag ohne Notiz.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 65536,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+      "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\"}"
+    }
+  ]
+}

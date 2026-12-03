@@ -174,7 +174,15 @@ class MotionCommentView(WorkViewMixin, View):
             if post.get("ki") == "1":
                 inhalt["ai_generated"] = True
 
-        ergebnis = ausfuehren(request, antrag_details.KOMMENTIEREN, inhalt)
+        # Ende-zu-Ende verschlüsselt (Issue #1697): Chiffrat und Kennung kommen aus dem Browser, kein Klartext
+        befehl = antrag_details.KOMMENTIEREN
+        if post.get("e2e") == "1":
+            befehl = antrag_details.VERSCHLUESSELT_KOMMENTIEREN
+            inhalt.pop("content", None)
+            inhalt["comment"] = post.get("comment", "")
+            if post.get("ciphertext"):
+                inhalt["ciphertext"] = post["ciphertext"]
+        ergebnis = ausfuehren(request, befehl, inhalt)
         if not ergebnis.ok:
             return befehl_fehler(ergebnis)
         comment = MotionComment.objects.select_related("author__user").get(pk=ergebnis.quittung.reference)
