@@ -108,8 +108,8 @@ def erfassen(organization: Any, art: str, themen: list[str], offen: bool, *, now
         logger.exception("Auswertung der Anfragen: Erfassung gescheitert")
 
 
-def _zaehlen(bisher: Any, neu: list[str]) -> dict[str, int]:
-    zaehler = Counter({str(k): int(v) for k, v in (bisher or {}).items()})
+def _zaehlen(bisher: dict[str, int], neu: list[str]) -> dict[str, int]:
+    zaehler = Counter(bisher)
     zaehler.update(neu)
     return dict(zaehler)
 
@@ -122,11 +122,12 @@ def _erfassen(organization: Any, art: str, themen: list[str], offen: bool, now: 
         zeile, _neu = AnfrageStatistik.objects.select_for_update().get_or_create(
             organization=organization, monat=monat, art=art
         )
+        zeile.organization = organization  # Schlüssel der Organisation ohne weitere Abfrage
         zeile.anzahl += 1
-        zeile.themen = _zaehlen(zeile.themen, themen)
+        zeile.zaehler_setzen("themen", _zaehlen(zeile.zaehler("themen"), themen))
         if offen:
             zeile.mit_offenen_punkten += 1
-            zeile.themen_offen = _zaehlen(zeile.themen_offen, themen)
+            zeile.zaehler_setzen("themen_offen", _zaehlen(zeile.zaehler("themen_offen"), themen))
         zeile.save()
     aufraeumen(now)
 
@@ -188,6 +189,8 @@ def uebersicht(organization: Any, *, gewaehlt: date | None = None, now: datetime
     bis = _monat(now or timezone.now())
     ab = _monat_davor(bis, 11)
     zeilen = list(AnfrageStatistik.objects.filter(organization=organization, monat__gte=ab, monat__lte=bis))
+    for zeile in zeilen:
+        zeile.organization = organization  # Schlüssel der Organisation ohne weitere Abfrage
     monate: dict[date, dict[str, int]] = {}
     for zeile in zeilen:
         eintrag = monate.setdefault(zeile.monat, {"buerger": 0, "presse": 0, "offen": 0})
@@ -197,8 +200,8 @@ def uebersicht(organization: Any, *, gewaehlt: date | None = None, now: datetime
     themen_offen: Counter[str] = Counter()
     for zeile in zeilen:
         if gewaehlt is None or zeile.monat == gewaehlt:
-            themen.update({str(k): int(v) for k, v in (zeile.themen or {}).items()})
-            themen_offen.update({str(k): int(v) for k, v in (zeile.themen_offen or {}).items()})
+            themen.update(zeile.zaehler("themen"))
+            themen_offen.update(zeile.zaehler("themen_offen"))
 
     def haeufig(zaehler: Counter[str]) -> list[tuple[str, int]]:
         return [(thema, zahl) for thema, zahl in zaehler.most_common(15) if zahl >= MIN_ANZEIGE]

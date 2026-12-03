@@ -5,6 +5,8 @@ import uuid
 import django.db.models.deletion
 from django.db import migrations, models
 
+import apps.common.encryption
+
 
 class Migration(migrations.Migration):
     dependencies = [
@@ -18,16 +20,28 @@ class Migration(migrations.Migration):
             fields=[
                 ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ("monat", models.DateField(help_text="Erster Tag des Monats", verbose_name="Monat")),
-                ("art", models.CharField(max_length=20, verbose_name="Art der Anfrage")),
+                (
+                    "art",
+                    models.CharField(
+                        choices=[("buerger", "Bürgeranfrage"), ("presse", "Presseanfrage")],
+                        max_length=20,
+                        verbose_name="Art der Anfrage",
+                    ),
+                ),
                 ("anzahl", models.PositiveIntegerField(default=0, verbose_name="Entwürfe")),
                 (
                     "mit_offenen_punkten",
                     models.PositiveIntegerField(default=0, verbose_name="Entwürfe mit offenen Punkten"),
                 ),
-                ("themen", models.JSONField(blank=True, default=dict, verbose_name="Themen")),
                 (
-                    "themen_offen",
-                    models.JSONField(blank=True, default=dict, verbose_name="Themen mit offenen Punkten"),
+                    "themen_encrypted",
+                    apps.common.encryption.EncryptedTextField(blank=True, null=True, verbose_name="Themen"),
+                ),
+                (
+                    "themen_offen_encrypted",
+                    apps.common.encryption.EncryptedTextField(
+                        blank=True, null=True, verbose_name="Themen mit offenen Punkten"
+                    ),
                 ),
                 (
                     "organization",

@@ -153,6 +153,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("work.KalenderGeraet", "name_encrypted", paths=("membership__organization",)),
     *_tenant("work.Terminumfrage", "description_encrypted", paths=_ORG),
     *_tenant("work.UmfrageGast", "name_encrypted", paths=("umfrage__organization",)),
+    # Schlagworte der Auswertung der Anfragen (Issue #1488, Schritt 6)
+    *_tenant("work.AnfrageStatistik", "themen_encrypted", "themen_offen_encrypted", paths=_ORG),
     # --- Session (Verwaltungs-RIS) ---------------------------------------------------------------
     *_tenant(
         "session.SessionPerson",

@@ -109,11 +109,23 @@ def test_erfassen_je_monat_und_art_und_alte_zeilen_entfallen(org: Any) -> None:
 
     zeile = AnfrageStatistik.objects.get(organization=org, monat=date(2026, 11, 1), art="buerger")
     assert (zeile.anzahl, zeile.mit_offenen_punkten) == (2, 1)
-    assert zeile.themen == {"Radverkehr": 2, "Haushalt": 1} and zeile.themen_offen == {"Radverkehr": 1}
+    assert zeile.zaehler("themen") == {"Radverkehr": 2, "Haushalt": 1}
+    assert zeile.zaehler("themen_offen") == {"Radverkehr": 1}
+    # Verschlüsselt gespeichert wie jeder Inhalt der Organisation (#1695)
+    assert b"Radverkehr" not in bytes(zeile.themen_encrypted or b"")
     # Älter als 13 Monate: weg; die Zeilen kennen keine Person, keinen Zeitpunkt und keine Sätze
     assert not AnfrageStatistik.objects.filter(monat=date(2025, 10, 1)).exists()
     felder = {feld.name for feld in AnfrageStatistik._meta.get_fields()}
-    assert felder == {"id", "organization", "monat", "art", "anzahl", "mit_offenen_punkten", "themen", "themen_offen"}
+    assert felder == {
+        "id",
+        "organization",
+        "monat",
+        "art",
+        "anzahl",
+        "mit_offenen_punkten",
+        "themen_encrypted",
+        "themen_offen_encrypted",
+    }
 
     uebersicht = auswertung.uebersicht(org, now=november)
     assert [(m.monat, m.buerger, m.presse, m.mit_offenen_punkten) for m in uebersicht.monate] == [
@@ -137,7 +149,7 @@ def test_entwurf_erfasst_themen_und_der_brief_bleibt_ohne(
     assert len(entwurf.offen) == 2
     [zeile] = AnfrageStatistik.objects.filter(organization=org)
     assert (zeile.art, zeile.anzahl, zeile.mit_offenen_punkten) == ("presse", 1, 1)
-    assert zeile.themen == zeile.themen_offen == {"Radverkehr": 1, "Haushalt": 1}
+    assert zeile.zaehler("themen") == zeile.zaehler("themen_offen") == {"Radverkehr": 1, "Haushalt": 1}
 
 
 def test_seite_der_auswertung(org: Any, stadt: Musterstadt, make_member: Any, client_for: Any) -> None:
