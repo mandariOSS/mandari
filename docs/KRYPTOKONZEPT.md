@@ -321,7 +321,7 @@ eingespielt werden soll:
 2. `python manage.py inhalte_verschluesseln --rueckwaerts` (verweigert ohne Schritt 1).
 3. `python manage.py inhalte_verschluesseln --dry-run`: „verschl.“ muss überall 0 sein. Sonst schreibt noch ein Dienst
    mit eingeschaltetem Schalter; ihn umstellen und Schritt 2 wiederholen.
-4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0102`, `session.0073`, `tenants.0035`) ändern nur den
+4. Älteren Stand einspielen. Die Schema-Migrationen (`work.0110`, `session.0074`, `tenants.0035`) ändern nur den
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
 
 Wer die Migrationen selbst zurücknimmt (`migrate <app> <ältere Nummer>`), macht aus den Textspalten wieder
@@ -330,7 +330,7 @@ Verschlüsselungsmigration mit einer Rückweg-Sperre (`apps/common/migration_rue
 bricht ab, solange in einem ihrer Felder noch Geheimtext steht oder ein einzeiliger Wert länger als `max_length` ist.
 Genannt werden nur Modell und Feld. Der Test `test_migration_rueckweg.py` prüft, dass keine Migration ohne Sperre
 ein Feld umstellt. `tresor.0001` bricht zurück ab, solange der Tresor vergebene Personenschlüssel hält (die Tabelle
-zu löschen wäre das Löschen jeder Person). `work.0103` hängt deshalb an `accounts.0015`: Wer den Personenschlüssel
+zu löschen wäre das Löschen jeder Person). `work.0111` hängt deshalb an `accounts.0015`: Wer den Personenschlüssel
 des Kontos zurücknimmt, nimmt vorher die Felder zurück, die mit ihm verschlüsselt sind.
 
 ### 1.3 Schnittstelle für Suche und KI
