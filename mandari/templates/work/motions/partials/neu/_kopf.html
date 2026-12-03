@@ -58,7 +58,7 @@ Kontext: motion, ablauf, can_edit, is_guest, organization; Alpine-Komponente doc
         <div class="ke-personen hidden lg:flex" x-show="collabEnabled" x-cloak>
             <template x-for="u in collabUsers.slice(0, 4)" :key="u.name">
                 <span class="ke-av" :title="u.name === collabUserName ? u.name + ' (Sie)' : u.name" :aria-label="u.name"
-                      x-text="u.name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((t) => t.charAt(0)).join('').toUpperCase()" :class="u.name === collabUserName ? 'ke-av-ich' : ''"></span>
+                      x-text="initialen(u.name)" :class="u.name === collabUserName ? 'ke-av-ich' : ''"></span>
             </template>
             <span x-show="collabUsers.length > 4" class="text-xs text-gray-500" x-text="'+' + (collabUsers.length - 4)"></span>
             <span x-show="collabStatus !== 'connected'" class="ke-offline" role="status"

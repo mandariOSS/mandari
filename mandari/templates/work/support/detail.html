@@ -149,7 +149,7 @@
                                    multiple
                                    accept="image/*,.pdf,.doc,.docx,.txt"
                                    class="hidden"
-                                   @change="files = Array.from($event.target.files)">
+                                   @change="files = $dateinamen($event.target.files)">
                         </label>
                         <template x-if="files.length > 0">
                             <span class="text-xs text-gray-500" x-text="files.length + ' Datei(en) ausgewählt'"></span>

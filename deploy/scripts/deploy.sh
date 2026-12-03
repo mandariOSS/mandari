@@ -56,6 +56,9 @@ MANDARI_DIR="${MANDARI_DIR:-/opt/mandari}"
 COMPOSE_FILES="${COMPOSE_FILES:-docker-compose.yml}"
 APP_SERVICE="${APP_SERVICE:-mandari}"
 WORKER_SERVICES="${WORKER_SERVICES:-}"
+# Weitere Webprozesse mit dem Anwendungs-Image, die mit der Anwendung umschalten (Issue #1593); leer = die
+# Prozessrolle web-public, wenn Compose sie kennt (Profil web-public aktiv)
+WEB_SERVICES="${WEB_SERVICES:-}"
 WORKER_CHECK_SECONDS="${WORKER_CHECK_SECONDS:-60}"
 WORKER_HEALTH_SECONDS="${WORKER_HEALTH_SECONDS:-120}"
 DB_SERVICE="${DB_SERVICE:-postgres}"
@@ -86,6 +89,11 @@ if [ -z "$WORKER_SERVICES" ]; then
   done
   WORKER_SERVICES="${WORKER_SERVICES# } ingestor"
   WORKER_SERVICES="${WORKER_SERVICES# }"
+fi
+if [ -z "$WEB_SERVICES" ]; then
+  if $DC config --services < /dev/null 2>/dev/null | grep -x web-public > /dev/null; then
+    WEB_SERVICES="web-public"
+  fi
 fi
 OLD_TAG=$(grep -E '^IMAGE_TAG=' .env | cut -d= -f2)
 [ -n "$OLD_TAG" ] || { echo "FEHLER: IMAGE_TAG fehlt in .env"; exit 1; }
@@ -336,6 +344,13 @@ switch_to() {
   # shellcheck disable=SC2086
   $DC up -d --no-deps $WORKER_SERVICES < /dev/null
   $DC up -d --no-deps --wait "$APP_SERVICE" < /dev/null
+  # Danach die Prozessrolle web-public (Issue #1593) auf denselben Stand, auch beim Rueckfall. Wird sie nicht
+  # gesund, beantwortet die Anwendung das Portal (zweites Ziel in PORTAL_UPSTREAMS); das bricht nichts ab.
+  if [ -n "$WEB_SERVICES" ]; then
+    # shellcheck disable=SC2086
+    $DC up -d --no-deps --wait $WEB_SERVICES < /dev/null \
+      || echo "WARNUNG: $WEB_SERVICES nicht gesund – das Portal beantwortet $APP_SERVICE. Pruefen: $DC logs $WEB_SERVICES"
+  fi
 }
 
 protokoll() {

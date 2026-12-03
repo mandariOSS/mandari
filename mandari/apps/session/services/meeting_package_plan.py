@@ -38,6 +38,7 @@ from apps.session.models import (
     SessionPaper,
 )
 from apps.session.services import agenda_service, file_service
+from apps.session.visibility import paper_visible
 
 #: Erhöhen, wenn sich Aufbau oder Gestaltung der Mappe ändern – ältere Fassungen gelten dann als veraltet
 #: 2: Die Tagesordnung in der Mappe richtet sich nach den Rechten der Fassung
@@ -320,7 +321,7 @@ def build_plan(meeting: SessionMeeting, variant: str) -> MeetingPackagePlan:
         paper = item.paper
         if paper is None or paper.tenant_id != tenant_id:
             continue
-        if paper.is_public or "view_non_public_papers" in permissions:
+        if paper_visible(permissions, paper):
             papers[paper.pk] = paper
     prefetch_related_objects(list(papers.values()), "lead_department")
 

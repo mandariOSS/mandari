@@ -492,3 +492,9 @@ def test_ende_zu_ende_kommentare_nie_im_index() -> None:
 
     kommentar = SimpleNamespace(activity_type="comment", e2e_inhalt={"inhalt": "…"}, content="Klartext", task_id="1")
     assert NACH_ART["aufgabe_kommentar"].inhalt(kommentar) is None
+    # Notizen, Diskussionsbeiträge und Kommentare an Dokumenten und Vorlagen mit Ende-zu-Ende-Chiffrat
+    notiz = SimpleNamespace(ist_verschluesselt=True, migrated_to_paper_comment_id=None, content="Klartext")
+    assert NACH_ART["top_notiz"].inhalt(notiz) is None
+    assert NACH_ART["vorlagen_kommentar"].inhalt(SimpleNamespace(ist_verschluesselt=True, content="Klartext")) is None
+    an_dokument = SimpleNamespace(ist_verschluesselt=True, motion=SimpleNamespace(status="draft"), content="Klartext")
+    assert NACH_ART["dokument_kommentar"].inhalt(an_dokument) is None

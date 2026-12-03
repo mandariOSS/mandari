@@ -83,6 +83,7 @@ class Kontext:
     command: Command
     tenant: Any
     session_user: Any
+    #: Zugriff der Person (``apps.session.rechte.pruefung``): bisherige Rechtenamen und Geltungsbereiche
     rechte: frozenset[str] = field(default_factory=frozenset)
 
     @property
@@ -215,7 +216,7 @@ def _pruefe_rechte(name: str, noetig: tuple[str, ...]) -> None:
 def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
     """Mandant, Person und Rechte des Befehls prüfen (siehe Moduldokumentation)."""
     from apps.session.models import SessionTenant, SessionUser
-    from apps.session.permissions import SessionPermissionChecker
+    from apps.session.rechte.pruefung import zugriff_fuer
     from apps.session.services.delegation_service import annotate_active
 
     art, _, kennung = command.tenant_ref.partition(":")
@@ -232,7 +233,7 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
     )
     if session_user is None:
         raise CommandError.of(403, "keine-berechtigung", KEIN_ZUGANG)
-    rechte = frozenset(SessionPermissionChecker(session_user).permissions)
+    rechte = zugriff_fuer(session_user)
     if not set(noetig) <= rechte:
         raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
     if current_channel().kind == SCHNITTSTELLE and API_ZUGANG not in rechte:
@@ -290,6 +291,7 @@ def register() -> None:
         abrechnung,
         abstimmungen,
         anlagen,
+        anmeldedienst,
         antraege,
         benutzer,
         beratungsfolge,

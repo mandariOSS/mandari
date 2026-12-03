@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("tenants", "0034_ki_credits_monat"),
-        ("work", "0101_freigabe_an_organisationen"),
+        ("work", "0109_anfrage_eingang"),
     ]
 
     operations = [

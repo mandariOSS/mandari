@@ -180,6 +180,19 @@ def _url(w: Welt, name: str, **kwargs: Any) -> str:
     return reverse(f"work:{name}", kwargs={"org_slug": w.org.slug, **kwargs})
 
 
+#: Verschlüsselter Kommentar (Issue #1697): Kennung und Megolm-Chiffrat aus dem Browser
+E2E_KOMMENTAR = "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
+E2E_CHIFFRAT = '{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"AwgAEnA","session_id":"hOUL2nDj"}'
+
+
+def _e2e_an(welt: Any, wert: Any) -> Any:
+    """Die Organisation verschlüsselt Kommentare Ende-zu-Ende (Voraussetzung des verschlüsselten Befehls)."""
+    from apps.work.e2e import dienste
+
+    dienste.setze_aktiv(welt.org, True)
+    return wert
+
+
 @dataclass(frozen=True)
 class Fall:
     """Ein Befehl mit Inhalt für die Schnittstelle, Formular der Oberfläche und Prüfung der Wirkung."""
@@ -381,6 +394,18 @@ FAELLE = [
         lambda w: {"document": w.k("dokument"), "content": "Zahlen ergänzen"},
         lambda w: (_url(w, "document_comment", motion_id=w.dokument.pk), {"content": "Zahlen ergänzen"}),
         _neu(MotionComment, content="Zahlen ergänzen"),
+    ),
+    Fall(
+        antrag_details.VERSCHLUESSELT_KOMMENTIEREN,
+        lambda w: _e2e_an(w, {"document": w.k("dokument"), "comment": E2E_KOMMENTAR, "ciphertext": E2E_CHIFFRAT}),
+        lambda w: _e2e_an(
+            w,
+            (
+                _url(w, "document_comment", motion_id=w.dokument.pk),
+                {"e2e": "1", "comment": E2E_KOMMENTAR, "ciphertext": E2E_CHIFFRAT},
+            ),
+        ),
+        lambda w: MotionComment.objects.filter(pk=E2E_KOMMENTAR, content="").exclude(e2e_inhalt=None).exists(),
     ),
     Fall(
         antrag_details.KOMMENTAR_ERLEDIGEN,
@@ -596,7 +621,7 @@ def test_jeder_befehl_hat_einen_fall_und_ist_freigegeben() -> None:
     }
     eigene = {name for (name, _version), handler in get_dispatcher().handlers.items() if handler.__module__ in module}
     assert set(BEFEHLE) == eigene
-    assert len(BEFEHLE) == len(set(BEFEHLE)) == 42
+    assert len(BEFEHLE) == len(set(BEFEHLE)) == 43
     assert all(get_dispatcher().exposure(name, 1) == befehle.FREIGABE for name in BEFEHLE)
 
 

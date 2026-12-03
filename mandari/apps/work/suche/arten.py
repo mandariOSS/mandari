@@ -20,7 +20,8 @@ deshalb für die Kandidaten einer Suche jedes Mal die Datenbank, mit genau den A
 * Termine und Terminumfragen: ``meetings.view`` und ``termine.sichtbare`` bzw. ``umfrage.sichtbare``.
 
 Gelöschtes und Entzogenes verschwindet so sofort aus den Treffern, auch bevor das Abonnement den Index nachgezogen
-hat. Gäste durchsuchen nichts (die Suche ist für sie wie bisher ausgeblendet).
+hat. Ende-zu-Ende verschlüsselte Kommentare, Notizen und Diskussionsbeiträge (#1697, ``ist_verschluesselt``) gelangen
+nie in den Index: Ihren Inhalt kennt nur der Browser. Gäste durchsuchen nichts (die Suche ist für sie wie bisher ausgeblendet).
 
 **Nichtöffentliches** (TOP einer Fraktionssitzung, Aufgabe daraus, Dokument im Ordner für Vereidigte) trägt
 ``noe``: Die Seite zeigt es mit Sichtschutz (``sichtschutz.py``), wie überall in Work.
@@ -235,8 +236,13 @@ def _datei(d: Any) -> Inhalt | None:
     )
 
 
+def _ende_zu_ende(objekt: Any) -> bool:
+    """Ende-zu-Ende verschlüsselt (#1697): den Inhalt liest nur der Browser, der Server indexiert ihn nie."""
+    return bool(getattr(objekt, "ist_verschluesselt", False) or getattr(objekt, "e2e_inhalt", None))
+
+
 def _dokument_kommentar(c: Any) -> Inhalt | None:
-    if c.motion.status == "deleted":
+    if c.motion.status == "deleted" or _ende_zu_ende(c):
         return None
     return Inhalt(
         "",
@@ -276,8 +282,7 @@ def _aufgaben_sichtbar(membership: Any, kennungen: list[str]) -> dict[str, Sicht
 
 
 def _aufgabe_kommentar(a: Any) -> Inhalt | None:
-    # Ende-zu-Ende verschlüsselte Kommentare (#1697) liest nur der Browser; der Server indexiert sie nie
-    if a.activity_type != "comment" or getattr(a, "e2e_inhalt", None) or not (a.content or "").strip():
+    if a.activity_type != "comment" or _ende_zu_ende(a) or not (a.content or "").strip():
         return None
     return Inhalt(
         "",
@@ -319,7 +324,7 @@ def _vorbereitung(p: Any) -> Inhalt | None:
 
 
 def _top_notiz(n: Any) -> Inhalt | None:
-    if n.migrated_to_paper_comment_id is not None:
+    if n.migrated_to_paper_comment_id is not None or _ende_zu_ende(n):
         return None
     return Inhalt("", n.content, {"datum": _datum(n.updated_at), **_top_angaben(n.agenda_item)})
 
@@ -371,6 +376,8 @@ def _notizen_bedingung(membership: Any) -> Q:
 
 
 def _vorlagen_kommentar(c: Any) -> Inhalt | None:
+    if _ende_zu_ende(c):
+        return None
     paper = c.paper
     bezug = " ".join(t for t in ((paper.reference or "").strip(), (paper.name or "").strip()) if t)
     return Inhalt("", c.content, {"datum": _datum(c.updated_at), "vorlage": str(c.paper_id), "bezug": bezug})

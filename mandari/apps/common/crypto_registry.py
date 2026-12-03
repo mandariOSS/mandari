@@ -106,6 +106,25 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     # Postausgang des Mail-Dienstes (Issue #528): Mails einer Organisation bis zum Versand, mit Anhängen
     *_tenant("common.MailOutbox", "payload_encrypted", paths=_ORG, batch_size=_LARGE),
     # --- Work ----------------------------------------------------------------------------------
+    # Einreichungs-Token einer Verwaltung in einer anderen Installation (Issue #542)
+    *_tenant(
+        "work.AdministrationConnection",
+        "token_encrypted",
+        "remote_url_encrypted",
+        "remote_tenant_encrypted",
+        "remote_tenant_name_encrypted",
+        "remote_feedback_url_encrypted",
+        paths=_ORG,
+    ),
+    # Einreichung bei einer Verwaltung in einer anderen Installation (Issue #542)
+    *_tenant(
+        "work.RemoteSubmission",
+        "remote_url_encrypted",
+        "reference_encrypted",
+        "tenant_name_encrypted",
+        "feedback_encrypted",
+        paths=("motion__organization",),
+    ),
     *_tenant("work.FactionMeeting", "protocol_encrypted", paths=_ORG),
     *_tenant(
         "work.FactionAgendaItem",
@@ -130,8 +149,14 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("work.SupportTicket", "description_encrypted", paths=_ORG),
     *_tenant("work.SupportTicketMessage", "content_encrypted", paths=("ticket__organization",)),
     # Beschreibung eines eigenen Termins im Kalender (Issue #1489)
-    *_tenant("work.Termin", "description_encrypted", paths=_ORG),
+    *_tenant("work.Termin", "description_encrypted", "ical_uid_encrypted", "ical_name_encrypted", paths=_ORG),
+    *_tenant("work.KalenderGeraet", "name_encrypted", paths=("membership__organization",)),
     *_tenant("work.Terminumfrage", "description_encrypted", paths=_ORG),
+    *_tenant("work.UmfrageGast", "name_encrypted", paths=("umfrage__organization",)),
+    # Schlagworte der Auswertung der Anfragen (Issue #1488, Schritt 6)
+    *_tenant("work.AnfrageStatistik", "themen_encrypted", "themen_offen_encrypted", paths=_ORG),
+    # Weitergeleitete Anfrage für „Anfrage beantworten“ (Issue #1488, Schritt 5), höchstens 30 Tage
+    *_tenant("work.EingegangeneAnfrage", "betreff_encrypted", "text_encrypted", paths=_ORG),
     # Suchindex der eigenen Inhalte (Issue #1698): Suchteil und Text je Objekt
     *_tenant("work.SuchEintrag", "such_encrypted", "text_encrypted", paths=_ORG, batch_size=_LARGE),
     # Schnappschuss des ganzen Index, in Teilen bis 32 MB, jeder Teil für sich verschlüsselt
@@ -166,6 +191,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("session.SessionAttendance", "response_reason_encrypted", paths=("meeting__tenant",)),
     # Anbindung an einen Protokolldienst: dessen API-Schlüssel und Vorschläge für die Niederschrift
     *_tenant("session.SessionProtokolldienst", "api_key_encrypted", paths=_SESSION),
+    # Anmeldedienst (Single Sign-on, Issue #95): Client-Secret beim Identitätsdienst des Mandanten
+    *_tenant("session.SessionAnmeldedienst", "oidc_client_secret_encrypted", paths=_SESSION),
     *_tenant(
         "session.SessionNiederschriftVorschlag",
         "draft_text_encrypted",
@@ -178,6 +205,9 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",
     "accounts.WebAuthnCredential.public_key": "öffentlicher Schlüssel eines Sicherheitsschlüssels, kein Geheimnis",
+    "insight_search.Abschnitt.pruefsumme": (
+        "Prüfsumme (16 Byte SHA-256) eines eingebetteten Abschnitts öffentlicher RIS-Daten, kein Inhalt (Issue #1694)"
+    ),
     "work.Motion.yjs_document_legacy": (
         "frühere Klartextspalte des Editor-Zustands; die Migration work/0057 verschlüsselt sie in "
         "yjs_document_encrypted, danach enthält sie nur eine Markierung (leer). Entfällt mit einer Folgeversion"

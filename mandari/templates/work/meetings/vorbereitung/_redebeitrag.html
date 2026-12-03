@@ -7,7 +7,7 @@ Dauer, Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Re
         <i data-lucide="link" aria-hidden="true"></i>
         <span>Als Redebeitrag verknüpft:
             <template x-if="selectedItem.speechLinkedDocument.title">
-                <a class="wf-textlink" :href="`/work/${orgSlug}/motions/${selectedItem.speechLinkedDocument.id}/`" target="_blank" rel="noopener"
+                <a class="wf-textlink" :href="dokumentUrl(selectedItem.speechLinkedDocument.id)" target="_blank" rel="noopener"
                    x-text="selectedItem.speechLinkedDocument.title"></a>
             </template>
             <template x-if="!selectedItem.speechLinkedDocument.title"><em>Dokument ohne Zugriff</em></template>
@@ -17,7 +17,7 @@ Dauer, Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Re
     </p>
 </template>
 <input type="text" class="wf-eingabe" x-model="selectedItem.speechTitle" aria-label="Titel des Redebeitrags"
-       @input="queueItemSave('speech-title', selectedItem, item => saveSpeechFields(item, { title: item.speechTitle }))"
+       @input="redetitelGeaendert"
        placeholder="Titel des Redebeitrags (optional)">
 <div class="vb-rede-editor" :class="speechReadonly && 'nur-lesen'">
     <div class="vb-rede-wz" x-show="!speechReadonly" role="toolbar" aria-label="Formatierung">
@@ -49,7 +49,7 @@ Dauer, Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Re
     <a id="teleprompter-link" class="wf-textlink" :href="teleprompterUrl()" target="_blank" rel="noopener"
        x-show="selectedItem.hasSpeechNote || selectedItem.speechLinkedDocument">Teleprompter</a>
     <button type="button" class="wf-textlink" x-show="!selectedItem.speechLinkedDocument"
-            @click="docModalOpen = true; docQuery = ''; docResults = []; searchDocs()">Dokument verknüpfen</button>
+            @click="dokumentWahlOeffnen">Dokument verknüpfen</button>
     <button type="button" class="wf-textlink gefahr" x-show="selectedItem.hasSpeechNote || selectedItem.speechLinkedDocument"
             @click="deleteSpeech()">Redebeitrag löschen</button>
 </div>

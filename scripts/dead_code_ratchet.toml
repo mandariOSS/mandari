@@ -175,3 +175,13 @@ grund = "Verteilung der Aktionen über die Tabelle ACTIONS mit Methodennamen und
 datei = "mandari/apps/accounts/oidc/models.py"
 namen = ["get_allowed_schemes"]
 grund = "überschreibt AbstractApplication aus django-oauth-toolkit; die Bibliothek ruft die Methode auf"
+
+[[ausnahmen]]
+datei = "mandari/apps/work/motions/verwaltung_entfernt.py"
+namen = ["connect_unix_socket"]
+grund = "Teil des NetworkBackend-Protokolls von httpcore; die Bibliothek ruft die Methode auf, wir sperren Unix-Sockets"
+
+[[ausnahmen]]
+datei = "mandari/apps/work/termine/caldav.py"
+namen = ["propfind"]
+grund = "WebDAV-Methode; View.dispatch ruft sie über den Namen der HTTP-Methode (http_method_names), wie get und post"

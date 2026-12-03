@@ -59,8 +59,7 @@ class SessionAttendanceForm(forms.ModelForm):
 
 def _get_meeting(view, meeting_id):
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant)
-    if not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True)
+    qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=meeting_id)
 
 

@@ -7,6 +7,18 @@ This allows accessing all models via `from apps.work.models import ...`
 
 # Meetings
 # Faction meetings
+# Ende-zu-Ende-Verschlüsselung (Issue #1697)
+from apps.work.e2e.models import (
+    E2EAenderung,
+    E2EEinmalschluessel,
+    E2EGeraet,
+    E2EGeraeteNachricht,
+    E2ERaum,
+    E2ESicherung,
+    E2ESicherungsSitzung,
+    E2ESignierschluessel,
+    E2ETresor,
+)
 from apps.work.faction.models import (
     FactionAgendaItem,
     FactionAttendance,
@@ -44,7 +56,13 @@ from apps.work.notifications.models import (
 from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
 
 # Verknüpfungen mit dem RIS-Bestand (Issue #547)
-from apps.work.ris.models import RisAnker, RisNeuzuordnung
+from apps.work.ris.models import (
+    AnfrageEingang,
+    AnfrageStatistik,
+    EingegangeneAnfrage,
+    RisAnker,
+    RisNeuzuordnung,
+)
 
 # Suchindex der eigenen Inhalte, verschlüsselt (Issue #1698)
 from apps.work.suche.models import SuchEintrag, SuchSchnappschuss, SuchStand
@@ -64,10 +82,13 @@ from apps.work.tasks.models import (
 
 # Eigene Termine im Kalender (Issue #1489)
 from apps.work.termine.models import (
+    KalenderGeraet,
     Termin,
     TerminTeilnahme,
     Terminumfrage,
     Terminvorschlag,
+    UmfrageGast,
+    UmfrageGastAntwort,
     UmfrageTeilnahme,
     VorschlagAntwort,
 )
@@ -103,6 +124,9 @@ __all__ = [
     "Terminvorschlag",
     "UmfrageTeilnahme",
     "VorschlagAntwort",
+    "KalenderGeraet",
+    "UmfrageGast",
+    "UmfrageGastAntwort",
     # Support
     "SupportTicket",
     "SupportTicketMessage",
@@ -116,8 +140,21 @@ __all__ = [
     "MemberAbsence",
     "DataExport",
     # RIS-Verknüpfungen
+    "AnfrageEingang",
+    "AnfrageStatistik",
+    "EingegangeneAnfrage",
     "RisAnker",
     "RisNeuzuordnung",
+    # Ende-zu-Ende-Verschlüsselung
+    "E2EAenderung",
+    "E2EEinmalschluessel",
+    "E2EGeraet",
+    "E2EGeraeteNachricht",
+    "E2ERaum",
+    "E2ESicherung",
+    "E2ESicherungsSitzung",
+    "E2ESignierschluessel",
+    "E2ETresor",
     # Suchindex
     "SuchEintrag",
     "SuchSchnappschuss",
