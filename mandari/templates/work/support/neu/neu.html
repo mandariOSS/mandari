@@ -43,7 +43,7 @@ work/support/create.html.
     <c-form.datei name="attachments" id="attachments" label="Anhänge (optional)" multiple accept="image/*,.pdf,.doc,.docx,.txt"
                   ziehen="ziehen" hinweis="PNG, JPG, PDF, DOC oder TXT, je Datei bis 10 MB, höchstens 5 Dateien"
                   @dragover.prevent="ziehen = true" @dragleave.prevent="ziehen = false"
-                  @drop.prevent="ziehen = false; handleFiles($event.dataTransfer.files)" @change="handleFiles($event.target.files)">
+                  @drop.prevent="ablegen" @change="handleFiles($event.target.files)">
         <template x-if="files.length > 0">
             <c-rahmen.liste class="mt-2" aria-live="polite">
                 <template x-for="(file, index) in files" :key="index">

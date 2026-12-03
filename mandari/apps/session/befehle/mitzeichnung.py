@@ -24,7 +24,7 @@ from hub.commands import CommandError, HandlerResult
 
 from .. import audit, hub_events
 from ..models import SessionCosignature, SessionCosignatureRule, SessionOrganization, SessionPaper, SessionUser
-from ..permissions import is_admin_user
+from ..rechte.rollen import ist_administration
 from ..services import cosign_service, delegation_service, paper_mail
 from . import Kontext, befehl
 
@@ -165,7 +165,7 @@ def amt_zuordnen(kontext: Kontext) -> HandlerResult:
     Person, die man gerade im Arbeitsvorrat vertritt; deshalb ordnet sich niemand selbst zu, außer Administratoren.
     """
     person, amt = _zuordnung(kontext)
-    if not is_admin_user(kontext.session_user):
+    if not ist_administration(kontext.session_user):
         vertretene = delegation_service.principals(kontext.session_user, delegation_service.SCOPE_WORKLIST)
         if person.pk == kontext.session_user.pk or any(p.pk == person.pk for p in vertretene):
             raise CommandError.of(403, "keine-berechtigung", SELBST_ZUORDNEN)

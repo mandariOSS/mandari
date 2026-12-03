@@ -1,8 +1,7 @@
 {% load static %}
 <!DOCTYPE html>
 <html lang="de" class="h-full"
-      x-data="{ darkMode: localStorage.getItem('darkMode') === 'true' }"
-      x-init="$watch('darkMode', val => localStorage.setItem('darkMode', val))"
+      x-data="hellDunkel"
       :class="{ 'dark': darkMode }">
 <head>
     <meta charset="UTF-8">

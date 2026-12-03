@@ -18,7 +18,7 @@ from django.core.exceptions import ValidationError
 
 from hub.commands import CommandError, HandlerResult
 
-from ..permissions import is_admin_user
+from ..rechte.rollen import ist_administration
 from ..sso import einstellungen
 from . import Kontext, befehl
 
@@ -30,7 +30,7 @@ NUR_ADMIN: Final = "Den Anmeldedienst richten nur Administratorinnen und Adminis
 @befehl(EINRICHTEN, recht=RECHT, nur_person=True)
 def einrichten(kontext: Kontext) -> HandlerResult:
     """Anmeldedienst anlegen oder ändern; ohne ``oidc_client_secret`` bleibt das gespeicherte."""
-    if not is_admin_user(kontext.session_user):
+    if not ist_administration(kontext.session_user):
         raise CommandError.of(403, "keine-berechtigung", NUR_ADMIN)
     try:
         dienst, geaendert = einstellungen.speichern(kontext.tenant, kontext.inhalt)

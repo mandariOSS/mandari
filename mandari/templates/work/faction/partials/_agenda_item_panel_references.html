@@ -39,7 +39,7 @@
         <form hx-post="{% url 'work:faction_item_panel_action' org_slug=org_slug meeting_id=meeting.id item_id=item.id %}"
               hx-vals='{"action": "link_motion"}'
               hx-target="#agenda-panel-content" hx-swap="innerHTML"
-              @htmx:after-request="if($event.detail.successful) { showMotionSearch = false; }"
+              @htmx:after-request="$event.detail.successful && (showMotionSearch = false)"
               class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3">
             {% csrf_token %}
             {% idempotenzschluessel %}
@@ -180,7 +180,7 @@
         <form hx-post="{% url 'work:faction_item_panel_action' org_slug=org_slug meeting_id=meeting.id item_id=item.id %}"
               hx-vals='{"action": "add_link"}'
               hx-target="#agenda-panel-content" hx-swap="innerHTML"
-              @htmx:after-request="if($event.detail.successful) { showLinkForm = false; }"
+              @htmx:after-request="$event.detail.successful && (showLinkForm = false)"
               class="space-y-2 bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3">
             {% csrf_token %}
             {% idempotenzschluessel %}

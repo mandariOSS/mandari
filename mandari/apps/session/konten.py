@@ -10,12 +10,21 @@ muss, liefert Session hier; ``SessionConfig.ready`` meldet es an, auch wenn das 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 
 from django.db.models import Q
 
 from apps.accounts.anbindungen import Anbindung
 from apps.accounts.anbindungen import anmelden as _anmelden
+
+#: Katalogrechte, mit denen ein Zugang einen zweiten Faktor verlangt: Verwaltung (auch über die Administrator-Vollmacht)
+#: und die Kontrollrechte am Prüfprotokoll
+ZWEITFAKTOR_RECHTE: Final = (
+    "konto.verwalten",
+    "einstellung.verwalten",
+    "pruefprotokoll.sehen",
+    "pruefprotokoll.exportieren",
+)
 
 
 def zugang(user: Any) -> bool:
@@ -43,18 +52,14 @@ def zweitfaktor_gruende(user: Any, sitzung: Any = None) -> list[str]:
     Mandanten (``sso.zweiter_faktor_erfuellt``). Alle übrigen Gründe bleiben.
     """
     from .models import SessionTenantGroupMembership, SessionUser
+    from .rechte.rollen import rolle_mit_recht_q
     from .sso import zweiter_faktor_erfuellt
 
     session_users = (
         SessionUser.objects.filter(user=user, is_active=True, tenant__is_active=True)
         .filter(
-            Q(roles__is_admin=True)
-            | Q(roles__can_manage_users=True)
-            | Q(roles__can_manage_settings=True)
             # Protokollzugriff (Issue #221): Lese- und Anmeldeprotokolle sind besonders schutzbedürftig
-            | Q(roles__can_view_audit_log=True)
-            | Q(roles__can_export_audit_log=True)
-            | Q(tenant__require_2fa=True)
+            rolle_mit_recht_q(*ZWEITFAKTOR_RECHTE) | Q(tenant__require_2fa=True)
         )
         .select_related("tenant")
         .distinct()

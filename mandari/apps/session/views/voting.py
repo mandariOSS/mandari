@@ -68,8 +68,7 @@ def _get_item(view, item_id):
     qs = SessionAgendaItem.objects.filter(meeting__tenant=view.session_tenant).select_related(
         "meeting__organization", "meeting__tenant", "meeting__protocol"
     )
-    if not view.has_permission("view_non_public_meetings"):
-        qs = qs.filter(is_public=True, meeting__is_public=True)
+    qs = qs.visible_to(view.session_permissions)
     return get_object_or_404(qs, pk=item_id)
 
 

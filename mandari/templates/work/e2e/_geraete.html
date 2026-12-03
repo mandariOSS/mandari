@@ -14,7 +14,7 @@ am, dieses Gerät; Entfernen sperrt das Gerät für künftige Schlüssel.
                         <span x-text="g.bezeichnung || g.device_id"></span>
                         <span x-show="g.device_id === geraet" class="ml-2 text-xs text-gray-500">dieses Gerät</span>
                     </td>
-                    <td class="py-2 text-gray-500" x-text="new Date(g.angelegt_am).toLocaleDateString('de-DE')"></td>
+                    <td class="py-2 text-gray-500" x-text="datum(g.angelegt_am)"></td>
                     <td class="py-2 text-right">
                         <button type="button" class="text-sm text-red-700 dark:text-red-400 hover:underline underline-offset-2" @click="entfernen(g.device_id)" :disabled="arbeitet">Entfernen</button>
                     </td>

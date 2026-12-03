@@ -120,6 +120,7 @@ jobs:
       kubernetes_rauchtest: ${{ steps.ergebnis.outputs.kubernetes_rauchtest }}
       compose_installation: ${{ steps.ergebnis.outputs.compose_installation }}
       sicherung: ${{ steps.ergebnis.outputs.sicherung }}
+      vektorsuche: ${{ steps.ergebnis.outputs.vektorsuche }}
       codeql: ${{ steps.ergebnis.outputs.codeql }}
       sso: ${{ steps.ergebnis.outputs.sso }}
       testdauern: ${{ steps.testdauern.outputs.kennung }}
@@ -365,6 +366,15 @@ jobs:
             sicherung:
               - 'deploy/backup/**'
               - 'deploy/tresor/**'
+            # SQL der Vektorsuche gegen PostgreSQL mit pgvector (Image deploy/postgres, Issue #1694)
+            vektorsuche:
+              - 'deploy/postgres/**'
+              - 'mandari/insight_search/vektor/**'
+              - 'mandari/insight_search/migrations/**'
+              - 'mandari/insight_search/models.py'
+              - 'mandari/insight_search/tests/test_vektor_pgvector.py'
+              - 'mandari/insight_core/services/search_service.py'
+              - 'mandari/insight_core/services/search_projection.py'
             # Anmeldedienst je Session-Mandant (Issue #95): Rauchtest gegen Keycloak
             sso:
               - 'mandari/apps/session/sso/**'
@@ -470,7 +480,7 @@ jobs:
               wert "$1"
             fi
           }
-          for bereich in qualitaet verweise python vertrag templates frontend test migrationen journal ereignisse smoke oparl schnittstelle e2e ingestor audit docker kubernetes sicherung sso; do
+          for bereich in qualitaet verweise python vertrag templates frontend test migrationen journal ereignisse smoke oparl schnittstelle e2e ingestor audit docker kubernetes sicherung vektorsuche sso; do
             e=$(ergebnis "$bereich")
             echo "$bereich=$e" >> "$GITHUB_OUTPUT"
             echo "| $bereich | $e |" >> "$GITHUB_STEP_SUMMARY"
@@ -785,6 +795,12 @@ jobs:
       - name: Icon-Namen der Templates im Lucide-Paket
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
         run: cd mandari && npm run test:icons
+
+      # Alpine-Ausdrücke, die der CSP-Build von Alpine nicht ausführen kann, dürfen je Template nur weniger werden
+      # (Baseline scripts/alpine_csp_baseline.json, Issue #172)
+      - name: Alpine-Ausdrücke für den CSP-Build (dürfen nur sinken)
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
+        run: cd mandari && npm run test:alpine-csp
 
       # Meldungen unten rechts und Hinweise auf neue Benachrichtigungen: jede einmal, schließbar (#1454)
       - name: Frontend-Unit-Tests (Meldungen und Benachrichtigungs-Hinweise)
@@ -2115,10 +2131,12 @@ jobs:
                 | pruefen "$werte ${modus:-(Installation)}"
             done
           done
-          # Website und Admin-Konto: zusätzliche Container im Migrations-Job; Gotenberg und Auslieferung über den Proxy
+          # Website und Admin-Konto: zusätzliche Container im Migrations-Job; Gotenberg und Auslieferung über den Proxy;
+          # Prozessrolle web-public mit eigenem Pool (Issue #1593)
           helm template mandari "$chart" -n mandari --set website.enabled=true --set website.host=www.example.org \
             --set adminUser.email=admin@example.org --set adminUser.password=x --is-upgrade \
-            --set gotenberg.enabled=true --set proxy.fileAccel=true | pruefen "Website, Gotenberg, Upgrade"
+            --set gotenberg.enabled=true --set proxy.fileAccel=true \
+            --set webPublic.enabled=true --set webPublic.dbPoolMax=20 | pruefen "Website, Gotenberg, web-public, Upgrade"
           # Ohne Proxy und ohne Sicherung: der Service zeigt direkt auf die Anwendung
           helm template mandari "$chart" -n mandari --set proxy.enabled=false --set backup.enabled=false \
             | pruefen "ohne Proxy und Sicherung"
@@ -2276,6 +2294,57 @@ jobs:
         run: bash deploy/tresor/tests/rundlauf.sh
 
   # ===========================================================================
+  # Vektorsuche gegen PostgreSQL mit pgvector (Issue #1694)
+  # ===========================================================================
+  # Die übrigen Jobs nutzen postgres:16-alpine ohne pgvector; dort bleiben die Tests der SQL-Schicht übersprungen.
+  # Hier läuft dieselbe Datenbank mit der Erweiterung aus deploy/postgres (gebaut wie in Produktion).
+  vektorsuche:
+    name: Vektorsuche mit pgvector
+    needs: changes
+    if: needs.changes.outputs.vektorsuche == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: PostgreSQL mit pgvector bauen und starten
+        run: |
+          set -euo pipefail
+          docker build -t mandari-postgres:ci deploy/postgres
+          docker run -d --name pg -p 5432:5432 --tmpfs /var/lib/postgresql/data:rw             -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test mandari-postgres:ci
+          for _ in $(seq 1 30); do docker exec pg pg_isready -U test >/dev/null 2>&1 && exit 0; sleep 2; done
+          docker logs pg | tail -20
+          exit 1
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libffi-dev shared-mime-info pkg-config
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - uses: astral-sh/setup-uv@v7
+      - name: Install dependencies
+        run: |
+          sh scripts/export_requirements.sh /tmp/requirements.lock
+          uv pip install -r /tmp/requirements.lock
+          uv pip install --no-deps shared/
+          uv pip install pytest pytest-django factory-boy
+
+      - name: Vektorsuche gegen pgvector
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test
+          SECRET_KEY: ci-only-secret-key-not-for-production-0123456789abcdefghijklmnopqrstuvwxyz
+          DEBUG: 'false'
+        run: cd mandari && pytest insight_search/tests/test_vektor_pgvector.py -q -rfEs -p no:cacheprovider
+
+  # ===========================================================================
   # CodeQL (erweitertes Setup, nur für die betroffenen Sprachen)
   # ===========================================================================
   # Ersetzt das Default-Setup von GitHub, das jede Sprache in jedem Pull Request analysiert.
@@ -2344,6 +2413,7 @@ jobs:
       - kubernetes-rauchtest
       - compose-installation
       - sicherung
+      - vektorsuche
       - codeql
       - sso-rauchtest
     runs-on: ubuntu-latest

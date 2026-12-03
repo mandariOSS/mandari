@@ -8,7 +8,7 @@
         {% if intern %}{% include "work/faction/sitzung/_noe_abdeckung.html" with einblenden="noeEinblenden()" %}<div class="fs-noe-inhalt">{% endif %}
         {% if unterlagen %}{% include "work/faction/sitzung/_unterlagen.html" %}
         <div class="fs-trenner" role="separator" aria-orientation="vertical" tabindex="0" aria-controls="fs-unterlagen"
-             aria-label="Breite der Unterlagen" aria-valuemin="25" aria-valuemax="70" :aria-valuenow="Math.round(untBreite)"
+             aria-label="Breite der Unterlagen" aria-valuemin="25" aria-valuemax="70" :aria-valuenow="untBreiteGerundet"
              title="Ziehen ändert die Breite, Doppelklick stellt sie zurück" data-testid="fs-trenner"
              @pointerdown="trennerGreifen($event)" @keydown="trennerTaste($event)" @dblclick="trennerZurueck()"></div>{% endif %}
         {% include "work/faction/sitzung/_protokoll.html" %}

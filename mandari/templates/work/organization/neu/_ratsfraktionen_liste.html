@@ -62,7 +62,7 @@ Kennfarbe als Punkt (SVG) statt Inline-Stil, Koalition und Inaktiv als Text stat
                             <c-ui.button type="submit" size="sm">Speichern</c-ui.button>
                             <c-ui.text-button variant="muted" dicht @click="editing = null">Abbrechen</c-ui.text-button>
                             <c-ui.text-button variant="danger" dicht class="ml-auto"
-                                    @click="confirmAction({ title: 'Fraktion löschen?', message: 'Fraktion \'{{ party.name|escapejs }}\' wirklich löschen?', confirmText: 'Löschen', variant: 'danger' }).then(ok => { if (ok) $refs.deleteForm{{ forloop.counter }}.submit() })">Löschen</c-ui.text-button>
+                                    @click="$bestaetigtAbsenden({ title: 'Fraktion löschen?', message: 'Fraktion \'{{ party.name|escapejs }}\' wirklich löschen?', confirmText: 'Löschen', variant: 'danger' }, $refs.deleteForm{{ forloop.counter }})">Löschen</c-ui.text-button>
                         </div>
                     </form>
                     <form method="post" action="" x-ref="deleteForm{{ forloop.counter }}" class="hidden">

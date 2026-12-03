@@ -244,7 +244,7 @@ def test_panel_springt_zu_den_anhaengen(org: Any, vorsitz: Any, top: FactionAgen
     html = client_for(vorsitz.user).get(url, HTTP_HX_REQUEST="true").content.decode()
 
     assert f'id="panel-anhaenge-{top.id}"' in html
-    assert f"getElementById('panel-anhaenge-{top.id}')" in html
+    assert f"zuAnker('panel-anhaenge-{top.id}')" in html
     assert "zu den Anhängen</button>" in html
 
 
