@@ -1594,7 +1594,9 @@ Einwilligung im KI-Assistenten nennt Anbieter und Verarbeitungsort aus dieser Ko
 Anbieter, dem zugestimmt wurde. An den Host der DeutschlandGPT-Vorlage geht die Antwortlänge zusätzlich als
 `max_completion_tokens`, weil die Schnittstelle `max_tokens` nicht beachtet. An die Hosts der Vorlagen Scaleway und
 Hetzner geht jede Anfrage mit `reasoning_effort: low`: Die denkenden Modelle (GLM 5.3, DeepSeek) verbrauchen sonst
-die ganze Antwortlänge fürs Denken und antworten leer. Hetzner meldet einen unbekannten Modellnamen mit HTTP 401;
+die ganze Antwortlänge fürs Denken und antworten leer. Ausnahme ist Kolibri 1 bei Hetzner: Es denkt schon auf
+„low“ Hunderte Token lang und bekommt deshalb `reasoning_effort: none` (GLM kennt „none“ nicht und dächte damit auf
+„max“). Das gilt je Modell, also auch für das Ausweichmodell und die Verbindungsprüfung. Hetzner meldet einen unbekannten Modellnamen mit HTTP 401;
 die Verbindungsprüfung nennt deshalb bei 401 „Schlüssel abgelehnt … oder Modellname beim Anbieter unbekannt“.
 
 Ein gespeicherter Schlüssel gehört zu seinem Anbieter: Wer im Admin den Anbieter wechselt (anderer Host oder
@@ -2078,6 +2080,7 @@ Ausgabe steht im Protokoll des Workers (`docker compose logs worker`).
 | `befehl:sync_plan_boundaries` | täglich 04:50 | Umringe von Bebauungsplänen (Issue #598, `docs/INSIGHT_GEO.md`) |
 | `befehl:cleanup_orphaned_accounts` | täglich 03:45 | verwaiste Konten nach Frist löschen (Issue #238) |
 | `befehl:sitzungen_aufraeumen` | täglich 04:25 | abgelaufene Sitzungen in Blöcken löschen (Issue #1091) |
+| `befehl:chat_nutzung_aufraeumen` | täglich 04:35 | Nutzung des KI-Assistenten im Bürgerportal nach acht Tagen löschen, alte Fragetexte leeren (Issue #1767) |
 | `befehl:demo_ablauf` | stündlich :05 | Demo-Organisationen nach ihrer Laufzeit sperren (Daten bleiben, Issue #1406), mit `DEMO_LOESCHFRIST_TAGE` (leer = nie löschen) die Administratoren 7 Tage und 24 Stunden vor der Löschung erinnern und nicht verlängerte Demos nach der Frist endgültig löschen (höchstens 5 je Lauf, Issue #1575). Hinweis „Demozeit abgelaufen“: Adresse `DEMO_KONTAKT_EMAIL` (leer: Absender der Plattform), Buchungslink `DEMO_VERLAENGERN_URL` (leer: kein Knopf) |
 | `befehl:cache_files` | stündlich :40 | Dokument-Cache: `--limit 400`, liegen gebliebene Abrufe freigeben, fällige Wiederholungen und neueste fehlende Dateien zuerst, je Quelle höchstens `DOCUMENT_FETCH_MAX_QUEUED` (`docs/FILE_CACHE.md`) |
 | `befehl:loeschabgleich` | stündlich :15 | Löschabgleich der Dokumente mit den Quellen (Issue #787, `docs/FILE_CACHE.md`; vor dem ersten Lauf `loeschabgleich --robots` ansehen) |
@@ -2142,7 +2145,7 @@ läuft ohne Doppelläufe und ohne Lücke:
 
    ```bash
    crontab -l > ~/crontab-vor-zeitplaenen-$(date +%Y%m%d).txt
-   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|demo_ablauf|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages)' | crontab -
+   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages)' | crontab -
    crontab -l | grep 'manage\.py' || echo "keine Verwaltungsbefehle mehr in der Crontab"
    ```
 
@@ -2591,6 +2594,63 @@ Die Startzeile nennt die Rechnung („je Prozess bis zu DB_POOL_MAX=… Datenban
 **Mehrere Server:** `APP_PROCESSES` gilt je web-Server (`deploy/roles/web.yml`); im Budget zählen
 Prozesse × Server. **Kubernetes (Helm):** Dort skaliert `app.replicas` die Pods, je Pod ein Prozess
 (`APP_PROCESSES` bleibt ungesetzt).
+
+## Eigene Prozessrolle für das Bürgerportal (Issue #1593)
+
+Ein Image, mehrere Rollen: Neben der Anwendung (`mandari`, Rolle `web-app`) kann ein eigener Dienst `web-public`
+die Seiten des Bürgerportals beantworten. Er hat einen eigenen Datenbank-Pool, eine eigene Zahl an Prozessen und
+eine eigene Speichergrenze. So halten viele Besucher oder Crawler im Portal die Arbeitsbereiche von Work und
+Session nicht auf, und umgekehrt. Ohne Einschalten bleibt alles wie bisher.
+
+| | `mandari` (`web-app`) | `web-public` |
+|---|---|---|
+| Adressen | alle | nur die des Bürgerportals (`/insight/`, `/public/`, `/sitemap-insight-…`) und die Betriebsadressen (`/health/`, `/metrics/`, `/static/`, `/media/`); alles andere 404, auch bei direktem Zugriff |
+| WebSocket | Work und Session | keine (das Portal hat keine) |
+| Prozesse, Pool, Speicher | `APP_PROCESSES`, `MANDARI_DB_POOL_MAX`, `MANDARI_MEM_LIMIT` | `WEB_PUBLIC_PROCESSES`, `WEB_PUBLIC_DB_POOL_MAX`, `WEB_PUBLIC_MEM_LIMIT` (Vorgaben 1, 10, `1g`) |
+| Datenbank, Cache, Sitzungen, Ablagen | gemeinsam | gemeinsam (über PgBouncer, wenn die Anwendung ihn nutzt) |
+
+Die Rolle stellt die Umgebungsvariable `PROZESSROLLE` ein (`web-app` oder `web-public`, `apps/common/prozessrolle.py`);
+die Systemprüfung meldet `web-public` ohne Bürgerportal (`MODUL_PORTAL=aus`). Anmeldung, Merkliste und Abos
+funktionieren über beide Rollen hinweg, weil beide dieselbe Sitzung lesen; Anmelden selbst geht über `mandari`.
+
+### Einschalten (Docker Compose)
+
+1. Verbindungsbudget prüfen: `web-public` belegt zusätzlich `WEB_PUBLIC_PROCESSES` × `WEB_PUBLIC_DB_POOL_MAX`
+   Verbindungen (Rechnung wie in „Mehrere Anwendungsprozesse“, „Verbindungsbudget“).
+2. In der `.env` ergänzen (mehrere Profile mit Komma, etwa `COMPOSE_PROFILES=pgbouncer,web-public`):
+   ```
+   COMPOSE_PROFILES=web-public
+   PORTAL_UPSTREAMS="web-public:8000 mandari:8000"
+   ```
+3. Dienst starten, dann Caddy mit der neuen Weiche: `docker compose up -d web-public` und, sobald er gesund ist
+   (`docker compose ps web-public`), `docker compose up -d caddy`.
+4. Prüfen: `docker compose ps web-public` zeigt `healthy`; Aufrufe von Seiten des Portals erscheinen in
+   `docker compose logs web-public`, `/work/` weiter in denen von `mandari`. Direkt am Dienst antwortet
+   `docker compose exec web-public curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/work/` mit 404.
+
+Caddy schickt die Adressen des Portals an das erste gesunde Ziel aus `PORTAL_UPSTREAMS` (`lb_policy first`, Prüfung
+über `/health/`). Fällt `web-public` aus oder wird neu erstellt, beantwortet `mandari` das Portal, bis er wieder
+gesund ist.
+
+**Rückweg:** `web-public` aus `COMPOSE_PROFILES` nehmen (die Zeile entfernen, wenn es das einzige Profil war) und
+`PORTAL_UPSTREAMS` entfernen, `docker compose up -d caddy`, dann `docker compose rm -sf web-public`.
+
+**Updates:** `update.sh` und `deploy/scripts/deploy.sh` bringen `web-public` direkt nach der Anwendung auf den neuen
+Stand und beim Rückfall mit ihr zurück, sobald Compose den Dienst kennt (Profil aktiv). Wird er nach dem Tausch nicht
+gesund, läuft das Update weiter, und `mandari` beantwortet das Portal.
+
+**Eigene Hosts (`PORTAL_HOSTS`):** Einen ganzen Host eines Portals nicht an `web-public` schicken, sondern wie im
+mitgelieferten Caddyfile nur dessen Portal-Adressen: `/robots.txt`, `/feedback/` oder das Manifest beantwortet nur
+`mandari`.
+
+**Mehrere Server:** `web-public` läuft mit `deploy/roles/web.yml` auf den web-Servern, mit denselben Verbindungen
+wie `mandari` (`DATA_HOST`, `DATA_PG_PORT`); auf data- und worker-Servern ist er aus. Im Verbindungsbudget zählen
+seine Pools je web-Server.
+
+**Kubernetes (Helm):** `webPublic.enabled=true` legt Deployment und Service `<release>-web-public` an (Pod wie die
+Anwendung, mit Webserver davor), `webPublic.replicas`, `webPublic.resources` und `webPublic.dbPoolMax` stellen
+Pods, Grenzen und Pool ein. Der Ingress schickt `/insight` und `/public` dorthin; die Sitemaps
+(`/sitemap-insight-…`) beantwortet weiter die Anwendung, weil ein Ingress nur ganze Pfadabschnitte vergleicht.
 
 ## Protokolle
 

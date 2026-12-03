@@ -26,8 +26,9 @@ from django.views import View
 from ..befehle import ausfuehren
 from ..befehle import sitzungsmappe as mappe
 from ..models import SessionMeeting, SessionMeetingPackage, SessionTenant, SessionUser
-from ..permissions import SessionPermissionChecker, SessionViewMixin
+from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
+from ..rechte.pruefung import Zugriff
 from ..services import meeting_package_service
 from ..services.meeting_package_plan import VARIANT_LABELS, variants_for
 
@@ -47,8 +48,9 @@ class _MeetingPackageView(SessionViewMixin, View):
     def user(self) -> SessionUser:
         return cast(SessionUser, self.session_user)
 
-    def permissions(self) -> set[str]:
-        return cast(set[str], cast(Any, SessionPermissionChecker)(self.user).permissions)
+    def permissions(self) -> Zugriff:
+        """Zugriff der Person (zentrale Prüfung, #773), einmal je Anfrage."""
+        return self.session_permissions
 
     def meeting_and_variants(self) -> tuple[SessionMeeting, list[str]]:
         # Ö/NÖ wie in allen Sitzungsansichten: nichtöffentliche Sitzungen nur für Berechtigte
@@ -56,9 +58,7 @@ class _MeetingPackageView(SessionViewMixin, View):
         qs = SessionMeeting.objects.filter(tenant=self.tenant).select_related(
             "tenant", "organization", "legislative_term"
         )
-        if "view_non_public_meetings" not in permissions:
-            qs = qs.filter(is_public=True)
-        meeting = get_object_or_404(qs, pk=self.kwargs["meeting_id"])
+        meeting = get_object_or_404(qs.visible_to(permissions), pk=self.kwargs["meeting_id"])
         variants = variants_for(permissions, meeting)
         if not variants:
             raise PermissionDenied("Fehlende Berechtigung für die Sitzungsmappe")
