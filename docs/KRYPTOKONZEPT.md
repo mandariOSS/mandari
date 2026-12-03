@@ -402,8 +402,9 @@ wird erst gelöscht, wenn das neue samt Schlüssel gespeichert ist. Logos der Pa
 (`tenants.PartyGroup`) gehören zur Plattform und bleiben unverschlüsselt, ebenso das öffentlich gezeigte Logo des
 Session-Mandanten (Grund „Öffentlich“).
 
-`save(update_fields=[…])` mit einem verschlüsselten Dateifeld, aber ohne dessen Spalte `<feld>_schluessel`, bricht
-mit einem Fehler ab, bevor etwas geschrieben wird: Sonst stünde die neue Datei ohne ihren Datenschlüssel in der
+`save(update_fields=[…])` mit einer neuen Datei in einem verschlüsselten Dateifeld, aber ohne dessen Spalte
+`<feld>_schluessel`, bricht mit einem Fehler ab, bevor etwas geschrieben wird (ein unverändertes Feld in der Liste,
+etwa aus `update_or_create`, ist harmlos): Sonst stünde die neue Datei ohne ihren Datenschlüssel in der
 Datenbank und wäre verloren. Wer eine Datei über das Feld löscht oder ihren Namen leert („Löschen“-Haken im
 Formular), leert beim Speichern auch die Schlüsselspalte; die Rückweg-Sperre zählt nur Zeilen mit Datei.
 `dateien_verschluesseln` hält neue Dateinamen in der Länge der Spalte und lässt eine Zeile, die die Datenbank abweist,
