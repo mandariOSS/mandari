@@ -447,6 +447,7 @@ def _umhaengen(
                     ergebnis[von].verschoben.setdefault(name, []).append(str(pk))
                 elif nummer in geblieben:
                     ergebnis[von].konflikte.setdefault(name, []).append(str(pk))
+            _suche_melden(tabelle, name, ergebnis)
             continue
 
         # Schlüssel, die am jeweiligen Objekt belegt sind: im Endzustand nur die bleibenden, sonst die heutigen
@@ -476,7 +477,18 @@ def _umhaengen(
             offen = rest
         for pk, von, _ in offen:
             ergebnis[von].konflikte.setdefault(name, []).append(str(pk))
+        _suche_melden(tabelle, name, ergebnis)
     return ergebnis, dict(vorher)
+
+
+def _suche_melden(tabelle: Any, name: str, ergebnis: Mapping[Any, Any]) -> None:
+    """Umgehängte Datensätze dem Suchindex der eigenen Inhalte melden (Issue #1698): ``QuerySet.update`` sendet kein
+    Signal, der Eintrag nennt aber Sitzung, TOP bzw. Vorlage. Ohne ``WORK_SUCHE=aktiv`` nichts."""
+    from apps.work.suche import ereignisse as suche_ereignisse
+
+    kennungen = [pk for umhaengung in ergebnis.values() for pk in umhaengung.verschoben.get(name, ())]
+    if kennungen:
+        suche_ereignisse.melden_fuer(tabelle, kennungen)
 
 
 Werte = tuple[Any, ...]

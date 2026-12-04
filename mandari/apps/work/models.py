@@ -64,6 +64,9 @@ from apps.work.ris.models import (
     RisNeuzuordnung,
 )
 
+# Suchindex der eigenen Inhalte, verschlüsselt (Issue #1698)
+from apps.work.suche.models import SuchEintrag, SuchSchnappschuss, SuchStand
+
 # Support
 from apps.work.support.models import (
     SupportTicket,
@@ -152,4 +155,8 @@ __all__ = [
     "E2ESicherungsSitzung",
     "E2ESignierschluessel",
     "E2ETresor",
+    # Suchindex
+    "SuchEintrag",
+    "SuchSchnappschuss",
+    "SuchStand",
 ]

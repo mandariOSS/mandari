@@ -25,6 +25,8 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
   ohne solche Einreichungen eine Abfrage, sonst je fälliger Einreichung ein Abruf.
 - ``e2e_fruehere_sicherungen_loeschen``: alle ``WORK_E2E_CLEANUP_INTERVAL_MINUTES`` (Standard 360) Minuten frühere
   Schlüsselsicherungen und Tresore der Ende-zu-Ende-Verschlüsselung nach Ablauf ihrer Frist löschen (Issue #1697).
+- ``suchindex_aufraeumen``: täglich alte Grabsteine im Suchindex der eigenen Inhalte löschen (Issue #1698); tut
+  nichts, solange ``WORK_SUCHE`` auf ``aus`` (Standard) steht.
 
 Die Erinnerung zum Eintragen von TOPs und die automatische Einladung zum festen Zeitpunkt einer Reihe
 (Issue #871) laufen im Einladungslauf mit.
@@ -115,3 +117,15 @@ def e2e_fruehere_sicherungen_loeschen() -> dict[str, int]:
     from .e2e.dienste import abgelaufene_vorherige_loeschen
 
     return {"personen": abgelaufene_vorherige_loeschen()}
+
+
+@every(days=1)
+@task
+def suchindex_aufraeumen() -> dict[str, int]:
+    """Grabsteine im Suchindex der eigenen Inhalte löschen, die älter als zwei Tage und als der Schnappschuss ihrer
+    Organisation sind (Issue #1698); ohne ``WORK_SUCHE=aktiv`` nichts."""
+    if str(getattr(settings, "WORK_SUCHE", "aus")) != "aktiv":
+        return {"geloescht": 0}
+    from .suche.ablage import grabsteine_aufraeumen
+
+    return {"geloescht": grabsteine_aufraeumen()}
