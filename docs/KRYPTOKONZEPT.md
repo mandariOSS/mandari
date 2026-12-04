@@ -32,10 +32,10 @@ Rechte und Schalter), jeweils mit Grund. Inventar, Fahrplan und Prüfung stehen 
 | Protokolle der Anwendung | **keine Inhaltsverschlüsselung** | Enthalten bewusst keine personenbezogenen Inhalte; Schutz über Zugriffsrechte |
 | Prüfprotokolle einer Organisation bzw. eines Mandanten | **Feldverschlüsselung (geplant)** | Enthalten Akteur, Objektbeschreibung und Änderungen; stehen in der offenen Liste (Abschnitt 1.1) |
 
-Insgesamt sind **49 Felder** verschlüsselt (Stand 02.12.2026):
+Insgesamt sind **52 Felder** verschlüsselt (Stand 03.12.2026):
 
-- **42 mit dem Mandantenschlüssel**: Work (21, u. a. Sitzungsvorbereitung, Fraktionsarbeit, Termine,
-  Anträge mit dem Zustand des gemeinsamen Editors), Verwaltungs-RIS (18, davon 3 für die Anbindung an einen
+- **45 mit dem Mandantenschlüssel**: Work (24, u. a. Sitzungsvorbereitung, Fraktionsarbeit, Termine,
+  Anträge mit dem Zustand des gemeinsamen Editors, der Suchindex), Verwaltungs-RIS (18, davon 3 für die Anbindung an einen
   Protokolldienst: dessen API-Schlüssel und Entwürfe der Niederschrift), SMTP-Passwort und
   KI-Schlüssel der Organisation (2) und die Mail-Warteschlange (1)
 - **5 mit dem Hauptschlüssel**: plattformweite Zugangsdaten, nämlich SMTP-Passwort und früherer
@@ -50,6 +50,12 @@ verschlüsselte Feld mit seiner Schlüsselart, und ein Test schlägt fehl, sobal
 fehlt. Ein weiterer Test schlägt an, sobald ein Feld, dessen Name nach Passwort oder
 Schlüssel klingt, weder verschlüsselt eingetragen noch begründet ausgenommen ist
 (etwa der Passwort-Hash).
+
+**Suchindex der eigenen Inhalte** (Issue #1698, [ADR](adr/20261203-work-suche-verschluesselt.md)): Er enthält
+Texte, Stämme und Vektoren aus Inhalten der Organisation und liegt deshalb nie im Klartext in der Datenbank. Je
+Objekt sind Suchteil und Text mit dem Mandantenschlüssel verschlüsselt, der Schnappschuss des ganzen Index in Teilen
+ebenso; lesbar bleiben nur Art, Kennung und Zeitpunkt einer Änderung. Entschlüsselt wird nur im Arbeitsspeicher der
+Anwendung, die sucht. Vektoren gelten wie Text als Inhalt, weil sich aus ihnen Text teilweise zurückgewinnen lässt.
 
 Die Geheimnisse der Systemeinstellungen und der Editor-Zustand der Dokumente sind seit dem
 26.09.2026 verschlüsselt. Die Migrationen `common/0006` und `work/0057` verschlüsseln den
