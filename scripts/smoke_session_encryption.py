@@ -16,7 +16,9 @@ Prüft:
   bleiben leer; Tenant erhält einen encryption_key
 - DB-Rohwerte (raw SQL) enthalten keinen Klartext
 - Accessoren (set_*_encrypted / get_*_decrypted) liefern Klartext zurück
-- E-Mail bleibt bewusst Klartext (Suche + OParl-API) und ist filterbar
+- Neue Werte liegen mit dem Personenschlüssel in den Feldern ``telefon``, ``iban`` … (Issue #1696), die
+  bisherige Ablage mit dem Mandantenschlüssel bleibt dann leer; Altbestand liest der Accessor aus ihr
+- E-Mail ist über die Personensuche auffindbar
 - Personen-Detailseite rendert entschlüsselte Werte über die Accessoren
 """
 
@@ -211,20 +213,22 @@ check("Telefon-Roundtrip", reloaded.get_phone_decrypted() == "0251 123456")
 check("Nicht gesetzte Adresse -> ''", reloaded.get_address_decrypted() == "")
 
 with connection.cursor() as cur:
-    cur.execute("SELECT bank_iban_encrypted FROM session_persons WHERE id = %s", [new_person.id.hex])
-    raw_iban = bytes(cur.fetchone()[0])
+    cur.execute("SELECT iban, bank_iban_encrypted FROM session_persons WHERE id = %s", [new_person.id.hex])
+    raw_iban, raw_iban_alt = cur.fetchone()
 check(
-    "Neuer Datensatz: DB-Rohwert IBAN ist Ciphertext",
-    b"DE02120300000000202051" not in raw_iban and len(raw_iban) >= 28,
-    f"len={len(raw_iban)}",
+    "Neuer Datensatz: DB-Rohwert IBAN ist Geheimtext mit dem Personenschlüssel (#1696)",
+    raw_iban.startswith("enc:v1:p:") and "DE02120300000000202051" not in raw_iban,
+    f"anfang={raw_iban[:12]!r}",
 )
+check("Neuer Datensatz: bisherige Ablage der IBAN bleibt leer", raw_iban_alt is None)
 
-# Leeren Wert setzen -> Feld wird None
+# Leeren Wert setzen -> Feld leer, bisherige Ablage None
 reloaded.set_bank_iban_encrypted("")
 reloaded.save()
+geleert = SessionPerson.objects.get(id=new_person.id)
 check(
-    "Leerer Wert setzt Feld auf None",
-    SessionPerson.objects.get(id=new_person.id).bank_iban_encrypted is None,
+    "Leerer Wert leert das Feld",
+    geleert.iban == "" and geleert.bank_iban_encrypted is None and geleert.get_bank_iban_decrypted() == "",
 )
 
 # =============================================================================
