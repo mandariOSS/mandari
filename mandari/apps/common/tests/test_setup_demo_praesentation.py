@@ -101,7 +101,8 @@ def mandant(slug: str = DEMO_SESSION_SLUG) -> SessionTenant:
 
 def top_jugendzentrum() -> SessionAgendaItem:
     sitzung = filtern(SessionMeeting.objects, tenant__slug=DEMO_SESSION_SLUG, name=drehbuch.SITZUNG_KOMMEND).get()
-    return filtern(SessionAgendaItem.objects, meeting=sitzung, name=drehbuch.TOP_JUGENDZENTRUM).get()
+    top: SessionAgendaItem = filtern(SessionAgendaItem.objects, meeting=sitzung, name=drehbuch.TOP_JUGENDZENTRUM).get()
+    return top
 
 
 def gespiegelt(item: SessionAgendaItem) -> OParlAgendaItem:
