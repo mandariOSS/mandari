@@ -7,6 +7,7 @@ nehmen ``obj`` optional an und passen damit sowohl zu ``ModelAdmin.has_add_permi
 als auch zu ``InlineModelAdmin.has_add_permission(request, obj)``.
 """
 
+import copy
 from typing import Any
 
 from django.contrib.admin import helpers
@@ -73,11 +74,28 @@ class GeheimtextNichtSortierbarMixin:
 GEHEIMTEXT_SUCHE_ZEILEN = 5000
 
 
+def geheimer_suchpfad(model: Any, eintrag: str) -> str | None:
+    """
+    Das verschlüsselte Feld eines ``search_fields``-Eintrags (``email``, ``user__email``, ``^name``,
+    ``name__iexact``) als Pfad ohne Präfix und Lookup; ``None``, wenn der Eintrag auf Klartext sucht.
+    """
+    from apps.common.feldverschluesselung import pfad_verschluesselt
+
+    teile = eintrag.lstrip("^=@").split("__")
+    for anzahl in range(1, len(teile) + 1):
+        pfad = "__".join(teile[:anzahl])
+        if pfad_verschluesselt(model, pfad):
+            return pfad
+    return None
+
+
 class GeheimtextSucheMixin:
     """
-    Suche der Admin-Liste auch in verschlüsselten Feldern (``geheimtext_suchfelder``, auch über Beziehungen wie
-    ``organization__name``). Die Datenbank sucht nur in ``search_fields`` (Klartext); danach vergleicht die Liste die
-    entschlüsselten Werte im Speicher, ohne Groß- und Kleinschreibung, und nimmt diese Treffer dazu.
+    Suche der Admin-Liste auch in verschlüsselten Feldern, auch über Beziehungen wie ``organization__name``: in
+    ``geheimtext_suchfelder`` und in den verschlüsselten Einträgen von ``search_fields`` (etwa ``user__email`` aus
+    einer Bibliothek). Die Datenbank sucht nur in den Klartext-Einträgen von ``search_fields``, im Geheimtext träfe sie
+    nie den Klartext, aber zufällig Zeichenfolgen der Verschlüsselung. Danach vergleicht die Liste die entschlüsselten
+    Werte im Speicher, ohne Groß- und Kleinschreibung, und nimmt diese Treffer dazu.
 
     Gelesen werden höchstens ``GEHEIMTEXT_SUCHE_ZEILEN`` Zeilen der Liste mit ihren Filtern und in ihrer Sortierung;
     liegen mehr vor, bittet ein Hinweis, nach Mandant oder Gremium zu filtern.
@@ -86,14 +104,29 @@ class GeheimtextSucheMixin:
     geheimtext_suchfelder: tuple[str, ...] = ()
 
     def get_search_results(self, request: HttpRequest, queryset: Any, search_term: str) -> tuple[Any, bool]:
-        ergebnis, doppelte = super().get_search_results(request, queryset, search_term)  # type: ignore[misc]
+        eintraege = list(self.get_search_fields(request) or ())  # type: ignore[attr-defined]
+        geheim = {eintrag: geheimer_suchpfad(self.model, eintrag) for eintrag in eintraege}  # type: ignore[attr-defined]
+        klartext = [eintrag for eintrag, pfad in geheim.items() if pfad is None]
+        im_speicher = tuple(dict.fromkeys([*self.geheimtext_suchfelder, *(pfad for pfad in geheim.values() if pfad)]))
+        if len(klartext) == len(eintraege):
+            ergebnis, doppelte = super().get_search_results(request, queryset, search_term)  # type: ignore[misc]
+        elif klartext:
+            # Die Datenbank sucht nur im Klartext: eine Kopie der Admin-Klasse für diese Anfrage, die geteilte
+            # Instanz bleibt unverändert
+            nur_klartext = copy.copy(self)
+            nur_klartext.search_fields = klartext  # type: ignore[attr-defined]
+            ergebnis, doppelte = super(GeheimtextSucheMixin, nur_klartext).get_search_results(  # type: ignore[misc]
+                request, queryset, search_term
+            )
+        else:
+            ergebnis, doppelte = queryset, False
         nadel = (search_term or "").strip().casefold()
-        if not nadel or not self.geheimtext_suchfelder:
+        if not nadel or not im_speicher:
             return ergebnis, doppelte
-        if not self.get_search_fields(request):  # type: ignore[attr-defined]
+        if not klartext:
             ergebnis = queryset.none()  # ohne Suche in der Datenbank gäbe Django die ganze Liste zurück
         treffer: list[Any] = []
-        zeilen = queryset.values_list("pk", *self.geheimtext_suchfelder)[: GEHEIMTEXT_SUCHE_ZEILEN + 1]
+        zeilen = queryset.values_list("pk", *im_speicher)[: GEHEIMTEXT_SUCHE_ZEILEN + 1]
         for gelesen, (kennung, *werte) in enumerate(zeilen.iterator(chunk_size=500), start=1):
             if gelesen > GEHEIMTEXT_SUCHE_ZEILEN:
                 from django.contrib import messages

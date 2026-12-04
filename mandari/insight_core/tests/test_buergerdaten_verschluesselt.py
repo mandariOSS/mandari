@@ -7,8 +7,9 @@ dann nichts mehr preis.
 from __future__ import annotations
 
 import io
+import uuid
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.contrib import admin
@@ -126,6 +127,41 @@ def test_admin_sucht_im_speicher() -> None:
 
     assert list(treffer) == [gesucht]
     assert "name" not in model_admin.get_sortable_by(RequestFactory().get("/"))
+
+
+def test_admin_findet_anfrage_ueber_die_adresse() -> None:
+    gesucht = _anfrage()
+    ContactRequest.objects.create(name="Jemand anders", email="x@example.org", subject="demo", message="Hallo")
+    model_admin = admin.site._registry[ContactRequest]
+
+    def suche(begriff: str) -> list[ContactRequest]:
+        treffer, _ = model_admin.get_search_results(RequestFactory().get("/"), ContactRequest.objects.all(), begriff)
+        return list(treffer)
+
+    assert suche("FRIEDA@example") == [gesucht]
+    # Weder der Geheimtext noch ein Stück davon ist ein Treffer
+    assert suche(PRAEFIX) == []
+    assert suche("") == list(ContactRequest.objects.all())
+
+
+def test_merkliste_im_admin_ueber_die_adresse_des_kontos() -> None:
+    from apps.common.tests.factories import UserFactory
+    from insight_core.models import Bookmark
+
+    frieda = cast(Any, UserFactory)(email="frieda.merkt@example.org")
+    anderer = cast(Any, UserFactory)(email="jemand@example.org")
+    gesucht = Bookmark.objects.create(user=frieda, entity_type="paper", entity_id=uuid.uuid4())
+    andere = Bookmark.objects.create(user=anderer, entity_type="paper", entity_id=uuid.uuid4())
+    model_admin = admin.site._registry[Bookmark]
+
+    def suche(begriff: str) -> set[Any]:
+        treffer, _ = model_admin.get_search_results(RequestFactory().get("/"), Bookmark.objects.all(), begriff)
+        return {eintrag.pk for eintrag in treffer}
+
+    assert suche("Frieda.Merkt") == {gesucht.pk}
+    # Die Suche der Datenbank im Klartext (Kennung des Elements) bleibt
+    assert suche(str(andere.entity_id)) == {andere.pk}
+    assert suche(PRAEFIX) == set()
 
 
 def test_jeder_inhaber_eines_personenschluessels_ist_dem_tresor_bekannt() -> None:
