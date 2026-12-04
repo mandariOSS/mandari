@@ -1736,6 +1736,24 @@ def update_two_factor_requirement(organization: Organization, *, required: bool)
         _save_organization(organization, update_fields=["require_2fa"])
 
 
+def update_party_search(organization: Organization, *, listed: bool) -> None:
+    """
+    In der Suche der eigenen Partei auffindbar sein oder nicht (Teilen mit anderen Organisationen, Issue #582).
+
+    Liegt in ``Organization.settings``; gelesen und geschrieben unter Sperre, damit andere Schlüssel der Einstellungen
+    nicht aus einem älteren Stand zurückgeschrieben werden.
+    """
+    from apps.work.motions.organisationsfreigaben import IN_PARTEISUCHE
+
+    with transaction.atomic():
+        frisch = Organization.objects.select_for_update().get(pk=organization.pk)
+        einstellungen = dict(frisch.settings or {})
+        einstellungen[IN_PARTEISUCHE] = bool(listed)
+        frisch.settings = einstellungen
+        _save_organization(frisch, update_fields=["settings"])
+    organization.settings = einstellungen
+
+
 def disconnect_ris(organization: Organization) -> bool:
     """Verbindung zur Verwaltung trennen; ``False``, wenn keine besteht."""
     from apps.work.motions import ris_submission
