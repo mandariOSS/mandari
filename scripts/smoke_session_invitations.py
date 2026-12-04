@@ -305,7 +305,7 @@ print("=== Phase C: Nachtrag ===")
 
 # Neuer TOP nach Ladungsversand -> automatisch als Nachtrag markiert (#26-Service)
 resp = client.post(f"{base}/meetings/{meeting.id}/agenda/add/", {"name": "NACHTRAGS-TOP-NEU", "is_public": "on"})
-supp_item = SessionAgendaItem.objects.filter(meeting=meeting, name="NACHTRAGS-TOP-NEU").first()
+supp_item = filtern(SessionAgendaItem.objects, meeting=meeting, name="NACHTRAGS-TOP-NEU").first()
 check("Neuer TOP nach Ladung ist Nachtrag", supp_item is not None and supp_item.is_supplementary is True)
 
 mail.outbox = []
