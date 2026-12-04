@@ -23,12 +23,11 @@ from decimal import Decimal
 from typing import Any, cast
 
 from django.core.management.base import CommandError
-from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_SESSION_SLUG, DEMO_START_DATE, DEMO_USERS
-from apps.common.feldverschluesselung import pks_mit
+from apps.common.feldverschluesselung import filtern, pks_mit
 from apps.session.models import (
     SessionAgendaItem,
     SessionAllowance,
@@ -605,7 +604,7 @@ def drehbuch_anlegen(mandant: SessionTenant, *, termin: Termin, mit_gruppe: bool
     }
     personen: dict[str, SessionPerson] = {}
     for key, (vorname, nachname) in PERSONEN.items():
-        person = SessionPerson.objects.filter(tenant=mandant, given_name=vorname, family_name=nachname).first()
+        person = filtern(SessionPerson.objects.filter(tenant=mandant), given_name=vorname, family_name=nachname).first()
         if person is not None:
             personen[key] = person
     if len(gremien) != 2 or len(personen) != len(PERSONEN):
@@ -929,11 +928,19 @@ def drehbuch_entfernen(mandant_a: SessionTenant) -> tuple[int, int, int]:
     SessionAllowanceRate.objects.filter(
         organization__tenant=mandant_a, organization__name=GREMIUM_HA, role__in=list(SAETZE_HA)
     ).delete()
-    zusatz = Q()
-    for key in HA_ZUSATZ:
-        zusatz |= Q(person__given_name=PERSONEN[key][0], person__family_name=PERSONEN[key][1])
+    # Namen sind verschlüsselt (#1695): die Zusatz-Personen nach dem Laden bestimmen
+    zusatz_personen = [
+        p.pk
+        for key in HA_ZUSATZ
+        for p in filtern(
+            SessionPerson.objects.filter(tenant=mandant_a), given_name=PERSONEN[key][0], family_name=PERSONEN[key][1]
+        )
+    ]
     SessionOrganizationMembership.objects.filter(
-        zusatz, organization__tenant=mandant_a, organization__name=GREMIUM_HA, start_date=DEMO_START_DATE
+        person_id__in=zusatz_personen,
+        organization__tenant=mandant_a,
+        organization__name=GREMIUM_HA,
+        start_date=DEMO_START_DATE,
     ).delete()
     SessionLegislativeTerm.objects.filter(tenant=mandant_a, name__in=[p.wahlperiode for p in PROFILE.values()]).delete()
     # Zurück auf den Stand der Basisdemo: Standard-Nummernkreis, keine Veröffentlichung

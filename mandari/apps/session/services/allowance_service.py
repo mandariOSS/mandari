@@ -231,7 +231,7 @@ def listed_allowances(
             "created_by__user",
             "approved_by__user",
         )
-        .order_by("attendance__person__family_name", "attendance__meeting__start")
+        .order_by("attendance__meeting__start", "pk")  # Namen verschlüsselt (#1695)
         .annotate(meeting_label=meeting_label_expression(permissions))
     )
     if organization_id is not None:
@@ -1003,7 +1003,7 @@ def exported_positions(tenant: Any, reference: str, *, kind: str) -> QuerySet[An
     return (
         SessionAllowance.objects.filter(attendance__meeting__tenant=tenant, export_reference=reference)
         .select_related("attendance__person", "attendance__meeting__organization")
-        .order_by("attendance__person__family_name", "attendance__meeting__start")
+        .order_by("attendance__person__created_at", "attendance__meeting__start")  # Namen verschlüsselt (#1695)
     )
 
 
@@ -1252,7 +1252,7 @@ def generate_monthly_allowances(tenant, year: int, month: int, *, created_by=Non
     assignments = (
         SessionPersonMonthlyRate.objects.filter(person__tenant=tenant, person__is_active=True, rate__is_active=True)
         .select_related("person", "rate")
-        .order_by("person__family_name")
+        .order_by("pk")
     )
     for assignment in assignments:
         if not assignment.active_in_month(period):

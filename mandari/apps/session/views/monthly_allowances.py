@@ -132,8 +132,10 @@ class MonthlyAllowanceView(SessionViewMixin, TemplateView):
                 "sum_approved": sum((a.amount for a in allowances if a.status == "approved"), Decimal("0.00")),
                 "sum_paid": sum((a.amount for a in allowances if a.status == "paid"), Decimal("0.00")),
                 "open_statuses": allowance_service.OPEN_STATUSES,
-                "persons": SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True).order_by(
-                    "family_name", "given_name"
+                "persons": sortiert(  # Namen verschlüsselt (#1696)
+                    SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True),
+                    "family_name",
+                    "given_name",
                 ),
                 "months": range(1, 13),
                 "years": range(timezone.localdate().year - 2, timezone.localdate().year + 2),

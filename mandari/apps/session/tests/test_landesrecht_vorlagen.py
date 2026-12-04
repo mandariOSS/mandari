@@ -25,7 +25,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (
     SessionAgendaItem,
     SessionAuditLog,
@@ -341,9 +341,9 @@ def test_hoechstens_fuenf_ehrenamtliche_stellvertretungen_des_hvb() -> None:
     assert "Höchstens 5 ehrenamtliche Stellvertretungen der bzw. des HVB (§ 81 Abs. 2 NKomVG)" in meldungen
     assert SessionOrganizationMembership.objects.filter(organization=rat, role="hvb_deputy").count() == 5
     # Nach dem Ende einer Stellvertretung ist wieder Platz
-    SessionOrganizationMembership.objects.filter(organization=rat, person__family_name="Stell0").update(
-        end_date=date(2026, 12, 31)
-    )
+    SessionOrganizationMembership.objects.filter(
+        organization=rat, person__in=filtern(SessionPerson.objects, family_name="Stell0")
+    ).update(end_date=date(2026, 12, 31))
     assert membership_service.role_problems(rat, sechste, "hvb_deputy", date(2027, 1, 1)) == []
 
 

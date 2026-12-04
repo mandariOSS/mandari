@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING, Any
 
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import SessionPerson, SessionTenant
 
 if TYPE_CHECKING:
@@ -61,7 +62,9 @@ def person_for_user(user: Any, organization: Organization) -> SessionPerson | No
     if tenant is None:
         return None
     persons = list(
-        SessionPerson.objects.filter(tenant=tenant, is_active=True, email__iexact=email).select_related("tenant")[:2]
+        filtern(SessionPerson.objects.filter(tenant=tenant, is_active=True), email__iexact=email).select_related(
+            "tenant"
+        )[:2]
     )
     return persons[0] if len(persons) == 1 else None
 
@@ -93,7 +96,7 @@ def person_for_user_in_tenant(user: Any, tenant: SessionTenant) -> SessionPerson
     )
     if not any(membership.has_permission(MEETINGS_VIEW) for membership in memberships):
         return None
-    persons = list(SessionPerson.objects.filter(tenant=tenant, is_active=True, email__iexact=email)[:2])
+    persons = list(filtern(SessionPerson.objects.filter(tenant=tenant, is_active=True), email__iexact=email)[:2])
     return persons[0] if len(persons) == 1 else None
 
 

@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import Counter
-from typing import Any
+from typing import Any, cast
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -30,7 +30,7 @@ from django.db.models import Value
 
 from apps.common.crypto_registry import ENCRYPTED_FIELDS, SELF, EncryptedField, KeyKind, Speicherform
 from apps.common.encryption import DecryptionError
-from apps.common.feldverschluesselung import ART_PERSON, Geheimtext, entschluesseln, verschluesseln
+from apps.common.feldverschluesselung import ART_PERSON, Geheimtext, Unlesbar, entschluesseln, verschluesseln
 from apps.common.key_rotation import _batches, _model, _store, _tenant_paths, rohwert
 
 logger = logging.getLogger(__name__)
@@ -83,6 +83,8 @@ class Command(BaseCommand):
 
         if not rueckwaerts and (not options["feld"] or "accounts.User.email" in options["feld"]):
             self._email_indizes(bool(options["dry_run"]))
+        if not options["feld"]:
+            self._session_person_umzug(rueckwaerts, bool(options["dry_run"]))
 
         gesamt: Counter[str] = Counter()
         self.stdout.write(
@@ -106,6 +108,64 @@ class Command(BaseCommand):
         logger.warning("Inhalte umgestellt", extra={"modus": modus, **dict(gesamt)})
         if gesamt["unlesbar"]:
             raise CommandError("Unlesbare Werte gefunden (Kennungen oben). Stimmen die Schlüssel?")
+
+    def _session_person_umzug(self, rueckwaerts: bool, dry_run: bool) -> None:
+        """
+        Kontakt- und Bankdaten der Session-Person (Issue #1696): aus der bisherigen binären Ablage (Mandantenschlüssel)
+        in die Felder mit dem Personenschlüssel – oder, mit ``--rueckwaerts``, zurück. Je Person eine Transaktion.
+        """
+        from django.apps import apps
+        from django.db.models import Q
+
+        from apps.common.encryption import TenantEncryption
+
+        # Über die App-Registry statt per Import: Die Plattform importiert keine Fachmodule (import-linter)
+        SessionPerson: Any = apps.get_model("session", "SessionPerson")
+        PERSON_UMZUG: dict[str, str] = cast(Any, apps.get_app_config("session").models_module).PERSON_UMZUG
+
+        if rueckwaerts:
+            bedingung = Q()
+            for neu in PERSON_UMZUG.values():
+                bedingung |= ~Q(**{neu: ""})
+        else:
+            bedingung = Q()
+            for alt in PERSON_UMZUG:
+                bedingung |= Q(**{f"{alt}__isnull": False})
+        kennungen = list(SessionPerson._base_manager.filter(bedingung).values_list("pk", flat=True))
+        unlesbar: list[str] = []
+        if not dry_run:
+            for pk in kennungen:
+                with transaction.atomic():
+                    person = SessionPerson._base_manager.select_for_update().select_related("tenant").get(pk=pk)
+                    felder: list[str] = []
+                    for alt, neu in PERSON_UMZUG.items():
+                        basis = alt.removesuffix("_encrypted")
+                        if rueckwaerts:
+                            gelesen = getattr(person, neu)
+                            if isinstance(gelesen, Unlesbar):
+                                unlesbar.append(str(pk))  # bleibt stehen; der Befehl bricht am Ende ab
+                                continue
+                            wert = str(gelesen or "")
+                            if wert:
+                                setattr(person, alt, TenantEncryption(person.tenant).encrypt(wert))
+                                setattr(person, neu, "")
+                                felder += [alt, neu]
+                        elif getattr(person, alt):
+                            wert = getattr(person, f"get_{basis}_decrypted")()
+                            getattr(person, f"set_{basis}_encrypted")(wert)  # neues Feld, bisherige Ablage leer
+                            felder += [alt, neu]
+                    if felder:
+                        person.save(update_fields=felder)
+        richtung = "zurück in die bisherige Ablage" if rueckwaerts else "in die Felder mit Personenschlüssel"
+        self.stdout.write(
+            f"Session-Personen mit Kontakt- oder Bankdaten {richtung}: {len(kennungen)}"
+            f"{' (Trockenlauf)' if dry_run else ''}"
+        )
+        if unlesbar:
+            # Sonst gingen die Werte mit dem Zurücknehmen von session.0078 verloren
+            raise CommandError(
+                f"{len(unlesbar)} Werte nicht lesbar (Schlüsseltresor?), z. B. Personen {', '.join(sorted(set(unlesbar))[:5])}"
+            )
 
     def _email_indizes(self, dry_run: bool) -> None:
         """
@@ -244,6 +304,9 @@ class Command(BaseCommand):
             klartext = entschluesseln(entry.label, geheim.text())
         except DecryptionError:
             merken("unlesbar", pk)
+            return
+        if isinstance(klartext, Unlesbar):
+            merken("unlesbar", pk)  # Schlüssel fehlt ohne Vernichtung oder Tresor nicht erreichbar: nicht „vernichtet“
             return
         if geheim.art == ART_PERSON and klartext == "":
             zaehler["vernichtet"] += 1  # Person gelöscht: bleibt unlesbar

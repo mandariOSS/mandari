@@ -475,7 +475,9 @@ def test_versand_und_rueckmeldung_wirken_wie_bisher() -> None:
     antwort = client.post(welt["ladung_vorher"], {"dispatch_type": "invitation", "subject": "Ladung", "message": ""})
     assert antwort.status_code == 302
     assert SessionInvitationDispatch.objects.filter(meeting=welt["sitzung_obj"]).count() == vorher + 1
-    dora = SessionPerson.objects.get(tenant=tenant, family_name="Dahl")
+    dora = SessionPerson.objects.get(
+        pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Dahl"))
+    )
     eintrag = reverse(
         "session:meeting_response_entry",
         kwargs={"tenant_slug": tenant.slug, "meeting_id": welt["versandt_obj"].pk, "person_id": dora.pk},
