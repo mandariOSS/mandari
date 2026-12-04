@@ -502,9 +502,11 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
         context["eingeschaltet"] = self.session_tenant.scoped_permissions_enabled
         context["zuweisungen"] = zuweisungen.aktive_zuweisungen(ziel)
         context["bereiche"] = zuweisungen.bereichsauswahl(self.session_tenant)
-        # Administrator-Rollen gibt es nur mandantenweit und unbefristet („Rollen“)
-        context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant, is_admin=False).order_by(
-            "-priority", "name"
+        # Administrator-Rollen gibt es nur mandantenweit und unbefristet („Rollen“). Der Name ist verschlüsselt
+        # (#1695): nach dem Laden sortieren statt in der Datenbank
+        context["available_roles"] = sorted(
+            SessionRole.objects.filter(tenant=self.session_tenant, is_admin=False),
+            key=lambda rolle: (-rolle.priority, rolle.name.casefold()),
         )
         return context
 
