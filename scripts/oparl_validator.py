@@ -75,6 +75,10 @@ LISTEN = {
 }
 
 
+#: Gesicherte Personenschlüssel im Vorrat, mehr als die Demo-Daten Personen anlegen
+TRESOR_VORRAT = 200
+
+
 def freier_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -91,6 +95,9 @@ def umgebung(tmp: Path, port: int) -> dict[str, str]:
         "ENCRYPTION_MASTER_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
         "SECRET_KEY": "nur-oparl-validator-" + secrets.token_urlsafe(40),
         "ELASTICSEARCH_AUTO_INDEX": "False",
+        # Ohne Redis: Live-Ereignisse der Demo-Daten gehen an den In-Memory-Channel-Layer, statt je Ereignis eine
+        # Verbindung zu localhost:6379 zu versuchen
+        "REDIS_URL": "",
         "MANDARI_SYNC_WATCHDOG": "0",
         "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend",
         "ALLOWED_HOSTS": "testserver,localhost,127.0.0.1",
@@ -121,9 +128,16 @@ def daten_anlegen(tmp: Path) -> str:
     from apps.session.models import SessionTenant
     from apps.session.services import oparl_access
     from apps.session.services.insight_service import oparl_system_url
+    from apps.tresor import dienst as tresor
     from django.core.management import call_command
     from django.db import connections
+    from django.utils import timezone
     from insight_core.models import OParlBody
+
+    # Personenschlüssel (#1696) aus einem gesicherten Vorrat wie im Betrieb nach der ersten Sicherung; ohne ihn
+    # meldet jede angelegte Person „ohne Sicherung vergeben“ im Protokoll
+    tresor.vorrat_auffuellen(TRESOR_VORRAT)
+    tresor.sicherung_bestaetigen(timezone.now() + tresor.SICHERUNG_ABSTAND)
 
     # Die Ausgabe des Befehls nennt ein erzeugtes Passwort – nicht ins Protokoll schreiben
     call_command("setup_demo_praesentation", stdout=io.StringIO(), stderr=io.StringIO())
