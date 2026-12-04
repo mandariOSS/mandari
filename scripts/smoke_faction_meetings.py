@@ -1079,7 +1079,10 @@ from apps.work.notifications.models import Notification, NotificationPreference 
 
 # Stellv. Vorsitz: Vorstands-Rolle OHNE faction.invite — beweist, dass die
 # Rolle allein zur Freigabe berechtigt (Vertretung ohne formale Delegation)
-stellv_role, _ = _Role.objects.get_or_create(organization=org, name="Stellv. Vorsitz")
+# Rollenname verschlüsselt (#1695): im Speicher suchen statt get_or_create(name=…)
+stellv_role = filtern(_Role.objects, organization=org, name="Stellv. Vorsitz").first() or _Role.objects.create(
+    organization=org, name="Stellv. Vorsitz"
+)
 stellv_role.is_admin = False
 stellv_role.save()
 stellv_role.permissions.set([perm("faction.view_public")])
