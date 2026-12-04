@@ -1682,6 +1682,9 @@ jobs:
     if: needs.changes.outputs.oparl == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read   # Datenbankvorlage aus dem Vorrat holen (Artefakt von testvorlage.yml)
     env:
       VALIDATOR_URL: https://raw.githubusercontent.com/konstin/oparl-validator-rs/2fe6d4a9a60e61a843232c778ab16b3d9ba18803/main/oparl-validator-rs-x86_64-unknown-linux-musl.tar.gz
       VALIDATOR_SHA256: 10e0348709fee5e6ff61835318e5c042350860294b1945082975f5d16f669d3d
@@ -1722,8 +1725,20 @@ jobs:
           tar -xzf "$archiv" -C "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/oparl-validator-rs"
 
+      # Beide Skripte bauen eine frische Instanz und migrierten dafür je rund zweieinhalb Minuten. Jetzt kopieren sie
+      # die Vorlage (scripts/_smoke_db.py, MANDARI_SMOKE_DB_TEMPLATE über GITHUB_ENV) aus dem Vorrat der CI oder
+      # einmal migriert, wie die Smoke-Tests.
+      - name: Datenbankvorlage einmalig erzeugen
+        env:
+          SECRET_KEY: ci-only-secret-key-not-for-production-0123456789abcdefghijklmnopqrstuvwxyz
+          GH_TOKEN: ${{ github.token }}
+          VORLAGE: testvorlage-${{ hashFiles('mandari/**/migrations/*.py', 'mandari/uv.lock', 'mandari/mandari/settings*.py', 'scripts/testdb_vorlage.py', 'scripts/build_smoke_db_template.py', 'scripts/_smoke_db.py') }}
+        run: |
+          python scripts/ci_vorlage_holen.py "$VORLAGE" "$RUNNER_TEMP/vorrat"
+          python scripts/build_smoke_db_template.py "$RUNNER_TEMP/mandari-smoke-template.sqlite3" \n            --aus "$RUNNER_TEMP/vorrat/mandari-smoke-template.sqlite3"
+
       - name: Beide OParl-Ausgaben prüfen (Testinstanz mit Demo-Daten)
-        run: python scripts/oparl_validator.py --validator "$RUNNER_TEMP/oparl-validator-rs"
+        run: python -u scripts/oparl_validator.py --validator "$RUNNER_TEMP/oparl-validator-rs"
 
       # Datenkataloge nach DCAT-AP.de (Issue #104) gegen die SHACL-Regeln von DCAT-AP 3.0 und DCAT-AP.de 3.0.
       # Die Regeln lädt das Skript in festgelegter Fassung (Commit, SHA-256), die kontrollierten Vokabulare von
@@ -1746,7 +1761,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           uv pip install "pyshacl==0.40.1"
-          python scripts/dcat_shacl.py --ablage "$RUNNER_TEMP/dcat-ablage"
+          python -u scripts/dcat_shacl.py --ablage "$RUNNER_TEMP/dcat-ablage"
 
   # ===========================================================================
   # SSO-Rauchtest (Issue #95): Anmeldedienst je Session-Mandant gegen einen echten Keycloak
