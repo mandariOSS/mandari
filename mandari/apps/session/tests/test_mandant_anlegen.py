@@ -202,6 +202,25 @@ class TestBefehl:
         assert "leitstelle" in RESERVED_SLUGS
         assert not SessionTenant.objects.filter(slug=slug).exists()
 
+    def test_gleichnamige_wahlperioden_brechen_ab_statt_eine_zu_ueberschreiben(self) -> None:
+        _stadtstaat()
+        tenant = SessionTenant.objects.get(slug="musterbezirk")
+        doppelt = SessionLegislativeTerm.objects.create(
+            tenant=tenant, name="22. Wahlperiode", number=99, start_date=date(2019, 6, 1), end_date=date(2024, 5, 31)
+        )
+        vorher = {
+            t.pk: (t.number, t.start_date, t.end_date) for t in SessionLegislativeTerm.objects.filter(tenant=tenant)
+        }
+
+        # Der Name ist verschlüsselt (#1695): erst der Vergleich nach dem Entschlüsseln findet beide
+        with pytest.raises(CommandError, match="mehrfach"):
+            _stadtstaat()
+
+        nachher = {
+            t.pk: (t.number, t.start_date, t.end_date) for t in SessionLegislativeTerm.objects.filter(tenant=tenant)
+        }
+        assert nachher == vorher and nachher[doppelt.pk] == (99, date(2019, 6, 1), date(2024, 5, 31))
+
     def test_stadtstaat_ohne_nummer_der_wahlperiode_wird_abgelehnt(self) -> None:
         with pytest.raises(CommandError, match="Nummer der Wahlperiode"):
             _stadtstaat("--term-name", "Eigene Periode", "--term-start", "2024-06-09", "--term-end", "2029-06-30")

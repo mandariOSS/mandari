@@ -15,6 +15,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
 from apps.session.models import (
     SessionApplication,
     SessionFile,
@@ -514,7 +515,7 @@ class ApplicationService:
     """
 
     @staticmethod
-    def get_target_organizations(tenant: SessionTenant):
+    def get_target_organizations(tenant: SessionTenant) -> list[SessionOrganization]:
         """
         Get available target organizations for applications.
 
@@ -522,10 +523,14 @@ class ApplicationService:
             tenant: The SessionTenant
 
         Returns:
-            QuerySet of SessionOrganizations that can receive applications.
+            SessionOrganizations that can receive applications, alphabetisch nach dem Namen. Der Name ist
+            verschlüsselt (#1695): sortiert wird nach dem Entschlüsseln, nicht in der Datenbank.
         """
-        return SessionOrganization.objects.filter(
-            tenant=tenant,
-            is_active=True,
-            organization_type__in=["committee", "council", "advisory"],
-        ).order_by("created_at")  # Name verschlüsselt (#1695): sortiert wird für die Anzeige
+        return sortiert(
+            SessionOrganization.objects.filter(
+                tenant=tenant,
+                is_active=True,
+                organization_type__in=["committee", "council", "advisory"],
+            ),
+            "name",
+        )

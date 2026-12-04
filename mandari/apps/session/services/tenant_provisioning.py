@@ -45,7 +45,7 @@ from django.db import transaction
 from django.utils import timezone
 
 # Reservierte Slugs aus derselben Quelle wie die Middleware, damit beide nicht auseinanderlaufen
-from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit, mit_adresse
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit, mit_adresse, pks_mit
 from apps.session.middleware import RESERVED_SLUGS
 
 if TYPE_CHECKING:
@@ -547,6 +547,16 @@ def _ensure_roles(tenant: SessionTenant, result: ProvisioningResult) -> None:
 def _ensure_term(tenant: SessionTenant, spec: TenantSpec, result: ProvisioningResult) -> None:
     from apps.session.models import SessionLegislativeTerm
 
+    # Der Name ist verschlüsselt (#1695): Gleichnamige Perioden zeigt erst der Vergleich nach dem Entschlüsseln. Wie
+    # beim Stammdaten-Import ist das ein Fehler; sonst bekäme eine von ihnen still Nummer und Zeitraum (der Lauf
+    # steht in einer Transaktion, es bleibt nichts zurück)
+    if len(pks_mit(SessionLegislativeTerm.objects.filter(tenant=tenant), "name", [spec.term_name])) > 1:
+        raise ProvisioningError(
+            [
+                f"Die Wahlperiode „{spec.term_name}“ gibt es im Mandanten mehrfach. Bitte eine davon unter "
+                "Einstellungen → Sitzungen → Wahlperioden umbenennen, dann die Einrichtung erneut starten."
+            ]
+        )
     term, angelegt = aktualisieren_oder_anlegen(
         SessionLegislativeTerm.objects,
         "name",
