@@ -168,7 +168,7 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         oben: Any = super()
         context: dict[str, Any] = oben.get_context_data(**kwargs)
         ansicht: Any = self
-        darf_verwalten = bool(ansicht.membership.has_permission(dienst.VERWALTEN))
+        darf_verwalten = dienst.verwaltet(ansicht.membership)
         reiter = "ausgang" if self.request.GET.get("reiter") == "ausgang" and darf_verwalten else "eingang"
         context.update({"active_nav": "documents", "reiter": reiter, "darf_verwalten": darf_verwalten})
         if reiter == "ausgang":
