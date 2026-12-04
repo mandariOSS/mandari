@@ -218,6 +218,7 @@ die diese Person nennen, im Journal geleert.
 | `session.role.create` | Befehl | 1 | `apps.session` | intern | Rolle anlegen |
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
+| `session.scoped_permissions.save` | Befehl | 1 | `apps.session` | intern | Rechte mit Geltungsbereich ein- oder ausschalten |
 | `session.sepa_debtor.save` | Befehl | 1 | `apps.session` | intern | Auftraggeberkonto für den SEPA-Export setzen |
 | `session.sso.configure` | Befehl | 1 | `apps.session` | intern | Anmeldedienst (Single Sign-on) einrichten |
 | `session.standard_agenda_item.create` | Befehl | 1 | `apps.session` | intern | Standard-TOP anlegen |
@@ -445,6 +446,7 @@ die diese Person nennen, im Journal geleert.
 | `work.organization.transfer_ownership` | Befehl | 1 | `apps.work` | personenbezogen | Eigentümerschaft übertragen |
 | `work.organization.update` | Befehl | 1 | `apps.work` | intern | Stammdaten der Organisation ändern |
 | `work.organization.update_contact` | Befehl | 1 | `apps.work` | intern | Kontaktdaten der Organisation ändern |
+| `work.organization.update_discoverability` | Befehl | 1 | `apps.work` | intern | Auffindbarkeit in der Partei ändern |
 | `work.organization.update_mail_delivery` | Befehl | 1 | `apps.work` | personenbezogen | E-Mail-Versand einstellen |
 | `work.organization.update_security` | Befehl | 1 | `apps.work` | intern | Anmeldesicherheit ändern |
 | `work.organization_share.create` | Befehl | 1 | `apps.work` | intern | Mit einer anderen Organisation teilen |
@@ -6897,6 +6899,27 @@ Beispiel 1:
 }
 ```
 
+### session.scoped_permissions.save v1
+
+**Rechte mit Geltungsbereich ein- oder ausschalten.** Die Administration des Mandanten schaltet „Rechte mit Geltungsbereich“ ein oder aus (ADR „Rechte mit Geltungsbereich“, Issue #775). Eingeschaltet wirken Rollenzuweisungen für eine Körperschaft, ein Gremium oder ein Amt und befristete Zuweisungen; ausgeschaltet gelten nur die Rollen im ganzen Mandanten, die Zuweisungen bleiben gespeichert. Nur für Personen mit Administrator-Rolle (403). Die Änderung steht im Prüfprotokoll. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.scoped_permissions.save/v1.json`](../mandari/hub/contracts/schemas/session.scoped_permissions.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `enabled` | ja | Wahrheitswert | Rechte mit Geltungsbereich im Mandanten auswerten. |
+
+Beispiel 1:
+
+```json
+{
+  "enabled": true
+}
+```
+
 ### session.sepa_debtor.save v1
 
 **Auftraggeberkonto für den SEPA-Export setzen.** Die Verwaltung hinterlegt Inhaber, IBAN (mit Prüfziffer) und BIC (ISO 9362) des Kontos, von dem Sitzungsgelder überwiesen werden. Leere Werte leeren das Feld. Das Prüfprotokoll nennt nur geänderte Felder, die IBAN gekürzt. Ungültige Beträge, Konten oder doppelte Namen ergeben 422 unzulaessig mit einem ganzen Satz in detail. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
@@ -12738,6 +12761,27 @@ Beispiel 1:
 }
 ```
 
+### work.organization.update_discoverability v1
+
+**Auffindbarkeit in der Partei ändern.** Legt fest, ob Organisationen derselben Partei diese Organisation beim Teilen von Dokumenten und Ordnern über die Suche finden (Standard: ja). Ausgetragen bleibt sie über ihren genauen Kurznamen erreichbar; bestehende Freigaben bleiben. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.organization.update_discoverability/v1.json`](../mandari/hub/contracts/schemas/work.organization.update_discoverability/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `discoverable` | ja | Wahrheitswert | Organisationen derselben Partei finden diese Organisation über die Suche im Teilen-Dialog. |
+
+Beispiel 1:
+
+```json
+{
+  "discoverable": false
+}
+```
+
 ### work.organization.update_mail_delivery v1
 
 **E-Mail-Versand einstellen.** Legt fest, ob Mails der Organisation über mandari oder das eigene SMTP gehen, und speichert die Zugangsdaten; nur die genannten Felder. Der Server muss öffentlich erreichbar sein und einen Mail-Port nutzen. Das Passwort ändert sich nur, wenn eines genannt ist; ändern sich Server, Port oder Benutzer ohne neues Passwort, verfällt das gespeicherte. Die Quittung nennt server_missing (eigenes SMTP ohne Server) und password_discarded. Recht in der Organisation: Organisationseinstellungen bearbeiten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
@@ -12794,7 +12838,7 @@ Beispiel 1:
 
 ### work.organization_share.create v1
 
-**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation zum Lesen frei (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog) oder eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner); genau eines von beiden. Besteht die Freigabe schon, ändert der Befehl Ablauf und Herunterladen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Gastzugänge und Freigaben verwalten“). Recht in der Organisation: Dokumente teilen. Handler: apps.work.
+**Mit einer anderen Organisation teilen.** Gibt ein Dokument oder einen Ordner der Organisation einer anderen Organisation zum Lesen frei (Issue #582). Genau eines von document und folder. Empfänger ist eine Organisation derselben Partei (organization, aus der Suche im Teilen-Dialog) oder eine ausdrücklich über ihren Kurznamen benannte Organisation (short_name, etwa ein Koalitionspartner); genau eines von beiden. Besteht die Freigabe schon, ändert der Befehl Ablauf und Herunterladen. Ein privates Dokument wird nur mit make_shared auf „Geteilt“ gestellt, sonst 422. Höchstens 50 neue Freigaben je Organisation in 24 Stunden. Nötig ist das Recht zum Teilen am Dokument bzw. die Verwaltung des Ordners; „Nichtöffentliche Vorgänge“ lassen sich nie teilen. Die empfangende Organisation wird informiert (Mitglieder mit „Dokumente teilen“ und „Gastzugänge und Freigaben verwalten“). Recht in der Organisation: Dokumente teilen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -12833,7 +12877,7 @@ Beispiel 2:
 
 ### work.organization_share.decline v1
 
-**Eingehende Freigabe entfernen.** Entfernt eine Freigabe, die eine andere Organisation mit dieser Organisation geteilt hat (Issue #582): Das Dokument oder der Ordner erscheint nicht mehr unter „Mit uns geteilt“. Die teilende Organisation sieht im Prüfprotokoll, dass die Freigabe von hier entfernt wurde. Recht in der Organisation: Gastzugänge und Freigaben verwalten. Handler: apps.work.
+**Eingehende Freigabe entfernen.** Entfernt eine Freigabe, die eine andere Organisation mit dieser Organisation geteilt hat (Issue #582): Das Dokument oder der Ordner erscheint nicht mehr unter „Mit uns geteilt“. Die teilende Organisation sieht im Prüfprotokoll, dass die Freigabe von hier entfernt wurde. Recht in der Organisation: Dokumente teilen und Gastzugänge und Freigaben verwalten (eines allein reicht nicht). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -12854,7 +12898,7 @@ Beispiel 1:
 
 ### work.organization_share.revoke v1
 
-**Freigabe an eine Organisation entziehen.** Entzieht eine Freigabe eines Dokuments oder Ordners an eine andere Organisation (Issue #582); sie wirkt beim nächsten Aufruf nicht mehr. Nötig ist das Recht zum Teilen am Dokument, die Verwaltung des Ordners oder „Gastzugänge und Freigaben verwalten“. Steht im Prüfprotokoll beider Organisationen. Recht in der Organisation: Dokumente teilen oder Gastzugänge und Freigaben verwalten. Handler: apps.work.
+**Freigabe an eine Organisation entziehen.** Entzieht eine Freigabe eines Dokuments oder Ordners an eine andere Organisation (Issue #582); sie wirkt beim nächsten Aufruf nicht mehr. Nötig ist das Recht zum Teilen am Dokument oder die Verwaltung des Ordners; wer dazu „Gastzugänge und Freigaben verwalten“ hat, entzieht jede Freigabe der Organisation. „Gastzugänge und Freigaben verwalten“ allein reicht nicht. Steht im Prüfprotokoll beider Organisationen. Recht in der Organisation: Dokumente teilen. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
