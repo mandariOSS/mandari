@@ -31,6 +31,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -131,8 +132,12 @@ class Kasse:
         return SessionAllowance.objects.create(attendance=anwesenheit, amount=Decimal("25.00"), **felder)
 
     def pauschale(self, monat: int = 1, **felder: Any) -> SessionMonthlyAllowance:
-        rate, _ = SessionMonthlyRate.objects.get_or_create(
-            tenant=self.tenant, name="Teilpauschale", defaults={"amount": Decimal("322.50")}
+        rate, _ = aktualisieren_oder_anlegen(
+            SessionMonthlyRate.objects,
+            "name",
+            "Teilpauschale",
+            tenant=self.tenant,
+            defaults={"amount": Decimal("322.50")},
         )
         felder.setdefault("status", "approved")
         felder.setdefault("created_by", self.lauf)
@@ -213,7 +218,13 @@ def test_kontoaenderung_laesst_genehmigungen_offener_auszahlungen_verfallen(kass
     assert "3 bereits genehmigte Auszahlung(en)" in _meldungen(antwort)
     # Der Verfall der Genehmigung eines Zuschusses steht im Protokoll (Zuschüsse laufen nicht über das Signal),
     # mit der Person, die ihn bisher erfasst hatte
-    eintrag = SessionAuditLog.objects.get(object_id=zuschuss.pk, changes__grund="Empfängerkonto geändert")
+    eintrag = SessionAuditLog.objects.get(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(object_id=zuschuss.pk),
+            "changes",
+            lambda w: (w or {}).get("grund") == ("Empfängerkonto geändert"),
+        )
+    )
     assert eintrag.changes["erfasst_von_bisher"] == kasse.lauf.user.email
 
 
@@ -641,7 +652,11 @@ def test_deaktivierung_zieht_offene_einladungen_an_und_von_der_person_zurueck() 
     offen = set(SessionInvitation.objects.filter(tenant=tenant).values_list("pk", flat=True))
     assert offen == {fremd.pk}
     protokolliert = SessionAuditLog.objects.filter(
-        tenant=tenant, action="delete", changes__grund="Zugang deaktiviert"
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant, action="delete"),
+            "changes",
+            lambda w: (w or {}).get("grund") == ("Zugang deaktiviert"),
+        )
     ).values_list("object_id", flat=True)
     assert set(protokolliert) == {von_ziel.pk, an_ziel.pk}
     # Die Verwaltung liest, welche Einladungen mit der Deaktivierung verfallen sind
@@ -691,7 +706,13 @@ def test_erneut_senden_bindet_die_einladung_an_die_sendende_person() -> None:
     treffer = re.search(r"/session/invite/([^/\s\"]+)/", str(mail.outbox[-1].body))
     assert treffer is not None
     assert Client().get(reverse("session:invitation_accept", kwargs={"token": treffer.group(1)})).status_code == 200
-    eintrag = SessionAuditLog.objects.get(tenant=tenant, object_id=einladung.pk, changes__erneut_gesendet=True)
+    eintrag = SessionAuditLog.objects.get(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant, object_id=einladung.pk),
+            "changes",
+            lambda w: (w or {}).get("erneut_gesendet") is True,
+        )
+    )
     assert eintrag.changes["eingeladen_von"] == verwaltung.user.email
     assert eintrag.changes["eingeladen_von_bisher"] == einladende.user.email
 
@@ -713,7 +734,13 @@ def test_erneut_senden_protokolliert_den_wechsel_auch_bei_gescheitertem_versand(
     einladung.refresh_from_db()
     assert einladung.invited_by_id == verwaltung.pk
     # Gespeichert ist der Wechsel trotzdem: Er steht mit dem Ergebnis des Versands im Protokoll
-    eintrag = SessionAuditLog.objects.get(tenant=tenant, object_id=einladung.pk, changes__erneut_gesendet=False)
+    eintrag = SessionAuditLog.objects.get(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant, object_id=einladung.pk),
+            "changes",
+            lambda w: (w or {}).get("erneut_gesendet") is False,
+        )
+    )
     assert eintrag.changes["eingeladen_von"] == verwaltung.user.email
     assert eintrag.changes["eingeladen_von_bisher"] == einladende.user.email
 

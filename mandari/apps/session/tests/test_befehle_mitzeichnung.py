@@ -18,6 +18,7 @@ import pytest
 from django.core import mail
 from django.core.cache import cache
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.befehle import mitzeichnung as mz
 from apps.session.models import (
     SessionAuditLog,
@@ -218,7 +219,11 @@ def test_amt_zuordnen_und_entfernen_ueber_beide_wege(welt: Welt) -> None:
     antwort = api(benutzerverwaltung, welt.tenant, mz.AMT_ENTFERNEN, inhalt)
     assert antwort.status_code == 201
     assert not person.departments.filter(pk=welt.bauamt.pk).exists()
-    eintraege = SessionAuditLog.objects.filter(object_id=person.pk, changes__amt="Bauamt")
+    eintraege = SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(object_id=person.pk), "changes", lambda w: (w or {}).get("amt") == ("Bauamt")
+        )
+    )
     assert sorted(eintrag.changes["zuordnung"] for eintrag in eintraege) == ["entfernt", "zugeordnet"]
 
 

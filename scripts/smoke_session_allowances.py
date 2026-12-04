@@ -60,6 +60,7 @@ from decimal import Decimal  # noqa: E402
 from xml.etree.ElementTree import fromstring  # noqa: E402
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAllowance,
     SessionAllowanceRate,
@@ -210,7 +211,13 @@ check("Lauf ist idempotent", SessionAllowance.objects.filter(attendance__meeting
 
 check(
     "Abrechnungslauf im Audit-Log",
-    SessionAuditLog.objects.filter(tenant=tenant, changes__has_key="abrechnungslauf").exists(),
+    SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant),
+            "changes",
+            lambda w: isinstance(w, dict) and ("abrechnungslauf") in w,
+        )
+    ).exists(),
 )
 
 # =============================================================================
@@ -286,7 +293,13 @@ check(
 
 check(
     "SEPA-Export im Audit-Log",
-    SessionAuditLog.objects.filter(tenant=tenant, action="download", changes__has_key="sitzungsgeld_export").exists(),
+    SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant, action="download"),
+            "changes",
+            lambda w: isinstance(w, dict) and ("sitzungsgeld_export") in w,
+        )
+    ).exists(),
 )
 
 # =============================================================================

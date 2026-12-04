@@ -28,6 +28,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -308,7 +309,11 @@ def _welt_leitstelle() -> dict[str, Any]:
 def _leitstellen_client(welt: dict[str, Any], rolle: str) -> Client:
     user = cast(Any, UserFactory)()
     konto = SessionUser.objects.create(user=user, tenant=welt["nord"])
-    konto.roles.add(SessionRole.objects.get(tenant=welt["nord"], name="Sachbearbeiter"))
+    konto.roles.add(
+        SessionRole.objects.get(
+            pk__in=pks_wo(SessionRole.objects.filter(tenant=welt["nord"]), "name", lambda w: w == ("Sachbearbeiter"))
+        )
+    )
     SessionTenantGroupMembership.objects.create(group=welt["gruppe"], user=user, role=rolle)
     SessionTenantGroupMembership.objects.create(group=welt["andere"], user=user)
     client = Client()

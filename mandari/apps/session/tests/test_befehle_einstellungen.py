@@ -32,6 +32,7 @@ from apps.accounts.models import User
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import einstellungen as e
@@ -133,7 +134,19 @@ def _frisch(tenant: SessionTenant) -> SessionTenant:
 
 
 def _letzter_eintrag(tenant: SessionTenant, **filter: Any) -> SessionAuditLog:
-    eintrag = SessionAuditLog.objects.filter(tenant=tenant, **filter).order_by("-seq").first()
+    # Die Änderungen sind verschlüsselt (#1695): der Schlüssel wird nach dem Laden geprüft
+    schluessel = filter.pop("changes__has_key", None)
+    darstellung = filter.pop("object_repr", None)
+    eintraege = SessionAuditLog.objects.filter(tenant=tenant, **filter).order_by("-seq")
+    eintrag = next(
+        (
+            e
+            for e in eintraege
+            if (schluessel is None or schluessel in (e.changes or {}))
+            and (darstellung is None or e.object_repr == darstellung)
+        ),
+        None,
+    )
     assert eintrag is not None
     return eintrag
 
@@ -231,7 +244,16 @@ class TestZweiFaktor:
 
         assert erste.status_code == zweite.status_code == 201
         assert (erste.json()["data"]["status"], zweite.json()["data"]["status"]) == ("eingeschaltet", "unveraendert")
-        assert SessionAuditLog.objects.filter(tenant=tenant, changes__has_key="require_2fa").count() == 1
+        assert (
+            SessionAuditLog.objects.filter(
+                pk__in=pks_wo(
+                    SessionAuditLog.objects.filter(tenant=tenant),
+                    "changes",
+                    lambda w: isinstance(w, dict) and ("require_2fa") in w,
+                )
+            ).count()
+            == 1
+        )
 
     def test_ohne_recht(self, tenant: SessionTenant) -> None:
         leser = konto(tenant, can_view_meetings=True)[0]

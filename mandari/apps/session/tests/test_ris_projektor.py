@@ -28,6 +28,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import SecurityAuditLog
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.models import IdentifierBase
 from apps.events import registry
 from apps.events.dispatch import deliver_batch, ensure_subscription, rewind
@@ -280,7 +281,9 @@ def test_nichts_nichtoeffentliches_in_der_schatten_quelle(welt: Welt) -> None:
         ("paper", welt.entwurf.pk),
     ]:
         assert quelle.adresse(art, pk) not in adressen, art
-    for datei in SessionFile.objects.filter(name__in=["Intern", "Angebot"]):
+    for datei in SessionFile.objects.filter(
+        pk__in=pks_wo(SessionFile.objects.filter(), "name", lambda w: w in (["Intern", "Angebot"]))
+    ):
         assert quelle.adresse("file", datei.pk) not in adressen, datei.name
     # Vom veröffentlichten Termin nur der Termin: ohne Ort
     termin = RisSchatten.objects.get(external_id=quelle.adresse("meeting", welt.termin.pk))
@@ -336,7 +339,9 @@ def test_aenderungen_aus_session_halten_schatten_und_spiegel_gleich(
         welt.vorlage.save()
 
     def anlage_loeschen(tracked: Any) -> None:
-        anlage = SessionFile.objects.get(name="Lageplan")
+        anlage = SessionFile.objects.get(
+            pk__in=pks_wo(SessionFile.objects.filter(), "name", lambda w: w == ("Lageplan"))
+        )
         tracked.file(anlage)
         anlage.delete()
 

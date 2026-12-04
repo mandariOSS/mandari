@@ -329,7 +329,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
         # Files — NÖ-Anlagen nur für Berechtigte sichtbar (zentrale Prüfung, #773)
         permissions = self.session_permissions
         # Ohne erkannten Text: Die Liste zeigt Name, Art und Größe
-        context["files"] = list(paper.files.visible_to(permissions).defer("text_content").order_by("name"))
+        context["files"] = list(paper.files.visible_to(permissions).defer("text_content").order_by("created_at"))
         context["file_can_edit"] = self.has_permission("edit_papers")
         # Festgeschriebener Inhalt: nur noch Ö/NÖ umstellbar – Hochladen, Ersetzen und Löschen lehnen die
         # Datei-Views ab und werden deshalb gar nicht erst angeboten

@@ -399,6 +399,46 @@ ENCRYPTED_FIELDS += (
     *_text("work.TaskLabel", "name", paths=_ORG),
 )
 
+# --- Session: Verwaltung intern (Issue #1695, Schritt 2d) ------------------------------------------------------------
+ENCRYPTED_FIELDS += (
+    *_text("session.SessionAPIToken", "description", "name", "last_used_ip", paths=_SESSION),
+    *_text(
+        "session.SessionApplication", "submitter_name", "submitter_phone", "title", "submitter_email", paths=_SESSION
+    ),
+    *_text("session.SessionAttendance", "interruptions", paths=("meeting__tenant",), form=Speicherform.JSON),
+    *_text("session.SessionAuditLog", "object_repr", "user_agent", "ip_address", paths=_SESSION),
+    *_text("session.SessionAuditLog", "changes", paths=_SESSION, form=Speicherform.JSON),
+    *_text("session.SessionCircularResolution", "title", paths=_SESSION),
+    *_text("session.SessionDevice", "accessories", "inventory_number", "label", "serial_number", paths=_SESSION),
+    *_text("session.SessionFile", "name", "text_content", paths=_SESSION),
+    *_text("session.SessionFileBlob", "purge_reason", paths=_SESSION),
+    *_text("session.SessionFileVersion", "name", "note", paths=_SESSION),
+    *_text("session.SessionInvitationDispatch", "subject", paths=("meeting__tenant",)),
+    *_text(
+        "session.SessionInvitationRecipient",
+        "error",
+        "membership_role",
+        "name",
+        "email",
+        paths=("dispatch__meeting__tenant",),
+    ),
+    *_text("session.SessionMonthlyRate", "legal_basis", "name", paths=_SESSION),
+    *_text("session.SessionNiederschriftVorschlag", "vote_result", paths=("meeting__tenant",)),
+    *_text("session.SessionPaperVersionFile", "name", paths=("version__tenant",)),
+    *_text(
+        "session.SessionProtocol", "approval_note", "chair_name", "content", "recorder_name", paths=("meeting__tenant",)
+    ),
+    *_text("session.SessionProtocolCorrection", "decision_note", "reason", paths=("protocol__meeting__tenant",)),
+    *_text(
+        "session.SessionProtocolCorrection", "changes", paths=("protocol__meeting__tenant",), form=Speicherform.JSON
+    ),
+    *_text("session.SessionReminderLog", "recipients", paths=_SESSION, form=Speicherform.JSON),
+    *_text("session.SessionResolutionForwarding", "recipient", paths=("agenda_item__meeting__tenant",)),
+    *_text("session.SessionRole", "description", "name", paths=_SESSION),
+    *_text("session.SessionSubmissionUpload", "name", paths=_SESSION),
+    *_text("session.SessionTextBlock", "title", paths=_SESSION),
+)
+
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",

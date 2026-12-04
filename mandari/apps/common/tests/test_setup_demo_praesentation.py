@@ -210,7 +210,12 @@ class TestLeitstelleUndVerbindung:
         # Zweiter Lauf verwendet die Verbindung weiter
         ausfuehren("--profil", "stadtstaat")
         assert AdministrationConnection.objects.get(organization__slug=DEMO_ORG_SLUG).pk == verbindung.pk
-        assert SessionAPIToken.objects.filter(name=drehbuch.TOKEN_NAME).count() == 1
+        assert (
+            SessionAPIToken.objects.filter(
+                pk__in=pks_wo(SessionAPIToken.objects.filter(), "name", lambda w: w == (drehbuch.TOKEN_NAME))
+            ).count()
+            == 1
+        )
 
     def test_antrag_laesst_sich_einreichen(self) -> None:
         ausfuehren("--profil", "stadtstaat")
@@ -408,7 +413,9 @@ class TestReset:
             pk__in=pks_wo(Motion.objects.filter(), "title", lambda w: w == drehbuch.ANTRAG_TITEL)
         ).exists()
         assert not AdministrationConnection.objects.exists()
-        assert not SessionAPIToken.objects.filter(name=drehbuch.TOKEN_NAME).exists()
+        assert not SessionAPIToken.objects.filter(
+            pk__in=pks_wo(SessionAPIToken.objects.filter(), "name", lambda w: w == (drehbuch.TOKEN_NAME))
+        ).exists()
         assert not SessionMeeting.objects.filter(name__in=drehbuch.DREHBUCH_SITZUNGEN).exists()
         assert not SessionPaper.objects.filter(name__in=[v.name for v in drehbuch.VORLAGEN_A]).exists()
         assert not OParlSource.objects.filter(url__contains=f"/session/{DEMO_SESSION_SLUG}/").exists()

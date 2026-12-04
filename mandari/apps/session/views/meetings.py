@@ -398,7 +398,7 @@ class MeetingDetailView(SessionViewMixin, DetailView):
 
         # Files — NÖ-Anlagen nur für Berechtigte sichtbar
         # Ohne erkannten Text: Die Liste zeigt Name, Art und Größe
-        files = meeting.files.defer("text_content").order_by("name")
+        files = meeting.files.defer("text_content").order_by("created_at")
         files = files.visible_to(self.session_permissions)
         context["files"] = list(files)
         # Die öffentliche Fassung der Niederschrift ändert nur der Ablauf der Niederschrift (file_service)

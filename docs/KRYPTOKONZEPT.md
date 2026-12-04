@@ -108,7 +108,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | Abgeleitete Daten | Stand |
 |---|---|
 | Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Work-Anhänge, Unterlagen und Briefköpfe mit Umschlag je Datei (Schritt 3); Session-Dateien, Sitzungspakete, Exporte und Profilbilder folgen |
-| Extrahierter Text von Dateien (`text_content`) | Work verschlüsselt (`MotionDocument`); Session offen (offene Liste) |
+| Extrahierter Text von Dateien (`text_content`) | verschlüsselt (`MotionDocument`, `SessionFile`) |
 | Dokumente samt Fassungen und gemeinsamer Bearbeitung (Editor-Zustand) | verschlüsselt (`Motion`, `MotionRevision`, `FactionNotesState`), auch Titel, Zusammenfassung, Kommentare und Schlagwörter |
 | Postausgang (Mails mit Anhängen bis zum Versand) | verschlüsselt |
 | Ereignisjournal, Idempotenzschlüssel, Aufträge | enthalten keine Inhalte, nur Kennungen und Namen geänderter Felder (Vertrag A5) |
@@ -116,7 +116,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | Suchindex | Work hat keinen; die Suche über eigene Inhalte (#1698) legt nur einen mit dem Mandantenschlüssel verschlüsselten Index ab (Abschnitt 1.3) |
 | KI-Funktionen | bekommen Inhalte entschlüsselt nur im Speicher für die Anfrage; Verläufe werden nicht gespeichert, protokolliert werden nur Zähler |
 | Protokolle der Anwendung | ohne Inhalte (`docs/PROTOKOLLIERUNG.md`) |
-| Prüfprotokolle der Organisation (`FactionAuditLog`, `SessionAuditLog`) | Work verschlüsselt (Akteur, Objektbeschreibung, Änderungen, IP-Adresse, User-Agent; die Hash-Kette rechnet über die entschlüsselten Werte und bleibt prüfbar); Session offen |
+| Prüfprotokolle der Organisation (`FactionAuditLog`, `SessionAuditLog`) | verschlüsselt (Akteur bzw. Objektbeschreibung, Änderungen, IP-Adresse, User-Agent); die Hash-Kette rechnet über die entschlüsselten Werte und bleibt prüfbar |
 
 <details>
 <summary>Tabelle je Modell (Stand 02.12.2026)</summary>

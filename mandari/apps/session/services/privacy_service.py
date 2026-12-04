@@ -27,6 +27,8 @@ from typing import Any
 
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
+
 logger = logging.getLogger(__name__)
 
 # Defaults (Jahre); 0 = deaktiviert. Orientierung: gängige kommunale
@@ -574,7 +576,7 @@ def _allowance_and_device_sections(person: Any) -> dict[str, Any]:
                 "seriennummer": device.serial_number,
                 "ausgegeben_am": _iso(device.issued_at),
             }
-            for device in person.devices.order_by("label")
+            for device in sortiert(person.devices.all(), "label")
         ],
         "endgeraete_historie": [
             {

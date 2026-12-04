@@ -29,6 +29,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
@@ -112,12 +113,14 @@ class MonthlyAllowanceView(SessionViewMixin, TemplateView):
         if period is None:
             messages.error(self.request, f"{_INVALID_PERIOD} Angezeigt wird der laufende Monat.")
             period = timezone.localdate().replace(day=1)
-        allowances = list(_period_allowances(self, period))
+        allowances = sortiert(_period_allowances(self, period), "person__family_name", "rate__name")
 
-        assignments = (
-            SessionPersonMonthlyRate.objects.filter(person__tenant=self.session_tenant)
-            .select_related("person", "rate")
-            .order_by("person__family_name", "rate__name")
+        assignments = sortiert(
+            SessionPersonMonthlyRate.objects.filter(person__tenant=self.session_tenant).select_related(
+                "person", "rate"
+            ),
+            "person__family_name",
+            "rate__name",
         )
         context.update(
             {

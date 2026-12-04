@@ -59,6 +59,7 @@ prepare_database(PROJECT_DIR)
 from datetime import date  # noqa: E402
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionLegislativeTerm,
@@ -242,7 +243,11 @@ check("Alte Sitzung bleibt in alter Periode", meeting_old.legislative_term_id ==
 check(
     "Periodenwechsel im Audit-Log",
     SessionAuditLog.objects.filter(
-        tenant=tenant, model_name="SessionLegislativeTerm", changes__has_key="periodenwechsel"
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant, model_name="SessionLegislativeTerm"),
+            "changes",
+            lambda w: isinstance(w, dict) and ("periodenwechsel") in w,
+        )
     ).exists()
     or SessionAuditLog.objects.filter(tenant=tenant, model_name="SessionLegislativeTerm").exclude(changes={}).exists(),
 )
