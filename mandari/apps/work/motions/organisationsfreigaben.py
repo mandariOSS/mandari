@@ -38,6 +38,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
+
 from .models import Motion, OrganizationShare
 
 #: Mindestlänge und Trefferzahl der Suche im Verzeichnis
@@ -85,7 +87,11 @@ def verwaltet(membership: Any) -> bool:
 
 def in_parteisuche(organization: Any) -> bool:
     """Ist die Organisation in der Suche ihrer Partei zu finden (Standard: ja)?"""
-    return (getattr(organization, "settings", None) or {}).get(IN_PARTEISUCHE, True) is not False
+    return _eingetragen(getattr(organization, "settings", None))
+
+
+def _eingetragen(einstellungen: Any) -> bool:
+    return (einstellungen or {}).get(IN_PARTEISUCHE, True) is not False
 
 
 def zu_viele_neue(organization: Any) -> bool:
@@ -143,12 +149,15 @@ def _kandidaten(organization: Any) -> Any:
     return Organization.objects.filter(is_active=True).exclude(pk=organization.pk)
 
 
-def _auffindbare(organization: Any) -> Any:
-    """Kandidaten, die sich nicht aus der Suche ihrer Partei ausgetragen haben (ohne Schlüssel: auffindbar)."""
-    # Positiv formuliert: ein ``exclude(…=False)`` verwürfe unter SQL-NULL-Logik auch Organisationen ohne Schlüssel
-    return _kandidaten(organization).filter(
-        models.Q(**{f"settings__{IN_PARTEISUCHE}": True}) | ~models.Q(settings__has_key=IN_PARTEISUCHE)
-    )
+def _auffindbare(kandidaten: Any) -> Any:
+    """
+    Die ``kandidaten``, die sich nicht aus der Suche ihrer Partei ausgetragen haben (ohne Schlüssel: auffindbar).
+
+    ``Organization.settings`` ist verschlüsselt (#1695), die Datenbank kann nicht darin suchen: geprüft wird nach dem
+    Entschlüsseln. Deshalb erst in der Datenbank eingrenzen (Partei, Name, Kennung), dann diese Funktion.
+    """
+    ausgetragen = pks_wo(kandidaten, "settings", lambda einstellungen: not _eingetragen(einstellungen))
+    return kandidaten.exclude(pk__in=ausgetragen)
 
 
 def verzeichnis(organization: Any, suche: str) -> list[Any]:
@@ -160,13 +169,8 @@ def verzeichnis(organization: Any, suche: str) -> list[Any]:
     bedingung = _verzeichnis_q(organization)
     if len(suche) < SUCHE_MINDESTENS or bedingung is None:
         return []
-    return list(
-        _auffindbare(organization)
-        .filter(bedingung)
-        .filter(name__icontains=suche)
-        .distinct()
-        .order_by("name")[:VERZEICHNIS_TREFFER]
-    )
+    treffer = _kandidaten(organization).filter(bedingung).filter(name__icontains=suche)
+    return list(_auffindbare(treffer).distinct().order_by("name")[:VERZEICHNIS_TREFFER])
 
 
 def im_verzeichnis(organization: Any, kandidat: Any) -> bool:
@@ -174,7 +178,7 @@ def im_verzeichnis(organization: Any, kandidat: Any) -> bool:
     bedingung = _verzeichnis_q(organization)
     if bedingung is None:
         return False
-    return bool(_auffindbare(organization).filter(bedingung, pk=kandidat.pk).exists())
+    return bool(_auffindbare(_kandidaten(organization).filter(bedingung, pk=kandidat.pk)).exists())
 
 
 def per_kurzname(organization: Any, kurzname: str) -> Any:
