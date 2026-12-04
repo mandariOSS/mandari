@@ -1735,7 +1735,8 @@ jobs:
           VORLAGE: testvorlage-${{ hashFiles('mandari/**/migrations/*.py', 'mandari/uv.lock', 'mandari/mandari/settings*.py', 'scripts/testdb_vorlage.py', 'scripts/build_smoke_db_template.py', 'scripts/_smoke_db.py') }}
         run: |
           python scripts/ci_vorlage_holen.py "$VORLAGE" "$RUNNER_TEMP/vorrat"
-          python scripts/build_smoke_db_template.py "$RUNNER_TEMP/mandari-smoke-template.sqlite3" \n            --aus "$RUNNER_TEMP/vorrat/mandari-smoke-template.sqlite3"
+          python scripts/build_smoke_db_template.py "$RUNNER_TEMP/mandari-smoke-template.sqlite3" \
+            --aus "$RUNNER_TEMP/vorrat/mandari-smoke-template.sqlite3"
 
       - name: Beide OParl-Ausgaben prüfen (Testinstanz mit Demo-Daten)
         run: python -u scripts/oparl_validator.py --validator "$RUNNER_TEMP/oparl-validator-rs"
