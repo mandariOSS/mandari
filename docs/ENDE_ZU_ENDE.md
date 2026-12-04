@@ -1,17 +1,32 @@
 # Ende-zu-Ende-Verschlüsselung
 
 Was im Code steht. Entscheidung, Bedrohungsmodell und Abwägung MLS gegen Olm/Megolm:
-ADR Ende-zu-Ende-Verschlüsselung (`docs/adr/20261202-ende-zu-ende-verschluesselung.md`) (Issue #1697).
+[ADR Ende-zu-Ende-Verschlüsselung](adr/20261202-ende-zu-ende-verschluesselung.md) (Issue #1697).
 
 ## Umfang
 
-- **Inhaltsart:** Kommentare an Aufgaben (`TaskActivity` vom Typ `comment`). Ist die Verschlüsselung an, nimmt
-  `work.task.comment` keinen Klartext an (409), der Browser sendet `work.task.add_encrypted_comment` mit
-  Megolm-Chiffrat; das Feld `content` bleibt leer, das Chiffrat steht in `TaskActivity.e2e_inhalt`.
+- **Inhaltsarten:**
+  - Kommentare an Aufgaben (`TaskActivity` vom Typ `comment`): Ist die Verschlüsselung an, nimmt
+    `work.task.comment` keinen Klartext an (409), der Browser sendet `work.task.add_encrypted_comment` mit
+    Megolm-Chiffrat; `content` bleibt leer, das Chiffrat steht in `TaskActivity.e2e_inhalt`.
+  - Kommentare an Dokumenten (`MotionComment`) mit Antworten und der Notiz zu einem Änderungsvorschlag: Mitglieder
+    der Gruppe schreiben nur über `work.encrypted_comment.create` (der Editor sendet `e2e=1` an
+    `/documents/<id>/comment/`); `work.comment.create` lehnt ihren Klartext ab (409). Vorschlag und markierte Stelle
+    bleiben Dokumenttext. Gäste und Mitglieder anderer Organisationen gehören nicht zur Gruppe und kommentieren wie
+    bisher. Der Editor bekommt je Kommentar `e2e` (Ereignis, Art, Stelle, Autor) und entschlüsselt im Browser
+    (`frontend/e2e/kommentare.ts`); die Randspalte zeichnet der Server mit `work/e2e/_kommentar.html`.
+  - Diskussion der Sitzungsvorbereitung: Beiträge am TOP (`AgendaItemNote`) und Kommentare an der Vorlage
+    (`PaperComment`). Mitglieder der Gruppe schreiben nur über `work.encrypted_agenda_item_note.create` (die Seite
+    sendet `e2e: true` an `/meetings/<Sitzung>/notes/<TOP>/`); `work.agenda_item_note.create` und
+    `work.paper_comment.create` lehnen ihren Klartext ab (409). Sichtbar ist ein verschlüsselter Beitrag immer für die
+    Organisation; „Beratende Gremien“ bietet die Seite dann nicht an. Thread und Live-Verbindung liefern je Beitrag
+    `e2e`, der Browser prüft gegen den gewählten TOP bzw. dessen Vorlage.
 - **Schalter je Organisation:** `E2ERaum.aktiv`, gesetzt mit `work.organization.configure_encryption`
   (Organisationseinstellungen bearbeiten). Seite für alle Mitglieder mit „Aufgaben anzeigen“: `/work/<org>/e2e/`.
-- **Gruppe:** aktive Mitgliedschaften mit `tasks.view`; Identität je Mitgliedschaft (`@<Mitgliedschaft>:e2e.mandari`),
-  ein Raum je Organisation (`!kommentare-<Organisation>:e2e.mandari`).
+- **Gruppe:** aktive Mitgliedschaften (keine Gäste) mit einem der Rechte `tasks.view`, `motions.view` oder
+  `meetings.prepare` (`dienste.RECHTE_GRUPPE`); Identität je Mitgliedschaft (`@<Mitgliedschaft>:e2e.mandari`), ein
+  Raum je Organisation (`!kommentare-<Organisation>:e2e.mandari`). Der Klartext jedes Kommentars nennt Art und
+  Stelle (`{"art", "ort", "kommentar", "text"}`), der Browser prüft beides.
 
 ## Bausteine
 
@@ -23,6 +38,7 @@ ADR Ende-zu-Ende-Verschlüsselung (`docs/adr/20261202-ende-zu-ende-verschluessel
 | `mandari/apps/work/e2e/views.py` | Abfragen unter `/work/<org>/e2e/` (`status/`, `sync/`, `schluessel/`, `mitglieder/`, `sicherung/`, `sicherung/sitzungen/`, `tresor/`) und die Seite |
 | `mandari/apps/work/e2e/signale.py` | Deaktivierung oder Auslauf: Geräte, Einmalschlüssel und wartende Nachrichten entfallen |
 | `mandari/frontend/e2e/maschine.ts` | `@matrix-org/matrix-sdk-crypto-wasm`: einrichten, wiederherstellen, verschlüsseln, entschlüsseln, Bestätigung |
+| `mandari/frontend/e2e/vergleich.ts` | Emoji-Vergleich (SAS, `m.sas.v1`) zweier Mitglieder über Nachrichten an Geräte |
 | `mandari/frontend/e2e/tresor.ts` | Tresor: `SecretsBundle` mit AES-256-GCM, Schlüssel per HKDF-SHA-256 aus der erzeugten Passphrase (160 Bit) |
 | `mandari/frontend/e2e/lokal.ts` | Gerätedaten in `localStorage`, Löschen des Speichers, „gemeinsam genutztes Gerät“ beim Abmelden |
 | `mandari/frontend/alpine/e2e.ts` | Komponenten `e2eKommentar`, `e2eKommentarFormular`, `e2eEinrichtung` |
@@ -49,6 +65,10 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 
 ## Schutzregeln des Servers
 
+- **Frühere Sicherung:** Beim Neueinrichten bleiben die bisherige Sicherung und der bisherige Tresor 30 Tage
+  (`E2ETresor.vorher`, `vorher_bis`) oder bis `work.e2e_backup.discard_previous`. Mit der früheren Passphrase liest
+  ein eingerichtetes Gerät die Sitzungen daraus ein (Seite „Ende-zu-Ende-Verschlüsselung“), die frühere Identität
+  nicht.
 - **Ersetzen nur mit Passwort:** Eine bestehende Identität, Sicherung oder einen bestehenden Tresor ersetzt nur, wer
   das Passwort des Kontos mitschickt (`password`, sonst 403). Ein neues Gerät und eine neue Identität meldet der
   Server als Sicherheitshinweis auf der Kontoseite und per Mail.
@@ -63,19 +83,41 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
 
 ## Browser
 
-- Der Klartext ist `{"aufgabe", "kommentar", "text"}`; ein Kommentar an fremder Stelle oder mit einem Absender, den
-  die Bibliothek nicht bestätigt (`MismatchedSender`, oder anders als das angezeigte Mitglied), wird nicht angezeigt.
+- Der Klartext ist `{"text", "art", "ort", "kommentar", "bezug"}`: Art des Inhalts (`aufgabe`, `dokument`,
+  `vorgang`, `notiz`), Kennung des Objekts, Kennung des Kommentars und die genaue Stelle darin (`bezugFuer` in
+  `kommentare.ts`): `antwort_auf` (Kommentar, unter dem eine Antwort steht), `stelle` (Marke im Dokument, vergibt bei
+  Verschlüsselung der Browser), `markiert` und `vorschlag` (SHA-256 des markierten Texts bzw. des Vorschlags, Leerraum
+  zusammengefasst), `entscheidung` (Position der Fraktion). Der Browser vergleicht alles mit dem, was die Oberfläche
+  zeigt; ein Kommentar an fremder Stelle oder mit einem Absender, den die Bibliothek nicht bestätigt
+  (`MismatchedSender`, oder anders als das angezeigte Mitglied), wird nicht angezeigt. Ohne angezeigtes Mitglied
+  (ehemaliges Mitglied) steht der Vermerk „Absender nicht geprüft“. Das erste Format der Aufgaben
+  (`{"aufgabe", "kommentar", "text"}`) liest der Browser weiter.
+- Diskussion der Sitzungsvorbereitung: Der Browser schickt die Vorlage mit, an die er den Beitrag bindet (`paper`);
+  ordnet der Server den TOP einer anderen Vorlage zu, lehnt er mit 409 ab, statt einen unlesbaren Beitrag zu speichern.
+  Entschlüsselte Beiträge hält die Seite im Speicher (die Ersatzabfrage lädt den Thread alle paar Sekunden neu).
 - Wer seit dem letzten Senden von diesem Gerät neu mitlesen kann, bestätigt die Person vor dem Senden
   („Trotzdem senden“); bis dahin gehen keine Schlüssel an Neue.
 - Abläufe laufen nacheinander, auch über Tabs hinweg (Web Locks); der Abruf holt, bis das Postfach leer ist.
+- Bestätigen: per Emoji-Vergleich (`vergleich.ts`) oder nach dem Vergleich der Sicherheitsnummer. Beim
+  Emoji-Vergleich öffnen beide die Seite; wer anfragt, schickt `m.key.verification.request` an jedes Gerät der anderen
+  Person, das erste Gerät, das annimmt, zählt (die übrigen Anfragen zieht der Browser zurück). Die Anfragende startet
+  SAS, die andere Seite nimmt an; nach dem Schlüsseltausch zeigen beide sieben Symbole (deutsche Namen nach dem Index
+  der Spezifikation). „Stimmen überein“ sendet den MAC; mit ihm bestätigt die Bibliothek Gerät und Hauptschlüssel der
+  anderen Person und lädt die Signatur mit dem eigenen Nutzer-Signierschlüssel hoch. „Stimmen nicht überein“ bricht
+  mit `m.mismatched_sas` ab. Der Server sieht nur die Nachrichten des Protokolls (öffentliche Schlüssel, Commitment,
+  MAC), nie die Symbole. Die Seite fragt alle sechs Sekunden nach Anfragen, während eines Vergleichs alle 1,5
+  Sekunden, und nur, solange sie sichtbar ist.
 
 ## Folgen für andere Funktionen
 
 - Benachrichtigungen und Mails zu verschlüsselten Kommentaren nennen keinen Text.
-- Der Datenexport der Person enthält statt des Texts den Hinweis „Ende-zu-Ende verschlüsselt“ und unter
-  `e2e_geraete` die eingerichteten Geräte (ohne Schlüssel).
+- Der Datenexport der Person enthält statt des Texts den Hinweis „Ende-zu-Ende verschlüsselt“ (Aufgaben und
+  Dokumente) und unter `e2e_geraete` die eingerichteten Geräte ohne Schlüssel, auch in der HTML-Fassung.
 - Server-Suche und KI erreichen diese Inhalte nicht; KI nur mit Klartext aus dem Browser für eine Anfrage
   (`E2EMaschine.klartextFuerKi`, noch ohne Aufrufer).
+- Umhängen nach einer Neuveröffentlichung im RIS (`WORK_RIS_RELINK`, Standard aus): Verschlüsselte Beiträge am TOP
+  bzw. an der Vorlage sind an die bisherige Kennung gebunden und am Nachfolger nicht lesbar („gehört nicht an diese
+  Stelle“). Vor dem Einschalten bei Organisationen mit Ende-zu-Ende-Verschlüsselung klären.
 
 ## Betrieb
 
@@ -83,5 +125,9 @@ abgeholten öffentlichen Einmalschlüssel, damit eine Wiederholung dieselben erh
   die erzwungene Richtlinie des Reverse Proxy erlaubt heute `'unsafe-eval'`).
 - Das WebAssembly (`static/dist/assets/matrix_sdk_crypto_wasm_bg-*.wasm`, 4,9 MB, gepackt 1,8 MB) liefert
   WhiteNoise mit `application/wasm` aus; geladen wird es nur auf Seiten mit verschlüsselten Inhalten.
-- Tests: `apps/work/tests/test_befehle_e2e.py` (Server), `tests_e2e/test_e2e_kommentare.py` (Browser, echte
-  Kryptografie in mehreren Browserkontexten).
+- Zeitplan `apps.work.schedules.e2e_fruehere_sicherungen_loeschen` (alle `WORK_E2E_CLEANUP_INTERVAL_MINUTES`,
+  Standard 360 Minuten): frühere Schlüsselsicherung und früheren Tresor nach dem Neueinrichten nach 30 Tagen löschen,
+  auch wenn die Person die Seite nicht mehr öffnet.
+- Tests: `apps/work/tests/test_befehle_e2e.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py` (Server),
+  `tests_e2e/test_e2e_kommentare.py`, `test_e2e_antraege.py`, `test_e2e_vorbereitung.py`, `test_e2e_vergleich.py`
+  (Browser, echte Kryptografie in mehreren Browserkontexten).

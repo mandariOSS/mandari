@@ -169,7 +169,7 @@ def test_freischalten_in_der_oberflaeche_zeigt_die_meldung(client_for: Any, org:
     request.refresh_from_db()
     assert request.is_active is False
     assert any("Mitglieder-Limit erreicht" in str(message) for message in get_messages(response.wsgi_request))
-    assert User.objects.filter(email="anfrage@example.org").exists()
+    assert User.objects.mit_email("anfrage@example.org").exists()
 
 
 @pytest.mark.django_db

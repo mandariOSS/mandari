@@ -15,6 +15,8 @@ import pytest
 from django.contrib.messages import constants as message_levels
 from django.utils import timezone
 
+from apps.accounts.models import User
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import PermissionFactory
 from apps.tenants.models import CouncilParty, Membership, Role, UserInvitation
 from apps.work.notifications.models import Notification
@@ -106,7 +108,7 @@ def test_invite_guest_creates_account_and_respects_limit(org: Any, admin: Any, m
         org, admin, email="gast@example.org", note="Hallo", share_level="edit", document_ids=[], folder_ids=[]
     )
     assert result.message == "Gastzugang für gast@example.org wurde eingerichtet."
-    guest = Membership.objects.get(organization=org, user__email="gast@example.org")
+    guest = Membership.objects.get(organization=org, user__email_index=User.objects.email_index("gast@example.org"))
     assert guest.is_guest is True
     assert guest.invited_by == admin.user
     assert not guest.user.has_usable_password()
@@ -128,7 +130,9 @@ def test_invite_guest_creates_account_and_respects_limit(org: Any, admin: Any, m
             org, admin, email="zweiter@example.org", note="", share_level="view", document_ids=[], folder_ids=[]
         )
     assert "Gast-Limit" in str(excinfo.value)
-    assert not Membership.objects.filter(organization=org, user__email="zweiter@example.org").exists()
+    assert not Membership.objects.filter(
+        organization=org, user__email_index=User.objects.email_index("zweiter@example.org")
+    ).exists()
 
     # Reaktivierung eines Gastes unterliegt demselben Limit
     guest.is_active = False
@@ -161,7 +165,10 @@ def test_invite_guest_vergibt_an_fremden_dokumenten_hoechstens_die_eigene_stufe(
         folder_ids=[],
     )
 
-    assert MotionShare.objects.get(motion=fremd, user__email="gast@example.org").level == "comment"
+    assert (
+        MotionShare.objects.get(motion=fremd, user__email_index=User.objects.email_index("gast@example.org")).level
+        == "comment"
+    )
 
     # Mit Freigaberecht gilt die gewünschte Stufe
     services.invite_guest(
@@ -173,7 +180,10 @@ def test_invite_guest_vergibt_an_fremden_dokumenten_hoechstens_die_eigene_stufe(
         document_ids=[str(fremd.id)],
         folder_ids=[],
     )
-    assert MotionShare.objects.get(motion=fremd, user__email="zweiter@example.org").level == "edit"
+    assert (
+        MotionShare.objects.get(motion=fremd, user__email_index=User.objects.email_index("zweiter@example.org")).level
+        == "edit"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -297,13 +307,20 @@ def test_change_request_flow_with_escalation_guard(org: Any, admin: Any, editor:
     assert approved.status == "approved"
     assert approved.decided_by == admin
     assert list(member.roles.all()) == [admin_role]
-    assert Notification.objects.filter(recipient=member, title="Antrag genehmigt").exists()
+    assert Notification.objects.filter(
+        recipient=member,
+        pk__in=pks_wo(Notification.objects.filter(recipient=member), "title", lambda w: w == "Antrag genehmigt"),
+    ).exists()
 
     second = services.submit_change_request(org, member, "role_change", "Zurück", [str(plain_role.id)])
     rejected = services.reject_change_request(org, editor, second.id, "Nein")
     assert rejected.status == "rejected"
     assert rejected.decision_comment == "Nein"
-    assert Notification.objects.filter(recipient=member, message__contains="Kommentar: Nein").exists()
+    assert Notification.objects.filter(
+        pk__in=pks_wo(
+            Notification.objects.filter(recipient=member), "message", lambda w: ("Kommentar: Nein") in (w or "")
+        )
+    ).exists()
 
     third = services.submit_change_request(org, member, "permission_request", "Bitte", ["motions.share"])
     services.withdraw_change_request(org, member, third.id)

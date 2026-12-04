@@ -30,7 +30,7 @@ from ..befehle import ausfuehren, vorlagen
 from ..models import SessionPaper, SessionPaperVersion, SessionPaperVersionFile, SessionTenant, SessionUser
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
-from ..rechte.pruefung import Zugriff
+from ..rechte.pruefung import Zugriff, als_zugriff
 from ..services import file_service, file_version_service, paper_version_diff, paper_version_service
 
 _log_event = cast(Any, audit).log_event
@@ -123,7 +123,7 @@ class PaperVersionDetailView(_PaperVersionView):
         permissions = self.permissions()
         visible = paper_version_service.visible_entries(permissions, paper, version)
         older = SessionPaperVersion.objects.filter(paper=paper, number__lt=version.number)
-        if "view_non_public_papers" not in permissions:
+        if not als_zugriff(permissions).sieht_noe_vorlage(paper):
             older = older.filter(is_public=True)
         if not paper.is_public or not version.is_public:
             # Lesezugriff auf eine nichtöffentliche Fassung (Issue #221): nur Objekt, nie Inhalt

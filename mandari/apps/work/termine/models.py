@@ -18,9 +18,11 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from django.core.validators import URLValidator
 from django.db import models
 
 from apps.common.encryption import EncryptedTextField, EncryptionMixin
+from apps.common.feldverschluesselung import VerschluesseltesTextfeld
 
 
 class Termin(EncryptionMixin, models.Model):
@@ -39,13 +41,15 @@ class Termin(EncryptionMixin, models.Model):
     organization = models.ForeignKey(
         "tenants.Organization", on_delete=models.CASCADE, related_name="termine", verbose_name="Organisation"
     )
-    title = models.CharField(max_length=200, verbose_name="Titel")
+    title = VerschluesseltesTextfeld(max_length=200, verbose_name="Titel", einzeilig=True)
     start = models.DateTimeField(verbose_name="Beginn")
     end = models.DateTimeField(blank=True, null=True, verbose_name="Ende")
     all_day = models.BooleanField(default=False, verbose_name="Ganztägig")
-    location = models.CharField(max_length=500, blank=True, verbose_name="Ort")
+    location = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Ort", einzeilig=True)
     description_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Beschreibung")
-    video_url = models.URLField(max_length=500, blank=True, verbose_name="Link zur Videokonferenz")
+    video_url = VerschluesseltesTextfeld(
+        max_length=500, blank=True, verbose_name="Link zur Videokonferenz", einzeilig=True, validators=[URLValidator()]
+    )
     # Bezug zu einer Fraktionssitzung (etwa das Vorgespräch); der Termin bleibt, wenn die Sitzung gelöscht wird
     faction_meeting = models.ForeignKey(
         "work.FactionMeeting",
@@ -76,6 +80,10 @@ class Termin(EncryptionMixin, models.Model):
         related_name="angelegte_termine",
         verbose_name="Angelegt von",
     )
+    # Abgleich über CalDAV (Issue #1489, Schritt 3): Kennung (UID) und Name der Datei, die ein Kalenderprogramm für einen
+    # dort angelegten Termin gewählt hat. Verschlüsselt wie alle Inhalte; leer bei Terminen aus Work.
+    ical_uid_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Kennung im Kalenderprogramm")
+    ical_name_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Dateiname im Kalenderprogramm")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -86,7 +94,7 @@ class Termin(EncryptionMixin, models.Model):
         indexes = [models.Index(fields=["organization", "start"], name="work_termin_org_start")]
 
     def __str__(self) -> str:
-        return self.title
+        return str(self.title)
 
     def get_encryption_organization(self) -> Any:
         return self.organization
@@ -149,8 +157,8 @@ class Terminumfrage(EncryptionMixin, models.Model):
     organization = models.ForeignKey(
         "tenants.Organization", on_delete=models.CASCADE, related_name="terminumfragen", verbose_name="Organisation"
     )
-    title = models.CharField(max_length=200, verbose_name="Titel")
-    location = models.CharField(max_length=500, blank=True, verbose_name="Ort")
+    title = VerschluesseltesTextfeld(max_length=200, verbose_name="Titel", einzeilig=True)
+    location = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Ort", einzeilig=True)
     description_encrypted = EncryptedTextField(blank=True, null=True, verbose_name="Beschreibung")
     antwort_bis = models.DateField(blank=True, null=True, verbose_name="Antwort bis")
     abgeschlossen_am = models.DateTimeField(blank=True, null=True, verbose_name="Abgeschlossen am")
@@ -199,7 +207,7 @@ class Terminumfrage(EncryptionMixin, models.Model):
         indexes = [models.Index(fields=["organization", "abgeschlossen_am"], name="work_umfrage_org_offen")]
 
     def __str__(self) -> str:
-        return self.title
+        return str(self.title)
 
     def get_encryption_organization(self) -> Any:
         return self.organization
@@ -327,3 +335,32 @@ class UmfrageGastAntwort(models.Model):
 
     def __str__(self) -> str:
         return f"{self.vorschlag}: {self.get_wahl_display()}"
+
+
+class KalenderGeraet(EncryptionMixin, models.Model):
+    """
+    Zugang eines Kalenderprogramms für den Abgleich über CalDAV (Issue #1489, Schritt 3).
+
+    Je Gerät ein eigener Zugang: Benutzername ist die E-Mail-Adresse, das Passwort ist mit ``SECRET_KEY`` über die
+    Kennung des Zugangs signiert (``apps.work.termine.caldav_zugang``), es wird nicht gespeichert. Entfernen beendet
+    den Zugang sofort. Der Name (etwa „iPhone“) liegt verschlüsselt.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    membership = models.ForeignKey(
+        "tenants.Membership", on_delete=models.CASCADE, related_name="kalender_geraete", verbose_name="Mitglied"
+    )
+    name_encrypted = EncryptedTextField(verbose_name="Name")
+    created_at = models.DateTimeField(auto_now_add=True)
+    zuletzt_genutzt = models.DateTimeField(blank=True, null=True, verbose_name="Zuletzt genutzt")
+
+    class Meta:
+        verbose_name = "Kalenderprogramm (CalDAV)"
+        verbose_name_plural = "Kalenderprogramme (CalDAV)"
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"Kalenderprogramm {self.pk}"
+
+    def get_encryption_organization(self) -> Any:
+        return self.membership.organization

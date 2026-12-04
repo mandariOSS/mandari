@@ -15,8 +15,9 @@ Portalen genutzt werden:
   schlägt mit IntegrityError fehl (Muster aus Session-Issue #56).
 
 Sicherheit:
-- Verschlüsselte Felder (BinaryField/EncryptedTextField) werden niemals
-  im Klartext protokolliert — nur die Tatsache, DASS sie geändert wurden.
+- Verschlüsselte Felder (BinaryField/EncryptedTextField und die transparent
+  verschlüsselten Text- und JSON-Felder, Issue #1695) werden niemals im
+  Klartext protokolliert — nur die Tatsache, DASS sie geändert wurden.
 """
 
 import threading
@@ -115,9 +116,16 @@ def is_root_deleting(scope, pk) -> bool:
 # =============================================================================
 
 
+def _verschluesselt(field) -> bool:
+    """Binärfeld (Geheimtext) oder transparent verschlüsseltes Feld, dessen Attribut Klartext trägt."""
+    from apps.common.feldverschluesselung import VERSCHLUESSELTE_FELDKLASSEN
+
+    return isinstance(field, (models.BinaryField, *VERSCHLUESSELTE_FELDKLASSEN))
+
+
 def serialize_value(field, value):
     """Feldwert für das Änderungsprotokoll aufbereiten (nie Klartext-Sensitives)."""
-    if isinstance(field, models.BinaryField):
+    if _verschluesselt(field):
         # Deckt EncryptedTextField ab: niemals Inhalte protokollieren
         return MASKED if value else ""
     if value is None:
@@ -142,7 +150,7 @@ def build_changes(old_instance, new_instance, skip_fields=None) -> dict:
         new_value = getattr(new_instance, field.attname, None)
         if old_value == new_value:
             continue
-        if isinstance(field, models.BinaryField):
+        if _verschluesselt(field):
             # Nur die Tatsache der Änderung festhalten
             changes[field.name] = {"alt": MASKED, "neu": MASKED}
         else:

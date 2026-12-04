@@ -17,6 +17,8 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
+from apps.common.dateiverschluesselung import MAGIE
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import SessionAPIToken, SessionFile, SessionRole, SessionTenant, SessionUser
 from apps.session.services import file_service
@@ -77,14 +79,21 @@ def test_mehrere_dateien_hochladen_zufallsname_und_typ_vom_server(
     assert 'id="motion-attachments"' in html and "2 Anhänge hinzugefügt." in html
     assert "Lageplan Hauptstraße.pdf" in html and "Kosten.xlsx" in html
 
-    lageplan = MotionDocument.objects.get(motion=antrag, filename="Lageplan Hauptstraße.pdf")
+    lageplan = MotionDocument.objects.get(
+        pk__in=pks_wo(
+            MotionDocument.objects.filter(motion=antrag), "filename", lambda w: w == ("Lageplan Hauptstraße.pdf")
+        )
+    )
     assert lageplan.mime_type == "application/pdf"  # nicht die Angabe des Browsers
     assert lageplan.uploaded_by == autorin and lageplan.file_size == len(b"%PDF-1.4 Lageplan")
     speichername = str(lageplan.file.name)
     gespeichert = Path(speichername)
     assert speichername.startswith("motions/documents/")
     assert "Lageplan" not in gespeichert.name and gespeichert.suffix == ".pdf"
-    assert (ablage / speichername).read_bytes() == b"%PDF-1.4 Lageplan"
+    roh = (ablage / speichername).read_bytes()
+    assert roh.startswith(MAGIE) and b"Lageplan" not in roh  # im Speicher nur Geheimtext (#1695)
+    with lageplan.file.open("rb") as datei:
+        assert datei.read() == b"%PDF-1.4 Lageplan"
 
 
 def test_download_mit_originalnamen(org: Any, antrag: Motion, autorin: Any, client_for: Any) -> None:

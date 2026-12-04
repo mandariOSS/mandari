@@ -1,0 +1,64 @@
+{% extends "work/base_work.html" %}
+{% comment %}
+Auswertung der Antwortentwürfe (Issue #1488, Schritt 6): je Monat die Zahl der Entwürfe nach Art, die häufigsten
+Themen und die Themen, bei denen offene Punkte blieben, ohne Bezug zu Personen (apps.work.ris.auswertung). Kontext:
+uebersicht (Uebersicht mit monate, themen, themen_offen, gewaehlt). Ein Monat in der Tabelle führt auf ?monat=JJJJ-MM:
+Themen dann nur dieses Monats. Schlagworte erscheinen erst ab zwei Entwürfen.
+{% endcomment %}
+
+{% block page_title %}Auswertung der Anfragen{% endblock %}
+{% block gestaltung %}neu{% endblock %}
+
+{% block work_header %}
+<c-rahmen.kopfband titel="Auswertung der Anfragen" dicht data-testid="auswertung-kopf"
+    text="Zahlen und Themen Ihrer Antwortentwürfe der letzten zwölf Monate. Gespeichert sind nur Zahlen und einzelne Schlagworte, nie die Anfrage, der Entwurf, die offenen Punkte oder wer ihn erstellt hat.">
+    <c-slot name="aktionen"><c-ui.button href="{% url 'work:ris_anfrage' org_slug=organization.slug %}" variant="secondary" size="sm" icon="message-square-reply">Anfrage beantworten</c-ui.button></c-slot>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block work_content %}
+{% if not uebersicht.monate %}
+<c-rahmen.abschnitt titel="Noch keine Antwortentwürfe" class="max-w-2xl" data-testid="auswertung-leer">
+    <c-rahmen.satz eng>Sobald Ihre Organisation Antwortentwürfe erstellt, stehen hier je Monat Zahl, Themen und offene Punkte.</c-rahmen.satz>
+</c-rahmen.abschnitt>
+{% else %}
+<div class="grid gap-x-12 gap-y-8 xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] xl:items-start">
+    <c-rahmen.abschnitt titel="Entwürfe je Monat" titel_id="monate-titel" zusatz="{{ uebersicht.anzahl }} insgesamt" data-testid="auswertung-monate">
+        <table class="mt-2 w-full">
+            <thead>
+                <tr class="border-b border-gray-300 dark:border-gray-700">
+                    <c-ui.th dicht>Monat</c-ui.th>
+                    <c-ui.th dicht class="text-right">Bürgeranfragen</c-ui.th>
+                    <c-ui.th dicht class="text-right">Presseanfragen</c-ui.th>
+                    <c-ui.th dicht class="text-right">mit offenen Punkten</c-ui.th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200 dark:divide-gray-800 text-sm tabular-nums">
+                {% for m in uebersicht.monate %}
+                <tr{% if uebersicht.gewaehlt == m.monat %} class="bg-band-grau"{% endif %}>
+                    <td class="px-3 py-2"><c-ui.textlink href="?monat={{ m.monat|date:'Y-m' }}" aria-current="{% if uebersicht.gewaehlt == m.monat %}true{% else %}false{% endif %}">{{ m.monat|date:"F Y" }}</c-ui.textlink></td>
+                    <td class="px-3 py-2 text-right">{{ m.buerger }}</td>
+                    <td class="px-3 py-2 text-right">{{ m.presse }}</td>
+                    <td class="px-3 py-2 text-right">{{ m.mit_offenen_punkten }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if uebersicht.gewaehlt %}<p class="mt-2 text-sm"><c-ui.textlink href="?">Alle zwölf Monate</c-ui.textlink></p>{% endif %}
+    </c-rahmen.abschnitt>
+
+    <div class="min-w-0 space-y-8">
+        {% with zeitraum=uebersicht.gewaehlt|date:'F Y'|default:'zwölf Monate' %}
+        <c-rahmen.abschnitt titel="Häufigste Themen" titel_id="themen-titel" zusatz="{{ zeitraum }}" data-testid="auswertung-themen">
+            {% include "work/ris/partials/auswertung_themen.html" with themen=uebersicht.themen %}
+        </c-rahmen.abschnitt>
+        <c-rahmen.abschnitt titel="Dazu reichten die Ratsdaten nicht" titel_id="offen-titel" zusatz="{{ zeitraum }}" data-testid="auswertung-offen">
+            <c-rahmen.satz eng>Themen der Entwürfe, bei denen offene Punkte blieben: Hier fehlen Beschlüsse oder Unterlagen in den Ratsdaten.</c-rahmen.satz>
+            {% include "work/ris/partials/auswertung_themen.html" with themen=uebersicht.themen_offen %}
+        </c-rahmen.abschnitt>
+        {% endwith %}
+        <c-form.hinweis>Ein Schlagwort erscheint erst, wenn es in mindestens zwei Entwürfen vorkommt.</c-form.hinweis>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

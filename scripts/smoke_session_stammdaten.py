@@ -62,6 +62,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionInvitation,
@@ -199,16 +200,19 @@ resp = admin.post(
     },
 )
 check("Person angelegt -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-person = SessionPerson.objects.get(tenant=tenant, family_name="Mustermann")
+person = SessionPerson.objects.get(
+    pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Mustermann"))
+)
 check("Telefon über Accessor entschlüsselbar", person.get_phone_decrypted() == "0251 4920")
 check("IBAN über Accessor entschlüsselbar", person.get_bank_iban_decrypted() == IBAN)
 
 # DB-Rohwert: kein Klartext
 with connection.cursor() as cur:
-    cur.execute("SELECT bank_iban_encrypted, phone_encrypted FROM session_persons WHERE id = %s", [person.id.hex])
+    # Mit dem Personenschlüssel in den Feldern iban/telefon (Issue #1696)
+    cur.execute("SELECT iban, telefon FROM session_persons WHERE id = %s", [person.id.hex])
     raw_iban, raw_phone = cur.fetchone()
-check("IBAN in DB nicht im Klartext", raw_iban and IBAN.encode() not in bytes(raw_iban))
-check("Telefon in DB nicht im Klartext", raw_phone and b"0251 4920" not in bytes(raw_phone))
+check("IBAN in DB nicht im Klartext", raw_iban.startswith("enc:v1:p:") and IBAN not in raw_iban)
+check("Telefon in DB nicht im Klartext", raw_phone.startswith("enc:v1:p:") and "0251 4920" not in raw_phone)
 
 # Bankdaten-Sichtbarkeit: Admin sieht sie, Clerk (ohne manage_allowances)... clerk hat manage_attendance
 resp = admin.get(f"{base}/persons/{person.id}/")
@@ -251,7 +255,9 @@ resp = admin.post(
     f"{base}/persons/create/",
     {"given_name": "Max", "family_name": "Beispiel", "email": "max@example.org", "is_active": "on"},
 )
-person2 = SessionPerson.objects.get(tenant=tenant, family_name="Beispiel")
+person2 = SessionPerson.objects.get(
+    pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("Beispiel"))
+)
 
 # =============================================================================
 # Phase C: Besetzungs-CRUD + Nachrücker
@@ -381,7 +387,7 @@ resp = anon.post(
     },
 )
 check("Annahme -> Redirect ins Dashboard", resp.status_code == 302, f"got {resp.status_code}")
-new_user = User.objects.filter(email="neu@example.org").first()
+new_user = User.objects.mit_email("neu@example.org").first()
 check("Konto angelegt", new_user is not None)
 su_new = SessionUser.objects.filter(user=new_user, tenant=tenant).first()
 check("SessionUser angelegt", su_new is not None and su_new.is_active)

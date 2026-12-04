@@ -9,6 +9,8 @@ from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
+
 from .. import sitzung
 from ..models import (
     FactionAttendance,
@@ -167,8 +169,8 @@ def _get_meeting_context(view, meeting):
         Membership.objects.filter(organization=view.organization, is_active=True)
         .exclude(id__in=existing_ids)
         .select_related("user")
-        .order_by("user__last_name", "user__first_name")
     )
+    available_members = sortiert(available_members, "user__last_name", "user__first_name")
 
     # Protocol entries (sidebar summary) — NÖ strikt (Issue #64):
     # Einträge zu NÖ-TOPs erscheinen für Nicht-Vereidigte nirgends

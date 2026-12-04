@@ -367,7 +367,9 @@ def test_bisherige_ziele_werden_gefunden() -> None:
 def test_kein_eintrag_der_bisherigen_navigation_fehlt(neu: Organization, admin: Any, client_for: Any) -> None:
     client = client_for(admin.user)
     html = _html(client.get(_url("dashboard", neu)))
-    ziele = [name for name in _bisherige_ziele() if name != "guest_documents"]  # nur für Gäste, Test unten
+    # guest_documents nur für Gäste (Test unten); suche nur mit WORK_SUCHE=aktiv, im neuen Rahmen dann über das
+    # Suchfeld und Strg K (test_suche_eigene_inhalte.py)
+    ziele = [name for name in _bisherige_ziele() if name not in ("guest_documents", "suche")]
     # „Ratsinformation › Sitzungen“ steht nur an einer Stelle: Reiter „Alle Gremien“ auf „Sitzungen“ (Issue #951)
     reiter_sitzungen = _teil(_html(client.get(_url("meetings", neu))), '<nav aria-label="Sitzungen"', "</nav>")
     fehlend = [name for name in ziele if f'"{_url(name, neu)}"' not in html + reiter_sitzungen]

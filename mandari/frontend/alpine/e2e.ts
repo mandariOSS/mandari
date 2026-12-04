@@ -5,7 +5,9 @@
  *   Text nur als Text (`x-text`, nie als HTML). Prüft, dass er an diese Stelle gehört und vom genannten Mitglied stammt.
  * - `e2eKommentarFormular`: das Eingabefeld im Panel, wenn die Organisation verschlüsselt. Verschlüsselt vor dem
  *   Senden; der Server erhält nur Chiffrat (Panel-Aktion `add_encrypted_comment`).
- * - `e2eEinrichtung`: die Seite „Ende-zu-Ende-Verschlüsselung“ (einrichten, wiederherstellen, Geräte, Bestätigung).
+ * - `e2eEinrichtung`: die Seite „Ende-zu-Ende-Verschlüsselung“ (einrichten, wiederherstellen, Geräte, Bestätigung
+ *   per Sicherheitsnummer oder Emoji-Vergleich). Solange sie offen und sichtbar ist, fragt sie in kurzem Takt nach
+ *   Anfragen zum Emoji-Vergleich und führt einen laufenden Vergleich weiter (`../e2e/vergleich`).
  *
  * Die Bibliothek (WebAssembly) lädt erst, wenn eine dieser Komponenten sie braucht (`import()` von `../e2e/maschine`).
  */
@@ -13,6 +15,25 @@
 import { defineComponent } from '../js/alpine/component'
 
 type Maschinenmodul = typeof import('../e2e/maschine')
+type Ort = import('../e2e/maschine').Ort
+type Vergleich = import('../e2e/vergleich').Vergleich
+type Zeichen = import('../e2e/vergleich').Zeichen
+
+/** Takt der Seite in Millisekunden; ohne laufenden Vergleich fragt sie nur jeden vierten Takt nach Anfragen */
+const TAKT = 1500
+const RUHETAKTE = 4
+
+/**
+ * Der laufende Emoji-Vergleich der Seite. Außerhalb von Alpine: Die Objekte der Bibliothek (WebAssembly) dürfen nicht
+ * in einen reaktiven Proxy. Schritte laufen nacheinander (Takt und Knöpfe greifen auf denselben Vergleich zu).
+ */
+let laufend: Vergleich | null = null
+let vergleichKette: Promise<unknown> = Promise.resolve()
+function nacheinander<T>(ablauf: () => Promise<T>): Promise<T> {
+  const ergebnis = vergleichKette.then(ablauf, ablauf)
+  vergleichKette = ergebnis.catch(() => undefined)
+  return ergebnis
+}
 
 let modul: Promise<Maschinenmodul> | null = null
 function maschinenmodul(): Promise<Maschinenmodul> {
@@ -49,7 +70,19 @@ export const e2eKommentar = defineComponent(() => ({
         this.hinweis = 'Verschlüsselt. Richten Sie dieses Gerät ein, um den Kommentar zu lesen.'
         return
       }
-      const ergebnis = await maschine.entschluesseln(ereignis, daten.aufgabe || '', daten.kommentar || '')
+      const { bezugFuer } = await import('../e2e/kommentare')
+      const ort = {
+        art: (daten.art || 'aufgabe') as Ort['art'],
+        ort: daten.ort || '',
+        // Genaue Stelle, wie die Liste den Kommentar zeigt (unter welchem Kommentar, welche Marke, welcher Text)
+        bezug: await bezugFuer({
+          antwortAuf: daten.antwortAuf,
+          stelle: daten.stelle,
+          markiert: daten.markiert,
+          vorschlag: daten.vorschlag,
+        }),
+      }
+      const ergebnis = await maschine.entschluesseln(ereignis, ort, daten.kommentar || '')
       // Absender, den die Bibliothek bestätigt, gegen das angezeigte Mitglied (aus der Aufgabe, nicht aus dem Chiffrat)
       if (ergebnis.code === FALSCHER_ABSENDER || (daten.autor && ergebnis.absender !== daten.autor)) {
         this.zustand = 'fehler'
@@ -57,6 +90,7 @@ export const e2eKommentar = defineComponent(() => ({
         return
       }
       this.text = ergebnis.text
+      if (!daten.autor) this.vermerk = 'Von einem ehemaligen Mitglied, Absender nicht geprüft'
       if (ergebnis.code === NICHT_GESICHERT) this.vermerk = 'Aus der Schlüsselsicherung, Echtheit nicht gesichert'
       else if (ergebnis.code === BESTAETIGUNG_VERLETZT) this.vermerk = 'Bestätigte Identität des Absenders geändert'
       else if (ergebnis.code === GERAET_UNBEKANNT || ergebnis.code === GERAET_UNSIGNIERT)
@@ -100,7 +134,8 @@ export const e2eKommentarFormular = defineComponent(() => ({
         return
       }
       const kommentar = crypto.randomUUID()
-      const chiffrat = await maschine.verschluesseln(text, daten.aufgabe || '', kommentar, this.bestaetigt)
+      const ort = { art: 'aufgabe' as const, ort: daten.aufgabe || '' }
+      const chiffrat = await maschine.verschluesseln(text, ort, kommentar, this.bestaetigt)
       await window.htmx.ajax('post', daten.url || '', {
         target: '#panel-activity',
         swap: 'innerHTML',
@@ -151,17 +186,139 @@ export const e2eEinrichtung = defineComponent(() => ({
   passphraseAnzeige: '',
   /** Passwort des Kontos, nur zum Ersetzen bestehender Schlüssel („Passphrase verloren“) */
   passwort: '',
+  /** Frühere Sicherung nach einem Neueinrichten: gilt bis (ISO-Zeit) oder leer */
+  vorherige: '',
+  /** Dasselbe als Datum für die Anzeige (der CSP-Build von Alpine wertet `new Date(…)` nicht aus) */
+  vorherigeBis: '',
+  vorherPassphrase: '',
   aufbewahrt: false,
   eingabe: '',
   gemeinsam: false,
   meldung: '',
   fehler: '',
+  /** Emoji-Vergleich für die Anzeige: mit wem, welcher Schritt, welche Symbole */
+  vergleich: null as { name: string; schritt: string; symbole: Zeichen[] } | null,
+  takt: 0,
+  takte: 0,
+  imTakt: false,
+
+  /** Datum der Einrichtung eines Geräts („03.12.2026“); im Template ohne `new Date` (CSP-Build von Alpine, #172) */
+  datum(iso: string): string {
+    return new Date(iso).toLocaleDateString('de-DE')
+  },
 
   org: '',
 
   async init(): Promise<void> {
     this.org = this.$el.dataset.org || ''
     await this.neuLaden()
+    this.takt = window.setInterval(() => void this.horchen(), TAKT)
+  },
+
+  destroy(): void {
+    window.clearInterval(this.takt)
+    laufend = null
+  },
+
+  /** Takt: laufenden Vergleich weiterführen, sonst gelegentlich nach eingegangenen Anfragen sehen. */
+  async horchen(): Promise<void> {
+    if (this.imTakt || this.laden || !this.eingerichtet || this.passphrase || document.hidden) return
+    this.takte += 1
+    if (!laufend && this.takte % RUHETAKTE !== 0) return
+    this.imTakt = true
+    try {
+      await nacheinander(async () => {
+        if (!laufend) {
+          const { E2EMaschine } = await maschinenmodul()
+          const maschine = await E2EMaschine.fuer(this.org)
+          if (!maschine) return
+          await maschine.synchronisieren()
+          const { Vergleich } = await import('../e2e/vergleich')
+          const andere = this.mitglieder.filter((m) => m.eingerichtet && !m.ich).map((m) => m.kennung)
+          laufend = Vergleich.eingegangen(maschine, andere)[0] || null
+        }
+        await this.vergleichWeiter()
+      })
+    } catch (fehler) {
+      // Ohne laufenden Vergleich fragt die Seite nur still nach (etwa während eine Aktion die Maschine neu lädt)
+      if (laufend) this.fehler = meldungAus(fehler)
+      else console.warn('Ende-zu-Ende-Verschlüsselung: Abfrage gescheitert', fehler)
+    } finally {
+      this.imTakt = false
+    }
+  },
+
+  /** Den laufenden Vergleich einen Schritt weiterführen und die Anzeige nachziehen. */
+  async vergleichWeiter(): Promise<void> {
+    const vergleich = laufend
+    if (!vergleich) return
+    const schritt = await vergleich.weiter()
+    const name = this.mitglieder.find((m) => m.kennung === vergleich.kennung)?.name || 'Das Mitglied'
+    if (schritt === 'fertig' || schritt === 'abgebrochen') {
+      laufend = null
+      this.vergleich = null
+      if (schritt === 'abgebrochen') {
+        this.fehler = vergleich.grund
+        return
+      }
+      await this.neuLaden()
+      this.meldung = `Emojis stimmen überein: ${name} ist bestätigt.`
+      return
+    }
+    this.vergleich = { name, schritt, symbole: vergleich.symbole.map((z) => ({ ...z })) }
+  },
+
+  async vergleichStarten(kennung: string): Promise<void> {
+    await this.arbeiten(
+      () =>
+        nacheinander(async () => {
+          const { E2EMaschine } = await maschinenmodul()
+          const maschine = await E2EMaschine.fuer(this.org)
+          if (!maschine) throw new Error('Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung nicht eingerichtet.')
+          const { Vergleich } = await import('../e2e/vergleich')
+          if (laufend) await laufend.abbrechen()
+          laufend = await Vergleich.anfragen(maschine, kennung)
+          await this.vergleichWeiter()
+        }),
+      true,
+    )
+  },
+
+  async vergleichAnnehmen(): Promise<void> {
+    await this.arbeiten(
+      () =>
+        nacheinander(async () => {
+          await laufend?.annehmen()
+          await this.vergleichWeiter()
+        }),
+      true,
+    )
+  },
+
+  async vergleichBestaetigen(): Promise<void> {
+    await this.arbeiten(
+      () =>
+        nacheinander(async () => {
+          await laufend?.bestaetigen()
+          await this.vergleichWeiter()
+        }),
+      true,
+    )
+  },
+
+  /** Ablehnen, abbrechen oder „Stimmen nicht überein“ (`abweichend`): Die andere Seite erfährt es. */
+  async vergleichAbbrechen(abweichend = false): Promise<void> {
+    await this.arbeiten(
+      () =>
+        nacheinander(async () => {
+          const vergleich = laufend
+          laufend = null
+          this.vergleich = null
+          await vergleich?.abbrechen(abweichend)
+          if (abweichend) this.fehler = 'Die Symbole stimmten nicht überein. Niemand wurde bestätigt.'
+        }),
+      true,
+    )
   },
 
   async neuLaden(): Promise<void> {
@@ -172,6 +329,8 @@ export const e2eEinrichtung = defineComponent(() => ({
       const status = await E2EMaschine.status(this.org)
       this.aktiv = status.aktiv
       this.tresor = status.tresor
+      this.vorherige = status.vorherige || ''
+      this.vorherigeBis = this.vorherige ? new Date(this.vorherige).toLocaleDateString('de-DE') : ''
       this.kennung = status.kennung
       this.geraete = status.geraete
       const maschine = await E2EMaschine.fuer(this.org, true)
@@ -254,6 +413,30 @@ export const e2eEinrichtung = defineComponent(() => ({
     })
   },
 
+  async vorherigeEinlesen(): Promise<void> {
+    await this.arbeiten(async () => {
+      const { passphraseLesen } = await import('../e2e/tresor')
+      const passphrase = passphraseLesen(this.vorherPassphrase)
+      if (!passphrase) throw new Error('Die Passphrase hat 32 Zeichen (Buchstaben und Ziffern).')
+      const { E2EMaschine } = await maschinenmodul()
+      const maschine = await E2EMaschine.fuer(this.org)
+      if (!maschine) throw new Error('Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung nicht eingerichtet.')
+      const anzahl = await maschine.vorherigeEinlesen(passphrase)
+      this.vorherPassphrase = ''
+      this.meldung = `${anzahl} frühere Schlüssel eingelesen. Frühere Kommentare sind auf diesem Gerät wieder lesbar.`
+    })
+  },
+
+  async vorherigeVerwerfen(): Promise<void> {
+    if (!window.confirm('Frühere Schlüsselsicherung endgültig löschen?')) return
+    await this.arbeiten(async () => {
+      const { befehl } = await import('../e2e/schnittstelle')
+      await befehl(this.org, 'work.e2e_backup.discard_previous', {})
+      this.meldung = 'Frühere Schlüsselsicherung gelöscht.'
+      await this.neuLaden()
+    })
+  },
+
   async bestaetigen(kennung: string): Promise<void> {
     await this.mitMaschine((m) => m.bestaetigen(kennung), 'Bestätigt.')
   },
@@ -299,7 +482,22 @@ export const e2eEinrichtung = defineComponent(() => ({
     })
   },
 
-  async arbeiten(ablauf: () => Promise<void>): Promise<void> {
+  /**
+   * Eine Aktion der Seite ausführen. Während eines Emoji-Vergleichs nur dessen eigene Schritte (`imVergleich`): Jede
+   * andere Aktion lädt die Maschine neu, und die neue holte die Nachrichten des Vergleichs ab.
+   */
+  async arbeiten(ablauf: () => Promise<void>, imVergleich = false): Promise<void> {
+    if (laufend && !imVergleich) {
+      if (this.vergleich?.schritt !== 'anfrage') {
+        this.fehler = 'Bitte beenden Sie zuerst den Emoji-Vergleich.'
+        return
+      }
+      // Eine eingegangene, noch nicht angenommene Anfrage: ablehnen (die andere Seite erfährt es) und weitermachen
+      const anfrage = laufend
+      laufend = null
+      this.vergleich = null
+      await nacheinander(() => anfrage.abbrechen()).catch(() => undefined)
+    }
     this.arbeitet = true
     this.fehler = ''
     this.meldung = ''

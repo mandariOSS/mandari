@@ -88,6 +88,8 @@ REITER: tuple[Reiter, ...] = (
             Seite("datenschutz", "Datenschutz", "privacy_settings", SETTINGS),
             Seite("zugaenge", "Einreichungs-Zugänge", "settings_api_tokens", SETTINGS),
             Seite("protokolldienst", "Protokolldienst", "settings_protokolldienst", SETTINGS),
+            # Single Sign-on über den Identitätsdienst der Verwaltung (Issue #95)
+            Seite("anmeldedienst", "Anmeldedienst (SSO)", "settings_sso", SETTINGS),
             # Eigene Anwendungen über die Anmeldung von mandari (Issue #1591), nur bei eingeschaltetem Anbieter
             Seite("anwendungen", "Anwendungen", "settings_applications", SETTINGS),
         ),

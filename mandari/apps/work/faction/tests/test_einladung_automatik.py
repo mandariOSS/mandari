@@ -14,6 +14,7 @@ import pytest
 from django.core import mail
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import pks_wo, verschluesseln
 from apps.work.faction.invitations import (
     dispatch_invitations,
     dispatch_invitations_once,
@@ -275,8 +276,18 @@ def test_neue_sitzung_ohne_zu_und_absagen_ausser_eingeschaltet(org: Any, make_me
     client.post(url, {**felder, "title": "Ohne Rückmeldung"})
     client.post(url, {**felder, "title": "Mit Rückmeldung", "rsvp_enabled": "on"})
 
-    assert FactionMeeting.objects.get(title="Ohne Rückmeldung").rsvp_enabled is False
-    assert FactionMeeting.objects.get(title="Mit Rückmeldung").rsvp_enabled is True
+    assert (
+        FactionMeeting.objects.get(
+            pk__in=pks_wo(FactionMeeting.objects.filter(), "title", lambda w: w == "Ohne Rückmeldung")
+        ).rsvp_enabled
+        is False
+    )
+    assert (
+        FactionMeeting.objects.get(
+            pk__in=pks_wo(FactionMeeting.objects.filter(), "title", lambda w: w == "Mit Rückmeldung")
+        ).rsvp_enabled
+        is True
+    )
 
 
 @pytest.mark.django_db
@@ -333,7 +344,9 @@ def test_ausschalten_laesst_vorhandene_zu_und_absagen_unveraendert_und_sichtbar(
     meeting = _meeting(org, start=MONTAG_18 + timedelta(days=400), rsvp_enabled=True)
     FactionAttendance.objects.filter(meeting=meeting, membership=chair).update(status="confirmed")
     FactionAttendance.objects.filter(meeting=meeting, membership=mitglied).update(
-        status="declined", response_message="Im Urlaub", responded_at=MONTAG_18
+        status="declined",
+        response_message=verschluesseln(org, "work.FactionAttendance.response_message", "Im Urlaub"),
+        responded_at=MONTAG_18,
     )
     vorher = _teilnahmen(meeting)
     action = reverse("work:faction_action", kwargs={"org_slug": org.slug, "meeting_id": meeting.id})

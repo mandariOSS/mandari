@@ -52,6 +52,7 @@ from django.db import transaction
 from django.db.models import Count, Max, OuterRef, Subquery
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import sortiert
 from apps.session import audit
 from apps.session.models import (
     SessionAgendaItem,
@@ -64,8 +65,8 @@ from apps.session.models import (
     SessionVote,
 )
 from apps.session.protokolldienst import meldungen as protokolldienst
+from apps.session.rechte.pruefung import als_zugriff, zugriff_fuer
 from apps.session.services import attendance_service, participation_service, protocol_lock, voting_service
-from apps.session.visibility import NON_PUBLIC_MEETINGS
 
 #: Recht, das Cockpit zu steuern (Sitzungsleitung, Protokollführung)
 CONTROL_PERMISSION = "conduct_meetings"
@@ -169,7 +170,6 @@ def meeting_for_viewer(user: Any, tenant_slug: str, meeting_id: str) -> Any:
     nichtöffentliche Sitzungen nur mit dem NÖ-Recht. Eine ID, die keine UUID ist, findet keine Sitzung.
     """
     from apps.common.params import uuid_param
-    from apps.session.permissions import SessionPermissionChecker
 
     if not getattr(user, "is_authenticated", False):
         return None
@@ -178,12 +178,14 @@ def meeting_for_viewer(user: Any, tenant_slug: str, meeting_id: str) -> Any:
         return None
     session_user = (
         SessionUser.objects.filter(user=user, tenant__slug=tenant_slug, tenant__is_active=True, is_active=True)
+        .select_related("tenant")
         .prefetch_related("roles")
         .first()
     )
     if session_user is None:
         return None
-    permissions = SessionPermissionChecker(session_user).permissions
+    # Wie die Seite: der Zugriff der Person nach der zentralen Prüfung (#773)
+    permissions = zugriff_fuer(session_user)
     if VIEW_PERMISSION not in permissions:
         return None
     return (
@@ -230,7 +232,7 @@ def _ordered(items: list[SessionAgendaItem], include_non_public: bool) -> list[S
 def _visible_items(
     meeting: SessionMeeting, all_items: list[SessionAgendaItem], permissions: Collection[str]
 ) -> list[SessionAgendaItem]:
-    include_non_public = NON_PUBLIC_MEETINGS in permissions
+    include_non_public = als_zugriff(permissions).sieht_noe_sitzung(meeting)
     if not include_non_public and not meeting.is_public:
         return []
     return _ordered(all_items, include_non_public)
@@ -315,8 +317,10 @@ def build_state(meeting: SessionMeeting, permissions: Collection[str], *, versio
     vote_item = next((item for item in items if item.vote_open), None)
 
     attendances: list[SessionAttendance] = list(
-        participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting).order_by(
-            "person__family_name", "person__given_name"
+        sortiert(  # Namen verschlüsselt (#1696)
+            participation_service.with_disruptions(meeting.attendances.select_related("person"), meeting),
+            "person__family_name",
+            "person__given_name",
         )
     )
     show_mode = participation_service.show_mode(meeting, attendances)
@@ -421,8 +425,11 @@ def _open_vote_item(meeting: SessionMeeting) -> SessionAgendaItem | None:
 
 
 def _hidden(item: SessionAgendaItem, permissions: Collection[str]) -> bool:
-    """Nichtöffentlicher TOP, den die Person ohne NÖ-Recht nicht sieht."""
-    return not item.is_public and NON_PUBLIC_MEETINGS not in permissions
+    """
+    Nichtöffentlicher TOP, den die Person ohne NÖ-Recht nicht sieht. Die Sperren folgen der Sicht (auch über einen
+    Geltungsbereich, #773); das Recht zu steuern (``conduct_meetings``) kommt weiter nur aus Rollen im ganzen Mandanten.
+    """
+    return not item.is_public and not als_zugriff(permissions).sieht_noe_sitzung(item.meeting)
 
 
 def _ensure_no_open_vote(meeting: SessionMeeting, permissions: Collection[str]) -> None:
@@ -440,7 +447,7 @@ def _ensure_running_visible(meeting: SessionMeeting, permissions: Collection[str
     Ohne NÖ-Recht kein Eingriff in den nichtöffentlichen Teil: Ein dort aufgerufener TOP endet nicht durch den
     Aufruf eines anderen TOP oder das Schließen der Sitzung, sondern nur durch jemanden, der ihn sieht.
     """
-    if NON_PUBLIC_MEETINGS in permissions:
+    if als_zugriff(permissions).sieht_noe_sitzung(meeting):
         return
     if _running(meeting).filter(is_public=False).exists():
         raise CockpitError(

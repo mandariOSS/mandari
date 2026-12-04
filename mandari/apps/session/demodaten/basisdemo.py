@@ -25,6 +25,7 @@ from apps.common.demo_daten import (
     DEMO_USERS,
     termin_am_sitzungstag,
 )
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen
 from apps.session.models import (
     SessionAgendaItem,
     SessionApplication,
@@ -142,12 +143,13 @@ def musterstadt_anlegen(
     person_keys = list(personen.keys())
     for idx, key in enumerate(person_keys):
         oparl_person = personen[key]
+        # Namen verschlüsselt (#1696): gefunden wird über die OParl-Person
         person, _ = SessionPerson.objects.update_or_create(
             tenant=tenant,
-            given_name=oparl_person.given_name,
-            family_name=oparl_person.family_name,
+            oparl_person=oparl_person,
             defaults={
-                "oparl_person": oparl_person,
+                "given_name": oparl_person.given_name,
+                "family_name": oparl_person.family_name,
                 "email": f"{key}@{DEMO_EMAIL_DOMAIN}",
                 "is_active": True,
                 "start_date": DEMO_START_DATE,
@@ -300,9 +302,11 @@ def musterstadt_anlegen(
     ]
     applications: dict[str, SessionApplication] = {}
     for title, app_type, status, justification, resolution, financial in applications_def:
-        application, _ = SessionApplication.objects.update_or_create(
+        application, _ = aktualisieren_oder_anlegen(
+            SessionApplication.objects,
+            "title",
+            title,
             tenant=tenant,
-            title=title,
             defaults={
                 "application_type": app_type,
                 "status": status,

@@ -103,7 +103,8 @@ def test_anlegen_und_loeschen(tenant: SessionTenant, rollen: dict[str, SessionRo
     daten["can_view_meetings"] = "on"
     antwort = client.post(reverse("admin:session_sessionrole_add"), daten)
     assert antwort.status_code == 302
-    neu = SessionRole.objects.get(tenant=tenant, name="Ausschussbetreuung")
+    # Der Name ist verschlüsselt (#1695): in Python vergleichen statt in der Datenbank
+    (neu,) = [rolle for rolle in SessionRole.objects.filter(tenant=tenant) if rolle.name == "Ausschussbetreuung"]
     assert neu.can_view_meetings and not neu.can_edit_meetings and neu.color == "#123456"
     assert SessionAuditLog.objects.filter(tenant=tenant, object_id=neu.pk).exists()
 

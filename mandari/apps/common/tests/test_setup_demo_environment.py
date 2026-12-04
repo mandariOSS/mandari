@@ -21,8 +21,10 @@ from django.core.management import call_command
 from django.db.models import Model
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import ist_sitzungstag
 from apps.common.demo_daten import ostersonntag as _ostersonntag
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.management.commands import setup_demo_environment as basisdemo
 from apps.common.management.commands.setup_demo_environment import (
     DEMO_ANKUENDIGUNG,
@@ -136,7 +138,13 @@ class TestBasisdemo:
 
     def test_antrag_steht_auf_der_tagesordnung_der_ratssitzung(self) -> None:
         self.aufbauen()
-        antrag = SessionApplication.objects.get(tenant__slug=DEMO_SESSION_SLUG, title=DEMO_ANTRAG_TRINKBRUNNEN)
+        antrag = SessionApplication.objects.get(
+            pk__in=pks_wo(
+                SessionApplication.objects.filter(tenant__slug=DEMO_SESSION_SLUG),
+                "title",
+                lambda w: w == (DEMO_ANTRAG_TRINKBRUNNEN),
+            )
+        )
         assert antrag.status == "converted"
         vorlage = SessionPaper.objects.get(source_application=antrag)
         assert vorlage.status == "scheduled"
@@ -149,7 +157,9 @@ class TestBasisdemo:
 
     def test_sitzung_vorbereiten_zeigt_dokumente_aus_dem_ris(self) -> None:
         self.aufbauen()
-        vorsitz = Membership.objects.get(organization__slug=DEMO_ORG_SLUG, user__email=DEMO_USERS["vorsitz"]["email"])
+        vorsitz = Membership.objects.get(
+            organization__slug=DEMO_ORG_SLUG, user__email_index=User.objects.email_index(DEMO_USERS["vorsitz"]["email"])
+        )
         rat3 = OParlMeeting.objects.get(external_id=_ext("meeting", "rat-3"))
         daten = load_preparation_data(vorsitz.organization, vorsitz, rat3)
         dateien = {
@@ -175,11 +185,22 @@ class TestBasisdemo:
         )
         self.aufbauen()
         vorher = {m.__name__: m._default_manager.count() for m in modelle}
-        vorlage = SessionPaper.objects.get(source_application__title=DEMO_ANTRAG_TRINKBRUNNEN)
+        # Der Titel ist verschlüsselt (#1695): verglichen wird nach dem Laden
+        vorlage = next(
+            p
+            for p in SessionPaper.objects.exclude(source_application=None).select_related("source_application")
+            if p.source_application is not None and p.source_application.title == DEMO_ANTRAG_TRINKBRUNNEN
+        )
 
         self.aufbauen()
         assert {m.__name__: m._default_manager.count() for m in modelle} == vorher
-        antrag = SessionApplication.objects.get(tenant__slug=DEMO_SESSION_SLUG, title=DEMO_ANTRAG_TRINKBRUNNEN)
+        antrag = SessionApplication.objects.get(
+            pk__in=pks_wo(
+                SessionApplication.objects.filter(tenant__slug=DEMO_SESSION_SLUG),
+                "title",
+                lambda w: w == (DEMO_ANTRAG_TRINKBRUNNEN),
+            )
+        )
         assert antrag.status == "converted"
         assert SessionPaper.objects.get(source_application=antrag).pk == vorlage.pk
         assert SessionAgendaItem.objects.get(paper=vorlage).meeting.name == DEMO_RATSSITZUNG

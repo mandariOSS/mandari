@@ -16,9 +16,7 @@ die Reiter des Rahmens. Die bisherige Seite bleibt work/ris/overview.html.
     {% if not no_body_linked %}
     <c-slot name="aktionen">
     <form action="{% url 'work:ris_search' org_slug=organization.slug %}" method="get" role="search" class="flex w-full sm:w-auto items-center gap-2">
-        <label for="uebersicht-suche" class="sr-only">Ratsinformationen durchsuchen</label>
-        <input id="uebersicht-suche" type="search" name="q" placeholder="Vorgänge, Sitzungen, Personen …"
-               class="h-9 flex-1 sm:w-80 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+        <c-form.suche id="uebersicht-suche" label="Ratsinformationen durchsuchen" platzhalter="Vorgänge, Sitzungen, Personen …" class="flex-1 sm:w-80" />
         <c-ui.button type="submit" size="sm">Suchen</c-ui.button>
     </form>
     </c-slot>

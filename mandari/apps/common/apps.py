@@ -30,5 +30,10 @@ class CommonConfig(AppConfig):
         # Prozessrolle (Issue #1593: web-public braucht das Bürgerportal und seine Grenze); der Import registriert sie
         from . import module, prozessrolle  # noqa: F401
 
+        # Admin-Protokoll ohne Klartext (#1695): Art und Kennung statt str(obj) in django_admin_log
+        from .admin_protokoll import einschalten as admin_protokoll_neutral
+
+        admin_protokoll_neutral()
+
         # Widersprüche der Schalter auch in manage.py check --deploy (Issue #964)
         from .doctor import schalter  # noqa: F401 – der Import registriert die Prüfung

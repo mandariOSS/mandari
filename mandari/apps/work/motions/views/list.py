@@ -20,6 +20,7 @@ from django.views.generic import TemplateView, View
 
 logger = logging.getLogger("apps.work.motions")
 
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.common.mixins import WorkViewMixin
 from apps.common.next_url import safe_next_url
 from apps.work.befehle import antrag_freigaben, ausfuehren
@@ -28,7 +29,7 @@ from apps.work.ris import wissensbasis
 from apps.work.stats_text import documents_sentence, documents_sentence_links
 
 from .. import freigaben
-from ..administration_feedback import with_administration_reference
+from ..administration_feedback import fill_remote_references, with_administration_reference
 from ..models import (
     DocumentFolder,
     FolderGuestShare,
@@ -139,7 +140,8 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # Search
         search = self.request.GET.get("q", "").strip()
         if search:
-            motions = motions.filter(Q(title__icontains=search) | Q(summary__icontains=search))
+            # Die Zusammenfassung ist verschlüsselt (#1695): im Speicher suchen
+            motions = motions.filter(pk__in=treffer_im_speicher(motions, search, "title", "summary"))
             context["search_query"] = search
 
         # Filter by author (only own motions)
@@ -149,13 +151,21 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Order
         order = self.request.GET.get("order", "-updated_at")
-        if order in ["-updated_at", "-created_at", "title", "-title", "due_date"]:
+        # Nicht nach Titel: Er ist verschlüsselt (#1695), die Datenbank sortierte nach Geheimtext
+        if order in ["-updated_at", "-created_at", "due_date"]:
             motions = motions.order_by(order)
 
         motions = motions.distinct()
 
         # Select/prefetch related for tracker, chips and progress columns
-        related = ("author__user", "responsible__user", "document_type", "template", "session_application__tenant")
+        related = (
+            "author__user",
+            "responsible__user",
+            "document_type",
+            "template",
+            "session_application__tenant",
+            "remote_submission",
+        )
         prefetches = ("topics", "checklist_items", "approvals")
 
         # Hauptanträge paginieren, Änderungsanträge (parent_motion) unter
@@ -185,6 +195,9 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         for amendment in amendments:
             amendments_by_parent.setdefault(amendment.parent_motion_id, []).append(amendment)
 
+        # Drucksachennummern von Einreichungen bei einer anderen Installation (verschlüsselt, Issue #542)
+        fill_remote_references([*page_obj, *amendments], self.organization)
+
         motion_rows = []
         for motion in page_obj:
             motion_rows.append({"motion": motion, "is_amendment": False})
@@ -210,15 +223,15 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Also get custom document types for this organization
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
-            "sort_order", "name"
+            "sort_order", "created_at"
         )
 
         # Filter-Dropdowns: Themen und Mitglieder der Organisation
         context["org_topics"] = Topic.objects.filter(organization=self.organization)
-        context["org_members"] = (
-            Membership.objects.filter(organization=self.organization, is_active=True)
-            .select_related("user")
-            .order_by("user__first_name", "user__last_name")
+        context["org_members"] = sortiert(
+            Membership.objects.filter(organization=self.organization, is_active=True).select_related("user"),
+            "user__first_name",
+            "user__last_name",
         )
 
         # === Ordner-Spalte ===

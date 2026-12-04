@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from django.core.cache import cache
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.befehle import nummernkreise as nk
 from apps.session.models import SessionAuditLog, SessionNumberCounter, SessionNumberRange, SessionTenant
 from apps.session.services import numbering_service
@@ -87,7 +88,16 @@ def test_bezeichnung_ueber_beide_wege(tenant: SessionTenant, verwaltung: Any) ->
     assert antwort.status_code == 201
     tenant.refresh_from_db()
     assert tenant.reference_label == "Vorlage"
-    assert SessionAuditLog.objects.filter(tenant=tenant, changes__has_key="reference_label").count() == 2
+    assert (
+        SessionAuditLog.objects.filter(
+            pk__in=pks_wo(
+                SessionAuditLog.objects.filter(tenant=tenant),
+                "changes",
+                lambda w: isinstance(w, dict) and ("reference_label") in w,
+            )
+        ).count()
+        == 2
+    )
 
 
 def test_kreis_anlegen_und_aendern_ueber_beide_wege(tenant: SessionTenant, verwaltung: Any) -> None:

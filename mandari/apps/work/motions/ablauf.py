@@ -26,6 +26,7 @@ from typing import Any
 from django.db.models import Q
 from django.utils import formats
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.permissions import STIMMRECHT
 
 #: Stufen des Ablaufs (Schlüssel, Beschriftung, Untertitel solange sie noch nicht dran sind)
@@ -293,12 +294,13 @@ def abstimmung_kreis(motion: Any, membership: Any) -> AbstimmungKreis:
     from apps.tenants.models import Membership
     from apps.work.faction.visibility import is_sworn_member
 
-    kandidaten = list(
+    kandidaten = sortiert(
         Membership.objects.filter(organization_id=motion.organization_id, is_active=True, is_guest=False)
         .exclude(id=membership.id)
         .select_related("user")
-        .prefetch_related("roles__permissions", "individual_permissions", "denied_permissions")
-        .order_by("user__first_name", "user__last_name")
+        .prefetch_related("roles__permissions", "individual_permissions", "denied_permissions"),
+        "user__first_name",
+        "user__last_name",
     )
     nur_vereidigte = motion.is_sworn_in_only()
     darf_teilen = motion.can_share(membership)

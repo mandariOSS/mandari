@@ -33,6 +33,7 @@ from django.db import transaction
 from django.db.models import Count, QuerySet
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import sortiert
 from apps.common.permissions import DEFAULT_ROLES, PERMISSIONS, PermissionChecker
 from apps.tenants.models import Membership, Organization, Permission, Role
 
@@ -246,9 +247,8 @@ class Command(BaseCommand):
             Membership.objects.filter(organization=org, is_active=True)
             .select_related("user")
             .annotate(role_count=Count("roles"))
-            .order_by("user__email")
         )
-        active = list(memberships)
+        active = sortiert(memberships, "user__email")  # Adresse verschlüsselt (#1696): sortiert nach dem Laden
         guests = [m for m in active if m.is_guest]
         self.stdout.write(f"\n  Aktive Mitgliedschaften: {len(active)} (davon Gast-Zugänge: {len(guests)})")
 

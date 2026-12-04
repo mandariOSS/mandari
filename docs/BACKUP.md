@@ -677,6 +677,43 @@ verschwinden muss (Schlüssel je Person, Issue #1696), gehört deshalb nicht in 
 eigenen Datenbank-Container oder einen eigenen Speicher außerhalb der unter `/source` eingehängten Pfade. Er
 bekommt eine eigene, kurze Sicherung (etwa 7 Tage); dieser Stack erfasst ihn dann weder im Dump noch im WAL.
 
+## Schlüsseltresor (Personenschlüssel)
+
+Personenbezogene Angaben sind zusätzlich mit einem Schlüssel je Person verschlüsselt; gelöscht wird eine Person,
+indem ihr Schlüssel vernichtet wird ([ADR](adr/20261202-personenschluessel-tresor.md), Issue #1696). Das wirkt in den
+Sicherungen nur, wenn die Schlüssel **nicht** in den Sicherungen dieser Seite liegen:
+
+- Der Tresor ist ein **eigener PostgreSQL-Server** (`TRESOR_DATABASE_URL`), nicht eine weitere Datenbank des
+  Haupt-Servers: Dump und WAL-Archiv erfassen den ganzen Haupt-Server. Sein Volume wird hier **nicht** eingehängt, und
+  er hat kein WAL-Archiv.
+- Er hat eine **eigene Sicherung** (Stack `deploy/tresor`, Anleitung `deploy/tresor/README.md`): alle 15 Minuten ein
+  `pg_dump` in zwei eigene restic-Repositorys (eigenes Passwort, außerhalb des Servers verwahrt), 7 Tage Frist, Ziele
+  ohne Versionierung über 7 Tage. Nach jeder Sicherung, die in allen Repositorys ankam, markiert der Lauf die
+  enthaltenen Schlüssel als gesichert (ohne diesen Stack: `python manage.py tresor_sicherung_bestaetigen --bis
+  <Beginn des Dumps, ISO 8601>`). Neue Personen bekommen bevorzugt gesicherte Schlüssel; so steckt jeder vergebene
+  Schlüssel schon in einer Sicherung.
+- VM-Sicherungen dürfen den Datenträger des Tresors nicht länger als 7 Tage halten (Proxmox: `backup=0` am Laufwerk,
+  Snapshots nach spätestens 7 Tagen löschen).
+- Ohne `TRESOR_DATABASE_URL` liegen die Schlüssel in der Hauptdatenbank; alles funktioniert, aber eine Löschung wirkt in
+  diesen Sicherungen erst nach 30 Tagen. `manage.py doctor` meldet das (mit `TRESOR_PFLICHT=an` als Fehler). Wer später
+  einen eigenen Tresor einrichtet, zieht die Schlüssel mit `python manage.py tresor_umzug --apply` um.
+- **Vernichtungen nachholen:** Eine Löschung merkt die Vernichtung in derselben Transaktion im Sicherheitsprotokoll vor
+  und führt sie nach dem Commit im Tresor aus. War der Tresor in dem Moment nicht erreichbar, holt
+  `python manage.py tresor_abgleich --nur-vernichten --apply` sie nach; er läuft stündlich als Zeitplan im Worker
+  (`befehl:tresor_abgleich`, `apps/common/schedules.py`).
+- **Ausfall des Tresors:** Felder mit Personenschlüssel zeigen dann leer an; Anmeldung und Listen laufen weiter, und
+  Speichern behält den gespeicherten Geheimtext.
+- **Wechsel des Hauptschlüssels:** Der Tresor wird als letzte Datenbank in einer eigenen Transaktion umgestellt.
+  `ENCRYPTION_MASTER_KEY_PREVIOUS` bleibt gesetzt, bis `rotate_encryption` ohne Fehler durchgelaufen ist.
+
+**Wiederherstellung:** erst den Tresor, dann die Hauptdatenbank, dann `python manage.py tresor_abgleich` (zählt) und
+`python manage.py tresor_abgleich --apply`. Der Abgleich vernichtet Schlüssel erneut, deren Vernichtung das
+Sicherheitsprotokoll der Hauptdatenbank nennt (mit dem ursprünglichen Anlass), trägt Schlüssel als vergeben nach, die
+ein Inhaber trägt, aber im Vorrat stehen (sonst gingen sie ein zweites Mal hinaus), meldet fehlende Schlüssel und
+löscht Konten und Personen erneut, deren Schlüssel laut Tresor vernichtet ist. So bleibt eine Löschung bestehen, gleich welche Seite älter ist. **Ein verlorener Tresor samt Sicherungen
+bedeutet den Verlust aller personenbezogenen Angaben** – wie der Verlust des Hauptschlüssels den aller
+verschlüsselten Inhalte.
+
 ## Grenzen
 
 - Die Wiederherstellung auf einen Zeitpunkt betrifft nur die Datenbank, als Ganzes: alle Datenbanken des

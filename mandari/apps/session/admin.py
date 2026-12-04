@@ -34,6 +34,7 @@ from apps.common.admin_mixins import ImmutableAdminMixin, confirm_before_change,
 from . import audit
 from .models import (
     SessionAgendaItem,
+    SessionAnmeldedienst,
     SessionAPIToken,
     SessionApplication,
     SessionAuditLog,
@@ -573,8 +574,9 @@ class SessionRoleAdmin(ModelAdmin, _BefehlOhneAdminTransaktion):
 
     list_display = ["name", "tenant", "is_admin", "is_system_role", "priority"]
     list_filter = ["tenant", "is_admin", "is_system_role"]
-    search_fields = ["name", "tenant__name"]
-    ordering = ["tenant__name", "-priority", "name"]
+    # Der Name ist verschlüsselt (#1695): keine Suche und Sortierung danach in der Datenbank
+    search_fields = ["tenant__name"]
+    ordering = ["tenant__name", "-priority", "created_at"]
     readonly_fields = ["is_system_role"]
     #: Kein Sammellöschen: jede Rolle einzeln über den Befehl
     actions = None
@@ -1260,7 +1262,7 @@ class SessionApplicationAdmin(ModelAdmin):
         "submitted_at",
     ]
     list_filter = ["tenant", "application_type", "status", "is_urgent"]
-    search_fields = ["reference", "title"]  # Personal data removed from search
+    search_fields = ["reference"]  # Titel und Einreicher sind verschlüsselt (#1695)
     date_hierarchy = "submitted_at"
     readonly_fields = ["reference", "submitted_at"]
     actions = ["mark_received", "mark_in_review", "mark_accepted", "mark_rejected"]
@@ -1465,7 +1467,7 @@ class SessionAuditLogAdmin(ImmutableAdminMixin, ModelAdmin):
 
     list_display = ["created_at", "action", "model_name", "object_repr"]
     list_filter = ["tenant", "action", "model_name", "created_at"]
-    search_fields = ["object_repr"]  # Removed user search
+    search_fields = ["tenant__name"]  # Objektbeschreibung ist verschlüsselt (#1695)
     date_hierarchy = "created_at"
     readonly_fields = [
         "tenant",
@@ -1546,7 +1548,7 @@ class SessionAPITokenAdmin(ModelAdmin):
         "can_read_meetings",
         "can_read_papers",
     ]
-    search_fields = ["name", "tenant__name", "token_prefix"]
+    search_fields = ["tenant__name", "token_prefix"]  # Name ist verschlüsselt (#1695)
     readonly_fields = [
         "token",
         "token_prefix",
@@ -1744,3 +1746,58 @@ class SessionTenantGroupAdmin(ModelAdmin):
             return super().delete_view(request, object_id, extra_context)
         finally:
             audit.clear_current_request()
+
+
+@admin.register(SessionAnmeldedienst)
+class SessionAnmeldedienstAdmin(ModelAdmin):
+    """
+    Anmeldedienst je Mandant (Single Sign-on, Issue #95). Einrichten tut der Mandant selbst in Session; hier bestätigt
+    nur der Betrieb, welche E-Mail-Domains nachweislich zur Verwaltung gehören. Erst bestätigte Domains öffnen den
+    ersten Login über den Anmeldedienst (sonst könnte ein Mandant Konten für fremde Adressen anlegen).
+    """
+
+    list_display = ("tenant", "enabled", "protocol", "display_name", "allowed_domains", "confirmed_domains")
+    list_filter = ("enabled", "protocol")
+    search_fields = ("tenant__name", "tenant__slug")
+    fields = (
+        "tenant",
+        "enabled",
+        "protocol",
+        "display_name",
+        "oidc_issuer",
+        "saml_idp_entity_id",
+        "allowed_domains",
+        "confirmed_domains",
+        "updated_at",
+    )
+    readonly_fields = (
+        "tenant",
+        "enabled",
+        "protocol",
+        "display_name",
+        "oidc_issuer",
+        "saml_idp_entity_id",
+        "allowed_domains",
+        "updated_at",
+    )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
+        obj.confirmed_domains = sorted(
+            {str(d).strip().lower().lstrip("@").rstrip(".") for d in (obj.confirmed_domains or []) if str(d).strip()}
+        )
+        super().save_model(request, obj, form, change)
+        audit.log_event(
+            "update",
+            obj,
+            tenant=obj.tenant,
+            user=None,
+            request=request,
+            changes={"bestaetigte_domains": obj.confirmed_domains, "durch": "Betrieb"},
+            actor_from_request=False,
+        )

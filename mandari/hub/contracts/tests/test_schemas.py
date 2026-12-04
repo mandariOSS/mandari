@@ -80,6 +80,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.task.assigned": (EVENT, "apps.work", frozenset({INTERN})),
     "work.task.completed": (EVENT, "apps.work", frozenset({INTERN})),
     "work.task.commented": (EVENT, "apps.work", frozenset({INTERN})),
+    # Suchindex der eigenen Inhalte (Issue #1698)
+    "work.content.changed": (EVENT, "apps.work", frozenset({INTERN})),
     "core.membership.changed": (EVENT, "apps.tenants", frozenset({PB})),
     "core.user.registered": (EVENT, "apps.accounts", frozenset({PB})),
     "submission.submit": (COMMAND, "apps.session", frozenset({NOE})),
@@ -102,6 +104,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.protocol_service.configure": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.minutes_draft.accept": (COMMAND, "apps.session", frozenset({NOE})),
     "session.minutes_draft.reject": (COMMAND, "apps.session", frozenset({NOE})),
+    # Anmeldedienst (Single Sign-on, Issue #95)
+    "session.sso.configure": (COMMAND, "apps.session", frozenset({INTERN})),
     # Gremien, Besetzungen und Wahlperioden (Issue #1589)
     "session.membership.create": (COMMAND, "apps.session", frozenset({PB})),
     "session.membership.update": (COMMAND, "apps.session", frozenset({PB})),
@@ -216,6 +220,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.privacy_settings.save": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.privacy_purge.run": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.api_token.create": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.api_token.renew": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.api_token.revoke": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.invitation.create": (COMMAND, "apps.session", frozenset({PB})),
     "session.invitation.resend": (COMMAND, "apps.session", frozenset({PB})),
@@ -388,6 +393,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.e2e_backup.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.e2e_backup.store_keys": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.e2e_vault.store": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.e2e_backup.discard_previous": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.add_encrypted_comment": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.organization.configure_encryption": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.task.toggle_label": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -412,6 +418,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.appointment_poll.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.share_link": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.appointment_poll.revoke_link": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.calendar_device.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.calendar_device.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.reply": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.support_ticket.close": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -427,6 +435,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.checklistitem.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.checklistitem.toggle": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.comment.create": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.encrypted_comment.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.comment.resolve": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.assign": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.assign_contributors": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -475,6 +484,9 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.document_attachment.delete": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.document.record_submission": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.risreassignment.revert": (COMMAND, "apps.work", frozenset({INTERN})),
+    # Eingang per Weiterleitung für „Anfrage beantworten“ (Issue #1488, Schritt 5)
+    "work.inquiryinbox.update": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.inquiry.dismiss": (COMMAND, "apps.work", frozenset({INTERN})),
     # Laufende Fraktionssitzung, Anlegen und nichtöffentliche Unterlagen (Issue #1590)
     "work.factionmeeting.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.factionagendaitem.update_notes": (COMMAND, "apps.work", frozenset({NOE})),
@@ -495,6 +507,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.agenda_speech_note.save": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_speech_note.delete": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_item_note.create": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.encrypted_agenda_item_note.create": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_item_note.delete": (COMMAND, "apps.work", frozenset({NOE})),
     "work.paper_comment.create": (COMMAND, "apps.work", frozenset({NOE})),
     "work.paper_comment.delete": (COMMAND, "apps.work", frozenset({NOE})),
@@ -745,7 +758,10 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/location",
         "#/properties/video_url",
         "#/properties/description",
+        "#/properties/calendar_uid",
+        "#/properties/calendar_resource",
     ],
+    "work.calendar_device.create": ["#/properties/name"],
     "work.appointment.update": [
         "#/properties/title",
         "#/properties/location",
@@ -769,6 +785,11 @@ INHALTSFELDER: dict[str, list[str]] = {
     "work.approval.decide": ["#/properties/comment"],
     "work.checklistitem.create": ["#/properties/title"],
     "work.comment.create": ["#/properties/content", "#/properties/selected_text", "#/properties/suggestion"],
+    "work.encrypted_comment.create": [
+        "#/properties/selected_text",
+        "#/properties/suggestion",
+        "#/properties/ciphertext",
+    ],
     "work.document.create": ["#/properties/title", "#/properties/summary"],
     "work.document.save": [
         "#/properties/title",
@@ -827,6 +848,7 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/content",
     ],
     "work.agenda_item_note.create": ["#/properties/content"],
+    "work.encrypted_agenda_item_note.create": ["#/properties/ciphertext"],
     "work.paper_comment.create": ["#/properties/content"],
     "work.supplementary_document.add_link": [
         "#/properties/title",
@@ -1122,6 +1144,11 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/location": 500,
         "#/properties/video_url": 500,
         "#/properties/description": 5000,
+        "#/properties/calendar_uid": 255,
+        "#/properties/calendar_resource": 255,
+    },
+    "work.calendar_device.create": {
+        "#/properties/name": 100,
     },
     "work.appointment.update": {
         "#/properties/title": 200,
@@ -1153,6 +1180,11 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/content": 20000,
         "#/properties/selected_text": 20000,
         "#/properties/suggestion": 10000,
+    },
+    "work.encrypted_comment.create": {
+        "#/properties/selected_text": 20000,
+        "#/properties/suggestion": 10000,
+        "#/properties/ciphertext": 65536,
     },
     "work.document.create": {"#/properties/title": 500, "#/properties/summary": 20000},
     "work.document.save": {
@@ -1214,6 +1246,9 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "work.agenda_speech_note.save": {
         "#/properties/title": 200,
         "#/properties/content": 1000000,
+    },
+    "work.encrypted_agenda_item_note.create": {
+        "#/properties/ciphertext": 65536,
     },
     "work.agenda_item_note.create": {
         "#/properties/content": 50000,
@@ -1308,6 +1343,8 @@ MUSTER: dict[str, int] = {
     "^[0-9a-f]{16}$": 16,  # Stand der Notizen eines TOPs (Fingerabdruck, Sitzungsansicht, Issue #1590)
     # Gruppe für Aufgaben aus dem TOP: alle, rolle:<Kennung> oder thema:<Kennung> (Issue #1590)
     "^(?:alle|(?:rolle|thema):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$": 42,
+    # Kennung einer Vorlage oder leer: Bindung eines Ende-zu-Ende verschlüsselten Beitrags (Issue #1697)
+    "^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$": 36,
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")

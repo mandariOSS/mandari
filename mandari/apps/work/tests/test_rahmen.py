@@ -42,7 +42,7 @@ def _mitglied(org: Organization, email: str, is_guest: bool = False, admin: bool
     Ein vorhandenes Konto wird direkt aus der Datenbank genommen: Die Fabrik setzte sonst das Passwort neu, und eine
     schon angemeldete Sitzung wäre ungültig.
     """
-    user = User.objects.filter(email=email).first() or cast(Any, factories.UserFactory)(email=email)
+    user = User.objects.mit_email(email).first() or cast(Any, factories.UserFactory)(email=email)
     rollen = [cast(Any, factories.RoleFactory)(organization=org, is_admin=True)] if admin else []
     return cast(
         Membership, cast(Any, factories.MembershipFactory)(user=user, organization=org, is_guest=is_guest, roles=rollen)

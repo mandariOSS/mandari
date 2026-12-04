@@ -26,6 +26,7 @@ from django.urls import reverse
 from apps.accounts.oidc import catalog
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import enable_2fa
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import OrganizationFactory
 from apps.work import befehle
 from apps.work.befehle import fraktion_einstellungen as fe
@@ -604,7 +605,11 @@ class TestStandardTagesordnung:
         assert _titel(org) == list(services.STANDARD_AGENDA_SUGGESTION)
         assert any(text.startswith("5 Standardpunkte übernommen.") for _s, text in _meldungen(antwort))
 
-        termine = FactionStandardAgendaItem.objects.get(organization=org, title="Termine")
+        termine = FactionStandardAgendaItem.objects.get(
+            pk__in=pks_wo(
+                FactionStandardAgendaItem.objects.filter(organization=org), "title", lambda w: w == ("Termine")
+            )
+        )
         _seite(vorsitz.user, org, {"section": "move_standard_item", "item_id": str(termine.pk), "direction": "up"})
         assert _titel(org)[1] == "Termine"
 
@@ -617,7 +622,11 @@ class TestStandardTagesordnung:
         zweimal = _problem(_api(vorsitz.user, org, fe.STANDARD_VORSCHLAG, {}), 422)
         assert zweimal["detail"] == "Die Standard-Tagesordnung enthält bereits Punkte."
 
-        sonstiges = FactionStandardAgendaItem.objects.get(organization=org, title="Sonstiges")
+        sonstiges = FactionStandardAgendaItem.objects.get(
+            pk__in=pks_wo(
+                FactionStandardAgendaItem.objects.filter(organization=org), "title", lambda w: w == ("Sonstiges")
+            )
+        )
         _ok(_api(vorsitz.user, org, fe.STANDARD_VERSCHIEBEN, {"item": str(sonstiges.pk), "direction": "up"}))
         assert _titel(org)[-2] == "Sonstiges"
         _problem(

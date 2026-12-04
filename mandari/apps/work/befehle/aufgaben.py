@@ -33,6 +33,8 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.utils.datastructures import MultiValueDict
 
+from apps.common.feldverschluesselung import filtern
+from apps.tenants.models import Organization
 from hub.commands import CommandError, HandlerResult
 
 from ..e2e import dienste as e2e_dienste
@@ -429,9 +431,14 @@ def label_anlegen(kontext: Kontext) -> HandlerResult:
     """
     form = TaskLabelForm({"name": kontext.inhalt["name"], "color": kontext.inhalt.get("color", "blue")})
     formulare.pruefen(form)
-    if TaskLabel.objects.filter(organization=kontext.organization, name__iexact=form.cleaned_data["name"]).exists():
-        raise CommandError.rule(LABEL_DOPPELT, "name")
-    label = services.save_label(kontext.organization, form.save(commit=False))
+    with transaction.atomic():
+        # Der Name ist verschlüsselt (#1695): verglichen wird nach dem Laden, unter einer Sperre der Organisation,
+        # damit zwei gleichzeitige Anlagen nicht beide durchkommen
+        Organization.objects.select_for_update().filter(pk=kontext.organization.pk).exists()
+        labels = TaskLabel.objects.filter(organization=kontext.organization)
+        if filtern(labels, name__iexact=form.cleaned_data["name"]).exists():
+            raise CommandError.rule(LABEL_DOPPELT, "name")
+        label = services.save_label(kontext.organization, form.save(commit=False))
     kontext.protokoll("create", label, beschreibung="Label für Aufgaben", farbe=label.color)
     return kontext.quittung(label)
 

@@ -53,6 +53,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts import demokonten
+from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_LEITSTELLE_EMAIL
 from apps.common.management.commands.setup_demo_environment import (
     DEMO_EMAIL_DOMAIN,
@@ -198,7 +199,7 @@ class Command(BaseCommand):
         mandant_a = session_drehbuch.demo_mandant()
         fraktion = Organization.objects.filter(slug=DEMO_ORG_SLUG).first()
         vorsitz = Membership.objects.filter(
-            organization__slug=DEMO_ORG_SLUG, user__email=DEMO_USERS["vorsitz"]["email"]
+            organization__slug=DEMO_ORG_SLUG, user__email_index=User.objects.email_index(DEMO_USERS["vorsitz"]["email"])
         ).first()
         if mandant_a is None or fraktion is None or vorsitz is None:
             raise CommandError(

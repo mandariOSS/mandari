@@ -18,6 +18,7 @@ Fachlogik steht hier, die Ansichten (``views.py``) lesen nur die Anfrage und ruf
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, time, timedelta
 from typing import Any, Final
 
@@ -26,6 +27,8 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
+
+from apps.common.feldverschluesselung import sortiert
 
 from .meldungen import melden
 from .models import Termin, TerminTeilnahme
@@ -83,6 +86,37 @@ def darf_aendern(membership: Any, termin: Termin) -> bool:
     return termin.visibility != Termin.PRIVAT and bool(membership.has_permission(VERWALTEN))
 
 
+#: Dateiname eines Termins im Kalenderprogramm: kein Schrägstrich, keine Steuerzeichen
+_DATEINAME = re.compile(r"[^/\\\x00-\x1f\x7f]{1,255}")
+DATEINAME_UNGUELTIG: Final = "Dieser Dateiname ist für einen Termin nicht möglich."
+DATEINAME_VERGEBEN: Final = "Diesen Dateinamen trägt in der Organisation schon ein Termin."
+
+
+def dateiname_fehler(organization_id: Any, name: str) -> str | None:
+    """
+    Warum ein Termin aus einem Kalenderprogramm (CalDAV) diesen Dateinamen nicht tragen kann, oder ``None``.
+
+    Der Name muss in der ganzen Organisation eindeutig sein, auch gegenüber Terminen, die die Person nicht sieht, und
+    gegenüber den Namen, die Termine ohne eigenen Namen tragen (``<Kennung>.ics``): Die Kalender der Mitglieder
+    überschneiden sich, und ein doppelter Name würde dort einen Termin verdecken.
+    """
+    import uuid
+
+    if not _DATEINAME.fullmatch(name) or name in (".", ".."):
+        return DATEINAME_UNGUELTIG
+    try:
+        kennung = uuid.UUID(name.removesuffix(".ics"))
+    except ValueError:
+        kennung = None
+    if kennung is not None and Termin.objects.filter(organization_id=organization_id, pk=kennung).exists():
+        return DATEINAME_VERGEBEN
+    for termin in Termin.objects.filter(organization_id=organization_id, ical_name_encrypted__isnull=False):
+        ablage: Any = termin
+        if ablage.get_ical_name_decrypted() == name:
+            return DATEINAME_VERGEBEN
+    return None
+
+
 def mitglieder(organization_id: Any) -> QuerySet[Any]:
     """Wer sich einladen lässt: aktive Mitglieder der Organisation ohne Gastzugang."""
     from apps.tenants.models import Membership
@@ -90,7 +124,7 @@ def mitglieder(organization_id: Any) -> QuerySet[Any]:
     return (
         Membership.objects.filter(organization_id=organization_id, is_active=True, is_guest=False)
         .select_related("user")
-        .order_by("user__first_name", "user__last_name", "user__email")
+        .order_by("user__date_joined")  # Namen sind verschlüsselt (#1696)
     )
 
 
@@ -127,10 +161,10 @@ def sitzung_fuer(termin: Termin, membership: Any) -> Any | None:
 
 def teilnahmen(termin: Termin) -> list[TerminTeilnahme]:
     """Einladungen eines Termins mit Namen, nach Namen sortiert."""
-    return list(
-        termin.teilnahmen.select_related("membership__user").order_by(
-            "membership__user__first_name", "membership__user__last_name"
-        )
+    return sortiert(
+        termin.teilnahmen.select_related("membership__user"),
+        "membership__user__first_name",
+        "membership__user__last_name",
     )
 
 
@@ -262,7 +296,9 @@ class TerminForm(forms.Form):
         sitzung_id = bestehend.faction_meeting_id if bestehend and sitzung_fuer(bestehend, membership) else None
         #: Sitzung am Termin, die die bearbeitende Person nicht sehen darf: Sie steht nicht zur Wahl und bleibt stehen
         self.sitzung_verborgen = bool(bestehend and bestehend.faction_meeting_id and sitzung_id is None)
-        arten = FactionMeetingType.objects.filter(Q(pk__in=eigene_arten) | Q(pk=art_id)).order_by("position", "name")
+        arten = FactionMeetingType.objects.filter(Q(pk__in=eigene_arten) | Q(pk=art_id)).order_by(
+            "position", "created_at"
+        )
         felder["meeting_type"].queryset = arten
         felder["faction_meeting"].queryset = FactionMeeting.objects.filter(
             Q(pk__in=sitzungen) | Q(pk=sitzung_id)

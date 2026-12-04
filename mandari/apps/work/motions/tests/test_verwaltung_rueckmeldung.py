@@ -21,6 +21,7 @@ from django.core import mail
 from django.test import Client, RequestFactory
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.admin import SessionApplicationAdmin, SessionMeetingAdmin
 from apps.session.models import (
@@ -143,7 +144,7 @@ def meeting(tenant: SessionTenant, gremium: SessionOrganization, days: int = 14,
 def notifications(member: Any, title: str | None = None) -> list[Notification]:
     qs = Notification.objects.filter(recipient=member).order_by("created_at")
     if title is not None:
-        qs = qs.filter(title=title)
+        qs = filtern(qs, title=title).order_by("created_at")  # Titel verschlüsselt (#1695)
     return list(qs)
 
 
@@ -710,7 +711,10 @@ def test_fremde_organisation_sieht_nichts(
     liste = fremd_client.get(f"/work/{fremd.slug}/documents/").content.decode()
     assert paper.reference not in liste
     assert not Notification.objects.filter(recipient=fremdes_mitglied).exists()
-    assert Notification.objects.filter(recipient=author, title="Beratung terminiert").exists()
+    assert Notification.objects.filter(
+        recipient=author,
+        pk__in=pks_wo(Notification.objects.filter(recipient=author), "title", lambda w: w == "Beratung terminiert"),
+    ).exists()
 
 
 def test_rueckmeldung_nur_bei_passender_einreichender_organisation(

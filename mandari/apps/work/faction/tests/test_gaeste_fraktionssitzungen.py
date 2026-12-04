@@ -17,6 +17,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.faction.feeds import build_personal_feed
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionMeeting
@@ -42,7 +43,9 @@ def test_neue_sitzung_ohne_gastzugaenge(org: Any, vorsitz: Any, gast: Any, clien
         {"title": "Fraktionssitzung", "start_date": morgen, "start_time": "18:00"},
     )
 
-    meeting = FactionMeeting.objects.get(organization=org, title="Fraktionssitzung")
+    meeting = FactionMeeting.objects.get(
+        pk__in=pks_wo(FactionMeeting.objects.filter(organization=org), "title", lambda w: w == "Fraktionssitzung")
+    )
     teilnehmende = set(FactionAttendance.objects.filter(meeting=meeting).values_list("membership_id", flat=True))
     assert vorsitz.id in teilnehmende
     assert gast.id not in teilnehmende

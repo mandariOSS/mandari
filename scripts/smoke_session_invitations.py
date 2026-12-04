@@ -58,6 +58,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAgendaItem,
     SessionAuditLog,
@@ -270,11 +271,15 @@ check(
 check(
     "Gast als Ö-only protokolliert",
     dispatch is not None
-    and dispatch.recipients.get(email="gast@example.org").includes_non_public is False
-    and dispatch.recipients.get(email="mitglied@example.org").includes_non_public is True,
+    and filtern(dispatch.recipients, email="gast@example.org").get().includes_non_public is False
+    and filtern(dispatch.recipients, email="mitglied@example.org").get().includes_non_public is True,
 )
 audit_entry = SessionAuditLog.objects.filter(
-    tenant=tenant, action="invitation_sent", object_id=meeting.id, changes__has_key="versandart"
+    pk__in=pks_wo(
+        SessionAuditLog.objects.filter(tenant=tenant, action="invitation_sent", object_id=meeting.id),
+        "changes",
+        lambda w: isinstance(w, dict) and ("versandart") in w,
+    )
 ).first()
 check("Audit-Eintrag mit Versandzusammenfassung", audit_entry is not None)
 check(
