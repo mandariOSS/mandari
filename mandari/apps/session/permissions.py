@@ -233,6 +233,14 @@ class SessionPermissionChecker:
         return self.session_user.roles.filter(is_admin=True).exists()
 
     @property
+    def schaltet_geltungsbereich(self) -> bool:
+        """
+        Schalter „Rechte mit Geltungsbereich“ (Issue #775): nur die Administration des Mandanten. Die Administrator-
+        Vollmacht ist eine Eigenschaft der Rolle, kein Katalogrecht; deshalb hier an der zentralen Stelle.
+        """
+        return is_admin_user(self.session_user)
+
+    @property
     def sieht_betriebshinweise(self) -> bool:
         """
         Befehle für den Betrieb auf Seiten der Verwaltung (Issue #745): nur für die Administration des Mandanten und
