@@ -22,6 +22,7 @@ from django.contrib.messages import get_messages
 from django.test import Client
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen
 from apps.session.models import (
     SessionAllowance,
     SessionAttendance,
@@ -70,8 +71,12 @@ class Kasse:
     def pauschale(
         self, person: SessionPerson, betrag: str = "322.50", monat: date | None = None, **felder: Any
     ) -> SessionMonthlyAllowance:
-        rate, _ = SessionMonthlyRate.objects.get_or_create(
-            tenant=self.tenant, name="Teilpauschale", defaults={"amount": Decimal(betrag)}
+        rate, _ = aktualisieren_oder_anlegen(
+            SessionMonthlyRate.objects,
+            "name",
+            "Teilpauschale",
+            tenant=self.tenant,
+            defaults={"amount": Decimal(betrag)},
         )
         felder.setdefault("status", "approved")
         return SessionMonthlyAllowance.objects.create(
@@ -253,8 +258,8 @@ class TestInhalt:
         k = kasse()
         amsel = k.person("Amsel")
         k.pauschale(amsel)
-        zulage, _ = SessionMonthlyRate.objects.get_or_create(
-            tenant=k.tenant, name="Zulage", defaults={"amount": Decimal("874.00")}
+        zulage, _ = aktualisieren_oder_anlegen(
+            SessionMonthlyRate.objects, "name", "Zulage", tenant=k.tenant, defaults={"amount": Decimal("874.00")}
         )
         SessionMonthlyAllowance.objects.create(
             tenant=k.tenant, person=amsel, rate=zulage, period=k.monat, amount=Decimal("874.00"), status="approved"

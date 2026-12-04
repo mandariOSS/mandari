@@ -23,6 +23,7 @@ from .befehlshilfen import api, mit_token
 ERWARTET = {
     # Session
     "session.api_token.create",
+    "session.api_token.renew",
     "session.api_token.revoke",
     "session.delegation.create",
     "session.delegation.revoke",
@@ -37,6 +38,7 @@ ERWARTET = {
     "session.role.delete",
     "session.role.update",
     "session.sepa_debtor.save",
+    "session.sso.configure",
     "session.two_factor_policy.save",
     "session.user.assign_roles",
     "session.user.deactivate",
@@ -47,11 +49,26 @@ ERWARTET = {
     "work.application.lock",
     "work.application.renew_secret",
     "work.application.unlock",
+    "work.appointment_poll.share_link",
+    "work.calendar_device.create",
+    "work.calendar_device.delete",
     "work.calendar_feed.regenerate",
     "work.data_export.create",
     "work.data_export.delete",
     # Live-Bearbeitung im Editor: ohne Konfliktprüfung, Anwendungen speichern mit work.document.save (Issue #1590)
     "work.document.save_live",
+    "work.e2e_backup.create",
+    "work.e2e_backup.discard_previous",
+    "work.e2e_backup.store_keys",
+    "work.e2e_device.delete",
+    "work.e2e_device.upload_keys",
+    "work.e2e_identity.upload",
+    "work.e2e_key.claim",
+    "work.e2e_to_device.acknowledge",
+    "work.e2e_to_device.send",
+    "work.e2e_vault.store",
+    "work.encrypted_agenda_item_note.create",
+    "work.encrypted_comment.create",
     "work.guest.invite",
     "work.guest.resend_access",
     "work.invitation.cancel",
@@ -66,6 +83,7 @@ ERWARTET = {
     "work.membership.remove",
     "work.membership.schedule_deletion",
     "work.membership.update_permissions",
+    "work.organization.configure_encryption",
     "work.organization.configure_registration",
     "work.organization.transfer_ownership",
     "work.organization.update_mail_delivery",
@@ -80,6 +98,7 @@ ERWARTET = {
     "work.role.update",
     "work.submission_connection.connect",
     "work.submission_connection.disconnect",
+    "work.task.add_encrypted_comment",
 }
 
 

@@ -9,8 +9,11 @@ Personal data (memberships, invitations) is managed through the Work portal
 by default. However, owner assignment is available for initial setup.
 """
 
+from typing import Any
+
 from django import forms
 from django.contrib import admin
+from django.http import HttpRequest
 from unfold.admin import ModelAdmin
 
 from apps.accounts.models import User
@@ -74,7 +77,8 @@ class OrganizationAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Allow selecting any active user as owner
         # This enables initial setup before members are added
-        self.fields["owner"].queryset = User.objects.filter(is_active=True).order_by("email")
+        # Adresse verschlüsselt (#1696): nicht danach sortieren; die Auswahl rendert der Admin als Kennungsfeld
+        self.fields["owner"].queryset = User.objects.filter(is_active=True).order_by("-date_joined")
         self.fields["owner"].required = False
 
         if self.instance and self.instance.pk and self.instance.ai_api_key_encrypted:
@@ -274,6 +278,12 @@ class OrganizationAdmin(ModelAdmin):
         ),
     )
 
+    def get_changeform_initial_data(self, request: HttpRequest) -> dict[str, Any]:
+        """Neue Organisationen starten im neuen Erscheinungsbild von Work (#1773), wie die Bereitstellung."""
+        initial: dict[str, Any] = dict(super().get_changeform_initial_data(request))
+        initial.setdefault("work_new_design", True)
+        return initial
+
     def member_count(self, obj):
         """Show member count."""
         return obj.memberships.filter(is_active=True).count()
@@ -380,7 +390,8 @@ class MembershipAdmin(ModelAdmin):
         "joined_at",
     ]
     list_filter = ["is_active", "is_guest", "organization", "roles"]
-    search_fields = ["user__email", "user__first_name", "user__last_name", "organization__name"]
+    # Adresse und Namen des Kontos sind verschlüsselt (#1696): Suche über die Organisation
+    search_fields = ["organization__name"]
     autocomplete_fields = ["user", "organization", "oparl_person", "invited_by"]
     filter_horizontal = [
         "roles",

@@ -43,7 +43,7 @@ def demo(settings: Any, tmp_path: Path) -> None:
     settings.MEDIA_ROOT = str(tmp_path / "media")
     settings.DEMO_INSTANCE = True
     call_command("setup_demo_environment", stdout=StringIO())
-    nutzer = User.objects.get(email=DEMO_USERS["verwaltung"]["email"])
+    nutzer = User.objects.mit_email(DEMO_USERS["verwaltung"]["email"]).get()
     nutzer.set_password(PASSWORT)
     nutzer.save(update_fields=["password"])
 

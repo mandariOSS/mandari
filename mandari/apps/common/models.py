@@ -691,6 +691,25 @@ class AuditChainHead(models.Model):
         return f"{self.scope} (Nr. {self.last_seq})"
 
 
+class Indexschluessel(models.Model):
+    """
+    Zufälliger Schlüssel für Blind-Indizes ohne Mandanten, etwa die Adresse eines Kontos (Issue #1696), eingepackt mit
+    dem Hauptschlüssel (:func:`apps.common.feldverschluesselung.blind_index_plattform`). Ein Wechsel des
+    Hauptschlüssels packt ihn nur neu ein; die Indizes bleiben dieselben.
+    """
+
+    zweck = models.CharField(max_length=50, unique=True, verbose_name="Zweck")
+    eingepackt = models.BinaryField(verbose_name="Schlüssel (eingepackt)")
+    erzeugt_am = models.DateTimeField(auto_now_add=True, verbose_name="Erzeugt am")
+
+    class Meta:
+        verbose_name = "Indexschlüssel"
+        verbose_name_plural = "Indexschlüssel"
+
+    def __str__(self) -> str:
+        return self.zweck
+
+
 class IdentifierBase(models.Model):
     """
     Basisadresse der dauerhaften Kennungen dieser Installation (Issue #733).

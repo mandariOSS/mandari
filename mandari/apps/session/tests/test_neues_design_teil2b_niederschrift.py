@@ -24,6 +24,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -214,7 +215,12 @@ def _welt_2b(tenant: SessionTenant) -> dict[str, Any]:
         implementation_status="in_progress",
         implementation_recipient="Tiefbauamt",
         implementation_deadline=heute - timedelta(days=3),
-        implementation_note="Planung läuft",
+        # update() schreibt keinen Klartext in verschlüsselte Felder (#1695)
+        implementation_note=verschluesseln(
+            tops["pruefung"]["beschluss"].meeting.tenant,
+            "session.SessionAgendaItem.implementation_note",
+            "Planung läuft",
+        ),
         implementation_public_note="In Planung",
         implementation_public=True,
         implementation_updated_at=timezone.now(),

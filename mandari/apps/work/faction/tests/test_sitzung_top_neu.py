@@ -19,6 +19,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionAuditLog, FactionMeeting
 
 pytestmark = pytest.mark.django_db
@@ -84,7 +85,9 @@ def neu(client: Any, org: Any, meeting: FactionMeeting, **werte: Any) -> Any:
 
 
 def angelegt(meeting: FactionMeeting, titel: str) -> FactionAgendaItem:
-    return FactionAgendaItem.objects.get(meeting=meeting, title=titel)
+    return FactionAgendaItem.objects.get(
+        pk__in=pks_wo(FactionAgendaItem.objects.filter(meeting=meeting), "title", lambda w: w == (titel))
+    )
 
 
 # ---- Anlegen ---------------------------------------------------------------------------------------------

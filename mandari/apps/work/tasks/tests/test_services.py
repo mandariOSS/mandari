@@ -16,6 +16,7 @@ from typing import Any, cast
 import pytest
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.tasks import export_service, import_service, selectors, services
 from apps.work.tasks.models import Task, TaskChecklistItem, TaskLabel, TaskShare
 
@@ -78,7 +79,12 @@ def test_visible_tasks_is_bound_to_organization(org: Any, member: Any, make_memb
     make_task(org, member, "Eigene")
 
     assert list(selectors.visible_tasks(org, member).values_list("title", flat=True)) == ["Eigene"]
-    assert selectors.find_task(org, Task.objects.get(title="Fremd orgweit").id) is None
+    assert (
+        selectors.find_task(
+            org, Task.objects.get(pk__in=pks_wo(Task.objects.filter(), "title", lambda w: w == "Fremd orgweit")).id
+        )
+        is None
+    )
 
 
 @pytest.mark.django_db
@@ -443,7 +449,7 @@ def test_classify_and_apply_import_is_idempotent(org: Any, make_member: Any) -> 
     assert report.summary()["preview"] == ["Haushalt"]
 
     import_service.apply_import(org, member, report)
-    task = Task.objects.get(organization=org, title="Haushalt")
+    task = Task.objects.get(pk__in=pks_wo(Task.objects.filter(organization=org), "title", lambda w: w == "Haushalt"))
     assert task.status == "done" and task.is_completed and task.priority == "high"
     assert task.assigned_to == member
     assert list(task.labels.values_list("name", flat=True)) == ["Finanzen"]

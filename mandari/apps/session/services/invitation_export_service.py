@@ -22,6 +22,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from apps.common import csv_safety
+from apps.common.feldverschluesselung import sortiert
 from apps.common.pdf import html_to_pdf
 from apps.session.models import SessionInvitationDispatch, SessionInvitationRecipient, SessionMeeting
 from apps.session.services import agenda_service, invitation_token
@@ -85,10 +86,12 @@ def letter_batches(meeting: SessionMeeting) -> list[LetterBatch]:
 
 def letter_recipients(dispatch: SessionInvitationDispatch) -> list[SessionInvitationRecipient]:
     """Empfänger eines Versands mit Zustellweg Brief (Reihenfolge nach Name)."""
-    return list(
-        dispatch.recipients.filter(channel="letter", status__in=LETTER_STATUSES)
-        .select_related("person", "substitute_for")
-        .order_by("name")
+    # Der Name ist verschlüsselt (#1695): sortiert wird nach dem Laden
+    return sortiert(
+        dispatch.recipients.filter(channel="letter", status__in=LETTER_STATUSES).select_related(
+            "person", "substitute_for"
+        ),
+        "name",
     )
 
 

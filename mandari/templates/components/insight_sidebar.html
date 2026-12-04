@@ -61,7 +61,9 @@ ausgeschlossen.
             <li><c-insight.nav-link href="{% insight_url 'question_portal' %}" rel="{% insight_rel 'question_portal' %}" icon="message-circle-question" area="ratsfragen">Ratsfragen</c-insight.nav-link></li>
             {% endif %}
             <li><c-insight.nav-link href="{% insight_url 'map' %}" rel="{% insight_rel 'map' %}" icon="map" area="karte">Karte</c-insight.nav-link></li>
+            {% if insight_ki_assistent %}
             <li><c-insight.nav-link href="{% insight_url 'chat' %}" rel="{% insight_rel 'chat' %}" icon="sparkle" area="ki">KI-Assistent</c-insight.nav-link></li>
+            {% endif %}
         </ul>
     </nav>
 

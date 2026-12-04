@@ -65,6 +65,7 @@ dekoratoren = [
     "@model_validator",
     "@event.listens_for",   # SQLAlchemy
     "@befehl",              # Befehlsschicht (apps/<modul>/befehle): Fachfunktion, der Dispatcher ruft sie
+    "@pruefung",            # Prüfungen von manage.py doctor (apps/common/doctor): die Registrierung ruft sie
 ]
 # Namen, die eine Basisklasse oder das Framework aufruft, nie unser eigener Code.
 namen = [
@@ -75,6 +76,8 @@ namen = [
     # Formulare: Feldprüfungen clean_<feld>, Haken eigener Felder
     "clean_*",
     "has_changed",
+    # Passwort-Zurücksetzen: PasswordResetForm.save() ruft get_users(email) (Konten über den Blind-Index, #1696)
+    "get_users",
     # Views (django.views.generic) und Mixins
     "get_form_class",
     "get_form_kwargs",
@@ -175,3 +178,13 @@ grund = "Verteilung der Aktionen über die Tabelle ACTIONS mit Methodennamen und
 datei = "mandari/apps/accounts/oidc/models.py"
 namen = ["get_allowed_schemes"]
 grund = "überschreibt AbstractApplication aus django-oauth-toolkit; die Bibliothek ruft die Methode auf"
+
+[[ausnahmen]]
+datei = "mandari/apps/work/motions/verwaltung_entfernt.py"
+namen = ["connect_unix_socket"]
+grund = "Teil des NetworkBackend-Protokolls von httpcore; die Bibliothek ruft die Methode auf, wir sperren Unix-Sockets"
+
+[[ausnahmen]]
+datei = "mandari/apps/work/termine/caldav.py"
+namen = ["propfind"]
+grund = "WebDAV-Methode; View.dispatch ruft sie über den Namen der HTTP-Methode (http_method_names), wie get und post"

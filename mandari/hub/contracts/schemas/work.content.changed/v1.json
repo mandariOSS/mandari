@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:work.content.changed:v1",
+  "title": "Inhalt einer Organisation geändert",
+  "description": "Ein durchsuchbarer Inhalt einer Organisation in Work wurde angelegt, geändert (Operation upsert) oder gelöscht (Operation delete): Dokument, Datei, Aufgabe, Kommentar, Notiz, Position, interne Sitzung mit Tagesordnung, Protokoll und Beschlüssen, Termin. Auslöser für den verschlüsselten Suchindex der Organisation (Issue #1698); der Abnehmer liest den Inhalt selbst nach. Aggregat: das Objekt (z. B. Document, Task).",
+  "x-kind": "event",
+  "x-owner": "apps.work",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization",
+    "kind",
+    "object"
+  ],
+  "properties": {
+    "organization": {
+      "description": "Organisation, der der Inhalt gehört.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "description": "Art des Inhalts im Suchindex.",
+      "type": "string",
+      "enum": [
+        "dokument",
+        "datei",
+        "dokument_kommentar",
+        "aufgabe",
+        "aufgabe_kommentar",
+        "vorlagen_kommentar",
+        "vorbereitung",
+        "top_notiz",
+        "private_notiz",
+        "redebeitrag",
+        "position",
+        "fraktionssitzung",
+        "fraktions_top",
+        "protokoll",
+        "beschluss",
+        "termin",
+        "terminumfrage"
+      ]
+    },
+    "object": {
+      "description": "Kennung des Objekts.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "kind": "aufgabe",
+      "object": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+    }
+  ]
+}

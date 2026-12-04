@@ -3,13 +3,15 @@
 Einreichungs-Zugänge (API-Tokens) verwalten — Verwaltung stellt Fraktionen
 Tokens aus, mit denen Anträge aus dem Work-Portal eingereicht werden (Issue #40).
 
-Anlegen und Zurückziehen sind Befehle (``session.api_token.create``, ``.revoke``, Issue #1589). Das Token erzeugt
-die Seite und gibt es dem Befehl mit; gespeichert wird nur sein Hash, angezeigt wird es genau einmal.
+Anlegen, Erneuern und Zurückziehen sind Befehle (``session.api_token.create``, ``.renew``, ``.revoke``, Issues #1589,
+#542). Das Token erzeugt die Seite und gibt es dem Befehl mit; gespeichert wird nur sein Hash, angezeigt wird es genau
+einmal. Erneuern behält den Zugang: Einreichungen bleiben ihm zugeordnet, die Fraktion trägt nur das neue Token ein.
 """
 
 from datetime import datetime
 
 from django.contrib import messages
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -48,13 +50,11 @@ class APITokenListView(SessionViewMixin, TemplateView):
         }
         for token in tokens:
             token.connection = connections.get(token.token)
-            token.application_count = (
-                SessionApplication.objects.filter(
-                    tenant=self.session_tenant, submitting_organization=token.connection.organization
-                ).count()
-                if token.connection
-                else 0
-            )
+            # Eingänge mit diesem Zugang (bleiben nach dem Erneuern) und die der verbundenen Fraktion
+            herkunft = Q(submitted_via_token=token)
+            if token.connection:
+                herkunft |= Q(submitting_organization=token.connection.organization)
+            token.application_count = SessionApplication.objects.filter(herkunft, tenant=self.session_tenant).count()
         context["tokens"] = tokens
         context["new_token"] = self.request.session.pop(SESSION_KEY_NEW_TOKEN, None)
         context["now"] = timezone.now()
@@ -88,6 +88,26 @@ class APITokenCreateView(SessionViewMixin, View):
         request.session[SESSION_KEY_NEW_TOKEN] = {"name": name, "token": raw}
         messages.success(request, f"Einreichungs-Zugang „{name}“ erstellt. Der Token wird nur jetzt angezeigt.")
         return redirect("session:settings_api_tokens", tenant_slug=self.session_tenant.slug)
+
+
+class APITokenRenewView(SessionViewMixin, View):
+    """Neues Token für denselben Zugang; das bisherige gilt sofort nicht mehr (Issue #542)."""
+
+    permission_required = "manage_settings"
+
+    def post(self, request, *args, **kwargs):
+        token = get_object_or_404(SessionAPIToken, id=kwargs["token_id"], tenant=self.session_tenant)
+        raw = SessionAPIToken.generate_token()
+        ergebnis = ausfuehren(request, einstellungen.ZUGANG_ERNEUERN, {"api_token": str(token.pk), "token": raw})
+        if ergebnis.ok:
+            request.session[SESSION_KEY_NEW_TOKEN] = {"name": token.name, "token": raw}
+            messages.success(
+                request,
+                f"Zugang „{token.name}“ erneuert. Der bisherige Token gilt nicht mehr; der neue wird nur jetzt angezeigt.",
+            )
+        else:
+            messages.error(request, ergebnis.meldung)
+        return redirect(reverse("session:settings_api_tokens", kwargs={"tenant_slug": self.session_tenant.slug}))
 
 
 class APITokenRevokeView(SessionViewMixin, View):

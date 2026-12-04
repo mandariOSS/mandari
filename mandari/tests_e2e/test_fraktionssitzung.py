@@ -20,6 +20,7 @@ from typing import Any, cast
 import pytest
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionDecision, FactionMeeting
 from apps.work.faction.tests.test_sitzungsansicht import schalter_an
 from apps.work.tasks.models import Task
@@ -257,7 +258,13 @@ def test_sitzungsansicht_kernpfade(
     # Erst die Antwort des Servers zeichnet die Zeile als erledigt (Haken allein setzt schon der Browser)
     expect(page.locator("#fs-aufgaben li.erledigt")).to_contain_text("Rückfrage an die Verwaltung")
     expect(page.get_by_role("checkbox", name="Erledigt: Rückfrage an die Verwaltung")).to_be_checked()
-    assert Task.objects.get(related_faction_agenda_item=tops[1], title="Rückfrage an die Verwaltung").is_completed
+    assert Task.objects.get(
+        pk__in=pks_wo(
+            Task.objects.filter(related_faction_agenda_item=tops[1]),
+            "title",
+            lambda w: w == "Rückfrage an die Verwaltung",
+        )
+    ).is_completed
 
     # TOP wechseln: Notizen werden vorher gesichert, die Adresse merkt den TOP
     page.locator(NOTIZ).click()

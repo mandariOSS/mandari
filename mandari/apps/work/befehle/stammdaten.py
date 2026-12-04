@@ -32,6 +32,7 @@ ALLGEMEIN: Final = "work.organization.update"
 KONTAKT: Final = "work.organization.update_contact"
 PARTEIEN: Final = "work.organization.assign_parties"
 SICHERHEIT: Final = "work.organization.update_security"
+VERSCHLUESSELUNG: Final = "work.organization.configure_encryption"
 AUFFINDBAR: Final = "work.organization.update_discoverability"
 
 #: Recht, die Seite zu öffnen; jede Änderung prüft dazu „Organisationseinstellungen bearbeiten“
@@ -108,6 +109,22 @@ def sicherheit(kontext: Kontext) -> HandlerResult:
     services.update_two_factor_requirement(organisation, required=pflicht)
     kontext.protokoll("update", organisation, bereich="sicherheit", zwei_faktor_pflicht=pflicht)
     return kontext.quittung(organisation, require_2fa=pflicht)
+
+
+@befehl(VERSCHLUESSELUNG, recht=SEITE, nur_person=True)
+def verschluesselung(kontext: Kontext) -> HandlerResult:
+    """
+    Ende-zu-Ende-Verschlüsselung der Kommentare ein- oder ausschalten (Issue #1697). Eingeschaltet nimmt mandari
+    Kommentare an Aufgaben und Dokumenten sowie Beiträge der Diskussion in der Sitzungsvorbereitung nur noch als
+    Chiffrat aus dem Browser an; schon gespeicherte bleiben, wie sie sind.
+    """
+    from ..e2e import dienste as e2e_dienste
+
+    _darf_bearbeiten(kontext)
+    an = bool(kontext.inhalt["e2e_comments"])
+    raum = e2e_dienste.setze_aktiv(kontext.organization, an)
+    kontext.protokoll("update", kontext.organization, bereich="verschluesselung", ende_zu_ende=an)
+    return kontext.quittung(kontext.organization, e2e_comments=raum.aktiv)
 
 
 @befehl(AUFFINDBAR, recht=SEITE, nur_person=True)

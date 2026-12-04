@@ -21,7 +21,7 @@ from playwright.sync_api import expect
 
 from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_USERS
-from tests_e2e.conftest import AXE_PATH, AxeResult, BrowserProblems, login_via_form, wait_for_bundle
+from tests_e2e.conftest import AxeResult, BrowserProblems, axe_einspielen, login_via_form, wait_for_bundle
 
 PASSWORT = "E2e-Session-Rahmen-1"
 #: Mandant der Demo (apps/common/management/commands/setup_demo_environment.py, DEMO_SESSION_SLUG)
@@ -41,7 +41,7 @@ def demo(settings: Any, tmp_path: Path) -> dict[str, str]:
     tenant = SessionTenant.objects.get(slug=MANDANT)
     tenant.session_new_design = True
     tenant.save(update_fields=["session_new_design"])
-    nutzer = User.objects.get(email=DEMO_USERS["verwaltung"]["email"])
+    nutzer = User.objects.mit_email(DEMO_USERS["verwaltung"]["email"]).get()
     nutzer.set_password(PASSWORT)
     nutzer.save(update_fields=["password"])
     sitzung = SessionMeeting.objects.filter(tenant=tenant).order_by("-start").first()
@@ -59,7 +59,7 @@ def demo(settings: Any, tmp_path: Path) -> dict[str, str]:
 
 def _axe_rahmen(page: Any) -> AxeResult:
     """axe-core auf dem Rahmen (Seitenleiste, Kopfzeile, Kopfband, Reiter, Leiste unten)."""
-    page.add_script_tag(content=AXE_PATH.read_text(encoding="utf-8"))
+    axe_einspielen(page)
     ergebnis = page.evaluate(
         "async () => await axe.run({ exclude: [['.work-page-content']] }, { resultTypes: ['violations'], "
         "runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })"

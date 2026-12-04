@@ -41,6 +41,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.db import transaction
 
+from apps.common.feldverschluesselung import fuer_update
+
 if TYPE_CHECKING:
     from .models import FactionMeeting
 
@@ -219,7 +221,13 @@ def top_nachziehen(sitzung: FactionMeeting, *, unbearbeitet: bool) -> None:
             cast(Any, top).set_description_encrypted(beschreibung)
             felder.update(title=top.title, description_encrypted=top.description_encrypted)
     if felder:
-        FactionAgendaItem.objects.filter(pk=top.pk).update(**felder)
+        # Der Titel ist verschlüsselt (#1695): update() ruft pre_save nicht auf
+        FactionAgendaItem.objects.filter(pk=top.pk).update(**fuer_update(top, felder))
+        if "title" in felder:
+            # Ohne save() auch kein Signal: Suchindex der eigenen Inhalte selbst benachrichtigen (Issue #1698)
+            from apps.work.suche import ereignisse as suche_ereignisse
+
+            suche_ereignisse.melden(top, geloescht=False)
 
 
 def _zur_genehmigung(sitzungen: list[FactionMeeting], soll: dict[Any, Any]) -> None:

@@ -22,6 +22,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionAgendaItem,
@@ -212,8 +213,18 @@ def test_zustellweg_im_personenformular(welt: Welt) -> None:
     )
 
     assert ohne.status_code == 302 and brief.status_code == 302
-    assert SessionPerson.objects.get(family_name="Angabe").delivery_channel == "email"
-    assert SessionPerson.objects.get(family_name="Post").delivery_channel == "letter"
+    assert (
+        SessionPerson.objects.get(
+            pk__in=pks_wo(SessionPerson.objects.filter(), "family_name", lambda w: w == ("Angabe"))
+        ).delivery_channel
+        == "email"
+    )
+    assert (
+        SessionPerson.objects.get(
+            pk__in=pks_wo(SessionPerson.objects.filter(), "family_name", lambda w: w == ("Post"))
+        ).delivery_channel
+        == "letter"
+    )
 
 
 # =============================================================================
@@ -228,7 +239,7 @@ def test_aufruf_allein_bestaetigt_nichts(welt: Welt) -> None:
 
     assert response.status_code == 200
     assert "Sitzung des Hauptausschusses" in response.content.decode()
-    assert response["Cache-Control"] == "no-store" and response["Referrer-Policy"] == "no-referrer"
+    assert response["Cache-Control"] == "no-store" and response["Referrer-Policy"] == "same-origin"
     recipient.refresh_from_db()
     assert recipient.acknowledged_at is None
     assert not SessionAttendance.objects.filter(meeting=welt.meeting, person=welt.member).exists()

@@ -5,7 +5,7 @@
        aria-label="Navigation"
        :role="sidebarOpen ? 'dialog' : null" :aria-modal="sidebarOpen ? 'true' : null"
        x-trap.noscroll="sidebarOpen"
-       @keydown.escape.window="if (sidebarOpen) { sidebarOpen = false; $refs.menuButton.focus() }">
+       @keydown.escape.window="leisteSchliessen">
     <!-- Organization Header -->
     <div class="work-org-header">
         {% with org_logo=organization.effective_logo %}
@@ -28,7 +28,7 @@
     </div>
 
     <button type="button" class="lg:hidden absolute top-3 right-3 p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
-            @click="sidebarOpen = false; $refs.menuButton.focus()" aria-label="Menü schließen">
+            @click="leisteSchliessen" aria-label="Menü schließen">
         <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
     </button>
 
@@ -59,6 +59,15 @@
             <i data-lucide="layout-dashboard"></i>
             <span class="nav-label">Dashboard</span>
         </a>
+        {% if work_suche_eigene %}
+        {# Suche über eigene Inhalte und Ratsdaten (Issue #1698) #}
+        <a href="{% url 'work:suche' org_slug=organization.slug %}"
+           class="work-nav-item {% if active_nav == 'suche' %}active{% endif %}" {% if active_nav == 'suche' %}aria-current="page"{% endif %}
+           :title="sidebarCollapsed ? 'Suche' : ''">
+            <i data-lucide="search"></i>
+            <span class="nav-label">Suche</span>
+        </a>
+        {% endif %}
 
         <div class="work-nav-section"><span class="nav-label">Arbeit</span></div>
 

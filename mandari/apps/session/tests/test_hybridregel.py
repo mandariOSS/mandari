@@ -27,6 +27,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern
 from apps.session.models import (
     SessionAgendaItem,
     SessionAttendance,
@@ -64,7 +65,9 @@ def _sitzung(w: Welt, profil: str = "NI", sitzungsformat: str = HYBRID) -> Welt:
 
 
 def _zuschalten(w: Welt, name: str = "Buche", *, status: str = "present", von: time | None = None) -> SessionAttendance:
-    zeile = SessionAttendance.objects.get(meeting=w.sitzung, person__family_name=name)
+    zeile = SessionAttendance.objects.get(
+        meeting=w.sitzung, person__in=filtern(SessionPerson.objects, family_name=name)
+    )
     zeile.participation_mode = SessionAttendance.PARTICIPATION_REMOTE
     zeile.status = status
     zeile.arrival_time = von

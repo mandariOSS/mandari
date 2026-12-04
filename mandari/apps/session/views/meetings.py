@@ -27,6 +27,7 @@ from django.views.generic import (
 )
 
 from apps.common import local_time
+from apps.common.feldverschluesselung import sortiert
 from apps.common.params import date_param, uuid_param
 
 from ..befehle import ausfuehren
@@ -222,8 +223,7 @@ class MeetingListView(BodyFilterMixin, SessionViewMixin, ListView):
         qs = SessionMeeting.with_joint_flag(qs.select_related("organization")).order_by("-start")
 
         # Ö/NÖ: Nichtöffentliche Sitzungen nur für Berechtigte
-        if not self.has_permission("view_non_public_meetings"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
 
         # Körperschaft (Issue #756) über das federführende Gremium; Filter und Anzeige erst ab der zweiten
         if self.body_choice.active:
@@ -310,8 +310,7 @@ class MeetingDetailView(SessionViewMixin, DetailView):
     def get_queryset(self):
         qs = super().get_queryset()
         # Ö/NÖ: Nichtöffentliche Sitzungen nur für Berechtigte
-        if not self.has_permission("view_non_public_meetings"):
-            qs = qs.filter(is_public=True)
+        qs = qs.visible_to(self.session_permissions)
         # Gemeinsame Sitzung (Issue #317): weitere Gremien nur laden, wenn es welche gibt. Mandant und Niederschrift
         # gleich mit: Teilnahmeart und Landesprofil lesen den Mandanten, Sperre und Seitenleiste die Niederschrift
         return SessionMeeting.with_joint_flag(
@@ -325,7 +324,7 @@ class MeetingDetailView(SessionViewMixin, DetailView):
         meeting = self.object
 
         # Agenda items — Ö/NÖ-gruppiert, NÖ-Teil nur für Berechtigte
-        can_view_np = self.has_permission("view_non_public_meetings")
+        can_view_np = self.session_permissions.sieht_noe_sitzung(meeting)
         agenda = agenda_service.grouped_agenda(meeting, include_non_public=can_view_np)
         context["agenda_public"] = agenda["public"]
         context["agenda_non_public"] = agenda["non_public"]
@@ -391,18 +390,17 @@ class MeetingDetailView(SessionViewMixin, DetailView):
         context["disruption_causes"] = SessionAttendanceDisruption.CAUSE_CHOICES
         if context["attendance_can_manage"]:
             present_ids = meeting.attendances.values_list("person_id", flat=True)
-            context["addable_persons"] = (
-                SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True)
-                .exclude(pk__in=present_ids)
-                .order_by("family_name", "given_name")
+            context["addable_persons"] = sortiert(
+                SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True).exclude(pk__in=present_ids),
+                "family_name",
+                "given_name",
             )
             context["attendance_roles"] = SessionAttendance._meta.get_field("role").choices
 
         # Files — NÖ-Anlagen nur für Berechtigte sichtbar
         # Ohne erkannten Text: Die Liste zeigt Name, Art und Größe
-        files = meeting.files.defer("text_content").order_by("name")
-        if not self.has_permission("view_non_public_meetings"):
-            files = files.filter(is_public=True)
+        files = meeting.files.defer("text_content").order_by("created_at")
+        files = files.visible_to(self.session_permissions)
         context["files"] = list(files)
         # Die öffentliche Fassung der Niederschrift ändert nur der Ablauf der Niederschrift (file_service)
         protocol_file_id = (
@@ -503,9 +501,7 @@ class MeetingUpdateView(MeetingFormMixin, SessionViewMixin, UpdateView):
     def get_queryset(self):
         qs = super().get_queryset()
         # Ö/NÖ: Nichtöffentliche Sitzungen nur für Berechtigte bearbeitbar
-        if not self.has_permission("view_non_public_meetings"):
-            qs = qs.filter(is_public=True)
-        return qs
+        return qs.visible_to(self.session_permissions)
 
     def form_valid(self, form):
         # Verschoben: Wahlperiode, Absage und Formatprüfung führt der Befehl nach (Issue #39, #757)

@@ -640,6 +640,29 @@ def add_comment(task: Task, membership: Membership, content: str) -> TaskActivit
     return activity
 
 
+def add_encrypted_comment(
+    task: Task, membership: Membership, kommentar_id: uuid.UUID, inhalt: dict[str, Any]
+) -> TaskActivity:
+    """
+    Ende-zu-Ende verschlüsselten Kommentar anlegen (Issue #1697): ``inhalt`` ist Megolm-Chiffrat, die Kennung erzeugt
+    der Browser (sie steht auch im verschlüsselten Text und bindet ihn an diese Stelle). Benachrichtigt wie ein
+    gewöhnlicher Kommentar, aber ohne Text.
+    """
+    from apps.work.e2e.models import matrix_kennung
+
+    activity = TaskActivity.objects.create(
+        id=kommentar_id,
+        task=task,
+        actor=membership,
+        activity_type="comment",
+        content="",
+        e2e_inhalt={"absender": matrix_kennung(membership.pk), "inhalt": inhalt},
+    )
+    if not ereignisse.melden(ereignisse.KOMMENTIERT, task, membership, comment=activity.id):
+        _hub().notify_task_comment(task, activity, membership)
+    return activity
+
+
 @transaction.atomic
 def delete_task(task: Task) -> None:
     """
@@ -674,7 +697,7 @@ def add_attachment(
 @transaction.atomic
 def remove_attachment(task: Task, membership: Membership, attachment: TaskAttachment) -> str:
     """Anhang samt Datei löschen; liefert den Dateinamen für die Rückmeldung."""
-    filename = attachment.filename
+    filename = str(attachment.filename)
     attachment.file.delete(save=False)
     attachment.delete()
     log_activity(task, membership, "attachment_removed", details={"filename": filename})

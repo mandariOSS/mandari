@@ -25,6 +25,7 @@ from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.views.generic import TemplateView, View
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren
 from apps.work.rahmen import NeueVorlageMixin
@@ -190,12 +191,12 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                     "aktueller_ordner": aktuell,
                     "ordner_freigabe": freigabe,
                     "ordner_pfad": pfad,
-                    "unterordner": [k for k in aktuell.children.order_by("name") if k.id in ordner_freigaben],
-                    "ordner_dokumente": list(
-                        Motion.shared_with(ansicht.membership)
-                        .filter(folder=aktuell)
-                        .select_related("document_type")
-                        .order_by("title")
+                    # Ordnernamen verschlüsselt (#1695): im Speicher sortiert
+                    "unterordner": [k for k in sortiert(aktuell.children.all(), "name") if k.id in ordner_freigaben],
+                    # Titel verschlüsselt (#1695): im Speicher sortiert
+                    "ordner_dokumente": sortiert(
+                        Motion.shared_with(ansicht.membership).filter(folder=aktuell).select_related("document_type"),
+                        "title",
                     ),
                 }
             )

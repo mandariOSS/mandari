@@ -547,7 +547,7 @@ def test_guest_invitation_creates_folder_share(guests: Guests) -> None:
         {"email": "ordnergast@example.org", "share_level": "comment", "folders": [str(guests.folder_root.id)]},
     )
     assert response.status_code == 302, f"Einladung: erhalten {response.status_code}"
-    folder_guest = User.objects.filter(email="ordnergast@example.org").first()
+    folder_guest = User.objects.mit_email("ordnergast@example.org").first()
     assert folder_guest is not None, "Gast-User nicht angelegt"
     share = FolderGuestShare.objects.filter(folder=guests.folder_root, user=folder_guest).first()
     assert share is not None and share.level == "comment", "Ordner-Freigabe aus Einladung fehlt oder falsches Level"

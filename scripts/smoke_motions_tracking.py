@@ -54,6 +54,7 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role, Topic  # noqa: E402
 from apps.work.motions.models import Motion, MotionApproval, MotionType  # noqa: E402
@@ -130,7 +131,9 @@ resp = c_author.post(
     {"title": "Radweg Hauptstraße", "summary": "Neuer Radweg", "document_type": str(doc_type.id)},
 )
 check("Create redirect", resp.status_code == 302, f"got {resp.status_code}")
-motion = Motion.objects.get(organization=org_a, title="Radweg Hauptstraße")
+motion = Motion.objects.get(
+    pk__in=pks_wo(Motion.objects.filter(organization=org_a), "title", lambda w: w == ("Radweg Hauptstraße"))
+)
 check("responsible = Autor", motion.responsible_id == m_author.id)
 check(
     "Default-Checkliste aus Typ angelegt",
@@ -322,7 +325,9 @@ resp = c_author.post(
         "related_motion": str(motion.id),
     },
 )
-task = Task.objects.filter(organization=org_a, title="Rederecht klären").first()
+task = Task.objects.filter(
+    pk__in=pks_wo(Task.objects.filter(organization=org_a), "title", lambda w: w == ("Rederecht klären"))
+).first()
 check("Task mit related_motion erstellt", task is not None and task.related_motion_id == motion.id)
 resp = c_author.get(f"{BASE}/{motion.id}/")
 check("Verknüpfte Aufgabe im Editor-Kontext", task in list(resp.context["linked_tasks"]))
