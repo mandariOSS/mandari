@@ -80,6 +80,7 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
 | `session.api_token.create` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang anlegen |
+| `session.api_token.renew` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang erneuern |
 | `session.api_token.revoke` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang zurückziehen |
 | `session.application.convert` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag in eine Vorlage umwandeln |
 | `session.application.process` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag bearbeiten |
@@ -220,6 +221,7 @@ die diese Person nennen, im Journal geleert.
 | `session.role_assignment.create` | Befehl | 1 | `apps.session` | intern | Rolle mit Geltungsbereich oder Frist zuweisen |
 | `session.role_assignment.revoke` | Befehl | 1 | `apps.session` | intern | Zuweisung mit Geltungsbereich oder Frist aufheben |
 | `session.sepa_debtor.save` | Befehl | 1 | `apps.session` | intern | Auftraggeberkonto für den SEPA-Export setzen |
+| `session.sso.configure` | Befehl | 1 | `apps.session` | intern | Anmeldedienst (Single Sign-on) einrichten |
 | `session.standard_agenda_item.create` | Befehl | 1 | `apps.session` | intern | Standard-TOP anlegen |
 | `session.standard_agenda_item.delete` | Befehl | 1 | `apps.session` | intern | Standard-TOP löschen |
 | `session.standard_agenda_item.update` | Befehl | 1 | `apps.session` | intern | Standard-TOP ändern |
@@ -276,6 +278,7 @@ die diese Person nennen, im Journal geleert.
 | `work.checklistitem.toggle` | Befehl | 1 | `apps.work` | intern | Punkt der Checkliste abhaken |
 | `work.comment.create` | Befehl | 1 | `apps.work` | intern | Kommentar anlegen |
 | `work.comment.resolve` | Befehl | 1 | `apps.work` | intern | Kommentar erledigen |
+| `work.content.changed` | Ereignis | 1 | `apps.work` | intern | Inhalt einer Organisation geändert |
 | `work.council_party.create` | Befehl | 1 | `apps.work` | personenbezogen | Ratsfraktion anlegen |
 | `work.council_party.delete` | Befehl | 1 | `apps.work` | personenbezogen | Ratsfraktion löschen |
 | `work.council_party.update` | Befehl | 1 | `apps.work` | personenbezogen | Ratsfraktion ändern |
@@ -314,6 +317,7 @@ die diese Person nennen, im Journal geleert.
 | `work.documenttype.delete` | Befehl | 1 | `apps.work` | intern | Dokumenttyp löschen |
 | `work.documenttype.update` | Befehl | 1 | `apps.work` | intern | Dokumenttyp ändern |
 | `work.e2e_backup.create` | Befehl | 1 | `apps.work` | intern | Schlüsselsicherung anlegen (Ende-zu-Ende) |
+| `work.e2e_backup.discard_previous` | Befehl | 1 | `apps.work` | intern | Frühere Schlüsselsicherung verwerfen (Ende-zu-Ende) |
 | `work.e2e_backup.store_keys` | Befehl | 1 | `apps.work` | intern | Sitzungen sichern (Ende-zu-Ende) |
 | `work.e2e_device.delete` | Befehl | 1 | `apps.work` | intern | Gerät entfernen (Ende-zu-Ende) |
 | `work.e2e_device.upload_keys` | Befehl | 1 | `apps.work` | intern | Geräteschlüssel hochladen (Ende-zu-Ende) |
@@ -322,6 +326,8 @@ die diese Person nennen, im Journal geleert.
 | `work.e2e_to_device.acknowledge` | Befehl | 1 | `apps.work` | intern | Empfang bestätigen (Ende-zu-Ende) |
 | `work.e2e_to_device.send` | Befehl | 1 | `apps.work` | intern | Nachricht an Geräte senden (Ende-zu-Ende) |
 | `work.e2e_vault.store` | Befehl | 1 | `apps.work` | intern | Tresor speichern (Ende-zu-Ende) |
+| `work.encrypted_agenda_item_note.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verschlüsselt zur Diskussion eines TOPs beitragen |
+| `work.encrypted_comment.create` | Befehl | 1 | `apps.work` | intern | Dokument verschlüsselt kommentieren |
 | `work.factionagendaitem.accept` | Befehl | 1 | `apps.work` | nichtoeffentlich | Vorschlag aufnehmen |
 | `work.factionagendaitem.add_in_session` | Befehl | 1 | `apps.work` | nichtoeffentlich | TOP in der laufenden Sitzung ergänzen |
 | `work.factionagendaitem.add_link` | Befehl | 1 | `apps.work` | nichtoeffentlich | Verweis am TOP ergänzen |
@@ -400,6 +406,8 @@ die diese Person nennen, im Journal geleert.
 | `work.guest.invite` | Befehl | 1 | `apps.work` | personenbezogen | Gast einladen |
 | `work.guest.resend_access` | Befehl | 1 | `apps.work` | personenbezogen | Zugang eines Gastes erneut senden |
 | `work.hint.postpone` | Befehl | 1 | `apps.work` | intern | Hinweis zurückstellen |
+| `work.inquiry.dismiss` | Befehl | 1 | `apps.work` | intern | Weitergeleitete Anfrage verwerfen |
+| `work.inquiryinbox.update` | Befehl | 1 | `apps.work` | intern | Eingang für Anfragen einstellen |
 | `work.invitation.accept` | Befehl | 1 | `apps.work` | personenbezogen | Einladung annehmen |
 | `work.invitation.cancel` | Befehl | 1 | `apps.work` | personenbezogen | Einladung zurückziehen |
 | `work.invitation.create` | Befehl | 1 | `apps.work` | personenbezogen | Mitglied einladen |
@@ -2036,6 +2044,31 @@ Beispiel 2:
 }
 ```
 
+### work.content.changed v1
+
+**Inhalt einer Organisation geändert.** Ein durchsuchbarer Inhalt einer Organisation in Work wurde angelegt, geändert (Operation upsert) oder gelöscht (Operation delete): Dokument, Datei, Aufgabe, Kommentar, Notiz, Position, interne Sitzung mit Tagesordnung, Protokoll und Beschlüssen, Termin. Auslöser für den verschlüsselten Suchindex der Organisation (Issue #1698); der Abnehmer liest den Inhalt selbst nach. Aggregat: das Objekt (z. B. Document, Task).
+
+- Art: Ereignis
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.content.changed/v1.json`](../mandari/hub/contracts/schemas/work.content.changed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `organization` | ja | Zeichenkette (uuid) | Organisation, der der Inhalt gehört. |
+| `kind` | ja | Code: `dokument`, `datei`, `dokument_kommentar`, `aufgabe`, `aufgabe_kommentar`, `vorlagen_kommentar`, `vorbereitung`, `top_notiz`, `private_notiz`, `redebeitrag`, `position`, `fraktionssitzung`, `fraktions_top`, `protokoll`, `beschluss`, `termin`, `terminumfrage` | Art des Inhalts im Suchindex. |
+| `object` | ja | Zeichenkette (uuid) | Kennung des Objekts. |
+
+Beispiel 1:
+
+```json
+{
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "kind": "aufgabe",
+  "object": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+}
+```
+
 ### work.document.approval_decided v1
 
 **Freigabe eines Dokuments entschieden.** Eine angefragte Freigabe für ein Dokument in Work wurde erteilt oder abgelehnt. Aggregat: Document.
@@ -2977,6 +3010,29 @@ Beispiel 1:
   "can_read_meetings": true,
   "can_read_papers": false,
   "expires_on": "2027-12-31",
+  "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+}
+```
+
+### session.api_token.renew v1
+
+**Einreichungs-Zugang erneuern.** Die Verwaltung erneuert einen Einreichungs-Zugang: Derselbe Zugang bekommt ein neues Token, das bisherige gilt sofort nicht mehr. Einreichungen, die mit dem Zugang eingingen, bleiben ihm zugeordnet; die Fraktion liest ihren Rückmeldestand nach dem Wechsel weiter, auch aus einer anderen mandari-Installation (Issue #542). Das Token erzeugt der Aufrufer (64 hexadezimale Zeichen aus einem sicheren Zufallsgenerator); gespeichert wird nur sein SHA-256-Hash, die Quittung nennt es nie. Ein zurückgezogener Zugang lässt sich nicht erneuern (409). Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.api_token.renew/v1.json`](../mandari/hub/contracts/schemas/session.api_token.renew/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `api_token` | ja | Zeichenkette (uuid) | Kennung des Zugangs. |
+| `token` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) | Das neue Token des Zugangs, 64 hexadezimale Zeichen in Kleinbuchstaben. |
+
+Beispiel 1:
+
+```json
+{
+  "api_token": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
   "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
 }
 ```
@@ -6923,6 +6979,70 @@ Beispiel 1:
 }
 ```
 
+### session.sso.configure v1
+
+**Anmeldedienst (Single Sign-on) einrichten.** Die Verwaltung richtet die Anmeldung über den Identitätsdienst des Mandanten ein (OpenID Connect oder SAML 2.0) und schaltet sie ein oder aus. Einschalten geht nur vollständig: OpenID Connect mit Aussteller, Client-ID und Client-Secret, SAML mit Metadaten des Identitätsdienstes, dazu mindestens eine erlaubte E-Mail-Domain und eine Rolle aus einer Gruppe oder als Rolle ohne passende Gruppe. Ohne oidc_client_secret bleibt das gespeicherte; Session gibt es nie zurück. Adressen brauchen https und einen öffentlichen Host; Hosts im eigenen Netz gibt nur der Betrieb frei. Recht im Mandanten: Einstellungen verwalten; nur die Person selbst, keine Anwendung. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.sso.configure/v1.json`](../mandari/hub/contracts/schemas/session.sso.configure/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `enabled` | ja | Wahrheitswert | Eingeschaltet melden sich Personen über den Anmeldedienst an; verknüpfte Konten nur noch dort. |
+| `protocol` | ja | Code: `oidc`, `saml` | oidc für OpenID Connect, saml für SAML 2.0. |
+| `display_name` | nein | Zeichenkette (höchstens 100 Zeichen) | Etwa „Anmeldung der Stadtverwaltung“. |
+| `oidc_issuer` | nein | Zeichenkette (höchstens 300 Zeichen) | Adresse des Ausstellers; die Discovery liegt darunter unter /.well-known/openid-configuration. |
+| `oidc_client_id` | nein | Zeichenkette (höchstens 255 Zeichen) | Client-ID von mandari beim Anmeldedienst. |
+| `oidc_client_secret` | nein | Zeichenkette (höchstens 1000 Zeichen) | Client-Secret von mandari beim Anmeldedienst; verschlüsselt gespeichert und nie zurückgegeben. |
+| `oidc_scopes` | nein | Zeichenkette (höchstens 300 Zeichen) | Durch Leerzeichen getrennt; openid ist immer dabei. Ohne Angabe openid email profile. |
+| `saml_metadata_url` | nein | Zeichenkette (höchstens 500 Zeichen) | Adresse der SAML-Metadaten des Identitätsdienstes; Session ruft sie beim Einschalten ab, wenn saml_metadata fehlt. |
+| `saml_metadata` | nein | Zeichenkette (höchstens 2097152 Zeichen) | SAML-Metadaten des Identitätsdienstes; ersetzen die gespeicherten. Genau ein Identitätsdienst mit Anmeldeendpunkt und Signaturschlüssel. |
+| `email_attribute` | nein | Zeichenkette (höchstens 200 Zeichen) | Claim (OIDC) bzw. Attribut (SAML) mit der E-Mail-Adresse; ohne Angabe email. |
+| `groups_attribute` | nein | Zeichenkette (höchstens 200 Zeichen) | Claim bzw. Attribut mit den Gruppen; ohne Angabe groups. |
+| `allowed_domains` | nein | Liste aus Zeichenkette (höchstens 253 Zeichen) (0 bis 50 Einträge) | Nur Personen mit Adressen dieser Domains erhalten beim ersten Login ein Konto oder eine Verknüpfung. |
+| `create_accounts` | nein | Wahrheitswert | Ohne Angabe ja. |
+| `group_roles` | nein | Liste aus Objekt (0 bis 200 Einträge) | Je Gruppe (genauer Name beim Anmeldedienst) eine Rolle dieses Mandanten. |
+| `group_roles[].group` | ja | Zeichenkette (höchstens 300 Zeichen) |  |
+| `group_roles[].role` | ja | Zeichenkette (uuid) |  |
+| `default_role` | nein | Zeichenkette (höchstens 36 Zeichen) | Kennung einer Rolle dieses Mandanten; leer: ohne passende Gruppe kein Zugang. |
+| `mfa_from_idp` | nein | Wahrheitswert | Belegt der Anmeldedienst eine Anmeldung mit mehreren Faktoren (amr mit mfa oder einer der mfa_values), entfällt der zweite Faktor von mandari für diesen Mandanten. Ohne Beleg bleibt er. |
+| `mfa_values` | nein | Liste aus Zeichenkette (höchstens 300 Zeichen) (0 bis 10 Einträge) | acr-Werte (OIDC) bzw. Authentifizierungskontexte (SAML), die eine Anmeldung mit mehreren Faktoren belegen. |
+| `max_session_hours` | nein | Ganzzahl (1 bis 24) | Stunden, danach meldet sich die Person neu beim Anmeldedienst an. |
+
+Beispiel 1:
+
+```json
+{
+  "enabled": true,
+  "protocol": "oidc",
+  "display_name": "Anmeldung der Stadtverwaltung",
+  "oidc_issuer": "https://login.example.org/realms/verwaltung",
+  "oidc_client_id": "mandari",
+  "oidc_client_secret": "beispiel-secret",
+  "allowed_domains": [
+    "stadt-musterstadt.de"
+  ],
+  "group_roles": [
+    {
+      "group": "ris-sachbearbeitung",
+      "role": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+    }
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "enabled": false,
+  "protocol": "saml",
+  "saml_metadata_url": "https://login.example.org/federationmetadata.xml"
+}
+```
+
 ### session.standard_agenda_item.create v1
 
 **Standard-TOP anlegen.** Die Verwaltung legt einen Standard-Tagesordnungspunkt an, der in neue Tagesordnungen kommt. Ohne Angabe gilt er für alle Gremien, am Anfang, öffentlich und aktiv. Ein Betreff aus Leerzeichen oder ein unbekanntes Gremium ergibt 422. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
@@ -8969,7 +9089,7 @@ Beispiel 1:
 
 ### work.document.record_submission v1
 
-**Einreichung am Dokument festhalten.** Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
+**Einreichung am Dokument festhalten.** Hält eine Einreichung bei der Verwaltung am Dokument fest: Status über die definierten Übergänge auf Eingereicht, erstes Rückmeldeereignis, Eingangsbestätigung bzw. Kopie an die Person. Eingereicht wird vorher außerhalb von Work: mit dem Befehl submission.submit bei mandari Session (via session, submission ist die Kennung aus dessen Quittung; nur ein Antrag, den dieselbe Person für die Organisation über deren Verbindung eingereicht hat) oder per E-Mail aus der Seite (via email); bei einer Verwaltung in einer anderen mandari-Installation mit via entfernt, festgehalten nur durch die Person, die eben eingereicht hat, und nur, wenn die Verbindung der Organisation den Rückmeldestand des Antrags abrufen kann (sonst 404; lehnt die andere Installation den Token ab, 409; nicht erreichbar 503). Ein zweiter Aufruf zur selben Einreichung ändert nichts (recorded: false); ein anderes Dokument oder ein Status ohne Übergang ergibt 409. Recht in der Organisation: Anträge ans RIS übermitteln, dazu das Bearbeitungsrecht am Dokument. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -8979,8 +9099,8 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
-| `submission` | ja | Zeichenkette (uuid) | Kennung des Antrags in Session bzw. der Einreichung per E-Mail. |
-| `via` | nein | Code: `session`, `email` | Weg der Einreichung; ohne Angabe session. |
+| `submission` | ja | Zeichenkette (uuid) | Kennung des Antrags in Session (auch in einer anderen Installation) bzw. der Einreichung per E-Mail. |
+| `via` | nein | Code: `session`, `email`, `entfernt` | Weg der Einreichung; ohne Angabe session. entfernt: bei einer Verwaltung in einer anderen mandari-Installation (Issue #542). |
 
 Beispiel 1:
 
@@ -9361,6 +9481,23 @@ Beispiel 1:
 }
 ```
 
+### work.e2e_backup.discard_previous v1
+
+**Frühere Schlüsselsicherung verwerfen (Ende-zu-Ende).** Löscht die frühere Schlüsselsicherung und den früheren Tresor, die nach einem Neueinrichten 30 Tage bleiben. Nur Eigenes der Person (aktive Mitgliedschaft genügt). Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.e2e_backup.discard_previous/v1.json`](../mandari/hub/contracts/schemas/work.e2e_backup.discard_previous/v1.json)
+
+Keine Felder.
+
+Beispiel 1:
+
+```json
+{}
+```
+
 ### work.e2e_backup.store_keys v1
 
 **Sitzungen sichern (Ende-zu-Ende).** Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.
@@ -9539,6 +9676,65 @@ Beispiel 1:
 ```json
 {
   "vault": "{\"v\":1,\"kdf\":\"HKDF-SHA-256\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"iv\":\"AAAAAAAAAAAAAAAA\",\"ciphertext\":\"AAAA\"}"
+}
+```
+
+### work.encrypted_agenda_item_note.create v1
+
+**Verschlüsselt zur Diskussion eines TOPs beitragen.** Beitrag zur Diskussion eines Tagesordnungspunkts, Ende-zu-Ende verschlüsselt (Megolm-Chiffrat und Kennung aus dem Browser); bei einem TOP mit Vorlage ein Kommentar zur Vorlage. Sichtbar für die Organisation. Recht in der Organisation: Sitzungen vorbereiten; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben und die Person zur Gruppe gehören, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter source, ob der Beitrag am TOP oder an der Vorlage hängt. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.encrypted_agenda_item_note.create/v1.json`](../mandari/hub/contracts/schemas/work.encrypted_agenda_item_note.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
+| `comment` | ja | Zeichenkette (uuid) | Kennung des neuen Beitrags, im Browser erzeugt und mitverschlüsselt. |
+| `ciphertext` | ja, Inhalt | Zeichenkette (höchstens 65536 Zeichen) | JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id. |
+| `is_decision` | nein | Wahrheitswert | Als Position der Fraktion markieren. |
+| `paper` | nein | Zeichenkette (Muster `^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$`, höchstens 36 Zeichen) | Kennung der Vorlage, an die der Browser den Beitrag gebunden hat (UUID; leer: Beitrag am TOP ohne Vorlage). Weicht sie von der Vorlage des TOPs ab, kommt 409, statt den Beitrag an einer Stelle zu speichern, an der ihn niemand lesen kann. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+  "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\"}"
+}
+```
+
+### work.encrypted_comment.create v1
+
+**Dokument verschlüsselt kommentieren.** Kommentar, Antwort oder Änderungsvorschlag an einem Dokument, Ende-zu-Ende verschlüsselt (Megolm-Chiffrat aus dem Browser, Kennung vom Browser). Ein Vorschlag bleibt lesbar, verschlüsselt ist die Notiz dazu. Recht in der Organisation: Anträge kommentieren und Zugriff mindestens zum Kommentieren; die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben und die Person zur Gruppe gehören, sonst 409. Nur von der Person selbst (403 für Anwendungen). Die Quittung nennt unter mark die Marke. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.encrypted_comment.create/v1.json`](../mandari/hub/contracts/schemas/work.encrypted_comment.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `document` | ja | Zeichenkette (uuid) | Kennung des Dokuments (Dokument der Fraktion, eigener mandari-Typ, kein OParl-Paper). |
+| `parent` | nein | Zeichenkette (uuid) | Kommentar desselben Dokuments, auf den geantwortet wird. |
+| `selected_text` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Text der markierten Stelle (Inline-Kommentar). |
+| `selection_start` | nein | Ganzzahl (0 bis 2147483647) | Position im Text. |
+| `selection_end` | nein | Ganzzahl (0 bis 2147483647) | Position im Text. |
+| `mark` | nein | Zeichenkette (uuid) | Kennung der Marke im Editor; ohne Angabe eine neue. |
+| `suggestion` | nein, Inhalt | Zeichenkette (höchstens 10000 Zeichen) | Vorgeschlagener Ersatz für die markierte Stelle; leer streicht sie. |
+| `ai_generated` | nein | Wahrheitswert | Der Vorschlag stammt vom KI-Assistenten und wird so gekennzeichnet. |
+| `comment` | ja | Zeichenkette (uuid) | Kennung des neuen Kommentars, im Browser erzeugt und mitverschlüsselt. |
+| `ciphertext` | nein, Inhalt | Zeichenkette (höchstens 65536 Zeichen) | JSON-Text mit algorithm (m.megolm.v1.aes-sha2), ciphertext, session_id, sender_key und device_id; fehlt nur bei einem Vorschlag ohne Notiz. |
+
+Beispiel 1:
+
+```json
+{
+  "document": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "comment": "6d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+  "ciphertext": "{\"algorithm\":\"m.megolm.v1.aes-sha2\",\"ciphertext\":\"AwgAEnA\",\"session_id\":\"hOUL2nDj\"}"
 }
 ```
 
@@ -11573,6 +11769,58 @@ Beispiel 1:
 }
 ```
 
+### work.inquiry.dismiss v1
+
+**Weitergeleitete Anfrage verwerfen.** Löscht eine weitergeleitete Anfrage aus dem Eingang für „Anfrage beantworten“, etwa nach dem Entwurf. Nur die Person, die sie weitergeleitet hat; für alle anderen ist sie unbekannt (404). Recht in der Organisation: RIS-Daten anzeigen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.inquiry.dismiss/v1.json`](../mandari/hub/contracts/schemas/work.inquiry.dismiss/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `inquiry` | ja | Zeichenkette (uuid) | Kennung der weitergeleiteten Anfrage. |
+
+Beispiel 1:
+
+```json
+{
+  "inquiry": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.inquiryinbox.update v1
+
+**Eingang für Anfragen einstellen.** Schaltet den Eingang per Weiterleitung für „Anfrage beantworten“ ein oder aus. Beim ersten Einschalten entsteht eine Adresse mit zufälliger Kennung; renew ersetzt sie durch eine neue, die alte gilt dann nicht mehr. Angenommen werden nur Weiterleitungen von Adressen aktiver Mitglieder der Organisation; abgeholt wird per Zeitplan, ohne KI-Aufruf. Ohne eingerichteten Eingang der Installation 422. Die Quittung nennt die Adresse. Recht in der Organisation: Organisationseinstellungen bearbeiten. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: intern
+- Schema: [`work.inquiryinbox.update/v1.json`](../mandari/hub/contracts/schemas/work.inquiryinbox.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `active` | ja | Wahrheitswert | true nimmt Weiterleitungen an, false nicht. |
+| `renew` | nein | Wahrheitswert | true vergibt eine neue Kennung; die bisherige Adresse gilt nicht mehr. |
+
+Beispiel 1:
+
+```json
+{
+  "active": true
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "active": true,
+  "renew": true
+}
+```
+
 ### work.invitation.accept v1
 
 **Einladung annehmen.** Die eingeladene Person nimmt die Einladung mit dem Token aus der Mail an und wird Mitglied mit den Rollen der Einladung. Nur das Konto mit der eingeladenen Adresse; eine Mitgliedschaft in der Organisation ist dafür nicht nötig. data.result nennt beigetreten oder schon-mitglied. Unbekanntes Token: 404, abgelaufene Einladung, deaktivierter Zugang oder Mitglieder-Limit: 422 unzulaessig. Handler: apps.work.
@@ -12329,7 +12577,7 @@ Beispiel 1:
 
 ### work.organization.configure_encryption v1
 
-**Ende-zu-Ende-Verschlüsselung einstellen.** Schaltet die Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben ein oder aus. Eingeschaltet nimmt mandari Kommentare nur noch als Chiffrat aus dem Browser an; gespeicherte Kommentare bleiben, wie sie sind. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Nur von der Person selbst (403 für Anwendungen). Handler: apps.work.
+**Ende-zu-Ende-Verschlüsselung einstellen.** Schaltet die Ende-zu-Ende-Verschlüsselung der Kommentare an Aufgaben und Dokumenten und der Diskussion in der Sitzungsvorbereitung ein oder aus. Eingeschaltet nimmt mandari Kommentare und Beiträge nur noch als Chiffrat aus dem Browser an; gespeicherte Kommentare bleiben, wie sie sind. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Nur von der Person selbst (403 für Anwendungen). Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -12338,7 +12586,7 @@ Beispiel 1:
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
-| `e2e_comments` | ja | Wahrheitswert | Kommentare an Aufgaben nur noch Ende-zu-Ende verschlüsselt. |
+| `e2e_comments` | ja | Wahrheitswert | Kommentare und Beiträge der Diskussion nur noch Ende-zu-Ende verschlüsselt. |
 
 Beispiel 1:
 
@@ -13115,7 +13363,7 @@ Beispiel 1:
 
 ### work.submission_connection.connect v1
 
-**Mit der Verwaltung verbinden.** Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Gespeichert ist nur der Hash des Tokens; die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
+**Mit der Verwaltung verbinden.** Prüft den Einreichungs-Token, den die Verwaltung in mandari Session ausgestellt hat, und verbindet die Organisation mit ihr (oder stellt auf die neue Verwaltung um). Arbeitet die Verwaltung in einer anderen mandari-Installation, nennt address deren Adresse (https, kein internes Netz): Dann prüft Work Adresse und Token dort und legt den Token mit dem Schlüssel der Organisation verschlüsselt ab, weil er bei jedem Aufruf mitgeht. Sonst ist nur der Hash des Tokens gespeichert. Die Quittung nennt die Kennung der Verbindung und der Verwaltung (tenant, wie tenant_ref bei einer anderen Installation). Recht in der Organisation: Fraktionssitzungen verwalten. Fachliche Hindernisse kommen als 422 unzulaessig mit dem Satz, den die Oberfläche zeigt. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -13125,12 +13373,22 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `token` | ja | Zeichenkette (höchstens 256 Zeichen) | Einreichungs-Token der Verwaltung, 64 Zeichen. |
+| `address` | nein | Zeichenkette (höchstens 300 Zeichen) | Nur wenn die Verwaltung eine andere mandari-Installation nutzt: deren Adresse, z. B. https://ris.stadt.example (Issue #542). |
 
 Beispiel 1:
 
 ```json
 {
   "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "token": "4f8c2a9e1b7d3f6a0c5e8b2d9f1a4c7e3b6d0f9a2c5e8b1d4f7a0c3e6b9d2f5a",
+  "address": "https://ris.musterstadt.example"
 }
 ```
 

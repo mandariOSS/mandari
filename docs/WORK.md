@@ -96,6 +96,11 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    erstellen. Der Token (64 Zeichen) wird genau einmal angezeigt und sicher übergeben.
    Technisch ist das ein `SessionAPIToken` mit `can_submit_applications`; gespeichert wird nur
    der SHA-256-Hash. Tokens lassen sich mit Ablaufdatum versehen und jederzeit zurückziehen.
+   Für einen Tokenwechsel erneuert die Verwaltung den Zugang (*Erneuern*, Befehl `session.api_token.renew`, #1723):
+   Derselbe Zugang bekommt ein neues Token, das bisherige gilt sofort nicht mehr. Einreichungen, die mit dem Zugang
+   eingingen, bleiben ihm zugeordnet; die Fraktion trägt nur das neue Token ein und sieht ihren Rückmeldestand
+   weiter, auch aus einer anderen mandari-Installation (#542). Zurückgezogene oder abgelaufene Zugänge lassen sich
+   nicht erneuern (409).
 2. **Fraktion** (Work): *Organisationseinstellungen → Verwaltung* → Token einfügen. Er wird
    sofort geprüft; es entsteht eine `AdministrationConnection` (Organisation ↔ Verwaltung,
    Token-Hash, Präfix). Recht: `faction.manage`.
@@ -194,7 +199,7 @@ an der Vorlage auf nichtöffentlich stellen. Einreichungen über die API v1 erha
 das Feld `application_pdf`, das Work setzt.
 
 Anhänge gehen nicht als Text im Befehl mit: Der Inhalt nennt je Anhang Name, Größe und SHA-256, die Dateien stehen in
-`Command.attachments` und gehen nur innerhalb einer Installation mit. Der Handler prüft Größe und Hash, Dateityp,
+`Command.attachments`; zu einer anderen Installation gehen sie als `multipart/form-data` mit. Der Handler prüft Größe und Hash, Dateityp,
 Größe und Virenprüfung; nicht Angenommenes meldet die Quittung als Stelle und Code, Work nennt dann den Namen.
 
 ### Dateien der Einreichung
@@ -214,12 +219,64 @@ Größe und Virenprüfung; nicht Angenommenes meldet die Quittung als Stelle und
   `apps/session/tests/test_befehl_einreichen.py` (Handler, API v1, abgekündigter Pfad),
   `apps/work/motions/tests/test_einreichung_befehl.py` (Weg aus Work, Wiederholung, Prüfung im Handler)
 
-### Getrennte Installationen
+### Getrennte Installationen (#542)
 
-Für getrennte Installationen (Fraktion in der Cloud, Verwaltung vor Ort) stellt die Session-API v1 Einreichen
-und Rückmeldestand bereit; Endpunkte, Token und Grenzen beschreibt die Schnittstellen-Doku (`docs/SCHNITTSTELLE.md`,
-Session-API v1). Innerhalb einer Installation sendet Work den Befehl über den `InProcessClient`; einen Work-seitigen
-Abruf aus einer anderen Installation gibt es nicht.
+Arbeitet die Verwaltung mit mandari Session in einer anderen Installation (Fraktion in der Cloud, Verwaltung vor Ort),
+trägt die Fraktion unter *Einstellungen › Verwaltung* zusätzlich die Adresse dieser Installation ein. Die Verbindung
+hat dann die Betriebsart `entfernt` (`AdministrationConnection.mode`); Work prüft Adresse und Token dort
+(`GET /api/v1/befehle/`). Token, Adresse, Mandant und Name der Gegenstelle und die Adresse des Rückmeldestands liegen
+mit dem Mandantenschlüssel der Organisation verschlüsselt (`*_encrypted`, Verzeichnis `apps/common/crypto_registry.py`,
+Issue #1695); den Token braucht Work bei jedem Aufruf.
+
+- **Einreichen:** derselbe Befehl `submission.submit` wie in einer Installation, gesendet mit dem `HttpClient` an
+  `POST /api/v1/befehle/submission.submit/v1` der Gegenstelle (`docs/SCHNITTSTELLE.md`, „Befehle zwischen
+  Installationen“), mit demselben aus dem Dokument abgeleiteten `Idempotency-Key`. Ohne `submitting_organization`:
+  Dort gehört die Einreichung zum Token. Ein Zielgremium wählt die Seite nicht aus, weil Work die Gremien der
+  Gegenstelle nicht kennt.
+- **Festhalten:** `work.document.record_submission` mit `via: entfernt` hält nur einen Antrag fest, den dieselbe
+  Person eben über die Verbindung eingereicht hat (Vormerkung im Cache, 7 Tage; eine Wiederholung der Einreichung merkt
+  ihn erneut vor), und nur, wenn der Token ihn bei der Verwaltung sieht. Dazu ruft er vor der Sperre des Dokuments den
+  Rückmeldestand ab (Session-API v1) und legt `RemoteSubmission` an: Kennung dort, dazu verschlüsselt Adresse,
+  Eingangsnummer, Name der Verwaltung und bereinigter Stand. Status und Ereignisse dieses ersten Stands gelten sofort
+  (etwa „eingegangen“), ohne Benachrichtigung. Der Weg (`via`) steht schon vor dem Senden fest. Ist die Gegenstelle
+  gerade nicht erreichbar, ergibt das 503; lehnt sie den Token ab, 409; die Wiederholung hält dieselbe Einreichung
+  fest.
+- **Rückmeldestand:** Der Zeitplan `apps.work.schedules.verwaltung_rueckmeldungen_abrufen` holt alle 15 Minuten den
+  Stand offener Einreichungen (`administration_feedback.sync_remote`), mit Sperre gegen parallele Läufe und unter
+  Beachtung von `Retry-After`. Ist eine Gegenstelle gestört, lässt der Lauf die übrigen Einreichungen derselben
+  Organisation aus. Gespeichert wird nur eine bereinigte Form mit bekannten Feldern und begrenzten Längen
+  (`remote_feedback_clean`), und nur, wenn sich der Stand geändert hat; der nächste Abruf richtet sich nach dem Takt
+  ab Beginn des Laufs (15 Minuten weniger eine Minute Puffer), auch bei langen Sammelläufen. Ob ein Stand endgültig ist, steht unverschlüsselt in
+  `RemoteSubmission.abgeschlossen`, damit der Zeitplan nur offene Einreichungen abfragt. Status, Ereignisse und Benachrichtigungen entstehen wie in derselben Installation; die
+  Seiten zeigen Eingangsnummer, Drucksachennummer, Stationen und Beschluss genauso. Abgeschlossene Anträge (Beschluss,
+  zurückgenommen, abgelehnt) ruft er nicht mehr ab.
+- **Schutz:** nur `https` (`VERWALTUNG_HTTP_ERLAUBT` nur für Entwicklung), keine Adressen im eigenen oder einem
+  internen Netz (Auflösen, Prüfen und Binden über `insight_core.services.safe_fetch`, streng), keine Weiterleitungen,
+  Verbindungsaufbau 5 s, jeder Aufruf insgesamt höchstens 15 s, Antworten höchstens 1 MB auch entpackt (nur gzip und
+  deflate, nie mehrfach kodiert; `insight_core.services.redirects.read_limited`). Von der Adresse des Rückmeldestands
+  nimmt Work nur den Pfad; die Adresse der Installation steht in einer Schreibweise (Host klein, ohne Standardport).
+  Texte der Gegenstelle zeigt Work nie an. Der Pfad der Installation gilt an einer Segmentgrenze (`/ris/…`, nie
+  `/ris-alt/…`); Pfade mit `.`- oder `..`-Segmenten oder Trennern in einem Segment, auch (mehrfach) prozentkodiert,
+  lehnt Work ab.
+  Status der Verbindung (`remote_error`) schreibt Work nur für die Fassung der Verbindung, mit der der Aufruf lief
+  (Token und Zeitpunkt des Verbindens). In der Demo-Instanz sind Verbindungen zu anderen Installationen abgeschaltet.
+- **Störungen:** Lehnt die Gegenstelle den Token ab (401, 403), gilt die Verbindung als gestört; die Einstellungen
+  zeigen es, und Einreichen geht erst nach einem neuen Token wieder. Kurze Ausfälle zeigt die Seite als Hinweis.
+  Nimmt die Gegenstelle den Antrag an, merkt Work ihn sofort am Dokument vor (`RemoteSubmission` ohne Stand:
+  Adresse, Kennung, Eingangsnummer, Name der Verwaltung, dazu `eingereicht_von` und die Fassung der Verbindung
+  `verbunden_am`, in der Datenbank statt im Cache). Das Festhalten vervollständigt die Vormerkung; festhalten darf nur
+  diese Person über dieselbe Fassung. Verbindet jemand die Organisation zwischen Senden und Festhalten neu (auch mit
+  demselben Token), hält Work den Antrag nicht über die neue Verbindung fest (409). Die Vormerkung bleibt, und
+  `can_submit` sperrt einen erneuten Versand, auch per E-Mail, damit kein zweiter Antrag entsteht. Über dieselbe
+  Verbindung sendet eine Wiederholung nicht noch einmal, auch nicht nach einer Änderung am Dokument (neuer Schlüssel)
+  oder bei inzwischen gestörter Verbindung, sondern hält nur die Vormerkung fest; wiederholen darf nur die Person, die
+  eingereicht hat. Hält niemand fest, schließt der Zeitplan eine Vormerkung nach 30 Minuten über dieselbe Fassung ab
+  (`VORMERKUNG_FRIST`), mit Eingangsbestätigung an die einreichende Person, falls sie noch Mitglied ist.
+  Bei der Verwaltung gehört eine Einreichung zum Zugang, mit dem sie einging. Mit einem neuen Zugang bleibt der
+  Stand früherer Einreichungen beim letzten abgerufenen.
+- Dateien: `apps/work/motions/verwaltung_entfernt.py`, `apps/session/api/verbund.py`; Tests
+  `apps/work/motions/tests/test_verwaltung_entfernt.py` (getrennte Installationen über HTTP),
+  `apps/session/tests/test_einreichung_verbund.py`.
 
 ## 3. Neues Design in Work ausrollen
 
@@ -238,6 +295,7 @@ der bisherige Rahmen (#1773).
 | Schalten und Stand | Verwaltungsbefehl `work_neues_design` (`apps/work/management/commands/work_neues_design.py`) |
 | Prüfen | `scripts/pruefe_work_design.py` (Playwright): alle Bereiche, fünf Rollen, fünf Breiten, Schalter an und aus; zählt Seiten ohne neue Gestaltung |
 | Stand je Seite | `data-gestaltung` am Hauptbereich im neuen Rahmen: `neu` setzt die Seite selbst (Block `gestaltung`), sonst `bisher` |
+| Bausteine | `scripts/check_work_bausteine_ratchet.py` (CI): Knöpfe, Flächen, Hinweise, Felder und Überlagerungen von Hand in den Vorlagen des neuen Erscheinungsbilds dürfen nur weniger werden |
 | Demo-Inhalte | `setup_demo_environment` ruft `setup_demo_work` auf (nächtlicher Neuaufbau der Demo) |
 
 ### Soll-Stand je Instanz
@@ -418,3 +476,74 @@ und niemand sie unbeabsichtigt wieder einschaltet.
 | Ein Befund nur in einer Breite oder Rolle | Schalter an lassen, wenn die Arbeit nicht behindert ist; Issue mit Bild aus der Demo |
 
 Weil der Schalter keine Daten verändert, braucht der Rückweg keine Datensicherung und keine Migration.
+
+## 4. Suche über die eigenen Inhalte
+
+Die Suche in Work (`/work/<org>/suche/`, im neuen Rahmen Strg K und „/“, im bisherigen der Eintrag „Suche“ in der
+Seitenleiste) findet die Inhalte der Organisation zusammen mit den Ratsdaten: Dokumente (Text im Editor), Dateien
+an Dokumenten mit dem Text der Texterkennung, Aufgaben samt Checkliste und Kommentaren, interne Sitzungen mit
+Tagesordnung, Protokolleinträgen und Beschlüssen, Notizen, private Notizen, Redebeiträge und Positionen der
+Sitzungsvorbereitung, Kommentare zu Dokumenten und Vorlagen, Termine und Terminumfragen (Issue #1698).
+Entscheidung, Sicherheit und Messung: [ADR Suche über eigene Inhalte](adr/20261203-work-suche-verschluesselt.md).
+
+### Was die Suche kann
+
+- **Wörter:** deutsche Grundformen („Radwege“ findet „Radweg“), Umlaute und ß gleichwertig („Buerger“ findet
+  „Bürger“), Wortanfänge und Teile zusammengesetzter Wörter („Radweg“ findet „Schulradwegekonzept“), ein Tippfehler,
+  genaue Wortfolgen in Anführungszeichen. Der Titel zählt mehr als der Text; wer alle Suchwörter enthält, steht vorn.
+- **Bedeutung:** kommunale Synonyme (`insight_search.synonyms`) und, wenn eine Einbettung eingerichtet ist
+  (Standard: der lokale Dienst der Vektorsuche, `VEKTOR_LOKAL_URL`; nur Modelle im eigenen Betrieb), thematisch
+  ähnliche Inhalte. Die Suchanfrage wird dafür nie zwischengespeichert. Beide Ranglisten werden
+  verschmolzen (Reciprocal Rank Fusion). Treffer nur über die Bedeutung tragen „ähnliches Thema“.
+- **Gruppen:** Reiter je Bereich mit Zahl; auf „Alles“ je Bereich die ersten fünf Treffer, darunter die ersten
+  Treffer der Ratsdaten (dieselbe Suche wie die Recherche) mit dem Weg zur Recherche.
+
+### Rechte
+
+Jeder Treffer wird bei jeder Anfrage mit den Abfragen der Ansicht geprüft, zu der er führt (`apps/work/suche/arten.py`),
+nie beim Indexieren. Was jemand nicht öffnen darf, erscheint nicht; Gelöschtes und Entzogenes (Freigabe, Rolle,
+Vereidigung, Sitzungsart) verschwindet sofort, auch bevor der Index nachgezogen ist. Nichtöffentliches erscheint mit
+Sichtschutz. Dokumente im Ordner „Nichtöffentliche Vorgänge“ zeigen keinen Ausschnitt, weil jedes Lesen ihres Inhalts
+protokolliert wird. Gäste haben keine Suche.
+
+### Speicherung
+
+Der Index liegt je Organisation in `work_sucheintrag` (je Objekt Suchteil und Text, beide mit dem Mandantenschlüssel
+verschlüsselt) und als Schnappschuss in `work_suchschnappschuss`. Lesbar sind nur Art, Kennung und Zeitpunkt einer
+Änderung. Entschlüsselt wird er nur im Arbeitsspeicher der Anwendung, die gerade sucht; nichts davon geht in Valkey, in
+den Dateicache oder auf die Platte. Schlüsselwechsel (`rotate_encryption`) und Sicherung erfassen ihn wie jedes
+verschlüsselte Feld (`apps/common/crypto_registry.py`).
+
+### Aktualisierung
+
+Jede Änderung an einem durchsuchbaren Inhalt meldet Work als Ereignis `work.content.changed` (Signale in
+`apps/work/suche/ereignisse.py`); das Abonnement `work.suche` schreibt die Einträge aus dem aktuellen Bestand neu,
+Löschungen hinterlassen einen Grabstein. Den Text hochgeladener Dateien erkennt der Auftrag `suchindex_dateien` in
+der Warteschlange `ocr` (`worker-heavy`). Ein Prozess lädt den Bestand einer Organisation beim ersten Suchen
+(Schnappschuss plus Änderungen danach) und danach bei jeder Suche nur, was sich geändert hat.
+
+### Einschalten und Betrieb
+
+| Einstellung | Bedeutung |
+|---|---|
+| `WORK_SUCHE` | `aus` (Standard): keine Ereignisse, kein Index, Strg K öffnet die Recherche. `aktiv`: Ereignisse, Abonnement, Seite |
+| `WORK_SUCHE_EINBETTUNG` | Standard: der lokale Dienst der Vektorsuche (`VEKTOR_LOKAL_URL`); ohne ihn oder mit `aus` ohne Vektoren. Sonst Pfad einer Funktion, die eine Einbettung nach `apps.work.suche.bedeutung.Einbettung` liefert |
+| `WORK_SUCHE_SCHWELLE` | Mindest-Kosinus eines Treffers nach Bedeutung (Standard 0,5) |
+| `WORK_SUCHE_SPEICHER_MB` | Speicher je Anwendungsprozess für entschlüsselte Bestände (Standard 512) |
+| `WORK_SUCHE_LEERLAUF_MINUTEN` | ungenutzte Bestände verwirft der Prozess nach dieser Zeit (Standard 30) |
+| `WORK_SUCHE_OCR_SEITEN` | höchstens so viele Seiten einer Datei erkennen (Standard 50) |
+
+Nach dem Einschalten entsteht der Index einer Organisation bei ihrer ersten Suche (Auftrag `suchindex_aufbauen`,
+Hinweis auf der Seite, bis er fertig ist) oder vorab mit dem Verwaltungsbefehl:
+
+```bash
+python manage.py work_suchindex aufbauen                    # alle aktiven Organisationen
+python manage.py work_suchindex aufbauen --organisation <slug> --dateitext sofort
+python manage.py work_suchindex stand                       # Einträge, Grabsteine, letzter Aufbau je Organisation
+python manage.py work_suchindex aufraeumen                  # Grabsteine älter als zwei Tage
+python manage.py work_suchindex leeren --organisation <slug>
+```
+
+Ein Wechsel des Einbettungsmodells macht die gespeicherten Vektoren unbrauchbar; danach `work_suchindex aufbauen`.
+**Rückweg:** `WORK_SUCHE=aus` und Neustart (die Daten bleiben, die Recherche ist wieder die Suche); den Index entfernt
+`work_suchindex leeren`.

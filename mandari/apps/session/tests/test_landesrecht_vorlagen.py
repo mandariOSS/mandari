@@ -25,6 +25,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.session.models import (
     SessionAgendaItem,
     SessionAuditLog,
@@ -130,7 +131,13 @@ def test_mandant_aus_der_vorlage_ist_vorbelegt(
     assert (top.name, top.kind) == ("Einwohnerfragestunde", "residents_questions")
     assert SessionLegislativeTerm.objects.get(tenant=tenant).start_date == date(2026, 11, 1)
     # Prüfprotokoll nennt das Landesprofil
-    eintrag = SessionAuditLog.objects.filter(tenant=tenant, changes__anlass="Mandant angelegt").first()
+    eintrag = SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant),
+            "changes",
+            lambda w: (w or {}).get("anlass") == ("Mandant angelegt"),
+        )
+    ).first()
     assert eintrag is not None and eintrag.changes["landesprofil"] == "NI"
 
 
@@ -334,9 +341,9 @@ def test_hoechstens_fuenf_ehrenamtliche_stellvertretungen_des_hvb() -> None:
     assert "Höchstens 5 ehrenamtliche Stellvertretungen der bzw. des HVB (§ 81 Abs. 2 NKomVG)" in meldungen
     assert SessionOrganizationMembership.objects.filter(organization=rat, role="hvb_deputy").count() == 5
     # Nach dem Ende einer Stellvertretung ist wieder Platz
-    SessionOrganizationMembership.objects.filter(organization=rat, person__family_name="Stell0").update(
-        end_date=date(2026, 12, 31)
-    )
+    SessionOrganizationMembership.objects.filter(
+        organization=rat, person__in=filtern(SessionPerson.objects, family_name="Stell0")
+    ).update(end_date=date(2026, 12, 31))
     assert membership_service.role_problems(rat, sechste, "hvb_deputy", date(2027, 1, 1)) == []
 
 
@@ -505,7 +512,13 @@ def test_konstituierende_sitzung_aus_der_vorlage_in_praesenz() -> None:
     assert sitzung.format == SessionMeeting.FORMAT_PRESENCE
     meldungen = " ".join(str(m) for m in get_messages(antwort.wsgi_request))
     assert "Präsenzsitzung" in meldungen and "§ 67 Satz 2 NKomVG" in meldungen
-    assert SessionAuditLog.objects.filter(tenant=tenant, changes__tagesordnungsvorlage__isnull=False).exists()
+    assert SessionAuditLog.objects.filter(
+        pk__in=pks_wo(
+            SessionAuditLog.objects.filter(tenant=tenant),
+            "changes",
+            lambda w: (w or {}).get("tagesordnungsvorlage") is not None,
+        )
+    ).exists()
 
     # Unbekannte Vorlage: Meldung statt Fehler
     antwort = bearbeiten.post(url, {"vorlage": "gibt-es-nicht"})

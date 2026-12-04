@@ -7,8 +7,10 @@
  */
 
 import collapse from '@alpinejs/collapse'
+// CSP-Build: wertet Ausdrücke ohne eval aus, damit die Policy ohne 'unsafe-eval' auskommt (#172). Was er nicht
+// ausführen kann, meldet npm run test:alpine-csp; Muster in docs/ENGINEERING_STANDARDS.md, Abschnitt 5.2.
+import Alpine from '@alpinejs/csp'
 import focus from '@alpinejs/focus'
-import Alpine from 'alpinejs'
 import { dokumentRahmen } from '../alpine/dokument-ansicht'
 import {
   documentText,

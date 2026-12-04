@@ -19,6 +19,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.work.faction import sitzung
 from apps.work.faction.models import (
     FactionAgendaItem,
@@ -414,7 +415,11 @@ def test_aufgabe_aus_dem_top_abhaken_wie_im_aufgabenboard(
         aktion_url(org, sitzung_laeuft),
         {"action": "aufgaben", "item_id": tops["oe"].pk, "titel": "Termin abstimmen", "gruppen": ["alle"]},
     )
-    einzeln = Task.objects.get(related_faction_agenda_item=tops["oe"], title="Rückfrage stellen")
+    einzeln = Task.objects.get(
+        pk__in=pks_wo(
+            Task.objects.filter(related_faction_agenda_item=tops["oe"]), "title", lambda w: w == "Rückfrage stellen"
+        )
+    )
     zeilen = {z.titel: z for z in sitzung.aufgaben_des_tops(tops["oe"], vorsitz)}
     # Eine einzelne Aufgabe hat einen Haken, zusammen angelegte zeigen nur, wie viele erledigt sind
     assert zeilen["Rückfrage stellen"].darf_abhaken
@@ -525,8 +530,8 @@ def test_anwesenheit_vor_ort_und_online(
     assert teilnahme.status == "excused"
     # Gäste
     client.post(url, {"action": "gast", "guest_name": "Gast aus der Musterstadt"})
-    assert sitzung_laeuft.attendances.filter(
-        is_guest=True, guest_name="Gast aus der Musterstadt", status="present"
+    assert filtern(
+        sitzung_laeuft.attendances, is_guest=True, guest_name="Gast aus der Musterstadt", status="present"
     ).exists()
     # Ungültige Kennung: Fehlermeldung statt Serverfehler
     assert (
@@ -868,7 +873,8 @@ def test_genehmigungs_top_zeigt_das_vorige_protokoll(
     # auch für Vereidigte; die vollständige erst, wenn Nichtöffentliches eingeblendet ist (Store noe im Browser).
     assert f'src="{pdf_oeffentlich}?vorschau"' in html and "Protokoll vom 05.10.2026" in html
     assert f'src="{pdf_url}?vorschau"' not in html
-    assert f'data-intern="{pdf_url}?vorschau"' in html and ":src=" in html
+    # Die Fassung wechselt noeRahmen beim Ein- und Ausblenden (am iframe keine Alpine-Ausdrücke, CSP-Build #172)
+    assert f'data-intern="{pdf_url}?vorschau"' in html and 'x-data="noeRahmen"' in html
 
     from apps.work import sichtschutz as noe
 

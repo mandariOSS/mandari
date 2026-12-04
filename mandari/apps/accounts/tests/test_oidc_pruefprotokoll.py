@@ -30,6 +30,7 @@ from apps.accounts.oidc import bindings, catalog, registration, usage
 from apps.accounts.oidc.models import OAuthApplication, OAuthRefreshToken, OAuthTokenUse
 from apps.accounts.tests import oidc_hilfen as h
 from apps.accounts.tests.test_login_2fa import make_user
+from apps.common.feldverschluesselung import fuer_update
 from apps.session.models import SessionTenant
 
 pytestmark = pytest.mark.django_db
@@ -194,7 +195,7 @@ class TestAnzeige:
             scopes=[catalog.OPENID, catalog.PROFILE, catalog.RATSDATEN_LESEN],
         )
         app = neu.application
-        User.objects.filter(pk=person.pk).update(first_name="Paula", last_name="Probe")
+        User.objects.filter(pk=person.pk).update(**fuer_update(person, {"first_name": "Paula", "last_name": "Probe"}))
         _abruf(h.access_token(app, User.objects.get(pk=person.pk)))
 
         from apps.accounts.oidc.registration_views import _display

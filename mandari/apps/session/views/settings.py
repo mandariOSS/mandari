@@ -25,6 +25,7 @@ from django.views.generic import (
 )
 
 from apps.accounts.services import SessionService
+from apps.common.feldverschluesselung import sortiert
 from apps.common.params import uuid_param
 from hub.commands import ausfuehren as befehl_ausfuehren
 
@@ -398,7 +399,8 @@ class UserListView(SessionViewMixin, ListView):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        return qs.select_related("user").prefetch_related("roles").order_by("user__email")
+        # Adresse ist verschlüsselt (#1696): sortiert wird nach dem Laden
+        return sortiert(qs.select_related("user").prefetch_related("roles"), "user__email")
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -700,7 +702,7 @@ class InvitationAcceptView(View):
         from apps.accounts.models import User
 
         # Groß-/Kleinschreibung zählt nicht (wie beim Einladen): kein zweites Konto für dieselbe Adresse
-        if User.objects.filter(email__iexact=invitation.email).exists():
+        if User.objects.mit_email(invitation.email).exists():
             messages.info(request, "Für diese E-Mail existiert bereits ein Konto. Bitte zuerst anmelden.")
             return redirect("session:invitation_accept", token=token)
 

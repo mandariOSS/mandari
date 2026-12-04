@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from django.urls import reverse
 
+from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests.factories import OrganizationFactory, RoleFactory
 from apps.tenants.models import AdministrationContact, CouncilParty, Topic
 from apps.work.organization import einstellungen, selectors
@@ -206,7 +207,9 @@ def test_labels_mit_tasks_manage(org: Any, aufgaben: Any, client_for: Any) -> No
     antwort = client.post(pfad, {"action": "add_label", "name": "Presse", "color": "green"})
     assert antwort.status_code == 302
     assert antwort["Location"] == pfad
-    label = TaskLabel.objects.get(organization=org, name="Presse")
+    label = TaskLabel.objects.get(
+        pk__in=pks_wo(TaskLabel.objects.filter(organization=org), "name", lambda w: w == ("Presse"))
+    )
     assert label.color == "green"
     assert "Presse" in html(client.get(pfad))
     # Derselbe Name in anderer Schreibweise legt kein zweites Label an

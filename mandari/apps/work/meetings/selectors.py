@@ -19,6 +19,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.work.organization import selectors as organization_selectors
 from apps.work.organization.selectors import MyCommittees
 from apps.work.ris.verknuepfungen import Hinweis, hinweise_fuer_tops
@@ -154,10 +155,13 @@ def committee_name_for_meeting(meeting: OParlMeeting, org_cache: dict[str, str |
 
 
 def get_primary_paper_for_item(agenda_item: OParlAgendaItem | None) -> OParlPaper | None:
-    """Erste Vorlage eines TOPs (über OParlConsultation) oder None."""
+    """
+    Erste Vorlage eines TOPs (über OParlConsultation) oder None. Erste heißt: Beratung mit der kleinsten Kennung, wie die
+    erste Vorlage der Seite (``ris.preparation_papers_of_agenda_items``).
+    """
     if agenda_item is None or not agenda_item.external_id:
         return None
-    consultation = ris.consultations_of_agenda_items([agenda_item.external_id]).select_related("paper").first()
+    consultation = ris.first_consultation_of_agenda_item(agenda_item.external_id)
     if consultation is None:
         # Rückfall: die Beratung, die der TOP selbst nennt (Issue #1523)
         consultation = ris.consultation_named_by_agenda_item(agenda_item)
@@ -315,7 +319,8 @@ def linkable_documents(membership: Membership, query: str, *, limit: int = 50) -
         "-updated_at"
     )
     if query:
-        docs = docs.filter(title__icontains=query)
+        # Der Titel ist verschlüsselt (#1695): im Speicher suchen
+        docs = docs.filter(pk__in=treffer_im_speicher(docs, query, "title", grenze=limit))
     return list(docs[:limit])
 
 

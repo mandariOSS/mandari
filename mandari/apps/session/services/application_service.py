@@ -379,6 +379,21 @@ def connected_token(tenant: SessionTenant, organization_id: object) -> Any:
     return SessionAPIToken.objects.filter(token=connection.token_hash, tenant=tenant).first()
 
 
+def token_hash_in_use(token_hash: str) -> bool:
+    """
+    Ist der Hash eines Tokens vergeben: an einem Zugang oder (noch) an einer Verbindung in Work? Ein erneuerter oder
+    gelöschter Zugang gibt seinen Hash frei, die Verbindung einer Fraktion behält ihn bis zum Neu-Verbinden. Ein
+    neuer Zugang mit diesem Hash hinge sich an die Verbindung und ihre Einreichungen (Issue #542).
+    """
+    from apps.session.models import SessionAPIToken
+    from apps.work.motions.models import AdministrationConnection
+
+    return (
+        SessionAPIToken.objects.filter(token=token_hash).exists()
+        or AdministrationConnection.objects.filter(token_hash=token_hash).exists()
+    )
+
+
 def submitting_organization_for_token(token: Any, claimed_id: object = None) -> Any:
     """
     Einreichende Organisation eines API-Tokens.

@@ -56,6 +56,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAuditLog,
     SessionMeeting,
@@ -267,7 +268,9 @@ check("Protokoll-Formular zeigt Protokoll-Baustein", "TB-PROTOKOLL" in html)
 check("Beschluss-Baustein nicht im Protokoll-Formular", "TB-EINSTIMMIG" not in html)
 
 # Löschen
-block = SessionTextBlock.objects.get(title="TB-PROTOKOLL")
+block = SessionTextBlock.objects.get(
+    pk__in=pks_wo(SessionTextBlock.objects.filter(), "title", lambda w: w == ("TB-PROTOKOLL"))
+)
 resp = admin.post(
     f"{base}/settings/textblocks/block/",
     {"block_id": str(block.id), "action": "delete"},

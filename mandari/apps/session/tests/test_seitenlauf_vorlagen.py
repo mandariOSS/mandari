@@ -209,9 +209,13 @@ def _bauen() -> Welt:
     welt = Welt(tenant=tenant, werte={})
     for name, rechte in ROLLEN.items():
         welt.clients[name] = _konto(welt, name, rechte)
-    admin = SessionUser.objects.get(tenant=tenant, user__email="lauf-admin@example.org")
-    sachbearbeitung = SessionUser.objects.get(tenant=tenant, user__email="lauf-sachbearbeitung@example.org")
-    freigabe = SessionUser.objects.get(tenant=tenant, user__email="lauf-freigabe@example.org")
+    admin = SessionUser.objects.get(tenant=tenant, user__email_index=User.objects.email_index("lauf-admin@example.org"))
+    sachbearbeitung = SessionUser.objects.get(
+        tenant=tenant, user__email_index=User.objects.email_index("lauf-sachbearbeitung@example.org")
+    )
+    freigabe = SessionUser.objects.get(
+        tenant=tenant, user__email_index=User.objects.email_index("lauf-freigabe@example.org")
+    )
 
     jetzt = timezone.now()
     ha = SessionOrganization.objects.create(tenant=tenant, name="Hauptausschuss", short_name="HA")

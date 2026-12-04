@@ -9,6 +9,7 @@ Rückweg, Rechte und die Kopplung von „Als gelesen markieren“ über Datenatt
 
 from __future__ import annotations
 
+from datetime import timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 import pytest
 from django.conf import settings
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.notifications.models import Notification
@@ -163,3 +165,13 @@ def test_vorlage_ohne_farbkreise_und_kaesten() -> None:
     )
     assert "notification.color" not in text and "rounded-xl" not in text and ' style="' not in text
     assert 'data-parent="[data-benachrichtigung]"' in text and ".p-4" not in text
+
+
+def test_zeitangabe_auf_deutsch(org: Any, person: Any, client_for: Any) -> None:
+    """Ältere Einträge stehen als „vor 1 Tag, 4 Stunden“, nicht wie bei ``naturaltime`` als „1 Tage, 4 Stunden her“ (#1789)."""
+    eintrag = _benachrichtigung(person, "Älterer Eintrag")
+    vorher = timezone.now() - timedelta(days=1, hours=4, minutes=5)
+    Notification.objects.filter(pk=eintrag.pk).update(created_at=vorher)
+    html = client_for(person.user).get(_url(org)).content.decode()
+    assert "vor 1 Tag, 4 Stunden" in html
+    assert "1 Tage" not in html and "Stunden her" not in html

@@ -1744,7 +1744,9 @@ def disconnect_ris(organization: Organization) -> bool:
     if connection is None:
         return False
     connection.is_active = False
-    connection.save(update_fields=["is_active"])
+    # Der Token einer anderen Installation (Issue #542) wird nicht mehr gebraucht und nicht aufbewahrt
+    connection.token_encrypted = None
+    connection.save(update_fields=["is_active", "token_encrypted"])
     return True
 
 
@@ -2806,7 +2808,7 @@ def delete_schedule(organization: Organization, membership: Membership, form: Ma
     if not deletion.can_delete(membership):
         raise PermissionDenied(deletion.NOT_ALLOWED)
     schedule = _schedule(organization, form.get("schedule_id"))
-    name = schedule.name
+    name = str(schedule.name)
     try:
         deletion.delete_schedule(schedule, membership, form.get("confirmation", ""))
     except deletion.DeletionNotConfirmedError as exc:

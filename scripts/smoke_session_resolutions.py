@@ -58,6 +58,7 @@ from _smoke_db import prepare_database  # noqa: E402
 prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import (  # noqa: E402
     SessionAgendaItem,
     SessionAuditLog,
@@ -355,10 +356,11 @@ check("Tracking: aktualisiert von", top1.implementation_updated_by_id == su_admi
 check("Tracking: überfällig erkannt", top1.implementation_overdue is True)
 
 audit_entry = SessionAuditLog.objects.filter(
-    tenant=tenant,
-    model_name="SessionAgendaItem",
-    action="update",
-    changes__umsetzungsstand="In Umsetzung",
+    pk__in=pks_wo(
+        SessionAuditLog.objects.filter(tenant=tenant, model_name="SessionAgendaItem", action="update"),
+        "changes",
+        lambda w: (w or {}).get("umsetzungsstand") == ("In Umsetzung"),
+    )
 ).first()
 check("Audit: Beschlusskontroll-Eintrag", audit_entry is not None)
 check(

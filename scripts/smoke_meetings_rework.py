@@ -68,6 +68,7 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role  # noqa: E402
 from apps.work.meetings.models import (  # noqa: E402
@@ -566,7 +567,9 @@ resp = api_post(
         "share_across_committees": True,
     },
 )
-doc = AgendaSupplementaryDocument.objects.get(title="Falscher Anker")
+doc = AgendaSupplementaryDocument.objects.get(
+    pk__in=pks_wo(AgendaSupplementaryDocument.objects.filter(), "title", lambda w: w == ("Falscher Anker"))
+)
 check("Paper-Anker nur für tatsächlich beratene Vorlage", doc.paper_id is None and not doc.share_across_committees)
 
 # --- 11. Summary: alle Positionsarten ----------------------------------------------

@@ -401,6 +401,9 @@ CASES: list[Case] = [
     ),
     # Entwurf als Dokument übernehmen (Issue #1488, Schritt 2): ohne gültig signiertes Paket entsteht nichts
     Case("ris_anfrage_dokument", data={"siegel": "ungueltig"}),
+    # Eingang per Weiterleitung (Issue #1488, Schritt 5): Einstellen nur mit Verwaltungsrecht, Verwerfen nur eigene
+    Case("ris_anfrage_eingang", data={"aktiv": "1"}),
+    Case("ris_anfrage_eingang_verwerfen", data={"eingang": "{unbekannt}"}),
     # Übernahme aus einer früheren Veröffentlichung der Sitzung zurücknehmen (Issue #868)
     Case(
         "ris_uebernahme_zuruecknehmen",

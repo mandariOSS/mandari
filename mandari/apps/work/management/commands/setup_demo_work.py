@@ -35,6 +35,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.common.demo_daten import (
     DEMO_ANTRAG_SITZBAENKE,
     DEMO_ANTRAG_TRINKBRUNNEN,
@@ -44,6 +45,7 @@ from apps.common.demo_daten import (
     ist_sitzungstag,
     termin_am_sitzungstag,
 )
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit
 from apps.tenants.models import Membership, Organization
 from apps.work.faction import agenda
 from apps.work.faction.generation import generate_meetings_for_schedule
@@ -164,7 +166,9 @@ class Command(BaseCommand):
 
     def _mitglieder(self, org: Organization) -> dict[str, Membership]:
         mitglieder = {
-            key: Membership.objects.filter(organization=org, user__email=DEMO_USERS[key]["email"]).first()
+            key: Membership.objects.filter(
+                organization=org, user__email_index=User.objects.email_index(DEMO_USERS[key]["email"])
+            ).first()
             for key in MITGLIEDER
         }
         fehlend = [key for key, ms in mitglieder.items() if ms is None]
@@ -204,8 +208,12 @@ class Command(BaseCommand):
     def _standard_tagesordnung(self, org: Organization) -> list[FactionStandardAgendaItem]:
         punkte = []
         for reihenfolge, (titel, sichtbarkeit) in enumerate(STANDARD_TAGESORDNUNG, start=1):
-            punkt, _ = FactionStandardAgendaItem.objects.update_or_create(
-                organization=org, title=titel, defaults={"visibility": sichtbarkeit, "order": reihenfolge}
+            punkt, _ = aktualisieren_oder_anlegen(
+                FactionStandardAgendaItem.objects,
+                "title",
+                titel,
+                organization=org,
+                defaults={"visibility": sichtbarkeit, "order": reihenfolge},
             )
             punkte.append(punkt)
         return punkte
@@ -219,9 +227,11 @@ class Command(BaseCommand):
 
     def _vergangene_sitzung(self, org: Organization, m: dict[str, Membership]) -> FactionMeeting:
         beginn = self._termin(-7, stunde=18)
-        sitzung, angelegt = FactionMeeting.objects.update_or_create(
+        sitzung, angelegt = aktualisieren_oder_anlegen(
+            FactionMeeting.objects,
+            "title",
+            VERGANGENE_SITZUNG,
             organization=org,
-            title=VERGANGENE_SITZUNG,
             defaults={
                 "description": "Reguläre Fraktionssitzung mit Protokoll, das in der nächsten Sitzung genehmigt wird.",
                 "start": beginn,
@@ -310,9 +320,11 @@ class Command(BaseCommand):
         if timezone.localtime(beginn).weekday() == 0:
             # Montags tagt die Sitzungsreihe; die Sondersitzung zur Ratssitzung liegt auf einem anderen Tag
             beginn = self._termin(11, stunde=19)
-        sitzung, angelegt = FactionMeeting.objects.update_or_create(
+        sitzung, angelegt = aktualisieren_oder_anlegen(
+            FactionMeeting.objects,
+            "title",
+            KOMMENDE_SITZUNG,
             organization=org,
-            title=KOMMENDE_SITZUNG,
             defaults={
                 "description": "Beratung der Anträge und Vorlagen für die kommende Ratssitzung.",
                 "start": beginn,
@@ -333,7 +345,8 @@ class Command(BaseCommand):
         agenda.apply_standard_agenda(sitzung)
         self._anwesenheiten(sitzung, m)
 
-        politik = sitzung.agenda_items.get(title="Politische Arbeit", parent__isnull=True)
+        politik = erster_mit(sitzung.agenda_items.filter(parent__isnull=True), "title", "Politische Arbeit")
+        assert politik is not None, "Standard-Tagesordnung ohne „Politische Arbeit“"
         unterpunkte = [
             (
                 "Ratssitzung: Antrag Trinkwasserbrunnen",
@@ -350,9 +363,11 @@ class Command(BaseCommand):
         ]
         for nummer, (titel, dokumente, ris_top, beschreibung) in enumerate(unterpunkte, start=1):
             top = self._top("rat-3", ris_top)
-            punkt, _ = FactionAgendaItem.objects.update_or_create(
+            punkt, _ = aktualisieren_oder_anlegen(
+                FactionAgendaItem.objects,
+                "title",
+                titel,
                 meeting=sitzung,
-                title=titel,
                 defaults={
                     "parent": politik,
                     "visibility": "public",
@@ -366,21 +381,25 @@ class Command(BaseCommand):
             punkt.related_motions.set(dokumente)
             punkt.related_papers.set(ris.papers_of_agenda_item(top))
 
-        vertraulich, angelegt = FactionAgendaItem.objects.get_or_create(
-            meeting=sitzung,
-            title="Grundstücksangelegenheit Am Stadtpark",
-            defaults={"visibility": "internal", "order": agenda.next_order(sitzung)},
-        )
-        if angelegt:
+        vertraulich = erster_mit(sitzung.agenda_items.all(), "title", "Grundstücksangelegenheit Am Stadtpark")
+        if vertraulich is None:
+            vertraulich = FactionAgendaItem.objects.create(
+                meeting=sitzung,
+                title="Grundstücksangelegenheit Am Stadtpark",
+                visibility="internal",
+                order=agenda.next_order(sitzung),
+            )
             cast(Any, vertraulich).set_description_encrypted(
                 "Vertrauliche Vorlage der Verwaltung, nur für vereidigte Mitglieder."
             )
             vertraulich.save()
             agenda.renumber(sitzung, "internal")
 
-        FactionAgendaItem.objects.update_or_create(
+        aktualisieren_oder_anlegen(
+            FactionAgendaItem.objects,
+            "title",
+            "Bericht aus dem Ausschuss für Bauen und Verkehr",
             meeting=sitzung,
-            title="Bericht aus dem Ausschuss für Bauen und Verkehr",
             defaults={
                 "visibility": "public",
                 "proposal_status": "proposed",
@@ -394,9 +413,11 @@ class Command(BaseCommand):
         return sitzung
 
     def _reihe(self, org: Organization) -> FactionMeetingSchedule:
-        reihe, _ = FactionMeetingSchedule.objects.update_or_create(
+        reihe, _ = aktualisieren_oder_anlegen(
+            FactionMeetingSchedule.objects,
+            "name",
+            REIHE,
             organization=org,
-            name=REIHE,
             defaults={
                 "recurrence": "weekly",
                 "weekday": 0,
@@ -419,21 +440,21 @@ class Command(BaseCommand):
                     defaults={"exception_type": "cancelled", "reason": "Feiertag (Demo)", "end_date": None},
                 )
         pause_beginn = _naechster_montag(heute + timedelta(days=21))
-        while (
-            FactionMeetingException.objects.filter(schedule=reihe, original_date=pause_beginn)
-            .exclude(reason=PAUSE)
-            .exists()
+        # Der Grund ist verschlüsselt (#1695): verglichen wird nach dem Laden
+        while any(
+            grund != PAUSE
+            for grund in FactionMeetingException.objects.filter(schedule=reihe, original_date=pause_beginn).values_list(
+                "reason", flat=True
+            )
         ):
             pause_beginn += timedelta(days=7)
-        FactionMeetingException.objects.update_or_create(
-            schedule=reihe,
-            reason=PAUSE,
-            defaults={
-                "exception_type": "cancelled",
-                "original_date": pause_beginn,
-                "end_date": pause_beginn + timedelta(days=7),
-            },
-        )
+        pause = next((a for a in FactionMeetingException.objects.filter(schedule=reihe) if a.reason == PAUSE), None)
+        if pause is None:
+            pause = FactionMeetingException(schedule=reihe, reason=PAUSE)
+        pause.exception_type = "cancelled"
+        pause.original_date = pause_beginn
+        pause.end_date = pause_beginn + timedelta(days=7)
+        pause.save()
         ergebnis = generate_meetings_for_schedule(reihe)
         self._zaehlen("Sitzungsreihe")
         self._zaehlen("Termine der Reihe (neu erzeugt)", ergebnis["created"] + ergebnis["cancelled"])
@@ -506,8 +527,9 @@ class Command(BaseCommand):
     def _antraege(
         self, org: Organization, m: dict[str, Membership], rat3: OParlMeeting, haupt2: OParlMeeting
     ) -> dict[str, Motion]:
-        entwurf = Motion.objects.filter(organization=org, title=ANTRAG_ENTWURF).first()
-        eingereicht = Motion.objects.filter(organization=org, title=ANTRAG_EINGEREICHT).first()
+        # Titel verschlüsselt (#1695): Vergleich nach dem Entschlüsseln
+        entwurf = erster_mit(Motion.objects.filter(organization=org), "title", ANTRAG_ENTWURF)
+        eingereicht = erster_mit(Motion.objects.filter(organization=org), "title", ANTRAG_EINGEREICHT)
         if entwurf is None or eingereicht is None:
             raise CommandError("Anträge der Basisdemo fehlen – setup_demo_environment ausführen.")
 
@@ -558,9 +580,11 @@ class Command(BaseCommand):
         )
         self._zaehlen("Kommentare am Antrag", 4)
 
-        aenderung_antrag, _ = Motion.objects.update_or_create(
+        aenderung_antrag, _ = aktualisieren_oder_anlegen(
+            Motion.objects,
+            "title",
+            AENDERUNG_ANTRAG,
             organization=org,
-            title=AENDERUNG_ANTRAG,
             defaults={
                 "motion_type": "amendment",
                 "status": "draft",
@@ -579,9 +603,11 @@ class Command(BaseCommand):
         )
         aenderung_antrag.save()
 
-        aenderung_vorlage, _ = Motion.objects.update_or_create(
+        aenderung_vorlage, _ = aktualisieren_oder_anlegen(
+            Motion.objects,
+            "title",
+            AENDERUNG_VORLAGE,
             organization=org,
-            title=AENDERUNG_VORLAGE,
             defaults={
                 "motion_type": "amendment",
                 "status": "internal_review",

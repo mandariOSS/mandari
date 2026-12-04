@@ -23,6 +23,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern, fuer_update
 from apps.common.permissions import DEFAULT_ROLES, STIMMRECHT
 from apps.common.tests.factories import OrganizationFactory, RoleFactory
 from apps.work.faction import protokoll, sitzung
@@ -286,7 +287,8 @@ def test_reihenfolge_nach_angezeigtem_namen_ohne_gross_klein_und_umlaute(org: An
         m = person(org, make_member, vorname, nachname, MITGLIED)
         FactionAttendance.objects.create(meeting=meeting, membership=m, status="invited")
     # Umlaut erst im Namen, nicht in der E-Mail-Adresse
-    User.objects.filter(first_name="Oemer").update(first_name="Ömer")
+    oemer = filtern(User.objects, first_name="Oemer").get()
+    User.objects.filter(pk=oemer.pk).update(**fuer_update(oemer, {"first_name": "Ömer"}))
 
     gruppe = sitzung.anwesenheit(meeting).gruppen[0]
     assert [a.get_display_name() for a in gruppe.teilnahmen] == [

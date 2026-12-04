@@ -7,7 +7,7 @@ Sie transportieren nur öffentliche Schlüssel und Chiffrat im Format der Matrix
 JSON-Text in einem Inhaltsfeld (``x-content``), weil ihre Schlüssel (Kennungen von Geräten und Schlüsseln) frei sind.
 Die Fachlogik steht in ``apps.work.e2e.dienste``.
 
-- Recht „Aufgaben anzeigen“ (die Gruppe der ersten Inhaltsart) für alles, was an der Gruppe teilnimmt:
+- Eines der Rechte der Gruppe (``dienste.RECHTE_GRUPPE``) für alles, was an der Gruppe teilnimmt:
   ``work.e2e_device.upload_keys``, ``work.e2e_key.claim``, ``work.e2e_identity.upload``, ``work.e2e_to_device.send``,
   ``work.e2e_backup.create``, ``work.e2e_backup.store_keys``, ``work.e2e_vault.store``. Dazu muss die Organisation
   die Verschlüsselung eingeschaltet haben.
@@ -40,8 +40,9 @@ NACHRICHTEN_BESTAETIGEN: Final = "work.e2e_to_device.acknowledge"
 SICHERUNG_ANLEGEN: Final = "work.e2e_backup.create"
 SICHERUNG_SPEICHERN: Final = "work.e2e_backup.store_keys"
 TRESOR_SPEICHERN: Final = "work.e2e_vault.store"
+FRUEHERE_VERWERFEN: Final = "work.e2e_backup.discard_previous"
 
-RECHT: Final = dienste.RECHT
+RECHT: Final = dienste.RECHTE_GRUPPE
 #: Meldung, wenn eine Anwendung statt der Person sendet
 NUR_PERSON: Final = "Schlüssel der Ende-zu-Ende-Verschlüsselung verwaltet nur die Person selbst im Browser."
 
@@ -69,7 +70,7 @@ def _passwort(kontext: Kontext) -> str | None:
     return str(kontext.inhalt["password"]) if kontext.inhalt.get("password") else None
 
 
-@befehl(SCHLUESSEL_HOCHLADEN, recht=RECHT, nur_person=NUR_PERSON)
+@befehl(SCHLUESSEL_HOCHLADEN, recht=RECHT, alle=False, nur_person=NUR_PERSON)
 def schluessel_hochladen(kontext: Kontext) -> HandlerResult:
     """Öffentliche Geräteschlüssel, Einmal- und Ersatzschlüssel; die Quittung nennt die Zahl freier Einmalschlüssel."""
     _teilnahme(kontext)
@@ -98,7 +99,7 @@ def geraet_entfernen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(kontext.membership, device_id=kontext.inhalt["device_id"])
 
 
-@befehl(EINMAL_ABHOLEN, recht=RECHT, nur_person=NUR_PERSON)
+@befehl(EINMAL_ABHOLEN, recht=RECHT, alle=False, nur_person=NUR_PERSON)
 def einmal_abholen(kontext: Kontext) -> HandlerResult:
     """Einmalschlüssel anderer Geräte der Gruppe (öffentlich); eine Wiederholung erhält dieselben."""
     _teilnahme(kontext)
@@ -109,7 +110,7 @@ def einmal_abholen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(kontext.membership, **antwort)
 
 
-@befehl(IDENTITAET_HOCHLADEN, recht=RECHT, nur_person=NUR_PERSON)
+@befehl(IDENTITAET_HOCHLADEN, recht=RECHT, alle=False, nur_person=NUR_PERSON)
 def identitaet_hochladen(kontext: Kontext) -> HandlerResult:
     """Öffentliche Cross-Signing-Schlüssel der eigenen Identität und Signaturen (eigene Geräte, bestätigte Mitglieder)."""
     _teilnahme(kontext)
@@ -130,7 +131,7 @@ def identitaet_hochladen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(kontext.membership, **antwort)
 
 
-@befehl(NACHRICHTEN_SENDEN, recht=RECHT, nur_person=NUR_PERSON)
+@befehl(NACHRICHTEN_SENDEN, recht=RECHT, alle=False, nur_person=NUR_PERSON)
 def nachrichten_senden(kontext: Kontext) -> HandlerResult:
     """Olm-Chiffrat an Geräte der Gruppe (Schlüsselverteilung, Verifizierung); die Quittung nennt die Anzahl."""
     _teilnahme(kontext)
@@ -154,7 +155,7 @@ def nachrichten_bestaetigen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(kontext.membership, count=anzahl)
 
 
-@befehl(SICHERUNG_ANLEGEN, recht=RECHT, nur_person=NUR_PERSON)
+@befehl(SICHERUNG_ANLEGEN, recht=RECHT, alle=False, nur_person=NUR_PERSON)
 def sicherung_anlegen(kontext: Kontext) -> HandlerResult:
     """Neue Version der Schlüsselsicherung; frühere Versionen entfallen. Die Quittung nennt die Version."""
     _teilnahme(kontext)
@@ -170,7 +171,7 @@ def sicherung_anlegen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(kontext.membership, version=str(version))
 
 
-@befehl(SICHERUNG_SPEICHERN, recht=RECHT, nur_person=NUR_PERSON)
+@befehl(SICHERUNG_SPEICHERN, recht=RECHT, alle=False, nur_person=NUR_PERSON)
 def sicherung_speichern(kontext: Kontext) -> HandlerResult:
     """Eingepackte Megolm-Sitzungen in die aktuelle Sicherung."""
     _teilnahme(kontext)
@@ -181,7 +182,7 @@ def sicherung_speichern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(kontext.membership, **antwort)
 
 
-@befehl(TRESOR_SPEICHERN, recht=RECHT, nur_person=NUR_PERSON)
+@befehl(TRESOR_SPEICHERN, recht=RECHT, alle=False, nur_person=NUR_PERSON)
 def tresor_speichern(kontext: Kontext) -> HandlerResult:
     """Verschlüsselten Tresor der Identität ablegen (ersetzt den bisherigen)."""
     _teilnahme(kontext)
@@ -194,3 +195,11 @@ def tresor_speichern(kontext: Kontext) -> HandlerResult:
         )
     kontext.protokoll("update", kontext.membership, beschreibung="Tresor (Ende-zu-Ende)", tresor=True)
     return kontext.quittung(kontext.membership, user_id=matrix_kennung(kontext.membership.pk))
+
+
+@befehl(FRUEHERE_VERWERFEN, recht=EIGENES, nur_person=NUR_PERSON)
+def fruehere_verwerfen(kontext: Kontext) -> HandlerResult:
+    """Frühere Schlüsselsicherung und früheren Tresor nach einem Neueinrichten löschen."""
+    dienste.vorherige_verwerfen(kontext.membership)
+    kontext.protokoll("delete", kontext.membership, beschreibung="Frühere Schlüsselsicherung (Ende-zu-Ende)")
+    return kontext.quittung(kontext.membership)

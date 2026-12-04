@@ -20,6 +20,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 from apps.common import pdf_chromium, schriften
+from apps.common.feldverschluesselung import pks_wo
 from apps.work.motions import druck
 from apps.work.motions.export_service import motion_export_service
 from apps.work.motions.models import Motion, OrganizationLetterhead
@@ -366,9 +367,19 @@ def test_briefpapier_speichert_schrift_des_satzes(client: Any, org: Any, make_me
     assert "Carlito – wie Calibri" in seite
     antwort = client.post(url, {"name": "Neu", "kind": "generated", "font_family": "Calibri", "font_size": "11"})
     assert antwort.status_code == 302
-    assert OrganizationLetterhead.objects.get(organization=org, name="Neu").font_family == "Carlito"
+    assert (
+        OrganizationLetterhead.objects.get(
+            pk__in=pks_wo(OrganizationLetterhead.objects.filter(organization=org), "name", lambda w: w == ("Neu"))
+        ).font_family
+        == "Carlito"
+    )
     client.post(url, {"name": "Fremd", "kind": "generated", "font_family": "Comic Sans MS", "font_size": "11"})
-    assert OrganizationLetterhead.objects.get(organization=org, name="Fremd").font_family == "Arimo"
+    assert (
+        OrganizationLetterhead.objects.get(
+            pk__in=pks_wo(OrganizationLetterhead.objects.filter(organization=org), "name", lambda w: w == ("Fremd"))
+        ).font_family
+        == "Arimo"
+    )
 
 
 # --- KI als Änderungsvorschlag ------------------------------------------------------------------------------------

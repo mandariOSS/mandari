@@ -17,7 +17,7 @@
                 <span class="text-[11px] text-gray-400 dark:text-gray-500">{{ activity.created_at|timesince }} her</span>
             </div>
             {% if activity.ist_verschluesselt %}
-            {% include "work/tasks/partials/_kommentar_e2e.html" %}
+            {% include "work/e2e/_kommentar.html" with eintrag=activity art="aufgabe" ort=task.id %}
             {% else %}
             <p class="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">{{ activity.content }}</p>
             {% endif %}

@@ -218,6 +218,7 @@ def test_register_kennt_die_pruefungen_in_fester_reihenfolge() -> None:
         "umgebung",
         "umgebung-datei",
         "datenbank",
+        "tresor",
         "cache",
         "smtp",
         "objektspeicher",
@@ -1059,6 +1060,8 @@ def test_keine_ausgabe_nennt_ein_geheimnis(
         "umgebung": "fehler",
         "umgebung-datei": "warnung",
         "datenbank": "ok",
+        # ohne eigenen Schlüsseltresor (TRESOR_DATABASE_URL leer) ein Hinweis, Issue #1696
+        "tresor": "warnung",
         "cache": "fehler",
         "smtp": "fehler",
         "objektspeicher": "fehler",
