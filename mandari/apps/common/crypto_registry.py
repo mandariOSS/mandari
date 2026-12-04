@@ -194,6 +194,10 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant("work.AnfrageStatistik", "themen_encrypted", "themen_offen_encrypted", paths=_ORG),
     # Weitergeleitete Anfrage für „Anfrage beantworten“ (Issue #1488, Schritt 5), höchstens 30 Tage
     *_tenant("work.EingegangeneAnfrage", "betreff_encrypted", "text_encrypted", paths=_ORG),
+    # Suchindex der eigenen Inhalte (Issue #1698): Suchteil und Text je Objekt
+    *_tenant("work.SuchEintrag", "such_encrypted", "text_encrypted", paths=_ORG, batch_size=_LARGE),
+    # Schnappschuss des ganzen Index, in Teilen bis 32 MB, jeder Teil für sich verschlüsselt
+    *_tenant("work.SuchSchnappschuss", "daten_encrypted", paths=_ORG, batch_size=1),
     # --- Session (Verwaltungs-RIS) ---------------------------------------------------------------
     *_tenant(
         "session.SessionPerson",
