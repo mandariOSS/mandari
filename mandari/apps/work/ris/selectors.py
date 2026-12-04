@@ -18,7 +18,7 @@ from uuid import UUID
 
 from django.db.models import Q, QuerySet
 
-from apps.common.feldverschluesselung import treffer_im_speicher
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.session.models import SessionAgendaItem, SessionOrganization, SessionTenant
 from apps.session.services.resolution_service import DECIDED_ITEMS_ORDERING, DECIDED_RESULTS
 from apps.tenants.models import Organization
@@ -188,11 +188,14 @@ def tracking_stats(items: QuerySet[SessionAgendaItem], today: date) -> dict[str,
     }
 
 
-def decision_organizations(tenants: QuerySet[SessionTenant]) -> QuerySet[SessionOrganization]:
-    """Beschlussfassende Gremien der Mandanten (Rat, Ausschüsse, Beiräte)."""
-    return SessionOrganization.objects.filter(
-        tenant__in=tenants, is_active=True, organization_type__in=DECISION_ORGANIZATION_TYPES
-    ).order_by("name")
+def decision_organizations(tenants: QuerySet[SessionTenant]) -> list[SessionOrganization]:
+    """Beschlussfassende Gremien der Mandanten (Rat, Ausschüsse, Beiräte), nach Namen (verschlüsselt, #1695)."""
+    return sortiert(
+        SessionOrganization.objects.filter(
+            tenant__in=tenants, is_active=True, organization_type__in=DECISION_ORGANIZATION_TYPES
+        ),
+        "name",
+    )
 
 
 def decision_years(tenants: QuerySet[SessionTenant]) -> list[int]:

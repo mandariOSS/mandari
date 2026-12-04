@@ -28,7 +28,7 @@ from django.test import Client, RequestFactory
 from django.utils import timezone
 from mandari_oparl.ids import canonical_id
 
-from apps.common.feldverschluesselung import pks_wo
+from apps.common.feldverschluesselung import filtern, pks_wo
 from apps.common.models import IdentifierBase
 from apps.common.tests.factories import UserFactory
 from apps.events.models import Event
@@ -112,7 +112,7 @@ def _kurz(events: list[Event]) -> list[tuple[str, str, str]]:
 def test_gremium_anlegen_bearbeiten_deaktivieren(welt: Welt) -> None:
     seit = _start()
     welt.post("/organizations/create/", {**GREMIUM, "name": "Jugendbeirat", "short_name": "JB", "parent": welt.rat.pk})
-    gremium = SessionOrganization.objects.get(name="Jugendbeirat")
+    gremium = filtern(SessionOrganization.objects, name="Jugendbeirat").get()
     [angelegt] = _neu(seit)
     assert (angelegt.type, angelegt.visibility, angelegt.aggregate_type) == (
         "ris.organization.changed",
@@ -269,7 +269,7 @@ def test_periodenwechsel_meldet_perioden_und_besetzungen(welt: Welt) -> None:
     stichtag = beginn + timedelta(days=5 * 365)
     seit = _start()
     welt.post("/settings/terms/change/", {"name": "2030–2035", "start_date": stichtag.isoformat(), "mode": "carry"})
-    neue_periode = SessionLegislativeTerm.objects.get(name="2030–2035")
+    neue_periode = filtern(SessionLegislativeTerm.objects, name="2030–2035").get()
     uebernommen = SessionOrganizationMembership.objects.exclude(pk=sitz.pk).get(person=welt.petra)
     events = _neu(seit)
     # Erst die Wahlperioden, dann die Besetzungen

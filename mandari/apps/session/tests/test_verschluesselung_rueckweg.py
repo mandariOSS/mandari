@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import importlib
 import io
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -28,10 +28,13 @@ from apps.common.feldverschluesselung import PRAEFIX, cache_leeren, filtern, fue
 from apps.session.models import (
     SessionAgendaItem,
     SessionBody,
+    SessionLegislativeTerm,
     SessionMeeting,
+    SessionNumberRange,
     SessionOrganization,
     SessionPaper,
     SessionPaperVersion,
+    SessionStandardAgendaItem,
     SessionTenant,
 )
 from apps.session.services import body_service, paper_version_service
@@ -67,12 +70,20 @@ FAELLE: list[tuple[str, str, str, Any]] = [
     ("0082_verschluesselte_titel", "SessionMeeting", "name", "T" * 500),
     ("0082_verschluesselte_titel", "SessionPaper", "name", "Grundstücksverkauf"),
     ("0082_verschluesselte_titel", "SessionPaperVersion", "name", "Grundstücksverkauf, Fassung 1"),
+    ("0083_verschluesselte_stammnamen", "SessionBody", "name", "K" * 255),
+    ("0083_verschluesselte_stammnamen", "SessionBody", "short_name", "Stadt R."),
+    ("0083_verschluesselte_stammnamen", "SessionLegislativeTerm", "name", "Wahlperiode 2025–2030"),
+    ("0083_verschluesselte_stammnamen", "SessionNumberRange", "name", "N" * 100),
+    ("0083_verschluesselte_stammnamen", "SessionOrganization", "name", "Personalkommission"),
+    ("0083_verschluesselte_stammnamen", "SessionOrganization", "short_name", "PK"),
+    ("0083_verschluesselte_stammnamen", "SessionStandardAgendaItem", "name", "Genehmigung der Niederschrift"),
 ]
 
 #: (Migration, Modell, einzeiliges Feld, frühere Länge): je Migration ein Beispiel
 ZU_LANG: list[tuple[str, str, str, int]] = [
     ("0081_verschluesselte_inhaltstexte", "SessionMeeting", "room", 100),
     ("0082_verschluesselte_titel", "SessionPaper", "name", 500),
+    ("0083_verschluesselte_stammnamen", "SessionNumberRange", "name", 100),
 ]
 
 
@@ -102,6 +113,9 @@ def welt() -> dict[str, models.Model]:
         item = SessionAgendaItem.objects.create(meeting=meeting, number="1", order=1, name="TOP 1")
         paper = SessionPaper.objects.create(tenant=tenant, name="Vorlage", is_public=True)
         version = paper_version_service.snapshot(paper, trigger=SessionPaperVersion.TRIGGER_MANUAL)
+        periode = SessionLegislativeTerm.objects.create(tenant=tenant, name="2020–2025", start_date=date(2020, 11, 1))
+        kreis = SessionNumberRange.objects.create(tenant=tenant, body=body, name="Vorlagen", pattern="V/{jahr}/{lfd:4}")
+        standard_top = SessionStandardAgendaItem.objects.create(tenant=tenant, name="Eröffnung", order=1)
     return {
         "SessionTenant": tenant,
         "SessionBody": body,
@@ -110,6 +124,9 @@ def welt() -> dict[str, models.Model]:
         "SessionAgendaItem": item,
         "SessionPaper": paper,
         "SessionPaperVersion": version,
+        "SessionLegislativeTerm": periode,
+        "SessionNumberRange": kreis,
+        "SessionStandardAgendaItem": standard_top,
     }
 
 

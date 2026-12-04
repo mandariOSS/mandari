@@ -20,6 +20,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common import local_time
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import MONTH_NAMES, WEEKDAY_CHOICES
 from apps.common.params import int_param
 
@@ -74,7 +75,7 @@ class MeetingCalendarView(BodyFilterMixin, SessionViewMixin, TemplateView):
                 "next_year": next_year,
                 "next_month": next_month,
                 "today": today,
-                "organizations": organizations.order_by("name"),
+                "organizations": sortiert(organizations, "name"),
                 "can_plan": self.has_permission("edit_meetings"),
                 "weekday_labels": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
             }
@@ -97,10 +98,11 @@ class MeetingPlanView(SessionViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        organizations = (
-            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True)
-            .exclude(organization_type="department")
-            .order_by("name")
+        organizations = sortiert(
+            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
+                organization_type="department"
+            ),
+            "name",
         )
         context.update(
             {

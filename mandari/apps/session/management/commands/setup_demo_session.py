@@ -252,7 +252,7 @@ class Command(BaseCommand):
         """Gremium, Fraktion oder Amt über den Namen holen oder anlegen; bestehende bleiben unverändert."""
         from apps.session.models import SessionOrganization
 
-        org = SessionOrganization.objects.filter(tenant=self.mandant, name=name).first()
+        org = erster_mit(SessionOrganization.objects.filter(tenant=self.mandant), "name", name)
         if org is not None:
             return org
         insight_key = felder.pop("insight_key", None)

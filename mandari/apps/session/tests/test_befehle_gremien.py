@@ -24,6 +24,7 @@ from django.test import Client
 
 from apps.accounts.models import User
 from apps.common.api.idempotency import FORM_FIELD
+from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import gremien as g
@@ -349,7 +350,7 @@ def test_gremium_ueber_die_seite_einmal_angelegt_und_geaendert(tenant: SessionTe
     zweite, meldungen = formular(verwaltung, f"/session/{tenant.slug}/organizations/create/", daten)
 
     assert (erste.status_code, zweite.status_code) == (302, 302)
-    neu = SessionOrganization.objects.get(tenant=tenant, name="Ausschuss für Stadtentwicklung")
+    neu = filtern(SessionOrganization.objects, tenant=tenant, name="Ausschuss für Stadtentwicklung").get()
     assert neu.allowance_amount == Decimal("25.00")
     assert meldungen == ["Gremium „Ausschuss für Stadtentwicklung“ wurde angelegt."]
 
@@ -423,7 +424,7 @@ def test_fremdes_gremium_bleibt_unberuehrt(tenant: SessionTenant, verwaltung: Us
 
     untergeschoben = api(verwaltung, tenant, g.GREMIUM_ANLEGEN, {"name": "Untergeschoben", "parent": str(fremdes.pk)})
     assert untergeschoben.status_code == 422, untergeschoben.content
-    assert not SessionOrganization.objects.filter(name="Untergeschoben").exists()
+    assert not filtern(SessionOrganization.objects, name="Untergeschoben").exists()
     fremdes.refresh_from_db()
     assert fremdes.name == "Fremder Rat"
 
@@ -433,4 +434,4 @@ def test_gremium_nur_mit_gremienrecht(tenant: SessionTenant, gremium: SessionOrg
     assert api(einstellungen, tenant, g.GREMIUM_ANLEGEN, {"name": "Ohne Recht"}).status_code == 403
     antwort = api(einstellungen, tenant, g.GREMIUM_AENDERN, {"organization": str(gremium.pk), "name": "Ohne Recht"})
     assert antwort.status_code == 403
-    assert not SessionOrganization.objects.filter(name="Ohne Recht").exists()
+    assert not filtern(SessionOrganization.objects, name="Ohne Recht").exists()

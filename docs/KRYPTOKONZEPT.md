@@ -347,11 +347,12 @@ eingespielt werden soll:
    Spaltentyp von Zeichen- zu Textspalten; der ältere Stand arbeitet mit Textspalten.
    Ausnahmen mit eigener Sperre: `accounts.0016` (Konto), `session.0078` (Session-Person), `tenants.0036` und
    `session.0079` (Adressen von Einladungen), `tenants.0037` (Organisation, Rollen, Themen, Ratsfraktionen,
-   Verwaltungskontakte), `session.0080` (Session-Mandant, Protokolldienst), `session.0081` (Inhalte in Session) und
-   `session.0082` (Titel in Session) lassen sich erst zurücknehmen, wenn
+   Verwaltungskontakte), `session.0080` (Session-Mandant, Protokolldienst), `session.0081` (Inhalte in Session),
+   `session.0082` (Titel in Session) und `session.0083` (Namen der Stammdaten in Session) lassen sich erst
+   zurücknehmen, wenn
    Schritt 2 gelaufen ist. `tenants.0037` legt beim Zurücknehmen die Eindeutigkeit von Rollen- und Themennamen und
    Kurznamen der Ratsfraktionen je Organisation wieder als `unique_together` an; die Sperre bricht vorher ab, wenn ein
-   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0081` und `session.0082` brechen außerdem ab,
+   Wert doppelt vorkommt (dann zusammenführen oder umbenennen). `session.0081` bis `session.0083` brechen außerdem ab,
    solange ein einzeiliger Wert länger ist als seine frühere Spalte: Der Typwechsel zurück auf `varchar(n)` kürzte ihn still.
    `session.0078` legt neue Spalten für Kontakt- und Bankdaten an, die das
    Zurücknehmen löscht, und der Typwechsel zurück auf `varchar` würde Geheimtext kürzen; beide brechen deshalb ab,
@@ -451,6 +452,12 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   Liste und hört nach so vielen Treffern auf, wie die Liste zeigt. Ohne serverseitige Cursor (hinter PgBouncer)
   überträgt die Datenbank die eingegrenzten Kandidaten trotzdem vollständig. Die Vorlagenart von Fassung und Mitzeichnungsregel ist
   kein Inhalt, sondern ein Schlüssel aus denselben festen Auswahlwerten wie bei der Vorlage (`VORLAGENARTEN`).
+- **Namen der Stammdaten in Session** (`session.0083`): Name und Kurzname von Körperschaft und Gremium, Name von
+  Wahlperiode, Nummernkreis und Standard-TOP. Auch ein Gremienname kann den Inhalt verraten (Arbeitskreise,
+  Findungs- und Personalkommissionen). `Meta.ordering` sortiert nach Anlage statt nach Namen; Auswahlfelder und
+  Übersichten sortieren nach dem Laden (`sortiert()`, `auswahl_sortieren()`, für Körperschaften
+  `body_service.rangfolge()`: Standard zuerst, dann nach Namen). Der Slug der Körperschaft bleibt Kennung im
+  Klartext (Adresse der Seite).
 - **Suche im Speicher:** `treffer_im_speicher(queryset, suchtext, *felder)` liefert die Kennungen der Zeilen eines
   schon eingegrenzten Querysets, deren entschlüsselte Felder den Suchtext enthalten.
 - **Nach einem Wechsel des Mandantenschlüssels** sind Blind-Indizes und abgeleitete Indizes mit dem alten

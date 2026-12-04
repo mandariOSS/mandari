@@ -218,7 +218,7 @@ def test_weitere_koerperschaft_aus_der_vorlage() -> None:
         },
     )
     assert antwort.status_code == 302
-    body = SessionBody.objects.get(tenant=tenant, name="Gemeinde Musterdorf")
+    body = filtern(SessionBody.objects, tenant=tenant, name="Gemeinde Musterdorf").get()
     gremien = {org.name: org for org in SessionOrganization.objects.filter(body=body)}
     assert set(gremien) == {"Rat", "Verwaltungsausschuss"}
     assert state_law_service.legal_designation(gremien["Verwaltungsausschuss"]) == "Verwaltungsausschuss"
@@ -227,7 +227,7 @@ def test_weitere_koerperschaft_aus_der_vorlage() -> None:
     meldungen = " ".join(str(m) for m in get_messages(antwort.wsgi_request))
     assert "Gremien aus der Vorlage" in meldungen
     # Die Samtgemeinde behält ihre Gremien; der Rat der Mitgliedsgemeinde ist ein eigenes Gremium
-    assert SessionOrganization.objects.filter(tenant=tenant, name="Rat").count() == 1
+    assert filtern(SessionOrganization.objects, tenant=tenant, name="Rat").count() == 1
 
 
 def test_bricht_die_vorlage_ab_bleibt_keine_koerperschaft_zurueck(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -255,7 +255,7 @@ def test_bricht_die_vorlage_ab_bleibt_keine_koerperschaft_zurueck(monkeypatch: p
     )
     assert antwort.status_code == 200
     assert TRY_LATER in antwort.content.decode()
-    assert not SessionBody.objects.filter(tenant=tenant, name="Gemeinde Abbruch").exists()
+    assert not filtern(SessionBody.objects, tenant=tenant, name="Gemeinde Abbruch").exists()
     assert SessionOrganization.objects.filter(tenant=tenant).count() == gremien_vorher
 
 

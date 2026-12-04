@@ -145,7 +145,7 @@ resp = admin.post(
     },
 )
 check("Gremium angelegt -> Redirect", resp.status_code == 302, f"got {resp.status_code}")
-org = SessionOrganization.objects.get(tenant=tenant, name="Hauptausschuss")
+org = filtern(SessionOrganization.objects, tenant=tenant, name="Hauptausschuss").get()
 check("Sitzungsturnus gespeichert", org.meeting_frequency == "monatlich")
 check("Ladungsfrist gespeichert", org.invitation_period_days == 10)
 check("Soll-Mitgliederzahl gespeichert", org.target_member_count == 15)
@@ -176,7 +176,7 @@ resp = clerk.post(
     },
 )
 check("Gremium-Anlage ohne manage_organizations -> 403", resp.status_code == 403, f"got {resp.status_code}")
-check("Kein Gremium angelegt", not SessionOrganization.objects.filter(name="Schattenausschuss").exists())
+check("Kein Gremium angelegt", not filtern(SessionOrganization.objects, name="Schattenausschuss").exists())
 
 # =============================================================================
 # Phase B: Personen-CRUD (verschlüsselt, Bankdaten nur für Berechtigte)

@@ -128,9 +128,12 @@ class CosignSettingsView(SessionViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        departments = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, organization_type="department", is_active=True
-        ).order_by("name")
+        departments = sortiert(
+            SessionOrganization.objects.filter(
+                tenant=self.session_tenant, organization_type="department", is_active=True
+            ),
+            "name",
+        )
         context.update(
             {
                 "rules": SessionCosignatureRule.objects.filter(tenant=self.session_tenant).select_related("department"),

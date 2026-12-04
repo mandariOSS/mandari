@@ -28,7 +28,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import SecurityAuditLog
-from apps.common.feldverschluesselung import pks_wo, verschluesseln
+from apps.common.feldverschluesselung import filtern, pks_wo, verschluesseln
 from apps.common.models import IdentifierBase
 from apps.events import registry
 from apps.events.dispatch import deliver_batch, ensure_subscription, rewind
@@ -427,7 +427,7 @@ def test_stammdaten_ereignisweg_gleicht_vollbau_und_spiegel(
         petra.save()
         karl = SessionPerson.objects.create(tenant=tenant, given_name="Karl", family_name="Neu")
         tracked.person(karl, created=True)
-        jugend = SessionOrganization.objects.get(tenant=tenant, name="Jugendbeirat")
+        jugend = filtern(SessionOrganization.objects, tenant=tenant, name="Jugendbeirat").get()
         sitz = SessionOrganizationMembership.objects.create(
             organization=jugend, person=karl, role="chair", start_date=date(2026, 1, 1)
         )
@@ -439,7 +439,7 @@ def test_stammdaten_ereignisweg_gleicht_vollbau_und_spiegel(
         periode.save()
 
     def periode_loeschen(tracked: Any) -> None:
-        leer = SessionLegislativeTerm.objects.get(tenant=tenant, name="Probe")
+        leer = filtern(SessionLegislativeTerm.objects, tenant=tenant, name="Probe").get()
         tracked.legislative_term(leer)
         leer.delete()
 

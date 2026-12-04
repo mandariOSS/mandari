@@ -21,6 +21,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.common.feldverschluesselung import filtern
 from apps.common.formatting import format_money, parse_money
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
@@ -127,7 +128,7 @@ class TestPeriodenwechsel:
             _url(tenant, "/settings/terms/change/"), {"name": "WP Test", "start_date": "2024-07-01", "mode": "carry"}
         )
         assert response.status_code == 302
-        neu = SessionLegislativeTerm.objects.get(tenant=tenant, name="WP Test")
+        neu = filtern(SessionLegislativeTerm.objects, tenant=tenant, name="WP Test").get()
         # Die Besetzungen beginnen am Stichtag: Sie gehören zur neuen Periode und bleiben laufend
         laufend = SessionOrganizationMembership.objects.filter(organization=gremium, end_date__isnull=True)
         assert laufend.count() == 3
@@ -167,7 +168,7 @@ class TestPeriodenwechsel:
         besetzung.refresh_from_db()
         assert periode.end_date is None
         assert besetzung.end_date is None
-        assert not SessionLegislativeTerm.objects.filter(name="WP 23").exists()
+        assert not filtern(SessionLegislativeTerm.objects, name="WP 23").exists()
 
     def test_stichtag_vor_beginn_der_laufenden_periode_wird_abgelehnt(
         self, tenant: SessionTenant, admin: Client, periode: SessionLegislativeTerm
@@ -178,7 +179,7 @@ class TestPeriodenwechsel:
         assert any("muss nach dem Beginn" in m for m in _meldungen(response))
         periode.refresh_from_db()
         assert periode.end_date is None
-        assert not SessionLegislativeTerm.objects.filter(name="Zu früh").exists()
+        assert not filtern(SessionLegislativeTerm.objects, name="Zu früh").exists()
 
     def test_ueberschneidende_perioden_werden_abgelehnt(
         self, tenant: SessionTenant, admin: Client, periode: SessionLegislativeTerm
@@ -188,7 +189,7 @@ class TestPeriodenwechsel:
             {"name": "Überlappend", "start_date": "2025-01-01", "end_date": "2027-12-31"},
         )
         assert any("überschneidet sich" in m for m in _meldungen(response))
-        assert not SessionLegislativeTerm.objects.filter(name="Überlappend").exists()
+        assert not filtern(SessionLegislativeTerm.objects, name="Überlappend").exists()
         assert cast(Any, SessionLegislativeTerm).for_date(tenant, date(2026, 10, 1)) == periode
 
     def test_besetzung_nach_dem_ende_der_neuen_periode_behaelt_ihre_periode(
@@ -212,7 +213,7 @@ class TestPeriodenwechsel:
     def test_ungueltige_kennung_beim_speichern(self, tenant: SessionTenant, admin: Client) -> None:
         response = admin.post(_url(tenant, "/settings/terms/save/"), {"name": "X", "term_id": "abc"})
         assert response.status_code == 404
-        assert not SessionLegislativeTerm.objects.filter(name="X").exists()
+        assert not filtern(SessionLegislativeTerm.objects, name="X").exists()
 
 
 # ---------------------------------------------------------------------------

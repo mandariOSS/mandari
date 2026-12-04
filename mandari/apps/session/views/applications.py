@@ -21,7 +21,7 @@ from django.views.generic import (
     UpdateView,
 )
 
-from apps.common.feldverschluesselung import treffer_im_speicher
+from apps.common.feldverschluesselung import auswahl_sortieren, treffer_im_speicher
 
 from ..befehle import antraege as befehle
 from ..befehle import ausfuehren
@@ -160,6 +160,7 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
         form.fields["target_organization"].queryset = SessionOrganization.objects.filter(
             tenant=self.session_tenant, is_active=True
         )
+        auswahl_sortieren(form.fields["target_organization"], "name")  # Name verschlüsselt (#1695)
         # „In Vorlage umgewandelt“ setzt nur die Umwandlung: Die Auswahl bietet nur, was der Befehl annimmt
         erlaubt = manual_statuses(form.instance)
         feld = form.fields["status"]

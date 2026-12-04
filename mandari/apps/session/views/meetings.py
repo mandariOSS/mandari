@@ -27,7 +27,7 @@ from django.views.generic import (
 )
 
 from apps.common import local_time
-from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
+from apps.common.feldverschluesselung import auswahl_sortieren, sortiert, treffer_im_speicher
 from apps.common.params import date_param, uuid_param
 
 from ..befehle import ausfuehren
@@ -148,6 +148,9 @@ class MeetingForm(forms.ModelForm):
         self.fields["joint_organizations"].queryset = joint_meeting_service.selectable_organizations(
             tenant
         ).select_related("body")
+        # Namen verschlüsselt (#1695): Auswahl nach dem Laden sortiert
+        auswahl_sortieren(self.fields["organization"], "name")
+        auswahl_sortieren(self.fields["joint_organizations"], "name")
         # Ohne Angabe bleibt es bei der Präsenzsitzung (Importe, ältere Formulare)
         self.fields["format"].required = False
         if self.instance.pk:
@@ -184,7 +187,7 @@ class MeetingFormMixin:
         # Sitzung gehört über ihr Gremium zur Körperschaft
         context["body_choice"] = body_service.choice(self.session_tenant)
         context["organization_groups"] = body_service.group_organizations(
-            context["form"].fields["organization"].queryset, context["body_choice"]
+            sortiert(context["form"].fields["organization"].queryset, "name"), context["body_choice"]
         )
         context["state_profile"] = self.session_tenant.state_profile
         context["can_manage_settings"] = self.has_permission("manage_settings")
@@ -193,7 +196,7 @@ class MeetingFormMixin:
         law = state_law_service.effective(tenant.state_profile) if tenant.state_profile is not None else None
         bodies = {body.pk: body for body in body_service.bodies(tenant, include_inactive=True)}
         default_body = next((body for body in bodies.values() if body.is_default), None)
-        organizations = list(context["form"].fields["organization"].queryset)
+        organizations = sortiert(context["form"].fields["organization"].queryset, "name")
         for org in [*organizations, *(org for _label, orgs in context["organization_groups"] or [] for org in orgs)]:
             publicity = state_law_service.publicity(org, law=law, body=bodies.get(org.body_id) or default_body)
             org.public_code, org.public_locked = ("1" if publicity.public else "0"), publicity.locked
@@ -270,10 +273,14 @@ class MeetingListView(BodyFilterMixin, SessionViewMixin, ListView):
         search = self.request.GET.get("q")
         if search:
             # Name verschlüsselt (#1695): im Speicher gesucht, unter den schon gefilterten Sitzungen
+            # Gremiennamen ebenso: Treffer unter den Gremien des Mandanten
+            gremien = treffer_im_speicher(
+                SessionOrganization.objects.filter(tenant=self.session_tenant), search, "name", "short_name"
+            )
             qs = qs.filter(
                 Q(pk__in=treffer_im_speicher(qs, search, "name"))
-                | Q(organization__name__icontains=search)
-                | Q(joint_organizations__name__icontains=search)
+                | Q(organization__in=gremien)
+                | Q(joint_organizations__in=gremien)
             ).distinct()
 
         return qs
@@ -281,9 +288,9 @@ class MeetingListView(BodyFilterMixin, SessionViewMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         joint_meeting_service.prefetch_joint(context["meetings"])
-        context["organizations"] = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        ).order_by("name")
+        context["organizations"] = sortiert(
+            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+        )
         context["organization_groups"] = body_service.group_organizations(context["organizations"], self.body_choice)
         context["meeting_states"] = SessionMeeting._meta.get_field("meeting_state").choices
 

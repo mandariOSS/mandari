@@ -156,18 +156,18 @@ def test_import_legt_alles_an_und_ist_wiederholbar(tenant: SessionTenant, daten:
 
     term = SessionLegislativeTerm.objects.get(tenant=tenant, number=19)
     assert term.start_date == date(2021, 11, 1)
-    rat = SessionOrganization.objects.get(tenant=tenant, name="Rat der Gemeinde Musterdorf")
+    rat = filtern(SessionOrganization.objects, tenant=tenant, name="Rat der Gemeinde Musterdorf").get()
     assert rat.organization_type == "council"
     assert rat.target_member_count == 15
-    va = SessionOrganization.objects.get(tenant=tenant, name="Verwaltungsausschuss")
+    va = filtern(SessionOrganization.objects, tenant=tenant, name="Verwaltungsausschuss").get()
     assert va.organization_type == "committee"
     assert va.committee_kind == SessionOrganization.COMMITTEE_KIND_MAIN
     assert va.parent == rat
     assert va.invitation_period_days == 3
-    fin = SessionOrganization.objects.get(tenant=tenant, name="Ausschuss für Finanzen")
+    fin = filtern(SessionOrganization.objects, tenant=tenant, name="Ausschuss für Finanzen").get()
     assert fin.committee_kind == SessionOrganization.COMMITTEE_KIND_FINANCE
-    assert SessionOrganization.objects.get(tenant=tenant, name="Gruppe B/C").organization_type == "faction"
-    amt = SessionOrganization.objects.get(tenant=tenant, name="Amt für Ratsangelegenheiten")
+    assert filtern(SessionOrganization.objects, tenant=tenant, name="Gruppe B/C").get().organization_type == "faction"
+    amt = filtern(SessionOrganization.objects, tenant=tenant, name="Amt für Ratsangelegenheiten").get()
     assert amt.organization_type == "department"
     assert amt.parent is not None and amt.parent.name == "Fachbereich Zentrale Dienste"
 
@@ -621,7 +621,7 @@ def test_vorlagen_aus_dem_ris_bestand_lassen_sich_importieren(tenant: SessionTen
         "personen": 4,
         "besetzungen": 7,
     }
-    assert SessionOrganization.objects.filter(tenant=tenant, name="=Sonderausschuss").exists()
+    assert filtern(SessionOrganization.objects, tenant=tenant, name="=Sonderausschuss").exists()
     heide = SessionPerson.objects.get(
         pk__in=pks_wo(SessionPerson.objects.filter(tenant=tenant), "family_name", lambda w: w == ("von der Heide"))
     )
@@ -633,8 +633,7 @@ def test_vorlagen_aus_dem_ris_bestand_lassen_sich_importieren(tenant: SessionTen
 
     # Stellvertretung ohne vertretene Person: ohne Stimmrecht, sonst zählte sie zur Beschlussfähigkeit
     vertretung = SessionOrganizationMembership.objects.get(
-        organization__tenant=tenant,
-        organization__name="Verwaltungsausschuss",
+        organization__in=filtern(SessionOrganization.objects, tenant=tenant, name="Verwaltungsausschuss"),
         person__in=filtern(SessionPerson.objects, family_name="Beispiel"),
     )
     assert (vertretung.role, vertretung.has_voting_rights) == ("member", False)
@@ -733,9 +732,9 @@ def test_stellvertretung_ohne_vertretene_person_hat_kein_stimmrecht(tenant: Sess
     )
     run("--tenant", "musterdorf", str(daten))
     votes = dict(
-        SessionOrganizationMembership.objects.filter(organization__name="Verwaltungsausschuss").values_list(
-            "person__family_name", "has_voting_rights"
-        )
+        SessionOrganizationMembership.objects.filter(
+            organization__in=filtern(SessionOrganization.objects, name="Verwaltungsausschuss")
+        ).values_list("person__family_name", "has_voting_rights")
     )
     # Ausdrückliche Angabe gilt
     assert votes == {"Beispiel": False, "Mustermann": True}
@@ -874,7 +873,7 @@ def test_mehrdeutige_namen_im_bestand_sind_fehler(tenant: SessionTenant, tmp_pat
     with pytest.raises(CommandError, match="Fehler – nichts geschrieben"):
         run("--tenant", "musterdorf", str(tmp_path))
     # Nichts angefasst: der inaktive Bauausschuss bleibt inaktiv
-    assert SessionOrganization.objects.filter(tenant=tenant, name="Bauausschuss", is_active=False).exists()
+    assert filtern(SessionOrganization.objects, tenant=tenant, name="Bauausschuss", is_active=False).exists()
 
 
 # ---------------------------------------------------------------- Körperschaften (Spalte koerperschaft, #756)
@@ -1037,7 +1036,7 @@ def test_uebergeordnetes_gremium_aus_anderer_koerperschaft_gibt_hinweis(tenant: 
         "die Körperschaft des Gremiums angeben."
     ]
     run("--tenant", "musterdorf", str(tmp_path))
-    ausschuss = SessionOrganization.objects.get(tenant=tenant, name="Verwaltungsausschuss")
+    ausschuss = filtern(SessionOrganization.objects, tenant=tenant, name="Verwaltungsausschuss").get()
     assert ausschuss.body == body_service.default_body(tenant)
     assert ausschuss.parent is not None and ausschuss.parent.body == zweite
 

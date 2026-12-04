@@ -24,6 +24,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import parse_iso_date
 from apps.common.params import uuid_param
 
@@ -236,9 +237,12 @@ class CircularListView(SessionViewMixin, TemplateView):
             {
                 "circulars": qs[:200],
                 "can_manage": self.has_permission("edit_meetings"),
-                "organizations": SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True)
-                .exclude(organization_type="department")
-                .order_by("name"),
+                "organizations": sortiert(
+                    SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
+                        organization_type="department"
+                    ),
+                    "name",
+                ),
                 "papers": _papers_for_circulars(self).order_by("-created_at")[:100],
                 "today": timezone.localdate(),
             }

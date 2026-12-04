@@ -548,6 +548,16 @@ ENCRYPTED_FIELDS += (
     *_text("session.SessionPaperVersion", "name", paths=_SESSION),
 )
 
+# --- Session: Namen der Stammdaten (Issue #1695, Schritt 2i) ---------------------------------------------------------
+# Körperschaft, Gremien, Wahlperioden, Nummernkreise und Standard-TOPs; sortiert wird nach dem Laden
+ENCRYPTED_FIELDS += (
+    *_text("session.SessionBody", "name", "short_name", paths=_SESSION),
+    *_text("session.SessionOrganization", "name", "short_name", paths=_SESSION),
+    *_text("session.SessionLegislativeTerm", "name", paths=_SESSION),
+    *_text("session.SessionNumberRange", "name", paths=_SESSION),
+    *_text("session.SessionStandardAgendaItem", "name", paths=_SESSION),
+)
+
 #: Binärfelder ohne verschlüsselten Inhalt – jeweils mit Begründung
 UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_core.TileCache.tile_data": "Kartenkacheln aus öffentlichen Geodaten",

@@ -151,7 +151,7 @@ def selectable_organizations(meeting_tenant: Any) -> QuerySet[SessionOrganizatio
     return (
         SessionOrganization.objects.filter(tenant=meeting_tenant, is_active=True)
         .exclude(organization_type="department")
-        .order_by("name")
+        .order_by("created_at")  # Name verschlüsselt (#1695): die Auswahl sortiert nach dem Laden
     )
 
 

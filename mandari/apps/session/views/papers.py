@@ -33,7 +33,7 @@ from django.views.generic import (
     UpdateView,
 )
 
-from apps.common.feldverschluesselung import auswahl_sortieren, treffer_im_speicher
+from apps.common.feldverschluesselung import auswahl_sortieren, sortiert, treffer_im_speicher
 from apps.common.params import uuid_param
 from hub.commands.problems import RULE_KIND
 
@@ -180,6 +180,7 @@ class PaperBodyFormMixin:
         field.queryset = body_service.selectable(self.session_tenant, paper.body_id)
         field.required = False
         field.empty_label = "Wie das federführende Gremium"
+        body_service.auswahl_sortieren(field)
         if paper.pk and paper.reference:
             field.disabled = True
             field.help_text = "Fest, seit die Vorlage ihre Nummer hat."
@@ -190,7 +191,7 @@ class PaperBodyFormMixin:
         form = context.get("form")
         if self.body_choice.active and form is not None:
             context["main_organization_groups"] = body_service.group_organizations(
-                form.fields["main_organization"].queryset, self.body_choice
+                sortiert(form.fields["main_organization"].queryset, "name"), self.body_choice
             )
         return context
 
@@ -271,9 +272,9 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["organizations"] = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        ).order_by("name")
+        context["organizations"] = sortiert(
+            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+        )
         context["paper_types"] = SessionPaper._meta.get_field("paper_type").choices
         context["paper_statuses"] = SessionPaper._meta.get_field("status").choices
 
@@ -383,9 +384,9 @@ class PaperDetailView(SessionViewMixin, DetailView):
         context["consultation_roles"] = SessionConsultation.ROLE_CHOICES
         context["consultation_results"] = SessionConsultation.RESULT_CHOICES
         if context["consultation_can_edit"] or context["consultation_can_schedule"]:
-            context["consultation_organizations"] = SessionOrganization.objects.filter(
-                tenant=self.session_tenant, is_active=True
-            ).order_by("name")
+            context["consultation_organizations"] = sortiert(
+                SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+            )
             # Zielsitzungen: kommende (und kürzlich vergangene) Sitzungen;
             # Ö/NÖ: NÖ-Sitzungen nur für Berechtigte wählbar/sichtbar
             from datetime import timedelta
@@ -454,6 +455,9 @@ def _auswahl_des_mandanten(form: Any, tenant: Any) -> None:
     form.fields["originator_person"].queryset = SessionPerson.objects.filter(tenant=tenant, is_active=True)
     auswahl_sortieren(form.fields["originator_person"], "family_name", "given_name")  # Namen verschlüsselt
     form.fields["lead_department"].queryset = gremien.filter(organization_type="department")
+    # Namen verschlüsselt (#1695): Auswahl nach dem Laden sortiert
+    for feld in ("main_organization", "originator_organization", "lead_department"):
+        auswahl_sortieren(form.fields[feld], "name")
 
 
 class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, CreateView):

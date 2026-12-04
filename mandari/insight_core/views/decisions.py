@@ -26,7 +26,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.views.generic import TemplateView
 
-from apps.common.feldverschluesselung import treffer_im_speicher
+from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.common.next_url import safe_next_url
 from apps.common.params import uuid_param
 from hub.ris import selectors as ris
@@ -283,9 +283,12 @@ class DecisionTrackingView(ActiveBodyRequiredMixin, TemplateView):
                 "status_labels": decision_tracking.PUBLIC_STATUS_LABELS,
                 "items": items,
                 "page_obj": page,
-                "organizations": SessionOrganization.objects.filter(
-                    tenant__in=tenants, is_active=True, organization_type__in=["council", "committee", "advisory"]
-                ).order_by("name"),
+                "organizations": sortiert(
+                    SessionOrganization.objects.filter(
+                        tenant__in=tenants, is_active=True, organization_type__in=["council", "committee", "advisory"]
+                    ),
+                    "name",
+                ),
                 "years": sorted(
                     {
                         d.year

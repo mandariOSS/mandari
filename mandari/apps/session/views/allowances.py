@@ -24,6 +24,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
 from apps.common.params import date_param, uuid_param
 
 from ..befehle import abrechnung, ausfuehren, sitzungsgeld
@@ -170,9 +171,9 @@ class AllowanceListView(SessionViewMixin, TemplateView):
         context["approved_count"] = sum(1 for a in allowances if a.status == "approved")
         context["paid_count"] = sum(1 for a in allowances if a.status == "paid")
 
-        context["organizations"] = SessionOrganization.objects.filter(
-            tenant=self.session_tenant, is_active=True
-        ).order_by("name")
+        context["organizations"] = sortiert(
+            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+        )
         context["rates"] = SessionAllowanceRate.objects.filter(organization__tenant=self.session_tenant).select_related(
             "organization"
         )

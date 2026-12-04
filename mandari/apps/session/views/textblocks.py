@@ -12,11 +12,14 @@ from django.shortcuts import redirect
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.feldverschluesselung import sortiert
+
 from ..befehle import ausfuehren
 from ..befehle.textbausteine import AENDERN, ANLEGEN, LOESCHEN, TOP_AENDERN, TOP_ANLEGEN, TOP_LOESCHEN
 from ..models import SessionOrganization, SessionStandardAgendaItem, SessionTextBlock
 from ..permissions import SessionViewMixin
 from ..rahmen import neues_design
+from ..services import textblock_service
 
 
 class TextblockSettingsView(SessionViewMixin, TemplateView):
@@ -37,13 +40,13 @@ class TextblockSettingsView(SessionViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context.update(
             {
-                "standard_items": SessionStandardAgendaItem.objects.filter(tenant=self.session_tenant).select_related(
-                    "organization"
+                "standard_items": textblock_service.in_reihenfolge(
+                    SessionStandardAgendaItem.objects.filter(tenant=self.session_tenant).select_related("organization")
                 ),
                 "text_blocks": SessionTextBlock.objects.filter(tenant=self.session_tenant),
-                "organizations": SessionOrganization.objects.filter(
-                    tenant=self.session_tenant, is_active=True
-                ).order_by("name"),
+                "organizations": sortiert(
+                    SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True), "name"
+                ),
                 "placement_choices": SessionStandardAgendaItem.PLACEMENT_CHOICES,
                 "category_choices": SessionTextBlock.CATEGORY_CHOICES,
             }

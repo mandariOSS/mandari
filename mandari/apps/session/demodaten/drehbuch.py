@@ -27,7 +27,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_SESSION_SLUG, DEMO_START_DATE, DEMO_USERS
-from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, filtern, pks_mit
+from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_mit, filtern, pks_mit
 from apps.session.models import (
     SessionAgendaItem,
     SessionAllowance,
@@ -289,10 +289,12 @@ def zugang(mandant: SessionTenant, key: str) -> SessionUser:
 def profil_anwenden(mandant: SessionTenant, profil: Profil, hinweise: list[str]) -> None:
     """Wahlperiode des Profils anlegen, die des anderen Profils entfernen, Preset übernehmen."""
     andere = [p.wahlperiode for p in PROFILE.values() if p.wahlperiode != profil.wahlperiode]
-    SessionLegislativeTerm.objects.filter(tenant=mandant, name__in=andere).delete()
-    SessionLegislativeTerm.objects.update_or_create(
+    filtern(SessionLegislativeTerm.objects.filter(tenant=mandant), name__in=andere).delete()
+    aktualisieren_oder_anlegen(
+        SessionLegislativeTerm.objects,
+        "name",
+        profil.wahlperiode,
         tenant=mandant,
-        name=profil.wahlperiode,
         defaults={"number": profil.nummer, "start_date": profil.beginn},
     )
     vorher = sorted(mandant.number_ranges.filter(is_active=True).values_list("pattern", flat=True))
@@ -413,7 +415,7 @@ def gruppe_einrichten(
             "resolution_text": v.beschlussvorschlag,
             "date": timezone.localdate() - timedelta(days=v.alter_tage),
             "deadline": timezone.localdate() + timedelta(days=5),
-            "main_organization": SessionOrganization.objects.filter(tenant=mandant_b, name=v.gremium).first(),
+            "main_organization": erster_mit(SessionOrganization.objects.filter(tenant=mandant_b), "name", v.gremium),
             "has_financial_impact": bool(v.kosten),
             "financial_impact_note": v.kosten,
             "created_by": leitstelle_b,
@@ -468,9 +470,11 @@ def eingang_entfernen(application_id: Any) -> None:
 def _gremien(mandant: SessionTenant, namen: dict[str, str]) -> dict[str, SessionOrganization]:
     gremien: dict[str, SessionOrganization] = {}
     for name, kurz in namen.items():
-        gremien[name], _ = SessionOrganization.objects.update_or_create(
+        gremien[name], _ = aktualisieren_oder_anlegen(
+            SessionOrganization.objects,
+            "name",
+            name,
             tenant=mandant,
-            name=name,
             defaults={
                 "short_name": kurz,
                 "organization_type": "committee",
@@ -608,7 +612,8 @@ def drehbuch_anlegen(mandant: SessionTenant, *, termin: Termin, mit_gruppe: bool
     sachbearbeitung = zugang(mandant, "sachbearbeitung")
     protokoll = zugang(mandant, "protokoll")
     gremien = {
-        g.name: g for g in SessionOrganization.objects.filter(tenant=mandant, name__in=[GREMIUM_HA, GREMIUM_BAU])
+        g.name: g
+        for g in filtern(SessionOrganization.objects.filter(tenant=mandant), name__in=[GREMIUM_HA, GREMIUM_BAU])
     }
     personen: dict[str, SessionPerson] = {}
     for key, (vorname, nachname) in PERSONEN.items():
@@ -935,9 +940,8 @@ def drehbuch_entfernen(mandant_a: SessionTenant) -> tuple[int, int, int]:
     anzahl_vorlagen, _ = filtern(
         SessionPaper.objects.filter(tenant=mandant_a), name__in=[v.name for v in VORLAGEN_A]
     ).delete()
-    SessionAllowanceRate.objects.filter(
-        organization__tenant=mandant_a, organization__name=GREMIUM_HA, role__in=list(SAETZE_HA)
-    ).delete()
+    hauptausschuss = filtern(SessionOrganization.objects.filter(tenant=mandant_a), name=GREMIUM_HA)
+    SessionAllowanceRate.objects.filter(organization__in=hauptausschuss, role__in=list(SAETZE_HA)).delete()
     # Namen sind verschlüsselt (#1695): die Zusatz-Personen nach dem Laden bestimmen
     zusatz_personen = [
         p.pk
@@ -948,11 +952,12 @@ def drehbuch_entfernen(mandant_a: SessionTenant) -> tuple[int, int, int]:
     ]
     SessionOrganizationMembership.objects.filter(
         person_id__in=zusatz_personen,
-        organization__tenant=mandant_a,
-        organization__name=GREMIUM_HA,
+        organization__in=hauptausschuss,
         start_date=DEMO_START_DATE,
     ).delete()
-    SessionLegislativeTerm.objects.filter(tenant=mandant_a, name__in=[p.wahlperiode for p in PROFILE.values()]).delete()
+    filtern(
+        SessionLegislativeTerm.objects.filter(tenant=mandant_a), name__in=[p.wahlperiode for p in PROFILE.values()]
+    ).delete()
     # Zurück auf den Stand der Basisdemo: Standard-Nummernkreis, keine Veröffentlichung
     numbering_service.apply_preset(mandant_a, "standard")
     mandant_a.insight_publish = False
