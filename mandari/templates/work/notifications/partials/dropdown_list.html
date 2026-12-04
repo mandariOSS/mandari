@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load zeitangaben %}
 {% if notifications %}
     {% for notification in notifications %}
     <a href="{{ notification.link|default:'#' }}"
@@ -26,7 +26,7 @@
                     {{ notification.message }}
                 </p>
                 <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                    {{ notification.created_at|naturaltime }}
+                    {{ notification.created_at|relativzeit }}
                     {% if notification.actor %}
                     <span class="mx-1">&middot;</span>
                     {{ notification.actor.user.display_name|default:notification.actor.user.email }}
