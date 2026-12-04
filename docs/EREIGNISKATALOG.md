@@ -220,6 +220,7 @@ die diese Person nennen, im Journal geleert.
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
 | `session.role_assignment.create` | Befehl | 1 | `apps.session` | intern | Rolle mit Geltungsbereich oder Frist zuweisen |
 | `session.role_assignment.revoke` | Befehl | 1 | `apps.session` | intern | Zuweisung mit Geltungsbereich oder Frist aufheben |
+| `session.scoped_permissions.save` | Befehl | 1 | `apps.session` | intern | Rechte mit Geltungsbereich ein- oder ausschalten |
 | `session.sepa_debtor.save` | Befehl | 1 | `apps.session` | intern | Auftraggeberkonto für den SEPA-Export setzen |
 | `session.sso.configure` | Befehl | 1 | `apps.session` | intern | Anmeldedienst (Single Sign-on) einrichten |
 | `session.standard_agenda_item.create` | Befehl | 1 | `apps.session` | intern | Standard-TOP anlegen |
@@ -6951,6 +6952,27 @@ Beispiel 1:
 {
   "assignment": "8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f1a",
   "note": "Vertretung beendet"
+}
+```
+
+### session.scoped_permissions.save v1
+
+**Rechte mit Geltungsbereich ein- oder ausschalten.** Die Administration des Mandanten schaltet „Rechte mit Geltungsbereich“ ein oder aus (ADR „Rechte mit Geltungsbereich“, Issue #775). Eingeschaltet wirken Rollenzuweisungen für eine Körperschaft, ein Gremium oder ein Amt und befristete Zuweisungen; ausgeschaltet gelten nur die Rollen im ganzen Mandanten, die Zuweisungen bleiben gespeichert. Nur für Personen mit Administrator-Rolle (403). Die Änderung steht im Prüfprotokoll. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.scoped_permissions.save/v1.json`](../mandari/hub/contracts/schemas/session.scoped_permissions.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `enabled` | ja | Wahrheitswert | Rechte mit Geltungsbereich im Mandanten auswerten. |
+
+Beispiel 1:
+
+```json
+{
+  "enabled": true
 }
 ```
 
