@@ -62,7 +62,7 @@ der View gremium, aus Session oder aus dem RIS-Bestand (Issue #538).
         {% if has_filter %}<a href="{% url 'insight_core:insight:decision_tracking' %}" class="text-sm text-gray-500 hover:text-gray-900 dark:hover:text-white">Zurücksetzen</a>{% endif %}
     </form>
     {% if suche_gedrosselt %}
-    <p role="status" class="mb-4 text-sm text-gray-600 dark:text-gray-400">Viele Suchen in kurzer Zeit: Gesucht wurde nur nach der Beschlussnummer. Bitte in einer Minute erneut suchen.</p>
+    <div class="mb-4"><p role="status" class="text-sm text-gray-600 dark:text-gray-400">Viele Suchen in kurzer Zeit: Gesucht wurde nur nach der Beschlussnummer. Bitte in einer Minute erneut suchen.</p></div>
     {% endif %}
 
     {% if items %}
